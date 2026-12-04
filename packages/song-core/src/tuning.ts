@@ -1,0 +1,49 @@
+// Pitches in scientific notation (C4 = middle C = MIDI 60) and tuning presets.
+
+const LETTERS: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+const SHARP_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const PITCH_RE = /^([A-G])(#|b)?(-?\d)$/;
+
+/** "C#2" → 37. Returns null for anything that isn't letter + optional #/b + octave. */
+export function parsePitch(p: string): number | null {
+  const m = PITCH_RE.exec(p);
+  if (!m) return null;
+  const midi = 12 * (Number(m[3]) + 1) + LETTERS[m[1]!]! + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0);
+  return midi >= 0 && midi <= 127 ? midi : null;
+}
+
+/** 37 → "C#2". Always spelled with sharps. */
+export function pitchName(midi: number): string {
+  return `${SHARP_NAMES[midi % 12]}${Math.floor(midi / 12) - 1}`;
+}
+
+export const KEYS_RANGE = { min: 21, max: 108 } as const; // A0–C8
+
+/** String counts the validator accepts per kind. */
+export const STRING_COUNTS = { guitar: { min: 6, max: 8 }, bass: { min: 4, max: 6 } } as const;
+
+/** Tunings ordered string 1 (highest) → lowest, as in tab and alphaTex. */
+export const GUITAR_TUNINGS: Record<string, string[]> = {
+  'Standard E': ['E4', 'B3', 'G3', 'D3', 'A2', 'E2'],
+  'Eb Standard': ['Eb4', 'Bb3', 'Gb3', 'Db3', 'Ab2', 'Eb2'],
+  'Drop D': ['E4', 'B3', 'G3', 'D3', 'A2', 'D2'],
+  'Drop C#': ['D#4', 'A#3', 'F#3', 'C#3', 'G#2', 'C#2'],
+  'Drop C': ['D4', 'A3', 'F3', 'C3', 'G2', 'C2'],
+  'D Standard': ['D4', 'A3', 'F3', 'C3', 'G2', 'D2'],
+  'B Standard (7-string)': ['E4', 'B3', 'G3', 'D3', 'A2', 'E2', 'B1'],
+};
+
+export const BASS_TUNINGS: Record<string, string[]> = {
+  Standard: ['G2', 'D2', 'A1', 'E1'],
+  'Drop C#': ['F#2', 'C#2', 'G#1', 'C#1'],
+  'Drop D': ['G2', 'D2', 'A1', 'D1'],
+};
+
+/**
+ * Index (1-based string number) of the first string that is higher than the string above it,
+ * or 0 when the tuning descends correctly. Equal pitches are allowed (unison courses).
+ */
+export function firstAscendingString(midis: number[]): number {
+  for (let i = 1; i < midis.length; i++) if (midis[i]! > midis[i - 1]!) return i + 1;
+  return 0;
+}

@@ -1,0 +1,111 @@
+{
+  "$expect": [
+    {
+      "code": "E003",
+      "path": "/tracks"
+    }
+  ],
+  "format": "fretline.song",
+  "version": 1,
+  "meta": {
+    "title": "Invalid fixture",
+    "author": "user"
+  },
+  "tempo": 100,
+  "timeSignature": [4, 4],
+  "tracks": [
+    {
+      "id": "gtr",
+      "name": "Guitar",
+      "kind": "guitar",
+      "tuning": ["E4", "B3", "G3", "D3", "A2", "E2"]
+    },
+    {
+      "id": "d1",
+      "name": "Drums 1",
+      "kind": "drums"
+    },
+    {
+      "id": "d2",
+      "name": "Drums 2",
+      "kind": "drums"
+    },
+    {
+      "id": "d3",
+      "name": "Drums 3",
+      "kind": "drums"
+    },
+    {
+      "id": "d4",
+      "name": "Drums 4",
+      "kind": "drums"
+    },
+    {
+      "id": "d5",
+      "name": "Drums 5",
+      "kind": "drums"
+    },
+    {
+      "id": "d6",
+      "name": "Drums 6",
+      "kind": "drums"
+    },
+    {
+      "id": "d7",
+      "name": "Drums 7",
+      "kind": "drums"
+    },
+    {
+      "id": "d8",
+      "name": "Drums 8",
+      "kind": "drums"
+    }
+  ],
+  "sections": [
+    {
+      "id": "a",
+      "name": "A",
+      "bars": [
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 6,
+                      "f": 0
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 6,
+                      "f": 3
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 6,
+                      "f": 5
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "rest": true
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

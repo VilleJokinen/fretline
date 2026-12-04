@@ -1,0 +1,43 @@
+{
+  "$expect": [
+    {
+      "code": "E033",
+      "path": "/sections/0/bars/0/tracks/keys/beats/0/pitches/1"
+    }
+  ],
+  "format": "fretline.song",
+  "version": 1,
+  "meta": {
+    "title": "Invalid fixture",
+    "author": "user"
+  },
+  "tempo": 100,
+  "timeSignature": [4, 4],
+  "tracks": [
+    {
+      "id": "keys",
+      "name": "Keys",
+      "kind": "keys"
+    }
+  ],
+  "sections": [
+    {
+      "id": "a",
+      "name": "A",
+      "bars": [
+        {
+          "tracks": {
+            "keys": {
+              "beats": [
+                {
+                  "d": 1,
+                  "pitches": ["C4", "H4"]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

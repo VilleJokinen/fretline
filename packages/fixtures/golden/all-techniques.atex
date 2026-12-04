@@ -1,0 +1,16 @@
+\title "All Techniques"
+\tempo 90
+
+\track "Lead" { volume 14 balance 6 }
+\staff {tabs}
+\instrument 29
+\tuning (E4 B3 G3 D3 A2 E2)
+\capo 2
+\ts (4 4) \section ("Legato and slides") 5.3{h}.4 7.3{sl}.4 9.3{ss}.4 5.3.4 |
+5.2{sib}.4 5.2{sod}.4 7.2{sia}.4 7.2{sou}.4 |
+\section ("Articulation") 7.2{v}.8 7.2{vw}.8 5.2{g}.8 5.2{ac}.8 5.2{hac}.8 5.2{st}.8 0.6{pm}.8 0.6{lr}.8 |
+12.3{nh}.8 5.3{ah}.8 5.3{ph}.8 5.3{th}.8 12.1{tt}.8 x.3.8 12.1{lr}.8 -.1.8 |
+\section ("Bends") 8.2{be (0 0 60 1)}.4 8.2{be (0 0 60 2)}.4 8.2{be (0 0 60 4)}.4 8.2{be (0 0 60 6)}.4 |
+7.3{be (0 0 60 8)}.4 7.3{be (0 0 20 4 40 4 60 0)}.4 7.3{be (0 2 60 2)}.4 7.3{be (0 0 30 4 60 4)}.4 |
+\section ("Beat properties") 0.6.4{tbe (0 0 60 -8)} 0.6.4{tbe (0 0 30 -4 60 0)} 0.6.4{tbe (0 0 30 -8 60 0)} r.4 |
+5.1.2{tp 16 dy pp} 5.1.4{sd tp 8 dy ff txt "let it ring"} (0.5 2.4).4{ch "A5" su tp 32} |

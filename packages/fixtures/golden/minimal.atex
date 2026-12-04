@@ -1,0 +1,8 @@
+\title "Minimal"
+\tempo 100
+
+\track "Guitar" { volume 13 balance 8 }
+\staff {tabs}
+\instrument 30
+\tuning (E4 B3 G3 D3 A2 E2)
+\ts (4 4) \section ("A") 0.6.4 3.6.4 5.6.4 r.4 |

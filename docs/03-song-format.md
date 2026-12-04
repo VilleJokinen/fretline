@@ -139,6 +139,7 @@ If `arrangement` is omitted, sections play once each in array order.
 - Every track MUST appear in every bar, **or** be omitted to mean "a full-bar rest". Omission is the recommended way to leave an instrument silent.
 - A track entry has **exactly one** of `beats` or `pattern`.
 - `tempo` and `timeSignature` persist until changed again. Inside a section `repeat`, they apply on every pass.
+- A bar's time signature is fixed by its written position, as in the rendered score: the latest `timeSignature` at or before it, reading sections in arrangement order with repeats written once. So the first bar of a repeated section keeps its own meter on every pass, even if the section's last bar changed it. If a section can follow different meters, set `timeSignature` on its first bar.
 
 ## Patterns
 
@@ -176,7 +177,7 @@ The beat is the unit of rhythm: a moment in time with one duration, holding zero
 
 **Explicit durations.** Every beat carries its own `d`. Unlike alphaTex, nothing carries over from the previous beat. This is deliberate, because implicit durations are the most common source of LLM rhythm errors.
 
-**`times`** expands to N identical beats. `{ "d": 16, "notes": [{"s":6,"f":0,"tech":["pm"]}], "times": 8 }` is half a bar of palm-muted 16ths.
+**`times`** expands to N identical beats (a `chord` symbol is shown on the first one only). `{ "d": 16, "notes": [{"s":6,"f":0,"tech":["pm"]}], "times": 8 }` is half a bar of palm-muted 16ths.
 
 **Tuplets.** A beat with `"tuplet": [3, 2]` lasts 2/3 of its nominal duration. Tuplet groups MUST be complete: three `d:8` triplet beats in a row (or `times: 3`) take one quarter. Supported ratios: `[3,2] [5,4] [6,4] [7,4] [9,8]`.
 
@@ -205,11 +206,11 @@ The sum of a track's beat ticks in a bar MUST equal the bar's ticks exactly.
 }
 ```
 
-Rules: no two notes in one beat on the same string; a `tie` note MUST match a sounding note on the same string and fret in the previous beat of that track.
+Rules: no two notes in one beat on the same string; a `tie` note MUST match a sounding note on the same string and fret in the previous beat of that track. The previous beat may be in the previous bar; a bar where the track is omitted breaks the tie.
 
 ### Technique tokens
 
-| Token | Meaning | alphaTex (verify) |
+| Token | Meaning | alphaTex (alphaTab 1.9.0) |
 |---|---|---|
 | `pm` | palm mute | `pm` |
 | `lr` | let ring | `lr` |
@@ -226,7 +227,7 @@ Rules: no two notes in one beat on the same string; a `tie` note MUST match a so
 | `ah` | artificial harmonic | `ah` |
 | `ph` | pinch harmonic | `ph` |
 | `th` | tapped harmonic | `th` |
-| `tap` | left/right-hand tap | verify (`tt`?) |
+| `tap` | left/right-hand tap | `tt` |
 
 `h` and `sl`/`ss` are written on the **origin** note. The next note on the same string is the destination. The validator warns if the destination doesn't exist.
 
@@ -239,7 +240,7 @@ Rules: no two notes in one beat on the same string; a `tie` note MUST match a so
 "bend": { "type": "custom", "points": [[0, 0], [30, 4], [60, 4]] }
 ```
 
-`points` are `[offset 0–60, value in quarter-tones]` (4 = whole step), matching alphaTab's bend model (verify).
+`points` are `[offset 0–60, value in quarter-tones]` (4 = whole step), matching alphaTab's bend model (verified in 1.9.0). Custom values range 0–12.
 
 ### Whammy (beat-level)
 
@@ -249,7 +250,7 @@ Rules: no two notes in one beat on the same string; a `tie` note MUST match a so
 "whammy": { "type": "custom", "points": [[0,0],[30,-8],[60,0]] }
 ```
 
-Maps to alphaTex `tb`/`tbe` ([alphaTab beat properties](https://alphatab.net/docs/alphatex/beat-properties)). A Floyd Rose can raise pitch too, so positive values are allowed (max +8, min −48).
+Maps to alphaTex `tbe` (exact points) ([alphaTab beat properties](https://alphatab.net/docs/alphatex/beat-properties)). A Floyd Rose can raise pitch too, so positive values are allowed (max +8, min −48).
 
 ## Drums
 
@@ -267,9 +268,9 @@ Maps to alphaTex `tb`/`tbe` ([alphaTab beat properties](https://alphatab.net/doc
 | `tomMid` | 47 | | `tomLow` | 45 |
 | `tomFloor` | 43 | | | |
 
-`to-alphatex.ts` maps names to alphaTab's percussion articulations (`\articulation defaults`; exact identifier names to be confirmed against the pinned version, falling back to GM numbers).
+`to-alphatex.ts` declares each name with `\articulation <name> <GM note>` and writes drum hits by name (`(kick hhClosed).8`). alphaTab 1.9 doesn't accept plain GM numbers on a percussion staff.
 
-Drum beats MAY use `"flam": true` and `"accent": true`.
+Drum beats MAY use `"flam": true` and `"accent": true`. Accent becomes `{ac}` on each hit. Flam has no alphaTex equivalent yet and is ignored in rendering and playback.
 
 ## Keys
 
@@ -357,24 +358,27 @@ Tick check for the riff guitar bar: 2×480 + 480 + 2×480 + 480 + 960 = 3840 ✔
 
 ## Conversion to alphaTex
 
-`to-alphatex.ts` produces one alphaTex document per song:
+`to-alphatex.ts` produces one alphaTex document per song, for the pinned alphaTab version (1.9.0):
 
 - score metadata: `\title`, `\artist`, `\tempo`;
-- one `\track "Name" { instrument … }` per track, with `\staff {tabs}` for guitar/bass, `\tuning (…)` and capo;
-- sections become `\section "Name"` markers on their first bar;
-- `repeat` becomes `\ro` on the first bar and `\rc N` on the last bar (verify);
+- one `\track "Name" { volume V balance B }` per track (alphaTab's 0–16 scale: `volume` × 16, balance 8 = centre), then `\staff {tabs}` (guitar/bass) or `\staff {score}` (keys), `\instrument <GM program>`, `\tuning (…)` and `\capo N`. Drum tracks get `\instrument percussion` and one `\articulation` line per drum name;
+- master-bar metadata is written on the first track's bars, always with parenthesized arguments: `\ts (7 8)`, `\tempo (90)`, `\section ("Verse")`, `\ro`, `\rc (4)`. Without parentheses alphaTab reads a following bare word (a drum name such as `kick`) as one more argument;
+- `repeat` becomes `\ro` on the first bar and `\rc (N)` on the last bar, where N is the total number of plays;
 - the arrangement is **expanded** (sections reused in the arrangement are written out again) because alphaTex has no jump-to-section construct that alphaTab plays back reliably;
+- an omitted track gets rests that fill the bar (`r.2 r.4 r.8` in 7/8);
 - every beat is written with an **explicit duration** (`.8`), never relying on carry-over;
 - `times` and patterns are expanded;
-- dotted = `{ d }` / `{ dd }`, tuplets = `{ tu 3 }`, etc.
+- note effects go on the note, before the duration: `0.6{pm}.8`. Beat effects go after the duration: `(3.6 3.5).4{ch "E5" tu (3 2)}`;
+- dotted = `{d}` / `{dd}`, tuplets = `{tu (3 2)}` with the explicit ratio, pick strokes `{sd}` / `{su}`, tremolo `{tp 16}`, dynamics `{dy mf}`, text `{txt "…"}`, bends `{be (offset value …)}`, whammy `{tbe (…)}`, ties `-.6`, dead notes `x.6`;
+- a bar `marker` is shown as text on the first beat of the first track.
 
-Illustrative output for the first two beats of the riff guitar bar:
+Illustrative output for the first beats of the riff guitar bar:
 
 ```
-0.6.8 { pm } 0.6.8 { pm } (3.6 3.5 3.4).8 { ch "E5" } ...
+\ts (4 4) \section ("Riff") \ro 0.6{pm}.8 0.6{pm}.8 (3.6 3.5 3.4).8{ch "E5"} ...
 ```
 
-The converter keeps a **source map** (`alphaTex beat index → {sectionId, pass, barIndex, trackId, beatIndex}`). The UI uses it to tell Claude "bar 3 of Chorus" from a click, and the validator uses it to translate alphaTab parse errors back into Song JSON paths.
+The converter keeps a **source map**: written bar → `{sectionId, occurrence, sectionBar, barPath}`, track → bar → alphaTex beat → authored beat `{path, beatIndex, copy}`, and alphaTex line → `{trackId, bar}`. The UI uses it to tell Claude "bar 3 of Chorus" from a click, and the validator uses it to translate alphaTab parse errors back into Song JSON paths.
 
 ## Versioning
 

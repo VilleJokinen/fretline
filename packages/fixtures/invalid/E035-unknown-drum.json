@@ -1,0 +1,43 @@
+{
+  "$expect": [
+    {
+      "code": "E035",
+      "path": "/sections/0/bars/0/tracks/drums/beats/0/drums/1"
+    }
+  ],
+  "format": "fretline.song",
+  "version": 1,
+  "meta": {
+    "title": "Invalid fixture",
+    "author": "user"
+  },
+  "tempo": 100,
+  "timeSignature": [4, 4],
+  "tracks": [
+    {
+      "id": "drums",
+      "name": "Drums",
+      "kind": "drums"
+    }
+  ],
+  "sections": [
+    {
+      "id": "a",
+      "name": "A",
+      "bars": [
+        {
+          "tracks": {
+            "drums": {
+              "beats": [
+                {
+                  "d": 1,
+                  "drums": ["kick", "bongo"]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "format": "fretline.song",
+  "version": 1,
+  "meta": { "title": "Drums: All Pieces", "author": "user", "description": "Every drum piece name, plus accent and flam." },
+  "tempo": 80,
+  "timeSignature": [4, 4],
+  "tracks": [{ "id": "drums", "name": "Drums", "kind": "drums", "role": "backing" }],
+  "sections": [
+    {
+      "id": "kit",
+      "name": "Kit",
+      "bars": [
+        {
+          "tracks": {
+            "drums": {
+              "beats": [
+                { "d": 16, "drums": ["kick"] },
+                { "d": 16, "drums": ["snare"] },
+                { "d": 16, "drums": ["snareRim"] },
+                { "d": 16, "drums": ["hhClosed"] },
+                { "d": 16, "drums": ["hhOpen"] },
+                { "d": 16, "drums": ["hhPedal"] },
+                { "d": 16, "drums": ["tomHigh"] },
+                { "d": 16, "drums": ["tomMid"] },
+                { "d": 16, "drums": ["tomLow"] },
+                { "d": 16, "drums": ["tomFloor"] },
+                { "d": 16, "drums": ["ride"] },
+                { "d": 16, "drums": ["rideBell"] },
+                { "d": 16, "drums": ["crash"] },
+                { "d": 16, "drums": ["crash2"] },
+                { "d": 16, "drums": ["china"] },
+                { "d": 16, "drums": ["splash"] }
+              ]
+            }
+          }
+        },
+        {
+          "tracks": {
+            "drums": {
+              "beats": [
+                { "d": 4, "drums": ["cowbell"] },
+                { "d": 4, "drums": ["kick", "snare", "hhPedal", "crash"], "accent": true },
+                { "d": 4, "drums": ["snare"], "flam": true },
+                { "d": 4, "rest": true }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

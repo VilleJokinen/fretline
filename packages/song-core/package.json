@@ -1,0 +1,17 @@
+{
+  "name": "@fretline/song-core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./roundtrip": "./src/roundtrip.ts",
+    "./json-schema": "./src/json-schema.ts"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "@coderline/alphatab": "1.9.0"
+  }
+}

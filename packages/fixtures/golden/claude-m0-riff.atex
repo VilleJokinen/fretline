@@ -1,0 +1,42 @@
+\title "Iron Gate Gallop"
+\artist "Claude"
+\tempo 140
+
+\track "Rhythm Guitar" { volume 13 balance 8 }
+\staff {tabs}
+\instrument 30
+\tuning (E4 B3 G3 D3 A2 D2)
+\ts (4 4) \section ("Riff") \ro 0.6{pm}.8 0.6{pm}.16 0.6{pm}.16 0.6{pm}.8 0.6{pm}.16 0.6{pm}.16 0.6{pm}.8 0.6{pm}.16 0.6{pm}.16 (3.6 3.5 3.4).4{ch "F5"} |
+\rc (4) 0.6{pm}.8 0.6{pm}.16 0.6{pm}.16 0.6{pm}.8 0.6{pm}.16 0.6{pm}.16 (5.6 5.5 5.4).8{ch "G5"} (3.6 3.5 3.4).8{ch "F5"} (7.6 7.5 7.4{v}).4{ch "A5"} |
+\section ("Ending") (0.6{lr} 0.5{lr} 0.4{lr}).1{ch "D5"} |
+
+\track "Bass" { volume 13 balance 8 }
+\staff {tabs}
+\instrument 34
+\tuning (G2 D2 A1 D1)
+0.4.8 0.4.8 0.4.8 0.4.8 0.4.8 0.4.8 3.4.4 |
+0.4.8 0.4.8 0.4.8 0.4.8 5.4.8 3.4.8 7.4.4 |
+0.4.1 |
+
+\track "Drums" { volume 13 balance 8 }
+\instrument percussion
+\articulation kick 36
+\articulation snare 38
+\articulation snareRim 37
+\articulation hhClosed 42
+\articulation hhOpen 46
+\articulation hhPedal 44
+\articulation tomHigh 50
+\articulation tomMid 47
+\articulation tomLow 45
+\articulation tomFloor 43
+\articulation ride 51
+\articulation rideBell 53
+\articulation crash 49
+\articulation crash2 57
+\articulation china 52
+\articulation splash 55
+\articulation cowbell 56
+(kick hhClosed).8 hhClosed.8 (snare hhClosed).8 hhClosed.8 (kick hhClosed).8 (kick hhClosed).8 (snare hhClosed).8 hhClosed.8 |
+(kick hhClosed).8 hhClosed.8 (snare hhClosed).8 hhClosed.8 (kick hhClosed).8 (kick hhClosed).8 (snare hhClosed).8 hhClosed.8 |
+(kick crash).1 |

@@ -1,0 +1,22 @@
+\title "Seven Strings"
+\tempo 110
+
+\track "7-String" { volume 13 balance 8 }
+\staff {tabs}
+\instrument 30
+\tuning (E4 B3 G3 D3 A2 E2 B1)
+\ts (4 4) \section ("A") \ro 0.7{pm}.8 0.7{pm}.8 0.7{pm}.8 0.7{pm}.8 (0.7 2.6 2.5).8{ch "B5"} 0.7{pm}.8 0.7{pm}.8 1.7.8 |
+\rc (2) (6.6 8.5).2{ch "Bb5"} (5.6 7.5).2{ch "A5"} |
+
+\track "5-String Bass" { volume 13 balance 8 }
+\staff {tabs}
+\instrument 33
+\tuning (G2 D2 A1 E1 B0)
+0.5.4 0.5.4 0.5.4 0.5.4 |
+1.3.2 0.3.2 |
+
+\track "Strings" { volume 8 balance 8 }
+\staff {score}
+\instrument 48
+(B2 F#3 B3).1{ch "B5"} |
+(A#2 F3).2 (A2 E3).2 |

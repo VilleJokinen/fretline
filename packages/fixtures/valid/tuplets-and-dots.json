@@ -1,0 +1,66 @@
+{
+  "format": "fretline.song",
+  "version": 1,
+  "meta": {
+    "title": "Tuplets and Dots",
+    "author": "user",
+    "description": "Every supported tuplet ratio, single and double dots, and a mixed-value triplet group."
+  },
+  "tempo": 100,
+  "timeSignature": [4, 4],
+  "tracks": [
+    {
+      "id": "gtr",
+      "name": "Guitar",
+      "kind": "guitar",
+      "role": "lead",
+      "instrument": "clean_guitar",
+      "tuning": ["E4", "B3", "G3", "D3", "A2", "E2"]
+    }
+  ],
+  "sections": [
+    {
+      "id": "tuplets",
+      "name": "Tuplets",
+      "bars": [
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                { "d": 8, "tuplet": [3, 2], "notes": [{ "s": 3, "f": 2 }], "times": 3 },
+                { "d": 16, "tuplet": [5, 4], "notes": [{ "s": 3, "f": 4 }], "times": 5 },
+                { "d": 16, "tuplet": [6, 4], "notes": [{ "s": 3, "f": 2 }], "times": 6 },
+                { "d": 16, "tuplet": [7, 4], "notes": [{ "s": 3, "f": 4 }], "times": 7 }
+              ]
+            }
+          }
+        },
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                { "d": 32, "tuplet": [9, 8], "notes": [{ "s": 2, "f": 3 }], "times": 9 },
+                { "d": 4, "dots": 1, "notes": [{ "s": 2, "f": 5 }] },
+                { "d": 8, "notes": [{ "s": 2, "f": 3 }] },
+                { "d": 8, "dots": 2, "notes": [{ "s": 2, "f": 5 }] },
+                { "d": 32, "notes": [{ "s": 2, "f": 3 }] }
+              ]
+            }
+          }
+        },
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                { "d": 4, "tuplet": [3, 2], "notes": [{ "s": 3, "f": 2 }], "times": 3 },
+                { "d": 4, "tuplet": [3, 2], "notes": [{ "s": 3, "f": 4 }] },
+                { "d": 8, "tuplet": [3, 2], "notes": [{ "s": 3, "f": 2 }] },
+                { "d": 4, "rest": true }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

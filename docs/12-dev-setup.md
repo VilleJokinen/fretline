@@ -82,7 +82,7 @@ Point the dev MCP server at the same folder in Claude Desktop's config (`env.FRE
 
 ## Conventions
 
-- **TypeScript:** `strict: true`, no `any` in `song-core`. ESM only.
+- **TypeScript:** `strict: true` plus `noUncheckedIndexedAccess`, no `any` in `song-core` source. ESM only. Pinned to TypeScript 6.x until typescript-eslint supports 7.
 - **Formatting:** Prettier (TS/Svelte/JSON/MD), rustfmt.
 - **Commits:** Conventional Commits (`feat(song-core): …`, `fix(player): …`). Enables changelog generation.
 - **Branches:** `main` is always releasable. Feature branches → PR → squash merge.

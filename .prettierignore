@@ -1,0 +1,7 @@
+node_modules/
+bun.lock
+docs/
+spike/
+packages/fixtures/golden/
+*.atex
+*.md

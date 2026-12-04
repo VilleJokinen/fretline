@@ -1,0 +1,71 @@
+{
+  "$expect": [
+    {
+      "code": "E005",
+      "path": "/sections/0/id"
+    }
+  ],
+  "format": "fretline.song",
+  "version": 1,
+  "meta": {
+    "title": "Invalid fixture",
+    "author": "user"
+  },
+  "tempo": 100,
+  "timeSignature": [4, 4],
+  "tracks": [
+    {
+      "id": "gtr",
+      "name": "Guitar",
+      "kind": "guitar",
+      "tuning": ["E4", "B3", "G3", "D3", "A2", "E2"]
+    }
+  ],
+  "sections": [
+    {
+      "id": "Verse 1",
+      "name": "A",
+      "bars": [
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 6,
+                      "f": 0
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 6,
+                      "f": 3
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 6,
+                      "f": 5
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "rest": true
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

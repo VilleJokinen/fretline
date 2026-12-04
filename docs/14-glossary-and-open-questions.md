@@ -29,7 +29,7 @@
 | Q1 | Project name | "Fretline" is a placeholder. Check trademark / GitHub / domain conflicts | Before public repo |
 | Q2 | Project license | MIT (simple) vs. MPL-2.0 (matches alphaTab, keeps file-level changes open) vs. GPL-3.0. alphaTab's own license must be confirmed and respected | Before `0.2.0` |
 | Q3 | Default SoundFont | Must be redistributable, ≤ 30 MB, decent distortion guitar + drums. Evaluate candidates (incl. the one alphaTab's samples use) and record their licenses | M2 |
-| Q4 | Pinned alphaTab version | Latest stable at M1 start. The docs site also has a "next" version with evolving alphaTex. Pin stable, track next | M1 |
+| Q4 | Pinned alphaTab version | **Decided (M1): 1.9.0**, pinned exactly in `package.json`. The docs site also has a "next" version with evolving alphaTex; track it, and expect golden files to change on upgrade | M1 |
 | Q5 | Zod schema as MCP `inputSchema` vs. loose schema | Depends on generated JSON Schema size and how strictly clients enforce it | M3 |
 | Q6 | Arrangement expansion vs. alphaTex jumps | v1 expands. Revisit if very long songs render slowly | M5 |
 | Q7 | Grading UX without hands free | Keys G/B vs. foot switch vs. auto-grade on loop wrap unless "bad" pressed | M4 |

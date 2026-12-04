@@ -1,0 +1,24 @@
+\title "Drums: All Pieces"
+\tempo 80
+
+\track "Drums" { volume 13 balance 8 }
+\instrument percussion
+\articulation kick 36
+\articulation snare 38
+\articulation snareRim 37
+\articulation hhClosed 42
+\articulation hhOpen 46
+\articulation hhPedal 44
+\articulation tomHigh 50
+\articulation tomMid 47
+\articulation tomLow 45
+\articulation tomFloor 43
+\articulation ride 51
+\articulation rideBell 53
+\articulation crash 49
+\articulation crash2 57
+\articulation china 52
+\articulation splash 55
+\articulation cowbell 56
+\ts (4 4) \section ("Kit") kick.16 snare.16 snareRim.16 hhClosed.16 hhOpen.16 hhPedal.16 tomHigh.16 tomMid.16 tomLow.16 tomFloor.16 ride.16 rideBell.16 crash.16 crash2.16 china.16 splash.16 |
+cowbell.4 (kick{ac} snare{ac} hhPedal{ac} crash{ac}).4 snare.4 r.4 |

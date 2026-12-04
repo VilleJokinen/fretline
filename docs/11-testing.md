@@ -26,7 +26,7 @@ fixtures/
 │  ├─ all-techniques.json
 │  ├─ drums-all-pieces.json
 │  ├─ seven-string.json
-│  ├─ long-2000-bars.json        # generated, perf
+│  ├─ (long-2000-bars)           # generated in memory by fixtures/scripts/generate-long.ts
 │  └─ claude-m0-*.json           # real Claude output from the M0 spike
 ├─ invalid/
 │  ├─ E010-bar-too-long.json
@@ -80,7 +80,7 @@ Audio output isn't asserted in CI. It's checked in manual QA.
 
 ## Performance tests
 
-- `bench/convert.ts`: conversion and validation timings on `long-2000-bars.json` and a 200-bar 4-track song. Fail CI on > 20 % regression against the stored baseline.
+- `bench/convert.ts`: conversion and validation timings on the generated 2000-bar song and the doc 03 example. `packages/song-core/test/perf.test.ts` asserts the doc 04 targets (3× slack when `CI` is set). Fail CI on > 20 % regression against the stored baseline.
 - `bench/render.ts` (E2E): time from `tex()` to `postRenderFinished` for the first visible page.
 - `bench/playback-trace`: 60 s playback with Chrome tracing enabled (WebView2 supports remote debugging). Parse frame times and long tasks, then assert p99 < 8 ms on the reference PC. Nightly runs only report the numbers (CI runners are noisy). Release checks must pass on the reference PC.
 

@@ -1,0 +1,39 @@
+\title "Tempo and Time Signature Changes"
+\tempo 100
+
+\track "Guitar" { volume 13 balance 8 }
+\staff {tabs}
+\instrument 30
+\tuning (E4 B3 G3 D3 A2 E2)
+\ts (4 4) \section ("A") 0.6.1 |
+\ts (3 4) \tempo (120) 3.6.2{d} |
+\ts (6 8) 2.5.4{d} 2.5.4{d} |
+\ts (5 4) \tempo (90) 0.5.2{d txt "Slower"} 2.4.2 |
+\ts (4 4) \section ("B") \ro 0.6{pm}.8 0.6{pm}.8 0.6{pm}.8 0.6{pm}.8 0.6{pm}.8 0.6{pm}.8 0.6{pm}.8 0.6{pm}.8 |
+\ts (7 8) \rc (2) 0.6{pm}.8 0.6{pm}.8 0.6{pm}.8 0.6{pm}.8 0.6{pm}.8 0.6{pm}.8 0.6{pm}.8 |
+
+\track "Drums" { volume 13 balance 8 }
+\instrument percussion
+\articulation kick 36
+\articulation snare 38
+\articulation snareRim 37
+\articulation hhClosed 42
+\articulation hhOpen 46
+\articulation hhPedal 44
+\articulation tomHigh 50
+\articulation tomMid 47
+\articulation tomLow 45
+\articulation tomFloor 43
+\articulation ride 51
+\articulation rideBell 53
+\articulation crash 49
+\articulation crash2 57
+\articulation china 52
+\articulation splash 55
+\articulation cowbell 56
+(kick hhClosed).4 (snare hhClosed).4 (kick hhClosed).4 (snare hhClosed).4 |
+kick.4 kick.4 kick.4 |
+r.2 r.4 |
+r.1 r.4 |
+(kick hhClosed).4 (snare hhClosed).4 (kick hhClosed).4 (snare hhClosed).4 |
+r.2 r.4 r.8 |
