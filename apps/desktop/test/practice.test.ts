@@ -271,6 +271,26 @@ describe('practice recorder', () => {
   });
 });
 
+describe('daily goal input', () => {
+  test('the live session counts its played time until it ends', () => {
+    let now = 0;
+    const rec = new PracticeRecorder(
+      () => {},
+      () => now,
+    );
+    rec.openSong('A');
+    expect(rec.sessionPlayedMs).toBe(0);
+    rec.setPlaying(true);
+    now = 60_000;
+    expect(rec.sessionPlayedMs).toBe(60_000);
+    rec.setPlaying(false);
+    now = 90_000;
+    expect(rec.sessionPlayedMs).toBe(60_000);
+    rec.endSession();
+    expect(rec.sessionPlayedMs).toBe(0);
+  });
+});
+
 describe('stats writer', () => {
   test('writes JSON lines in order and the aggregate reads them back', async () => {
     const backend = new MemoryStats();

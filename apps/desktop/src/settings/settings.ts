@@ -32,6 +32,8 @@ export interface Settings {
     returnToStart: boolean;
     /** Hold each loop pass for a G/B grade. */
     grading: boolean;
+    /** Daily practice goal in minutes, 0 = off (docs/08#practice-goals). */
+    dailyMinutes: number;
     trainer: TrainerSettings;
   };
   display: { zoom: number; defaultView: ViewMode; reducedMotion: boolean; showLibrary: boolean; showMixer: boolean };
@@ -55,6 +57,8 @@ export interface ViewState {
   myPartMuted?: boolean;
   /** Track indices drawn in the score. */
   shown?: number[];
+  /** The user's target BPM for this song; wins over `meta.practice.targetTempo` (docs/08#practice-goals). */
+  goalBpm?: number;
 }
 
 export const LATENCY_RANGE = [-100, 200] as const;
@@ -63,6 +67,8 @@ export const SPEED_RANGE = [0.25, 2] as const;
 export const TRAINER_PERCENT_RANGE = [25, 200] as const;
 export const TRAINER_STEP_RANGE = [1, 50] as const;
 export const TRAINER_N_RANGE = [1, 20] as const;
+export const DAILY_MINUTES_RANGE = [0, 600] as const;
+export const GOAL_BPM_RANGE = [20, 400] as const;
 
 export const DEFAULT_SETTINGS: Settings = {
   version: 1,
@@ -74,6 +80,7 @@ export const DEFAULT_SETTINGS: Settings = {
     metronome: false,
     returnToStart: true,
     grading: true,
+    dailyMinutes: 0,
     trainer: { startPercent: 60, targetPercent: 100, step: 5, advance: 'afterNGood', n: 2, onBad: 'hold', onTarget: 'keep' },
   },
   display: { zoom: 1, defaultView: 'page', reducedMotion: false, showLibrary: true, showMixer: true },
@@ -130,6 +137,7 @@ export function mergeSettings(stored: unknown): Settings {
       metronome: pick(practice.metronome, isBool, d.practice.metronome),
       returnToStart: pick(practice.returnToStart, isBool, d.practice.returnToStart),
       grading: pick(practice.grading, isBool, d.practice.grading),
+      dailyMinutes: int(practice.dailyMinutes, d.practice.dailyMinutes, DAILY_MINUTES_RANGE),
       trainer: {
         startPercent: int(trainer.startPercent, dt.startPercent, TRAINER_PERCENT_RANGE),
         targetPercent: int(trainer.targetPercent, dt.targetPercent, TRAINER_PERCENT_RANGE),
@@ -173,6 +181,7 @@ export function mergeViewState(stored: unknown): ViewState {
   if (mine) v.myTracks = mine;
   const shown = ints(stored.shown);
   if (shown) v.shown = shown;
+  if (isNum(stored.goalBpm)) v.goalBpm = Math.round(clamp(stored.goalBpm as number, GOAL_BPM_RANGE));
   if (isBool(stored.myPartMuted)) v.myPartMuted = stored.myPartMuted as boolean;
   if (isObj(stored.volume)) {
     v.volume = {};

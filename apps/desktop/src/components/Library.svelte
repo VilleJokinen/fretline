@@ -13,6 +13,14 @@
     <input type="search" placeholder="Search songs" bind:value={app.query} aria-label="Search songs" />
     <button onclick={() => app.pickFile()} title="Import a file (Ctrl+O)">Import</button>
   </div>
+  {#if app.daily}
+    {@const d = app.daily}
+    <div class="goal" title="Daily goal: {d.goalMinutes} min (Settings → Practice)">
+      <span>{d.todayMinutes} / {d.goalMinutes} min today</span>
+      <span class="streak" class:met={d.metToday}>{d.streak ? `${d.streak}-day streak` : 'No streak yet'}</span>
+      <div class="meter"><div class="fill" style:width="{Math.min(100, (d.todayMinutes / d.goalMinutes) * 100)}%"></div></div>
+    </div>
+  {/if}
   <ul>
     {#each app.filtered as e (e.id)}
       <li class:active={app.current?.id === e.id}>
@@ -51,6 +59,32 @@
     gap: 6px;
     padding: 10px;
     border-bottom: 1px solid var(--border);
+  }
+  .goal {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 8px;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--text-dim);
+    font-variant-numeric: tabular-nums;
+  }
+  .streak.met {
+    color: var(--text);
+    font-weight: 600;
+  }
+  .goal .meter {
+    flex-basis: 100%;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--border);
+    overflow: hidden;
+  }
+  .goal .fill {
+    height: 100%;
+    background: var(--section);
   }
   input {
     flex: 1;
