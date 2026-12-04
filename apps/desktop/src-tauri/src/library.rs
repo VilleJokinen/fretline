@@ -3,13 +3,15 @@
 
 use crate::fsutil::{atomic_write, is_tmp};
 use crate::paths::{is_valid_id, song_dir};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
+use std::sync::Mutex;
+use std::time::{SystemTime, UNIX_EPOCH};
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LibraryEntry {
     pub id: String,
@@ -64,12 +66,28 @@ fn read_json(path: &Path) -> Option<Value> {
     serde_json::from_slice(&fs::read(path).ok()?).ok()
 }
 
+/// Only `meta` of a song.json: the rest (every bar of every track) is skipped
+/// by the parser instead of being built into a `Value` and thrown away.
+fn read_song_meta(path: &Path) -> Option<Value> {
+    #[derive(Deserialize)]
+    struct Head {
+        meta: Option<Value>,
+    }
+    serde_json::from_slice::<Head>(&fs::read(path).ok()?)
+        .ok()?
+        .meta
+}
+
 pub fn entry(root: &Path, id: &str) -> Option<LibraryEntry> {
     let dir = song_dir(root, id)?;
     let (file, format) = song_file(&dir)?;
+    entry_in(&dir, id, file, format)
+}
+
+fn entry_in(dir: &Path, id: &str, file: String, format: &str) -> Option<LibraryEntry> {
     let path = dir.join(&file);
     let meta = if format == "json" {
-        read_json(&path).and_then(|v| v.get("meta").cloned())
+        read_song_meta(&path)
     } else {
         read_json(&dir.join("meta.json"))
     }
@@ -77,7 +95,7 @@ pub fn entry(root: &Path, id: &str) -> Option<LibraryEntry> {
     .unwrap_or_else(|| json!({}));
     let added_at = ulid::Ulid::from_string(id)
         .map(|u| u.timestamp_ms())
-        .unwrap_or_else(|_| millis(fs::metadata(&dir).and_then(|m| m.created())));
+        .unwrap_or_else(|_| millis(fs::metadata(dir).and_then(|m| m.created())));
     Some(LibraryEntry {
         id: id.to_string(),
         file,
@@ -88,18 +106,64 @@ pub fn entry(root: &Path, id: &str) -> Option<LibraryEntry> {
     })
 }
 
+/// What an entry was built from: the song file's name, size and mtime, plus
+/// meta.json's for imports. Writes are atomic renames, so an edit changes it.
+type Stamp = (String, Option<(u64, SystemTime)>, Option<(u64, SystemTime)>);
+
+fn stamp_of(dir: &Path, file: &str, format: &str) -> Stamp {
+    let st = |p: PathBuf| {
+        fs::metadata(p)
+            .ok()
+            .and_then(|m| Some((m.len(), m.modified().ok()?)))
+    };
+    let meta = (format != "json")
+        .then(|| st(dir.join("meta.json")))
+        .flatten();
+    (file.to_string(), st(dir.join(file)), meta)
+}
+
+/// Entries from the last listing, reused while their files are unchanged. The UI
+/// lists the library on every outside change, and reading and parsing every
+/// song file each time grows with the library.
+#[derive(Default)]
+pub struct ListCache(Mutex<HashMap<String, (Stamp, LibraryEntry)>>);
+
+#[cfg(test)]
 pub fn list(root: &Path) -> Vec<LibraryEntry> {
+    list_cached(root, &ListCache::default())
+}
+
+pub fn list_cached(root: &Path, cache: &ListCache) -> Vec<LibraryEntry> {
     let Ok(dirs) = fs::read_dir(root.join("library")) else {
         return vec![];
     };
-    let mut out: Vec<_> = dirs
+    let mut old = cache.0.lock().unwrap_or_else(|e| e.into_inner());
+    let mut fresh = HashMap::with_capacity(old.len());
+    for id in dirs
         .flatten()
         .filter(|e| e.path().is_dir())
         .filter_map(|e| e.file_name().into_string().ok())
         .filter(|id| is_valid_id(id))
-        .filter_map(|id| entry(root, &id))
-        .collect();
-    out.sort_by_key(|a| std::cmp::Reverse(a.added_at));
+    {
+        let Some(dir) = song_dir(root, &id) else {
+            continue;
+        };
+        let Some((file, format)) = song_file(&dir) else {
+            continue;
+        };
+        let stamp = stamp_of(&dir, &file, format);
+        let entry = match old.remove(&id) {
+            Some((s, e)) if s == stamp => e,
+            _ => match entry_in(&dir, &id, file, format) {
+                Some(e) => e,
+                None => continue,
+            },
+        };
+        fresh.insert(id, (stamp, entry));
+    }
+    let mut out: Vec<_> = fresh.values().map(|(_, e)| e.clone()).collect();
+    out.sort_by(|a, b| b.added_at.cmp(&a.added_at).then_with(|| a.id.cmp(&b.id)));
+    *old = fresh;
     out
 }
 
@@ -237,6 +301,82 @@ mod tests {
         remove(&root, &a.id).unwrap();
         assert_eq!(list(&root).len(), 1);
         assert!(root.join("trash").join(&a.id).is_dir());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn cached_list_sees_edits_adds_and_removals() {
+        let root = temp_root("cache");
+        let cache = ListCache::default();
+        let a = import(&root, "a.json", br#"{"meta":{"title":"A"}}"#).unwrap();
+        let b = import(&root, "b.gp5", b"gp").unwrap();
+        assert_eq!(list_cached(&root, &cache).len(), 2);
+
+        // Edited song.json (different size), renamed import, new song, removed song.
+        atomic_write(
+            &root.join("library").join(&a.id).join("song.json"),
+            br#"{"meta":{"title":"A2"},"sections":[]}"#,
+        )
+        .unwrap();
+        rename(&root, &b.id, "B2", None).unwrap();
+        let c = import(&root, "c.json", br#"{"meta":{"title":"C"}}"#).unwrap();
+        let all = list_cached(&root, &cache);
+        let title = |id: &str| {
+            all.iter()
+                .find(|e| e.id == id)
+                .map(|e| e.meta["title"].clone())
+        };
+        assert_eq!(title(&a.id), Some(json!("A2")));
+        assert_eq!(title(&b.id), Some(json!("B2")));
+        assert_eq!(title(&c.id), Some(json!("C")));
+
+        remove(&root, &c.id).unwrap();
+        assert_eq!(list_cached(&root, &cache).len(), 2);
+        assert_eq!(list_cached(&root, &cache), list(&root));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn song_meta_only() {
+        let root = temp_root("meta");
+        let a = import(
+            &root,
+            "a.json",
+            br#"{"tracks":[1,2],"meta":{"title":"A","tags":["x"]},"sections":[{"bars":[]}]}"#,
+        )
+        .unwrap();
+        assert_eq!(a.meta, json!({"title":"A","tags":["x"]}));
+        let b = import(&root, "b.json", b"not json").unwrap();
+        assert_eq!(b.meta, json!({}));
+        let c = import(&root, "c.json", br#"{"meta":"nope"}"#).unwrap();
+        assert_eq!(c.meta, json!({}));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    /// `cargo test --release -- --ignored --nocapture list_speed`
+    #[test]
+    #[ignore]
+    fn list_speed() {
+        let root = temp_root("speed");
+        let song = format!(
+            r#"{{"meta":{{"title":"Song","tags":["a","b"]}},"sections":[{}]}}"#,
+            vec![r#"{"bars":[{"tracks":{"g":{"beats":[{"d":8,"notes":[{"s":6,"f":0}],"times":8}]}}}]}"#; 400].join(",")
+        );
+        for i in 0..1000 {
+            import(&root, &format!("s{i}.json"), song.as_bytes()).unwrap();
+        }
+        let t = std::time::Instant::now();
+        assert_eq!(list(&root).len(), 1000);
+        let cold = t.elapsed();
+        let cache = ListCache::default();
+        list_cached(&root, &cache);
+        let t = std::time::Instant::now();
+        list_cached(&root, &cache);
+        println!(
+            "1000 songs of {} KB: uncached {cold:?}, cached {:?}",
+            song.len() / 1024,
+            t.elapsed()
+        );
         fs::remove_dir_all(root).unwrap();
     }
 
