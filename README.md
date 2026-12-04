@@ -68,4 +68,8 @@ Start at [docs/README.md](docs/README.md).
 
 ## Status
 
-Pre-alpha. M0 (feasibility spike, [spike/m0](spike/m0/README.md)) is done except for the listening verdict. M1 (`packages/song-core`: schema, validator, expander, alphaTex converter, round-trip) is done. M3's MCP server (`packages/mcp-server`) works with the running app (songs Claude writes open in Fretline); it ships inside the installer, and Settings → Claude shows how to connect it. M2 (player app in `apps/desktop`) is feature-complete and in its week of real practice: run the desktop app with `bun run tauri dev` from `apps/desktop`, or the frontend alone in a browser with `bun run dev:web`. See the roadmap.
+Pre-alpha. M0 (feasibility spike, [spike/m0](spike/m0/README.md)) is done except for the listening verdict. M1 (`packages/song-core`: schema, validator, expander, alphaTex converter, round-trip) is done. M3's MCP server (`packages/mcp-server`) works with the running app (songs Claude writes open in Fretline); each release carries it as a Claude Desktop extension and as a standalone binary, and Settings → Claude installs either one. M2 (player app in `apps/desktop`) is feature-complete and in its week of real practice: run the desktop app with `bun run tauri dev` from `apps/desktop`, or the frontend alone in a browser with `bun run dev:web`. See the roadmap.
+
+## License
+
+[GPL-3.0-or-later](LICENSE).

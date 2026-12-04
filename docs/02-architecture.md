@@ -73,7 +73,7 @@ A stdio MCP server built with the official TypeScript SDK (v2, `@modelcontextpro
 - drops command files into `runtime/commands/` for the app (e.g. "open song X at section Y");
 - reads `stats/` for `get_practice_stats`.
 
-It is compiled into a single self-contained executable (`bun build --compile`) and shipped next to the app as a Tauri sidecar, so users don't need Node or Bun installed.
+It ships outside the installer, from each GitHub release ([05](05-mcp-server.md#installing)): as an MCP Bundle (plain JS run by Claude Desktop's own Node.js) and as a self-contained `bun build --compile` executable for other clients, so users don't need Node or Bun installed. Settings → Claude downloads either one.
 
 ### `apps/desktop/src-tauri` (Rust)
 

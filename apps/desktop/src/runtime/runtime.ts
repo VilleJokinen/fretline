@@ -4,7 +4,7 @@
  * Pure, so it can be unit tested; the Tauri bridge lives in platform/tauri.ts.
  */
 import type { Timeline } from '../player/timeline.ts';
-import type { ConnectInfo } from './connect.ts';
+import type { ClaudeBridge } from './connect.ts';
 
 export interface OpenCommand {
   songId: string;
@@ -22,12 +22,10 @@ export interface RuntimeState {
   playing: boolean;
 }
 
-export interface RuntimeBridge {
+export interface RuntimeBridge extends ClaudeBridge {
   report(state: RuntimeState): void;
   /** Calls `fn` with queued commands now and whenever more arrive. */
   onCommands(fn: (commands: OpenCommand[]) => void): void;
-  /** Where the bundled MCP server is. */
-  connectInfo(): Promise<ConnectInfo>;
 }
 
 /** Song JSON section ids and names, in authored order. Null for imports. */

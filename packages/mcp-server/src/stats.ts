@@ -1,5 +1,5 @@
 import { aggregateStats, parseStatsLog, type PracticeStats } from '@fretline/song-core';
-import { readdir } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Library } from './library.ts';
 import { inside, songDir, ULID_RE } from './paths.ts';
@@ -10,9 +10,9 @@ export interface SongStats extends PracticeStats {
 
 async function statsFor(lib: Library, id: string, since?: string): Promise<SongStats | undefined> {
   songDir(lib.root, id); // validates the id
-  const file = Bun.file(inside(lib.root, 'stats', `${id}.jsonl`));
-  if (!(await file.exists())) return undefined;
-  const agg = aggregateStats(parseStatsLog(await file.text()), since ? { since } : {});
+  const text = await readFile(inside(lib.root, 'stats', `${id}.jsonl`), 'utf8').catch(() => undefined);
+  if (text === undefined) return undefined;
+  const agg = aggregateStats(parseStatsLog(text), since ? { since } : {});
   const title = (await lib.summary(id).catch(() => undefined))?.title ?? '(deleted song)';
   return { song: { id, title }, ...agg };
 }

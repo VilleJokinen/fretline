@@ -68,12 +68,12 @@ bun run lint                        # eslint + prettier --check + clippy
 bun run typecheck                   # tsc --noEmit across workspaces
 
 bun run build:mcp                   # standalone binary → packages/mcp-server/dist/fretline-mcp(.exe)
-bun run build:sidecar               # same, as the Tauri sidecar → apps/desktop/src-tauri/binaries/fretline-mcp-<triple>(.exe)
-bun run build                       # tauri build: sidecar + frontend + installers in src-tauri/target/release/bundle
+bun run release:mcp [version]       # MCP release assets → packages/mcp-server/dist/release (docs/05#installing)
+bun run build                       # tauri build: frontend + installers in src-tauri/target/release/bundle
 bun run bench                       # perf benchmarks
 ```
 
-The sidecar must carry the Rust target triple suffix (e.g. `fretline-mcp-x86_64-pc-windows-msvc.exe`), as Tauri's `externalBin` convention requires. `packages/mcp-server/scripts/build-sidecar.ts` reads the triple from `rustc -vV` (also trying `~/.cargo/bin`), else guesses it from the platform; `TAURI_ENV_TARGET_TRIPLE` overrides it. `tauri dev` and `tauri build` rebuild it first (`beforeDevCommand` / `beforeBuildCommand`), and Tauri copies it next to the app executable as `fretline-mcp.exe`. `cargo build` / `clippy` / `test` fail until it exists once, so run `bun run build:sidecar` after a fresh clone.
+The MCP server is not bundled with the app; Settings → Claude downloads it from the GitHub release matching the app version ([05](05-mcp-server.md#installing)). A dev build is `0.0.0`, which has no release: run the server from source or `bun run build:mcp` instead.
 
 ## Using a dev data dir
 
@@ -103,11 +103,17 @@ Point the dev MCP server at the same folder in Claude Desktop's config (`env.FRE
 |---|---|---|
 | `ts` | ubuntu-latest | install, lint, typecheck, test, bench (report only) |
 | `rust` | windows-latest | clippy, cargo test |
-| `build` | windows-latest (+ ubuntu, macos on tags) | build:mcp, tauri build, upload artifacts |
+| `build` | windows-latest | tauri build, upload artifacts |
 | `e2e` | windows-latest, nightly | tauri-driver E2E suite |
 
 ## Releases
 
-1. Bump versions (`package.json` files, `tauri.conf.json`, `Cargo.toml`) with one script.
-2. Tag `vX.Y.Z` → CI builds installers → draft GitHub Release with changelog.
-3. Sign Windows binaries if/when a certificate is available. Unsigned builds trigger SmartScreen warnings. Document that in the release notes until then.
+`.github/workflows/release.yml`, on a pushed tag `vX.Y.Z`:
+
+1. `server` (ubuntu): fails unless the tag matches `tauri.conf.json` → `version`; runs the tests and `bun run release:mcp`; creates a **draft** release with generated notes and the MCP assets (`fretline.mcpb`, `fretline-mcp-*.gz`, `SHA256SUMS`).
+2. `app` (windows): `bun run build`, uploads the MSI and NSIS installers to the draft.
+3. `publish`: marks the release published and latest once both jobs pass. The app finds the server by its own version, so a version must not be reused.
+
+To release: bump the version in `tauri.conf.json` (and `Cargo.toml`, `package.json` files), merge, then `git tag vX.Y.Z && git push origin vX.Y.Z`.
+
+Not done yet: code signing (unsigned builds and server binaries trigger SmartScreen warnings; say so in the release notes) and Tauri's updater (needs a signing key pair: `tauri signer generate`, the private key as a repo secret, the public key in `tauri.conf.json`, and `latest.json` uploaded with each release).

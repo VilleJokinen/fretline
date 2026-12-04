@@ -1,6 +1,7 @@
 {
   "name": "fretline",
   "private": true,
+  "license": "GPL-3.0-or-later",
   "type": "module",
   "workspaces": [
     "apps/*",
@@ -19,7 +20,7 @@
     "build:mcp": "cd packages/mcp-server && bun run build",
     "dev:mcp": "cd packages/mcp-server && bun run dev",
     "build": "cd apps/desktop && bun run tauri build",
-    "build:sidecar": "cd packages/mcp-server && bun run build:sidecar"
+    "release:mcp": "cd packages/mcp-server && bun run release"
   },
   "devDependencies": {
     "@coderline/alphatab": "1.9.0",

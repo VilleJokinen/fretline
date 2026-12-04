@@ -22,7 +22,7 @@ import {
   type ViewMode,
   type ViewState,
 } from './settings/settings.ts';
-import type { ConnectInfo } from './runtime/connect.ts';
+import type { ClaudeBridge } from './runtime/connect.ts';
 import { openTarget, positionOf, type OpenCommand, type RuntimeBridge, type SectionRefs } from './runtime/runtime.ts';
 import { actionFor, buildKeymap, type Action, type Keymap } from './shortcuts/shortcuts.ts';
 import { applyThemeCss } from './theme/theme.ts';
@@ -174,9 +174,9 @@ export class App {
     };
   }
 
-  /** Null in the browser build: there is no bundled MCP server there. */
-  connectInfo(): Promise<ConnectInfo> | null {
-    return this.runtime?.connectInfo() ?? null;
+  /** Null in the browser build: the MCP server needs the desktop app. */
+  get claude(): ClaudeBridge | null {
+    return this.runtime ?? null;
   }
 
   private async handleCommands(cmds: OpenCommand[]): Promise<void> {

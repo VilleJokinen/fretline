@@ -2,7 +2,7 @@
 // fsync, rename, with retries for Windows sharing violations.
 
 import { randomBytes } from 'node:crypto';
-import { mkdir, open, readdir, rename, rm, stat } from 'node:fs/promises';
+import { mkdir, open, readdir, readFile, rename, rm, stat } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 
 export const TMP_MARKER = '.tmp-';
@@ -57,7 +57,7 @@ export async function sweepTmp(dir: string, depth: number, now = Date.now()): Pr
 
 export async function readJson<T = unknown>(path: string): Promise<T | undefined> {
   try {
-    return JSON.parse(await Bun.file(path).text()) as T;
+    return JSON.parse(await readFile(path, 'utf8')) as T;
   } catch {
     return undefined;
   }

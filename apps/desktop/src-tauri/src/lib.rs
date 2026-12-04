@@ -4,6 +4,7 @@
 
 mod fsutil;
 mod library;
+mod mcp;
 mod paths;
 mod runtime;
 mod store;
@@ -85,33 +86,65 @@ fn kv_set(state: State<AppState>, key: String, value: Value) -> Result<(), Strin
     store::set(&state.root, &key, &value)
 }
 
-/// Where the bundled MCP server is, for Settings → Connect to Claude.
+/// The MCP server's install state, for Settings → Claude (docs/05#installing).
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 struct McpInfo {
+    /// Where the standalone server is (or will be) installed; Claude Code's config points here.
     server_path: String,
-    server_exists: bool,
+    /// Version of the installed server, None when it is not installed.
+    installed_version: Option<String>,
+    /// The app's version: the release the server and extension are downloaded from.
+    app_version: String,
+    release_url: String,
     data_dir: String,
     /// FRETLINE_HOME when set: the server must get the same value.
     fretline_home: Option<String>,
 }
 
+fn mcp_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .app_local_data_dir()
+        .map(|d| d.join("mcp"))
+        .map_err(|e| e.to_string())
+}
+
 #[tauri::command]
-fn mcp_info(state: State<AppState>) -> McpInfo {
-    // Tauri puts sidecars next to the main executable, without the target-triple suffix.
-    let name = format!("fretline-mcp{}", std::env::consts::EXE_SUFFIX);
-    let path = std::env::current_exe()
-        .ok()
-        .and_then(|p| p.parent().map(|d| d.join(&name)))
-        .unwrap_or_else(|| PathBuf::from(&name));
-    McpInfo {
-        server_exists: path.is_file(),
-        server_path: path.display().to_string(),
+fn mcp_info(app: tauri::AppHandle, state: State<AppState>) -> Result<McpInfo, String> {
+    let dir = mcp_dir(&app)?;
+    let version = app.package_info().version.to_string();
+    Ok(McpInfo {
+        server_path: dir.join(mcp::server_file_name()).display().to_string(),
+        installed_version: mcp::installed_version(&dir),
+        release_url: mcp::release_url(&version),
+        app_version: version,
         data_dir: state.root.display().to_string(),
         fretline_home: std::env::var("FRETLINE_HOME")
             .ok()
             .filter(|v| !v.is_empty()),
-    }
+    })
+}
+
+/// Download the standalone server matching the app version (~50 MB) and install it.
+#[tauri::command]
+async fn mcp_install(app: tauri::AppHandle) -> Result<McpInfo, String> {
+    let dir = mcp_dir(&app)?;
+    let version = app.package_info().version.to_string();
+    tauri::async_runtime::spawn_blocking(move || mcp::install_server(&dir, &version))
+        .await
+        .map_err(|e| e.to_string())??;
+    let state = app.state::<AppState>();
+    mcp_info(app.clone(), state)
+}
+
+/// Download the Claude Desktop extension and open it.
+#[tauri::command]
+async fn mcp_open_extension(app: tauri::AppHandle) -> Result<(), String> {
+    let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?;
+    let version = app.package_info().version.to_string();
+    tauri::async_runtime::spawn_blocking(move || mcp::open_extension(&dir, &version))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// The UI's open song, position and play state, copied into the heartbeat.
@@ -232,7 +265,9 @@ pub fn run() {
             kv_set,
             runtime_report,
             runtime_take_commands,
-            mcp_info
+            mcp_info,
+            mcp_install,
+            mcp_open_extension
         ])
         .build(tauri::generate_context!())
         .expect("error while building Fretline")

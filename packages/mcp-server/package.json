@@ -2,14 +2,16 @@
   "name": "@fretline/mcp-server",
   "version": "0.1.0",
   "private": true,
+  "license": "GPL-3.0-or-later",
   "type": "module",
   "bin": {
     "fretline-mcp": "./src/index.ts"
   },
   "scripts": {
     "dev": "bun src/index.ts",
-    "build": "bun build src/index.ts --compile --outfile dist/fretline-mcp",
-    "build:sidecar": "bun scripts/build-sidecar.ts"
+    "build": "bun build src/index.ts --compile --minify --outfile dist/fretline-mcp",
+    "build:node": "bun build src/index.ts --target=node --minify --outfile dist/fretline-mcp.mjs",
+    "release": "bun scripts/release.ts"
   },
   "dependencies": {
     "@fretline/song-core": "workspace:*",
@@ -18,6 +20,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@anthropic-ai/mcpb": "2.1.2",
     "@modelcontextprotocol/client": "2.4.0",
     "@types/node": "^26.6.11"
   }
