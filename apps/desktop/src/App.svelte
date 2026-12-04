@@ -66,9 +66,10 @@
   {#if showLibrary}
     <Library {app} />
   {/if}
-  <main>
+  <!-- The previous song's score stays in the alphaTab host until another one renders; hide it behind a load error. -->
+  <main class:stale={!!app.loadError && !app.score}>
     {#if app.loadError}
-      <div class="problem">
+      <div class="problem" role="alert">
         <strong>{app.loadError}</strong>
         {#if app.diagnostics.length}
           <ul>
@@ -76,6 +77,16 @@
               <li><code>{d.code}</code> {d.message} <span class="path">{d.path}</span></li>
             {/each}
           </ul>
+          {#if app.current?.format === 'json'}
+            <p class="next">
+              {app.current.author === 'claude'
+                ? 'Ask Claude to fix this song. It reopens here once it is saved.'
+                : 'Fix the file and import it again.'}
+            </p>
+          {/if}
+        {/if}
+        {#if app.current?.source === 'imported'}
+          <button onclick={() => app.current && app.removeSong(app.current)}>Remove from library</button>
         {/if}
       </div>
     {/if}
@@ -137,6 +148,9 @@
     min-height: 0;
     min-width: 0;
   }
+  main.stale :global(.scroller) {
+    visibility: hidden;
+  }
   .status {
     position: absolute;
     top: 10px;
@@ -154,6 +168,10 @@
     border: 1px solid var(--danger);
     border-radius: 8px;
     background: var(--surface);
+  }
+  .problem .next {
+    margin: 8px 0;
+    color: var(--text-dim);
   }
   .problem ul {
     margin: 8px 0 0;
