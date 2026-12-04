@@ -7,9 +7,11 @@
     "packages/*"
   ],
   "scripts": {
+    "dev:web": "cd apps/desktop && bun run dev",
+    "build:web": "cd apps/desktop && bun run build",
     "test": "bun test",
     "test:update-golden": "UPDATE_GOLDEN=1 bun test packages/song-core/test/golden.test.ts",
-    "typecheck": "tsc -p packages/song-core --noEmit",
+    "typecheck": "tsc -p packages/song-core --noEmit && cd apps/desktop && bun run check --threshold error",
     "lint": "prettier --check . && eslint .",
     "format": "prettier --write .",
     "bench": "bun bench/convert.ts",

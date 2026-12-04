@@ -1,0 +1,136 @@
+<script lang="ts">
+  import type { App } from '../app.svelte.ts';
+  import type { SongEntry } from '../library/library.ts';
+
+  let { app }: { app: App } = $props();
+
+  const authorMark = (e: SongEntry) => (e.author === 'claude' ? 'C' : e.author === 'import' ? 'I' : 'U');
+  const authorTitle = (e: SongEntry) => (e.author === 'claude' ? 'Written by Claude' : e.author === 'import' ? 'Imported file' : 'Written by you');
+</script>
+
+<aside class="library">
+  <div class="head">
+    <input type="search" placeholder="Search songs" bind:value={app.query} aria-label="Search songs" />
+    <button onclick={() => app.pickFile()} title="Import a file (Ctrl+O)">Import</button>
+  </div>
+  <ul>
+    {#each app.filtered as e (e.id)}
+      <li class:active={app.current?.id === e.id}>
+        <button class="row" onclick={() => app.open(e)}>
+          <span class="mark" title={authorTitle(e)}>{authorMark(e)}</span>
+          <span class="text">
+            <span class="title">{e.title}</span>
+            <span class="meta">
+              {e.format.toUpperCase()}{e.artist ? ` · ${e.artist}` : ''}{e.tags.length ? ` · ${e.tags.slice(0, 3).join(', ')}` : ''}
+            </span>
+          </span>
+          {#if e.difficulty}
+            <span class="dots" title="Difficulty {e.difficulty}/5">{'●'.repeat(e.difficulty)}{'○'.repeat(5 - e.difficulty)}</span>
+          {/if}
+        </button>
+        {#if e.source === 'imported'}
+          <button class="remove ghost" title="Remove from library" onclick={() => app.removeSong(e)}>×</button>
+        {/if}
+      </li>
+    {:else}
+      <li class="empty">{app.query ? 'No matches.' : 'No songs yet. Import a file or drop one here.'}</li>
+    {/each}
+  </ul>
+</aside>
+
+<style>
+  .library {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+  }
+  .head {
+    display: flex;
+    gap: 6px;
+    padding: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  input {
+    flex: 1;
+    min-width: 0;
+  }
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 4px;
+    overflow: auto;
+    flex: 1;
+  }
+  li {
+    position: relative;
+    display: flex;
+    border-radius: 6px;
+  }
+  li.active {
+    background: var(--surface2);
+  }
+  .row {
+    flex: 1;
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    text-align: left;
+    background: none;
+    border: none;
+    padding: 8px;
+    min-width: 0;
+  }
+  .row:hover {
+    background: var(--surface2);
+  }
+  .mark {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-size: 11px;
+    font-weight: 700;
+    background: var(--border);
+    color: var(--text-dim);
+  }
+  .text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .title,
+  .meta {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .meta {
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+  .dots {
+    margin-left: auto;
+    font-size: 8px;
+    letter-spacing: 1px;
+    color: var(--text-dim);
+  }
+  .remove {
+    position: absolute;
+    right: 4px;
+    top: 50%;
+    transform: translateY(-50%);
+    opacity: 0;
+  }
+  li:hover .remove,
+  .remove:focus-visible {
+    opacity: 1;
+  }
+  .empty {
+    padding: 16px 8px;
+    color: var(--text-dim);
+  }
+</style>

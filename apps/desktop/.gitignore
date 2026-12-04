@@ -1,0 +1,4 @@
+dist/
+# Copied from @coderline/alphatab by the alphaTab Vite plugin.
+public/font/
+public/soundfont/

@@ -6,6 +6,13 @@
       "runtimeExecutable": "node",
       "runtimeArgs": ["spike/m0/serve.mjs"],
       "port": 5178
+    },
+    {
+      "name": "desktop",
+      "runtimeExecutable": "bun",
+      "runtimeArgs": ["run", "dev:web"],
+      "port": 5181,
+      "autoPort": true
     }
   ]
 }

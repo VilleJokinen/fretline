@@ -52,6 +52,8 @@ fretline/
 bun install                         # all workspaces
 
 bun run dev                         # Tauri dev: Vite + Rust, hot reload
+bun run dev:web                     # frontend only, in a browser (http://localhost:5181)
+bun run build:web                   # frontend production build (apps/desktop/dist)
 bun run dev:mcp                     # MCP server from source (stdio)
 bun run inspect:mcp                 # MCP Inspector against the source server
 

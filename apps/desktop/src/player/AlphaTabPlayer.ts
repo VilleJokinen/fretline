@@ -1,0 +1,313 @@
+/**
+ * The only module that imports alphaTab (docs/06). Everything else talks to
+ * this wrapper, so an alphaTab upgrade touches this file plus the converter.
+ */
+import * as alphaTab from '@coderline/alphatab';
+import type { Theme, ViewMode } from '../settings/settings.ts';
+import { THEMES } from '../theme/theme.ts';
+import { buildTimeline, type RawBar, type Timeline } from './timeline.ts';
+
+export const SOUNDFONT_URL = '/soundfont/sonivox.sf2';
+export const FONT_DIR = '/font/';
+
+export interface TrackInfo {
+  index: number;
+  name: string;
+  isPercussion: boolean;
+  /** GM program, 0-based. */
+  program: number;
+}
+
+export interface LoadedScore {
+  title: string;
+  artist: string;
+  tracks: TrackInfo[];
+  timeline: Timeline;
+}
+
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface CursorPos {
+  x: number;
+  y: number;
+  h: number;
+  /** Written bar index the cursor is in. */
+  masterBarIndex: number;
+}
+
+type Listener<T> = (value: T) => void;
+
+class Emitter<T> {
+  private listeners = new Set<Listener<T>>();
+  on(fn: Listener<T>): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+  emit(value: T): void {
+    for (const fn of this.listeners) fn(value);
+  }
+}
+
+export interface PlayerOptions {
+  theme: Theme;
+  view: ViewMode;
+  scale: number;
+}
+
+function resources(theme: Theme) {
+  const t = THEMES[theme];
+  return {
+    mainGlyphColor: t.scoreGlyph,
+    secondaryGlyphColor: t.scoreSecondary,
+    staffLineColor: t.scoreStaffLine,
+    barSeparatorColor: t.scoreBarSeparator,
+    barNumberColor: t.scoreBarNumber,
+    scoreInfoColor: t.scoreInfo,
+  };
+}
+
+const layoutOf = (view: ViewMode) => (view === 'horizontal' ? alphaTab.LayoutMode.Horizontal : alphaTab.LayoutMode.Page);
+
+export class AlphaTabPlayer {
+  private readonly api: alphaTab.AlphaTabApi;
+  private renderedTracks = new Set<number>([0]);
+  private beatHint: alphaTab.midi.MidiTickLookupFindBeatResult | null = null;
+  private timeline: Timeline | null = null;
+
+  readonly onReady = new Emitter<void>();
+  readonly onSoundFontProgress = new Emitter<number>();
+  readonly onLoaded = new Emitter<LoadedScore>();
+  readonly onRenderStarted = new Emitter<void>();
+  readonly onRendered = new Emitter<void>();
+  readonly onState = new Emitter<{ playing: boolean; stopped: boolean }>();
+  readonly onPosition = new Emitter<{ ms: number; tick: number; isSeek: boolean }>();
+  readonly onFinished = new Emitter<void>();
+  /** User drag-selected a range in the score. */
+  readonly onRangeSelected = new Emitter<{ startTick: number; endTick: number } | null>();
+  readonly onError = new Emitter<Error>();
+
+  constructor(element: HTMLElement, opts: PlayerOptions) {
+    this.api = new alphaTab.AlphaTabApi(element, {
+      core: { fontDirectory: FONT_DIR, useWorkers: true, logLevel: alphaTab.LogLevel.Warning },
+      display: {
+        layoutMode: layoutOf(opts.view),
+        scale: opts.scale,
+        staveProfile: alphaTab.StaveProfile.Default,
+        resources: resources(opts.theme),
+      },
+      player: {
+        playerMode: alphaTab.PlayerMode.EnabledSynthesizer,
+        soundFont: SOUNDFONT_URL,
+        // alphaTab's own cursor stays enabled for click-to-seek and range selection,
+        // but is hidden with CSS: Fretline draws a latency-compensated cursor instead.
+        enableCursor: true,
+        enableAnimatedBeatCursor: false,
+        enableElementHighlighting: false,
+        enablePlaybackRangeSelection: true,
+        scrollMode: alphaTab.ScrollMode.Off,
+      },
+    });
+
+    const api = this.api;
+    api.playerReady.on(() => this.onReady.emit());
+    api.soundFontLoad.on((e) => this.onSoundFontProgress.emit(e.total ? e.loaded / e.total : 0));
+    api.renderStarted.on(() => this.onRenderStarted.emit());
+    api.postRenderFinished.on(() => this.onRendered.emit());
+    api.error.on((e) => this.onError.emit(e));
+    api.playerStateChanged.on((e) => this.onState.emit({ playing: e.state === alphaTab.synth.PlayerState.Playing, stopped: e.stopped }));
+    api.playerPositionChanged.on((e) => this.onPosition.emit({ ms: e.currentTime, tick: e.currentTick, isSeek: e.isSeek }));
+    api.playerFinished.on(() => this.onFinished.emit());
+    api.playbackRangeChanged.on((e) =>
+      this.onRangeSelected.emit(e.playbackRange ? { startTick: e.playbackRange.startTick, endTick: e.playbackRange.endTick } : null),
+    );
+    api.midiLoaded.on(() => this.emitLoaded());
+  }
+
+  // ── Loading ────────────────────────────────────────────────────────────
+
+  loadTex(tex: string, tracks: number[]): void {
+    this.reset(tracks);
+    this.api.tex(tex, tracks);
+  }
+
+  /** Guitar Pro, MusicXML, or other binary formats alphaTab can import. */
+  loadBytes(bytes: Uint8Array, tracks: number[]): boolean {
+    this.reset(tracks);
+    return this.api.load(bytes, tracks);
+  }
+
+  private reset(tracks: number[]): void {
+    this.renderedTracks = new Set(tracks);
+    this.beatHint = null;
+    this.timeline = null;
+  }
+
+  private emitLoaded(): void {
+    const score = this.api.score;
+    const cache = this.api.tickCache;
+    if (!score || !cache) return;
+    const raw: RawBar[] = cache.masterBars.map((mb) => ({
+      masterBarIndex: mb.masterBar.index,
+      startTick: mb.start,
+      endTick: mb.end,
+      tempo: mb.tempo,
+      tempoChanges: mb.tempoChanges.map((c) => ({ tick: c.tick < mb.start ? mb.start + c.tick : c.tick, tempo: c.tempo })),
+      section: mb.masterBar.section ? mb.masterBar.section.text || mb.masterBar.section.marker || null : null,
+      timeSignature: [mb.masterBar.timeSignatureNumerator, mb.masterBar.timeSignatureDenominator],
+    }));
+    this.timeline = buildTimeline(raw);
+    this.onLoaded.emit({
+      title: score.title,
+      artist: score.artist,
+      tracks: score.tracks.map((t) => ({
+        index: t.index,
+        name: t.name,
+        isPercussion: t.isPercussion,
+        program: t.playbackInfo.program,
+      })),
+      timeline: this.timeline,
+    });
+  }
+
+  // ── Transport ──────────────────────────────────────────────────────────
+
+  play(): void {
+    this.api.play();
+  }
+  pause(): void {
+    this.api.pause();
+  }
+  stop(): void {
+    this.api.stop();
+  }
+  get isReady(): boolean {
+    return this.api.isReadyForPlayback;
+  }
+  seekTick(tick: number): void {
+    this.api.tickPosition = Math.max(0, Math.round(tick));
+  }
+  get tickPosition(): number {
+    return this.api.tickPosition;
+  }
+  set speed(value: number) {
+    this.api.playbackSpeed = value;
+  }
+  setLoop(range: { startTick: number; endTick: number } | null, enabled: boolean): void {
+    if (range) {
+      const r = new alphaTab.synth.PlaybackRange();
+      r.startTick = range.startTick;
+      r.endTick = range.endTick;
+      this.api.playbackRange = r;
+    } else {
+      this.api.playbackRange = null;
+    }
+    this.api.isLooping = enabled;
+  }
+  set countIn(on: boolean) {
+    this.api.countInVolume = on ? 1 : 0;
+  }
+  setMetronome(on: boolean, volume: number): void {
+    this.api.metronomeVolume = on ? volume : 0;
+  }
+  set masterVolume(v: number) {
+    this.api.masterVolume = v;
+  }
+
+  // ── Mixer ──────────────────────────────────────────────────────────────
+
+  private track(i: number): alphaTab.model.Track[] {
+    const t = this.api.score?.tracks[i];
+    return t ? [t] : [];
+  }
+  setMute(i: number, on: boolean): void {
+    this.api.changeTrackMute(this.track(i), on);
+  }
+  setSolo(i: number, on: boolean): void {
+    this.api.changeTrackSolo(this.track(i), on);
+  }
+  setVolume(i: number, v: number): void {
+    this.api.changeTrackVolume(this.track(i), v);
+  }
+
+  /** Which tracks are drawn. Playback always includes every track. */
+  showTracks(indices: number[]): void {
+    const score = this.api.score;
+    if (!score) return;
+    const tracks = indices.map((i) => score.tracks[i]).filter((t): t is alphaTab.model.Track => !!t);
+    if (!tracks.length) return;
+    this.renderedTracks = new Set(tracks.map((t) => t.index));
+    this.beatHint = null;
+    this.api.renderTracks(tracks);
+  }
+
+  // ── Display ────────────────────────────────────────────────────────────
+
+  setView(view: ViewMode): void {
+    this.api.settings.display.layoutMode = layoutOf(view);
+    this.rerender();
+  }
+  setScale(scale: number): void {
+    this.api.settings.display.scale = scale;
+    this.rerender();
+  }
+  setTheme(theme: Theme): void {
+    const res = this.api.settings.display.resources;
+    for (const [k, v] of Object.entries(resources(theme))) {
+      (res as unknown as Record<string, alphaTab.model.Color>)[k] = alphaTab.model.Color.fromJson(v)!;
+    }
+    this.rerender();
+  }
+  private rerender(): void {
+    this.api.updateSettings();
+    if (this.api.score) this.api.render();
+    this.beatHint = null;
+  }
+
+  /** Visual bounds of a written bar on the first rendered staff system it appears in. */
+  barBounds(masterBarIndex: number): { bar: Rect; system: Rect } | null {
+    const mb = this.api.boundsLookup?.findMasterBarByIndex(masterBarIndex);
+    if (!mb) return null;
+    const sys = mb.staffSystemBounds?.visualBounds ?? mb.visualBounds;
+    const b = mb.visualBounds;
+    return { bar: { x: b.x, y: b.y, w: b.w, h: b.h }, system: { x: sys.x, y: sys.y, w: sys.w, h: sys.h } };
+  }
+
+  /** Beat cursor position at a (played) tick, interpolated towards the next beat. */
+  cursorAt(tick: number): CursorPos | null {
+    const cache = this.api.tickCache;
+    const bounds = this.api.boundsLookup;
+    if (!cache || !bounds) return null;
+    const found = cache.findBeat(this.renderedTracks, tick, this.beatHint);
+    if (!found) return null;
+    this.beatHint = found;
+    const bb = bounds.findBeat(found.beat);
+    if (!bb) return null;
+    const mbb = bb.barBounds.masterBarBounds;
+    const line = mbb.visualBounds;
+    const startX = bb.onNotesX;
+    const lookup = found.beatLookup;
+    const span = lookup.end - lookup.start;
+    const frac = span > 0 ? Math.min(1, Math.max(0, (tick - lookup.start) / span)) : 0;
+
+    let endX = mbb.realBounds.x + mbb.realBounds.w;
+    const next = found.nextBeat ? bounds.findBeat(found.nextBeat.beat) : null;
+    if (next && next.barBounds.masterBarBounds.staffSystemBounds === mbb.staffSystemBounds && next.onNotesX > startX) {
+      endX = next.onNotesX;
+    }
+    return {
+      x: startX + (endX - startX) * frac,
+      y: line.y,
+      h: line.h,
+      masterBarIndex: found.masterBar.masterBar.index,
+    };
+  }
+
+  destroy(): void {
+    this.api.destroy();
+  }
+}

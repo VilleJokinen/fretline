@@ -1,0 +1,154 @@
+<script lang="ts">
+  import { App } from './app.svelte.ts';
+  import Library from './components/Library.svelte';
+  import Mixer from './components/Mixer.svelte';
+  import ScoreView from './components/ScoreView.svelte';
+  import SettingsDialog from './components/SettingsDialog.svelte';
+  import Transport from './components/Transport.svelte';
+
+  const app = new App();
+  (window as unknown as { fretline: App }).fretline = app;
+
+  let dragging = $state(false);
+  const showLibrary = $derived(app.settings.display.showLibrary && !app.practiceMode);
+  const showMixer = $derived(app.settings.display.showMixer && !app.practiceMode && app.mixer.length > 0);
+
+  function onDrop(e: DragEvent) {
+    e.preventDefault();
+    dragging = false;
+    if (e.dataTransfer?.files.length) void app.importFiles(e.dataTransfer.files);
+  }
+</script>
+
+<svelte:window
+  onkeydown={(e) => app.handleKey(e)}
+  ondragover={(e) => {
+    e.preventDefault();
+    dragging = true;
+  }}
+  ondragleave={(e) => {
+    if (!e.relatedTarget) dragging = false;
+  }}
+  ondrop={onDrop}
+/>
+
+<div class="app" class:no-library={!showLibrary}>
+  <Transport {app} />
+  {#if showLibrary}
+    <Library {app} />
+  {/if}
+  <main>
+    {#if app.loadError}
+      <div class="problem">
+        <strong>{app.loadError}</strong>
+        {#if app.diagnostics.length}
+          <ul>
+            {#each app.diagnostics as d, i (i)}
+              <li><code>{d.code}</code> {d.message} <span class="path">{d.path}</span></li>
+            {/each}
+          </ul>
+        {/if}
+      </div>
+    {/if}
+    {#if !app.soundFontReady}
+      <div class="status">Loading sounds… {Math.round(app.soundFontProgress * 100)} %</div>
+    {:else if app.rendering && !app.score}
+      <div class="status">Rendering…</div>
+    {/if}
+    <ScoreView {app} />
+  </main>
+  {#if showMixer}
+    <Mixer {app} />
+  {/if}
+</div>
+
+{#if dragging}
+  <div class="drop">Drop Guitar Pro, MusicXML, alphaTex or Song JSON files to import</div>
+{/if}
+{#if app.toast}
+  <div class="toast" role="status">{app.toast}</div>
+{/if}
+
+<SettingsDialog {app} />
+
+<style>
+  .app {
+    display: grid;
+    grid-template-columns: 260px 1fr;
+    grid-template-rows: auto 1fr auto;
+    grid-template-areas:
+      'transport transport'
+      'library main'
+      'mixer mixer';
+    height: 100vh;
+  }
+  .app.no-library {
+    grid-template-columns: 1fr;
+    grid-template-areas: 'transport' 'main' 'mixer';
+  }
+  .app > :global(.transport) {
+    grid-area: transport;
+  }
+  .app > :global(.library) {
+    grid-area: library;
+  }
+  .app > :global(.mixer) {
+    grid-area: mixer;
+  }
+  main {
+    grid-area: main;
+    position: relative;
+    min-height: 0;
+    min-width: 0;
+  }
+  .status {
+    position: absolute;
+    top: 10px;
+    right: 14px;
+    z-index: 5;
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    background: var(--surface2);
+    color: var(--text-dim);
+  }
+  .problem {
+    margin: 16px;
+    padding: 12px 16px;
+    border: 1px solid var(--danger);
+    border-radius: 8px;
+    background: var(--surface);
+  }
+  .problem ul {
+    margin: 8px 0 0;
+    padding-left: 18px;
+  }
+  .problem .path {
+    color: var(--text-dim);
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+  .drop {
+    position: fixed;
+    inset: 12px;
+    display: grid;
+    place-items: center;
+    border: 2px dashed var(--accent);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--bg) 85%, transparent);
+    font-size: 18px;
+    pointer-events: none;
+    z-index: 20;
+  }
+  .toast {
+    position: fixed;
+    bottom: 64px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 8px 14px;
+    border-radius: 8px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    z-index: 30;
+  }
+</style>
