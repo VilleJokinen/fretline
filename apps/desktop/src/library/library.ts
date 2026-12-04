@@ -1,0 +1,216 @@
+/**
+ * Song library. In the browser build the library is the bundled fixtures plus
+ * files imported by the user (kept in IndexedDB). The Tauri build replaces the
+ * `LibraryBackend` with one that reads `<data dir>/library/` and watches it.
+ */
+import { toAlphaTex, validate, type Diagnostic, type Song } from '@fretline/song-core';
+
+export type SongFormat = 'json' | 'atex' | 'gp' | 'musicxml';
+export type Author = 'claude' | 'user' | 'import';
+
+export interface SongEntry {
+  id: string;
+  title: string;
+  artist?: string;
+  tags: string[];
+  author: Author;
+  format: SongFormat;
+  source: 'builtin' | 'imported';
+  addedAt: number;
+  difficulty?: number;
+}
+
+export type LoadedSource =
+  | { kind: 'tex'; tex: string; song?: Song; diagnostics: Diagnostic[] }
+  | { kind: 'bytes'; bytes: Uint8Array }
+  | { kind: 'invalid'; diagnostics: Diagnostic[] };
+
+export interface LibraryBackend {
+  list(): Promise<SongEntry[]>;
+  read(id: string): Promise<{ entry: SongEntry; data: string | Uint8Array } | null>;
+  add(name: string, data: Uint8Array): Promise<SongEntry>;
+  remove(id: string): Promise<void>;
+  rename(id: string, title: string, artist?: string): Promise<void>;
+}
+
+export const IMPORT_EXTENSIONS = ['.gp', '.gp3', '.gp4', '.gp5', '.gpx', '.musicxml', '.xml', '.mxl', '.atex', '.json'];
+
+export function formatOf(fileName: string): SongFormat | null {
+  const ext = fileName.toLowerCase().slice(fileName.lastIndexOf('.'));
+  if (ext === '.json') return 'json';
+  if (ext === '.atex' || ext === '.tex') return 'atex';
+  if (ext === '.musicxml' || ext === '.xml' || ext === '.mxl') return 'musicxml';
+  if (ext.startsWith('.gp')) return 'gp';
+  return null;
+}
+
+/** Turn stored song data into something the player can load. */
+export function prepare(format: SongFormat, data: string | Uint8Array): LoadedSource {
+  const text = () => (typeof data === 'string' ? data : new TextDecoder().decode(data));
+  if (format === 'atex') return { kind: 'tex', tex: text(), diagnostics: [] };
+  if (format === 'json') {
+    const result = validate(text());
+    if (!result.ok || !result.song) return { kind: 'invalid', diagnostics: result.diagnostics };
+    return { kind: 'tex', tex: toAlphaTex(result.song).tex, song: result.song, diagnostics: result.diagnostics };
+  }
+  return { kind: 'bytes', bytes: typeof data === 'string' ? new TextEncoder().encode(data) : data };
+}
+
+function entryFromSongJson(id: string, text: string, source: SongEntry['source'], addedAt: number): SongEntry {
+  let meta: Record<string, unknown> = {};
+  try {
+    const parsed = JSON.parse(text) as { meta?: Record<string, unknown> };
+    meta = parsed.meta ?? {};
+  } catch {
+    /* listed anyway; the validator reports it on open */
+  }
+  const author = meta.author;
+  return {
+    id,
+    title: typeof meta.title === 'string' ? meta.title : id,
+    artist: typeof meta.artist === 'string' ? meta.artist : undefined,
+    tags: Array.isArray(meta.tags) ? meta.tags.filter((t): t is string => typeof t === 'string') : [],
+    author: author === 'claude' || author === 'user' || author === 'import' ? author : 'user',
+    format: 'json',
+    source,
+    addedAt,
+    difficulty: typeof meta.difficulty === 'number' ? meta.difficulty : undefined,
+  };
+}
+
+const baseName = (name: string) => name.replace(/\.[^.]+$/, '');
+
+/** Case-insensitive subsequence match score; higher is better, -1 means no match. */
+export function fuzzyScore(query: string, text: string): number {
+  const q = query.toLowerCase().trim();
+  if (!q) return 0;
+  const t = text.toLowerCase();
+  const direct = t.indexOf(q);
+  if (direct >= 0) return 1000 - direct;
+  let score = 0;
+  let pos = -1;
+  for (const ch of q) {
+    if (ch === ' ') continue;
+    const next = t.indexOf(ch, pos + 1);
+    if (next < 0) return -1;
+    score += next === pos + 1 ? 5 : 1;
+    pos = next;
+  }
+  return score;
+}
+
+export function searchLibrary(entries: SongEntry[], query: string): SongEntry[] {
+  if (!query.trim()) return entries;
+  return entries
+    .map((e) => ({ e, s: fuzzyScore(query, [e.title, e.artist ?? '', e.tags.join(' ')].join(' ')) }))
+    .filter((x) => x.s >= 0)
+    .sort((a, b) => b.s - a.s)
+    .map((x) => x.e);
+}
+
+// ── Browser backend ──────────────────────────────────────────────────────
+
+interface StoredFile {
+  id: string;
+  name: string;
+  format: SongFormat;
+  bytes: Uint8Array;
+  title: string;
+  artist?: string;
+  addedAt: number;
+}
+
+function idb<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open('fretline', 1);
+    open.onupgradeneeded = () => open.result.createObjectStore('files', { keyPath: 'id' });
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const tx = db.transaction('files', mode);
+      const req = fn(tx.objectStore('files'));
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+      tx.oncomplete = () => db.close();
+    };
+  });
+}
+
+function newId(): string {
+  // Sortable enough for a local library: time prefix + random suffix.
+  return Date.now().toString(36).toUpperCase().padStart(10, '0') + Math.random().toString(36).slice(2, 10).toUpperCase();
+}
+
+export class BrowserLibrary implements LibraryBackend {
+  private builtins: Map<string, { entry: SongEntry; text: string }> | null = null;
+
+  private async loadBuiltins() {
+    if (this.builtins) return this.builtins;
+    // Inside the method so the module stays importable outside Vite (unit tests).
+    const builtinFiles = import.meta.glob('../../../../packages/fixtures/valid/*.json', {
+      query: '?raw',
+      import: 'default',
+    }) as Record<string, () => Promise<string>>;
+    const map = new Map<string, { entry: SongEntry; text: string }>();
+    await Promise.all(
+      Object.entries(builtinFiles).map(async ([path, load]) => {
+        const text = await load();
+        const id = 'builtin:' + baseName(path.slice(path.lastIndexOf('/') + 1));
+        map.set(id, { entry: entryFromSongJson(id, text, 'builtin', 0), text });
+      }),
+    );
+    this.builtins = map;
+    return map;
+  }
+
+  async list(): Promise<SongEntry[]> {
+    const [builtins, files] = await Promise.all([this.loadBuiltins(), idb<StoredFile[]>('readonly', (s) => s.getAll())]);
+    const imported = files.map((f) => this.entryOf(f));
+    const all = [...imported.sort((a, b) => b.addedAt - a.addedAt), ...[...builtins.values()].map((b) => b.entry)];
+    return all;
+  }
+
+  private entryOf(f: StoredFile): SongEntry {
+    if (f.format === 'json') {
+      const e = entryFromSongJson(f.id, new TextDecoder().decode(f.bytes), 'imported', f.addedAt);
+      return f.title && f.title !== baseName(f.name) ? { ...e, title: f.title } : e;
+    }
+    return {
+      id: f.id,
+      title: f.title,
+      artist: f.artist,
+      tags: [],
+      author: 'import',
+      format: f.format,
+      source: 'imported',
+      addedAt: f.addedAt,
+    };
+  }
+
+  async read(id: string) {
+    const builtins = await this.loadBuiltins();
+    const b = builtins.get(id);
+    if (b) return { entry: b.entry, data: b.text };
+    const f = await idb<StoredFile | undefined>('readonly', (s) => s.get(id));
+    return f ? { entry: this.entryOf(f), data: f.bytes } : null;
+  }
+
+  async add(name: string, data: Uint8Array): Promise<SongEntry> {
+    const format = formatOf(name);
+    if (!format) throw new Error(`Unsupported file type: ${name}`);
+    const file: StoredFile = { id: newId(), name, format, bytes: data, title: baseName(name), addedAt: Date.now() };
+    await idb('readwrite', (s) => s.put(file));
+    return this.entryOf(file);
+  }
+
+  async remove(id: string): Promise<void> {
+    if (id.startsWith('builtin:')) return;
+    await idb('readwrite', (s) => s.delete(id));
+  }
+
+  async rename(id: string, title: string, artist?: string): Promise<void> {
+    const f = await idb<StoredFile | undefined>('readonly', (s) => s.get(id));
+    if (!f || (f.title === title && f.artist === artist)) return;
+    await idb('readwrite', (s) => s.put({ ...f, title, artist }));
+  }
+}

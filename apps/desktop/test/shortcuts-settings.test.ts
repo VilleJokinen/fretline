@@ -1,0 +1,134 @@
+import { describe, expect, test } from 'bun:test';
+import { formatOf, fuzzyScore, searchLibrary, type SongEntry } from '../src/library/library.ts';
+import { DEFAULT_SETTINGS, MemoryStore, mergeSettings, mergeViewState } from '../src/settings/settings.ts';
+import {
+  ACTIONS,
+  actionFor,
+  bindingLabel,
+  bindingOf,
+  buildKeymap,
+  DEFAULT_SHORTCUTS,
+  normaliseBinding,
+} from '../src/shortcuts/shortcuts.ts';
+import { contrastRatio, THEMES } from '../src/theme/theme.ts';
+
+const key = (code: string, mods: Partial<Record<'ctrlKey' | 'shiftKey' | 'altKey' | 'metaKey', boolean>> = {}) => ({
+  code,
+  ctrlKey: false,
+  shiftKey: false,
+  altKey: false,
+  metaKey: false,
+  ...mods,
+});
+
+describe('shortcuts', () => {
+  test('every action has a unique default binding', () => {
+    const bindings = ACTIONS.map((a) => normaliseBinding(DEFAULT_SHORTCUTS[a]));
+    expect(new Set(bindings).size).toBe(ACTIONS.length);
+  });
+
+  test('default keymap resolves the documented keys', () => {
+    const map = buildKeymap();
+    expect(actionFor(map, key('Space'))).toBe('playPause');
+    expect(actionFor(map, key('ArrowLeft', { shiftKey: true }))).toBe('prevSection');
+    expect(actionFor(map, key('KeyB', { ctrlKey: true }))).toBe('toggleLibrary');
+    expect(actionFor(map, key('KeyB', { metaKey: true }))).toBe('toggleLibrary');
+    expect(actionFor(map, key('Digit3'))).toBe('solo3');
+    expect(actionFor(map, key('Digit3', { shiftKey: true }))).toBe('mute3');
+    expect(actionFor(map, key('KeyQ'))).toBeUndefined();
+  });
+
+  test('user overrides replace the default binding', () => {
+    const map = buildKeymap({ playPause: 'shift+ctrl+p' });
+    expect(actionFor(map, key('KeyP', { ctrlKey: true, shiftKey: true }))).toBe('playPause');
+    expect(actionFor(map, key('Space'))).toBeUndefined();
+  });
+
+  test('binding helpers', () => {
+    expect(bindingOf(key('KeyL', { shiftKey: true, ctrlKey: true, altKey: true }))).toBe('Ctrl+Alt+Shift+KeyL');
+    expect(normaliseBinding('alt+5')).toBe('Alt+Digit5');
+    expect(bindingLabel('Shift+ArrowLeft')).toBe('Shift+Left');
+    expect(bindingLabel('BracketLeft')).toBe('[');
+  });
+});
+
+describe('settings', () => {
+  test('garbage falls back to defaults', () => {
+    expect(mergeSettings(undefined)).toEqual(DEFAULT_SETTINGS);
+    expect(mergeSettings('nope')).toEqual(DEFAULT_SETTINGS);
+    expect(mergeSettings({ theme: 'neon', audio: { latencyOffsetMs: 'x' } })).toEqual(DEFAULT_SETTINGS);
+  });
+
+  test('values are clamped and kept', () => {
+    const s = mergeSettings({
+      theme: 'light',
+      audio: { latencyOffsetMs: 900 },
+      display: { zoom: 0.1 },
+      shortcuts: { stop: 'KeyS', bad: 3 },
+    });
+    expect(s.theme).toBe('light');
+    expect(s.audio.latencyOffsetMs).toBe(200);
+    expect(s.display.zoom).toBe(0.5);
+    expect(s.shortcuts).toEqual({ stop: 'KeyS' });
+  });
+
+  test('view state round-trips through a store', () => {
+    const store = new MemoryStore();
+    store.set('view.x', {
+      zoom: 1.4,
+      view: 'horizontal',
+      speed: 0.8,
+      loop: { firstBar: 2, lastBar: 5, enabled: true },
+      mute: [1, -1, 'a'],
+      shown: [0, 2],
+    });
+    expect(mergeViewState(store.get('view.x'))).toEqual({
+      zoom: 1.4,
+      view: 'horizontal',
+      speed: 0.8,
+      loop: { firstBar: 2, lastBar: 5, enabled: true },
+      mute: [1],
+      shown: [0, 2],
+    });
+    expect(mergeViewState({ speed: 9, view: 'highway' })).toEqual({ speed: 2 });
+  });
+});
+
+describe('theme', () => {
+  test('fret numbers meet 7:1 contrast in both themes', () => {
+    for (const t of Object.values(THEMES)) {
+      expect(contrastRatio(t.scoreGlyph, t.bg)).toBeGreaterThanOrEqual(7);
+      expect(contrastRatio(t.text, t.bg)).toBeGreaterThanOrEqual(7);
+    }
+  });
+});
+
+describe('library helpers', () => {
+  test('format detection', () => {
+    expect(formatOf('song.GP5')).toBe('gp');
+    expect(formatOf('a.gpx')).toBe('gp');
+    expect(formatOf('a.musicxml')).toBe('musicxml');
+    expect(formatOf('a.mxl')).toBe('musicxml');
+    expect(formatOf('a.atex')).toBe('atex');
+    expect(formatOf('a.json')).toBe('json');
+    expect(formatOf('a.mp3')).toBeNull();
+  });
+
+  test('fuzzy search ranks direct matches first', () => {
+    const e = (title: string, tags: string[] = []): SongEntry => ({
+      id: title,
+      title,
+      tags,
+      author: 'user',
+      format: 'json',
+      source: 'builtin',
+      addedAt: 0,
+    });
+    const list = [e('Glass Harbor', ['arpeggio']), e('Low Tide Chug', ['palm-mute']), e('Seven Locks', ['odd-time'])];
+    expect(searchLibrary(list, 'tide').map((x) => x.title)).toEqual(['Low Tide Chug']);
+    expect(searchLibrary(list, 'palm')[0]!.title).toBe('Low Tide Chug');
+    expect(searchLibrary(list, 'svlk')[0]!.title).toBe('Seven Locks');
+    expect(searchLibrary(list, '')).toHaveLength(3);
+    expect(fuzzyScore('zzz', 'Glass')).toBe(-1);
+  });
+});

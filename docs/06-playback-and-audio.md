@@ -79,12 +79,14 @@ Rules:
 - `sync()` on every position event, seek, loop wrap, speed change and play/pause.
 - If an incoming position is **behind** the interpolated time by < 15 ms, ease towards it over ~100 ms instead of jumping, to avoid visible back-steps. Any larger error snaps.
 - Song time ↔ tick conversion uses alphaTab's tempo map (from the loaded MIDI), not the song's base tempo, because tempo changes exist.
+- **Verified in M2 (alphaTab 1.9.0):** `PositionChangedEventArgs.currentTime` is scaled by `playbackSpeed` (at 50 % it reports twice the song time). The clock therefore syncs from `currentTick` mapped through the tempo map (`player/timeline.ts`), never from `currentTime`. Position events arrive about every 10 ms; the interpolation error at sync is ~1 ms median, < 10 ms p95.
+- alphaTab's own cursor is hidden with CSS but left enabled, because click-to-seek and drag-to-select a loop range depend on it. Fretline draws its own beat cursor and current/next-bar tints from `boundsLookup` + `tickCache.findBeat`, at the latency-compensated time.
 
 ### Output latency compensation
 
 What you **see** must match what you **hear**. Audio leaves the speakers `outputLatency` ms after it's generated.
 
-- Read `AudioContext.outputLatency` (and `baseLatency`) when available. Allow a manual offset in Settings → Audio (−100…+200 ms) with a calibration screen: a flashing beat plus a click, where the user nudges until they line up.
+- Read `AudioContext.outputLatency` (and `baseLatency`) when available (not wired yet: alphaTab doesn't expose its context). Allow a manual offset in Settings → Audio (−100…+200 ms) with a calibration screen: a flashing beat plus a click, where the user nudges until they line up.
 - All visuals render at `clock.now() − latencyOffset`.
 
 ## Audio routing (reference setup)

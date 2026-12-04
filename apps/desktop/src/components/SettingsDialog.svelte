@@ -1,0 +1,304 @@
+<script lang="ts">
+  import { onDestroy } from 'svelte';
+  import type { App } from '../app.svelte.ts';
+  import { LATENCY_RANGE } from '../settings/settings.ts';
+  import { ACTIONS, bindingLabel, bindingOf, DEFAULT_SHORTCUTS, type Action } from '../shortcuts/shortcuts.ts';
+
+  let { app }: { app: App } = $props();
+  let dialog: HTMLDialogElement;
+
+  $effect(() => {
+    if (app.settingsOpen && !dialog.open) dialog.showModal();
+    if (!app.settingsOpen && dialog.open) dialog.close();
+  });
+
+  // ── Latency calibration: a click every beat and a flash drawn at
+  //    (audio time − offset). Nudge the offset until they line up.
+  let calibrating = $state(false);
+  let flash: HTMLDivElement | undefined = $state();
+  let ctx: AudioContext | null = null;
+  let raf = 0;
+  let timer = 0;
+  const BEAT = 0.5; // 120 BPM
+
+  function startCalibration() {
+    ctx = new AudioContext();
+    const start = ctx.currentTime + 0.2;
+    let next = 0;
+    const schedule = () => {
+      if (!ctx) return;
+      while (start + next * BEAT < ctx.currentTime + 0.3) {
+        const t = start + next * BEAT;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.frequency.value = next % 4 === 0 ? 1500 : 1000;
+        gain.gain.setValueAtTime(0.5, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + 0.06);
+        next++;
+      }
+    };
+    timer = window.setInterval(schedule, 50);
+    schedule();
+    const draw = () => {
+      raf = requestAnimationFrame(draw);
+      if (!ctx || !flash) return;
+      const shown = ctx.currentTime - app.settings.audio.latencyOffsetMs / 1000 - start;
+      const phase = shown < 0 ? 1 : (shown % BEAT) / BEAT;
+      flash.style.opacity = phase < 0.12 ? '1' : '0.08';
+    };
+    draw();
+    calibrating = true;
+  }
+
+  function stopCalibration() {
+    clearInterval(timer);
+    cancelAnimationFrame(raf);
+    void ctx?.close();
+    ctx = null;
+    calibrating = false;
+  }
+  onDestroy(stopCalibration);
+
+  // ── Shortcut remapping ─────────────────────────────────────────────────
+  let capturing = $state<Action | null>(null);
+  function capture(e: KeyboardEvent, action: Action) {
+    if (capturing !== action) return;
+    if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const binding = e.code === 'Escape' ? null : bindingOf(e);
+    app.updateSettings((s) => {
+      if (binding === null || binding === DEFAULT_SHORTCUTS[action]) delete s.shortcuts[action];
+      else s.shortcuts[action] = binding;
+    });
+    capturing = null;
+  }
+
+  const labels: Partial<Record<Action, string>> = {
+    playPause: 'Play / pause',
+    stop: 'Stop, return to start',
+    loopToggle: 'Toggle loop',
+    loopStart: 'Loop start at bar',
+    loopEnd: 'Loop end at bar',
+    prevBar: 'Previous bar',
+    nextBar: 'Next bar',
+    prevSection: 'Previous section',
+    nextSection: 'Next section',
+    home: 'To start',
+    speedUp: 'Speed +5 %',
+    speedDown: 'Speed −5 %',
+    speedUpFine: 'Speed +1 %',
+    speedDownFine: 'Speed −1 %',
+    countIn: 'Count-in',
+    metronome: 'Metronome',
+    myPart: 'Mute my part',
+    cycleView: 'Cycle views',
+    toggleLibrary: 'Toggle library',
+    toggleMixer: 'Toggle mixer',
+    importFile: 'Import file',
+    practiceMode: 'Practice mode',
+    zoomIn: 'Zoom in',
+    zoomOut: 'Zoom out',
+    zoomReset: 'Reset zoom',
+  };
+  const listed = ACTIONS.filter((a) => labels[a]);
+
+  function close() {
+    stopCalibration();
+    capturing = null;
+    app.settingsOpen = false;
+  }
+</script>
+
+<dialog bind:this={dialog} onclose={close} onkeydown={(e) => e.stopPropagation()}>
+  <header>
+    <h2>Settings</h2>
+    <button class="ghost" onclick={close} aria-label="Close">×</button>
+  </header>
+
+  <section>
+    <h3>Display</h3>
+    <label>
+      Theme
+      <select value={app.settings.theme} onchange={(e) => app.setTheme(e.currentTarget.value as 'dark' | 'light')}>
+        <option value="dark">Dark</option>
+        <option value="light">Light</option>
+      </select>
+    </label>
+    <label>
+      Default view
+      <select
+        value={app.settings.display.defaultView}
+        onchange={(e) => app.updateSettings((s) => (s.display.defaultView = e.currentTarget.value as 'page' | 'horizontal'))}
+      >
+        <option value="page">Page</option>
+        <option value="horizontal">Horizontal</option>
+      </select>
+    </label>
+    <label class="check">
+      <input
+        type="checkbox"
+        checked={app.settings.display.reducedMotion}
+        onchange={(e) => app.updateSettings((s) => (s.display.reducedMotion = e.currentTarget.checked))}
+      />
+      Reduced motion (no smooth scrolling)
+    </label>
+  </section>
+
+  <section>
+    <h3>Audio</h3>
+    <label>
+      Master volume
+      <input
+        type="range"
+        min="0"
+        max="1"
+        step="0.05"
+        value={app.settings.audio.masterVolume}
+        oninput={(e) => app.updateSettings((s) => (s.audio.masterVolume = Number(e.currentTarget.value)))}
+      />
+    </label>
+    <label>
+      Metronome volume
+      <input
+        type="range"
+        min="0.1"
+        max="2"
+        step="0.1"
+        value={app.settings.audio.metronomeVolume}
+        oninput={(e) => app.updateSettings((s) => (s.audio.metronomeVolume = Number(e.currentTarget.value)))}
+      />
+    </label>
+    <label>
+      Latency offset: {app.settings.audio.latencyOffsetMs} ms
+      <input
+        type="range"
+        min={LATENCY_RANGE[0]}
+        max={LATENCY_RANGE[1]}
+        step="1"
+        value={app.settings.audio.latencyOffsetMs}
+        oninput={(e) => app.updateSettings((s) => (s.audio.latencyOffsetMs = Number(e.currentTarget.value)))}
+      />
+    </label>
+    <div class="calibrate">
+      <div class="flash" bind:this={flash}></div>
+      <p>
+        The cursor is drawn this many ms behind the audio clock. Start the click, then move the slider until the flash lands on each click.
+      </p>
+      <button onclick={() => (calibrating ? stopCalibration() : startCalibration())}>{calibrating ? 'Stop click' : 'Start click'}</button>
+    </div>
+  </section>
+
+  <section>
+    <h3>Practice</h3>
+    <label class="check">
+      <input
+        type="checkbox"
+        checked={app.settings.practice.returnToStart}
+        onchange={(e) => app.updateSettings((s) => (s.practice.returnToStart = e.currentTarget.checked))}
+      />
+      Stop returns to where playback started
+    </label>
+  </section>
+
+  <section>
+    <h3>Shortcuts</h3>
+    <p class="hint">Click a shortcut, then press the new key. Esc resets it to the default.</p>
+    <div class="keys">
+      {#each listed as a (a)}
+        <span>{labels[a]}</span>
+        <button class="key" class:capturing={capturing === a} onclick={() => (capturing = a)} onkeydown={(e) => capture(e, a)}>
+          {capturing === a ? 'Press a key…' : bindingLabel(app.settings.shortcuts[a] ?? DEFAULT_SHORTCUTS[a])}
+        </button>
+      {/each}
+    </div>
+    <p class="hint">1–8 solo a track, Shift+1–8 mute it.</p>
+  </section>
+</dialog>
+
+<style>
+  dialog {
+    width: min(560px, 92vw);
+    max-height: 86vh;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--text);
+  }
+  dialog::backdrop {
+    background: rgb(0 0 0 / 0.5);
+  }
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    background: var(--surface);
+  }
+  h2 {
+    margin: 0;
+    font-size: 16px;
+  }
+  h3 {
+    margin: 0 0 8px;
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-dim);
+  }
+  section {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    display: grid;
+    gap: 10px;
+  }
+  label {
+    display: grid;
+    grid-template-columns: 1fr 1.2fr;
+    align-items: center;
+    gap: 12px;
+  }
+  label.check {
+    display: flex;
+  }
+  .calibrate {
+    display: grid;
+    grid-template-columns: 48px 1fr auto;
+    gap: 12px;
+    align-items: center;
+  }
+  .calibrate p,
+  .hint {
+    margin: 0;
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+  .flash {
+    width: 48px;
+    height: 48px;
+    border-radius: 8px;
+    background: var(--accent);
+    opacity: 0.08;
+  }
+  .keys {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 4px 12px;
+    align-items: center;
+  }
+  .key {
+    min-width: 110px;
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+  .key.capturing {
+    border-color: var(--accent);
+  }
+</style>

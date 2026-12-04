@@ -1,0 +1,178 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import type { App } from '../app.svelte.ts';
+  import { sectionLabel, sectionPass } from '../player/timeline.ts';
+  import { bindingLabel, DEFAULT_SHORTCUTS, type Action } from '../shortcuts/shortcuts.ts';
+
+  let { app }: { app: App } = $props();
+
+  const key = (a: Action) => bindingLabel(app.settings.shortcuts[a] ?? DEFAULT_SHORTCUTS[a]);
+  const tip = (label: string, a: Action) => `${label} (${key(a)})`;
+
+  // Time readout refreshes a few times a second, not per frame.
+  let time = $state('0:00');
+  const fmt = (ms: number) => {
+    const s = Math.max(0, Math.floor(ms / 1000));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  };
+  onMount(() => {
+    const id = setInterval(() => {
+      const total = app.timeline?.totalMs ?? 0;
+      time = `${fmt(app.clock.now())} / ${fmt(total)}`;
+    }, 250);
+    return () => clearInterval(id);
+  });
+
+  const tl = $derived(app.score ? app.timeline : null);
+  const bar = $derived(tl?.bars[app.bar]);
+  const sectionIndex = $derived(bar?.sectionIndex ?? -1);
+  const pass = $derived(tl ? sectionPass(tl, app.bar) : null);
+  const loopLabel = $derived.by(() => {
+    const l = app.loop;
+    if (!l || !tl) return 'Loop';
+    const a = tl.bars[l.firstBar];
+    const b = tl.bars[l.lastBar];
+    const s = a && a.sectionIndex >= 0 ? tl.sections[a.sectionIndex] : undefined;
+    if (s && s.firstBar === l.firstBar && s.firstBar + s.passBars - 1 === l.lastBar) return `Loop ${sectionLabel(tl, a!.sectionIndex)}`;
+    return `Loop ${l.firstBar + 1}–${(b?.index ?? l.lastBar) + 1}`;
+  });
+
+  function onSection(e: Event) {
+    const v = Number((e.currentTarget as HTMLSelectElement).value);
+    if (v >= 0) app.loopSection(v);
+    (e.currentTarget as HTMLSelectElement).blur();
+  }
+</script>
+
+<header class="transport">
+  <div class="group">
+    <button class="play" onclick={() => app.playPause()} title={tip(app.playing ? 'Pause' : 'Play', 'playPause')} disabled={!app.score || !app.soundFontReady}>
+      {#if app.playing}
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg>
+      {:else}
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l12-7z" /></svg>
+      {/if}
+      <span class="sr">{app.playing ? 'Pause' : 'Play'}</span>
+    </button>
+    <button onclick={() => app.stop()} title={tip('Stop and return', 'stop')} disabled={!app.score}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1" /></svg>
+      <span class="sr">Stop</span>
+    </button>
+  </div>
+
+  <div class="group">
+    <button class:on={app.loop?.enabled} onclick={() => app.toggleLoop()} title={tip('Toggle loop', 'loopToggle')} disabled={!app.score}>
+      {loopLabel}
+    </button>
+    {#if app.loop}
+      <button class="ghost" onclick={() => app.clearLoop()} title="Clear loop">×</button>
+    {/if}
+    {#if tl && tl.sections.length}
+      <select value={-1} onchange={onSection} title="Loop a section">
+        <option value={-1} disabled>
+          {sectionIndex >= 0 ? sectionLabel(tl, sectionIndex) : 'Sections'}{pass ? ` · ${pass.pass}/${pass.of}` : ''}
+        </option>
+        {#each tl.sections as s, i (i)}
+          <option value={i}>{sectionLabel(tl, i)} · bar {s.firstBar + 1}</option>
+        {/each}
+      </select>
+    {/if}
+  </div>
+
+  <div class="group speed" title="Speed (↑/↓ ±5 %, Shift ±1 %)">
+    <button class="ghost" onclick={() => app.setSpeed(app.speed - 0.05)} aria-label="Slower">−</button>
+    <span class="value"><strong>{Math.round(app.speed * 100)} %</strong> <small>{app.effectiveBpm() || '–'} BPM</small></span>
+    <button class="ghost" onclick={() => app.setSpeed(app.speed + 0.05)} aria-label="Faster">+</button>
+  </div>
+
+  <div class="group">
+    <button class:on={app.settings.practice.countIn !== 'off'} onclick={() => app.toggleCountIn()} title={tip('Count-in', 'countIn')}>Count-in</button>
+    <button class:on={app.settings.practice.metronome} onclick={() => app.toggleMetronome()} title={tip('Metronome', 'metronome')}>Metro</button>
+    <button class:on={app.myPartMuted} onclick={() => app.toggleMyPart()} title={tip('Play along: mute my part', 'myPart')}>Play along</button>
+  </div>
+
+  <div class="spacer"></div>
+
+  <div class="group readout">
+    <span>Bar {app.score ? app.bar + 1 : '–'}{tl ? ` / ${tl.bars.length}` : ''}</span>
+    <span class="time">{time}</span>
+  </div>
+
+  <div class="group">
+    <button onclick={() => app.cycleView()} title={tip('Switch view', 'cycleView')}>{app.view === 'page' ? 'Page' : 'Horizontal'}</button>
+    <button class="ghost" onclick={() => app.setZoom(app.zoom - 0.1)} title={tip('Zoom out', 'zoomOut')} aria-label="Zoom out">−</button>
+    <span class="value small">{Math.round(app.zoom * 100)} %</span>
+    <button class="ghost" onclick={() => app.setZoom(app.zoom + 0.1)} title={tip('Zoom in', 'zoomIn')} aria-label="Zoom in">+</button>
+    <button class="ghost" onclick={() => (app.settingsOpen = true)} title="Settings" aria-label="Settings">
+      <svg viewBox="0 0 24 24" aria-hidden="true"
+        ><path
+          d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Zm8.6 4.9-1.9-.3a6.9 6.9 0 0 1-.6 1.5l1.1 1.6-1.5 1.5-1.6-1.1c-.5.3-1 .5-1.5.6l-.3 1.9h-2.1l-.3-1.9a6.9 6.9 0 0 1-1.5-.6l-1.6 1.1-1.5-1.5 1.1-1.6a6.9 6.9 0 0 1-.6-1.5l-1.9-.3v-2.1l1.9-.3c.1-.5.3-1 .6-1.5L5.3 7.3l1.5-1.5 1.6 1.1c.5-.3 1-.5 1.5-.6l.3-1.9h2.1l.3 1.9c.5.1 1 .3 1.5.6l1.6-1.1 1.5 1.5-1.1 1.6c.3.5.5 1 .6 1.5l1.9.3v2.1Z"
+        /></svg
+      >
+    </button>
+  </div>
+</header>
+
+<style>
+  .transport {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 8px 12px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+  .group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .spacer {
+    flex: 1;
+  }
+  .play {
+    width: 40px;
+    height: 36px;
+    background: var(--accent);
+    color: var(--accent-text);
+    border-color: transparent;
+  }
+  .play:hover:not(:disabled) {
+    filter: brightness(1.08);
+    background: var(--accent);
+  }
+  svg {
+    width: 18px;
+    height: 18px;
+    fill: currentColor;
+    display: block;
+  }
+  .value {
+    min-width: 92px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .value.small {
+    min-width: 44px;
+    color: var(--text-dim);
+  }
+  .value small {
+    color: var(--text-dim);
+  }
+  .readout {
+    gap: 12px;
+    color: var(--text-dim);
+    font-variant-numeric: tabular-nums;
+  }
+  .time {
+    min-width: 88px;
+  }
+  .sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+</style>

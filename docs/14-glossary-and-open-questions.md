@@ -28,7 +28,7 @@
 |---|---|---|---|
 | Q1 | Project name | "Fretline" is a placeholder. Check trademark / GitHub / domain conflicts | Before public repo |
 | Q2 | Project license | MIT (simple) vs. MPL-2.0 (matches alphaTab, keeps file-level changes open) vs. GPL-3.0. alphaTab's own license must be confirmed and respected | Before `0.2.0` |
-| Q3 | Default SoundFont | Must be redistributable, ≤ 30 MB, decent distortion guitar + drums. Evaluate candidates (incl. the one alphaTab's samples use) and record their licenses | M2 |
+| Q3 | Default SoundFont | **Interim (M2):** the SONiVOX EAS bank shipped inside `@coderline/alphatab` (`sonivox.sf2`, 1.35 MB, Apache-2.0, from the Android Open Source Project). Redistributable and tiny, but the distortion guitar is thin. Still evaluate a better GM bank ≤ 30 MB before `0.2.0` | M2 |
 | Q4 | Pinned alphaTab version | **Decided (M1): 1.9.0**, pinned exactly in `package.json`. The docs site also has a "next" version with evolving alphaTex; track it, and expect golden files to change on upgrade | M1 |
 | Q5 | Zod schema as MCP `inputSchema` vs. loose schema | Depends on generated JSON Schema size and how strictly clients enforce it | M3 |
 | Q6 | Arrangement expansion vs. alphaTex jumps | v1 expands. Revisit if very long songs render slowly | M5 |

@@ -1,0 +1,159 @@
+/**
+ * App settings (docs/09 `settings.json`) and per-song view state (`view.json`).
+ * Pure merge/clamp logic here; persistence goes through a `KeyValueStore`.
+ */
+
+export type Theme = 'dark' | 'light';
+export type ViewMode = 'page' | 'horizontal';
+export type CountInMode = 'off' | 'firstPass';
+
+export interface Settings {
+  version: 1;
+  theme: Theme;
+  audio: { soundFont: string; latencyOffsetMs: number; masterVolume: number; metronomeVolume: number };
+  practice: { countIn: CountInMode; metronome: boolean; returnToStart: boolean };
+  display: { zoom: number; defaultView: ViewMode; reducedMotion: boolean; showLibrary: boolean; showMixer: boolean };
+  shortcuts: Partial<Record<string, string>>;
+}
+
+export interface ViewState {
+  zoom?: number;
+  view?: ViewMode;
+  speed?: number;
+  loop?: { firstBar: number; lastBar: number; enabled: boolean } | null;
+  /** Track indices muted / soloed / volumes (0..1.5) and which are "my part". */
+  mute?: number[];
+  solo?: number[];
+  volume?: Record<number, number>;
+  myTracks?: number[];
+  myPartMuted?: boolean;
+  /** Track indices drawn in the score. */
+  shown?: number[];
+}
+
+export const LATENCY_RANGE = [-100, 200] as const;
+export const ZOOM_RANGE = [0.5, 2.5] as const;
+export const SPEED_RANGE = [0.25, 2] as const;
+
+export const DEFAULT_SETTINGS: Settings = {
+  version: 1,
+  theme: 'dark',
+  audio: { soundFont: 'default', latencyOffsetMs: 0, masterVolume: 0.9, metronomeVolume: 1 },
+  practice: { countIn: 'off', metronome: false, returnToStart: true },
+  display: { zoom: 1, defaultView: 'page', reducedMotion: false, showLibrary: true, showMixer: true },
+  shortcuts: {},
+};
+
+export const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, Math.max(lo, v));
+
+function isObj(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function pick<T>(v: unknown, ok: (x: unknown) => boolean, fallback: T): T {
+  return ok(v) ? (v as T) : fallback;
+}
+
+const isNum = (x: unknown) => typeof x === 'number' && Number.isFinite(x);
+const isBool = (x: unknown) => typeof x === 'boolean';
+const oneOf =
+  (...vals: string[]) =>
+  (x: unknown) =>
+    typeof x === 'string' && vals.includes(x);
+
+/** Merge untrusted stored JSON over defaults. Unknown or invalid fields fall back. */
+export function mergeSettings(stored: unknown): Settings {
+  const d = DEFAULT_SETTINGS;
+  const s = isObj(stored) ? stored : {};
+  const audio = isObj(s.audio) ? s.audio : {};
+  const practice = isObj(s.practice) ? s.practice : {};
+  const display = isObj(s.display) ? s.display : {};
+  const shortcuts: Record<string, string> = {};
+  if (isObj(s.shortcuts)) for (const [k, v] of Object.entries(s.shortcuts)) if (typeof v === 'string') shortcuts[k] = v;
+
+  return {
+    version: 1,
+    theme: pick(s.theme, oneOf('dark', 'light'), d.theme),
+    audio: {
+      soundFont: pick(audio.soundFont, (x) => typeof x === 'string', d.audio.soundFont),
+      latencyOffsetMs: clamp(pick(audio.latencyOffsetMs, isNum, d.audio.latencyOffsetMs), LATENCY_RANGE),
+      masterVolume: clamp(pick(audio.masterVolume, isNum, d.audio.masterVolume), [0, 1]),
+      metronomeVolume: clamp(pick(audio.metronomeVolume, isNum, d.audio.metronomeVolume), [0, 2]),
+    },
+    practice: {
+      countIn: pick(practice.countIn, oneOf('off', 'firstPass'), d.practice.countIn),
+      metronome: pick(practice.metronome, isBool, d.practice.metronome),
+      returnToStart: pick(practice.returnToStart, isBool, d.practice.returnToStart),
+    },
+    display: {
+      zoom: clamp(pick(display.zoom, isNum, d.display.zoom), ZOOM_RANGE),
+      defaultView: pick(display.defaultView, oneOf('page', 'horizontal'), d.display.defaultView),
+      reducedMotion: pick(display.reducedMotion, isBool, d.display.reducedMotion),
+      showLibrary: pick(display.showLibrary, isBool, d.display.showLibrary),
+      showMixer: pick(display.showMixer, isBool, d.display.showMixer),
+    },
+    shortcuts,
+  };
+}
+
+export function mergeViewState(stored: unknown): ViewState {
+  if (!isObj(stored)) return {};
+  const v: ViewState = {};
+  if (isNum(stored.zoom)) v.zoom = clamp(stored.zoom as number, ZOOM_RANGE);
+  if (oneOf('page', 'horizontal')(stored.view)) v.view = stored.view as ViewMode;
+  if (isNum(stored.speed)) v.speed = clamp(stored.speed as number, SPEED_RANGE);
+  const ints = (x: unknown) => (Array.isArray(x) ? x.filter((n): n is number => Number.isInteger(n) && n >= 0) : undefined);
+  const mute = ints(stored.mute);
+  const solo = ints(stored.solo);
+  const mine = ints(stored.myTracks);
+  if (mute) v.mute = mute;
+  if (solo) v.solo = solo;
+  if (mine) v.myTracks = mine;
+  const shown = ints(stored.shown);
+  if (shown) v.shown = shown;
+  if (isBool(stored.myPartMuted)) v.myPartMuted = stored.myPartMuted as boolean;
+  if (isObj(stored.volume)) {
+    v.volume = {};
+    for (const [k, val] of Object.entries(stored.volume)) if (isNum(val)) v.volume[Number(k)] = clamp(val as number, [0, 1.5]);
+  }
+  const loop = stored.loop;
+  if (isObj(loop) && Number.isInteger(loop.firstBar) && Number.isInteger(loop.lastBar)) {
+    v.loop = { firstBar: loop.firstBar as number, lastBar: loop.lastBar as number, enabled: loop.enabled === true };
+  }
+  return v;
+}
+
+/** Minimal persistence seam: localStorage in the browser, files under the data dir in Tauri. */
+export interface KeyValueStore {
+  get(key: string): unknown;
+  set(key: string, value: unknown): void;
+}
+
+export class LocalStore implements KeyValueStore {
+  constructor(
+    private readonly prefix = 'fretline.',
+    private readonly storage: Storage = localStorage,
+  ) {}
+  get(key: string): unknown {
+    try {
+      const raw = this.storage.getItem(this.prefix + key);
+      return raw == null ? undefined : JSON.parse(raw);
+    } catch {
+      return undefined;
+    }
+  }
+  set(key: string, value: unknown): void {
+    this.storage.setItem(this.prefix + key, JSON.stringify(value));
+  }
+}
+
+export class MemoryStore implements KeyValueStore {
+  readonly data = new Map<string, string>();
+  get(key: string): unknown {
+    const raw = this.data.get(key);
+    return raw == null ? undefined : JSON.parse(raw);
+  }
+  set(key: string, value: unknown): void {
+    this.data.set(key, JSON.stringify(value));
+  }
+}

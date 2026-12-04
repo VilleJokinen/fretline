@@ -1,0 +1,648 @@
+/**
+ * Application controller: owns settings, library, the player and transport
+ * state. Svelte components read the reactive fields and call methods.
+ *
+ * Per-frame work (cursor, tints, scrolling) never goes through here: ScoreView
+ * reads `clock` directly and only writes `bar` when the bar changes.
+ */
+import type { Diagnostic } from '@fretline/song-core';
+import { BrowserLibrary, formatOf, prepare, searchLibrary, type LibraryBackend, type SongEntry } from './library/library.ts';
+import { AlphaTabPlayer, type LoadedScore } from './player/AlphaTabPlayer.ts';
+import { PlaybackClock } from './player/clock.ts';
+import { barIndexAtTick, barRange, msToTick, tempoAtTick, tickToMs, type Timeline } from './player/timeline.ts';
+import {
+  clamp,
+  LocalStore,
+  mergeSettings,
+  mergeViewState,
+  SPEED_RANGE,
+  ZOOM_RANGE,
+  type KeyValueStore,
+  type Settings,
+  type ViewMode,
+  type ViewState,
+} from './settings/settings.ts';
+import { actionFor, buildKeymap, type Action, type Keymap } from './shortcuts/shortcuts.ts';
+import { applyThemeCss } from './theme/theme.ts';
+
+export interface MixerTrack {
+  index: number;
+  name: string;
+  isPercussion: boolean;
+  mute: boolean;
+  solo: boolean;
+  volume: number;
+  /** Part of "my part" (muted by P in play-along mode). */
+  mine: boolean;
+  /** Drawn in the score. */
+  shown: boolean;
+}
+
+export interface LoopState {
+  firstBar: number;
+  lastBar: number;
+  enabled: boolean;
+}
+
+const GUITAR_PROGRAMS = { min: 24, max: 31 };
+const PREV_BAR_GRACE_MS = 600;
+
+export class App {
+  settings = $state<Settings>(mergeSettings(undefined));
+  entries = $state<SongEntry[]>([]);
+  query = $state('');
+  current = $state<SongEntry | null>(null);
+  diagnostics = $state<Diagnostic[]>([]);
+  loadError = $state<string | null>(null);
+  score = $state.raw<LoadedScore | null>(null);
+
+  soundFontReady = $state(false);
+  soundFontProgress = $state(0);
+  rendering = $state(false);
+  /** Bumped after every finished render, so overlays re-measure. */
+  renderVersion = $state(0);
+  playing = $state(false);
+  speed = $state(1);
+  loop = $state<LoopState | null>(null);
+  /** Played bar index under the (latency-compensated) cursor. */
+  bar = $state(0);
+  view = $state<ViewMode>('page');
+  zoom = $state(1);
+  mixer = $state<MixerTrack[]>([]);
+  myPartMuted = $state(false);
+  practiceMode = $state(false);
+  settingsOpen = $state(false);
+  toast = $state<string | null>(null);
+
+  readonly clock = new PlaybackClock();
+  player: AlphaTabPlayer | null = null;
+  timeline = $state.raw<Timeline | null>(null);
+
+  private keymap: Keymap = buildKeymap();
+  private playStartTick = 0;
+  private initPending = false;
+  private loadedTracks: number[] = [0];
+  private viewSaveTimer = 0;
+  private toastTimer = 0;
+  private fileInput: HTMLInputElement | null = null;
+
+  constructor(
+    private readonly store: KeyValueStore = new LocalStore(),
+    readonly library: LibraryBackend = new BrowserLibrary(),
+  ) {
+    this.settings = mergeSettings(store.get('settings'));
+    this.keymap = buildKeymap(this.settings.shortcuts);
+    this.view = this.settings.display.defaultView;
+    this.zoom = this.settings.display.zoom;
+    applyThemeCss(this.settings.theme);
+  }
+
+  get filtered(): SongEntry[] {
+    return searchLibrary(this.entries, this.query);
+  }
+
+  // ── Lifecycle ──────────────────────────────────────────────────────────
+
+  attach(element: HTMLElement): void {
+    const p = new AlphaTabPlayer(element, { theme: this.settings.theme, view: this.view, scale: this.zoom });
+    this.player = p;
+    p.masterVolume = this.settings.audio.masterVolume;
+    p.countIn = this.settings.practice.countIn !== 'off';
+    p.setMetronome(this.settings.practice.metronome, this.settings.audio.metronomeVolume);
+
+    p.onSoundFontProgress.on((v) => (this.soundFontProgress = v));
+    p.onReady.on(() => (this.soundFontReady = true));
+    p.onRenderStarted.on(() => (this.rendering = true));
+    p.onRendered.on(() => {
+      this.rendering = false;
+      this.renderVersion++;
+    });
+    p.onError.on((e) => {
+      console.error(e);
+      this.loadError = e.message;
+      this.rendering = false;
+    });
+    p.onState.on(({ playing }) => {
+      this.playing = playing;
+      this.clock.setPlaying(playing);
+    });
+    // alphaTab's currentTime is scaled by playback speed; the clock runs in song
+    // time, so map the tick through the tempo map instead.
+    p.onPosition.on(({ tick, isSeek }) => this.timeline && this.clock.sync(tickToMs(this.timeline, tick), isSeek));
+    p.onLoaded.on((s) => this.onScoreLoaded(s));
+    p.onRangeSelected.on((r) => this.onRangeSelected(r));
+  }
+
+  async refreshLibrary(): Promise<void> {
+    this.entries = await this.library.list();
+  }
+
+  async start(): Promise<void> {
+    await this.refreshLibrary();
+    const last = this.store.get('lastSong');
+    const entry = this.entries.find((e) => e.id === last) ?? this.entries[0];
+    if (entry) await this.open(entry);
+  }
+
+  // ── Songs ──────────────────────────────────────────────────────────────
+
+  async open(entry: SongEntry): Promise<void> {
+    const p = this.player;
+    if (!p) return;
+    if (this.playing) p.pause();
+    const stored = await this.library.read(entry.id);
+    if (!stored) {
+      this.loadError = `Song ${entry.title} is no longer in the library.`;
+      return;
+    }
+    this.current = entry;
+    this.loadError = null;
+    this.diagnostics = [];
+    this.score = null;
+    this.timeline = null;
+    this.mixer = [];
+    this.store.set('lastSong', entry.id);
+
+    const src = prepare(entry.format, stored.data);
+    if (src.kind === 'invalid') {
+      this.diagnostics = src.diagnostics;
+      this.loadError = 'This song does not pass validation.';
+      return;
+    }
+    const view = this.viewState();
+    this.speed = view.speed ?? 1;
+    this.zoom = view.zoom ?? this.settings.display.zoom;
+    this.view = view.view ?? this.settings.display.defaultView;
+    p.speed = this.speed;
+    p.setScale(this.zoom);
+    p.setView(this.view);
+    this.clock.setSpeed(this.speed);
+    this.clock.sync(0, true);
+    this.bar = 0;
+    this.playStartTick = 0;
+    this.initPending = true;
+    this.songTrackRoles = null;
+
+    if (src.kind === 'tex') {
+      this.diagnostics = src.diagnostics.filter((d) => d.severity !== 'info');
+      const tracks = src.song?.tracks ?? [];
+      this.songTrackRoles = tracks.map((t) => t.role);
+      const firstMine = tracks.findIndex((t) => t.role === 'lead' || t.role === 'rhythm');
+      this.loadedTracks = view.shown?.length ? view.shown : [Math.max(0, firstMine)];
+      p.loadTex(src.tex, this.loadedTracks);
+    } else if (!p.loadBytes(src.bytes, (this.loadedTracks = view.shown?.length ? view.shown : [0]))) {
+      this.loadError = 'alphaTab could not read this file.';
+    }
+  }
+
+  private onScoreLoaded(s: LoadedScore): void {
+    this.score = s;
+    this.timeline = s.timeline;
+    if (!this.initPending) return;
+    this.initPending = false;
+    const p = this.player!;
+    const view = this.viewState();
+
+    // Rename imports to the title stored in the file.
+    const cur = this.current;
+    if (cur && cur.source === 'imported' && cur.format !== 'json' && s.title && s.title !== cur.title) {
+      this.current = { ...cur, title: s.title, artist: s.artist || undefined };
+      void this.library.rename(cur.id, s.title, s.artist || undefined).then(() => this.refreshLibrary());
+    }
+
+    const roles = this.songRoles();
+    const defaultMine = (i: number) => {
+      const t = s.tracks[i]!;
+      if (roles) return roles[i] === 'lead' || roles[i] === 'rhythm';
+      return !t.isPercussion && t.program >= GUITAR_PROGRAMS.min && t.program <= GUITAR_PROGRAMS.max;
+    };
+    let shown = view.shown?.filter((i) => i < s.tracks.length) ?? [];
+    if (!shown.length) {
+      shown = s.tracks
+        .filter((t) => defaultMine(t.index))
+        .map((t) => t.index)
+        .slice(0, 1);
+      if (!shown.length) shown = [0];
+    }
+    this.mixer = s.tracks.map((t) => ({
+      index: t.index,
+      name: t.name || `Track ${t.index + 1}`,
+      isPercussion: t.isPercussion,
+      mute: view.mute?.includes(t.index) ?? false,
+      solo: view.solo?.includes(t.index) ?? false,
+      volume: view.volume?.[t.index] ?? 1,
+      mine: view.myTracks ? view.myTracks.includes(t.index) : defaultMine(t.index),
+      shown: shown.includes(t.index),
+    }));
+    this.myPartMuted = view.myPartMuted ?? false;
+    this.applyMixer();
+    if (shown.join() !== this.loadedTracks.join()) p.showTracks(shown);
+    this.loop = view.loop && view.loop.lastBar < s.timeline.bars.length ? view.loop : null;
+    this.applyLoop();
+  }
+
+  private songRoles(): (string | undefined)[] | null {
+    // Only Song JSON carries roles; the converter keeps track order.
+    const cur = this.current;
+    if (!cur || cur.format !== 'json') return null;
+    return this.songTrackRoles;
+  }
+  private songTrackRoles: (string | undefined)[] | null = null;
+
+  async importFiles(files: FileList | File[]): Promise<void> {
+    let last: SongEntry | null = null;
+    for (const file of Array.from(files)) {
+      if (!formatOf(file.name)) {
+        this.notify(`Can't import ${file.name}: unsupported file type.`);
+        continue;
+      }
+      try {
+        last = await this.library.add(file.name, new Uint8Array(await file.arrayBuffer()));
+      } catch (e) {
+        this.notify(`Import failed: ${(e as Error).message}`);
+      }
+    }
+    await this.refreshLibrary();
+    if (last) await this.open(last);
+  }
+
+  async removeSong(entry: SongEntry): Promise<void> {
+    await this.library.remove(entry.id);
+    await this.refreshLibrary();
+  }
+
+  pickFile(): void {
+    if (!this.fileInput) {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.multiple = true;
+      input.accept = '.gp,.gp3,.gp4,.gp5,.gpx,.musicxml,.xml,.mxl,.atex,.json';
+      input.onchange = () => input.files && void this.importFiles(input.files);
+      this.fileInput = input;
+    }
+    this.fileInput.value = '';
+    this.fileInput.click();
+  }
+
+  // ── Transport ──────────────────────────────────────────────────────────
+
+  /** Song tick under the visual cursor. */
+  currentTick(): number {
+    const tl = this.timeline;
+    if (!tl) return 0;
+    return msToTick(tl, this.clock.now());
+  }
+
+  playPause(): void {
+    const p = this.player;
+    if (!p || !this.score) return;
+    if (this.playing) {
+      p.pause();
+    } else {
+      this.playStartTick = p.tickPosition;
+      p.play();
+    }
+  }
+
+  stop(): void {
+    const p = this.player;
+    if (!p) return;
+    if (this.settings.practice.returnToStart) {
+      p.pause();
+      this.seekTick(this.playStartTick);
+    } else {
+      p.stop();
+    }
+  }
+
+  seekTick(tick: number): void {
+    const p = this.player;
+    const tl = this.timeline;
+    if (!p || !tl) return;
+    p.seekTick(tick);
+    this.clock.sync(tickToMs(tl, tick), true);
+    this.bar = barIndexAtTick(tl, tick);
+    if (!this.playing) this.playStartTick = tick;
+  }
+
+  seekBar(index: number): void {
+    const tl = this.timeline;
+    if (!tl || !tl.bars.length) return;
+    const bar = tl.bars[clamp(index, [0, tl.bars.length - 1])]!;
+    this.seekTick(bar.startTick);
+  }
+
+  stepBar(delta: number): void {
+    const tl = this.timeline;
+    if (!tl) return;
+    const ms = this.clock.now();
+    const i = barIndexAtTick(tl, msToTick(tl, ms));
+    const bar = tl.bars[i];
+    if (delta < 0 && bar && ms - bar.startMs > PREV_BAR_GRACE_MS * this.speed) this.seekBar(i);
+    else this.seekBar(i + delta);
+  }
+
+  stepSection(delta: number): void {
+    const tl = this.timeline;
+    if (!tl || !tl.sections.length) return this.stepBar(delta);
+    const ms = this.clock.now();
+    const bar = tl.bars[barIndexAtTick(tl, msToTick(tl, ms))]!;
+    let si = bar.sectionIndex;
+    if (delta < 0) {
+      const start = tl.bars[tl.sections[si]?.firstBar ?? 0]!;
+      if (si >= 0 && ms - start.startMs > PREV_BAR_GRACE_MS * this.speed) return this.seekBar(start.index);
+      si = Math.max(0, si - 1);
+    } else {
+      si = Math.min(tl.sections.length - 1, si + 1);
+    }
+    this.seekBar(tl.sections[si]!.firstBar);
+  }
+
+  setSpeed(value: number): void {
+    this.speed = Math.round(clamp(value, SPEED_RANGE) * 100) / 100;
+    if (this.player) this.player.speed = this.speed;
+    this.clock.setSpeed(this.speed);
+    this.saveView();
+  }
+
+  /** Effective BPM at the cursor. */
+  effectiveBpm(): number {
+    const tl = this.timeline;
+    const bar = tl?.bars[this.bar];
+    if (!tl || !bar) return 0;
+    return Math.round(tempoAtTick(tl, bar.startTick) * this.speed);
+  }
+
+  // ── Loop ───────────────────────────────────────────────────────────────
+
+  setLoop(firstBar: number, lastBar: number, enabled = true): void {
+    this.loop = { firstBar: Math.min(firstBar, lastBar), lastBar: Math.max(firstBar, lastBar), enabled };
+    this.applyLoop();
+    this.saveView();
+  }
+
+  loopSection(sectionIndex: number): void {
+    const s = this.timeline?.sections[sectionIndex];
+    if (!s) return;
+    // A repeated section ("Riff ×4") loops one pass: same music, quicker restart.
+    this.setLoop(s.firstBar, s.firstBar + s.passBars - 1, true);
+    this.seekBar(s.firstBar);
+  }
+
+  toggleLoop(): void {
+    const tl = this.timeline;
+    if (!tl) return;
+    if (this.loop) {
+      this.loop = { ...this.loop, enabled: !this.loop.enabled };
+      this.applyLoop();
+      this.saveView();
+      return;
+    }
+    // No range yet: loop the section under the cursor (or the whole song).
+    const bar = tl.bars[this.bar];
+    const s = bar ? tl.sections[bar.sectionIndex] : undefined;
+    if (s) this.loopSection(bar!.sectionIndex);
+    else this.setLoop(0, tl.bars.length - 1, true);
+  }
+
+  setLoopStart(): void {
+    const end = this.loop ? Math.max(this.loop.lastBar, this.bar) : this.bar;
+    this.setLoop(this.bar, end, this.loop?.enabled ?? true);
+  }
+
+  setLoopEnd(): void {
+    const start = this.loop ? Math.min(this.loop.firstBar, this.bar) : this.bar;
+    this.setLoop(start, this.bar, this.loop?.enabled ?? true);
+  }
+
+  clearLoop(): void {
+    this.loop = null;
+    this.applyLoop();
+    this.saveView();
+  }
+
+  private applyLoop(): void {
+    const p = this.player;
+    const tl = this.timeline;
+    if (!p || !tl) return;
+    const l = this.loop;
+    p.setLoop(l && l.enabled ? barRange(tl, l.firstBar, l.lastBar) : null, !!l?.enabled);
+  }
+
+  private onRangeSelected(r: { startTick: number; endTick: number } | null): void {
+    const tl = this.timeline;
+    if (!tl || !r) return;
+    const first = barIndexAtTick(tl, r.startTick);
+    const last = barIndexAtTick(tl, Math.max(r.startTick, r.endTick - 1));
+    this.loop = { firstBar: first, lastBar: last, enabled: true };
+    this.applyLoop();
+    this.saveView();
+  }
+
+  // ── Count-in / metronome ───────────────────────────────────────────────
+
+  toggleCountIn(): void {
+    this.updateSettings((s) => (s.practice.countIn = s.practice.countIn === 'off' ? 'firstPass' : 'off'));
+    if (this.player) this.player.countIn = this.settings.practice.countIn !== 'off';
+  }
+
+  toggleMetronome(): void {
+    this.updateSettings((s) => (s.practice.metronome = !s.practice.metronome));
+    this.player?.setMetronome(this.settings.practice.metronome, this.settings.audio.metronomeVolume);
+  }
+
+  // ── Mixer ──────────────────────────────────────────────────────────────
+
+  private applyMixer(): void {
+    const p = this.player;
+    if (!p) return;
+    for (const t of this.mixer) {
+      p.setMute(t.index, t.mute || (this.myPartMuted && t.mine));
+      p.setSolo(t.index, t.solo);
+      p.setVolume(t.index, t.volume);
+    }
+  }
+
+  updateTrack(index: number, patch: Partial<Pick<MixerTrack, 'mute' | 'solo' | 'volume' | 'mine' | 'shown'>>): void {
+    const t = this.mixer[index];
+    if (!t) return;
+    Object.assign(t, patch);
+    if ('shown' in patch) {
+      if (!this.mixer.some((m) => m.shown)) t.shown = true;
+      this.player?.showTracks(this.mixer.filter((m) => m.shown).map((m) => m.index));
+    }
+    this.applyMixer();
+    this.saveView();
+  }
+
+  toggleSolo(index: number): void {
+    const t = this.mixer[index];
+    if (t) this.updateTrack(index, { solo: !t.solo });
+  }
+
+  toggleMute(index: number): void {
+    const t = this.mixer[index];
+    if (t) this.updateTrack(index, { mute: !t.mute });
+  }
+
+  toggleMyPart(): void {
+    if (!this.mixer.some((t) => t.mine)) {
+      this.notify('No track is marked as your part. Use ★ in the mixer.');
+      return;
+    }
+    this.myPartMuted = !this.myPartMuted;
+    this.applyMixer();
+    this.saveView();
+  }
+
+  // ── Display ────────────────────────────────────────────────────────────
+
+  setView(view: ViewMode): void {
+    this.view = view;
+    this.player?.setView(view);
+    this.saveView();
+  }
+
+  cycleView(): void {
+    this.setView(this.view === 'page' ? 'horizontal' : 'page');
+  }
+
+  setZoom(zoom: number): void {
+    this.zoom = Math.round(clamp(zoom, ZOOM_RANGE) * 10) / 10;
+    this.player?.setScale(this.zoom);
+    this.saveView();
+  }
+
+  setTheme(theme: Settings['theme']): void {
+    this.updateSettings((s) => (s.theme = theme));
+    applyThemeCss(theme);
+    this.player?.setTheme(theme);
+  }
+
+  togglePracticeMode(): void {
+    this.practiceMode = !this.practiceMode;
+    if (this.practiceMode) void document.documentElement.requestFullscreen?.().catch(() => {});
+    else if (document.fullscreenElement) void document.exitFullscreen();
+  }
+
+  // ── Settings & persistence ─────────────────────────────────────────────
+
+  updateSettings(fn: (s: Settings) => void): void {
+    fn(this.settings);
+    this.settings = mergeSettings($state.snapshot(this.settings));
+    this.store.set('settings', $state.snapshot(this.settings));
+    this.keymap = buildKeymap(this.settings.shortcuts);
+    if (this.player) {
+      this.player.masterVolume = this.settings.audio.masterVolume;
+      this.player.setMetronome(this.settings.practice.metronome, this.settings.audio.metronomeVolume);
+    }
+  }
+
+  private viewState(): ViewState {
+    const id = this.current?.id;
+    return id ? mergeViewState(this.store.get(`view.${id}`)) : {};
+  }
+
+  private saveView(): void {
+    const id = this.current?.id;
+    if (!id) return;
+    clearTimeout(this.viewSaveTimer);
+    this.viewSaveTimer = window.setTimeout(() => {
+      const v: ViewState = {
+        zoom: this.zoom,
+        view: this.view,
+        speed: this.speed,
+        loop: this.loop ? { ...this.loop } : null,
+        mute: this.mixer.filter((t) => t.mute).map((t) => t.index),
+        solo: this.mixer.filter((t) => t.solo).map((t) => t.index),
+        volume: Object.fromEntries(this.mixer.filter((t) => t.volume !== 1).map((t) => [t.index, t.volume])),
+        myTracks: this.mixer.filter((t) => t.mine).map((t) => t.index),
+        myPartMuted: this.myPartMuted,
+        shown: this.mixer.filter((t) => t.shown).map((t) => t.index),
+      };
+      this.store.set(`view.${id}`, v);
+    }, 250);
+  }
+
+  notify(message: string): void {
+    this.toast = message;
+    clearTimeout(this.toastTimer);
+    this.toastTimer = window.setTimeout(() => (this.toast = null), 3500);
+  }
+
+  // ── Keyboard ───────────────────────────────────────────────────────────
+
+  handleKey(e: KeyboardEvent): void {
+    const target = e.target as HTMLElement | null;
+    if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) {
+      if (e.key === 'Escape') target.blur();
+      return;
+    }
+    const action = actionFor(this.keymap, e);
+    if (!action) return;
+    e.preventDefault();
+    this.run(action);
+  }
+
+  run(action: Action): void {
+    const m = /^(solo|mute)(\d)$/.exec(action);
+    if (m) {
+      const i = Number(m[2]) - 1;
+      if (m[1] === 'solo') this.toggleSolo(i);
+      else this.toggleMute(i);
+      return;
+    }
+    switch (action) {
+      case 'playPause':
+        return this.playPause();
+      case 'stop':
+        return this.stop();
+      case 'loopToggle':
+        return this.toggleLoop();
+      case 'loopStart':
+        return this.setLoopStart();
+      case 'loopEnd':
+        return this.setLoopEnd();
+      case 'prevBar':
+        return this.stepBar(-1);
+      case 'nextBar':
+        return this.stepBar(1);
+      case 'prevSection':
+        return this.stepSection(-1);
+      case 'nextSection':
+        return this.stepSection(1);
+      case 'home':
+        return this.seekBar(this.loop?.enabled ? this.loop.firstBar : 0);
+      case 'speedUp':
+        return this.setSpeed(this.speed + 0.05);
+      case 'speedDown':
+        return this.setSpeed(this.speed - 0.05);
+      case 'speedUpFine':
+        return this.setSpeed(this.speed + 0.01);
+      case 'speedDownFine':
+        return this.setSpeed(this.speed - 0.01);
+      case 'countIn':
+        return this.toggleCountIn();
+      case 'metronome':
+        return this.toggleMetronome();
+      case 'myPart':
+        return this.toggleMyPart();
+      case 'cycleView':
+        return this.cycleView();
+      case 'toggleLibrary':
+        return this.updateSettings((s) => (s.display.showLibrary = !s.display.showLibrary));
+      case 'toggleMixer':
+        return this.updateSettings((s) => (s.display.showMixer = !s.display.showMixer));
+      case 'importFile':
+        return this.pickFile();
+      case 'practiceMode':
+        return this.togglePracticeMode();
+      case 'zoomIn':
+        return this.setZoom(this.zoom + 0.1);
+      case 'zoomOut':
+        return this.setZoom(this.zoom - 0.1);
+      case 'zoomReset':
+        return this.setZoom(1);
+    }
+  }
+}

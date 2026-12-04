@@ -51,6 +51,8 @@ gantt
 
 **Exit:** You practice the M0 songs and one imported GP file for a full week using only Fretline. Perf budgets for load and frame time met on the reference PC.
 
+**Status:** the frontend runs in a browser (`bun run dev:web`): library with bundled fixtures and IndexedDB imports (GP, MusicXML, atex, Song JSON, drag-and-drop), page/horizontal views, dark/light theme, transport with speed, bar/section/drag-selected loops, count-in, metronome, mixer, play-along, latency-compensated cursor with calibration, remappable shortcuts, settings and per-song view state in localStorage. Not done: the Tauri shell (Rust isn't installed on the dev machine yet), which brings the data-dir library, fs watching and file-backed settings; count-in before every loop pass (alphaTab counts in on play only); perf budgets not measured on the reference PC.
+
 ## M3 — MCP server (≈ 1.5 weeks, can overlap with M2)
 
 - All tools in [05](05-mcp-server.md), resources, prompts.

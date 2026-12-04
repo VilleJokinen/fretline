@@ -1,0 +1,104 @@
+import { describe, expect, test } from 'bun:test';
+import {
+  barIndexAtMs,
+  barIndexAtTick,
+  barRange,
+  buildTimeline,
+  msToTick,
+  sectionLabel,
+  sectionPass,
+  tempoAtTick,
+  tickToMs,
+  type RawBar,
+} from '../src/player/timeline.ts';
+
+const Q = 960;
+function bar(i: number, tempo: number, section: string | null = null, changes: RawBar['tempoChanges'] = []): RawBar {
+  return {
+    masterBarIndex: i,
+    startTick: i * 4 * Q,
+    endTick: (i + 1) * 4 * Q,
+    tempo,
+    tempoChanges: changes,
+    section,
+    timeSignature: [4, 4],
+  };
+}
+
+describe('timeline', () => {
+  test('constant tempo: 4/4 at 120 BPM is 2 s per bar', () => {
+    const tl = buildTimeline([bar(0, 120), bar(1, 120)]);
+    expect(tl.totalMs).toBe(4000);
+    expect(tl.bars[1]!.startMs).toBe(2000);
+    expect(tickToMs(tl, 6 * Q)).toBe(3000);
+    expect(msToTick(tl, 3000)).toBe(6 * Q);
+  });
+
+  test('tempo change between bars and inside a bar', () => {
+    const tl = buildTimeline([
+      bar(0, 120),
+      bar(1, 60, null, [
+        { tick: 4 * Q, tempo: 60 },
+        { tick: 6 * Q, tempo: 240 },
+      ]),
+    ]);
+    // bar 0: 2000 ms; bar 1: 2 beats at 60 (2000 ms) + 2 beats at 240 (500 ms)
+    expect(tl.totalMs).toBe(4500);
+    expect(tickToMs(tl, 6 * Q)).toBe(4000);
+    expect(tempoAtTick(tl, 5 * Q)).toBe(60);
+    expect(tempoAtTick(tl, 7 * Q)).toBe(240);
+    for (const tick of [0, 1234, 4 * Q, 5000, 6 * Q, 7000, 8 * Q]) {
+      expect(msToTick(tl, tickToMs(tl, tick))).toBeCloseTo(tick, 6);
+    }
+  });
+
+  test('bar lookup by tick and ms', () => {
+    const tl = buildTimeline([bar(0, 120), bar(1, 120), bar(2, 120)]);
+    expect(barIndexAtTick(tl, 0)).toBe(0);
+    expect(barIndexAtTick(tl, 4 * Q - 1)).toBe(0);
+    expect(barIndexAtTick(tl, 4 * Q)).toBe(1);
+    expect(barIndexAtTick(tl, 99999)).toBe(2);
+    expect(barIndexAtMs(tl, 4100)).toBe(2);
+    expect(barRange(tl, 2, 1)).toEqual({ startTick: 4 * Q, endTick: 12 * Q });
+  });
+
+  test('sections, repeated passes and labels', () => {
+    // Intro, Riff x3 (one bar each, repeats of written bar 1), Verse (2 bars), Riff again.
+    const raw = [
+      bar(0, 100, 'Intro'),
+      bar(1, 100, 'Riff'),
+      bar(2, 100, 'Riff'),
+      bar(3, 100, 'Riff'),
+      bar(4, 100, 'Verse'),
+      bar(5, 100),
+      bar(6, 100, 'Riff'),
+    ];
+    const tl = buildTimeline(raw);
+    expect(tl.sections.map((s) => [s.name, s.firstBar, s.lastBar, s.passes, s.passBars])).toEqual([
+      ['Intro', 0, 0, 1, 1],
+      ['Riff', 1, 3, 3, 1],
+      ['Verse', 4, 5, 1, 2],
+      ['Riff', 6, 6, 1, 1],
+    ]);
+    expect(sectionLabel(tl, 1)).toBe('Riff (1) ×3');
+    expect(sectionLabel(tl, 2)).toBe('Verse');
+    expect(sectionLabel(tl, 3)).toBe('Riff (2)');
+    expect(sectionPass(tl, 2)).toEqual({ pass: 2, of: 3 });
+    expect(sectionPass(tl, 5)).toBeNull();
+    expect(tl.bars[5]!.sectionIndex).toBe(2);
+  });
+
+  test('multi-bar passes', () => {
+    const raw = [bar(0, 100, 'A'), bar(1, 100), bar(2, 100, 'A'), bar(3, 100), bar(4, 100, 'B')];
+    const tl = buildTimeline(raw);
+    expect(tl.sections[0]).toMatchObject({ passes: 2, passBars: 2, firstBar: 0, lastBar: 3 });
+    expect(sectionPass(tl, 3)).toEqual({ pass: 2, of: 2 });
+  });
+
+  test('empty timeline is safe', () => {
+    const tl = buildTimeline([]);
+    expect(tl.totalMs).toBe(0);
+    expect(msToTick(tl, 100)).toBe(0);
+    expect(tickToMs(tl, 100)).toBe(0);
+  });
+});
