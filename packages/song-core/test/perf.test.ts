@@ -1,12 +1,18 @@
 // Validator performance targets (docs/04-validation.md#performance-target).
-// The reference-PC numbers are the contract; CI runners are slower and noisier, so CI gets 3× headroom.
+// The targets are a contract for the reference PC only. Wall-clock time on any other machine says little,
+// so the budget is scaled by where the test runs:
+//   PERF_STRICT=1  the doc 04 target as written (run this on the reference PC before a release)
+//   CI set         3× (shared runners are slower and noisier)
+//   otherwise      1.25× (dev machines vary; the 2000-bar case sits at 75–90 ms on the dev laptop,
+//                  so the exact 100 ms limit fails on anything ~15 % slower)
+// The medians are logged so drift stays visible before it trips a budget.
 
 import { describe, expect, test } from 'bun:test';
 import { generateLongSong } from '../../fixtures/scripts/generate-long.ts';
 import { validate } from '../src/validate.ts';
 import { loadFixtures } from './helpers.ts';
 
-const slack = process.env.CI ? 3 : 1;
+const slack = process.env.PERF_STRICT ? 1 : process.env.CI ? 3 : 1.25;
 
 function median(fn: () => void, runs: number): number {
   const times: number[] = [];
@@ -22,7 +28,9 @@ describe('performance', () => {
   test('doc 03 example validates in < 5 ms', () => {
     const json = JSON.stringify(loadFixtures('valid').find((f) => f.name === 'riff-drop-c-sharp')!.json);
     for (let i = 0; i < 20; i++) validate(json); // warm up
-    expect(median(() => validate(json), 50)).toBeLessThan(5 * slack);
+    const ms = median(() => validate(json), 50);
+    console.info(`perf: doc 03 example median ${ms.toFixed(2)} ms (budget ${5 * slack} ms)`);
+    expect(ms).toBeLessThan(5 * slack);
   });
 
   test('2000-bar, 8-track worst case validates in < 100 ms', () => {
@@ -32,6 +40,8 @@ describe('performance', () => {
     expect(r.expanded!.bars.length).toBe(2000);
     for (let i = 0; i < 5; i++) validate(song);
     Bun.gc(true);
-    expect(median(() => validate(song), 15)).toBeLessThan(100 * slack);
+    const ms = median(() => validate(song), 15);
+    console.info(`perf: 2000-bar worst case median ${ms.toFixed(1)} ms (budget ${100 * slack} ms)`);
+    expect(ms).toBeLessThan(100 * slack);
   });
 });
