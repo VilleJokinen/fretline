@@ -1,0 +1,185 @@
+# 05 — MCP server (`fretline-mcp`)
+
+The bridge between Claude and the app. A local **stdio** MCP server built with the official TypeScript SDK v2 (`@modelcontextprotocol/server`), compiled to a single executable.
+
+## Responsibilities
+
+- Teach Claude the format (resources + prompts).
+- Validate everything before it touches disk.
+- Read and write the library, and nothing else.
+- Ask the running app to open songs.
+- Expose practice stats so Claude can personalise exercises.
+
+## Server skeleton
+
+```ts
+import { McpServer } from '@modelcontextprotocol/server';
+import { serveStdio } from '@modelcontextprotocol/server/stdio';
+import * as z from 'zod/v4';
+import { songSchema, validate } from '@fretline/song-core';
+
+serveStdio(() => {
+  const server = new McpServer({ name: 'fretline', version: '0.1.0' });
+
+  server.registerTool('validate_song', {
+    title: 'Validate a Fretline song',
+    description: 'Checks a Fretline Song JSON v1 document without saving it. ' +
+                 'Returns all errors and warnings with JSON-pointer paths and fix hints.',
+    inputSchema: { song: songSchema },
+    annotations: { readOnlyHint: true },
+  }, async ({ song }) => {
+    const diagnostics = validate(song);
+    return toolResult({ ok: !diagnostics.some(d => d.severity === 'error'), diagnostics });
+  });
+
+  // ... remaining tools
+  return server;
+});
+```
+
+> SDK detail to verify against the pinned version: whether `inputSchema` accepts a whole Zod object for `song`, or whether a large recursive schema should be passed as JSON Schema for size reasons. If the generated JSON Schema is > ~20 KB, use a **looser input schema** (`song: z.record(z.unknown())`) and rely on `validate()`. A huge tool schema costs context on every turn.
+
+## Tools
+
+All tools return `structuredContent` (JSON) plus a short text summary in `content` for clients that don't render structured output. Errors that Claude should fix return `isError: true` with diagnostics in `structuredContent`.
+
+### Reading
+
+| Tool | Input | Output | Annotations |
+|---|---|---|---|
+| `get_format_spec` | `{ section?: "all" \| "beats" \| "techniques" \| "drums" \| "examples" }` | Condensed spec text (authoring guide + tables) | read-only |
+| `list_songs` | `{ query?, tag?, author?, limit? = 50 }` | `[{id, title, tags, difficulty, author, updatedAt, kind: "json" \| "import"}]` | read-only |
+| `get_song` | `{ id }` | `{ id, revision, song }` (JSON songs) or `{ id, meta }` (imports) | read-only |
+| `validate_song` | `{ song }` | `{ ok, diagnostics[] }` | read-only |
+| `get_practice_stats` | `{ id?, since?: ISO date, limit? }` | Aggregates per song and section ([08](08-practice-features.md#stats-model)) | read-only |
+| `get_app_status` | `{}` | `{ running, version, openSongId?, position? }` from heartbeat | read-only |
+
+### Writing
+
+| Tool | Input | Behaviour | Annotations |
+|---|---|---|---|
+| `create_song` | `{ song, open? = true }` | Validate → assign id → write → optionally queue `open`. Returns `{ id, revision, appRunning, diagnostics }` | not read-only, not destructive |
+| `upsert_section` | `{ id, baseRevision, section, arrangement? }` | Adds or replaces one section in an existing song, for **chunked authoring** of long songs. Validates the whole song after the change | idempotent |
+| `update_song` | `{ id, baseRevision, song }` | Full replace. Rejects on revision mismatch (`E_CONFLICT`) | |
+| `patch_song` | `{ id, baseRevision, ops: JsonPatch[] }` | RFC 6902 ops for small edits (tempo, a technique, a fret) | |
+| `delete_song` | `{ id }` | Moves to `trash/`. Recoverable for 30 days | destructive |
+| `open_song` | `{ id, section?, bar?, loop? = false, speed?: 0.25–2 }` | Queues an `open` command for the app | |
+
+### Chunked authoring flow (long songs)
+
+```
+create_song(skeleton: meta + tracks + patterns + first section, open: false)
+upsert_section(id, rev, section "verse")
+upsert_section(id, rev, section "chorus", arrangement: [...])
+open_song(id)
+```
+
+This keeps every tool call small enough to generate reliably, and errors stay local to the section being written.
+
+### Concurrency
+
+Every JSON song has an integer `revision` (starts at 1, +1 per write) stored in `library/<id>/song.json` → `meta.revision`. Writes need `baseRevision`; a mismatch returns:
+
+```json
+{ "code": "E_CONFLICT", "message": "Song changed since revision 3 (now 4). Call get_song and re-apply your change." }
+```
+
+## Resources
+
+| URI | Content |
+|---|---|
+| `fretline://spec/song-v1` | The full format spec (generated from [03](03-song-format.md) at build time) |
+| `fretline://guide/authoring` | [13 — Authoring guide](13-authoring-guide.md) |
+| `fretline://examples/{name}` | Example songs: `minimal`, `riff-drop-c-sharp`, `exercise-speed`, `full-song` |
+| `fretline://library` | Same as `list_songs` with no filters |
+| `fretline://song/{id}` | Song JSON (resource template) |
+
+Resources matter because some clients let the user attach them as context. The tools are what Claude actually relies on: `get_format_spec` makes sure it can pull the spec on demand even if the client never surfaces resources.
+
+## Prompts
+
+| Name | Arguments | Purpose |
+|---|---|---|
+| `write_song` | `style`, `tuning?`, `tempo?`, `bars?`, `tracks?` | Original song/riff with backing tracks |
+| `make_exercise` | `focus` (e.g. `alternate-picking`, `tapping`, `palm-mute`, `legato`), `tuning?`, `level?` | Technique exercise with a speed-trainer range |
+| `from_practice_stats` | `id?` | Reads stats, finds weak spots, writes a targeted exercise |
+| `backing_track` | `progression` (e.g. `"C#m A E B"`), `style`, `tempo`, `bars` | Bass + drums + keys only; the user improvises over it |
+
+Each prompt tells Claude to call `get_format_spec` first if it hasn't this session, to call `validate_song` before `create_song` for anything over ~32 bars, and to set `meta.author = "claude"` and `meta.license = "original"`.
+
+## Tool descriptions (exact wording matters)
+
+Tool descriptions are the model's manual. Rules:
+
+- First sentence says what it does. Second says when to use it.
+- Mention the most common mistake explicitly. For `create_song`: *"Every beat needs its own `d`. Bars must add up exactly to the time signature. Tuning is listed from string 1 (highest) to the lowest string."*
+- Keep each description under 600 characters. Long guidance belongs in `get_format_spec`.
+
+## Installing
+
+The app ships the binary as a Tauri sidecar. **Settings → Connect to Claude** shows the exact snippet with the real path and a copy button.
+
+### Claude Desktop
+
+`claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "fretline": {
+      "command": "C:\\Program Files\\Fretline\\fretline-mcp.exe",
+      "args": [],
+      "env": { "FRETLINE_HOME": "" }
+    }
+  }
+}
+```
+
+Restart Claude Desktop after editing. Later improvement: ship an MCP Bundle (`.mcpb`) for one-click install.
+
+### Claude Code
+
+```bash
+claude mcp add fretline -- "C:\Program Files\Fretline\fretline-mcp.exe"
+```
+
+### Development
+
+```bash
+bun run --cwd packages/mcp-server dev           # runs from source
+npx @modelcontextprotocol/inspector bun packages/mcp-server/src/index.ts
+```
+
+## Data directory resolution
+
+Both the app and the server MUST resolve the same directory:
+
+1. `FRETLINE_HOME` env var, if set and non-empty.
+2. Otherwise the OS app-data dir for identifier `fi.villejokinen.fretline`:
+   - Windows: `%APPDATA%\fi.villejokinen.fretline`
+   - macOS: `~/Library/Application Support/fi.villejokinen.fretline`
+   - Linux: `$XDG_DATA_HOME/fi.villejokinen.fretline` (default `~/.local/share/…`)
+
+`song-core` exports `resolveDataDir()` so the logic exists exactly once. Tauri's `app_data_dir()` must be checked to return the same path in an integration test.
+
+## Security
+
+The server runs with the user's permissions and receives model-generated input, so:
+
+- **No network.** No fetches, no telemetry.
+- **Path confinement.** Ids must match the ULID regex `^[0-9A-HJKMNP-TV-Z]{26}$` before being joined into paths. All paths are resolved, then checked to be inside the data dir.
+- **No shell, no eval, no dynamic import** of user content.
+- **Size limits** (E003) are enforced before parsing where possible (raw string length).
+- **Rate limit:** at most 30 writes per minute, to protect against a runaway loop filling the disk.
+- **Logs** go to `logs/mcp.log` (rotated, 5 × 1 MB), never to stdout. On stdio, stdout is the protocol channel.
+
+## Error handling
+
+| Situation | Response |
+|---|---|
+| Validation errors | `isError: true`, `structuredContent.diagnostics` |
+| Unknown id | `isError: true`, `E_NOT_FOUND` with a hint to call `list_songs` |
+| Revision conflict | `E_CONFLICT` |
+| App not running on `open_song` | Success, `appRunning: false`, text: "Saved. Open Fretline to play it." |
+| Disk / IO failure | `isError: true`, `E_IO` with the OS message; logged |
+| Unexpected exception | `isError: true`, `E_INTERNAL`, stack to log only |

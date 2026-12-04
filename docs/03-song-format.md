@@ -1,0 +1,387 @@
+# 03 — Song format: Fretline Song JSON v1
+
+The canonical format for every song Fretline authors or receives over MCP. Files are named `song.json` and live in `library/<songId>/` ([09](09-storage.md)).
+
+Design goals, in priority order:
+
+1. **Easy for an LLM to write correctly.** Explicit fields, no positional magic, no implicit carry-over of durations between beats.
+2. **Compact enough for long songs.** Sections, arrangement reuse, repeats and patterns keep a 3-minute song within a single tool call.
+3. **Lossless conversion to alphaTex** for everything in the spec.
+4. **Validatable**: every rule in [04](04-validation.md) can be checked without rendering.
+
+## Top-level structure
+
+```jsonc
+{
+  "format": "fretline.song",       // MUST be exactly this
+  "version": 1,                    // format version, integer
+  "meta": { ... },                 // title, author, tags, practice info
+  "tempo": 140,                    // initial BPM (quarter note), 20–400
+  "timeSignature": [4, 4],         // initial time signature
+  "key": "C#m",                    // OPTIONAL, display only
+  "tracks": [ ... ],               // 1–8 tracks
+  "patterns": { ... },             // OPTIONAL reusable bar content
+  "sections": [ ... ],             // 1–64 sections
+  "arrangement": ["intro", "verse", "chorus", "verse", "chorus", "outro"]  // OPTIONAL
+}
+```
+
+If `arrangement` is omitted, sections play once each in array order.
+
+## `meta`
+
+| Field | Type | Req | Notes |
+|---|---|---|---|
+| `id` | ULID string | no | Assigned by the server on create; ignored on input if it conflicts |
+| `title` | string ≤ 120 | **yes** | |
+| `artist` | string ≤ 120 | no | For originals, the user or "Claude" |
+| `author` | `"claude" \| "user" \| "import"` | no | Default `"user"` when absent |
+| `description` | string ≤ 2000 | no | What this is and how to practice it |
+| `tags` | string[] ≤ 16 | no | Lowercase, kebab-case: `palm-mute`, `alternate-picking`, `drop-c-sharp` |
+| `difficulty` | 1–5 | no | 1 = beginner, 5 = advanced |
+| `practice` | object | no | See below |
+| `license` | `"original" \| "user-owned" \| "public-domain"` | no | Claude-authored songs MUST use `"original"` |
+| `createdAt` / `updatedAt` | ISO 8601 | no | Set by the server |
+
+`meta.practice`:
+
+```jsonc
+{
+  "focus": ["speed", "palm-mute"],  // free tags, used by stats + Claude
+  "startTempo": 100,                // speed trainer start
+  "targetTempo": 160,               // speed trainer goal
+  "stepPercent": 5,                 // OPTIONAL, default 5
+  "notes": "Keep the picking hand loose; accent the chord stabs."
+}
+```
+
+## `tracks[]`
+
+| Field | Type | Req | Notes |
+|---|---|---|---|
+| `id` | `[a-z][a-z0-9-]{0,23}` | **yes** | Referenced from bars |
+| `name` | string ≤ 40 | **yes** | Displayed |
+| `kind` | `"guitar" \| "bass" \| "drums" \| "keys"` | **yes** | Controls which note syntax is valid |
+| `instrument` | enum | no | Sound preset; default per kind (table below) |
+| `tuning` | pitch[] | guitar/bass: **yes** | Ordered **string 1 (highest) → lowest**, same as tab and alphaTex |
+| `tuningName` | string | no | e.g. `"Drop C#"`, display only |
+| `capo` | 0–12 | no | Default 0 |
+| `frets` | 12–30 | no | Max fret for validation, default 24 |
+| `role` | `"lead" \| "rhythm" \| "backing"` | no | `lead`/`rhythm` = parts the user plays; UI offers "mute my part" |
+| `volume` | 0–1 | no | Default 0.8 |
+| `pan` | −1…1 | no | Default 0 |
+
+**Pitches** are scientific pitch notation: letter, optional `#` or `b`, octave. `C#2`, `Eb4`, `A1`. Middle C = `C4` = MIDI 60.
+
+**Instrument presets** (mapped to General MIDI programs by `to-alphatex.ts`):
+
+| `instrument` | GM program | Default for |
+|---|---|---|
+| `clean_guitar` | 27 Electric Guitar (clean) | |
+| `overdrive_guitar` | 29 Overdriven Guitar | |
+| `distortion_guitar` | 30 Distortion Guitar | `guitar` |
+| `muted_guitar` | 28 Electric Guitar (muted) | |
+| `acoustic_guitar` | 25 Acoustic Guitar (steel) | |
+| `finger_bass` | 33 Electric Bass (finger) | |
+| `pick_bass` | 34 Electric Bass (pick) | `bass` |
+| `piano` | 0 Acoustic Grand Piano | `keys` |
+| `organ` | 16 Drawbar Organ | |
+| `pad` | 89 Pad 2 (warm) | |
+| `strings` | 48 String Ensemble 1 | |
+| `drums` | percussion channel | `drums` |
+
+**Tuning presets** (in `tuning.ts`; Claude can use the name in `tuningName`, but `tuning` must always be explicit):
+
+| Name | 6-string, string 1 → 6 |
+|---|---|
+| Standard E | `E4 B3 G3 D3 A2 E2` |
+| Eb Standard | `Eb4 Bb3 Gb3 Db3 Ab2 Eb2` |
+| Drop D | `E4 B3 G3 D3 A2 D2` |
+| Drop C# | `D#4 A#3 F#3 C#3 G#2 C#2` |
+| Drop C | `D4 A3 F3 C3 G2 C2` |
+| D Standard | `D4 A3 F3 C3 G2 D2` |
+| B Standard (7-string) | `E4 B3 G3 D3 A2 E2 B1` |
+
+| Name | 4-string bass, string 1 → 4 |
+|---|---|
+| Standard | `G2 D2 A1 E1` |
+| Drop C# | `F#2 C#2 G#1 C#1` |
+| Drop D | `G2 D2 A1 D1` |
+
+## `sections[]`
+
+```jsonc
+{
+  "id": "verse",                 // [a-z][a-z0-9-]{0,31}, unique
+  "name": "Verse",               // shown as a section marker
+  "repeat": 2,                   // OPTIONAL, 1–16, default 1; rendered with repeat signs
+  "bars": [ Bar, Bar, ... ]      // 1–64 bars
+}
+```
+
+`arrangement` entries reference section ids and may repeat them. Total expanded length MUST be ≤ 2000 bars.
+
+## Bar
+
+```jsonc
+{
+  "tempo": 150,                  // OPTIONAL tempo change at start of bar
+  "timeSignature": [7, 8],       // OPTIONAL time signature change
+  "marker": "Solo starts",       // OPTIONAL text marker
+  "tracks": {
+    "gtr":   { "beats": [ Beat, ... ] },
+    "bass":  { "pattern": "bass-verse" },      // reference into top-level patterns
+    "drums": { "pattern": "rock-8ths" }
+  }
+}
+```
+
+- Every track MUST appear in every bar, **or** be omitted to mean "a full-bar rest". Omission is the recommended way to leave an instrument silent.
+- A track entry has **exactly one** of `beats` or `pattern`.
+- `tempo` and `timeSignature` persist until changed again. Inside a section `repeat`, they apply on every pass.
+
+## Patterns
+
+```jsonc
+"patterns": {
+  "rock-8ths": { "kind": "drums", "beats": [ ... ] },
+  "bass-verse": { "kind": "bass", "beats": [ ... ] }
+}
+```
+
+A pattern is exactly one bar of beats for a given `kind`. It must fit the time signature of every bar that uses it (checked by the validator). Pattern ids follow the section id rules.
+
+## Beat
+
+The beat is the unit of rhythm: a moment in time with one duration, holding zero (rest) or more notes.
+
+```jsonc
+{
+  "d": 8,                     // REQUIRED. 1,2,4,8,16,32,64 (whole … 64th)
+  "dots": 1,                  // OPTIONAL 0–2
+  "tuplet": [3, 2],           // OPTIONAL: 3 in the time of 2 (triplet)
+  "rest": true,               // a rest; MUST NOT have notes/drums/pitches
+  "notes": [ Note, ... ],     // guitar / bass
+  "drums": ["kick", "hhClosed"],   // drums
+  "pitches": ["C#3", "G#3", "C#4"],// keys
+  "chord": "C#5",             // OPTIONAL chord symbol shown above the staff
+  "pick": "down",             // OPTIONAL "down" | "up"
+  "tremolo": 16,              // OPTIONAL tremolo picking: 8 | 16 | 32
+  "whammy": { ... },          // OPTIONAL, see below
+  "dynamic": "f",             // OPTIONAL ppp…fff
+  "text": "let ring",         // OPTIONAL annotation
+  "times": 4                  // OPTIONAL 1–64: repeat this beat N times (shorthand)
+}
+```
+
+**Explicit durations.** Every beat carries its own `d`. Unlike alphaTex, nothing carries over from the previous beat. This is deliberate, because implicit durations are the most common source of LLM rhythm errors.
+
+**`times`** expands to N identical beats. `{ "d": 16, "notes": [{"s":6,"f":0,"tech":["pm"]}], "times": 8 }` is half a bar of palm-muted 16ths.
+
+**Tuplets.** A beat with `"tuplet": [3, 2]` lasts 2/3 of its nominal duration. Tuplet groups MUST be complete: three `d:8` triplet beats in a row (or `times: 3`) take one quarter. Supported ratios: `[3,2] [5,4] [6,4] [7,4] [9,8]`.
+
+### Duration math (ticks)
+
+960 ticks per quarter note.
+
+```
+base(d)   = 3840 / d                        // whole = 3840
+dotted    = base × (1 + ½ + ¼ …) per dot    // 1 dot ×1.5, 2 dots ×1.75
+tuplet    = dotted × den / num               // [3,2] → ×2/3
+bar ticks = num × 3840 / den                 // 4/4 → 3840, 7/8 → 3360
+```
+
+The sum of a track's beat ticks in a bar MUST equal the bar's ticks exactly.
+
+## Note (guitar / bass)
+
+```jsonc
+{
+  "s": 6,                 // string number, 1 = highest-pitched string
+  "f": 3,                 // fret 0…frets, or "x" for a dead note
+  "tech": ["pm", "v"],    // OPTIONAL technique tokens
+  "bend": { ... },        // OPTIONAL
+  "tie": true             // OPTIONAL: continues the same string/fret from the previous beat
+}
+```
+
+Rules: no two notes in one beat on the same string; a `tie` note MUST match a sounding note on the same string and fret in the previous beat of that track.
+
+### Technique tokens
+
+| Token | Meaning | alphaTex (verify) |
+|---|---|---|
+| `pm` | palm mute | `pm` |
+| `lr` | let ring | `lr` |
+| `h` | hammer-on / pull-off **from this note to the next** on the same string | `h` |
+| `sl` | legato slide to next note | `sl` |
+| `ss` | shift slide to next note | `ss` |
+| `slideInBelow` / `slideInAbove` | slide into note | `sib` / `sia` |
+| `slideOutDown` / `slideOutUp` | slide out of note | `sod` / `sou` |
+| `v` / `vw` | vibrato / wide vibrato | `v` / `vw` |
+| `g` | ghost note | `g` |
+| `ac` / `hac` | accent / heavy accent | `ac` / `hac` |
+| `st` | staccato | `st` |
+| `nh` | natural harmonic | `nh` |
+| `ah` | artificial harmonic | `ah` |
+| `ph` | pinch harmonic | `ph` |
+| `th` | tapped harmonic | `th` |
+| `tap` | left/right-hand tap | verify (`tt`?) |
+
+`h` and `sl`/`ss` are written on the **origin** note. The next note on the same string is the destination. The validator warns if the destination doesn't exist.
+
+### Bends
+
+```jsonc
+"bend": { "type": "full" }                 // presets: "quarter" | "half" | "full" | "1.5" | "2"
+"bend": { "type": "bendRelease", "amount": "full" }
+"bend": { "type": "prebend", "amount": "half" }
+"bend": { "type": "custom", "points": [[0, 0], [30, 4], [60, 4]] }
+```
+
+`points` are `[offset 0–60, value in quarter-tones]` (4 = whole step), matching alphaTab's bend model (verify).
+
+### Whammy (beat-level)
+
+```jsonc
+"whammy": { "type": "dive", "amount": -8 }               // quarter-tones; negative = down
+"whammy": { "type": "dip", "amount": -4 }
+"whammy": { "type": "custom", "points": [[0,0],[30,-8],[60,0]] }
+```
+
+Maps to alphaTex `tb`/`tbe` ([alphaTab beat properties](https://alphatab.net/docs/alphatex/beat-properties)). A Floyd Rose can raise pitch too, so positive values are allowed (max +8, min −48).
+
+## Drums
+
+`drums` is an array of piece names hit at the same time.
+
+| Name | GM note | | Name | GM note |
+|---|---|---|---|---|
+| `kick` | 36 | | `ride` | 51 |
+| `snare` | 38 | | `rideBell` | 53 |
+| `snareRim` | 37 | | `crash` | 49 |
+| `hhClosed` | 42 | | `crash2` | 57 |
+| `hhOpen` | 46 | | `china` | 52 |
+| `hhPedal` | 44 | | `splash` | 55 |
+| `tomHigh` | 50 | | `cowbell` | 56 |
+| `tomMid` | 47 | | `tomLow` | 45 |
+| `tomFloor` | 43 | | | |
+
+`to-alphatex.ts` maps names to alphaTab's percussion articulations (`\articulation defaults`; exact identifier names to be confirmed against the pinned version, falling back to GM numbers).
+
+Drum beats MAY use `"flam": true` and `"accent": true`.
+
+## Keys
+
+`pitches` is a chord (or single note) in scientific pitch. Range `A0`–`C8`. A rest is `{ "d": 4, "rest": true }`.
+
+## Complete example
+
+A short original Drop C# riff: guitar, bass, drums, one repeated section and an ending.
+
+```json
+{
+  "format": "fretline.song",
+  "version": 1,
+  "meta": {
+    "title": "Low Tide Chug",
+    "artist": "Claude",
+    "author": "claude",
+    "license": "original",
+    "description": "Palm-muted open-string chug with power-chord stabs. Keep the mutes tight and the stabs open.",
+    "tags": ["drop-c-sharp", "palm-mute", "power-chords"],
+    "difficulty": 2,
+    "practice": { "focus": ["palm-mute", "timing"], "startTempo": 100, "targetTempo": 160 }
+  },
+  "tempo": 140,
+  "timeSignature": [4, 4],
+  "tracks": [
+    { "id": "gtr", "name": "Rhythm Guitar", "kind": "guitar", "role": "rhythm",
+      "instrument": "distortion_guitar", "tuningName": "Drop C#",
+      "tuning": ["D#4", "A#3", "F#3", "C#3", "G#2", "C#2"] },
+    { "id": "bass", "name": "Bass", "kind": "bass", "role": "backing",
+      "tuning": ["F#2", "C#2", "G#1", "C#1"] },
+    { "id": "drums", "name": "Drums", "kind": "drums", "role": "backing" }
+  ],
+  "patterns": {
+    "beat-8ths": { "kind": "drums", "beats": [
+      { "d": 8, "drums": ["kick", "hhClosed"] },
+      { "d": 8, "drums": ["hhClosed"] },
+      { "d": 8, "drums": ["snare", "hhClosed"] },
+      { "d": 8, "drums": ["hhClosed"] },
+      { "d": 8, "drums": ["kick", "hhClosed"] },
+      { "d": 8, "drums": ["kick", "hhClosed"] },
+      { "d": 8, "drums": ["snare", "hhClosed"] },
+      { "d": 8, "drums": ["hhClosed"] }
+    ] }
+  },
+  "sections": [
+    {
+      "id": "riff", "name": "Riff", "repeat": 4,
+      "bars": [
+        { "tracks": {
+          "gtr": { "beats": [
+            { "d": 8, "notes": [{ "s": 6, "f": 0, "tech": ["pm"] }], "times": 2 },
+            { "d": 8, "chord": "E5", "notes": [{ "s": 6, "f": 3 }, { "s": 5, "f": 3 }, { "s": 4, "f": 3 }] },
+            { "d": 8, "notes": [{ "s": 6, "f": 0, "tech": ["pm"] }], "times": 2 },
+            { "d": 8, "chord": "F#5", "notes": [{ "s": 6, "f": 5 }, { "s": 5, "f": 5 }, { "s": 4, "f": 5 }] },
+            { "d": 4, "chord": "D#5", "notes": [{ "s": 6, "f": 2 }, { "s": 5, "f": 2 }, { "s": 4, "f": 2, "tech": ["v"] }] }
+          ] },
+          "bass": { "beats": [
+            { "d": 4, "notes": [{ "s": 4, "f": 0 }] },
+            { "d": 4, "notes": [{ "s": 4, "f": 3 }] },
+            { "d": 8, "notes": [{ "s": 4, "f": 0 }] },
+            { "d": 8, "notes": [{ "s": 4, "f": 5 }] },
+            { "d": 4, "notes": [{ "s": 4, "f": 2 }] }
+          ] },
+          "drums": { "pattern": "beat-8ths" }
+        } }
+      ]
+    },
+    {
+      "id": "end", "name": "Ending",
+      "bars": [
+        { "tracks": {
+          "gtr": { "beats": [ { "d": 1, "chord": "C#5", "notes": [
+            { "s": 6, "f": 0, "tech": ["lr"] }, { "s": 5, "f": 0, "tech": ["lr"] }, { "s": 4, "f": 0, "tech": ["lr"] } ] } ] },
+          "bass": { "beats": [ { "d": 1, "notes": [{ "s": 4, "f": 0 }] } ] },
+          "drums": { "beats": [ { "d": 1, "drums": ["kick", "crash"] } ] }
+        } }
+      ]
+    }
+  ]
+}
+```
+
+Tick check for the riff guitar bar: 2×480 + 480 + 2×480 + 480 + 960 = 3840 ✔.
+
+## Conversion to alphaTex
+
+`to-alphatex.ts` produces one alphaTex document per song:
+
+- score metadata: `\title`, `\artist`, `\tempo`;
+- one `\track "Name" { instrument … }` per track, with `\staff {tabs}` for guitar/bass, `\tuning (…)` and capo;
+- sections become `\section "Name"` markers on their first bar;
+- `repeat` becomes `\ro` on the first bar and `\rc N` on the last bar (verify);
+- the arrangement is **expanded** (sections reused in the arrangement are written out again) because alphaTex has no jump-to-section construct that alphaTab plays back reliably;
+- every beat is written with an **explicit duration** (`.8`), never relying on carry-over;
+- `times` and patterns are expanded;
+- dotted = `{ d }` / `{ dd }`, tuplets = `{ tu 3 }`, etc.
+
+Illustrative output for the first two beats of the riff guitar bar:
+
+```
+0.6.8 { pm } 0.6.8 { pm } (3.6 3.5 3.4).8 { ch "E5" } ...
+```
+
+The converter keeps a **source map** (`alphaTex beat index → {sectionId, pass, barIndex, trackId, beatIndex}`). The UI uses it to tell Claude "bar 3 of Chorus" from a click, and the validator uses it to translate alphaTab parse errors back into Song JSON paths.
+
+## Versioning
+
+- `version` is bumped only for breaking changes. Additive optional fields don't bump it.
+- `migrate.ts` MUST upgrade every older version in place on read. The original file is copied to `history/` first ([09](09-storage.md)).
+- The app refuses files with a `version` higher than it understands and shows "update Fretline".
+
+## Imported formats
+
+Guitar Pro (`.gp`, `.gp5`, `.gpx`…), MusicXML and `.atex` are **not** converted to Song JSON in v1. They are stored as-is in `library/<id>/source.<ext>` with a small `meta.json`, and alphaTab loads them directly. They can be played, looped and practiced but not edited through MCP. `get_song` returns metadata only for them. Converting an alphaTab `Score` → Song JSON is a v2 feature.

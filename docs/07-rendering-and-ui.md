@@ -1,0 +1,135 @@
+# 07 — Rendering & UI
+
+## Layout
+
+```
+┌───────────────────────────────────────────────────────────────────────┐
+│ ▶ ❚❚  ⟲ Loop  [Riff ▾]   Speed 85 % (119 BPM)  Count-in  Metro   ⚙   │  transport bar
+├──────────┬────────────────────────────────────────────────────────────┤
+│ Library  │  ┌ Riff ×4 ──────────────────────────────────────────────┐ │
+│ 🔍       │  │ PM╶╶╶╶╶╶╶╶                                            │ │
+│ ● Low    │  │ e|──────────────────────                              │ │
+│   Tide   │  │ ...      tab staff (alphaTab)                         │ │  main view
+│ ○ Speed  │  │                                                       │ │
+│   drill  │  └───────────────────────────────────────────────────────┘ │
+│ #tags    │                                                            │
+├──────────┴────────────────────────────────────────────────────────────┤
+│ Gtr [S][M] ▮▮▮▮▮▯   Bass [S][M] ▮▮▮▯▯   Drums [S][M] ▮▮▮▮▯           │  mixer strip
+│ Fretboard ─────────────────────────────────────────────────────────── │  optional panel
+└───────────────────────────────────────────────────────────────────────┘
+```
+
+- The library sidebar collapses (`Ctrl+B`). Practice mode (`F11`) hides everything except the score and a minimal transport.
+- The mixer strip and fretboard panel are toggleable and remember their state per song.
+
+## Views
+
+| View | Engine | v1? | Purpose |
+|---|---|---|---|
+| **Tab (page)** | alphaTab | ✔ | Default. Reading ahead, page layout, wraps lines |
+| **Tab (horizontal)** | alphaTab `LayoutMode.Horizontal` | ✔ | Single scrolling line, cursor fixed at ~30 % from left. Best for play-along |
+| **Fretboard** | Custom Canvas 2D | M5 | Shows current and next beat's finger positions |
+| **Highway** | Custom WebGL2 | M5 | Rocksmith-style: notes travel toward a strike line |
+| Standard notation | alphaTab `\staff {score}` | toggle | Off by default (user reads tab) |
+
+The tab view must look good and be fast before any other view gets work.
+
+## Visual rules (clarity)
+
+1. **Size.** Default tab font ≥ 14 px at 100 % zoom on 1080p. `Ctrl+=`/`Ctrl+-` zoom 50–250 %, remembered per song.
+2. **Contrast.** Dark theme by default (practice rooms are dim); light theme available. Fret numbers need ≥ 7:1 contrast against the background (WCAG AAA for text).
+3. **Current position.**
+   - A beat cursor (alphaTab) shows the exact beat.
+   - The current bar gets a subtle background tint.
+   - The **next bar** gets an even subtler tint, because guitarists read ahead.
+4. **Techniques always visible.** PM brackets, let-ring brackets, bends, slides, vibrato, harmonics, hammer/pull arcs. Never hidden to save space.
+5. **Section markers** are large, coloured labels at the top of their bar. Repeat counts are shown as `×4` with the current pass highlighted during playback (`2/4`).
+6. **Chord symbols** above the staff when present.
+7. **Tuning badge** at the start of every line in horizontal mode: `Drop C#`, or the note letters when there's no name.
+8. **String colours** (fretboard/highway, and optionally fret numbers in tab). Use a colour-blind-safe palette (Okabe–Ito based), one colour per string, consistent across all views:
+
+   | String | Colour |
+   |---|---|
+   | 1 (high) | `#E69F00` orange |
+   | 2 | `#56B4E9` sky blue |
+   | 3 | `#F0E442` yellow |
+   | 4 | `#009E73` green |
+   | 5 | `#CC79A7` purple-pink |
+   | 6 | `#D55E00` vermillion |
+   | 7 | `#0072B2` blue |
+
+9. **No motion that isn't information.** No decorative animations. Only the cursor, the scroll and the highway move.
+10. **Reduced-motion setting** switches the horizontal view from continuous scroll to page-flip per line.
+
+alphaTab styling goes through its display resources (colours, fonts) in `settings.display.resources`. The theme file maps app tokens to alphaTab resources so both themes stay in sync.
+
+## Fretboard view (M5)
+
+- Horizontal neck, frets 0–24, string 1 on top (tab orientation). Toggle for "player's view" (string 6 on top).
+- Current beat's notes: filled circles in string colour with the fret number inside.
+- Next beat: hollow circles at 40 % opacity.
+- Chord shapes: notes in one beat connected by a faint bar.
+- Auto-zoom to the fret range used in the current section ±2 frets, animated only between sections.
+- Drawn on a single `<canvas>` with `devicePixelRatio` scaling. Redraws **only when the beat changes**, not every frame.
+
+## Highway view (M5)
+
+- WebGL2 (raw or a thin helper; PixiJS only if it proves necessary). Instanced quads for notes, one draw call per frame for notes and one for the board.
+- Note geometry built once per song from the expanded timeline (song-core gives `{timeMs, durMs, string, fret, techniques}`), uploaded as a static buffer. Per frame, only a uniform (`currentTimeMs`) changes. CPU cost per frame is essentially zero.
+- Look-ahead window: 3 s at 100 % speed, scaled with speed so note spacing stays readable.
+
+## Library
+
+- List with title, tags, difficulty dots, author icon (Claude / user / import), last practiced.
+- Instant fuzzy search (title, tags, artist) over an in-memory index. Rebuilt on `library:changed`.
+- New songs from Claude appear at the top with a "new" badge until opened.
+- Drag-and-drop import of `.gp*`, `.musicxml`/`.xml`/`.mxl`, `.atex`, `.json` (Song JSON).
+
+## Keyboard shortcuts (defaults)
+
+| Key | Action |
+|---|---|
+| `Space` | Play / pause |
+| `Esc` | Stop and return to start point |
+| `L` | Toggle loop |
+| `[` / `]` | Loop start / end at current bar |
+| `←` / `→` | Previous / next bar |
+| `Shift+←` / `Shift+→` | Previous / next section |
+| `↑` / `↓` | Speed ±5 % |
+| `T` | Toggle speed trainer |
+| `C` / `M` | Count-in / metronome |
+| `P` | Mute my part(s) |
+| `1`–`8` / `Shift+1`–`8` | Solo / mute track |
+| `V` | Cycle views (page → horizontal → highway) |
+| `F` | Toggle fretboard panel |
+| `G` / `B` | Mark loop pass **G**ood / **B**ad (practice stats) |
+| `Ctrl+K` | Command palette |
+| `Ctrl+O` | Import file |
+| `Ctrl+B` | Toggle library |
+| `F11` | Practice mode |
+
+All shortcuts are remappable and stored in `settings.json`. Design rule: every practice action is one key, reachable with the left hand while the right hand holds a pick. A MIDI/USB foot controller mapping is planned (M6) and reuses the same action ids.
+
+## Performance budgets
+
+Measured on the reference PC (i5-13400F, RTX 4070, 32 GB, Windows 11, 1440p 144 Hz). CI runs a reduced version ([11](11-testing.md#performance-tests)).
+
+| Metric | Budget |
+|---|---|
+| Cold start → library visible | < 1.0 s |
+| Cold start → SoundFont ready | < 2.5 s (background, non-blocking) |
+| Song JSON → alphaTex conversion (200 bars, 4 tracks) | < 20 ms |
+| Song load → first page rendered (200 bars, 4 tracks) | < 300 ms |
+| Full render of the same song (background) | < 1.5 s |
+| Frame time during playback, main thread | p99 < 8 ms (fits 120 Hz with margin) |
+| Cursor jitter vs. audio | < 1 frame |
+| Audio underruns in 30 min looping session | 0 |
+| Memory (app total) with a 200-bar song loaded | < 400 MB |
+| Library list with 1000 songs | scroll at display refresh rate; search < 16 ms |
+
+Implementation rules that keep the budgets:
+
+- alphaTab renders in workers, lazy (only visible partials). Verify `display.renderingResources`/`lazy` options in the pinned version.
+- No Svelte reactive state updates during playback for anything per-frame. Per-frame code reads the clock and draws directly.
+- No layout thrash: the cursor and overlays use transforms only.
+- Large derived data (expanded timeline, note buffers) is computed once per song load and cached by `songId + revision`.

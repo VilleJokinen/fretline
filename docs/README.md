@@ -1,0 +1,25 @@
+# Fretline documentation
+
+| # | Doc | What it covers |
+|---|---|---|
+| 01 | [Vision & scope](01-vision.md) | Problem, goals, non-goals, principles, success criteria |
+| 02 | [Architecture](02-architecture.md) | Components, processes, data flow, IPC, tech stack |
+| 03 | [Song format](03-song-format.md) | Fretline Song JSON v1, the canonical file format |
+| 04 | [Validation](04-validation.md) | Rules, error codes, error message contract |
+| 05 | [MCP server](05-mcp-server.md) | Tools, resources, prompts, install, security |
+| 06 | [Playback & audio](06-playback-and-audio.md) | Synth, SoundFonts, timing, latency, looping |
+| 07 | [Rendering & UI](07-rendering-and-ui.md) | Views, layout, visual rules, shortcuts, perf budgets |
+| 08 | [Practice features](08-practice-features.md) | Speed trainer, sessions, stats, the feedback loop |
+| 09 | [Storage](09-storage.md) | Data directory, file layout, atomic writes, migrations |
+| 10 | [Roadmap](10-roadmap.md) | Milestones M0–M6 with exit criteria |
+| 11 | [Testing](11-testing.md) | Unit, golden, perf, MCP and manual tests |
+| 12 | [Dev setup](12-dev-setup.md) | Prerequisites, commands, CI, releases |
+| 13 | [Authoring guide (for Claude)](13-authoring-guide.md) | How an LLM should write Fretline songs |
+| 14 | [Glossary & open questions](14-glossary-and-open-questions.md) | Terms, unresolved decisions |
+| — | [ADRs](adr/) | Architecture decision records |
+
+## Conventions
+
+- **MUST / SHOULD / MAY** follow RFC 2119.
+- "Verify" marks a detail that depends on the pinned alphaTab or SDK version. Confirm it with a golden test before relying on it.
+- Diagrams use Mermaid, which GitHub renders natively.

@@ -1,0 +1,103 @@
+# 10 — Roadmap
+
+Each milestone has a hard exit criterion. Don't start the next one until it's met. Sizes are rough solo-developer estimates for evenings and weekends.
+
+```mermaid
+gantt
+    dateFormat  YYYY-MM-DD
+    axisFormat  %b
+    section Foundation
+    M0 Spike            :m0, 2026-12-05, 3d
+    M1 song-core        :m1, after m0, 14d
+    section App
+    M2 Player           :m2, after m1, 21d
+    M3 MCP              :m3, after m1, 10d
+    section Value
+    M4 Practice         :m4, after m2, 14d
+    M5 Views + perf     :m5, after m4, 21d
+    M6 Advanced         :m6, after m5, 30d
+```
+
+## M0 — Feasibility spike (1 weekend)
+
+**Question:** Is Claude-written music good enough to build on?
+
+- Write the authoring guide draft ([13](13-authoring-guide.md)) and a hand-written JSON Schema.
+- In a plain Claude chat, have Claude write 5 songs in Song JSON: a riff, a speed exercise, a backing track, a 3-section song, a 7/8 riff.
+- Hand-convert or quick-script them to alphaTex and paste into the alphaTab playground. Listen and read.
+
+**Exit:** ≥ 4/5 songs are rhythmically correct after ≤ 1 correction round and sound like music, not noise. If this fails, rethink the format (e.g. let Claude write alphaTex directly) before writing any app code.
+
+## M1 — `song-core` (≈ 2 weeks)
+
+- Zod schema + TS types + JSON Schema export.
+- Validator: all `E` rules, plus `W100`–`W106`.
+- `expand.ts`, `timing.ts`, `tuning.ts`.
+- `to-alphatex.ts` with source map.
+- Round-trip check against alphaTab's parser in Bun (stage 8).
+- Fixtures: every error code, 10+ valid songs including the M0 songs.
+
+**Exit:** `bun test` green. Every valid fixture converts and parses with zero alphaTab errors. Validator perf targets met ([04](04-validation.md#performance-target)).
+
+## M2 — Player app (≈ 3 weeks)
+
+- Tauri 2 scaffold, Svelte 5, Vite, alphaTab integration (fonts and SoundFont assets bundled).
+- Library sidebar, import (GP, MusicXML, atex, Song JSON), fs watching.
+- Page + horizontal tab views, dark/light theme.
+- Transport: play/pause/stop, seek, speed, loop (bar + section), count-in, metronome, mixer, "mute my part".
+- Playback clock + latency offset setting.
+- Keyboard shortcuts.
+- Settings persistence.
+
+**Exit:** You practice the M0 songs and one imported GP file for a full week using only Fretline. Perf budgets for load and frame time met on the reference PC.
+
+## M3 — MCP server (≈ 1.5 weeks, can overlap with M2)
+
+- All tools in [05](05-mcp-server.md), resources, prompts.
+- Heartbeat + command queue integration with the app.
+- `bun build --compile` binary, shipped as Tauri sidecar.
+- Settings → Connect to Claude (config snippet + copy).
+- Tested with MCP Inspector, Claude Desktop and Claude Code.
+
+**Exit:** The v1 success criterion in [01](01-vision.md#success-criteria-for-v1): song playing within 30 s, ≤ 1 validation round-trip in 80 % of 10 attempts.
+
+## M4 — Practice (≈ 2 weeks)
+
+- Pass counting, G/B grading, speed trainer state machine.
+- Sessions + `stats/*.jsonl` + aggregation.
+- Stats panel per song.
+- `get_practice_stats` + `from_practice_stats` prompt.
+
+**Exit:** Over 2 weeks of real use, Claude generates at least 3 stats-driven exercises that you actually use.
+
+## M5 — Views & performance pass (≈ 3 weeks)
+
+- Fretboard panel.
+- Highway view (WebGL2).
+- String-colour option in tab.
+- Full perf suite in CI; profiling pass; fix regressions.
+- Accessibility pass (contrast, reduced motion, focus order).
+
+**Exit:** All budgets in [07](07-rendering-and-ui.md#performance-budgets) met. No frame > 16 ms in a 10-minute highway run.
+
+## M6 — Advanced (pick based on what M2–M5 taught you)
+
+| Feature | Notes |
+|---|---|
+| MIDI + alphaTex export | Probably pull into M2 if trivial |
+| GP → Song JSON conversion | Makes imported songs editable by Claude |
+| Better drums | Rust sample engine; needs a clock-sync ADR |
+| Audio stem sync | Demucs stems + external-media mode + sync-point editor |
+| Pitch/onset detection grading | Spike first: DI signal availability |
+| Foot controller / MIDI CC mapping | Reuses action ids |
+| Remote MCP + sync | Cloudflare Worker + R2/D1, OAuth. Makes the phone app work |
+| MCP Bundle (`.mcpb`) | One-click install into Claude Desktop |
+| GUI editing | Small edits: fret, duration, technique. Writes Song JSON |
+| Auto-update | Tauri updater plugin + signed releases |
+
+## Release plan
+
+- `0.1.0`: end of M2 (private, own use).
+- `0.2.0`: end of M3. The first version worth showing anyone.
+- `0.3.0`: M4. `0.4.0`: M5.
+- Public GitHub release with Windows installer from `0.2.0`, if licensing questions ([14](14-glossary-and-open-questions.md)) are settled.

@@ -1,0 +1,108 @@
+# 09 — Storage
+
+Everything lives in one data directory (resolution rules in [05](05-mcp-server.md#data-directory-resolution)). The user can back it up by copying the folder.
+
+## Layout
+
+```
+<data dir>/
+├─ library/
+│  ├─ 01JE8Q…/                 # one folder per song, ULID
+│  │  ├─ song.json             # Song JSON (JSON songs)  — OR —
+│  │  ├─ source.gp             # original import file (imports)
+│  │  ├─ meta.json             # imports only: title, tags, etc.
+│  │  ├─ view.json             # per-song UI state: zoom, view, mixer, last loop
+│  │  └─ history/
+│  │     ├─ 1.json             # previous revisions (JSON songs), keep last 20
+│  │     └─ 2.json
+│  └─ …
+├─ stats/
+│  ├─ 01JE8Q….jsonl            # practice event log
+│  └─ 01JE8Q….summary.json     # compacted older stats
+├─ soundfonts/
+│  └─ user-*.sf2
+├─ runtime/
+│  ├─ app.json                 # heartbeat
+│  └─ commands/
+│     └─ 01JE8R….json          # queued commands from MCP → app
+├─ trash/
+│  └─ 01JE8Q…/                 # deleted songs, purged after 30 days
+├─ logs/
+│  ├─ app.log
+│  └─ mcp.log
+└─ settings.json
+```
+
+## Atomic writes
+
+Both processes write into this folder, so every write MUST be atomic:
+
+1. Write to `<target>.tmp-<random>` in the **same directory**.
+2. `fsync` the file.
+3. Rename over the target (atomic on NTFS and POSIX when on the same volume).
+4. On Windows, retry the rename up to 5× with 20 ms backoff if it fails with a sharing violation (antivirus or a file watcher may hold the file briefly).
+
+Readers ignore `*.tmp-*` files. A startup sweep deletes stale tmp files older than 1 h.
+
+## Ownership
+
+| Path | Written by | Read by |
+|---|---|---|
+| `library/*/song.json`, `history/` | MCP server, app (import, migration) | both |
+| `library/*/view.json` | app | app |
+| `stats/` | app | both |
+| `runtime/app.json` | app | MCP server |
+| `runtime/commands/` | MCP server | app (deletes after handling) |
+| `settings.json`, `soundfonts/`, `logs/app.log` | app | app |
+| `logs/mcp.log` | MCP server | user |
+
+Single-writer-per-file wherever possible. The one shared case (`song.json`) is guarded by `revision` ([05](05-mcp-server.md#concurrency)).
+
+## Heartbeat (`runtime/app.json`)
+
+```json
+{ "pid": 12345, "version": "0.3.0", "updatedAt": "2026-12-04T09:41:12Z",
+  "openSongId": "01JE8Q…", "position": { "section": "riff", "bar": 1 }, "playing": true }
+```
+
+Written every 2 s while running. Considered **stale** after 6 s. Deleted on clean exit.
+
+## Commands (`runtime/commands/<ulid>.json`)
+
+```json
+{ "v": 1, "cmd": "open", "songId": "01JE8Q…", "section": "chorus", "bar": 1,
+  "loop": true, "speed": 0.8, "createdAt": "2026-12-04T09:41:10Z" }
+```
+
+- The app processes commands in ULID order, then deletes them.
+- Commands older than 10 min are discarded unhandled, so you don't get surprise song switches hours later.
+- Unknown `cmd` or `v` → logged and deleted.
+- Only `open` exists in v1. Planned: `seek`, `setSpeed`, `loop`.
+
+## Settings (`settings.json`)
+
+```jsonc
+{
+  "version": 1,
+  "theme": "dark",
+  "audio": { "soundFont": "default", "latencyOffsetMs": 0, "masterVolume": 0.9 },
+  "practice": { "countIn": "firstPass", "grading": true, "trainer": { "step": 5, "advance": "after2Good" } },
+  "display": { "zoom": 1.0, "defaultView": "page", "stringColorsInTab": false, "reducedMotion": false },
+  "tunings": [ { "name": "Drop C#", "strings": ["D#4","A#3","F#3","C#3","G#2","C#2"] } ],
+  "shortcuts": { "play": "Space", "loop": "KeyL" },
+  "claude": { "defaultTuning": "Drop C#" }
+}
+```
+
+`claude.defaultTuning` is exposed through `get_format_spec`, so Claude uses the user's tuning without being told every time.
+
+## Migrations
+
+- `song.json`: `migrate.ts` upgrades on read. The pre-migration file is saved to `history/<rev>.json` before the upgraded version is written.
+- `settings.json`: same pattern, with a `settings.v<N>.bak` backup.
+- `stats/*.jsonl`: events are versioned by shape. Readers ignore unknown event types, so stats never need migration.
+
+## Backup & sync
+
+- v1: none built in. Docs recommend putting the data dir in a synced folder via `FRETLINE_HOME`. The atomic-write design tolerates OneDrive/Dropbox reasonably well, but simultaneous edits on two machines are not supported.
+- Later: optional git-backed library (each write = commit), which gives history and sync for free.

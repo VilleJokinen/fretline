@@ -1,0 +1,126 @@
+# 06 — Playback & audio
+
+## Engine
+
+v1 uses **alphaSynth**, alphaTab's built-in SoundFont synthesizer. It runs in an AudioWorklet in the WebView, generates audio from the MIDI that alphaTab produces for the loaded score, and reports position back to the main thread.
+
+Consequences:
+
+- Tempo changes are free and pitch-preserving. There's no time-stretching because there's no audio file.
+- Each track is a MIDI channel, so mute, solo, volume and instrument changes are instant.
+- Sound quality is bounded by the SoundFont.
+
+## alphaTab player configuration
+
+```ts
+const api = new AlphaTabApi(el, {
+  core: { useWorkers: true, fontDirectory: '/font/' },
+  display: { layoutMode: LayoutMode.Page /* or Horizontal */, scale: 1.0 },
+  player: {
+    playerMode: PlayerMode.EnabledSynthesizer,   // verify enum name in pinned version
+    soundFont: '/soundfont/default.sf2',
+    enableCursor: true,
+    enableAnimatedBeatCursor: true,
+    enableUserInteraction: true,                 // click-to-seek
+    scrollMode: ScrollMode.Continuous,
+  },
+});
+```
+
+APIs used (from the [alphaTab API reference](https://alphatab.net/docs/reference/types/alphatabapi/)):
+
+| Need | API |
+|---|---|
+| Load song | `api.tex(alphaTexString)` or `api.load(arrayBuffer)` for GP/MusicXML |
+| Play / pause / stop | `play()`, `pause()`, `playPause()`, `stop()` |
+| Seek | `tickPosition` / `timePosition` |
+| Speed | `playbackSpeed` (0.125–8.0) |
+| Loop | `isLooping` + `playbackRange = { startTick, endTick }` |
+| Count-in / metronome | `countInVolume`, `metronomeVolume` |
+| Mixer | `changeTrackMute`, `changeTrackSolo`, `changeTrackVolume` |
+| Position events | `playerPositionChanged`, `playedBeatChanged`, `playerFinished` |
+| Range events | `playbackRangeChanged` |
+
+All alphaTab calls go through `player/AlphaTabPlayer.ts`. No other module imports alphaTab directly, so an alphaTab upgrade touches one file plus the converter.
+
+## SoundFonts
+
+- **Default:** a small General MIDI SoundFont bundled with the app (target < 30 MB). It must be licensed for redistribution. Candidates and licenses are tracked in [14](14-glossary-and-open-questions.md).
+- **User SoundFonts:** Settings → Audio → SoundFont lets the user add `.sf2` files (and `.sf3` if the pinned alphaTab version supports it, verify). They are copied into `soundfonts/` and selectable globally or per song.
+- **Load strategy:** load the SoundFont once at startup in the background, and keep it loaded across song switches. Switching songs must never reload the SoundFont.
+- Guitar tone matters most for motivation. Ship a "distortion guitar" preset that sounds tolerable, and document how to add a better SoundFont.
+
+## Timing model
+
+The audio clock is the master clock. The visuals follow it.
+
+alphaTab's `playerPositionChanged` reports the current time and tick, but not on every frame. Custom views need a smooth per-frame time, so `clock.ts` interpolates:
+
+```ts
+class PlaybackClock {
+  private anchorAudioMs = 0;     // song time at last sync
+  private anchorPerfMs = 0;      // performance.now() at last sync
+  private speed = 1;
+  private playing = false;
+
+  sync(audioMs: number) { this.anchorAudioMs = audioMs; this.anchorPerfMs = performance.now(); }
+  setSpeed(s: number)   { this.sync(this.now()); this.speed = s; }
+  setPlaying(p: boolean){ this.sync(this.now()); this.playing = p; }
+
+  now(): number {
+    if (!this.playing) return this.anchorAudioMs;
+    return this.anchorAudioMs + (performance.now() - this.anchorPerfMs) * this.speed;
+  }
+}
+```
+
+Rules:
+
+- `sync()` on every position event, seek, loop wrap, speed change and play/pause.
+- If an incoming position is **behind** the interpolated time by < 15 ms, ease towards it over ~100 ms instead of jumping, to avoid visible back-steps. Any larger error snaps.
+- Song time ↔ tick conversion uses alphaTab's tempo map (from the loaded MIDI), not the song's base tempo, because tempo changes exist.
+
+### Output latency compensation
+
+What you **see** must match what you **hear**. Audio leaves the speakers `outputLatency` ms after it's generated.
+
+- Read `AudioContext.outputLatency` (and `baseLatency`) when available. Allow a manual offset in Settings → Audio (−100…+200 ms) with a calibration screen: a flashing beat plus a click, where the user nudges until they line up.
+- All visuals render at `clock.now() − latencyOffset`.
+
+## Audio routing (reference setup)
+
+The reference user plays through a multi-effects unit that is also the PC's USB audio interface (e.g. Zoom G2X Four into Reaper).
+
+- **Recommended:** set the OS default output (or Fretline's output device, if `setOutputDevice` is supported; verify) to the interface. Headphones on the unit then carry **both** the processed guitar (hardware direct monitoring, ~0 ms) and Fretline's backing (WebView output latency). The guitar never passes through the PC, so there's no added latency on the instrument.
+- Fretline never captures audio in v1. Pitch detection (M6) will need input capture, and that gets its own design doc.
+- WebView2 audio goes through WASAPI shared mode, which typically adds roughly 10–30 ms of output latency. That's fine for playback, compensated visually, and irrelevant to the guitar signal.
+
+## Transport features
+
+| Feature | Behaviour |
+|---|---|
+| Play / pause | `Space`. Resumes from cursor |
+| Count-in | Toggle `C`. 1 bar at current speed, before play and before each loop pass (configurable: first pass only / every pass) |
+| Metronome | Toggle `M`. Click on beats, accent on downbeat, own volume |
+| Speed | `↑`/`↓` ±5 %, `Shift+↑/↓` ±1 %. Range 25–200 %. Shown as % and effective BPM |
+| Loop | `L` toggles. `[` / `]` set loop start/end at the cursor bar. Double-click a section marker to loop that section |
+| Seek | `←`/`→` previous/next bar; `Shift+←/→` previous/next section; `Home` to start |
+| Mixer | Per track: mute, solo, volume. `1`–`8` solo track N, `Shift+1–8` mute |
+| My part | `P` toggles muting all `lead`/`rhythm` tracks (play-along mode) |
+| Return-to-start | On stop, cursor returns to where playback started (configurable) |
+
+## Loop edge cases
+
+- Loop boundaries snap to bar starts by default. `Alt+[`/`Alt+]` set them at beat precision.
+- Notes still sounding at the loop end (let-ring, bends, vibrato) get cut when playback wraps. This is acceptable in v1. alphaTab handles the note-offs on seek.
+- Count-in inside a loop plays **before** the loop start. The cursor waits at the loop start during the count-in.
+
+## Future: better-sounding backing (post-v1)
+
+Three options, in order of effort:
+
+1. **MIDI export → DAW.** Already in v1. Use real drum and amp plugins in Reaper.
+2. **Sample-based drum engine** in Rust (`cpal`), driven by the same MIDI, with a quality free drum sample set. alphaTab's synth then mutes the drum channel. This needs a shared clock between the Rust engine and the WebView, which is the hardest part.
+3. **Audio stem sync.** Play a real audio file (e.g. Demucs-separated stems of the user's own recording) and sync the tab to it with alphaTab's external-media player mode (verify availability in the pinned version) plus a sync-point editor.
+
+Each needs its own ADR before work starts.

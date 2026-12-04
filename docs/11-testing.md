@@ -1,0 +1,98 @@
+# 11 — Testing
+
+## Pyramid
+
+| Layer | Tooling | Runs |
+|---|---|---|
+| Unit (song-core, practice state machines, clock) | `bun test` | every push |
+| Fixture / golden (validator + converter) | `bun test` | every push |
+| Round-trip (alphaTex → alphaTab parser, headless) | `bun test` | every push |
+| MCP contract (tool schemas, responses) | `bun test` with in-memory MCP client | every push |
+| Rust shell | `cargo test` | every push |
+| E2E app (load, play, loop, MCP open) | WebdriverIO + `tauri-driver` | nightly / pre-release |
+| Performance | custom bench scripts + Chrome tracing | nightly + before release |
+| Manual musical QA | checklist below | before every release |
+
+## Fixtures (`packages/fixtures`)
+
+```
+fixtures/
+├─ valid/
+│  ├─ minimal.json
+│  ├─ riff-drop-c-sharp.json
+│  ├─ tuplets-and-dots.json
+│  ├─ odd-meter-7-8.json
+│  ├─ tempo-and-ts-changes.json
+│  ├─ all-techniques.json
+│  ├─ drums-all-pieces.json
+│  ├─ seven-string.json
+│  ├─ long-2000-bars.json        # generated, perf
+│  └─ claude-m0-*.json           # real Claude output from the M0 spike
+├─ invalid/
+│  ├─ E010-bar-too-long.json
+│  ├─ E010-bar-too-short.json
+│  ├─ E011-incomplete-triplet.json
+│  └─ …                          # ≥ 1 per error code
+└─ golden/
+   ├─ riff-drop-c-sharp.atex     # expected converter output
+   └─ …
+```
+
+Each invalid fixture carries its expectation inline:
+
+```jsonc
+{ "$expect": [{ "code": "E010", "path": "/sections/0/bars/0/tracks/gtr/beats" }], "format": "fretline.song", … }
+```
+
+The test asserts the exact codes and paths, not message text. That way messages can be improved without breaking tests.
+
+**Golden tests:** converter output for valid fixtures is compared to `golden/*.atex`. Regenerate with `bun run test:update-golden` and review the diff in the PR. An alphaTab upgrade is the main reason goldens change.
+
+**Real-model fixtures:** every Claude-generated song that broke something gets added to `valid/` or `invalid/` with the fix. Over time this becomes the best regression suite.
+
+## Property-based tests
+
+With `fast-check`:
+
+- Random valid bars (random durations that sum to the bar length) always validate and always round-trip.
+- `expand()` output length equals Σ(section bars × repeat) over the arrangement.
+- `ticks(duration)` is additive and tuplet groups always sum to their nominal span.
+
+## MCP contract tests
+
+- Spin up the server with an in-memory transport and a temp `FRETLINE_HOME`.
+- For each tool: valid call → expected `structuredContent` shape; invalid call → `isError` with diagnostics.
+- Concurrency: two `update_song` calls with the same `baseRevision` → exactly one succeeds.
+- Path safety: ids like `../../etc`, `CON`, overly long strings → rejected, nothing written outside the temp dir.
+- Snapshot the tool list (names, descriptions, input schemas) so description changes show up in PR review. They're the model's manual.
+
+## E2E
+
+Using `tauri-driver` + WebdriverIO, on Windows in CI:
+
+1. Launch with temp `FRETLINE_HOME` containing fixtures.
+2. Open `riff-drop-c-sharp`, assert rendered (alphaTab `postRenderFinished` fired; a known DOM/canvas marker exists).
+3. Play 2 s, assert `playerPositionChanged` advanced.
+4. Set loop on section, speed 50 %, assert range and speed applied.
+5. Drop a command file into `runtime/commands/`, assert the app switches song within 1 s.
+
+Audio output isn't asserted in CI. It's checked in manual QA.
+
+## Performance tests
+
+- `bench/convert.ts`: conversion and validation timings on `long-2000-bars.json` and a 200-bar 4-track song. Fail CI on > 20 % regression against the stored baseline.
+- `bench/render.ts` (E2E): time from `tex()` to `postRenderFinished` for the first visible page.
+- `bench/playback-trace`: 60 s playback with Chrome tracing enabled (WebView2 supports remote debugging). Parse frame times and long tasks, then assert p99 < 8 ms on the reference PC. Nightly runs only report the numbers (CI runners are noisy). Release checks must pass on the reference PC.
+
+## Manual musical QA checklist (pre-release)
+
+- [ ] Drop C# song: tuning badge correct; open strings sound C#.
+- [ ] Palm mute, let ring, bends, slides, vibrato, harmonics all **visible** and **audible**.
+- [ ] Triplets and dotted rhythms sound right against the metronome.
+- [ ] 7/8 bar: metronome accents and count-in match the meter.
+- [ ] Tempo change mid-song: cursor stays locked to audio.
+- [ ] Loop a section at 50 %, 100 %, 150 % for 5 min each: no drift, no clicks at the loop point beyond expected note-offs.
+- [ ] Speed trainer ramps and holds as configured.
+- [ ] Latency calibration: visual flash and click aligned after calibration.
+- [ ] Claude Desktop: create → open flow works with the app open **and** closed.
+- [ ] Import a real GP file: renders and plays.

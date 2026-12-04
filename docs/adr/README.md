@@ -1,0 +1,12 @@
+# Architecture decision records
+
+| ADR | Title | Status |
+|---|---|---|
+| [0001](0001-tauri-and-alphatab.md) | Tauri 2 + alphaTab instead of a native engine | accepted |
+| [0002](0002-canonical-json-format.md) | Canonical Song JSON; alphaTex as build artifact | accepted |
+| [0003](0003-typescript-core-and-bun.md) | TypeScript core + Bun; Rust only for the shell | accepted |
+| [0004](0004-file-based-ipc.md) | File-based IPC between MCP server and app | accepted |
+| [0005](0005-local-stdio-mcp-first.md) | Local stdio MCP first, remote later | accepted |
+| [0006](0006-svelte-for-ui-chrome.md) | Svelte 5 for UI chrome | accepted |
+
+New ADR: copy [0000-template.md](0000-template.md), take the next number, open a PR.

@@ -1,0 +1,8 @@
+node_modules/
+dist/
+target/
+.dev-home/
+apps/desktop/src-tauri/binaries/
+*.log
+.DS_Store
+.env

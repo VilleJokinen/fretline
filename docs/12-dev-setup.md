@@ -1,0 +1,105 @@
+# 12 — Development setup
+
+## Prerequisites
+
+| Tool | Version | Why |
+|---|---|---|
+| Bun | latest 1.x | Workspaces, scripts, tests, MCP binary compile |
+| Rust | stable (via rustup) | Tauri shell |
+| Tauri 2 prerequisites | see tauri.app "Prerequisites" | WebView2 (preinstalled on Windows 11), MSVC build tools on Windows |
+| Node.js | LTS (optional) | Only if a tool refuses to run under Bun |
+| Claude Desktop and/or Claude Code | latest | MCP testing |
+
+## Repo layout
+
+```
+fretline/
+├─ apps/
+│  └─ desktop/
+│     ├─ src/                      # Svelte UI
+│     │  ├─ player/                # AlphaTabPlayer.ts, clock.ts, transport
+│     │  ├─ views/                 # fretboard/, highway/
+│     │  ├─ practice/              # speedTrainer.ts, sessions.ts, stats.ts
+│     │  ├─ library/
+│     │  ├─ settings/
+│     │  ├─ shortcuts/
+│     │  └─ main.ts
+│     ├─ public/
+│     │  ├─ font/                  # alphaTab music font (copied from package)
+│     │  └─ soundfont/default.sf2
+│     ├─ src-tauri/
+│     │  ├─ src/                   # main.rs, watch.rs, paths.rs, heartbeat.rs, commands.rs
+│     │  ├─ binaries/              # fretline-mcp-<target-triple>(.exe), built by script
+│     │  ├─ capabilities/          # Tauri permission files
+│     │  └─ tauri.conf.json
+│     └─ vite.config.ts
+├─ packages/
+│  ├─ song-core/
+│  │  └─ src/ schema.ts validate.ts timing.ts tuning.ts expand.ts to-alphatex.ts migrate.ts ids.ts paths.ts
+│  ├─ mcp-server/
+│  │  └─ src/ index.ts tools/ resources/ prompts/ io.ts
+│  └─ fixtures/
+├─ bench/
+├─ docs/
+├─ .github/workflows/ci.yml
+├─ package.json                    # workspaces: ["apps/*", "packages/*"]
+└─ bunfig.toml
+```
+
+## Commands
+
+```bash
+bun install                         # all workspaces
+
+bun run dev                         # Tauri dev: Vite + Rust, hot reload
+bun run dev:mcp                     # MCP server from source (stdio)
+bun run inspect:mcp                 # MCP Inspector against the source server
+
+bun run test                        # all TS tests
+bun run test:update-golden          # regenerate converter goldens (review the diff!)
+cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
+
+bun run lint                        # eslint + prettier --check + clippy
+bun run typecheck                   # tsc --noEmit across workspaces
+
+bun run build:mcp                   # bun build --compile → src-tauri/binaries/fretline-mcp-<triple>
+bun run build                       # build:mcp + tauri build (installer in src-tauri/target/release/bundle)
+bun run bench                       # perf benchmarks
+```
+
+`build:mcp` must name the binary with the Rust target triple suffix (e.g. `fretline-mcp-x86_64-pc-windows-msvc.exe`), which Tauri's `externalBin` sidecar convention requires. The script reads the triple from `rustc -vV`.
+
+## Using a dev data dir
+
+Never develop against your real library:
+
+```bash
+# PowerShell
+$env:FRETLINE_HOME = "$PWD\.dev-home"; bun run dev
+```
+
+Point the dev MCP server at the same folder in Claude Desktop's config (`env.FRETLINE_HOME`) so Claude writes into the dev library.
+
+## Conventions
+
+- **TypeScript:** `strict: true`, no `any` in `song-core`. ESM only.
+- **Formatting:** Prettier (TS/Svelte/JSON/MD), rustfmt.
+- **Commits:** Conventional Commits (`feat(song-core): …`, `fix(player): …`). Enables changelog generation.
+- **Branches:** `main` is always releasable. Feature branches → PR → squash merge.
+- **ADRs:** any decision that changes a dependency, a format or an IPC contract needs an ADR in `docs/adr/` (copy `0000-template.md`).
+- **Docs:** a PR that changes behaviour described in `docs/` must update the doc in the same PR.
+
+## CI (`.github/workflows/ci.yml`)
+
+| Job | OS | Steps |
+|---|---|---|
+| `ts` | ubuntu-latest | install, lint, typecheck, test, bench (report only) |
+| `rust` | windows-latest | clippy, cargo test |
+| `build` | windows-latest (+ ubuntu, macos on tags) | build:mcp, tauri build, upload artifacts |
+| `e2e` | windows-latest, nightly | tauri-driver E2E suite |
+
+## Releases
+
+1. Bump versions (`package.json` files, `tauri.conf.json`, `Cargo.toml`) with one script.
+2. Tag `vX.Y.Z` → CI builds installers → draft GitHub Release with changelog.
+3. Sign Windows binaries if/when a certificate is available. Unsigned builds trigger SmartScreen warnings. Document that in the release notes until then.
