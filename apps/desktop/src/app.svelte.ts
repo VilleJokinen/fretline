@@ -26,6 +26,7 @@ import {
   markOpened,
   prepare,
   searchLibrary,
+  sortEntries,
   tagCounts,
   toggleTagInQuery,
   type LibraryBackend,
@@ -45,6 +46,7 @@ import {
   SPEED_RANGE,
   ZOOM_RANGE,
   type KeyValueStore,
+  type LibrarySort,
   type Settings,
   type ViewMode,
   type ViewState,
@@ -103,9 +105,19 @@ export class App {
   /** Replaced wholesale on every refresh, never mutated: no deep proxy needed. */
   entries = $state.raw<SongEntry[]>([]);
   query = $state('');
-  readonly filtered = $derived(searchLibrary(this.entries, this.query));
-  /** Tags across the library, for the tag bar under the list. */
-  readonly tags = $derived(tagCounts(this.entries));
+  /** Song id → last practiced (ms); see {@link StatsBackend.lastPracticed}. */
+  lastPracticed = $state.raw<Record<string, number>>({});
+  /** Entries the list shows: without the bundled examples if hidden, in the chosen order. */
+  readonly listed = $derived(
+    sortEntries(
+      this.settings.library.showExamples ? this.entries : this.entries.filter((e) => e.source !== 'builtin'),
+      this.settings.library.sort,
+      this.lastPracticed,
+    ),
+  );
+  readonly filtered = $derived(searchLibrary(this.listed, this.query));
+  /** Tags across the listed songs, for the tag bar under the list. */
+  readonly tags = $derived(tagCounts(this.listed));
   current = $state<SongEntry | null>(null);
   diagnostics = $state<Diagnostic[]>([]);
   loadError = $state<string | null>(null);
@@ -207,9 +219,6 @@ export class App {
     applyThemeCss(this.settings.theme);
   }
 
-  /** Song id → last practiced (ms); see {@link StatsBackend.lastPracticed}. */
-  lastPracticed = $state.raw<Record<string, number>>({});
-
   toggleTag(tag: string): void {
     this.query = toggleTagInQuery(this.query, tag);
   }
@@ -300,7 +309,7 @@ export class App {
     await this.playerReady;
     // Skip the startup song if the user picked one while the player was loading.
     const last = this.store.get('lastSong');
-    const entry = this.entries.find((e) => e.id === last) ?? this.entries[0];
+    const entry = this.entries.find((e) => e.id === last) ?? this.listed[0] ?? this.entries[0];
     if (entry && this.openSeq === opensBefore) await this.open(entry);
     if (this.runtime) {
       const rt = this.runtime;
@@ -502,14 +511,6 @@ export class App {
     const p = this.player!;
     const view = this.viewState();
 
-    // Rename imports to the title stored in the file.
-    const cur = this.current;
-    if (cur && cur.source === 'imported' && cur.format !== 'json' && s.title && s.title !== cur.title) {
-      this.current = { ...cur, title: s.title, artist: s.artist || undefined };
-      this.markOwnWrite(cur.id);
-      void this.library.rename(cur.id, s.title, s.artist || undefined).then(() => this.refreshLibrary());
-    }
-
     const roles = this.songRoles();
     const defaultMine = (i: number) => {
       const t = s.tracks[i]!;
@@ -617,6 +618,25 @@ export class App {
     }
     await this.refreshLibrary();
     if (last) await this.open(last);
+  }
+
+  /** Rename a library song (any format; bundled examples are read-only). */
+  async renameSong(entry: SongEntry, title: string): Promise<void> {
+    const t = title.trim().slice(0, 120);
+    if (!t || t === entry.title || entry.source === 'builtin') return;
+    this.markOwnWrite(entry.id);
+    try {
+      await this.library.rename(entry.id, t, entry.artist);
+    } catch (e) {
+      this.notify(`Couldn't rename ${entry.title}: ${(e as Error).message}`);
+      return;
+    }
+    if (this.current?.id === entry.id) this.current = { ...this.current, title: t };
+    await this.refreshLibrary();
+  }
+
+  setLibrarySort(sort: LibrarySort): void {
+    this.updateSettings((s) => (s.library.sort = sort));
   }
 
   async removeSong(entry: SongEntry): Promise<void> {

@@ -83,7 +83,11 @@ alphaTab styling goes through its display resources (colours, fonts) in `setting
 - List with title, tags, difficulty dots, author icon (Claude / user / import), last practiced.
 - Instant fuzzy search (title, tags, artist) over an in-memory index. Rebuilt on `library:changed`.
 - New songs from Claude appear at the top with a "new" badge until opened.
-- Drag-and-drop import of `.gp*`, `.musicxml`/`.xml`/`.mxl`, `.atex`, `.json` (Song JSON).
+- Drag-and-drop import of `.gp*`, `.musicxml`/`.xml`/`.mxl`, `.atex`, `.json` (Song JSON). Files alphaTab or the validator can't read are refused with a toast.
+- Sort: newest (default), last practiced, title, difficulty (`settings.library.sort`). Search results with free text are ordered by match.
+- Tag bar under the list; clicking a tag toggles a `#tag` filter in the search box.
+- Rename any library song (✎ or double-click). For Song JSON this writes a new revision of `song.json` (previous one to `history/`), so a pending Claude edit gets `E_CONFLICT`. Remove moves the song to `trash/` with Undo.
+- The bundled example songs can be hidden (`settings.library.showExamples`).
 
 ## Keyboard shortcuts (defaults)
 

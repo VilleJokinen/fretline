@@ -173,6 +173,14 @@
       />
       Reduced motion (no smooth scrolling)
     </label>
+    <label class="check">
+      <input
+        type="checkbox"
+        checked={app.settings.library.showExamples}
+        onchange={(e) => app.updateSettings((s) => (s.library.showExamples = e.currentTarget.checked))}
+      />
+      Show the example songs in the library
+    </label>
   </section>
 
   <section>

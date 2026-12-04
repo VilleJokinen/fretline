@@ -87,3 +87,27 @@ describe('last practiced', () => {
     expect(lastEventTime('')).toBe(0);
   });
 });
+
+describe('sort and settings', () => {
+  test('sortEntries', async () => {
+    const { sortEntries } = await import('../src/library/library.ts');
+    const a = song('a', { title: 'beta 10', addedAt: 3, difficulty: 4 });
+    const b = song('b', { title: 'Alpha', addedAt: 2 });
+    const c = song('c', { title: 'beta 9', addedAt: 1, difficulty: 2 });
+    const demo = song('builtin:x', { title: 'Aardvark', addedAt: 0, source: 'builtin' });
+    const ids = (l: SongEntry[]) => l.map((e) => e.id);
+    const list = [demo, c, b, a];
+    expect(ids(sortEntries(list, 'newest'))).toEqual(['a', 'b', 'c', 'builtin:x']);
+    expect(ids(sortEntries(list, 'title'))).toEqual(['builtin:x', 'b', 'c', 'a']);
+    expect(ids(sortEntries(list, 'difficulty'))).toEqual(['c', 'a', 'b', 'builtin:x']);
+    expect(ids(sortEntries(list, 'practiced', { c: 500, b: 100 }))).toEqual(['c', 'b', 'a', 'builtin:x']);
+    expect(list[0]!.id).toBe('builtin:x');
+  });
+
+  test('library settings merge', async () => {
+    const { mergeSettings } = await import('../src/settings/settings.ts');
+    expect(mergeSettings(undefined).library).toEqual({ sort: 'newest', showExamples: true });
+    expect(mergeSettings({ library: { sort: 'title', showExamples: false } }).library).toEqual({ sort: 'title', showExamples: false });
+    expect(mergeSettings({ library: { sort: 'size', showExamples: 'no' } }).library).toEqual({ sort: 'newest', showExamples: true });
+  });
+});

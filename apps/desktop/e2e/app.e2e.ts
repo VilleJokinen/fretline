@@ -172,3 +172,25 @@ test('an unsupported file is refused with a message', async ({ page }) => {
   await importFile(page, 'notes.txt', 'hello');
   await expect(page.getByRole('status')).toContainText("Can't import notes.txt");
 });
+
+test('renames a song, sorts by title and hides the demos', async ({ page }) => {
+  const song = JSON.parse(readFileSync(join(FIXTURES, 'valid/minimal.json'), 'utf8'));
+  song.meta.title = 'Zz Rename Me';
+  await importFile(page, 'rename.json', JSON.stringify(song));
+  const r = row(page, 'Zz Rename Me');
+  await r.hover();
+  await r.getByTitle(/^Rename/).click();
+  await library(page).locator('.rename input').fill('Aaa Renamed');
+  await library(page).locator('.rename input').press('Enter');
+  await expect(row(page, 'Aaa Renamed')).toBeVisible();
+  await expect.poll(async () => (await state(page)).title).toBe('Aaa Renamed');
+
+  await library(page).locator('.tools select').selectOption('title');
+  await expect(library(page).locator('.title').first()).toHaveText('Aaa Renamed');
+
+  await page.evaluate(() => (window as any).fretline.updateSettings((s: any) => (s.library.showExamples = false)));
+  await expect(library(page).locator('.title')).toHaveCount(1);
+  await page.reload();
+  await expect(library(page).locator('.title')).toHaveText(['Aaa Renamed']);
+  await expect(library(page).locator('.tools select')).toHaveValue('title');
+});

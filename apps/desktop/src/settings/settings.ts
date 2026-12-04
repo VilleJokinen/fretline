@@ -21,6 +21,9 @@ export interface TrainerSettings {
   onTarget: OnTarget;
 }
 
+export const LIBRARY_SORTS = ['newest', 'practiced', 'title', 'difficulty'] as const;
+export type LibrarySort = (typeof LIBRARY_SORTS)[number];
+
 export interface Settings {
   version: 1;
   theme: Theme;
@@ -37,6 +40,8 @@ export interface Settings {
     trainer: TrainerSettings;
   };
   display: { zoom: number; defaultView: ViewMode; reducedMotion: boolean; showLibrary: boolean; showMixer: boolean };
+  /** Library list order, and whether the bundled example songs are listed. */
+  library: { sort: LibrarySort; showExamples: boolean };
   shortcuts: Partial<Record<string, string>>;
   /** Read by the MCP server's get_format_spec (docs/09#settings-settingsjson). */
   claude: { defaultTuning: string };
@@ -84,6 +89,7 @@ export const DEFAULT_SETTINGS: Settings = {
     trainer: { startPercent: 60, targetPercent: 100, step: 5, advance: 'afterNGood', n: 2, onBad: 'hold', onTarget: 'keep' },
   },
   display: { zoom: 1, defaultView: 'page', reducedMotion: false, showLibrary: true, showMixer: true },
+  library: { sort: 'newest', showExamples: true },
   shortcuts: {},
   claude: { defaultTuning: 'Standard E' },
   updates: { checkAtStartup: true, skipVersion: null },
@@ -113,6 +119,7 @@ export function mergeSettings(stored: unknown): Settings {
   const audio = isObj(s.audio) ? s.audio : {};
   const practice = isObj(s.practice) ? s.practice : {};
   const display = isObj(s.display) ? s.display : {};
+  const library = isObj(s.library) ? s.library : {};
   const claude = isObj(s.claude) ? s.claude : {};
   const updates = isObj(s.updates) ? s.updates : {};
   const trainer = isObj(practice.trainer) ? practice.trainer : {};
@@ -154,6 +161,10 @@ export function mergeSettings(stored: unknown): Settings {
       reducedMotion: pick(display.reducedMotion, isBool, d.display.reducedMotion),
       showLibrary: pick(display.showLibrary, isBool, d.display.showLibrary),
       showMixer: pick(display.showMixer, isBool, d.display.showMixer),
+    },
+    library: {
+      sort: pick(library.sort, oneOf(...LIBRARY_SORTS), d.library.sort),
+      showExamples: pick(library.showExamples, isBool, d.library.showExamples),
     },
     shortcuts,
     claude: {
