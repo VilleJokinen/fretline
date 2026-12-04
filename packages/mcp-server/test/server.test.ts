@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { planCompaction } from '@fretline/song-core';
 import { connect, fixture, tempRoot } from './helpers.ts';
 
 let root: string;
@@ -168,6 +169,13 @@ describe('reading', () => {
       sections: [{ section: 'a', passes: 4, goodRate: 1, maxCleanBpm: 105, maxAttemptedBpm: 115 }],
     });
     expect((await s.call('get_practice_stats')).data.songs.length).toBe(1);
+
+    // After compaction the same numbers come from summary + tail.
+    const log = lines.map((l) => JSON.stringify(l) + '\n').join('');
+    const plan = planCompaction(log, null, Buffer.byteLength(log) / 2)!;
+    writeFileSync(join(root, 'stats', `${data.id}.summary.json`), JSON.stringify(plan.summary));
+    writeFileSync(join(root, 'stats', `${data.id}.jsonl`), Buffer.from(log).subarray(plan.dropBytes));
+    expect((await s.call('get_practice_stats', { id: data.id })).data.songs[0]).toEqual(r.data.songs[0]);
   });
 });
 

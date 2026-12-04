@@ -10,6 +10,7 @@ import type { StatsBackend } from '../practice/stats.ts';
 import type { ConnectInfo } from '../runtime/connect.ts';
 import { parseOpenCommand, type OpenCommand, type RuntimeBridge, type RuntimeState } from '../runtime/runtime.ts';
 import type { KeyValueStore } from '../settings/settings.ts';
+import type { UpdateInfo, UpdateProgress } from '../runtime/updates.ts';
 
 export { isTauri };
 
@@ -105,6 +106,23 @@ export class TauriRuntime implements RuntimeBridge {
     return invoke('mcp_open_extension');
   }
 
+  checkForUpdate(): Promise<UpdateInfo | null> {
+    return invoke<UpdateInfo | null>('update_check');
+  }
+
+  async installUpdate(onProgress: (p: UpdateProgress) => void): Promise<void> {
+    const unlisten = await listen<UpdateProgress>('update:progress', (e) => onProgress(e.payload));
+    try {
+      await invoke('update_install');
+    } finally {
+      unlisten();
+    }
+  }
+
+  onServerUpdated(fn: (version: string) => void): void {
+    void listen<string>('mcp:updated', (e) => fn(e.payload));
+  }
+
   onCommands(fn: (commands: OpenCommand[]) => void): void {
     let busy = false;
     const take = async () => {
@@ -125,13 +143,19 @@ export class TauriRuntime implements RuntimeBridge {
   }
 }
 
-/** Practice logs in `<data dir>/stats/<id>.jsonl`, appended by the Rust shell. */
+/** Practice logs in `<data dir>/stats/<id>.jsonl` (+ `.summary.json`), written by the Rust shell. */
 export class TauriStats implements StatsBackend {
-  async append(songId: string, text: string): Promise<void> {
-    await invoke('stats_append', { id: songId, text });
+  append(songId: string, text: string): Promise<number> {
+    return invoke<number>('stats_append', { id: songId, text });
   }
   read(songId: string): Promise<string> {
     return invoke<string>('stats_read', { id: songId });
+  }
+  readSummary(songId: string): Promise<string> {
+    return invoke<string>('stats_read_summary', { id: songId });
+  }
+  compact(songId: string, summary: string, dropBytes: number): Promise<void> {
+    return invoke('stats_compact', { id: songId, summary, dropBytes });
   }
 }
 

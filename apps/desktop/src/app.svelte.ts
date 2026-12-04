@@ -5,7 +5,7 @@
  * Per-frame work (cursor, tints, scrolling) never goes through here: ScoreView
  * reads `clock` directly and only writes `bar` when the bar changes.
  */
-import { aggregateStats, parseStatsLog, type Diagnostic, type PracticeStats } from '@fretline/song-core';
+import { aggregateStats, parseStatsLog, parseStatsSummary, type Diagnostic, type PracticeStats } from '@fretline/song-core';
 import { BrowserLibrary, formatOf, prepare, searchLibrary, type LibraryBackend, type SongEntry } from './library/library.ts';
 import { AlphaTabPlayer, type LoadedScore } from './player/AlphaTabPlayer.ts';
 import { PlaybackClock } from './player/clock.ts';
@@ -24,6 +24,7 @@ import {
 } from './settings/settings.ts';
 import type { ClaudeBridge } from './runtime/connect.ts';
 import { openTarget, positionOf, type OpenCommand, type RuntimeBridge, type SectionRefs } from './runtime/runtime.ts';
+import { shouldOffer, type UpdateBridge, type UpdateInfo, type UpdateProgress } from './runtime/updates.ts';
 import { actionFor, buildKeymap, type Action, type Keymap } from './shortcuts/shortcuts.ts';
 import { applyThemeCss } from './theme/theme.ts';
 import { trainerConfig, type SongPractice } from './practice/config.ts';
@@ -54,6 +55,8 @@ export interface LoopState {
 const GUITAR_PROGRAMS = { min: 24, max: 31 };
 const PREV_BAR_GRACE_MS = 600;
 const IDLE_CHECK_MS = 30_000;
+/** Startup update check waits until the song is open and sounds are loading. */
+const UPDATE_CHECK_DELAY_MS = 4000;
 
 export class App {
   settings = $state<Settings>(mergeSettings(undefined));
@@ -83,6 +86,13 @@ export class App {
   practiceMode = $state(false);
   settingsOpen = $state(false);
   toast = $state<string | null>(null);
+
+  // In-app updates (desktop only).
+  /** The newer release offered in the update banner. */
+  update = $state<UpdateInfo | null>(null);
+  updateStatus = $state<'idle' | 'checking' | 'installing'>('idle');
+  updateProgress = $state<UpdateProgress | null>(null);
+  updateError = $state<string | null>(null);
 
   // Practice (docs/08): mirrors of the recorder and trainer for the UI.
   statsOpen = $state(false);
@@ -201,7 +211,60 @@ export class App {
       });
       // Commands are taken after the startup song so a queued open wins over "last song".
       rt.onCommands((cmds) => void this.handleCommands(cmds));
+      rt.onServerUpdated((v) => this.notify(`Updated the Claude server (MCP) to ${v}.`));
+      if (this.settings.updates.checkAtStartup) setTimeout(() => void this.checkForUpdates(false), UPDATE_CHECK_DELAY_MS);
     }
+  }
+
+  // ── Updates ────────────────────────────────────────────────────────────
+
+  /** Null in the browser build. */
+  get updater(): UpdateBridge | null {
+    return this.runtime ?? null;
+  }
+
+  /** Startup checks stay quiet unless there is an update; manual ones report every outcome. */
+  async checkForUpdates(manual: boolean): Promise<void> {
+    const up = this.updater;
+    if (!up || this.updateStatus !== 'idle') return;
+    this.updateStatus = 'checking';
+    this.updateError = null;
+    try {
+      const info = await up.checkForUpdate();
+      if (shouldOffer(info, this.settings.updates.skipVersion, manual)) this.update = info;
+      else if (manual) this.notify(info ? 'Update skipped.' : 'Fretline is up to date.');
+    } catch (e) {
+      console.error(e);
+      if (manual) this.updateError = String(e);
+    } finally {
+      this.updateStatus = 'idle';
+    }
+  }
+
+  /** Save practice stats, then download, install and restart. Only returns if it failed. */
+  async installUpdate(): Promise<void> {
+    const up = this.updater;
+    if (!up || !this.update || this.updateStatus !== 'idle') return;
+    this.updateStatus = 'installing';
+    this.updateError = null;
+    this.updateProgress = null;
+    try {
+      if (this.playing) this.player?.pause();
+      await this.endPractice();
+      await up.installUpdate((p) => (this.updateProgress = p));
+    } catch (e) {
+      this.updateError = String(e);
+    } finally {
+      this.updateStatus = 'idle';
+    }
+  }
+
+  /** Hide the banner; `skip` also stops startup checks offering this version. */
+  dismissUpdate(skip: boolean): void {
+    const version = this.update?.version;
+    this.update = null;
+    this.updateError = null;
+    if (skip && version) this.updateSettings((s) => (s.updates.skipVersion = version));
   }
 
   // ── MCP runtime (docs/09) ──────────────────────────────────────────────
@@ -712,7 +775,8 @@ export class App {
   async loadStats(): Promise<PracticeStats | null> {
     const cur = this.current;
     if (!cur || cur.source === 'builtin') return null;
-    return aggregateStats(parseStatsLog(await this.stats.read(cur.id)));
+    const { log, summary } = await this.stats.read(cur.id);
+    return aggregateStats(parseStatsLog(log), { summary: parseStatsSummary(summary) });
   }
 
   /** Section id → display name for Song JSON; imports already use names. */

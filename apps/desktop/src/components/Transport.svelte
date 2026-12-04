@@ -76,11 +76,11 @@
   </div>
 
   <div class="group">
-    <button class:on={app.loop?.enabled} onclick={() => app.toggleLoop()} title={tip('Toggle loop', 'loopToggle')} disabled={!app.score}>
+    <button class:on={app.loop?.enabled} aria-pressed={!!app.loop?.enabled} onclick={() => app.toggleLoop()} title={tip('Toggle loop', 'loopToggle')} disabled={!app.score}>
       {loopLabel}
     </button>
     {#if app.loop}
-      <button class="ghost" onclick={() => app.clearLoop()} title="Clear loop">×</button>
+      <button class="ghost" onclick={() => app.clearLoop()} title="Clear loop" aria-label="Clear loop">×</button>
     {/if}
     {#if tl && tl.sections.length}
       <select value={-1} onchange={onSection} title="Loop a section">
@@ -94,7 +94,7 @@
     {/if}
   </div>
 
-  <div class="group speed" title="Speed (↑/↓ ±5 %, Shift ±1 %)">
+  <div class="group speed" role="group" aria-label="Speed" title="Speed (↑/↓ ±5 %, Shift ±1 %)">
     <button class="ghost" onclick={() => app.setSpeed(app.speed - 0.05)} aria-label="Slower">−</button>
     <span class="value"><strong>{Math.round(app.speed * 100)} %</strong> <small>{app.effectiveBpm() || '–'} BPM</small></span>
     <button class="ghost" onclick={() => app.setSpeed(app.speed + 0.05)} aria-label="Faster">+</button>
@@ -109,32 +109,34 @@
           class:on={app.lastGrade === 'good' && !app.awaitingGrade}
           onclick={() => app.grade('good')}
           disabled={!app.awaitingGrade}
-          title={tip('Last pass was good', 'gradeGood')}>G</button
+          title={tip('Last pass was good', 'gradeGood')}
+          aria-label="G: last pass good">G</button
         >
         <button
           class="grade bad"
           class:on={app.lastGrade === 'bad' && !app.awaitingGrade}
           onclick={() => app.grade('bad')}
           disabled={!app.awaitingGrade}
-          title={tip('Last pass was bad', 'gradeBad')}>B</button
+          title={tip('Last pass was bad', 'gradeBad')}
+          aria-label="B: last pass bad">B</button
         >
       {/if}
     {/if}
-    <button class:on={!!app.trainer} onclick={() => app.toggleTrainer()} title={trainerTip} disabled={!app.score}>
+    <button class:on={!!app.trainer} aria-pressed={!!app.trainer} onclick={() => app.toggleTrainer()} title={trainerTip} disabled={!app.score}>
       {trainerLabel}
     </button>
-    <button class:on={app.statsOpen} onclick={() => (app.statsOpen = !app.statsOpen)} title={tip('Practice stats', 'stats')}>Stats</button>
+    <button class:on={app.statsOpen} aria-pressed={app.statsOpen} onclick={() => (app.statsOpen = !app.statsOpen)} title={tip('Practice stats', 'stats')}>Stats</button>
   </div>
 
   <div class="group">
-    <button class:on={app.settings.practice.countIn} onclick={() => app.toggleCountIn()} title={tip('Count-in', 'countIn')}>Count-in</button>
-    <button class:on={app.settings.practice.metronome} onclick={() => app.toggleMetronome()} title={tip('Metronome', 'metronome')}>Metro</button>
-    <button class:on={app.myPartMuted} onclick={() => app.toggleMyPart()} title={tip('Play along: mute my part', 'myPart')}>Play along</button>
+    <button class:on={app.settings.practice.countIn} aria-pressed={app.settings.practice.countIn} onclick={() => app.toggleCountIn()} title={tip('Count-in', 'countIn')}>Count-in</button>
+    <button class:on={app.settings.practice.metronome} aria-pressed={app.settings.practice.metronome} onclick={() => app.toggleMetronome()} title={tip('Metronome', 'metronome')}>Metro</button>
+    <button class:on={app.myPartMuted} aria-pressed={app.myPartMuted} onclick={() => app.toggleMyPart()} title={tip('Play along: mute my part', 'myPart')}>Play along</button>
   </div>
 
   <div class="spacer"></div>
 
-  <div class="group readout">
+  <div class="group readout" aria-label="Position">
     <span>Bar {app.score ? app.bar + 1 : '–'}{tl ? ` / ${tl.bars.length}` : ''}</span>
     <span class="time">{time}</span>
   </div>

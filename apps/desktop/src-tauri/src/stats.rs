@@ -1,20 +1,43 @@
 //! Practice event logs: `stats/<songId>.jsonl`, append-only (docs/08, docs/09).
 //! The app is the only writer. Each append is one `write_all` of whole lines,
 //! and readers skip a torn last line, so a crash mid-write loses at most it.
+//!
+//! Past 5 MB the UI rolls the oldest events into `stats/<songId>.summary.json`
+//! (the plan is computed in TypeScript, `planCompaction` in song-core) and asks
+//! for the log's head to be dropped. The summary is written first and records
+//! the newest event it holds, so a crash before the log is cut double-counts
+//! nothing: readers skip log lines at or before it.
 
+use crate::fsutil::atomic_write;
 use crate::paths::is_valid_id;
 use std::fs::{self, OpenOptions};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+/// Appends and compactions of the same log must not interleave.
+static LOCK: Mutex<()> = Mutex::new(());
 
 /// Refuse a single append bigger than this: the UI writes a few lines at a time.
 const MAX_APPEND: usize = 64 * 1024;
 
-fn log_path(root: &Path, id: &str) -> Result<PathBuf, String> {
+fn stats_file(root: &Path, id: &str, ext: &str) -> Result<PathBuf, String> {
     if !is_valid_id(id) {
         return Err(format!("invalid song id: {id}"));
     }
-    Ok(root.join("stats").join(format!("{id}.jsonl")))
+    Ok(root.join("stats").join(format!("{id}.{ext}")))
+}
+
+fn log_path(root: &Path, id: &str) -> Result<PathBuf, String> {
+    stats_file(root, id, "jsonl")
+}
+
+fn summary_path(root: &Path, id: &str) -> Result<PathBuf, String> {
+    stats_file(root, id, "summary.json")
+}
+
+fn lock() -> std::sync::MutexGuard<'static, ()> {
+    LOCK.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// Every line must be one JSON object; the text must end with a newline.
@@ -34,9 +57,11 @@ fn check_lines(text: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub fn append(root: &Path, id: &str, text: &str) -> Result<(), String> {
+/// Returns the log's size in bytes after the append.
+pub fn append(root: &Path, id: &str, text: &str) -> Result<u64, String> {
     let path = log_path(root, id)?;
     check_lines(text)?;
+    let _guard = lock();
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
@@ -46,15 +71,42 @@ pub fn append(root: &Path, id: &str, text: &str) -> Result<(), String> {
         .open(&path)
         .map_err(|e| e.to_string())?;
     f.write_all(text.as_bytes()).map_err(|e| e.to_string())?;
-    f.sync_data().map_err(|e| e.to_string())
+    f.sync_data().map_err(|e| e.to_string())?;
+    f.metadata().map(|m| m.len()).map_err(|e| e.to_string())
 }
 
-pub fn read(root: &Path, id: &str) -> Result<String, String> {
-    match fs::read(log_path(root, id)?) {
+fn read_text(path: &Path) -> Result<String, String> {
+    match fs::read(path) {
         Ok(bytes) => Ok(String::from_utf8_lossy(&bytes).into_owned()),
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(String::new()),
         Err(e) => Err(e.to_string()),
     }
+}
+
+pub fn read(root: &Path, id: &str) -> Result<String, String> {
+    read_text(&log_path(root, id)?)
+}
+
+pub fn read_summary(root: &Path, id: &str) -> Result<String, String> {
+    read_text(&summary_path(root, id)?)
+}
+
+/// Write the summary, then drop the first `drop_bytes` of the log, which must
+/// end on a line break. Both writes are atomic.
+pub fn compact(root: &Path, id: &str, summary: &str, drop_bytes: usize) -> Result<(), String> {
+    let log = log_path(root, id)?;
+    let sum = summary_path(root, id)?;
+    match serde_json::from_str::<serde_json::Value>(summary) {
+        Ok(serde_json::Value::Object(_)) => {}
+        _ => return Err("stats summary is not a JSON object".into()),
+    }
+    let _guard = lock();
+    let bytes = fs::read(&log).map_err(|e| e.to_string())?;
+    if drop_bytes > bytes.len() || (drop_bytes > 0 && bytes[drop_bytes - 1] != b'\n') {
+        return Err("stats compaction cut is not at a line start".into());
+    }
+    atomic_write(&sum, summary.as_bytes()).map_err(|e| e.to_string())?;
+    atomic_write(&log, &bytes[drop_bytes..]).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -86,6 +138,31 @@ mod tests {
         let big = format!("{{\"pad\":\"{}\"}}\n", "x".repeat(MAX_APPEND));
         assert!(append(&root, id, &big).is_err());
         assert_eq!(read(&root, id).unwrap().lines().count(), 2);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn compacts() {
+        let root = std::env::temp_dir().join(format!("fretline-compact-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        crate::paths::ensure_layout(&root).unwrap();
+        let id = "01JE8Q7Z3K5V9X2M4N6P8R0T1W";
+        let a = "{\"t\":\"a\",\"e\":\"session_start\"}\n";
+        let b = "{\"t\":\"b\",\"e\":\"session_end\",\"playedMs\":1}\n";
+        let size = append(&root, id, &format!("{a}{b}")).unwrap();
+        assert_eq!(size as usize, a.len() + b.len());
+        assert_eq!(read_summary(&root, id).unwrap(), "");
+
+        // Not at a line start, past the end, or not an object: refused, nothing changes.
+        assert!(compact(&root, id, "{}", 3).is_err());
+        assert!(compact(&root, id, "{}", 999).is_err());
+        assert!(compact(&root, id, "[]", a.len()).is_err());
+        assert_eq!(read_summary(&root, id).unwrap(), "");
+
+        compact(&root, id, "{\"v\":1}", a.len()).unwrap();
+        assert_eq!(read(&root, id).unwrap(), b);
+        assert_eq!(read_summary(&root, id).unwrap(), "{\"v\":1}");
+        assert_eq!(append(&root, id, a).unwrap() as usize, a.len() + b.len());
         fs::remove_dir_all(root).unwrap();
     }
 }

@@ -99,7 +99,6 @@ gantt
 | Remote MCP + sync | Cloudflare Worker + R2/D1, OAuth. Makes the phone app work |
 | MCP Bundle (`.mcpb`) | One-click install into Claude Desktop |
 | GUI editing | Small edits: fret, duration, technique. Writes Song JSON |
-| Auto-update | Tauri updater plugin + signed releases |
 
 ## Release plan
 

@@ -37,6 +37,10 @@ button:disabled {
   opacity: 0.45;
   cursor: default;
 }
+/* A toggle that is on stays readable even while it can't be pressed. */
+button.on:disabled {
+  opacity: 0.8;
+}
 button.on {
   background: color-mix(in srgb, var(--accent) 22%, var(--surface2));
   border-color: var(--accent);
@@ -49,9 +53,10 @@ button.ghost:hover {
   background: var(--surface2);
 }
 input[type='search'],
-input[type='text'] {
+input[type='text'],
+input[type='number'] {
   background: var(--bg);
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 6px;
   padding: 5px 8px;
 }

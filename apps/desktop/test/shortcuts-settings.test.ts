@@ -113,6 +113,12 @@ describe('theme', () => {
       expect(contrastRatio(t.text, t.bg)).toBeGreaterThanOrEqual(7);
     }
   });
+  test('dim text and input edges meet WCAG AA in both themes', () => {
+    for (const t of Object.values(THEMES)) {
+      for (const bg of [t.bg, t.surface, t.surface2]) expect(contrastRatio(t.textDim, bg)).toBeGreaterThanOrEqual(4.5);
+      for (const bg of [t.bg, t.surface]) expect(contrastRatio(t.controlBorder, bg)).toBeGreaterThanOrEqual(3);
+    }
+  });
 });
 
 describe('library helpers', () => {

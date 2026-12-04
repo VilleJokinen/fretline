@@ -1,0 +1,31 @@
+# Changelog
+
+All notable changes are listed here. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/).
+
+## [Unreleased]
+
+### Added
+
+- README with install, Claude connection, song format overview and screenshots.
+- Pull request template and changelog.
+
+## [0.1.0] - 2026-12-04
+
+First public release.
+
+### Added
+
+- Desktop practice player (Tauri 2 + Svelte 5) rendering tabs with alphaTab and playing them through a SoundFont synth: multi-track mute / solo / volume, tempo from 12.5 % to 200 % without pitch change, A-B and section looping, count-in, metronome.
+- Practice tools: speed trainer, per-song practice stats and grading, stats panel.
+- Fretline Song JSON v1: schema, strict validator with machine-readable errors, section/pattern/arrangement expansion and conversion to alphaTex (`packages/song-core`).
+- MCP server (`packages/mcp-server`) so Claude can create, validate, update, list and open songs and read practice stats.
+- Settings → Claude: installs the MCP server as a Claude Desktop extension (`fretline.mcpb`) or a standalone binary for Claude Code, downloaded from the matching GitHub release and checked against `SHA256SUMS`.
+- Library with Claude-authored and user songs; file watching picks up songs written by the MCP server.
+- Performance benchmarks and a CI regression gate.
+
+### Notes
+
+- Windows x64 only. Installers and binaries are not code-signed, so SmartScreen warns on first run.
+
+[Unreleased]: https://github.com/VilleJokinen/fretline/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/VilleJokinen/fretline/releases/tag/v0.1.0

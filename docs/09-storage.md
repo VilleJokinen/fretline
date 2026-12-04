@@ -44,7 +44,7 @@ Both processes write into this folder, so every write MUST be atomic:
 
 Readers ignore `*.tmp-*` files.
 
-The one exception is `stats/*.jsonl`: it is append-only with a single writer (the app), so the shell appends whole lines with one write and `fsync`. A crash can tear at most the last line, which readers skip. A startup sweep deletes stale tmp files older than 1 h.
+The one exception is `stats/*.jsonl`: it is append-only with a single writer (the app), so the shell appends whole lines with one write and `fsync`. A crash can tear at most the last line, which readers skip. Compaction ([08](08-practice-features.md#aggregates-computed-on-demand)) replaces `<id>.summary.json` and then `<id>.jsonl` with atomic writes. A startup sweep deletes stale tmp files older than 1 h.
 
 ## Ownership
 
@@ -98,11 +98,12 @@ The heartbeat's `openSongId` is null for the built-in demo songs, and `position.
   "display": { "zoom": 1.0, "defaultView": "page", "stringColorsInTab": false, "reducedMotion": false },
   "tunings": [ { "name": "Drop C#", "strings": ["D#4","A#3","F#3","C#3","G#2","C#2"] } ],
   "shortcuts": { "play": "Space", "loop": "KeyL" },
-  "claude": { "defaultTuning": "Drop C#" }
+  "claude": { "defaultTuning": "Drop C#" },
+  "updates": { "checkAtStartup": true, "skipVersion": null }
 }
 ```
 
-`claude.defaultTuning` is exposed through `get_format_spec`, so Claude uses the user's tuning without being told every time.
+`claude.defaultTuning` is exposed through `get_format_spec`, so Claude uses the user's tuning without being told every time. `updates` controls the startup update check ([12](12-dev-setup.md#updates)); `skipVersion` is the version the user chose to skip.
 
 ## Migrations
 

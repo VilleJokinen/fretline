@@ -27,6 +27,7 @@
     return () => clearTimeout(t);
   });
 
+  const bpm = (x: number | null) => (x === null ? '–' : `${x} BPM`);
   const pct = (x: number | null) => (x === null ? '–' : `${Math.round(x * 100)} %`);
   const sectionLabel = (s: string) => (s === WHOLE_SONG ? 'Whole song' : app.sectionName(s));
   const bars = (a: number, b: number) => (a === b ? `bar ${a}` : `bars ${a}–${b}`);
@@ -76,13 +77,21 @@
               <strong class="name">{sectionLabel(s.section)}</strong>
               <span class="dim">{s.passes} passes</span>
             </div>
-            <div class="meter" title="Good passes out of graded passes">
+            <div
+              class="meter"
+              title="Good passes out of graded passes"
+              role="meter"
+              aria-label="Good passes"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow={s.goodRate === null ? 0 : Math.round(s.goodRate * 100)}
+            >
               <div class="fill" style:width={s.goodRate === null ? '0' : `${s.goodRate * 100}%`}></div>
             </div>
             <dl>
               <div><dt>Good</dt><dd>{pct(s.goodRate)}</dd></div>
-              <div><dt>Clean</dt><dd>{s.maxCleanBpm ?? '–'} BPM</dd></div>
-              <div><dt>Tried</dt><dd>{s.maxAttemptedBpm ?? '–'} BPM</dd></div>
+              <div><dt>Clean</dt><dd>{bpm(s.maxCleanBpm)}</dd></div>
+              <div><dt>Tried</dt><dd>{bpm(s.maxAttemptedBpm)}</dd></div>
               <div><dt>7 days</dt><dd>{s.trend7d ?? '–'}</dd></div>
             </dl>
             {#if s.badHotspots.length}

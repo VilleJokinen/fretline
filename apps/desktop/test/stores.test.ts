@@ -81,19 +81,18 @@ describe('practice stats backends', () => {
   test('StatsWriter keeps order across slow appends and survives a failed one', async () => {
     const order: string[] = [];
     let fail = true;
-    const backend = new MemoryStats();
-    const slow = {
-      async append(id: string, text: string) {
+    class Slow extends MemoryStats {
+      override async append(id: string, text: string) {
         await new Promise((r) => setTimeout(r, text.includes('"a"') ? 20 : 0));
         if (fail) {
           fail = false;
           throw new Error('disk full');
         }
         order.push(text);
-        await backend.append(id, text);
-      },
-      read: (id: string) => backend.read(id),
-    };
+        return super.append(id, text);
+      }
+    }
+    const slow = new Slow();
     const errors: unknown[] = [];
     const orig = console.error;
     console.error = (...a: unknown[]) => errors.push(a);
@@ -102,7 +101,7 @@ describe('practice stats backends', () => {
       w.write('s', [ev('lost')]);
       w.write('s', [ev('a')]);
       w.write('s', [ev('b')]);
-      expect(await w.read('s')).toBe(toLines([ev('a'), ev('b')]));
+      expect((await w.read('s')).log).toBe(toLines([ev('a'), ev('b')]));
     } finally {
       console.error = orig;
     }

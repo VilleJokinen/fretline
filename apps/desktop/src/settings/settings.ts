@@ -38,6 +38,8 @@ export interface Settings {
   shortcuts: Partial<Record<string, string>>;
   /** Read by the MCP server's get_format_spec (docs/09#settings-settingsjson). */
   claude: { defaultTuning: string };
+  /** In-app updates (desktop only). `skipVersion`: don't offer that version at startup. */
+  updates: { checkAtStartup: boolean; skipVersion: string | null };
 }
 
 export interface ViewState {
@@ -77,6 +79,7 @@ export const DEFAULT_SETTINGS: Settings = {
   display: { zoom: 1, defaultView: 'page', reducedMotion: false, showLibrary: true, showMixer: true },
   shortcuts: {},
   claude: { defaultTuning: 'Standard E' },
+  updates: { checkAtStartup: true, skipVersion: null },
 };
 
 export const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, Math.max(lo, v));
@@ -104,6 +107,7 @@ export function mergeSettings(stored: unknown): Settings {
   const practice = isObj(s.practice) ? s.practice : {};
   const display = isObj(s.display) ? s.display : {};
   const claude = isObj(s.claude) ? s.claude : {};
+  const updates = isObj(s.updates) ? s.updates : {};
   const trainer = isObj(practice.trainer) ? practice.trainer : {};
   const dt = d.practice.trainer;
   const int = (v: unknown, fallback: number, range: readonly [number, number]) => clamp(Math.round(pick(v, isNum, fallback)), range);
@@ -146,6 +150,10 @@ export function mergeSettings(stored: unknown): Settings {
     shortcuts,
     claude: {
       defaultTuning: pick(claude.defaultTuning, (x) => typeof x === 'string' && x.length > 0 && x.length <= 60, d.claude.defaultTuning),
+    },
+    updates: {
+      checkAtStartup: pick(updates.checkAtStartup, isBool, d.updates.checkAtStartup),
+      skipVersion: pick(updates.skipVersion, (x) => typeof x === 'string' && x.length > 0 && x.length <= 40, d.updates.skipVersion),
     },
   };
 }

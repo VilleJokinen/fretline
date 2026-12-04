@@ -208,7 +208,7 @@
   <section>
     <h3>Audio</h3>
     <label>
-      Master volume
+      Master volume: {Math.round(app.settings.audio.masterVolume * 100)} %
       <input
         type="range"
         min="0"
@@ -219,7 +219,7 @@
       />
     </label>
     <label>
-      Metronome volume
+      Metronome volume: {Math.round(app.settings.audio.metronomeVolume * 100)} %
       <input
         type="range"
         min="0.1"
@@ -394,13 +394,48 @@
     {/if}
   </section>
 
+  {#if app.updater}
+    <section>
+      <h3>Updates</h3>
+      <label class="check">
+        <input
+          type="checkbox"
+          checked={app.settings.updates.checkAtStartup}
+          onchange={(e) => app.updateSettings((s) => (s.updates.checkAtStartup = e.currentTarget.checked))}
+        />
+        Check for updates at startup
+      </label>
+      <div>
+        <button onclick={() => app.checkForUpdates(true)} disabled={app.updateStatus !== 'idle'}>
+          {app.updateStatus === 'checking' ? 'Checking…' : 'Check now'}
+        </button>
+        {#if connect}
+          <span class="hint">Version {connect.appVersion}</span>
+        {/if}
+      </div>
+      {#if app.updateError && !app.update}
+        <p class="warn">{app.updateError}</p>
+      {/if}
+      <p class="hint">
+        Updates come from Fretline's GitHub releases and are installed only if they carry the release signature. A downloaded Claude
+        server (MCP) is updated with the app; the Claude Desktop extension is not, so install it again from the new version.
+      </p>
+    </section>
+  {/if}
+
   <section>
     <h3>Shortcuts</h3>
     <p class="hint">Click a shortcut, then press the new key. Esc resets it to the default.</p>
     <div class="keys">
       {#each listed as a (a)}
         <span>{labels[a]}</span>
-        <button class="key" class:capturing={capturing === a} onclick={() => (capturing = a)} onkeydown={(e) => capture(e, a)}>
+        <button
+          class="key"
+          class:capturing={capturing === a}
+          onclick={() => (capturing = a)}
+          onkeydown={(e) => capture(e, a)}
+          aria-label={capturing === a ? `${labels[a]}: press a key` : `${labels[a]}: ${key(a)}`}
+        >
           {capturing === a ? 'Press a key…' : bindingLabel(app.settings.shortcuts[a] ?? DEFAULT_SHORTCUTS[a])}
         </button>
       {/each}

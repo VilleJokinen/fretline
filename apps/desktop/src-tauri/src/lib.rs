@@ -9,6 +9,7 @@ mod paths;
 mod runtime;
 mod stats;
 mod store;
+mod updater;
 
 use library::LibraryEntry;
 use notify_debouncer_mini::{
@@ -89,13 +90,30 @@ fn kv_set(state: State<AppState>, key: String, value: Value) -> Result<(), Strin
 
 /// Append practice events (whole JSON lines) to `stats/<id>.jsonl`.
 #[tauri::command]
-fn stats_append(state: State<AppState>, id: String, text: String) -> Result<(), String> {
+/// Returns the log's size afterwards, so the UI knows when to compact it.
+fn stats_append(state: State<AppState>, id: String, text: String) -> Result<u64, String> {
     stats::append(&state.root, &id, &text)
 }
 
 #[tauri::command]
 fn stats_read(state: State<AppState>, id: String) -> Result<String, String> {
     stats::read(&state.root, &id)
+}
+
+#[tauri::command]
+fn stats_read_summary(state: State<AppState>, id: String) -> Result<String, String> {
+    stats::read_summary(&state.root, &id)
+}
+
+/// Roll old practice events into `stats/<id>.summary.json` and cut them from the log.
+#[tauri::command]
+fn stats_compact(
+    state: State<AppState>,
+    id: String,
+    summary: String,
+    drop_bytes: usize,
+) -> Result<(), String> {
+    stats::compact(&state.root, &id, &summary, drop_bytes)
 }
 
 /// The MCP server's install state, for Settings → Claude (docs/05#installing).
@@ -253,6 +271,8 @@ fn start_watcher(app: &tauri::AppHandle, root: PathBuf) -> Result<(), String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(updater::Pending::default())
         .setup(|app| {
             let root = paths::resolve_data_dir();
             paths::ensure_layout(&root)?;
@@ -263,6 +283,10 @@ pub fn run() {
             let ui = Arc::new(Mutex::new(runtime::UiState::default()));
             start_runtime(app.handle(), root.clone(), ui.clone());
             app.manage(AppState { root, ui });
+            if let Ok(dir) = mcp_dir(app.handle()) {
+                let version = app.package_info().version.to_string();
+                updater::sync_mcp_server(app.handle(), dir, version);
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -277,11 +301,15 @@ pub fn run() {
             kv_set,
             stats_append,
             stats_read,
+            stats_read_summary,
+            stats_compact,
             runtime_report,
             runtime_take_commands,
             mcp_info,
             mcp_install,
-            mcp_open_extension
+            mcp_open_extension,
+            updater::update_check,
+            updater::update_install
         ])
         .build(tauri::generate_context!())
         .expect("error while building Fretline")
