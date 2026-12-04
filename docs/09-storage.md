@@ -26,7 +26,7 @@ Everything lives in one data directory (resolution rules in [05](05-mcp-server.m
 │  └─ commands/
 │     └─ 01JE8R….json          # queued commands from MCP → app
 ├─ trash/
-│  └─ 01JE8Q…/                 # deleted songs, purged after 30 days
+│  └─ 01JE8Q…/                 # deleted songs (deleted.json = when), purged after 30 days by the app and the MCP server
 ├─ logs/
 │  ├─ app.log
 │  └─ mcp.log

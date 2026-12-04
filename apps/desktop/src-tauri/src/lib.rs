@@ -84,8 +84,13 @@ fn library_import(state: State<AppState>, request: Request) -> Result<LibraryEnt
 }
 
 #[tauri::command]
-fn library_remove(state: State<AppState>, id: String) -> Result<(), String> {
-    library::remove(&state.root, &id)
+fn library_remove(state: State<AppState>, id: String) -> Result<String, String> {
+    library::remove(&state.root, &id, runtime::now_ms())
+}
+
+#[tauri::command]
+fn library_restore(state: State<AppState>, id: String, trash_name: String) -> Result<(), String> {
+    library::restore(&state.root, &id, &trash_name)
 }
 
 #[tauri::command]
@@ -300,6 +305,7 @@ pub fn run() {
             let root = paths::resolve_data_dir();
             paths::ensure_layout(&root)?;
             fsutil::sweep_tmp(&root, 2);
+            library::purge_trash(&root, runtime::now_ms());
             if let Err(e) = start_watcher(app.handle(), root.clone()) {
                 eprintln!("library watcher unavailable: {e}");
             }
@@ -324,6 +330,7 @@ pub fn run() {
             library_import,
             library_remove,
             library_rename,
+            library_restore,
             kv_get,
             kv_set,
             stats_append,

@@ -118,6 +118,8 @@ export class App {
   settingsOpen = $state(false);
   helpOpen = $state(false);
   toast = $state<string | null>(null);
+  /** Optional button on the toast, e.g. Undo after removing a song. */
+  toastAction = $state<{ label: string; run: () => void } | null>(null);
 
   // In-app updates (desktop only).
   /** The newer release offered in the update banner. */
@@ -566,10 +568,32 @@ export class App {
 
   async removeSong(entry: SongEntry): Promise<void> {
     this.markOwnWrite(entry.id);
-    await this.library.remove(entry.id);
+    let undo: (() => Promise<void>) | undefined;
+    try {
+      undo = await this.library.remove(entry.id);
+    } catch (e) {
+      this.notify(`Couldn't remove ${entry.title}: ${(e as Error).message}`);
+      return;
+    }
     await this.refreshLibrary();
     // Don't leave a deleted song on screen.
-    if (this.current?.id === entry.id && this.entries[0]) await this.open(this.entries[0]);
+    const wasOpen = this.current?.id === entry.id;
+    if (wasOpen && this.entries[0]) await this.open(this.entries[0]);
+    if (!undo) return;
+    const restore = undo;
+    this.notify(`Moved ${entry.title} to the trash.`, {
+      label: 'Undo',
+      run: () => {
+        this.markOwnWrite(entry.id);
+        restore()
+          .then(() => this.refreshLibrary())
+          .then(() => {
+            const back = this.entries.find((e) => e.id === entry.id);
+            if (wasOpen && back) return this.open(back);
+          })
+          .catch((e: Error) => this.notify(`Couldn't restore ${entry.title}: ${e.message}`));
+      },
+    });
   }
 
   pickFile(): void {
@@ -1135,10 +1159,25 @@ export class App {
     }, 250);
   }
 
-  notify(message: string): void {
+  notify(message: string, action?: { label: string; run: () => void }): void {
     this.toast = message;
+    this.toastAction = action ?? null;
     clearTimeout(this.toastTimer);
-    this.toastTimer = window.setTimeout(() => (this.toast = null), 3500);
+    this.toastTimer = window.setTimeout(
+      () => {
+        this.toast = null;
+        this.toastAction = null;
+      },
+      action ? 8000 : 3500,
+    );
+  }
+
+  runToastAction(): void {
+    const action = this.toastAction;
+    clearTimeout(this.toastTimer);
+    this.toast = null;
+    this.toastAction = null;
+    action?.run();
   }
 
   // ── Keyboard ───────────────────────────────────────────────────────────

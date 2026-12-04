@@ -113,7 +113,12 @@
   <div class="drop">Drop Guitar Pro, MusicXML, alphaTex or Song JSON files to import</div>
 {/if}
 {#if app.toast}
-  <div class="toast" role="status">{app.toast}</div>
+  <div class="toast" role="status">
+    {app.toast}
+    {#if app.toastAction}
+      <button class="toast-action" onclick={() => app.runToastAction()}>{app.toastAction.label}</button>
+    {/if}
+  </div>
 {/if}
 
 <UpdateBanner {app} />
@@ -206,5 +211,11 @@
     background: var(--surface2);
     border: 1px solid var(--border);
     z-index: 30;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .toast-action {
+    font-weight: 600;
   }
 </style>
