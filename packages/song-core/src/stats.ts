@@ -58,60 +58,178 @@ export function parseStatsLog(text: string): StatsEvent[] {
   return out;
 }
 
-function maxClean(passes: Extract<StatsEvent, { e: 'pass' }>[]): number | null {
-  let best: number | null = null;
-  const run: number[] = [];
-  for (const p of passes) {
-    if (p.grade === 'good') {
-      run.push(p.bpm);
-      if (run.length >= CLEAN_RUN) {
-        const clean = Math.min(...run.slice(-CLEAN_RUN));
-        best = best === null ? clean : Math.max(best, clean);
-      }
-    } else if (p.grade === 'bad') {
-      run.length = 0;
-    }
-  }
-  return best;
+/**
+ * Older events rolled up by compaction (`stats/<songId>.summary.json`, docs/09).
+ * Counts are kept per UTC day so `since` still works, at day granularity, on
+ * compacted history.
+ */
+export interface StatsSummary {
+  v: 1;
+  /** `t` of the newest event rolled in. Log lines at or before it are already counted. */
+  through: string;
+  days: Record<string, DaySummary>;
+  sections: Record<string, { clean: CleanMark[]; run: number[] }>;
 }
 
-export function aggregateStats(events: StatsEvent[], options: { since?: string } = {}): PracticeStats {
+export interface DaySummary {
+  sessions: number;
+  playedMs: number;
+  sections: Record<string, DaySection>;
+}
+
+export interface DaySection {
+  passes: number;
+  good: number;
+  bad: number;
+  maxBpm: number;
+  /** "fromBar-toBar" → [graded, bad]. */
+  ranges: Record<string, [number, number]>;
+}
+
+/** A clean run raised the section's max clean BPM to `bpm` at time `t`. */
+export type CleanMark = [t: string, bpm: number];
+
+type PassEvent = Extract<StatsEvent, { e: 'pass' }>;
+
+const isPass = (e: StatsEvent): e is PassEvent =>
+  e.e === 'pass' && !!e.range && typeof e.range.section === 'string' && Number.isFinite(e.bpm);
+
+export const emptySummary = (): StatsSummary => ({ v: 1, through: '', days: {}, sections: {} });
+
+/** Parse `summary.json` text; null when missing or not a summary. */
+export function parseStatsSummary(text: string | undefined | null): StatsSummary | null {
+  if (!text?.trim()) return null;
+  try {
+    const s = JSON.parse(text) as StatsSummary;
+    if (s && s.v === 1 && typeof s.through === 'string' && s.days && s.sections) return s;
+  } catch {
+    // A torn or foreign file: treat as absent.
+  }
+  return null;
+}
+
+const byTime = (a: StatsEvent, b: StatsEvent) => Date.parse(a.t) - Date.parse(b.t);
+
+/**
+ * Fold events (any order) into a copy of `base`. This is both how compaction
+ * builds `summary.json` and how aggregation counts the live log, so the two
+ * can't drift apart.
+ */
+export function foldStats(base: StatsSummary, events: StatsEvent[]): StatsSummary {
+  const out: StatsSummary = structuredClone(base);
+  const best = new Map<string, number>();
+  for (const [name, s] of Object.entries(out.sections)) {
+    for (const [, bpm] of s.clean) best.set(name, Math.max(best.get(name) ?? -Infinity, bpm));
+  }
+  const dayOf = (t: string) => (out.days[t.slice(0, 10)] ??= { sessions: 0, playedMs: 0, sections: {} });
+
+  for (const e of [...events].sort(byTime)) {
+    if (!out.through || Date.parse(e.t) > Date.parse(out.through)) out.through = e.t;
+    if (e.e === 'session_start') dayOf(e.t).sessions++;
+    else if (e.e === 'session_end' && Number.isFinite(e.playedMs)) dayOf(e.t).playedMs += e.playedMs;
+    else if (isPass(e)) {
+      const name = e.range.section;
+      const day = (dayOf(e.t).sections[name] ??= { passes: 0, good: 0, bad: 0, maxBpm: e.bpm, ranges: {} });
+      day.passes++;
+      day.maxBpm = Math.max(day.maxBpm, e.bpm);
+      const sec = (out.sections[name] ??= { clean: [], run: [] });
+      if (e.grade === 'good' || e.grade === 'bad') {
+        const key = `${e.range.fromBar}-${e.range.toBar}`;
+        const r = (day.ranges[key] ??= [0, 0]);
+        r[0]++;
+        if (e.grade === 'bad') r[1]++;
+      }
+      if (e.grade === 'good') {
+        day.good++;
+        sec.run = [...sec.run, e.bpm].slice(-CLEAN_RUN);
+        if (sec.run.length === CLEAN_RUN) {
+          const clean = Math.min(...sec.run);
+          if (clean > (best.get(name) ?? -Infinity)) {
+            best.set(name, clean);
+            sec.clean.push([e.t, clean]);
+          }
+        }
+        sec.run = sec.run.slice(1 - CLEAN_RUN);
+      } else if (e.grade === 'bad') {
+        day.bad++;
+        sec.run = [];
+      }
+    }
+  }
+  return out;
+}
+
+/** The part of a summary from `since` on: whole days, clean marks by time, no open runs. */
+function summarySince(s: StatsSummary, since: string): StatsSummary {
+  const sinceMs = Date.parse(since);
+  const day = new Date(sinceMs).toISOString().slice(0, 10);
+  const out: StatsSummary = { v: 1, through: Date.parse(s.through) >= sinceMs ? s.through : '', days: {}, sections: {} };
+  for (const [d, v] of Object.entries(s.days)) if (d >= day) out.days[d] = v;
+  for (const [name, v] of Object.entries(s.sections)) {
+    out.sections[name] = { clean: v.clean.filter(([t]) => Date.parse(t) >= sinceMs), run: [] };
+  }
+  return out;
+}
+
+export interface AggregateOptions {
+  /** ISO date or time; only practice from then on. */
+  since?: string;
+  /** Compacted older events; log events at or before `summary.through` are skipped as already counted. */
+  summary?: StatsSummary | null;
+}
+
+export function aggregateStats(events: StatsEvent[], options: AggregateOptions = {}): PracticeStats {
   const since = options.since ? Date.parse(options.since) : -Infinity;
-  const evs = events.filter((e) => Date.parse(e.t) >= since).sort((a, b) => Date.parse(a.t) - Date.parse(b.t));
+  const through = options.summary?.through ? Date.parse(options.summary.through) : -Infinity;
+  let base = options.summary ?? emptySummary();
+  if (options.summary && options.since) base = summarySince(options.summary, options.since);
+  const s = foldStats(
+    base,
+    events.filter((e) => {
+      const t = Date.parse(e.t);
+      return t >= since && t > through;
+    }),
+  );
 
   let sessions = 0;
   let playedMs = 0;
-  const bySection = new Map<string, Extract<StatsEvent, { e: 'pass' }>[]>();
-  for (const e of evs) {
-    if (e.e === 'session_start') sessions++;
-    else if (e.e === 'session_end' && Number.isFinite(e.playedMs)) playedMs += e.playedMs;
-    else if (e.e === 'pass' && e.range && typeof e.range.section === 'string' && Number.isFinite(e.bpm)) {
-      const list = bySection.get(e.range.section) ?? [];
-      list.push(e);
-      bySection.set(e.range.section, list);
+  const bySection = new Map<
+    string,
+    { passes: number; good: number; graded: number; maxBpm: number; ranges: Map<string, [number, number]> }
+  >();
+  for (const day of Object.keys(s.days).sort()) {
+    const d = s.days[day]!;
+    sessions += d.sessions;
+    playedMs += d.playedMs;
+    for (const [name, v] of Object.entries(d.sections)) {
+      const acc = bySection.get(name) ?? { passes: 0, good: 0, graded: 0, maxBpm: -Infinity, ranges: new Map() };
+      acc.passes += v.passes;
+      acc.good += v.good;
+      acc.graded += v.good + v.bad;
+      acc.maxBpm = Math.max(acc.maxBpm, v.maxBpm);
+      for (const [k, [g, b]] of Object.entries(v.ranges)) {
+        const r = acc.ranges.get(k) ?? [0, 0];
+        acc.ranges.set(k, [r[0] + g, r[1] + b]);
+      }
+      bySection.set(name, acc);
     }
   }
-  const last = evs.at(-1);
-  const lastMs = last ? Date.parse(last.t) : 0;
+  const lastMs = s.through ? Date.parse(s.through) : 0;
 
   const sections: SectionStats[] = [];
   const suggestedFocus: string[] = [];
-  for (const [section, passes] of bySection) {
-    const graded = passes.filter((p) => p.grade === 'good' || p.grade === 'bad');
-    const good = graded.filter((p) => p.grade === 'good').length;
-    const clean = maxClean(passes);
-    const cleanBefore = maxClean(passes.filter((p) => Date.parse(p.t) < lastMs - 7 * DAY_MS));
+  for (const [section, acc] of bySection) {
+    const marks = s.sections[section]?.clean ?? [];
+    const maxOf = (ms: CleanMark[]) => (ms.length ? Math.max(...ms.map(([, b]) => b)) : null);
+    const clean = maxOf(marks);
+    const cleanBefore = maxOf(marks.filter(([t]) => Date.parse(t) < lastMs - 7 * DAY_MS));
     const delta = clean !== null && cleanBefore !== null ? clean - cleanBefore : null;
 
-    const byRange = new Map<string, { fromBar: number; toBar: number; graded: number; bad: number }>();
-    for (const p of graded) {
-      const key = `${p.range.fromBar}-${p.range.toBar}`;
-      const r = byRange.get(key) ?? { fromBar: p.range.fromBar, toBar: p.range.toBar, graded: 0, bad: 0 };
-      r.graded++;
-      if (p.grade === 'bad') r.bad++;
-      byRange.set(key, r);
-    }
-    const badHotspots = [...byRange.values()]
+    const badHotspots = [...acc.ranges]
+      .map(([k, [graded, bad]]) => {
+        const [fromBar, toBar] = k.split('-').map(Number) as [number, number];
+        return { fromBar, toBar, graded, bad };
+      })
       .filter((r) => r.graded >= HOTSPOT_MIN_GRADED && r.bad / r.graded >= HOTSPOT_MIN_BAD_RATE)
       .map((r) => ({ fromBar: r.fromBar, toBar: r.toBar, badRate: round2(r.bad / r.graded) }))
       .sort((a, b) => b.badRate - a.badRate)
@@ -119,10 +237,10 @@ export function aggregateStats(events: StatsEvent[], options: { since?: string }
 
     sections.push({
       section,
-      passes: passes.length,
-      goodRate: graded.length ? round2(good / graded.length) : null,
+      passes: acc.passes,
+      goodRate: acc.graded ? round2(acc.good / acc.graded) : null,
       maxCleanBpm: clean,
-      maxAttemptedBpm: Math.max(...passes.map((p) => p.bpm)),
+      maxAttemptedBpm: acc.maxBpm,
       trend7d: delta === null ? null : `${delta >= 0 ? '+' : ''}${delta} bpm`,
       badHotspots,
     });
@@ -134,10 +252,64 @@ export function aggregateStats(events: StatsEvent[], options: { since?: string }
   sections.sort((a, b) => b.passes - a.passes);
 
   return {
-    totals: { sessions, playedMinutes: Math.round(playedMs / 60_000), lastPracticed: last ? last.t.slice(0, 10) : null },
+    totals: { sessions, playedMinutes: Math.round(playedMs / 60_000), lastPracticed: s.through ? s.through.slice(0, 10) : null },
     sections,
     suggestedFocus,
   };
+}
+
+// ── Compaction (docs/08#aggregates-computed-on-demand) ─────────────────
+
+/** Compact a log once it is bigger than this. */
+export const COMPACT_AT_BYTES = 5 * 1024 * 1024;
+/** Keep about this much of the newest log as raw events. */
+export const COMPACT_KEEP_BYTES = 1024 * 1024;
+
+export interface CompactionPlan {
+  /** The new `summary.json`. */
+  summary: StatsSummary;
+  /** Drop this many leading bytes of the log; always the start of a line. */
+  dropBytes: number;
+}
+
+/**
+ * Roll the oldest part of a log into the summary, keeping roughly the newest
+ * `keepBytes`. Only cuts where every kept event is newer than every rolled-up
+ * one, so `summary.through` cleanly splits the two and a crash between writing
+ * the summary and truncating the log can't double-count. Null when there is
+ * nothing to cut.
+ */
+export function planCompaction(log: string, previous: StatsSummary | null, keepBytes = COMPACT_KEEP_BYTES): CompactionPlan | null {
+  const enc = new TextEncoder();
+  const lines: { start: number; t: number; ev: StatsEvent | null }[] = [];
+  let offset = 0;
+  const parts = log.split('\n');
+  // The last part is either "" (log ends with a newline) or a torn line: always kept.
+  for (let i = 0; i < parts.length - 1; i++) {
+    const ev = parseStatsLog(parts[i]!)[0] ?? null;
+    lines.push({ start: offset, t: ev ? Date.parse(ev.t) : NaN, ev });
+    offset += enc.encode(parts[i]!).length + 1;
+  }
+  const total = offset + enc.encode(parts.at(-1)!).length;
+  const prevThrough = previous?.through ? Date.parse(previous.through) : -Infinity;
+
+  // headMax[n]: newest event among the first n lines; tailMin[n]: oldest from line n on.
+  const headMax = [prevThrough];
+  for (const l of lines) headMax.push(Number.isFinite(l.t) ? Math.max(headMax.at(-1)!, l.t) : headMax.at(-1)!);
+  const tailMin = new Array<number>(lines.length + 1).fill(Infinity);
+  // Lines already in `previous` (left over from a crash mid-compaction) don't constrain the cut.
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const t = lines[i]!.t;
+    tailMin[i] = Number.isFinite(t) && t > prevThrough ? Math.min(tailMin[i + 1]!, t) : tailMin[i + 1]!;
+  }
+  let cut = lines.findIndex((l) => l.start >= total - keepBytes);
+  if (cut < 0) cut = lines.length;
+  while (cut > 0 && headMax[cut]! >= tailMin[cut]!) cut--;
+  if (cut === 0) return null;
+
+  const head = lines.slice(0, cut).flatMap((l) => (l.ev && l.t > prevThrough ? [l.ev] : []));
+  const summary = foldStats(previous ?? emptySummary(), head);
+  return { summary, dropBytes: lines[cut]?.start ?? offset };
 }
 
 const round2 = (x: number) => Math.round(x * 100) / 100;

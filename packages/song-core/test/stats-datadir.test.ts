@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { join } from 'node:path';
 import { resolveDataDir } from '../src/data-dir.ts';
-import { aggregateStats, parseStatsLog, type StatsEvent } from '../src/stats.ts';
+import { aggregateStats, parseStatsLog, parseStatsSummary, planCompaction, type StatsEvent, type StatsSummary } from '../src/stats.ts';
 
 test('resolveDataDir matches the Tauri rules', () => {
   expect(resolveDataDir({ env: { FRETLINE_HOME: 'X:/lib' }, platform: 'win32', home: 'H' })).toBe('X:/lib');
@@ -62,4 +62,115 @@ test('aggregateStats: an explicit "ungraded" pass is not a graded one', () => {
   const riff = aggregateStats(evs).sections[0]!;
   expect(riff.passes).toBe(3);
   expect(riff.goodRate).toBe(0);
+});
+
+// ── Compaction ──────────────────────────────────────────────────────────
+
+/** A deterministic pseudo-random log: sessions with graded passes over ~60 days. */
+function randomLog(seed: number, sessions = 120): StatsEvent[] {
+  let x = seed;
+  const rnd = () => (x = (x * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
+  const out: StatsEvent[] = [];
+  let t = Date.UTC(2026, 9, 1, 8);
+  const at = () => new Date(t).toISOString();
+  for (let s = 0; s < sessions; s++) {
+    t += Math.floor(rnd() * 20) * 3_600_000 + 60_000;
+    out.push({ t: at(), e: 'session_start', rev: 1 });
+    const n = 1 + Math.floor(rnd() * 12);
+    for (let i = 0; i < n; i++) {
+      t += 2_000 + Math.floor(rnd() * 3_000);
+      const section = rnd() < 0.6 ? 'riff' : 'chorus';
+      const bar = 1 + Math.floor(rnd() * 3);
+      const g = rnd();
+      out.push({
+        t: at(),
+        e: 'pass',
+        range: { section, fromBar: bar, toBar: bar + (rnd() < 0.3 ? 1 : 0) },
+        speed: 1,
+        bpm: 90 + Math.floor(rnd() * 70),
+        ms: 2000,
+        ...(g < 0.6 ? { grade: 'good' as const } : g < 0.85 ? { grade: 'bad' as const } : {}),
+      });
+      if (rnd() < 0.1) out.push({ t: at(), e: 'speed', from: 0.9, to: 0.95, reason: 'trainer' });
+    }
+    t += 1000;
+    out.push({ t: at(), e: 'session_end', playedMs: 60_000 + Math.floor(rnd() * 600_000) });
+  }
+  return out;
+}
+
+const toLog = (evs: StatsEvent[]) => evs.map((e) => JSON.stringify(e) + '\n').join('');
+const bytes = (s: string) => new TextEncoder().encode(s).length;
+/** Apply a plan the way the shell does: drop the head bytes. */
+const dropHead = (log: string, n: number) => new TextDecoder().decode(new TextEncoder().encode(log).slice(n));
+
+test('compaction: stats are the same before and after, over repeated compactions', () => {
+  for (const seed of [1, 7, 42]) {
+    const evs = randomLog(seed);
+    const full = aggregateStats(evs);
+    let log = toLog(evs);
+    let summary: StatsSummary | null = null;
+    for (let round = 0; round < 3; round++) {
+      const plan = planCompaction(log, summary, Math.floor(bytes(log) * 0.5));
+      expect(plan).not.toBeNull();
+      summary = plan!.summary;
+      log = dropHead(log, plan!.dropBytes);
+      expect(log === '' || log.startsWith('{')).toBe(true);
+      expect(aggregateStats(parseStatsLog(log), { summary })).toEqual(full);
+    }
+    // The summary survives a JSON round trip.
+    expect(aggregateStats(parseStatsLog(log), { summary: parseStatsSummary(JSON.stringify(summary)) })).toEqual(full);
+  }
+});
+
+test('compaction: a crash after writing the summary but before truncating the log does not double-count', () => {
+  const evs = randomLog(3);
+  const full = aggregateStats(evs);
+  const log = toLog(evs);
+  const plan = planCompaction(log, null, Math.floor(bytes(log) / 3))!;
+  // Log not truncated: the summarized head is still there.
+  expect(aggregateStats(parseStatsLog(log), { summary: plan.summary })).toEqual(full);
+  // The next compaction recovers and moves on.
+  const again = planCompaction(log, plan.summary, Math.floor(bytes(log) / 4))!;
+  expect(again).not.toBeNull();
+  expect(again.dropBytes).toBeGreaterThan(plan.dropBytes);
+  expect(aggregateStats(parseStatsLog(dropHead(log, again.dropBytes)), { summary: again.summary })).toEqual(full);
+});
+
+test('compaction: never splits events with the same timestamp, keeps a torn last line', () => {
+  const t = '2026-12-01T10:00:00.000Z';
+  const same: StatsEvent[] = [
+    { t, e: 'session_start' },
+    { t, e: 'pass', range: { section: 'riff', fromBar: 1, toBar: 1 }, bpm: 100, grade: 'good' },
+    { t, e: 'session_end', playedMs: 1 },
+  ];
+  const lastLine = bytes(toLog(same.slice(-1)));
+  expect(planCompaction(toLog(same), null, lastLine)).toBeNull();
+  const torn = '{"t":"2026-12-02T';
+  const log = toLog([{ t: '2026-11-01T00:00:00.000Z', e: 'session_start' }, ...same]) + torn;
+  const plan = planCompaction(log, null, lastLine + bytes(torn))!;
+  expect(dropHead(log, plan.dropBytes)).toStartWith(`{"t":"${t}"`);
+  expect(dropHead(log, plan.dropBytes)).toEndWith('{"t":"2026-12-02T');
+  expect(plan.summary.through).toBe('2026-11-01T00:00:00.000Z');
+});
+
+test('compaction: non-ASCII section names cut on byte offsets', () => {
+  const evs = randomLog(5, 30).map((e) => (e.e === 'pass' ? { ...e, range: { ...e.range, section: 'säkeistö 🎸' } } : e));
+  const log = toLog(evs);
+  const plan = planCompaction(log, null, Math.floor(bytes(log) / 2))!;
+  const tail = dropHead(log, plan.dropBytes);
+  expect(tail.startsWith('{')).toBe(true);
+  expect(aggregateStats(parseStatsLog(tail), { summary: plan.summary })).toEqual(aggregateStats(evs));
+});
+
+test('compaction: since counts compacted days whole', () => {
+  const evs = randomLog(9);
+  const log = toLog(evs);
+  const plan = planCompaction(log, null, Math.floor(bytes(log) / 2))!;
+  const tail = parseStatsLog(dropHead(log, plan.dropBytes));
+  const since = '2026-11-01';
+  expect(aggregateStats(tail, { summary: plan.summary, since })).toEqual(aggregateStats(evs, { since }));
+  // A since after everything compacted ignores the summary.
+  const late = tail[Math.floor(tail.length / 2)]!.t;
+  expect(aggregateStats(tail, { summary: plan.summary, since: late })).toEqual(aggregateStats(evs, { since: late }));
 });

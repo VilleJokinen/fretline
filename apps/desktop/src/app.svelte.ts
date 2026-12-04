@@ -5,7 +5,7 @@
  * Per-frame work (cursor, tints, scrolling) never goes through here: ScoreView
  * reads `clock` directly and only writes `bar` when the bar changes.
  */
-import { aggregateStats, parseStatsLog, type Diagnostic, type PracticeStats } from '@fretline/song-core';
+import { aggregateStats, parseStatsLog, parseStatsSummary, type Diagnostic, type PracticeStats } from '@fretline/song-core';
 import { BrowserLibrary, formatOf, prepare, searchLibrary, type LibraryBackend, type SongEntry } from './library/library.ts';
 import { AlphaTabPlayer, type LoadedScore } from './player/AlphaTabPlayer.ts';
 import { PlaybackClock } from './player/clock.ts';
@@ -712,7 +712,8 @@ export class App {
   async loadStats(): Promise<PracticeStats | null> {
     const cur = this.current;
     if (!cur || cur.source === 'builtin') return null;
-    return aggregateStats(parseStatsLog(await this.stats.read(cur.id)));
+    const { log, summary } = await this.stats.read(cur.id);
+    return aggregateStats(parseStatsLog(log), { summary: parseStatsSummary(summary) });
   }
 
   /** Section id → display name for Song JSON; imports already use names. */

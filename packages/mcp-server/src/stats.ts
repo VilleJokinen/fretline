@@ -1,4 +1,4 @@
-import { aggregateStats, parseStatsLog, type PracticeStats } from '@fretline/song-core';
+import { aggregateStats, parseStatsLog, parseStatsSummary, type PracticeStats } from '@fretline/song-core';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Library } from './library.ts';
@@ -10,9 +10,13 @@ export interface SongStats extends PracticeStats {
 
 async function statsFor(lib: Library, id: string, since?: string): Promise<SongStats | undefined> {
   songDir(lib.root, id); // validates the id
+  // Log first, then summary: the app writes the summary before cutting the log,
+  // so this order never misses events (and aggregateStats skips any it holds twice).
   const text = await readFile(inside(lib.root, 'stats', `${id}.jsonl`), 'utf8').catch(() => undefined);
-  if (text === undefined) return undefined;
-  const agg = aggregateStats(parseStatsLog(text), since ? { since } : {});
+  const summaryText = await readFile(inside(lib.root, 'stats', `${id}.summary.json`), 'utf8').catch(() => undefined);
+  if (text === undefined && summaryText === undefined) return undefined;
+  const summary = parseStatsSummary(summaryText);
+  const agg = aggregateStats(parseStatsLog(text ?? ''), since ? { since, summary } : { summary });
   const title = (await lib.summary(id).catch(() => undefined))?.title ?? '(deleted song)';
   return { song: { id, title }, ...agg };
 }
