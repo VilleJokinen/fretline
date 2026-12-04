@@ -1,0 +1,47 @@
+\title "Slow Burn in A Minor"
+\artist "Claude"
+\tempo 90
+
+\track "Bass"
+\staff {tabs}
+\instrument 33
+\tuning (G2 D2 A1 E1)
+\ts (4 4) \section "Loop" \ro 0.3.4 0.3.8 2.1.8 0.3.4 2.2.4 |
+1.4.4 1.4.8 3.2.8 1.4.4 3.3.4 |
+3.3.4 3.3.8 5.1.8 3.3.4 5.2.4 |
+\rc 4 3.4.4 3.4.8 0.1.8 3.4.4 0.2.4 |
+\section "Ending" 0.3.1 |
+
+\track "Pad"
+\staff {score}
+\instrument 89
+(A3 C4 E4).1{ch "Am"} |
+(F3 A3 C4).1{ch "F"} |
+(G3 C4 E4).1{ch "C"} |
+(G3 B3 D4).1{ch "G"} |
+(A3 C4 E4).1{ch "Am"} |
+
+\track "Drums"
+\instrument percussion
+\articulation kick 36
+\articulation snare 38
+\articulation snareRim 37
+\articulation hhClosed 42
+\articulation hhOpen 46
+\articulation hhPedal 44
+\articulation tomHigh 50
+\articulation tomMid 47
+\articulation tomLow 45
+\articulation tomFloor 43
+\articulation ride 51
+\articulation rideBell 53
+\articulation crash 49
+\articulation crash2 57
+\articulation china 52
+\articulation splash 55
+\articulation cowbell 56
+(kick crash).8 hhClosed.8 (snare hhClosed).8 hhClosed.8 (kick hhClosed).8 (kick hhClosed).8 (snare hhClosed).8 hhClosed.8 |
+(kick hhClosed).8 hhClosed.8 (snare hhClosed).8 hhClosed.8 (kick hhClosed).8 (kick hhClosed).8 (snare hhClosed).8 hhClosed.8 |
+(kick hhClosed).8 hhClosed.8 (snare hhClosed).8 hhClosed.8 (kick hhClosed).8 (kick hhClosed).8 (snare hhClosed).8 hhClosed.8 |
+(kick hhClosed).8 hhClosed.8 (snare hhClosed).8 hhClosed.8 (kick hhClosed).8 (kick hhClosed).8 snare.16 snare.16 tomMid.16 tomFloor.16 |
+(kick crash).1 |

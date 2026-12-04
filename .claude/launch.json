@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "m0-listen",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["spike/m0/serve.mjs"],
+      "port": 5178
+    }
+  ]
+}

@@ -1,0 +1,88 @@
+{
+  "format": "fretline.song",
+  "version": 1,
+  "meta": {
+    "title": "Iron Gate Gallop",
+    "artist": "Claude",
+    "author": "claude",
+    "license": "original",
+    "description": "Drop D gallop riff. Keep the palm mutes tight and even; let the power-chord stabs ring out.",
+    "tags": ["drop-d", "gallop", "palm-mute", "power-chords"],
+    "difficulty": 2,
+    "practice": { "focus": ["gallop", "palm-mute"], "startTempo": 100, "targetTempo": 160 }
+  },
+  "tempo": 140,
+  "timeSignature": [4, 4],
+  "tracks": [
+    { "id": "gtr", "name": "Rhythm Guitar", "kind": "guitar", "role": "rhythm",
+      "instrument": "distortion_guitar", "tuningName": "Drop D",
+      "tuning": ["E4", "B3", "G3", "D3", "A2", "D2"] },
+    { "id": "bass", "name": "Bass", "kind": "bass", "role": "backing",
+      "tuning": ["G2", "D2", "A1", "D1"] },
+    { "id": "drums", "name": "Drums", "kind": "drums", "role": "backing" }
+  ],
+  "patterns": {
+    "beat": { "kind": "drums", "beats": [
+      { "d": 8, "drums": ["kick", "hhClosed"] },
+      { "d": 8, "drums": ["hhClosed"] },
+      { "d": 8, "drums": ["snare", "hhClosed"] },
+      { "d": 8, "drums": ["hhClosed"] },
+      { "d": 8, "drums": ["kick", "hhClosed"] },
+      { "d": 8, "drums": ["kick", "hhClosed"] },
+      { "d": 8, "drums": ["snare", "hhClosed"] },
+      { "d": 8, "drums": ["hhClosed"] }
+    ] }
+  },
+  "sections": [
+    {
+      "id": "riff", "name": "Riff", "repeat": 4,
+      "bars": [
+        { "tracks": {
+          "gtr": { "beats": [
+            { "d": 8, "notes": [{ "s": 6, "f": 0, "tech": ["pm"] }] },
+            { "d": 16, "notes": [{ "s": 6, "f": 0, "tech": ["pm"] }], "times": 2 },
+            { "d": 8, "notes": [{ "s": 6, "f": 0, "tech": ["pm"] }] },
+            { "d": 16, "notes": [{ "s": 6, "f": 0, "tech": ["pm"] }], "times": 2 },
+            { "d": 8, "notes": [{ "s": 6, "f": 0, "tech": ["pm"] }] },
+            { "d": 16, "notes": [{ "s": 6, "f": 0, "tech": ["pm"] }], "times": 2 },
+            { "d": 4, "chord": "F5", "notes": [{ "s": 6, "f": 3 }, { "s": 5, "f": 3 }, { "s": 4, "f": 3 }] }
+          ] },
+          "bass": { "beats": [
+            { "d": 8, "notes": [{ "s": 4, "f": 0 }], "times": 6 },
+            { "d": 4, "notes": [{ "s": 4, "f": 3 }] }
+          ] },
+          "drums": { "pattern": "beat" }
+        } },
+        { "tracks": {
+          "gtr": { "beats": [
+            { "d": 8, "notes": [{ "s": 6, "f": 0, "tech": ["pm"] }] },
+            { "d": 16, "notes": [{ "s": 6, "f": 0, "tech": ["pm"] }], "times": 2 },
+            { "d": 8, "notes": [{ "s": 6, "f": 0, "tech": ["pm"] }] },
+            { "d": 16, "notes": [{ "s": 6, "f": 0, "tech": ["pm"] }], "times": 2 },
+            { "d": 8, "chord": "G5", "notes": [{ "s": 6, "f": 5 }, { "s": 5, "f": 5 }, { "s": 4, "f": 5 }] },
+            { "d": 8, "chord": "F5", "notes": [{ "s": 6, "f": 3 }, { "s": 5, "f": 3 }, { "s": 4, "f": 3 }] },
+            { "d": 4, "chord": "A5", "notes": [{ "s": 6, "f": 7 }, { "s": 5, "f": 7 }, { "s": 4, "f": 7, "tech": ["v"] }] }
+          ] },
+          "bass": { "beats": [
+            { "d": 8, "notes": [{ "s": 4, "f": 0 }], "times": 4 },
+            { "d": 8, "notes": [{ "s": 4, "f": 5 }] },
+            { "d": 8, "notes": [{ "s": 4, "f": 3 }] },
+            { "d": 4, "notes": [{ "s": 4, "f": 7 }] }
+          ] },
+          "drums": { "pattern": "beat" }
+        } }
+      ]
+    },
+    {
+      "id": "end", "name": "Ending",
+      "bars": [
+        { "tracks": {
+          "gtr": { "beats": [ { "d": 1, "chord": "D5", "notes": [
+            { "s": 6, "f": 0, "tech": ["lr"] }, { "s": 5, "f": 0, "tech": ["lr"] }, { "s": 4, "f": 0, "tech": ["lr"] } ] } ] },
+          "bass": { "beats": [ { "d": 1, "notes": [{ "s": 4, "f": 0 }] } ] },
+          "drums": { "beats": [ { "d": 1, "drums": ["kick", "crash"] } ] }
+        } }
+      ]
+    }
+  ]
+}

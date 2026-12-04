@@ -1,0 +1,175 @@
+{
+  "format": "fretline.song",
+  "version": 1,
+  "meta": {
+    "title": "Glass Harbor",
+    "artist": "Claude",
+    "author": "claude",
+    "license": "original",
+    "description": "Short song in E minor: let-ring arpeggio intro, palm-muted verse, open power-chord chorus with a triplet pickup. Focus on clean transitions between the palm-muted verse and the ringing chorus.",
+    "tags": ["song", "e-minor", "arpeggio", "palm-mute", "power-chords"],
+    "difficulty": 2,
+    "practice": { "focus": ["transitions", "arpeggio"], "startTempo": 90, "targetTempo": 118 }
+  },
+  "tempo": 118,
+  "timeSignature": [4, 4],
+  "key": "Em",
+  "tracks": [
+    { "id": "gtr", "name": "Guitar", "kind": "guitar", "role": "rhythm",
+      "instrument": "overdrive_guitar", "tuningName": "Standard E",
+      "tuning": ["E4", "B3", "G3", "D3", "A2", "E2"] },
+    { "id": "bass", "name": "Bass", "kind": "bass", "role": "backing",
+      "tuning": ["G2", "D2", "A1", "E1"] },
+    { "id": "drums", "name": "Drums", "kind": "drums", "role": "backing" }
+  ],
+  "patterns": {
+    "hats": { "kind": "drums", "beats": [
+      { "d": 8, "drums": ["kick", "hhClosed"] },
+      { "d": 8, "drums": ["hhClosed"] },
+      { "d": 8, "drums": ["snare", "hhClosed"] },
+      { "d": 8, "drums": ["hhClosed"] },
+      { "d": 8, "drums": ["kick", "hhClosed"] },
+      { "d": 8, "drums": ["kick", "hhClosed"] },
+      { "d": 8, "drums": ["snare", "hhClosed"] },
+      { "d": 8, "drums": ["hhClosed"] }
+    ] },
+    "ride": { "kind": "drums", "beats": [
+      { "d": 8, "drums": ["kick", "ride"] },
+      { "d": 8, "drums": ["ride"] },
+      { "d": 8, "drums": ["snare", "ride"] },
+      { "d": 8, "drums": ["ride"] },
+      { "d": 8, "drums": ["kick", "ride"] },
+      { "d": 8, "drums": ["kick", "ride"] },
+      { "d": 8, "drums": ["snare", "ride"] },
+      { "d": 8, "drums": ["ride"] }
+    ] }
+  },
+  "sections": [
+    {
+      "id": "intro", "name": "Intro",
+      "bars": [
+        { "tracks": {
+          "gtr": { "beats": [
+            { "d": 8, "chord": "Em", "notes": [{ "s": 6, "f": 0, "tech": ["lr"] }] },
+            { "d": 8, "notes": [{ "s": 4, "f": 2, "tech": ["lr"] }] },
+            { "d": 8, "notes": [{ "s": 3, "f": 0, "tech": ["lr"] }] },
+            { "d": 8, "notes": [{ "s": 2, "f": 0, "tech": ["lr"] }] },
+            { "d": 8, "notes": [{ "s": 1, "f": 0, "tech": ["lr"] }] },
+            { "d": 8, "notes": [{ "s": 2, "f": 0, "tech": ["lr"] }] },
+            { "d": 8, "notes": [{ "s": 3, "f": 0, "tech": ["lr"] }] },
+            { "d": 8, "notes": [{ "s": 4, "f": 2, "tech": ["lr"] }] }
+          ] },
+          "bass": { "beats": [ { "d": 1, "notes": [{ "s": 4, "f": 0 }] } ] }
+        } },
+        { "tracks": {
+          "gtr": { "beats": [
+            { "d": 8, "chord": "C", "notes": [{ "s": 5, "f": 3, "tech": ["lr"] }] },
+            { "d": 8, "notes": [{ "s": 4, "f": 2, "tech": ["lr"] }] },
+            { "d": 8, "notes": [{ "s": 3, "f": 0, "tech": ["lr"] }] },
+            { "d": 8, "notes": [{ "s": 2, "f": 1, "tech": ["lr"] }] },
+            { "d": 8, "notes": [{ "s": 1, "f": 0, "tech": ["lr"] }] },
+            { "d": 8, "notes": [{ "s": 2, "f": 1, "tech": ["lr"] }] },
+            { "d": 8, "notes": [{ "s": 3, "f": 0, "tech": ["lr"] }] },
+            { "d": 8, "notes": [{ "s": 4, "f": 2, "tech": ["lr"] }] }
+          ] },
+          "bass": { "beats": [ { "d": 1, "notes": [{ "s": 3, "f": 3 }] } ] },
+          "drums": { "beats": [
+            { "d": 4, "rest": true, "times": 3 },
+            { "d": 16, "drums": ["snare"], "times": 4 }
+          ] }
+        } }
+      ]
+    },
+    {
+      "id": "verse", "name": "Verse",
+      "bars": [
+        { "tracks": {
+          "gtr": { "beats": [
+            { "d": 8, "chord": "E5", "notes": [{ "s": 6, "f": 0, "tech": ["pm"] }, { "s": 5, "f": 2, "tech": ["pm"] }], "times": 6 },
+            { "d": 4, "notes": [{ "s": 6, "f": 0 }, { "s": 5, "f": 2 }] }
+          ] },
+          "bass": { "beats": [ { "d": 8, "notes": [{ "s": 4, "f": 0 }], "times": 8 } ] },
+          "drums": { "pattern": "hats" }
+        } },
+        { "tracks": {
+          "gtr": { "beats": [
+            { "d": 8, "chord": "C5", "notes": [{ "s": 5, "f": 3, "tech": ["pm"] }, { "s": 4, "f": 5, "tech": ["pm"] }], "times": 6 },
+            { "d": 4, "notes": [{ "s": 5, "f": 3 }, { "s": 4, "f": 5 }] }
+          ] },
+          "bass": { "beats": [ { "d": 8, "notes": [{ "s": 3, "f": 3 }], "times": 8 } ] },
+          "drums": { "pattern": "hats" }
+        } },
+        { "tracks": {
+          "gtr": { "beats": [
+            { "d": 8, "chord": "G5", "notes": [{ "s": 6, "f": 3, "tech": ["pm"] }, { "s": 5, "f": 5, "tech": ["pm"] }], "times": 6 },
+            { "d": 4, "notes": [{ "s": 6, "f": 3 }, { "s": 5, "f": 5 }] }
+          ] },
+          "bass": { "beats": [ { "d": 8, "notes": [{ "s": 4, "f": 3 }], "times": 8 } ] },
+          "drums": { "pattern": "hats" }
+        } },
+        { "tracks": {
+          "gtr": { "beats": [
+            { "d": 8, "chord": "D5", "notes": [{ "s": 5, "f": 5, "tech": ["pm"] }, { "s": 4, "f": 7, "tech": ["pm"] }], "times": 6 },
+            { "d": 4, "notes": [{ "s": 5, "f": 5 }, { "s": 4, "f": 7 }] }
+          ] },
+          "bass": { "beats": [ { "d": 8, "notes": [{ "s": 3, "f": 5 }], "times": 8 } ] },
+          "drums": { "pattern": "hats" }
+        } }
+      ]
+    },
+    {
+      "id": "chorus", "name": "Chorus",
+      "bars": [
+        { "tracks": {
+          "gtr": { "beats": [
+            { "d": 2, "chord": "G5", "notes": [{ "s": 6, "f": 3 }, { "s": 5, "f": 5 }, { "s": 4, "f": 5 }] },
+            { "d": 2, "chord": "D5", "notes": [{ "s": 5, "f": 5 }, { "s": 4, "f": 7 }, { "s": 3, "f": 7 }] }
+          ] },
+          "bass": { "beats": [
+            { "d": 2, "notes": [{ "s": 4, "f": 3 }] },
+            { "d": 2, "notes": [{ "s": 3, "f": 5 }] }
+          ] },
+          "drums": { "pattern": "ride" }
+        } },
+        { "tracks": {
+          "gtr": { "beats": [
+            { "d": 2, "chord": "E5", "notes": [{ "s": 6, "f": 0 }, { "s": 5, "f": 2 }, { "s": 4, "f": 2 }] },
+            { "d": 2, "chord": "C5", "notes": [{ "s": 5, "f": 3 }, { "s": 4, "f": 5 }, { "s": 3, "f": 5 }] }
+          ] },
+          "bass": { "beats": [
+            { "d": 2, "notes": [{ "s": 4, "f": 0 }] },
+            { "d": 2, "notes": [{ "s": 3, "f": 3 }] }
+          ] },
+          "drums": { "pattern": "ride" }
+        } },
+        { "tracks": {
+          "gtr": { "beats": [
+            { "d": 2, "chord": "G5", "notes": [{ "s": 6, "f": 3 }, { "s": 5, "f": 5 }, { "s": 4, "f": 5 }] },
+            { "d": 2, "chord": "D5", "notes": [{ "s": 5, "f": 5 }, { "s": 4, "f": 7 }, { "s": 3, "f": 7 }] }
+          ] },
+          "bass": { "beats": [
+            { "d": 2, "notes": [{ "s": 4, "f": 3 }] },
+            { "d": 2, "notes": [{ "s": 3, "f": 5 }] }
+          ] },
+          "drums": { "pattern": "ride" }
+        } },
+        { "tracks": {
+          "gtr": { "beats": [
+            { "d": 2, "chord": "E5", "notes": [{ "s": 6, "f": 0 }, { "s": 5, "f": 2 }, { "s": 4, "f": 2 }] },
+            { "d": 8, "tuplet": [3, 2], "notes": [{ "s": 4, "f": 2 }] },
+            { "d": 8, "tuplet": [3, 2], "notes": [{ "s": 4, "f": 4 }] },
+            { "d": 8, "tuplet": [3, 2], "notes": [{ "s": 4, "f": 5 }] },
+            { "d": 4, "notes": [{ "s": 4, "f": 7, "tech": ["v"] }] }
+          ] },
+          "bass": { "beats": [
+            { "d": 2, "notes": [{ "s": 4, "f": 0 }] },
+            { "d": 4, "notes": [{ "s": 4, "f": 2 }] },
+            { "d": 4, "notes": [{ "s": 4, "f": 3 }] }
+          ] },
+          "drums": { "pattern": "ride" }
+        } }
+      ]
+    }
+  ],
+  "arrangement": ["intro", "verse", "chorus", "verse", "chorus"]
+}
