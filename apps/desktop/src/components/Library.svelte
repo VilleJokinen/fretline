@@ -4,8 +4,16 @@
 
   let { app }: { app: App } = $props();
 
-  const authorMark = (e: SongEntry) => (e.author === 'claude' ? 'C' : e.author === 'import' ? 'I' : 'U');
-  const authorTitle = (e: SongEntry) => (e.author === 'claude' ? 'Written by Claude' : e.author === 'import' ? 'Imported file' : 'Written by you');
+  // Built-in songs are test fixtures and demos shipped with the app, whatever their meta.author says.
+  const authorMark = (e: SongEntry) => (e.source === 'builtin' ? 'D' : e.author === 'claude' ? 'C' : e.author === 'import' ? 'I' : 'U');
+  const authorTitle = (e: SongEntry) =>
+    e.source === 'builtin'
+      ? 'Built-in demo (practice stats are not kept)'
+      : e.author === 'claude'
+        ? 'Written by Claude'
+        : e.author === 'import'
+          ? 'Imported file'
+          : 'Written by you';
 </script>
 
 <aside class="library" aria-label="Library">
@@ -29,7 +37,7 @@
           <span class="text">
             <span class="title">{e.title}</span>
             <span class="meta">
-              {e.format.toUpperCase()}{e.artist ? ` · ${e.artist}` : ''}{e.tags.length ? ` · ${e.tags.slice(0, 3).join(', ')}` : ''}
+              {e.source === 'builtin' ? 'Demo · ' : ''}{e.format.toUpperCase()}{e.artist ? ` · ${e.artist}` : ''}{e.tags.length ? ` · ${e.tags.slice(0, 3).join(', ')}` : ''}
             </span>
           </span>
           {#if e.difficulty}
