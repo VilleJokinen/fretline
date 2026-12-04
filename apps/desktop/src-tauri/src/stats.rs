@@ -170,6 +170,9 @@ mod tests {
         assert!(append(&root, id, "{}").is_err());
         assert!(append(&root, id, "not json\n").is_err());
         assert!(append(&root, id, "[1]\n").is_err());
+        assert!(append(&root, id, "{}\n\n").is_err());
+        let big = format!("{{\"pad\":\"{}\"}}\n", "x".repeat(MAX_APPEND));
+        assert!(append(&root, id, &big).is_err());
         assert_eq!(read(&root, id).unwrap().lines().count(), 2);
         fs::remove_dir_all(root).unwrap();
     }

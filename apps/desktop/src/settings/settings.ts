@@ -189,7 +189,9 @@ export function mergeViewState(stored: unknown): ViewState {
   }
   const loop = stored.loop;
   if (isObj(loop) && Number.isInteger(loop.firstBar) && Number.isInteger(loop.lastBar)) {
-    v.loop = { firstBar: loop.firstBar as number, lastBar: loop.lastBar as number, enabled: loop.enabled === true };
+    // Same normalisation as setLoop(): bars are 0-based and the range is ordered.
+    const [a, b] = [loop.firstBar as number, loop.lastBar as number];
+    if (a >= 0 && b >= 0) v.loop = { firstBar: Math.min(a, b), lastBar: Math.max(a, b), enabled: loop.enabled === true };
   }
   return v;
 }
