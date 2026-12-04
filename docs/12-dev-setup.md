@@ -67,12 +67,13 @@ cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
 bun run lint                        # eslint + prettier --check + clippy
 bun run typecheck                   # tsc --noEmit across workspaces
 
-bun run build:mcp                   # bun build --compile → src-tauri/binaries/fretline-mcp-<triple>
-bun run build                       # build:mcp + tauri build (installer in src-tauri/target/release/bundle)
+bun run build:mcp                   # standalone binary → packages/mcp-server/dist/fretline-mcp(.exe)
+bun run build:sidecar               # same, as the Tauri sidecar → apps/desktop/src-tauri/binaries/fretline-mcp-<triple>(.exe)
+bun run build                       # tauri build: sidecar + frontend + installers in src-tauri/target/release/bundle
 bun run bench                       # perf benchmarks
 ```
 
-`build:mcp` must name the binary with the Rust target triple suffix (e.g. `fretline-mcp-x86_64-pc-windows-msvc.exe`), which Tauri's `externalBin` sidecar convention requires. The script reads the triple from `rustc -vV`.
+The sidecar must carry the Rust target triple suffix (e.g. `fretline-mcp-x86_64-pc-windows-msvc.exe`), as Tauri's `externalBin` convention requires. `packages/mcp-server/scripts/build-sidecar.ts` reads the triple from `rustc -vV` (also trying `~/.cargo/bin`), else guesses it from the platform; `TAURI_ENV_TARGET_TRIPLE` overrides it. `tauri dev` and `tauri build` rebuild it first (`beforeDevCommand` / `beforeBuildCommand`), and Tauri copies it next to the app executable as `fretline-mcp.exe`. `cargo build` / `clippy` / `test` fail until it exists once, so run `bun run build:sidecar` after a fresh clone.
 
 ## Using a dev data dir
 

@@ -85,6 +85,35 @@ fn kv_set(state: State<AppState>, key: String, value: Value) -> Result<(), Strin
     store::set(&state.root, &key, &value)
 }
 
+/// Where the bundled MCP server is, for Settings → Connect to Claude.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct McpInfo {
+    server_path: String,
+    server_exists: bool,
+    data_dir: String,
+    /// FRETLINE_HOME when set: the server must get the same value.
+    fretline_home: Option<String>,
+}
+
+#[tauri::command]
+fn mcp_info(state: State<AppState>) -> McpInfo {
+    // Tauri puts sidecars next to the main executable, without the target-triple suffix.
+    let name = format!("fretline-mcp{}", std::env::consts::EXE_SUFFIX);
+    let path = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.join(&name)))
+        .unwrap_or_else(|| PathBuf::from(&name));
+    McpInfo {
+        server_exists: path.is_file(),
+        server_path: path.display().to_string(),
+        data_dir: state.root.display().to_string(),
+        fretline_home: std::env::var("FRETLINE_HOME")
+            .ok()
+            .filter(|v| !v.is_empty()),
+    }
+}
+
 /// The UI's open song, position and play state, copied into the heartbeat.
 #[tauri::command]
 fn runtime_report(state: State<AppState>, ui: serde_json::Map<String, Value>) {
@@ -202,7 +231,8 @@ pub fn run() {
             kv_get,
             kv_set,
             runtime_report,
-            runtime_take_commands
+            runtime_take_commands,
+            mcp_info
         ])
         .build(tauri::generate_context!())
         .expect("error while building Fretline")

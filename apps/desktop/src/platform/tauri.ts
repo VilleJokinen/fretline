@@ -6,6 +6,7 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { entryFromMeta, loadBuiltins, type LibraryBackend, type SongEntry, type SongFormat } from '../library/library.ts';
+import type { ConnectInfo } from '../runtime/connect.ts';
 import { parseOpenCommand, type OpenCommand, type RuntimeBridge, type RuntimeState } from '../runtime/runtime.ts';
 import type { KeyValueStore } from '../settings/settings.ts';
 
@@ -89,6 +90,10 @@ export class TauriRuntime implements RuntimeBridge {
     if (key === this.last) return;
     this.last = key;
     invoke('runtime_report', { ui: state }).catch((e) => console.error('runtime_report failed', e));
+  }
+
+  connectInfo(): Promise<ConnectInfo> {
+    return invoke<ConnectInfo>('mcp_info');
   }
 
   onCommands(fn: (commands: OpenCommand[]) => void): void {

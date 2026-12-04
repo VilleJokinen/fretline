@@ -15,6 +15,8 @@ export interface Settings {
   practice: { countIn: boolean; loopCountIn: LoopCountIn; metronome: boolean; returnToStart: boolean };
   display: { zoom: number; defaultView: ViewMode; reducedMotion: boolean; showLibrary: boolean; showMixer: boolean };
   shortcuts: Partial<Record<string, string>>;
+  /** Read by the MCP server's get_format_spec (docs/09#settings-settingsjson). */
+  claude: { defaultTuning: string };
 }
 
 export interface ViewState {
@@ -43,6 +45,7 @@ export const DEFAULT_SETTINGS: Settings = {
   practice: { countIn: false, loopCountIn: 'everyPass', metronome: false, returnToStart: true },
   display: { zoom: 1, defaultView: 'page', reducedMotion: false, showLibrary: true, showMixer: true },
   shortcuts: {},
+  claude: { defaultTuning: 'Standard E' },
 };
 
 export const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, Math.max(lo, v));
@@ -69,6 +72,7 @@ export function mergeSettings(stored: unknown): Settings {
   const audio = isObj(s.audio) ? s.audio : {};
   const practice = isObj(s.practice) ? s.practice : {};
   const display = isObj(s.display) ? s.display : {};
+  const claude = isObj(s.claude) ? s.claude : {};
   const shortcuts: Record<string, string> = {};
   if (isObj(s.shortcuts)) for (const [k, v] of Object.entries(s.shortcuts)) if (typeof v === 'string') shortcuts[k] = v;
 
@@ -96,6 +100,9 @@ export function mergeSettings(stored: unknown): Settings {
       showMixer: pick(display.showMixer, isBool, d.display.showMixer),
     },
     shortcuts,
+    claude: {
+      defaultTuning: pick(claude.defaultTuning, (x) => typeof x === 'string' && x.length > 0 && x.length <= 60, d.claude.defaultTuning),
+    },
   };
 }
 

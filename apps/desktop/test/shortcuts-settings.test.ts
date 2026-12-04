@@ -80,6 +80,8 @@ describe('settings', () => {
       loopCountIn: 'firstPass',
     });
     expect(mergeSettings({ practice: { loopCountIn: 'sometimes' } }).practice.loopCountIn).toBe('everyPass');
+    expect(mergeSettings({ claude: { defaultTuning: 'Drop C#' } }).claude.defaultTuning).toBe('Drop C#');
+    expect(mergeSettings({ claude: { defaultTuning: 7 } }).claude.defaultTuning).toBe('Standard E');
   });
 
   test('view state round-trips through a store', () => {

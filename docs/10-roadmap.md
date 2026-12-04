@@ -51,7 +51,7 @@ gantt
 
 **Exit:** You practice the M0 songs and one imported GP file for a full week using only Fretline. Perf budgets for load and frame time met on the reference PC.
 
-**Status:** feature-complete for M2, waiting on the week of real practice. The desktop app (`bun run tauri dev` in `apps/desktop`) reads the library from the data dir, watches it and reloads a song edited outside the app in place, and keeps settings and per-song view state in files. The same frontend also runs in a browser (`bun run dev:web`) with IndexedDB imports and localStorage. A release exe builds with `tauri build --no-bundle` (6.6 MB) and runs under the production CSP. Installers build with `bun run tauri build` (MSI 4.8 MB, NSIS setup 4.3 MB, unsigned). Count-in before every loop pass works. Not done: perf budgets not measured on the reference PC, heartbeat and command queue (M3).
+**Status:** feature-complete for M2, waiting on the week of real practice. The desktop app (`bun run tauri dev` in `apps/desktop`) reads the library from the data dir, watches it and reloads a song edited outside the app in place, and keeps settings and per-song view state in files. The same frontend also runs in a browser (`bun run dev:web`) with IndexedDB imports and localStorage. A release exe builds with `tauri build --no-bundle` (6.6 MB) and runs under the production CSP. Installers build with `bun run tauri build` (MSI 57 MB, NSIS setup 44 MB with the MCP sidecar, unsigned). Count-in before every loop pass works. Not done: perf budgets not measured on the reference PC, heartbeat and command queue (M3).
 
 ## M3 — MCP server (≈ 1.5 weeks, can overlap with M2)
 
@@ -61,7 +61,7 @@ gantt
 - Settings → Connect to Claude (config snippet + copy).
 - Tested with MCP Inspector, Claude Desktop and Claude Code.
 
-**Status:** server done in `packages/mcp-server`: all tools, resources and prompts, revisions + history, trash, rate limit, logs, compiled binary (`bun run build:mcp`). The app writes the heartbeat and handles `open` commands; checked end to end (server over stdio → running app opens the song at the requested section). Not done: Tauri sidecar, Settings → Connect to Claude, testing in MCP Inspector / Claude Desktop / Claude Code, exit-criterion run.
+**Status:** server done in `packages/mcp-server`: all tools, resources and prompts, revisions + history, trash, rate limit, logs, compiled binary (`bun run build:mcp`). The app writes the heartbeat and handles `open` commands; checked end to end (server over stdio → running app opens the song at the requested section). The server ships as a Tauri sidecar and Settings → Claude shows the config snippets. Not done: testing in MCP Inspector / Claude Desktop / Claude Code, exit-criterion run.
 
 **Exit:** The v1 success criterion in [01](01-vision.md#success-criteria-for-v1): song playing within 30 s, ≤ 1 validation round-trip in 80 % of 10 attempts.
 

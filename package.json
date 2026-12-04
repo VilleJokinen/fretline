@@ -17,7 +17,9 @@
     "bench": "bun bench/convert.ts",
     "gen:fixtures": "bun packages/fixtures/scripts/generate-long.ts",
     "build:mcp": "cd packages/mcp-server && bun run build",
-    "dev:mcp": "cd packages/mcp-server && bun run dev"
+    "dev:mcp": "cd packages/mcp-server && bun run dev",
+    "build": "cd apps/desktop && bun run tauri build",
+    "build:sidecar": "cd packages/mcp-server && bun run build:sidecar"
   },
   "devDependencies": {
     "@coderline/alphatab": "1.9.0",

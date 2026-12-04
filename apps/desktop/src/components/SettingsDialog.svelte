@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { GUITAR_TUNINGS } from '@fretline/song-core';
   import { onDestroy } from 'svelte';
+  import { claudeCodeCommand, claudeDesktopSnippet, type ConnectInfo } from '../runtime/connect.ts';
   import type { App } from '../app.svelte.ts';
   import { LATENCY_RANGE } from '../settings/settings.ts';
   import { ACTIONS, bindingLabel, bindingOf, DEFAULT_SHORTCUTS, type Action } from '../shortcuts/shortcuts.ts';
@@ -106,6 +108,22 @@
     zoomReset: 'Reset zoom',
   };
   const listed = ACTIONS.filter((a) => labels[a]);
+
+  // ── Connect to Claude ──────────────────────────────────────────────────
+  let connect = $state<ConnectInfo | null>(null);
+  let copied = $state<string | null>(null);
+  $effect(() => {
+    if (app.settingsOpen && !connect) void app.connectInfo()?.then((i) => (connect = i));
+  });
+  async function copy(what: string, text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      copied = what;
+      setTimeout(() => (copied = copied === what ? null : copied), 1500);
+    } catch {
+      app.notify('Copy failed; select the text and copy it by hand.');
+    }
+  }
 
   function close() {
     stopCalibration();
@@ -217,6 +235,42 @@
   </section>
 
   <section>
+    <h3>Claude</h3>
+    <label>
+      Default tuning for new songs
+      <select
+        value={app.settings.claude.defaultTuning}
+        onchange={(e) => app.updateSettings((s) => (s.claude.defaultTuning = e.currentTarget.value))}
+      >
+        {#each Object.keys(GUITAR_TUNINGS) as name (name)}
+          <option value={name}>{name}</option>
+        {/each}
+      </select>
+    </label>
+    {#if connect}
+      {#if !connect.serverExists}
+        <p class="warn">The Fretline MCP server was not found next to the app ({connect.serverPath}). Reinstall Fretline.</p>
+      {/if}
+      <p class="hint">
+        <strong>Claude Desktop:</strong> add this to <code>claude_desktop_config.json</code> (Claude Desktop → Settings → Developer → Edit Config),
+        merged into any existing <code>mcpServers</code>, then restart Claude Desktop.
+      </p>
+      <div class="snippet">
+        <pre>{claudeDesktopSnippet(connect)}</pre>
+        <button onclick={() => copy('desktop', claudeDesktopSnippet(connect!))}>{copied === 'desktop' ? 'Copied' : 'Copy'}</button>
+      </div>
+      <p class="hint"><strong>Claude Code:</strong> run this in a terminal.</p>
+      <div class="snippet">
+        <pre class="wrap">{claudeCodeCommand(connect)}</pre>
+        <button onclick={() => copy('code', claudeCodeCommand(connect!))}>{copied === 'code' ? 'Copied' : 'Copy'}</button>
+      </div>
+      <p class="hint">Library folder: <code>{connect.dataDir}</code></p>
+    {:else}
+      <p class="hint">Connecting Claude needs the desktop app.</p>
+    {/if}
+  </section>
+
+  <section>
     <h3>Shortcuts</h3>
     <p class="hint">Click a shortcut, then press the new key. Esc resets it to the default.</p>
     <div class="keys">
@@ -291,6 +345,37 @@
     margin: 0;
     font-size: 12px;
     color: var(--text-dim);
+  }
+  .warn {
+    margin: 0;
+    font-size: 12px;
+    color: var(--danger);
+  }
+  .snippet {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 8px;
+    align-items: start;
+  }
+  .snippet pre {
+    margin: 0;
+    padding: 8px;
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-family: var(--mono);
+    font-size: 11px;
+    user-select: text;
+    white-space: pre;
+  }
+  .snippet pre.wrap {
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+  code {
+    font-family: var(--mono);
+    font-size: 11px;
+    word-break: break-all;
   }
   .flash {
     width: 48px;

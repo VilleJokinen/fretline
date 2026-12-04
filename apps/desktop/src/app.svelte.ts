@@ -22,6 +22,7 @@ import {
   type ViewMode,
   type ViewState,
 } from './settings/settings.ts';
+import type { ConnectInfo } from './runtime/connect.ts';
 import { openTarget, positionOf, type OpenCommand, type RuntimeBridge, type SectionRefs } from './runtime/runtime.ts';
 import { actionFor, buildKeymap, type Action, type Keymap } from './shortcuts/shortcuts.ts';
 import { applyThemeCss } from './theme/theme.ts';
@@ -171,6 +172,11 @@ export class App {
       position: tl ? positionOf(tl, this.songSections, this.bar) : null,
       playing: this.playing,
     };
+  }
+
+  /** Null in the browser build: there is no bundled MCP server there. */
+  connectInfo(): Promise<ConnectInfo> | null {
+    return this.runtime?.connectInfo() ?? null;
   }
 
   private async handleCommands(cmds: OpenCommand[]): Promise<void> {

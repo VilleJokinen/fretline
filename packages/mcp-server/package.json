@@ -8,7 +8,8 @@
   },
   "scripts": {
     "dev": "bun src/index.ts",
-    "build": "bun build src/index.ts --compile --outfile dist/fretline-mcp"
+    "build": "bun build src/index.ts --compile --outfile dist/fretline-mcp",
+    "build:sidecar": "bun scripts/build-sidecar.ts"
   },
   "dependencies": {
     "@fretline/song-core": "workspace:*",

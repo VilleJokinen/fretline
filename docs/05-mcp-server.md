@@ -117,7 +117,7 @@ Tool descriptions are the model's manual. Rules:
 
 ## Installing
 
-The app ships the binary as a Tauri sidecar. **Settings → Connect to Claude** shows the exact snippet with the real path and a copy button.
+The app ships the binary as a Tauri sidecar, installed next to `Fretline.exe` as `fretline-mcp.exe`. **Settings → Claude** shows the Claude Desktop snippet and the Claude Code command with the real path (and `FRETLINE_HOME` when the app runs with one), each with a copy button, plus the default tuning used by `get_format_spec` (`settings.json` → `claude.defaultTuning`). The sidecar adds about 120 MB unpacked (the Bun runtime).
 
 ### Claude Desktop
 
