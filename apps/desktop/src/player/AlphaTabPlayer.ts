@@ -9,6 +9,8 @@ import { buildTimeline, type RawBar, type Timeline } from './timeline.ts';
 
 export const SOUNDFONT_URL = '/soundfont/sonivox.sf2';
 export const FONT_DIR = '/font/';
+/** WebView2 supports WOFF2, so only that file is shipped (vite.config.ts). */
+const FONT_SOURCES = new Map([[alphaTab.FontFileFormat.Woff2, `${FONT_DIR}Bravura.woff2`]]);
 
 export interface TrackInfo {
   index: number;
@@ -95,7 +97,7 @@ export class AlphaTabPlayer {
 
   constructor(element: HTMLElement, opts: PlayerOptions) {
     this.api = new alphaTab.AlphaTabApi(element, {
-      core: { fontDirectory: FONT_DIR, useWorkers: true, logLevel: alphaTab.LogLevel.Warning },
+      core: { fontDirectory: FONT_DIR, smuflFontSources: FONT_SOURCES, useWorkers: true, logLevel: alphaTab.LogLevel.Warning },
       display: {
         layoutMode: layoutOf(opts.view),
         scale: opts.scale,
