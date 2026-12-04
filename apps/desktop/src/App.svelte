@@ -8,6 +8,7 @@
   import Mixer from './components/Mixer.svelte';
   import ScoreView from './components/ScoreView.svelte';
   import SettingsDialog from './components/SettingsDialog.svelte';
+  import ShortcutHelp from './components/ShortcutHelp.svelte';
   import StatsPanel from './components/StatsPanel.svelte';
   import Transport from './components/Transport.svelte';
   import UpdateBanner from './components/UpdateBanner.svelte';
@@ -117,6 +118,7 @@
 
 <UpdateBanner {app} />
 <SettingsDialog {app} />
+<ShortcutHelp {app} />
 
 <style>
   .app {

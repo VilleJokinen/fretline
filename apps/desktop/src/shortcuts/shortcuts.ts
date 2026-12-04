@@ -34,6 +34,7 @@ export const ACTIONS = [
   'gradeBad',
   'trainer',
   'stats',
+  'help',
   'solo1',
   'solo2',
   'solo3',
@@ -84,6 +85,7 @@ export const DEFAULT_SHORTCUTS: Record<Action, string> = {
   gradeBad: 'KeyB',
   trainer: 'KeyT',
   stats: 'KeyS',
+  help: 'F1',
   solo1: 'Digit1',
   solo2: 'Digit2',
   solo3: 'Digit3',
@@ -157,7 +159,11 @@ export function bindingLabel(binding: string): string {
       p
         .replace(/^Key/, '')
         .replace(/^Digit/, '')
-        .replace('Arrow', '')
+        .replace('ArrowLeft', '←')
+        .replace('ArrowRight', '→')
+        .replace('ArrowUp', '↑')
+        .replace('ArrowDown', '↓')
+        .replace('Slash', '/')
         .replace('BracketLeft', '[')
         .replace('BracketRight', ']')
         .replace('Equal', '=')
@@ -166,3 +172,51 @@ export function bindingLabel(binding: string): string {
     )
     .join('+');
 }
+
+/** Names for the shortcut list in Settings and the cheat sheet (solo/mute 1–8 are described together). */
+export const ACTION_LABELS: Partial<Record<Action, string>> = {
+  playPause: 'Play / pause',
+  stop: 'Stop, return to start',
+  loopToggle: 'Toggle loop',
+  loopStart: 'Loop start at bar',
+  loopEnd: 'Loop end at bar',
+  prevBar: 'Previous bar',
+  nextBar: 'Next bar',
+  prevSection: 'Previous section',
+  nextSection: 'Next section',
+  home: 'To start',
+  speedUp: 'Speed +5 %',
+  speedDown: 'Speed −5 %',
+  speedUpFine: 'Speed +1 %',
+  speedDownFine: 'Speed −1 %',
+  countIn: 'Count-in',
+  metronome: 'Metronome',
+  myPart: 'Mute my part',
+  cycleView: 'Cycle views',
+  toggleLibrary: 'Toggle library',
+  toggleMixer: 'Toggle mixer',
+  importFile: 'Import file',
+  practiceMode: 'Practice mode',
+  zoomIn: 'Zoom in',
+  zoomOut: 'Zoom out',
+  zoomReset: 'Reset zoom',
+  gradeGood: 'Grade pass good',
+  gradeBad: 'Grade pass bad',
+  trainer: 'Speed trainer',
+  stats: 'Practice stats',
+  help: 'Keyboard shortcuts',
+};
+
+/** Cheat-sheet groups, in the order a player reaches for them. */
+export const ACTION_GROUPS: { name: string; actions: Action[] }[] = [
+  { name: 'Playback', actions: ['playPause', 'stop', 'home', 'prevBar', 'nextBar', 'prevSection', 'nextSection'] },
+  { name: 'Speed', actions: ['speedUp', 'speedDown', 'speedUpFine', 'speedDownFine', 'trainer'] },
+  {
+    name: 'Loop & practice',
+    actions: ['loopToggle', 'loopStart', 'loopEnd', 'gradeGood', 'gradeBad', 'stats', 'countIn', 'metronome', 'myPart'],
+  },
+  {
+    name: 'View',
+    actions: ['cycleView', 'zoomIn', 'zoomOut', 'zoomReset', 'toggleLibrary', 'toggleMixer', 'practiceMode', 'importFile', 'help'],
+  },
+];
