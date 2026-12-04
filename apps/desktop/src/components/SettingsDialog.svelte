@@ -1,7 +1,7 @@
 <script lang="ts">
   import { GUITAR_TUNINGS } from '@fretline/song-core';
   import { onDestroy } from 'svelte';
-  import { claudeCodeCommand, claudeDesktopSnippet, type ConnectInfo } from '../runtime/connect.ts';
+  import { claudeCodeCommand, claudeDesktopSnippet, serverState, type ConnectInfo } from '../runtime/connect.ts';
   import type { App } from '../app.svelte.ts';
   import type { AdvanceRule, OnBad, OnTarget } from '../practice/speedTrainer.ts';
   import { LATENCY_RANGE, TRAINER_N_RANGE, TRAINER_PERCENT_RANGE, TRAINER_STEP_RANGE, type TrainerSettings } from '../settings/settings.ts';
@@ -128,9 +128,31 @@
   // ── Connect to Claude ──────────────────────────────────────────────────
   let connect = $state<ConnectInfo | null>(null);
   let copied = $state<string | null>(null);
+  let busy = $state<'extension' | 'server' | null>(null);
+  let claudeError = $state<string | null>(null);
   $effect(() => {
-    if (app.settingsOpen && !connect) void app.connectInfo()?.then((i) => (connect = i));
+    if (app.settingsOpen && !connect) void app.claude?.connectInfo().then((i) => (connect = i));
   });
+  const server = $derived(connect ? serverState(connect) : 'missing');
+  const tunings = $derived(
+    Object.keys(GUITAR_TUNINGS).includes(app.settings.claude.defaultTuning)
+      ? Object.keys(GUITAR_TUNINGS)
+      : [app.settings.claude.defaultTuning, ...Object.keys(GUITAR_TUNINGS)],
+  );
+  async function claudeAction(what: 'extension' | 'server') {
+    const claude = app.claude;
+    if (!claude || busy) return;
+    busy = what;
+    claudeError = null;
+    try {
+      if (what === 'extension') await claude.openClaudeExtension();
+      else connect = await claude.installServer();
+    } catch (e) {
+      claudeError = String(e);
+    } finally {
+      busy = null;
+    }
+  }
   async function copy(what: string, text: string) {
     try {
       await navigator.clipboard.writeText(text);
@@ -309,29 +331,64 @@
         value={app.settings.claude.defaultTuning}
         onchange={(e) => app.updateSettings((s) => (s.claude.defaultTuning = e.currentTarget.value))}
       >
-        {#each Object.keys(GUITAR_TUNINGS) as name (name)}
+        {#each tunings as name (name)}
           <option value={name}>{name}</option>
         {/each}
       </select>
     </label>
     {#if connect}
-      {#if !connect.serverExists}
-        <p class="warn">The Fretline MCP server was not found next to the app ({connect.serverPath}). Reinstall Fretline.</p>
+      <p class="hint">
+        <strong>Claude Desktop:</strong> installs the Fretline extension (under 1 MB). Claude Desktop asks you to confirm and runs it with
+        its own Node.js, so nothing else is needed.
+      </p>
+      <div>
+        <button onclick={() => claudeAction('extension')} disabled={busy !== null}>
+          {busy === 'extension' ? 'Downloading…' : 'Install in Claude Desktop'}
+        </button>
+      </div>
+      {#if connect.fretlineHome}
+        <p class="warn">
+          The extension uses the default library folder, not FRETLINE_HOME. Download the server below and use the manual config instead.
+        </p>
       {/if}
       <p class="hint">
-        <strong>Claude Desktop:</strong> add this to <code>claude_desktop_config.json</code> (Claude Desktop → Settings → Developer → Edit Config),
-        merged into any existing <code>mcpServers</code>, then restart Claude Desktop.
+        <strong>Claude Code</strong> and other clients: download the server (about 55 MB, it carries its own runtime), then run the
+        command in a terminal.
       </p>
-      <div class="snippet">
-        <pre>{claudeDesktopSnippet(connect)}</pre>
-        <button onclick={() => copy('desktop', claudeDesktopSnippet(connect!))}>{copied === 'desktop' ? 'Copied' : 'Copy'}</button>
-      </div>
-      <p class="hint"><strong>Claude Code:</strong> run this in a terminal.</p>
-      <div class="snippet">
-        <pre class="wrap">{claudeCodeCommand(connect)}</pre>
-        <button onclick={() => copy('code', claudeCodeCommand(connect!))}>{copied === 'code' ? 'Copied' : 'Copy'}</button>
-      </div>
-      <p class="hint">Library folder: <code>{connect.dataDir}</code></p>
+      {#if server !== 'current'}
+        <div>
+          <button onclick={() => claudeAction('server')} disabled={busy !== null}>
+            {busy === 'server' ? 'Downloading…' : server === 'outdated' ? 'Update server' : 'Download server'}
+          </button>
+          {#if server === 'outdated'}
+            <span class="hint">Installed {connect.installedVersion}, app {connect.appVersion}.</span>
+          {/if}
+        </div>
+      {/if}
+      {#if server !== 'missing'}
+        <div class="snippet">
+          <pre class="wrap">{claudeCodeCommand(connect)}</pre>
+          <button onclick={() => copy('code', claudeCodeCommand(connect!))}>{copied === 'code' ? 'Copied' : 'Copy'}</button>
+        </div>
+        <details>
+          <summary class="hint">Claude Desktop without the extension</summary>
+          <p class="hint">
+            Add this to <code>claude_desktop_config.json</code> (Claude Desktop → Settings → Developer → Edit Config), merged into any
+            existing <code>mcpServers</code>, then restart Claude Desktop.
+          </p>
+          <div class="snippet">
+            <pre>{claudeDesktopSnippet(connect)}</pre>
+            <button onclick={() => copy('desktop', claudeDesktopSnippet(connect!))}>{copied === 'desktop' ? 'Copied' : 'Copy'}</button>
+          </div>
+        </details>
+      {/if}
+      {#if claudeError}
+        <p class="warn">{claudeError}</p>
+      {/if}
+      <p class="hint">
+        Library folder: <code>{connect.dataDir}</code>. Downloads come from the Fretline v{connect.appVersion}
+        release on GitHub and are checked against its checksums.
+      </p>
     {:else}
       <p class="hint">Connecting Claude needs the desktop app.</p>
     {/if}

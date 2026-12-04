@@ -97,6 +97,14 @@ export class TauriRuntime implements RuntimeBridge {
     return invoke<ConnectInfo>('mcp_info');
   }
 
+  installServer(): Promise<ConnectInfo> {
+    return invoke<ConnectInfo>('mcp_install');
+  }
+
+  openClaudeExtension(): Promise<void> {
+    return invoke('mcp_open_extension');
+  }
+
   onCommands(fn: (commands: OpenCommand[]) => void): void {
     let busy = false;
     const take = async () => {

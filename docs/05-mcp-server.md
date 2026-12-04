@@ -117,37 +117,51 @@ Tool descriptions are the model's manual. Rules:
 
 ## Installing
 
-The app ships the binary as a Tauri sidecar, installed next to `Fretline.exe` as `fretline-mcp.exe`. **Settings → Claude** shows the Claude Desktop snippet and the Claude Code command with the real path (and `FRETLINE_HOME` when the app runs with one), each with a copy button, plus the default tuning used by `get_format_spec` (`settings.json` → `claude.defaultTuning`). The sidecar adds about 120 MB unpacked (the Bun runtime).
+The server is **not** in the installer: compiled with Bun it carries a ~115 MB runtime, which took the MSI from 4.8 MB to 57 MB. Each GitHub release `vX.Y.Z` instead carries the server in two forms ([12](12-dev-setup.md#releases)), and **Settings → Claude** downloads the one matching the app's own version:
+
+| Asset | For | Size |
+|---|---|---|
+| `fretline.mcpb` | Claude Desktop: an MCP Bundle with the server as plain JS (`server/index.mjs`), run by Claude Desktop's built-in Node.js | ~0.5 MB |
+| `fretline-mcp-<os>-<arch>[.exe].gz` | Claude Code and other clients: the `bun build --compile` binary, gzipped; `<os>-<arch>` are Rust's `std::env::consts` names (`windows-x86_64`, `macos-aarch64`, `macos-x86_64`, `linux-x86_64`) | ~40–55 MB |
+| `SHA256SUMS` | the app checks every download against it before using it | |
+
+x64 binaries use Bun's `baseline` builds so CPUs without AVX2 can run them.
+
+Settings → Claude also holds the default tuning used by `get_format_spec` (`settings.json` → `claude.defaultTuning`).
 
 ### Claude Desktop
 
-`claude_desktop_config.json`:
+**Install in Claude Desktop** downloads `fretline.mcpb` to the app cache and opens it; Claude Desktop shows its install dialog. The extension uses the default data directory: with `FRETLINE_HOME` set, use the standalone server and the manual config below.
+
+Manual config (Settings → Claude → "Claude Desktop without the extension", after downloading the server), in `claude_desktop_config.json`:
 
 ```json
 {
   "mcpServers": {
     "fretline": {
-      "command": "C:\\Program Files\\Fretline\\fretline-mcp.exe",
-      "args": [],
-      "env": { "FRETLINE_HOME": "" }
+      "command": "C:\\Users\\<you>\\AppData\\Local\\fi.villejokinen.fretline\\mcp\\fretline-mcp.exe",
+      "args": []
     }
   }
 }
 ```
 
-Restart Claude Desktop after editing. Later improvement: ship an MCP Bundle (`.mcpb`) for one-click install.
-
 ### Claude Code
 
+**Download server** unpacks the binary to `<local app data>/fi.villejokinen.fretline/mcp/fretline-mcp(.exe)` (with a `version` file next to it), then Settings shows:
+
 ```bash
-claude mcp add fretline -- "C:\Program Files\Fretline\fretline-mcp.exe"
+claude mcp add fretline -- "C:\Users\<you>\AppData\Local\fi.villejokinen.fretline\mcp\fretline-mcp.exe"
 ```
+
+The path stays the same across updates. When the app is updated, Settings offers **Update server**; a copy Claude still has running is renamed to `fretline-mcp.exe.old` and replaced. The binaries are unsigned, so Windows SmartScreen or antivirus may flag them until they are signed.
 
 ### Development
 
 ```bash
 bun run dev:mcp                                  # runs from source (stdio; set FRETLINE_HOME to use a scratch library)
 bun run build:mcp                                # packages/mcp-server/dist/fretline-mcp(.exe), ~120 MB (Bun runtime included)
+bun run release:mcp                              # all release assets (.mcpb, binaries, SHA256SUMS) → packages/mcp-server/dist/release
 npx @modelcontextprotocol/inspector bun packages/mcp-server/src/index.ts
 ```
 

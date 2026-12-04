@@ -2,6 +2,7 @@
 name = "fretline"
 version = "0.0.0"
 description = "Practice player for guitar tabs and backing tracks"
+license = "GPL-3.0-or-later"
 edition = "2021"
 rust-version = "1.85"
 
@@ -19,6 +20,9 @@ serde_json = "1"
 notify-debouncer-mini = "0.8"
 ulid = "3"
 dirs = "7"
+ureq = "3"
+sha2 = "0.10"
+flate2 = "1"
 
 [profile.release]
 codegen-units = 1
