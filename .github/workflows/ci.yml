@@ -6,9 +6,7 @@ on:
   pull_request:
 
 jobs:
-  # Jobs skip themselves until code exists (docs-only repo).
   ts:
-    if: hashFiles('package.json') != ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -19,13 +17,15 @@ jobs:
       - run: bun run test
 
   rust:
-    if: hashFiles('apps/desktop/src-tauri/Cargo.toml') != ''
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
       # tauri-build needs the MCP sidecar binary to exist.
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
@@ -40,6 +40,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
       - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
       - run: bun install --frozen-lockfile
       - run: bun run build
       - uses: actions/upload-artifact@v4
