@@ -57,6 +57,8 @@ export class App {
   score = $state.raw<LoadedScore | null>(null);
 
   soundFontReady = $state(false);
+  /** Output latency reported by the audio device, added to the manual offset. */
+  autoLatencyMs = $state(0);
   soundFontProgress = $state(0);
   rendering = $state(false);
   /** Bumped after every finished render, so overlays re-measure. */
@@ -112,6 +114,8 @@ export class App {
 
     p.onSoundFontProgress.on((v) => (this.soundFontProgress = v));
     p.onReady.on(() => (this.soundFontReady = true));
+    // Device latency can change (e.g. switching outputs); re-read it while playing.
+    p.onState.on(() => (this.autoLatencyMs = p.outputLatencyMs));
     p.onRenderStarted.on(() => (this.rendering = true));
     p.onRendered.on(() => {
       this.rendering = false;

@@ -68,4 +68,4 @@ Start at [docs/README.md](docs/README.md).
 
 ## Status
 
-Pre-alpha. M0 (feasibility spike, [spike/m0](spike/m0/README.md)) is done except for the listening verdict. M1 (`packages/song-core`: schema, validator, expander, alphaTex converter, round-trip) is done. M2 is in progress: the player frontend in `apps/desktop` runs in a browser with `bun run dev:web`; the Tauri shell is next. See the roadmap.
+Pre-alpha. M0 (feasibility spike, [spike/m0](spike/m0/README.md)) is done except for the listening verdict. M1 (`packages/song-core`: schema, validator, expander, alphaTex converter, round-trip) is done. M2 (player app in `apps/desktop`) is feature-complete and in its week of real practice: run the desktop app with `bun run tauri dev` from `apps/desktop`, or the frontend alone in a browser with `bun run dev:web`. See the roadmap.

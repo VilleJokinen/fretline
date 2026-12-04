@@ -45,7 +45,8 @@
     const draw = () => {
       raf = requestAnimationFrame(draw);
       if (!ctx || !flash) return;
-      const shown = ctx.currentTime - app.settings.audio.latencyOffsetMs / 1000 - start;
+      const latency = (ctx.outputLatency || 0) + (ctx.baseLatency || 0) + app.settings.audio.latencyOffsetMs / 1000;
+      const shown = ctx.currentTime - latency - start;
       const phase = shown < 0 ? 1 : (shown % BEAT) / BEAT;
       flash.style.opacity = phase < 0.12 ? '1' : '0.08';
     };
@@ -173,7 +174,7 @@
       />
     </label>
     <label>
-      Latency offset: {app.settings.audio.latencyOffsetMs} ms
+      Extra latency offset: {app.settings.audio.latencyOffsetMs} ms
       <input
         type="range"
         min={LATENCY_RANGE[0]}
@@ -186,7 +187,8 @@
     <div class="calibrate">
       <div class="flash" bind:this={flash}></div>
       <p>
-        The cursor is drawn this many ms behind the audio clock. Start the click, then move the slider until the flash lands on each click.
+        Your audio device reports {app.autoLatencyMs} ms of output latency, which is already applied. This slider adds to it. Start the click,
+        then move the slider until the flash lands on each click.
       </p>
       <button onclick={() => (calibrating ? stopCalibration() : startCalibration())}>{calibrating ? 'Stop click' : 'Start click'}</button>
     </div>

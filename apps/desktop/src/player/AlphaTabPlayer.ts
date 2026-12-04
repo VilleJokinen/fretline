@@ -222,6 +222,16 @@ export class AlphaTabPlayer {
   setMetronome(on: boolean, volume: number): void {
     this.api.metronomeVolume = on ? volume : 0;
   }
+  /**
+   * Output latency the audio context reports (outputLatency + baseLatency), in ms.
+   * Reaches into alphaTab's Web Audio output, which isn't public API: 0 if unavailable.
+   */
+  get outputLatencyMs(): number {
+    const ctx = (this.api.player as unknown as { output?: { context?: AudioContext } } | null)?.output?.context;
+    if (!ctx) return 0;
+    const total = (ctx.outputLatency || 0) + (ctx.baseLatency || 0);
+    return Number.isFinite(total) ? Math.round(total * 1000) : 0;
+  }
   set masterVolume(v: number) {
     this.api.masterVolume = v;
   }

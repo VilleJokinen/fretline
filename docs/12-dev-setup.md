@@ -53,6 +53,8 @@ bun install                         # all workspaces
 
 bun run dev                         # Tauri dev: Vite + Rust, hot reload
 bun run dev:web                     # frontend only, in a browser (http://localhost:5181)
+cd apps/desktop; bun run tauri dev  # desktop app (set FRETLINE_HOME to a dev data dir first)
+cd apps/desktop; bun run tauri build --no-bundle   # release exe, no installers
 bun run build:web                   # frontend production build (apps/desktop/dist)
 bun run dev:mcp                     # MCP server from source (stdio)
 bun run inspect:mcp                 # MCP Inspector against the source server
@@ -79,6 +81,8 @@ Never develop against your real library:
 # PowerShell
 $env:FRETLINE_HOME = "$PWD\.dev-home"; bun run dev
 ```
+
+Debugging the desktop window: set `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333` before launching, then open `http://127.0.0.1:9333` (or drive it over the Chrome DevTools Protocol).
 
 Point the dev MCP server at the same folder in Claude Desktop's config (`env.FRETLINE_HOME`) so Claude writes into the dev library.
 
