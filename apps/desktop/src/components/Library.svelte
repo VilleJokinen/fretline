@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { App } from '../app.svelte.ts';
-  import type { SongEntry } from '../library/library.ts';
+  import { parseQuery, practicedLabel, type SongEntry } from '../library/library.ts';
 
   let { app }: { app: App } = $props();
 
@@ -35,13 +35,25 @@
         <button class="row" onclick={() => app.open(e)} aria-current={app.current?.id === e.id ? 'true' : undefined}>
           <span class="mark" title={authorTitle(e)} role="img" aria-label={authorTitle(e)}>{authorMark(e)}</span>
           <span class="text">
-            <span class="title">{e.title}</span>
+            <span class="title"
+              >{#if app.isNew(e)}<span class="new" title="New from Claude, not opened yet">new</span>{/if}{e.title}</span
+            >
             <span class="meta">
               {e.source === 'builtin' ? 'Demo · ' : ''}{e.format.toUpperCase()}{e.artist ? ` · ${e.artist}` : ''}{e.tags.length ? ` · ${e.tags.slice(0, 3).join(', ')}` : ''}
             </span>
           </span>
-          {#if e.difficulty}
-            <span class="dots" title="Difficulty {e.difficulty}/5" role="img" aria-label="Difficulty {e.difficulty} of 5">{'●'.repeat(e.difficulty)}{'○'.repeat(5 - e.difficulty)}</span>
+          {#if e.difficulty || app.lastPracticed[e.id]}
+            <span class="side">
+              {#if e.difficulty}
+                <span class="dots" title="Difficulty {e.difficulty}/5" role="img" aria-label="Difficulty {e.difficulty} of 5"
+                  >{'●'.repeat(e.difficulty)}{'○'.repeat(5 - e.difficulty)}</span
+                >
+              {/if}
+              {#if app.lastPracticed[e.id]}
+                {@const at = app.lastPracticed[e.id]!}
+                <span class="practiced" title="Last practiced {new Date(at).toLocaleString()}">{practicedLabel(at)}</span>
+              {/if}
+            </span>
           {/if}
         </button>
         {#if e.source === 'imported'}
@@ -52,6 +64,17 @@
       <li class="empty">{app.query ? 'No matches.' : 'No songs yet. Import a file or drop one here.'}</li>
     {/each}
   </ul>
+  {#if app.tags.length}
+    {@const active = parseQuery(app.query).tags}
+    <div class="tags" role="group" aria-label="Filter by tag">
+      {#each app.tags as t (t.tag.toLowerCase())}
+        {@const on = active.includes(t.tag.toLowerCase())}
+        <button class="tag" class:on aria-pressed={on} title="{t.count} {t.count === 1 ? 'song' : 'songs'}" onclick={() => app.toggleTag(t.tag)}
+          >#{t.tag}</button
+        >
+      {/each}
+    </div>
+  {/if}
 </aside>
 
 <style>
@@ -157,8 +180,20 @@
     font-size: 12px;
     color: var(--text-dim);
   }
-  .dots {
+  .side {
     margin-left: auto;
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+  }
+  .practiced {
+    font-size: 11px;
+    color: var(--text-dim);
+    white-space: nowrap;
+  }
+  .dots {
     font-size: 8px;
     letter-spacing: 1px;
     color: var(--text-dim);
@@ -173,6 +208,41 @@
   li:hover .remove,
   .remove:focus-visible {
     opacity: 1;
+  }
+  .new {
+    display: inline-block;
+    margin-right: 6px;
+    padding: 0 5px;
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 16px;
+    vertical-align: 1px;
+    text-transform: uppercase;
+    background: var(--section);
+    color: var(--bg);
+  }
+  .tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 8px 10px;
+    max-height: 88px;
+    overflow: auto;
+    border-top: 1px solid var(--border);
+  }
+  .tag {
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-size: 12px;
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+  }
+  .tag.on {
+    background: var(--surface2);
+    border-color: var(--text-dim);
+    color: var(--text);
   }
   .empty {
     padding: 16px 8px;

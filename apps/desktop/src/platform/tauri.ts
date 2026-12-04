@@ -159,6 +159,9 @@ export class TauriStats implements StatsBackend {
   compact(songId: string, summary: string, dropBytes: number): Promise<void> {
     return invoke('stats_compact', { id: songId, summary, dropBytes });
   }
+  lastPracticed(): Promise<Record<string, number>> {
+    return invoke<Record<string, number>>('stats_last_practiced');
+  }
 }
 
 /** Run `fn` before the main window closes (e.g. to end the practice session). */

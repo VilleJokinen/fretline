@@ -121,13 +121,100 @@ export function fuzzyScore(query: string, text: string): number {
   return score;
 }
 
+/** Split a query into `#tag` filters and the free text that is fuzzy-matched. */
+export function parseQuery(query: string): { tags: string[]; text: string } {
+  const tags: string[] = [];
+  const text = query
+    .split(/\s+/)
+    .filter((w) => {
+      if (w.length > 1 && w.startsWith('#')) {
+        tags.push(w.slice(1).toLowerCase());
+        return false;
+      }
+      return true;
+    })
+    .join(' ')
+    .trim();
+  return { tags, text };
+}
+
+/** Fuzzy search over title, artist and tags; `#tag` words must match a tag exactly (case-insensitive). */
 export function searchLibrary(entries: SongEntry[], query: string): SongEntry[] {
   if (!query.trim()) return entries;
-  return entries
-    .map((e) => ({ e, s: fuzzyScore(query, [e.title, e.artist ?? '', e.tags.join(' ')].join(' ')) }))
+  const { tags, text } = parseQuery(query);
+  const tagged = tags.length
+    ? entries.filter((e) => {
+        const own = e.tags.map((t) => t.toLowerCase());
+        return tags.every((t) => own.includes(t));
+      })
+    : entries;
+  if (!text) return tagged;
+  return tagged
+    .map((e) => ({ e, s: fuzzyScore(text, [e.title, e.artist ?? '', e.tags.join(' ')].join(' ')) }))
     .filter((x) => x.s >= 0)
     .sort((a, b) => b.s - a.s)
     .map((x) => x.e);
+}
+
+/** Every tag in the library with how many songs carry it, most used first. */
+export function tagCounts(entries: SongEntry[]): { tag: string; count: number }[] {
+  const counts = new Map<string, { tag: string; count: number }>();
+  for (const e of entries) {
+    const seen = new Set<string>();
+    for (const raw of e.tags) {
+      const t = raw.trim();
+      const key = t.toLowerCase();
+      if (!t || seen.has(key)) continue;
+      seen.add(key);
+      const c = counts.get(key);
+      if (c) c.count++;
+      else counts.set(key, { tag: t, count: 1 });
+    }
+  }
+  return [...counts.values()].sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+}
+
+/** Add `#tag` to the query, or take it out if it is already there. */
+export function toggleTagInQuery(query: string, tag: string): string {
+  const { tags } = parseQuery(query);
+  const key = tag.toLowerCase();
+  const words = query.split(/\s+/).filter(Boolean);
+  const next = tags.includes(key) ? words.filter((w) => w.toLowerCase() !== `#${key}`) : [...words, `#${tag}`];
+  return next.join(' ');
+}
+
+/**
+ * "New" badge (docs/07): songs Claude wrote stay marked until opened. `since`
+ * is when the app first tracked this, so songs from before aren't all new.
+ */
+export interface NewSongs {
+  since: number;
+  opened: string[];
+}
+
+export function isNewSong(e: SongEntry, state: NewSongs): boolean {
+  return e.author === 'claude' && e.source !== 'builtin' && e.addedAt > state.since && !state.opened.includes(e.id);
+}
+
+/** Record `id` as opened, dropping ids of songs that are gone or could never be new. */
+export function markOpened(state: NewSongs, id: string, entries: SongEntry[]): NewSongs {
+  const candidates = new Set(entries.filter((e) => isNewSong(e, { since: state.since, opened: [] })).map((e) => e.id));
+  const opened = [...new Set([...state.opened, id])].filter((x) => candidates.has(x));
+  return { since: state.since, opened };
+}
+
+/** "today", "yesterday", "3d ago", "5w ago", "Mar 2025": when a song was last practiced. */
+export function practicedLabel(at: number, now: number = Date.now()): string {
+  const day = (ms: number) => {
+    const d = new Date(ms);
+    return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000;
+  };
+  const days = Math.max(0, day(now) - day(at));
+  if (days === 0) return 'today';
+  if (days === 1) return 'yesterday';
+  if (days < 14) return `${days}d ago`;
+  if (days < 60) return `${Math.floor(days / 7)}w ago`;
+  return new Date(at).toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
 }
 
 // ── Browser backend ──────────────────────────────────────────────────────

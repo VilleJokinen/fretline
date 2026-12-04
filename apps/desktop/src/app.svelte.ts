@@ -20,7 +20,18 @@ import {
   type PracticeStats,
 } from '@fretline/song-core';
 import { checkImport } from './library/importCheck.ts';
-import { BrowserLibrary, prepare, searchLibrary, type LibraryBackend, type SongEntry } from './library/library.ts';
+import {
+  BrowserLibrary,
+  isNewSong,
+  markOpened,
+  prepare,
+  searchLibrary,
+  tagCounts,
+  toggleTagInQuery,
+  type LibraryBackend,
+  type NewSongs,
+  type SongEntry,
+} from './library/library.ts';
 import type { AlphaTabPlayer, LoadedScore } from './player/AlphaTabPlayer.ts';
 import { PlaybackClock } from './player/clock.ts';
 import { barIndexAtTick, barRange, msToTick, tempoAtTick, tickToMs, type Timeline } from './player/timeline.ts';
@@ -93,6 +104,8 @@ export class App {
   entries = $state.raw<SongEntry[]>([]);
   query = $state('');
   readonly filtered = $derived(searchLibrary(this.entries, this.query));
+  /** Tags across the library, for the tag bar under the list. */
+  readonly tags = $derived(tagCounts(this.entries));
   current = $state<SongEntry | null>(null);
   diagnostics = $state<Diagnostic[]>([]);
   loadError = $state<string | null>(null);
@@ -118,6 +131,8 @@ export class App {
   settingsOpen = $state(false);
   helpOpen = $state(false);
   toast = $state<string | null>(null);
+  /** Which Claude songs were opened since the "new" badge started being tracked. */
+  private newSongs = $state.raw<NewSongs>({ since: 0, opened: [] });
   /** Optional button on the toast, e.g. Undo after removing a song. */
   toastAction = $state<{ label: string; run: () => void } | null>(null);
 
@@ -174,20 +189,33 @@ export class App {
     private readonly store: KeyValueStore = new LocalStore(),
     readonly library: LibraryBackend = new BrowserLibrary(),
     private readonly runtime?: RuntimeBridge,
-    statsBackend: StatsBackend = new MemoryStats(),
+    private readonly statsBackend: StatsBackend = new MemoryStats(),
     private readonly onBeforeClose?: (fn: () => Promise<void>) => void,
   ) {
     this.stats = new StatsWriter(statsBackend);
     this.recorder = new PracticeRecorder((id, events) => {
       this.stats.write(id, events);
       this.statsVersion++;
+      if (events.length) this.lastPracticed = { ...this.lastPracticed, [id]: Date.now() };
       if (events.some((e) => e.e === 'session_end')) this.scheduleDaily([id]);
     });
     this.settings = mergeSettings(store.get('settings'));
+    this.newSongs = this.loadNewSongs();
     this.keymap = buildKeymap(this.settings.shortcuts);
     this.view = this.settings.display.defaultView;
     this.zoom = this.settings.display.zoom;
     applyThemeCss(this.settings.theme);
+  }
+
+  /** Song id → last practiced (ms); see {@link StatsBackend.lastPracticed}. */
+  lastPracticed = $state.raw<Record<string, number>>({});
+
+  toggleTag(tag: string): void {
+    this.query = toggleTagInQuery(this.query, tag);
+  }
+
+  isNew(e: SongEntry): boolean {
+    return isNewSong(e, this.newSongs);
   }
 
   // ── Lifecycle ──────────────────────────────────────────────────────────
@@ -264,6 +292,10 @@ export class App {
     else window.addEventListener('pagehide', () => void this.endPractice());
     await this.refreshLibrary();
     void this.refreshDaily();
+    this.statsBackend
+      .lastPracticed?.()
+      .then((m) => (this.lastPracticed = { ...m, ...this.lastPracticed }))
+      .catch((e) => console.error('reading last practiced failed', e));
     const opensBefore = this.openSeq;
     await this.playerReady;
     // Skip the startup song if the user picked one while the player was loading.
@@ -379,6 +411,16 @@ export class App {
 
   // ── Songs ──────────────────────────────────────────────────────────────
 
+  private loadNewSongs(): NewSongs {
+    const v = this.store.get('libraryNew') as Partial<NewSongs> | undefined;
+    if (v && typeof v.since === 'number' && Array.isArray(v.opened)) {
+      return { since: v.since, opened: v.opened.filter((x): x is string => typeof x === 'string') };
+    }
+    const fresh = { since: Date.now(), opened: [] };
+    this.store.set('libraryNew', fresh);
+    return fresh;
+  }
+
   /** Bumped by every open(); an open that resumes after a newer one started gives way to it. */
   private openSeq = 0;
 
@@ -401,6 +443,10 @@ export class App {
     this.timeline = null;
     this.mixer = [];
     this.store.set('lastSong', entry.id);
+    if (this.isNew(entry)) {
+      this.newSongs = markOpened(this.newSongs, entry.id, this.entries);
+      this.store.set('libraryNew', this.newSongs);
+    }
 
     const src = prepare(entry.format, stored.data);
     const song = src.kind === 'tex' ? src.song : undefined;
