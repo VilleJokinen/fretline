@@ -72,6 +72,16 @@ describe('settings', () => {
     expect(s.shortcuts).toEqual({ stop: 'KeyS' });
   });
 
+  test('count-in settings, including the old string form', () => {
+    expect(mergeSettings({ practice: { countIn: 'firstPass' } }).practice.countIn).toBe(true);
+    expect(mergeSettings({ practice: { countIn: 'off' } }).practice.countIn).toBe(false);
+    expect(mergeSettings({ practice: { countIn: true, loopCountIn: 'firstPass' } }).practice).toMatchObject({
+      countIn: true,
+      loopCountIn: 'firstPass',
+    });
+    expect(mergeSettings({ practice: { loopCountIn: 'sometimes' } }).practice.loopCountIn).toBe('everyPass');
+  });
+
   test('view state round-trips through a store', () => {
     const store = new MemoryStore();
     store.set('view.x', {

@@ -116,6 +116,8 @@ The reference user plays through a multi-effects unit that is also the PC's USB 
 - Loop boundaries snap to bar starts by default. `Alt+[`/`Alt+]` set them at beat precision.
 - Notes still sounding at the loop end (let-ring, bends, vibrato) get cut when playback wraps. This is acceptable in v1. alphaTab handles the note-offs on seek.
 - Count-in inside a loop plays **before** the loop start. The cursor waits at the loop start during the count-in.
+- alphaTab 1.9 only counts in when playback starts, and its own looping wraps without one. For "every pass" Fretline turns alphaTab's looping off, lets playback stop at the loop end (`playerFinished`, then a stopped state) and starts it again from the loop start. "First pass only" uses alphaTab's seamless looping.
+- alphaTab 1.9 bug: pausing during a count-in leaves the player unable to start again until `stop()`. `AlphaTabPlayer.pause()` stops and restores the position instead while a count-in is running.
 
 ## Future: better-sounding backing (post-v1)
 

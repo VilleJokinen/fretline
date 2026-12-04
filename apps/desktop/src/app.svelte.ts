@@ -109,7 +109,8 @@ export class App {
     const p = new AlphaTabPlayer(element, { theme: this.settings.theme, view: this.view, scale: this.zoom });
     this.player = p;
     p.masterVolume = this.settings.audio.masterVolume;
-    p.countIn = this.settings.practice.countIn !== 'off';
+    p.countIn = this.settings.practice.countIn;
+    p.onFinished.on(() => this.onPassFinished());
     p.setMetronome(this.settings.practice.metronome, this.settings.audio.metronomeVolume);
 
     p.onSoundFontProgress.on((v) => (this.soundFontProgress = v));
@@ -129,6 +130,7 @@ export class App {
     p.onState.on(({ playing }) => {
       this.playing = playing;
       this.clock.setPlaying(playing);
+      if (!playing && this.restartPending) this.restartPass();
     });
     // alphaTab's currentTime is scaled by playback speed; the clock runs in song
     // time, so map the tick through the tempo map instead.
@@ -464,7 +466,7 @@ export class App {
     const tl = this.timeline;
     if (!p || !tl) return;
     const l = this.loop;
-    p.setLoop(l && l.enabled ? barRange(tl, l.firstBar, l.lastBar) : null, !!l?.enabled);
+    p.setLoop(l && l.enabled ? barRange(tl, l.firstBar, l.lastBar) : null, !!l?.enabled && !this.restartsEachPass);
   }
 
   private onRangeSelected(r: { startTick: number; endTick: number } | null): void {
@@ -480,8 +482,45 @@ export class App {
   // ── Count-in / metronome ───────────────────────────────────────────────
 
   toggleCountIn(): void {
-    this.updateSettings((s) => (s.practice.countIn = s.practice.countIn === 'off' ? 'firstPass' : 'off'));
-    if (this.player) this.player.countIn = this.settings.practice.countIn !== 'off';
+    this.updateSettings((s) => (s.practice.countIn = !s.practice.countIn));
+    if (this.player) this.player.countIn = this.settings.practice.countIn;
+    this.applyLoop();
+  }
+
+  setLoopCountIn(mode: Settings['practice']['loopCountIn']): void {
+    this.updateSettings((s) => (s.practice.loopCountIn = mode));
+    this.applyLoop();
+  }
+
+  /**
+   * alphaTab counts in only when playback starts, so "count-in before every pass"
+   * turns off its own looping: playback stops at the loop end, and we start it
+   * again from the loop start, which plays the count-in bar each time.
+   */
+  private get restartsEachPass(): boolean {
+    return !!this.loop?.enabled && this.settings.practice.countIn && this.settings.practice.loopCountIn === 'everyPass';
+  }
+
+  private restartPending = false;
+
+  /** alphaTab reports the end of the range first, then the stop; restart after the stop. */
+  private onPassFinished(): void {
+    if (!this.restartsEachPass) return;
+    this.restartPending = true;
+    if (!this.playing) this.restartPass();
+  }
+
+  private restartPass(): void {
+    this.restartPending = false;
+    const tl = this.timeline;
+    const l = this.loop;
+    if (!this.restartsEachPass || !tl || !l) return;
+    const { startTick } = barRange(tl, l.firstBar, l.lastBar);
+    setTimeout(() => {
+      this.player?.seekTick(startTick);
+      this.clock.sync(tickToMs(tl, startTick), true);
+      this.player?.play();
+    }, 0);
   }
 
   toggleMetronome(): void {

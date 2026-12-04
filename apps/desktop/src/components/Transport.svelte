@@ -86,7 +86,7 @@
   </div>
 
   <div class="group">
-    <button class:on={app.settings.practice.countIn !== 'off'} onclick={() => app.toggleCountIn()} title={tip('Count-in', 'countIn')}>Count-in</button>
+    <button class:on={app.settings.practice.countIn} onclick={() => app.toggleCountIn()} title={tip('Count-in', 'countIn')}>Count-in</button>
     <button class:on={app.settings.practice.metronome} onclick={() => app.toggleMetronome()} title={tip('Metronome', 'metronome')}>Metro</button>
     <button class:on={app.myPartMuted} onclick={() => app.toggleMyPart()} title={tip('Play along: mute my part', 'myPart')}>Play along</button>
   </div>

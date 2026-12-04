@@ -5,13 +5,14 @@
 
 export type Theme = 'dark' | 'light';
 export type ViewMode = 'page' | 'horizontal';
-export type CountInMode = 'off' | 'firstPass';
+/** When looping with count-in on: count in before the first pass only, or before every pass. */
+export type LoopCountIn = 'firstPass' | 'everyPass';
 
 export interface Settings {
   version: 1;
   theme: Theme;
   audio: { soundFont: string; latencyOffsetMs: number; masterVolume: number; metronomeVolume: number };
-  practice: { countIn: CountInMode; metronome: boolean; returnToStart: boolean };
+  practice: { countIn: boolean; loopCountIn: LoopCountIn; metronome: boolean; returnToStart: boolean };
   display: { zoom: number; defaultView: ViewMode; reducedMotion: boolean; showLibrary: boolean; showMixer: boolean };
   shortcuts: Partial<Record<string, string>>;
 }
@@ -39,7 +40,7 @@ export const DEFAULT_SETTINGS: Settings = {
   version: 1,
   theme: 'dark',
   audio: { soundFont: 'default', latencyOffsetMs: 0, masterVolume: 0.9, metronomeVolume: 1 },
-  practice: { countIn: 'off', metronome: false, returnToStart: true },
+  practice: { countIn: false, loopCountIn: 'everyPass', metronome: false, returnToStart: true },
   display: { zoom: 1, defaultView: 'page', reducedMotion: false, showLibrary: true, showMixer: true },
   shortcuts: {},
 };
@@ -81,7 +82,9 @@ export function mergeSettings(stored: unknown): Settings {
       metronomeVolume: clamp(pick(audio.metronomeVolume, isNum, d.audio.metronomeVolume), [0, 2]),
     },
     practice: {
-      countIn: pick(practice.countIn, oneOf('off', 'firstPass'), d.practice.countIn),
+      // Older settings stored the mode as a string: anything but 'off' meant on.
+      countIn: typeof practice.countIn === 'string' ? practice.countIn !== 'off' : pick(practice.countIn, isBool, d.practice.countIn),
+      loopCountIn: pick(practice.loopCountIn, oneOf('firstPass', 'everyPass'), d.practice.loopCountIn),
       metronome: pick(practice.metronome, isBool, d.practice.metronome),
       returnToStart: pick(practice.returnToStart, isBool, d.practice.returnToStart),
     },
