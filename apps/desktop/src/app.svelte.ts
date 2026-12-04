@@ -5,13 +5,28 @@
  * Per-frame work (cursor, tints, scrolling) never goes through here: ScoreView
  * reads `clock` directly and only writes `bar` when the bar changes.
  */
-import { aggregateStats, parseStatsLog, parseStatsSummary, type Diagnostic, type PracticeStats } from '@fretline/song-core';
+import {
+  aggregateStats,
+  dailyGoal,
+  goalProgress,
+  localDay,
+  parseStatsLog,
+  parseStatsSummary,
+  playedByDay,
+  sumByDay,
+  type DailyGoal,
+  type Diagnostic,
+  type GoalProgress,
+  type PracticeStats,
+} from '@fretline/song-core';
 import { BrowserLibrary, formatOf, prepare, searchLibrary, type LibraryBackend, type SongEntry } from './library/library.ts';
 import { AlphaTabPlayer, type LoadedScore } from './player/AlphaTabPlayer.ts';
 import { PlaybackClock } from './player/clock.ts';
 import { barIndexAtTick, barRange, msToTick, tempoAtTick, tickToMs, type Timeline } from './player/timeline.ts';
 import {
   clamp,
+  DAILY_MINUTES_RANGE,
+  GOAL_BPM_RANGE,
   LocalStore,
   mergeSettings,
   mergeViewState,
@@ -103,6 +118,10 @@ export class App {
   lastGrade = $state<Grade | null>(null);
   trainer = $state.raw<TrainerState | null>(null);
   trainerCfg = $state.raw<TrainerConfig | null>(null);
+  /** The user's target BPM for the open song (view.json), null to use the song's. */
+  goalBpm = $state<number | null>(null);
+  /** Daily minutes goal and streak, null while the goal is off. */
+  daily = $state.raw<DailyGoal | null>(null);
 
   readonly clock = new PlaybackClock();
   player: AlphaTabPlayer | null = null;
@@ -127,6 +146,10 @@ export class App {
   /** Trainer speed waiting for the next loop wrap. */
   private trainerSpeedPending: number | null = null;
   private trainerStopPending = false;
+  /** Played ms per local day, per song, for the daily goal. */
+  private readonly playedDays = new Map<string, Map<string, number>>();
+  private dailyTimer = 0;
+  private readonly dailyPending = new Set<string>();
 
   constructor(
     private readonly store: KeyValueStore = new LocalStore(),
@@ -139,6 +162,7 @@ export class App {
     this.recorder = new PracticeRecorder((id, events) => {
       this.stats.write(id, events);
       this.statsVersion++;
+      if (events.some((e) => e.e === 'session_end')) this.scheduleDaily([id]);
     });
     this.settings = mergeSettings(store.get('settings'));
     this.keymap = buildKeymap(this.settings.shortcuts);
@@ -197,10 +221,12 @@ export class App {
     setInterval(() => {
       this.recorder.tick();
       this.syncPractice();
+      this.updateDaily();
     }, IDLE_CHECK_MS);
     if (this.onBeforeClose) this.onBeforeClose(() => this.endPractice());
     else window.addEventListener('pagehide', () => void this.endPractice());
     await this.refreshLibrary();
+    void this.refreshDaily();
     const last = this.store.get('lastSong');
     const entry = this.entries.find((e) => e.id === last) ?? this.entries[0];
     if (entry) await this.open(entry);
@@ -345,6 +371,7 @@ export class App {
       return;
     }
     const view = this.viewState();
+    this.goalBpm = view.goalBpm ?? null;
     this.speed = view.speed ?? 1;
     this.zoom = view.zoom ?? this.settings.display.zoom;
     this.view = view.view ?? this.settings.display.defaultView;
@@ -803,6 +830,66 @@ export class App {
     return aggregateStats(parseStatsLog(log), { summary: parseStatsSummary(summary) });
   }
 
+  // ── Practice goals (docs/08#practice-goals) ───────────────────────────
+
+  /** The song's own target (`meta.practice.targetTempo`), if Claude set one. */
+  get songTargetBpm(): number | null {
+    return this.songPractice?.targetTempo ?? null;
+  }
+
+  goalFor(stats: PracticeStats): GoalProgress | null {
+    return goalProgress(stats, { userBpm: this.goalBpm, songBpm: this.songTargetBpm });
+  }
+
+  /** Set the open song's target BPM; null goes back to the song's own. */
+  setGoalBpm(bpm: number | null): void {
+    this.goalBpm = bpm === null || !Number.isFinite(bpm) ? null : Math.round(clamp(bpm, GOAL_BPM_RANGE));
+    this.saveView();
+  }
+
+  setDailyMinutes(minutes: number): void {
+    this.updateSettings((s) => (s.practice.dailyMinutes = Math.round(clamp(minutes, DAILY_MINUTES_RANGE))));
+    void this.refreshDaily();
+  }
+
+  /** Re-read the logs of `ids` (default: every library song) and recompute the daily goal. */
+  async refreshDaily(ids?: string[]): Promise<void> {
+    if (!this.settings.practice.dailyMinutes) {
+      this.daily = null;
+      return;
+    }
+    const todo = ids ?? this.entries.filter((e) => e.source !== 'builtin').map((e) => e.id);
+    if (!ids) this.playedDays.clear();
+    await Promise.all(
+      todo.map(async (id) => {
+        try {
+          const { log, summary } = await this.stats.read(id);
+          this.playedDays.set(id, playedByDay(parseStatsLog(log), parseStatsSummary(summary)));
+        } catch (e) {
+          console.error('reading stats for the daily goal failed', e);
+        }
+      }),
+    );
+    this.updateDaily();
+  }
+
+  private scheduleDaily(ids: string[]): void {
+    if (!this.settings.practice.dailyMinutes) return;
+    for (const id of ids) this.dailyPending.add(id);
+    clearTimeout(this.dailyTimer);
+    this.dailyTimer = window.setTimeout(() => {
+      const todo = [...this.dailyPending];
+      this.dailyPending.clear();
+      void this.refreshDaily(todo);
+    }, 1000);
+  }
+
+  /** Recompute from what's already read, plus the live session. */
+  private updateDaily(): void {
+    const goal = this.settings.practice.dailyMinutes;
+    this.daily = goal ? dailyGoal(sumByDay(this.playedDays.values()), goal, localDay(Date.now()), this.recorder.sessionPlayedMs) : null;
+  }
+
   /** Section id → display name for Song JSON; imports already use names. */
   sectionName(key: string): string {
     return this.songSections?.find((s) => s.id === key)?.name ?? key;
@@ -984,6 +1071,7 @@ export class App {
         myPartMuted: this.myPartMuted,
         shown: this.mixer.filter((t) => t.shown).map((t) => t.index),
       };
+      if (this.goalBpm !== null) v.goalBpm = this.goalBpm;
       this.store.set(`view.${id}`, v);
     }, 250);
   }

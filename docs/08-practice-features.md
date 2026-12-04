@@ -98,8 +98,8 @@ The MCP prompt `from_practice_stats` encodes this flow. The authoring guide ([13
 
 ## Practice goals (M4 stretch)
 
-- Per song: target BPM with a progress bar (`maxCleanBpm / targetTempo`).
-- Daily minutes goal, with a streak shown in the library header. No notifications, no nagging.
+- Per song: target BPM with a progress bar (`maxCleanBpm / targetTempo`) in the stats panel. The target is the user's own (set in the stats panel, stored as `goalBpm` in the song's `view.json`), else `meta.practice.targetTempo`. Progress uses the **slowest section with a clean run**, since the song is only as fast as its hardest part; per-section progress is listed too. `get_practice_stats` returns the same as `goal: { targetBpm, source: 'user' | 'song', cleanBpm, progress, sections }` (omitted without a target), computed by `goalProgress` in song-core.
+- Daily minutes goal (Settings → Practice, 0 = off, the default), with today's minutes and a streak shown in the library header. Minutes come from `session_end` events across all library songs, counted on the local day the session ended, plus the session in progress. Compacted history only has UTC days and is used as is. The streak counts days in a row that met the goal, ending today, or yesterday while today isn't met yet. No notifications, no nagging.
 
 ## Later: automatic grading (M6)
 
