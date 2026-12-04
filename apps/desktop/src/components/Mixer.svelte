@@ -34,6 +34,8 @@
         value={t.volume}
         oninput={(e) => app.updateTrack(i, { volume: Number(e.currentTarget.value) })}
         aria-label="{t.name} volume"
+        aria-valuetext="{Math.round(t.volume * 100)} %"
+        title="Volume {Math.round(t.volume * 100)} %"
       />
     </div>
   {/each}
