@@ -127,6 +127,8 @@ export function mergeViewState(stored: unknown): ViewState {
 export interface KeyValueStore {
   get(key: string): unknown;
   set(key: string, value: unknown): void;
+  /** Async backends fetch a key before the first `get`. */
+  load?(key: string): Promise<void>;
 }
 
 export class LocalStore implements KeyValueStore {

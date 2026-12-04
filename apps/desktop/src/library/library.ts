@@ -31,6 +31,8 @@ export interface LibraryBackend {
   add(name: string, data: Uint8Array): Promise<SongEntry>;
   remove(id: string): Promise<void>;
   rename(id: string, title: string, artist?: string): Promise<void>;
+  /** Songs changed on disk outside the app; `'*'` means rescan everything. */
+  onChange?(fn: (ids: string[]) => void): void;
 }
 
 export const IMPORT_EXTENSIONS = ['.gp', '.gp3', '.gp4', '.gp5', '.gpx', '.musicxml', '.xml', '.mxl', '.atex', '.json'];
@@ -56,6 +58,27 @@ export function prepare(format: SongFormat, data: string | Uint8Array): LoadedSo
   return { kind: 'bytes', bytes: typeof data === 'string' ? new TextEncoder().encode(data) : data };
 }
 
+export function entryFromMeta(
+  id: string,
+  meta: Record<string, unknown>,
+  format: SongFormat,
+  source: SongEntry['source'],
+  addedAt: number,
+): SongEntry {
+  const author = meta.author;
+  return {
+    id,
+    title: typeof meta.title === 'string' && meta.title ? meta.title : id,
+    artist: typeof meta.artist === 'string' ? meta.artist : undefined,
+    tags: Array.isArray(meta.tags) ? meta.tags.filter((t): t is string => typeof t === 'string') : [],
+    author: author === 'claude' || author === 'user' || author === 'import' ? author : format === 'json' ? 'user' : 'import',
+    format,
+    source,
+    addedAt,
+    difficulty: typeof meta.difficulty === 'number' ? meta.difficulty : undefined,
+  };
+}
+
 function entryFromSongJson(id: string, text: string, source: SongEntry['source'], addedAt: number): SongEntry {
   let meta: Record<string, unknown> = {};
   try {
@@ -64,18 +87,7 @@ function entryFromSongJson(id: string, text: string, source: SongEntry['source']
   } catch {
     /* listed anyway; the validator reports it on open */
   }
-  const author = meta.author;
-  return {
-    id,
-    title: typeof meta.title === 'string' ? meta.title : id,
-    artist: typeof meta.artist === 'string' ? meta.artist : undefined,
-    tags: Array.isArray(meta.tags) ? meta.tags.filter((t): t is string => typeof t === 'string') : [],
-    author: author === 'claude' || author === 'user' || author === 'import' ? author : 'user',
-    format: 'json',
-    source,
-    addedAt,
-    difficulty: typeof meta.difficulty === 'number' ? meta.difficulty : undefined,
-  };
+  return entryFromMeta(id, meta, 'json', source, addedAt);
 }
 
 const baseName = (name: string) => name.replace(/\.[^.]+$/, '');
@@ -141,12 +153,11 @@ function newId(): string {
   return Date.now().toString(36).toUpperCase().padStart(10, '0') + Math.random().toString(36).slice(2, 10).toUpperCase();
 }
 
-export class BrowserLibrary implements LibraryBackend {
-  private builtins: Map<string, { entry: SongEntry; text: string }> | null = null;
-
-  private async loadBuiltins() {
-    if (this.builtins) return this.builtins;
-    // Inside the method so the module stays importable outside Vite (unit tests).
+/** Example songs bundled with the app (the fixtures), read-only. */
+let builtinCache: Promise<Map<string, { entry: SongEntry; text: string }>> | null = null;
+export function loadBuiltins(): Promise<Map<string, { entry: SongEntry; text: string }>> {
+  builtinCache ??= (async () => {
+    // Inside the function so the module stays importable outside Vite (unit tests).
     const builtinFiles = import.meta.glob('../../../../packages/fixtures/valid/*.json', {
       query: '?raw',
       import: 'default',
@@ -159,8 +170,14 @@ export class BrowserLibrary implements LibraryBackend {
         map.set(id, { entry: entryFromSongJson(id, text, 'builtin', 0), text });
       }),
     );
-    this.builtins = map;
     return map;
+  })();
+  return builtinCache;
+}
+
+export class BrowserLibrary implements LibraryBackend {
+  private loadBuiltins() {
+    return loadBuiltins();
   }
 
   async list(): Promise<SongEntry[]> {
