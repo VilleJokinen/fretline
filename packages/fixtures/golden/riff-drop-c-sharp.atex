@@ -1,0 +1,39 @@
+\title "Low Tide Chug"
+\artist "Claude"
+\tempo 140
+
+\track "Rhythm Guitar" { volume 13 balance 8 }
+\staff {tabs}
+\instrument 30
+\tuning (D#4 A#3 F#3 C#3 G#2 C#2)
+\ts (4 4) \section ("Riff") \ro \rc (4) 0.6{pm}.8 0.6{pm}.8 (3.6 3.5 3.4).8{ch "E5"} 0.6{pm}.8 0.6{pm}.8 (5.6 5.5 5.4).8{ch "F#5"} (2.6 2.5 2.4{v}).4{ch "D#5"} |
+\section ("Ending") (0.6{lr} 0.5{lr} 0.4{lr}).1{ch "C#5"} |
+
+\track "Bass" { volume 13 balance 8 }
+\staff {tabs}
+\instrument 34
+\tuning (F#2 C#2 G#1 C#1)
+0.4.4 3.4.4 0.4.8 5.4.8 2.4.4 |
+0.4.1 |
+
+\track "Drums" { volume 13 balance 8 }
+\instrument percussion
+\articulation kick 36
+\articulation snare 38
+\articulation snareRim 37
+\articulation hhClosed 42
+\articulation hhOpen 46
+\articulation hhPedal 44
+\articulation tomHigh 50
+\articulation tomMid 47
+\articulation tomLow 45
+\articulation tomFloor 43
+\articulation ride 51
+\articulation rideBell 53
+\articulation crash 49
+\articulation crash2 57
+\articulation china 52
+\articulation splash 55
+\articulation cowbell 56
+(kick hhClosed).8 hhClosed.8 (snare hhClosed).8 hhClosed.8 (kick hhClosed).8 (kick hhClosed).8 (snare hhClosed).8 hhClosed.8 |
+(kick crash).1 |

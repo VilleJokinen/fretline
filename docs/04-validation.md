@@ -17,10 +17,11 @@ flowchart LR
     S8 --> Out[Diagnostic list]
 ```
 
-- Stages 1–2 short-circuit: if the structure is broken, later stages would produce noise.
-- Stages 4–7 run on **every** bar and collect all diagnostics. Partial feedback leads to many slow round-trips.
-- Stage 8 runs alphaTab's own parser (headless, in Bun) on the generated alphaTex. Any error there is a **converter bug** (code `E900`), never the author's fault, and gets logged loudly.
-- Output is capped at 50 diagnostics. If there are more, the last one is `I999 "N more diagnostics omitted; fix these first"`.
+- Stages 1–2 short-circuit: if the structure is broken, later stages would produce noise. Invalid durations and tuplets (`E012`) also short-circuit, because every later stage does tick math.
+- Stages 4–7 run on **every** bar and collect all diagnostics. Partial feedback leads to many slow round-trips. An authored bar that is played several times (repeats, arrangement reuse) is reported once.
+- Stage 8 runs alphaTab's own parser (headless, in Bun) on the generated alphaTex, then compares alphaTab's length of every bar with ours (alphaTab rounds 7- and 9-tuplets to whole ticks, so 1 tick per tuplet beat is tolerated). Any error there is a **converter bug** (code `E900`), never the author's fault, and gets logged loudly. It lives in `@fretline/song-core/roundtrip` (`validateFull`) so the core stays free of alphaTab.
+- Output is capped at 50 diagnostics, errors first. If there are more, the last one is `I999 "N more diagnostics omitted; fix these first"`.
+- `E001` for an unknown field adds a rename hint when the field is a common guess (`duration` → `d`, `string` → `s`, `fret` → `f`, …).
 
 Severity:
 
@@ -89,7 +90,7 @@ Messages express durations in **quarter notes** (people and LLMs think in beats)
 | `E010` | Bar duration mismatch: sum of beat ticks ≠ bar ticks |
 | `E011` | Incomplete tuplet group |
 | `E012` | Unsupported tuplet ratio or duration value |
-| `E013` | Pattern doesn't fit the time signature of a bar that uses it |
+| `E013` | Pattern doesn't fit the time signature of a bar that uses it (path: the bar's `pattern` reference) |
 | `E030` | String number out of range for the track's tuning |
 | `E031` | Fret out of range (`< 0` or `> frets`) |
 | `E032` | Two notes on the same string in one beat |
@@ -115,10 +116,10 @@ Messages express durations in **quarter notes** (people and LLMs think in beats)
 | `W104` | Hammer-on destination is lower than the origin (that's a pull-off; fine, but check intent) or the same fret |
 | `W105` | Tempo outside 40–300 BPM |
 | `W106` | Track never plays a note |
-| `W107` | Guitar/bass note below the instrument's open-string range after capo |
+| `W107` | Guitar/bass note below the instrument's open-string range after capo. *Not implemented: frets are written relative to the capo, so this can't happen as specified. Revisit or drop.* |
 | `W108` | Drum beat with > 4 simultaneous pieces (more than two hands and two feet) |
 | `W109` | `meta.practice.startTempo` > `targetTempo` |
-| `W110` | Chord symbol doesn't match the notes (root/quality heuristic; best effort) |
+| `W110` | Chord symbol doesn't match the notes (root/quality heuristic; best effort). *Not implemented yet.* |
 | `W111` | Very dense part: > 16 notes per second at the authored tempo on a `lead`/`rhythm` track |
 
 ### Info
@@ -140,6 +141,8 @@ These are deliberately conservative. They exist because LLMs sometimes write tab
 ## Performance target
 
 Validating the example song in [03](03-song-format.md) MUST take < 5 ms. A 2000-bar, 8-track worst case MUST take < 100 ms on the reference PC. Stage 8 (round-trip) is the expensive one. It can be skipped in the app's live preview, but it MUST run in the MCP server before writing.
+
+Measured at the end of M1 (`bun run bench`, Bun 1.4.5, dev laptop): example 0.2 ms; 2000 × 8 worst case ~75–90 ms median (Zod ≈ 30 ms, expansion ≈ 14 ms, checks the rest). That is within the target but without much margin; if it regresses, the first candidates are a cheaper schema pass and skipping beat checks for repeated authored bars earlier. Stage 8 on the worst case is ~250 ms, which is fine for the MCP server.
 
 ## Tests
 

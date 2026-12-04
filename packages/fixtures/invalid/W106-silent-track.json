@@ -1,0 +1,77 @@
+{
+  "$expect": [
+    {
+      "code": "W106",
+      "path": "/tracks/1"
+    }
+  ],
+  "format": "fretline.song",
+  "version": 1,
+  "meta": {
+    "title": "Invalid fixture",
+    "author": "user"
+  },
+  "tempo": 100,
+  "timeSignature": [4, 4],
+  "tracks": [
+    {
+      "id": "gtr",
+      "name": "Guitar",
+      "kind": "guitar",
+      "tuning": ["E4", "B3", "G3", "D3", "A2", "E2"]
+    },
+    {
+      "id": "bass",
+      "name": "Bass",
+      "kind": "bass",
+      "tuning": ["G2", "D2", "A1", "E1"]
+    }
+  ],
+  "sections": [
+    {
+      "id": "a",
+      "name": "A",
+      "bars": [
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 6,
+                      "f": 0
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 6,
+                      "f": 3
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 6,
+                      "f": 5
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "rest": true
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

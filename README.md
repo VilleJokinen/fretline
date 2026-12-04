@@ -68,4 +68,4 @@ Start at [docs/README.md](docs/README.md).
 
 ## Status
 
-Pre-alpha: design docs only. The first milestone, **M0**, is a weekend spike that checks whether Claude-written songs are good enough to build on. See the roadmap.
+Pre-alpha. M0 (feasibility spike, [spike/m0](spike/m0/README.md)) is done except for the listening verdict. M1 is in progress: `packages/song-core` has the schema, validator, expander, alphaTex converter with source map, and alphaTab round-trip, with fixtures for every error code. See the roadmap.

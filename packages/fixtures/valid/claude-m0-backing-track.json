@@ -1,0 +1,147 @@
+{
+  "format": "fretline.song",
+  "version": 1,
+  "meta": {
+    "title": "Slow Burn in A Minor",
+    "artist": "Claude",
+    "author": "claude",
+    "license": "original",
+    "description": "Backing track for soloing in A minor (Am - F - C - G). No guitar part: improvise over it with A minor pentatonic or A natural minor. Target chord tones on beat 1 of each bar.",
+    "tags": ["backing-track", "a-minor", "improvisation"],
+    "difficulty": 1,
+    "practice": { "focus": ["improvisation", "chord-tones"] }
+  },
+  "tempo": 90,
+  "timeSignature": [4, 4],
+  "key": "Am",
+  "tracks": [
+    { "id": "bass", "name": "Bass", "kind": "bass", "role": "backing", "instrument": "finger_bass", "tuning": ["G2", "D2", "A1", "E1"] },
+    { "id": "keys", "name": "Pad", "kind": "keys", "role": "backing", "instrument": "pad", "volume": 0.6 },
+    { "id": "drums", "name": "Drums", "kind": "drums", "role": "backing" }
+  ],
+  "patterns": {
+    "groove": {
+      "kind": "drums",
+      "beats": [
+        { "d": 8, "drums": ["kick", "hhClosed"] },
+        { "d": 8, "drums": ["hhClosed"] },
+        { "d": 8, "drums": ["snare", "hhClosed"] },
+        { "d": 8, "drums": ["hhClosed"] },
+        { "d": 8, "drums": ["kick", "hhClosed"] },
+        { "d": 8, "drums": ["kick", "hhClosed"] },
+        { "d": 8, "drums": ["snare", "hhClosed"] },
+        { "d": 8, "drums": ["hhClosed"] }
+      ]
+    },
+    "groove-crash": {
+      "kind": "drums",
+      "beats": [
+        { "d": 8, "drums": ["kick", "crash"] },
+        { "d": 8, "drums": ["hhClosed"] },
+        { "d": 8, "drums": ["snare", "hhClosed"] },
+        { "d": 8, "drums": ["hhClosed"] },
+        { "d": 8, "drums": ["kick", "hhClosed"] },
+        { "d": 8, "drums": ["kick", "hhClosed"] },
+        { "d": 8, "drums": ["snare", "hhClosed"] },
+        { "d": 8, "drums": ["hhClosed"] }
+      ]
+    },
+    "groove-fill": {
+      "kind": "drums",
+      "beats": [
+        { "d": 8, "drums": ["kick", "hhClosed"] },
+        { "d": 8, "drums": ["hhClosed"] },
+        { "d": 8, "drums": ["snare", "hhClosed"] },
+        { "d": 8, "drums": ["hhClosed"] },
+        { "d": 8, "drums": ["kick", "hhClosed"] },
+        { "d": 8, "drums": ["kick", "hhClosed"] },
+        { "d": 16, "drums": ["snare"] },
+        { "d": 16, "drums": ["snare"] },
+        { "d": 16, "drums": ["tomMid"] },
+        { "d": 16, "drums": ["tomFloor"] }
+      ]
+    }
+  },
+  "sections": [
+    {
+      "id": "loop",
+      "name": "Loop",
+      "repeat": 4,
+      "bars": [
+        {
+          "tracks": {
+            "bass": {
+              "beats": [
+                { "d": 4, "notes": [{ "s": 3, "f": 0 }] },
+                { "d": 8, "notes": [{ "s": 3, "f": 0 }] },
+                { "d": 8, "notes": [{ "s": 1, "f": 2 }] },
+                { "d": 4, "notes": [{ "s": 3, "f": 0 }] },
+                { "d": 4, "notes": [{ "s": 2, "f": 2 }] }
+              ]
+            },
+            "keys": { "beats": [{ "d": 1, "chord": "Am", "pitches": ["A3", "C4", "E4"] }] },
+            "drums": { "pattern": "groove-crash" }
+          }
+        },
+        {
+          "tracks": {
+            "bass": {
+              "beats": [
+                { "d": 4, "notes": [{ "s": 4, "f": 1 }] },
+                { "d": 8, "notes": [{ "s": 4, "f": 1 }] },
+                { "d": 8, "notes": [{ "s": 2, "f": 3 }] },
+                { "d": 4, "notes": [{ "s": 4, "f": 1 }] },
+                { "d": 4, "notes": [{ "s": 3, "f": 3 }] }
+              ]
+            },
+            "keys": { "beats": [{ "d": 1, "chord": "F", "pitches": ["F3", "A3", "C4"] }] },
+            "drums": { "pattern": "groove" }
+          }
+        },
+        {
+          "tracks": {
+            "bass": {
+              "beats": [
+                { "d": 4, "notes": [{ "s": 3, "f": 3 }] },
+                { "d": 8, "notes": [{ "s": 3, "f": 3 }] },
+                { "d": 8, "notes": [{ "s": 1, "f": 5 }] },
+                { "d": 4, "notes": [{ "s": 3, "f": 3 }] },
+                { "d": 4, "notes": [{ "s": 2, "f": 5 }] }
+              ]
+            },
+            "keys": { "beats": [{ "d": 1, "chord": "C", "pitches": ["G3", "C4", "E4"] }] },
+            "drums": { "pattern": "groove" }
+          }
+        },
+        {
+          "tracks": {
+            "bass": {
+              "beats": [
+                { "d": 4, "notes": [{ "s": 4, "f": 3 }] },
+                { "d": 8, "notes": [{ "s": 4, "f": 3 }] },
+                { "d": 8, "notes": [{ "s": 1, "f": 0 }] },
+                { "d": 4, "notes": [{ "s": 4, "f": 3 }] },
+                { "d": 4, "notes": [{ "s": 2, "f": 0 }] }
+              ]
+            },
+            "keys": { "beats": [{ "d": 1, "chord": "G", "pitches": ["G3", "B3", "D4"] }] },
+            "drums": { "pattern": "groove-fill" }
+          }
+        }
+      ]
+    },
+    {
+      "id": "end",
+      "name": "Ending",
+      "bars": [
+        {
+          "tracks": {
+            "bass": { "beats": [{ "d": 1, "notes": [{ "s": 3, "f": 0 }] }] },
+            "keys": { "beats": [{ "d": 1, "chord": "Am", "pitches": ["A3", "C4", "E4"] }] },
+            "drums": { "beats": [{ "d": 1, "drums": ["kick", "crash"] }] }
+          }
+        }
+      ]
+    }
+  ]
+}

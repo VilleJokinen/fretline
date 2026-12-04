@@ -1,0 +1,190 @@
+{
+  "format": "fretline.song",
+  "version": 1,
+  "meta": {
+    "title": "All Techniques",
+    "author": "user",
+    "description": "Every technique token, bend type, whammy type and beat property in the spec."
+  },
+  "tempo": 90,
+  "timeSignature": [4, 4],
+  "tracks": [
+    {
+      "id": "gtr",
+      "name": "Lead",
+      "kind": "guitar",
+      "role": "lead",
+      "instrument": "overdrive_guitar",
+      "capo": 2,
+      "frets": 22,
+      "volume": 0.9,
+      "pan": -0.3,
+      "tuning": ["E4", "B3", "G3", "D3", "A2", "E2"]
+    }
+  ],
+  "sections": [
+    {
+      "id": "legato",
+      "name": "Legato and slides",
+      "bars": [
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                { "d": 4, "notes": [{ "s": 3, "f": 5, "tech": ["h"] }] },
+                { "d": 4, "notes": [{ "s": 3, "f": 7, "tech": ["sl"] }] },
+                { "d": 4, "notes": [{ "s": 3, "f": 9, "tech": ["ss"] }] },
+                { "d": 4, "notes": [{ "s": 3, "f": 5 }] }
+              ]
+            }
+          }
+        },
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                { "d": 4, "notes": [{ "s": 2, "f": 5, "tech": ["slideInBelow"] }] },
+                { "d": 4, "notes": [{ "s": 2, "f": 5, "tech": ["slideOutDown"] }] },
+                { "d": 4, "notes": [{ "s": 2, "f": 7, "tech": ["slideInAbove"] }] },
+                { "d": 4, "notes": [{ "s": 2, "f": 7, "tech": ["slideOutUp"] }] }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "articulation",
+      "name": "Articulation",
+      "bars": [
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                { "d": 8, "notes": [{ "s": 2, "f": 7, "tech": ["v"] }] },
+                { "d": 8, "notes": [{ "s": 2, "f": 7, "tech": ["vw"] }] },
+                { "d": 8, "notes": [{ "s": 2, "f": 5, "tech": ["g"] }] },
+                { "d": 8, "notes": [{ "s": 2, "f": 5, "tech": ["ac"] }] },
+                { "d": 8, "notes": [{ "s": 2, "f": 5, "tech": ["hac"] }] },
+                { "d": 8, "notes": [{ "s": 2, "f": 5, "tech": ["st"] }] },
+                { "d": 8, "notes": [{ "s": 6, "f": 0, "tech": ["pm"] }] },
+                { "d": 8, "notes": [{ "s": 6, "f": 0, "tech": ["lr"] }] }
+              ]
+            }
+          }
+        },
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                { "d": 8, "notes": [{ "s": 3, "f": 12, "tech": ["nh"] }] },
+                { "d": 8, "notes": [{ "s": 3, "f": 5, "tech": ["ah"] }] },
+                { "d": 8, "notes": [{ "s": 3, "f": 5, "tech": ["ph"] }] },
+                { "d": 8, "notes": [{ "s": 3, "f": 5, "tech": ["th"] }] },
+                { "d": 8, "notes": [{ "s": 1, "f": 12, "tech": ["tap"] }] },
+                { "d": 8, "notes": [{ "s": 3, "f": "x" }] },
+                { "d": 8, "notes": [{ "s": 1, "f": 12, "tech": ["lr"] }] },
+                { "d": 8, "notes": [{ "s": 1, "f": 12, "tie": true }] }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "bends",
+      "name": "Bends",
+      "bars": [
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                { "d": 4, "notes": [{ "s": 2, "f": 8, "bend": { "type": "quarter" } }] },
+                { "d": 4, "notes": [{ "s": 2, "f": 8, "bend": { "type": "half" } }] },
+                { "d": 4, "notes": [{ "s": 2, "f": 8, "bend": { "type": "full" } }] },
+                { "d": 4, "notes": [{ "s": 2, "f": 8, "bend": { "type": "1.5" } }] }
+              ]
+            }
+          }
+        },
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                { "d": 4, "notes": [{ "s": 3, "f": 7, "bend": { "type": "2" } }] },
+                { "d": 4, "notes": [{ "s": 3, "f": 7, "bend": { "type": "bendRelease", "amount": "full" } }] },
+                { "d": 4, "notes": [{ "s": 3, "f": 7, "bend": { "type": "prebend", "amount": "half" } }] },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 3,
+                      "f": 7,
+                      "bend": {
+                        "type": "custom",
+                        "points": [
+                          [0, 0],
+                          [30, 4],
+                          [60, 4]
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "beat-props",
+      "name": "Beat properties",
+      "bars": [
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                { "d": 4, "notes": [{ "s": 6, "f": 0 }], "whammy": { "type": "dive", "amount": -8 } },
+                { "d": 4, "notes": [{ "s": 6, "f": 0 }], "whammy": { "type": "dip", "amount": -4 } },
+                {
+                  "d": 4,
+                  "notes": [{ "s": 6, "f": 0 }],
+                  "whammy": {
+                    "type": "custom",
+                    "points": [
+                      [0, 0],
+                      [30, -8],
+                      [60, 0]
+                    ]
+                  }
+                },
+                { "d": 4, "rest": true }
+              ]
+            }
+          }
+        },
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                { "d": 2, "notes": [{ "s": 1, "f": 5 }], "tremolo": 16, "dynamic": "pp" },
+                { "d": 4, "notes": [{ "s": 1, "f": 5 }], "tremolo": 8, "pick": "down", "dynamic": "ff", "text": "let it ring" },
+                {
+                  "d": 4,
+                  "chord": "A5",
+                  "notes": [
+                    { "s": 5, "f": 0 },
+                    { "s": 4, "f": 2 }
+                  ],
+                  "tremolo": 32,
+                  "pick": "up"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,75 @@
+{
+  "format": "fretline.song",
+  "version": 1,
+  "meta": {
+    "title": "Tempo and Time Signature Changes",
+    "author": "user",
+    "description": "Tempo and meter changes mid-section, and a repeated section that switches meter inside the repeat."
+  },
+  "tempo": 100,
+  "timeSignature": [4, 4],
+  "tracks": [
+    { "id": "gtr", "name": "Guitar", "kind": "guitar", "role": "rhythm", "tuning": ["E4", "B3", "G3", "D3", "A2", "E2"] },
+    { "id": "drums", "name": "Drums", "kind": "drums", "role": "backing" }
+  ],
+  "patterns": {
+    "four": {
+      "kind": "drums",
+      "beats": [
+        { "d": 4, "drums": ["kick", "hhClosed"] },
+        { "d": 4, "drums": ["snare", "hhClosed"] },
+        { "d": 4, "drums": ["kick", "hhClosed"] },
+        { "d": 4, "drums": ["snare", "hhClosed"] }
+      ]
+    }
+  },
+  "sections": [
+    {
+      "id": "a",
+      "name": "A",
+      "bars": [
+        { "tracks": { "gtr": { "beats": [{ "d": 1, "notes": [{ "s": 6, "f": 0 }] }] }, "drums": { "pattern": "four" } } },
+        {
+          "tempo": 120,
+          "timeSignature": [3, 4],
+          "tracks": {
+            "gtr": { "beats": [{ "d": 2, "dots": 1, "notes": [{ "s": 6, "f": 3 }] }] },
+            "drums": { "beats": [{ "d": 4, "drums": ["kick"], "times": 3 }] }
+          }
+        },
+        { "timeSignature": [6, 8], "tracks": { "gtr": { "beats": [{ "d": 4, "dots": 1, "notes": [{ "s": 5, "f": 2 }], "times": 2 }] } } },
+        {
+          "timeSignature": [5, 4],
+          "tempo": 90,
+          "marker": "Slower",
+          "tracks": {
+            "gtr": {
+              "beats": [
+                { "d": 2, "dots": 1, "notes": [{ "s": 5, "f": 0 }] },
+                { "d": 2, "notes": [{ "s": 4, "f": 2 }] }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "b",
+      "name": "B",
+      "repeat": 2,
+      "bars": [
+        {
+          "timeSignature": [4, 4],
+          "tracks": {
+            "gtr": { "beats": [{ "d": 8, "notes": [{ "s": 6, "f": 0, "tech": ["pm"] }], "times": 8 }] },
+            "drums": { "pattern": "four" }
+          }
+        },
+        {
+          "timeSignature": [7, 8],
+          "tracks": { "gtr": { "beats": [{ "d": 8, "notes": [{ "s": 6, "f": 0, "tech": ["pm"] }], "times": 7 }] } }
+        }
+      ]
+    }
+  ]
+}
