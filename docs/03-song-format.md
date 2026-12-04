@@ -42,6 +42,7 @@ If `arrangement` is omitted, sections play once each in array order.
 | `practice` | object | no | See below |
 | `license` | `"original" \| "user-owned" \| "public-domain"` | no | Claude-authored songs MUST use `"original"` |
 | `createdAt` / `updatedAt` | ISO 8601 | no | Set by the server |
+| `revision` | integer ≥ 1 | no | Set by the server: 1 on create, +1 per write. Ignored on input |
 
 `meta.practice`:
 

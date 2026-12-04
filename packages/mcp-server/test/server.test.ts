@@ -1,0 +1,194 @@
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { connect, fixture, tempRoot } from './helpers.ts';
+
+let root: string;
+let cleanup: () => void;
+let s: Awaited<ReturnType<typeof connect>>;
+
+beforeEach(async () => {
+  ({ root, cleanup } = tempRoot());
+  s = await connect(root);
+});
+afterEach(async () => {
+  await s.close();
+  cleanup();
+});
+
+const commands = () => {
+  const dir = join(root, 'runtime', 'commands');
+  return existsSync(dir) ? readdirSync(dir).map((f) => JSON.parse(readFileSync(join(dir, f), 'utf8'))) : [];
+};
+
+const heartbeat = (extra = {}) => {
+  mkdirSync(join(root, 'runtime'), { recursive: true });
+  writeFileSync(
+    join(root, 'runtime', 'app.json'),
+    JSON.stringify({ pid: 1, version: '0.1.0', updatedAt: new Date().toISOString(), ...extra }),
+  );
+};
+
+describe('tool list', () => {
+  test('names and description length', async () => {
+    const { tools } = await s.client.listTools();
+    expect(tools.map((t) => t.name).sort()).toMatchSnapshot();
+    for (const t of tools) expect(t.description!.length).toBeLessThanOrEqual(600);
+    // Loose song input: the tool list must stay small (docs/14 Q5).
+    expect(JSON.stringify(tools).length).toBeLessThan(15_000);
+  });
+});
+
+describe('writing', () => {
+  test('create_song rejects an invalid song with diagnostics', async () => {
+    const r = await s.call('create_song', { song: fixture('invalid/E010-bar-too-long.json') });
+    expect(r.isError).toBe(true);
+    expect(r.data.code).toBe('E_INVALID');
+    expect(r.data.diagnostics.some((d: any) => d.code === 'E010')).toBe(true);
+    expect(r.text).toContain('E010');
+    expect(await s.lib.list()).toEqual([]);
+  });
+
+  test('create_song saves, queues open, and get_song reads it', async () => {
+    const r = await s.call('create_song', { song: fixture('valid/riff-drop-c-sharp.json') });
+    expect(r.isError).toBe(false);
+    expect(r.data).toMatchObject({ revision: 1, appRunning: false });
+    const [cmd] = commands();
+    expect(cmd).toMatchObject({ v: 1, cmd: 'open', songId: r.data.id });
+    const g = await s.call('get_song', { id: r.data.id });
+    expect(g.data).toMatchObject({ id: r.data.id, revision: 1, kind: 'json' });
+    expect(g.data.song.meta.id).toBe(r.data.id);
+  });
+
+  test('create_song accepts a JSON string and open: false', async () => {
+    const r = await s.call('create_song', { song: JSON.stringify(fixture('valid/minimal.json')), open: false });
+    expect(r.isError).toBe(false);
+    expect(commands()).toEqual([]);
+  });
+
+  test('patch_song, conflict, upsert_section', async () => {
+    const { data } = await s.call('create_song', { song: fixture('valid/claude-m0-three-section-song.json'), open: false });
+    const p = await s.call('patch_song', { id: data.id, baseRevision: 1, ops: [{ op: 'replace', path: '/tempo', value: 90 }] });
+    expect(p.data.revision).toBe(2);
+    const stale = await s.call('patch_song', { id: data.id, baseRevision: 1, ops: [{ op: 'replace', path: '/tempo', value: 91 }] });
+    expect(stale.isError).toBe(true);
+    expect(stale.data.code).toBe('E_CONFLICT');
+
+    const bad = await s.call('patch_song', { id: data.id, baseRevision: 2, ops: [{ op: 'replace', path: '/tempo', value: 5 }] });
+    expect(bad.data.code).toBe('E_INVALID');
+
+    const song = (await s.call('get_song', { id: data.id })).data.song;
+    const first = song.sections[0];
+    const u = await s.call('upsert_section', {
+      id: data.id,
+      baseRevision: 2,
+      section: { ...first, id: 'outro', name: 'Outro' },
+      arrangement: [...(song.arrangement ?? song.sections.map((x: any) => x.id)), 'outro'],
+    });
+    expect(u.isError).toBe(false);
+    const after = (await s.call('get_song', { id: data.id })).data.song;
+    expect(after.sections.at(-1).id).toBe('outro');
+    expect(after.meta.revision).toBe(3);
+  });
+
+  test('delete_song and unknown ids', async () => {
+    const { data } = await s.call('create_song', { song: fixture('valid/minimal.json'), open: false });
+    expect((await s.call('delete_song', { id: data.id })).data.trashed).toBe(true);
+    const g = await s.call('get_song', { id: data.id });
+    expect(g.data.code).toBe('E_NOT_FOUND');
+    expect((await s.call('get_song', { id: '../../etc' })).data.code).toBe('E_NOT_FOUND');
+  });
+});
+
+describe('reading', () => {
+  test('validate_song reports without saving', async () => {
+    const ok = await s.call('validate_song', { song: fixture('valid/minimal.json') });
+    expect(ok.data.ok).toBe(true);
+    const bad = await s.call('validate_song', { song: fixture('invalid/E030-string-out-of-range.json') });
+    expect(bad.isError).toBe(false);
+    expect(bad.data.ok).toBe(false);
+    expect(bad.text).toContain('E030');
+  });
+
+  test('list_songs filters', async () => {
+    await s.call('create_song', { song: fixture('valid/riff-drop-c-sharp.json'), open: false });
+    await s.call('create_song', { song: fixture('valid/minimal.json'), open: false });
+    expect((await s.call('list_songs')).data.total).toBe(2);
+    const title = fixture('valid/minimal.json').meta.title;
+    expect((await s.call('list_songs', { query: title.toLowerCase() })).data.songs[0].title).toBe(title);
+  });
+
+  test('get_format_spec uses the default tuning from settings', async () => {
+    writeFileSync(join(root, 'settings.json'), JSON.stringify({ claude: { defaultTuning: 'Drop C#' } }));
+    const r = await s.client.callTool({ name: 'get_format_spec', arguments: {} });
+    const text = (r as any).content[0].text as string;
+    expect(text).toContain('**Drop C#**');
+    expect(text).toContain('Hard rules');
+    expect(text).toContain('Technique tokens');
+    const beats = (await s.client.callTool({ name: 'get_format_spec', arguments: { section: 'beats' } })) as any;
+    expect(beats.content[0].text.length).toBeLessThan(text.length);
+  });
+
+  test('app status follows the heartbeat; open_song queues a command', async () => {
+    expect((await s.call('get_app_status')).data.running).toBe(false);
+    heartbeat({ openSongId: null, playing: false });
+    expect((await s.call('get_app_status')).data.running).toBe(true);
+    heartbeat({ updatedAt: new Date(Date.now() - 10_000).toISOString() });
+    expect((await s.call('get_app_status')).data.running).toBe(false);
+
+    heartbeat();
+    const { data } = await s.call('create_song', { song: fixture('valid/claude-m0-three-section-song.json'), open: false });
+    const section = fixture('valid/claude-m0-three-section-song.json').sections[1].id;
+    const r = await s.call('open_song', { id: data.id, section, loop: true, speed: 0.8 });
+    expect(r.data).toEqual({ queued: true, appRunning: true });
+    expect(commands()[0]).toMatchObject({ cmd: 'open', songId: data.id, section, loop: true, speed: 0.8 });
+    expect((await s.call('open_song', { id: data.id, section: 'nope' })).data.code).toBe('E_NOT_FOUND');
+  });
+
+  test('get_practice_stats aggregates the event log', async () => {
+    const { data } = await s.call('create_song', { song: fixture('valid/minimal.json'), open: false });
+    const t = (m: number) => new Date(Date.UTC(2026, 11, 4, 9, m)).toISOString();
+    const lines = [
+      { t: t(0), e: 'session_start', rev: 1 },
+      ...[100, 105, 110, 115].map((bpm, i) => ({
+        t: t(i + 1),
+        e: 'pass',
+        range: { section: 'a', fromBar: 1, toBar: 1 },
+        bpm,
+        grade: 'good',
+      })),
+      { t: t(9), e: 'session_end', playedMs: 600_000 },
+    ];
+    mkdirSync(join(root, 'stats'), { recursive: true });
+    writeFileSync(join(root, 'stats', `${data.id}.jsonl`), lines.map((l) => JSON.stringify(l)).join('\n'));
+    const r = await s.call('get_practice_stats', { id: data.id });
+    expect(r.data.songs[0]).toMatchObject({
+      song: { id: data.id },
+      totals: { sessions: 1, playedMinutes: 10, lastPracticed: '2026-12-04' },
+      sections: [{ section: 'a', passes: 4, goodRate: 1, maxCleanBpm: 105, maxAttemptedBpm: 115 }],
+    });
+    expect((await s.call('get_practice_stats')).data.songs.length).toBe(1);
+  });
+});
+
+describe('resources and prompts', () => {
+  test('resources', async () => {
+    const { resources } = await s.client.listResources();
+    expect(resources.map((r) => r.uri)).toContain('fretline://spec/song-v1');
+    const ex = await s.client.readResource({ uri: 'fretline://examples/minimal' });
+    expect(JSON.parse((ex.contents[0] as any).text).format).toBe('fretline.song');
+    const { data } = await s.call('create_song', { song: fixture('valid/minimal.json'), open: false });
+    const song = await s.client.readResource({ uri: `fretline://song/${data.id}` });
+    expect(JSON.parse((song.contents[0] as any).text).meta.id).toBe(data.id);
+    const guide = await s.client.readResource({ uri: 'fretline://guide/authoring' });
+    expect((guide.contents[0] as any).text).toContain('Hard rules');
+  });
+
+  test('prompts', async () => {
+    const { prompts } = await s.client.listPrompts();
+    expect(prompts.map((p) => p.name).sort()).toEqual(['backing_track', 'from_practice_stats', 'make_exercise', 'write_song']);
+    const p = await s.client.getPrompt({ name: 'make_exercise', arguments: { focus: 'tapping' } });
+    expect((p.messages[0]!.content as any).text).toContain('tapping');
+    expect((p.messages[0]!.content as any).text).toContain('get_format_spec');
+  });
+});

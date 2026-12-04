@@ -37,7 +37,7 @@ serveStdio(() => {
 });
 ```
 
-> SDK detail to verify against the pinned version: whether `inputSchema` accepts a whole Zod object for `song`, or whether a large recursive schema should be passed as JSON Schema for size reasons. If the generated JSON Schema is > ~20 KB, use a **looser input schema** (`song: z.record(z.unknown())`) and rely on `validate()`. A huge tool schema costs context on every turn.
+> **Decided (Q5):** tools take a **loose** `song` input (any object, or a JSON string) and rely on `validate()`. The full Song schema is ~9.5 KB of JSON Schema; repeated across `validate_song`, `create_song` and `update_song` it would cost ~30 KB of context on every turn, and SDK-side schema rejection would replace our diagnostics with a generic error. The whole tool list is ~9 KB. Pinned SDK: `@modelcontextprotocol/server` 2.4.0. `validate_song`, `create_song` and the edit tools run the full stage 1–8 check (`validateFull`, including the alphaTab round-trip).
 
 ## Tools
 
@@ -146,9 +146,18 @@ claude mcp add fretline -- "C:\Program Files\Fretline\fretline-mcp.exe"
 ### Development
 
 ```bash
-bun run --cwd packages/mcp-server dev           # runs from source
+bun run dev:mcp                                  # runs from source (stdio; set FRETLINE_HOME to use a scratch library)
+bun run build:mcp                                # packages/mcp-server/dist/fretline-mcp(.exe), ~120 MB (Bun runtime included)
 npx @modelcontextprotocol/inspector bun packages/mcp-server/src/index.ts
 ```
+
+From source in Claude Code: `claude mcp add fretline -- bun <repo>/packages/mcp-server/src/index.ts`.
+
+Implementation notes:
+
+- `meta.revision`, `meta.id`, `meta.createdAt` and `meta.updatedAt` are stamped by the server on every write; values sent by Claude are overwritten.
+- `delete_song` writes `trash/<id>/deleted.json`; the server purges trash folders whose marker is older than 30 days at startup. Folders without a marker are never purged.
+- `get_format_spec` reads the default tuning from `settings.json` → `claude.defaultTuning` (a tuning name from `tunings[]` or the built-in list, or an array of pitches). Without it: Standard E.
 
 ## Data directory resolution
 

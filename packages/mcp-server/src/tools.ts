@@ -1,0 +1,352 @@
+// The MCP tools (docs/05#tools). Descriptions are the model's manual: first sentence what, second when,
+// then the most common mistake. Each stays under 600 characters.
+
+import type { Diagnostic, Song } from '@fretline/song-core';
+import { validateFull } from '@fretline/song-core/roundtrip';
+import type { McpServer } from '@modelcontextprotocol/server';
+import * as z from 'zod/v4';
+import type { ServerContext } from './context.ts';
+import { ToolError } from './errors.ts';
+import { applyPatch, type PatchOp } from './patch.ts';
+import { diagnosticsText, fail, guard, ok } from './result.ts';
+import { queueOpen, readAppStatus } from './runtime.ts';
+import { formatSpec, SPEC_SECTIONS, userDefaults } from './spec.ts';
+import { practiceStats } from './stats.ts';
+
+// The full Song schema is ~9.5 KB of JSON Schema and would be repeated in several tools on every turn,
+// and SDK-side rejection would hide our diagnostics. Tools take a loose object and validate() does the
+// real work (docs/14 Q5).
+const songInput = z
+  .union([z.record(z.string(), z.unknown()), z.string()])
+  .describe('A complete Fretline Song JSON v1 document (object, or a JSON string). Call get_format_spec for the format.');
+const id = z.string().describe('Song id (26-character ULID) from list_songs or create_song.');
+const baseRevision = z
+  .number()
+  .int()
+  .min(1)
+  .describe('The revision you read with get_song. Writes are rejected if the song changed since.');
+
+const COMMON_MISTAKES =
+  'Every beat needs its own `d`. Bars must add up exactly to the time signature. Tuning is listed from string 1 (highest) to the lowest string.';
+
+interface Checked {
+  song?: Song;
+  diagnostics: Diagnostic[];
+  ok: boolean;
+}
+
+function check(input: unknown): Checked {
+  const r = validateFull(input);
+  return { ok: r.ok && !!r.song, diagnostics: r.diagnostics, ...(r.song ? { song: r.song } : {}) };
+}
+
+const counts = (d: Diagnostic[]) => {
+  const e = d.filter((x) => x.severity === 'error').length;
+  const w = d.filter((x) => x.severity === 'warning').length;
+  return `${e} error${e === 1 ? '' : 's'}, ${w} warning${w === 1 ? '' : 's'}`;
+};
+
+function invalid(c: Checked) {
+  return fail('E_INVALID', `The song has ${counts(c.diagnostics)}. Fix exactly the paths below and resubmit.`, {
+    diagnostics: c.diagnostics,
+  });
+}
+
+export function registerTools(server: McpServer, ctx: ServerContext) {
+  const { lib, log, root } = ctx;
+
+  server.registerTool(
+    'get_format_spec',
+    {
+      title: 'Get the Fretline song format',
+      description:
+        "Returns the Fretline Song JSON v1 format spec and authoring guide, including the user's default tuning. " +
+        'Call it once per session before writing or editing a song. Use a section (beats, techniques, drums, examples) to refresh one topic.',
+      inputSchema: z.object({ section: z.enum(SPEC_SECTIONS).default('all') }),
+      annotations: { readOnlyHint: true },
+    },
+    async ({ section }) =>
+      guard(log, 'get_format_spec', async () => {
+        const text = formatSpec(section, await userDefaults(root));
+        return { content: [{ type: 'text', text }] };
+      }),
+  );
+
+  server.registerTool(
+    'list_songs',
+    {
+      title: 'List songs',
+      description:
+        'Lists songs in the Fretline library, newest change first. Use it to find a song id before get_song, update_song or open_song. ' +
+        'query matches title, artist and tags.',
+      inputSchema: z.object({
+        query: z.string().optional(),
+        tag: z.string().optional(),
+        author: z.enum(['claude', 'user', 'import']).optional(),
+        limit: z.number().int().min(1).max(500).default(50),
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    async ({ query, tag, author, limit }) =>
+      guard(log, 'list_songs', async () => {
+        const q = query?.toLowerCase();
+        const songs = (await lib.list())
+          .filter((s) => !tag || s.tags.includes(tag))
+          .filter((s) => !author || (s.author ?? (s.kind === 'import' ? 'import' : 'user')) === author)
+          .filter((s) => !q || [s.title, s.artist ?? '', ...s.tags].some((x) => x.toLowerCase().includes(q)));
+        const shown = songs.slice(0, limit);
+        return ok(
+          `${songs.length} song${songs.length === 1 ? '' : 's'}${songs.length > shown.length ? `, showing ${shown.length}` : ''}.`,
+          {
+            songs: shown,
+            total: songs.length,
+          },
+        );
+      }),
+  );
+
+  server.registerTool(
+    'get_song',
+    {
+      title: 'Get a song',
+      description:
+        'Returns a song with its revision. Call it before update_song, patch_song or upsert_section and pass the revision as baseRevision. ' +
+        'Imported files (Guitar Pro, MusicXML, alphaTex) return metadata only.',
+      inputSchema: z.object({ id }),
+      annotations: { readOnlyHint: true },
+    },
+    async ({ id }) =>
+      guard(log, 'get_song', async () => {
+        const s = await lib.get(id);
+        if (s.kind === 'import') return ok(`Imported ${s.format} file; only metadata is available.`, { ...s });
+        return ok(`"${s.song.meta?.title}", revision ${s.revision}.`, { ...s });
+      }),
+  );
+
+  server.registerTool(
+    'validate_song',
+    {
+      title: 'Validate a song',
+      description:
+        'Checks a Fretline Song JSON v1 document without saving it. Returns every error and warning with a JSON-pointer path and a fix hint. ' +
+        `Use it before create_song for anything over ~32 bars. ${COMMON_MISTAKES}`,
+      inputSchema: z.object({ song: songInput }),
+      annotations: { readOnlyHint: true },
+    },
+    async ({ song }) =>
+      guard(log, 'validate_song', async () => {
+        const c = check(song);
+        const summary = c.ok ? `Valid (${counts(c.diagnostics)}).` : `Invalid: ${counts(c.diagnostics)}.`;
+        const data = { ok: c.ok, diagnostics: c.diagnostics };
+        if (!c.diagnostics.length) return ok(summary, data);
+        return ok(`${summary}\n${diagnosticsText(c.diagnostics)}`, data, false);
+      }),
+  );
+
+  const openIfAsked = async (songId: string, open: boolean) => {
+    const status = await readAppStatus(root, ctx.now().getTime());
+    if (open) await queueOpen(root, { songId }, ctx.now());
+    return status.running;
+  };
+
+  server.registerTool(
+    'create_song',
+    {
+      title: 'Create a song',
+      description:
+        'Validates and saves a new song to the Fretline library, then opens it in the app (open: false to skip). ' +
+        `Set meta.author "claude" and meta.license "original". ${COMMON_MISTAKES} ` +
+        'For songs over ~48 bars, create a skeleton with open: false and add sections with upsert_section.',
+      inputSchema: z.object({ song: songInput, open: z.boolean().default(true) }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+    },
+    async ({ song, open }) =>
+      guard(log, 'create_song', async () => {
+        const c = check(song);
+        if (!c.ok || !c.song) return invalid(c);
+        const saved = await lib.create(c.song);
+        const appRunning = await openIfAsked(saved.id, open);
+        log.info(`create_song ${saved.id} "${saved.song.meta.title}"`);
+        const data = { id: saved.id, revision: saved.revision, appRunning, opened: open && appRunning, diagnostics: c.diagnostics };
+        const where = !open ? 'Saved.' : appRunning ? 'Saved and opening in Fretline.' : 'Saved. Open Fretline to play it.';
+        return ok(`${where} id ${saved.id}, revision 1, ${counts(c.diagnostics)}.`, data);
+      }),
+  );
+
+  const save = async (tool: string, songId: string, base: number, next: unknown) => {
+    const c = check(next);
+    if (!c.ok || !c.song) return invalid(c);
+    const saved = await lib.update(songId, base, c.song);
+    log.info(`${tool} ${songId} → revision ${saved.revision}`);
+    return ok(`Saved revision ${saved.revision} (${counts(c.diagnostics)}).`, {
+      id: songId,
+      revision: saved.revision,
+      diagnostics: c.diagnostics,
+    });
+  };
+
+  server.registerTool(
+    'update_song',
+    {
+      title: 'Replace a song',
+      description:
+        'Replaces a whole song with a new version. Use it for large rewrites; prefer patch_song for small edits and upsert_section for one section. ' +
+        'Pass baseRevision from get_song; E_CONFLICT means the song changed, so call get_song and re-apply.',
+      inputSchema: z.object({ id, baseRevision, song: songInput }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    },
+    async ({ id, baseRevision, song }) => guard(log, 'update_song', async () => save('update_song', id, baseRevision, song)),
+  );
+
+  server.registerTool(
+    'upsert_section',
+    {
+      title: 'Add or replace a section',
+      description:
+        'Adds a section to a song, or replaces the section with the same id. Use it to write long songs in chunks after create_song(open: false). ' +
+        'Pass arrangement to set the play order. The whole song is validated after the change. Every bar of every track must add up to the time signature.',
+      inputSchema: z.object({
+        id,
+        baseRevision,
+        section: z.record(z.string(), z.unknown()).describe('One section object: { id, name, bars: [...] }.'),
+        arrangement: z.array(z.string()).optional().describe('Section ids in play order, replacing the current arrangement.'),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    },
+    async ({ id, baseRevision, section, arrangement }) =>
+      guard(log, 'upsert_section', async () => {
+        const current = await lib.getJson(id);
+        if (typeof section.id !== 'string') throw new ToolError('E_INVALID', 'section.id is required.');
+        const sections = [...(current.song.sections ?? [])] as unknown[];
+        const i = sections.findIndex((s) => (s as { id?: unknown }).id === section.id);
+        if (i >= 0) sections[i] = section;
+        else sections.push(section);
+        const next = { ...current.song, sections, ...(arrangement ? { arrangement } : {}) };
+        return save('upsert_section', id, baseRevision, next);
+      }),
+  );
+
+  server.registerTool(
+    'patch_song',
+    {
+      title: 'Patch a song',
+      description:
+        'Applies RFC 6902 JSON Patch operations to a song: tempo, a fret, a technique, a tag. Use it for small edits instead of resending the song. ' +
+        'Paths are JSON pointers like /tempo or /sections/0/bars/2/tracks/gtr/beats/1/notes/0/f. The result is validated before saving.',
+      inputSchema: z.object({
+        id,
+        baseRevision,
+        ops: z
+          .array(
+            z.object({
+              op: z.enum(['add', 'remove', 'replace', 'move', 'copy', 'test']),
+              path: z.string(),
+              value: z.unknown().optional(),
+              from: z.string().optional(),
+            }),
+          )
+          .min(1)
+          .max(200),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+    },
+    async ({ id, baseRevision, ops }) =>
+      guard(log, 'patch_song', async () => {
+        const current = await lib.getJson(id);
+        const next = applyPatch(current.song, ops as PatchOp[]);
+        return save('patch_song', id, baseRevision, next);
+      }),
+  );
+
+  server.registerTool(
+    'delete_song',
+    {
+      title: 'Delete a song',
+      description: 'Moves a song to the trash, where it can be recovered for 30 days. Only use it when the user asks to delete a song.',
+      inputSchema: z.object({ id }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+    },
+    async ({ id }) =>
+      guard(log, 'delete_song', async () => {
+        const r = await lib.delete(id);
+        log.info(`delete_song ${id}`);
+        return ok(`Moved "${r.title}" to the trash.`, { id, trashed: true });
+      }),
+  );
+
+  server.registerTool(
+    'open_song',
+    {
+      title: 'Open a song in Fretline',
+      description:
+        'Asks the Fretline app to open a song, optionally at a section or bar, looping, at a practice speed (0.25–2). ' +
+        "Use it after editing a song, or when the user wants to practice one. If the app isn't running, it opens when the app starts within 10 minutes.",
+      inputSchema: z.object({
+        id,
+        section: z.string().optional().describe('Section id to start at.'),
+        bar: z.number().int().min(1).optional().describe('1-based bar within the section (or the song, without section).'),
+        loop: z.boolean().default(false),
+        speed: z.number().min(0.25).max(2).optional(),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    },
+    async ({ id, section, bar, loop, speed }) =>
+      guard(log, 'open_song', async () => {
+        const s = await lib.get(id);
+        if (section && s.kind === 'json' && !s.song.sections?.some((x) => x.id === section)) {
+          throw new ToolError('E_NOT_FOUND', `Song ${id} has no section "${section}".`, {
+            sections: s.song.sections?.map((x) => x.id) ?? [],
+          });
+        }
+        const status = await readAppStatus(root, ctx.now().getTime());
+        const cmd = { songId: id, loop, ...(section ? { section } : {}), ...(bar ? { bar } : {}), ...(speed ? { speed } : {}) };
+        await queueOpen(root, cmd, ctx.now());
+        return ok(
+          status.running ? 'Opening in Fretline.' : "Queued. Fretline isn't running; it opens the song if started within 10 minutes.",
+          {
+            queued: true,
+            appRunning: status.running,
+          },
+        );
+      }),
+  );
+
+  server.registerTool(
+    'get_practice_stats',
+    {
+      title: 'Get practice stats',
+      description:
+        'Returns practice aggregates per song and section: passes, good rate, max clean BPM, bad-bar hotspots, suggested focus. ' +
+        'Use it to write targeted exercises: aim at the worst hotspot, start around 85 % of its maxCleanBpm.',
+      inputSchema: z.object({
+        id: id.optional(),
+        since: z.string().optional().describe('ISO date; only practice from then on.'),
+        limit: z.number().int().min(1).max(100).default(10),
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    async (args) =>
+      guard(log, 'get_practice_stats', async () => {
+        const songs = await practiceStats(lib, args);
+        return ok(songs.length ? `Stats for ${songs.length} song${songs.length === 1 ? '' : 's'}.` : 'No practice recorded yet.', {
+          songs,
+        });
+      }),
+  );
+
+  server.registerTool(
+    'get_app_status',
+    {
+      title: 'Get Fretline app status',
+      description:
+        'Tells whether the Fretline app is running, which song is open and where playback is. Use it to check before referring to what the user is playing.',
+      inputSchema: z.object({}),
+      annotations: { readOnlyHint: true },
+    },
+    async () =>
+      guard(log, 'get_app_status', async () => {
+        const s = await readAppStatus(root, ctx.now().getTime());
+        return ok(s.running ? `Running${s.openSongId ? `, song ${s.openSongId} open` : ''}.` : 'Fretline is not running.', { ...s });
+      }),
+  );
+}

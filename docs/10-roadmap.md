@@ -61,6 +61,8 @@ gantt
 - Settings → Connect to Claude (config snippet + copy).
 - Tested with MCP Inspector, Claude Desktop and Claude Code.
 
+**Status:** server done in `packages/mcp-server`: all tools, resources and prompts, revisions + history, trash, rate limit, logs, compiled binary (`bun run build:mcp`). Tested in-process and over real stdio with the compiled binary. Not done: app side of the heartbeat and command queue, Tauri sidecar, Settings → Connect to Claude, testing in MCP Inspector / Claude Desktop / Claude Code, exit-criterion run.
+
 **Exit:** The v1 success criterion in [01](01-vision.md#success-criteria-for-v1): song playing within 30 s, ≤ 1 validation round-trip in 80 % of 10 attempts.
 
 ## M4 — Practice (≈ 2 weeks)

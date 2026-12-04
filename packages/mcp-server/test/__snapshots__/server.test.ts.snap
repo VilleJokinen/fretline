@@ -1,0 +1,18 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`tool list names and description length 1`] = `
+[
+  "create_song",
+  "delete_song",
+  "get_app_status",
+  "get_format_spec",
+  "get_practice_stats",
+  "get_song",
+  "list_songs",
+  "open_song",
+  "patch_song",
+  "update_song",
+  "upsert_section",
+  "validate_song",
+]
+`;

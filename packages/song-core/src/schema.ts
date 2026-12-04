@@ -119,6 +119,8 @@ export const MetaSchema = z.strictObject({
   license: z.enum(['original', 'user-owned', 'public-domain']).optional(),
   createdAt: z.string().optional(),
   updatedAt: z.string().optional(),
+  /** Library revision, set by the writer: 1 on create, +1 per write (docs/05#concurrency). */
+  revision: z.number().int().min(1).optional(),
 });
 
 export const SongSchema = z.strictObject({
