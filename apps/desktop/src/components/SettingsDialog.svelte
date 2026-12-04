@@ -196,6 +196,16 @@
 
   <section>
     <h3>Practice</h3>
+    <label>
+      Count-in when looping
+      <select
+        value={app.settings.practice.loopCountIn}
+        onchange={(e) => app.setLoopCountIn(e.currentTarget.value as 'firstPass' | 'everyPass')}
+      >
+        <option value="everyPass">Before every pass</option>
+        <option value="firstPass">First pass only</option>
+      </select>
+    </label>
     <label class="check">
       <input
         type="checkbox"

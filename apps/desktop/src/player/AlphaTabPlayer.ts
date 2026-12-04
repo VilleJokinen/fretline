@@ -122,7 +122,11 @@ export class AlphaTabPlayer {
     api.postRenderFinished.on(() => this.onRendered.emit());
     api.error.on((e) => this.onError.emit(e));
     api.playerStateChanged.on((e) => this.onState.emit({ playing: e.state === alphaTab.synth.PlayerState.Playing, stopped: e.stopped }));
-    api.playerPositionChanged.on((e) => this.onPosition.emit({ ms: e.currentTime, tick: e.currentTick, isSeek: e.isSeek }));
+    api.playerPositionChanged.on((e) => {
+      // The count-in is over once the song position moves.
+      if (this.countInFrom !== null && !e.isSeek && Math.abs(e.currentTick - this.countInFrom) > 1) this.countInFrom = null;
+      this.onPosition.emit({ ms: e.currentTime, tick: e.currentTick, isSeek: e.isSeek });
+    });
     api.playerFinished.on(() => this.onFinished.emit());
     api.playbackRangeChanged.on((e) => {
       const r = e.playbackRange ? { startTick: e.playbackRange.startTick, endTick: e.playbackRange.endTick } : null;
@@ -183,13 +187,27 @@ export class AlphaTabPlayer {
 
   // ── Transport ──────────────────────────────────────────────────────────
 
+  /** Tick where the current count-in started, while one is running. */
+  private countInFrom: number | null = null;
+
   play(): void {
+    this.countInFrom = this.api.countInVolume > 0 ? this.api.tickPosition : null;
     this.api.play();
   }
   pause(): void {
+    // alphaTab 1.9: pausing during a count-in leaves the player unable to start
+    // again until stop(). Stop instead and put the position back.
+    if (this.countInFrom !== null) {
+      const tick = this.countInFrom;
+      this.countInFrom = null;
+      this.api.stop();
+      this.api.tickPosition = tick;
+      return;
+    }
     this.api.pause();
   }
   stop(): void {
+    this.countInFrom = null;
     this.api.stop();
   }
   get isReady(): boolean {

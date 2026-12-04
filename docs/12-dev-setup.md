@@ -55,6 +55,7 @@ bun run dev                         # Tauri dev: Vite + Rust, hot reload
 bun run dev:web                     # frontend only, in a browser (http://localhost:5181)
 cd apps/desktop; bun run tauri dev  # desktop app (set FRETLINE_HOME to a dev data dir first)
 cd apps/desktop; bun run tauri build --no-bundle   # release exe, no installers
+cd apps/desktop; bun run tauri build               # + MSI and NSIS installers in src-tauri/target/release/bundle (first run downloads WiX and NSIS)
 bun run build:web                   # frontend production build (apps/desktop/dist)
 bun run dev:mcp                     # MCP server from source (stdio)
 bun run inspect:mcp                 # MCP Inspector against the source server
