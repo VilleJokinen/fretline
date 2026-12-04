@@ -9,7 +9,7 @@ export interface PassRange {
 
 export type StatsEvent =
   | { t: string; e: 'session_start'; rev?: number }
-  | { t: string; e: 'pass'; range: PassRange; speed?: number; bpm: number; ms?: number; grade?: 'good' | 'bad' }
+  | { t: string; e: 'pass'; range: PassRange; speed?: number; bpm: number; ms?: number; grade?: 'good' | 'bad' | 'ungraded' }
   | { t: string; e: 'speed'; from: number; to: number; reason?: string }
   | { t: string; e: 'session_end'; playedMs: number };
 
@@ -97,7 +97,7 @@ export function aggregateStats(events: StatsEvent[], options: { since?: string }
   const sections: SectionStats[] = [];
   const suggestedFocus: string[] = [];
   for (const [section, passes] of bySection) {
-    const graded = passes.filter((p) => p.grade);
+    const graded = passes.filter((p) => p.grade === 'good' || p.grade === 'bad');
     const good = graded.filter((p) => p.grade === 'good').length;
     const clean = maxClean(passes);
     const cleanBefore = maxClean(passes.filter((p) => Date.parse(p.t) < lastMs - 7 * DAY_MS));

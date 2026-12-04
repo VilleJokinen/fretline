@@ -2,17 +2,31 @@
   import { App } from './app.svelte.ts';
   import type { LibraryBackend } from './library/library.ts';
   import type { RuntimeBridge } from './runtime/runtime.ts';
+  import type { StatsBackend } from './practice/stats.ts';
   import type { KeyValueStore } from './settings/settings.ts';
   import Library from './components/Library.svelte';
   import Mixer from './components/Mixer.svelte';
   import ScoreView from './components/ScoreView.svelte';
   import SettingsDialog from './components/SettingsDialog.svelte';
+  import StatsPanel from './components/StatsPanel.svelte';
   import Transport from './components/Transport.svelte';
 
-  let { store, library, runtime }: { store?: KeyValueStore; library?: LibraryBackend; runtime?: RuntimeBridge } = $props();
+  let {
+    store,
+    library,
+    runtime,
+    stats,
+    onBeforeClose,
+  }: {
+    store?: KeyValueStore;
+    library?: LibraryBackend;
+    runtime?: RuntimeBridge;
+    stats?: StatsBackend;
+    onBeforeClose?: (fn: () => Promise<void>) => void;
+  } = $props();
 
   // svelte-ignore state_referenced_locally
-  const app = new App(store, library, runtime);
+  const app = new App(store, library, runtime, stats, onBeforeClose);
   (window as unknown as { fretline: App }).fretline = app;
 
   let dragging = $state(false);
@@ -62,6 +76,9 @@
       <div class="status">Rendering…</div>
     {/if}
     <ScoreView {app} />
+    {#if app.statsOpen && !app.practiceMode}
+      <StatsPanel {app} />
+    {/if}
   </main>
   {#if showMixer}
     <Mixer {app} />

@@ -2,17 +2,38 @@
  * App settings (docs/09 `settings.json`) and per-song view state (`view.json`).
  * Pure merge/clamp logic here; persistence goes through a `KeyValueStore`.
  */
+import type { AdvanceRule, OnBad, OnTarget } from '../practice/speedTrainer.ts';
 
 export type Theme = 'dark' | 'light';
 export type ViewMode = 'page' | 'horizontal';
 /** When looping with count-in on: count in before the first pass only, or before every pass. */
 export type LoopCountIn = 'firstPass' | 'everyPass';
 
+/** Speed trainer defaults (docs/08#speed-trainer). Song `meta.practice` wins for start, target and step. */
+export interface TrainerSettings {
+  /** Percent of song tempo. */
+  startPercent: number;
+  targetPercent: number;
+  step: number;
+  advance: AdvanceRule;
+  n: number;
+  onBad: OnBad;
+  onTarget: OnTarget;
+}
+
 export interface Settings {
   version: 1;
   theme: Theme;
   audio: { soundFont: string; latencyOffsetMs: number; masterVolume: number; metronomeVolume: number };
-  practice: { countIn: boolean; loopCountIn: LoopCountIn; metronome: boolean; returnToStart: boolean };
+  practice: {
+    countIn: boolean;
+    loopCountIn: LoopCountIn;
+    metronome: boolean;
+    returnToStart: boolean;
+    /** Hold each loop pass for a G/B grade. */
+    grading: boolean;
+    trainer: TrainerSettings;
+  };
   display: { zoom: number; defaultView: ViewMode; reducedMotion: boolean; showLibrary: boolean; showMixer: boolean };
   shortcuts: Partial<Record<string, string>>;
   /** Read by the MCP server's get_format_spec (docs/09#settings-settingsjson). */
@@ -37,12 +58,22 @@ export interface ViewState {
 export const LATENCY_RANGE = [-100, 200] as const;
 export const ZOOM_RANGE = [0.5, 2.5] as const;
 export const SPEED_RANGE = [0.25, 2] as const;
+export const TRAINER_PERCENT_RANGE = [25, 200] as const;
+export const TRAINER_STEP_RANGE = [1, 50] as const;
+export const TRAINER_N_RANGE = [1, 20] as const;
 
 export const DEFAULT_SETTINGS: Settings = {
   version: 1,
   theme: 'dark',
   audio: { soundFont: 'default', latencyOffsetMs: 0, masterVolume: 0.9, metronomeVolume: 1 },
-  practice: { countIn: false, loopCountIn: 'everyPass', metronome: false, returnToStart: true },
+  practice: {
+    countIn: false,
+    loopCountIn: 'everyPass',
+    metronome: false,
+    returnToStart: true,
+    grading: true,
+    trainer: { startPercent: 60, targetPercent: 100, step: 5, advance: 'afterNGood', n: 2, onBad: 'hold', onTarget: 'keep' },
+  },
   display: { zoom: 1, defaultView: 'page', reducedMotion: false, showLibrary: true, showMixer: true },
   shortcuts: {},
   claude: { defaultTuning: 'Standard E' },
@@ -73,6 +104,9 @@ export function mergeSettings(stored: unknown): Settings {
   const practice = isObj(s.practice) ? s.practice : {};
   const display = isObj(s.display) ? s.display : {};
   const claude = isObj(s.claude) ? s.claude : {};
+  const trainer = isObj(practice.trainer) ? practice.trainer : {};
+  const dt = d.practice.trainer;
+  const int = (v: unknown, fallback: number, range: readonly [number, number]) => clamp(Math.round(pick(v, isNum, fallback)), range);
   const shortcuts: Record<string, string> = {};
   if (isObj(s.shortcuts)) for (const [k, v] of Object.entries(s.shortcuts)) if (typeof v === 'string') shortcuts[k] = v;
 
@@ -91,6 +125,16 @@ export function mergeSettings(stored: unknown): Settings {
       loopCountIn: pick(practice.loopCountIn, oneOf('firstPass', 'everyPass'), d.practice.loopCountIn),
       metronome: pick(practice.metronome, isBool, d.practice.metronome),
       returnToStart: pick(practice.returnToStart, isBool, d.practice.returnToStart),
+      grading: pick(practice.grading, isBool, d.practice.grading),
+      trainer: {
+        startPercent: int(trainer.startPercent, dt.startPercent, TRAINER_PERCENT_RANGE),
+        targetPercent: int(trainer.targetPercent, dt.targetPercent, TRAINER_PERCENT_RANGE),
+        step: int(trainer.step, dt.step, TRAINER_STEP_RANGE),
+        advance: pick(trainer.advance, oneOf('everyPass', 'everyN', 'afterNGood'), dt.advance),
+        n: int(trainer.n, dt.n, TRAINER_N_RANGE),
+        onBad: pick(trainer.onBad, oneOf('hold', 'stepBack'), dt.onBad),
+        onTarget: pick(trainer.onTarget, oneOf('stop', 'keep', 'push'), dt.onTarget),
+      },
     },
     display: {
       zoom: clamp(pick(display.zoom, isNum, d.display.zoom), ZOOM_RANGE),
