@@ -1,0 +1,143 @@
+import { describe, expect, test } from 'bun:test';
+import { PlaybackClock } from '../src/player/clock.ts';
+import { BrowserStats, MemoryStats, StatsWriter, toLines } from '../src/practice/stats.ts';
+import { LocalStore, mergeViewState } from '../src/settings/settings.ts';
+import { applyThemeCss, THEMES } from '../src/theme/theme.ts';
+
+/** Just enough of the Web Storage API. */
+class FakeStorage implements Storage {
+  private m = new Map<string, string>();
+  get length() {
+    return this.m.size;
+  }
+  clear() {
+    this.m.clear();
+  }
+  getItem(k: string) {
+    return this.m.get(k) ?? null;
+  }
+  key(i: number) {
+    return [...this.m.keys()][i] ?? null;
+  }
+  removeItem(k: string) {
+    this.m.delete(k);
+  }
+  setItem(k: string, v: string) {
+    this.m.set(k, String(v));
+  }
+}
+
+describe('LocalStore', () => {
+  test('round-trips JSON under a prefix', () => {
+    const storage = new FakeStorage();
+    const s = new LocalStore('p.', storage);
+    expect(s.get('missing')).toBeUndefined();
+    s.set('a', { x: [1, 2] });
+    expect(storage.getItem('p.a')).toBe('{"x":[1,2]}');
+    expect(s.get('a')).toEqual({ x: [1, 2] });
+  });
+
+  test('corrupt values read as undefined', () => {
+    const storage = new FakeStorage();
+    storage.setItem('fretline.k', '{');
+    expect(new LocalStore('fretline.', storage).get('k')).toBeUndefined();
+  });
+});
+
+describe('mergeViewState loop', () => {
+  test('a reversed loop is reordered', () => {
+    expect(mergeViewState({ loop: { firstBar: 7, lastBar: 3, enabled: true } }).loop).toEqual({ firstBar: 3, lastBar: 7, enabled: true });
+  });
+  test('negative bars drop the loop', () => {
+    expect(mergeViewState({ loop: { firstBar: -1, lastBar: 3 } }).loop).toBeUndefined();
+  });
+  test('enabled must be literally true', () => {
+    expect(mergeViewState({ loop: { firstBar: 0, lastBar: 0, enabled: 'yes' } }).loop?.enabled).toBe(false);
+  });
+  test('volume is clamped and non-numbers dropped', () => {
+    expect(mergeViewState({ volume: { 0: 3, 1: -1, 2: 'x', 3: 0.5 } }).volume).toEqual({ 0: 1.5, 1: 0, 3: 0.5 });
+  });
+});
+
+describe('practice stats backends', () => {
+  const ev = (t: string) => ({ t, e: 'session_start', rev: 1 }) as const;
+
+  test('toLines writes one JSON object per line', () => {
+    expect(toLines([ev('a'), ev('b')])).toBe('{"t":"a","e":"session_start","rev":1}\n{"t":"b","e":"session_start","rev":1}\n');
+    expect(toLines([])).toBe('');
+  });
+
+  test('BrowserStats appends per song in storage', async () => {
+    const storage = new FakeStorage();
+    const s = new BrowserStats(storage, 'x.');
+    expect(await s.read('song')).toBe('');
+    await s.append('song', 'a\n');
+    await s.append('song', 'b\n');
+    await s.append('other', 'c\n');
+    expect(await s.read('song')).toBe('a\nb\n');
+    expect(storage.getItem('x.other')).toBe('c\n');
+  });
+
+  test('StatsWriter keeps order across slow appends and survives a failed one', async () => {
+    const order: string[] = [];
+    let fail = true;
+    const backend = new MemoryStats();
+    const slow = {
+      async append(id: string, text: string) {
+        await new Promise((r) => setTimeout(r, text.includes('"a"') ? 20 : 0));
+        if (fail) {
+          fail = false;
+          throw new Error('disk full');
+        }
+        order.push(text);
+        await backend.append(id, text);
+      },
+      read: (id: string) => backend.read(id),
+    };
+    const errors: unknown[] = [];
+    const orig = console.error;
+    console.error = (...a: unknown[]) => errors.push(a);
+    try {
+      const w = new StatsWriter(slow);
+      w.write('s', [ev('lost')]);
+      w.write('s', [ev('a')]);
+      w.write('s', [ev('b')]);
+      expect(await w.read('s')).toBe(toLines([ev('a'), ev('b')]));
+    } finally {
+      console.error = orig;
+    }
+    expect(errors).toHaveLength(1);
+    expect(order).toHaveLength(2);
+  });
+});
+
+describe('applyThemeCss', () => {
+  test('sets data-theme, color-scheme and one kebab-case variable per token', () => {
+    const props = new Map<string, string>();
+    const root = {
+      dataset: {} as Record<string, string>,
+      style: { setProperty: (k: string, v: string) => props.set(k, v), colorScheme: '' },
+    };
+    applyThemeCss('light', root as unknown as HTMLElement);
+    expect(root.dataset.theme).toBe('light');
+    expect(root.style.colorScheme).toBe('light');
+    expect(props.size).toBe(Object.keys(THEMES.light).length);
+    expect(props.get('--next-bar-tint')).toBe(THEMES.light.nextBarTint);
+    expect(props.get('--bg')).toBe(THEMES.light.bg);
+  });
+});
+
+describe('PlaybackClock getters', () => {
+  test('report play state and speed', () => {
+    let t = 0;
+    const c = new PlaybackClock(() => t);
+    expect(c.isPlaying).toBe(false);
+    expect(c.playbackSpeed).toBe(1);
+    c.setSpeed(0.5);
+    c.setPlaying(true);
+    expect(c.isPlaying).toBe(true);
+    expect(c.playbackSpeed).toBe(0.5);
+    t = 1000;
+    expect(c.now()).toBeCloseTo(500);
+  });
+});
