@@ -74,7 +74,12 @@ Ranges are stored as **section + bar**, not ticks, so they survive tempo edits a
 }
 ```
 
-Aggregation is linear in log size. Logs are compacted when > 5 MB: old events are rolled into a `stats/<songId>.summary.json` and the tail is kept.
+Aggregation is linear in log size. Logs are compacted when > 5 MB: old events are rolled into a `stats/<songId>.summary.json` and the newest ~1 MB of the log is kept.
+
+- The summary holds per-UTC-day counts (sessions, played time, passes, good/bad per section and bar range, max BPM), each section's clean-BPM milestones (time + BPM each time `maxCleanBpm` rose) and its open run of good passes, so every aggregate above comes out the same after compaction. With `since`, compacted days count whole (day granularity); the raw tail is exact.
+- One fold (`foldStats` in song-core) builds the summary and counts the live log, so the two can't drift apart.
+- The app checks the size returned by each append. Compaction runs in the same write queue as appends: read log + summary, `planCompaction`, then the shell writes the new summary and drops the log's head, both atomically. `summary.through` is the newest event rolled in; the cut is placed so every kept event is newer, and readers skip log lines at or before it. A crash between the two writes therefore double-counts nothing, and the next compaction carries on.
+- Readers (MCP server, stats panel) read the log first, then the summary.
 
 ## The feedback loop with Claude
 

@@ -125,13 +125,19 @@ export class TauriRuntime implements RuntimeBridge {
   }
 }
 
-/** Practice logs in `<data dir>/stats/<id>.jsonl`, appended by the Rust shell. */
+/** Practice logs in `<data dir>/stats/<id>.jsonl` (+ `.summary.json`), written by the Rust shell. */
 export class TauriStats implements StatsBackend {
-  async append(songId: string, text: string): Promise<void> {
-    await invoke('stats_append', { id: songId, text });
+  append(songId: string, text: string): Promise<number> {
+    return invoke<number>('stats_append', { id: songId, text });
   }
   read(songId: string): Promise<string> {
     return invoke<string>('stats_read', { id: songId });
+  }
+  readSummary(songId: string): Promise<string> {
+    return invoke<string>('stats_read_summary', { id: songId });
+  }
+  compact(songId: string, summary: string, dropBytes: number): Promise<void> {
+    return invoke('stats_compact', { id: songId, summary, dropBytes });
   }
 }
 

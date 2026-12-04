@@ -1,4 +1,4 @@
-import { aggregateStats, parseStatsLog, type StatsEvent } from '@fretline/song-core';
+import { aggregateStats, parseStatsLog, parseStatsSummary, type StatsEvent } from '@fretline/song-core';
 import { describe, expect, test } from 'bun:test';
 import { buildTimeline, type RawBar } from '../src/player/timeline.ts';
 import { trainerConfig } from '../src/practice/config.ts';
@@ -264,13 +264,40 @@ describe('stats writer', () => {
     for (let i = 1; i <= 3; i++)
       w.write('A', [{ t: t(i), e: 'pass', range: { section: 'riff', fromBar: 1, toBar: 1 }, bpm: 100, grade: 'good' }]);
     w.write('A', [{ t: t(9), e: 'session_end', playedMs: 120_000 }]);
-    const text = await w.read('A');
+    const { log: text } = await w.read('A');
     expect(text.endsWith('\n')).toBe(true);
     expect(text.trim().split('\n')).toHaveLength(5);
     const stats = aggregateStats(parseStatsLog(text));
     expect(stats.totals).toEqual({ sessions: 1, playedMinutes: 2, lastPracticed: '2026-12-04' });
     expect(stats.sections[0]).toMatchObject({ section: 'riff', passes: 3, goodRate: 1, maxCleanBpm: 100 });
-    expect(await w.read('B')).toBe('');
+    expect(await w.read('B')).toEqual({ log: '', summary: '' });
+  });
+
+  test('compacts a log past the threshold without changing the stats', async () => {
+    const backend = new MemoryStats();
+    const w = new StatsWriter(backend, 4_000, 1_000);
+    const t = (s: number) => new Date(Date.UTC(2026, 11, 1, 9) + s * 60_000).toISOString();
+    const all: StatsEvent[] = [];
+    const put = (ev: StatsEvent) => {
+      all.push(ev);
+      w.write('A', [ev]);
+    };
+    for (let s = 0; s < 40; s++) {
+      put({ t: t(s * 10), e: 'session_start' });
+      for (let i = 1; i <= 4; i++)
+        put({
+          t: t(s * 10 + i),
+          e: 'pass',
+          range: { section: 'riff', fromBar: 1, toBar: 1 },
+          bpm: 100 + s,
+          grade: i === 2 && s % 3 ? 'bad' : 'good',
+        });
+      put({ t: t(s * 10 + 5), e: 'session_end', playedMs: 60_000 });
+    }
+    const { log, summary } = await w.read('A');
+    expect(new TextEncoder().encode(log).length).toBeLessThanOrEqual(4_000);
+    expect(summary).not.toBe('');
+    expect(aggregateStats(parseStatsLog(log), { summary: parseStatsSummary(summary) })).toEqual(aggregateStats(all));
   });
 
   test('a failing append does not block later ones', async () => {
@@ -282,9 +309,11 @@ describe('stats writer', () => {
           fail = false;
           throw new Error('disk full');
         }
-        await backend.append(id, text);
+        return backend.append(id, text);
       },
       read: (id) => backend.read(id),
+      readSummary: (id) => backend.readSummary(id),
+      compact: (id, s, n) => backend.compact(id, s, n),
     });
     const orig = console.error;
     console.error = () => {};
@@ -292,6 +321,6 @@ describe('stats writer', () => {
     w.write('A', [{ t: 'y', e: 'session_start' }]);
     await w.flush();
     console.error = orig;
-    expect(await w.read('A')).toBe('{"t":"y","e":"session_start"}\n');
+    expect((await w.read('A')).log).toBe('{"t":"y","e":"session_start"}\n');
   });
 });

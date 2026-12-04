@@ -89,13 +89,30 @@ fn kv_set(state: State<AppState>, key: String, value: Value) -> Result<(), Strin
 
 /// Append practice events (whole JSON lines) to `stats/<id>.jsonl`.
 #[tauri::command]
-fn stats_append(state: State<AppState>, id: String, text: String) -> Result<(), String> {
+/// Returns the log's size afterwards, so the UI knows when to compact it.
+fn stats_append(state: State<AppState>, id: String, text: String) -> Result<u64, String> {
     stats::append(&state.root, &id, &text)
 }
 
 #[tauri::command]
 fn stats_read(state: State<AppState>, id: String) -> Result<String, String> {
     stats::read(&state.root, &id)
+}
+
+#[tauri::command]
+fn stats_read_summary(state: State<AppState>, id: String) -> Result<String, String> {
+    stats::read_summary(&state.root, &id)
+}
+
+/// Roll old practice events into `stats/<id>.summary.json` and cut them from the log.
+#[tauri::command]
+fn stats_compact(
+    state: State<AppState>,
+    id: String,
+    summary: String,
+    drop_bytes: usize,
+) -> Result<(), String> {
+    stats::compact(&state.root, &id, &summary, drop_bytes)
 }
 
 /// The MCP server's install state, for Settings → Claude (docs/05#installing).
@@ -277,6 +294,8 @@ pub fn run() {
             kv_set,
             stats_append,
             stats_read,
+            stats_read_summary,
+            stats_compact,
             runtime_report,
             runtime_take_commands,
             mcp_info,
