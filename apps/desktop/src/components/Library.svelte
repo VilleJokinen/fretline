@@ -101,6 +101,9 @@
     position: relative;
     display: flex;
     border-radius: 6px;
+    /* Large libraries: skip layout and paint of rows outside the viewport. */
+    content-visibility: auto;
+    contain-intrinsic-size: auto 52px;
   }
   li.active {
     background: var(--surface2);

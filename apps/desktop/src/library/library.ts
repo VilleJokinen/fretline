@@ -161,19 +161,14 @@ function newId(): string {
 let builtinCache: Promise<Map<string, { entry: SongEntry; text: string }>> | null = null;
 export function loadBuiltins(): Promise<Map<string, { entry: SongEntry; text: string }>> {
   builtinCache ??= (async () => {
-    // Inside the function so the module stays importable outside Vite (unit tests).
-    const builtinFiles = import.meta.glob('../../../../packages/fixtures/valid/*.json', {
-      query: '?raw',
-      import: 'default',
-    }) as Record<string, () => Promise<string>>;
+    // One chunk holding every example (about 50 kB) instead of a request per file: each request
+    // goes through Tauri's asset protocol, and the library can't show until all of them are in.
+    const { BUILTIN_FILES } = await import('./builtins.ts');
     const map = new Map<string, { entry: SongEntry; text: string }>();
-    await Promise.all(
-      Object.entries(builtinFiles).map(async ([path, load]) => {
-        const text = await load();
-        const id = 'builtin:' + baseName(path.slice(path.lastIndexOf('/') + 1));
-        map.set(id, { entry: entryFromSongJson(id, text, 'builtin', 0), text });
-      }),
-    );
+    for (const [path, text] of Object.entries(BUILTIN_FILES)) {
+      const id = 'builtin:' + baseName(path.slice(path.lastIndexOf('/') + 1));
+      map.set(id, { entry: entryFromSongJson(id, text, 'builtin', 0), text });
+    }
     return map;
   })();
   return builtinCache;
