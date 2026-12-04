@@ -98,11 +98,12 @@ The heartbeat's `openSongId` is null for the built-in demo songs, and `position.
   "display": { "zoom": 1.0, "defaultView": "page", "stringColorsInTab": false, "reducedMotion": false },
   "tunings": [ { "name": "Drop C#", "strings": ["D#4","A#3","F#3","C#3","G#2","C#2"] } ],
   "shortcuts": { "play": "Space", "loop": "KeyL" },
-  "claude": { "defaultTuning": "Drop C#" }
+  "claude": { "defaultTuning": "Drop C#" },
+  "updates": { "checkAtStartup": true, "skipVersion": null }
 }
 ```
 
-`claude.defaultTuning` is exposed through `get_format_spec`, so Claude uses the user's tuning without being told every time.
+`claude.defaultTuning` is exposed through `get_format_spec`, so Claude uses the user's tuning without being told every time. `updates` controls the startup update check ([12](12-dev-setup.md#updates)); `skipVersion` is the version the user chose to skip.
 
 ## Migrations
 

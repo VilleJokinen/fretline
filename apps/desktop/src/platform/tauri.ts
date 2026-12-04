@@ -10,6 +10,7 @@ import type { StatsBackend } from '../practice/stats.ts';
 import type { ConnectInfo } from '../runtime/connect.ts';
 import { parseOpenCommand, type OpenCommand, type RuntimeBridge, type RuntimeState } from '../runtime/runtime.ts';
 import type { KeyValueStore } from '../settings/settings.ts';
+import type { UpdateInfo, UpdateProgress } from '../runtime/updates.ts';
 
 export { isTauri };
 
@@ -103,6 +104,23 @@ export class TauriRuntime implements RuntimeBridge {
 
   openClaudeExtension(): Promise<void> {
     return invoke('mcp_open_extension');
+  }
+
+  checkForUpdate(): Promise<UpdateInfo | null> {
+    return invoke<UpdateInfo | null>('update_check');
+  }
+
+  async installUpdate(onProgress: (p: UpdateProgress) => void): Promise<void> {
+    const unlisten = await listen<UpdateProgress>('update:progress', (e) => onProgress(e.payload));
+    try {
+      await invoke('update_install');
+    } finally {
+      unlisten();
+    }
+  }
+
+  onServerUpdated(fn: (version: string) => void): void {
+    void listen<string>('mcp:updated', (e) => fn(e.payload));
   }
 
   onCommands(fn: (commands: OpenCommand[]) => void): void {

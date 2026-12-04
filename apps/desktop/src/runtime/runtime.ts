@@ -5,6 +5,7 @@
  */
 import type { Timeline } from '../player/timeline.ts';
 import type { ClaudeBridge } from './connect.ts';
+import type { UpdateBridge } from './updates.ts';
 
 export interface OpenCommand {
   songId: string;
@@ -22,7 +23,7 @@ export interface RuntimeState {
   playing: boolean;
 }
 
-export interface RuntimeBridge extends ClaudeBridge {
+export interface RuntimeBridge extends ClaudeBridge, UpdateBridge {
   report(state: RuntimeState): void;
   /** Calls `fn` with queued commands now and whenever more arrive. */
   onCommands(fn: (commands: OpenCommand[]) => void): void;

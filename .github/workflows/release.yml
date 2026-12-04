@@ -3,6 +3,8 @@ name: Release
 # Push a tag vX.Y.Z matching the version in apps/desktop/src-tauri/tauri.conf.json.
 # One release holds the Windows installers and the MCP server assets for that version
 # (docs/12#releasing); the app downloads the server from the release matching its own version.
+# Installed apps update from latest.json on the newest published release, which is why
+# `publish` marks it latest only after the installers and latest.json are uploaded.
 
 on:
   push:
@@ -41,18 +43,44 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Updater signing key must be set
+        shell: bash
+        env:
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::error::Add the TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD repository secrets (docs/12-dev-setup.md#releases)"
+            exit 1
+          fi
       - uses: oven-sh/setup-bun@v2
       - uses: dtolnay/rust-toolchain@stable
       - run: bun install --frozen-lockfile
-      - run: bun run build
-      - name: Upload installers
+      # tauri.updater.conf.json turns on the signed updater artifacts (a .sig per installer).
+      - name: Build signed installers
+        working-directory: apps/desktop
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: bun run tauri build --config src-tauri/tauri.updater.conf.json
+      - name: Write latest.json
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.server.outputs.version }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" --json body --jq .body > "$RUNNER_TEMP/notes.md"
+          bun apps/desktop/scripts/updater-manifest.ts "$VERSION" apps/desktop/src-tauri/target/release/bundle latest.json "$RUNNER_TEMP/notes.md"
+      - name: Upload installers and updater files
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release upload "$GITHUB_REF_NAME" \
             apps/desktop/src-tauri/target/release/bundle/msi/*.msi \
-            apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
+            apps/desktop/src-tauri/target/release/bundle/msi/*.msi.sig \
+            apps/desktop/src-tauri/target/release/bundle/nsis/*.exe \
+            apps/desktop/src-tauri/target/release/bundle/nsis/*.exe.sig \
+            latest.json
 
   publish:
     needs: [server, app]
