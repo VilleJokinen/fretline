@@ -1,32 +1,44 @@
 import { expect, test } from 'bun:test';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildManifest, findInstallers } from '../scripts/updater-manifest.ts';
 
-test('latest.json lists each signed installer and falls back to NSIS', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'fretline-bundle-'));
-  try {
-    await mkdir(join(dir, 'nsis'));
-    await mkdir(join(dir, 'msi'));
-    await writeFile(join(dir, 'nsis/Fretline_0.2.0_x64-setup.exe'), 'exe');
-    await writeFile(join(dir, 'nsis/Fretline_0.2.0_x64-setup.exe.sig'), 'NSIS-SIG\n');
-    await writeFile(join(dir, 'msi/Fretline_0.2.0_x64_en-US.msi'), 'msi');
-    await writeFile(join(dir, 'msi/Fretline_0.2.0_x64_en-US.msi.sig'), 'MSI-SIG');
-    // Unsigned leftovers from another build are ignored.
-    await writeFile(join(dir, 'msi/Fretline_0.1.0_x64_en-US.msi'), 'old');
+const base = 'https://github.com/VilleJokinen/fretline/releases/download/v0.2.0/';
 
-    const installers = await findInstallers(dir, '0.2.0');
-    const m = buildManifest('0.2.0', installers, '  notes  ', new Date('2026-12-04T15:00:00.123Z'));
-    const base = 'https://github.com/VilleJokinen/fretline/releases/download/v0.2.0/';
+async function sigDir(files: Record<string, string>): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), 'fretline-sigs-'));
+  for (const [name, body] of Object.entries(files)) await writeFile(join(dir, name), body);
+  return dir;
+}
+
+test('latest.json lists each signed installer and falls back to NSIS', async () => {
+  const dir = await sigDir({
+    'Fretline_0.2.0_x64-setup.exe.sig': 'NSIS-SIG\n',
+    'Fretline_0.2.0_x64_en-US.msi.sig': 'MSI-SIG',
+    'Fretline_0.2.0_universal.app.tar.gz.sig': 'MAC-SIG',
+    'Fretline_0.2.0_amd64.AppImage.sig': 'LINUX-SIG',
+    // Signatures of another version, and the .deb (no in-place update), are ignored.
+    'Fretline_0.1.0_x64_en-US.msi.sig': 'old',
+    'Fretline_0.2.0_amd64.deb': 'deb',
+  });
+  try {
+    const m = buildManifest('0.2.0', await findInstallers(dir, '0.2.0'), '  notes  ', new Date('2026-12-04T15:00:00.123Z'));
+    const nsis = { url: `${base}Fretline_0.2.0_x64-setup.exe`, signature: 'NSIS-SIG' };
+    const mac = { url: `${base}Fretline_0.2.0_universal.app.tar.gz`, signature: 'MAC-SIG' };
+    const linux = { url: `${base}Fretline_0.2.0_amd64.AppImage`, signature: 'LINUX-SIG' };
     expect(m).toEqual({
       version: '0.2.0',
       notes: 'notes',
       pub_date: '2026-12-04T15:00:00Z',
       platforms: {
-        'windows-x86_64-nsis': { url: `${base}Fretline_0.2.0_x64-setup.exe`, signature: 'NSIS-SIG' },
+        'windows-x86_64-nsis': nsis,
         'windows-x86_64-msi': { url: `${base}Fretline_0.2.0_x64_en-US.msi`, signature: 'MSI-SIG' },
-        'windows-x86_64': { url: `${base}Fretline_0.2.0_x64-setup.exe`, signature: 'NSIS-SIG' },
+        'darwin-aarch64': mac,
+        'darwin-x86_64': mac,
+        'linux-x86_64-appimage': linux,
+        'linux-x86_64': linux,
+        'windows-x86_64': nsis,
       },
     });
     expect(await findInstallers(dir, '0.3.0')).toEqual([]);
@@ -35,6 +47,13 @@ test('latest.json lists each signed installer and falls back to NSIS', async () 
   }
 });
 
-test('a release without signed installers has no manifest', () => {
+test('a release can lack a platform, but not Windows', async () => {
+  const dir = await sigDir({ 'Fretline_0.2.0_x64-setup.exe.sig': 'S' });
+  try {
+    const m = buildManifest('0.2.0', await findInstallers(dir, '0.2.0'), undefined, new Date());
+    expect(Object.keys(m.platforms).sort()).toEqual(['windows-x86_64', 'windows-x86_64-nsis']);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
   expect(() => buildManifest('0.2.0', [], undefined, new Date())).toThrow('no signed Windows installer');
 });

@@ -19,7 +19,8 @@ import {
   type GoalProgress,
   type PracticeStats,
 } from '@fretline/song-core';
-import { BrowserLibrary, formatOf, prepare, searchLibrary, type LibraryBackend, type SongEntry } from './library/library.ts';
+import { checkImport } from './library/importCheck.ts';
+import { BrowserLibrary, prepare, searchLibrary, type LibraryBackend, type SongEntry } from './library/library.ts';
 import type { AlphaTabPlayer, LoadedScore } from './player/AlphaTabPlayer.ts';
 import { PlaybackClock } from './player/clock.ts';
 import { barIndexAtTick, barRange, msToTick, tempoAtTick, tickToMs, type Timeline } from './player/timeline.ts';
@@ -115,6 +116,7 @@ export class App {
   myPartMuted = $state(false);
   practiceMode = $state(false);
   settingsOpen = $state(false);
+  helpOpen = $state(false);
   toast = $state<string | null>(null);
 
   // In-app updates (desktop only).
@@ -536,18 +538,34 @@ export class App {
   private pendingBar: number | null = null;
 
   async importFiles(files: FileList | File[]): Promise<void> {
+    const list = Array.from(files);
+    const failed: string[] = [];
     let last: SongEntry | null = null;
-    for (const file of Array.from(files)) {
-      if (!formatOf(file.name)) {
-        this.notify(`Can't import ${file.name}: unsupported file type.`);
-        continue;
-      }
+    for (const file of list) {
       try {
-        last = await this.library.add(file.name, new Uint8Array(await file.arrayBuffer()));
-        this.markOwnWrite(last.id);
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const check = await checkImport(file.name, bytes);
+        if (!check.ok) {
+          failed.push(`${file.name}: ${check.reason}`);
+          continue;
+        }
+        let entry = await this.library.add(file.name, bytes);
+        this.markOwnWrite(entry.id);
+        if (entry.format !== 'json' && check.title && check.title !== entry.title) {
+          await this.library.rename(entry.id, check.title, check.artist);
+          entry = { ...entry, title: check.title, artist: check.artist };
+        }
+        last = entry;
       } catch (e) {
-        this.notify(`Import failed: ${(e as Error).message}`);
+        failed.push(`${file.name}: ${(e as Error).message}`);
       }
+    }
+    if (failed.length === 1) this.notify(`Can't import ${failed[0]}.`);
+    else if (failed.length) {
+      console.warn('Imports failed:\n' + failed.join('\n'));
+      this.notify(
+        `${failed.length} of ${list.length} files could not be imported: ${failed.map((f) => f.slice(0, f.indexOf(':'))).join(', ')}.`,
+      );
     }
     await this.refreshLibrary();
     if (last) await this.open(last);
@@ -1138,7 +1156,8 @@ export class App {
       if (e.key === 'Escape') target.blur();
       return;
     }
-    const action = actionFor(this.keymap, e);
+    // "?" opens the cheat sheet on any keyboard layout, whatever key produces it.
+    const action = actionFor(this.keymap, e) ?? (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey ? 'help' : undefined);
     if (!action) return;
     e.preventDefault();
     this.run(action);
@@ -1211,6 +1230,9 @@ export class App {
         return this.toggleTrainer();
       case 'stats':
         this.statsOpen = !this.statsOpen;
+        return;
+      case 'help':
+        this.helpOpen = !this.helpOpen;
         return;
     }
   }

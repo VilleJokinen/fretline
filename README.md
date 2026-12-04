@@ -31,9 +31,21 @@ See [docs/10-roadmap.md](docs/10-roadmap.md) for what comes after v1 (fretboard 
 
 ## Install
 
-Windows 10/11 x64 only for now. Download `Fretline_<version>_x64-setup.exe` (or the `.msi`) from the [latest release](https://github.com/VilleJokinen/fretline/releases/latest) and run it.
+Download from the [latest release](https://github.com/VilleJokinen/fretline/releases/latest):
 
-The installers are **not code-signed yet**, so Windows SmartScreen shows "Windows protected your PC". Click **More info → Run anyway**. Every release also ships a `SHA256SUMS` file if you want to verify the download.
+| Platform | File |
+|---|---|
+| Windows 10/11 x64 | `Fretline_<version>_x64-setup.exe` (or the `.msi`) |
+| macOS 11+, Apple Silicon and Intel | `Fretline_<version>_universal.dmg` |
+| Linux x86_64 | `Fretline_<version>_amd64.AppImage` (`chmod +x`, then run) or `Fretline_<version>_amd64.deb` |
+
+Nothing is code-signed yet:
+
+- **Windows:** SmartScreen shows "Windows protected your PC". Click **More info → Run anyway**.
+- **macOS:** Gatekeeper says the app can't be opened. Open the dmg, drag Fretline to Applications, then right-click it → **Open** → **Open** (once). On macOS 15 and later: try to open it, then **System Settings → Privacy & Security → Open Anyway**. Or run `xattr -dr com.apple.quarantine /Applications/Fretline.app`.
+- **Linux:** needs WebKitGTK 4.1 (Ubuntu 22.04+, Debian 12+, Fedora 38+). The AppImage updates itself; the `.deb` does not, so install the next `.deb` by hand.
+
+Every release also ships a `SHA256SUMS` file if you want to verify the MCP server downloads. Audio latency and rendering speed are only tuned and tested on Windows; macOS and Linux are built and unit-tested in CI but have had little hands-on testing.
 
 ## Connect Claude
 
@@ -127,7 +139,7 @@ bun run dev            # full Tauri desktop app with hot reload
 bun run test           # song-core + mcp-server tests
 bun run lint && bun run typecheck
 bun run build:mcp      # compile the fretline-mcp binary
-bun run build          # desktop installers (Windows)
+bun run build          # desktop installers for the OS you run it on
 ```
 
 More in [docs/12-dev-setup.md](docs/12-dev-setup.md); contribution rules in [CONTRIBUTING.md](CONTRIBUTING.md).

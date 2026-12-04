@@ -5,7 +5,7 @@
   import type { App } from '../app.svelte.ts';
   import type { AdvanceRule, OnBad, OnTarget } from '../practice/speedTrainer.ts';
   import { DAILY_MINUTES_RANGE, LATENCY_RANGE, TRAINER_N_RANGE, TRAINER_PERCENT_RANGE, TRAINER_STEP_RANGE, type TrainerSettings } from '../settings/settings.ts';
-  import { ACTIONS, bindingLabel, bindingOf, DEFAULT_SHORTCUTS, type Action } from '../shortcuts/shortcuts.ts';
+  import { ACTION_LABELS, ACTIONS, bindingLabel, bindingOf, DEFAULT_SHORTCUTS, type Action } from '../shortcuts/shortcuts.ts';
 
   let { app }: { app: App } = $props();
   let dialog: HTMLDialogElement;
@@ -81,37 +81,7 @@
     capturing = null;
   }
 
-  const labels: Partial<Record<Action, string>> = {
-    playPause: 'Play / pause',
-    stop: 'Stop, return to start',
-    loopToggle: 'Toggle loop',
-    loopStart: 'Loop start at bar',
-    loopEnd: 'Loop end at bar',
-    prevBar: 'Previous bar',
-    nextBar: 'Next bar',
-    prevSection: 'Previous section',
-    nextSection: 'Next section',
-    home: 'To start',
-    speedUp: 'Speed +5 %',
-    speedDown: 'Speed −5 %',
-    speedUpFine: 'Speed +1 %',
-    speedDownFine: 'Speed −1 %',
-    countIn: 'Count-in',
-    metronome: 'Metronome',
-    myPart: 'Mute my part',
-    cycleView: 'Cycle views',
-    toggleLibrary: 'Toggle library',
-    toggleMixer: 'Toggle mixer',
-    importFile: 'Import file',
-    practiceMode: 'Practice mode',
-    zoomIn: 'Zoom in',
-    zoomOut: 'Zoom out',
-    zoomReset: 'Reset zoom',
-    gradeGood: 'Grade pass good',
-    gradeBad: 'Grade pass bad',
-    trainer: 'Speed trainer',
-    stats: 'Practice stats',
-  };
+  const labels = ACTION_LABELS;
   const listed = ACTIONS.filter((a) => labels[a]);
   const key = (a: Action) => bindingLabel(app.settings.shortcuts[a] ?? DEFAULT_SHORTCUTS[a]);
 

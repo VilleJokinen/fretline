@@ -2,6 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import { formatOf, fuzzyScore, searchLibrary, type SongEntry } from '../src/library/library.ts';
 import { DEFAULT_SETTINGS, MemoryStore, mergeSettings, mergeViewState } from '../src/settings/settings.ts';
 import {
+  ACTION_GROUPS,
+  ACTION_LABELS,
   ACTIONS,
   actionFor,
   bindingLabel,
@@ -47,7 +49,7 @@ describe('shortcuts', () => {
   test('binding helpers', () => {
     expect(bindingOf(key('KeyL', { shiftKey: true, ctrlKey: true, altKey: true }))).toBe('Ctrl+Alt+Shift+KeyL');
     expect(normaliseBinding('alt+5')).toBe('Alt+Digit5');
-    expect(bindingLabel('Shift+ArrowLeft')).toBe('Shift+Left');
+    expect(bindingLabel('Shift+ArrowLeft')).toBe('Shift+←');
     expect(bindingLabel('BracketLeft')).toBe('[');
   });
 });
@@ -112,6 +114,16 @@ describe('settings', () => {
     expect(mergeSettings(undefined).practice.dailyMinutes).toBe(0);
     expect(mergeSettings({ practice: { dailyMinutes: 20.4 } }).practice.dailyMinutes).toBe(20);
     expect(mergeSettings({ practice: { dailyMinutes: -5 } }).practice.dailyMinutes).toBe(0);
+  });
+});
+
+describe('shortcut cheat sheet', () => {
+  test('every action except per-track solo/mute is labelled and listed once', () => {
+    const listed = ACTION_GROUPS.flatMap((g) => g.actions);
+    expect(new Set(listed).size).toBe(listed.length);
+    const named = ACTIONS.filter((a) => !/^(solo|mute)\d$/.test(a));
+    expect([...listed].sort()).toEqual([...named].sort());
+    for (const a of named) expect(ACTION_LABELS[a]).toBeTruthy();
   });
 });
 

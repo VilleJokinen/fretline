@@ -75,7 +75,7 @@ With `fast-check`:
 `apps/desktop/e2e/*.e2e.ts`, run with `bun run test:e2e` (first time: `bunx playwright install chromium`). Playwright builds the app and serves it with `vite preview`; the browser build uses the bundled fixtures as its library and IndexedDB for imports. It covers:
 
 - every bundled example renders with no page or console errors;
-- library search, import (valid, invalid with diagnostics, unsupported type), persistence across reload, removal;
+- library search, import (valid; invalid and unsupported files refused with a message), persistence across reload, removal;
 - play / pause (Space) / stop, speed, zoom, loop toggle, looping a section at 50 %;
 - settings dialog (theme persists across reload) and the stats panel.
 

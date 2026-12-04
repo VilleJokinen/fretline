@@ -123,7 +123,7 @@ test('loops a section at half speed', async ({ page }) => {
 
 test('settings dialog switches theme and persists it across reload', async ({ page }) => {
   await page.getByRole('button', { name: 'Settings' }).click();
-  const dialog = page.locator('dialog');
+  const dialog = page.locator('dialog', { has: page.getByRole('heading', { name: 'Settings' }) });
   await expect(dialog).toBeVisible();
   await dialog.getByLabel('Theme').selectOption('light');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
@@ -158,13 +158,14 @@ test('imports a song, keeps it across reload, and removes it', async ({ page }) 
   await expect(library(page).locator('.title')).toHaveCount(builtins.length);
 });
 
-test('an invalid song shows its diagnostics', async ({ page }) => {
+test('an invalid song is refused at import and stays out of the library', async ({ page }) => {
   const bad = JSON.parse(readFileSync(join(FIXTURES, 'invalid/E010-bar-too-long.json'), 'utf8'));
   delete bad.$expect;
   bad.meta.title = 'Broken Song';
   await importFile(page, 'broken.json', JSON.stringify(bad));
-  await expect(page.locator('.problem')).toBeVisible();
-  await expect(page.locator('.problem code', { hasText: 'E010' }).first()).toBeVisible();
+  await expect(page.getByRole('status')).toContainText("Can't import broken.json");
+  await expect(row(page, 'Broken Song')).toHaveCount(0);
+  await expect(library(page).locator('.title')).toHaveCount(builtins.length);
 });
 
 test('an unsupported file is refused with a message', async ({ page }) => {
