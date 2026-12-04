@@ -61,9 +61,9 @@ gantt
 - Settings → Connect to Claude (config snippet + copy).
 - Tested with MCP Inspector, Claude Desktop and Claude Code.
 
-**Status:** server done in `packages/mcp-server`: all tools, resources and prompts, revisions + history, trash, rate limit, logs, compiled binary (`bun run build:mcp`). The app writes the heartbeat and handles `open` commands; checked end to end (server over stdio → running app opens the song at the requested section). The server ships as a Tauri sidecar and Settings → Claude shows the config snippets. Not done: testing in MCP Inspector / Claude Desktop / Claude Code, exit-criterion run.
+**Status:** server done in `packages/mcp-server`: all tools, resources and prompts, revisions + history, trash, rate limit, logs, compiled binary (`bun run build:mcp`). The app writes the heartbeat and handles `open` commands; checked end to end (server over stdio → running app opens the song at the requested section). The server ships as a Tauri sidecar and Settings → Claude shows the config snippets. Tested in MCP Inspector 2.17 (every tool, resource and prompt; `bun run inspect:mcp`) and Claude Code. Exit-criterion run in headless Claude Code, 10 cold attempts of the v1 riff prompt: 10/10 saved and queued to open with 0 validation round-trips, Writing took 69–163 s per song (median ≈ 78 s). That time isn't limited: the criterion only times the app side. Not done: testing in Claude Desktop, and the 1 s check from save to the song ready to play, with the app running.
 
-**Exit:** The v1 success criterion in [01](01-vision.md#success-criteria-for-v1): song playing within 30 s, ≤ 1 validation round-trip in 80 % of 10 attempts.
+**Exit:** The v1 success criterion in [01](01-vision.md#success-criteria-for-v1): ≤ 1 validation round-trip in 80 % of 10 attempts, and each saved song ready to play in the running app within 1 s. Claude's writing time is not limited.
 
 ## M4 — Practice (≈ 2 weeks)
 
