@@ -295,12 +295,82 @@ fn parse_iso8601(s: &str) -> Option<u64> {
     Some(days * 86_400_000 + (hh * 3600 + mm * 60 + ss) * 1000 + ms)
 }
 
-/// Update title/artist of an import (Song JSON titles live in song.json and are left alone).
+/// Song JSON's limit for `meta.title` (docs/03).
+const MAX_TITLE: usize = 120;
+/// Revisions kept in `history/` (docs/09), same as the MCP server.
+const HISTORY_KEEP: usize = 20;
+
+/// Rename a Song JSON song the way the MCP server writes one (docs/05#concurrency):
+/// the current file goes to `history/<revision>.json`, then song.json is
+/// rewritten with `meta.revision` + 1 and a new `updatedAt`. Every other field
+/// is kept as is. A pending Claude edit based on the old revision then gets
+/// E_CONFLICT and re-reads the song instead of overwriting the new title.
+fn rename_song_json(
+    dir: &Path,
+    title: &str,
+    artist: Option<&str>,
+    now_ms: u64,
+) -> Result<(), String> {
+    let path = dir.join("song.json");
+    let raw = fs::read(&path).map_err(|e| e.to_string())?;
+    let mut song: Value =
+        serde_json::from_slice(&raw).map_err(|_| "song.json is not valid JSON")?;
+    let meta = song
+        .get_mut("meta")
+        .and_then(Value::as_object_mut)
+        .ok_or("song.json has no meta")?;
+    if meta.get("title").and_then(Value::as_str) == Some(title)
+        && meta.get("artist").and_then(Value::as_str) == artist
+    {
+        return Ok(());
+    }
+    let revision = meta
+        .get("revision")
+        .and_then(Value::as_u64)
+        .filter(|r| *r >= 1)
+        .unwrap_or(1);
+    meta.insert("title".into(), json!(title));
+    match artist.map(str::trim).filter(|a| !a.is_empty()) {
+        Some(a) => meta.insert("artist".into(), json!(a)),
+        None => meta.remove("artist"),
+    };
+    meta.insert("revision".into(), json!(revision + 1));
+    meta.insert("updatedAt".into(), json!(crate::runtime::iso8601(now_ms)));
+    let history = dir.join("history");
+    fs::create_dir_all(&history).map_err(|e| e.to_string())?;
+    atomic_write(&history.join(format!("{revision}.json")), &raw).map_err(|e| e.to_string())?;
+    prune_history(&history);
+    let mut out = serde_json::to_vec_pretty(&song).unwrap();
+    out.push(b'\n');
+    atomic_write(&path, &out).map_err(|e| e.to_string())
+}
+
+/// Keep the newest [`HISTORY_KEEP`] revisions.
+fn prune_history(history: &Path) {
+    let Ok(dir) = fs::read_dir(history) else {
+        return;
+    };
+    let mut revs: Vec<u64> = dir
+        .flatten()
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter_map(|n| n.strip_suffix(".json")?.parse().ok())
+        .collect();
+    revs.sort_unstable();
+    for r in revs.iter().take(revs.len().saturating_sub(HISTORY_KEEP)) {
+        let _ = fs::remove_file(history.join(format!("{r}.json")));
+    }
+}
+
+/// Update title/artist: `meta.json` for imports, `meta` in song.json (as a new revision) for Song JSON.
 pub fn rename(root: &Path, id: &str, title: &str, artist: Option<&str>) -> Result<(), String> {
     let dir = song_dir(root, id).ok_or("invalid song id")?;
     let (_, format) = song_file(&dir).ok_or("song not found")?;
+    let title = title.trim();
+    if title.is_empty() || title.chars().count() > MAX_TITLE {
+        return Err(format!("a title must be 1 to {MAX_TITLE} characters"));
+    }
     if format == "json" {
-        return Ok(());
+        return rename_song_json(&dir, title, artist, crate::runtime::now_ms());
     }
     let path = dir.join("meta.json");
     let mut meta = read_json(&path)
@@ -530,6 +600,34 @@ mod tests {
         );
         assert_eq!(parse_iso8601("2026-13-04T12:18:32Z"), None);
         assert_eq!(parse_iso8601("garbage"), None);
+    }
+
+    #[test]
+    fn rename_song_json_keeps_history() {
+        let root = temp_root("rename-json");
+        let song = br#"{"format":"fretline.song","version":1,"meta":{"title":"Riff","revision":3,"tags":["x"]},"tracks":[]}"#;
+        let a = import(&root, "riff.json", song).unwrap();
+        rename(&root, &a.id, "  Better Riff ", Some("Me")).unwrap();
+        let dir = root.join("library").join(&a.id);
+        let now: Value = serde_json::from_slice(&fs::read(dir.join("song.json")).unwrap()).unwrap();
+        assert_eq!(now["meta"]["title"], "Better Riff");
+        assert_eq!(now["meta"]["artist"], "Me");
+        assert_eq!(now["meta"]["revision"], 4);
+        assert_eq!(now["meta"]["tags"], json!(["x"]));
+        assert_eq!(now["tracks"], json!([]));
+        assert!(now["meta"]["updatedAt"].is_string());
+        assert_eq!(fs::read(dir.join("history").join("3.json")).unwrap(), song);
+        // Same title again is not a new revision.
+        rename(&root, &a.id, "Better Riff", Some("Me")).unwrap();
+        assert!(!dir.join("history").join("4.json").exists());
+        assert!(rename(&root, &a.id, "   ", None).is_err());
+        assert!(rename(&root, &a.id, &"x".repeat(121), None).is_err());
+        for _ in 0..25 {
+            let t = format!("T{}", ulid::Ulid::generate());
+            rename(&root, &a.id, &t, None).unwrap();
+        }
+        assert_eq!(fs::read_dir(dir.join("history")).unwrap().count(), 20);
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

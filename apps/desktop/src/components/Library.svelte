@@ -1,8 +1,34 @@
 <script lang="ts">
   import type { App } from '../app.svelte.ts';
   import { parseQuery, practicedLabel, type SongEntry } from '../library/library.ts';
+  import { LIBRARY_SORTS, type LibrarySort } from '../settings/settings.ts';
 
   let { app }: { app: App } = $props();
+
+  const SORT_LABELS: Record<LibrarySort, string> = {
+    newest: 'Newest',
+    practiced: 'Last practiced',
+    title: 'Title',
+    difficulty: 'Difficulty',
+  };
+
+  /** Song being renamed inline, and the draft title. */
+  let editing = $state<string | null>(null);
+  let draft = $state('');
+
+  function startRename(e: SongEntry) {
+    editing = e.id;
+    draft = e.title;
+  }
+  function finishRename(e: SongEntry, save: boolean) {
+    if (editing !== e.id) return;
+    editing = null;
+    if (save) void app.renameSong(e, draft);
+  }
+  const focusSelect = (el: HTMLInputElement) => {
+    el.focus();
+    el.select();
+  };
 
   // Built-in songs are test fixtures and demos shipped with the app, whatever their meta.author says.
   const authorMark = (e: SongEntry) => (e.source === 'builtin' ? 'D' : e.author === 'claude' ? 'C' : e.author === 'import' ? 'I' : 'U');
@@ -21,6 +47,20 @@
     <input type="search" placeholder="Search songs" bind:value={app.query} aria-label="Search songs" />
     <button onclick={() => app.pickFile()} title="Import a file (Ctrl+O)">Import</button>
   </div>
+  <div class="tools">
+    <label>
+      Sort
+      <select
+        value={app.settings.library.sort}
+        onchange={(ev) => app.setLibrarySort(ev.currentTarget.value as LibrarySort)}
+        title={app.query && parseQuery(app.query).text ? 'Search results are ordered by match' : undefined}
+      >
+        {#each LIBRARY_SORTS as s (s)}
+          <option value={s}>{SORT_LABELS[s]}</option>
+        {/each}
+      </select>
+    </label>
+  </div>
   {#if app.daily}
     {@const d = app.daily}
     <div class="goal" title="Daily goal: {d.goalMinutes} min (Settings → Practice)">
@@ -32,7 +72,19 @@
   <ul>
     {#each app.filtered as e (e.id)}
       <li class:active={app.current?.id === e.id}>
-        <button class="row" onclick={() => app.open(e)} aria-current={app.current?.id === e.id ? 'true' : undefined}>
+        {#if editing === e.id}
+          <form class="rename" onsubmit={(ev) => (ev.preventDefault(), finishRename(e, true))}>
+            <input
+              use:focusSelect
+              bind:value={draft}
+              maxlength="120"
+              aria-label="New title for {e.title}"
+              onkeydown={(ev) => ev.key === 'Escape' && (ev.stopPropagation(), finishRename(e, false))}
+              onblur={() => finishRename(e, true)}
+            />
+          </form>
+        {:else}
+        <button class="row" ondblclick={() => e.source === 'imported' && startRename(e)} onclick={() => app.open(e)} aria-current={app.current?.id === e.id ? 'true' : undefined}>
           <span class="mark" title={authorTitle(e)} role="img" aria-label={authorTitle(e)}>{authorMark(e)}</span>
           <span class="text">
             <span class="title"
@@ -57,11 +109,20 @@
           {/if}
         </button>
         {#if e.source === 'imported'}
-          <button class="remove ghost" title="Remove from library" aria-label="Remove {e.title} from library" onclick={() => app.removeSong(e)}>×</button>
+          <span class="actions">
+            <button class="ghost" title="Rename (or double-click the song)" aria-label="Rename {e.title}" onclick={() => startRename(e)}>✎</button>
+            <button class="ghost" title="Remove from library" aria-label="Remove {e.title} from library" onclick={() => app.removeSong(e)}>×</button>
+          </span>
+        {/if}
         {/if}
       </li>
     {:else}
-      <li class="empty">{app.query ? 'No matches.' : 'No songs yet. Import a file or drop one here.'}</li>
+      <li class="empty">
+        {app.query ? 'No matches.' : 'No songs yet. Import a file or drop one here.'}
+        {#if !app.settings.library.showExamples && !app.query}
+          <button class="link" onclick={() => app.updateSettings((s) => (s.library.showExamples = true))}>Show the example songs</button>
+        {/if}
+      </li>
     {/each}
   </ul>
   {#if app.tags.length}
@@ -198,51 +259,51 @@
     letter-spacing: 1px;
     color: var(--text-dim);
   }
-  .remove {
+  .actions {
     position: absolute;
     right: 4px;
     top: 50%;
     transform: translateY(-50%);
+    display: flex;
+    gap: 2px;
     opacity: 0;
+    background: var(--surface2);
+    border-radius: 6px;
   }
-  li:hover .remove,
-  .remove:focus-visible {
+  li:hover .actions,
+  .actions:focus-within {
     opacity: 1;
   }
-  .new {
-    display: inline-block;
-    margin-right: 6px;
-    padding: 0 5px;
-    border-radius: 4px;
-    font-size: 10px;
-    font-weight: 700;
-    line-height: 16px;
-    vertical-align: 1px;
-    text-transform: uppercase;
-    background: var(--section);
-    color: var(--bg);
-  }
-  .tags {
+  .rename {
+    flex: 1;
     display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    padding: 8px 10px;
-    max-height: 88px;
-    overflow: auto;
-    border-top: 1px solid var(--border);
+    padding: 6px;
   }
-  .tag {
-    padding: 2px 8px;
-    border-radius: 10px;
+  .rename input {
+    flex: 1;
+    min-width: 0;
+  }
+  .tools {
+    display: flex;
+    justify-content: flex-end;
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--border);
     font-size: 12px;
-    background: none;
-    border: 1px solid var(--border);
     color: var(--text-dim);
   }
-  .tag.on {
-    background: var(--surface2);
-    border-color: var(--text-dim);
+  .tools label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .link {
+    display: block;
+    margin-top: 6px;
+    padding: 0;
+    background: none;
+    border: none;
     color: var(--text);
+    text-decoration: underline;
   }
   .empty {
     padding: 16px 8px;

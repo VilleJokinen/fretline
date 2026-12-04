@@ -50,7 +50,7 @@ The one exception is `stats/*.jsonl`: it is append-only with a single writer (th
 
 | Path | Written by | Read by |
 |---|---|---|
-| `library/*/song.json`, `history/` | MCP server, app (import, migration) | both |
+| `library/*/song.json`, `history/` | MCP server, app (import, migration, rename) | both |
 | `library/*/view.json` | app | app; MCP server reads `goalBpm` |
 | `stats/` | app | both |
 | `runtime/app.json` | app | MCP server |
@@ -96,6 +96,7 @@ The heartbeat's `openSongId` is null for the built-in demo songs, and `position.
   "practice": { "countIn": true, "loopCountIn": "everyPass", "grading": true,
                 "trainer": { "startPercent": 60, "targetPercent": 100, "step": 5, "advance": "afterNGood", "n": 2, "onBad": "hold", "onTarget": "keep" } },
   "display": { "zoom": 1.0, "defaultView": "page", "stringColorsInTab": false, "reducedMotion": false },
+  "library": { "sort": "newest", "showExamples": true },
   "tunings": [ { "name": "Drop C#", "strings": ["D#4","A#3","F#3","C#3","G#2","C#2"] } ],
   "shortcuts": { "play": "Space", "loop": "KeyL" },
   "claude": { "defaultTuning": "Drop C#" },

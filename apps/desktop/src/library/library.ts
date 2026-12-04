@@ -121,6 +121,25 @@ export function fuzzyScore(query: string, text: string): number {
   return score;
 }
 
+/**
+ * Order the list. Ties (and songs with no practice or difficulty) fall back to
+ * newest first; the bundled examples (addedAt 0) end up last.
+ */
+export function sortEntries(
+  entries: SongEntry[],
+  sort: 'newest' | 'practiced' | 'title' | 'difficulty',
+  lastPracticed: Record<string, number> = {},
+): SongEntry[] {
+  const newest = (a: SongEntry, b: SongEntry) => b.addedAt - a.addedAt;
+  const by: Record<typeof sort, (a: SongEntry, b: SongEntry) => number> = {
+    newest,
+    practiced: (a, b) => (lastPracticed[b.id] ?? 0) - (lastPracticed[a.id] ?? 0) || newest(a, b),
+    title: (a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true }) || newest(a, b),
+    difficulty: (a, b) => (a.difficulty ?? 6) - (b.difficulty ?? 6) || newest(a, b),
+  };
+  return [...entries].sort(by[sort]);
+}
+
 /** Split a query into `#tag` filters and the free text that is fuzzy-matched. */
 export function parseQuery(query: string): { tags: string[]; text: string } {
   const tags: string[] = [];
