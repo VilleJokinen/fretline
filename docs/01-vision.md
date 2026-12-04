@@ -47,7 +47,7 @@ A self-taught electric guitarist who:
 
 ## Success criteria for v1
 
-- From a cold Claude Desktop chat, "write me a 16-bar Drop C# riff with drums and bass at 140 BPM and open it" results in the song playing in Fretline within **30 s**, with **≤ 1** validation round-trip in 80 % of attempts.
+- From a cold Claude Desktop chat, "write me a 16-bar Drop C# riff with drums and bass at 140 BPM and open it" saves the song with **≤ 1** validation round-trip in 80 % of attempts. Claude takes as long as it needs to write the song; there is no time limit on that part. Once the song is saved, it is rendered and ready to play in the running app within **1 s**.
 - Loading a 200-bar, 4-track song renders the first screen in **< 300 ms** on the reference PC (i5-13400F, RTX 4070, 32 GB).
 - Over a 30-minute practice session with constant looping and tempo changes: **0** audio dropouts and **no** visible cursor jitter.
 - The user practices with it at least 3×/week for a month (the honest test).
