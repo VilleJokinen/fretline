@@ -102,3 +102,24 @@ export function passesToNext(state: TrainerState, cfg: TrainerConfig): number | 
       return Math.max(1, cfg.n - state.goodAtSpeed);
   }
 }
+
+/**
+ * A grade usually arrives just after its pass wrapped, while the next pass
+ * has barely started. Waiting for the next wrap would play that whole pass at
+ * the old speed, and it wouldn't count towards the new one. Within this window
+ * the pass is restarted from the loop start at the new speed instead.
+ */
+export const STEP_RESTART_MS = 2000;
+
+export type StepTiming = 'now' | 'restart' | 'wrap';
+
+/**
+ * When to apply a trainer step that came from a grade:
+ * - `now`: no part of the next pass has played (count-in, or waiting to restart it);
+ * - `restart`: the pass started at the loop start under `STEP_RESTART_MS` ago: seek back and change speed;
+ * - `wrap`: later than that: change speed at the next wrap, so a pass is never played at two speeds.
+ */
+export function stepTiming(p: { betweenPasses: boolean; passValid: boolean; elapsedMs: number }): StepTiming {
+  if (p.betweenPasses) return 'now';
+  return p.passValid && p.elapsedMs < STEP_RESTART_MS ? 'restart' : 'wrap';
+}

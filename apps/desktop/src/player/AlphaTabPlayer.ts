@@ -216,6 +216,10 @@ export class AlphaTabPlayer {
   seekTick(tick: number): void {
     this.api.tickPosition = Math.max(0, Math.round(tick));
   }
+  /** A count-in is playing: the song position hasn't moved yet. */
+  get countingIn(): boolean {
+    return this.countInFrom !== null;
+  }
   get tickPosition(): number {
     return this.api.tickPosition;
   }

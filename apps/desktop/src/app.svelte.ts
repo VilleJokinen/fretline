@@ -29,7 +29,7 @@ import { applyThemeCss } from './theme/theme.ts';
 import { trainerConfig, type SongPractice } from './practice/config.ts';
 import { passRange } from './practice/range.ts';
 import { PracticeRecorder, type Finalized } from './practice/recorder.ts';
-import { initialState, onPass, type Grade, type TrainerConfig, type TrainerState } from './practice/speedTrainer.ts';
+import { initialState, onPass, stepTiming, type Grade, type TrainerConfig, type TrainerState } from './practice/speedTrainer.ts';
 import { MemoryStats, StatsWriter, type StatsBackend } from './practice/stats.ts';
 
 export interface MixerTrack {
@@ -660,7 +660,31 @@ export class App {
     const done = this.recorder.grade(grade);
     if (!done) return this.notify('No loop pass to grade yet.');
     this.feedTrainer([done]);
+    this.applyTrainerStepEarly();
     this.syncPractice();
+  }
+
+  /** Apply a step that a grade just caused without waiting a whole loop, when the pass in progress has barely begun. */
+  private applyTrainerStepEarly(): void {
+    const next = this.trainerSpeedPending;
+    const tl = this.timeline;
+    const l = this.loop;
+    if (next === null || !tl || !l?.enabled) return;
+    const now = performance.now();
+    const timing = stepTiming({
+      betweenPasses: this.restartPending || !!this.player?.countingIn,
+      passValid: this.passValid,
+      elapsedMs: this.passMs + (this.passResumedAt !== null ? now - this.passResumedAt : 0),
+    });
+    if (timing === 'wrap') return;
+    this.trainerSpeedPending = null;
+    if (timing === 'restart') {
+      this.seekTick(barRange(tl, l.firstBar, l.lastBar).startTick);
+      this.passValid = true;
+      this.passMs = 0;
+      this.passResumedAt = this.playing ? now : null;
+    }
+    this.setSpeed(next, 'trainer');
   }
 
   private feedTrainer(passes: Finalized[]): void {
