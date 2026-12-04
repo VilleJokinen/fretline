@@ -4,14 +4,28 @@
   let { app }: { app: App } = $props();
 </script>
 
-<footer class="mixer">
+<footer class="mixer" aria-label="Mixer">
   {#each app.mixer as t, i (t.index)}
     <div class="strip" class:muted={t.mute || (app.myPartMuted && t.mine)}>
       <span class="name" title={t.name}>{i < 8 ? `${i + 1} ` : ''}{t.name}</span>
-      <button class="tiny" class:on={t.solo} onclick={() => app.toggleSolo(i)} title="Solo ({i + 1})">S</button>
-      <button class="tiny" class:on={t.mute} onclick={() => app.toggleMute(i)} title="Mute (Shift+{i + 1})">M</button>
-      <button class="tiny" class:on={t.mine} onclick={() => app.updateTrack(i, { mine: !t.mine })} title="My part: muted by P">★</button>
-      <button class="tiny" class:on={t.shown} onclick={() => app.updateTrack(i, { shown: !t.shown })} title="Show in score">Tab</button>
+      <button class="tiny" class:on={t.solo} aria-pressed={t.solo} onclick={() => app.toggleSolo(i)} title="Solo ({i + 1})" aria-label="Solo {t.name}">S</button>
+      <button class="tiny" class:on={t.mute} aria-pressed={t.mute} onclick={() => app.toggleMute(i)} title="Mute (Shift+{i + 1})" aria-label="Mute {t.name}">M</button>
+      <button
+        class="tiny"
+        class:on={t.mine}
+        aria-pressed={t.mine}
+        onclick={() => app.updateTrack(i, { mine: !t.mine })}
+        title="My part: muted by P"
+        aria-label="{t.name} is my part">★</button
+      >
+      <button
+        class="tiny"
+        class:on={t.shown}
+        aria-pressed={t.shown}
+        onclick={() => app.updateTrack(i, { shown: !t.shown })}
+        title="Show in score"
+        aria-label="Show {t.name} in score">Tab</button
+      >
       <input
         type="range"
         min="0"

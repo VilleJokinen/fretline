@@ -9,6 +9,8 @@ export interface ThemeTokens {
   surface: string;
   surface2: string;
   border: string;
+  /** Edge of text inputs: ≥ 3:1 against bg and surface (WCAG 1.4.11). */
+  controlBorder: string;
   text: string;
   textDim: string;
   accent: string;
@@ -35,6 +37,7 @@ export const THEMES: Record<Theme, ThemeTokens> = {
     surface: '#1a1d22',
     surface2: '#23272e',
     border: '#2f343c',
+    controlBorder: '#6b7380',
     text: '#e9ecef',
     textDim: '#9aa3ad',
     accent: '#e69f00',
@@ -58,6 +61,7 @@ export const THEMES: Record<Theme, ThemeTokens> = {
     surface: '#f1f1ee',
     surface2: '#e6e6e1',
     border: '#d3d3cc',
+    controlBorder: '#80868e',
     text: '#16181b',
     textDim: '#5d636b',
     accent: '#b36b00',
