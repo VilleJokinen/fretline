@@ -81,6 +81,7 @@ Audio output isn't asserted in CI. It's checked in manual QA.
 ## Performance tests
 
 - `bench/convert.ts`: conversion and validation timings on the generated 2000-bar song and the doc 03 example. `packages/song-core/test/perf.test.ts` asserts the doc 04 targets: exact with `PERF_STRICT=1` (run on the reference PC before a release), 3× when `CI` is set, 1.25× otherwise, and logs the measured medians. Fail CI on > 20 % regression against the stored baseline.
+- `bench/perf-gate.ts` (`bun run bench:gate`, CI job `perf`): fails on > 20 % regression against `bench/baseline.json`. Timings are stored as ratios to a calibration workload (`JSON.parse` of the 2000-bar song), so the baseline carries across machines. Each metric is the best of several rounds, and a failure is re-measured twice before it counts. After an intended slowdown or a runner change, run `bun run bench:update` and commit the new baseline in the same PR.
 - `bench/render.ts` (E2E): time from `tex()` to `postRenderFinished` for the first visible page.
 - `bench/playback-trace`: 60 s playback with Chrome tracing enabled (WebView2 supports remote debugging). Parse frame times and long tasks, then assert p99 < 8 ms on the reference PC. Nightly runs only report the numbers (CI runners are noisy). Release checks must pass on the reference PC.
 

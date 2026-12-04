@@ -49,3 +49,12 @@ jobs:
         with:
           name: fretline-windows
           path: apps/desktop/src-tauri/target/release/bundle/**
+
+  # Fails on > 20 % regression against bench/baseline.json (docs/11-testing.md#performance-tests).
+  perf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run bench:gate

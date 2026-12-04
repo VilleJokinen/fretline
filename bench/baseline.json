@@ -1,0 +1,8 @@
+{
+  "threshold": 1.2,
+  "ratios": {
+    "validate:example": 0.028,
+    "validate:2000-bars": 38.1,
+    "toAlphaTex:2000-bars": 16.5
+  }
+}

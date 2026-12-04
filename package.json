@@ -15,6 +15,8 @@
     "lint": "prettier --check . && eslint .",
     "format": "prettier --write .",
     "bench": "bun bench/convert.ts",
+    "bench:gate": "bun bench/perf-gate.ts",
+    "bench:update": "bun bench/perf-gate.ts --update",
     "gen:fixtures": "bun packages/fixtures/scripts/generate-long.ts",
     "build:mcp": "cd packages/mcp-server && bun run build",
     "dev:mcp": "cd packages/mcp-server && bun run dev",
