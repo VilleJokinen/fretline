@@ -4,7 +4,15 @@ import { buildTimeline, type RawBar } from '../src/player/timeline.ts';
 import { trainerConfig } from '../src/practice/config.ts';
 import { passRange, WHOLE_SONG } from '../src/practice/range.ts';
 import { IDLE_MS, PracticeRecorder, type PassInfo } from '../src/practice/recorder.ts';
-import { initialState, onPass, passesToNext, type Grade, type TrainerConfig } from '../src/practice/speedTrainer.ts';
+import {
+  initialState,
+  onPass,
+  passesToNext,
+  STEP_RESTART_MS,
+  stepTiming,
+  type Grade,
+  type TrainerConfig,
+} from '../src/practice/speedTrainer.ts';
 import { MemoryStats, StatsWriter } from '../src/practice/stats.ts';
 import { DEFAULT_SETTINGS, mergeSettings } from '../src/settings/settings.ts';
 
@@ -22,6 +30,14 @@ const cfg = (over: Partial<TrainerConfig> = {}): TrainerConfig => ({
 const run = (c: TrainerConfig, grades: Grade[]) => grades.reduce((s, g) => onPass(s, g, c), initialState(c));
 
 describe('speed trainer', () => {
+  test('a step from a grade lands now, by restarting the pass, or at the wrap', () => {
+    expect(stepTiming({ betweenPasses: true, passValid: false, elapsedMs: 99_999 })).toBe('now');
+    expect(stepTiming({ betweenPasses: false, passValid: true, elapsedMs: 300 })).toBe('restart');
+    expect(stepTiming({ betweenPasses: false, passValid: true, elapsedMs: STEP_RESTART_MS })).toBe('wrap');
+    // The user seeked into this pass: leave it alone.
+    expect(stepTiming({ betweenPasses: false, passValid: false, elapsedMs: 0 })).toBe('wrap');
+  });
+
   test('after N good passes', () => {
     const c = cfg();
     expect(run(c, ['good']).speed).toBe(0.6);
