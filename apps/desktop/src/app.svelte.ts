@@ -7,7 +7,7 @@
  */
 import { aggregateStats, parseStatsLog, parseStatsSummary, type Diagnostic, type PracticeStats } from '@fretline/song-core';
 import { BrowserLibrary, formatOf, prepare, searchLibrary, type LibraryBackend, type SongEntry } from './library/library.ts';
-import { AlphaTabPlayer, type LoadedScore } from './player/AlphaTabPlayer.ts';
+import type { AlphaTabPlayer, LoadedScore } from './player/AlphaTabPlayer.ts';
 import { PlaybackClock } from './player/clock.ts';
 import { barIndexAtTick, barRange, msToTick, tempoAtTick, tickToMs, type Timeline } from './player/timeline.ts';
 import {
@@ -52,6 +52,19 @@ export interface LoopState {
   enabled: boolean;
 }
 
+function sameEntry(a: SongEntry, b: SongEntry): boolean {
+  return (
+    a.title === b.title &&
+    a.artist === b.artist &&
+    a.format === b.format &&
+    a.author === b.author &&
+    a.source === b.source &&
+    a.addedAt === b.addedAt &&
+    a.difficulty === b.difficulty &&
+    a.tags.join('\n') === b.tags.join('\n')
+  );
+}
+
 const GUITAR_PROGRAMS = { min: 24, max: 31 };
 const PREV_BAR_GRACE_MS = 600;
 const IDLE_CHECK_MS = 30_000;
@@ -60,8 +73,10 @@ const UPDATE_CHECK_DELAY_MS = 4000;
 
 export class App {
   settings = $state<Settings>(mergeSettings(undefined));
-  entries = $state<SongEntry[]>([]);
+  /** Replaced wholesale on every refresh, never mutated: no deep proxy needed. */
+  entries = $state.raw<SongEntry[]>([]);
   query = $state('');
+  readonly filtered = $derived(searchLibrary(this.entries, this.query));
   current = $state<SongEntry | null>(null);
   diagnostics = $state<Diagnostic[]>([]);
   loadError = $state<string | null>(null);
@@ -147,14 +162,27 @@ export class App {
     applyThemeCss(this.settings.theme);
   }
 
-  get filtered(): SongEntry[] {
-    return searchLibrary(this.entries, this.query);
-  }
-
   // ── Lifecycle ──────────────────────────────────────────────────────────
 
+  /** Settles once the player exists (alphaTab is loaded on demand, see attach). */
+  private playerReady: Promise<void> = Promise.resolve();
+
+  /**
+   * Create the player in `element`. alphaTab (1.2 MB of JS) is imported here rather than
+   * statically, so the shell and library paint before it is parsed and compiled.
+   */
   attach(element: HTMLElement): void {
-    const p = new AlphaTabPlayer(element, { theme: this.settings.theme, view: this.view, scale: this.zoom });
+    this.playerReady = import('./player/AlphaTabPlayer.ts').then(
+      ({ AlphaTabPlayer }) =>
+        this.setupPlayer(new AlphaTabPlayer(element, { theme: this.settings.theme, view: this.view, scale: this.zoom })),
+      (e: unknown) => {
+        console.error(e);
+        this.loadError = `The score player failed to load: ${(e as Error).message}`;
+      },
+    );
+  }
+
+  private setupPlayer(p: AlphaTabPlayer): void {
     this.player = p;
     p.masterVolume = this.settings.audio.masterVolume;
     p.countIn = this.settings.practice.countIn;
@@ -189,7 +217,12 @@ export class App {
   }
 
   async refreshLibrary(): Promise<void> {
-    this.entries = await this.library.list();
+    const prev = new Map(this.entries.map((e) => [e.id, e]));
+    // Keep unchanged entries as the same objects, so the list only re-renders the rows that changed.
+    this.entries = (await this.library.list()).map((e) => {
+      const old = prev.get(e.id);
+      return old && sameEntry(old, e) ? old : e;
+    });
   }
 
   async start(): Promise<void> {
@@ -201,6 +234,7 @@ export class App {
     if (this.onBeforeClose) this.onBeforeClose(() => this.endPractice());
     else window.addEventListener('pagehide', () => void this.endPractice());
     await this.refreshLibrary();
+    await this.playerReady;
     const last = this.store.get('lastSong');
     const entry = this.entries.find((e) => e.id === last) ?? this.entries[0];
     if (entry) await this.open(entry);
@@ -314,6 +348,7 @@ export class App {
   // ── Songs ──────────────────────────────────────────────────────────────
 
   async open(entry: SongEntry): Promise<void> {
+    await this.playerReady;
     const p = this.player;
     if (!p) return;
     if (this.playing) p.pause();
@@ -349,8 +384,8 @@ export class App {
     this.zoom = view.zoom ?? this.settings.display.zoom;
     this.view = view.view ?? this.settings.display.defaultView;
     p.speed = this.speed;
-    p.setScale(this.zoom);
-    p.setView(this.view);
+    // The load below renders; setScale/setView would re-render the outgoing song twice first.
+    p.configure(this.view, this.zoom);
     this.clock.setSpeed(this.speed);
     this.clock.sync(0, true);
     this.bar = 0;

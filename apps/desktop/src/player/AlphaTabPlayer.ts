@@ -285,6 +285,15 @@ export class AlphaTabPlayer {
 
   // ── Display ────────────────────────────────────────────────────────────
 
+  /** Layout settings for the next load, without re-rendering the current score. */
+  configure(view: ViewMode, scale: number): void {
+    const d = this.api.settings.display;
+    if (d.layoutMode === layoutOf(view) && d.scale === scale) return;
+    d.layoutMode = layoutOf(view);
+    d.scale = scale;
+    this.api.updateSettings();
+  }
+
   setView(view: ViewMode): void {
     this.api.settings.display.layoutMode = layoutOf(view);
     this.rerender();
