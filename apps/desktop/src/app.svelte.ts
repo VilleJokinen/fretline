@@ -364,6 +364,10 @@ export class App {
     this.stopTrainer();
     this.passValid = false;
     this.syncPractice();
+    // Don't carry the previous song's position or loop over, even if this one fails to load.
+    this.loop = null;
+    this.clock.sync(0, true);
+    this.bar = 0;
     if (src.kind === 'invalid') {
       this.pendingCommand = null;
       this.diagnostics = src.diagnostics;
@@ -511,6 +515,8 @@ export class App {
     this.markOwnWrite(entry.id);
     await this.library.remove(entry.id);
     await this.refreshLibrary();
+    // Don't leave a deleted song on screen.
+    if (this.current?.id === entry.id && this.entries[0]) await this.open(this.entries[0]);
   }
 
   pickFile(): void {
