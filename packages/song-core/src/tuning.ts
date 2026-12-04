@@ -35,8 +35,23 @@ export const GUITAR_TUNINGS: Record<string, string[]> = {
 
 export const BASS_TUNINGS: Record<string, string[]> = {
   Standard: ['G2', 'D2', 'A1', 'E1'],
-  'Drop C#': ['F#2', 'C#2', 'G#1', 'C#1'],
+  'Eb Standard': ['Gb2', 'Db2', 'Ab1', 'Eb1'],
   'Drop D': ['G2', 'D2', 'A1', 'D1'],
+  'D Standard': ['F2', 'C2', 'G1', 'D1'],
+  'Drop C#': ['F#2', 'C#2', 'G#1', 'C#1'],
+  'Drop C': ['F2', 'C2', 'G1', 'C1'],
+  '5-string': ['G2', 'D2', 'A1', 'E1', 'B0'],
+};
+
+/** The bass tuning that matches each guitar tuning (same low note, an octave down). */
+export const BASS_FOR_GUITAR: Record<string, string> = {
+  'Standard E': 'Standard',
+  'Eb Standard': 'Eb Standard',
+  'Drop D': 'Drop D',
+  'Drop C#': 'Drop C#',
+  'Drop C': 'Drop C',
+  'D Standard': 'D Standard',
+  'B Standard (7-string)': '5-string',
 };
 
 /**

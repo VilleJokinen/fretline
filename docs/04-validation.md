@@ -113,14 +113,15 @@ Messages express durations in **quarter notes** (people and LLMs think in beats)
 | `W101` | Fret stretch > 5 frets within one beat (ignoring open strings) |
 | `W102` | Position jump > 7 frets between consecutive 16th notes or faster on one track |
 | `W103` | `h` / `sl` / `ss` has no destination note on the same string in the next beat |
-| `W104` | Hammer-on destination is lower than the origin (that's a pull-off; fine, but check intent) or the same fret |
+| `W104` | Hammer-on destination is the same fret as the origin. A lower destination is a pull-off, which `h` covers, so it is not reported |
 | `W105` | Tempo outside 40–300 BPM |
 | `W106` | Track never plays a note |
 | `W107` | Guitar/bass note below the instrument's open-string range after capo. *Not implemented: frets are written relative to the capo, so this can't happen as specified. Revisit or drop.* |
-| `W108` | Drum beat with > 4 simultaneous pieces (more than two hands and two feet) |
+| `W108` | Drum beat with > 4 simultaneous pieces, or > 2 hand-played pieces (anything but `kick` and `hhPedal`): a drummer has two hands and two feet |
 | `W109` | `meta.practice.startTempo` > `targetTempo` |
-| `W110` | Chord symbol doesn't match the notes (root/quality heuristic; best effort). *Not implemented yet.* |
+| `W110` | Chord symbol doesn't match the notes under it: a power chord (`E5`) over other notes or not on its root, a missing root (unless the symbol has a 7th or extension, where rootless voicings are normal), or a third of the wrong quality. With a capo, either the sounding chord or the shape name is accepted. Unknown spellings are skipped |
 | `W111` | Very dense part: > 16 notes per second at the authored tempo on a `lead`/`rhythm` track |
+| `W112` | Vibrato (`v`, `vw`) or a bend on an open string (fret 0): it can't be done without a whammy bar |
 
 ### Info
 

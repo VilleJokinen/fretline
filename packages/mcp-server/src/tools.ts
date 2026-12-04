@@ -46,6 +46,13 @@ const counts = (d: Diagnostic[]) => {
   return `${e} error${e === 1 ? '' : 's'}, ${w} warning${w === 1 ? '' : 's'}`;
 };
 
+/** Warnings are saved, not rejected: list them in the text and say how to fix the unintended ones. */
+function warningNote(d: Diagnostic[]): string {
+  const w = d.filter((x) => x.severity === 'warning');
+  if (!w.length) return '';
+  return `\nFix any warning you didn't intend with patch_song (baseRevision from this result):\n${diagnosticsText(w)}`;
+}
+
 function invalid(c: Checked) {
   return fail('E_INVALID', `The song has ${counts(c.diagnostics)}. Fix exactly the paths below and resubmit.`, {
     diagnostics: c.diagnostics,
@@ -156,6 +163,7 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
       description:
         'Validates and saves a new song to the Fretline library, then opens it in the app (open: false to skip). ' +
         `Set meta.author "claude" and meta.license "original". ${COMMON_MISTAKES} ` +
+        'Before calling, check the song against the spec\'s "Before you save" list (kick and bass lock with the guitar, no section pasted unchanged, a real ending). ' +
         'For songs over ~48 bars, create a skeleton with open: false and add sections with upsert_section.',
       inputSchema: z.object({ song: songInput, open: z.boolean().default(true) }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
@@ -169,7 +177,7 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
         log.info(`create_song ${saved.id} "${saved.song.meta.title}"`);
         const data = { id: saved.id, revision: saved.revision, appRunning, opened: open && appRunning, diagnostics: c.diagnostics };
         const where = !open ? 'Saved.' : appRunning ? 'Saved and opening in Fretline.' : 'Saved. Open Fretline to play it.';
-        return ok(`${where} id ${saved.id}, revision 1, ${counts(c.diagnostics)}.`, data);
+        return ok(`${where} id ${saved.id}, revision 1, ${counts(c.diagnostics)}.${warningNote(c.diagnostics)}`, data);
       }),
   );
 
@@ -178,7 +186,7 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
     if (!c.ok || !c.song) return invalid(c);
     const saved = await lib.update(songId, base, c.song);
     log.info(`${tool} ${songId} → revision ${saved.revision}`);
-    return ok(`Saved revision ${saved.revision} (${counts(c.diagnostics)}).`, {
+    return ok(`Saved revision ${saved.revision} (${counts(c.diagnostics)}).${warningNote(c.diagnostics)}`, {
       id: songId,
       revision: saved.revision,
       diagnostics: c.diagnostics,

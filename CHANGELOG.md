@@ -9,6 +9,15 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - README with install, Claude connection, song format overview and screenshots.
 - Pull request template and changelog.
 - macOS (universal `.dmg`, macOS 11+) and Linux (`.AppImage`, `.deb`) builds in CI and releases, with in-app updates for the macOS app and the AppImage. They are unsigned and have had little hands-on testing.
+- Song-quality eval for Claude-written songs (`packages/mcp-server/eval`): headless Claude Code runs, heuristic scoring and a blind LLM judge.
+- Validator warnings `W110` (chord symbol doesn't match the notes) and `W112` (vibrato or bend on an open string); `W108` also flags more than two hand-played drum pieces at once.
+- Bass tunings matching every guitar tuning preset, listed in the format spec.
+
+### Changed
+
+- Authoring guide: rules for drums, bass, guitar parts, arrangement, exercises and a pre-save checklist, from problems the eval found.
+- `create_song` and the write tools list warnings with a fix hint in their text result.
+- `W104` no longer reports pull-offs written with `h`.
 
 ## [0.1.0] - 2026-12-04
 

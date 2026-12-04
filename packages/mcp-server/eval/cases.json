@@ -1,0 +1,135 @@
+[
+  {
+    "id": "groove-metal",
+    "prompt": "Write me a mid-tempo groove metal riff in Drop C with bass and drums, about 16 bars, with some palm muting and a pinch harmonic or two.",
+    "expect": {
+      "tuning": "Drop C",
+      "kinds": ["guitar", "bass", "drums"],
+      "techs": ["pm", "ph"],
+      "bars": [12, 24],
+      "tempo": [80, 130],
+      "instrument": ["distortion_guitar", "overdrive_guitar"]
+    }
+  },
+  {
+    "id": "blues-shuffle",
+    "prompt": "Write a 12-bar blues shuffle in A for me to practice rhythm guitar. Classic boogie pattern, shuffle feel, with bass and drums. Around 90 BPM.",
+    "expect": {
+      "tuning": "Standard E",
+      "kinds": ["guitar", "bass", "drums"],
+      "bars": [12, 26],
+      "tempo": [80, 100],
+      "triplets": true,
+      "instrument": ["clean_guitar", "overdrive_guitar"],
+      "keyRoot": "A"
+    }
+  },
+  {
+    "id": "funk-16ths",
+    "prompt": "Funky clean guitar part in E minor, 16th-note strumming with ghosted muted strums between the chord stabs, plus a bass line and drums. 8 bars looped, around 100 bpm.",
+    "expect": {
+      "tuning": "Standard E",
+      "kinds": ["guitar", "bass", "drums"],
+      "bars": [8, 32],
+      "tempo": [90, 112],
+      "instrument": ["clean_guitar", "muted_guitar"],
+      "techs": ["x"],
+      "keyRoot": "E"
+    }
+  },
+  {
+    "id": "pop-punk",
+    "prompt": "Fast pop-punk song, verse and chorus, power chords with palm-muted 8ths in the verse and open chords... I mean open power chords ringing in the chorus. Bass and drums. Something like 180 bpm.",
+    "expect": { "kinds": ["guitar", "bass", "drums"], "techs": ["pm"], "tempo": [165, 200], "bars": [16, 80], "sections": 2 }
+  },
+  {
+    "id": "djent-7",
+    "prompt": "I play a 7-string in B standard. Write a djent riff with syncopated chugs against a straight 4/4 groove, bass and drums, about 12 bars.",
+    "expect": { "tuning": "B Standard (7-string)", "kinds": ["guitar", "bass", "drums"], "bars": [8, 24], "techs": ["pm"] }
+  },
+  {
+    "id": "folk-68",
+    "prompt": "Write a gentle fingerpicked folk piece on acoustic guitar in D major, 6/8 time, about 16 bars. Just guitar, no drums.",
+    "expect": {
+      "tuning": "Standard E",
+      "kinds": ["guitar"],
+      "noKinds": ["drums"],
+      "ts": [6, 8],
+      "bars": [12, 40],
+      "instrument": ["acoustic_guitar"],
+      "keyRoot": "D"
+    }
+  },
+  {
+    "id": "jazz-comp",
+    "prompt": "Write a jazz comping exercise over a ii-V-I in C major (Dm7 G7 Cmaj7) with walking bass and brushes-style drums on the ride. Medium swing feel, 8 bars.",
+    "expect": {
+      "tuning": "Standard E",
+      "kinds": ["guitar", "bass", "drums"],
+      "bars": [8, 24],
+      "instrument": ["clean_guitar"],
+      "keyRoot": "C",
+      "chords": true
+    }
+  },
+  {
+    "id": "thrash-picking",
+    "prompt": "Make me an alternate picking exercise for thrash, palm-muted 16ths on the low E with some gallops. I can do it at about 150 now, want to get to 200.",
+    "expect": { "tuning": "Standard E", "techs": ["pm"], "exercise": true, "startTempo": [130, 160], "targetTempo": [190, 210] }
+  },
+  {
+    "id": "legato",
+    "prompt": "Write a legato exercise using hammer-ons and pull-offs across three-note-per-string patterns in A minor. Intermediate level.",
+    "expect": { "tuning": "Standard E", "techs": ["h"], "exercise": true, "keyRoot": "A" }
+  },
+  {
+    "id": "tapping",
+    "prompt": "Give me a two-hand tapping exercise in E minor, beginner to intermediate, with a simpler warm-up version first.",
+    "expect": { "tuning": "Standard E", "techs": ["tap", "h"], "exercise": true, "sections": 2, "keyRoot": "E" }
+  },
+  {
+    "id": "backing-csm",
+    "prompt": "Backing track for improvising: C#m A E B, rock, 110 bpm, 16 bars. No lead guitar please.",
+    "expect": { "noKinds": ["guitar"], "kinds": ["bass", "drums"], "tempo": [105, 115], "bars": [16, 40], "chords": true, "keyRoot": "C#" }
+  },
+  {
+    "id": "prog-78",
+    "prompt": "Write a prog-metal riff in 7/8 in Drop D, guitar bass and drums, 8 bars then a 4-bar section in 4/4 to finish.",
+    "expect": { "tuning": "Drop D", "kinds": ["guitar", "bass", "drums"], "ts": [7, 8], "tsChange": true, "bars": [12, 32] }
+  },
+  {
+    "id": "reggae",
+    "prompt": "Reggae one-drop groove: offbeat guitar skanks, a deep bass line and drums, in G major. 8 bars.",
+    "expect": {
+      "tuning": "Standard E",
+      "kinds": ["guitar", "bass", "drums"],
+      "bars": [8, 32],
+      "instrument": ["clean_guitar", "muted_guitar"],
+      "keyRoot": "G"
+    }
+  },
+  {
+    "id": "ballad-lead",
+    "prompt": "Write an emotional slow rock ballad guitar solo, 16 bars over drums, bass and a pad, with bends, vibrato and some slides. Key of B minor.",
+    "expect": {
+      "tuning": "Standard E",
+      "kinds": ["guitar", "bass", "drums", "keys"],
+      "techs": ["v", "sl"],
+      "bends": true,
+      "bars": [16, 40],
+      "tempo": [55, 90],
+      "keyRoot": "B"
+    }
+  },
+  {
+    "id": "full-song",
+    "prompt": "Write a complete hard rock song for me to learn: intro, verse, chorus, verse, chorus, guitar solo, chorus, outro. Standard tuning, guitar, bass and drums, about 3 minutes.",
+    "expect": { "tuning": "Standard E", "kinds": ["guitar", "bass", "drums"], "bars": [64, 200], "sections": 5, "seconds": [130, 240] }
+  },
+  {
+    "id": "edit-solo",
+    "seed": "claude-m0-three-section-song.json",
+    "prompt": "Take the song that's already in my Fretline library and add a short 8-bar guitar solo section after the chorus, with bends. Keep everything else the same.",
+    "expect": { "edit": true, "techs": ["v"], "bends": true }
+  }
+]

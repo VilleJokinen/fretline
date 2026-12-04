@@ -8,7 +8,8 @@ const RULES = [
   'Write an original piece; do not reproduce or approximate copyrighted songs.',
   'Set meta.author to "claude" and meta.license to "original".',
   'For anything over ~32 bars, call validate_song before create_song. Over ~48 bars, create a skeleton with open: false and add sections with upsert_section, then open_song.',
-  'On validation errors, fix exactly the reported paths and resubmit.',
+  'Before saving, go through the "Before you save" list in the spec and fix what fails.',
+  'On validation errors, fix exactly the reported paths and resubmit. Fix warnings you did not intend.',
   'When it is saved, tell the user in one or two sentences what you wrote and how to practice it.',
 ].join('\n- ');
 
