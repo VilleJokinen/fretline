@@ -29,7 +29,8 @@ export interface LibraryBackend {
   list(): Promise<SongEntry[]>;
   read(id: string): Promise<{ entry: SongEntry; data: string | Uint8Array } | null>;
   add(name: string, data: Uint8Array): Promise<SongEntry>;
-  remove(id: string): Promise<void>;
+  /** Move to the trash. Resolves to a function that undoes it, when it can be undone. */
+  remove(id: string): Promise<(() => Promise<void>) | undefined>;
   rename(id: string, title: string, artist?: string): Promise<void>;
   /** Songs changed on disk outside the app; `'*'` means rescan everything. */
   onChange?(fn: (ids: string[]) => void): void;
@@ -219,9 +220,15 @@ export class BrowserLibrary implements LibraryBackend {
     return this.entryOf(file);
   }
 
-  async remove(id: string): Promise<void> {
+  async remove(id: string): Promise<(() => Promise<void>) | undefined> {
     if (id.startsWith('builtin:')) return;
+    const f = await idb<StoredFile | undefined>('readonly', (s) => s.get(id));
+    if (!f) return;
     await idb('readwrite', (s) => s.delete(id));
+    // No trash folder in the browser build: keep the file in memory for undo.
+    return async () => {
+      await idb('readwrite', (s) => s.put(f));
+    };
   }
 
   async rename(id: string, title: string, artist?: string): Promise<void> {

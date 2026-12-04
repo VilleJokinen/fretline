@@ -202,16 +202,96 @@ pub fn import(root: &Path, file_name: &str, bytes: &[u8]) -> Result<LibraryEntry
     entry(root, &id).ok_or_else(|| "import failed".into())
 }
 
-/// Move a song folder to `trash/`; purged after 30 days by a later sweep.
-pub fn remove(root: &Path, id: &str) -> Result<(), String> {
+/// Days a removed song stays in `trash/` before [`purge_trash`] deletes it (docs/09).
+pub const TRASH_DAYS: u64 = 30;
+/// Marker the MCP server also writes; only folders with one are ever purged.
+const DELETED_MARKER: &str = "deleted.json";
+
+/// Move a song folder to `trash/` and mark when, so the app and the MCP server
+/// both purge it after [`TRASH_DAYS`]. Returns the folder's name in `trash/`
+/// (the id, or `<id>-<ulid>` if a song with that id is already there).
+pub fn remove(root: &Path, id: &str, now_ms: u64) -> Result<String, String> {
     let dir = song_dir(root, id).ok_or("invalid song id")?;
+    if !dir.is_dir() {
+        return Err("song not found".into());
+    }
     let trash = root.join("trash");
     fs::create_dir_all(&trash).map_err(|e| e.to_string())?;
-    let mut dest: PathBuf = trash.join(id);
-    if dest.exists() {
-        dest = trash.join(format!("{id}-{}", ulid::Ulid::generate()));
+    let mut name = id.to_string();
+    if trash.join(&name).exists() {
+        name = format!("{id}-{}", ulid::Ulid::generate());
     }
-    fs::rename(dir, dest).map_err(|e| e.to_string())
+    let dest = trash.join(&name);
+    fs::rename(dir, &dest).map_err(|e| e.to_string())?;
+    let marker = json!({ "deletedAt": crate::runtime::iso8601(now_ms) });
+    atomic_write(
+        &dest.join(DELETED_MARKER),
+        &serde_json::to_vec_pretty(&marker).unwrap(),
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(name)
+}
+
+/// Undo [`remove`]: move `trash/<trash_name>` back to `library/<id>`.
+pub fn restore(root: &Path, id: &str, trash_name: &str) -> Result<(), String> {
+    let dir = song_dir(root, id).ok_or("invalid song id")?;
+    if !is_valid_id(trash_name) || !(trash_name == id || trash_name.starts_with(&format!("{id}-")))
+    {
+        return Err("invalid trash entry".into());
+    }
+    if dir.exists() {
+        return Err("a song with that id is already in the library".into());
+    }
+    let src = root.join("trash").join(trash_name);
+    if !src.is_dir() {
+        return Err("no longer in the trash".into());
+    }
+    fs::rename(&src, &dir).map_err(|e| e.to_string())?;
+    let _ = fs::remove_file(dir.join(DELETED_MARKER));
+    Ok(())
+}
+
+/// Delete trashed songs whose `deleted.json` is older than [`TRASH_DAYS`].
+/// Folders without a readable marker are left alone. Returns how many went.
+pub fn purge_trash(root: &Path, now_ms: u64) -> usize {
+    let Ok(dirs) = fs::read_dir(root.join("trash")) else {
+        return 0;
+    };
+    let max_age = TRASH_DAYS * 86_400_000;
+    dirs.flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_dir())
+        .filter(|p| {
+            read_json(&p.join(DELETED_MARKER))
+                .and_then(|v| v.get("deletedAt")?.as_str().and_then(parse_iso8601))
+                .is_some_and(|at| now_ms.saturating_sub(at) > max_age)
+        })
+        .filter(|p| fs::remove_dir_all(p).is_ok())
+        .count()
+}
+
+/// Parse `YYYY-MM-DDTHH:MM:SS[.fff]Z` (what both writers produce) to epoch ms.
+fn parse_iso8601(s: &str) -> Option<u64> {
+    let s = s.strip_suffix('Z')?;
+    let (date, time) = s.split_once('T')?;
+    let mut d = date.splitn(3, '-').map(|p| p.parse::<i64>().ok());
+    let (y, m, day) = (d.next()??, d.next()??, d.next()??);
+    let (hms, frac) = time.split_once('.').unwrap_or((time, "0"));
+    let mut t = hms.splitn(3, ':').map(|p| p.parse::<u64>().ok());
+    let (hh, mm, ss) = (t.next()??, t.next()??, t.next()??);
+    let ms: u64 = format!("{frac:0<3}").get(..3)?.parse().ok()?;
+    if !(1..=12).contains(&m) || !(1..=31).contains(&day) || hh > 23 || mm > 59 || ss > 60 {
+        return None;
+    }
+    // Howard Hinnant's days_from_civil.
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let mp = (m + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = u64::try_from(era * 146_097 + doe - 719_468).ok()?;
+    Some(days * 86_400_000 + (hh * 3600 + mm * 60 + ss) * 1000 + ms)
 }
 
 /// Update title/artist of an import (Song JSON titles live in song.json and are left alone).
@@ -298,9 +378,13 @@ mod tests {
         assert_eq!(b2.meta["title"], "Real Title");
         assert_eq!(b2.meta["artist"], "Band");
 
-        remove(&root, &a.id).unwrap();
+        assert_eq!(remove(&root, &a.id, 0).unwrap(), a.id);
         assert_eq!(list(&root).len(), 1);
-        assert!(root.join("trash").join(&a.id).is_dir());
+        assert!(root
+            .join("trash")
+            .join(&a.id)
+            .join("deleted.json")
+            .is_file());
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -330,9 +414,43 @@ mod tests {
         assert_eq!(title(&b.id), Some(json!("B2")));
         assert_eq!(title(&c.id), Some(json!("C")));
 
-        remove(&root, &c.id).unwrap();
+        remove(&root, &c.id, 0).unwrap();
         assert_eq!(list_cached(&root, &cache).len(), 2);
         assert_eq!(list_cached(&root, &cache), list(&root));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn remove_restore_and_purge() {
+        let root = temp_root("trash");
+        let day = 86_400_000;
+        let now = 1_796_386_712_643; // 2026-12-04
+        let song = br#"{"format":"fretline.song","version":1,"meta":{"title":"Riff"}}"#;
+        let a = import(&root, "riff.json", song).unwrap();
+        let name = remove(&root, &a.id, now).unwrap();
+        assert!(list(&root).is_empty());
+        restore(&root, &a.id, &name).unwrap();
+        assert_eq!(list(&root).len(), 1);
+        assert!(!root
+            .join("library")
+            .join(&a.id)
+            .join("deleted.json")
+            .exists());
+        assert!(restore(&root, &a.id, &name).is_err(), "already restored");
+
+        // Same id trashed twice: the second goes to <id>-<ulid>.
+        let first = remove(&root, &a.id, now - 31 * day).unwrap();
+        fs::create_dir_all(root.join("library").join(&a.id)).unwrap();
+        fs::write(root.join("library").join(&a.id).join("song.json"), song).unwrap();
+        let second = remove(&root, &a.id, now - day).unwrap();
+        assert!(second.starts_with(&format!("{}-", a.id)));
+        // A folder without a marker (older app versions) is never purged.
+        fs::create_dir_all(root.join("trash").join("OLD")).unwrap();
+
+        assert_eq!(purge_trash(&root, now), 1);
+        assert!(!root.join("trash").join(&first).exists());
+        assert!(root.join("trash").join(&second).is_dir());
+        assert!(root.join("trash").join("OLD").is_dir());
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -381,11 +499,26 @@ mod tests {
     }
 
     #[test]
+    fn parses_iso8601_round_trip() {
+        for ms in [0, 951_782_400_000, 1_796_386_712_643, 4_102_444_799_999] {
+            assert_eq!(parse_iso8601(&crate::runtime::iso8601(ms)), Some(ms));
+        }
+        assert_eq!(
+            parse_iso8601("2026-12-04T12:18:32Z"),
+            Some(1_796_386_712_000)
+        );
+        assert_eq!(parse_iso8601("2026-13-04T12:18:32Z"), None);
+        assert_eq!(parse_iso8601("garbage"), None);
+    }
+
+    #[test]
     fn rejects_bad_input() {
         let root = temp_root("bad");
         assert!(import(&root, "x.mp3", b"").is_err());
         assert!(read(&root, "../settings").is_err());
-        assert!(remove(&root, "..").is_err());
+        assert!(remove(&root, "..", 0).is_err());
+        assert!(restore(&root, "A1", "../library").is_err());
+        assert!(restore(&root, "A1", "B1").is_err());
         fs::remove_dir_all(root).unwrap();
     }
 
