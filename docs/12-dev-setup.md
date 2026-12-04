@@ -25,8 +25,8 @@ fretline/
 │     │  ├─ shortcuts/
 │     │  └─ main.ts
 │     ├─ public/
-│     │  ├─ font/                  # alphaTab music font (copied from package)
-│     │  └─ soundfont/default.sf2
+│     │  ├─ font/                  # Bravura.woff2 + licenses (copied from alphaTab by vite.config.ts, gitignored)
+│     │  └─ soundfont/sonivox.sf2  # (same)
 │     ├─ src-tauri/
 │     │  ├─ src/                   # main.rs, watch.rs, paths.rs, heartbeat.rs, commands.rs
 │     │  ├─ binaries/              # fretline-mcp-<target-triple>(.exe), built by script

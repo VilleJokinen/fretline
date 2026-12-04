@@ -51,6 +51,12 @@ export class PracticeRecorder {
     return this.active;
   }
 
+  /** Time played in the session so far, for the daily goal; it reaches the log at session end. */
+  get sessionPlayedMs(): number {
+    if (!this.active) return 0;
+    return this.playedMs + (this.playingSince !== null ? this.now() - this.playingSince : 0);
+  }
+
   /** A pass is waiting for G/B. */
   get awaitingGrade(): boolean {
     return this.pending !== null;

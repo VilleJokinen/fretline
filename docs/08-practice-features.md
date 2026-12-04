@@ -23,7 +23,7 @@ Ramps tempo automatically while looping.
 | On bad pass | `hold` \| `step back` | default `hold` |
 | On target reached | `stop` \| `keep looping at target` \| `push +5 % beyond` | default `keep looping` |
 
-Implementation: listen to the loop wrap, decide, set `playbackSpeed`, resync the clock. In alphaTab 1.9.0 `playerFinished` fires on every wrap while `isLooping` is on, and once at the range end when the app restarts each pass for the count-in, so both modes use the same hook. A grade arrives after its pass has wrapped, so the trainer's new speed is applied at the *next* wrap: a pass is never played at two speeds, and only passes played at the trainer's current speed count towards its next step. A manual speed change while training restarts the count from the new speed. The step is in percentage points of the song tempo (`+5 %` = +0.05 speed). The trainer is a pure state machine in `practice/speedTrainer.ts`:
+Implementation: listen to the loop wrap, decide, set `playbackSpeed`, resync the clock. In alphaTab 1.9.0 `playerFinished` fires on every wrap while `isLooping` is on, and once at the range end when the app restarts each pass for the count-in, so both modes use the same hook. A grade arrives after its pass has wrapped, while the next pass is already playing. If that pass started less than 2 s ago (or is still counting in), the trainer's new speed applies at once and the pass restarts from the loop start; otherwise it applies at the next wrap. Either way a pass is never played at two speeds, and only passes played at the trainer's current speed count towards its next step. A manual speed change while training restarts the count from the new speed. The step is in percentage points of the song tempo (`+5 %` = +0.05 speed). The trainer is a pure state machine in `practice/speedTrainer.ts`:
 
 ```ts
 type TrainerState = { speed: number; passesAtSpeed: number; goodAtSpeed: number; reachedTarget: boolean };
@@ -98,8 +98,8 @@ The MCP prompt `from_practice_stats` encodes this flow. The authoring guide ([13
 
 ## Practice goals (M4 stretch)
 
-- Per song: target BPM with a progress bar (`maxCleanBpm / targetTempo`).
-- Daily minutes goal, with a streak shown in the library header. No notifications, no nagging.
+- Per song: target BPM with a progress bar (`maxCleanBpm / targetTempo`) in the stats panel. The target is the user's own (set in the stats panel, stored as `goalBpm` in the song's `view.json`), else `meta.practice.targetTempo`. Progress uses the **slowest section with a clean run**, since the song is only as fast as its hardest part; per-section progress is listed too. `get_practice_stats` returns the same as `goal: { targetBpm, source: 'user' | 'song', cleanBpm, progress, sections }` (omitted without a target), computed by `goalProgress` in song-core.
+- Daily minutes goal (Settings → Practice, 0 = off, the default), with today's minutes and a streak shown in the library header. Minutes come from `session_end` events across all library songs, counted on the local day the session ended, plus the session in progress. Compacted history only has UTC days and is used as is. The streak counts days in a row that met the goal, ending today, or yesterday while today isn't met yet. No notifications, no nagging.
 
 ## Later: automatic grading (M6)
 

@@ -4,7 +4,7 @@
   import { claudeCodeCommand, claudeDesktopSnippet, serverState, type ConnectInfo } from '../runtime/connect.ts';
   import type { App } from '../app.svelte.ts';
   import type { AdvanceRule, OnBad, OnTarget } from '../practice/speedTrainer.ts';
-  import { LATENCY_RANGE, TRAINER_N_RANGE, TRAINER_PERCENT_RANGE, TRAINER_STEP_RANGE, type TrainerSettings } from '../settings/settings.ts';
+  import { DAILY_MINUTES_RANGE, LATENCY_RANGE, TRAINER_N_RANGE, TRAINER_PERCENT_RANGE, TRAINER_STEP_RANGE, type TrainerSettings } from '../settings/settings.ts';
   import { ACTIONS, bindingLabel, bindingOf, DEFAULT_SHORTCUTS, type Action } from '../shortcuts/shortcuts.ts';
 
   let { app }: { app: App } = $props();
@@ -277,6 +277,16 @@
         onchange={(e) => app.updateSettings((s) => (s.practice.grading = e.currentTarget.checked))}
       />
       Grade loop passes with {key('gradeGood')} / {key('gradeBad')}
+    </label>
+    <label>
+      Daily goal (min, 0 = off)
+      <input
+        type="number"
+        min={DAILY_MINUTES_RANGE[0]}
+        max={DAILY_MINUTES_RANGE[1]}
+        value={app.settings.practice.dailyMinutes}
+        onchange={(e) => app.setDailyMinutes(Number(e.currentTarget.value) || 0)}
+      />
     </label>
     <h4>Speed trainer</h4>
     <p class="hint">Start, target and step come from the song when Claude set them; these are the defaults otherwise.</p>
