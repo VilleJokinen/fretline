@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fretline M0 listen</title>
+<style>
+  body { margin: 0; font: 14px system-ui, sans-serif; background: #fafafa; color: #222; }
+  header { position: sticky; top: 0; z-index: 10; display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
+           padding: 10px 16px; background: #fff; border-bottom: 1px solid #ddd; }
+  button, select { font: inherit; padding: 4px 10px; }
+  #status { color: #666; }
+  #at { padding: 16px; }
+  .at-cursor-bar { background: rgba(255, 200, 0, 0.15); }
+  .at-cursor-beat { background: rgba(64, 64, 255, 0.75); width: 3px; }
+  .at-highlight * { fill: #0078ff; stroke: #0078ff; }
+  details { padding: 0 16px; }
+  pre { white-space: pre-wrap; font-size: 12px; background: #fff; border: 1px solid #ddd; padding: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <select id="song"></select>
+  <button id="play" disabled>Play</button>
+  <button id="stop" disabled>Stop</button>
+  <label>Speed <input id="speed" type="range" min="25" max="200" step="5" value="100"> <span id="speedv">100%</span></label>
+  <label><input id="loop" type="checkbox" checked> Loop</label>
+  <span id="status">loading…</span>
+</header>
+<div id="at"></div>
+<details><summary>alphaTex</summary><pre id="tex"></pre></details>
+<script type="module">
+import * as alphaTab from '/node_modules/@coderline/alphatab/dist/alphaTab.mjs';
+
+const $ = (id) => document.getElementById(id);
+const api = new alphaTab.AlphaTabApi($('at'), {
+  core: { fontDirectory: '/node_modules/@coderline/alphatab/dist/font/' },
+  display: { layoutMode: alphaTab.LayoutMode.Page },
+  player: {
+    playerMode: alphaTab.PlayerMode.EnabledAutomatic,
+    soundFont: '/node_modules/@coderline/alphatab/dist/soundfont/sonivox.sf2',
+    scrollElement: document.scrollingElement,
+  },
+});
+
+api.soundFontLoad.on((e) => { $('status').textContent = `soundfont ${Math.round((e.loaded / e.total) * 100)}%`; });
+api.playerReady.on(() => { $('status').textContent = 'ready'; $('play').disabled = $('stop').disabled = false; });
+api.playerStateChanged.on((e) => { $('play').textContent = e.state === 1 ? 'Pause' : 'Play'; });
+api.error.on((e) => { $('status').textContent = 'error: ' + (e.message ?? e); console.error(e); });
+api.renderFinished.on(() => { if (api.isReadyForPlayback) $('status').textContent = 'ready'; });
+
+$('play').onclick = () => api.playPause();
+$('stop').onclick = () => api.stop();
+$('speed').oninput = (e) => { api.playbackSpeed = e.target.value / 100; $('speedv').textContent = e.target.value + '%'; };
+$('loop').onchange = (e) => { api.isLooping = e.target.checked; };
+api.isLooping = true;
+
+async function load(file) {
+  const tex = await (await fetch('/out/' + file)).text();
+  $('tex').textContent = tex;
+  api.stop();
+  api.tex(tex, 'all');
+  location.hash = file;
+}
+
+const songs = await (await fetch('/songs.json')).json();
+for (const f of songs) $('song').append(new Option(f.replace('.atex', ''), f));
+$('song').onchange = (e) => load(e.target.value);
+const initial = songs.includes(location.hash.slice(1)) ? location.hash.slice(1) : songs[0];
+$('song').value = initial;
+load(initial);
+</script>
+</body>
+</html>

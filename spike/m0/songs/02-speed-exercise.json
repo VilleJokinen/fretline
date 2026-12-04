@@ -1,0 +1,88 @@
+{
+  "format": "fretline.song",
+  "version": 1,
+  "meta": {
+    "title": "Pentatonic Ladder",
+    "artist": "Claude",
+    "author": "claude",
+    "license": "original",
+    "description": "A minor pentatonic, 5th position, strict alternate picking. Loop A (8ths) until it is effortless, then move to B (16ths). Start every string change with the pick direction the pattern gives you; don't reset to a downstroke.",
+    "tags": ["exercise", "alternate-picking", "pentatonic", "speed"],
+    "difficulty": 2,
+    "practice": { "focus": ["alternate-picking", "speed"], "startTempo": 90, "targetTempo": 160, "stepPercent": 5 }
+  },
+  "tempo": 120,
+  "timeSignature": [4, 4],
+  "tracks": [
+    { "id": "gtr", "name": "Lead Guitar", "kind": "guitar", "role": "lead",
+      "instrument": "clean_guitar", "tuningName": "Standard E",
+      "tuning": ["E4", "B3", "G3", "D3", "A2", "E2"] },
+    { "id": "drums", "name": "Drums", "kind": "drums", "role": "backing" }
+  ],
+  "patterns": {
+    "click": { "kind": "drums", "beats": [
+      { "d": 4, "drums": ["kick", "hhClosed"] },
+      { "d": 4, "drums": ["snare", "hhClosed"] },
+      { "d": 4, "drums": ["kick", "hhClosed"] },
+      { "d": 4, "drums": ["snare", "hhClosed"] }
+    ] }
+  },
+  "sections": [
+    {
+      "id": "a-eighths", "name": "A: 8ths", "repeat": 2,
+      "bars": [
+        { "tracks": {
+          "gtr": { "beats": [
+            { "d": 8, "pick": "down", "notes": [{ "s": 6, "f": 5 }] },
+            { "d": 8, "pick": "up", "notes": [{ "s": 6, "f": 8 }] },
+            { "d": 8, "pick": "down", "notes": [{ "s": 5, "f": 5 }] },
+            { "d": 8, "pick": "up", "notes": [{ "s": 5, "f": 7 }] },
+            { "d": 8, "pick": "down", "notes": [{ "s": 4, "f": 5 }] },
+            { "d": 8, "pick": "up", "notes": [{ "s": 4, "f": 7 }] },
+            { "d": 8, "pick": "down", "notes": [{ "s": 3, "f": 5 }] },
+            { "d": 8, "pick": "up", "notes": [{ "s": 3, "f": 7 }] }
+          ] },
+          "drums": { "pattern": "click" }
+        } },
+        { "tracks": {
+          "gtr": { "beats": [
+            { "d": 8, "pick": "down", "notes": [{ "s": 2, "f": 5 }] },
+            { "d": 8, "pick": "up", "notes": [{ "s": 2, "f": 8 }] },
+            { "d": 8, "pick": "down", "notes": [{ "s": 1, "f": 5 }] },
+            { "d": 8, "pick": "up", "notes": [{ "s": 1, "f": 8 }] },
+            { "d": 8, "pick": "down", "notes": [{ "s": 1, "f": 5 }] },
+            { "d": 8, "pick": "up", "notes": [{ "s": 2, "f": 8 }] },
+            { "d": 8, "pick": "down", "notes": [{ "s": 2, "f": 5 }] },
+            { "d": 8, "pick": "up", "notes": [{ "s": 3, "f": 7 }] }
+          ] },
+          "drums": { "pattern": "click" }
+        } }
+      ]
+    },
+    {
+      "id": "b-sixteenths", "name": "B: 16ths", "repeat": 8,
+      "bars": [
+        { "tracks": {
+          "gtr": { "beats": [
+            { "d": 16, "pick": "down", "notes": [{ "s": 6, "f": 5 }] },
+            { "d": 16, "pick": "up", "notes": [{ "s": 6, "f": 8 }] },
+            { "d": 16, "pick": "down", "notes": [{ "s": 5, "f": 5 }] },
+            { "d": 16, "pick": "up", "notes": [{ "s": 5, "f": 7 }] },
+            { "d": 16, "pick": "down", "notes": [{ "s": 4, "f": 5 }] },
+            { "d": 16, "pick": "up", "notes": [{ "s": 4, "f": 7 }] },
+            { "d": 16, "pick": "down", "notes": [{ "s": 3, "f": 5 }] },
+            { "d": 16, "pick": "up", "notes": [{ "s": 3, "f": 7 }] },
+            { "d": 16, "pick": "down", "notes": [{ "s": 3, "f": 5 }] },
+            { "d": 16, "pick": "up", "notes": [{ "s": 4, "f": 7 }] },
+            { "d": 16, "pick": "down", "notes": [{ "s": 4, "f": 5 }] },
+            { "d": 16, "pick": "up", "notes": [{ "s": 5, "f": 7 }] },
+            { "d": 16, "pick": "down", "notes": [{ "s": 5, "f": 5 }] },
+            { "d": 16, "pick": "up", "notes": [{ "s": 6, "f": 8 }] },
+            { "d": 8, "pick": "down", "notes": [{ "s": 6, "f": 5, "tech": ["v"] }] }
+          ] },
+          "drums": { "pattern": "click" }
+        } }
+      ]
+    }
+  ]
+}
