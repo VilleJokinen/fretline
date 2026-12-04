@@ -63,17 +63,21 @@ export function prepare(format: SongFormat, data: string | Uint8Array): LoadedSo
   return { kind: 'bytes', bytes: typeof data === 'string' ? new TextEncoder().encode(data) : data };
 }
 
+/** Shown for a song whose JSON has no title (or doesn't parse), instead of its id. */
+export const UNTITLED = 'Untitled song';
+
 export function entryFromMeta(
   id: string,
   meta: Record<string, unknown>,
   format: SongFormat,
   source: SongEntry['source'],
   addedAt: number,
+  fallbackTitle = UNTITLED,
 ): SongEntry {
   const author = meta.author;
   return {
     id,
-    title: typeof meta.title === 'string' && meta.title ? meta.title : id,
+    title: typeof meta.title === 'string' && meta.title ? meta.title : fallbackTitle,
     artist: typeof meta.artist === 'string' ? meta.artist : undefined,
     tags: Array.isArray(meta.tags) ? meta.tags.filter((t): t is string => typeof t === 'string') : [],
     author: author === 'claude' || author === 'user' || author === 'import' ? author : format === 'json' ? 'user' : 'import',
@@ -84,7 +88,7 @@ export function entryFromMeta(
   };
 }
 
-function entryFromSongJson(id: string, text: string, source: SongEntry['source'], addedAt: number): SongEntry {
+function entryFromSongJson(id: string, text: string, source: SongEntry['source'], addedAt: number, fallbackTitle?: string): SongEntry {
   let meta: Record<string, unknown> = {};
   try {
     const parsed = JSON.parse(text) as { meta?: Record<string, unknown> };
@@ -92,7 +96,7 @@ function entryFromSongJson(id: string, text: string, source: SongEntry['source']
   } catch {
     /* listed anyway; the validator reports it on open */
   }
-  return entryFromMeta(id, meta, 'json', source, addedAt);
+  return entryFromMeta(id, meta, 'json', source, addedAt, fallbackTitle);
 }
 
 const baseName = (name: string) => name.replace(/\.[^.]+$/, '');
@@ -162,19 +166,14 @@ function newId(): string {
 let builtinCache: Promise<Map<string, { entry: SongEntry; text: string }>> | null = null;
 export function loadBuiltins(): Promise<Map<string, { entry: SongEntry; text: string }>> {
   builtinCache ??= (async () => {
-    // Inside the function so the module stays importable outside Vite (unit tests).
-    const builtinFiles = import.meta.glob('../../../../packages/fixtures/valid/*.json', {
-      query: '?raw',
-      import: 'default',
-    }) as Record<string, () => Promise<string>>;
+    // One chunk holding every example (about 50 kB) instead of a request per file: each request
+    // goes through Tauri's asset protocol, and the library can't show until all of them are in.
+    const { BUILTIN_FILES } = await import('./builtins.ts');
     const map = new Map<string, { entry: SongEntry; text: string }>();
-    await Promise.all(
-      Object.entries(builtinFiles).map(async ([path, load]) => {
-        const text = await load();
-        const id = 'builtin:' + baseName(path.slice(path.lastIndexOf('/') + 1));
-        map.set(id, { entry: entryFromSongJson(id, text, 'builtin', 0), text });
-      }),
-    );
+    for (const [path, text] of Object.entries(BUILTIN_FILES)) {
+      const id = 'builtin:' + baseName(path.slice(path.lastIndexOf('/') + 1));
+      map.set(id, { entry: entryFromSongJson(id, text, 'builtin', 0), text });
+    }
     return map;
   })();
   return builtinCache;
@@ -194,7 +193,7 @@ export class BrowserLibrary implements LibraryBackend {
 
   private entryOf(f: StoredFile): SongEntry {
     if (f.format === 'json') {
-      const e = entryFromSongJson(f.id, new TextDecoder().decode(f.bytes), 'imported', f.addedAt);
+      const e = entryFromSongJson(f.id, new TextDecoder().decode(f.bytes), 'imported', f.addedAt, f.title || undefined);
       return f.title && f.title !== baseName(f.name) ? { ...e, title: f.title } : e;
     }
     return {

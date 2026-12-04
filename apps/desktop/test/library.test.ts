@@ -91,7 +91,7 @@ describe('entryFromMeta', () => {
 
   test('falls back on missing or wrong-typed fields', () => {
     const e = entryFromMeta('id1', { title: '', artist: 4, tags: 'x', author: 'robot', difficulty: '3' }, 'json', 'builtin', 0);
-    expect(e).toMatchObject({ title: 'id1', artist: undefined, tags: [], author: 'user', difficulty: undefined });
+    expect(e).toMatchObject({ title: 'Untitled song', artist: undefined, tags: [], author: 'user', difficulty: undefined });
     expect(entryFromMeta('id2', {}, 'gp', 'imported', 0).author).toBe('import');
   });
 });
