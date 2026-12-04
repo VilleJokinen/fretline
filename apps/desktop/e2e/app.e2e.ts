@@ -1,0 +1,173 @@
+import { expect, test, type Page } from '@playwright/test';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const FIXTURES = join(import.meta.dirname, '../../../packages/fixtures');
+const builtins = readdirSync(join(FIXTURES, 'valid'))
+  .filter((f) => f.endsWith('.json'))
+  .map((f) => JSON.parse(readFileSync(join(FIXTURES, 'valid', f), 'utf8')).meta.title as string);
+
+/** Fails the test on any uncaught page error or console error. */
+function watchErrors(page: Page) {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  page.on('console', (m) => m.type() === 'error' && errors.push(`console: ${m.text()}`));
+  return errors;
+}
+
+type AppState = { title?: string; score: boolean; bars?: number; bar: number; playing: boolean; speed: number; zoom: number };
+const state = (page: Page) =>
+  page.evaluate((): AppState => {
+    const a = (window as any).fretline;
+    return {
+      title: a.current?.title,
+      score: !!a.score,
+      bars: a.timeline?.bars?.length,
+      bar: a.bar,
+      playing: a.playing,
+      speed: a.speed,
+      zoom: a.zoom,
+    };
+  });
+
+const library = (page: Page) => page.locator('.library');
+const row = (page: Page, title: string) => library(page).locator('li', { hasText: title });
+
+async function openSong(page: Page, title: string) {
+  await row(page, title).locator('.row').click();
+  await expect.poll(async () => (await state(page)).title).toBe(title);
+  await expect.poll(async () => (await state(page)).score, { timeout: 15_000 }).toBe(true);
+}
+
+async function importFile(page: Page, name: string, contents: string) {
+  const chooser = page.waitForEvent('filechooser');
+  await library(page).getByRole('button', { name: 'Import' }).click();
+  await (await chooser).setFiles({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(contents) });
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/');
+  await expect(library(page).locator('li').first()).toBeVisible();
+});
+
+test('lists every bundled example song', async ({ page }) => {
+  const titles = await library(page).locator('.title').allInnerTexts();
+  expect(titles.sort()).toEqual([...builtins].sort());
+});
+
+test('search filters the library', async ({ page }) => {
+  const search = page.getByRole('searchbox', { name: 'Search songs' });
+  await search.fill('gallop');
+  await expect(library(page).locator('.title')).toHaveText(['Iron Gate Gallop']);
+  await search.fill('zzzz-nothing');
+  await expect(library(page).locator('.empty')).toHaveText('No matches.');
+  await search.fill('');
+  await expect(library(page).locator('.title')).toHaveCount(builtins.length);
+});
+
+for (const title of builtins) {
+  test(`renders "${title}" without errors`, async ({ page }) => {
+    const errors = watchErrors(page);
+    await openSong(page, title);
+    await expect(page.locator('.problem')).toHaveCount(0);
+    await expect(page.locator('main svg, main canvas').first()).toBeVisible();
+    expect((await state(page)).bars).toBeGreaterThan(0);
+    expect(errors).toEqual([]);
+  });
+}
+
+test('plays, pauses and stops', async ({ page }) => {
+  await openSong(page, 'Pentatonic Ladder');
+  await expect.poll(() => page.evaluate(() => (window as any).fretline.soundFontReady), { timeout: 20_000 }).toBe(true);
+  const play = page.locator('button.play');
+  await expect(play).toBeEnabled();
+  await play.click();
+  await expect.poll(async () => (await state(page)).playing).toBe(true);
+  await expect.poll(() => page.evaluate(() => (window as any).fretline.currentTick()), { timeout: 10_000 }).toBeGreaterThan(0);
+  await page.keyboard.press('Space');
+  await expect.poll(async () => (await state(page)).playing).toBe(false);
+  await page.getByTitle(/^Stop and return/).click();
+  await expect.poll(async () => (await state(page)).bar).toBe(0);
+});
+
+test('speed and zoom controls', async ({ page }) => {
+  await openSong(page, 'Minimal');
+  await page.getByRole('button', { name: 'Slower' }).click();
+  await expect.poll(async () => (await state(page)).speed).toBeCloseTo(0.95);
+  await page.getByRole('button', { name: 'Faster' }).click();
+  await page.getByRole('button', { name: 'Faster' }).click();
+  await expect.poll(async () => (await state(page)).speed).toBeCloseTo(1.05);
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await expect.poll(async () => (await state(page)).zoom).toBeCloseTo(1.1);
+});
+
+test('loop toggles on the current song', async ({ page }) => {
+  await openSong(page, 'Glass Harbor');
+  const loop = page.getByTitle(/^Toggle loop/);
+  const before = await loop.evaluate((b) => b.classList.contains('on'));
+  await loop.click();
+  await expect.poll(() => loop.evaluate((b) => b.classList.contains('on'))).toBe(!before);
+});
+
+test('loops a section at half speed', async ({ page }) => {
+  await openSong(page, 'Glass Harbor');
+  const sections = await page.evaluate(() => (window as any).fretline.timeline.sections.map((s: any) => [s.firstBar, s.lastBar]));
+  expect(sections.length).toBeGreaterThan(1);
+  await page.getByTitle('Loop a section').selectOption('1');
+  await expect
+    .poll(() => page.evaluate(() => (window as any).fretline.loop))
+    .toEqual({ firstBar: sections[1][0], lastBar: sections[1][1], enabled: true });
+  for (let i = 0; i < 10; i++) await page.getByRole('button', { name: 'Slower' }).click();
+  await expect.poll(async () => (await state(page)).speed).toBeCloseTo(0.5);
+});
+
+test('settings dialog switches theme and persists it across reload', async ({ page }) => {
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const dialog = page.locator('dialog');
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel('Theme').selectOption('light');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+});
+
+test('stats panel opens and closes', async ({ page }) => {
+  await openSong(page, 'Minimal');
+  await page.getByTitle(/^Practice stats/).click();
+  const panel = page.getByRole('complementary', { name: 'Practice stats' });
+  await expect(panel).toBeVisible();
+  await panel.getByRole('button', { name: 'Close' }).click();
+  await expect(panel).toBeHidden();
+});
+
+test('imports a song, keeps it across reload, and removes it', async ({ page }) => {
+  const song = JSON.parse(readFileSync(join(FIXTURES, 'valid/minimal.json'), 'utf8'));
+  song.meta.title = 'Imported In E2E';
+  await importFile(page, 'e2e.json', JSON.stringify(song));
+  await expect.poll(async () => (await state(page)).title).toBe('Imported In E2E');
+  await expect(row(page, 'Imported In E2E')).toBeVisible();
+
+  await page.reload();
+  const r = row(page, 'Imported In E2E');
+  await expect(r).toBeVisible();
+  await r.getByTitle('Remove from library').click();
+  await expect(r).toHaveCount(0);
+  await page.reload();
+  await expect(library(page).locator('.title')).toHaveCount(builtins.length);
+});
+
+test('an invalid song shows its diagnostics', async ({ page }) => {
+  const bad = JSON.parse(readFileSync(join(FIXTURES, 'invalid/E010-bar-too-long.json'), 'utf8'));
+  delete bad.$expect;
+  bad.meta.title = 'Broken Song';
+  await importFile(page, 'broken.json', JSON.stringify(bad));
+  await expect(page.locator('.problem')).toBeVisible();
+  await expect(page.locator('.problem code', { hasText: 'E010' }).first()).toBeVisible();
+});
+
+test('an unsupported file is refused with a message', async ({ page }) => {
+  await importFile(page, 'notes.txt', 'hello');
+  await expect(page.getByRole('status')).toContainText("Can't import notes.txt");
+});

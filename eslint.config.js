@@ -13,7 +13,7 @@ export default tseslint.config(
   },
   {
     // Tests build deliberately malformed songs.
-    files: ['**/test/**/*.ts'],
+    files: ['**/test/**/*.ts', '**/e2e/**/*.ts'],
     rules: { '@typescript-eslint/no-explicit-any': 'off', '@typescript-eslint/no-non-null-assertion': 'off' },
   },
 );

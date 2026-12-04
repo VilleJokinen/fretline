@@ -8,8 +8,10 @@
 | Fixture / golden (validator + converter) | `bun test` | every push |
 | Round-trip (alphaTex → alphaTab parser, headless) | `bun test` | every push |
 | MCP contract (tool schemas, responses) | `bun test` with in-memory MCP client | every push |
+| MCP over stdio (all tools, real process) | `bun test` with the SDK stdio client | every push |
 | Rust shell | `cargo test` | every push |
-| E2E app (load, play, loop, MCP open) | WebdriverIO + `tauri-driver` | nightly / pre-release |
+| E2E UI (browser build: load, play, loop, import) | Playwright, headless Chromium (`bun run test:e2e`) | every push (CI job `e2e`, not required yet) |
+| E2E app (Tauri shell, MCP open) | WebdriverIO + `tauri-driver` | nightly / pre-release (not built yet) |
 | Performance | custom bench scripts + Chrome tracing | nightly + before release |
 | Manual musical QA | checklist below | before every release |
 
@@ -68,7 +70,20 @@ With `fast-check`:
 
 ## E2E
 
-Using `tauri-driver` + WebdriverIO, on Windows in CI:
+### Browser build (Playwright)
+
+`apps/desktop/e2e/*.e2e.ts`, run with `bun run test:e2e` (first time: `bunx playwright install chromium`). Playwright builds the app and serves it with `vite preview`; the browser build uses the bundled fixtures as its library and IndexedDB for imports. It covers:
+
+- every bundled example renders with no page or console errors;
+- library search, import (valid, invalid with diagnostics, unsupported type), persistence across reload, removal;
+- play / pause (Space) / stop, speed, zoom, loop toggle, looping a section at 50 %;
+- settings dialog (theme persists across reload) and the stats panel.
+
+The app exposes itself as `window.fretline`, which the tests read for state instead of scraping the score.
+
+### Tauri shell (planned)
+
+Using `tauri-driver` + WebdriverIO, on Windows in CI. Only step 5 below is not already covered by the browser E2E:
 
 1. Launch with temp `FRETLINE_HOME` containing fixtures.
 2. Open `riff-drop-c-sharp`, assert rendered (alphaTab `postRenderFinished` fired; a known DOM/canvas marker exists).

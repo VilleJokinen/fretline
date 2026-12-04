@@ -6,3 +6,5 @@ apps/desktop/src-tauri/binaries/
 *.log
 .DS_Store
 .env
+test-results/
+playwright-report/
