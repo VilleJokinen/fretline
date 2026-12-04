@@ -6,7 +6,7 @@
 |---|---|---|
 | Bun | latest 1.x | Workspaces, scripts, tests, MCP binary compile |
 | Rust | stable (via rustup) | Tauri shell |
-| Tauri 2 prerequisites | see tauri.app "Prerequisites" | WebView2 (preinstalled on Windows 11), MSVC build tools on Windows |
+| Tauri 2 prerequisites | see tauri.app "Prerequisites" | WebView2 (preinstalled on Windows 11) and MSVC build tools on Windows; Xcode command line tools on macOS; `libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev patchelf` on Debian/Ubuntu |
 | Node.js | LTS (optional) | Only if a tool refuses to run under Bun |
 | Claude Desktop and/or Claude Code | latest | MCP testing |
 
@@ -104,6 +104,7 @@ Point the dev MCP server at the same folder in Claude Desktop's config (`env.FRE
 | `ts` | ubuntu-latest | install, lint, typecheck, test, bench (report only) |
 | `rust` | windows-latest | clippy, cargo test |
 | `build` | windows-latest | tauri build, upload artifacts |
+| `unix` | ubuntu-22.04, macos-latest | build web, clippy, cargo test, bundle (AppImage + .deb; universal .app + .dmg), upload artifacts. Not a required check (the ruleset names `ts`, `rust`, `build`) |
 | `e2e` | windows-latest, nightly | tauri-driver E2E suite |
 
 ## Releases
@@ -111,19 +112,20 @@ Point the dev MCP server at the same folder in Claude Desktop's config (`env.FRE
 `.github/workflows/release.yml`, on a pushed tag `vX.Y.Z`:
 
 1. `server` (ubuntu): fails unless the tag matches `tauri.conf.json` → `version`; runs the tests and `bun run release:mcp`; creates a **draft** release with generated notes and the MCP assets (`fretline.mcpb`, `fretline-mcp-*.gz`, `SHA256SUMS`).
-2. `app` (windows): fails unless the updater signing secrets are set; builds with `tauri.updater.conf.json` so each installer gets a `.sig`; writes `latest.json` (`apps/desktop/scripts/updater-manifest.ts`, notes from the draft's generated notes); uploads the MSI, the NSIS setup, their `.sig` files and `latest.json` to the draft.
-3. `publish`: marks the release published and latest once both jobs pass. The app finds the server by its own version, so a version must not be reused.
+2. `app-windows`, `app-macos`, `app-linux`: each fails unless the updater signing secrets are set, builds with `tauri.updater.conf.json` so the updatable installers get a `.sig`, and uploads to the draft: MSI + NSIS setup (windows); universal `.dmg` and `Fretline_<version>_universal.app.tar.gz` (macos, built with `--target universal-apple-darwin`; Tauri's tarball has no version in its name, so the job renames it); `.AppImage` and `.deb` (linux, on ubuntu-22.04 for an older glibc; the `.deb` has no `.sig`).
+3. `manifest`: downloads the `.sig` files from the draft and writes `latest.json` (`apps/desktop/scripts/updater-manifest.ts`, notes from the draft's generated notes), then uploads it.
+4. `publish`: marks the release published and latest once all jobs pass. The app finds the server by its own version, so a version must not be reused.
 
 To release: bump the version in `tauri.conf.json` (and `Cargo.toml`, `package.json` files), merge, then `git tag vX.Y.Z && git push origin vX.Y.Z`.
 
-Not done yet: code signing (unsigned builds and server binaries trigger SmartScreen warnings; say so in the release notes).
+Not done yet: code signing (unsigned builds and server binaries trigger SmartScreen and Gatekeeper warnings; say so in the release notes). macOS builds are ad-hoc signed only (`bundle.macOS.signingIdentity: "-"`), which Apple Silicon requires to launch at all; notarization needs a paid Apple Developer account.
 
 ### Updates
 
 Installed apps update themselves with the [Tauri updater](https://v2.tauri.app/plugin/updater/):
 
 - About 4 s after startup (Settings → Updates → "Check for updates at startup", on by default) the Rust shell fetches `https://github.com/VilleJokinen/fretline/releases/latest/download/latest.json`. A newer version shows a banner with the release's change lines: **Update and restart**, **Later**, or **Skip this version** (stored as `updates.skipVersion`; Settings → **Check now** still offers it).
-- **Update and restart** ends the practice session (stats are flushed), downloads the installer for the way the app was installed (`windows-x86_64-msi` or `-nsis`, falling back to `windows-x86_64` = NSIS), checks its signature against `plugins.updater.pubkey` in `tauri.conf.json`, and runs it in passive mode; the installer restarts the app.
+- **Update and restart** ends the practice session (stats are flushed), downloads the update for the way the app was installed, checks its signature against `plugins.updater.pubkey` in `tauri.conf.json`, and installs it: on Windows the MSI or NSIS installer in passive mode (`windows-x86_64-msi` or `-nsis`, falling back to `windows-x86_64` = NSIS), on macOS the universal `.app.tar.gz` (`darwin-aarch64`, `darwin-x86_64`), on Linux the AppImage (`linux-x86_64-appimage`). The app then restarts. A `.deb` install (no `APPIMAGE` variable) reports that it can't update itself.
 - At the next start the app replaces an installed standalone MCP server from another version with its own ([05](05-mcp-server.md#claude-code)).
 - Debug builds never check or install updates.
 - `0.1.0` has no updater: users of it install the next version by hand once.

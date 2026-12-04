@@ -8,6 +8,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 - README with install, Claude connection, song format overview and screenshots.
 - Pull request template and changelog.
+- macOS (universal `.dmg`, macOS 11+) and Linux (`.AppImage`, `.deb`) builds in CI and releases, with in-app updates for the macOS app and the AppImage. They are unsigned and have had little hands-on testing.
 
 ## [0.1.0] - 2026-12-04
 

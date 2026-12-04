@@ -41,6 +41,9 @@ pub async fn update_check(
     if !ENABLED {
         return Ok(None);
     }
+    if let Some(msg) = unsupported_install() {
+        return Err(msg.into());
+    }
     let update = app
         .updater_builder()
         .on_before_exit(before_exit(&state.root))
@@ -81,6 +84,14 @@ pub async fn update_install(app: AppHandle, pending: State<'_, Pending>) -> Resu
         .await
         .map_err(|e| format!("Update failed: {e}"))?;
     app.restart()
+}
+
+/// Linux updates in place only as an AppImage (`APPIMAGE` is set by its launcher). A `.deb` or
+/// distro package is updated by installing the new package.
+fn unsupported_install() -> Option<&'static str> {
+    (cfg!(target_os = "linux") && std::env::var_os("APPIMAGE").is_none()).then_some(
+        "This install can't update itself. Download the new version from the GitHub releases page.",
+    )
 }
 
 /// Whether the installed standalone server is from another app version and should be replaced.
