@@ -7,6 +7,8 @@ The reason to build this instead of using an existing tab player.
 - Loop a bar range, a section (double-click its marker) or the whole song.
 - A loop **pass** = one playthrough of the loop range. Passes are counted and shown (`pass 7`).
 - The user can grade the pass that just finished with one key: `G` good / `B` bad. If they don't grade it, it's recorded as `ungraded`. Grading is optional, but it's what makes stats meaningful until pitch detection exists.
+- A finished pass waits for its grade until the next pass finishes or the session ends, then goes into the log as one line (no `grade` field = ungraded). With grading turned off in settings, passes are logged as soon as they finish.
+- Only full passes count: one that starts away from the loop start, or is interrupted by a seek or a loop change, is not recorded. Passes are recorded for library songs only; the built-in demos aren't in the data dir, so the MCP server couldn't read their stats.
 
 ## Speed trainer
 
@@ -21,7 +23,7 @@ Ramps tempo automatically while looping.
 | On bad pass | `hold` \| `step back` | default `hold` |
 | On target reached | `stop` \| `keep looping at target` \| `push +5 % beyond` | default `keep looping` |
 
-Implementation: listen to the loop wrap (`playerFinished` with `isLooping`, verify event semantics in pinned version), decide, set `playbackSpeed`, resync the clock. The trainer is a pure state machine in `practice/speedTrainer.ts`:
+Implementation: listen to the loop wrap, decide, set `playbackSpeed`, resync the clock. In alphaTab 1.9.0 `playerFinished` fires on every wrap while `isLooping` is on, and once at the range end when the app restarts each pass for the count-in, so both modes use the same hook. A grade arrives after its pass has wrapped, so the trainer's new speed is applied at the *next* wrap: a pass is never played at two speeds, and only passes played at the trainer's current speed count towards its next step. A manual speed change while training restarts the count from the new speed. The step is in percentage points of the song tempo (`+5 %` = +0.05 speed). The trainer is a pure state machine in `practice/speedTrainer.ts`:
 
 ```ts
 type TrainerState = { speed: number; passesAtSpeed: number; goodAtSpeed: number; reachedTarget: boolean };
@@ -32,7 +34,7 @@ It's unit-tested without audio.
 
 ## Sessions
 
-A **session** starts on first play after ≥ 5 min idle or on opening a song, and ends after 5 min idle, on song switch, or on app close.
+A **session** starts on the first play of an opened song, or the first play after ≥ 5 min idle, and ends after 5 min without playback, on song switch, or on app close. Opening a song without playing it doesn't create a session. A reload of the same song (edited outside the app) keeps the session.
 
 ## Stats model
 

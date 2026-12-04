@@ -7,6 +7,7 @@ mod library;
 mod mcp;
 mod paths;
 mod runtime;
+mod stats;
 mod store;
 
 use library::LibraryEntry;
@@ -84,6 +85,17 @@ fn kv_get(state: State<AppState>, key: String) -> Option<Value> {
 #[tauri::command]
 fn kv_set(state: State<AppState>, key: String, value: Value) -> Result<(), String> {
     store::set(&state.root, &key, &value)
+}
+
+/// Append practice events (whole JSON lines) to `stats/<id>.jsonl`.
+#[tauri::command]
+fn stats_append(state: State<AppState>, id: String, text: String) -> Result<(), String> {
+    stats::append(&state.root, &id, &text)
+}
+
+#[tauri::command]
+fn stats_read(state: State<AppState>, id: String) -> Result<String, String> {
+    stats::read(&state.root, &id)
 }
 
 /// The MCP server's install state, for Settings → Claude (docs/05#installing).
@@ -263,6 +275,8 @@ pub fn run() {
             library_rename,
             kv_get,
             kv_set,
+            stats_append,
+            stats_read,
             runtime_report,
             runtime_take_commands,
             mcp_info,

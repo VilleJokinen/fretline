@@ -43,5 +43,5 @@ describe('performance', () => {
     const ms = median(() => validate(song), 15);
     console.info(`perf: 2000-bar worst case median ${ms.toFixed(1)} ms (budget ${100 * slack} ms)`);
     expect(ms).toBeLessThan(100 * slack);
-  });
+  }, 30_000); // ~21 validations of the long song: over bun's 5 s default on a slow shared runner
 });

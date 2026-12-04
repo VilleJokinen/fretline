@@ -42,7 +42,9 @@ Both processes write into this folder, so every write MUST be atomic:
 3. Rename over the target (atomic on NTFS and POSIX when on the same volume).
 4. On Windows, retry the rename up to 5× with 20 ms backoff if it fails with a sharing violation (antivirus or a file watcher may hold the file briefly).
 
-Readers ignore `*.tmp-*` files. A startup sweep deletes stale tmp files older than 1 h.
+Readers ignore `*.tmp-*` files.
+
+The one exception is `stats/*.jsonl`: it is append-only with a single writer (the app), so the shell appends whole lines with one write and `fsync`. A crash can tear at most the last line, which readers skip. A startup sweep deletes stale tmp files older than 1 h.
 
 ## Ownership
 
@@ -91,7 +93,8 @@ The heartbeat's `openSongId` is null for the built-in demo songs, and `position.
   "version": 1,
   "theme": "dark",
   "audio": { "soundFont": "default", "latencyOffsetMs": 0, "masterVolume": 0.9 },
-  "practice": { "countIn": "firstPass", "grading": true, "trainer": { "step": 5, "advance": "after2Good" } },
+  "practice": { "countIn": true, "loopCountIn": "everyPass", "grading": true,
+                "trainer": { "startPercent": 60, "targetPercent": 100, "step": 5, "advance": "afterNGood", "n": 2, "onBad": "hold", "onTarget": "keep" } },
   "display": { "zoom": 1.0, "defaultView": "page", "stringColorsInTab": false, "reducedMotion": false },
   "tunings": [ { "name": "Drop C#", "strings": ["D#4","A#3","F#3","C#3","G#2","C#2"] } ],
   "shortcuts": { "play": "Space", "loop": "KeyL" },

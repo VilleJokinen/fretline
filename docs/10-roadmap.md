@@ -72,6 +72,8 @@ gantt
 - Stats panel per song.
 - `get_practice_stats` + `from_practice_stats` prompt.
 
+**Status:** built, waiting on the 2-week exit run. Loop passes are counted per session and graded with `G`/`B`; the speed trainer (`T`) follows the rules in [08](08-practice-features.md#speed-trainer); sessions and passes are appended to `stats/<songId>.jsonl` by the Rust shell (localStorage in the browser build); the stats panel (`S`) shows the same aggregates as `get_practice_stats`. Not done: log compaction past 5 MB, practice goals (stretch).
+
 **Exit:** Over 2 weeks of real use, Claude generates at least 3 stats-driven exercises that you actually use.
 
 ## M5 — Views & performance pass (≈ 3 weeks)

@@ -6,6 +6,7 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { entryFromMeta, loadBuiltins, type LibraryBackend, type SongEntry, type SongFormat } from '../library/library.ts';
+import type { StatsBackend } from '../practice/stats.ts';
 import type { ConnectInfo } from '../runtime/connect.ts';
 import { parseOpenCommand, type OpenCommand, type RuntimeBridge, type RuntimeState } from '../runtime/runtime.ts';
 import type { KeyValueStore } from '../settings/settings.ts';
@@ -122,4 +123,23 @@ export class TauriRuntime implements RuntimeBridge {
     void listen('runtime:commands', () => void take());
     void take();
   }
+}
+
+/** Practice logs in `<data dir>/stats/<id>.jsonl`, appended by the Rust shell. */
+export class TauriStats implements StatsBackend {
+  async append(songId: string, text: string): Promise<void> {
+    await invoke('stats_append', { id: songId, text });
+  }
+  read(songId: string): Promise<string> {
+    return invoke<string>('stats_read', { id: songId });
+  }
+}
+
+/** Run `fn` before the main window closes (e.g. to end the practice session). */
+export async function beforeClose(fn: () => Promise<void>): Promise<void> {
+  const { getCurrentWindow } = await import('@tauri-apps/api/window');
+  await getCurrentWindow().onCloseRequested(async () => {
+    // Never block closing on a failed or slow write.
+    await Promise.race([fn().catch((e) => console.error(e)), new Promise((r) => setTimeout(r, 1500))]);
+  });
 }

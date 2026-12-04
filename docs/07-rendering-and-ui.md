@@ -103,6 +103,7 @@ alphaTab styling goes through its display resources (colours, fonts) in `setting
 | `V` | Cycle views (page → horizontal → highway) |
 | `F` | Toggle fretboard panel |
 | `G` / `B` | Mark loop pass **G**ood / **B**ad (practice stats) |
+| `S` | Toggle practice stats panel |
 | `Ctrl+K` | Command palette |
 | `Ctrl+O` | Import file |
 | `Ctrl+B` | Toggle library |

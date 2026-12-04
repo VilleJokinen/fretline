@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import type { App } from '../app.svelte.ts';
   import { sectionLabel, sectionPass } from '../player/timeline.ts';
+  import { passesToNext } from '../practice/speedTrainer.ts';
   import { bindingLabel, DEFAULT_SHORTCUTS, type Action } from '../shortcuts/shortcuts.ts';
 
   let { app }: { app: App } = $props();
@@ -35,6 +36,20 @@
     const s = a && a.sectionIndex >= 0 ? tl.sections[a.sectionIndex] : undefined;
     if (s && s.firstBar === l.firstBar && s.firstBar + s.passBars - 1 === l.lastBar) return `Loop ${sectionLabel(tl, a!.sectionIndex)}`;
     return `Loop ${l.firstBar + 1}–${(b?.index ?? l.lastBar) + 1}`;
+  });
+
+  const trainerLabel = $derived.by(() => {
+    const t = app.trainer;
+    const cfg = app.trainerCfg;
+    return t && cfg ? `Trainer → ${Math.round(cfg.target * 100)} %` : 'Trainer';
+  });
+  const trainerTip = $derived.by(() => {
+    const t = app.trainer;
+    const cfg = app.trainerCfg;
+    if (!t || !cfg) return tip('Speed trainer: ramp the speed while looping', 'trainer');
+    const to = passesToNext(t, cfg);
+    const next = to === null ? 'at target' : `${to} ${cfg.advance === 'afterNGood' ? 'good ' : ''}pass${to === 1 ? '' : 'es'} to the next step`;
+    return tip(`Speed trainer: ${Math.round(cfg.start * 100)} → ${Math.round(cfg.target * 100)} %, ${next}. Click to stop`, 'trainer');
   });
 
   function onSection(e: Event) {
@@ -83,6 +98,32 @@
     <button class="ghost" onclick={() => app.setSpeed(app.speed - 0.05)} aria-label="Slower">−</button>
     <span class="value"><strong>{Math.round(app.speed * 100)} %</strong> <small>{app.effectiveBpm() || '–'} BPM</small></span>
     <button class="ghost" onclick={() => app.setSpeed(app.speed + 0.05)} aria-label="Faster">+</button>
+  </div>
+
+  <div class="group practice">
+    {#if app.loop?.enabled && app.recordsStats}
+      <span class="value small pass" title="Loop passes this session">Pass {app.passCount}</span>
+      {#if app.settings.practice.grading}
+        <button
+          class="grade good"
+          class:on={app.lastGrade === 'good' && !app.awaitingGrade}
+          onclick={() => app.grade('good')}
+          disabled={!app.awaitingGrade}
+          title={tip('Last pass was good', 'gradeGood')}>G</button
+        >
+        <button
+          class="grade bad"
+          class:on={app.lastGrade === 'bad' && !app.awaitingGrade}
+          onclick={() => app.grade('bad')}
+          disabled={!app.awaitingGrade}
+          title={tip('Last pass was bad', 'gradeBad')}>B</button
+        >
+      {/if}
+    {/if}
+    <button class:on={!!app.trainer} onclick={() => app.toggleTrainer()} title={trainerTip} disabled={!app.score}>
+      {trainerLabel}
+    </button>
+    <button class:on={app.statsOpen} onclick={() => (app.statsOpen = !app.statsOpen)} title={tip('Practice stats', 'stats')}>Stats</button>
   </div>
 
   <div class="group">
@@ -159,6 +200,21 @@
   }
   .value small {
     color: var(--text-dim);
+  }
+  .grade {
+    min-width: 30px;
+    font-weight: 600;
+  }
+  .grade.good.on {
+    background: var(--section);
+    color: var(--bg);
+  }
+  .grade.bad.on {
+    background: var(--danger);
+    color: var(--bg);
+  }
+  .pass {
+    min-width: 56px;
   }
   .readout {
     gap: 12px;
