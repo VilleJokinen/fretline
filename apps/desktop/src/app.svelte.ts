@@ -5,7 +5,7 @@
  * Per-frame work (cursor, tints, scrolling) never goes through here: ScoreView
  * reads `clock` directly and only writes `bar` when the bar changes.
  */
-import type { Diagnostic } from '@fretline/song-core';
+import { aggregateStats, parseStatsLog, type Diagnostic, type PracticeStats } from '@fretline/song-core';
 import { BrowserLibrary, formatOf, prepare, searchLibrary, type LibraryBackend, type SongEntry } from './library/library.ts';
 import { AlphaTabPlayer, type LoadedScore } from './player/AlphaTabPlayer.ts';
 import { PlaybackClock } from './player/clock.ts';
@@ -26,6 +26,11 @@ import type { ConnectInfo } from './runtime/connect.ts';
 import { openTarget, positionOf, type OpenCommand, type RuntimeBridge, type SectionRefs } from './runtime/runtime.ts';
 import { actionFor, buildKeymap, type Action, type Keymap } from './shortcuts/shortcuts.ts';
 import { applyThemeCss } from './theme/theme.ts';
+import { trainerConfig, type SongPractice } from './practice/config.ts';
+import { passRange } from './practice/range.ts';
+import { PracticeRecorder, type Finalized } from './practice/recorder.ts';
+import { initialState, onPass, type Grade, type TrainerConfig, type TrainerState } from './practice/speedTrainer.ts';
+import { MemoryStats, StatsWriter, type StatsBackend } from './practice/stats.ts';
 
 export interface MixerTrack {
   index: number;
@@ -48,6 +53,7 @@ export interface LoopState {
 
 const GUITAR_PROGRAMS = { min: 24, max: 31 };
 const PREV_BAR_GRACE_MS = 600;
+const IDLE_CHECK_MS = 30_000;
 
 export class App {
   settings = $state<Settings>(mergeSettings(undefined));
@@ -78,6 +84,16 @@ export class App {
   settingsOpen = $state(false);
   toast = $state<string | null>(null);
 
+  // Practice (docs/08): mirrors of the recorder and trainer for the UI.
+  statsOpen = $state(false);
+  /** Bumped after every stats write, so the stats panel re-reads. */
+  statsVersion = $state(0);
+  passCount = $state(0);
+  awaitingGrade = $state(false);
+  lastGrade = $state<Grade | null>(null);
+  trainer = $state.raw<TrainerState | null>(null);
+  trainerCfg = $state.raw<TrainerConfig | null>(null);
+
   readonly clock = new PlaybackClock();
   player: AlphaTabPlayer | null = null;
   timeline = $state.raw<Timeline | null>(null);
@@ -90,11 +106,30 @@ export class App {
   private toastTimer = 0;
   private fileInput: HTMLInputElement | null = null;
 
+  private readonly stats: StatsWriter;
+  private readonly recorder: PracticeRecorder;
+  private songPractice: SongPractice | null = null;
+  /** Wall-clock ms played in the current loop pass. */
+  private passMs = 0;
+  private passResumedAt: number | null = null;
+  /** The current pass started at the loop start and wasn't interrupted by a seek. */
+  private passValid = false;
+  /** Trainer speed waiting for the next loop wrap. */
+  private trainerSpeedPending: number | null = null;
+  private trainerStopPending = false;
+
   constructor(
     private readonly store: KeyValueStore = new LocalStore(),
     readonly library: LibraryBackend = new BrowserLibrary(),
     private readonly runtime?: RuntimeBridge,
+    statsBackend: StatsBackend = new MemoryStats(),
+    private readonly onBeforeClose?: (fn: () => Promise<void>) => void,
   ) {
+    this.stats = new StatsWriter(statsBackend);
+    this.recorder = new PracticeRecorder((id, events) => {
+      this.stats.write(id, events);
+      this.statsVersion++;
+    });
     this.settings = mergeSettings(store.get('settings'));
     this.keymap = buildKeymap(this.settings.shortcuts);
     this.view = this.settings.display.defaultView;
@@ -133,6 +168,7 @@ export class App {
     p.onState.on(({ playing }) => {
       this.playing = playing;
       this.clock.setPlaying(playing);
+      this.onPlayingChanged(playing);
       if (!playing && this.restartPending) this.restartPass();
     });
     // alphaTab's currentTime is scaled by playback speed; the clock runs in song
@@ -148,6 +184,12 @@ export class App {
 
   async start(): Promise<void> {
     this.library.onChange?.((ids) => void this.onLibraryChanged(ids));
+    setInterval(() => {
+      this.recorder.tick();
+      this.syncPractice();
+    }, IDLE_CHECK_MS);
+    if (this.onBeforeClose) this.onBeforeClose(() => this.endPractice());
+    else window.addEventListener('pagehide', () => void this.endPractice());
     await this.refreshLibrary();
     const last = this.store.get('lastSong');
     const entry = this.entries.find((e) => e.id === last) ?? this.entries[0];
@@ -226,6 +268,13 @@ export class App {
     this.store.set('lastSong', entry.id);
 
     const src = prepare(entry.format, stored.data);
+    const song = src.kind === 'tex' ? src.song : undefined;
+    this.songPractice = song ? { tempo: song.tempo, ...song.meta.practice } : null;
+    // Built-in demos aren't in the data dir, so the MCP server couldn't read their stats.
+    this.recorder.openSong(entry.source === 'builtin' || src.kind === 'invalid' ? null : entry.id, song?.meta.revision);
+    this.stopTrainer();
+    this.passValid = false;
+    this.syncPractice();
     if (src.kind === 'invalid') {
       this.pendingCommand = null;
       this.diagnostics = src.diagnostics;
@@ -425,6 +474,7 @@ export class App {
     p.seekTick(tick);
     this.clock.sync(tickToMs(tl, tick), true);
     this.bar = barIndexAtTick(tl, tick);
+    this.passValid = false;
     if (!this.playing) this.playStartTick = tick;
   }
 
@@ -461,11 +511,19 @@ export class App {
     this.seekBar(tl.sections[si]!.firstBar);
   }
 
-  setSpeed(value: number): void {
+  setSpeed(value: number, source: 'user' | 'trainer' = 'user'): void {
+    const from = this.speed;
     this.speed = Math.round(clamp(value, SPEED_RANGE) * 100) / 100;
     if (this.player) this.player.speed = this.speed;
     this.clock.setSpeed(this.speed);
     this.saveView();
+    if (source === 'trainer') {
+      this.recorder.speedChanged(from, this.speed, 'trainer');
+    } else if (this.trainer && this.trainerCfg && this.speed !== from) {
+      // A manual change while training: carry on from the new speed.
+      this.trainer = initialState(this.trainerCfg, this.speed);
+      this.trainerSpeedPending = null;
+    }
   }
 
   /** Effective BPM at the cursor. */
@@ -528,6 +586,7 @@ export class App {
     const p = this.player;
     const tl = this.timeline;
     if (!p || !tl) return;
+    this.passValid = false;
     const l = this.loop;
     p.setLoop(l && l.enabled ? barRange(tl, l.firstBar, l.lastBar) : null, !!l?.enabled && !this.restartsEachPass);
   }
@@ -540,6 +599,135 @@ export class App {
     this.loop = { firstBar: first, lastBar: last, enabled: true };
     this.applyLoop();
     this.saveView();
+  }
+
+  // ── Practice: passes, grading, trainer, sessions (docs/08) ──────────────
+
+  private onPlayingChanged(playing: boolean): void {
+    const now = performance.now();
+    this.recorder.setPlaying(playing);
+    if (playing) {
+      // Starting at the loop start begins a fresh pass; resuming elsewhere keeps the current one.
+      const tl = this.timeline;
+      const l = this.loop;
+      const tick = this.player?.tickPosition ?? 0;
+      if (tl && l?.enabled) {
+        const first = tl.bars[l.firstBar];
+        if (first && tick >= first.startTick && tick < first.endTick) {
+          this.passValid = true;
+          this.passMs = 0;
+        }
+      }
+      this.passResumedAt = now;
+    } else if (this.passResumedAt !== null) {
+      this.passMs += now - this.passResumedAt;
+      this.passResumedAt = null;
+    }
+    this.syncPractice();
+  }
+
+  /** A loop pass just wrapped (or ended, when restarting each pass). */
+  private recordPass(): void {
+    const now = performance.now();
+    const ms = this.passMs + (this.passResumedAt !== null ? now - this.passResumedAt : 0);
+    const valid = this.passValid;
+    this.passMs = 0;
+    this.passResumedAt = this.playing ? now : null;
+    this.passValid = true;
+
+    const tl = this.timeline;
+    const l = this.loop;
+    if (!tl || !l?.enabled || !valid) return;
+    const range = passRange(tl, this.songSections, l.firstBar, l.lastBar);
+    const first = tl.bars[l.firstBar];
+    if (!range || !first) return;
+    const done = this.recorder.passFinished(
+      { range, speed: this.speed, bpm: Math.round(tempoAtTick(tl, first.startTick) * this.speed), ms },
+      this.settings.practice.grading,
+    );
+    this.feedTrainer(done);
+    // The trainer's step lands on the wrap, so a pass is never played at two speeds.
+    if (this.trainerSpeedPending !== null) {
+      const next = this.trainerSpeedPending;
+      this.trainerSpeedPending = null;
+      this.setSpeed(next, 'trainer');
+    }
+    this.syncPractice();
+  }
+
+  grade(grade: 'good' | 'bad'): void {
+    if (!this.settings.practice.grading) return this.notify('Grading is off (Settings → Practice).');
+    const done = this.recorder.grade(grade);
+    if (!done) return this.notify('No loop pass to grade yet.');
+    this.feedTrainer([done]);
+    this.syncPractice();
+  }
+
+  private feedTrainer(passes: Finalized[]): void {
+    const cfg = this.trainerCfg;
+    for (const p of passes) {
+      const state = this.trainer;
+      // Only passes played at the trainer's current speed count towards it.
+      if (!state || !cfg || p.speed !== state.speed) continue;
+      const next = onPass(state, p.grade, cfg);
+      this.trainer = next;
+      if (next.speed !== state.speed) this.trainerSpeedPending = next.speed;
+      if (next.done && !state.done) {
+        this.trainerStopPending = true;
+        this.trainer = null;
+        this.trainerCfg = null;
+      }
+    }
+  }
+
+  toggleTrainer(): void {
+    if (this.trainer) {
+      this.stopTrainer();
+      return;
+    }
+    if (!this.timeline) return;
+    if (!this.loop?.enabled) this.toggleLoop();
+    const cfg = trainerConfig(this.settings.practice.trainer, this.settings.practice.grading, this.songPractice);
+    this.trainerCfg = cfg;
+    this.trainer = initialState(cfg);
+    this.setSpeed(cfg.start, 'trainer');
+    this.notify(`Speed trainer: ${Math.round(cfg.start * 100)} % → ${Math.round(cfg.target * 100)} %.`);
+  }
+
+  private stopTrainer(): void {
+    this.trainer = null;
+    this.trainerCfg = null;
+    this.trainerSpeedPending = null;
+    this.trainerStopPending = false;
+  }
+
+  /** End the practice session and wait for its log lines to be stored. */
+  async endPractice(): Promise<void> {
+    this.recorder.endSession();
+    this.syncPractice();
+    await this.stats.flush();
+  }
+
+  /** Aggregated stats for the open song, or null when it isn't recorded. */
+  async loadStats(): Promise<PracticeStats | null> {
+    const cur = this.current;
+    if (!cur || cur.source === 'builtin') return null;
+    return aggregateStats(parseStatsLog(await this.stats.read(cur.id)));
+  }
+
+  /** Section id → display name for Song JSON; imports already use names. */
+  sectionName(key: string): string {
+    return this.songSections?.find((s) => s.id === key)?.name ?? key;
+  }
+
+  get recordsStats(): boolean {
+    return !!this.current && this.current.source !== 'builtin' && !this.loadError;
+  }
+
+  private syncPractice(): void {
+    this.passCount = this.recorder.passes;
+    this.awaitingGrade = this.recorder.awaitingGrade;
+    this.lastGrade = this.recorder.lastGrade;
   }
 
   // ── Count-in / metronome ───────────────────────────────────────────────
@@ -568,6 +756,14 @@ export class App {
 
   /** alphaTab reports the end of the range first, then the stop; restart after the stop. */
   private onPassFinished(): void {
+    this.recordPass();
+    if (this.trainerStopPending) {
+      this.trainerStopPending = false;
+      this.restartPending = false;
+      this.player?.pause();
+      this.notify('Speed trainer: target reached.');
+      return;
+    }
     if (!this.restartsEachPass) return;
     this.restartPending = true;
     if (!this.playing) this.restartPass();
@@ -783,6 +979,15 @@ export class App {
         return this.setZoom(this.zoom - 0.1);
       case 'zoomReset':
         return this.setZoom(1);
+      case 'gradeGood':
+        return this.grade('good');
+      case 'gradeBad':
+        return this.grade('bad');
+      case 'trainer':
+        return this.toggleTrainer();
+      case 'stats':
+        this.statsOpen = !this.statsOpen;
+        return;
     }
   }
 }

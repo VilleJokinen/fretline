@@ -3,7 +3,8 @@
   import { onDestroy } from 'svelte';
   import { claudeCodeCommand, claudeDesktopSnippet, type ConnectInfo } from '../runtime/connect.ts';
   import type { App } from '../app.svelte.ts';
-  import { LATENCY_RANGE } from '../settings/settings.ts';
+  import type { AdvanceRule, OnBad, OnTarget } from '../practice/speedTrainer.ts';
+  import { LATENCY_RANGE, TRAINER_N_RANGE, TRAINER_PERCENT_RANGE, TRAINER_STEP_RANGE, type TrainerSettings } from '../settings/settings.ts';
   import { ACTIONS, bindingLabel, bindingOf, DEFAULT_SHORTCUTS, type Action } from '../shortcuts/shortcuts.ts';
 
   let { app }: { app: App } = $props();
@@ -106,8 +107,23 @@
     zoomIn: 'Zoom in',
     zoomOut: 'Zoom out',
     zoomReset: 'Reset zoom',
+    gradeGood: 'Grade pass good',
+    gradeBad: 'Grade pass bad',
+    trainer: 'Speed trainer',
+    stats: 'Practice stats',
   };
   const listed = ACTIONS.filter((a) => labels[a]);
+  const key = (a: Action) => bindingLabel(app.settings.shortcuts[a] ?? DEFAULT_SHORTCUTS[a]);
+
+  // ── Speed trainer ──────────────────────────────────────────────────────
+  const tr = $derived(app.settings.practice.trainer);
+  type NumericTrainerKey = 'startPercent' | 'targetPercent' | 'step' | 'n';
+  function setTrainer(k: NumericTrainerKey, e: Event) {
+    const v = Number((e.currentTarget as HTMLInputElement).value);
+    if (!Number.isFinite(v)) return;
+    // mergeSettings clamps and rounds.
+    app.updateSettings((s) => ((s.practice.trainer as TrainerSettings)[k] = v));
+  }
 
   // ── Connect to Claude ──────────────────────────────────────────────────
   let connect = $state<ConnectInfo | null>(null);
@@ -232,6 +248,57 @@
       />
       Stop returns to where playback started
     </label>
+    <label class="check">
+      <input
+        type="checkbox"
+        checked={app.settings.practice.grading}
+        onchange={(e) => app.updateSettings((s) => (s.practice.grading = e.currentTarget.checked))}
+      />
+      Grade loop passes with {key('gradeGood')} / {key('gradeBad')}
+    </label>
+    <h4>Speed trainer</h4>
+    <p class="hint">Start, target and step come from the song when Claude set them; these are the defaults otherwise.</p>
+    <label>
+      Start %
+      <input type="number" min={TRAINER_PERCENT_RANGE[0]} max={TRAINER_PERCENT_RANGE[1]} value={tr.startPercent} onchange={(e) => setTrainer('startPercent', e)} />
+    </label>
+    <label>
+      Target %
+      <input type="number" min={TRAINER_PERCENT_RANGE[0]} max={TRAINER_PERCENT_RANGE[1]} value={tr.targetPercent} onchange={(e) => setTrainer('targetPercent', e)} />
+    </label>
+    <label>
+      Step %
+      <input type="number" min={TRAINER_STEP_RANGE[0]} max={TRAINER_STEP_RANGE[1]} value={tr.step} onchange={(e) => setTrainer('step', e)} />
+    </label>
+    <label>
+      Speed up
+      <select value={tr.advance} onchange={(e) => app.updateSettings((s) => (s.practice.trainer.advance = e.currentTarget.value as AdvanceRule))}>
+        <option value="afterNGood">After N good passes</option>
+        <option value="everyN">Every N passes</option>
+        <option value="everyPass">Every pass</option>
+      </select>
+    </label>
+    {#if tr.advance !== 'everyPass'}
+      <label>
+        N
+        <input type="number" min={TRAINER_N_RANGE[0]} max={TRAINER_N_RANGE[1]} value={tr.n} onchange={(e) => setTrainer('n', e)} />
+      </label>
+    {/if}
+    <label>
+      On a bad pass
+      <select value={tr.onBad} onchange={(e) => app.updateSettings((s) => (s.practice.trainer.onBad = e.currentTarget.value as OnBad))}>
+        <option value="hold">Hold speed</option>
+        <option value="stepBack">Step back</option>
+      </select>
+    </label>
+    <label>
+      At target
+      <select value={tr.onTarget} onchange={(e) => app.updateSettings((s) => (s.practice.trainer.onTarget = e.currentTarget.value as OnTarget))}>
+        <option value="keep">Keep looping</option>
+        <option value="push">Push one step beyond</option>
+        <option value="stop">Stop</option>
+      </select>
+    </label>
   </section>
 
   <section>
@@ -333,6 +400,10 @@
   }
   label.check {
     display: flex;
+  }
+  h4 {
+    margin: 6px 0 0;
+    font-size: 13px;
   }
   .calibrate {
     display: grid;

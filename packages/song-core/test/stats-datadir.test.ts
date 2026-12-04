@@ -52,3 +52,14 @@ test('aggregateStats: clean runs, hotspots, trend, since', () => {
   expect(aggregateStats(evs, { since: '2026-12-05' }).sections[0]!.passes).toBe(5);
   expect(aggregateStats([]).totals).toEqual({ sessions: 0, playedMinutes: 0, lastPracticed: null });
 });
+
+test('aggregateStats: an explicit "ungraded" pass is not a graded one', () => {
+  const evs: StatsEvent[] = [
+    { ...(pass(1, 100, 'good') as Extract<StatsEvent, { e: 'pass' }>), grade: 'ungraded' },
+    { ...(pass(1, 101, 'good') as Extract<StatsEvent, { e: 'pass' }>), grade: undefined },
+    pass(1, 102, 'bad'),
+  ];
+  const riff = aggregateStats(evs).sections[0]!;
+  expect(riff.passes).toBe(3);
+  expect(riff.goodRate).toBe(0);
+});
