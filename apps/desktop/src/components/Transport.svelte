@@ -59,7 +59,7 @@
   }
 </script>
 
-<header class="transport">
+<header class="transport" class:minimal={app.practiceMode}>
   <div class="group">
     <button class="play" onclick={() => app.playPause()} title={tip(app.playing ? 'Pause' : 'Play', 'playPause')} disabled={!app.score || !app.soundFontReady}>
       {#if app.playing}
@@ -77,13 +77,13 @@
 
   <div class="group">
     <button class:on={app.loop?.enabled} aria-pressed={!!app.loop?.enabled} onclick={() => app.toggleLoop()} title={tip('Toggle loop', 'loopToggle')} disabled={!app.score}>
-      {loopLabel}
+      <span class="clip">{loopLabel}</span>
     </button>
     {#if app.loop}
       <button class="ghost" onclick={() => app.clearLoop()} title="Clear loop" aria-label="Clear loop">×</button>
     {/if}
     {#if tl && tl.sections.length}
-      <select value={-1} onchange={onSection} title="Loop a section">
+      <select class="sections" value={-1} onchange={onSection} title="Loop a section" aria-label="Loop a section">
         <option value={-1} disabled>
           {sectionIndex >= 0 ? sectionLabel(tl, sectionIndex) : 'Sections'}{pass ? ` · ${pass.pass}/${pass.of}` : ''}
         </option>
@@ -125,10 +125,10 @@
     <button class:on={!!app.trainer} aria-pressed={!!app.trainer} onclick={() => app.toggleTrainer()} title={trainerTip} disabled={!app.score}>
       {trainerLabel}
     </button>
-    <button class:on={app.statsOpen} aria-pressed={app.statsOpen} onclick={() => (app.statsOpen = !app.statsOpen)} title={tip('Practice stats', 'stats')}>Stats</button>
+    <button class="secondary" class:on={app.statsOpen} aria-pressed={app.statsOpen} onclick={() => (app.statsOpen = !app.statsOpen)} title={tip('Practice stats', 'stats')}>Stats</button>
   </div>
 
-  <div class="group">
+  <div class="group secondary">
     <button class:on={app.settings.practice.countIn} aria-pressed={app.settings.practice.countIn} onclick={() => app.toggleCountIn()} title={tip('Count-in', 'countIn')}>Count-in</button>
     <button class:on={app.settings.practice.metronome} aria-pressed={app.settings.practice.metronome} onclick={() => app.toggleMetronome()} title={tip('Metronome', 'metronome')}>Metro</button>
     <button class:on={app.myPartMuted} aria-pressed={app.myPartMuted} onclick={() => app.toggleMyPart()} title={tip('Play along: mute my part', 'myPart')}>Play along</button>
@@ -141,11 +141,8 @@
     <span class="time">{time}</span>
   </div>
 
-  <div class="group">
+  <div class="group secondary">
     <button onclick={() => app.cycleView()} title={tip('Switch view', 'cycleView')}>{app.view === 'page' ? 'Page' : 'Horizontal'}</button>
-    <button class="ghost" onclick={() => app.setZoom(app.zoom - 0.1)} title={tip('Zoom out', 'zoomOut')} aria-label="Zoom out">−</button>
-    <span class="value small">{Math.round(app.zoom * 100)} %</span>
-    <button class="ghost" onclick={() => app.setZoom(app.zoom + 0.1)} title={tip('Zoom in', 'zoomIn')} aria-label="Zoom in">+</button>
     <button class="ghost" onclick={() => (app.settingsOpen = true)} title="Settings" aria-label="Settings">
       <svg viewBox="0 0 24 24" aria-hidden="true"
         ><path
@@ -154,13 +151,19 @@
       >
     </button>
   </div>
+
+  {#if app.practiceMode}
+    <button class="ghost" onclick={() => app.togglePracticeMode()} title={tip('Leave practice mode', 'practiceMode')}>
+      Exit practice mode
+    </button>
+  {/if}
 </header>
 
 <style>
   .transport {
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: 10px;
     padding: 8px 12px;
     background: var(--surface);
     border-bottom: 1px solid var(--border);
@@ -173,6 +176,20 @@
   }
   .spacer {
     flex: 1;
+  }
+  /* Long section names must not push the bar onto a second line mid-practice. */
+  .clip {
+    display: block;
+    max-width: 130px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .sections {
+    max-width: 150px;
+  }
+  .minimal .secondary {
+    display: none;
   }
   .play {
     width: 40px;
@@ -192,7 +209,7 @@
     display: block;
   }
   .value {
-    min-width: 92px;
+    min-width: 84px;
     text-align: center;
     font-variant-numeric: tabular-nums;
   }
@@ -219,12 +236,12 @@
     min-width: 56px;
   }
   .readout {
-    gap: 12px;
+    gap: 8px;
     color: var(--text-dim);
     font-variant-numeric: tabular-nums;
   }
   .time {
-    min-width: 88px;
+    min-width: 78px;
   }
   .sr {
     position: absolute;

@@ -37,6 +37,13 @@
     return s ? `${sectionLabel(s.section)}${f.slice(s.section.length)}` : f;
   };
   const target = $derived(app.trainerCfg ? Math.round(app.trainerCfg.target * 100) : null);
+  const goal = $derived(stats ? app.goalFor(stats) : null);
+  let editingGoal = $state(false);
+  const saveGoal = (e: Event & { currentTarget: HTMLInputElement }) => {
+    const v = e.currentTarget.value.trim();
+    app.setGoalBpm(v === '' ? null : Number(v));
+    editingGoal = false;
+  };
 </script>
 
 <aside class="stats" aria-label="Practice stats">
@@ -54,6 +61,42 @@
         <div>
           <span class="label">Trainer</span><strong>{Math.round(app.trainer.speed * 100)} %</strong> of {target} %
         </div>
+      {/if}
+    </section>
+
+    <section class="goal" aria-label="Goal">
+      <div class="row">
+        <span class="label">Goal</span>
+        {#if editingGoal}
+          <input
+            type="number"
+            min="20"
+            max="400"
+            placeholder={app.songTargetBpm ? `${app.songTargetBpm} (song)` : 'BPM'}
+            value={app.goalBpm ?? ''}
+            onchange={saveGoal}
+            onblur={() => (editingGoal = false)}
+            aria-label="Target BPM, empty for the song's own"
+          />
+        {:else}
+          <button class="ghost link" onclick={() => (editingGoal = true)} title="Set a target BPM for this song">
+            {goal ? `${goal.targetBpm} BPM${goal.source === 'song' ? ' (from the song)' : ''}` : 'Set a target BPM'}
+          </button>
+        {/if}
+      </div>
+      {#if goal}
+        <div class="meter" title="Slowest clean section against the target">
+          <div class="fill" style:width="{goal.progress * 100}%"></div>
+        </div>
+        <p class="hint small">
+          {#if goal.cleanBpm === null}
+            No clean run yet: 3 good passes in a row set one.
+          {:else if goal.progress >= 1}
+            Every practised section is clean at {goal.targetBpm} BPM.
+          {:else}
+            {Math.round(goal.progress * 100)} %: {sectionLabel(goal.sections[0]!.section)} is clean at {goal.cleanBpm} BPM.
+          {/if}
+        </p>
       {/if}
     </section>
 
@@ -168,6 +211,16 @@
     gap: 18px;
     margin: 12px 0;
     font-variant-numeric: tabular-nums;
+  }
+  .goal .row {
+    align-items: center;
+  }
+  .goal input {
+    width: 110px;
+  }
+  .link {
+    padding: 2px 4px;
+    font-size: 13px;
   }
   .sections,
   .focus {

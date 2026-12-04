@@ -1,6 +1,7 @@
 export * from './constants.ts';
 export * from './diagnostics.ts';
 export * from './expand.ts';
+export * from './goals.ts';
 export * from './schema.ts';
 export * from './stats.ts';
 export * from './timing.ts';

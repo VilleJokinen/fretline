@@ -316,7 +316,8 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
     {
       title: 'Get practice stats',
       description:
-        'Returns practice aggregates per song and section: passes, good rate, max clean BPM, bad-bar hotspots, suggested focus. ' +
+        'Returns practice aggregates per song and section: passes, good rate, max clean BPM, bad-bar hotspots, suggested focus, ' +
+        'and progress towards the target BPM when the song has one (goal: slowest clean section / target). ' +
         'Use it to write targeted exercises: aim at the worst hotspot, start around 85 % of its maxCleanBpm.',
       inputSchema: z.object({
         id: id.optional(),

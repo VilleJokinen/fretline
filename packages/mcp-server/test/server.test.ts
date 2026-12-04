@@ -176,6 +176,16 @@ describe('reading', () => {
     writeFileSync(join(root, 'stats', `${data.id}.summary.json`), JSON.stringify(plan.summary));
     writeFileSync(join(root, 'stats', `${data.id}.jsonl`), Buffer.from(log).subarray(plan.dropBytes));
     expect((await s.call('get_practice_stats', { id: data.id })).data.songs[0]).toEqual(r.data.songs[0]);
+    expect(r.data.songs[0].goal).toBeUndefined();
+
+    // A target BPM set in the app (view.json) shows up as goal progress.
+    writeFileSync(join(root, 'library', data.id, 'view.json'), JSON.stringify({ zoom: 1, goalBpm: 140 }));
+    expect((await s.call('get_practice_stats', { id: data.id })).data.songs[0].goal).toMatchObject({
+      targetBpm: 140,
+      source: 'user',
+      cleanBpm: 105,
+      progress: 0.75,
+    });
   });
 });
 
