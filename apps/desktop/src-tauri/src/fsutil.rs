@@ -93,4 +93,32 @@ mod tests {
         assert_eq!(leftovers, 0);
         fs::remove_dir_all(dir).unwrap();
     }
+
+    #[test]
+    fn sweeps_only_stale_temp_files_to_depth() {
+        let dir = std::env::temp_dir().join(format!("fretline-sweep-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("l1/l2")).unwrap();
+        let old = SystemTime::now() - Duration::from_secs(7200);
+        let make = |p: &str, stale: bool| {
+            let f = File::create(dir.join(p)).unwrap();
+            if stale {
+                f.set_modified(old).unwrap();
+            }
+        };
+        make("a.json.tmp-1", true);
+        make("fresh.json.tmp-2", false);
+        make("keep.json", true);
+        make("l1/b.tmp-3", true);
+        make("l1/l2/c.tmp-4", true);
+
+        sweep_tmp(&dir, 1);
+        assert!(!dir.join("a.json.tmp-1").exists());
+        assert!(dir.join("fresh.json.tmp-2").exists());
+        assert!(dir.join("keep.json").exists());
+        assert!(!dir.join("l1/b.tmp-3").exists());
+        assert!(dir.join("l1/l2/c.tmp-4").exists());
+        sweep_tmp(&dir.join("missing"), 3);
+        fs::remove_dir_all(dir).unwrap();
+    }
 }
