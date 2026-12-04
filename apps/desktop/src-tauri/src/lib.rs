@@ -5,6 +5,7 @@
 mod fsutil;
 mod library;
 mod paths;
+mod runtime;
 mod store;
 
 use library::LibraryEntry;
@@ -13,12 +14,14 @@ use notify_debouncer_mini::{
 };
 use serde_json::Value;
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::ipc::{InvokeBody, Request, Response};
-use tauri::{Emitter, Manager, State};
+use tauri::{Emitter, Manager, RunEvent, State};
 
 struct AppState {
     root: PathBuf,
+    ui: Arc<Mutex<runtime::UiState>>,
 }
 
 #[tauri::command]
@@ -82,6 +85,49 @@ fn kv_set(state: State<AppState>, key: String, value: Value) -> Result<(), Strin
     store::set(&state.root, &key, &value)
 }
 
+/// The UI's open song, position and play state, copied into the heartbeat.
+#[tauri::command]
+fn runtime_report(state: State<AppState>, ui: serde_json::Map<String, Value>) {
+    if let Ok(mut s) = state.ui.lock() {
+        s.0 = ui;
+    }
+}
+
+/// Drain the MCP command queue. The UI calls this at startup and whenever
+/// `runtime:commands` fires, so commands that arrive while it loads aren't lost.
+#[tauri::command]
+fn runtime_take_commands(state: State<AppState>) -> Vec<Value> {
+    runtime::take_commands(&state.root, runtime::now_ms())
+}
+
+/// Heartbeat every 2 s; poll the command queue every 250 ms and ping the UI.
+fn start_runtime(app: &tauri::AppHandle, root: PathBuf, ui: Arc<Mutex<runtime::UiState>>) {
+    let handle = app.clone();
+    let version = app.package_info().version.to_string();
+    let pid = std::process::id();
+    std::thread::spawn(move || {
+        let mut tick = 0u32;
+        loop {
+            if tick % 8 == 0 {
+                let beat = ui
+                    .lock()
+                    .map(|s| runtime::heartbeat(pid, &version, runtime::now_ms(), &s))
+                    .ok();
+                if let Some(b) = beat {
+                    if let Err(e) = runtime::write_heartbeat(&root, &b) {
+                        eprintln!("heartbeat write failed: {e}");
+                    }
+                }
+            }
+            if runtime::has_commands(&root) {
+                let _ = handle.emit("runtime:commands", ());
+            }
+            tick = tick.wrapping_add(1);
+            std::thread::sleep(Duration::from_millis(250));
+        }
+    });
+}
+
 fn percent_decode(s: &str) -> String {
     let bytes = s.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
@@ -140,7 +186,9 @@ pub fn run() {
             if let Err(e) = start_watcher(app.handle(), root.clone()) {
                 eprintln!("library watcher unavailable: {e}");
             }
-            app.manage(AppState { root });
+            let ui = Arc::new(Mutex::new(runtime::UiState::default()));
+            start_runtime(app.handle(), root.clone(), ui.clone());
+            app.manage(AppState { root, ui });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -152,10 +200,19 @@ pub fn run() {
             library_remove,
             library_rename,
             kv_get,
-            kv_set
+            kv_set,
+            runtime_report,
+            runtime_take_commands
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Fretline");
+        .build(tauri::generate_context!())
+        .expect("error while building Fretline")
+        .run(|app, event| {
+            if let RunEvent::Exit = event {
+                if let Some(state) = app.try_state::<AppState>() {
+                    runtime::remove_heartbeat(&state.root);
+                }
+            }
+        });
 }
 
 #[cfg(test)]

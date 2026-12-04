@@ -22,6 +22,7 @@ import {
   type ViewMode,
   type ViewState,
 } from './settings/settings.ts';
+import { openTarget, positionOf, type OpenCommand, type RuntimeBridge, type SectionRefs } from './runtime/runtime.ts';
 import { actionFor, buildKeymap, type Action, type Keymap } from './shortcuts/shortcuts.ts';
 import { applyThemeCss } from './theme/theme.ts';
 
@@ -91,6 +92,7 @@ export class App {
   constructor(
     private readonly store: KeyValueStore = new LocalStore(),
     readonly library: LibraryBackend = new BrowserLibrary(),
+    private readonly runtime?: RuntimeBridge,
   ) {
     this.settings = mergeSettings(store.get('settings'));
     this.keymap = buildKeymap(this.settings.shortcuts);
@@ -149,6 +151,53 @@ export class App {
     const last = this.store.get('lastSong');
     const entry = this.entries.find((e) => e.id === last) ?? this.entries[0];
     if (entry) await this.open(entry);
+    if (this.runtime) {
+      const rt = this.runtime;
+      $effect.root(() => {
+        $effect(() => rt.report(this.runtimeState()));
+      });
+      // Commands are taken after the startup song so a queued open wins over "last song".
+      rt.onCommands((cmds) => void this.handleCommands(cmds));
+    }
+  }
+
+  // ── MCP runtime (docs/09) ──────────────────────────────────────────────
+
+  private runtimeState() {
+    const cur = this.current;
+    const tl = this.timeline;
+    return {
+      openSongId: cur && cur.source === 'imported' ? cur.id : null,
+      position: tl ? positionOf(tl, this.songSections, this.bar) : null,
+      playing: this.playing,
+    };
+  }
+
+  private async handleCommands(cmds: OpenCommand[]): Promise<void> {
+    // Only the newest open matters; earlier ones would be replaced immediately.
+    const cmd = cmds[cmds.length - 1];
+    if (!cmd) return;
+    await this.refreshLibrary();
+    const entry = this.entries.find((e) => e.id === cmd.songId);
+    if (!entry) return this.notify('Claude asked to open a song that is not in the library.');
+    if (this.current?.id === entry.id && this.timeline && !this.initPending) {
+      this.applyOpenCommand(cmd);
+    } else {
+      this.pendingCommand = cmd;
+      await this.open(entry);
+    }
+    this.notify(`Opened ${entry.title} from Claude.`);
+  }
+  private pendingCommand: OpenCommand | null = null;
+
+  private applyOpenCommand(cmd: OpenCommand): void {
+    const tl = this.timeline;
+    if (!tl) return;
+    if (cmd.speed !== undefined) this.setSpeed(cmd.speed);
+    const target = openTarget(tl, this.songSections, cmd);
+    if (!target) return this.notify(`Section "${cmd.section}" not found.`);
+    if (target.loop) this.setLoop(target.loop[0], target.loop[1], true);
+    this.seekBar(target.bar);
   }
 
   // ── Songs ──────────────────────────────────────────────────────────────
@@ -172,6 +221,7 @@ export class App {
 
     const src = prepare(entry.format, stored.data);
     if (src.kind === 'invalid') {
+      this.pendingCommand = null;
       this.diagnostics = src.diagnostics;
       this.loadError = 'This song does not pass validation.';
       return;
@@ -189,6 +239,7 @@ export class App {
     this.playStartTick = 0;
     this.initPending = true;
     this.songTrackRoles = null;
+    this.songSections = src.kind === 'tex' && src.song ? src.song.sections.map((x) => ({ id: x.id, name: x.name })) : null;
 
     if (src.kind === 'tex') {
       this.diagnostics = src.diagnostics.filter((d) => d.severity !== 'info');
@@ -251,6 +302,11 @@ export class App {
       this.seekBar(Math.min(this.pendingBar, s.timeline.bars.length - 1));
       this.pendingBar = null;
     }
+    if (this.pendingCommand) {
+      const cmd = this.pendingCommand;
+      this.pendingCommand = null;
+      this.applyOpenCommand(cmd);
+    }
   }
 
   private songRoles(): (string | undefined)[] | null {
@@ -260,6 +316,7 @@ export class App {
     return this.songTrackRoles;
   }
   private songTrackRoles: (string | undefined)[] | null = null;
+  private songSections: SectionRefs = null;
 
   /** Ids this app wrote recently: their change events are echoes, not outside edits. */
   private ownWrites = new Map<string, number>();

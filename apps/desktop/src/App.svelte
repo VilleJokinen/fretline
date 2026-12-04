@@ -1,6 +1,7 @@
 <script lang="ts">
   import { App } from './app.svelte.ts';
   import type { LibraryBackend } from './library/library.ts';
+  import type { RuntimeBridge } from './runtime/runtime.ts';
   import type { KeyValueStore } from './settings/settings.ts';
   import Library from './components/Library.svelte';
   import Mixer from './components/Mixer.svelte';
@@ -8,10 +9,10 @@
   import SettingsDialog from './components/SettingsDialog.svelte';
   import Transport from './components/Transport.svelte';
 
-  let { store, library }: { store?: KeyValueStore; library?: LibraryBackend } = $props();
+  let { store, library, runtime }: { store?: KeyValueStore; library?: LibraryBackend; runtime?: RuntimeBridge } = $props();
 
   // svelte-ignore state_referenced_locally
-  const app = new App(store, library);
+  const app = new App(store, library, runtime);
   (window as unknown as { fretline: App }).fretline = app;
 
   let dragging = $state(false);

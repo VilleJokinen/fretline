@@ -4,7 +4,7 @@
 use crate::fsutil::{atomic_write, is_tmp};
 use crate::paths::{is_valid_id, song_dir};
 use serde::Serialize;
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
@@ -99,7 +99,7 @@ pub fn list(root: &Path) -> Vec<LibraryEntry> {
         .filter(|id| is_valid_id(id))
         .filter_map(|id| entry(root, &id))
         .collect();
-    out.sort_by(|a, b| b.added_at.cmp(&a.added_at));
+    out.sort_by_key(|a| std::cmp::Reverse(a.added_at));
     out
 }
 
@@ -160,7 +160,7 @@ pub fn rename(root: &Path, id: &str, title: &str, artist: Option<&str>) -> Resul
     let path = dir.join("meta.json");
     let mut meta = read_json(&path)
         .and_then(|v| v.as_object().cloned())
-        .unwrap_or_else(Map::new);
+        .unwrap_or_default();
     meta.insert("title".into(), json!(title));
     match artist {
         Some(a) => meta.insert("artist".into(), json!(a)),

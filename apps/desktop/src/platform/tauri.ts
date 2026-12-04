@@ -6,6 +6,7 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { entryFromMeta, loadBuiltins, type LibraryBackend, type SongEntry, type SongFormat } from '../library/library.ts';
+import { parseOpenCommand, type OpenCommand, type RuntimeBridge, type RuntimeState } from '../runtime/runtime.ts';
 import type { KeyValueStore } from '../settings/settings.ts';
 
 export { isTauri };
@@ -76,5 +77,36 @@ export class TauriStore implements KeyValueStore {
   set(key: string, value: unknown): void {
     this.cache.set(key, value);
     invoke('kv_set', { key, value }).catch((e) => console.error(`saving ${key} failed`, e));
+  }
+}
+
+/** Heartbeat state goes to the Rust shell, which writes runtime/app.json; MCP commands come back. */
+export class TauriRuntime implements RuntimeBridge {
+  private last = '';
+
+  report(state: RuntimeState): void {
+    const key = JSON.stringify(state);
+    if (key === this.last) return;
+    this.last = key;
+    invoke('runtime_report', { ui: state }).catch((e) => console.error('runtime_report failed', e));
+  }
+
+  onCommands(fn: (commands: OpenCommand[]) => void): void {
+    let busy = false;
+    const take = async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        const raw = await invoke<unknown[]>('runtime_take_commands');
+        const cmds = raw.map(parseOpenCommand).filter((c): c is OpenCommand => c !== null);
+        if (cmds.length) fn(cmds);
+      } catch (e) {
+        console.error('runtime_take_commands failed', e);
+      } finally {
+        busy = false;
+      }
+    };
+    void listen('runtime:commands', () => void take());
+    void take();
   }
 }

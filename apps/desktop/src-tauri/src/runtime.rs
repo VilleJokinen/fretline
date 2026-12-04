@@ -1,0 +1,197 @@
+//! MCP ↔ app runtime files (docs/09): the heartbeat `runtime/app.json`, written
+//! every 2 s while the app runs, and the command queue `runtime/commands/`,
+//! written by the MCP server and drained here.
+
+use crate::fsutil::{atomic_write, is_tmp};
+use crate::paths::is_valid_id;
+use serde_json::{json, Map, Value};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+/// Commands older than this are dropped unhandled: no surprise song switches hours later.
+pub const COMMAND_MAX_AGE_MS: u64 = 10 * 60 * 1000;
+
+pub fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// What the UI reports: `openSongId`, `position`, `playing`.
+#[derive(Default)]
+pub struct UiState(pub Map<String, Value>);
+
+fn heartbeat_path(root: &Path) -> PathBuf {
+    root.join("runtime").join("app.json")
+}
+
+pub fn heartbeat(pid: u32, version: &str, now: u64, ui: &UiState) -> Value {
+    let mut v = json!({ "pid": pid, "version": version, "updatedAt": iso8601(now) });
+    let obj = v.as_object_mut().unwrap();
+    for key in ["openSongId", "position", "playing"] {
+        if let Some(x) = ui.0.get(key) {
+            obj.insert(key.into(), x.clone());
+        }
+    }
+    v
+}
+
+pub fn write_heartbeat(root: &Path, beat: &Value) -> std::io::Result<()> {
+    atomic_write(
+        &heartbeat_path(root),
+        &serde_json::to_vec_pretty(beat).unwrap(),
+    )
+}
+
+pub fn remove_heartbeat(root: &Path) {
+    let _ = fs::remove_file(heartbeat_path(root));
+}
+
+fn command_files(root: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir(root.join("runtime").join("commands")) else {
+        return vec![];
+    };
+    let mut files: Vec<PathBuf> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| !is_tmp(p) && p.extension().is_some_and(|e| e == "json"))
+        .collect();
+    // ULID names sort in creation order.
+    files.sort();
+    files
+}
+
+pub fn has_commands(root: &Path) -> bool {
+    !command_files(root).is_empty()
+}
+
+/// Valid `open` commands in queue order. Every file read is deleted: handled,
+/// stale, unknown and malformed alike.
+pub fn take_commands(root: &Path, now: u64) -> Vec<Value> {
+    let mut out = vec![];
+    for path in command_files(root) {
+        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+        let created = ulid::Ulid::from_string(stem).ok().map(|u| u.timestamp_ms());
+        let cmd = fs::read(&path)
+            .ok()
+            .and_then(|b| serde_json::from_slice::<Value>(&b).ok());
+        let _ = fs::remove_file(&path);
+        let fresh = created.is_some_and(|t| now.saturating_sub(t) <= COMMAND_MAX_AGE_MS);
+        match cmd {
+            Some(c) if fresh && is_open_command(&c) => out.push(c),
+            Some(c) if fresh => eprintln!("ignoring unknown runtime command {stem}: {c}"),
+            _ => eprintln!("dropping stale or unreadable runtime command {stem}"),
+        }
+    }
+    out
+}
+
+fn is_open_command(c: &Value) -> bool {
+    c["v"] == 1 && c["cmd"] == "open" && c["songId"].as_str().is_some_and(is_valid_id)
+}
+
+/// Milliseconds since the epoch as `YYYY-MM-DDTHH:MM:SS.mmmZ`.
+pub fn iso8601(ms: u64) -> String {
+    let secs = ms / 1000;
+    let (days, rem) = ((secs / 86_400) as i64, secs % 86_400);
+    // Howard Hinnant's civil_from_days.
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!(
+        "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}.{:03}Z",
+        rem / 3600,
+        rem % 3600 / 60,
+        rem % 60,
+        ms % 1000
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_root(name: &str) -> PathBuf {
+        let root = std::env::temp_dir().join(format!("fretline-rt-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        crate::paths::ensure_layout(&root).unwrap();
+        root
+    }
+
+    #[test]
+    fn formats_iso8601() {
+        assert_eq!(iso8601(0), "1970-01-01T00:00:00.000Z");
+        assert_eq!(iso8601(1_796_386_712_643), "2026-12-04T12:18:32.643Z");
+        assert_eq!(iso8601(951_782_400_000), "2000-02-29T00:00:00.000Z");
+    }
+
+    #[test]
+    fn heartbeat_carries_ui_state() {
+        let mut ui = UiState::default();
+        ui.0.insert("openSongId".into(), json!("01JE8Q7Z3K5V9X2M4N6P8R0T1W"));
+        ui.0.insert("playing".into(), json!(true));
+        ui.0.insert("junk".into(), json!(1));
+        let b = heartbeat(7, "0.1.0", 0, &ui);
+        assert_eq!(b["pid"], 7);
+        assert_eq!(b["playing"], true);
+        assert_eq!(b["openSongId"], "01JE8Q7Z3K5V9X2M4N6P8R0T1W");
+        assert!(b.get("junk").is_none());
+
+        let root = temp_root("hb");
+        write_heartbeat(&root, &b).unwrap();
+        assert!(heartbeat_path(&root).is_file());
+        remove_heartbeat(&root);
+        assert!(!heartbeat_path(&root).exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn takes_fresh_open_commands_in_order() {
+        let root = temp_root("cmd");
+        let dir = root.join("runtime").join("commands");
+        let now = 1_796_386_712_643u64;
+        let id = "01JE8Q7Z3K5V9X2M4N6P8R0T1W";
+        let write = |t: u64, v: Value| {
+            let name = ulid::Ulid::from_parts(t, 1).to_string();
+            fs::write(dir.join(format!("{name}.json")), v.to_string()).unwrap();
+        };
+        write(
+            now - 1000,
+            json!({ "v": 1, "cmd": "open", "songId": id, "bar": 2 }),
+        );
+        write(
+            now - 2000,
+            json!({ "v": 1, "cmd": "open", "songId": id, "bar": 1 }),
+        );
+        write(
+            now - COMMAND_MAX_AGE_MS - 1,
+            json!({ "v": 1, "cmd": "open", "songId": id }),
+        );
+        write(now - 500, json!({ "v": 1, "cmd": "seek", "songId": id }));
+        write(
+            now - 400,
+            json!({ "v": 1, "cmd": "open", "songId": "../x" }),
+        );
+        fs::write(dir.join("garbage.json"), "{").unwrap();
+        fs::write(dir.join("x.json.tmp-1"), "{}").unwrap();
+
+        assert!(has_commands(&root));
+        let cmds = take_commands(&root, now);
+        assert_eq!(cmds.len(), 2);
+        assert_eq!(cmds[0]["bar"], 1);
+        assert_eq!(cmds[1]["bar"], 2);
+        // Everything but the half-written temp file is gone.
+        let left: Vec<_> = fs::read_dir(&dir).unwrap().flatten().collect();
+        assert_eq!(left.len(), 1);
+        assert!(!has_commands(&root));
+        fs::remove_dir_all(root).unwrap();
+    }
+}
