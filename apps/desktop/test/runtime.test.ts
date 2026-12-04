@@ -55,3 +55,11 @@ describe('runtime', () => {
     expect(positionOf(tl, sections, 99)).toBeNull();
   });
 });
+
+describe('shared runtime contract', () => {
+  test('parses the open command the MCP server writes', async () => {
+    const { readFileSync } = await import('node:fs');
+    const cmd = JSON.parse(readFileSync(new URL('../../../packages/fixtures/runtime/open-command.json', import.meta.url), 'utf8'));
+    expect(parseOpenCommand(cmd)).toEqual({ songId: cmd.songId, section: 'verse', bar: 3, loop: true, speed: 0.75 });
+  });
+});

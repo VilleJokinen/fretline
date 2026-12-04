@@ -8,6 +8,7 @@
   import Mixer from './components/Mixer.svelte';
   import ScoreView from './components/ScoreView.svelte';
   import SettingsDialog from './components/SettingsDialog.svelte';
+  import ShortcutHelp from './components/ShortcutHelp.svelte';
   import StatsPanel from './components/StatsPanel.svelte';
   import Transport from './components/Transport.svelte';
   import UpdateBanner from './components/UpdateBanner.svelte';
@@ -66,9 +67,10 @@
   {#if showLibrary}
     <Library {app} />
   {/if}
-  <main>
+  <!-- The previous song's score stays in the alphaTab host until another one renders; hide it behind a load error. -->
+  <main class:stale={!!app.loadError && !app.score}>
     {#if app.loadError}
-      <div class="problem">
+      <div class="problem" role="alert">
         <strong>{app.loadError}</strong>
         {#if app.diagnostics.length}
           <ul>
@@ -76,6 +78,16 @@
               <li><code>{d.code}</code> {d.message} <span class="path">{d.path}</span></li>
             {/each}
           </ul>
+          {#if app.current?.format === 'json'}
+            <p class="next">
+              {app.current.author === 'claude'
+                ? 'Ask Claude to fix this song. It reopens here once it is saved.'
+                : 'Fix the file and import it again.'}
+            </p>
+          {/if}
+        {/if}
+        {#if app.current?.source === 'imported'}
+          <button onclick={() => app.current && app.removeSong(app.current)}>Remove from library</button>
         {/if}
       </div>
     {/if}
@@ -101,11 +113,17 @@
   <div class="drop">Drop Guitar Pro, MusicXML, alphaTex or Song JSON files to import</div>
 {/if}
 {#if app.toast}
-  <div class="toast" role="status">{app.toast}</div>
+  <div class="toast" role="status">
+    {app.toast}
+    {#if app.toastAction}
+      <button class="toast-action" onclick={() => app.runToastAction()}>{app.toastAction.label}</button>
+    {/if}
+  </div>
 {/if}
 
 <UpdateBanner {app} />
 <SettingsDialog {app} />
+<ShortcutHelp {app} />
 
 <style>
   .app {
@@ -137,6 +155,9 @@
     min-height: 0;
     min-width: 0;
   }
+  main.stale :global(.scroller) {
+    visibility: hidden;
+  }
   .status {
     position: absolute;
     top: 10px;
@@ -154,6 +175,10 @@
     border: 1px solid var(--danger);
     border-radius: 8px;
     background: var(--surface);
+  }
+  .problem .next {
+    margin: 8px 0;
+    color: var(--text-dim);
   }
   .problem ul {
     margin: 8px 0 0;
@@ -186,5 +211,11 @@
     background: var(--surface2);
     border: 1px solid var(--border);
     z-index: 30;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .toast-action {
+    font-weight: 600;
   }
 </style>

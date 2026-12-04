@@ -12,6 +12,7 @@
     "dev:web": "cd apps/desktop && bun run dev",
     "build:web": "cd apps/desktop && bun run build",
     "test": "bun test",
+    "test:e2e": "cd apps/desktop && playwright test",
     "test:update-golden": "UPDATE_GOLDEN=1 bun test packages/song-core/test/golden.test.ts",
     "typecheck": "tsc -p packages/song-core --noEmit && tsc -p packages/mcp-server --noEmit && cd apps/desktop && bun run check --threshold error",
     "lint": "prettier --check . && eslint .",
@@ -30,6 +31,7 @@
   "devDependencies": {
     "@coderline/alphatab": "1.9.0",
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "1.63.0",
     "@types/bun": "^1.4.5",
     "eslint": "^10.16.0",
     "fast-check": "^4.11.0",

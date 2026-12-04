@@ -25,6 +25,17 @@ use tauri::{Emitter, Manager, RunEvent, State};
 struct AppState {
     root: PathBuf,
     ui: Arc<Mutex<runtime::UiState>>,
+    list_cache: Arc<library::ListCache>,
+}
+
+/// Run file reads on the blocking pool. Synchronous commands run on the main
+/// thread, where a slow disk or a large library would stall the window.
+async fn blocking<T: Send + 'static>(
+    f: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -33,20 +44,29 @@ fn data_dir(state: State<AppState>) -> String {
 }
 
 #[tauri::command]
-fn library_list(state: State<AppState>) -> Vec<LibraryEntry> {
-    library::list(&state.root)
+async fn library_list(state: State<'_, AppState>) -> Result<Vec<LibraryEntry>, String> {
+    let (root, cache) = (state.root.clone(), state.list_cache.clone());
+    blocking(move || Ok(library::list_cached(&root, &cache))).await
 }
 
 #[tauri::command]
-fn library_entry(state: State<AppState>, id: String) -> Option<LibraryEntry> {
-    library::entry(&state.root, &id)
+async fn library_entry(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<Option<LibraryEntry>, String> {
+    let root = state.root.clone();
+    blocking(move || Ok(library::entry(&root, &id))).await
 }
 
 /// Raw bytes of the song file, sent without JSON encoding.
 #[tauri::command]
-fn library_read(state: State<AppState>, id: String) -> Result<Response, String> {
-    library::read(&state.root, &id).map(Response::new)
+async fn library_read(state: State<'_, AppState>, id: String) -> Result<Response, String> {
+    let root = state.root.clone();
+    blocking(move || library::read(&root, &id).map(Response::new)).await
 }
+
+// Writes stay synchronous: they run one at a time in the order the UI sent
+// them, so a later kv_set or stats_append can't land before an earlier one.
 
 /// Body: raw file bytes. Header `x-file-name`: URI-encoded original file name.
 #[tauri::command]
@@ -64,8 +84,13 @@ fn library_import(state: State<AppState>, request: Request) -> Result<LibraryEnt
 }
 
 #[tauri::command]
-fn library_remove(state: State<AppState>, id: String) -> Result<(), String> {
-    library::remove(&state.root, &id)
+fn library_remove(state: State<AppState>, id: String) -> Result<String, String> {
+    library::remove(&state.root, &id, runtime::now_ms())
+}
+
+#[tauri::command]
+fn library_restore(state: State<AppState>, id: String, trash_name: String) -> Result<(), String> {
+    library::restore(&state.root, &id, &trash_name)
 }
 
 #[tauri::command]
@@ -79,8 +104,9 @@ fn library_rename(
 }
 
 #[tauri::command]
-fn kv_get(state: State<AppState>, key: String) -> Option<Value> {
-    store::get(&state.root, &key)
+async fn kv_get(state: State<'_, AppState>, key: String) -> Result<Option<Value>, String> {
+    let root = state.root.clone();
+    blocking(move || Ok(store::get(&root, &key))).await
 }
 
 #[tauri::command]
@@ -95,6 +121,7 @@ fn stats_append(state: State<AppState>, id: String, text: String) -> Result<u64,
     stats::append(&state.root, &id, &text)
 }
 
+// Stats reads stay synchronous too, so they never interleave with stats_compact.
 #[tauri::command]
 fn stats_read(state: State<AppState>, id: String) -> Result<String, String> {
     stats::read(&state.root, &id)
@@ -103,6 +130,15 @@ fn stats_read(state: State<AppState>, id: String) -> Result<String, String> {
 #[tauri::command]
 fn stats_read_summary(state: State<AppState>, id: String) -> Result<String, String> {
     stats::read_summary(&state.root, &id)
+}
+
+/// Song id → when its stats were last written, for "last practiced" in the library.
+#[tauri::command]
+async fn stats_last_practiced(
+    state: State<'_, AppState>,
+) -> Result<std::collections::HashMap<String, u64>, String> {
+    let root = state.root.clone();
+    blocking(move || Ok(stats::last_written(&root))).await
 }
 
 /// Roll old practice events into `stats/<id>.summary.json` and cut them from the log.
@@ -188,8 +224,9 @@ fn runtime_report(state: State<AppState>, ui: serde_json::Map<String, Value>) {
 /// Drain the MCP command queue. The UI calls this at startup and whenever
 /// `runtime:commands` fires, so commands that arrive while it loads aren't lost.
 #[tauri::command]
-fn runtime_take_commands(state: State<AppState>) -> Vec<Value> {
-    runtime::take_commands(&state.root, runtime::now_ms())
+async fn runtime_take_commands(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
+    let root = state.root.clone();
+    blocking(move || Ok(runtime::take_commands(&root, runtime::now_ms()))).await
 }
 
 /// Heartbeat every 2 s; poll the command queue every 250 ms and ping the UI.
@@ -277,12 +314,17 @@ pub fn run() {
             let root = paths::resolve_data_dir();
             paths::ensure_layout(&root)?;
             fsutil::sweep_tmp(&root, 2);
+            library::purge_trash(&root, runtime::now_ms());
             if let Err(e) = start_watcher(app.handle(), root.clone()) {
                 eprintln!("library watcher unavailable: {e}");
             }
             let ui = Arc::new(Mutex::new(runtime::UiState::default()));
             start_runtime(app.handle(), root.clone(), ui.clone());
-            app.manage(AppState { root, ui });
+            app.manage(AppState {
+                root,
+                ui,
+                list_cache: Arc::default(),
+            });
             if let Ok(dir) = mcp_dir(app.handle()) {
                 let version = app.package_info().version.to_string();
                 updater::sync_mcp_server(app.handle(), dir, version);
@@ -297,12 +339,14 @@ pub fn run() {
             library_import,
             library_remove,
             library_rename,
+            library_restore,
             kv_get,
             kv_set,
             stats_append,
             stats_read,
             stats_read_summary,
             stats_compact,
+            stats_last_practiced,
             runtime_report,
             runtime_take_commands,
             mcp_info,

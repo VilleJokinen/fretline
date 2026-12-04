@@ -45,8 +45,10 @@ export class TauriLibrary implements LibraryBackend {
     return toEntry(raw);
   }
 
-  async remove(id: string): Promise<void> {
-    if (!id.startsWith('builtin:')) await invoke('library_remove', { id });
+  async remove(id: string): Promise<(() => Promise<void>) | undefined> {
+    if (id.startsWith('builtin:')) return;
+    const trashName = await invoke<string>('library_remove', { id });
+    return () => invoke('library_restore', { id, trashName });
   }
 
   async rename(id: string, title: string, artist?: string): Promise<void> {
@@ -156,6 +158,9 @@ export class TauriStats implements StatsBackend {
   }
   compact(songId: string, summary: string, dropBytes: number): Promise<void> {
     return invoke('stats_compact', { id: songId, summary, dropBytes });
+  }
+  lastPracticed(): Promise<Record<string, number>> {
+    return invoke<Record<string, number>>('stats_last_practiced');
   }
 }
 

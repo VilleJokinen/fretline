@@ -19,8 +19,20 @@ import {
   type GoalProgress,
   type PracticeStats,
 } from '@fretline/song-core';
-import { BrowserLibrary, formatOf, prepare, searchLibrary, type LibraryBackend, type SongEntry } from './library/library.ts';
-import { AlphaTabPlayer, type LoadedScore } from './player/AlphaTabPlayer.ts';
+import { checkImport } from './library/importCheck.ts';
+import {
+  BrowserLibrary,
+  isNewSong,
+  markOpened,
+  prepare,
+  searchLibrary,
+  tagCounts,
+  toggleTagInQuery,
+  type LibraryBackend,
+  type NewSongs,
+  type SongEntry,
+} from './library/library.ts';
+import type { AlphaTabPlayer, LoadedScore } from './player/AlphaTabPlayer.ts';
 import { PlaybackClock } from './player/clock.ts';
 import { barIndexAtTick, barRange, msToTick, tempoAtTick, tickToMs, type Timeline } from './player/timeline.ts';
 import {
@@ -67,6 +79,19 @@ export interface LoopState {
   enabled: boolean;
 }
 
+function sameEntry(a: SongEntry, b: SongEntry): boolean {
+  return (
+    a.title === b.title &&
+    a.artist === b.artist &&
+    a.format === b.format &&
+    a.author === b.author &&
+    a.source === b.source &&
+    a.addedAt === b.addedAt &&
+    a.difficulty === b.difficulty &&
+    a.tags.join('\n') === b.tags.join('\n')
+  );
+}
+
 const GUITAR_PROGRAMS = { min: 24, max: 31 };
 const PREV_BAR_GRACE_MS = 600;
 const IDLE_CHECK_MS = 30_000;
@@ -75,8 +100,12 @@ const UPDATE_CHECK_DELAY_MS = 4000;
 
 export class App {
   settings = $state<Settings>(mergeSettings(undefined));
-  entries = $state<SongEntry[]>([]);
+  /** Replaced wholesale on every refresh, never mutated: no deep proxy needed. */
+  entries = $state.raw<SongEntry[]>([]);
   query = $state('');
+  readonly filtered = $derived(searchLibrary(this.entries, this.query));
+  /** Tags across the library, for the tag bar under the list. */
+  readonly tags = $derived(tagCounts(this.entries));
   current = $state<SongEntry | null>(null);
   diagnostics = $state<Diagnostic[]>([]);
   loadError = $state<string | null>(null);
@@ -100,7 +129,12 @@ export class App {
   myPartMuted = $state(false);
   practiceMode = $state(false);
   settingsOpen = $state(false);
+  helpOpen = $state(false);
   toast = $state<string | null>(null);
+  /** Which Claude songs were opened since the "new" badge started being tracked. */
+  private newSongs = $state.raw<NewSongs>({ since: 0, opened: [] });
+  /** Optional button on the toast, e.g. Undo after removing a song. */
+  toastAction = $state<{ label: string; run: () => void } | null>(null);
 
   // In-app updates (desktop only).
   /** The newer release offered in the update banner. */
@@ -155,30 +189,56 @@ export class App {
     private readonly store: KeyValueStore = new LocalStore(),
     readonly library: LibraryBackend = new BrowserLibrary(),
     private readonly runtime?: RuntimeBridge,
-    statsBackend: StatsBackend = new MemoryStats(),
+    private readonly statsBackend: StatsBackend = new MemoryStats(),
     private readonly onBeforeClose?: (fn: () => Promise<void>) => void,
   ) {
     this.stats = new StatsWriter(statsBackend);
     this.recorder = new PracticeRecorder((id, events) => {
       this.stats.write(id, events);
       this.statsVersion++;
+      if (events.length) this.lastPracticed = { ...this.lastPracticed, [id]: Date.now() };
       if (events.some((e) => e.e === 'session_end')) this.scheduleDaily([id]);
     });
     this.settings = mergeSettings(store.get('settings'));
+    this.newSongs = this.loadNewSongs();
     this.keymap = buildKeymap(this.settings.shortcuts);
     this.view = this.settings.display.defaultView;
     this.zoom = this.settings.display.zoom;
     applyThemeCss(this.settings.theme);
   }
 
-  get filtered(): SongEntry[] {
-    return searchLibrary(this.entries, this.query);
+  /** Song id → last practiced (ms); see {@link StatsBackend.lastPracticed}. */
+  lastPracticed = $state.raw<Record<string, number>>({});
+
+  toggleTag(tag: string): void {
+    this.query = toggleTagInQuery(this.query, tag);
+  }
+
+  isNew(e: SongEntry): boolean {
+    return isNewSong(e, this.newSongs);
   }
 
   // ── Lifecycle ──────────────────────────────────────────────────────────
 
+  /** Settles once the player exists (alphaTab is loaded on demand, see attach). */
+  private playerReady: Promise<void> = Promise.resolve();
+
+  /**
+   * Create the player in `element`. alphaTab (1.2 MB of JS) is imported here rather than
+   * statically, so the shell and library paint before it is parsed and compiled.
+   */
   attach(element: HTMLElement): void {
-    const p = new AlphaTabPlayer(element, { theme: this.settings.theme, view: this.view, scale: this.zoom });
+    this.playerReady = import('./player/AlphaTabPlayer.ts').then(
+      ({ AlphaTabPlayer }) =>
+        this.setupPlayer(new AlphaTabPlayer(element, { theme: this.settings.theme, view: this.view, scale: this.zoom })),
+      (e: unknown) => {
+        console.error(e);
+        this.loadError = `The score player failed to load: ${(e as Error).message}`;
+      },
+    );
+  }
+
+  private setupPlayer(p: AlphaTabPlayer): void {
     this.player = p;
     p.masterVolume = this.settings.audio.masterVolume;
     p.countIn = this.settings.practice.countIn;
@@ -213,7 +273,12 @@ export class App {
   }
 
   async refreshLibrary(): Promise<void> {
-    this.entries = await this.library.list();
+    const prev = new Map(this.entries.map((e) => [e.id, e]));
+    // Keep unchanged entries as the same objects, so the list only re-renders the rows that changed.
+    this.entries = (await this.library.list()).map((e) => {
+      const old = prev.get(e.id);
+      return old && sameEntry(old, e) ? old : e;
+    });
   }
 
   async start(): Promise<void> {
@@ -227,9 +292,16 @@ export class App {
     else window.addEventListener('pagehide', () => void this.endPractice());
     await this.refreshLibrary();
     void this.refreshDaily();
+    this.statsBackend
+      .lastPracticed?.()
+      .then((m) => (this.lastPracticed = { ...m, ...this.lastPracticed }))
+      .catch((e) => console.error('reading last practiced failed', e));
+    const opensBefore = this.openSeq;
+    await this.playerReady;
+    // Skip the startup song if the user picked one while the player was loading.
     const last = this.store.get('lastSong');
     const entry = this.entries.find((e) => e.id === last) ?? this.entries[0];
-    if (entry) await this.open(entry);
+    if (entry && this.openSeq === opensBefore) await this.open(entry);
     if (this.runtime) {
       const rt = this.runtime;
       $effect.root(() => {
@@ -339,11 +411,27 @@ export class App {
 
   // ── Songs ──────────────────────────────────────────────────────────────
 
+  private loadNewSongs(): NewSongs {
+    const v = this.store.get('libraryNew') as Partial<NewSongs> | undefined;
+    if (v && typeof v.since === 'number' && Array.isArray(v.opened)) {
+      return { since: v.since, opened: v.opened.filter((x): x is string => typeof x === 'string') };
+    }
+    const fresh = { since: Date.now(), opened: [] };
+    this.store.set('libraryNew', fresh);
+    return fresh;
+  }
+
+  /** Bumped by every open(); an open that resumes after a newer one started gives way to it. */
+  private openSeq = 0;
+
   async open(entry: SongEntry): Promise<void> {
+    const seq = ++this.openSeq;
+    await this.playerReady;
     const p = this.player;
-    if (!p) return;
+    if (!p || seq !== this.openSeq) return;
     if (this.playing) p.pause();
     const [stored] = await Promise.all([this.library.read(entry.id), this.store.load?.(`view.${entry.id}`)]);
+    if (seq !== this.openSeq) return;
     if (!stored) {
       this.loadError = `Song ${entry.title} is no longer in the library.`;
       return;
@@ -355,6 +443,10 @@ export class App {
     this.timeline = null;
     this.mixer = [];
     this.store.set('lastSong', entry.id);
+    if (this.isNew(entry)) {
+      this.newSongs = markOpened(this.newSongs, entry.id, this.entries);
+      this.store.set('libraryNew', this.newSongs);
+    }
 
     const src = prepare(entry.format, stored.data);
     const song = src.kind === 'tex' ? src.song : undefined;
@@ -364,6 +456,10 @@ export class App {
     this.stopTrainer();
     this.passValid = false;
     this.syncPractice();
+    // Don't carry the previous song's position or loop over, even if this one fails to load.
+    this.loop = null;
+    this.clock.sync(0, true);
+    this.bar = 0;
     if (src.kind === 'invalid') {
       this.pendingCommand = null;
       this.diagnostics = src.diagnostics;
@@ -376,8 +472,8 @@ export class App {
     this.zoom = view.zoom ?? this.settings.display.zoom;
     this.view = view.view ?? this.settings.display.defaultView;
     p.speed = this.speed;
-    p.setScale(this.zoom);
-    p.setView(this.view);
+    // The load below renders; setScale/setView would re-render the outgoing song twice first.
+    p.configure(this.view, this.zoom);
     this.clock.setSpeed(this.speed);
     this.clock.sync(0, true);
     this.bar = 0;
@@ -490,18 +586,34 @@ export class App {
   private pendingBar: number | null = null;
 
   async importFiles(files: FileList | File[]): Promise<void> {
+    const list = Array.from(files);
+    const failed: string[] = [];
     let last: SongEntry | null = null;
-    for (const file of Array.from(files)) {
-      if (!formatOf(file.name)) {
-        this.notify(`Can't import ${file.name}: unsupported file type.`);
-        continue;
-      }
+    for (const file of list) {
       try {
-        last = await this.library.add(file.name, new Uint8Array(await file.arrayBuffer()));
-        this.markOwnWrite(last.id);
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const check = await checkImport(file.name, bytes);
+        if (!check.ok) {
+          failed.push(`${file.name}: ${check.reason}`);
+          continue;
+        }
+        let entry = await this.library.add(file.name, bytes);
+        this.markOwnWrite(entry.id);
+        if (entry.format !== 'json' && check.title && check.title !== entry.title) {
+          await this.library.rename(entry.id, check.title, check.artist);
+          entry = { ...entry, title: check.title, artist: check.artist };
+        }
+        last = entry;
       } catch (e) {
-        this.notify(`Import failed: ${(e as Error).message}`);
+        failed.push(`${file.name}: ${(e as Error).message}`);
       }
+    }
+    if (failed.length === 1) this.notify(`Can't import ${failed[0]}.`);
+    else if (failed.length) {
+      console.warn('Imports failed:\n' + failed.join('\n'));
+      this.notify(
+        `${failed.length} of ${list.length} files could not be imported: ${failed.map((f) => f.slice(0, f.indexOf(':'))).join(', ')}.`,
+      );
     }
     await this.refreshLibrary();
     if (last) await this.open(last);
@@ -509,8 +621,32 @@ export class App {
 
   async removeSong(entry: SongEntry): Promise<void> {
     this.markOwnWrite(entry.id);
-    await this.library.remove(entry.id);
+    let undo: (() => Promise<void>) | undefined;
+    try {
+      undo = await this.library.remove(entry.id);
+    } catch (e) {
+      this.notify(`Couldn't remove ${entry.title}: ${(e as Error).message}`);
+      return;
+    }
     await this.refreshLibrary();
+    // Don't leave a deleted song on screen.
+    const wasOpen = this.current?.id === entry.id;
+    if (wasOpen && this.entries[0]) await this.open(this.entries[0]);
+    if (!undo) return;
+    const restore = undo;
+    this.notify(`Moved ${entry.title} to the trash.`, {
+      label: 'Undo',
+      run: () => {
+        this.markOwnWrite(entry.id);
+        restore()
+          .then(() => this.refreshLibrary())
+          .then(() => {
+            const back = this.entries.find((e) => e.id === entry.id);
+            if (wasOpen && back) return this.open(back);
+          })
+          .catch((e: Error) => this.notify(`Couldn't restore ${entry.title}: ${e.message}`));
+      },
+    });
   }
 
   pickFile(): void {
@@ -1076,10 +1212,25 @@ export class App {
     }, 250);
   }
 
-  notify(message: string): void {
+  notify(message: string, action?: { label: string; run: () => void }): void {
     this.toast = message;
+    this.toastAction = action ?? null;
     clearTimeout(this.toastTimer);
-    this.toastTimer = window.setTimeout(() => (this.toast = null), 3500);
+    this.toastTimer = window.setTimeout(
+      () => {
+        this.toast = null;
+        this.toastAction = null;
+      },
+      action ? 8000 : 3500,
+    );
+  }
+
+  runToastAction(): void {
+    const action = this.toastAction;
+    clearTimeout(this.toastTimer);
+    this.toast = null;
+    this.toastAction = null;
+    action?.run();
   }
 
   // ── Keyboard ───────────────────────────────────────────────────────────
@@ -1090,7 +1241,8 @@ export class App {
       if (e.key === 'Escape') target.blur();
       return;
     }
-    const action = actionFor(this.keymap, e);
+    // "?" opens the cheat sheet on any keyboard layout, whatever key produces it.
+    const action = actionFor(this.keymap, e) ?? (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey ? 'help' : undefined);
     if (!action) return;
     e.preventDefault();
     this.run(action);
@@ -1163,6 +1315,9 @@ export class App {
         return this.toggleTrainer();
       case 'stats':
         this.statsOpen = !this.statsOpen;
+        return;
+      case 'help':
+        this.helpOpen = !this.helpOpen;
         return;
     }
   }

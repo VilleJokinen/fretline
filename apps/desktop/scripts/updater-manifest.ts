@@ -1,9 +1,11 @@
-// latest.json for the Tauri updater (docs/12#releases), from the signed installers of a release build.
+// latest.json for the Tauri updater (docs/12#releases), from the `.sig` files of a release's installers.
 //
-// Usage: bun scripts/updater-manifest.ts <version> <bundle dir> <out file> [notes file]
-//   <bundle dir> is src-tauri/target/release/bundle, built with tauri.updater.conf.json so every
-//   installer has a .sig next to it. The app asks for `windows-x86_64-<installer>` first, so an
-//   MSI install keeps updating from the MSI and an NSIS install from the NSIS setup.
+// Usage: bun scripts/updater-manifest.ts <version> <dir with the .sig files> <out file> [notes file]
+//   Each platform's release job uploads its installers with a `.sig` next to them (built with
+//   tauri.updater.conf.json); the `manifest` job downloads just the `.sig` files, since the
+//   installer's name is the signature's name without `.sig`. The app asks for
+//   `windows-x86_64-<installer>` first, so an MSI install keeps updating from the MSI and an
+//   NSIS install from the NSIS setup.
 
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -28,6 +30,19 @@ export function assetUrl(version: string, file: string): string {
   return `https://github.com/${REPO}/releases/download/v${version}/${encodeURIComponent(file)}`;
 }
 
+/**
+ * Release asset name → updater targets. Names are what the release workflow uploads:
+ * Tauri's own names, except the macOS tarball, which the workflow renames (Tauri's has no version).
+ * The macOS bundle is universal, so Apple Silicon and Intel share one tarball; on Linux only the
+ * AppImage updates in place (a .deb is reinstalled by hand).
+ */
+const ASSETS: { suffix: (version: string) => string; targets: string[] }[] = [
+  { suffix: (v) => `_${v}_x64-setup.exe`, targets: ['windows-x86_64-nsis'] },
+  { suffix: (v) => `_${v}_x64_en-US.msi`, targets: ['windows-x86_64-msi'] },
+  { suffix: (v) => `_${v}_universal.app.tar.gz`, targets: ['darwin-aarch64', 'darwin-x86_64'] },
+  { suffix: (v) => `_${v}_amd64.AppImage`, targets: ['linux-x86_64-appimage', 'linux-x86_64'] },
+];
+
 /** NSIS is the plain `windows-x86_64` fallback: it is the installer the README points to. */
 export function buildManifest(version: string, installers: Installer[], notes: string | undefined, now: Date): Manifest {
   const platforms: Manifest['platforms'] = {};
@@ -40,38 +55,30 @@ export function buildManifest(version: string, installers: Installer[], notes: s
   return manifest;
 }
 
-/** The single `<name><ext>` in `dir` that has a `.sig` next to it, and that signature. */
-async function signed(dir: string, ext: string, version: string): Promise<{ file: string; signature: string } | null> {
-  let names: string[];
-  try {
-    names = await readdir(dir);
-  } catch {
-    return null;
-  }
-  const files = names.filter((n) => n.endsWith(ext) && n.includes(`_${version}_`) && names.includes(`${n}.sig`));
-  if (files.length > 1) throw new Error(`more than one ${ext} for ${version} in ${dir}: ${files.join(', ')}`);
-  const file = files[0];
-  if (!file) return null;
-  return { file, signature: (await readFile(join(dir, `${file}.sig`), 'utf8')).trim() };
-}
-
-export async function findInstallers(bundleDir: string, version: string): Promise<Installer[]> {
+/** One installer per updater target for `version`, from the `<installer>.sig` files in `dir`. */
+export async function findInstallers(dir: string, version: string): Promise<Installer[]> {
+  const sigs = (await readdir(dir)).filter((n) => n.endsWith('.sig'));
   const out: Installer[] = [];
-  const nsis = await signed(join(bundleDir, 'nsis'), '-setup.exe', version);
-  if (nsis) out.push({ target: 'windows-x86_64-nsis', ...nsis });
-  const msi = await signed(join(bundleDir, 'msi'), '.msi', version);
-  if (msi) out.push({ target: 'windows-x86_64-msi', ...msi });
+  for (const { suffix, targets } of ASSETS) {
+    const s = suffix(version);
+    const found = sigs.filter((n) => n.startsWith('Fretline') && n.slice(0, -'.sig'.length).endsWith(s));
+    if (found.length > 1) throw new Error(`more than one ${s} for ${version}: ${found.join(', ')}`);
+    const sig = found[0];
+    if (!sig) continue;
+    const signature = (await readFile(join(dir, sig), 'utf8')).trim();
+    for (const target of targets) out.push({ target, file: sig.slice(0, -'.sig'.length), signature });
+  }
   return out;
 }
 
 if (import.meta.main) {
-  const [version, bundleDir, outFile, notesFile] = process.argv.slice(2);
-  if (!version || !bundleDir || !outFile) {
-    console.error('usage: bun scripts/updater-manifest.ts <version> <bundle dir> <out file> [notes file]');
+  const [version, sigDir, outFile, notesFile] = process.argv.slice(2);
+  if (!version || !sigDir || !outFile) {
+    console.error('usage: bun scripts/updater-manifest.ts <version> <dir with .sig files> <out file> [notes file]');
     process.exit(2);
   }
   const notes = notesFile ? await readFile(notesFile, 'utf8') : undefined;
-  const manifest = buildManifest(version, await findInstallers(bundleDir, version), notes, new Date());
+  const manifest = buildManifest(version, await findInstallers(sigDir, version), notes, new Date());
   await writeFile(outFile, JSON.stringify(manifest, null, 2) + '\n');
   console.log(`wrote ${outFile}: ${Object.keys(manifest.platforms).join(', ')}`);
 }

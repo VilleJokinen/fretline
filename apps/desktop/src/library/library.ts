@@ -29,7 +29,8 @@ export interface LibraryBackend {
   list(): Promise<SongEntry[]>;
   read(id: string): Promise<{ entry: SongEntry; data: string | Uint8Array } | null>;
   add(name: string, data: Uint8Array): Promise<SongEntry>;
-  remove(id: string): Promise<void>;
+  /** Move to the trash. Resolves to a function that undoes it, when it can be undone. */
+  remove(id: string): Promise<(() => Promise<void>) | undefined>;
   rename(id: string, title: string, artist?: string): Promise<void>;
   /** Songs changed on disk outside the app; `'*'` means rescan everything. */
   onChange?(fn: (ids: string[]) => void): void;
@@ -37,12 +38,17 @@ export interface LibraryBackend {
 
 export const IMPORT_EXTENSIONS = ['.gp', '.gp3', '.gp4', '.gp5', '.gpx', '.musicxml', '.xml', '.mxl', '.atex', '.json'];
 
+const GP_EXTENSIONS = new Set(['.gp', '.gp3', '.gp4', '.gp5', '.gpx']);
+
 export function formatOf(fileName: string): SongFormat | null {
-  const ext = fileName.toLowerCase().slice(fileName.lastIndexOf('.'));
+  const dot = fileName.lastIndexOf('.');
+  if (dot < 0) return null;
+  const ext = fileName.toLowerCase().slice(dot);
   if (ext === '.json') return 'json';
   if (ext === '.atex' || ext === '.tex') return 'atex';
   if (ext === '.musicxml' || ext === '.xml' || ext === '.mxl') return 'musicxml';
-  if (ext.startsWith('.gp')) return 'gp';
+  // Exact list: a prefix match would take .gpg keys or .gpkg databases as Guitar Pro files.
+  if (GP_EXTENSIONS.has(ext)) return 'gp';
   return null;
 }
 
@@ -58,17 +64,21 @@ export function prepare(format: SongFormat, data: string | Uint8Array): LoadedSo
   return { kind: 'bytes', bytes: typeof data === 'string' ? new TextEncoder().encode(data) : data };
 }
 
+/** Shown for a song whose JSON has no title (or doesn't parse), instead of its id. */
+export const UNTITLED = 'Untitled song';
+
 export function entryFromMeta(
   id: string,
   meta: Record<string, unknown>,
   format: SongFormat,
   source: SongEntry['source'],
   addedAt: number,
+  fallbackTitle = UNTITLED,
 ): SongEntry {
   const author = meta.author;
   return {
     id,
-    title: typeof meta.title === 'string' && meta.title ? meta.title : id,
+    title: typeof meta.title === 'string' && meta.title ? meta.title : fallbackTitle,
     artist: typeof meta.artist === 'string' ? meta.artist : undefined,
     tags: Array.isArray(meta.tags) ? meta.tags.filter((t): t is string => typeof t === 'string') : [],
     author: author === 'claude' || author === 'user' || author === 'import' ? author : format === 'json' ? 'user' : 'import',
@@ -79,7 +89,7 @@ export function entryFromMeta(
   };
 }
 
-function entryFromSongJson(id: string, text: string, source: SongEntry['source'], addedAt: number): SongEntry {
+function entryFromSongJson(id: string, text: string, source: SongEntry['source'], addedAt: number, fallbackTitle?: string): SongEntry {
   let meta: Record<string, unknown> = {};
   try {
     const parsed = JSON.parse(text) as { meta?: Record<string, unknown> };
@@ -87,7 +97,7 @@ function entryFromSongJson(id: string, text: string, source: SongEntry['source']
   } catch {
     /* listed anyway; the validator reports it on open */
   }
-  return entryFromMeta(id, meta, 'json', source, addedAt);
+  return entryFromMeta(id, meta, 'json', source, addedAt, fallbackTitle);
 }
 
 const baseName = (name: string) => name.replace(/\.[^.]+$/, '');
@@ -111,13 +121,100 @@ export function fuzzyScore(query: string, text: string): number {
   return score;
 }
 
+/** Split a query into `#tag` filters and the free text that is fuzzy-matched. */
+export function parseQuery(query: string): { tags: string[]; text: string } {
+  const tags: string[] = [];
+  const text = query
+    .split(/\s+/)
+    .filter((w) => {
+      if (w.length > 1 && w.startsWith('#')) {
+        tags.push(w.slice(1).toLowerCase());
+        return false;
+      }
+      return true;
+    })
+    .join(' ')
+    .trim();
+  return { tags, text };
+}
+
+/** Fuzzy search over title, artist and tags; `#tag` words must match a tag exactly (case-insensitive). */
 export function searchLibrary(entries: SongEntry[], query: string): SongEntry[] {
   if (!query.trim()) return entries;
-  return entries
-    .map((e) => ({ e, s: fuzzyScore(query, [e.title, e.artist ?? '', e.tags.join(' ')].join(' ')) }))
+  const { tags, text } = parseQuery(query);
+  const tagged = tags.length
+    ? entries.filter((e) => {
+        const own = e.tags.map((t) => t.toLowerCase());
+        return tags.every((t) => own.includes(t));
+      })
+    : entries;
+  if (!text) return tagged;
+  return tagged
+    .map((e) => ({ e, s: fuzzyScore(text, [e.title, e.artist ?? '', e.tags.join(' ')].join(' ')) }))
     .filter((x) => x.s >= 0)
     .sort((a, b) => b.s - a.s)
     .map((x) => x.e);
+}
+
+/** Every tag in the library with how many songs carry it, most used first. */
+export function tagCounts(entries: SongEntry[]): { tag: string; count: number }[] {
+  const counts = new Map<string, { tag: string; count: number }>();
+  for (const e of entries) {
+    const seen = new Set<string>();
+    for (const raw of e.tags) {
+      const t = raw.trim();
+      const key = t.toLowerCase();
+      if (!t || seen.has(key)) continue;
+      seen.add(key);
+      const c = counts.get(key);
+      if (c) c.count++;
+      else counts.set(key, { tag: t, count: 1 });
+    }
+  }
+  return [...counts.values()].sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+}
+
+/** Add `#tag` to the query, or take it out if it is already there. */
+export function toggleTagInQuery(query: string, tag: string): string {
+  const { tags } = parseQuery(query);
+  const key = tag.toLowerCase();
+  const words = query.split(/\s+/).filter(Boolean);
+  const next = tags.includes(key) ? words.filter((w) => w.toLowerCase() !== `#${key}`) : [...words, `#${tag}`];
+  return next.join(' ');
+}
+
+/**
+ * "New" badge (docs/07): songs Claude wrote stay marked until opened. `since`
+ * is when the app first tracked this, so songs from before aren't all new.
+ */
+export interface NewSongs {
+  since: number;
+  opened: string[];
+}
+
+export function isNewSong(e: SongEntry, state: NewSongs): boolean {
+  return e.author === 'claude' && e.source !== 'builtin' && e.addedAt > state.since && !state.opened.includes(e.id);
+}
+
+/** Record `id` as opened, dropping ids of songs that are gone or could never be new. */
+export function markOpened(state: NewSongs, id: string, entries: SongEntry[]): NewSongs {
+  const candidates = new Set(entries.filter((e) => isNewSong(e, { since: state.since, opened: [] })).map((e) => e.id));
+  const opened = [...new Set([...state.opened, id])].filter((x) => candidates.has(x));
+  return { since: state.since, opened };
+}
+
+/** "today", "yesterday", "3d ago", "5w ago", "Mar 2025": when a song was last practiced. */
+export function practicedLabel(at: number, now: number = Date.now()): string {
+  const day = (ms: number) => {
+    const d = new Date(ms);
+    return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000;
+  };
+  const days = Math.max(0, day(now) - day(at));
+  if (days === 0) return 'today';
+  if (days === 1) return 'yesterday';
+  if (days < 14) return `${days}d ago`;
+  if (days < 60) return `${Math.floor(days / 7)}w ago`;
+  return new Date(at).toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
 }
 
 // ── Browser backend ──────────────────────────────────────────────────────
@@ -157,19 +254,14 @@ function newId(): string {
 let builtinCache: Promise<Map<string, { entry: SongEntry; text: string }>> | null = null;
 export function loadBuiltins(): Promise<Map<string, { entry: SongEntry; text: string }>> {
   builtinCache ??= (async () => {
-    // Inside the function so the module stays importable outside Vite (unit tests).
-    const builtinFiles = import.meta.glob('../../../../packages/fixtures/valid/*.json', {
-      query: '?raw',
-      import: 'default',
-    }) as Record<string, () => Promise<string>>;
+    // One chunk holding every example (about 50 kB) instead of a request per file: each request
+    // goes through Tauri's asset protocol, and the library can't show until all of them are in.
+    const { BUILTIN_FILES } = await import('./builtins.ts');
     const map = new Map<string, { entry: SongEntry; text: string }>();
-    await Promise.all(
-      Object.entries(builtinFiles).map(async ([path, load]) => {
-        const text = await load();
-        const id = 'builtin:' + baseName(path.slice(path.lastIndexOf('/') + 1));
-        map.set(id, { entry: entryFromSongJson(id, text, 'builtin', 0), text });
-      }),
-    );
+    for (const [path, text] of Object.entries(BUILTIN_FILES)) {
+      const id = 'builtin:' + baseName(path.slice(path.lastIndexOf('/') + 1));
+      map.set(id, { entry: entryFromSongJson(id, text, 'builtin', 0), text });
+    }
     return map;
   })();
   return builtinCache;
@@ -189,7 +281,7 @@ export class BrowserLibrary implements LibraryBackend {
 
   private entryOf(f: StoredFile): SongEntry {
     if (f.format === 'json') {
-      const e = entryFromSongJson(f.id, new TextDecoder().decode(f.bytes), 'imported', f.addedAt);
+      const e = entryFromSongJson(f.id, new TextDecoder().decode(f.bytes), 'imported', f.addedAt, f.title || undefined);
       return f.title && f.title !== baseName(f.name) ? { ...e, title: f.title } : e;
     }
     return {
@@ -220,9 +312,15 @@ export class BrowserLibrary implements LibraryBackend {
     return this.entryOf(file);
   }
 
-  async remove(id: string): Promise<void> {
+  async remove(id: string): Promise<(() => Promise<void>) | undefined> {
     if (id.startsWith('builtin:')) return;
+    const f = await idb<StoredFile | undefined>('readonly', (s) => s.get(id));
+    if (!f) return;
     await idb('readwrite', (s) => s.delete(id));
+    // No trash folder in the browser build: keep the file in memory for undo.
+    return async () => {
+      await idb('readwrite', (s) => s.put(f));
+    };
   }
 
   async rename(id: string, title: string, artist?: string): Promise<void> {

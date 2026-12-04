@@ -14,6 +14,8 @@ export interface StatsBackend {
   readSummary(songId: string): Promise<string>;
   /** Write `summary.json`, then drop the first `dropBytes` bytes of the log (a line start). */
   compact(songId: string, summary: string, dropBytes: number): Promise<void>;
+  /** Song id → when it was last practiced (ms), for the library list. */
+  lastPracticed?(): Promise<Record<string, number>>;
 }
 
 const enc = new TextEncoder();
@@ -43,6 +45,30 @@ export class BrowserStats implements StatsBackend {
     this.storage.setItem(`${this.prefix}${songId}.summary`, summary);
     this.storage.setItem(this.prefix + songId, dropHead(await this.read(songId), dropBytes));
   }
+  async lastPracticed(): Promise<Record<string, number>> {
+    const out: Record<string, number> = {};
+    for (let i = 0; i < this.storage.length; i++) {
+      const key = this.storage.key(i);
+      if (!key?.startsWith(this.prefix) || key.endsWith('.summary')) continue;
+      const at = lastEventTime(this.storage.getItem(key) ?? '');
+      if (at) out[key.slice(this.prefix.length)] = at;
+    }
+    return out;
+  }
+}
+
+/** Time of the last complete event line in a log, or 0. */
+export function lastEventTime(log: string): number {
+  const lines = log.split('\n');
+  for (let i = lines.length - 1; i >= 0; i--) {
+    try {
+      const t = Date.parse((JSON.parse(lines[i]!) as { t?: string }).t ?? '');
+      if (Number.isFinite(t)) return t;
+    } catch {
+      /* torn or empty line */
+    }
+  }
+  return 0;
 }
 
 export class MemoryStats implements StatsBackend {
