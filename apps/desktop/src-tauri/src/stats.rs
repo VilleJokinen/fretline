@@ -109,6 +109,42 @@ pub fn compact(root: &Path, id: &str, summary: &str, drop_bytes: usize) -> Resul
     atomic_write(&log, &bytes[drop_bytes..]).map_err(|e| e.to_string())
 }
 
+/// When each song's stats were last written (ms since the epoch), from the
+/// files' modification times: one directory scan, no file is read. The log is
+/// only appended to while practicing, so this is "last practiced" for the library.
+pub fn last_written(root: &Path) -> std::collections::HashMap<String, u64> {
+    let mut out = std::collections::HashMap::new();
+    let Ok(dir) = fs::read_dir(root.join("stats")) else {
+        return out;
+    };
+    for e in dir.flatten() {
+        let Ok(name) = e.file_name().into_string() else {
+            continue;
+        };
+        let Some(id) = name
+            .strip_suffix(".jsonl")
+            .or_else(|| name.strip_suffix(".summary.json"))
+        else {
+            continue;
+        };
+        if !is_valid_id(id) {
+            continue;
+        }
+        let Some(ms) = e
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_millis() as u64)
+        else {
+            continue;
+        };
+        let at = out.entry(id.to_string()).or_insert(0);
+        *at = (*at).max(ms);
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -160,6 +196,23 @@ mod tests {
         assert_eq!(read(&root, id).unwrap(), b);
         assert_eq!(read_summary(&root, id).unwrap(), "{\"v\":1}");
         assert_eq!(append(&root, id, a).unwrap() as usize, a.len() + b.len());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn last_written_per_song() {
+        let root = std::env::temp_dir().join(format!("fretline-stats-last-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("stats")).unwrap();
+        append(&root, "A1", "{\"e\":\"x\"}\n").unwrap();
+        fs::write(root.join("stats").join("B2.summary.json"), "{}").unwrap();
+        fs::write(root.join("stats").join("C3.jsonl.tmp-1"), "").unwrap();
+        fs::write(root.join("stats").join("notes.txt"), "").unwrap();
+        let last = last_written(&root);
+        let mut ids: Vec<_> = last.keys().cloned().collect();
+        ids.sort();
+        assert_eq!(ids, ["A1", "B2"]);
+        assert!(last["A1"] > 1_700_000_000_000);
         fs::remove_dir_all(root).unwrap();
     }
 }

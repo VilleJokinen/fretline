@@ -132,6 +132,15 @@ fn stats_read_summary(state: State<AppState>, id: String) -> Result<String, Stri
     stats::read_summary(&state.root, &id)
 }
 
+/// Song id → when its stats were last written, for "last practiced" in the library.
+#[tauri::command]
+async fn stats_last_practiced(
+    state: State<'_, AppState>,
+) -> Result<std::collections::HashMap<String, u64>, String> {
+    let root = state.root.clone();
+    blocking(move || Ok(stats::last_written(&root))).await
+}
+
 /// Roll old practice events into `stats/<id>.summary.json` and cut them from the log.
 #[tauri::command]
 fn stats_compact(
@@ -337,6 +346,7 @@ pub fn run() {
             stats_read,
             stats_read_summary,
             stats_compact,
+            stats_last_practiced,
             runtime_report,
             runtime_take_commands,
             mcp_info,

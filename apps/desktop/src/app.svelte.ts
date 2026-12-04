@@ -189,13 +189,14 @@ export class App {
     private readonly store: KeyValueStore = new LocalStore(),
     readonly library: LibraryBackend = new BrowserLibrary(),
     private readonly runtime?: RuntimeBridge,
-    statsBackend: StatsBackend = new MemoryStats(),
+    private readonly statsBackend: StatsBackend = new MemoryStats(),
     private readonly onBeforeClose?: (fn: () => Promise<void>) => void,
   ) {
     this.stats = new StatsWriter(statsBackend);
     this.recorder = new PracticeRecorder((id, events) => {
       this.stats.write(id, events);
       this.statsVersion++;
+      if (events.length) this.lastPracticed = { ...this.lastPracticed, [id]: Date.now() };
       if (events.some((e) => e.e === 'session_end')) this.scheduleDaily([id]);
     });
     this.settings = mergeSettings(store.get('settings'));
@@ -205,6 +206,9 @@ export class App {
     this.zoom = this.settings.display.zoom;
     applyThemeCss(this.settings.theme);
   }
+
+  /** Song id → last practiced (ms); see {@link StatsBackend.lastPracticed}. */
+  lastPracticed = $state.raw<Record<string, number>>({});
 
   toggleTag(tag: string): void {
     this.query = toggleTagInQuery(this.query, tag);
@@ -288,6 +292,10 @@ export class App {
     else window.addEventListener('pagehide', () => void this.endPractice());
     await this.refreshLibrary();
     void this.refreshDaily();
+    this.statsBackend
+      .lastPracticed?.()
+      .then((m) => (this.lastPracticed = { ...m, ...this.lastPracticed }))
+      .catch((e) => console.error('reading last practiced failed', e));
     await this.playerReady;
     const last = this.store.get('lastSong');
     const entry = this.entries.find((e) => e.id === last) ?? this.entries[0];

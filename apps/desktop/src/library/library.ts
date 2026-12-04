@@ -198,6 +198,20 @@ export function markOpened(state: NewSongs, id: string, entries: SongEntry[]): N
   return { since: state.since, opened };
 }
 
+/** "today", "yesterday", "3d ago", "5w ago", "Mar 2025": when a song was last practiced. */
+export function practicedLabel(at: number, now: number = Date.now()): string {
+  const day = (ms: number) => {
+    const d = new Date(ms);
+    return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000;
+  };
+  const days = Math.max(0, day(now) - day(at));
+  if (days === 0) return 'today';
+  if (days === 1) return 'yesterday';
+  if (days < 14) return `${days}d ago`;
+  if (days < 60) return `${Math.floor(days / 7)}w ago`;
+  return new Date(at).toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
+}
+
 // ── Browser backend ──────────────────────────────────────────────────────
 
 interface StoredFile {

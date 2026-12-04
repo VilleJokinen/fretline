@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { App } from '../app.svelte.ts';
-  import { parseQuery, type SongEntry } from '../library/library.ts';
+  import { parseQuery, practicedLabel, type SongEntry } from '../library/library.ts';
 
   let { app }: { app: App } = $props();
 
@@ -34,8 +34,18 @@
               {e.format.toUpperCase()}{e.artist ? ` · ${e.artist}` : ''}{e.tags.length ? ` · ${e.tags.slice(0, 3).join(', ')}` : ''}
             </span>
           </span>
-          {#if e.difficulty}
-            <span class="dots" title="Difficulty {e.difficulty}/5" role="img" aria-label="Difficulty {e.difficulty} of 5">{'●'.repeat(e.difficulty)}{'○'.repeat(5 - e.difficulty)}</span>
+          {#if e.difficulty || app.lastPracticed[e.id]}
+            <span class="side">
+              {#if e.difficulty}
+                <span class="dots" title="Difficulty {e.difficulty}/5" role="img" aria-label="Difficulty {e.difficulty} of 5"
+                  >{'●'.repeat(e.difficulty)}{'○'.repeat(5 - e.difficulty)}</span
+                >
+              {/if}
+              {#if app.lastPracticed[e.id]}
+                {@const at = app.lastPracticed[e.id]!}
+                <span class="practiced" title="Last practiced {new Date(at).toLocaleString()}">{practicedLabel(at)}</span>
+              {/if}
+            </span>
           {/if}
         </button>
         {#if e.source === 'imported'}
@@ -162,8 +172,20 @@
     font-size: 12px;
     color: var(--text-dim);
   }
-  .dots {
+  .side {
     margin-left: auto;
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+  }
+  .practiced {
+    font-size: 11px;
+    color: var(--text-dim);
+    white-space: nowrap;
+  }
+  .dots {
     font-size: 8px;
     letter-spacing: 1px;
     color: var(--text-dim);
