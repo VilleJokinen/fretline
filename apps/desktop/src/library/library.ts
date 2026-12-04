@@ -38,12 +38,17 @@ export interface LibraryBackend {
 
 export const IMPORT_EXTENSIONS = ['.gp', '.gp3', '.gp4', '.gp5', '.gpx', '.musicxml', '.xml', '.mxl', '.atex', '.json'];
 
+const GP_EXTENSIONS = new Set(['.gp', '.gp3', '.gp4', '.gp5', '.gpx']);
+
 export function formatOf(fileName: string): SongFormat | null {
-  const ext = fileName.toLowerCase().slice(fileName.lastIndexOf('.'));
+  const dot = fileName.lastIndexOf('.');
+  if (dot < 0) return null;
+  const ext = fileName.toLowerCase().slice(dot);
   if (ext === '.json') return 'json';
   if (ext === '.atex' || ext === '.tex') return 'atex';
   if (ext === '.musicxml' || ext === '.xml' || ext === '.mxl') return 'musicxml';
-  if (ext.startsWith('.gp')) return 'gp';
+  // Exact list: a prefix match would take .gpg keys or .gpkg databases as Guitar Pro files.
+  if (GP_EXTENSIONS.has(ext)) return 'gp';
   return null;
 }
 

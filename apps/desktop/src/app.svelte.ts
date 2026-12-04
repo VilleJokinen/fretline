@@ -264,10 +264,12 @@ export class App {
     else window.addEventListener('pagehide', () => void this.endPractice());
     await this.refreshLibrary();
     void this.refreshDaily();
+    const opensBefore = this.openSeq;
     await this.playerReady;
+    // Skip the startup song if the user picked one while the player was loading.
     const last = this.store.get('lastSong');
     const entry = this.entries.find((e) => e.id === last) ?? this.entries[0];
-    if (entry) await this.open(entry);
+    if (entry && this.openSeq === opensBefore) await this.open(entry);
     if (this.runtime) {
       const rt = this.runtime;
       $effect.root(() => {
@@ -377,12 +379,17 @@ export class App {
 
   // ── Songs ──────────────────────────────────────────────────────────────
 
+  /** Bumped by every open(); an open that resumes after a newer one started gives way to it. */
+  private openSeq = 0;
+
   async open(entry: SongEntry): Promise<void> {
+    const seq = ++this.openSeq;
     await this.playerReady;
     const p = this.player;
-    if (!p) return;
+    if (!p || seq !== this.openSeq) return;
     if (this.playing) p.pause();
     const [stored] = await Promise.all([this.library.read(entry.id), this.store.load?.(`view.${entry.id}`)]);
+    if (seq !== this.openSeq) return;
     if (!stored) {
       this.loadError = `Song ${entry.title} is no longer in the library.`;
       return;

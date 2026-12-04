@@ -29,6 +29,21 @@ jobs:
       - run: cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml -- -D warnings
       - run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
 
+  # Playwright against the browser build (docs/11-testing.md#e2e). Not a required check yet.
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bunx playwright install --with-deps chromium
+      - run: bun run test:e2e
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results
+          path: apps/desktop/test-results/
+
   build:
     needs: [ts, rust]
     runs-on: windows-latest

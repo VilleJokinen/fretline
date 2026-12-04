@@ -6,6 +6,8 @@ apps/desktop/src-tauri/binaries/
 *.log
 .DS_Store
 .env
+test-results/
+playwright-report/
 # Copied from @coderline/alphatab by vite.config.ts
 apps/desktop/public/font/
 apps/desktop/public/soundfont/

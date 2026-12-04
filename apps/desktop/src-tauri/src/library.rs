@@ -33,7 +33,8 @@ pub fn format_of(file_name: &str) -> Option<&'static str> {
         "json" => Some("json"),
         "atex" | "tex" => Some("atex"),
         "musicxml" | "xml" | "mxl" => Some("musicxml"),
-        e if e.starts_with("gp") => Some("gp"),
+        // Exact list: a prefix match would take .gpg keys or .gpkg databases as Guitar Pro files.
+        "gp" | "gp3" | "gp4" | "gp5" | "gpx" => Some("gp"),
         _ => None,
     }
 }
@@ -386,6 +387,26 @@ mod tests {
             .join("deleted.json")
             .is_file());
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn format_of_matches_known_extensions_only() {
+        for (name, f) in [
+            ("a.json", "json"),
+            ("a.TEX", "atex"),
+            ("a.atex", "atex"),
+            ("a.mxl", "musicxml"),
+            ("a.xml", "musicxml"),
+            ("a.gp", "gp"),
+            ("a.GP5", "gp"),
+            ("a.gpx", "gp"),
+            ("my.song.gp3", "gp"),
+        ] {
+            assert_eq!(format_of(name), Some(f), "{name}");
+        }
+        for name in ["noext", "a.mp3", "secret.gpg", "db.gpkg", "a.gpj"] {
+            assert_eq!(format_of(name), None, "{name}");
+        }
     }
 
     #[test]

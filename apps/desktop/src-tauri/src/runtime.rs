@@ -194,4 +194,27 @@ mod tests {
         assert!(!has_commands(&root));
         fs::remove_dir_all(root).unwrap();
     }
+
+    fn shared_fixture(name: &str) -> Value {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../packages/fixtures/runtime")
+            .join(name);
+        serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
+    }
+
+    /// packages/fixtures/runtime/ is the contract with the MCP server (TS tests use the same files).
+    #[test]
+    fn matches_the_shared_runtime_contract() {
+        let cmd = shared_fixture("open-command.json");
+        assert!(is_open_command(&cmd));
+
+        let expected = shared_fixture("heartbeat.json");
+        let mut ui = UiState::default();
+        for key in ["openSongId", "position", "playing"] {
+            ui.0.insert(key.into(), expected[key].clone());
+        }
+        let now = 1_796_386_712_643;
+        assert_eq!(iso8601(now), expected["updatedAt"]);
+        assert_eq!(heartbeat(4242, "0.1.0", now, &ui), expected);
+    }
 }
