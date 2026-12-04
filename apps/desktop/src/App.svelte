@@ -11,6 +11,7 @@
   import StatsPanel from './components/StatsPanel.svelte';
   import Transport from './components/Transport.svelte';
   import UpdateBanner from './components/UpdateBanner.svelte';
+  import ZoomControl from './components/ZoomControl.svelte';
 
   let {
     store,
@@ -40,6 +41,13 @@
     if (e.dataTransfer?.files.length) void app.importFiles(e.dataTransfer.files);
   }
 </script>
+
+<svelte:document
+  onfullscreenchange={() => {
+    // Leaving fullscreen (Esc, window controls) also leaves practice mode.
+    if (!document.fullscreenElement && app.practiceMode) app.practiceMode = false;
+  }}
+/>
 
 <svelte:window
   onkeydown={(e) => app.handleKey(e)}
@@ -77,6 +85,9 @@
       <div class="status">Rendering…</div>
     {/if}
     <ScoreView {app} />
+    {#if app.score && !app.practiceMode}
+      <ZoomControl {app} />
+    {/if}
     {#if app.statsOpen && !app.practiceMode}
       <StatsPanel {app} />
     {/if}
