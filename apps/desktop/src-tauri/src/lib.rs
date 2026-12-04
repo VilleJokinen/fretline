@@ -9,6 +9,7 @@ mod paths;
 mod runtime;
 mod stats;
 mod store;
+mod updater;
 
 use library::LibraryEntry;
 use notify_debouncer_mini::{
@@ -270,6 +271,8 @@ fn start_watcher(app: &tauri::AppHandle, root: PathBuf) -> Result<(), String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(updater::Pending::default())
         .setup(|app| {
             let root = paths::resolve_data_dir();
             paths::ensure_layout(&root)?;
@@ -280,6 +283,10 @@ pub fn run() {
             let ui = Arc::new(Mutex::new(runtime::UiState::default()));
             start_runtime(app.handle(), root.clone(), ui.clone());
             app.manage(AppState { root, ui });
+            if let Ok(dir) = mcp_dir(app.handle()) {
+                let version = app.package_info().version.to_string();
+                updater::sync_mcp_server(app.handle(), dir, version);
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -300,7 +307,9 @@ pub fn run() {
             runtime_take_commands,
             mcp_info,
             mcp_install,
-            mcp_open_extension
+            mcp_open_extension,
+            updater::update_check,
+            updater::update_install
         ])
         .build(tauri::generate_context!())
         .expect("error while building Fretline")

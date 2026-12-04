@@ -154,7 +154,7 @@ Manual config (Settings → Claude → "Claude Desktop without the extension", a
 claude mcp add fretline -- "C:\Users\<you>\AppData\Local\fi.villejokinen.fretline\mcp\fretline-mcp.exe"
 ```
 
-The path stays the same across updates. When the app is updated, Settings offers **Update server**; a copy Claude still has running is renamed to `fretline-mcp.exe.old` and replaced. The binaries are unsigned, so Windows SmartScreen or antivirus may flag them until they are signed.
+The path stays the same across updates. After the app updates itself ([12](12-dev-setup.md#updates)), it replaces an installed server from another version with its own version's at startup, in the background; if that fails, Settings offers **Update server**. A copy Claude still has running is renamed to `fretline-mcp.exe.old` and replaced, and Claude picks up the new one when it next starts the server. The Claude Desktop extension is not updated this way: install it again from Settings. The binaries are unsigned, so Windows SmartScreen or antivirus may flag them until they are signed.
 
 ### Development
 

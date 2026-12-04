@@ -394,6 +394,35 @@
     {/if}
   </section>
 
+  {#if app.updater}
+    <section>
+      <h3>Updates</h3>
+      <label class="check">
+        <input
+          type="checkbox"
+          checked={app.settings.updates.checkAtStartup}
+          onchange={(e) => app.updateSettings((s) => (s.updates.checkAtStartup = e.currentTarget.checked))}
+        />
+        Check for updates at startup
+      </label>
+      <div>
+        <button onclick={() => app.checkForUpdates(true)} disabled={app.updateStatus !== 'idle'}>
+          {app.updateStatus === 'checking' ? 'Checking…' : 'Check now'}
+        </button>
+        {#if connect}
+          <span class="hint">Version {connect.appVersion}</span>
+        {/if}
+      </div>
+      {#if app.updateError && !app.update}
+        <p class="warn">{app.updateError}</p>
+      {/if}
+      <p class="hint">
+        Updates come from Fretline's GitHub releases and are installed only if they carry the release signature. A downloaded Claude
+        server (MCP) is updated with the app; the Claude Desktop extension is not, so install it again from the new version.
+      </p>
+    </section>
+  {/if}
+
   <section>
     <h3>Shortcuts</h3>
     <p class="hint">Click a shortcut, then press the new key. Esc resets it to the default.</p>

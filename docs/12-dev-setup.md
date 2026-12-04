@@ -111,9 +111,21 @@ Point the dev MCP server at the same folder in Claude Desktop's config (`env.FRE
 `.github/workflows/release.yml`, on a pushed tag `vX.Y.Z`:
 
 1. `server` (ubuntu): fails unless the tag matches `tauri.conf.json` → `version`; runs the tests and `bun run release:mcp`; creates a **draft** release with generated notes and the MCP assets (`fretline.mcpb`, `fretline-mcp-*.gz`, `SHA256SUMS`).
-2. `app` (windows): `bun run build`, uploads the MSI and NSIS installers to the draft.
+2. `app` (windows): fails unless the updater signing secrets are set; builds with `tauri.updater.conf.json` so each installer gets a `.sig`; writes `latest.json` (`apps/desktop/scripts/updater-manifest.ts`, notes from the draft's generated notes); uploads the MSI, the NSIS setup, their `.sig` files and `latest.json` to the draft.
 3. `publish`: marks the release published and latest once both jobs pass. The app finds the server by its own version, so a version must not be reused.
 
 To release: bump the version in `tauri.conf.json` (and `Cargo.toml`, `package.json` files), merge, then `git tag vX.Y.Z && git push origin vX.Y.Z`.
 
-Not done yet: code signing (unsigned builds and server binaries trigger SmartScreen warnings; say so in the release notes) and Tauri's updater (needs a signing key pair: `tauri signer generate`, the private key as a repo secret, the public key in `tauri.conf.json`, and `latest.json` uploaded with each release).
+Not done yet: code signing (unsigned builds and server binaries trigger SmartScreen warnings; say so in the release notes).
+
+### Updates
+
+Installed apps update themselves with the [Tauri updater](https://v2.tauri.app/plugin/updater/):
+
+- About 4 s after startup (Settings → Updates → "Check for updates at startup", on by default) the Rust shell fetches `https://github.com/VilleJokinen/fretline/releases/latest/download/latest.json`. A newer version shows a banner with the release's change lines: **Update and restart**, **Later**, or **Skip this version** (stored as `updates.skipVersion`; Settings → **Check now** still offers it).
+- **Update and restart** ends the practice session (stats are flushed), downloads the installer for the way the app was installed (`windows-x86_64-msi` or `-nsis`, falling back to `windows-x86_64` = NSIS), checks its signature against `plugins.updater.pubkey` in `tauri.conf.json`, and runs it in passive mode; the installer restarts the app.
+- At the next start the app replaces an installed standalone MCP server from another version with its own ([05](05-mcp-server.md#claude-code)).
+- Debug builds never check or install updates.
+- `0.1.0` has no updater: users of it install the next version by hand once.
+
+The signing key pair was made with `tauri signer generate`. The public key is in `tauri.conf.json`; the private key and its password are kept offline by the maintainer and stored as the repository secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Losing the private key means installed apps can't verify any later update: they would have to reinstall by hand once a new key ships. Never commit it.

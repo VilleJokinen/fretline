@@ -8,5 +8,6 @@
 | [0004](0004-file-based-ipc.md) | File-based IPC between MCP server and app | accepted |
 | [0005](0005-local-stdio-mcp-first.md) | Local stdio MCP first, remote later | accepted |
 | [0006](0006-svelte-for-ui-chrome.md) | Svelte 5 for UI chrome | accepted |
+| [0007](0007-tauri-updater.md) | In-app updates with the Tauri updater from GitHub releases | accepted |
 
 New ADR: copy [0000-template.md](0000-template.md), take the next number, open a PR.
