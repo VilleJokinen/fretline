@@ -19,7 +19,7 @@
   let forceRemeasure = true;
 
   $effect(() => {
-    latency = app.settings.audio.latencyOffsetMs;
+    latency = app.autoLatencyMs + app.settings.audio.latencyOffsetMs;
     reducedMotion = app.settings.display.reducedMotion;
   });
   $effect(() => {
