@@ -7,7 +7,7 @@ import { BrowserStats } from './practice/stats.ts';
 async function boot() {
   const props = isTauri()
     ? {
-        store: await TauriStore.create(['settings', 'lastSong']),
+        store: await TauriStore.create(['settings', 'lastSong', 'libraryNew']),
         library: new TauriLibrary(),
         runtime: new TauriRuntime(),
         stats: new TauriStats(),
