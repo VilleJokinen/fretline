@@ -17,7 +17,7 @@
     },
     "apps/desktop": {
       "name": "@fretline/desktop",
-      "version": "0.0.0",
+      "version": "0.1.0",
       "dependencies": {
         "@coderline/alphatab": "1.9.0",
         "@fretline/song-core": "workspace:*",
