@@ -27,6 +27,32 @@ export interface LoadedScore {
   timeline: Timeline;
 }
 
+/** Title and artist read from an import file; see {@link inspectFile}. */
+export interface FileInfo {
+  title: string;
+  artist: string;
+}
+
+/**
+ * Parse an import file the way the player will, without rendering it, so a
+ * file alphaTab can't read is rejected at the door (docs/01 principle 2)
+ * instead of entering the library and failing on open. Throws on failure.
+ */
+export function inspectFile(format: 'atex' | 'gp' | 'musicxml', bytes: Uint8Array): FileInfo {
+  const settings = new alphaTab.Settings();
+  settings.core.logLevel = alphaTab.LogLevel.None;
+  let score: alphaTab.model.Score;
+  if (format === 'atex') {
+    const importer = new alphaTab.importer.AlphaTexImporter();
+    importer.initFromString(new TextDecoder().decode(bytes), settings);
+    score = importer.readScore();
+  } else {
+    score = alphaTab.importer.ScoreLoader.loadScoreFromBytes(bytes, settings);
+  }
+  if (!score.tracks.length || !score.masterBars.length) throw new Error('the file has no tracks or bars');
+  return { title: score.title.trim(), artist: score.artist.trim() };
+}
+
 export interface Rect {
   x: number;
   y: number;
