@@ -115,6 +115,7 @@ export class App {
   myPartMuted = $state(false);
   practiceMode = $state(false);
   settingsOpen = $state(false);
+  helpOpen = $state(false);
   toast = $state<string | null>(null);
 
   // In-app updates (desktop only).
@@ -1131,7 +1132,8 @@ export class App {
       if (e.key === 'Escape') target.blur();
       return;
     }
-    const action = actionFor(this.keymap, e);
+    // "?" opens the cheat sheet on any keyboard layout, whatever key produces it.
+    const action = actionFor(this.keymap, e) ?? (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey ? 'help' : undefined);
     if (!action) return;
     e.preventDefault();
     this.run(action);
@@ -1204,6 +1206,9 @@ export class App {
         return this.toggleTrainer();
       case 'stats':
         this.statsOpen = !this.statsOpen;
+        return;
+      case 'help':
+        this.helpOpen = !this.helpOpen;
         return;
     }
   }

@@ -143,6 +143,7 @@
 
   <div class="group secondary">
     <button onclick={() => app.cycleView()} title={tip('Switch view', 'cycleView')}>{app.view === 'page' ? 'Page' : 'Horizontal'}</button>
+    <button class="ghost" onclick={() => (app.helpOpen = true)} title={tip('Keyboard shortcuts', 'help')} aria-label="Keyboard shortcuts">?</button>
     <button class="ghost" onclick={() => (app.settingsOpen = true)} title="Settings" aria-label="Settings">
       <svg viewBox="0 0 24 24" aria-hidden="true"
         ><path
@@ -163,7 +164,7 @@
   .transport {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     padding: 8px 12px;
     background: var(--surface);
     border-bottom: 1px solid var(--border);
@@ -233,7 +234,7 @@
     color: var(--bg);
   }
   .pass {
-    min-width: 56px;
+    min-width: 50px;
   }
   .readout {
     gap: 8px;
