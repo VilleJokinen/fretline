@@ -7,6 +7,7 @@
     "packages/*"
   ],
   "scripts": {
+    "dev": "cd apps/desktop && bun run tauri dev",
     "dev:web": "cd apps/desktop && bun run dev",
     "build:web": "cd apps/desktop && bun run build",
     "test": "bun test",
@@ -18,6 +19,7 @@
     "gen:fixtures": "bun packages/fixtures/scripts/generate-long.ts",
     "build:mcp": "cd packages/mcp-server && bun run build",
     "dev:mcp": "cd packages/mcp-server && bun run dev",
+    "inspect:mcp": "bunx @modelcontextprotocol/inspector@2.17.0 bun packages/mcp-server/src/index.ts",
     "build": "cd apps/desktop && bun run tauri build",
     "build:sidecar": "cd packages/mcp-server && bun run build:sidecar"
   },
