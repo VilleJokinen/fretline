@@ -1,12 +1,17 @@
 <script lang="ts">
   import { App } from './app.svelte.ts';
+  import type { LibraryBackend } from './library/library.ts';
+  import type { KeyValueStore } from './settings/settings.ts';
   import Library from './components/Library.svelte';
   import Mixer from './components/Mixer.svelte';
   import ScoreView from './components/ScoreView.svelte';
   import SettingsDialog from './components/SettingsDialog.svelte';
   import Transport from './components/Transport.svelte';
 
-  const app = new App();
+  let { store, library }: { store?: KeyValueStore; library?: LibraryBackend } = $props();
+
+  // svelte-ignore state_referenced_locally
+  const app = new App(store, library);
   (window as unknown as { fretline: App }).fretline = app;
 
   let dragging = $state(false);

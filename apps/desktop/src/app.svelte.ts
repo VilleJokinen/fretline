@@ -138,6 +138,7 @@ export class App {
   }
 
   async start(): Promise<void> {
+    this.library.onChange?.((ids) => void this.onLibraryChanged(ids));
     await this.refreshLibrary();
     const last = this.store.get('lastSong');
     const entry = this.entries.find((e) => e.id === last) ?? this.entries[0];
@@ -150,7 +151,7 @@ export class App {
     const p = this.player;
     if (!p) return;
     if (this.playing) p.pause();
-    const stored = await this.library.read(entry.id);
+    const [stored] = await Promise.all([this.library.read(entry.id), this.store.load?.(`view.${entry.id}`)]);
     if (!stored) {
       this.loadError = `Song ${entry.title} is no longer in the library.`;
       return;
@@ -207,6 +208,7 @@ export class App {
     const cur = this.current;
     if (cur && cur.source === 'imported' && cur.format !== 'json' && s.title && s.title !== cur.title) {
       this.current = { ...cur, title: s.title, artist: s.artist || undefined };
+      this.markOwnWrite(cur.id);
       void this.library.rename(cur.id, s.title, s.artist || undefined).then(() => this.refreshLibrary());
     }
 
@@ -239,6 +241,10 @@ export class App {
     if (shown.join() !== this.loadedTracks.join()) p.showTracks(shown);
     this.loop = view.loop && view.loop.lastBar < s.timeline.bars.length ? view.loop : null;
     this.applyLoop();
+    if (this.pendingBar !== null) {
+      this.seekBar(Math.min(this.pendingBar, s.timeline.bars.length - 1));
+      this.pendingBar = null;
+    }
   }
 
   private songRoles(): (string | undefined)[] | null {
@@ -249,6 +255,32 @@ export class App {
   }
   private songTrackRoles: (string | undefined)[] | null = null;
 
+  /** Ids this app wrote recently: their change events are echoes, not outside edits. */
+  private ownWrites = new Map<string, number>();
+  private markOwnWrite(id: string): void {
+    this.ownWrites.set(id, performance.now());
+  }
+
+  private async onLibraryChanged(ids: string[]): Promise<void> {
+    await this.refreshLibrary();
+    const cur = this.current;
+    if (!cur || cur.source === 'builtin') return;
+    if (!ids.includes('*') && !ids.includes(cur.id)) return;
+    const own = this.ownWrites.get(cur.id);
+    if (own !== undefined && performance.now() - own < 2000) return;
+    const updated = this.entries.find((e) => e.id === cur.id);
+    if (!updated) {
+      this.notify(`${cur.title} was removed from the library.`);
+      return;
+    }
+    // Edited outside the app (e.g. by Claude through the MCP server): reload in place.
+    this.pendingBar = this.bar;
+    const wasPlaying = this.playing;
+    await this.open(updated);
+    this.notify(`${updated.title} was updated${wasPlaying ? '; press Space to resume' : ''}.`);
+  }
+  private pendingBar: number | null = null;
+
   async importFiles(files: FileList | File[]): Promise<void> {
     let last: SongEntry | null = null;
     for (const file of Array.from(files)) {
@@ -258,6 +290,7 @@ export class App {
       }
       try {
         last = await this.library.add(file.name, new Uint8Array(await file.arrayBuffer()));
+        this.markOwnWrite(last.id);
       } catch (e) {
         this.notify(`Import failed: ${(e as Error).message}`);
       }
@@ -267,6 +300,7 @@ export class App {
   }
 
   async removeSong(entry: SongEntry): Promise<void> {
+    this.markOwnWrite(entry.id);
     await this.library.remove(entry.id);
     await this.refreshLibrary();
   }

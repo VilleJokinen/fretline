@@ -78,6 +78,8 @@ export class AlphaTabPlayer {
   private renderedTracks = new Set<number>([0]);
   private beatHint: alphaTab.midi.MidiTickLookupFindBeatResult | null = null;
   private timeline: Timeline | null = null;
+  /** Range last set through setLoop, to tell our own range events from user drags. */
+  private appliedRange: { startTick: number; endTick: number } | null = null;
 
   readonly onReady = new Emitter<void>();
   readonly onSoundFontProgress = new Emitter<number>();
@@ -122,9 +124,14 @@ export class AlphaTabPlayer {
     api.playerStateChanged.on((e) => this.onState.emit({ playing: e.state === alphaTab.synth.PlayerState.Playing, stopped: e.stopped }));
     api.playerPositionChanged.on((e) => this.onPosition.emit({ ms: e.currentTime, tick: e.currentTick, isSeek: e.isSeek }));
     api.playerFinished.on(() => this.onFinished.emit());
-    api.playbackRangeChanged.on((e) =>
-      this.onRangeSelected.emit(e.playbackRange ? { startTick: e.playbackRange.startTick, endTick: e.playbackRange.endTick } : null),
-    );
+    api.playbackRangeChanged.on((e) => {
+      const r = e.playbackRange ? { startTick: e.playbackRange.startTick, endTick: e.playbackRange.endTick } : null;
+      // Setting playbackRange ourselves fires this event too; only report user selections,
+      // otherwise loop → setLoop → event → loop spins forever.
+      const own = this.appliedRange;
+      if (r === null ? own === null : own !== null && own.startTick === r.startTick && own.endTick === r.endTick) return;
+      this.onRangeSelected.emit(r);
+    });
     api.midiLoaded.on(() => this.emitLoaded());
   }
 
@@ -198,6 +205,7 @@ export class AlphaTabPlayer {
     this.api.playbackSpeed = value;
   }
   setLoop(range: { startTick: number; endTick: number } | null, enabled: boolean): void {
+    this.appliedRange = range ? { ...range } : null;
     if (range) {
       const r = new alphaTab.synth.PlaybackRange();
       r.startTick = range.startTick;

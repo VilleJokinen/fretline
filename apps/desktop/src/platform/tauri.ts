@@ -1,0 +1,80 @@
+/**
+ * Desktop backends: the library lives in `<data dir>/library/`, settings and
+ * view state in JSON files next to it (docs/09). All file access goes through
+ * the Rust shell (src-tauri/src/lib.rs).
+ */
+import { invoke, isTauri } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
+import { entryFromMeta, loadBuiltins, type LibraryBackend, type SongEntry, type SongFormat } from '../library/library.ts';
+import type { KeyValueStore } from '../settings/settings.ts';
+
+export { isTauri };
+
+interface RawEntry {
+  id: string;
+  file: string;
+  format: SongFormat;
+  meta: Record<string, unknown>;
+  addedAt: number;
+  modifiedAt: number;
+}
+
+const toEntry = (r: RawEntry): SongEntry => entryFromMeta(r.id, r.meta, r.format, 'imported', r.addedAt);
+
+export class TauriLibrary implements LibraryBackend {
+  async list(): Promise<SongEntry[]> {
+    const [raw, builtins] = await Promise.all([invoke<RawEntry[]>('library_list'), loadBuiltins()]);
+    return [...raw.map(toEntry), ...[...builtins.values()].map((b) => b.entry)];
+  }
+
+  async read(id: string) {
+    const builtin = (await loadBuiltins()).get(id);
+    if (builtin) return { entry: builtin.entry, data: builtin.text };
+    const raw = await invoke<RawEntry | null>('library_entry', { id });
+    if (!raw) return null;
+    const bytes = await invoke<ArrayBuffer>('library_read', { id });
+    return { entry: toEntry(raw), data: new Uint8Array(bytes) };
+  }
+
+  async add(name: string, data: Uint8Array): Promise<SongEntry> {
+    const raw = await invoke<RawEntry>('library_import', data, { headers: { 'x-file-name': encodeURIComponent(name) } });
+    return toEntry(raw);
+  }
+
+  async remove(id: string): Promise<void> {
+    if (!id.startsWith('builtin:')) await invoke('library_remove', { id });
+  }
+
+  async rename(id: string, title: string, artist?: string): Promise<void> {
+    await invoke('library_rename', { id, title, artist: artist ?? null });
+  }
+
+  onChange(fn: (ids: string[]) => void): void {
+    void listen<string[]>('library:changed', (e) => fn(e.payload));
+  }
+}
+
+/** Synchronous reads from a cache; writes go through to disk in the background. */
+export class TauriStore implements KeyValueStore {
+  private cache = new Map<string, unknown>();
+
+  static async create(preload: string[]): Promise<TauriStore> {
+    const store = new TauriStore();
+    await Promise.all(preload.map((k) => store.load(k)));
+    return store;
+  }
+
+  async load(key: string): Promise<void> {
+    if (this.cache.has(key)) return;
+    this.cache.set(key, (await invoke<unknown>('kv_get', { key })) ?? undefined);
+  }
+
+  get(key: string): unknown {
+    return this.cache.get(key);
+  }
+
+  set(key: string, value: unknown): void {
+    this.cache.set(key, value);
+    invoke('kv_set', { key, value }).catch((e) => console.error(`saving ${key} failed`, e));
+  }
+}

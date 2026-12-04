@@ -89,7 +89,7 @@
         cursorEl.style.display = 'none';
         return;
       }
-      const ms = Math.max(0, app.clock.now() - latency);
+      const ms = Math.max(0, app.clock.now() - (app.clock.isPlaying ? latency : 0));
       const tick = msToTick(tl, ms);
       const c = p.cursorAt(tick);
       if (!c) {
