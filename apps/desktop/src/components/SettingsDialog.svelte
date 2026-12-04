@@ -208,7 +208,7 @@
   <section>
     <h3>Audio</h3>
     <label>
-      Master volume
+      Master volume: {Math.round(app.settings.audio.masterVolume * 100)} %
       <input
         type="range"
         min="0"
@@ -219,7 +219,7 @@
       />
     </label>
     <label>
-      Metronome volume
+      Metronome volume: {Math.round(app.settings.audio.metronomeVolume * 100)} %
       <input
         type="range"
         min="0.1"
@@ -400,7 +400,13 @@
     <div class="keys">
       {#each listed as a (a)}
         <span>{labels[a]}</span>
-        <button class="key" class:capturing={capturing === a} onclick={() => (capturing = a)} onkeydown={(e) => capture(e, a)}>
+        <button
+          class="key"
+          class:capturing={capturing === a}
+          onclick={() => (capturing = a)}
+          onkeydown={(e) => capture(e, a)}
+          aria-label={capturing === a ? `${labels[a]}: press a key` : `${labels[a]}: ${key(a)}`}
+        >
           {capturing === a ? 'Press a key…' : bindingLabel(app.settings.shortcuts[a] ?? DEFAULT_SHORTCUTS[a])}
         </button>
       {/each}

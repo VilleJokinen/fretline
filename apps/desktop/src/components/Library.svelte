@@ -8,7 +8,7 @@
   const authorTitle = (e: SongEntry) => (e.author === 'claude' ? 'Written by Claude' : e.author === 'import' ? 'Imported file' : 'Written by you');
 </script>
 
-<aside class="library">
+<aside class="library" aria-label="Library">
   <div class="head">
     <input type="search" placeholder="Search songs" bind:value={app.query} aria-label="Search songs" />
     <button onclick={() => app.pickFile()} title="Import a file (Ctrl+O)">Import</button>
@@ -16,8 +16,8 @@
   <ul>
     {#each app.filtered as e (e.id)}
       <li class:active={app.current?.id === e.id}>
-        <button class="row" onclick={() => app.open(e)}>
-          <span class="mark" title={authorTitle(e)}>{authorMark(e)}</span>
+        <button class="row" onclick={() => app.open(e)} aria-current={app.current?.id === e.id ? 'true' : undefined}>
+          <span class="mark" title={authorTitle(e)} role="img" aria-label={authorTitle(e)}>{authorMark(e)}</span>
           <span class="text">
             <span class="title">{e.title}</span>
             <span class="meta">
@@ -25,11 +25,11 @@
             </span>
           </span>
           {#if e.difficulty}
-            <span class="dots" title="Difficulty {e.difficulty}/5">{'●'.repeat(e.difficulty)}{'○'.repeat(5 - e.difficulty)}</span>
+            <span class="dots" title="Difficulty {e.difficulty}/5" role="img" aria-label="Difficulty {e.difficulty} of 5">{'●'.repeat(e.difficulty)}{'○'.repeat(5 - e.difficulty)}</span>
           {/if}
         </button>
         {#if e.source === 'imported'}
-          <button class="remove ghost" title="Remove from library" onclick={() => app.removeSong(e)}>×</button>
+          <button class="remove ghost" title="Remove from library" aria-label="Remove {e.title} from library" onclick={() => app.removeSong(e)}>×</button>
         {/if}
       </li>
     {:else}
