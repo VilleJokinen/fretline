@@ -46,11 +46,22 @@ jobs:
           name: fretline-windows
           path: apps/desktop/src-tauri/target/release/bundle/**
 
-  # Fails on > 20 % regression against bench/baseline.json (docs/11-testing.md#performance-tests).
+  # Fails on > 20 % regression vs the base commit, measured on the same runner (docs/11-testing.md#performance-tests).
   perf:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
-      - run: bun run bench:gate
+      - name: Compare with the base commit
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = 0000000000000000000000000000000000000000 ]; then
+            echo "no base commit to compare with"; exit 0
+          fi
+          git worktree add ../base "$BASE_SHA"
+          (cd ../base && bun install --frozen-lockfile)
+          bun bench/perf-gate.ts --against ../base
