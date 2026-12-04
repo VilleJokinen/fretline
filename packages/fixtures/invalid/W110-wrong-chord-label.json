@@ -1,0 +1,120 @@
+{
+  "$expect": [
+    {
+      "code": "W110",
+      "path": "/sections/0/bars/0/tracks/gtr/beats/0/chord"
+    },
+    {
+      "code": "W110",
+      "path": "/sections/0/bars/0/tracks/gtr/beats/1/chord"
+    }
+  ],
+  "format": "fretline.song",
+  "version": 1,
+  "meta": {
+    "title": "Invalid fixture",
+    "author": "user"
+  },
+  "tempo": 100,
+  "timeSignature": [4, 4],
+  "tracks": [
+    {
+      "id": "gtr",
+      "name": "Guitar",
+      "kind": "guitar",
+      "tuning": ["D4", "A3", "F3", "C3", "G2", "C2"]
+    }
+  ],
+  "sections": [
+    {
+      "id": "a",
+      "name": "A",
+      "bars": [
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                {
+                  "d": 4,
+                  "chord": "E5",
+                  "notes": [
+                    {
+                      "s": 6,
+                      "f": 2
+                    },
+                    {
+                      "s": 5,
+                      "f": 2
+                    },
+                    {
+                      "s": 4,
+                      "f": 2
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "chord": "Am",
+                  "notes": [
+                    {
+                      "s": 4,
+                      "f": 9
+                    },
+                    {
+                      "s": 3,
+                      "f": 8
+                    },
+                    {
+                      "s": 2,
+                      "f": 7
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "chord": "Eb5",
+                  "notes": [
+                    {
+                      "s": 6,
+                      "f": 3
+                    },
+                    {
+                      "s": 5,
+                      "f": 3
+                    },
+                    {
+                      "s": 4,
+                      "f": 3
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "chord": "Fm",
+                  "notes": [
+                    {
+                      "s": 6,
+                      "f": 5
+                    },
+                    {
+                      "s": 5,
+                      "f": 5
+                    },
+                    {
+                      "s": 4,
+                      "f": 5
+                    },
+                    {
+                      "s": 3,
+                      "f": 3
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

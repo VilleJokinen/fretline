@@ -1,7 +1,7 @@
 // get_format_spec and the spec/guide resources. The docs are embedded at build time, so the compiled
 // binary carries them (docs/05#resources).
 
-import { BASS_TUNINGS, GUITAR_TUNINGS } from '@fretline/song-core';
+import { BASS_FOR_GUITAR, BASS_TUNINGS, GUITAR_TUNINGS } from '@fretline/song-core';
 import { join } from 'node:path';
 import format from '../../../docs/03-song-format.md' with { type: 'text' };
 import guide from '../../../docs/13-authoring-guide.md' with { type: 'text' };
@@ -51,7 +51,7 @@ const FORMAT_FOR_AUTHORS = [
 const SECTION_HEADINGS: Record<Exclude<SpecSection, 'all'>, { format: string[]; guide: string[] }> = {
   beats: { format: ['Bar', 'Patterns', 'Beat', 'Duration math (ticks)'], guide: ['Hard rules', 'Common mistakes (and fixes)'] },
   techniques: { format: ['Note (guitar / bass)', 'Technique tokens', 'Bends', 'Whammy (beat-level)'], guide: ['Making it playable'] },
-  drums: { format: ['Drums', 'Keys'], guide: ['Making it sound good on a synth'] },
+  drums: { format: ['Drums', 'Keys'], guide: ['Sounding like a band', 'Arrangement', 'Making it sound good on a synth'] },
   examples: { format: ['Complete example'], guide: ['Minimal valid song'] },
 };
 
@@ -76,15 +76,18 @@ export async function userDefaults(root: string): Promise<UserDefaults> {
 }
 
 function header(d: UserDefaults): string {
-  const bass = BASS_TUNINGS[d.tuningName];
+  const bassName = BASS_FOR_GUITAR[d.tuningName];
+  const bass = bassName ? BASS_TUNINGS[bassName] : undefined;
   return [
     '# Fretline Song JSON v1: format spec',
     '',
     `User's default guitar tuning: **${d.tuningName}** \`${JSON.stringify(d.tuning)}\` (string 1 = highest).` +
       (bass ? ` Matching bass: \`${JSON.stringify(bass)}\`.` : ''),
-    `Named guitar tunings: ${Object.entries(GUITAR_TUNINGS)
-      .map(([n, t]) => `${n} ${JSON.stringify(t)}`)
-      .join('; ')}.`,
+    'Named tunings, string 1 → lowest. Give the bass the tuning matching the guitar so they share the low note:',
+    ...Object.entries(GUITAR_TUNINGS).map(([n, t]) => {
+      const b = BASS_FOR_GUITAR[n];
+      return `- ${n}: guitar \`${JSON.stringify(t)}\`` + (b ? `, bass (${b}) \`${JSON.stringify(BASS_TUNINGS[b])}\`` : '');
+    }),
   ].join('\n');
 }
 

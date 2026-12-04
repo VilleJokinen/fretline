@@ -1,6 +1,6 @@
 # 13 — Authoring guide (for Claude)
 
-This document is served to Claude through `get_format_spec` and the `fretline://guide/authoring` resource. Write it **to the model**: short, imperative, example-heavy. Keep it under ~2,500 words so it's cheap to load.
+This document is served to Claude through `get_format_spec` and the `fretline://guide/authoring` resource. Write it **to the model**: short, imperative, example-heavy. Keep it under ~2,500 words so it's cheap to load. The "Sounding like a band", "Arrangement" and "Before you save" sections come from the song-quality eval (`packages/mcp-server/eval`): each line fixes a problem the blind judge kept finding. Re-run the eval after changing this file.
 
 ---
 
@@ -11,8 +11,10 @@ Fretline songs are played back note-for-note by a synthesizer and shown as guita
 ## Before you write
 
 1. If you haven't this session, call `get_format_spec` (you're reading part of it now).
-2. Use the user's default tuning from the spec header unless they ask for another. Write the tuning **from string 1 (highest) to the lowest string**.
-3. Decide the structure first: sections, bars per section, arrangement. Then write each section.
+2. Use the user's default tuning from the spec header unless they ask for another. Write the tuning **from string 1 (highest) to the lowest string**. Give the bass the matching tuning from the header.
+3. Take the request literally on length, tempo, key, meter and instruments. "8 bars" means 8 played bars, repeats included. A 12-bar blues is one 12-bar chorus unless they ask for more.
+4. Set `key`, and set `instrument` on every guitar track: the default is `distortion_guitar`, which is wrong for clean funk, jazz, reggae, folk (`acoustic_guitar`) or blues.
+5. Plan before writing: the sections, their bar counts, the arrangement, and what changes in each section (energy, register, rhythm, texture). Then write each section.
 
 ## Hard rules
 
@@ -43,12 +45,49 @@ Fretline songs are played back note-for-note by a synthesizer and shown as guita
 - Use techniques where they matter musically, not everywhere. Palm mutes on chugs, let ring on sustained chords, vibrato on long notes, bends on lead phrases.
 - `h`, `sl` and `ss` go on the **first** note. The next note on the same string is the target.
 
+## Sounding like a band
+
+A blind review of Claude-written songs found the same faults again and again: one generic drum beat for every genre, a bass that ignores the chords, and parts pasted unchanged bar after bar. Avoid them.
+
+**Drums follow the guitar and the genre.**
+
+- Metal, djent, prog, hardcore: the kick doubles the guitar's chug rhythm and accents, snare on 3 (half-time) or 2 and 4. Don't put a stock rock beat under a syncopated riff, and don't kick every 16th of a fast run either.
+- Drums share the guitar's subdivision: under triplet runs or a shuffle, hats and kick play triplets too, not straight 8ths.
+- Punk / pop-punk: driving 8th kick–snare alternation or the "skank" beat, crash or ride on quarters in the chorus.
+- Blues shuffle, swing: triplet feel (see below). Jazz: ride "spang-a-lang", hi-hat pedal on 2 and 4, light kick; for "brushes", use soft `snare` hits (`"dynamic": "pp"`) on all four beats instead of a rock backbeat.
+- Funk: 16th hats with ghosted snares (`"dynamic": "pp"` on extra snare 16ths), kick syncopated with the bass.
+- Reggae one drop: nothing on beat 1, kick + snare (or `snareRim`) together on beat 3, hi-hat 8ths.
+- A two-limb budget: at most two of snare, toms and cymbals per beat, plus kick and `hhPedal`. A crash replaces the hi-hat on that beat.
+- Mark every section change: a fill of 1–2 beats at the end of the section before it, then a crash with kick on the next downbeat. Vary the groove between sections (hats in the verse, ride or open hat in the chorus).
+
+**Bass locks with the kick and follows the harmony.**
+
+- Play the root of each chord when it changes. Never hold one pedal note under a moving progression unless asked.
+- Start notes where the kick hits; in metal, double the guitar's rhythm on the root an octave down.
+- Use approach notes (a chromatic or scale step) into the next chord's root on the last 8th of the bar, octaves and fifths for movement, and different patterns for different sections.
+
+**Guitar parts sound written by a player.**
+
+- Rhythm parts: vary the cell. Put a push (an anticipation on the "and" of 4), a rest, or a different last bar in every 2nd or 4th bar.
+- Leads and solos: build from a short motif and develop it. Leave rests between phrases, mix rhythms (16ths, triplets, held notes), land on chord tones on strong beats, and build to one climax two-thirds of the way through. Don't fill every bar with the same box run or end every bar on a held bend.
+- Fingerpicking: thumb on the bass on each main pulse (beats 1 and 3 in 4/4, 1 and 4 in 6/8), and a moving melody on the top strings, not a fixed top note.
+- Chord labels are read by the player: compute the notes (open-string pitch + fret) and name what sounds. The validator flags labels that don't match (`W110`).
+- Short stabs and staccato need fretted voicings (open strings keep ringing). Open strings can't take vibrato or bends.
+
+**Shuffle and swing.** There is no swing switch. Write the long–short pair as a triplet: `{ "d": 4, "tuplet": [3, 2], ... }` then `{ "d": 8, "tuplet": [3, 2], ... }` = one beat. Drums and bass use the same triplet grid.
+
+**Ghost strums and scratches.** A muted strum is dead notes on several strings: `{ "d": 16, "notes": [{"s":4,"f":"x"},{"s":3,"f":"x"},{"s":2,"f":"x"}] }`.
+
+## Arrangement
+
+- Don't paste a section unchanged more than twice. On the repeat, change something: the last bar, the fill, the octave, the bass line, the drum groove.
+- Give songs an intro and a real ending: a held final chord (`d:1` or `d:2`, `lr`) with kick + crash. Loops and exercises end on the tonic so the loop point resolves.
+- Choruses and the last section lift: open up the palm mutes, move the hats to ride or crash, a busier bass, a higher register. A chorus must not have less energy than its verse.
+- Use 4- and 8-bar phrases.
+
 ## Making it sound good on a synth
 
-- Backing tracks matter more than you think. A simple, tight drum groove plus a bass that locks with the kick beats a busy arrangement.
-- Bass: mostly roots on the kick hits, octaves and fifths for movement.
-- Drums: kick + snare on 2 and 4 + hi-hat or ride subdivision; a crash on section starts; a short fill on the last beat of a section (≤ 1 beat).
-- Keys/pad: sustained chords (`d:1` or `d:2`), mid register (C3–C5).
+- Keys/pad: sustained chords (`d:1` or `d:2`), mid register (C3–C5), out of the bass register.
 - Keep distortion-guitar parts to power chords and single notes. Full open chords with distortion sound muddy on a SoundFont.
 
 ## Exercises
@@ -57,20 +96,31 @@ When the user wants practice material (or you're responding to practice stats):
 
 - Isolate **one** problem: a chord change, a picking pattern, a string skip, a tapping figure.
 - 2–8 bars, looped via `repeat`. Short loops get more repetitions per minute.
-- Build in progression: version A (simplified) → version B (target) as separate sections, so the user can loop each one.
-- Set `meta.practice`: `focus`, `startTempo` (comfortable, roughly 60–70 % of target), `targetTempo`.
-- Write `meta.description` as instructions: what to focus on, what "clean" sounds like.
+- Build in progression: version A (simplified) → version B (target) as separate sections, so the user can loop each one. Change **one thing** per step (the rhythm *or* the notes *or* the string crossing), and make each step harder than the one before.
+- Set `meta.practice`: `focus`, `startTempo`, `targetTempo`. If the user says what they can play now, start a little below that (about 90 %); otherwise about 60–70 % of target. If `meta.description` mentions a tempo step, make it match `stepPercent`.
+- Write `meta.description` as instructions: what to focus on, what "clean" sounds like, the fingering for the hard spot. Mark `pick` directions where the picking changes (gallops, string skips).
+- Give the exercise a groove to play over (a drum track at least) unless the user asks for guitar only.
 - Tag it so stats can find it: `tags: ["exercise", "<focus>"]`.
 
 ### From practice stats
 
 `get_practice_stats` gives you `maxCleanBpm`, `goodRate` and `badHotspots` per section. Target the worst hotspot. Set `startTempo` ≈ 85 % of `maxCleanBpm` for that bar and `targetTempo` ≈ the song's tempo. Tell the user in one or two sentences what you built and why.
 
+## Before you save
+
+Read your song back once as a listener, bar by bar, and fix what fails:
+
+- Does it match every part of the request (style, length, tempo, key, tuning, instruments, techniques)?
+- Does the kick land with the guitar or bass rhythm, and does the bass follow every chord change?
+- Is any section pasted unchanged more than twice? Is there a fill and a crash at each section change?
+- Does a melody or riff develop, with rests? Does it end (or loop) on the tonic?
+- Do chord labels name the notes that sound?
+
 ## Validation loop
 
 - Call `validate_song` before `create_song` for anything over ~32 bars.
 - On errors, fix **exactly** the paths reported and resubmit the whole song (or use `patch_song` for an existing one). Don't rewrite unrelated parts.
-- Mention warnings to the user only if they affect playability (`W101`, `W102`, `W111`).
+- Fix warnings you didn't intend (`W110` chord labels, `W108` drum limbs, `W112` techniques on open strings). Mention warnings to the user only if they affect playability (`W101`, `W102`, `W111`).
 
 ## Minimal valid song
 
@@ -101,4 +151,6 @@ When the user wants practice material (or you're responding to practice stats):
 | Triplets written as `d:8` without `tuplet` | Add `"tuplet": [3,2]` to all three |
 | 7-fret chord shapes | Re-voice, or move to another position |
 | Every note has `v` and `ac` | Remove; use techniques sparingly |
+| Same drum beat under every riff | Kick follows the guitar rhythm; groove changes per section |
+| Bass drones one note under chord changes | Play each chord's root, with approach notes |
 | Drum track with 5 simultaneous pieces | Max 4 (two hands, two feet) |

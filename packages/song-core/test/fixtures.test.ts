@@ -49,7 +49,7 @@ describe('invalid fixtures', () => {
       'E042',
       'E043',
     ];
-    const warnings = ['W100', 'W101', 'W102', 'W103', 'W104', 'W105', 'W106', 'W108', 'W109', 'W111'];
+    const warnings = ['W100', 'W101', 'W102', 'W103', 'W104', 'W105', 'W106', 'W108', 'W109', 'W110', 'W111', 'W112'];
     for (const c of [...all, ...warnings]) expect(codes).toContain(c);
   });
 

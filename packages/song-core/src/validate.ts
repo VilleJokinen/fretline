@@ -1,6 +1,7 @@
 // Song validation (docs/04-validation.md). Stages 1–7; stage 8 (alphaTab round-trip) lives in
 // roundtrip.ts so this module stays free of alphaTab.
 
+import { chordMismatch, parseChordSymbol } from './chords.ts';
 import { DRUM_PIECES, ID_PATTERNS, LEGATO_TECHNIQUES, LIMITS, TECHNIQUES } from './constants.ts';
 import { DiagnosticBag, type Diagnostic, finalizeDiagnostics, ptr } from './diagnostics.ts';
 import { expand, type Expanded, type ExpandedBar, type ExpandedBeat, playedBarCount } from './expand.ts';
@@ -642,18 +643,12 @@ function checkTimeline(song: Song, expanded: Expanded, tracks: Map<string, Track
               location: locOf(song, prev!.bar, track.id, pb),
               hint: '"h", "sl" and "ss" go on the first note; the next note on the same string is the target.',
             });
-          } else if (t === 'h' && typeof n.f === 'number' && typeof dest.f === 'number' && dest.f <= n.f) {
-            bag.add(
-              'W104',
-              path,
-              dest.f === n.f
-                ? `Hammer-on from fret ${n.f} to the same fret on string ${n.s}.`
-                : `"h" from fret ${n.f} down to fret ${dest.f} on string ${n.s} is a pull-off.`,
-              {
-                location: locOf(song, prev!.bar, track.id, pb),
-                hint: dest.f === n.f ? 'Change the destination fret or remove "h".' : 'Fine if a pull-off was intended.',
-              },
-            );
+          } else if (t === 'h' && typeof n.f === 'number' && dest.f === n.f) {
+            // A downward "h" is a pull-off, which the token covers; only a same-fret target is wrong.
+            bag.add('W104', path, `Hammer-on from fret ${n.f} to the same fret on string ${n.s}.`, {
+              location: locOf(song, prev!.bar, track.id, pb),
+              hint: 'Change the destination fret or remove "h".',
+            });
           }
         }
       });
@@ -742,6 +737,7 @@ function checkWarnings(song: Song, expanded: Expanded, bag: DiagnosticBag) {
     let plays = false;
     let prevBeat: ExpandedBeat | null = null;
     const densityChecked = new Set<string>();
+    const reported = new Set<string>();
     // Expanded track bars are shared between repeats of the same authored bar, so beat-local
     // results are computed once per authored bar and reused.
     const onsetsOf = new Map<object, number>();
@@ -780,6 +776,23 @@ function checkWarnings(song: Song, expanded: Expanded, bag: DiagnosticBag) {
           if (sounding && !(b.notes ?? []).every((n) => n.tie)) onsets++;
           if (isFretted) {
             checkJump(bar, b, prevBeat);
+            if (b.src.copy === 0 && !reported.has(`${b.src.path}#open`)) {
+              reported.add(`${b.src.path}#open`);
+              (b.notes ?? []).forEach((n, k) => {
+                const bad = n.f === 0 && !n.tie && (n.bend || n.tech?.some((t) => t === 'v' || t === 'vw'));
+                if (bad) {
+                  bag.add(
+                    'W112',
+                    `${b.src.path}/notes/${k}`,
+                    `${n.bend ? 'Bend' : 'Vibrato'} on open string ${n.s}: an open string can't be bent or shaken.`,
+                    {
+                      location: locOf(song, bar, track.id, b),
+                      hint: 'Play the note fretted on a lower string (e.g. 5th fret of the next string down), or drop the technique.',
+                    },
+                  );
+                }
+              });
+            }
             if (b.src.copy === 0) {
               const frets = fretted(b);
               if (frets.length > 1) {
@@ -794,11 +807,38 @@ function checkWarnings(song: Song, expanded: Expanded, bag: DiagnosticBag) {
               }
             }
           }
-          if (track.kind === 'drums' && b.src.copy === 0 && (b.drums?.length ?? 0) > 4) {
-            bag.add('W108', `${b.src.path}/drums`, `${b.drums!.length} drum pieces hit at once; a drummer has two hands and two feet.`, {
-              location: locOf(song, bar, track.id, b),
-              hint: 'Use at most 4 pieces per beat.',
-            });
+          if (track.kind === 'drums' && b.src.copy === 0 && !reported.has(b.src.path)) {
+            const pieces = b.drums ?? [];
+            const hands = pieces.filter((p) => !FEET.has(p));
+            if (pieces.length > 4 || hands.length > 2) {
+              reported.add(b.src.path);
+              bag.add(
+                'W108',
+                `${b.src.path}/drums`,
+                hands.length > 2
+                  ? `${hands.length} hand-played pieces at once (${hands.join(', ')}); a drummer has two hands.`
+                  : `${pieces.length} drum pieces hit at once; a drummer has two hands and two feet.`,
+                {
+                  location: locOf(song, bar, track.id, b),
+                  hint: 'At most two of snare, toms and cymbals per beat, plus kick and hi-hat pedal. On a crash, drop the hi-hat.',
+                },
+              );
+            }
+          }
+          // W110: chord symbol vs the notes under it.
+          if (b.chord && b.src.copy === 0 && track.kind !== 'drums' && !reported.has(b.src.path)) {
+            const sym = parseChordSymbol(b.chord);
+            const pitches = beatPitches(track, b);
+            // With a capo, guitarists label either the sounding chord or the shape; accept both.
+            const shape = track.capo ? pitches.map((x) => x - track.capo!) : pitches;
+            const why = sym && chordMismatch(sym, pitches) && chordMismatch(sym, shape);
+            if (why) {
+              reported.add(b.src.path);
+              bag.add('W110', `${b.src.path}/chord`, `Chord symbol "${b.chord}" doesn't match the notes: ${why}.`, {
+                location: locOf(song, bar, track.id, b),
+                hint: 'Name the chord from the sounding notes (string tuning + fret), or fix the frets. The guitarist reads this label.',
+              });
+            }
           }
           prevBeat = b;
         }
@@ -823,6 +863,21 @@ function checkWarnings(song: Song, expanded: Expanded, bag: DiagnosticBag) {
       bag.add('W106', ptr('tracks', ti), `Track "${track.id}" never plays a note.`, { hint: 'Remove the track, or give it some notes.' });
     }
   });
+}
+
+const FEET = new Set(['kick', 'hhPedal']);
+
+/** Sounding MIDI pitches of a beat (guitar/bass from tuning, capo and fret; keys as written). */
+function beatPitches(track: Track, b: ExpandedBeat): number[] {
+  if (track.kind === 'keys') return (b.pitches ?? []).map(parsePitch).filter((x): x is number => x !== null);
+  const capo = track.capo ?? 0;
+  const out: number[] = [];
+  for (const n of b.notes ?? []) {
+    if (typeof n.f !== 'number') continue;
+    const open = parsePitch(track.tuning?.[n.s - 1] ?? '');
+    if (open !== null) out.push(open + capo + n.f);
+  }
+  return out;
 }
 
 const fretted = (b: ExpandedBeat): number[] =>

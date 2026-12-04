@@ -8,3 +8,4 @@ export * from './timing.ts';
 export * from './to-alphatex.ts';
 export * from './tuning.ts';
 export * from './validate.ts';
+export * from './chords.ts';

@@ -9,3 +9,4 @@ apps/desktop/src-tauri/binaries/
 # Copied from @coderline/alphatab by vite.config.ts
 apps/desktop/public/font/
 apps/desktop/public/soundfont/
+packages/mcp-server/eval/out/
