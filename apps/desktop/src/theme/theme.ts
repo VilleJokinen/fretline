@@ -16,6 +16,8 @@ export interface ThemeTokens {
   accent: string;
   accentText: string;
   danger: string;
+  /** Good-pass green (Okabe–Ito based); bg text on it ≥ 4.5:1. */
+  good: string;
   /** Score colours. */
   scoreGlyph: string;
   scoreSecondary: string;
@@ -43,6 +45,7 @@ export const THEMES: Record<Theme, ThemeTokens> = {
     accent: '#e69f00',
     accentText: '#121417',
     danger: '#ef6b5b',
+    good: '#2fbf8f',
     // #f1f3f5 on #121417 ≈ 16.9:1, well above the 7:1 floor for fret numbers.
     scoreGlyph: '#f1f3f5',
     scoreSecondary: '#aab3bd',
@@ -67,6 +70,7 @@ export const THEMES: Record<Theme, ThemeTokens> = {
     accent: '#b36b00',
     accentText: '#ffffff',
     danger: '#b3261e',
+    good: '#007a59',
     // #111315 on #fbfbfa ≈ 18.5:1.
     scoreGlyph: '#111315',
     scoreSecondary: '#3d434a',
