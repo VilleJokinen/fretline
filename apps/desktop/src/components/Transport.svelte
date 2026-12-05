@@ -125,13 +125,62 @@
     <button class:on={!!app.trainer} aria-pressed={!!app.trainer} onclick={() => app.toggleTrainer()} title={trainerTip} disabled={!app.score}>
       {trainerLabel}
     </button>
-    <button class="secondary" class:on={app.statsOpen} aria-pressed={app.statsOpen} onclick={() => (app.statsOpen = !app.statsOpen)} title={tip('Practice stats', 'stats')}>Stats</button>
+    <button
+      class="secondary icon"
+      class:on={app.statsOpen}
+      aria-pressed={app.statsOpen}
+      onclick={() => (app.statsOpen = !app.statsOpen)}
+      title={tip('Practice stats', 'stats')}
+      aria-label="Practice stats"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16v-2H4zM5 16h3V9H5zm5.5 0h3V4h-3zm5.5 0h3v-5h-3z" /></svg>
+    </button>
   </div>
 
   <div class="group secondary">
-    <button class:on={app.settings.practice.countIn} aria-pressed={app.settings.practice.countIn} onclick={() => app.toggleCountIn()} title={tip('Count-in', 'countIn')}>Count-in</button>
-    <button class:on={app.settings.practice.metronome} aria-pressed={app.settings.practice.metronome} onclick={() => app.toggleMetronome()} title={tip('Metronome', 'metronome')}>Metro</button>
-    <button class:on={app.myPartMuted} aria-pressed={app.myPartMuted} onclick={() => app.toggleMyPart()} title={tip('Play along: mute my part', 'myPart')}>Play along</button>
+    <!-- Icon toggles: the transport has to fit one line at 1280 px. Names live in aria-label and the tooltip. -->
+    <button
+      class="icon"
+      class:on={app.settings.practice.countIn}
+      aria-pressed={app.settings.practice.countIn}
+      onclick={() => app.toggleCountIn()}
+      title={tip('Count-in', 'countIn')}
+      aria-label="Count-in"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true"
+        ><circle cx="12" cy="13" r="8" fill="none" stroke="currentColor" stroke-width="2" /><path
+          d="M11 2h2v3h-2zM11 8h2v5.5l3 2-1.1 1.6L11 14.5z"
+        /></svg
+      >
+    </button>
+    <button
+      class="icon"
+      class:on={app.settings.practice.metronome}
+      aria-pressed={app.settings.practice.metronome}
+      onclick={() => app.toggleMetronome()}
+      title={tip('Metronome', 'metronome')}
+      aria-label="Metronome"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true"
+        ><path d="M9.2 3h5.6l4.4 18H4.8zm1.5 2-3.4 14h9.4l-1-4.1-3.1-3.3 1.4-1.4 1.3 1.3-1.7-6.5z" /><path
+          d="m12.3 13.3 6.3-8.9 1.6 1.2-6.3 8.9z"
+        /></svg
+      >
+    </button>
+    <button
+      class="icon"
+      class:on={app.myPartMuted}
+      aria-pressed={app.myPartMuted}
+      onclick={() => app.toggleMyPart()}
+      title={tip('Play along: mute my part', 'myPart')}
+      aria-label="Play along (mute my part)"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true"
+        ><path
+          d="M12 3a8 8 0 0 0-8 8v6a3 3 0 0 0 3 3h1v-8H6v-1a6 6 0 0 1 12 0v1h-2v8h1a3 3 0 0 0 3-3v-6a8 8 0 0 0-8-8z"
+        /></svg
+      >
+    </button>
   </div>
 
   <div class="spacer"></div>
@@ -178,16 +227,23 @@
   .spacer {
     flex: 1;
   }
+  .icon {
+    width: 34px;
+    height: 32px;
+    padding: 0;
+    display: grid;
+    place-items: center;
+  }
   /* Long section names must not push the bar onto a second line mid-practice. */
   .clip {
     display: block;
-    max-width: 130px;
+    max-width: 116px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .sections {
-    max-width: 150px;
+    max-width: 136px;
   }
   .minimal .secondary {
     display: none;
