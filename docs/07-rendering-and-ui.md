@@ -43,7 +43,7 @@ The tab view must look good and be fast before any other view gets work.
    - The current bar gets a subtle background tint.
    - The **next bar** gets an even subtler tint, because guitarists read ahead.
 4. **Techniques always visible.** PM brackets, let-ring brackets, bends, slides, vibrato, harmonics, hammer/pull arcs. Never hidden to save space.
-5. **Section markers** are large, coloured labels at the top of their bar. Repeat counts are shown as `×4` with the current pass highlighted during playback (`2/4`).
+5. **Section markers** are large, coloured labels at the top of their bar. Repeat counts are shown as `×4` with the current repeat shown during playback (`2/4`). "Pass" is kept for loop passes only, so the two never share a word.
 6. **Chord symbols** above the staff when present.
 7. **Tuning badge** at the start of every line in horizontal mode: `Drop C#`, or the note letters when there's no name.
 8. **String colours** (fretboard/highway, and optionally fret numbers in tab). Use a colour-blind-safe palette (Okabe–Ito based), one colour per string, consistent across all views:

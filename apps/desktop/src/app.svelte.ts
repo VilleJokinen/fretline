@@ -792,7 +792,7 @@ export class App {
     const s = this.timeline?.sections[sectionIndex];
     if (!s) return;
     // A repeated section ("Riff ×4") loops one pass: same music, quicker restart.
-    this.setLoop(s.firstBar, s.firstBar + s.passBars - 1, true);
+    this.setLoop(s.firstBar, s.firstBar + s.repeatBars - 1, true);
     this.seekBar(s.firstBar);
   }
 

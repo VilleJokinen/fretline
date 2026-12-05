@@ -40,10 +40,10 @@ export interface SectionRange {
   lastBar: number;
   /** Which occurrence of this name this is (1-based), for labels like "Riff (2)". */
   occurrence: number;
-  /** Back-to-back repeats of the same section (a "Riff ×4") are one range with several passes. */
-  passes: number;
+  /** Back-to-back repeats of the same section (a "Riff ×4") are one range with several repeats. */
+  repeats: number;
   /** Bars in one pass. */
-  passBars: number;
+  repeatBars: number;
 }
 
 export interface Timeline {
@@ -88,14 +88,14 @@ export function buildTimeline(raw: RawBar[]): Timeline {
       const prev = sections[sections.length - 1];
       if (prev) prev.lastBar = index - 1;
       // A pass of the same section starting exactly where the next pass is due.
-      const passLen = prev ? (prev.passes === 1 ? index - prev.firstBar : prev.passBars) : 0;
-      if (prev && prev.name === rb.section && index === prev.firstBar + passLen * prev.passes) {
-        prev.passBars = passLen;
-        prev.passes++;
+      const repeatLen = prev ? (prev.repeats === 1 ? index - prev.firstBar : prev.repeatBars) : 0;
+      if (prev && prev.name === rb.section && index === prev.firstBar + repeatLen * prev.repeats) {
+        prev.repeatBars = repeatLen;
+        prev.repeats++;
       } else {
         const occurrence = (seen.get(rb.section) ?? 0) + 1;
         seen.set(rb.section, occurrence);
-        sections.push({ name: rb.section, firstBar: index, lastBar: index, occurrence, passes: 1, passBars: 1 });
+        sections.push({ name: rb.section, firstBar: index, lastBar: index, occurrence, repeats: 1, repeatBars: 1 });
       }
     }
 
@@ -105,7 +105,7 @@ export function buildTimeline(raw: RawBar[]): Timeline {
 
   const last = sections[sections.length - 1];
   if (last) last.lastBar = bars.length - 1;
-  for (const sec of sections) if (sec.passes === 1) sec.passBars = sec.lastBar - sec.firstBar + 1;
+  for (const sec of sections) if (sec.repeats === 1) sec.repeatBars = sec.lastBar - sec.firstBar + 1;
 
   return {
     bars,
@@ -167,15 +167,15 @@ export function sectionLabel(tl: Timeline, sectionIndex: number): string {
   if (!s) return '';
   const total = tl.sections.filter((x) => x.name === s.name).length;
   const name = total > 1 ? `${s.name} (${s.occurrence})` : s.name;
-  return s.passes > 1 ? `${name} ×${s.passes}` : name;
+  return s.repeats > 1 ? `${name} ×${s.repeats}` : name;
 }
 
 /** Pass counter inside a repeated section, e.g. "Riff ×4" playing pass 2. */
-export function sectionPass(tl: Timeline, barIndex: number): { pass: number; of: number } | null {
+export function sectionRepeat(tl: Timeline, barIndex: number): { repeat: number; of: number } | null {
   const bar = tl.bars[barIndex];
   const s = bar && bar.sectionIndex >= 0 ? tl.sections[bar.sectionIndex] : undefined;
-  if (!s || s.passes < 2) return null;
-  return { pass: Math.min(s.passes, Math.floor((barIndex - s.firstBar) / s.passBars) + 1), of: s.passes };
+  if (!s || s.repeats < 2) return null;
+  return { repeat: Math.min(s.repeats, Math.floor((barIndex - s.firstBar) / s.repeatBars) + 1), of: s.repeats };
 }
 
 /** Tick range for a loop over played bars [first, last]. */
