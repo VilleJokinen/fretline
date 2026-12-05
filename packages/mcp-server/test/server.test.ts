@@ -111,6 +111,19 @@ describe('reading', () => {
     expect(bad.text).toContain('E030');
   });
 
+  test('review_song reviews a draft or a saved song, and rejects an invalid one', async () => {
+    const draft = fixture('valid/riff-drop-c-sharp.json');
+    const r = await s.call('review_song', { song: draft });
+    expect(r.isError).toBe(false);
+    expect(r.text).toContain('## Facts per section');
+    expect(Array.isArray(r.data.flags)).toBe(true);
+    expect(await s.lib.list()).toEqual([]);
+    const created = await s.call('create_song', { song: draft, open: false });
+    expect((await s.call('review_song', { id: created.data.id })).text).toContain('# Review:');
+    expect((await s.call('review_song', { song: fixture('invalid/E010-bar-too-long.json') })).isError).toBe(true);
+    expect((await s.call('review_song', {})).isError).toBe(true);
+  });
+
   test('list_songs filters', async () => {
     await s.call('create_song', { song: fixture('valid/riff-drop-c-sharp.json'), open: false });
     await s.call('create_song', { song: fixture('valid/minimal.json'), open: false });

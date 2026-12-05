@@ -12,6 +12,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - Song-quality eval for Claude-written songs (`packages/mcp-server/eval`): headless Claude Code runs, heuristic scoring and a blind LLM judge.
 - Validator warnings `W110` (chord symbol doesn't match the notes) and `W112` (vibrato or bend on an open string); `W108` also flags more than two hand-played drum pieces at once.
 - Bass tunings matching every guitar tuning preset, listed in the format spec.
+- MCP tool `review_song`: a draft or saved song as rhythm grids per bar and track, the guitar's top line and bass by name, section facts and flags (kick lock, bass vs chords, repeats, chorus lift, fills, subdivision, ending).
 
 ### Changed
 

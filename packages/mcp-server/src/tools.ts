@@ -9,6 +9,7 @@ import type { ServerContext } from './context.ts';
 import { ToolError } from './errors.ts';
 import { applyPatch, type PatchOp } from './patch.ts';
 import { diagnosticsText, fail, guard, ok } from './result.ts';
+import { reviewSong } from './review.ts';
 import { queueOpen, readAppStatus } from './runtime.ts';
 import { formatSpec, SPEC_SECTIONS, userDefaults } from './spec.ts';
 import { practiceStats } from './stats.ts';
@@ -147,6 +148,37 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
         const data = { ok: c.ok, diagnostics: c.diagnostics };
         if (!c.diagnostics.length) return ok(summary, data);
         return ok(`${summary}\n${diagnosticsText(c.diagnostics)}`, data, false);
+      }),
+  );
+
+  server.registerTool(
+    'review_song',
+    {
+      title: 'Review a song as a listener',
+      description:
+        'Shows a draft or saved song as a listener would check it: a rhythm grid per bar and track (kick, snare, hats, guitar, bass), ' +
+        "the guitar's top line and bass notes as pitch names, facts per section, and flags (kick not on the riff, bass off the chords, " +
+        'verbatim repeats, a chorus smaller than the verse, missing fills, no ending). Use it when the user asks you to review or improve a song, ' +
+        'or to check an edit (pass id). It saves nothing.',
+      inputSchema: z.object({
+        song: songInput.optional(),
+        id: id.optional(),
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    async ({ song, id: songId }) =>
+      guard(log, 'review_song', async () => {
+        let input: unknown = song;
+        if (input === undefined) {
+          if (!songId) throw new ToolError('E_INVALID', 'Pass song (a draft) or id (a saved song).');
+          input = (await lib.getJson(songId)).song;
+        }
+        const c = check(input);
+        if (!c.ok || !c.song) return invalid(c);
+        const r = reviewSong(c.song);
+        const warnings = c.diagnostics.filter((d) => d.severity === 'warning');
+        const text = warnings.length ? `${r.text}\n\nValidator warnings:\n${diagnosticsText(warnings)}` : r.text;
+        return ok(text, { flags: r.flags, diagnostics: c.diagnostics }, false);
       }),
   );
 
