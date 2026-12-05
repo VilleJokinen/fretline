@@ -45,7 +45,7 @@
 
 <svelte:document
   onfullscreenchange={() => {
-    // Leaving fullscreen (Esc, window controls) also leaves practice mode.
+    // Leaving browser fullscreen another way (holding Esc, browser UI) also leaves practice mode.
     if (!document.fullscreenElement && app.practiceMode) app.practiceMode = false;
   }}
 />

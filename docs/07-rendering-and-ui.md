@@ -19,7 +19,7 @@
 └───────────────────────────────────────────────────────────────────────┘
 ```
 
-- The library sidebar collapses (`Ctrl+B`). Practice mode (`F11`) hides everything except the score and a minimal transport.
+- The library sidebar collapses (`Ctrl+B`). Practice mode (`F11`) hides everything except the score and a minimal transport. In practice mode `Esc` still only stops; `F11` or the Exit button leaves it. The desktop app uses the window's own fullscreen so `Esc` reaches the app; the browser build uses Keyboard Lock where available.
 - The mixer strip and fretboard panel are toggleable and remember their state per song.
 
 ## Views
