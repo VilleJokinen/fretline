@@ -120,6 +120,10 @@ Read your song back once as a listener, bar by bar, and fix what fails:
 - Does the description match the notes?
 - Do chord labels name the notes that sound?
 
+## Reviewing an existing song
+
+When the user asks you to review or improve a song, call `review_song` with its id. It shows each bar as a rhythm grid per track, the guitar's top line and the bass notes by name, facts per section and flags. Flags are hints: ignore one when the style wants it (a reggae skank is not on the kick). Fix with `patch_song` or `upsert_section`.
+
 ## Validation loop
 
 - Call `validate_song` before `create_song` for anything over ~32 bars.

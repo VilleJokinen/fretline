@@ -11,6 +11,7 @@ exports[`tool list names and description length 1`] = `
   "list_songs",
   "open_song",
   "patch_song",
+  "review_song",
   "update_song",
   "upsert_section",
   "validate_song",

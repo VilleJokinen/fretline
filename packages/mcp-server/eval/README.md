@@ -77,3 +77,21 @@ The targeted cases moved (folk 5 → 6, backing track and full song up by about 
 whole-set change is within run-to-run noise for Sonnet. Guide text seems to be near its ceiling; the
 next gains likely need tooling, e.g. a `review_song` tool that renders the song as text tab with
 per-bar facts (top line, kick/guitar overlap, repeats) for Claude to self-critique before saving.
+
+### Round 3: self-review before saving (2026-12-05)
+
+A `review_song` tool shows a song as rhythm grids per bar and track, the guitar's top line and bass by
+name, facts per section and flags. Round 3 told Claude to review every draft before `create_song`
+(46 of 48 runs did; about half changed the song after the review). Baseline = round 2.
+
+| | Sonnet round 2 (2 runs) | Sonnet + review (2 runs) | Opus round 2 | Opus + review |
+|---|---:|---:|---:|---:|
+| judge overall | 5.63 / 5.73 | 5.44 / 5.31 | 6.19 | 6.07 |
+| judge arrangement | 5.25 / 5.00 | 4.94 / 4.75 | 5.75 | 5.20 |
+| bassFitsChord | 0.79 / 0.79 | 0.81 / 0.81 | 0.73 | 0.79 |
+| cost per song | $0.40 | $0.40 | $0.77 | $0.88 |
+
+No gain: scores fell slightly (within noise for Sonnet), and fixing flags seems to trade arrangement
+ideas for mechanical fixes. So the tool ships for reviewing or editing an existing song, and the
+default writing flow stays as in round 2. A different shape may still help (e.g. reviewing only the
+flags with no grids, or a review by a second model), but this one doesn't.
