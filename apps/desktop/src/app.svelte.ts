@@ -5,6 +5,7 @@
  * Per-frame work (cursor, tints, scrolling) never goes through here: ScoreView
  * reads `clock` directly and only writes `bar` when the bar changes.
  */
+import { setFullscreen } from './platform/fullscreen.ts';
 import {
   aggregateStats,
   dailyGoal,
@@ -1188,8 +1189,8 @@ export class App {
 
   togglePracticeMode(): void {
     this.practiceMode = !this.practiceMode;
-    if (this.practiceMode) void document.documentElement.requestFullscreen?.().catch(() => {});
-    else if (document.fullscreenElement) void document.exitFullscreen();
+    // Esc only stops in practice mode; F11 or the Exit button leaves it.
+    void setFullscreen(this.practiceMode).catch(() => {});
   }
 
   // ── Settings & persistence ─────────────────────────────────────────────
