@@ -194,3 +194,33 @@ test('renames a song, sorts by title and hides the demos', async ({ page }) => {
   await expect(library(page).locator('.title')).toHaveText(['Aaa Renamed']);
   await expect(library(page).locator('.tools select')).toHaveValue('title');
 });
+
+test('command palette runs actions, loops sections and opens songs', async ({ page }) => {
+  await openSong(page, 'Minimal');
+  const palette = page.getByRole('dialog', { name: 'Command palette' });
+  const input = palette.getByRole('combobox');
+
+  await page.keyboard.press('Control+KeyK');
+  await expect(palette).toBeVisible();
+  await input.fill('metronome');
+  await page.keyboard.press('Enter');
+  await expect(palette).toBeHidden();
+  await expect.poll(() => page.evaluate(() => (window as any).fretline.settings.practice.metronome)).toBe(true);
+
+  await page.keyboard.press('Control+KeyK');
+  await input.fill('loop a');
+  await expect(palette.getByRole('option').first()).toContainText('Loop A');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => page.evaluate(() => (window as any).fretline.loop?.enabled)).toBe(true);
+
+  await page.keyboard.press('Control+KeyK');
+  await input.fill('seven locks');
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await state(page)).title).toBe('Seven Locks');
+
+  await page.keyboard.press('Control+KeyK');
+  await input.fill('zzzz');
+  await expect(palette.getByRole('option')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(palette).toBeHidden();
+});

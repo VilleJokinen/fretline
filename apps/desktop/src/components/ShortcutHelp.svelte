@@ -22,7 +22,10 @@
   }
 </script>
 
-<dialog bind:this={dialog} onclose={() => (app.helpOpen = false)} onkeydown={onKey} aria-labelledby="shortcut-help-title">
+<dialog bind:this={dialog} onclose={() => {
+    // The close event is queued; ignore it if the sheet was reopened before it fired.
+    if (!dialog.open) app.helpOpen = false;
+  }} onkeydown={onKey} aria-labelledby="shortcut-help-title">
   <header>
     <h2 id="shortcut-help-title">Keyboard shortcuts</h2>
     <button class="ghost" onclick={() => (app.helpOpen = false)} aria-label="Close">×</button>
