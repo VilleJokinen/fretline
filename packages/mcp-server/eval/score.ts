@@ -445,6 +445,36 @@ function scoreSong(song: Song, c: Case, original: Song | null) {
     const ivs = new Set(ps.map((x) => (x - Math.min(...ps)) % 12));
     if (ivs.has(3) || ivs.has(4) || ps.length >= 4) distChords++;
   }
+  // Melody: share of guitar bars whose top line has at least 3 different pitches.
+  let melodicBars = 0;
+  let gtrBars = 0;
+  for (const bar of played.bars)
+    for (const g of guitars) {
+      const tb = bar.tracks[g.id];
+      if (!tb) continue;
+      const tops = new Set<number>();
+      for (const b of tb.beats) {
+        const ps = isOnset(b) ? notePitches(g, b) : [];
+        if (ps.length) tops.add(Math.max(...ps));
+      }
+      if (!tops.size) continue;
+      gtrBars++;
+      if (tops.size >= 3) melodicBars++;
+    }
+  // Chorus lift: onsets per bar (all tracks) in chorus-named sections vs verse-named ones.
+  const density = (re: RegExp) => {
+    let on = 0;
+    let n = 0;
+    for (const bar of played.bars) {
+      if (!re.test(bar.sectionName) && !re.test(bar.sectionId)) continue;
+      n++;
+      for (const tb of Object.values(bar.tracks))
+        for (const b of tb.beats) if (isOnset(b)) on += (b.notes?.length ?? 0) + (b.drums?.length ?? 0) + (b.pitches?.length ?? 0);
+    }
+    return n ? on / n : NaN;
+  };
+  const verseD = density(/verse/i);
+  const chorusD = density(/chorus/i);
   // Variety: distinct guitar/keys/bass bar contents over played bars.
   const lead =
     song.tracks.find((t) => t.role === 'lead') ??
@@ -500,6 +530,8 @@ function scoreSong(song: Song, c: Case, original: Song | null) {
     hhClash,
     muddyDist: ratio(distChords, distBeats),
     variety: ratio(distinct, leadBars),
+    melodicBars: ratio(melodicBars, gtrBars),
+    chorusLift: Number.isNaN(verseD) || Number.isNaN(chorusD) ? NaN : chorusD / verseD,
     endsClean,
     bassTuning: basses.length && guitars.length ? bassTuningOk : NaN,
     bars: played.bars.length,
@@ -567,6 +599,8 @@ const METRICS = [
   'hhClash',
   'muddyDist',
   'variety',
+  'melodicBars',
+  'chorusLift',
   'endsClean',
   'bassTuning',
 ];
