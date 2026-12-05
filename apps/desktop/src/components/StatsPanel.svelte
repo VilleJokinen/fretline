@@ -258,7 +258,7 @@
   }
   .fill {
     height: 100%;
-    background: var(--section);
+    background: var(--good);
   }
   dl {
     display: grid;

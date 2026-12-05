@@ -103,10 +103,16 @@
 
   <div class="group practice">
     {#if app.loop?.enabled && app.recordsStats}
-      <span class="value small pass" title="Loop passes this session">Pass {app.passCount}</span>
+      <!-- While a finished pass waits for its grade, the counter asks for it instead. -->
+      <span class="value small pass" class:ask={app.settings.practice.grading && app.awaitingGrade} title="Loop passes this session"
+        >{app.settings.practice.grading && app.awaitingGrade ? 'Grade?' : `Pass ${app.passCount}`}</span
+      >
+      <span class="sr" aria-live="polite">{app.settings.practice.grading && app.awaitingGrade ? `Pass ${app.passCount} done. Grade it good or bad.` : ''}</span>
       {#if app.settings.practice.grading}
         <button
           class="grade good"
+          class:ask={app.awaitingGrade}
+          class:still={app.settings.display.reducedMotion}
           class:on={app.lastGrade === 'good' && !app.awaitingGrade}
           onclick={() => app.grade('good')}
           disabled={!app.awaitingGrade}
@@ -115,6 +121,8 @@
         >
         <button
           class="grade bad"
+          class:ask={app.awaitingGrade}
+          class:still={app.settings.display.reducedMotion}
           class:on={app.lastGrade === 'bad' && !app.awaitingGrade}
           onclick={() => app.grade('bad')}
           disabled={!app.awaitingGrade}
@@ -282,8 +290,29 @@
     min-width: 30px;
     font-weight: 600;
   }
+  .grade.ask {
+    border-color: var(--accent);
+    animation: ask 0.6s ease-out 2;
+  }
+  .grade.ask.still {
+    animation: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .grade.ask {
+      animation: none;
+    }
+  }
+  @keyframes ask {
+    50% {
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent);
+    }
+  }
+  .pass.ask {
+    color: var(--accent);
+    font-weight: 600;
+  }
   .grade.good.on {
-    background: var(--section);
+    background: var(--good);
     color: var(--bg);
   }
   .grade.bad.on {

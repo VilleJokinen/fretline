@@ -138,6 +138,7 @@ describe('theme', () => {
     for (const t of Object.values(THEMES)) {
       for (const bg of [t.bg, t.surface, t.surface2]) expect(contrastRatio(t.textDim, bg)).toBeGreaterThanOrEqual(4.5);
       for (const bg of [t.bg, t.surface]) expect(contrastRatio(t.controlBorder, bg)).toBeGreaterThanOrEqual(3);
+      expect(contrastRatio(t.bg, t.good)).toBeGreaterThanOrEqual(4.5);
     }
   });
 });
