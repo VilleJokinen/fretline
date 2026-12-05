@@ -18,6 +18,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - Authoring guide: rules for drums, bass, guitar parts, arrangement, exercises and a pre-save checklist, from problems the eval found.
 - `create_song` and the write tools list warnings with a fix hint in their text result.
 - `W104` no longer reports pull-offs written with `h`.
+- Authoring guide round 2: write the hook first, melody-first fingerpicking, a chorus-lift recipe, drums on the guitar's subdivision, descriptions that match the notes.
 
 ## [0.1.0] - 2026-12-04
 

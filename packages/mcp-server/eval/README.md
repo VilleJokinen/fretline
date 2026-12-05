@@ -57,3 +57,23 @@ Songs got longer and more varied, so they cost about twice as much to write. Rem
 still names most: little melody in fingerpicked parts, drum feel not matching the guitar's subdivision
 (straight 8ths under triplets; addressed in the guide after this run, not yet measured), and choruses
 that don't lift.
+
+### Round 2 (2026-12-05)
+
+Guide rules for a hook written first, fingerpicked melody (melody first, top note moves every bar),
+a concrete chorus-lift recipe, drums on the guitar's subdivision, and descriptions that match the
+notes. New heuristics: `melodicBars` (guitar bars whose top line has 3+ pitches) and `chorusLift`
+(onsets per bar, chorus ÷ verse).
+
+| | Sonnet round 1 | Sonnet round 2 (2 runs) | Opus round 1 | Opus round 2 |
+|---|---:|---:|---:|---:|
+| judge overall | 5.69 | 5.63 / 5.73 | 6.00 | 6.19 |
+| judge arrangement | 5.00 | 5.25 / 5.00 | 5.44 | 5.75 |
+| judge rhythm section | 5.69 | 5.75 / 5.47 | 5.88 | 6.44 |
+| folk 6/8 (the melody case) | 5 | 6 / 6 | 5 | 6 |
+| chorusLift | 0.90 | 0.99 / 0.87 | 0.94 | 0.96 |
+
+The targeted cases moved (folk 5 → 6, backing track and full song up by about 1 for Opus), but the
+whole-set change is within run-to-run noise for Sonnet. Guide text seems to be near its ceiling; the
+next gains likely need tooling, e.g. a `review_song` tool that renders the song as text tab with
+per-bar facts (top line, kick/guitar overlap, repeats) for Claude to self-critique before saving.

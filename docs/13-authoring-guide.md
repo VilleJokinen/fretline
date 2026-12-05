@@ -70,7 +70,8 @@ A blind review of Claude-written songs found the same faults again and again: on
 
 - Rhythm parts: vary the cell. Put a push (an anticipation on the "and" of 4), a rest, or a different last bar in every 2nd or 4th bar.
 - Leads and solos: build from a short motif and develop it. Leave rests between phrases, mix rhythms (16ths, triplets, held notes), land on chord tones on strong beats, and build to one climax two-thirds of the way through. Don't fill every bar with the same box run or end every bar on a held bend.
-- Fingerpicking: thumb on the bass on each main pulse (beats 1 and 3 in 4/4, 1 and 4 in 6/8), and a moving melody on the top strings, not a fixed top note.
+- Every song needs a hook: a riff or melody someone could hum. Write it first, then build the parts around it, and bring it back (varied) at the end.
+- Fingerpicking and arpeggios: write the **melody first**, one top-string note per main beat that moves stepwise through the bar and forms a 2- or 4-bar phrase with a question and an answer. Then add the thumb on the bass on each main pulse (beats 1 and 3 in 4/4, 1 and 4 in 6/8, alternating root and fifth), and fill the inner strings last. The top note must change at least every bar; a roll with a fixed top note is accompaniment, not a piece. Vary the picking pattern between sections (pinches of bass + melody together, a broken triad, a held chord).
 - Chord labels are read by the player: compute the notes (open-string pitch + fret) and name what sounds. The validator flags labels that don't match (`W110`).
 - Short stabs and staccato need fretted voicings (open strings keep ringing). Open strings can't take vibrato or bends.
 
@@ -82,7 +83,8 @@ A blind review of Claude-written songs found the same faults again and again: on
 
 - Don't paste a section unchanged more than twice. On the repeat, change something: the last bar, the fill, the octave, the bass line, the drum groove.
 - Give songs an intro and a real ending: a held final chord (`d:1` or `d:2`, `lr`) with kick + crash. Loops and exercises end on the tonic so the loop point resolves.
-- Choruses and the last section lift: open up the palm mutes, move the hats to ride or crash, a busier bass, a higher register. A chorus must not have less energy than its verse.
+- Choruses and the last section lift. Use at least two of: palm mutes opened into ringing chords; the hats moved to ride or crash on quarters; more kick (8ths or the guitar's rhythm); a busier bass (8ths, octaves); the melody or voicing an octave higher; a pre-chorus build (a 2-bar snare or tom run, the bass climbing to the chorus root). Keep the chorus rhythm at least as busy as the verse: ringing chords are re-struck, not just held. A chorus must not have less energy than its verse.
+- Contrast needs a drop too: a breakdown, a half-time bar, or a stop (everyone hits beat 1 and rests) before the last chorus makes it hit harder.
 - Use 4- and 8-bar phrases.
 
 ## Making it sound good on a synth
@@ -98,7 +100,7 @@ When the user wants practice material (or you're responding to practice stats):
 - 2–8 bars, looped via `repeat`. Short loops get more repetitions per minute.
 - Build in progression: version A (simplified) → version B (target) as separate sections, so the user can loop each one. Change **one thing** per step (the rhythm *or* the notes *or* the string crossing), and make each step harder than the one before.
 - Set `meta.practice`: `focus`, `startTempo`, `targetTempo`. If the user says what they can play now, start a little below that (about 90 %); otherwise about 60–70 % of target. If `meta.description` mentions a tempo step, make it match `stepPercent`.
-- Write `meta.description` as instructions: what to focus on, what "clean" sounds like, the fingering for the hard spot. Mark `pick` directions where the picking changes (gallops, string skips).
+- Write `meta.description` as instructions: what to focus on, what "clean" sounds like, the fingering for the hard spot. Describe only what the notes actually do: check every fret, interval, fingering and pick direction you name against the tab. Mark `pick` directions where the picking changes (gallops, string skips).
 - Give the exercise a groove to play over (a drum track at least) unless the user asks for guitar only.
 - Tag it so stats can find it: `tags: ["exercise", "<focus>"]`.
 
@@ -113,7 +115,9 @@ Read your song back once as a listener, bar by bar, and fix what fails:
 - Does it match every part of the request (style, length, tempo, key, tuning, instruments, techniques)?
 - Does the kick land with the guitar or bass rhythm, and does the bass follow every chord change?
 - Is any section pasted unchanged more than twice? Is there a fill and a crash at each section change?
-- Does a melody or riff develop, with rests? Does it end (or loop) on the tonic?
+- Is there a hook that comes back? Does the top line move (not one note held over every chord)? Does a melody or riff develop, with rests? Does it end (or loop) on the tonic?
+- Is the chorus bigger than the verse in at least two ways?
+- Does the description match the notes?
 - Do chord labels name the notes that sound?
 
 ## Validation loop
