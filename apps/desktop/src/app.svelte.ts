@@ -143,6 +143,7 @@ export class App {
   practiceMode = $state(false);
   settingsOpen = $state(false);
   helpOpen = $state(false);
+  paletteOpen = $state(false);
   toast = $state<string | null>(null);
   /** Which Claude songs were opened since the "new" badge started being tracked. */
   private newSongs = $state.raw<NewSongs>({ since: 0, opened: [] });
@@ -1339,6 +1340,9 @@ export class App {
         return;
       case 'help':
         this.helpOpen = !this.helpOpen;
+        return;
+      case 'palette':
+        this.paletteOpen = !this.paletteOpen;
         return;
     }
   }

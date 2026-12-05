@@ -35,6 +35,7 @@ export const ACTIONS = [
   'trainer',
   'stats',
   'help',
+  'palette',
   'solo1',
   'solo2',
   'solo3',
@@ -86,6 +87,7 @@ export const DEFAULT_SHORTCUTS: Record<Action, string> = {
   trainer: 'KeyT',
   stats: 'KeyS',
   help: 'F1',
+  palette: 'Ctrl+KeyK',
   solo1: 'Digit1',
   solo2: 'Digit2',
   solo3: 'Digit3',
@@ -205,6 +207,7 @@ export const ACTION_LABELS: Partial<Record<Action, string>> = {
   trainer: 'Speed trainer',
   stats: 'Practice stats',
   help: 'Keyboard shortcuts',
+  palette: 'Command palette',
 };
 
 /** Cheat-sheet groups, in the order a player reaches for them. */
@@ -217,6 +220,17 @@ export const ACTION_GROUPS: { name: string; actions: Action[] }[] = [
   },
   {
     name: 'View',
-    actions: ['cycleView', 'zoomIn', 'zoomOut', 'zoomReset', 'toggleLibrary', 'toggleMixer', 'practiceMode', 'importFile', 'help'],
+    actions: [
+      'cycleView',
+      'zoomIn',
+      'zoomOut',
+      'zoomReset',
+      'toggleLibrary',
+      'toggleMixer',
+      'practiceMode',
+      'importFile',
+      'help',
+      'palette',
+    ],
   },
 ];
