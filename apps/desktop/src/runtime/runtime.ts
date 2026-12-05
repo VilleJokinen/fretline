@@ -72,7 +72,7 @@ export function openTarget(tl: Timeline, sections: SectionRefs, cmd: OpenCommand
   if (cmd.section) {
     const sec = tl.sections[sectionIndexFor(tl, sections, cmd.section)];
     if (!sec) return null;
-    const passEnd = sec.firstBar + sec.passBars - 1;
+    const passEnd = sec.firstBar + sec.repeatBars - 1;
     return { bar: Math.min(sec.firstBar + within, passEnd), loop: cmd.loop ? [sec.firstBar, passEnd] : null };
   }
   return { bar: Math.min(within, last), loop: cmd.loop ? [0, last] : null };
@@ -85,5 +85,5 @@ export function positionOf(tl: Timeline, sections: SectionRefs, barIndex: number
   const sec = tl.sections[bar.sectionIndex];
   if (!sec) return { bar: barIndex + 1 };
   const id = sections?.find((s) => s.name === sec.name)?.id ?? sec.name;
-  return { section: id, bar: ((barIndex - sec.firstBar) % sec.passBars) + 1 };
+  return { section: id, bar: ((barIndex - sec.firstBar) % sec.repeatBars) + 1 };
 }

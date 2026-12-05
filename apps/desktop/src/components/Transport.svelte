@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { App } from '../app.svelte.ts';
-  import { sectionLabel, sectionPass } from '../player/timeline.ts';
+  import { sectionLabel, sectionRepeat } from '../player/timeline.ts';
   import { passesToNext } from '../practice/speedTrainer.ts';
   import { bindingLabel, DEFAULT_SHORTCUTS, type Action } from '../shortcuts/shortcuts.ts';
 
@@ -27,14 +27,15 @@
   const tl = $derived(app.score ? app.timeline : null);
   const bar = $derived(tl?.bars[app.bar]);
   const sectionIndex = $derived(bar?.sectionIndex ?? -1);
-  const pass = $derived(tl ? sectionPass(tl, app.bar) : null);
+  // "Pass" means one loop playthrough; a section's written repeats are shown as a bare 2/4.
+  const repeat = $derived(tl ? sectionRepeat(tl, app.bar) : null);
   const loopLabel = $derived.by(() => {
     const l = app.loop;
     if (!l || !tl) return 'Loop';
     const a = tl.bars[l.firstBar];
     const b = tl.bars[l.lastBar];
     const s = a && a.sectionIndex >= 0 ? tl.sections[a.sectionIndex] : undefined;
-    if (s && s.firstBar === l.firstBar && s.firstBar + s.passBars - 1 === l.lastBar) return `Loop ${sectionLabel(tl, a!.sectionIndex)}`;
+    if (s && s.firstBar === l.firstBar && s.firstBar + s.repeatBars - 1 === l.lastBar) return `Loop ${sectionLabel(tl, a!.sectionIndex)}`;
     return `Loop ${l.firstBar + 1}–${(b?.index ?? l.lastBar) + 1}`;
   });
 
@@ -85,7 +86,7 @@
     {#if tl && tl.sections.length}
       <select class="sections" value={-1} onchange={onSection} title="Loop a section" aria-label="Loop a section">
         <option value={-1} disabled>
-          {sectionIndex >= 0 ? sectionLabel(tl, sectionIndex) : 'Sections'}{pass ? ` · ${pass.pass}/${pass.of}` : ''}
+          {sectionIndex >= 0 ? sectionLabel(tl, sectionIndex) : 'Sections'}{repeat ? ` · ${repeat.repeat}/${repeat.of}` : ''}
         </option>
         {#each tl.sections as s, i (i)}
           <option value={i}>{sectionLabel(tl, i)} · bar {s.firstBar + 1}</option>

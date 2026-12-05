@@ -13,6 +13,7 @@
 | **Beat** | A point in time with one duration holding 0..n notes |
 | **Tick** | Time unit: 960 per quarter note |
 | **Pass** | One playthrough of the loop range |
+| **Repeat** | One playthrough of a section written as `×N` in the song (shown as `2/4`); not a pass |
 | **Grade** | User's good/bad mark on a pass |
 | **Speed trainer** | Automatic tempo ramp while looping |
 | **MCP** | Model Context Protocol, the standard for connecting tools to LLM clients |

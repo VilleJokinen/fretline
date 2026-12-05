@@ -6,7 +6,7 @@ import {
   buildTimeline,
   msToTick,
   sectionLabel,
-  sectionPass,
+  sectionRepeat,
   tempoAtTick,
   tickToMs,
   type RawBar,
@@ -74,7 +74,7 @@ describe('timeline', () => {
       bar(6, 100, 'Riff'),
     ];
     const tl = buildTimeline(raw);
-    expect(tl.sections.map((s) => [s.name, s.firstBar, s.lastBar, s.passes, s.passBars])).toEqual([
+    expect(tl.sections.map((s) => [s.name, s.firstBar, s.lastBar, s.repeats, s.repeatBars])).toEqual([
       ['Intro', 0, 0, 1, 1],
       ['Riff', 1, 3, 3, 1],
       ['Verse', 4, 5, 1, 2],
@@ -83,16 +83,16 @@ describe('timeline', () => {
     expect(sectionLabel(tl, 1)).toBe('Riff (1) ×3');
     expect(sectionLabel(tl, 2)).toBe('Verse');
     expect(sectionLabel(tl, 3)).toBe('Riff (2)');
-    expect(sectionPass(tl, 2)).toEqual({ pass: 2, of: 3 });
-    expect(sectionPass(tl, 5)).toBeNull();
+    expect(sectionRepeat(tl, 2)).toEqual({ repeat: 2, of: 3 });
+    expect(sectionRepeat(tl, 5)).toBeNull();
     expect(tl.bars[5]!.sectionIndex).toBe(2);
   });
 
   test('multi-bar passes', () => {
     const raw = [bar(0, 100, 'A'), bar(1, 100), bar(2, 100, 'A'), bar(3, 100), bar(4, 100, 'B')];
     const tl = buildTimeline(raw);
-    expect(tl.sections[0]).toMatchObject({ passes: 2, passBars: 2, firstBar: 0, lastBar: 3 });
-    expect(sectionPass(tl, 3)).toEqual({ pass: 2, of: 2 });
+    expect(tl.sections[0]).toMatchObject({ repeats: 2, repeatBars: 2, firstBar: 0, lastBar: 3 });
+    expect(sectionRepeat(tl, 3)).toEqual({ repeat: 2, of: 2 });
   });
 
   test('empty timeline is safe', () => {
