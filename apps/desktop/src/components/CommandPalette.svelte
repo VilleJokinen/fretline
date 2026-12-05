@@ -68,7 +68,12 @@
   const kindLabel = { action: 'Action', song: 'Song', section: 'Section' } as const;
 </script>
 
-<dialog bind:this={dialog} onclose={() => (app.paletteOpen = false)} onkeydown={onKey} aria-label="Command palette">
+<!-- The close event is queued; if the palette was reopened before it fired, ignore it. -->
+<dialog
+  bind:this={dialog}
+  onclose={() => {
+    if (!dialog.open) app.paletteOpen = false;
+  }} onkeydown={onKey} aria-label="Command palette">
   <input
     bind:this={input}
     bind:value={query}
