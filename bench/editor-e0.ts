@@ -30,7 +30,7 @@ const configs = [
 
 type Stats = { median: number; p95: number; max: number };
 type Bench = {
-  run(c: object): Promise<Record<string, Stats> & { initial: number }>;
+  run(c: object): Promise<{ initial: number; convert: Stats; parse: Stats; incremental: Stats; fullTex: Stats }>;
   show(bars: number, layout: string): Promise<void>;
   clickTest(): { ok: number; bad: number; src: number; srcBad: number };
 };
