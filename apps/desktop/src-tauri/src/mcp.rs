@@ -277,16 +277,11 @@ pub fn open_extension(fallback_dir: &Path, version: &str) -> Result<ExtensionRes
     }
     fs::write(&path, bytes).map_err(|e| format!("Could not save the extension: {e}"))?;
     let claude = ClaudeProbe::for_this_os().detect();
-    let problem = if !has_mcpb_handler() {
-        Some(
-            "No app is set to open .mcpb files, so Claude Desktop is missing or too old."
-                .to_string(),
-        )
-    } else {
-        open_path(&path)
-            .err()
-            .map(|e| format!("Could not open it ({e})."))
-    };
+    // Always try: a registry check for a .mcpb handler gave false negatives on working
+    // installs, and Windows shows its own app picker when nothing handles the file.
+    let problem = open_path(&path)
+        .err()
+        .map(|e| format!("Could not open it ({e})."));
     Ok(ExtensionResult {
         path: path.display().to_string(),
         opened: problem.is_none(),
@@ -320,28 +315,6 @@ pub fn reveal(path: &Path) -> io::Result<()> {
         let dir = path.parent().unwrap_or(path);
         Command::new("xdg-open").arg(dir).spawn().map(|_| ())
     }
-}
-
-/// Windows: `start` on an extension nobody handles pops up an app picker instead of failing,
-/// so check the registry first. Elsewhere the open command reports it.
-fn has_mcpb_handler() -> bool {
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        use std::process::{Command, Stdio};
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        Command::new("reg")
-            .args(["query", r"HKCR\.mcpb"])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .creation_flags(CREATE_NO_WINDOW)
-            .status()
-            .map(|s| s.success())
-            // Can't tell: try opening anyway.
-            .unwrap_or(true)
-    }
-    #[cfg(not(windows))]
-    true
 }
 
 fn open_path(path: &Path) -> io::Result<()> {
