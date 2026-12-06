@@ -54,7 +54,7 @@ All tools return `structuredContent` (JSON) plus a short text summary in `conten
 | `review_song` | `{ song? , id? }` (a draft or a saved song) | Text: a rhythm grid per bar and track, the guitar's top line and bass notes by name, facts per section and flags (`kick-lock`, `bass-chords`, `static-top`, `repetition`, `chorus-lift`, `transitions`, `subdivision`, `ending`); structured `{ flags[], diagnostics[] }`. The flags come from the song-quality eval's judge findings (`packages/mcp-server/eval`) | read-only |
 | `critique_song` | `{ id, request? }` | A producer's brief: the song as text tab and rhythm grids, with instructions to name the three changes that would most improve it as music and apply them. `create_song` points to it. Saves nothing | read-only |
 | `get_practice_stats` | `{ id?, since?: ISO date, limit? }` | Aggregates per song and section ([08](08-practice-features.md#stats-model)) | read-only |
-| `get_app_status` | `{}` | `{ running, version, openSongId?, position? }` from heartbeat | read-only |
+| `get_app_status` | `{}` | `{ running, version, openSongId?, position?, audio: { reverb, soundFont, installed[], betterSoundsInstalled } }` from the heartbeat, `settings.json` and `soundfonts/` | read-only |
 
 ### Writing
 
@@ -66,6 +66,7 @@ All tools return `structuredContent` (JSON) plus a short text summary in `conten
 | `patch_song` | `{ id, baseRevision, ops: JsonPatch[] }` | RFC 6902 ops for small edits (tempo, a technique, a fret) | |
 | `delete_song` | `{ id }` | Moves to `trash/`. Recoverable for 30 days | destructive |
 | `open_song` | `{ id, section?, bar?, loop? = false, speed?: 0.25–2 }` | Queues an `open` command for the app | |
+| `set_sound` | `{ reverbPercent?: 0–100, soundFont?: "builtin" \| "better" \| file name }` | Queues an `audio` command; the app applies it to its settings (it stays the only writer of `settings.json`). Rejects a SoundFont that isn't installed. A track's own sound is its `instrument` in the song, edited with `patch_song` | idempotent |
 
 ### Chunked authoring flow (long songs)
 

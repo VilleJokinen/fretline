@@ -8,6 +8,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 - Better sounds: Settings → Audio can download GeneralUser GS (31 MB), a fuller General MIDI SoundFont, or add your own `.sf2`/`.sf3`. The installer still ships only the small built-in bank.
 - Reverb: Settings → Audio → Reverb adds room to the whole mix. Off by default.
+- Claude can change the reverb and switch SoundFonts with the new `set_sound` MCP tool, and `get_app_status` reports the sound settings. The server instructions point Claude at the per-track instrument presets.
 - Pick each track's sound in the Tracks popover: seven guitar tones (distortion, overdrive, clean, jazz, muted, steel acoustic, nylon), six basses and six keys/synth sounds. Fretline songs store the choice in the song file, so it carries over when the song is shared; imported files remember it per song.
 - New Song JSON instrument presets for Claude: `nylon_guitar`, `jazz_guitar`, `acoustic_bass`, `fretless_bass`, `slap_bass`, `synth_bass`, `electric_piano`, `synth_lead`. Older Fretline versions reject songs that use them.
 

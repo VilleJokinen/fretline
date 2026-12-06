@@ -11,7 +11,7 @@ import { applyPatch, type PatchOp } from './patch.ts';
 import { diagnosticsText, fail, guard, ok } from './result.ts';
 import { critiqueBrief } from './critique.ts';
 import { reviewSong } from './review.ts';
-import { queueOpen, readAppStatus } from './runtime.ts';
+import { queueAudio, queueOpen, readAppStatus, readAudioStatus, SOUND_PACK_FILE } from './runtime.ts';
 import { formatSpec, SPEC_SECTIONS, userDefaults } from './spec.ts';
 import { practiceStats } from './stats.ts';
 
@@ -415,14 +415,66 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
     {
       title: 'Get Fretline app status',
       description:
-        'Tells whether the Fretline app is running, which song is open and where playback is. Use it to check before referring to what the user is playing.',
+        'Tells whether the Fretline app is running, which song is open, where playback is, and the sound settings ' +
+        '(reverb, which SoundFont, whether the better-sounds pack is installed). Use it to check before referring to what the user is playing or hearing.',
       inputSchema: z.object({}),
       annotations: { readOnlyHint: true },
     },
     async () =>
       guard(log, 'get_app_status', async () => {
-        const s = await readAppStatus(root, ctx.now().getTime());
-        return ok(s.running ? `Running${s.openSongId ? `, song ${s.openSongId} open` : ''}.` : 'Fretline is not running.', { ...s });
+        const [s, audio] = await Promise.all([readAppStatus(root, ctx.now().getTime()), readAudioStatus(root)]);
+        const sound = `Sounds: ${audio.soundFont === 'default' ? 'built-in' : audio.soundFont}, reverb ${Math.round(audio.reverb * 100)} %.`;
+        return ok(`${s.running ? `Running${s.openSongId ? `, song ${s.openSongId} open` : ''}.` : 'Fretline is not running.'} ${sound}`, {
+          ...s,
+          audio,
+        });
+      }),
+  );
+
+  server.registerTool(
+    'set_sound',
+    {
+      title: 'Change Fretline sound settings',
+      description:
+        "Sets the app's whole-mix reverb (0–100 %, 0 = off) and/or which SoundFont plays every track: builtin, better (the GeneralUser GS pack) " +
+        'or an installed file name from get_app_status. Use it only when the user asks for reverb or different sounds. ' +
+        "A track's own tone is its instrument in the song (patch_song), not this. The pack must be downloaded in Settings → Audio first.",
+      inputSchema: z.object({
+        reverbPercent: z.number().min(0).max(100).optional(),
+        soundFont: z.string().optional().describe('builtin, better, or an installed .sf2/.sf3 file name.'),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    },
+    async ({ reverbPercent, soundFont }) =>
+      guard(log, 'set_sound', async () => {
+        if (reverbPercent === undefined && soundFont === undefined)
+          throw new ToolError('E_INVALID', 'Pass reverbPercent, soundFont or both.');
+        const audio = await readAudioStatus(root);
+        let file: string | undefined;
+        if (soundFont !== undefined) {
+          const want = soundFont.trim();
+          if (/^(builtin|built-in|default)$/i.test(want)) file = 'default';
+          else if (/^better$/i.test(want) || want === SOUND_PACK_FILE) {
+            if (!audio.betterSoundsInstalled) {
+              throw new ToolError(
+                'E_NOT_FOUND',
+                'The better-sounds pack is not downloaded. Ask the user to click Settings → Audio → Download better sounds (31 MB) in Fretline.',
+              );
+            }
+            file = SOUND_PACK_FILE;
+          } else if (audio.installed.includes(want)) file = want;
+          else throw new ToolError('E_NOT_FOUND', `No SoundFont "${want}" is installed.`, { installed: audio.installed });
+        }
+        const cmd = {
+          ...(reverbPercent !== undefined ? { reverb: Math.round(reverbPercent) / 100 } : {}),
+          ...(file !== undefined ? { soundFont: file } : {}),
+        };
+        const status = await readAppStatus(root, ctx.now().getTime());
+        await queueAudio(root, cmd, ctx.now());
+        return ok(
+          status.running ? 'Applying in Fretline.' : "Queued. Fretline isn't running; it applies this if started within 10 minutes.",
+          { queued: true, appRunning: status.running, ...cmd },
+        );
       }),
   );
 }

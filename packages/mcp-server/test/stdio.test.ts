@@ -53,7 +53,7 @@ describe('stdio server', () => {
     for (const dir of ['library', 'stats', 'runtime/commands', 'trash', 'logs']) expect(existsSync(join(root, dir))).toBe(true);
   });
 
-  test('handshake reports the server and all 14 tools', async () => {
+  test('handshake reports the server and all 15 tools', async () => {
     expect(client.getServerVersion()?.name).toBe('fretline');
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
@@ -68,6 +68,7 @@ describe('stdio server', () => {
       'open_song',
       'patch_song',
       'review_song',
+      'set_sound',
       'update_song',
       'upsert_section',
       'validate_song',
@@ -87,7 +88,7 @@ describe('stdio server', () => {
     expect(bad.data.diagnostics.some((d: any) => d.code === 'E010')).toBe(true);
 
     // get_app_status before any heartbeat
-    expect((await call('get_app_status')).data).toEqual({ running: false });
+    expect((await call('get_app_status')).data).toMatchObject({ running: false, audio: { reverb: 0, soundFont: 'default' } });
 
     // create_song (opens by default → one queued command)
     const created = await call('create_song', { song: fixture('valid/claude-m0-three-section-song.json') });
@@ -137,6 +138,9 @@ describe('stdio server', () => {
     );
     expect((await call('get_app_status')).data).toMatchObject({ running: true, openSongId: id, playing: true });
 
+    // set_sound queues an audio command for the app
+    expect((await call('set_sound', { reverbPercent: 25 })).data).toMatchObject({ queued: true, appRunning: true, reverb: 0.25 });
+
     // get_practice_stats from an event log the app would write
     const t = (m: number) => new Date(Date.UTC(2026, 11, 4, 9, m)).toISOString();
     const log = [
@@ -159,7 +163,7 @@ describe('stdio server', () => {
     const r = await call('get_song', { id: '../../etc/passwd' });
     expect(r.isError).toBe(true);
     // The process is still answering.
-    expect((await client.listTools()).tools.length).toBe(14);
+    expect((await client.listTools()).tools.length).toBe(15);
   });
 
   test('logs go to logs/mcp.log, never to stderr', async () => {

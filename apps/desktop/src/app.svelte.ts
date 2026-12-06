@@ -63,7 +63,7 @@ import {
   type SoundFontBackend,
   type SoundFontFile,
 } from './player/soundfonts.ts';
-import { openTarget, positionOf, type OpenCommand, type RuntimeBridge, type SectionRefs } from './runtime/runtime.ts';
+import { openTarget, positionOf, type AudioCommand, type OpenCommand, type RuntimeBridge, type SectionRefs } from './runtime/runtime.ts';
 import { shouldOffer, type UpdateBridge, type UpdateInfo, type UpdateProgress } from './runtime/updates.ts';
 import { actionFor, buildKeymap, type Action, type Keymap } from './shortcuts/shortcuts.ts';
 import { applyThemeCss } from './theme/theme.ts';
@@ -420,7 +420,10 @@ export class App {
         $effect(() => rt.report(this.runtimeState()));
       });
       // Commands are taken after the startup song so a queued open wins over "last song".
-      rt.onCommands((cmds) => void this.handleCommands(cmds));
+      rt.onCommands((opens, audio) => {
+        for (const a of audio) void this.applyAudioCommand(a);
+        if (opens.length) void this.handleCommands(opens);
+      });
       rt.onServerUpdated((v) => this.notify(`Updated the Claude server (MCP) to ${v}.`));
       if (this.settings.updates.checkAtStartup) setTimeout(() => void this.checkForUpdates(false), UPDATE_CHECK_DELAY_MS);
     }
@@ -510,6 +513,25 @@ export class App {
     this.notify(`Opened ${entry.title} from Claude.`);
   }
   private pendingCommand: OpenCommand | null = null;
+
+  /** Claude's set_sound: the app stays the only writer of settings.json. */
+  async applyAudioCommand(cmd: AudioCommand): Promise<void> {
+    const said: string[] = [];
+    if (cmd.reverb !== undefined) {
+      this.updateSettings((s) => (s.audio.reverb = cmd.reverb!));
+      said.push(cmd.reverb ? `reverb ${Math.round(cmd.reverb * 100)} %` : 'reverb off');
+    }
+    if (cmd.soundFont !== undefined && cmd.soundFont !== this.settings.audio.soundFont) {
+      await this.refreshSoundFonts();
+      if (cmd.soundFont !== BUILTIN_SOUNDFONT && !this.soundFontFiles.some((f) => f.name === cmd.soundFont)) {
+        this.notify(`Claude asked for ${soundFontLabel(cmd.soundFont)}, which isn't installed.`);
+      } else {
+        await this.setSoundFont(cmd.soundFont);
+        said.push(`${soundFontLabel(cmd.soundFont)} sounds`);
+      }
+    }
+    if (said.length) this.notify(`Claude set ${said.join(' and ')}.`);
+  }
 
   private applyOpenCommand(cmd: OpenCommand): void {
     const tl = this.timeline;

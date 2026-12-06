@@ -8,7 +8,14 @@ import { listen } from '@tauri-apps/api/event';
 import { entryFromMeta, loadBuiltins, type LibraryBackend, type SongEntry, type SongFormat } from '../library/library.ts';
 import type { StatsBackend } from '../practice/stats.ts';
 import type { ConnectInfo } from '../runtime/connect.ts';
-import { parseOpenCommand, type OpenCommand, type RuntimeBridge, type RuntimeState } from '../runtime/runtime.ts';
+import {
+  parseAudioCommand,
+  parseOpenCommand,
+  type AudioCommand,
+  type OpenCommand,
+  type RuntimeBridge,
+  type RuntimeState,
+} from '../runtime/runtime.ts';
 import type { KeyValueStore } from '../settings/settings.ts';
 import type { UpdateInfo, UpdateProgress } from '../runtime/updates.ts';
 import type { SoundFontBackend, SoundFontFile } from '../player/soundfonts.ts';
@@ -130,15 +137,16 @@ export class TauriRuntime implements RuntimeBridge {
     void listen<string>('mcp:updated', (e) => fn(e.payload));
   }
 
-  onCommands(fn: (commands: OpenCommand[]) => void): void {
+  onCommands(fn: (opens: OpenCommand[], audio: AudioCommand[]) => void): void {
     let busy = false;
     const take = async () => {
       if (busy) return;
       busy = true;
       try {
         const raw = await invoke<unknown[]>('runtime_take_commands');
-        const cmds = raw.map(parseOpenCommand).filter((c): c is OpenCommand => c !== null);
-        if (cmds.length) fn(cmds);
+        const opens = raw.map(parseOpenCommand).filter((c): c is OpenCommand => c !== null);
+        const audio = raw.map(parseAudioCommand).filter((c): c is AudioCommand => c !== null);
+        if (opens.length || audio.length) fn(opens, audio);
       } catch (e) {
         console.error('runtime_take_commands failed', e);
       } finally {

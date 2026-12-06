@@ -79,9 +79,10 @@ Written every 2 s while running. Considered **stale** after 6 s. Deleted on clea
 - The app processes commands in ULID order, then deletes them.
 - Commands older than 10 min are discarded unhandled, so you don't get surprise song switches hours later.
 - Unknown `cmd` or `v` → logged and deleted.
-- Only `open` exists in v1. Planned: `seek`, `setSpeed`, `loop`.
+- `open` and `audio` exist in v1. Planned: `seek`, `setSpeed`, `loop`.
+- `audio` (from `set_sound`): `{ "v": 1, "cmd": "audio", "reverb"?: 0–1, "soundFont"?: "default" | "<file in soundfonts/>" }`, at least one field. The app applies every queued `audio` command in order through its own settings path and shows a notice.
 - Age comes from the ULID file name, so no clock parsing is needed.
-- How the app drains the queue: the Rust shell polls `runtime/commands/` every 250 ms and emits `runtime:commands`; the UI then calls `runtime_take_commands`, which returns the valid `open` commands and deletes every file it read. The UI also takes once at startup, after the last song has opened, so a queued open wins. When several arrive together only the newest is applied.
+- How the app drains the queue: the Rust shell polls `runtime/commands/` every 250 ms and emits `runtime:commands`; the UI then calls `runtime_take_commands`, which returns the valid `open` and `audio` commands and deletes every file it read. The UI also takes once at startup, after the last song has opened, so a queued open wins. When several arrive together only the newest is applied.
 - `open` semantics: with `section`, seek to bar `bar` (default 1) of the section's first pass and, with `loop`, loop that pass. Without `section`, seek to song bar `bar` and, with `loop`, loop the whole song. `speed` sets the playback speed.
 
 The heartbeat's `openSongId` is null for the built-in demo songs, and `position.section` is the section id for Song JSON (the section name for imports), with `bar` 1-based within the section pass.

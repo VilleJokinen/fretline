@@ -17,6 +17,13 @@ export interface OpenCommand {
   speed?: number;
 }
 
+/** `audio` command: Claude changing the sound settings (set_sound). */
+export interface AudioCommand {
+  reverb?: number;
+  /** `default` or a file name in soundfonts/. */
+  soundFont?: string;
+}
+
 export interface RuntimeState {
   openSongId: string | null;
   position: { section?: string; bar: number } | null;
@@ -26,7 +33,7 @@ export interface RuntimeState {
 export interface RuntimeBridge extends ClaudeBridge, UpdateBridge {
   report(state: RuntimeState): void;
   /** Calls `fn` with queued commands now and whenever more arrive. */
-  onCommands(fn: (commands: OpenCommand[]) => void): void;
+  onCommands(fn: (opens: OpenCommand[], audio: AudioCommand[]) => void): void;
 }
 
 /** Song JSON section ids and names, in authored order. Null for imports. */
@@ -46,6 +53,17 @@ export function parseOpenCommand(v: unknown): OpenCommand | null {
   const speed = num(c.speed);
   if (speed !== undefined) out.speed = speed;
   return out;
+}
+
+export function parseAudioCommand(v: unknown): AudioCommand | null {
+  if (typeof v !== 'object' || v === null) return null;
+  const c = v as Record<string, unknown>;
+  if (c.cmd !== 'audio') return null;
+  const out: AudioCommand = {};
+  const reverb = num(c.reverb);
+  if (reverb !== undefined && reverb >= 0 && reverb <= 1) out.reverb = reverb;
+  if (typeof c.soundFont === 'string' && c.soundFont) out.soundFont = c.soundFont;
+  return out.reverb !== undefined || out.soundFont !== undefined ? out : null;
 }
 
 /** Played section index for a section id or name, or -1. */
