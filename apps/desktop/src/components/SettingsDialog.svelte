@@ -236,6 +236,18 @@
       />
     </label>
     <label>
+      Reverb: {app.settings.audio.reverb === 0 ? 'off' : `${Math.round(app.settings.audio.reverb * 100)} %`}
+      <input
+        type="range"
+        min="0"
+        max="1"
+        step="0.05"
+        value={app.settings.audio.reverb}
+        oninput={(e) => app.updateSettings((s) => (s.audio.reverb = Number(e.currentTarget.value)))}
+        aria-label="Reverb"
+      />
+    </label>
+    <label>
       Metronome volume: {Math.round(app.settings.audio.metronomeVolume * 100)} %
       <input
         type="range"

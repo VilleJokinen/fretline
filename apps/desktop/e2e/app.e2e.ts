@@ -325,3 +325,32 @@ test('adds a SoundFont in settings, plays with it, and goes back to the built-in
   await expect.poll(ready, { timeout: 15_000 }).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test('the reverb setting routes playback through the reverb bus', async ({ page }) => {
+  const errors = watchErrors(page);
+  await openSong(page, 'Glass Harbor');
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('slider', { name: 'Reverb' }).fill('0.5');
+  await expect.poll(() => page.evaluate(() => (window as any).fretline.settings.audio.reverb)).toBe(0.5);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Space');
+  await expect.poll(async () => (await state(page)).playing).toBe(true);
+  // Sound reaches the bus input (alphaTab connects to the shadowed ctx.destination).
+  const level = await page.evaluate(async () => {
+    const ctx: AudioContext = (window as any).fretline.player.api.player.output.context;
+    if (!Object.getOwnPropertyDescriptor(ctx, 'destination')) return -1;
+    const an = ctx.createAnalyser();
+    (ctx.destination as AudioNode).connect(an);
+    const buf = new Float32Array(an.fftSize);
+    let peak = 0;
+    for (let i = 0; i < 30 && peak === 0; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      an.getFloatTimeDomainData(buf);
+      for (const v of buf) peak = Math.max(peak, Math.abs(v));
+    }
+    return peak;
+  });
+  expect(level).toBeGreaterThan(0);
+  await page.keyboard.press('Space');
+  expect(errors).toEqual([]);
+});

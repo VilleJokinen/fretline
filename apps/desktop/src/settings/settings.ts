@@ -27,7 +27,7 @@ export type LibrarySort = (typeof LIBRARY_SORTS)[number];
 export interface Settings {
   version: 1;
   theme: Theme;
-  audio: { soundFont: string; latencyOffsetMs: number; masterVolume: number; metronomeVolume: number };
+  audio: { soundFont: string; latencyOffsetMs: number; masterVolume: number; metronomeVolume: number; reverb: number };
   practice: {
     countIn: boolean;
     loopCountIn: LoopCountIn;
@@ -83,7 +83,7 @@ export const GOAL_BPM_RANGE = [20, 400] as const;
 export const DEFAULT_SETTINGS: Settings = {
   version: 1,
   theme: 'dark',
-  audio: { soundFont: 'default', latencyOffsetMs: 0, masterVolume: 0.9, metronomeVolume: 1 },
+  audio: { soundFont: 'default', latencyOffsetMs: 0, masterVolume: 0.9, metronomeVolume: 1, reverb: 0.2 },
   practice: {
     countIn: false,
     loopCountIn: 'everyPass',
@@ -141,6 +141,7 @@ export function mergeSettings(stored: unknown): Settings {
       latencyOffsetMs: clamp(pick(audio.latencyOffsetMs, isNum, d.audio.latencyOffsetMs), LATENCY_RANGE),
       masterVolume: clamp(pick(audio.masterVolume, isNum, d.audio.masterVolume), [0, 1]),
       metronomeVolume: clamp(pick(audio.metronomeVolume, isNum, d.audio.metronomeVolume), [0, 2]),
+      reverb: clamp(pick(audio.reverb, isNum, d.audio.reverb), [0, 1]),
     },
     practice: {
       // Older settings stored the mode as a string: anything but 'off' meant on.

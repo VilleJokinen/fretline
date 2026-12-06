@@ -351,6 +351,7 @@ export class App {
   private setupPlayer(p: AlphaTabPlayer): void {
     this.player = p;
     p.masterVolume = this.settings.audio.masterVolume;
+    p.reverb = this.settings.audio.reverb;
     p.countIn = this.settings.practice.countIn;
     p.onFinished.on(() => this.onPassFinished());
     p.setMetronome(this.settings.practice.metronome, this.settings.audio.metronomeVolume);
@@ -1351,6 +1352,7 @@ export class App {
     this.keymap = buildKeymap(this.settings.shortcuts);
     if (this.player) {
       this.player.masterVolume = this.settings.audio.masterVolume;
+      this.player.reverb = this.settings.audio.reverb;
       this.player.setMetronome(this.settings.practice.metronome, this.settings.audio.metronomeVolume);
     }
   }
