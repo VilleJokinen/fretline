@@ -281,3 +281,24 @@ test('the Tracks popover rows fit without horizontal scroll', async ({ page }) =
   const over = await grid.evaluate((el) => el.scrollWidth - el.clientWidth);
   expect(over).toBeLessThanOrEqual(0);
 });
+
+test('the Tracks popover changes a sound and keeps it across reload', async ({ page }) => {
+  const errors = watchErrors(page);
+  await openSong(page, 'Glass Harbor');
+  await page.getByRole('button', { name: /^Tracks/ }).click();
+  const select = page.getByRole('group', { name: 'Tracks' }).getByRole('combobox').first();
+  await select.selectOption('nylon_guitar');
+  const program = () => page.evaluate(() => (window as any).fretline.mixer.find((t: any) => !t.isPercussion).program);
+  await expect.poll(program).toBe(24);
+  // Playback still works after the MIDI is regenerated.
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Space');
+  await expect.poll(async () => (await state(page)).playing).toBe(true);
+  await page.keyboard.press('Space');
+  // A built-in demo can't be rewritten, so the choice lives in view state.
+  await page.waitForTimeout(400);
+  await page.reload();
+  await openSong(page, 'Glass Harbor');
+  await expect.poll(program).toBe(24);
+  expect(errors).toEqual([]);
+});

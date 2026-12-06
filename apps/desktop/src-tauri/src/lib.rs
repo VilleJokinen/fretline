@@ -104,6 +104,16 @@ fn library_rename(
 }
 
 #[tauri::command]
+fn library_set_instrument(
+    state: State<AppState>,
+    id: String,
+    track: usize,
+    instrument: String,
+) -> Result<(), String> {
+    library::set_instrument(&state.root, &id, track, &instrument)
+}
+
+#[tauri::command]
 async fn kv_get(state: State<'_, AppState>, key: String) -> Result<Option<Value>, String> {
     let root = state.root.clone();
     blocking(move || Ok(store::get(&root, &key))).await
@@ -339,6 +349,7 @@ pub fn run() {
             library_import,
             library_remove,
             library_rename,
+            library_set_instrument,
             library_restore,
             kv_get,
             kv_set,

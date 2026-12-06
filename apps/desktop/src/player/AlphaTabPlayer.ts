@@ -302,6 +302,28 @@ export class AlphaTabPlayer {
     this.api.changeTrackVolume(this.track(i), v);
   }
 
+  /**
+   * Change tracks' GM programs (track index → program). alphaTab bakes programs into the MIDI it
+   * generates, so this regenerates it; that stops playback and rewinds, so the
+   * position is put back. Call while paused. Mute/solo/volume live in the synth
+   * and survive the reload.
+   */
+  setPrograms(programs: Record<number, number>): void {
+    const score = this.api.score;
+    if (!score) return;
+    let changed = false;
+    for (const [k, program] of Object.entries(programs)) {
+      const t = score.tracks[Number(k)];
+      if (!t || t.isPercussion || t.playbackInfo.program === program) continue;
+      t.playbackInfo.program = program;
+      changed = true;
+    }
+    if (!changed) return;
+    const tick = this.api.tickPosition;
+    this.api.loadMidiForScore();
+    this.api.tickPosition = tick;
+  }
+
   /** Which tracks are drawn. Playback always includes every track. */
   showTracks(indices: number[]): void {
     const score = this.api.score;

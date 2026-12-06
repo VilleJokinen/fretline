@@ -50,7 +50,7 @@ The one exception is `stats/*.jsonl`: it is append-only with a single writer (th
 
 | Path | Written by | Read by |
 |---|---|---|
-| `library/*/song.json`, `history/` | MCP server, app (import, migration, rename) | both |
+| `library/*/song.json`, `history/` | MCP server, app (import, migration, rename, track sound) | both |
 | `library/*/view.json` | app | app; MCP server reads `goalBpm` |
 | `stats/` | app | both |
 | `runtime/app.json` | app | MCP server |
