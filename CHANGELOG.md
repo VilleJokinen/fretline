@@ -4,6 +4,8 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-06
+
 ### Added
 
 - Better sounds: Settings → Audio can download GeneralUser GS (31 MB), a fuller General MIDI SoundFont, or add your own `.sf2`/`.sf3`. The installer still ships only the small built-in bank.
@@ -78,7 +80,10 @@ First public release.
 
 - Windows x64 only. Installers and binaries are not code-signed, so SmartScreen warns on first run.
 
-[Unreleased]: https://github.com/VilleJokinen/fretline/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/VilleJokinen/fretline/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/VilleJokinen/fretline/compare/v0.3.2...v0.4.0
+[0.3.2]: https://github.com/VilleJokinen/fretline/compare/v0.3.1...v0.3.2
+[0.3.1]: https://github.com/VilleJokinen/fretline/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/VilleJokinen/fretline/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/VilleJokinen/fretline/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/VilleJokinen/fretline/releases/tag/v0.1.0
