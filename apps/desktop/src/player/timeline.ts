@@ -184,3 +184,9 @@ export function barRange(tl: Timeline, first: number, last: number): { startTick
   const b = tl.bars[Math.min(tl.bars.length - 1, Math.max(first, last))];
   return { startTick: a?.startTick ?? 0, endTick: b?.endTick ?? 0 };
 }
+
+/** Position of `tick` inside a beat's absolute [start, end) tick range, clamped to 0..1. */
+export function interpolationFraction(tick: number, start: number, end: number): number {
+  const span = end - start;
+  return span > 0 ? Math.min(1, Math.max(0, (tick - start) / span)) : 0;
+}

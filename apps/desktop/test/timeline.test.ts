@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
   barIndexAtMs,
+  interpolationFraction,
   barIndexAtTick,
   barRange,
   buildTimeline,
@@ -100,5 +101,20 @@ describe('timeline', () => {
     expect(tl.totalMs).toBe(0);
     expect(msToTick(tl, 100)).toBe(0);
     expect(tickToMs(tl, 100)).toBe(0);
+  });
+});
+
+describe('interpolationFraction', () => {
+  test('uses absolute beat ticks, so bars after the first interpolate smoothly', () => {
+    // Beat in bar 3 of 4/4 at 960 tpq: absolute range [7680, 8640).
+    expect(interpolationFraction(7680, 7680, 8640)).toBe(0);
+    expect(interpolationFraction(8160, 7680, 8640)).toBeCloseTo(0.5);
+    // Regression: bar-relative range [0, 960) clamped everything past bar 1 to 1.
+    expect(interpolationFraction(8160, 0, 960)).toBe(1);
+  });
+  test('clamps and handles zero span', () => {
+    expect(interpolationFraction(5, 10, 20)).toBe(0);
+    expect(interpolationFraction(25, 10, 20)).toBe(1);
+    expect(interpolationFraction(10, 10, 10)).toBe(0);
   });
 });
