@@ -273,3 +273,11 @@ test('the Tracks popover mutes a track and closes on Esc', async ({ page }) => {
   await page.keyboard.press('Escape');
   await expect(pop).toHaveCount(0);
 });
+
+test('the Tracks popover rows fit without horizontal scroll', async ({ page }) => {
+  await openSong(page, 'Glass Harbor');
+  await page.getByRole('button', { name: /^Tracks/ }).click();
+  const grid = page.getByRole('group', { name: 'Tracks' }).locator('.grid');
+  const over = await grid.evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(over).toBeLessThanOrEqual(0);
+});
