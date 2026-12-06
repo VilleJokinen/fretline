@@ -107,6 +107,8 @@
     bottom: calc(100% + 8px);
     z-index: 25;
     width: 360px;
+    max-width: calc(100vw - 24px);
+    box-sizing: border-box;
     padding: 10px;
     background: var(--surface);
     border: 1px solid var(--control-border);
@@ -126,11 +128,12 @@
   }
   .grid {
     display: grid;
-    grid-template-columns: auto 1fr auto auto auto 90px;
+    grid-template-columns: auto minmax(0, 1fr) auto auto auto 80px;
     gap: 6px;
     align-items: center;
     max-height: 50vh;
-    overflow: auto;
+    overflow-x: hidden;
+    overflow-y: auto;
   }
   .name {
     min-width: 0;
@@ -162,7 +165,9 @@
     height: 14px;
   }
   input[type='range'] {
-    width: 90px;
+    width: 80px;
+    min-width: 0;
+    margin: 0;
   }
   .foot {
     margin: 8px 4px 0;
