@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import {
   clampCaret,
+  deleteBeat,
+  insertRest,
+  setDuration,
+  setTuplet,
   cycleBend,
   deleteNote,
   EditError,
@@ -188,5 +192,44 @@ describe('history', () => {
     expect(h.undo()!.song).toBe(s0);
     expect(h.undo()).toBeNull();
     expect(h.redo()!.song).toBe(s2);
+  });
+});
+
+describe('rhythm ops', () => {
+  const gtr = (s: Song) => s.sections[0]!.bars[0]!.tracks!.gtr!.beats!;
+  const shape = (s: Song) => gtr(s).map((b) => `${b.rest ? 'r' : b.notes![0]!.f}/${b.d}${'.'.repeat(b.dots ?? 0)}${b.tuplet ? 't' : ''}`);
+
+  test('longer takes time from the next beats; shorter leaves rests after', () => {
+    const r = setDuration(song(), at(0, 0, 6), 2);
+    expect(shape(r.song)).toEqual(['3/2', '3/4', '5/4']);
+    expect(r.dropped).toBe(1);
+    const r2 = setDuration(song(), at(0, 0, 6), 8, 1);
+    expect(shape(r2.song)).toEqual(['3/8.', 'r/16', '3/4', '3/4', '5/4']);
+    expect(gtr(r2.song)[0]!.chord).toBe('G5');
+    expect(() => setDuration(song(), at(0, 3, 5), 2)).toThrow(EditError);
+  });
+
+  test('insert pushes the bar end out, delete pads at the end', () => {
+    const ins = insertRest(song(), at(0, 1, 6), 4);
+    expect(shape(ins.song)).toEqual(['3/4', 'r/4', '3/4', '3/4']);
+    expect(ins.dropped).toBe(1);
+    const del = deleteBeat(song(), at(0, 0, 6));
+    expect(shape(del.song)).toEqual(['3/4', '3/4', '5/4', 'r/4']);
+  });
+
+  test('tuplets: make a triplet group from a beat, and back', () => {
+    let s = setDuration(song(), at(0, 0, 6), 8).song; // 3/8 r/8 3/4 3/4 5/4
+    s = setTuplet(s, at(0, 0, 6), [3, 2]).song;
+    expect(shape(s)).toEqual(['3/8t', 'r/8t', 'r/8t', '3/4', '3/4', '5/4']);
+    expect(errors(s)).toEqual([]);
+    expect(() => setDuration(s, at(0, 1, 6), 4)).toThrow(EditError);
+    s = setTuplet(s, at(0, 2, 6), null).song;
+    expect(shape(s)).toEqual(['3/8', 'r/8', '3/4', '3/4', '5/4']);
+  });
+
+  test('rhythm ops on an omitted bar work from its generated rests', () => {
+    const r = setDuration(song(), at(1, 0, 6), 4);
+    expect(r.song.sections[0]!.bars[1]!.tracks!.gtr!.beats!.map((b) => b.d)).toEqual([4, 2, 4]);
+    expect(errors(r.song)).toEqual([]);
   });
 });

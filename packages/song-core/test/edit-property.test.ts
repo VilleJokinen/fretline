@@ -8,6 +8,10 @@ import { TECHNIQUES } from '../src/constants.ts';
 import {
   beatsAt,
   cycleBend,
+  deleteBeat,
+  insertRest,
+  setDuration,
+  setTuplet,
   deleteNote,
   EditError,
   makeRest,
@@ -44,6 +48,33 @@ const OPS: { name: string; arb: fc.Arbitrary<Op> }[] = [
         { tremolo: 16 },
       )
       .map((p) => (s, c, o) => setBeatProps(s, c, p, o)),
+  },
+];
+
+const DUR = fc.constantFrom(1, 2, 4, 8, 16, 32);
+const RHYTHM_OPS: { name: string; arb: fc.Arbitrary<Op> }[] = [
+  {
+    name: 'duration',
+    arb: fc.tuple(DUR, fc.nat(2)).map(
+      ([d, dots]) =>
+        (s, c, o) =>
+          setDuration(s, c, d, dots, o),
+    ),
+  },
+  {
+    name: 'insert',
+    arb: fc.tuple(DUR, fc.nat(1)).map(
+      ([d, dots]) =>
+        (s, c, o) =>
+          insertRest(s, c, d, dots, o),
+    ),
+  },
+  { name: 'deleteBeat', arb: fc.constant((s, c, o) => deleteBeat(s, c, o)) },
+  {
+    name: 'tuplet',
+    arb: fc
+      .constantFrom<[number, number] | null>([3, 2], [5, 4], [6, 4], [7, 4], [9, 8], null)
+      .map((r) => (s, c, o) => setTuplet(s, c, r, o)),
   },
 ];
 
@@ -94,6 +125,49 @@ describe('edit ops keep songs valid', () => {
             if (errs.length) throw new Error(`${JSON.stringify(caret)} → ${errs.map((d) => `${d.code} ${d.message}`).join('; ')}`);
           }
           expect(rhythm(s)).toBe(r0);
+        }),
+        { numRuns: 100, seed: 4242 },
+      );
+    });
+  }
+});
+
+describe('note and rhythm ops together keep songs valid', () => {
+  for (const fx of fixtures) {
+    test(fx.name, () => {
+      const start = validate(fx.json).song!;
+      const editable = start.tracks.filter((t) => t.kind === 'guitar' || t.kind === 'bass');
+      const nBars = writtenBars(start).length;
+      const step = fc.record({
+        op: fc.oneof(...OPS.map((o) => o.arb), ...RHYTHM_OPS.map((o) => o.arb)),
+        track: fc.nat(editable.length - 1),
+        bar: fc.nat(nBars - 1),
+        beat: fc.nat(40),
+        string: fc.integer({ min: 1, max: 8 }),
+        scope: fc.constantFrom<'bar' | 'pattern'>('bar', 'pattern'),
+      });
+      fc.assert(
+        fc.property(fc.array(step, { minLength: 1, maxLength: 25 }), (steps) => {
+          let s = start;
+          for (const st of steps) {
+            const t = editable[st.track]!;
+            const beats = beatsAt(s, writtenBars(s), t.id, st.bar).beats.length;
+            const caret: Caret = {
+              trackId: t.id,
+              bar: st.bar,
+              beat: st.beat % beats,
+              string: 1 + ((st.string - 1) % (t.tuning?.length ?? 1)),
+            };
+            try {
+              s = st.op(s, caret, { scope: st.scope }).song;
+            } catch (e) {
+              if (!(e instanceof EditError)) throw e;
+              continue;
+            }
+            const errs = errors(s);
+            if (errs.length) throw new Error(`${JSON.stringify(caret)} → ${errs.map((d) => `${d.code} ${d.message}`).join('; ')}`);
+          }
+          expect(writtenBars(s)).toHaveLength(nBars);
         }),
         { numRuns: 100, seed: 4242 },
       );
