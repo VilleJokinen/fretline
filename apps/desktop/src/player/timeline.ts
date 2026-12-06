@@ -170,6 +170,37 @@ export function sectionLabel(tl: Timeline, sectionIndex: number): string {
   return s.repeats > 1 ? `${name} ×${s.repeats}` : name;
 }
 
+/** One stretch of the section bar: a section, or the unmarked bars before the first one (`sectionIndex` -1). */
+export interface SectionSpan {
+  sectionIndex: number;
+  firstBar: number;
+  lastBar: number;
+  /** Share of the song's played time, 0..1. */
+  start: number;
+  end: number;
+}
+
+/** The song as consecutive spans in played time, for drawing sections to scale. */
+export function sectionSpans(tl: Timeline): SectionSpan[] {
+  const total = tl.totalMs;
+  if (!tl.bars.length || total <= 0) return [];
+  const frac = (ms: number) => ms / total;
+  const spans: SectionSpan[] = [];
+  const first = tl.sections[0];
+  const lead = first ? first.firstBar : tl.bars.length;
+  if (lead > 0) spans.push({ sectionIndex: -1, firstBar: 0, lastBar: lead - 1, start: 0, end: frac(tl.bars[lead - 1]!.endMs) });
+  tl.sections.forEach((s, i) =>
+    spans.push({
+      sectionIndex: i,
+      firstBar: s.firstBar,
+      lastBar: s.lastBar,
+      start: frac(tl.bars[s.firstBar]!.startMs),
+      end: frac(tl.bars[s.lastBar]!.endMs),
+    }),
+  );
+  return spans;
+}
+
 /** Pass counter inside a repeated section, e.g. "Riff ×4" playing pass 2. */
 export function sectionRepeat(tl: Timeline, barIndex: number): { repeat: number; of: number } | null {
   const bar = tl.bars[barIndex];
