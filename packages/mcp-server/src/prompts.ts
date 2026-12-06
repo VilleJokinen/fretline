@@ -10,7 +10,8 @@ const RULES = [
   'For anything over ~32 bars, call validate_song before create_song. Over ~48 bars, create a skeleton with open: false and add sections with upsert_section, then open_song.',
   'Before saving, go through the "Before you save" list in the spec and fix what fails.',
   'On validation errors, fix exactly the reported paths and resubmit. Fix warnings you did not intend.',
-  'When it is saved, tell the user in one or two sentences what you wrote and how to practice it.',
+  'When it is saved, follow the next step create_song gives you.',
+  'Then tell the user in one or two sentences what you wrote and how to practice it.',
 ].join('\n- ');
 
 const msg = (text: string) => ({

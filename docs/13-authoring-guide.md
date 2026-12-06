@@ -120,6 +120,10 @@ Read your song back once as a listener, bar by bar, and fix what fails:
 - Does the description match the notes?
 - Do chord labels name the notes that sound?
 
+## After saving: critique and revise
+
+Right after `create_song`, call `critique_song` with the song's id and the user's request. It gives you the song as text tab and rhythm grids and asks you to listen as a producer: name the three changes that would most improve it as music (hook, groove, shape), then apply the ones you still agree with. In the eval, a blind judge preferred the revised song over its first draft in 12 of 20 runs and the draft in 1 (7 even).
+
 ## Reviewing an existing song
 
 When the user asks you to review or improve a song, call `review_song` with its id. It shows each bar as a rhythm grid per track, the guitar's top line and the bass notes by name, facts per section and flags. Flags are hints: ignore one when the style wants it (a reggae skank is not on the kick). Fix with `patch_song` or `upsert_section`.

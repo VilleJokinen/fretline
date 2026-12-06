@@ -4,6 +4,14 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ## [Unreleased]
 
+### Added
+
+- MCP tool `critique_song`: after `create_song`, Claude critiques its own song as a producer (hook, groove, shape) from the text tab and rhythm grids, then revises it. Eval scripts `critic.ts` and `pairwise.ts`.
+
+### Changed
+
+- `review_song` and `critique_song` return text only, because Claude Code shows `structuredContent` instead of the text when both are set.
+
 ## [0.2.0] - 2026-12-06
 
 First release with in-app updates: 0.1.0 has no updater, so install 0.2.0 by hand once; later versions arrive from within the app.

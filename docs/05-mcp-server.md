@@ -52,6 +52,7 @@ All tools return `structuredContent` (JSON) plus a short text summary in `conten
 | `get_song` | `{ id }` | `{ id, revision, song }` (JSON songs) or `{ id, meta }` (imports) | read-only |
 | `validate_song` | `{ song }` | `{ ok, diagnostics[] }` | read-only |
 | `review_song` | `{ song? , id? }` (a draft or a saved song) | Text: a rhythm grid per bar and track, the guitar's top line and bass notes by name, facts per section and flags (`kick-lock`, `bass-chords`, `static-top`, `repetition`, `chorus-lift`, `transitions`, `subdivision`, `ending`); structured `{ flags[], diagnostics[] }`. The flags come from the song-quality eval's judge findings (`packages/mcp-server/eval`) | read-only |
+| `critique_song` | `{ id, request? }` | A producer's brief: the song as text tab and rhythm grids, with instructions to name the three changes that would most improve it as music and apply them. `create_song` points to it. Saves nothing | read-only |
 | `get_practice_stats` | `{ id?, since?: ISO date, limit? }` | Aggregates per song and section ([08](08-practice-features.md#stats-model)) | read-only |
 | `get_app_status` | `{}` | `{ running, version, openSongId?, position? }` from heartbeat | read-only |
 

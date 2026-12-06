@@ -116,12 +116,23 @@ describe('reading', () => {
     const r = await s.call('review_song', { song: draft });
     expect(r.isError).toBe(false);
     expect(r.text).toContain('## Facts per section');
-    expect(Array.isArray(r.data.flags)).toBe(true);
     expect(await s.lib.list()).toEqual([]);
     const created = await s.call('create_song', { song: draft, open: false });
     expect((await s.call('review_song', { id: created.data.id })).text).toContain('# Review:');
     expect((await s.call('review_song', { song: fixture('invalid/E010-bar-too-long.json') })).isError).toBe(true);
     expect((await s.call('review_song', {})).isError).toBe(true);
+  });
+
+  test('create_song points to critique_song, which returns a brief for the saved song', async () => {
+    const created = await s.call('create_song', { song: fixture('valid/riff-drop-c-sharp.json'), open: false });
+    expect(created.data.next).toContain(`critique_song with id ${created.data.id}`);
+    const r = await s.call('critique_song', { id: created.data.id, request: 'a chuggy riff' });
+    expect(r.isError).toBe(false);
+    expect(r.text).toContain('a chuggy riff');
+    expect(r.text).toContain('<tab>');
+    expect(r.text).toContain('<grids>');
+    expect(r.text).not.toContain('## Flags');
+    expect((await s.call('critique_song', { id: '01ARZ3NDEKTSV4RRFFQ69G5FAV' })).isError).toBe(true);
   });
 
   test('list_songs filters', async () => {

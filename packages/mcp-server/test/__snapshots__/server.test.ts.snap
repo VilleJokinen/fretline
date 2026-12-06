@@ -3,6 +3,7 @@
 exports[`tool list names and description length 1`] = `
 [
   "create_song",
+  "critique_song",
   "delete_song",
   "get_app_status",
   "get_format_spec",
