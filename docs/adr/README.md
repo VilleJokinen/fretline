@@ -10,5 +10,6 @@
 | [0006](0006-svelte-for-ui-chrome.md) | Svelte 5 for UI chrome | accepted |
 | [0007](0007-tauri-updater.md) | In-app updates with the Tauri updater from GitHub releases | accepted |
 | [0008](0008-spessasynth-audio-engine.md) | SpessaSynth as an opt-in audio engine for per-track effects | accepted |
+| [0009](0009-editor-render-path.md) | Tab editor render path: Song JSON ops, alphaTab incremental render, own caret | accepted |
 
 New ADR: copy [0000-template.md](0000-template.md), take the next number, open a PR.
