@@ -4,6 +4,8 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-06
+
 ### Added
 
 - MCP tool `critique_song`: after `create_song`, Claude critiques its own song as a producer (hook, groove, shape) from the text tab and rhythm grids, then revises it. Eval scripts `critic.ts` and `pairwise.ts`.
@@ -52,6 +54,7 @@ First public release.
 
 - Windows x64 only. Installers and binaries are not code-signed, so SmartScreen warns on first run.
 
-[Unreleased]: https://github.com/VilleJokinen/fretline/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/VilleJokinen/fretline/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/VilleJokinen/fretline/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/VilleJokinen/fretline/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/VilleJokinen/fretline/releases/tag/v0.1.0
