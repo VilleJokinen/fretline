@@ -27,7 +27,17 @@ export type LibrarySort = (typeof LIBRARY_SORTS)[number];
 export interface Settings {
   version: 1;
   theme: Theme;
-  audio: { soundFont: string; latencyOffsetMs: number; masterVolume: number; metronomeVolume: number; reverb: number };
+  audio: {
+    soundFont: string;
+    latencyOffsetMs: number;
+    masterVolume: number;
+    metronomeVolume: number;
+    reverb: number;
+    /** Experimental SpessaSynth engine with per-track amp sim (docs/06#spessasynth-engine). Applies on restart. */
+    experimentalEngine: boolean;
+    /** With the experimental engine: distortion/overdrive tracks play through the amp sim. */
+    ampSim: boolean;
+  };
   practice: {
     countIn: boolean;
     loopCountIn: LoopCountIn;
@@ -83,7 +93,15 @@ export const GOAL_BPM_RANGE = [20, 400] as const;
 export const DEFAULT_SETTINGS: Settings = {
   version: 1,
   theme: 'dark',
-  audio: { soundFont: 'default', latencyOffsetMs: 0, masterVolume: 0.9, metronomeVolume: 1, reverb: 0 },
+  audio: {
+    soundFont: 'default',
+    latencyOffsetMs: 0,
+    masterVolume: 0.9,
+    metronomeVolume: 1,
+    reverb: 0,
+    experimentalEngine: false,
+    ampSim: true,
+  },
   practice: {
     countIn: false,
     loopCountIn: 'everyPass',
@@ -142,6 +160,8 @@ export function mergeSettings(stored: unknown): Settings {
       masterVolume: clamp(pick(audio.masterVolume, isNum, d.audio.masterVolume), [0, 1]),
       metronomeVolume: clamp(pick(audio.metronomeVolume, isNum, d.audio.metronomeVolume), [0, 2]),
       reverb: clamp(pick(audio.reverb, isNum, d.audio.reverb), [0, 1]),
+      experimentalEngine: pick(audio.experimentalEngine, isBool, d.audio.experimentalEngine),
+      ampSim: pick(audio.ampSim, isBool, d.audio.ampSim),
     },
     practice: {
       // Older settings stored the mode as a string: anything but 'off' meant on.

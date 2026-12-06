@@ -350,6 +350,21 @@
           (v) => app.updateSettings((s) => (s.audio.reverb = v)),
           'One room on the whole mix.',
         )}
+        <h4>Experimental</h4>
+        {@render toggle(
+          'New audio engine (SpessaSynth)',
+          app.settings.audio.experimentalEngine,
+          (v) => app.updateSettings((s) => (s.audio.experimentalEngine = v)),
+          'Per-track effects, such as the amp sim below. Restart Fretline to switch.',
+        )}
+        {#if app.settings.audio.experimentalEngine}
+          {@render toggle(
+            'Amp sim on distorted guitars',
+            app.settings.audio.ampSim,
+            (v) => app.updateSettings((s) => (s.audio.ampSim = v)),
+            'Plays distortion and overdrive tracks as a clean guitar through an amp and cabinet.',
+          )}
+        {/if}
         <h4>Timing</h4>
         <div class="row">
           <span class="text">
