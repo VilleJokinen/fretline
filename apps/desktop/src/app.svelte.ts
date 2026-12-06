@@ -158,6 +158,8 @@ export class App {
   myPartMuted = $state(false);
   practiceMode = $state(false);
   settingsOpen = $state(false);
+  /** First-run setup dialog (Claude Desktop + better sounds); shown once on the desktop app. */
+  welcomeOpen = $state(false);
   helpOpen = $state(false);
   paletteOpen = $state(false);
   toast = $state<string | null>(null);
@@ -310,6 +312,12 @@ export class App {
     this.updateSettings((s) => (s.audio.soundFont = name));
   }
 
+  /** Close the first-run dialog for good. */
+  finishWelcome(): void {
+    this.welcomeOpen = false;
+    this.store.set('welcomeDone', true);
+  }
+
   /** Download the better-sounds pack and switch to it. */
   async downloadSoundPack(): Promise<void> {
     const dl = this.soundFonts.downloadPack?.bind(this.soundFonts);
@@ -414,6 +422,7 @@ export class App {
     const last = this.store.get('lastSong');
     const entry = this.entries.find((e) => e.id === last) ?? this.listed[0] ?? this.entries[0];
     if (entry && this.openSeq === opensBefore) await this.open(entry);
+    if (this.runtime && !this.store.get('welcomeDone')) this.welcomeOpen = true;
     if (this.runtime) {
       const rt = this.runtime;
       $effect.root(() => {

@@ -1,0 +1,128 @@
+<script lang="ts">
+  import type { App } from '../app.svelte.ts';
+  import { PACK } from '../player/soundfonts.ts';
+
+  let { app }: { app: App } = $props();
+  let dialog: HTMLDialogElement;
+  let claudeState = $state<'idle' | 'busy' | 'opened'>('idle');
+  let claudeError = $state<string | null>(null);
+  const hasPack = $derived(app.soundFontFiles.some((f) => f.name === PACK.file));
+  const canDownload = $derived(!!app.soundFonts.downloadPack);
+
+  $effect(() => {
+    if (app.welcomeOpen && !dialog.open) dialog.showModal();
+    if (!app.welcomeOpen && dialog.open) dialog.close();
+  });
+
+  async function connectClaude() {
+    if (!app.claude || claudeState === 'busy') return;
+    claudeState = 'busy';
+    claudeError = null;
+    try {
+      await app.claude.openClaudeExtension();
+      claudeState = 'opened';
+    } catch (e) {
+      claudeError = String(e);
+      claudeState = 'idle';
+    }
+  }
+</script>
+
+<dialog bind:this={dialog} aria-labelledby="welcome-title" oncancel={() => app.finishWelcome()}>
+  <h2 id="welcome-title">Welcome to Fretline</h2>
+  <p class="sub">Two optional steps. You can do them later in Settings.</p>
+
+  <section>
+    <h3>1. Connect Claude Desktop</h3>
+    <p class="sub">
+      Lets Claude write songs straight into Fretline. Needs <a href="https://claude.ai/download" target="_blank" rel="noreferrer">Claude Desktop</a>
+      installed first. Fretline downloads a small extension and Claude Desktop asks you to confirm it.
+    </p>
+    <button class="primary" onclick={connectClaude} disabled={claudeState === 'busy'}>
+      {claudeState === 'busy' ? 'Downloading…' : claudeState === 'opened' ? 'Open again' : 'Install in Claude Desktop'}
+    </button>
+    {#if claudeState === 'opened'}
+      <p class="ok">Confirm the install in Claude Desktop, then ask Claude to check Fretline's app status.</p>
+    {/if}
+    {#if claudeError}<p class="warn">{claudeError}</p>{/if}
+    <p class="sub">Using Claude Code instead? Settings → Claude.</p>
+  </section>
+
+  {#if canDownload || hasPack}
+    <section>
+      <h3>2. Better sounds</h3>
+      <p class="sub">Fuller guitars, basses and drums (GeneralUser GS, {PACK.sizeMb} MB download). The built-in sounds are small and thin.</p>
+      {#if hasPack}
+        <p class="ok">● Installed</p>
+      {:else}
+        <button class="primary" onclick={() => void app.downloadSoundPack()} disabled={app.packProgress !== null}>
+          {app.packProgress !== null ? `Downloading… ${Math.round(app.packProgress * 100)} %` : `Download better sounds (${PACK.sizeMb} MB)`}
+        </button>
+      {/if}
+    </section>
+  {/if}
+
+  <div class="actions">
+    <button onclick={() => app.finishWelcome()}>{claudeState === 'opened' || hasPack ? 'Done' : 'Skip for now'}</button>
+  </div>
+</dialog>
+
+<style>
+  dialog {
+    width: min(520px, 94vw);
+    padding: 20px 24px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--text);
+  }
+  dialog::backdrop {
+    background: rgb(0 0 0 / 0.5);
+  }
+  h2 {
+    margin: 0 0 4px;
+    font-size: 17px;
+  }
+  h3 {
+    margin: 0 0 4px;
+    font-size: 14px;
+  }
+  section {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  p {
+    margin: 0;
+  }
+  .sub {
+    color: var(--text-dim);
+    font-size: 13px;
+  }
+  .ok {
+    color: var(--good, #4caf50);
+    font-size: 13px;
+  }
+  .warn {
+    color: var(--danger, #e57373);
+    font-size: 13px;
+  }
+  a {
+    color: var(--accent);
+  }
+  .actions {
+    margin-top: 18px;
+    display: flex;
+    justify-content: flex-end;
+  }
+  .primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-text);
+    font-weight: 600;
+  }
+</style>

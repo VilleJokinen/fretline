@@ -6,7 +6,7 @@ Takes about 10 minutes. Written for Windows; differences for macOS and Linux are
 
 1. Download `Fretline_<version>_x64-setup.exe` from the [latest release](https://github.com/VilleJokinen/fretline/releases/latest) and run it.
 2. Windows says "Windows protected your PC" because the app is not code-signed yet. Click **More info**, then **Run anyway**.
-3. Start Fretline. The built-in example songs play right away.
+3. Start Fretline. On first launch a **Welcome** window offers both steps below (Claude Desktop extension and better sounds) as buttons; you can use those, or follow sections 3 and 4 by hand later. The built-in example songs play right away.
 
 macOS and Linux: see [Install in the README](../README.md#install) for the Gatekeeper and AppImage steps.
 
@@ -50,7 +50,7 @@ More options and manual config: [05-mcp-server.md](05-mcp-server.md#installing).
 
 ## 4. Download the better sounds
 
-The built-in sounds are small (1.3 MB) and thin. The optional sound pack is GeneralUser GS by S. Christian Collins, 32 MB, with fuller guitars, basses and drums.
+The built-in sounds are small (1.3 MB) and thin. The optional sound pack is GeneralUser GS by S. Christian Collins, 31 MB, with fuller guitars, basses and drums.
 
 1. Open **Settings** (gear icon) and click **Audio** in the sidebar.
 2. Under **Sounds**, click **Download better sounds**. Wait for the percentage to reach 100. The app verifies the file before using it and selects it in the **Sounds** list automatically.
