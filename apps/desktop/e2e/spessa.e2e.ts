@@ -141,3 +141,60 @@ test('a loop wraps back to its start', async ({ page }) => {
   expect(wrapped).toBe(true);
   expect(Math.max(...seen)).toBeLessThan(range.endTick + 2240 * 0.1);
 });
+
+/** Peak on the engine's metronome channel over `ms`. */
+const metronomePeak = (page: Page, ms: number) =>
+  page.evaluate(async (ms) => {
+    const e = (window as any).fretline.player.engine;
+    const an = e.context.createAnalyser();
+    e.channelIn[e.metronomeChannel].connect(an);
+    const buf = new Float32Array(2048);
+    let pk = 0;
+    for (let t = 0; t < ms; t += 40) {
+      await new Promise((r) => setTimeout(r, 40));
+      an.getFloatTimeDomainData(buf);
+      for (const x of buf) pk = Math.max(pk, Math.abs(x));
+    }
+    return pk;
+  }, ms);
+
+test('the metronome clicks on its own channel and follows the setting', async ({ page }) => {
+  expect(await page.evaluate(() => (window as any).fretline.player.engine.metronomeChannel)).not.toBeNull();
+  await page.evaluate(() => (window as any).fretline.player.setMetronome(true, 1));
+  await page.keyboard.press('Space');
+  await expect.poll(async () => (await app(page)).playing).toBe(true);
+  const on = await metronomePeak(page, 1200);
+  await page.evaluate(() => (window as any).fretline.player.setMetronome(false, 1));
+  await page.waitForTimeout(100);
+  const off = await metronomePeak(page, 1200);
+  console.log('metronome peak on', on.toFixed(3), 'off', off.toFixed(3));
+  expect(on).toBeGreaterThan(0.01);
+  expect(off).toBeLessThan(0.001);
+});
+
+test('count-in plays one bar of clicks before the song starts', async ({ page }) => {
+  await page.evaluate(() => ((window as any).fretline.player.countIn = true));
+  await page.keyboard.press('Space');
+  // 4/4 at 140 bpm: one bar is ~1.71 s. The song must not move during it, and clicks must sound.
+  const clicks = metronomePeak(page, 1200);
+  await page.waitForTimeout(600);
+  const during = await page.evaluate(() => (window as any).fretline.player.engine.seq.currentTime);
+  expect(await page.evaluate(() => (window as any).fretline.player.countingIn)).toBe(true);
+  expect(await clicks).toBeGreaterThan(0.01);
+  await page.waitForTimeout(1600);
+  const after = await page.evaluate(() => (window as any).fretline.player.engine.seq.currentTime);
+  console.log('song time during count-in', during.toFixed(2), 'after', after.toFixed(2));
+  expect(during).toBeLessThan(0.05);
+  expect(after).toBeGreaterThan(0.2);
+  expect(after).toBeLessThan(1.2);
+});
+
+test('switching SoundFont keeps playing without a restart', async ({ page }) => {
+  await page.evaluate(() => (window as any).fretline.setSoundFont('default'));
+  await expect.poll(() => page.evaluate(() => (window as any).fretline.soundFontReady), { timeout: 15_000 }).toBe(true);
+  await page.keyboard.press('Space');
+  await expect.poll(async () => (await app(page)).playing).toBe(true);
+  const peaks = await channelPeaks(page);
+  console.log('peaks after SoundFont switch', peaks.map((p, i) => `${i}:${p.toFixed(3)}`).join(' '));
+  expect(Math.max(...peaks)).toBeGreaterThan(0.01);
+});

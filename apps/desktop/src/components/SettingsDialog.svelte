@@ -353,7 +353,7 @@
           'New audio engine (SpessaSynth)',
           app.settings.audio.experimentalEngine,
           (v) => app.updateSettings((s) => (s.audio.experimentalEngine = v)),
-          'Per-track effects. Restart Fretline to switch. Metronome and count-in are silent with it for now.',
+          'Per-track effects, such as the amp sim below. Restart Fretline to switch.',
         )}
         {#if app.settings.audio.experimentalEngine}
           {@render toggle(

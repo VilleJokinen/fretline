@@ -57,7 +57,13 @@ export class SpessaEngine {
   /** True between loading a song and SpessaSynth reporting it loaded (seeks sent before are lost). */
   private loading = false;
   private rate = 1;
-  private pendingLoad: { smf: ArrayBuffer; tracks: EngineTrack[]; durationMs: number } | null = null;
+  private pendingLoad: { smf: ArrayBuffer; tracks: EngineTrack[]; durationMs: number; metronomeChannel: number | null } | null = null;
+  /** Channel the MIDI's metronome clicks are on (null when every channel is taken). */
+  private metronomeChannel: number | null = null;
+  private metronome = { on: false, volume: 1 };
+  private countIn: { beats: number; beatSeconds: number } | null = null;
+  private countInTimer = 0;
+  private countingIn = false;
   /**
    * Receives the position while playing (alphaTab's updatePosition). Without sync points alphaTab's
    * time axis is playback time, i.e. song time divided by the speed, so that is what is reported.
@@ -96,16 +102,17 @@ export class SpessaEngine {
     this.seq = seq;
     const pending = this.pendingLoad;
     this.pendingLoad = null;
-    if (pending) this.load(pending.smf, pending.tracks, pending.durationMs);
+    if (pending) this.load(pending.smf, pending.tracks, pending.durationMs, pending.metronomeChannel);
   }
 
   /** Load a new MIDI file (SMF bytes) and the track → channel/amp map. Stops playback. */
-  load(smf: ArrayBuffer, tracks: EngineTrack[], durationMs: number): void {
+  load(smf: ArrayBuffer, tracks: EngineTrack[], durationMs: number, metronomeChannel: number | null = null): void {
     this.tracks = tracks;
     this.durationMs = durationMs;
+    this.metronomeChannel = metronomeChannel;
     const seq = this.seq;
     if (!seq) {
-      this.pendingLoad = { smf, tracks, durationMs };
+      this.pendingLoad = { smf, tracks, durationMs, metronomeChannel };
       this.applyGains();
       return;
     }
@@ -157,8 +164,31 @@ export class SpessaEngine {
     this.volumes.set(track, v);
     this.applyGains();
   }
+  /** Replace the SoundFont. Reload the MIDI afterwards so every channel picks its preset again. */
+  async setSoundFont(soundFont: ArrayBuffer): Promise<void> {
+    this.pause();
+    await this.synth?.soundBankManager.addSoundBank(soundFont, 'main');
+  }
+
+  setMetronome(on: boolean, volume: number): void {
+    this.metronome = { on, volume };
+    this.applyGains();
+  }
+
+  /** Count-in for the next {@link play}: one bar of clicks, then the song starts. Null for none. */
+  prepareCountIn(countIn: { beats: number; beatSeconds: number } | null): void {
+    this.countIn = countIn;
+  }
+
   private applyGains(): void {
     const now = this.context.currentTime;
+    for (let ch = 0; ch < CHANNELS; ch++) {
+      if (!this.tracks.some((t) => t.channels.includes(ch))) this.channelIn[ch]?.gain.setTargetAtTime(0, now, 0.01);
+    }
+    if (this.metronomeChannel !== null) {
+      const g = this.metronome.on || this.countingIn ? this.metronome.volume : 0;
+      this.channelIn[this.metronomeChannel]?.gain.setTargetAtTime(g, now, 0.005);
+    }
     this.tracks.forEach((t, i) => {
       const audible = !this.mutes.has(i) && (this.solos.size === 0 || this.solos.has(i));
       const g = audible ? (this.volumes.get(i) ?? 1) : 0;
@@ -191,8 +221,42 @@ export class SpessaEngine {
     if (seq && !this.loading) seq.currentTime = Math.max(0, this.targetMs / 1000 - SEEK_EARLY_S);
   }
   play(): void {
-    const seq = this.seq;
     void this.context.resume();
+    const countIn = this.countIn;
+    this.countIn = null;
+    if (countIn && this.synth && this.metronomeChannel !== null) {
+      this.playCountIn(countIn, this.synth, this.metronomeChannel);
+      return;
+    }
+    this.startSequencer();
+  }
+
+  /** Clicks scheduled on the audio clock; the song starts on the beat after the bar (timer, ~ms jitter). */
+  private playCountIn(countIn: { beats: number; beatSeconds: number }, synth: ChannelSynth, ch: number): void {
+    this.countingIn = true;
+    this.applyGains();
+    synth.programChange(ch, 114);
+    const t0 = this.context.currentTime + 0.05;
+    for (let b = 0; b < countIn.beats; b++) {
+      const t = t0 + b * countIn.beatSeconds;
+      const key = b === 0 ? 84 : 79;
+      synth.noteOn(ch, key, b === 0 ? 110 : 85, { time: t });
+      synth.noteOff(ch, key, { time: t + countIn.beatSeconds / 4 });
+    }
+    const startAt = t0 + countIn.beats * countIn.beatSeconds;
+    clearTimeout(this.countInTimer);
+    this.countInTimer = window.setTimeout(
+      () => {
+        this.countingIn = false;
+        this.applyGains();
+        this.startSequencer();
+      },
+      (startAt - this.context.currentTime) * 1000,
+    );
+  }
+
+  private startSequencer(): void {
+    const seq = this.seq;
     if (seq && !this.loading) {
       // SpessaSynth resumes from its own paused time and can drop a seek made while paused, so seek again after starting.
       const resumeAt = seq.currentTime * 1000;
@@ -207,6 +271,11 @@ export class SpessaEngine {
   }
   pause(): void {
     clearInterval(this.timer);
+    clearTimeout(this.countInTimer);
+    if (this.countingIn) {
+      this.countingIn = false;
+      this.applyGains();
+    }
     const seq = this.seq;
     if (!seq) return;
     seq.pause();

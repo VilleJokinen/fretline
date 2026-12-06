@@ -102,6 +102,8 @@ export type AudioEngine = 'alphasynth' | 'spessasynth';
 /** GM programs (0-based) the amp sim replaces, and the clean program played into it instead. */
 const GM_CLEAN_GUITAR = 27;
 const AMP_FOR_PROGRAM: Record<number, AmpVoice> = { 29: AMP_VOICES.crunch, 30: AMP_VOICES.high };
+/** SpessaSynth engine metronome: GM woodblock (0-based), high note on the downbeat. */
+const METRONOME = { program: 114, accent: 84, beat: 79, accentVelocity: 110, beatVelocity: 85 } as const;
 
 function resources(theme: Theme) {
   const t = THEMES[theme];
@@ -222,6 +224,7 @@ export class AlphaTabPlayer {
       for (const [i, on] of this.mixer.mute) engine.setMute(i, on);
       for (const [i, on] of this.mixer.solo) engine.setSolo(i, on);
       for (const [i, v] of this.mixer.volume) engine.setVolume(i, v);
+      engine.setMetronome(this.metronomeState.on, this.metronomeState.volume);
       this.engine = engine;
       this.loadEngineMidi(this.midiEndTime);
       const bytes = soundFont ?? new Uint8Array(await (await fetch(SOUNDFONT_URL)).arrayBuffer());
@@ -261,23 +264,70 @@ export class AlphaTabPlayer {
       }
       tracks.push({ channels: [...new Set([t.playbackInfo.primaryChannel, t.playbackInfo.secondaryChannel])], amp });
     }
+    // alphaTab only plays its metronome through its own synth, so the clicks are written into the MIDI
+    // on a channel no track uses; the engine turns that channel's gain up or down.
+    const used = new Set(tracks.flatMap((t) => t.channels));
+    let metronomeChannel: number | null = null;
+    for (let ch = 0; ch < 16 && metronomeChannel === null; ch++) if (ch !== 9 && !used.has(ch)) metronomeChannel = ch;
     let smf: Uint8Array;
     try {
       const midi = new alphaTab.midi.MidiFile();
       midi.format = alphaTab.midi.MidiFileFormat.SingleTrackMultiChannel;
       // SMF1 mode: alphaTab's own player uses MIDI 2.0 per-note bends, which a .mid can't hold.
-      const generator = new alphaTab.midi.MidiFileGenerator(
-        score,
-        this.api.settings,
-        new alphaTab.midi.AlphaSynthMidiFileHandler(midi, true),
-      );
+      const handler = new alphaTab.midi.AlphaSynthMidiFileHandler(midi, true);
+      const generator = new alphaTab.midi.MidiFileGenerator(score, this.api.settings, handler);
       generator.applyTranspositionPitches = false;
       generator.generate();
+      if (metronomeChannel !== null) this.addMetronome(midi, metronomeChannel, handler.tickShift);
       smf = midi.toBinary();
     } finally {
       for (const [t, program] of restore) t.playbackInfo.program = program;
     }
-    engine.load(smf.slice().buffer, tracks, endTime);
+    engine.load(smf.slice().buffer, tracks, endTime, metronomeChannel);
+  }
+
+  /** One click per beat of every played bar (repeats included), as in alphaSynth's metronome. */
+  private addMetronome(midi: alphaTab.midi.MidiFile, channel: number, tickShift: number): void {
+    const cache = this.api.tickCache;
+    if (!cache) return;
+    const m = alphaTab.midi;
+    midi.addEvent(new m.ProgramChangeEvent(0, 0, channel, METRONOME.program));
+    for (const mb of cache.masterBars) {
+      const beat = (midi.division * 4) / mb.masterBar.timeSignatureDenominator;
+      for (let b = 0; b < mb.masterBar.timeSignatureNumerator; b++) {
+        const tick = mb.start + b * beat;
+        if (tick >= mb.end) break;
+        const key = b === 0 ? METRONOME.accent : METRONOME.beat;
+        const velocity = b === 0 ? METRONOME.accentVelocity : METRONOME.beatVelocity;
+        midi.addEvent(new m.NoteOnEvent(0, tick + tickShift, channel, key, velocity));
+        midi.addEvent(new m.NoteOffEvent(0, Math.round(tick + tickShift + beat / 4), channel, key, 0));
+      }
+    }
+  }
+
+  /** The bar at a tick: one count-in bar's beats and their length in seconds at the current speed. */
+  private countInAt(tick: number): { beats: number; beatSeconds: number } | null {
+    const mb = this.api.tickCache?.masterBars.find((b) => tick >= b.start && tick < b.end) ?? this.api.tickCache?.masterBars[0];
+    if (!mb) return null;
+    const quarterSeconds = 60 / Math.max(1, mb.tempo);
+    const beatSeconds = (quarterSeconds * 4) / mb.masterBar.timeSignatureDenominator / Math.max(0.01, this.api.playbackSpeed);
+    return { beats: mb.masterBar.timeSignatureNumerator, beatSeconds };
+  }
+
+  private async swapEngineSoundFont(data: Uint8Array | null): Promise<void> {
+    const engine = this.engine;
+    if (!engine) return;
+    try {
+      this.api.pause();
+      const tick = this.api.tickPosition;
+      const bytes = data ?? new Uint8Array(await (await fetch(SOUNDFONT_URL)).arrayBuffer());
+      await engine.setSoundFont(bytes.slice().buffer);
+      this.loadEngineMidi(this.midiEndTime);
+      this.api.tickPosition = tick;
+      this.onSoundFontLoaded.emit();
+    } catch (e) {
+      this.onError.emit(e instanceof Error ? e : new Error(String(e)));
+    }
   }
 
   /** SpessaSynth engine: amp sim on distortion/overdrive tracks on or off. Call while paused. */
@@ -298,8 +348,7 @@ export class AlphaTabPlayer {
   /** Swap the SoundFont (bytes, or the built-in bank for null). Call while paused. */
   loadSoundFont(data: Uint8Array | null): void {
     if (this.useSpessa) {
-      // Spike: the SpessaSynth engine keeps the SoundFont it started with.
-      console.warn('SoundFont switch needs a restart with the experimental engine');
+      void this.swapEngineSoundFont(data);
       return;
     }
     this.api.resetSoundFonts();
@@ -359,7 +408,15 @@ export class AlphaTabPlayer {
 
   play(): void {
     this.applyReverb();
-    this.countInFrom = this.api.countInVolume > 0 ? this.api.tickPosition : null;
+    if (this.engine) {
+      // alphaTab can't count in for external media; the engine plays the bar and starts late.
+      const tick = this.api.tickPosition;
+      const countIn = this.countInOn ? this.countInAt(tick) : null;
+      this.engine.prepareCountIn(countIn);
+      this.countInFrom = countIn ? tick : null;
+    } else {
+      this.countInFrom = this.api.countInVolume > 0 ? this.api.tickPosition : null;
+    }
     this.api.play();
   }
   pause(): void {
@@ -407,11 +464,16 @@ export class AlphaTabPlayer {
     }
     this.api.isLooping = enabled;
   }
+  private countInOn = false;
+  private metronomeState = { on: false, volume: 1 };
   set countIn(on: boolean) {
-    // Not available with the experimental engine yet: alphaTab only plays count-in and metronome through its own synth.
+    this.countInOn = on;
+    // With the SpessaSynth engine, count-in and metronome are played by the engine (alphaTab only plays them through its own synth).
     this.api.countInVolume = on && !this.useSpessa ? 1 : 0;
   }
   setMetronome(on: boolean, volume: number): void {
+    this.metronomeState = { on, volume };
+    this.engine?.setMetronome(on, volume);
     this.api.metronomeVolume = on && !this.useSpessa ? volume : 0;
   }
   /**
