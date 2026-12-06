@@ -49,6 +49,8 @@ Every release also ships a `SHA256SUMS` file if you want to verify the MCP serve
 
 ## Connect Claude
 
+First time? Follow the [step-by-step setup guide](docs/setup-guide.md) (Claude Desktop and better sounds).
+
 The MCP server is not bundled in the installer (it would grow it ~10x). Fretline downloads it from the matching GitHub release the first time you ask: open **Settings → Claude** in the app.
 
 **Claude Desktop:** click **Install in Claude Desktop**. It downloads `fretline.mcpb` and opens Claude Desktop's install dialog. Or download `fretline.mcpb` from the release and double-click it.

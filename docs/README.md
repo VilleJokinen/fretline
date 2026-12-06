@@ -16,6 +16,7 @@
 | 12 | [Dev setup](12-dev-setup.md) | Prerequisites, commands, CI, releases |
 | 13 | [Authoring guide (for Claude)](13-authoring-guide.md) | How an LLM should write Fretline songs |
 | 14 | [Glossary & open questions](14-glossary-and-open-questions.md) | Terms, unresolved decisions |
+| – | [Setup guide](setup-guide.md) | Step-by-step: Claude Desktop, MCP extension, better sounds |
 | — | [ADRs](adr/) | Architecture decision records |
 
 ## Conventions
