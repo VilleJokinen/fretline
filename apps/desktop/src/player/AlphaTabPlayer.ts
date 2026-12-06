@@ -5,6 +5,7 @@
 import * as alphaTab from '@coderline/alphatab';
 import type { Theme, ViewMode } from '../settings/settings.ts';
 import { THEMES } from '../theme/theme.ts';
+import { reverbFor } from './reverb.ts';
 import { buildTimeline, interpolationFraction, type RawBar, type Timeline } from './timeline.ts';
 
 export const SOUNDFONT_URL = '/soundfont/sonivox.sf2';
@@ -148,7 +149,10 @@ export class AlphaTabPlayer {
     });
 
     const api = this.api;
-    api.playerReady.on(() => this.onReady.emit());
+    api.playerReady.on(() => {
+      this.applyReverb();
+      this.onReady.emit();
+    });
     api.soundFontLoad.on((e) => this.onSoundFontProgress.emit(e.total ? e.loaded / e.total : 0));
     api.renderStarted.on(() => this.onRenderStarted.emit());
     api.postRenderFinished.on(() => this.onRendered.emit());
@@ -231,6 +235,7 @@ export class AlphaTabPlayer {
   private countInFrom: number | null = null;
 
   play(): void {
+    this.applyReverb();
     this.countInFrom = this.api.countInVolume > 0 ? this.api.tickPosition : null;
     this.api.play();
   }
@@ -288,8 +293,31 @@ export class AlphaTabPlayer {
    * Output latency the audio context reports (outputLatency + baseLatency), in ms.
    * Reaches into alphaTab's Web Audio output, which isn't public API: 0 if unavailable.
    */
+  private get audioContext(): AudioContext | null {
+    return (this.api.player as unknown as { output?: { context?: AudioContext | null } } | null)?.output?.context ?? null;
+  }
+
+  private reverbAmount = 0;
+  /** Whole-mix reverb, 0 (off) to 1. See reverb.ts for how it is inserted. */
+  set reverb(amount: number) {
+    this.reverbAmount = amount;
+    this.applyReverb();
+  }
+  private applyReverb(): void {
+    const ctx = this.audioContext;
+    // Nothing to do until the context exists, and no bus needed while the reverb was never on.
+    if (!ctx || (this.reverbAmount === 0 && !this.reverbInstalled)) return;
+    try {
+      reverbFor(ctx).amount = this.reverbAmount;
+      this.reverbInstalled = true;
+    } catch (e) {
+      console.warn('reverb unavailable', e);
+    }
+  }
+  private reverbInstalled = false;
+
   get outputLatencyMs(): number {
-    const ctx = (this.api.player as unknown as { output?: { context?: AudioContext } } | null)?.output?.context;
+    const ctx = this.audioContext;
     if (!ctx) return 0;
     const total = (ctx.outputLatency || 0) + (ctx.baseLatency || 0);
     return Number.isFinite(total) ? Math.round(total * 1000) : 0;

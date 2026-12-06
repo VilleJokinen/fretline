@@ -52,6 +52,14 @@ All alphaTab calls go through `player/AlphaTabPlayer.ts`. No other module import
 - **Load strategy:** the chosen SoundFont is read before the player is created and passed in as bytes, so the built-in bank isn't loaded first. Switching songs never reloads it; switching SoundFonts pauses, resets and loads the new one (`AlphaTabPlayer.loadSoundFont`).
 - Every track's sound (its `instrument` preset or GM program) comes from the chosen SoundFont, so a General MIDI bank is expected.
 
+## Reverb
+
+alphaSynth (TinySoundFont) has no reverb or chorus, and it mixes every track inside one AudioWorklet with one stereo output. So Fretline has one **whole-mix reverb** (Settings → Audio → Reverb, 0–100 %, off by default), in `player/reverb.ts`:
+
+- alphaTab connects its worklet to `ctx.destination` and makes a new worklet on every play. The reverb bus shadows `destination` on that context instance (`Object.defineProperty`), so alphaTab connects into the bus, and the bus feeds the real destination. This leans on alphaTab internals (`api.player.output.context`, the `ctx.destination` connect); recheck on an alphaTab upgrade.
+- Dry path: gain only, no added latency, so latency compensation is unchanged. Wet path: a `ConvolverNode` with a generated 2.2 s stereo impulse response, connected only while the amount is above 0.
+- Per-track effects (amp, distortion, chorus, delay on one guitar) aren't possible this way: the mix is already summed. They would need a forked worklet with one output per channel, or a second synced synth. Distorted guitar comes from the SoundFont's distortion/overdrive presets instead.
+
 ## Timing model
 
 The audio clock is the master clock. The visuals follow it.
