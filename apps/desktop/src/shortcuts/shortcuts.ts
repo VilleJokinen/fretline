@@ -196,7 +196,7 @@ export const ACTION_LABELS: Partial<Record<Action, string>> = {
   myPart: 'Mute my part',
   cycleView: 'Cycle views',
   toggleLibrary: 'Toggle library',
-  toggleMixer: 'Toggle mixer',
+  toggleMixer: 'Tracks: mute, solo, volume',
   importFile: 'Import file',
   practiceMode: 'Practice mode',
   zoomIn: 'Zoom in',

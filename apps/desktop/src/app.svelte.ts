@@ -159,6 +159,8 @@ export class App {
 
   // Practice (docs/08): mirrors of the recorder and trainer for the UI.
   statsOpen = $state(false);
+  /** The Tracks popover (mute, solo, volume, my part) above the dock. */
+  tracksOpen = $state(false);
   /** Bumped after every stats write, so the stats panel re-reads. */
   statsVersion = $state(0);
   passCount = $state(0);
@@ -1318,7 +1320,8 @@ export class App {
       case 'toggleLibrary':
         return this.updateSettings((s) => (s.display.showLibrary = !s.display.showLibrary));
       case 'toggleMixer':
-        return this.updateSettings((s) => (s.display.showMixer = !s.display.showMixer));
+        this.tracksOpen = !this.tracksOpen && this.mixer.length > 0;
+        return;
       case 'importFile':
         return this.pickFile();
       case 'practiceMode':

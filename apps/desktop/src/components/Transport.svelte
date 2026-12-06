@@ -3,6 +3,7 @@
   import type { App } from '../app.svelte.ts';
   import { sectionLabel } from '../player/timeline.ts';
   import SectionBar from './SectionBar.svelte';
+  import Tracks from './Tracks.svelte';
   import { passesToNext } from '../practice/speedTrainer.ts';
   import { bindingLabel, DEFAULT_SHORTCUTS, type Action } from '../shortcuts/shortcuts.ts';
 
@@ -162,6 +163,7 @@
     </div>
 
     <div class="group secondary">
+      <Tracks {app} />
       <button
         class="icon"
         class:on={app.statsOpen}
