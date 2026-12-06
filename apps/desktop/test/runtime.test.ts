@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { buildTimeline, type RawBar } from '../src/player/timeline.ts';
-import { openTarget, parseOpenCommand, positionOf, sectionIndexFor } from '../src/runtime/runtime.ts';
+import { openTarget, parseAudioCommand, parseOpenCommand, positionOf, sectionIndexFor } from '../src/runtime/runtime.ts';
 
 const Q = 960;
 const bar = (i: number, section: string | null = null): RawBar => ({
@@ -61,5 +61,14 @@ describe('shared runtime contract', () => {
     const { readFileSync } = await import('node:fs');
     const cmd = JSON.parse(readFileSync(new URL('../../../packages/fixtures/runtime/open-command.json', import.meta.url), 'utf8'));
     expect(parseOpenCommand(cmd)).toEqual({ songId: cmd.songId, section: 'verse', bar: 3, loop: true, speed: 0.75 });
+    expect(parseAudioCommand(cmd)).toBeNull();
+  });
+  test('parses the audio command the MCP server writes', async () => {
+    const { readFileSync } = await import('node:fs');
+    const cmd = JSON.parse(readFileSync(new URL('../../../packages/fixtures/runtime/audio-command.json', import.meta.url), 'utf8'));
+    expect(parseAudioCommand(cmd)).toEqual({ reverb: 0.3, soundFont: cmd.soundFont });
+    expect(parseOpenCommand(cmd)).toBeNull();
+    expect(parseAudioCommand({ cmd: 'audio', reverb: 3 })).toBeNull();
+    expect(parseAudioCommand({ cmd: 'audio', reverb: 0 })).toEqual({ reverb: 0 });
   });
 });

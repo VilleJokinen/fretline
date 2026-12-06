@@ -1,6 +1,7 @@
 // Heartbeat (`runtime/app.json`, written by the app) and the command queue (`runtime/commands/`,
 // written here). docs/09#heartbeat-runtimeappjson.
 
+import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ulid } from 'ulid';
 import { atomicWrite, readJson } from './fs.ts';
@@ -52,4 +53,52 @@ export async function queueOpen(root: string, cmd: OpenCommand, now = new Date()
     JSON.stringify({ v: 1, cmd: 'open', ...cmd, createdAt: now.toISOString() }),
   );
   return id;
+}
+
+export interface AudioCommand {
+  /** Whole-mix reverb, 0 (off) to 1. */
+  reverb?: number;
+  /** `default` (built-in sounds) or a file name in `soundfonts/`. */
+  soundFont?: string;
+}
+
+/** Queue an `audio` command: the app applies it to its settings (it stays the only writer of settings.json). */
+export async function queueAudio(root: string, cmd: AudioCommand, now = new Date()): Promise<string> {
+  const id = ulid(now.getTime());
+  await atomicWrite(
+    join(root, 'runtime', 'commands', `${id}.json`),
+    JSON.stringify({ v: 1, cmd: 'audio', ...cmd, createdAt: now.toISOString() }),
+  );
+  return id;
+}
+
+/** File name of the downloadable "better sounds" pack (apps/desktop/src-tauri/src/soundfonts.rs). */
+export const SOUND_PACK_FILE = 'GeneralUser-GS-2.0.3.sf2';
+
+export interface AudioStatus {
+  /** Reverb amount 0–1 from settings.json (0 when unset). */
+  reverb: number;
+  /** `default` or a file in soundfonts/. */
+  soundFont: string;
+  /** SoundFont files in soundfonts/. */
+  installed: string[];
+  betterSoundsInstalled: boolean;
+}
+
+export async function readAudioStatus(root: string): Promise<AudioStatus> {
+  const settings = await readJson<{ audio?: { reverb?: unknown; soundFont?: unknown } }>(join(root, 'settings.json'));
+  const reverb = settings?.audio?.reverb;
+  const soundFont = settings?.audio?.soundFont;
+  let installed: string[] = [];
+  try {
+    installed = (await readdir(join(root, 'soundfonts'))).filter((n) => /\.sf[23]$/i.test(n) && !n.startsWith('.')).sort();
+  } catch {
+    // No soundfonts/ yet.
+  }
+  return {
+    reverb: typeof reverb === 'number' && reverb >= 0 && reverb <= 1 ? reverb : 0,
+    soundFont: typeof soundFont === 'string' ? soundFont : 'default',
+    installed,
+    betterSoundsInstalled: installed.includes(SOUND_PACK_FILE),
+  };
 }

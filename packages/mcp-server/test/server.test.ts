@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { planCompaction } from '@fretline/song-core';
+import { INSTRUMENT_NAMES, planCompaction } from '@fretline/song-core';
 import { connect, fixture, tempRoot } from './helpers.ts';
 
 let root: string;
@@ -210,6 +210,53 @@ describe('reading', () => {
       cleanBpm: 105,
       progress: 0.75,
     });
+  });
+});
+
+describe('sound', () => {
+  /** The one queued command, removed so the next call starts clean (ULIDs from one millisecond don't sort). */
+  const take = () => {
+    const c = commands();
+    rmSync(join(root, 'runtime', 'commands'), { recursive: true, force: true });
+    expect(c.length).toBe(1);
+    return c[0];
+  };
+
+  test('the spec documents every instrument preset the schema accepts', async () => {
+    const text = (await s.client.callTool({ name: 'get_format_spec', arguments: {} })) as any;
+    for (const name of INSTRUMENT_NAMES) expect(text.content[0].text).toContain(`\`${name}\``);
+  });
+
+  test('get_app_status reports sound settings; set_sound queues an audio command', async () => {
+    let st = (await s.call('get_app_status')).data.audio;
+    expect(st).toEqual({ reverb: 0, soundFont: 'default', installed: [], betterSoundsInstalled: false });
+
+    const r = await s.call('set_sound', { reverbPercent: 30 });
+    expect(r.data).toMatchObject({ queued: true, reverb: 0.3 });
+    const first = take();
+    expect(first).toMatchObject({ v: 1, cmd: 'audio', reverb: 0.3 });
+    expect(first.soundFont).toBeUndefined();
+
+    expect((await s.call('set_sound', { soundFont: 'better' })).data.code).toBe('E_NOT_FOUND');
+    expect((await s.call('set_sound', { soundFont: 'Mine.sf2' })).data.code).toBe('E_NOT_FOUND');
+    expect((await s.call('set_sound', {})).data.code).toBe('E_INVALID');
+
+    mkdirSync(join(root, 'soundfonts'), { recursive: true });
+    writeFileSync(join(root, 'soundfonts', 'GeneralUser-GS-2.0.3.sf2'), 'x');
+    writeFileSync(join(root, 'soundfonts', 'Mine.sf2'), 'x');
+    writeFileSync(join(root, 'settings.json'), JSON.stringify({ audio: { reverb: 0.2, soundFont: 'Mine.sf2' } }));
+    st = (await s.call('get_app_status')).data.audio;
+    expect(st).toEqual({
+      reverb: 0.2,
+      soundFont: 'Mine.sf2',
+      installed: ['GeneralUser-GS-2.0.3.sf2', 'Mine.sf2'],
+      betterSoundsInstalled: true,
+    });
+
+    await s.call('set_sound', { soundFont: 'better', reverbPercent: 0 });
+    expect(take()).toMatchObject({ cmd: 'audio', soundFont: 'GeneralUser-GS-2.0.3.sf2', reverb: 0 });
+    await s.call('set_sound', { soundFont: 'builtin' });
+    expect(take()).toMatchObject({ cmd: 'audio', soundFont: 'default' });
   });
 });
 

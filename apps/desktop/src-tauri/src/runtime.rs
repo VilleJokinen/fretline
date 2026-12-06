@@ -67,7 +67,7 @@ pub fn has_commands(root: &Path) -> bool {
     !command_files(root).is_empty()
 }
 
-/// Valid `open` commands in queue order. Every file read is deleted: handled,
+/// Valid `open` and `audio` commands in queue order. Every file read is deleted: handled,
 /// stale, unknown and malformed alike.
 pub fn take_commands(root: &Path, now: u64) -> Vec<Value> {
     let mut out = vec![];
@@ -80,7 +80,7 @@ pub fn take_commands(root: &Path, now: u64) -> Vec<Value> {
         let _ = fs::remove_file(&path);
         let fresh = created.is_some_and(|t| now.saturating_sub(t) <= COMMAND_MAX_AGE_MS);
         match cmd {
-            Some(c) if fresh && is_open_command(&c) => out.push(c),
+            Some(c) if fresh && (is_open_command(&c) || is_audio_command(&c)) => out.push(c),
             Some(c) if fresh => eprintln!("ignoring unknown runtime command {stem}: {c}"),
             _ => eprintln!("dropping stale or unreadable runtime command {stem}"),
         }
@@ -90,6 +90,22 @@ pub fn take_commands(root: &Path, now: u64) -> Vec<Value> {
 
 fn is_open_command(c: &Value) -> bool {
     c["v"] == 1 && c["cmd"] == "open" && c["songId"].as_str().is_some_and(is_valid_id)
+}
+
+/// `audio`: reverb 0–1 and/or soundFont (`default` or a file in soundfonts/).
+fn is_audio_command(c: &Value) -> bool {
+    let reverb = c.get("reverb");
+    let sound_font = c.get("soundFont");
+    let reverb_ok = reverb.is_none_or(|r| r.as_f64().is_some_and(|x| (0.0..=1.0).contains(&x)));
+    let font_ok = sound_font.is_none_or(|f| {
+        f.as_str()
+            .is_some_and(|s| s == "default" || crate::soundfonts::valid_name(s))
+    });
+    c["v"] == 1
+        && c["cmd"] == "audio"
+        && (reverb.is_some() || sound_font.is_some())
+        && reverb_ok
+        && font_ok
 }
 
 /// Milliseconds since the epoch as `YYYY-MM-DDTHH:MM:SS.mmmZ`.
@@ -207,6 +223,18 @@ mod tests {
     fn matches_the_shared_runtime_contract() {
         let cmd = shared_fixture("open-command.json");
         assert!(is_open_command(&cmd));
+        let audio = shared_fixture("audio-command.json");
+        assert!(is_audio_command(&audio));
+        assert!(!is_audio_command(&json!({ "v": 1, "cmd": "audio" })));
+        assert!(!is_audio_command(
+            &json!({ "v": 1, "cmd": "audio", "reverb": 2 })
+        ));
+        assert!(!is_audio_command(
+            &json!({ "v": 1, "cmd": "audio", "soundFont": "../x.sf2" })
+        ));
+        assert!(is_audio_command(
+            &json!({ "v": 1, "cmd": "audio", "soundFont": "default" })
+        ));
 
         let expected = shared_fixture("heartbeat.json");
         let mut ui = UiState::default();

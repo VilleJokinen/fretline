@@ -13,7 +13,9 @@ export function createServer(ctx: ServerContext): McpServer {
     {
       instructions:
         'Fretline is a guitar practice player. Write songs as Fretline Song JSON v1: call get_format_spec once per session first, ' +
-        'then create_song. Edit with get_song + patch_song / upsert_section / update_song using the returned revision.',
+        'then create_song. Edit with get_song + patch_song / upsert_section / update_song using the returned revision. ' +
+        "Each track's sound is its instrument preset (distortion, clean, jazz, nylon and more, listed in the spec). " +
+        'set_sound changes the reverb and SoundFont for the whole app.',
     },
   );
   registerTools(server, ctx);
