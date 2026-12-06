@@ -4,6 +4,8 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-06
+
 ### Changed
 
 - Settings is reorganised into sidebar sections (General, Audio, Practice, Claude, Shortcuts, Updates) instead of one long scroll, and reopens on the section you used last. On/off settings are switches, two-way choices are buttons, sounds are a list with their own Download and Remove buttons, the latency calibrator sits behind **Calibrate…**, speed trainer defaults read as one sentence, and the manual Claude Desktop config is under **Advanced**. "Display" is now **General**, and the default view says "Strip" like the top bar.
@@ -11,6 +13,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 ### Added
 
 - Shortcuts settings: a filter box and **Reset all**, with shortcuts grouped like the cheat sheet.
+- A setup guide (`docs/setup-guide.md`) for connecting Claude Desktop and installing better sounds.
 
 ## [0.4.0] - 2026-12-06
 
@@ -88,7 +91,8 @@ First public release.
 
 - Windows x64 only. Installers and binaries are not code-signed, so SmartScreen warns on first run.
 
-[Unreleased]: https://github.com/VilleJokinen/fretline/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/VilleJokinen/fretline/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/VilleJokinen/fretline/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/VilleJokinen/fretline/compare/v0.3.2...v0.4.0
 [0.3.2]: https://github.com/VilleJokinen/fretline/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/VilleJokinen/fretline/compare/v0.3.0...v0.3.1
