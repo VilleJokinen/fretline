@@ -1,6 +1,6 @@
 [package]
 name = "fretline"
-version = "0.2.0"
+version = "0.3.0"
 description = "Practice player for guitar tabs and backing tracks"
 license = "GPL-3.0-or-later"
 edition = "2021"
