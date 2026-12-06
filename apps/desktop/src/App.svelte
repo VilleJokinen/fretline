@@ -4,6 +4,7 @@
   import type { RuntimeBridge } from './runtime/runtime.ts';
   import type { StatsBackend } from './practice/stats.ts';
   import type { KeyValueStore } from './settings/settings.ts';
+  import type { SoundFontBackend } from './player/soundfonts.ts';
   import Library from './components/Library.svelte';
   import ScoreView from './components/ScoreView.svelte';
   import SettingsDialog from './components/SettingsDialog.svelte';
@@ -21,16 +22,18 @@
     runtime,
     stats,
     onBeforeClose,
+    soundFonts,
   }: {
     store?: KeyValueStore;
     library?: LibraryBackend;
     runtime?: RuntimeBridge;
     stats?: StatsBackend;
     onBeforeClose?: (fn: () => Promise<void>) => void;
+    soundFonts?: SoundFontBackend;
   } = $props();
 
   // svelte-ignore state_referenced_locally
-  const app = new App(store, library, runtime, stats, onBeforeClose);
+  const app = new App(store, library, runtime, stats, onBeforeClose, soundFonts);
   (window as unknown as { fretline: App }).fretline = app;
 
   let dragging = $state(false);

@@ -5,10 +5,14 @@
   import type { App } from '../app.svelte.ts';
   import type { AdvanceRule, OnBad, OnTarget } from '../practice/speedTrainer.ts';
   import { DAILY_MINUTES_RANGE, LATENCY_RANGE, TRAINER_N_RANGE, TRAINER_PERCENT_RANGE, TRAINER_STEP_RANGE, type TrainerSettings } from '../settings/settings.ts';
+  import { BUILTIN_SOUNDFONT, PACK, soundFontLabel } from '../player/soundfonts.ts';
   import { ACTION_LABELS, ACTIONS, bindingLabel, bindingOf, DEFAULT_SHORTCUTS, type Action } from '../shortcuts/shortcuts.ts';
 
   let { app }: { app: App } = $props();
   let dialog: HTMLDialogElement;
+  let sfInput: HTMLInputElement;
+  const hasPack = $derived(app.soundFontFiles.some((f) => f.name === PACK.file));
+  const mb = (bytes: number) => (bytes / 1048576).toFixed(bytes < 10485760 ? 1 : 0);
 
   $effect(() => {
     if (app.settingsOpen && !dialog.open) dialog.showModal();
@@ -185,6 +189,41 @@
 
   <section>
     <h3>Audio</h3>
+    <label>
+      Sounds
+      <select value={app.settings.audio.soundFont} onchange={(e) => void app.setSoundFont(e.currentTarget.value)} aria-label="Sounds">
+        <option value={BUILTIN_SOUNDFONT}>{soundFontLabel(BUILTIN_SOUNDFONT)}, 1.3 MB</option>
+        {#each app.soundFontFiles as f (f.name)}
+          <option value={f.name}>{soundFontLabel(f.name)}, {mb(f.size)} MB</option>
+        {/each}
+      </select>
+    </label>
+    <div class="buttons">
+      {#if app.soundFonts.downloadPack && !hasPack}
+        <button disabled={app.packProgress !== null} onclick={() => void app.downloadSoundPack()}>
+          {app.packProgress !== null ? `Downloading… ${Math.round(app.packProgress * 100)} %` : `Download better sounds (${PACK.sizeMb} MB)`}
+        </button>
+      {/if}
+      <button onclick={() => sfInput.click()}>Add a SoundFont…</button>
+      {#if app.settings.audio.soundFont !== BUILTIN_SOUNDFONT}
+        <button onclick={() => void app.removeSoundFont(app.settings.audio.soundFont)}>Remove this one</button>
+      {/if}
+      <input
+        type="file"
+        accept=".sf2,.sf3"
+        hidden
+        bind:this={sfInput}
+        onchange={(e) => {
+          const f = e.currentTarget.files?.[0];
+          e.currentTarget.value = '';
+          if (f) void app.addSoundFont(f);
+        }}
+      />
+    </div>
+    <p class="hint">
+      The better sounds are GeneralUser GS by S. Christian Collins: fuller guitars, basses and drums. Any General MIDI SoundFont (.sf2 or
+      .sf3) works too; every track's sound comes from it.
+    </p>
     <label>
       Master volume: {Math.round(app.settings.audio.masterVolume * 100)} %
       <input
@@ -480,6 +519,11 @@
   }
   label.check {
     display: flex;
+  }
+  .buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
   }
   h4 {
     margin: 6px 0 0;

@@ -11,6 +11,7 @@ import type { ConnectInfo } from '../runtime/connect.ts';
 import { parseOpenCommand, type OpenCommand, type RuntimeBridge, type RuntimeState } from '../runtime/runtime.ts';
 import type { KeyValueStore } from '../settings/settings.ts';
 import type { UpdateInfo, UpdateProgress } from '../runtime/updates.ts';
+import type { SoundFontBackend, SoundFontFile } from '../player/soundfonts.ts';
 
 export { isTauri };
 
@@ -175,4 +176,28 @@ export async function beforeClose(fn: () => Promise<void>): Promise<void> {
     // Never block closing on a failed or slow write.
     await Promise.race([fn().catch((e) => console.error(e)), new Promise((r) => setTimeout(r, 1500))]);
   });
+}
+
+/** SoundFonts in `<data dir>/soundfonts/` (src-tauri/src/soundfonts.rs). */
+export class TauriSoundFonts implements SoundFontBackend {
+  list(): Promise<SoundFontFile[]> {
+    return invoke<SoundFontFile[]>('soundfont_list');
+  }
+  async read(name: string): Promise<Uint8Array> {
+    return new Uint8Array(await invoke<ArrayBuffer>('soundfont_read', { name }));
+  }
+  add(name: string, bytes: Uint8Array): Promise<string> {
+    return invoke<string>('soundfont_import', bytes, { headers: { 'x-file-name': encodeURIComponent(name) } });
+  }
+  async remove(name: string): Promise<void> {
+    await invoke('soundfont_remove', { name });
+  }
+  async downloadPack(onProgress: (fraction: number) => void): Promise<string> {
+    const stop = await listen<[number, number]>('soundfont:progress', (e) => onProgress(e.payload[1] ? e.payload[0] / e.payload[1] : 0));
+    try {
+      return await invoke<string>('soundfont_download_pack');
+    } finally {
+      stop();
+    }
+  }
 }

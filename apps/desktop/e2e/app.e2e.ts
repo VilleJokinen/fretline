@@ -302,3 +302,26 @@ test('the Tracks popover changes a sound and keeps it across reload', async ({ p
   await expect.poll(program).toBe(24);
   expect(errors).toEqual([]);
 });
+
+test('adds a SoundFont in settings, plays with it, and goes back to the built-in sounds', async ({ page }) => {
+  const errors = watchErrors(page);
+  const sonivox = readFileSync(join(import.meta.dirname, '../public/soundfont/sonivox.sf2'));
+  await openSong(page, 'Glass Harbor');
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Add a SoundFont…' }).click();
+  await (await chooser).setFiles({ name: 'My Sounds.sf2', mimeType: 'application/octet-stream', buffer: sonivox });
+  const sounds = page.getByRole('combobox', { name: 'Sounds' });
+  await expect(sounds).toHaveValue('My Sounds.sf2');
+  const ready = () => page.evaluate(() => (window as any).fretline.soundFontReady);
+  await expect.poll(ready, { timeout: 15_000 }).toBe(true);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Space');
+  await expect.poll(async () => (await state(page)).playing).toBe(true);
+  await page.keyboard.press('Space');
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await sounds.selectOption('default');
+  await expect.poll(() => page.evaluate(() => (window as any).fretline.settings.audio.soundFont)).toBe('default');
+  await expect.poll(ready, { timeout: 15_000 }).toBe(true);
+  expect(errors).toEqual([]);
+});

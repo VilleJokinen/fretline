@@ -1,0 +1,46 @@
+name: Sound pack
+
+# Publishes the optional "better sounds" pack that Settings → Audio downloads
+# (apps/desktop/src-tauri/src/soundfonts.rs, docs/06#soundfonts). Run it by hand
+# once per pack version. It makes a pre-release, so the updater, which reads
+# releases/latest, never sees it, under a tag the Release workflow ignores (v* only).
+# The pack's license asks for a local copy instead of links to the author's files.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  TAG: soundfont-generaluser-gs-2.0.3
+  UPSTREAM: https://raw.githubusercontent.com/mrbumpy409/GeneralUser-GS/684543d5e5efaef08d02be50dcda8d552478fa60
+  # Must match PACK_SHA256 in soundfonts.rs.
+  SHA256: 9575028c7a1f589f5770fccc8cff2734566af40cd26ed836944e9a5152688cfe
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download GeneralUser GS 2.0.3
+        run: |
+          curl -fsSL -o GeneralUser-GS-2.0.3.sf2 "$UPSTREAM/GeneralUser-GS.sf2"
+          curl -fsSL -o GeneralUser-GS-LICENSE.txt "$UPSTREAM/documentation/LICENSE.txt"
+          echo "$SHA256  GeneralUser-GS-2.0.3.sf2" | sha256sum -c
+          sha256sum GeneralUser-GS-2.0.3.sf2 GeneralUser-GS-LICENSE.txt > SHA256SUMS
+      - name: Create the pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > notes.md <<'NOTES'
+          Optional "better sounds" pack that Fretline downloads from Settings → Audio. Not an app release.
+
+          GeneralUser GS 2.0.3 by S. Christian Collins, unmodified, from https://github.com/mrbumpy409/GeneralUser-GS (commit 684543d). License: GeneralUser-GS-LICENSE.txt. More at https://www.schristiancollins.com
+          NOTES
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber GeneralUser-GS-2.0.3.sf2 GeneralUser-GS-LICENSE.txt SHA256SUMS
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "Sound pack: GeneralUser GS 2.0.3" --notes-file notes.md \
+              GeneralUser-GS-2.0.3.sf2 GeneralUser-GS-LICENSE.txt SHA256SUMS
+          fi

@@ -7,6 +7,7 @@ mod library;
 mod mcp;
 mod paths;
 mod runtime;
+mod soundfonts;
 mod stats;
 mod store;
 mod updater;
@@ -111,6 +112,62 @@ fn library_set_instrument(
     instrument: String,
 ) -> Result<(), String> {
     library::set_instrument(&state.root, &id, track, &instrument)
+}
+
+#[tauri::command]
+async fn soundfont_list(
+    state: State<'_, AppState>,
+) -> Result<Vec<soundfonts::SoundFontFile>, String> {
+    let root = state.root.clone();
+    blocking(move || Ok(soundfonts::list(&root))).await
+}
+
+/// Raw bytes of a SoundFont in `soundfonts/`, sent without JSON encoding.
+#[tauri::command]
+async fn soundfont_read(state: State<'_, AppState>, name: String) -> Result<Response, String> {
+    let root = state.root.clone();
+    blocking(move || soundfonts::read(&root, &name).map(Response::new)).await
+}
+
+/// Body: raw file bytes. Header `x-file-name`: URI-encoded original file name.
+#[tauri::command]
+fn soundfont_import(state: State<AppState>, request: Request) -> Result<String, String> {
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err("expected raw file bytes".into());
+    };
+    let name = request
+        .headers()
+        .get("x-file-name")
+        .and_then(|v| v.to_str().ok())
+        .map(percent_decode)
+        .ok_or("missing x-file-name header")?;
+    soundfonts::import(&state.root, &name, bytes)
+}
+
+#[tauri::command]
+fn soundfont_remove(state: State<AppState>, name: String) -> Result<(), String> {
+    soundfonts::remove(&state.root, &name)
+}
+
+/// Download the "better sounds" pack (~31 MB). Emits `soundfont:progress` with
+/// `[loaded, total]` bytes, at most every 1 %. Resolves to the stored file name.
+#[tauri::command]
+async fn soundfont_download_pack(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    let root = state.root.clone();
+    blocking(move || {
+        let mut last = 0u64;
+        soundfonts::download_pack(&root, |loaded, total| {
+            let step = (total / 100).max(1);
+            if loaded / step != last / step || loaded == total {
+                last = loaded;
+                let _ = app.emit("soundfont:progress", [loaded, total]);
+            }
+        })
+    })
+    .await
 }
 
 #[tauri::command]
@@ -351,6 +408,11 @@ pub fn run() {
             library_rename,
             library_set_instrument,
             library_restore,
+            soundfont_list,
+            soundfont_read,
+            soundfont_import,
+            soundfont_remove,
+            soundfont_download_pack,
             kv_get,
             kv_set,
             stats_append,

@@ -55,6 +55,14 @@ import {
   type ViewState,
 } from './settings/settings.ts';
 import type { ClaudeBridge } from './runtime/connect.ts';
+import {
+  BUILTIN_SOUNDFONT,
+  MemorySoundFonts,
+  PACK,
+  soundFontLabel,
+  type SoundFontBackend,
+  type SoundFontFile,
+} from './player/soundfonts.ts';
 import { openTarget, positionOf, type OpenCommand, type RuntimeBridge, type SectionRefs } from './runtime/runtime.ts';
 import { shouldOffer, type UpdateBridge, type UpdateInfo, type UpdateProgress } from './runtime/updates.ts';
 import { actionFor, buildKeymap, type Action, type Keymap } from './shortcuts/shortcuts.ts';
@@ -132,6 +140,10 @@ export class App {
   /** Output latency reported by the audio device, added to the manual offset. */
   autoLatencyMs = $state(0);
   soundFontProgress = $state(0);
+  /** SoundFonts in the data dir (the downloaded pack and the user's own). */
+  soundFontFiles = $state.raw<SoundFontFile[]>([]);
+  /** Download progress of the better-sounds pack (0..1), null when not downloading. */
+  packProgress = $state<number | null>(null);
   rendering = $state(false);
   /** Bumped after every finished render, so overlays re-measure. */
   renderVersion = $state(0);
@@ -211,6 +223,7 @@ export class App {
     private readonly runtime?: RuntimeBridge,
     private readonly statsBackend: StatsBackend = new MemoryStats(),
     private readonly onBeforeClose?: (fn: () => Promise<void>) => void,
+    readonly soundFonts: SoundFontBackend = new MemorySoundFonts(),
   ) {
     this.stats = new StatsWriter(statsBackend);
     this.recorder = new PracticeRecorder((id, events) => {
@@ -245,14 +258,94 @@ export class App {
    * statically, so the shell and library paint before it is parsed and compiled.
    */
   attach(element: HTMLElement): void {
-    this.playerReady = import('./player/AlphaTabPlayer.ts').then(
-      ({ AlphaTabPlayer }) =>
-        this.setupPlayer(new AlphaTabPlayer(element, { theme: this.settings.theme, view: this.view, scale: this.zoom })),
+    this.playerReady = Promise.all([import('./player/AlphaTabPlayer.ts'), this.chosenSoundFont()]).then(
+      ([{ AlphaTabPlayer }, soundFont]) =>
+        this.setupPlayer(new AlphaTabPlayer(element, { theme: this.settings.theme, view: this.view, scale: this.zoom, soundFont })),
       (e: unknown) => {
         console.error(e);
         this.loadError = `The score player failed to load: ${(e as Error).message}`;
       },
     );
+  }
+
+  /** The SoundFont picked in settings, or undefined for the built-in bank (also when it's gone). */
+  private async chosenSoundFont(): Promise<Uint8Array | undefined> {
+    void this.refreshSoundFonts();
+    const name = this.settings.audio.soundFont;
+    if (name === BUILTIN_SOUNDFONT) return undefined;
+    try {
+      return await this.soundFonts.read(name);
+    } catch (e) {
+      console.warn(e);
+      this.updateSettings((s) => (s.audio.soundFont = BUILTIN_SOUNDFONT));
+      this.notify(`${soundFontLabel(name)} is missing; using the built-in sounds.`);
+      return undefined;
+    }
+  }
+
+  async refreshSoundFonts(): Promise<void> {
+    try {
+      this.soundFontFiles = await this.soundFonts.list();
+    } catch (e) {
+      console.warn(e);
+    }
+  }
+
+  /** Play with another SoundFont (a name from {@link soundFontFiles}, or the built-in bank). */
+  async setSoundFont(name: string): Promise<void> {
+    const p = this.player;
+    let bytes: Uint8Array | null = null;
+    try {
+      if (name !== BUILTIN_SOUNDFONT) bytes = await this.soundFonts.read(name);
+    } catch (e) {
+      this.notify(`Can't load ${soundFontLabel(name)}: ${(e as Error).message}`);
+      return;
+    }
+    if (p) {
+      if (this.playing) p.pause();
+      this.soundFontProgress = 0;
+      this.soundFontReady = false;
+      p.loadSoundFont(bytes);
+    }
+    this.updateSettings((s) => (s.audio.soundFont = name));
+  }
+
+  /** Download the better-sounds pack and switch to it. */
+  async downloadSoundPack(): Promise<void> {
+    const dl = this.soundFonts.downloadPack?.bind(this.soundFonts);
+    if (!dl || this.packProgress !== null) return;
+    this.packProgress = 0;
+    try {
+      const name = await dl((f) => (this.packProgress = f));
+      await this.refreshSoundFonts();
+      await this.setSoundFont(name);
+      this.notify(`${PACK.label.replace(/ \(.*/, '')} is installed.`);
+    } catch (e) {
+      this.notify(`Couldn't download the sound pack: ${(e as Error).message}`);
+    } finally {
+      this.packProgress = null;
+    }
+  }
+
+  /** Add a user's .sf2/.sf3 and switch to it. */
+  async addSoundFont(file: File): Promise<void> {
+    try {
+      const name = await this.soundFonts.add(file.name, new Uint8Array(await file.arrayBuffer()));
+      await this.refreshSoundFonts();
+      await this.setSoundFont(name);
+    } catch (e) {
+      this.notify(`Can't add ${file.name}: ${(e as Error).message}`);
+    }
+  }
+
+  async removeSoundFont(name: string): Promise<void> {
+    if (this.settings.audio.soundFont === name) await this.setSoundFont(BUILTIN_SOUNDFONT);
+    try {
+      await this.soundFonts.remove(name);
+    } catch (e) {
+      this.notify(`Can't remove ${soundFontLabel(name)}: ${(e as Error).message}`);
+    }
+    await this.refreshSoundFonts();
   }
 
   private setupPlayer(p: AlphaTabPlayer): void {
@@ -264,6 +357,7 @@ export class App {
 
     p.onSoundFontProgress.on((v) => (this.soundFontProgress = v));
     p.onReady.on(() => (this.soundFontReady = true));
+    p.onSoundFontLoaded.on(() => (this.soundFontReady = true));
     // Device latency can change (e.g. switching outputs); re-read it while playing.
     p.onState.on(() => (this.autoLatencyMs = p.outputLatencyMs));
     p.onRenderStarted.on(() => (this.rendering = true));
