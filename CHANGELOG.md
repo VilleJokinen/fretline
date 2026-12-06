@@ -4,8 +4,13 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-06
+
+First release with in-app updates: 0.1.0 has no updater, so install 0.2.0 by hand once; later versions arrive from within the app.
+
 ### Added
 
+- In-app updates (Tauri updater): signed installers and `latest.json` on each release, a banner with Update and restart / Later / Skip, Settings → Updates.
 - README with install, Claude connection, song format overview and screenshots.
 - Pull request template and changelog.
 - macOS (universal `.dmg`, macOS 11+) and Linux (`.AppImage`, `.deb`) builds in CI and releases, with in-app updates for the macOS app and the AppImage. They are unsigned and have had little hands-on testing.
@@ -39,5 +44,6 @@ First public release.
 
 - Windows x64 only. Installers and binaries are not code-signed, so SmartScreen warns on first run.
 
-[Unreleased]: https://github.com/VilleJokinen/fretline/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/VilleJokinen/fretline/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/VilleJokinen/fretline/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/VilleJokinen/fretline/releases/tag/v0.1.0
