@@ -272,12 +272,19 @@ async fn mcp_install(app: tauri::AppHandle) -> Result<McpInfo, String> {
 
 /// Download the Claude Desktop extension and open it.
 #[tauri::command]
-async fn mcp_open_extension(app: tauri::AppHandle) -> Result<(), String> {
+async fn mcp_open_extension(app: tauri::AppHandle) -> Result<mcp::ExtensionResult, String> {
     let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?;
     let version = app.package_info().version.to_string();
     tauri::async_runtime::spawn_blocking(move || mcp::open_extension(&dir, &version))
         .await
         .map_err(|e| e.to_string())?
+}
+
+/// Show the downloaded extension in the file manager, for a manual install.
+#[tauri::command]
+fn mcp_reveal_extension(app: tauri::AppHandle) -> Result<(), String> {
+    let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?;
+    mcp::reveal(&mcp::extension_path(&dir)).map_err(|e| e.to_string())
 }
 
 /// The UI's open song, position and play state, copied into the heartbeat.
@@ -425,6 +432,7 @@ pub fn run() {
             mcp_info,
             mcp_install,
             mcp_open_extension,
+            mcp_reveal_extension,
             updater::update_check,
             updater::update_install
         ])

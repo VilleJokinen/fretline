@@ -165,18 +165,183 @@ pub fn install_server(dir: &Path, version: &str) -> Result<PathBuf, String> {
     install_from_gz(dir, &gz, version).map_err(|e| format!("Could not install the server: {e}"))
 }
 
+/// Whether Claude Desktop looks installed on this machine. Detection is best-effort: a
+/// `NotFound` is shown as a hint, never as a reason to skip the download.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ClaudeDesktop {
+    /// Installed and started at least once (its config folder exists).
+    Ready,
+    /// Installed, but never started: it has not finished setting up or signed in.
+    NeverStarted,
+    NotFound,
+    /// This platform has no detection.
+    Unknown,
+}
+
+/// What happened when the extension was handed to Claude Desktop.
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExtensionResult {
+    /// Where `fretline.mcpb` was saved, for "Show in folder" and manual installs.
+    pub path: String,
+    /// The OS accepted the open request. This does not prove Claude Desktop showed its dialog.
+    pub opened: bool,
+    pub claude: ClaudeDesktop,
+    /// Why it was not opened, when it was not.
+    pub problem: Option<String>,
+}
+
+/// Places Claude Desktop may live, per platform. Paths that don't apply are empty.
+#[derive(Default)]
+pub struct ClaudeProbe {
+    /// Any of these existing means Claude Desktop is installed.
+    pub app_paths: Vec<PathBuf>,
+    /// A folder of packaged apps (Windows `%LOCALAPPDATA%\Packages`); a `Claude_*` entry means installed.
+    pub packages_dir: Option<PathBuf>,
+    /// Any of these existing means it has been started (it creates its config folder on first run).
+    pub config_dirs: Vec<PathBuf>,
+}
+
+impl ClaudeProbe {
+    pub fn for_this_os() -> Self {
+        #[allow(unused_mut)] // Linux has nothing to probe.
+        let mut p = ClaudeProbe::default();
+        #[cfg(windows)]
+        {
+            if let Some(local) = dirs::data_local_dir() {
+                p.app_paths.push(local.join("AnthropicClaude"));
+                p.app_paths.push(local.join("Programs").join("Claude"));
+                p.packages_dir = Some(local.join("Packages"));
+            }
+            if let Some(roaming) = dirs::config_dir() {
+                p.config_dirs.push(roaming.join("Claude"));
+            }
+        }
+        #[cfg(target_os = "macos")]
+        {
+            p.app_paths.push(PathBuf::from("/Applications/Claude.app"));
+            if let Some(home) = dirs::home_dir() {
+                p.app_paths
+                    .push(home.join("Applications").join("Claude.app"));
+            }
+            if let Some(support) = dirs::config_dir() {
+                p.config_dirs.push(support.join("Claude"));
+            }
+        }
+        p
+    }
+
+    pub fn detect(&self) -> ClaudeDesktop {
+        if self.app_paths.is_empty() && self.packages_dir.is_none() {
+            return ClaudeDesktop::Unknown;
+        }
+        // The Microsoft Store build keeps its config inside its package folder.
+        let package = self.packages_dir.as_deref().and_then(|d| {
+            fs::read_dir(d).ok()?.flatten().map(|e| e.path()).find(|p| {
+                p.file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.to_ascii_lowercase().starts_with("claude_"))
+            })
+        });
+        let started = self.config_dirs.iter().any(|d| d.is_dir())
+            || package
+                .as_ref()
+                .is_some_and(|p| p.join("LocalCache").join("Roaming").join("Claude").is_dir());
+        let installed = package.is_some() || self.app_paths.iter().any(|p| p.exists());
+        match (installed, started) {
+            (_, true) => ClaudeDesktop::Ready,
+            (true, false) => ClaudeDesktop::NeverStarted,
+            (false, false) => ClaudeDesktop::NotFound,
+        }
+    }
+}
+
+/// Where the extension is saved: the Downloads folder, so it is easy to find for a manual
+/// install, or the given fallback.
+pub fn extension_path(fallback_dir: &Path) -> PathBuf {
+    dirs::download_dir()
+        .filter(|d| d.is_dir())
+        .unwrap_or_else(|| fallback_dir.to_path_buf())
+        .join("fretline.mcpb")
+}
+
 /// Download `fretline.mcpb` and open it, so Claude Desktop shows its install dialog.
-pub fn open_extension(download_dir: &Path, version: &str) -> Result<(), String> {
+/// Opening can fail without any error reaching us (for example Claude Desktop drops the file
+/// while it starts up), so the UI always offers the saved file for a manual install too.
+pub fn open_extension(fallback_dir: &Path, version: &str) -> Result<ExtensionResult, String> {
     let bytes = fetch_verified(&download_base(), version, "fretline.mcpb")?;
-    fs::create_dir_all(download_dir).map_err(|e| e.to_string())?;
-    let path = download_dir.join("fretline.mcpb");
+    let path = extension_path(fallback_dir);
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
     fs::write(&path, bytes).map_err(|e| format!("Could not save the extension: {e}"))?;
-    open_path(&path).map_err(|e| {
-        format!(
-            "Saved {} but could not open it ({e}). Open it with Claude Desktop.",
-            path.display()
+    let claude = ClaudeProbe::for_this_os().detect();
+    let problem = if !has_mcpb_handler() {
+        Some(
+            "No app is set to open .mcpb files, so Claude Desktop is missing or too old."
+                .to_string(),
         )
+    } else {
+        open_path(&path)
+            .err()
+            .map(|e| format!("Could not open it ({e})."))
+    };
+    Ok(ExtensionResult {
+        path: path.display().to_string(),
+        opened: problem.is_none(),
+        claude,
+        problem,
     })
+}
+
+/// Show the saved extension in the file manager.
+pub fn reveal(path: &Path) -> io::Result<()> {
+    use std::process::Command;
+    if !path.exists() {
+        return Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            "the file is gone; install again",
+        ));
+    }
+    #[cfg(windows)]
+    {
+        // explorer returns 1 even when it worked, so only spawning is checked.
+        let mut arg = std::ffi::OsString::from("/select,");
+        arg.push(path);
+        Command::new("explorer").arg(arg).spawn().map(|_| ())
+    }
+    #[cfg(target_os = "macos")]
+    {
+        Command::new("open").arg("-R").arg(path).spawn().map(|_| ())
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let dir = path.parent().unwrap_or(path);
+        Command::new("xdg-open").arg(dir).spawn().map(|_| ())
+    }
+}
+
+/// Windows: `start` on an extension nobody handles pops up an app picker instead of failing,
+/// so check the registry first. Elsewhere the open command reports it.
+fn has_mcpb_handler() -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        use std::process::{Command, Stdio};
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        Command::new("reg")
+            .args(["query", r"HKCR\.mcpb"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(CREATE_NO_WINDOW)
+            .status()
+            .map(|s| s.success())
+            // Can't tell: try opening anyway.
+            .unwrap_or(true)
+    }
+    #[cfg(not(windows))]
+    true
 }
 
 fn open_path(path: &Path) -> io::Result<()> {
@@ -226,6 +391,38 @@ mod tests {
         assert_eq!(a, "fretline-mcp-macos-aarch64.gz");
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
         assert_eq!(a, "fretline-mcp-linux-x86_64.gz");
+    }
+
+    #[test]
+    fn detects_claude_desktop() {
+        let root =
+            std::env::temp_dir().join(format!("fretline-claude-probe-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let packages = root.join("Packages");
+        fs::create_dir_all(&packages).unwrap();
+        let probe = ClaudeProbe {
+            app_paths: vec![root.join("AnthropicClaude")],
+            packages_dir: Some(packages.clone()),
+            config_dirs: vec![root.join("Roaming").join("Claude")],
+        };
+        assert_eq!(probe.detect(), ClaudeDesktop::NotFound);
+
+        // Store build, never started.
+        let pkg = packages.join("Claude_pzs8sxrjxfjjc");
+        fs::create_dir_all(&pkg).unwrap();
+        assert_eq!(probe.detect(), ClaudeDesktop::NeverStarted);
+        // Store build after first start: config is inside the package.
+        fs::create_dir_all(pkg.join("LocalCache").join("Roaming").join("Claude")).unwrap();
+        assert_eq!(probe.detect(), ClaudeDesktop::Ready);
+
+        fs::remove_dir_all(&pkg).unwrap();
+        fs::create_dir_all(root.join("AnthropicClaude")).unwrap();
+        assert_eq!(probe.detect(), ClaudeDesktop::NeverStarted);
+        fs::create_dir_all(root.join("Roaming").join("Claude")).unwrap();
+        assert_eq!(probe.detect(), ClaudeDesktop::Ready);
+
+        assert_eq!(ClaudeProbe::default().detect(), ClaudeDesktop::Unknown);
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]

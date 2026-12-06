@@ -19,10 +19,12 @@ On Linux, or if you use Claude Code, skip to [Claude Code](#claude-code-instead-
 
 ## 3. Connect Fretline to Claude Desktop
 
+Start Claude Desktop and sign in first. A Claude Desktop that has never been started, or is still on its sign-in screen, can drop the extension without showing anything.
+
 1. In Fretline, click the **gear icon** in the top bar to open **Settings**.
-2. Click **Claude** in the sidebar, then **Install in Claude Desktop**. Fretline downloads the Fretline extension (`fretline.mcpb`, under 1 MB) and hands it to Claude Desktop.
+2. Click **Claude** in the sidebar, then **Install in Claude Desktop**. Fretline saves the Fretline extension (`fretline.mcpb`, under 1 MB) to your **Downloads** folder and hands it to Claude Desktop.
 3. Claude Desktop shows an install dialog for the extension. Confirm it. Nothing else needs installing; Claude Desktop runs the extension with its own Node.js.
-4. If nothing opens, download `fretline.mcpb` from the same release page and double-click it.
+4. If no dialog appears, install the file by hand: in Fretline click **Show in folder** to find `fretline.mcpb`, then in Claude Desktop open **Settings → Extensions** (newer versions: **Settings → Desktop app**, **Manage** next to Extensions), click **Advanced settings**, then **Install Extension…** and pick the file.
 
 ### Check that it works
 
@@ -75,6 +77,8 @@ Each track also has its own instrument (for example nylon guitar or slap bass) i
 | Problem | Fix |
 |---|---|
 | Claude doesn't see Fretline tools | Quit Claude Desktop completely and restart it. Check the extension is enabled. |
-| "Install in Claude Desktop" does nothing | Download `fretline.mcpb` from the release page and double-click it. |
+| "Install in Claude Desktop" shows no dialog in Claude Desktop | Fretline says under the button what it found. Make sure Claude Desktop is installed, started and signed in, then click **Install** again. Still nothing: click **Show in folder** and install `fretline.mcpb` by hand from Claude Desktop's **Settings → Extensions → Advanced settings → Install Extension…** (step 4 above). Update Claude Desktop if that menu is missing. |
+| "No app is set to open .mcpb files" | Claude Desktop is not installed or is too old to know extensions. Install or update it from [claude.ai/download](https://claude.ai/download), start it once, then try again. |
+| Install Extension closes or does nothing in Claude Desktop | That is on Claude Desktop's side; update it to the latest version. On a work (Team or Enterprise) account an admin policy may block custom extensions: use the [Claude Code](#claude-code-instead-of-claude-desktop) route or the manual config in Settings → Claude instead. |
 | Sound download fails | Check your connection and try again; if it keeps failing, download the `.sf2` yourself and use **Add a SoundFont…**. |
 | Songs sound the same after downloading | Check the **Sounds** dropdown shows GeneralUser GS, not the built-in sounds. |

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { claudeCodeCommand, claudeDesktopSnippet, serverState, type ConnectInfo } from '../src/runtime/connect.ts';
+import { claudeCodeCommand, claudeDesktopSnippet, extensionAdvice, serverState, type ConnectInfo } from '../src/runtime/connect.ts';
 
 const exe = String.raw`C:\Users\me\AppData\Local\fi.villejokinen.fretline\mcp\fretline-mcp.exe`;
 const info: ConnectInfo = {
@@ -30,4 +30,17 @@ test('server state', () => {
   expect(serverState(info)).toBe('current');
   expect(serverState({ ...info, installedVersion: '0.1.0' })).toBe('outdated');
   expect(serverState({ ...info, installedVersion: null })).toBe('missing');
+});
+
+test('extension install advice', () => {
+  const base = { path: String.raw`C:\Users\me\Downloads\fretline.mcpb`, opened: true, claude: 'ready', problem: null } as const;
+  expect(extensionAdvice(base).tone).toBe('ok');
+  // A fresh Claude Desktop that was never started drops the file: say so instead of claiming success.
+  expect(extensionAdvice({ ...base, claude: 'neverStarted' })).toMatchObject({ tone: 'warn' });
+  expect(extensionAdvice({ ...base, claude: 'notFound' }).text).toContain('claude.ai/download');
+  const failed = extensionAdvice({ ...base, opened: false, problem: 'No app is set to open .mcpb files.' });
+  expect(failed.tone).toBe('warn');
+  expect(failed.text).toContain('No app is set to open .mcpb files.');
+  expect(failed.text).toContain('Install Extension');
+  expect(extensionAdvice({ ...base, claude: 'unknown' }).tone).toBe('ok');
 });
