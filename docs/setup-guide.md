@@ -78,7 +78,6 @@ Each track also has its own instrument (for example nylon guitar or slap bass) i
 |---|---|
 | Claude doesn't see Fretline tools | Quit Claude Desktop completely and restart it. Check the extension is enabled. |
 | "Install in Claude Desktop" shows no dialog in Claude Desktop | Fretline says under the button what it found. Make sure Claude Desktop is installed, started and signed in, then click **Install** again. Still nothing: click **Show in folder** and install `fretline.mcpb` by hand from Claude Desktop's **Settings → Extensions → Advanced settings → Install Extension…** (step 4 above). Update Claude Desktop if that menu is missing. |
-| "No app is set to open .mcpb files" | Claude Desktop is not installed or is too old to know extensions. Install or update it from [claude.ai/download](https://claude.ai/download), start it once, then try again. |
 | Install Extension closes or does nothing in Claude Desktop | That is on Claude Desktop's side; update it to the latest version. On a work (Team or Enterprise) account an admin policy may block custom extensions: use the [Claude Code](#claude-code-instead-of-claude-desktop) route or the manual config in Settings → Claude instead. |
 | Sound download fails | Check your connection and try again; if it keeps failing, download the `.sf2` yourself and use **Add a SoundFont…**. |
 | Songs sound the same after downloading | Check the **Sounds** dropdown shows GeneralUser GS, not the built-in sounds. |

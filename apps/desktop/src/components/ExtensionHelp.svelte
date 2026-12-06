@@ -31,7 +31,7 @@
     <button onclick={reveal}>Show in folder</button>
     <button onclick={copyPath}>Copy path</button>
   </div>
-  {#if result.opened && result.claude !== 'notFound' && result.claude !== 'neverStarted'}
+  {#if result.opened}
     <p class="sub">Still nothing? {MANUAL_INSTALL}</p>
   {/if}
   {#if note}<p class="sub">{note}</p>{/if}

@@ -41,22 +41,21 @@ export interface ExtensionResult {
 export const MANUAL_INSTALL =
   'In Claude Desktop open Settings → Extensions (newer versions: Settings → Desktop app → Extensions → Manage), click Advanced settings, then Install Extension…, and pick fretline.mcpb.';
 
-/** What to tell the user after "Install in Claude Desktop". `tone` picks the colour. */
+/**
+ * What to tell the user after "Install in Claude Desktop". `tone` picks the colour.
+ * Detection is only a hint (it can miss an install), so it never overrides a successful open.
+ */
 export function extensionAdvice(r: ExtensionResult): { tone: 'ok' | 'warn'; text: string } {
-  if (r.claude === 'notFound')
-    return {
-      tone: 'warn',
-      text: 'Fretline could not find Claude Desktop. Install it from claude.ai/download, start it and sign in, then click Install again.',
-    };
-  if (r.claude === 'neverStarted')
-    return {
-      tone: 'warn',
-      text: 'Claude Desktop has not been started yet. Start it and sign in first, then click Install again.',
-    };
-  if (!r.opened) return { tone: 'warn', text: `${r.problem ?? 'Could not open the extension.'} ${MANUAL_INSTALL}` };
+  const hint =
+    r.claude === 'notFound'
+      ? ' Fretline could not find Claude Desktop: if you have not installed it, get it from claude.ai/download, start it and sign in, then click Install again.'
+      : r.claude === 'neverStarted'
+        ? ' Claude Desktop looks like it has not been started yet: start it and sign in, then click Install again.'
+        : '';
+  if (!r.opened) return { tone: 'warn', text: `${r.problem ?? 'Could not open the extension.'}${hint} ${MANUAL_INSTALL}` };
   return {
     tone: 'ok',
-    text: 'Claude Desktop should now show an install dialog: confirm it. No dialog? Make sure Claude Desktop is open and signed in, then click Install again.',
+    text: `Claude Desktop should now show an install dialog: confirm it.${hint || ' No dialog? Make sure Claude Desktop is open and signed in, then click Install again.'}`,
   };
 }
 

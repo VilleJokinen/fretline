@@ -35,12 +35,14 @@ test('server state', () => {
 test('extension install advice', () => {
   const base = { path: String.raw`C:\Users\me\Downloads\fretline.mcpb`, opened: true, claude: 'ready', problem: null } as const;
   expect(extensionAdvice(base).tone).toBe('ok');
-  // A fresh Claude Desktop that was never started drops the file: say so instead of claiming success.
-  expect(extensionAdvice({ ...base, claude: 'neverStarted' })).toMatchObject({ tone: 'warn' });
+  // Detection can miss an install, so it adds a hint but never turns a successful open into a warning.
+  expect(extensionAdvice({ ...base, claude: 'neverStarted' })).toMatchObject({ tone: 'ok' });
+  expect(extensionAdvice({ ...base, claude: 'neverStarted' }).text).toContain('sign in');
+  expect(extensionAdvice({ ...base, claude: 'notFound' })).toMatchObject({ tone: 'ok' });
   expect(extensionAdvice({ ...base, claude: 'notFound' }).text).toContain('claude.ai/download');
-  const failed = extensionAdvice({ ...base, opened: false, problem: 'No app is set to open .mcpb files.' });
+  const failed = extensionAdvice({ ...base, opened: false, problem: 'Could not open it (exit status 1).' });
   expect(failed.tone).toBe('warn');
-  expect(failed.text).toContain('No app is set to open .mcpb files.');
+  expect(failed.text).toContain('Could not open it (exit status 1).');
   expect(failed.text).toContain('Install Extension');
   expect(extensionAdvice({ ...base, claude: 'unknown' }).tone).toBe('ok');
 });
