@@ -46,12 +46,18 @@
   let tagsOpen = $state(false);
   let tagFind = $state('');
   let tagsBox = $state<HTMLElement>();
-  // Checked tags first, so they can be unchecked without scrolling.
+  // Tags checked when the dropdown opened come first, so they can be unchecked without scrolling.
+  // The order holds while it is open: moving a row would take focus off its checkbox.
+  let pinned = $state<string[]>([]);
   const shownTags = $derived(
     app.tags
       .filter((t) => t.tag.toLowerCase().includes(tagFind.trim().toLowerCase()))
-      .sort((a, b) => Number(activeTags.includes(b.tag.toLowerCase())) - Number(activeTags.includes(a.tag.toLowerCase()))),
+      .sort((a, b) => Number(pinned.includes(b.tag.toLowerCase())) - Number(pinned.includes(a.tag.toLowerCase()))),
   );
+  function toggleTags() {
+    tagsOpen = !tagsOpen;
+    if (tagsOpen) pinned = [...activeTags];
+  }
   function clearTags() {
     for (const t of app.tags) if (activeTags.includes(t.tag.toLowerCase())) app.toggleTag(t.tag);
   }
@@ -82,7 +88,7 @@
     </label>
     {#if app.tags.length}
       <div class="tags-box" bind:this={tagsBox}>
-        <button class="tags-button" class:on={activeTags.length > 0} aria-expanded={tagsOpen} aria-haspopup="true" onclick={() => (tagsOpen = !tagsOpen)}>
+        <button class="tags-button" class:on={activeTags.length > 0} aria-expanded={tagsOpen} aria-haspopup="true" onclick={toggleTags}>
           Tags{activeTags.length ? ` · ${activeTags.length}` : ''}
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
         </button>
