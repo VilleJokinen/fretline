@@ -85,6 +85,8 @@ export interface PlayerOptions {
   theme: Theme;
   view: ViewMode;
   scale: number;
+  /** SoundFont file contents; the built-in bank when absent. */
+  soundFont?: Uint8Array;
 }
 
 function resources(theme: Theme) {
@@ -111,6 +113,7 @@ export class AlphaTabPlayer {
 
   readonly onReady = new Emitter<void>();
   readonly onSoundFontProgress = new Emitter<number>();
+  readonly onSoundFontLoaded = new Emitter<void>();
   readonly onLoaded = new Emitter<LoadedScore>();
   readonly onRenderStarted = new Emitter<void>();
   readonly onRendered = new Emitter<void>();
@@ -132,7 +135,8 @@ export class AlphaTabPlayer {
       },
       player: {
         playerMode: alphaTab.PlayerMode.EnabledSynthesizer,
-        soundFont: SOUNDFONT_URL,
+        // A SoundFont from the data dir is passed as bytes below instead.
+        soundFont: opts.soundFont ? null : SOUNDFONT_URL,
         // alphaTab's own cursor stays enabled for click-to-seek and range selection,
         // but is hidden with CSS: Fretline draws a latency-compensated cursor instead.
         enableCursor: true,
@@ -149,6 +153,7 @@ export class AlphaTabPlayer {
     api.renderStarted.on(() => this.onRenderStarted.emit());
     api.postRenderFinished.on(() => this.onRendered.emit());
     api.error.on((e) => this.onError.emit(e));
+    api.soundFontLoaded.on(() => this.onSoundFontLoaded.emit());
     api.playerStateChanged.on((e) => this.onState.emit({ playing: e.state === alphaTab.synth.PlayerState.Playing, stopped: e.stopped }));
     api.playerPositionChanged.on((e) => {
       // The count-in is over once the song position moves.
@@ -165,6 +170,13 @@ export class AlphaTabPlayer {
       this.onRangeSelected.emit(r);
     });
     api.midiLoaded.on(() => this.emitLoaded());
+    if (opts.soundFont) api.loadSoundFont(opts.soundFont, false);
+  }
+
+  /** Swap the SoundFont (bytes, or the built-in bank for null). Call while paused. */
+  loadSoundFont(data: Uint8Array | null): void {
+    this.api.resetSoundFonts();
+    this.api.loadSoundFont(data ?? SOUNDFONT_URL, false);
   }
 
   // ── Loading ────────────────────────────────────────────────────────────

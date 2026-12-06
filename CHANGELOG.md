@@ -6,6 +6,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Added
 
+- Better sounds: Settings → Audio can download GeneralUser GS (31 MB), a fuller General MIDI SoundFont, or add your own `.sf2`/`.sf3`. The installer still ships only the small built-in bank.
 - Pick each track's sound in the Tracks popover: seven guitar tones (distortion, overdrive, clean, jazz, muted, steel acoustic, nylon), six basses and six keys/synth sounds. Fretline songs store the choice in the song file, so it carries over when the song is shared; imported files remember it per song.
 - New Song JSON instrument presets for Claude: `nylon_guitar`, `jazz_guitar`, `acoustic_bass`, `fretless_bass`, `slap_bass`, `synth_bass`, `electric_piano`, `synth_lead`. Older Fretline versions reject songs that use them.
 

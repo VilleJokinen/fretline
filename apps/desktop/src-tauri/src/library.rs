@@ -371,7 +371,9 @@ pub fn set_instrument(root: &Path, id: &str, track: usize, instrument: &str) -> 
     }
     let ok_name = !instrument.is_empty()
         && instrument.len() <= 40
-        && instrument.bytes().all(|b| b.is_ascii_lowercase() || b == b'_');
+        && instrument
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b == b'_');
     if !ok_name || instrument == "drums" {
         return Err(format!("invalid instrument {instrument:?}"));
     }

@@ -45,10 +45,12 @@ All alphaTab calls go through `player/AlphaTabPlayer.ts`. No other module import
 
 ## SoundFonts
 
-- **Default:** a small General MIDI SoundFont bundled with the app (target < 30 MB). It must be licensed for redistribution. Candidates and licenses are tracked in [14](14-glossary-and-open-questions.md).
-- **User SoundFonts:** Settings → Audio → SoundFont lets the user add `.sf2` files (and `.sf3` if the pinned alphaTab version supports it, verify). They are copied into `soundfonts/` and selectable globally or per song.
-- **Load strategy:** load the SoundFont once at startup in the background, and keep it loaded across song switches. Switching songs must never reload the SoundFont.
-- Guitar tone matters most for motivation. Ship a "distortion guitar" preset that sounds tolerable, and document how to add a better SoundFont.
+- **Built-in:** the SONiVOX EAS bank that ships with alphaTab (`sonivox.sf2`, 1.35 MB, Apache-2.0). Small, so the installer stays small; its guitars are thin.
+- **Better sounds (optional download):** Settings → Audio → "Download better sounds" fetches GeneralUser GS 2.0.3 by S. Christian Collins (32 MB `.sf2`) from the `soundfont-generaluser-gs-2.0.3` pre-release on GitHub, checks its SHA-256 (pinned in `src-tauri/src/soundfonts.rs`) and stores it in `soundfonts/`. The pre-release is made by the manual **Sound pack** workflow (`.github/workflows/sound-pack.yml`); its license asks for a local copy instead of links to the author's files. Chosen over MuseScore General: that one ships as `.sf3` (Ogg Vorbis), which alphaTab decodes in JS on every load, and the uncompressed full bank is far larger.
+- **User SoundFonts:** "Add a SoundFont…" copies any `.sf2`/`.sf3` into `soundfonts/`. Pick one in the Sounds dropdown; "Remove this one" deletes it.
+- `settings.audio.soundFont` holds `default` (built-in) or a file name in `soundfonts/`. A missing file falls back to the built-in bank with a notice.
+- **Load strategy:** the chosen SoundFont is read before the player is created and passed in as bytes, so the built-in bank isn't loaded first. Switching songs never reloads it; switching SoundFonts pauses, resets and loads the new one (`AlphaTabPlayer.loadSoundFont`).
+- Every track's sound (its `instrument` preset or GM program) comes from the chosen SoundFont, so a General MIDI bank is expected.
 
 ## Timing model
 
