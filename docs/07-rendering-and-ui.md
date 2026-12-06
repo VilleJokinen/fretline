@@ -12,19 +12,18 @@
 │   Tide   │  │ ...      tab staff (alphaTab)                         │ │  main view
 │ ○ Speed  │  │                                                       │ │
 │   drill  │  └───────────────────────────────────────────────────────┘ │
-│ #tags    │                                                            │
+│ [Tags ▾] │                                                            │
 ├──────────┴────────────────────────────────────────────────────────────┤
-│ Gtr [S][M] ▮▮▮▮▮▯   Bass [S][M] ▮▮▮▯▯   Drums [S][M] ▮▮▮▮▯           │  mixer strip
-├───────────────────────────────────────────────────────────────────────┤
 │ [Intro][ Verse ║══loop══║ ][ Chorus     ][ Verse 2     ][ Chorus 2   ] │  section bar
-│ ▶ ■ │ ⟲ Verse · bars 3–6  − 80 % + Trainer │ Pass 3 G B   ⏱ 🎚 🎧 📊 │ 0:04 │  dock
+│ ▶ ■ │ ⟲ Verse · bars 3–6  − 80 % + Trainer │ Pass 3 G B   ⏱ 🎚 🎧 Tracks 📊 │ 0:04 │  dock
 └───────────────────────────────────────────────────────────────────────┘
 ```
 
 - The section bar draws the song's sections to scale in played time. Clicking a section loops one pass of it; dragging across the bar loops that range of bars. A dashed outline shows a loop that is switched off.
 - The dock fits one line down to the window minimum of 1024 × 640 px; below 1180 px it drops the long labels. Below 1100 px the library hides and the top bar button shows it over the score.
-- The library sidebar collapses (`Ctrl+B`). Practice mode (`F11`) hides the top bar, library and mixer, leaving the score and the dock. In practice mode `Esc` still only stops; `F11` or the Exit button leaves it. The desktop app uses the window's own fullscreen so `Esc` reaches the app; the browser build uses Keyboard Lock where available.
-- The mixer strip and fretboard panel are toggleable and remember their state per song.
+- The library sidebar collapses (`Ctrl+B`). Practice mode (`F11`) hides the top bar, library and the dock's Tracks and stats buttons, leaving the score, the section bar and the playback controls. In practice mode `Esc` still only stops; `F11` or the Exit button leaves it. The desktop app uses the window's own fullscreen so `Esc` reaches the app; the browser build uses Keyboard Lock where available.
+- Tracks (mute, solo, volume, show in score, and ★ for the part you play) open from the dock's Tracks button (`X`) as a popover. Track settings are remembered per song. Play along mutes the ★ part.
+- Library tags are a Tags dropdown next to Sort; checked tags show as removable chips above the list.
 
 ## Views
 

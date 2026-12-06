@@ -5,7 +5,6 @@
   import type { StatsBackend } from './practice/stats.ts';
   import type { KeyValueStore } from './settings/settings.ts';
   import Library from './components/Library.svelte';
-  import Mixer from './components/Mixer.svelte';
   import ScoreView from './components/ScoreView.svelte';
   import SettingsDialog from './components/SettingsDialog.svelte';
   import ShortcutHelp from './components/ShortcutHelp.svelte';
@@ -50,7 +49,6 @@
     void app.current;
     peek = false;
   });
-  const showMixer = $derived(app.settings.display.showMixer && !app.practiceMode && app.mixer.length > 0);
 
   function onDrop(e: DragEvent) {
     e.preventDefault();
@@ -123,9 +121,6 @@
       <StatsPanel {app} />
     {/if}
   </main>
-  {#if showMixer}
-    <Mixer {app} />
-  {/if}
   <Transport {app} />
 </div>
 
@@ -150,21 +145,20 @@
   .app {
     display: grid;
     grid-template-columns: 256px 1fr;
-    grid-template-rows: auto 1fr auto auto;
+    grid-template-rows: auto 1fr auto;
     grid-template-areas:
       'top top'
       'library main'
-      'mixer mixer'
       'transport transport';
     height: 100vh;
     position: relative;
   }
   .app.no-library {
     grid-template-columns: 1fr;
-    grid-template-areas: 'top' 'main' 'mixer' 'transport';
+    grid-template-areas: 'top' 'main' 'transport';
   }
   .app.practice {
-    grid-template-rows: 0 1fr auto auto;
+    grid-template-rows: 0 1fr auto;
   }
   .app > :global(.topbar) {
     grid-area: top;
@@ -182,9 +176,6 @@
     width: 256px;
     z-index: 15;
     box-shadow: 8px 0 24px rgb(0 0 0 / 0.35);
-  }
-  .app > :global(.mixer) {
-    grid-area: mixer;
   }
   main {
     grid-area: main;

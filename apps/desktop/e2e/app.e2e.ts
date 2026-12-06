@@ -260,3 +260,16 @@ test('command palette runs actions, loops sections and opens songs', async ({ pa
   await page.keyboard.press('Escape');
   await expect(palette).toBeHidden();
 });
+
+test('the Tracks popover mutes a track and closes on Esc', async ({ page }) => {
+  await openSong(page, 'Glass Harbor');
+  await page.getByRole('button', { name: /^Tracks/ }).click();
+  const pop = page.getByRole('group', { name: 'Tracks' });
+  await pop
+    .getByRole('button', { name: /^Mute / })
+    .first()
+    .click();
+  await expect.poll(() => page.evaluate(() => (window as any).fretline.mixer[0].mute)).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(pop).toHaveCount(0);
+});
