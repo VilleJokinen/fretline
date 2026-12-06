@@ -60,6 +60,19 @@ alphaSynth (TinySoundFont) has no reverb or chorus, and it mixes every track ins
 - Dry path: gain only, no added latency, so latency compensation is unchanged. Wet path: a `ConvolverNode` with a generated 2.2 s stereo impulse response, connected only while the amount is above 0.
 - Per-track effects (amp, distortion, chorus, delay on one guitar) aren't possible this way: the mix is already summed. They would need a forked worklet with one output per channel, or a second synced synth. Distorted guitar comes from the SoundFont's distortion/overdrive presets instead.
 
+## SpessaSynth engine (experimental)
+
+Settings → Audio → Experimental → "New audio engine (SpessaSynth)" (`settings.audio.experimentalEngine`, off by default, applies on restart). A spike for per-track effects, in `player/spessaEngine.ts` and `player/amp.ts`:
+
+- alphaTab runs in `PlayerMode.EnabledExternalMedia`: it still renders, owns the cursor, loop range and speed, but plays nothing. `AlphaTabPlayer` sets `SpessaEngine` as the external-media handler; the engine reports its position every 15 ms through `output.updatePosition`.
+- alphaTab's time axis without sync points is playback time (song time ÷ speed), so the engine divides by the rate when reporting and multiplies on `seekTo`.
+- The MIDI is generated from the score again in SMF1 mode (`AlphaSynthMidiFileHandler(midi, true)`): alphaTab's own player uses MIDI 2.0 per-note bends, which a .mid can't hold. Multi-note bends may be off.
+- SpessaSynth's worklet has 18 outputs: 0 is its mix with its own reverb/chorus, 2–17 are each MIDI channel's dry signal (the same signal it sums into 0). Fretline uses 2–17: one gain per channel (mute/solo/volume), then the master gain and the reverb bus.
+- **Amp sim** (`settings.audio.ampSim`, on by default with the engine): tracks on GM distortion (30) or overdrive (29) are played as clean electric (27) through `createAmp` (pre-EQ, tanh WaveShaper with 4× oversampling, cab EQ). The score keeps its program.
+- Not yet: metronome and count-in (alphaTab only plays them through its own synth), switching SoundFont without a restart.
+- SpessaSynth quirks: a seek while paused can be dropped, so `play()` seeks again after starting; a seek exactly onto the song's last note-on is treated as finished and restarts from 0, so seeks land 5 ms early. `skipToFirstNoteOn` is off so time 0 is the song start.
+- Size: +1.3 MB of JS (engine chunk 0.5 MB, worklet processor 0.85 MB), loaded only when the engine is on. `stb-vorbis` (a SpessaSynth dependency declared as `latest`) is pinned through `overrides` in the root `package.json`.
+
 ## Timing model
 
 The audio clock is the master clock. The visuals follow it.

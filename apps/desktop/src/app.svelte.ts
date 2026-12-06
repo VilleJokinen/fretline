@@ -262,7 +262,16 @@ export class App {
   attach(element: HTMLElement): void {
     this.playerReady = Promise.all([import('./player/AlphaTabPlayer.ts'), this.chosenSoundFont()]).then(
       ([{ AlphaTabPlayer }, soundFont]) =>
-        this.setupPlayer(new AlphaTabPlayer(element, { theme: this.settings.theme, view: this.view, scale: this.zoom, soundFont })),
+        this.setupPlayer(
+          new AlphaTabPlayer(element, {
+            theme: this.settings.theme,
+            view: this.view,
+            scale: this.zoom,
+            soundFont,
+            engine: this.settings.audio.experimentalEngine ? 'spessasynth' : 'alphasynth',
+            ampSim: this.settings.audio.ampSim,
+          }),
+        ),
       (e: unknown) => {
         console.error(e);
         this.loadError = `The score player failed to load: ${(e as Error).message}`;
@@ -1384,6 +1393,7 @@ export class App {
     if (this.player) {
       this.player.masterVolume = this.settings.audio.masterVolume;
       this.player.reverb = this.settings.audio.reverb;
+      this.player.setAmpSim(this.settings.audio.ampSim);
       this.player.setMetronome(this.settings.practice.metronome, this.settings.audio.metronomeVolume);
     }
   }

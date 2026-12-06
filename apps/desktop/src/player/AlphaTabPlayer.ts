@@ -5,7 +5,10 @@
 import * as alphaTab from '@coderline/alphatab';
 import type { Theme, ViewMode } from '../settings/settings.ts';
 import { THEMES } from '../theme/theme.ts';
+import { AMP_VOICES, type AmpVoice } from './amp.ts';
 import { reverbFor } from './reverb.ts';
+// Type-only: the engine (and SpessaSynth) is imported on demand, so inspectFile stays importable without it.
+import type { SpessaEngine, EngineTrack } from './spessaEngine.ts';
 import { buildTimeline, interpolationFraction, type RawBar, type Timeline } from './timeline.ts';
 
 export const SOUNDFONT_URL = '/soundfont/sonivox.sf2';
@@ -88,7 +91,17 @@ export interface PlayerOptions {
   scale: number;
   /** SoundFont file contents; the built-in bank when absent. */
   soundFont?: Uint8Array;
+  /** Audio engine: alphaTab's own synth, or the experimental SpessaSynth engine (spessaEngine.ts). */
+  engine?: AudioEngine;
+  /** SpessaSynth engine only: play distortion/overdrive tracks as clean guitar through an amp sim. */
+  ampSim?: boolean;
 }
+
+export type AudioEngine = 'alphasynth' | 'spessasynth';
+
+/** GM programs (0-based) the amp sim replaces, and the clean program played into it instead. */
+const GM_CLEAN_GUITAR = 27;
+const AMP_FOR_PROGRAM: Record<number, AmpVoice> = { 29: AMP_VOICES.crunch, 30: AMP_VOICES.high };
 
 function resources(theme: Theme) {
   const t = THEMES[theme];
@@ -125,7 +138,14 @@ export class AlphaTabPlayer {
   readonly onRangeSelected = new Emitter<{ startTick: number; endTick: number } | null>();
   readonly onError = new Emitter<Error>();
 
+  /** Set when the SpessaSynth engine is in use (created asynchronously). */
+  private engine: SpessaEngine | null = null;
+  private readonly useSpessa: boolean;
+  private ampSim: boolean;
+
   constructor(element: HTMLElement, opts: PlayerOptions) {
+    this.useSpessa = opts.engine === 'spessasynth';
+    this.ampSim = opts.ampSim ?? true;
     this.api = new alphaTab.AlphaTabApi(element, {
       core: { fontDirectory: FONT_DIR, smuflFontSources: FONT_SOURCES, useWorkers: true, logLevel: alphaTab.LogLevel.Warning },
       display: {
@@ -135,9 +155,9 @@ export class AlphaTabPlayer {
         resources: resources(opts.theme),
       },
       player: {
-        playerMode: alphaTab.PlayerMode.EnabledSynthesizer,
-        // A SoundFont from the data dir is passed as bytes below instead.
-        soundFont: opts.soundFont ? null : SOUNDFONT_URL,
+        playerMode: this.useSpessa ? alphaTab.PlayerMode.EnabledExternalMedia : alphaTab.PlayerMode.EnabledSynthesizer,
+        // A SoundFont from the data dir is passed as bytes below instead; SpessaSynth loads its own.
+        soundFont: opts.soundFont || this.useSpessa ? null : SOUNDFONT_URL,
         // alphaTab's own cursor stays enabled for click-to-seek and range selection,
         // but is hidden with CSS: Fretline draws a latency-compensated cursor instead.
         enableCursor: true,
@@ -150,14 +170,19 @@ export class AlphaTabPlayer {
 
     const api = this.api;
     api.playerReady.on(() => {
+      this.attachEngine();
       this.applyReverb();
-      this.onReady.emit();
+      this.playerReadyFired = true;
+      // With SpessaSynth, alphaTab's player is ready at once; sound isn't until the engine is.
+      if (!this.useSpessa || this.engineReady) this.onReady.emit();
     });
     api.soundFontLoad.on((e) => this.onSoundFontProgress.emit(e.total ? e.loaded / e.total : 0));
     api.renderStarted.on(() => this.onRenderStarted.emit());
     api.postRenderFinished.on(() => this.onRendered.emit());
     api.error.on((e) => this.onError.emit(e));
-    api.soundFontLoaded.on(() => this.onSoundFontLoaded.emit());
+    api.soundFontLoaded.on(() => {
+      if (!this.useSpessa) this.onSoundFontLoaded.emit();
+    });
     api.playerStateChanged.on((e) => this.onState.emit({ playing: e.state === alphaTab.synth.PlayerState.Playing, stopped: e.stopped }));
     api.playerPositionChanged.on((e) => {
       // The count-in is over once the song position moves.
@@ -173,12 +198,110 @@ export class AlphaTabPlayer {
       if (r === null ? own === null : own !== null && own.startTick === r.startTick && own.endTick === r.endTick) return;
       this.onRangeSelected.emit(r);
     });
-    api.midiLoaded.on(() => this.emitLoaded());
-    if (opts.soundFont) api.loadSoundFont(opts.soundFont, false);
+    api.midiLoaded.on((e) => {
+      this.loadEngineMidi(e.endTime);
+      this.emitLoaded();
+    });
+    if (this.useSpessa) this.startEngine(opts.soundFont);
+    else if (opts.soundFont) api.loadSoundFont(opts.soundFont, false);
+  }
+
+  // ── SpessaSynth engine (experimental) ──────────────────────────────────
+
+  private midiEndTime = 0;
+  private engineReady = false;
+  private playerReadyFired = false;
+
+  /** Mixer state set before the engine exists, replayed onto it. */
+  private readonly mixer = { mute: new Map<number, boolean>(), solo: new Map<number, boolean>(), volume: new Map<number, number>() };
+
+  private startEngine(soundFont: Uint8Array | undefined): void {
+    void (async () => {
+      const { SpessaEngine } = await import('./spessaEngine.ts');
+      const engine = new SpessaEngine();
+      for (const [i, on] of this.mixer.mute) engine.setMute(i, on);
+      for (const [i, on] of this.mixer.solo) engine.setSolo(i, on);
+      for (const [i, v] of this.mixer.volume) engine.setVolume(i, v);
+      this.engine = engine;
+      this.loadEngineMidi(this.midiEndTime);
+      const bytes = soundFont ?? new Uint8Array(await (await fetch(SOUNDFONT_URL)).arrayBuffer());
+      await engine.init(bytes.slice().buffer);
+      this.engineReady = true;
+      this.attachEngine();
+      this.applyReverb();
+      this.onSoundFontLoaded.emit();
+      if (this.playerReadyFired) this.onReady.emit();
+    })().catch((e: unknown) => this.onError.emit(e instanceof Error ? e : new Error(String(e))));
+  }
+
+  /** Hand alphaTab's external-media output to the engine, once both exist. */
+  private attachEngine(): void {
+    const engine = this.engine;
+    const output = this.api.player?.output as alphaTab.synth.IExternalMediaSynthOutput | undefined;
+    if (!engine || !output || !('handler' in output) || output.handler === engine) return;
+    engine.masterVolume = this.api.masterVolume;
+    engine.playbackRate = this.api.playbackSpeed;
+    output.handler = engine;
+    engine.onPosition = (ms) => output.updatePosition(ms);
+  }
+
+  /** Send the score's MIDI to the engine as a Standard MIDI File. */
+  private loadEngineMidi(endTime: number): void {
+    this.midiEndTime = endTime;
+    const engine = this.engine;
+    const score = this.api.score;
+    if (!engine || !score) return;
+    const tracks: EngineTrack[] = [];
+    const restore: [alphaTab.model.Track, number][] = [];
+    for (const t of score.tracks) {
+      const amp = this.ampSim && !t.isPercussion ? (AMP_FOR_PROGRAM[t.playbackInfo.program] ?? null) : null;
+      if (amp) {
+        restore.push([t, t.playbackInfo.program]);
+        t.playbackInfo.program = GM_CLEAN_GUITAR;
+      }
+      tracks.push({ channels: [...new Set([t.playbackInfo.primaryChannel, t.playbackInfo.secondaryChannel])], amp });
+    }
+    let smf: Uint8Array;
+    try {
+      const midi = new alphaTab.midi.MidiFile();
+      midi.format = alphaTab.midi.MidiFileFormat.SingleTrackMultiChannel;
+      // SMF1 mode: alphaTab's own player uses MIDI 2.0 per-note bends, which a .mid can't hold.
+      const generator = new alphaTab.midi.MidiFileGenerator(
+        score,
+        this.api.settings,
+        new alphaTab.midi.AlphaSynthMidiFileHandler(midi, true),
+      );
+      generator.applyTranspositionPitches = false;
+      generator.generate();
+      smf = midi.toBinary();
+    } finally {
+      for (const [t, program] of restore) t.playbackInfo.program = program;
+    }
+    engine.load(smf.slice().buffer, tracks, endTime);
+  }
+
+  /** SpessaSynth engine: amp sim on distortion/overdrive tracks on or off. Call while paused. */
+  setAmpSim(on: boolean): void {
+    if (this.ampSim === on) return;
+    this.ampSim = on;
+    if (!this.engine) return;
+    this.api.pause();
+    const tick = this.api.tickPosition;
+    this.loadEngineMidi(this.midiEndTime);
+    this.api.tickPosition = tick;
+  }
+
+  get engineName(): AudioEngine {
+    return this.useSpessa ? 'spessasynth' : 'alphasynth';
   }
 
   /** Swap the SoundFont (bytes, or the built-in bank for null). Call while paused. */
   loadSoundFont(data: Uint8Array | null): void {
+    if (this.useSpessa) {
+      // Spike: the SpessaSynth engine keeps the SoundFont it started with.
+      console.warn('SoundFont switch needs a restart with the experimental engine');
+      return;
+    }
     this.api.resetSoundFonts();
     this.api.loadSoundFont(data ?? SOUNDFONT_URL, false);
   }
@@ -256,6 +379,7 @@ export class AlphaTabPlayer {
     this.api.stop();
   }
   get isReady(): boolean {
+    if (this.useSpessa && !this.engineReady) return false;
     return this.api.isReadyForPlayback;
   }
   seekTick(tick: number): void {
@@ -284,16 +408,18 @@ export class AlphaTabPlayer {
     this.api.isLooping = enabled;
   }
   set countIn(on: boolean) {
-    this.api.countInVolume = on ? 1 : 0;
+    // Not available with the experimental engine yet: alphaTab only plays count-in and metronome through its own synth.
+    this.api.countInVolume = on && !this.useSpessa ? 1 : 0;
   }
   setMetronome(on: boolean, volume: number): void {
-    this.api.metronomeVolume = on ? volume : 0;
+    this.api.metronomeVolume = on && !this.useSpessa ? volume : 0;
   }
   /**
    * Output latency the audio context reports (outputLatency + baseLatency), in ms.
    * Reaches into alphaTab's Web Audio output, which isn't public API: 0 if unavailable.
    */
   private get audioContext(): AudioContext | null {
+    if (this.useSpessa) return this.engine?.context ?? null;
     return (this.api.player as unknown as { output?: { context?: AudioContext | null } } | null)?.output?.context ?? null;
   }
 
@@ -333,12 +459,18 @@ export class AlphaTabPlayer {
     return t ? [t] : [];
   }
   setMute(i: number, on: boolean): void {
+    this.mixer.mute.set(i, on);
+    this.engine?.setMute(i, on);
     this.api.changeTrackMute(this.track(i), on);
   }
   setSolo(i: number, on: boolean): void {
+    this.mixer.solo.set(i, on);
+    this.engine?.setSolo(i, on);
     this.api.changeTrackSolo(this.track(i), on);
   }
   setVolume(i: number, v: number): void {
+    this.mixer.volume.set(i, v);
+    this.engine?.setVolume(i, v);
     this.api.changeTrackVolume(this.track(i), v);
   }
 
@@ -446,6 +578,7 @@ export class AlphaTabPlayer {
   }
 
   destroy(): void {
+    this.engine?.destroy();
     this.api.destroy();
   }
 }
