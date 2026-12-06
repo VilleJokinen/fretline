@@ -19,7 +19,45 @@ export interface ClaudeBridge {
   /** Download and install the standalone server for this app version. */
   installServer(): Promise<ConnectInfo>;
   /** Download the Claude Desktop extension (.mcpb) and open it, which shows Claude Desktop's install dialog. */
-  openClaudeExtension(): Promise<void>;
+  openClaudeExtension(): Promise<ExtensionResult>;
+  /** Show the downloaded .mcpb in the file manager, for a manual install. */
+  revealClaudeExtension(): Promise<void>;
+}
+
+/** `notFound` is best-effort: Fretline may miss an unusual install. */
+export type ClaudeDesktopState = 'ready' | 'neverStarted' | 'notFound' | 'unknown';
+
+export interface ExtensionResult {
+  /** Where fretline.mcpb was saved. */
+  path: string;
+  /** The OS accepted the open request; Claude Desktop may still not show its dialog. */
+  opened: boolean;
+  claude: ClaudeDesktopState;
+  /** Why it was not opened. */
+  problem: string | null;
+}
+
+/** The manual route, which works whatever went wrong with opening the file. */
+export const MANUAL_INSTALL =
+  'In Claude Desktop open Settings → Extensions (newer versions: Settings → Desktop app → Extensions → Manage), click Advanced settings, then Install Extension…, and pick fretline.mcpb.';
+
+/** What to tell the user after "Install in Claude Desktop". `tone` picks the colour. */
+export function extensionAdvice(r: ExtensionResult): { tone: 'ok' | 'warn'; text: string } {
+  if (r.claude === 'notFound')
+    return {
+      tone: 'warn',
+      text: 'Fretline could not find Claude Desktop. Install it from claude.ai/download, start it and sign in, then click Install again.',
+    };
+  if (r.claude === 'neverStarted')
+    return {
+      tone: 'warn',
+      text: 'Claude Desktop has not been started yet. Start it and sign in first, then click Install again.',
+    };
+  if (!r.opened) return { tone: 'warn', text: `${r.problem ?? 'Could not open the extension.'} ${MANUAL_INSTALL}` };
+  return {
+    tone: 'ok',
+    text: 'Claude Desktop should now show an install dialog: confirm it. No dialog? Make sure Claude Desktop is open and signed in, then click Install again.',
+  };
 }
 
 export type ServerState = 'missing' | 'outdated' | 'current';

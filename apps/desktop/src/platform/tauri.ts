@@ -7,7 +7,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { entryFromMeta, loadBuiltins, type LibraryBackend, type SongEntry, type SongFormat } from '../library/library.ts';
 import type { StatsBackend } from '../practice/stats.ts';
-import type { ConnectInfo } from '../runtime/connect.ts';
+import type { ConnectInfo, ExtensionResult } from '../runtime/connect.ts';
 import {
   parseAudioCommand,
   parseOpenCommand,
@@ -116,8 +116,12 @@ export class TauriRuntime implements RuntimeBridge {
     return invoke<ConnectInfo>('mcp_install');
   }
 
-  openClaudeExtension(): Promise<void> {
-    return invoke('mcp_open_extension');
+  openClaudeExtension(): Promise<ExtensionResult> {
+    return invoke<ExtensionResult>('mcp_open_extension');
+  }
+
+  revealClaudeExtension(): Promise<void> {
+    return invoke('mcp_reveal_extension');
   }
 
   checkForUpdate(): Promise<UpdateInfo | null> {

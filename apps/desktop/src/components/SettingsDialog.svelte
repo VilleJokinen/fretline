@@ -7,7 +7,8 @@
 <script lang="ts">
   import { GUITAR_TUNINGS } from '@fretline/song-core';
   import { onDestroy } from 'svelte';
-  import { claudeCodeCommand, claudeDesktopSnippet, serverState, type ConnectInfo } from '../runtime/connect.ts';
+  import { claudeCodeCommand, claudeDesktopSnippet, serverState, type ConnectInfo, type ExtensionResult } from '../runtime/connect.ts';
+  import ExtensionHelp from './ExtensionHelp.svelte';
   import type { App } from '../app.svelte.ts';
   import type { AdvanceRule, OnBad, OnTarget } from '../practice/speedTrainer.ts';
   import { DAILY_MINUTES_RANGE, LATENCY_RANGE, TRAINER_N_RANGE, TRAINER_PERCENT_RANGE, TRAINER_STEP_RANGE, type TrainerSettings } from '../settings/settings.ts';
@@ -160,6 +161,7 @@
   let copied = $state<string | null>(null);
   let busy = $state<'extension' | 'server' | null>(null);
   let claudeError = $state<string | null>(null);
+  let extension = $state<ExtensionResult | null>(null);
   $effect(() => {
     if (app.settingsOpen && !connect) void app.claude?.connectInfo().then((i) => (connect = i));
   });
@@ -175,7 +177,7 @@
     busy = what;
     claudeError = null;
     try {
-      if (what === 'extension') await claude.openClaudeExtension();
+      if (what === 'extension') extension = await claude.openClaudeExtension();
       else connect = await claude.installServer();
     } catch (e) {
       claudeError = String(e);
@@ -462,6 +464,9 @@
               {busy === 'extension' ? 'Downloading…' : 'Install in Claude Desktop'}
             </button>
           </div>
+          {#if extension && app.claude}
+            <ExtensionHelp result={extension} claude={app.claude} />
+          {/if}
           {#if connect.fretlineHome}
             <p class="warn">The extension uses the default library folder, not FRETLINE_HOME. Download the server below and use the manual config instead.</p>
           {/if}

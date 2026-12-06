@@ -134,7 +134,7 @@ Settings → Claude also holds the default tuning used by `get_format_spec` (`se
 
 ### Claude Desktop
 
-**Install in Claude Desktop** downloads `fretline.mcpb` to the app cache and opens it; Claude Desktop shows its install dialog. The extension uses the default data directory: with `FRETLINE_HOME` set, use the standalone server and the manual config below.
+**Install in Claude Desktop** saves `fretline.mcpb` to the Downloads folder (app cache if there is none) and opens it; Claude Desktop shows its install dialog. Opening can fail silently (a never-started Claude Desktop, one still on its sign-in screen, or no `.mcpb` handler), so the app also checks for Claude Desktop (install folders and its config folder, including the Microsoft Store package) and, on Windows, for a `.mcpb` handler in the registry, then shows what it found with **Show in folder**, **Copy path** and the manual Install Extension steps. The extension uses the default data directory: with `FRETLINE_HOME` set, use the standalone server and the manual config below.
 
 Manual config (Settings → Claude → **Advanced**, after downloading the server), in `claude_desktop_config.json`:
 
