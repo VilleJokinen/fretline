@@ -4,6 +4,12 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-06
+
+### Fixed
+
+- The Tracks popover no longer shows a horizontal scrollbar.
+
 ## [0.3.1] - 2026-12-06
 
 ### Changed
