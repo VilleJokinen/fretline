@@ -4,6 +4,12 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-06
+
+### Added
+
+- A welcome dialog on first launch that walks through connecting Claude Desktop and downloading better sounds.
+
 ## [0.4.1] - 2026-12-06
 
 ### Changed
@@ -91,7 +97,8 @@ First public release.
 
 - Windows x64 only. Installers and binaries are not code-signed, so SmartScreen warns on first run.
 
-[Unreleased]: https://github.com/VilleJokinen/fretline/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/VilleJokinen/fretline/compare/v0.4.2...HEAD
+[0.4.2]: https://github.com/VilleJokinen/fretline/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/VilleJokinen/fretline/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/VilleJokinen/fretline/compare/v0.3.2...v0.4.0
 [0.3.2]: https://github.com/VilleJokinen/fretline/compare/v0.3.1...v0.3.2
