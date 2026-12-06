@@ -136,6 +136,18 @@ test('dragging across the section bar loops that range of bars', async ({ page }
   expect(loop.lastBar).toBeGreaterThan(loop.firstBar);
 });
 
+test('the tag dropdown filters the library and the chip clears it', async ({ page }) => {
+  const all = await library(page).locator('.title').count();
+  await library(page).getByRole('button', { name: /^Tags/ }).click();
+  const pop = page.getByRole('group', { name: 'Filter by tag' });
+  await pop.getByRole('checkbox', { name: /gallop/ }).check();
+  await expect(library(page).locator('.title')).toHaveText(['Iron Gate Gallop']);
+  await page.keyboard.press('Escape');
+  await expect(pop).toHaveCount(0);
+  await library(page).getByRole('button', { name: 'Remove tag filter gallop' }).click();
+  await expect(library(page).locator('.title')).toHaveCount(all);
+});
+
 test('a narrow window hides the library; the top bar button shows it over the score', async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 640 });
   await expect(library(page)).toHaveCount(0);

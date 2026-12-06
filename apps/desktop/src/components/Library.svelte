@@ -31,8 +31,8 @@
   };
 
   // Built-in songs are test fixtures and demos shipped with the app, whatever their meta.author says.
-  const authorMark = (e: SongEntry) => (e.source === 'builtin' ? 'D' : e.author === 'claude' ? 'C' : e.author === 'import' ? 'I' : 'U');
-  const authorTitle = (e: SongEntry) =>
+  const sourceLabel = (e: SongEntry) => (e.source === 'builtin' ? 'Demo' : e.author === 'claude' ? 'Claude' : e.author === 'import' ? 'Imported' : 'You');
+  const sourceTitle = (e: SongEntry) =>
     e.source === 'builtin'
       ? 'Built-in demo (practice stats are not kept)'
       : e.author === 'claude'
@@ -40,7 +40,33 @@
         : e.author === 'import'
           ? 'Imported file'
           : 'Written by you';
+
+  // Tags live in a dropdown: a long tag list must not push the songs off screen.
+  const activeTags = $derived(parseQuery(app.query).tags);
+  let tagsOpen = $state(false);
+  let tagFind = $state('');
+  let tagsBox = $state<HTMLElement>();
+  // Tags checked when the dropdown opened come first, so they can be unchecked without scrolling.
+  // The order holds while it is open: moving a row would take focus off its checkbox.
+  let pinned = $state<string[]>([]);
+  const shownTags = $derived(
+    app.tags
+      .filter((t) => t.tag.toLowerCase().includes(tagFind.trim().toLowerCase()))
+      .sort((a, b) => Number(pinned.includes(b.tag.toLowerCase())) - Number(pinned.includes(a.tag.toLowerCase()))),
+  );
+  function toggleTags() {
+    tagsOpen = !tagsOpen;
+    if (tagsOpen) pinned = [...activeTags];
+  }
+  function clearTags() {
+    for (const t of app.tags) if (activeTags.includes(t.tag.toLowerCase())) app.toggleTag(t.tag);
+  }
+  function onWindowDown(e: PointerEvent) {
+    if (tagsOpen && tagsBox && !tagsBox.contains(e.target as Node)) tagsOpen = false;
+  }
 </script>
+
+<svelte:window onpointerdown={onWindowDown} />
 
 <aside class="library" aria-label="Library">
   <div class="head">
@@ -49,24 +75,65 @@
   </div>
   <div class="tools">
     <label>
-      Sort
+      <span class="sr">Sort</span>
       <select
         value={app.settings.library.sort}
         onchange={(ev) => app.setLibrarySort(ev.currentTarget.value as LibrarySort)}
-        title={app.query && parseQuery(app.query).text ? 'Search results are ordered by match' : undefined}
+        title={app.query && parseQuery(app.query).text ? 'Search results are ordered by match' : 'Sort'}
       >
         {#each LIBRARY_SORTS as s (s)}
           <option value={s}>{SORT_LABELS[s]}</option>
         {/each}
       </select>
     </label>
+    {#if app.tags.length}
+      <div class="tags-box" bind:this={tagsBox}>
+        <button class="tags-button" class:on={activeTags.length > 0} aria-expanded={tagsOpen} aria-haspopup="true" onclick={toggleTags}>
+          Tags{activeTags.length ? ` · ${activeTags.length}` : ''}
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+        </button>
+        {#if tagsOpen}
+          <!-- svelte-ignore a11y_no_noninteractive_element_interactions: Esc closes the popover without reaching the player's Esc (stop). -->
+          <div
+            class="tags-pop"
+            role="group"
+            aria-label="Filter by tag"
+            onkeydown={(ev) => {
+              if (ev.key === 'Escape') {
+                ev.stopPropagation();
+                tagsOpen = false;
+              }
+            }}
+          >
+            {#if app.tags.length > 8}
+              <input type="search" placeholder="Find a tag" aria-label="Find a tag" bind:value={tagFind} />
+            {/if}
+            <div class="tag-list">
+              {#each shownTags as t (t.tag.toLowerCase())}
+                {@const on = activeTags.includes(t.tag.toLowerCase())}
+                <label class="tag-row" class:on>
+                  <input type="checkbox" checked={on} onchange={() => app.toggleTag(t.tag)} />
+                  <span class="tag-name">{t.tag}</span>
+                  <span class="count">{t.count}</span>
+                </label>
+              {:else}
+                <p class="none">No tag matches.</p>
+              {/each}
+            </div>
+            <div class="tags-foot">
+              <span>Songs match every checked tag</span>
+              {#if activeTags.length}<button class="ghost" onclick={clearTags}>Clear</button>{/if}
+            </div>
+          </div>
+        {/if}
+      </div>
+    {/if}
   </div>
-  {#if app.daily}
-    {@const d = app.daily}
-    <div class="goal" title="Daily goal: {d.goalMinutes} min (Settings → Practice)">
-      <span>{d.todayMinutes} / {d.goalMinutes} min today</span>
-      <span class="streak" class:met={d.metToday}>{d.streak ? `${d.streak}-day streak` : 'No streak yet'}</span>
-      <div class="meter"><div class="fill" style:width="{Math.min(100, (d.todayMinutes / d.goalMinutes) * 100)}%"></div></div>
+  {#if activeTags.length}
+    <div class="chips" role="group" aria-label="Active tag filters">
+      {#each app.tags.filter((t) => activeTags.includes(t.tag.toLowerCase())) as t (t.tag.toLowerCase())}
+        <button class="chip" onclick={() => app.toggleTag(t.tag)} aria-label="Remove tag filter {t.tag}">#{t.tag} ×</button>
+      {/each}
     </div>
   {/if}
   <ul>
@@ -85,27 +152,20 @@
           </form>
         {:else}
         <button class="row" ondblclick={() => e.source === 'imported' && startRename(e)} onclick={() => app.open(e)} aria-current={app.current?.id === e.id ? 'true' : undefined}>
-          <span class="mark" title={authorTitle(e)} role="img" aria-label={authorTitle(e)}>{authorMark(e)}</span>
           <span class="text">
             <span class="title"
               >{#if app.isNew(e)}<span class="new" title="New from Claude, not opened yet">new</span>{/if}{e.title}</span
             >
-            <span class="meta">
-              {e.source === 'builtin' ? 'Demo · ' : ''}{e.format.toUpperCase()}{e.artist ? ` · ${e.artist}` : ''}{e.tags.length ? ` · ${e.tags.slice(0, 3).join(', ')}` : ''}
-            </span>
+            <span class="meta"
+              ><span title={sourceTitle(e)}>{sourceLabel(e)}</span>{e.artist && e.artist.toLowerCase() !== sourceLabel(e).toLowerCase() ? ` · ${e.artist}` : ''}{#if app.lastPracticed[e.id]}{@const at = app.lastPracticed[e.id]!}<span
+                  title="Last practiced {new Date(at).toLocaleString()}">{` · ${practicedLabel(at)}`}</span
+                >{/if}</span
+            >
           </span>
-          {#if e.difficulty || app.lastPracticed[e.id]}
-            <span class="side">
-              {#if e.difficulty}
-                <span class="dots" title="Difficulty {e.difficulty}/5" role="img" aria-label="Difficulty {e.difficulty} of 5"
-                  >{'●'.repeat(e.difficulty)}{'○'.repeat(5 - e.difficulty)}</span
-                >
-              {/if}
-              {#if app.lastPracticed[e.id]}
-                {@const at = app.lastPracticed[e.id]!}
-                <span class="practiced" title="Last practiced {new Date(at).toLocaleString()}">{practicedLabel(at)}</span>
-              {/if}
-            </span>
+          {#if e.difficulty}
+            <span class="dots" title="Difficulty {e.difficulty}/5" role="img" aria-label="Difficulty {e.difficulty} of 5"
+              >{'●'.repeat(e.difficulty)}{'○'.repeat(5 - e.difficulty)}</span
+            >
           {/if}
         </button>
         {#if e.source === 'imported'}
@@ -125,15 +185,12 @@
       </li>
     {/each}
   </ul>
-  {#if app.tags.length}
-    {@const active = parseQuery(app.query).tags}
-    <div class="tags" role="group" aria-label="Filter by tag">
-      {#each app.tags as t (t.tag.toLowerCase())}
-        {@const on = active.includes(t.tag.toLowerCase())}
-        <button class="tag" class:on aria-pressed={on} title="{t.count} {t.count === 1 ? 'song' : 'songs'}" onclick={() => app.toggleTag(t.tag)}
-          >#{t.tag}</button
-        >
-      {/each}
+  {#if app.daily}
+    {@const d = app.daily}
+    <div class="goal" title="Daily goal: {d.goalMinutes} min (Settings → Practice)">
+      <span>{d.todayMinutes} / {d.goalMinutes} min today</span>
+      <span class="streak" class:met={d.metToday}>{d.streak ? `${d.streak}-day streak` : 'No streak yet'}</span>
+      <div class="meter"><div class="fill" style:width="{Math.min(100, (d.todayMinutes / d.goalMinutes) * 100)}%"></div></div>
     </div>
   {/if}
 </aside>
@@ -149,16 +206,15 @@
   .head {
     display: flex;
     gap: 6px;
-    padding: 10px;
-    border-bottom: 1px solid var(--border);
+    padding: 10px 10px 6px;
   }
   .goal {
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
     gap: 4px 8px;
-    padding: 8px 10px;
-    border-bottom: 1px solid var(--border);
+    padding: 10px 12px;
+    border-top: 1px solid var(--border);
     font-size: 12px;
     color: var(--text-dim);
     font-variant-numeric: tabular-nums;
@@ -185,6 +241,7 @@
   ul {
     list-style: none;
     margin: 0;
+    border-top: 1px solid var(--border);
     padding: 4px;
     overflow: auto;
     flex: 1;
@@ -214,18 +271,6 @@
   .row:hover {
     background: var(--surface2);
   }
-  .mark {
-    flex: none;
-    width: 22px;
-    height: 22px;
-    border-radius: 50%;
-    display: grid;
-    place-items: center;
-    font-size: 11px;
-    font-weight: 700;
-    background: var(--border);
-    color: var(--text-dim);
-  }
   .text {
     display: flex;
     flex-direction: column;
@@ -241,20 +286,9 @@
     font-size: 12px;
     color: var(--text-dim);
   }
-  .side {
+  .dots {
     margin-left: auto;
     flex: none;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 2px;
-  }
-  .practiced {
-    font-size: 11px;
-    color: var(--text-dim);
-    white-space: nowrap;
-  }
-  .dots {
     font-size: 8px;
     letter-spacing: 1px;
     color: var(--text-dim);
@@ -285,16 +319,118 @@
   }
   .tools {
     display: flex;
-    justify-content: flex-end;
-    padding: 6px 10px;
-    border-bottom: 1px solid var(--border);
+    gap: 6px;
+    padding: 0 10px 10px;
+  }
+  .tools label {
+    flex: 1;
+    display: flex;
+  }
+  .tools select {
+    flex: 1;
+    min-width: 0;
+  }
+  .tags-box {
+    position: relative;
+  }
+  .tags-button {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 100%;
+  }
+  .tags-button svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+  }
+  .tags-pop {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    z-index: 20;
+    width: 240px;
+    padding: 8px;
+    background: var(--surface);
+    border: 1px solid var(--control-border);
+    border-radius: 10px;
+    box-shadow: 0 12px 32px rgb(0 0 0 / 0.4);
+  }
+  .tags-pop input[type='search'] {
+    width: 100%;
+    margin-bottom: 6px;
+  }
+  .tag-list {
+    max-height: 280px;
+    overflow: auto;
+  }
+  .tag-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 6px;
+    border-radius: 5px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .tag-row:hover,
+  .tag-row.on {
+    background: var(--surface2);
+  }
+  .tag-row input {
+    flex: none;
+    margin: 0;
+    accent-color: var(--section);
+  }
+  .tag-name {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .count,
+  .none,
+  .tags-foot {
     font-size: 12px;
     color: var(--text-dim);
   }
-  .tools label {
+  .none {
+    margin: 6px;
+  }
+  .tags-foot {
     display: flex;
+    justify-content: space-between;
     align-items: center;
+    gap: 8px;
+    margin-top: 4px;
+    padding: 6px 6px 0;
+    border-top: 1px solid var(--border);
+  }
+  .tags-foot button {
+    padding: 2px 6px;
+    font-size: 12px;
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
     gap: 6px;
+    padding: 0 10px 10px;
+  }
+  .chip {
+    padding: 1px 10px;
+    border-radius: 12px;
+    font-size: 12px;
+    border-color: var(--section);
+    background: color-mix(in srgb, var(--section) 14%, var(--surface));
+  }
+  .sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
   }
   .link {
     display: block;
