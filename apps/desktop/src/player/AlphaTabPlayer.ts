@@ -5,7 +5,7 @@
 import * as alphaTab from '@coderline/alphatab';
 import type { Theme, ViewMode } from '../settings/settings.ts';
 import { THEMES } from '../theme/theme.ts';
-import { buildTimeline, type RawBar, type Timeline } from './timeline.ts';
+import { buildTimeline, interpolationFraction, type RawBar, type Timeline } from './timeline.ts';
 
 export const SOUNDFONT_URL = '/soundfont/sonivox.sf2';
 export const FONT_DIR = '/font/';
@@ -367,9 +367,8 @@ export class AlphaTabPlayer {
     const mbb = bb.barBounds.masterBarBounds;
     const line = mbb.visualBounds;
     const startX = bb.onNotesX;
-    const lookup = found.beatLookup;
-    const span = lookup.end - lookup.start;
-    const frac = span > 0 ? Math.min(1, Math.max(0, (tick - lookup.start) / span)) : 0;
+    // found.start/end are absolute ticks; found.beatLookup.start/end are relative to the bar.
+    const frac = interpolationFraction(tick, found.start, found.end);
 
     let endX = mbb.realBounds.x + mbb.realBounds.w;
     const next = found.nextBeat ? bounds.findBeat(found.nextBeat.beat) : null;
