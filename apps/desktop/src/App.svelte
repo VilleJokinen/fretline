@@ -11,6 +11,7 @@
   import ShortcutHelp from './components/ShortcutHelp.svelte';
   import CommandPalette from './components/CommandPalette.svelte';
   import StatsPanel from './components/StatsPanel.svelte';
+  import TopBar from './components/TopBar.svelte';
   import Transport from './components/Transport.svelte';
   import UpdateBanner from './components/UpdateBanner.svelte';
   import ZoomControl from './components/ZoomControl.svelte';
@@ -34,7 +35,21 @@
   (window as unknown as { fretline: App }).fretline = app;
 
   let dragging = $state(false);
-  const showLibrary = $derived(app.settings.display.showLibrary && !app.practiceMode);
+  // Below this width the score needs the room: the library hides, and the top bar button shows it over the score.
+  const NARROW = 1100;
+  let width = $state(window.innerWidth);
+  let peek = $state(false);
+  const narrow = $derived(width < NARROW);
+  const showLibrary = $derived(!app.practiceMode && (narrow ? peek : app.settings.display.showLibrary));
+  function toggleLibrary() {
+    if (narrow) peek = !peek;
+    else app.run('toggleLibrary');
+  }
+  // Opening a song from the library shown over the score puts it away again.
+  $effect(() => {
+    void app.current;
+    peek = false;
+  });
   const showMixer = $derived(app.settings.display.showMixer && !app.practiceMode && app.mixer.length > 0);
 
   function onDrop(e: DragEvent) {
@@ -52,6 +67,7 @@
 />
 
 <svelte:window
+  bind:innerWidth={width}
   onkeydown={(e) => app.handleKey(e)}
   ondragover={(e) => {
     e.preventDefault();
@@ -63,8 +79,10 @@
   ondrop={onDrop}
 />
 
-<div class="app" class:no-library={!showLibrary}>
-  <Transport {app} />
+<div class="app" class:no-library={!showLibrary || narrow} class:peek={narrow && showLibrary} class:practice={app.practiceMode}>
+  {#if !app.practiceMode}
+    <TopBar {app} libraryShown={showLibrary} onToggleLibrary={toggleLibrary} />
+  {/if}
   {#if showLibrary}
     <Library {app} />
   {/if}
@@ -108,6 +126,7 @@
   {#if showMixer}
     <Mixer {app} />
   {/if}
+  <Transport {app} />
 </div>
 
 {#if dragging}
@@ -130,23 +149,39 @@
 <style>
   .app {
     display: grid;
-    grid-template-columns: 260px 1fr;
-    grid-template-rows: auto 1fr auto;
+    grid-template-columns: 256px 1fr;
+    grid-template-rows: auto 1fr auto auto;
     grid-template-areas:
-      'transport transport'
+      'top top'
       'library main'
-      'mixer mixer';
+      'mixer mixer'
+      'transport transport';
     height: 100vh;
+    position: relative;
   }
   .app.no-library {
     grid-template-columns: 1fr;
-    grid-template-areas: 'transport' 'main' 'mixer';
+    grid-template-areas: 'top' 'main' 'mixer' 'transport';
+  }
+  .app.practice {
+    grid-template-rows: 0 1fr auto auto;
+  }
+  .app > :global(.topbar) {
+    grid-area: top;
   }
   .app > :global(.transport) {
     grid-area: transport;
   }
   .app > :global(.library) {
     grid-area: library;
+  }
+  /* Narrow window: the library opens over the score instead of beside it. */
+  .app.peek > :global(.library) {
+    grid-area: main;
+    justify-self: start;
+    width: 256px;
+    z-index: 15;
+    box-shadow: 8px 0 24px rgb(0 0 0 / 0.35);
   }
   .app > :global(.mixer) {
     grid-area: mixer;
@@ -205,7 +240,7 @@
   }
   .toast {
     position: fixed;
-    bottom: 64px;
+    bottom: 112px;
     left: 50%;
     transform: translateX(-50%);
     padding: 8px 14px;

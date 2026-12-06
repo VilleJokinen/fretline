@@ -8,6 +8,7 @@ import {
   msToTick,
   sectionLabel,
   sectionRepeat,
+  sectionSpans,
   tempoAtTick,
   tickToMs,
   type RawBar,
@@ -116,5 +117,28 @@ describe('interpolationFraction', () => {
     expect(interpolationFraction(5, 10, 20)).toBe(0);
     expect(interpolationFraction(25, 10, 20)).toBe(1);
     expect(interpolationFraction(10, 10, 10)).toBe(0);
+  });
+});
+
+describe('sectionSpans', () => {
+  test('covers the song in played time, with unmarked lead-in bars first', () => {
+    // 1 lead-in bar, Intro of 1 bar, Verse of 2 bars; bar 3 is twice as long (half tempo).
+    const tl = buildTimeline([bar(0, 120), bar(1, 120, 'Intro'), bar(2, 120, 'Verse'), bar(3, 60)]);
+    const spans = sectionSpans(tl);
+    expect(spans.map((s) => [s.sectionIndex, s.firstBar, s.lastBar])).toEqual([
+      [-1, 0, 0],
+      [0, 1, 1],
+      [1, 2, 3],
+    ]);
+    expect(spans.map((s) => [s.start, s.end])).toEqual([
+      [0, 0.2],
+      [0.2, 0.4],
+      [0.4, 1],
+    ]);
+  });
+
+  test('a song without markers is one unmarked span; an empty one has none', () => {
+    expect(sectionSpans(buildTimeline([bar(0, 120), bar(1, 120)])).map((s) => s.sectionIndex)).toEqual([-1]);
+    expect(sectionSpans(buildTimeline([]))).toEqual([]);
   });
 });

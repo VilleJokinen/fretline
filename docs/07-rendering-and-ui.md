@@ -4,7 +4,7 @@
 
 ```
 ┌───────────────────────────────────────────────────────────────────────┐
-│ ▶ ❚❚  ⟲ Loop  [Riff ▾]   Speed 85 % (119 BPM)  Count-in  Metro   ⚙   │  transport bar
+│ ▤  Glass Harbor  Claude · 118 BPM · 4/4    [🔍 Songs… Ctrl K] Page|Strip ⛶ ⚙ │  top bar
 ├──────────┬────────────────────────────────────────────────────────────┤
 │ Library  │  ┌ Riff ×4 ──────────────────────────────────────────────┐ │
 │ 🔍       │  │ PM╶╶╶╶╶╶╶╶                                            │ │
@@ -15,11 +15,15 @@
 │ #tags    │                                                            │
 ├──────────┴────────────────────────────────────────────────────────────┤
 │ Gtr [S][M] ▮▮▮▮▮▯   Bass [S][M] ▮▮▮▯▯   Drums [S][M] ▮▮▮▮▯           │  mixer strip
-│ Fretboard ─────────────────────────────────────────────────────────── │  optional panel
+├───────────────────────────────────────────────────────────────────────┤
+│ [Intro][ Verse ║══loop══║ ][ Chorus     ][ Verse 2     ][ Chorus 2   ] │  section bar
+│ ▶ ■ │ ⟲ Verse · bars 3–6  − 80 % + Trainer │ Pass 3 G B   ⏱ 🎚 🎧 📊 │ 0:04 │  dock
 └───────────────────────────────────────────────────────────────────────┘
 ```
 
-- The library sidebar collapses (`Ctrl+B`). Practice mode (`F11`) hides everything except the score and a minimal transport. In practice mode `Esc` still only stops; `F11` or the Exit button leaves it. The desktop app uses the window's own fullscreen so `Esc` reaches the app; the browser build uses Keyboard Lock where available.
+- The section bar draws the song's sections to scale in played time. Clicking a section loops one pass of it; dragging across the bar loops that range of bars. A dashed outline shows a loop that is switched off.
+- The dock fits one line down to the window minimum of 1024 × 640 px; below 1180 px it drops the long labels. Below 1100 px the library hides and the top bar button shows it over the score.
+- The library sidebar collapses (`Ctrl+B`). Practice mode (`F11`) hides the top bar, library and mixer, leaving the score and the dock. In practice mode `Esc` still only stops; `F11` or the Exit button leaves it. The desktop app uses the window's own fullscreen so `Esc` reaches the app; the browser build uses Keyboard Lock where available.
 - The mixer strip and fretboard panel are toggleable and remember their state per song.
 
 ## Views

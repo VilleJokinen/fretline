@@ -113,12 +113,36 @@ test('loops a section at half speed', async ({ page }) => {
   await openSong(page, 'Glass Harbor');
   const sections = await page.evaluate(() => (window as any).fretline.timeline.sections.map((s: any) => [s.firstBar, s.lastBar]));
   expect(sections.length).toBeGreaterThan(1);
-  await page.getByTitle('Loop a section').selectOption('1');
+  const bar = page.getByRole('group', { name: /^Sections/ });
+  await bar.getByRole('button').nth(1).click();
   await expect
     .poll(() => page.evaluate(() => (window as any).fretline.loop))
     .toEqual({ firstBar: sections[1][0], lastBar: sections[1][1], enabled: true });
   for (let i = 0; i < 10; i++) await page.getByRole('button', { name: 'Slower' }).click();
   await expect.poll(async () => (await state(page)).speed).toBeCloseTo(0.5);
+});
+
+test('dragging across the section bar loops that range of bars', async ({ page }) => {
+  await openSong(page, 'Glass Harbor');
+  const box = (await page.getByRole('group', { name: /^Sections/ }).boundingBox())!;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + box.width * 0.3, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.5, y, { steps: 5 });
+  await page.mouse.move(box.x + box.width * 0.7, y, { steps: 5 });
+  await page.mouse.up();
+  const loop = await page.evaluate(() => (window as any).fretline.loop);
+  expect(loop.enabled).toBe(true);
+  expect(loop.lastBar).toBeGreaterThan(loop.firstBar);
+});
+
+test('a narrow window hides the library; the top bar button shows it over the score', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 640 });
+  await expect(library(page)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Library', exact: true }).click();
+  await expect(library(page)).toBeVisible();
+  await openSong(page, 'Glass Harbor');
+  await expect(library(page)).toHaveCount(0);
 });
 
 test('settings dialog switches theme and persists it across reload', async ({ page }) => {
