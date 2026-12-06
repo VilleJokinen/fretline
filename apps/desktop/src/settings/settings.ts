@@ -62,6 +62,11 @@ export interface ViewState {
   myPartMuted?: boolean;
   /** Track indices drawn in the score. */
   shown?: number[];
+  /**
+   * Track index → GM program the user picked, for songs whose file can't store it
+   * (imports, built-in demos). Song JSON songs store it in `tracks[].instrument` instead.
+   */
+  programs?: Record<number, number>;
   /** The user's target BPM for this song; wins over `meta.practice.targetTempo` (docs/08#practice-goals). */
   goalBpm?: number;
 }
@@ -194,6 +199,14 @@ export function mergeViewState(stored: unknown): ViewState {
   if (shown) v.shown = shown;
   if (isNum(stored.goalBpm)) v.goalBpm = Math.round(clamp(stored.goalBpm as number, GOAL_BPM_RANGE));
   if (isBool(stored.myPartMuted)) v.myPartMuted = stored.myPartMuted as boolean;
+  if (isObj(stored.programs)) {
+    const programs: Record<number, number> = {};
+    for (const [k, val] of Object.entries(stored.programs)) {
+      if (Number.isInteger(Number(k)) && Number.isInteger(val) && (val as number) >= 0 && (val as number) <= 127)
+        programs[Number(k)] = val as number;
+    }
+    if (Object.keys(programs).length) v.programs = programs;
+  }
   if (isObj(stored.volume)) {
     v.volume = {};
     for (const [k, val] of Object.entries(stored.volume)) if (isNum(val)) v.volume[Number(k)] = clamp(val as number, [0, 1.5]);

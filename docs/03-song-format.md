@@ -63,7 +63,7 @@ If `arrangement` is omitted, sections play once each in array order.
 | `id` | `[a-z][a-z0-9-]{0,23}` | **yes** | Referenced from bars |
 | `name` | string ≤ 40 | **yes** | Displayed |
 | `kind` | `"guitar" \| "bass" \| "drums" \| "keys"` | **yes** | Controls which note syntax is valid |
-| `instrument` | enum | no | Sound preset; default per kind (table below) |
+| `instrument` | enum | no | Sound preset; default per kind (table below). Any preset may be used on any non-drum track. The app's Tracks panel writes the user's choice here |
 | `tuning` | pitch[] | guitar/bass: **yes** | Ordered **string 1 (highest) → lowest**, same as tab and alphaTex |
 | `tuningName` | string | no | e.g. `"Drop C#"`, display only |
 | `capo` | 0–12 | no | Default 0 |
@@ -83,10 +83,18 @@ If `arrangement` is omitted, sections play once each in array order.
 | `distortion_guitar` | 30 Distortion Guitar | `guitar` |
 | `muted_guitar` | 28 Electric Guitar (muted) | |
 | `acoustic_guitar` | 25 Acoustic Guitar (steel) | |
+| `nylon_guitar` | 24 Acoustic Guitar (nylon) | |
+| `jazz_guitar` | 26 Electric Guitar (jazz) | |
 | `finger_bass` | 33 Electric Bass (finger) | |
 | `pick_bass` | 34 Electric Bass (pick) | `bass` |
+| `acoustic_bass` | 32 Acoustic Bass | |
+| `fretless_bass` | 35 Fretless Bass | |
+| `slap_bass` | 36 Slap Bass 1 | |
+| `synth_bass` | 38 Synth Bass 1 | |
 | `piano` | 0 Acoustic Grand Piano | `keys` |
+| `electric_piano` | 4 Electric Piano 1 | |
 | `organ` | 16 Drawbar Organ | |
+| `synth_lead` | 81 Lead 2 (sawtooth) | |
 | `pad` | 89 Pad 2 (warm) | |
 | `strings` | 48 String Ensemble 1 | |
 | `drums` | percussion channel | `drums` |

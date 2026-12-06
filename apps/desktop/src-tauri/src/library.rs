@@ -300,40 +300,33 @@ const MAX_TITLE: usize = 120;
 /// Revisions kept in `history/` (docs/09), same as the MCP server.
 const HISTORY_KEEP: usize = 20;
 
-/// Rename a Song JSON song the way the MCP server writes one (docs/05#concurrency):
+/// Edit a Song JSON song the way the MCP server writes one (docs/05#concurrency):
 /// the current file goes to `history/<revision>.json`, then song.json is
-/// rewritten with `meta.revision` + 1 and a new `updatedAt`. Every other field
-/// is kept as is. A pending Claude edit based on the old revision then gets
-/// E_CONFLICT and re-reads the song instead of overwriting the new title.
-fn rename_song_json(
+/// rewritten with `meta.revision` + 1 and a new `updatedAt`. `edit` changes the
+/// parsed song and returns false when nothing changed (no new revision then).
+/// Every other field is kept as is. A pending Claude edit based on the old
+/// revision then gets E_CONFLICT and re-reads the song instead of overwriting it.
+fn edit_song_json(
     dir: &Path,
-    title: &str,
-    artist: Option<&str>,
     now_ms: u64,
+    edit: impl FnOnce(&mut Value) -> Result<bool, String>,
 ) -> Result<(), String> {
     let path = dir.join("song.json");
     let raw = fs::read(&path).map_err(|e| e.to_string())?;
     let mut song: Value =
         serde_json::from_slice(&raw).map_err(|_| "song.json is not valid JSON")?;
-    let meta = song
-        .get_mut("meta")
-        .and_then(Value::as_object_mut)
-        .ok_or("song.json has no meta")?;
-    if meta.get("title").and_then(Value::as_str) == Some(title)
-        && meta.get("artist").and_then(Value::as_str) == artist
-    {
+    if song.get("meta").and_then(Value::as_object).is_none() {
+        return Err("song.json has no meta".into());
+    }
+    if !edit(&mut song)? {
         return Ok(());
     }
+    let meta = song.get_mut("meta").and_then(Value::as_object_mut).unwrap();
     let revision = meta
         .get("revision")
         .and_then(Value::as_u64)
         .filter(|r| *r >= 1)
         .unwrap_or(1);
-    meta.insert("title".into(), json!(title));
-    match artist.map(str::trim).filter(|a| !a.is_empty()) {
-        Some(a) => meta.insert("artist".into(), json!(a)),
-        None => meta.remove("artist"),
-    };
     meta.insert("revision".into(), json!(revision + 1));
     meta.insert("updatedAt".into(), json!(crate::runtime::iso8601(now_ms)));
     let history = dir.join("history");
@@ -343,6 +336,61 @@ fn rename_song_json(
     let mut out = serde_json::to_vec_pretty(&song).unwrap();
     out.push(b'\n');
     atomic_write(&path, &out).map_err(|e| e.to_string())
+}
+
+fn rename_song_json(
+    dir: &Path,
+    title: &str,
+    artist: Option<&str>,
+    now_ms: u64,
+) -> Result<(), String> {
+    edit_song_json(dir, now_ms, |song| {
+        let meta = song.get_mut("meta").and_then(Value::as_object_mut).unwrap();
+        if meta.get("title").and_then(Value::as_str) == Some(title)
+            && meta.get("artist").and_then(Value::as_str) == artist
+        {
+            return Ok(false);
+        }
+        meta.insert("title".into(), json!(title));
+        match artist.map(str::trim).filter(|a| !a.is_empty()) {
+            Some(a) => meta.insert("artist".into(), json!(a)),
+            None => meta.remove("artist"),
+        };
+        Ok(true)
+    })
+}
+
+/// Set `tracks[track].instrument` of a Song JSON song, as a new revision.
+/// The app checks the name against song-core's preset list; this only keeps
+/// junk out of the file. Drum tracks can't change sound.
+pub fn set_instrument(root: &Path, id: &str, track: usize, instrument: &str) -> Result<(), String> {
+    let dir = song_dir(root, id).ok_or("invalid song id")?;
+    let (_, format) = song_file(&dir).ok_or("song not found")?;
+    if format != "json" {
+        return Err("only Fretline songs (song.json) store a sound".into());
+    }
+    let ok_name = !instrument.is_empty()
+        && instrument.len() <= 40
+        && instrument.bytes().all(|b| b.is_ascii_lowercase() || b == b'_');
+    if !ok_name || instrument == "drums" {
+        return Err(format!("invalid instrument {instrument:?}"));
+    }
+    edit_song_json(&dir, crate::runtime::now_ms(), |song| {
+        let t = song
+            .get_mut("tracks")
+            .and_then(Value::as_array_mut)
+            .and_then(|ts| ts.get_mut(track))
+            .and_then(Value::as_object_mut)
+            .ok_or("no such track")?;
+        if t.get("kind").and_then(Value::as_str) == Some("drums") {
+            return Err("drum tracks can't change sound".into());
+        }
+        if t.get("instrument").and_then(Value::as_str) == Some(instrument) {
+            return Ok(false);
+        }
+        t.insert("instrument".into(), json!(instrument));
+        Ok(true)
+    })
 }
 
 /// Keep the newest [`HISTORY_KEEP`] revisions.
@@ -627,6 +675,29 @@ mod tests {
             rename(&root, &a.id, &t, None).unwrap();
         }
         assert_eq!(fs::read_dir(dir.join("history")).unwrap().count(), 20);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn set_instrument_writes_a_revision() {
+        let root = temp_root("set-instrument");
+        let song = br#"{"format":"fretline.song","version":1,"meta":{"title":"Riff","revision":2},"tracks":[{"id":"gtr","kind":"guitar"},{"id":"drm","kind":"drums"}]}"#;
+        let a = import(&root, "riff.json", song).unwrap();
+        set_instrument(&root, &a.id, 0, "nylon_guitar").unwrap();
+        let dir = root.join("library").join(&a.id);
+        let now: Value = serde_json::from_slice(&fs::read(dir.join("song.json")).unwrap()).unwrap();
+        assert_eq!(now["tracks"][0]["instrument"], "nylon_guitar");
+        assert_eq!(now["meta"]["revision"], 3);
+        assert_eq!(fs::read(dir.join("history").join("2.json")).unwrap(), song);
+        // Same sound again is not a new revision.
+        set_instrument(&root, &a.id, 0, "nylon_guitar").unwrap();
+        assert!(!dir.join("history").join("3.json").exists());
+        assert!(set_instrument(&root, &a.id, 1, "clean_guitar").is_err());
+        assert!(set_instrument(&root, &a.id, 5, "clean_guitar").is_err());
+        assert!(set_instrument(&root, &a.id, 0, "Bad Name").is_err());
+        assert!(set_instrument(&root, &a.id, 0, "drums").is_err());
+        let gp = import(&root, "x.gp5", b"not really gp").unwrap();
+        assert!(set_instrument(&root, &gp.id, 0, "clean_guitar").is_err());
         fs::remove_dir_all(root).unwrap();
     }
 

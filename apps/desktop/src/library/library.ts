@@ -32,6 +32,11 @@ export interface LibraryBackend {
   /** Move to the trash. Resolves to a function that undoes it, when it can be undone. */
   remove(id: string): Promise<(() => Promise<void>) | undefined>;
   rename(id: string, title: string, artist?: string): Promise<void>;
+  /**
+   * Store a track's sound in a Song JSON song (`tracks[track].instrument`), as a new revision.
+   * Missing where songs can't be rewritten; the app then keeps the choice in view state.
+   */
+  setInstrument?(id: string, track: number, instrument: string): Promise<void>;
   /** Songs changed on disk outside the app; `'*'` means rescan everything. */
   onChange?(fn: (ids: string[]) => void): void;
 }

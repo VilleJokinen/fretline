@@ -15,8 +15,10 @@ import {
   parseStatsSummary,
   playedByDay,
   sumByDay,
+  INSTRUMENTS,
   type DailyGoal,
   type Diagnostic,
+  type InstrumentName,
   type GoalProgress,
   type PracticeStats,
 } from '@fretline/song-core';
@@ -74,6 +76,8 @@ export interface MixerTrack {
   mine: boolean;
   /** Drawn in the score. */
   shown: boolean;
+  /** GM program the track plays (its sound). */
+  program: number;
 }
 
 export interface LoopState {
@@ -455,6 +459,7 @@ export class App {
     this.score = null;
     this.timeline = null;
     this.mixer = [];
+    this.programOverrides = {};
     this.store.set('lastSong', entry.id);
     if (this.isNew(entry)) {
       this.newSongs = markOpened(this.newSongs, entry.id, this.entries);
@@ -529,6 +534,10 @@ export class App {
         .slice(0, 1);
       if (!shown.length) shown = [0];
     }
+    // Sounds picked for songs whose file can't store them (imports, demos).
+    this.programOverrides = { ...view.programs };
+    const program = (t: { index: number; program: number; isPercussion: boolean }) =>
+      t.isPercussion ? t.program : (this.programOverrides[t.index] ?? t.program);
     this.mixer = s.tracks.map((t) => ({
       index: t.index,
       name: t.name || `Track ${t.index + 1}`,
@@ -538,7 +547,9 @@ export class App {
       volume: view.volume?.[t.index] ?? 1,
       mine: view.myTracks ? view.myTracks.includes(t.index) : defaultMine(t.index),
       shown: shown.includes(t.index),
+      program: program(t),
     }));
+    p.setPrograms(this.programOverrides);
     this.myPartMuted = view.myPartMuted ?? false;
     this.applyMixer();
     if (shown.join() !== this.loadedTracks.join()) p.showTracks(shown);
@@ -554,6 +565,8 @@ export class App {
       this.applyOpenCommand(cmd);
     }
   }
+
+  private programOverrides: Record<number, number> = {};
 
   private songRoles(): (string | undefined)[] | null {
     // Only Song JSON carries roles; the converter keeps track order.
@@ -1146,6 +1159,45 @@ export class App {
     this.saveView();
   }
 
+  /** Song JSON songs in the data dir store a track's sound in the song file. */
+  private canStoreTone(): boolean {
+    const cur = this.current;
+    return !!cur && cur.format === 'json' && cur.source !== 'builtin' && !!this.library.setInstrument;
+  }
+
+  /**
+   * Change a track's sound. Song JSON songs get it written into the song
+   * (`tracks[].instrument`, a new revision), so it travels with the file;
+   * other songs keep it in view state. Playback resumes where it was.
+   */
+  async setTone(index: number, tone: InstrumentName | number): Promise<void> {
+    const t = this.mixer[index];
+    const p = this.player;
+    const cur = this.current;
+    if (!t || !p || !cur || t.isPercussion) return;
+    const program = typeof tone === 'number' ? tone : INSTRUMENTS[tone];
+    if (program === t.program || program < 0) return;
+    const wasPlaying = this.playing;
+    if (wasPlaying) this.playPause();
+    t.program = program;
+    p.setPrograms({ [t.index]: program });
+    this.applyMixer();
+    if (wasPlaying) this.playPause();
+    if (typeof tone === 'string' && this.canStoreTone()) {
+      delete this.programOverrides[t.index];
+      this.markOwnWrite(cur.id);
+      try {
+        await this.library.setInstrument!(cur.id, t.index, tone);
+        this.markOwnWrite(cur.id);
+      } catch (e) {
+        this.notify(`Couldn't save the sound in ${cur.title}: ${(e as Error).message}`);
+      }
+    } else {
+      this.programOverrides[t.index] = program;
+    }
+    this.saveView();
+  }
+
   toggleSolo(index: number): void {
     const t = this.mixer[index];
     if (t) this.updateTrack(index, { solo: !t.solo });
@@ -1231,6 +1283,7 @@ export class App {
         myPartMuted: this.myPartMuted,
         shown: this.mixer.filter((t) => t.shown).map((t) => t.index),
       };
+      if (Object.keys(this.programOverrides).length) v.programs = { ...this.programOverrides };
       if (this.goalBpm !== null) v.goalBpm = this.goalBpm;
       this.store.set(`view.${id}`, v);
     }, 250);

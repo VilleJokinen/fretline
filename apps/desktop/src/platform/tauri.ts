@@ -55,6 +55,10 @@ export class TauriLibrary implements LibraryBackend {
     await invoke('library_rename', { id, title, artist: artist ?? null });
   }
 
+  async setInstrument(id: string, track: number, instrument: string): Promise<void> {
+    await invoke('library_set_instrument', { id, track, instrument });
+  }
+
   onChange(fn: (ids: string[]) => void): void {
     void listen<string[]>('library:changed', (e) => fn(e.payload));
   }

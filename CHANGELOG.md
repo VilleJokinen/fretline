@@ -4,6 +4,11 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ## [Unreleased]
 
+### Added
+
+- Pick each track's sound in the Tracks popover: seven guitar tones (distortion, overdrive, clean, jazz, muted, steel acoustic, nylon), six basses and six keys/synth sounds. Fretline songs store the choice in the song file, so it carries over when the song is shared; imported files remember it per song.
+- New Song JSON instrument presets for Claude: `nylon_guitar`, `jazz_guitar`, `acoustic_bass`, `fretless_bass`, `slap_bass`, `synth_bass`, `electric_piano`, `synth_lead`. Older Fretline versions reject songs that use them.
+
 ## [0.3.2] - 2026-12-06
 
 ### Fixed

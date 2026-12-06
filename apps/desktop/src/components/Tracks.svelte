@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { App } from '../app.svelte.ts';
   import { bindingLabel, DEFAULT_SHORTCUTS } from '../shortcuts/shortcuts.ts';
+  import { TONE_GROUPS, toneLabel, toneOfProgram } from '../player/tones.ts';
+  import type { InstrumentName } from '@fretline/song-core';
 
   let { app }: { app: App } = $props();
 
@@ -25,7 +27,7 @@
       aria-expanded={app.tracksOpen}
       aria-haspopup="true"
       onclick={() => (app.tracksOpen = !app.tracksOpen)}
-      title="Tracks: mute, solo, volume ({bindingLabel(app.settings.shortcuts.toggleMixer ?? DEFAULT_SHORTCUTS.toggleMixer)})"
+      title="Tracks: sound, mute, solo, volume ({bindingLabel(app.settings.shortcuts.toggleMixer ?? DEFAULT_SHORTCUTS.toggleMixer)})"
     >
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" /></svg>
       <span class="long">Tracks · {app.mixer.length}</span><span class="sr">Tracks</span>
@@ -58,6 +60,28 @@
               aria-label="{t.name} is my part">{t.mine ? '★' : '☆'}</button
             >
             <span class="name" class:muted={t.mute || (app.myPartMuted && t.mine)} title={t.name}>{i < 8 ? `${i + 1} ` : ''}{t.name}</span>
+            {#if t.isPercussion}
+              <span class="tone dim" title="Drum kit">Drums</span>
+            {:else}
+              {@const preset = toneOfProgram(t.program)}
+              <select
+                class="tone"
+                value={preset ?? 'original'}
+                onchange={(e) => {
+                  const v = e.currentTarget.value;
+                  if (v !== 'original') void app.setTone(i, v as InstrumentName);
+                }}
+                aria-label="{t.name} sound"
+                title="Sound: {toneLabel(t.program)}"
+              >
+                {#if !preset}<option value="original">{toneLabel(t.program)}</option>{/if}
+                {#each TONE_GROUPS as g (g.label)}
+                  <optgroup label={g.label}>
+                    {#each g.tones as tone (tone.name)}<option value={tone.name}>{tone.label}</option>{/each}
+                  </optgroup>
+                {/each}
+              </select>
+            {/if}
             <button class="tiny" class:on={t.solo} aria-pressed={t.solo} onclick={() => app.toggleSolo(i)} title="Solo ({i + 1})" aria-label="Solo {t.name}">S</button>
             <button class="tiny" class:on={t.mute} aria-pressed={t.mute} onclick={() => app.toggleMute(i)} title="Mute (Shift+{i + 1})" aria-label="Mute {t.name}">M</button>
             <button class="tiny" class:on={t.shown} aria-pressed={t.shown} onclick={() => app.updateTrack(i, { shown: !t.shown })} title="Show in score" aria-label="Show {t.name} in score">
@@ -76,7 +100,7 @@
             />
           {/each}
         </div>
-        <p class="dim foot">★ marks your part; play along mutes it. 1–8 solo, Shift+1–8 mute.</p>
+        <p class="dim foot">★ marks your part; play along mutes it. 1–8 solo, Shift+1–8 mute. The sound you pick is kept with the song.</p>
       </div>
     {/if}
   </div>
@@ -106,7 +130,7 @@
     right: 0;
     bottom: calc(100% + 8px);
     z-index: 25;
-    width: 360px;
+    width: 480px;
     max-width: calc(100vw - 24px);
     box-sizing: border-box;
     padding: 10px;
@@ -128,7 +152,7 @@
   }
   .grid {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto auto auto 80px;
+    grid-template-columns: auto minmax(0, 1fr) 128px auto auto auto 80px;
     gap: 6px;
     align-items: center;
     max-height: 50vh;
@@ -144,6 +168,17 @@
   .name.muted {
     color: var(--text-dim);
     text-decoration: line-through;
+  }
+  .tone {
+    width: 128px;
+    min-width: 0;
+    height: 26px;
+    font-size: 12px;
+  }
+  span.tone {
+    display: flex;
+    align-items: center;
+    padding-left: 6px;
   }
   .star {
     padding: 0 4px;

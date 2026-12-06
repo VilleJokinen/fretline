@@ -13,7 +13,7 @@ Fretline songs are played back note-for-note by a synthesizer and shown as guita
 1. If you haven't this session, call `get_format_spec` (you're reading part of it now).
 2. Use the user's default tuning from the spec header unless they ask for another. Write the tuning **from string 1 (highest) to the lowest string**. Give the bass the matching tuning from the header.
 3. Take the request literally on length, tempo, key, meter and instruments. "8 bars" means 8 played bars, repeats included. A 12-bar blues is one 12-bar chorus unless they ask for more.
-4. Set `key`, and set `instrument` on every guitar track: the default is `distortion_guitar`, which is wrong for clean funk, jazz, reggae, folk (`acoustic_guitar`) or blues.
+4. Set `key`, and set `instrument` on every guitar track: the default is `distortion_guitar`, which is wrong for clean funk (`clean_guitar`), jazz (`jazz_guitar`), reggae, folk (`acoustic_guitar`), classical or bossa nova (`nylon_guitar`) or blues. Pick bass and keys sounds to fit the style too (e.g. `slap_bass` for slap funk, `electric_piano` for soul).
 5. Plan before writing: the sections, their bar counts, the arrangement, and what changes in each section (energy, register, rhythm, texture). Then write each section.
 
 ## Hard rules
