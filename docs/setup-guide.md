@@ -20,7 +20,7 @@ On Linux, or if you use Claude Code, skip to [Claude Code](#claude-code-instead-
 ## 3. Connect Fretline to Claude Desktop
 
 1. In Fretline, click the **gear icon** in the top bar to open **Settings**.
-2. Scroll to the **Claude** section and click **Install in Claude Desktop**. Fretline downloads the Fretline extension (`fretline.mcpb`, under 1 MB) and hands it to Claude Desktop.
+2. Click **Claude** in the sidebar, then **Install in Claude Desktop**. Fretline downloads the Fretline extension (`fretline.mcpb`, under 1 MB) and hands it to Claude Desktop.
 3. Claude Desktop shows an install dialog for the extension. Confirm it. Nothing else needs installing; Claude Desktop runs the extension with its own Node.js.
 4. If nothing opens, download `fretline.mcpb` from the same release page and double-click it.
 
@@ -52,15 +52,15 @@ More options and manual config: [05-mcp-server.md](05-mcp-server.md#installing).
 
 The built-in sounds are small (1.3 MB) and thin. The optional sound pack is GeneralUser GS by S. Christian Collins, 32 MB, with fuller guitars, basses and drums.
 
-1. Open **Settings** (gear icon), go to the **Audio** section.
-2. Click **Download better sounds (32 MB)**. Wait for the percentage to reach 100. The app verifies the file before using it and switches the **Sounds** dropdown to it automatically.
+1. Open **Settings** (gear icon) and click **Audio** in the sidebar.
+2. Under **Sounds**, click **Download better sounds**. Wait for the percentage to reach 100. The app verifies the file before using it and selects it in the **Sounds** list automatically.
 3. Press play on any song. Sounds load for a few seconds the first time.
 
-The button needs an internet connection and disappears once the pack is installed. You can switch back any time with the **Sounds** dropdown.
+The button needs an internet connection and disappears once the pack is installed. You can switch back any time by picking another entry in the **Sounds** list.
 
 ### Use your own SoundFont instead
 
-Click **Add a SoundFont…** in the same section and pick any General MIDI `.sf2` or `.sf3` file. It is copied into Fretline's data folder and shows up in the **Sounds** dropdown. **Remove this one** deletes the selected one. Large files use a lot of memory; files over 512 MB are refused.
+Click **Add a SoundFont…** in the same section and pick any General MIDI `.sf2` or `.sf3` file. It is copied into Fretline's data folder and shows up in the **Sounds** list; its **Remove** button deletes it. Large files use a lot of memory; files over 512 MB are refused.
 
 ### Optional: reverb
 

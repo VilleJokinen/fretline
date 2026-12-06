@@ -96,7 +96,7 @@ Rules:
 
 What you **see** must match what you **hear**. Audio leaves the speakers `outputLatency` ms after it's generated.
 
-- Read `AudioContext.outputLatency` + `baseLatency` from alphaTab's Web Audio output (`api.player.output.context`, not public API; ~50 ms in WebView2 on the dev machine) and apply it automatically. On top of that, allow a manual offset in Settings → Audio (−100…+200 ms) with a calibration screen: a flashing beat plus a click, where the user nudges until they line up.
+- Read `AudioContext.outputLatency` + `baseLatency` from alphaTab's Web Audio output (`api.player.output.context`, not public API; ~50 ms in WebView2 on the dev machine) and apply it automatically. On top of that, allow a manual offset in Settings → Audio → Timing (−100…+200 ms) with a calibration panel behind **Calibrate…**: a flashing beat plus a click, where the user nudges until they line up.
 - All visuals render at `clock.now() − latencyOffset`.
 
 ## Audio routing (reference setup)

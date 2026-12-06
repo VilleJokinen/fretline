@@ -4,6 +4,14 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ## [Unreleased]
 
+### Changed
+
+- Settings is reorganised into sidebar sections (General, Audio, Practice, Claude, Shortcuts, Updates) instead of one long scroll, and reopens on the section you used last. On/off settings are switches, two-way choices are buttons, sounds are a list with their own Download and Remove buttons, the latency calibrator sits behind **Calibrate…**, speed trainer defaults read as one sentence, and the manual Claude Desktop config is under **Advanced**. "Display" is now **General**, and the default view says "Strip" like the top bar.
+
+### Added
+
+- Shortcuts settings: a filter box and **Reset all**, with shortcuts grouped like the cheat sheet.
+
 ## [0.4.0] - 2026-12-06
 
 ### Added

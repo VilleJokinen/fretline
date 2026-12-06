@@ -1,3 +1,9 @@
+<script lang="ts" module>
+  export type SettingsSection = 'general' | 'audio' | 'practice' | 'claude' | 'shortcuts' | 'updates';
+  /** The dialog reopens on the section used last (for this run of the app). */
+  let lastSection: SettingsSection = 'general';
+</script>
+
 <script lang="ts">
   import { GUITAR_TUNINGS } from '@fretline/song-core';
   import { onDestroy } from 'svelte';
@@ -6,11 +12,11 @@
   import type { AdvanceRule, OnBad, OnTarget } from '../practice/speedTrainer.ts';
   import { DAILY_MINUTES_RANGE, LATENCY_RANGE, TRAINER_N_RANGE, TRAINER_PERCENT_RANGE, TRAINER_STEP_RANGE, type TrainerSettings } from '../settings/settings.ts';
   import { BUILTIN_SOUNDFONT, PACK, soundFontLabel } from '../player/soundfonts.ts';
-  import { ACTION_LABELS, ACTIONS, bindingLabel, bindingOf, DEFAULT_SHORTCUTS, type Action } from '../shortcuts/shortcuts.ts';
+  import { ACTION_GROUPS, ACTION_LABELS, ACTIONS, bindingLabel, bindingOf, DEFAULT_SHORTCUTS, type Action } from '../shortcuts/shortcuts.ts';
 
   let { app }: { app: App } = $props();
   let dialog: HTMLDialogElement;
-  let sfInput: HTMLInputElement;
+  let sfInput = $state<HTMLInputElement>();
   const hasPack = $derived(app.soundFontFiles.some((f) => f.name === PACK.file));
   const mb = (bytes: number) => (bytes / 1048576).toFixed(bytes < 10485760 ? 1 : 0);
 
@@ -19,8 +25,37 @@
     if (!app.settingsOpen && dialog.open) dialog.close();
   });
 
+  // ── Sections ───────────────────────────────────────────────────────────
+  const ICONS: Record<SettingsSection, string> = {
+    general: 'M4 6h16M4 12h16M4 18h10',
+    audio: 'M11 5 6 9H3v6h3l5 4V5zM16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12',
+    practice: 'M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
+    claude: 'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6',
+    shortcuts: 'M3 7h18v10H3zM7 11h1M11 11h1M15 11h1M8 14h8',
+    updates: 'M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5',
+  };
+  const NAMES: Record<SettingsSection, string> = {
+    general: 'General',
+    audio: 'Audio',
+    practice: 'Practice',
+    claude: 'Claude',
+    shortcuts: 'Shortcuts',
+    updates: 'Updates',
+  };
+  const sections = $derived(
+    (['general', 'audio', 'practice', 'claude', 'shortcuts', 'updates'] as const).filter((s) => s !== 'updates' || app.updater),
+  );
+  let section = $state<SettingsSection>(lastSection);
+  const current = $derived(sections.includes(section) ? section : 'general');
+  function go(s: SettingsSection) {
+    if (s !== 'audio') closeCalibration();
+    capturing = null;
+    section = lastSection = s;
+  }
+
   // ── Latency calibration: a click every beat and a flash drawn at
   //    (audio time − offset). Nudge the offset until they line up.
+  let calibrationOpen = $state(false);
   let calibrating = $state(false);
   let flash: HTMLDivElement | undefined = $state();
   let ctx: AudioContext | null = null;
@@ -68,7 +103,12 @@
     ctx = null;
     calibrating = false;
   }
+  function closeCalibration() {
+    stopCalibration();
+    calibrationOpen = false;
+  }
   onDestroy(stopCalibration);
+  const signed = (ms: number) => (ms > 0 ? `+${ms}` : `${ms}`);
 
   // ── Shortcut remapping ─────────────────────────────────────────────────
   let capturing = $state<Action | null>(null);
@@ -86,8 +126,24 @@
   }
 
   const labels = ACTION_LABELS;
-  const listed = ACTIONS.filter((a) => labels[a]);
   const key = (a: Action) => bindingLabel(app.settings.shortcuts[a] ?? DEFAULT_SHORTCUTS[a]);
+  // The cheat sheet's groups, plus any labelled action they leave out.
+  const grouped = new Set(ACTION_GROUPS.flatMap((g) => g.actions));
+  const others = ACTIONS.filter((a) => labels[a] && !grouped.has(a));
+  const GROUPS = others.length ? [...ACTION_GROUPS, { name: 'Other', actions: others }] : ACTION_GROUPS;
+  let filter = $state('');
+  const shownGroups = $derived.by(() => {
+    const q = filter.trim().toLowerCase();
+    return GROUPS.map((g) => ({
+      name: g.name,
+      actions: g.actions.filter((a) => labels[a] && (!q || labels[a]!.toLowerCase().includes(q) || key(a).toLowerCase().includes(q))),
+    })).filter((g) => g.actions.length);
+  });
+  const customised = $derived(Object.keys(app.settings.shortcuts).length > 0);
+  function resetShortcuts() {
+    capturing = null;
+    app.updateSettings((s) => (s.shortcuts = {}));
+  }
 
   // ── Speed trainer ──────────────────────────────────────────────────────
   const tr = $derived(app.settings.practice.trainer);
@@ -138,417 +194,523 @@
   }
 
   function close() {
-    stopCalibration();
+    closeCalibration();
     capturing = null;
     app.settingsOpen = false;
   }
 </script>
 
-<dialog bind:this={dialog} onclose={close} onkeydown={(e) => e.stopPropagation()}>
-  <header>
-    <h2>Settings</h2>
-    <button class="ghost" onclick={close} aria-label="Close">×</button>
-  </header>
+{#snippet toggle(label: string, checked: boolean, set: (v: boolean) => void, sub?: string)}
+  <label class="row">
+    <span class="text">
+      <span class="lbl">{label}</span>
+      {#if sub}<span class="sub">{sub}</span>{/if}
+    </span>
+    <input type="checkbox" role="switch" class="switch" {checked} onchange={(e) => set(e.currentTarget.checked)} />
+  </label>
+{/snippet}
 
-  <section>
-    <h3>Display</h3>
-    <label>
-      Theme
-      <select value={app.settings.theme} onchange={(e) => app.setTheme(e.currentTarget.value as 'dark' | 'light')}>
-        <option value="dark">Dark</option>
-        <option value="light">Light</option>
-      </select>
-    </label>
-    <label>
-      Default view
-      <select
-        value={app.settings.display.defaultView}
-        onchange={(e) => app.updateSettings((s) => (s.display.defaultView = e.currentTarget.value as 'page' | 'horizontal'))}
-      >
-        <option value="page">Page</option>
-        <option value="horizontal">Horizontal</option>
-      </select>
-    </label>
-    <label class="check">
-      <input
-        type="checkbox"
-        checked={app.settings.display.reducedMotion}
-        onchange={(e) => app.updateSettings((s) => (s.display.reducedMotion = e.currentTarget.checked))}
-      />
-      Reduced motion (no smooth scrolling)
-    </label>
-    <label class="check">
-      <input
-        type="checkbox"
-        checked={app.settings.library.showExamples}
-        onchange={(e) => app.updateSettings((s) => (s.library.showExamples = e.currentTarget.checked))}
-      />
-      Show the example songs in the library
-    </label>
-  </section>
+{#snippet slider(label: string, value: number, min: number, max: number, step: number, shown: string, set: (v: number) => void, sub?: string)}
+  <label class="row">
+    <span class="text">
+      <span class="lbl">{label}</span>
+      {#if sub}<span class="sub">{sub}</span>{/if}
+    </span>
+    <span class="control">
+      <input type="range" {min} {max} {step} {value} oninput={(e) => set(Number(e.currentTarget.value))} aria-label={label} />
+      <output class="value">{shown}</output>
+    </span>
+  </label>
+{/snippet}
 
-  <section>
-    <h3>Audio</h3>
-    <label>
-      Sounds
-      <select value={app.settings.audio.soundFont} onchange={(e) => void app.setSoundFont(e.currentTarget.value)} aria-label="Sounds">
-        <option value={BUILTIN_SOUNDFONT}>{soundFontLabel(BUILTIN_SOUNDFONT)}, 1.3 MB</option>
-        {#each app.soundFontFiles as f (f.name)}
-          <option value={f.name}>{soundFontLabel(f.name)}, {mb(f.size)} MB</option>
-        {/each}
-      </select>
-    </label>
-    <div class="buttons">
-      {#if app.soundFonts.downloadPack && !hasPack}
-        <button disabled={app.packProgress !== null} onclick={() => void app.downloadSoundPack()}>
-          {app.packProgress !== null ? `Downloading… ${Math.round(app.packProgress * 100)} %` : `Download better sounds (${PACK.sizeMb} MB)`}
-        </button>
-      {/if}
-      <button onclick={() => sfInput.click()}>Add a SoundFont…</button>
-      {#if app.settings.audio.soundFont !== BUILTIN_SOUNDFONT}
-        <button onclick={() => void app.removeSoundFont(app.settings.audio.soundFont)}>Remove this one</button>
-      {/if}
-      <input
-        type="file"
-        accept=".sf2,.sf3"
-        hidden
-        bind:this={sfInput}
-        onchange={(e) => {
-          const f = e.currentTarget.files?.[0];
-          e.currentTarget.value = '';
-          if (f) void app.addSoundFont(f);
-        }}
-      />
-    </div>
-    <p class="hint">
-      The better sounds are GeneralUser GS by S. Christian Collins: fuller guitars, basses and drums. Any General MIDI SoundFont (.sf2 or
-      .sf3) works too; every track's sound comes from it.
-    </p>
-    <label>
-      Master volume: {Math.round(app.settings.audio.masterVolume * 100)} %
-      <input
-        type="range"
-        min="0"
-        max="1"
-        step="0.05"
-        value={app.settings.audio.masterVolume}
-        oninput={(e) => app.updateSettings((s) => (s.audio.masterVolume = Number(e.currentTarget.value)))}
-      />
-    </label>
-    <label>
-      Reverb: {app.settings.audio.reverb === 0 ? 'off' : `${Math.round(app.settings.audio.reverb * 100)} %`}
-      <input
-        type="range"
-        min="0"
-        max="1"
-        step="0.05"
-        value={app.settings.audio.reverb}
-        oninput={(e) => app.updateSettings((s) => (s.audio.reverb = Number(e.currentTarget.value)))}
-        aria-label="Reverb"
-      />
-    </label>
-    <label>
-      Metronome volume: {Math.round(app.settings.audio.metronomeVolume * 100)} %
-      <input
-        type="range"
-        min="0.1"
-        max="2"
-        step="0.1"
-        value={app.settings.audio.metronomeVolume}
-        oninput={(e) => app.updateSettings((s) => (s.audio.metronomeVolume = Number(e.currentTarget.value)))}
-      />
-    </label>
-    <label>
-      Extra latency offset: {app.settings.audio.latencyOffsetMs} ms
-      <input
-        type="range"
-        min={LATENCY_RANGE[0]}
-        max={LATENCY_RANGE[1]}
-        step="1"
-        value={app.settings.audio.latencyOffsetMs}
-        oninput={(e) => app.updateSettings((s) => (s.audio.latencyOffsetMs = Number(e.currentTarget.value)))}
-      />
-    </label>
-    <div class="calibrate">
-      <div class="flash" bind:this={flash}></div>
-      <p>
-        Your audio device reports {app.autoLatencyMs} ms of output latency, which is already applied. This slider adds to it. Start the click,
-        then move the slider until the flash lands on each click.
-      </p>
-      <button onclick={() => (calibrating ? stopCalibration() : startCalibration())}>{calibrating ? 'Stop click' : 'Start click'}</button>
-    </div>
-  </section>
+<dialog bind:this={dialog} onclose={close} onkeydown={(e) => e.stopPropagation()} aria-labelledby="settings-title">
+  <nav aria-label="Settings sections">
+    <h2 id="settings-title">Settings</h2>
+    {#each sections as s (s)}
+      <button class="nav" class:on={current === s} aria-current={current === s ? 'page' : undefined} onclick={() => go(s)}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[s]} /></svg>
+        {NAMES[s]}
+      </button>
+    {/each}
+    <div class="grow"></div>
+    {#if connect}<span class="version">Fretline {connect.appVersion}</span>{/if}
+  </nav>
 
-  <section>
-    <h3>Practice</h3>
-    <label>
-      Count-in when looping
-      <select
-        value={app.settings.practice.loopCountIn}
-        onchange={(e) => app.setLoopCountIn(e.currentTarget.value as 'firstPass' | 'everyPass')}
-      >
-        <option value="everyPass">Before every pass</option>
-        <option value="firstPass">First pass only</option>
-      </select>
-    </label>
-    <label class="check">
-      <input
-        type="checkbox"
-        checked={app.settings.practice.returnToStart}
-        onchange={(e) => app.updateSettings((s) => (s.practice.returnToStart = e.currentTarget.checked))}
-      />
-      Stop returns to where playback started
-    </label>
-    <label class="check">
-      <input
-        type="checkbox"
-        checked={app.settings.practice.grading}
-        onchange={(e) => app.updateSettings((s) => (s.practice.grading = e.currentTarget.checked))}
-      />
-      Grade loop passes with {key('gradeGood')} / {key('gradeBad')}
-    </label>
-    <label>
-      Daily goal (min, 0 = off)
-      <input
-        type="number"
-        min={DAILY_MINUTES_RANGE[0]}
-        max={DAILY_MINUTES_RANGE[1]}
-        value={app.settings.practice.dailyMinutes}
-        onchange={(e) => app.setDailyMinutes(Number(e.currentTarget.value) || 0)}
-      />
-    </label>
-    <h4>Speed trainer</h4>
-    <p class="hint">Start, target and step come from the song when Claude set them; these are the defaults otherwise.</p>
-    <label>
-      Start %
-      <input type="number" min={TRAINER_PERCENT_RANGE[0]} max={TRAINER_PERCENT_RANGE[1]} value={tr.startPercent} onchange={(e) => setTrainer('startPercent', e)} />
-    </label>
-    <label>
-      Target %
-      <input type="number" min={TRAINER_PERCENT_RANGE[0]} max={TRAINER_PERCENT_RANGE[1]} value={tr.targetPercent} onchange={(e) => setTrainer('targetPercent', e)} />
-    </label>
-    <label>
-      Step %
-      <input type="number" min={TRAINER_STEP_RANGE[0]} max={TRAINER_STEP_RANGE[1]} value={tr.step} onchange={(e) => setTrainer('step', e)} />
-    </label>
-    <label>
-      Speed up
-      <select value={tr.advance} onchange={(e) => app.updateSettings((s) => (s.practice.trainer.advance = e.currentTarget.value as AdvanceRule))}>
-        <option value="afterNGood">After N good passes</option>
-        <option value="everyN">Every N passes</option>
-        <option value="everyPass">Every pass</option>
-      </select>
-    </label>
-    {#if tr.advance !== 'everyPass'}
-      <label>
-        N
-        <input type="number" min={TRAINER_N_RANGE[0]} max={TRAINER_N_RANGE[1]} value={tr.n} onchange={(e) => setTrainer('n', e)} />
-      </label>
-    {/if}
-    <label>
-      On a bad pass
-      <select value={tr.onBad} onchange={(e) => app.updateSettings((s) => (s.practice.trainer.onBad = e.currentTarget.value as OnBad))}>
-        <option value="hold">Hold speed</option>
-        <option value="stepBack">Step back</option>
-      </select>
-    </label>
-    <label>
-      At target
-      <select value={tr.onTarget} onchange={(e) => app.updateSettings((s) => (s.practice.trainer.onTarget = e.currentTarget.value as OnTarget))}>
-        <option value="keep">Keep looping</option>
-        <option value="push">Push one step beyond</option>
-        <option value="stop">Stop</option>
-      </select>
-    </label>
-  </section>
+  <div class="main">
+    <header>
+      <h3>{NAMES[current]}</h3>
+      <button class="ghost close" onclick={close} aria-label="Close">×</button>
+    </header>
 
-  <section>
-    <h3>Claude</h3>
-    <label>
-      Default tuning for new songs
-      <select
-        value={app.settings.claude.defaultTuning}
-        onchange={(e) => app.updateSettings((s) => (s.claude.defaultTuning = e.currentTarget.value))}
-      >
-        {#each tunings as name (name)}
-          <option value={name}>{name}</option>
-        {/each}
-      </select>
-    </label>
-    {#if connect}
-      <p class="hint">
-        <strong>Claude Desktop:</strong> installs the Fretline extension (under 1 MB). Claude Desktop asks you to confirm and runs it with
-        its own Node.js, so nothing else is needed.
-      </p>
-      <div>
-        <button onclick={() => claudeAction('extension')} disabled={busy !== null}>
-          {busy === 'extension' ? 'Downloading…' : 'Install in Claude Desktop'}
-        </button>
-      </div>
-      {#if connect.fretlineHome}
-        <p class="warn">
-          The extension uses the default library folder, not FRETLINE_HOME. Download the server below and use the manual config instead.
-        </p>
-      {/if}
-      <p class="hint">
-        <strong>Claude Code</strong> and other clients: download the server (about 55 MB, it carries its own runtime), then run the
-        command in a terminal.
-      </p>
-      {#if server !== 'current'}
-        <div>
-          <button onclick={() => claudeAction('server')} disabled={busy !== null}>
-            {busy === 'server' ? 'Downloading…' : server === 'outdated' ? 'Update server' : 'Download server'}
-          </button>
-          {#if server === 'outdated'}
-            <span class="hint">Installed {connect.installedVersion}, app {connect.appVersion}.</span>
+    <div class="body" data-section={current}>
+      {#if current === 'general'}
+        <h4>Appearance</h4>
+        <div class="row">
+          <span class="lbl" id="theme-label">Theme</span>
+          <div class="segmented" role="group" aria-labelledby="theme-label">
+            {#each [['dark', 'Dark'], ['light', 'Light']] as const as [v, l] (v)}
+              <button class:on={app.settings.theme === v} aria-pressed={app.settings.theme === v} onclick={() => app.setTheme(v)}>{l}</button>
+            {/each}
+          </div>
+        </div>
+        <div class="row">
+          <span class="text">
+            <span class="lbl" id="view-label">Default view</span>
+            <span class="sub">How a song opens. The top bar switches it any time.</span>
+          </span>
+          <div class="segmented" role="group" aria-labelledby="view-label">
+            {#each [['page', 'Page'], ['horizontal', 'Strip']] as const as [v, l] (v)}
+              <button
+                class:on={app.settings.display.defaultView === v}
+                aria-pressed={app.settings.display.defaultView === v}
+                onclick={() => app.updateSettings((s) => (s.display.defaultView = v))}>{l}</button
+              >
+            {/each}
+          </div>
+        </div>
+        {@render toggle(
+          'Reduced motion',
+          app.settings.display.reducedMotion,
+          (v) => app.updateSettings((s) => (s.display.reducedMotion = v)),
+          'No smooth scrolling while following playback.',
+        )}
+        <h4>Library</h4>
+        {@render toggle('Show the example songs', app.settings.library.showExamples, (v) =>
+          app.updateSettings((s) => (s.library.showExamples = v)),
+        )}
+      {:else if current === 'audio'}
+        <h4>Sounds</h4>
+        <div class="sounds" role="radiogroup" aria-label="Sounds">
+          <div class="sound" class:on={app.settings.audio.soundFont === BUILTIN_SOUNDFONT}>
+            <label class="name">
+              <input
+                type="radio"
+                name="soundfont"
+                checked={app.settings.audio.soundFont === BUILTIN_SOUNDFONT}
+                onchange={() => void app.setSoundFont(BUILTIN_SOUNDFONT)}
+              />
+              {soundFontLabel(BUILTIN_SOUNDFONT)} <span class="sub">· 1.3 MB</span>
+            </label>
+          </div>
+          {#each app.soundFontFiles as f (f.name)}
+            <div class="sound" class:on={app.settings.audio.soundFont === f.name}>
+              <label class="name">
+                <input type="radio" name="soundfont" checked={app.settings.audio.soundFont === f.name} onchange={() => void app.setSoundFont(f.name)} />
+                {soundFontLabel(f.name)} <span class="sub">· {mb(f.size)} MB</span>
+              </label>
+              <button class="small" onclick={() => void app.removeSoundFont(f.name)} aria-label={`Remove ${soundFontLabel(f.name)}`}>Remove</button>
+            </div>
+          {/each}
+          {#if app.soundFonts.downloadPack && !hasPack}
+            <div class="sound">
+              <span class="name"><span>Better sounds <span class="sub">· GeneralUser GS by S. Christian Collins · {PACK.sizeMb} MB</span></span></span>
+              <button class="small" disabled={app.packProgress !== null} onclick={() => void app.downloadSoundPack()}>
+                {app.packProgress !== null ? `Downloading… ${Math.round(app.packProgress * 100)} %` : `Download better sounds (${PACK.sizeMb} MB)`}
+              </button>
+            </div>
           {/if}
         </div>
-      {/if}
-      {#if server !== 'missing'}
-        <div class="snippet">
-          <pre class="wrap">{claudeCodeCommand(connect)}</pre>
-          <button onclick={() => copy('code', claudeCodeCommand(connect!))}>{copied === 'code' ? 'Copied' : 'Copy'}</button>
+        <div class="inline">
+          <button onclick={() => sfInput?.click()}>Add a SoundFont…</button>
+          <span class="sub">Any General MIDI .sf2 or .sf3. Every track's sound comes from it.</span>
+          <input
+            type="file"
+            accept=".sf2,.sf3"
+            hidden
+            bind:this={sfInput}
+            onchange={(e) => {
+              const f = e.currentTarget.files?.[0];
+              e.currentTarget.value = '';
+              if (f) void app.addSoundFont(f);
+            }}
+          />
         </div>
-        <details>
-          <summary class="hint">Claude Desktop without the extension</summary>
-          <p class="hint">
-            Add this to <code>claude_desktop_config.json</code> (Claude Desktop → Settings → Developer → Edit Config), merged into any
-            existing <code>mcpServers</code>, then restart Claude Desktop.
-          </p>
-          <div class="snippet">
-            <pre>{claudeDesktopSnippet(connect)}</pre>
-            <button onclick={() => copy('desktop', claudeDesktopSnippet(connect!))}>{copied === 'desktop' ? 'Copied' : 'Copy'}</button>
+        <h4>Mix</h4>
+        {@render slider('Master volume', app.settings.audio.masterVolume, 0, 1, 0.05, `${Math.round(app.settings.audio.masterVolume * 100)} %`, (v) =>
+          app.updateSettings((s) => (s.audio.masterVolume = v)),
+        )}
+        {@render slider(
+          'Metronome volume',
+          app.settings.audio.metronomeVolume,
+          0.1,
+          2,
+          0.1,
+          `${Math.round(app.settings.audio.metronomeVolume * 100)} %`,
+          (v) => app.updateSettings((s) => (s.audio.metronomeVolume = v)),
+        )}
+        {@render slider(
+          'Reverb',
+          app.settings.audio.reverb,
+          0,
+          1,
+          0.05,
+          app.settings.audio.reverb === 0 ? 'off' : `${Math.round(app.settings.audio.reverb * 100)} %`,
+          (v) => app.updateSettings((s) => (s.audio.reverb = v)),
+          'One room on the whole mix.',
+        )}
+        <h4>Timing</h4>
+        <div class="row">
+          <span class="text">
+            <span class="lbl">Latency offset</span>
+            <span class="sub">
+              Your audio device reports {app.autoLatencyMs} ms, which is already applied. Add more only if the cursor and the sound don't line up.
+            </span>
+          </span>
+          <span class="control">
+            <span class="value">{signed(app.settings.audio.latencyOffsetMs)} ms</span>
+            <button onclick={() => (calibrationOpen ? closeCalibration() : (calibrationOpen = true))} aria-expanded={calibrationOpen}>
+              {calibrationOpen ? 'Done' : 'Calibrate…'}
+            </button>
+          </span>
+        </div>
+        {#if calibrationOpen}
+          <div class="card calibrate">
+            <div class="flash" bind:this={flash}></div>
+            <div>
+              <p class="sub">Start the click, then move the slider until the flash lands on each click.</p>
+              <div class="control">
+                <input
+                  type="range"
+                  min={LATENCY_RANGE[0]}
+                  max={LATENCY_RANGE[1]}
+                  step="1"
+                  value={app.settings.audio.latencyOffsetMs}
+                  oninput={(e) => app.updateSettings((s) => (s.audio.latencyOffsetMs = Number(e.currentTarget.value)))}
+                  aria-label="Extra latency offset"
+                />
+                <output class="value">{signed(app.settings.audio.latencyOffsetMs)} ms</output>
+                <button onclick={() => (calibrating ? stopCalibration() : startCalibration())}>{calibrating ? 'Stop click' : 'Start click'}</button>
+              </div>
+            </div>
           </div>
-        </details>
-      {/if}
-      {#if claudeError}
-        <p class="warn">{claudeError}</p>
-      {/if}
-      <p class="hint">
-        Library folder: <code>{connect.dataDir}</code>. Downloads come from the Fretline v{connect.appVersion}
-        release on GitHub and are checked against its checksums.
-      </p>
-    {:else}
-      <p class="hint">Connecting Claude needs the desktop app.</p>
-    {/if}
-  </section>
-
-  {#if app.updater}
-    <section>
-      <h3>Updates</h3>
-      <label class="check">
-        <input
-          type="checkbox"
-          checked={app.settings.updates.checkAtStartup}
-          onchange={(e) => app.updateSettings((s) => (s.updates.checkAtStartup = e.currentTarget.checked))}
-        />
-        Check for updates at startup
-      </label>
-      <div>
-        <button onclick={() => app.checkForUpdates(true)} disabled={app.updateStatus !== 'idle'}>
-          {app.updateStatus === 'checking' ? 'Checking…' : 'Check now'}
-        </button>
-        {#if connect}
-          <span class="hint">Version {connect.appVersion}</span>
         {/if}
-      </div>
-      {#if app.updateError && !app.update}
-        <p class="warn">{app.updateError}</p>
+      {:else if current === 'practice'}
+        <h4>Looping</h4>
+        <div class="row">
+          <span class="lbl" id="countin-label">Count-in when looping</span>
+          <div class="segmented" role="group" aria-labelledby="countin-label">
+            {#each [['everyPass', 'Every pass'], ['firstPass', 'First pass only']] as const as [v, l] (v)}
+              <button class:on={app.settings.practice.loopCountIn === v} aria-pressed={app.settings.practice.loopCountIn === v} onclick={() => app.setLoopCountIn(v)}
+                >{l}</button
+              >
+            {/each}
+          </div>
+        </div>
+        {@render toggle(
+          'Grade loop passes',
+          app.settings.practice.grading,
+          (v) => app.updateSettings((s) => (s.practice.grading = v)),
+          `Press ${key('gradeGood')} or ${key('gradeBad')} after each pass; the speed trainer uses the grades.`,
+        )}
+        {@render toggle('Stop returns to where playback started', app.settings.practice.returnToStart, (v) =>
+          app.updateSettings((s) => (s.practice.returnToStart = v)),
+        )}
+        <label class="row">
+          <span class="text">
+            <span class="lbl">Daily goal</span>
+            <span class="sub">Minutes a day, shown in the library. 0 turns it off.</span>
+          </span>
+          <span class="control">
+            <input
+              type="number"
+              min={DAILY_MINUTES_RANGE[0]}
+              max={DAILY_MINUTES_RANGE[1]}
+              value={app.settings.practice.dailyMinutes}
+              onchange={(e) => app.setDailyMinutes(Number(e.currentTarget.value) || 0)}
+              aria-label="Daily goal (min, 0 = off)"
+            />
+            <span class="sub">min</span>
+          </span>
+        </label>
+        <h4>Speed trainer defaults</h4>
+        <p class="sub">Used when the song doesn't set its own start, target and step (Claude usually does).</p>
+        <div class="card sentence">
+          Start at
+          <input type="number" min={TRAINER_PERCENT_RANGE[0]} max={TRAINER_PERCENT_RANGE[1]} value={tr.startPercent} onchange={(e) => setTrainer('startPercent', e)} aria-label="Start %" />
+          % and climb to
+          <input type="number" min={TRAINER_PERCENT_RANGE[0]} max={TRAINER_PERCENT_RANGE[1]} value={tr.targetPercent} onchange={(e) => setTrainer('targetPercent', e)} aria-label="Target %" />
+          % in steps of
+          <input type="number" min={TRAINER_STEP_RANGE[0]} max={TRAINER_STEP_RANGE[1]} value={tr.step} onchange={(e) => setTrainer('step', e)} aria-label="Step %" />
+          %.<br />
+          Speed up
+          <select value={tr.advance} onchange={(e) => app.updateSettings((s) => (s.practice.trainer.advance = e.currentTarget.value as AdvanceRule))} aria-label="Speed up">
+            <option value="afterNGood">after N good passes</option>
+            <option value="everyN">every N passes</option>
+            <option value="everyPass">every pass</option>
+          </select>{#if tr.advance !== 'everyPass'}, N =
+            <input type="number" min={TRAINER_N_RANGE[0]} max={TRAINER_N_RANGE[1]} value={tr.n} onchange={(e) => setTrainer('n', e)} aria-label="N" />{/if}.<br />
+          On a bad pass
+          <select value={tr.onBad} onchange={(e) => app.updateSettings((s) => (s.practice.trainer.onBad = e.currentTarget.value as OnBad))} aria-label="On a bad pass">
+            <option value="hold">hold speed</option>
+            <option value="stepBack">step back</option>
+          </select>; at the target
+          <select value={tr.onTarget} onchange={(e) => app.updateSettings((s) => (s.practice.trainer.onTarget = e.currentTarget.value as OnTarget))} aria-label="At target">
+            <option value="keep">keep looping</option>
+            <option value="push">push one step beyond</option>
+            <option value="stop">stop</option>
+          </select>.
+        </div>
+      {:else if current === 'claude'}
+        <p class="sub">Let Claude write songs straight into your library. Pick the app you use.</p>
+        {#if connect}
+          <div class="card app">
+            <div class="text">
+              <span class="lbl strong">Claude Desktop</span>
+              <span class="sub">Installs the Fretline extension (under 1 MB). Claude Desktop asks you to confirm and runs it with its own Node.js.</span>
+            </div>
+            <button class="primary" onclick={() => claudeAction('extension')} disabled={busy !== null}>
+              {busy === 'extension' ? 'Downloading…' : 'Install in Claude Desktop'}
+            </button>
+          </div>
+          {#if connect.fretlineHome}
+            <p class="warn">The extension uses the default library folder, not FRETLINE_HOME. Download the server below and use the manual config instead.</p>
+          {/if}
+          <div class="card">
+            <div class="head">
+              <span class="lbl strong">Claude Code and other apps</span>
+              {#if server === 'current'}
+                <span class="ok">● Server {connect.installedVersion} installed</span>
+              {:else if server === 'outdated'}
+                <span class="sub">Installed {connect.installedVersion}, app {connect.appVersion}</span>
+              {/if}
+            </div>
+            {#if server !== 'current'}
+              <p class="sub">Download the server (about 55 MB, it carries its own runtime), then run the command it shows in a terminal.</p>
+              <div>
+                <button onclick={() => claudeAction('server')} disabled={busy !== null}>
+                  {busy === 'server' ? 'Downloading…' : server === 'outdated' ? 'Update server' : 'Download server'}
+                </button>
+              </div>
+            {/if}
+            {#if server !== 'missing'}
+              <p class="sub">Run this once in a terminal:</p>
+              <div class="snippet">
+                <pre class="wrap">{claudeCodeCommand(connect)}</pre>
+                <button onclick={() => copy('code', claudeCodeCommand(connect!))}>{copied === 'code' ? 'Copied' : 'Copy'}</button>
+              </div>
+            {/if}
+          </div>
+          {#if claudeError}
+            <p class="warn">{claudeError}</p>
+          {/if}
+        {:else}
+          <p class="sub">Connecting Claude needs the desktop app.</p>
+        {/if}
+        <h4>Songs</h4>
+        <label class="row">
+          <span class="text">
+            <span class="lbl">Default tuning for new songs</span>
+            <span class="sub">Claude uses it unless you ask for another.</span>
+          </span>
+          <select value={app.settings.claude.defaultTuning} onchange={(e) => app.updateSettings((s) => (s.claude.defaultTuning = e.currentTarget.value))}>
+            {#each tunings as name (name)}
+              <option value={name}>{name}</option>
+            {/each}
+          </select>
+        </label>
+        {#if connect}
+          <details>
+            <summary>Advanced</summary>
+            {#if server !== 'missing'}
+              <p class="sub">
+                <strong>Claude Desktop without the extension:</strong> add this to <code>claude_desktop_config.json</code> (Claude Desktop → Settings
+                → Developer → Edit Config), merged into any existing <code>mcpServers</code>, then restart Claude Desktop.
+              </p>
+              <div class="snippet">
+                <pre>{claudeDesktopSnippet(connect)}</pre>
+                <button onclick={() => copy('desktop', claudeDesktopSnippet(connect!))}>{copied === 'desktop' ? 'Copied' : 'Copy'}</button>
+              </div>
+            {:else}
+              <p class="sub">Download the server above to get a manual config for Claude Desktop.</p>
+            {/if}
+            <p class="sub">
+              Library folder: <code>{connect.dataDir}</code>. Downloads come from the Fretline v{connect.appVersion} release on GitHub and are
+              checked against its checksums.
+            </p>
+          </details>
+        {/if}
+      {:else if current === 'shortcuts'}
+        <div class="inline">
+          <input type="search" placeholder="Filter shortcuts" aria-label="Filter shortcuts" bind:value={filter} />
+          <button onclick={resetShortcuts} disabled={!customised}>Reset all</button>
+        </div>
+        <p class="sub">Click a shortcut, then press the new key. Esc resets it to the default.</p>
+        {#each shownGroups as g (g.name)}
+          <h4>{g.name}</h4>
+          <div class="keys">
+            {#each g.actions as a (a)}
+              <div class="keyrow">
+                <span>{labels[a]}</span>
+                <button
+                  class="key"
+                  class:capturing={capturing === a}
+                  onclick={() => (capturing = a)}
+                  onkeydown={(e) => capture(e, a)}
+                  aria-label={capturing === a ? `${labels[a]}: press a key` : `${labels[a]}: ${key(a)}`}
+                >
+                  {capturing === a ? 'Press a key…' : key(a)}
+                </button>
+              </div>
+            {/each}
+          </div>
+        {:else}
+          <p class="sub">No shortcut matches “{filter}”.</p>
+        {/each}
+        <p class="sub foot">1–8 solo a track, Shift+1–8 mute it.</p>
+      {:else if current === 'updates' && app.updater}
+        <div class="card app">
+          <div class="text">
+            <span class="lbl strong">Fretline {connect?.appVersion ?? ''}</span>
+            {#if app.updateError && !app.update}
+              <span class="warn">{app.updateError}</span>
+            {/if}
+          </div>
+          <button onclick={() => app.checkForUpdates(true)} disabled={app.updateStatus !== 'idle'}>
+            {app.updateStatus === 'checking' ? 'Checking…' : 'Check now'}
+          </button>
+        </div>
+        {@render toggle('Check for updates at startup', app.settings.updates.checkAtStartup, (v) =>
+          app.updateSettings((s) => (s.updates.checkAtStartup = v)),
+        )}
+        <p class="sub">
+          Updates come from Fretline's GitHub releases and are installed only if they carry the release signature. A downloaded Claude server
+          (MCP) is updated with the app; the Claude Desktop extension is not, so install it again from the new version.
+        </p>
       {/if}
-      <p class="hint">
-        Updates come from Fretline's GitHub releases and are installed only if they carry the release signature. A downloaded Claude
-        server (MCP) is updated with the app; the Claude Desktop extension is not, so install it again from the new version.
-      </p>
-    </section>
-  {/if}
-
-  <section>
-    <h3>Shortcuts</h3>
-    <p class="hint">Click a shortcut, then press the new key. Esc resets it to the default.</p>
-    <div class="keys">
-      {#each listed as a (a)}
-        <span>{labels[a]}</span>
-        <button
-          class="key"
-          class:capturing={capturing === a}
-          onclick={() => (capturing = a)}
-          onkeydown={(e) => capture(e, a)}
-          aria-label={capturing === a ? `${labels[a]}: press a key` : `${labels[a]}: ${key(a)}`}
-        >
-          {capturing === a ? 'Press a key…' : bindingLabel(app.settings.shortcuts[a] ?? DEFAULT_SHORTCUTS[a])}
-        </button>
-      {/each}
     </div>
-    <p class="hint">1–8 solo a track, Shift+1–8 mute it.</p>
-  </section>
+  </div>
 </dialog>
 
 <style>
   dialog {
-    width: min(560px, 92vw);
-    max-height: 86vh;
+    width: min(760px, 94vw);
+    height: min(560px, 88vh);
     padding: 0;
     border: 1px solid var(--border);
-    border-radius: 10px;
+    border-radius: 12px;
     background: var(--surface);
     color: var(--text);
+    overflow: hidden;
+  }
+  dialog[open] {
+    display: flex;
   }
   dialog::backdrop {
     background: rgb(0 0 0 / 0.5);
+  }
+  nav {
+    width: 184px;
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 14px 10px;
+    background: var(--bg);
+    border-right: 1px solid var(--border);
+  }
+  h2 {
+    margin: 2px 10px 12px;
+    font-size: 15px;
+  }
+  .nav {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 7px 10px;
+    text-align: left;
+    background: none;
+    border-color: transparent;
+    color: var(--text-dim);
+  }
+  .nav:hover:not(:disabled) {
+    background: var(--surface2);
+    color: var(--text);
+  }
+  .nav.on {
+    background: var(--surface2);
+    color: var(--text);
+    border-color: transparent;
+    box-shadow: inset 2px 0 0 var(--accent);
+  }
+  .nav svg {
+    width: 16px;
+    height: 16px;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .grow {
+    flex: 1;
+  }
+  .version {
+    padding: 0 10px;
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+  .main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
   }
   header {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 12px 16px;
+    padding: 12px 16px 10px 20px;
     border-bottom: 1px solid var(--border);
-    position: sticky;
-    top: 0;
-    background: var(--surface);
   }
-  h2 {
+  h3 {
     margin: 0;
     font-size: 16px;
   }
-  h3 {
-    margin: 0 0 8px;
-    font-size: 13px;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--text-dim);
+  .close {
+    font-size: 16px;
+    padding: 2px 9px;
   }
-  section {
-    padding: 12px 16px;
-    border-bottom: 1px solid var(--border);
-    display: grid;
-    gap: 10px;
-  }
-  label {
-    display: grid;
-    grid-template-columns: 1fr 1.2fr;
-    align-items: center;
-    gap: 12px;
-  }
-  label.check {
+  .body {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: 14px 20px 20px;
     display: flex;
-  }
-  .buttons {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
+    flex-direction: column;
+    gap: 6px;
   }
   h4 {
-    margin: 6px 0 0;
-    font-size: 13px;
+    margin: 14px 0 0;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-dim);
   }
-  .calibrate {
+  h4:first-child {
+    margin-top: 0;
+  }
+  .row {
     display: grid;
-    grid-template-columns: 48px 1fr auto;
-    gap: 12px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 16px;
     align-items: center;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
   }
-  .calibrate p,
-  .hint {
+  .text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .lbl.strong {
+    font-weight: 600;
+  }
+  .sub,
+  p.sub {
     margin: 0;
     font-size: 12px;
     color: var(--text-dim);
@@ -558,18 +720,199 @@
     font-size: 12px;
     color: var(--danger);
   }
+  .ok {
+    font-size: 12px;
+    color: var(--good);
+  }
+  .control {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .control input[type='range'] {
+    width: 170px;
+  }
+  .value {
+    min-width: 48px;
+    text-align: right;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+  .segmented {
+    display: inline-flex;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .segmented button {
+    border: 0;
+    border-radius: 0;
+    background: none;
+    color: var(--text-dim);
+  }
+  .segmented button.on {
+    background: color-mix(in srgb, var(--accent) 22%, var(--surface2));
+    color: var(--text);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+  .switch {
+    appearance: none;
+    position: relative;
+    width: 34px;
+    height: 20px;
+    margin: 0;
+    border-radius: 10px;
+    border: 1px solid var(--control-border);
+    background: var(--surface2);
+    cursor: pointer;
+  }
+  .switch::after {
+    content: '';
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--text-dim);
+    transition: left 0.12s;
+  }
+  .switch:checked {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+  .switch:checked::after {
+    left: 17px;
+    background: var(--accent-text);
+  }
+  .card {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    background: var(--surface2);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .card.app {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .card .head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+  }
+  .primary {
+    flex: none;
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-text);
+    font-weight: 600;
+  }
+  .primary:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--accent) 85%, white);
+  }
+  .sounds {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .sound {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface2);
+    min-height: 40px;
+  }
+  .sound.on {
+    border-color: var(--accent);
+  }
+  .sound input {
+    accent-color: var(--accent);
+    margin: 0;
+  }
+  .sound .name {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .sound label.name {
+    cursor: pointer;
+  }
+  .small {
+    flex: none;
+    padding: 2px 10px;
+    font-size: 12px;
+  }
+  .inline {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 4px;
+  }
+  .inline input[type='search'] {
+    flex: 1;
+  }
+  .calibrate {
+    flex-direction: row;
+    align-items: center;
+    gap: 14px;
+  }
+  .calibrate > div:last-child {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .calibrate input[type='range'] {
+    flex: 1;
+    width: auto;
+  }
+  .flash {
+    width: 44px;
+    height: 44px;
+    flex: none;
+    border-radius: 8px;
+    background: var(--accent);
+    opacity: 0.08;
+  }
+  input[type='number'] {
+    width: 64px;
+  }
+  .sentence {
+    display: block;
+    line-height: 2.4;
+  }
+  .sentence input[type='number'] {
+    width: 58px;
+    line-height: 1.4;
+  }
+  .sentence select {
+    padding: 3px 6px;
+    line-height: 1.4;
+  }
   .snippet {
     display: grid;
-    grid-template-columns: 1fr auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 8px;
     align-items: start;
   }
   .snippet pre {
     margin: 0;
-    padding: 8px;
+    padding: 7px 9px;
     overflow-x: auto;
     border: 1px solid var(--border);
     border-radius: 6px;
+    background: var(--bg);
     font-family: var(--mono);
     font-size: 11px;
     user-select: text;
@@ -579,30 +922,56 @@
     white-space: pre-wrap;
     word-break: break-all;
   }
+  details {
+    margin-top: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  details[open] > :not(summary) {
+    margin-top: 8px;
+  }
+  summary {
+    cursor: pointer;
+    font-size: 13px;
+    color: var(--text-dim);
+  }
   code {
     font-family: var(--mono);
     font-size: 11px;
     word-break: break-all;
   }
-  .flash {
-    width: 48px;
-    height: 48px;
-    border-radius: 8px;
-    background: var(--accent);
-    opacity: 0.08;
-  }
   .keys {
     display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 4px 12px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 24px;
+  }
+  .keyrow {
+    display: flex;
     align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 3px 0;
+    border-bottom: 1px solid var(--border);
+    min-width: 0;
+  }
+  .keyrow span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .key {
-    min-width: 110px;
+    flex: none;
+    min-width: 92px;
+    padding: 2px 8px;
     font-family: var(--mono);
     font-size: 12px;
   }
   .key.capturing {
     border-color: var(--accent);
+  }
+  .foot {
+    margin-top: 10px;
   }
 </style>
