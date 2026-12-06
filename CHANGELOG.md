@@ -4,6 +4,16 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-06
+
+### Changed
+
+- UI redesign: a new top bar and a dock with a section timeline, a tags dropdown and cleaner rows in the library, and a Tracks popover (`X`) that replaces the always-visible mixer bar.
+
+### Fixed
+
+- The playback cursor no longer jumps from beat to beat after bar 1.
+
 ## [0.3.0] - 2026-12-06
 
 ### Added
