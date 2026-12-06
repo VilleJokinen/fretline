@@ -9,6 +9,7 @@ import type { ServerContext } from './context.ts';
 import { ToolError } from './errors.ts';
 import { applyPatch, type PatchOp } from './patch.ts';
 import { diagnosticsText, fail, guard, ok } from './result.ts';
+import { critiqueBrief } from './critique.ts';
 import { reviewSong } from './review.ts';
 import { queueOpen, readAppStatus } from './runtime.ts';
 import { formatSpec, SPEC_SECTIONS, userDefaults } from './spec.ts';
@@ -178,7 +179,32 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
         const r = reviewSong(c.song);
         const warnings = c.diagnostics.filter((d) => d.severity === 'warning');
         const text = warnings.length ? `${r.text}\n\nValidator warnings:\n${diagnosticsText(warnings)}` : r.text;
-        return ok(text, { flags: r.flags, diagnostics: c.diagnostics }, false);
+        // Text only: clients such as Claude Code show structuredContent instead of the text when both are set.
+        return { content: [{ type: 'text' as const, text }] };
+      }),
+  );
+
+  server.registerTool(
+    'critique_song',
+    {
+      title: 'Critique and revise a song',
+      description:
+        "Gives you a saved song as text tab and rhythm grids with a producer's brief, so that you critique it yourself: you name the three " +
+        'changes that would most improve it as music (hook, groove, shape), then apply them with patch_song or update_song. ' +
+        "Pass the user's request. The tool returns no critique of its own.",
+      inputSchema: z.object({
+        id,
+        request: z.string().optional().describe("The user's request, in their words."),
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    async ({ id: songId, request }) =>
+      guard(log, 'critique_song', async () => {
+        const stored = await lib.getJson(songId);
+        const c = check(stored.song);
+        if (!c.ok || !c.song) return invalid(c);
+        // Text only: with structuredContent, Claude Code would show the model the JSON and drop the brief.
+        return { content: [{ type: 'text' as const, text: critiqueBrief(c.song, songId, request) }] };
       }),
   );
 
@@ -207,9 +233,18 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
         const saved = await lib.create(c.song);
         const appRunning = await openIfAsked(saved.id, open);
         log.info(`create_song ${saved.id} "${saved.song.meta.title}"`);
-        const data = { id: saved.id, revision: saved.revision, appRunning, opened: open && appRunning, diagnostics: c.diagnostics };
+        const data = {
+          id: saved.id,
+          revision: saved.revision,
+          appRunning,
+          opened: open && appRunning,
+          diagnostics: c.diagnostics,
+          // In data too: clients that show structuredContent never see the text summary.
+          next: `Call critique_song with id ${saved.id} and the user's request, then write your critique and revise the song as the brief says.`,
+        };
         const where = !open ? 'Saved.' : appRunning ? 'Saved and opening in Fretline.' : 'Saved. Open Fretline to play it.';
-        return ok(`${where} id ${saved.id}, revision 1, ${counts(c.diagnostics)}.${warningNote(c.diagnostics)}`, data);
+        const next = `\nNext: call critique_song with id ${saved.id} and the user's request, then write your critique and revise the song as the brief says.`;
+        return ok(`${where} id ${saved.id}, revision 1, ${counts(c.diagnostics)}.${warningNote(c.diagnostics)}${next}`, data);
       }),
   );
 

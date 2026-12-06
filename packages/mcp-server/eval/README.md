@@ -95,3 +95,36 @@ No gain: scores fell slightly (within noise for Sonnet), and fixing flags seems 
 ideas for mechanical fixes. So the tool ships for reviewing or editing an existing song, and the
 default writing flow stays as in round 2. A different shape may still help (e.g. reviewing only the
 flags with no grids, or a review by a second model), but this one doesn't.
+
+Note found in round 4: Claude Code shows a tool's `structuredContent` to the model instead of its text
+when both are set, so in round 3 Claude saw the flags as JSON but never the grids. Text-first tools
+(`review_song`, `critique_song`) now return text only.
+
+### Round 4: critique and revise after saving (2026-12-06)
+
+`critic.ts` copies a finished label, has a critic write a producer's critique of each song (three
+changes to hook, groove and shape, from the text tab and grids) and resumes the writer's own session
+(`--fork-session`) to apply it. `pairwise.ts` asks a blind judge which of two versions is better, twice
+with the order swapped (vote −4…+4), which is less noisy than comparing two 1–10 scores.
+
+| experiment (vs its own first draft) | revised preferred | draft preferred | even |
+|---|---:|---:|---:|
+| Opus critic, 16 cases × 2 models | 29 | 2 | 1 |
+| writer critiques itself from the same brief, 16 runs | 14 | 1 | 1 |
+| head to head: Opus critic vs self-critique, 16 runs | 9 | 7 | 0 |
+
+A second model adds little over the brief and costs about 3× per song, so the brief ships as the
+`critique_song` tool, which `create_song` points to as the next step. Shipped flow, 10 cases × 2 models,
+against round 2 (`iter2`):
+
+| | Sonnet | Opus |
+|---|---|---|
+| revised after the critique | 8 of 10 | 7 of 10 |
+| final vs its own draft (final–draft–even) | 7–0–3 | 5–1–4 |
+| final vs round 2 (final–round 2–even) | 6–4–0, mean vote +0.1 | 7–2–1, mean vote +1.2 |
+| cost per song (round 2) | $0.58 ($0.44) | $0.90 ($0.77) |
+
+Same-code noise for this comparison (round 2 vs its rerun, Sonnet) was 6–4. A first version that also
+said "then critique_song" in the server instructions and the tool description made the first drafts
+worse (they lost 3–14 to round 2), as if Claude wrote a quicker draft knowing a revision would come;
+so the revision step is announced only in `create_song`'s result.

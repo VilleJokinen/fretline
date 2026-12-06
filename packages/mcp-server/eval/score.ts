@@ -548,6 +548,13 @@ function scoreRun(label: string, dir: string): Row {
   const run = JSON.parse(readFileSync(join(dir, 'run.json'), 'utf8'));
   const c = cases.find((x) => x.id === run.case)!;
   const t = readTranscript(join(dir, 'transcript.jsonl'));
+  // critic.ts runs: add the critique and the revise pass.
+  if (existsSync(join(dir, 'transcript-revise.jsonl'))) {
+    const r = readTranscript(join(dir, 'transcript-revise.jsonl'));
+    t.cost += r.cost;
+    t.invalid += r.invalid;
+  }
+  if (existsSync(join(dir, 'critique.json'))) t.cost += JSON.parse(readFileSync(join(dir, 'critique.json'), 'utf8')).cost ?? 0;
   const song = latestSong(join(dir, 'home'));
   const original = c.seed ? (JSON.parse(readFileSync(join(here, '../../fixtures/valid', c.seed), 'utf8')) as Song) : null;
   const edited = !c.seed || (song && (song.meta.revision ?? 1) > 1);
