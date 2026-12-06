@@ -13,6 +13,7 @@
   import StatsPanel from './components/StatsPanel.svelte';
   import TopBar from './components/TopBar.svelte';
   import Transport from './components/Transport.svelte';
+  import WelcomeDialog from './components/WelcomeDialog.svelte';
   import UpdateBanner from './components/UpdateBanner.svelte';
   import ZoomControl from './components/ZoomControl.svelte';
 
@@ -141,6 +142,7 @@
 
 <UpdateBanner {app} />
 <SettingsDialog {app} />
+<WelcomeDialog {app} />
 <ShortcutHelp {app} />
 <CommandPalette {app} />
 
