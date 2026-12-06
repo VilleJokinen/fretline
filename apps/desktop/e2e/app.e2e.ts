@@ -161,12 +161,42 @@ test('settings dialog switches theme and persists it across reload', async ({ pa
   await page.getByRole('button', { name: 'Settings' }).click();
   const dialog = page.locator('dialog', { has: page.getByRole('heading', { name: 'Settings' }) });
   await expect(dialog).toBeVisible();
-  await dialog.getByLabel('Theme').selectOption('light');
+  await dialog.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'Light' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await dialog.getByRole('button', { name: 'Close' }).click();
   await expect(dialog).toBeHidden();
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+});
+
+test('every settings section fits the dialog at the minimum window size', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 640 });
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const dialog = page.locator('dialog[open]');
+  const nav = dialog.getByRole('navigation', { name: 'Settings sections' });
+  const names = await nav.getByRole('button').allTextContents();
+  expect(names.map((n) => n.trim())).toEqual(expect.arrayContaining(['General', 'Audio', 'Practice', 'Claude', 'Shortcuts']));
+  for (const name of names) {
+    await nav.getByRole('button', { name: name.trim(), exact: true }).click();
+    await expect(dialog.getByRole('heading', { level: 3 })).toHaveText(name.trim());
+    if (name.trim() === 'Audio') await dialog.getByRole('button', { name: 'Calibrate…' }).click();
+    const box = (await dialog.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(1024);
+    expect(box.y + box.height).toBeLessThanOrEqual(640);
+    // Nothing spills sideways: the panel never scrolls horizontally, and no control sticks out of it.
+    const over = await dialog.locator('.body').evaluate((el) => {
+      const right = el.getBoundingClientRect().right;
+      const worst = Math.max(0, ...[...el.querySelectorAll('*')].map((c) => c.getBoundingClientRect().right - right));
+      return { scroll: el.scrollWidth - el.clientWidth, worst };
+    });
+    expect(over, name).toEqual({ scroll: 0, worst: 0 });
+  }
+  // The dialog reopens on the section used last.
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await expect(dialog.getByRole('heading', { level: 3 })).toHaveText(names.at(-1)!.trim());
 });
 
 test('stats panel opens and closes', async ({ page }) => {
@@ -308,11 +338,12 @@ test('adds a SoundFont in settings, plays with it, and goes back to the built-in
   const sonivox = readFileSync(join(import.meta.dirname, '../public/soundfont/sonivox.sf2'));
   await openSong(page, 'Glass Harbor');
   await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: 'Audio', exact: true }).click();
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Add a SoundFont…' }).click();
   await (await chooser).setFiles({ name: 'My Sounds.sf2', mimeType: 'application/octet-stream', buffer: sonivox });
-  const sounds = page.getByRole('combobox', { name: 'Sounds' });
-  await expect(sounds).toHaveValue('My Sounds.sf2');
+  const sounds = page.getByRole('radiogroup', { name: 'Sounds' });
+  await expect(sounds.getByRole('radio', { name: /My Sounds/ })).toBeChecked();
   const ready = () => page.evaluate(() => (window as any).fretline.soundFontReady);
   await expect.poll(ready, { timeout: 15_000 }).toBe(true);
   await page.keyboard.press('Escape');
@@ -320,7 +351,7 @@ test('adds a SoundFont in settings, plays with it, and goes back to the built-in
   await expect.poll(async () => (await state(page)).playing).toBe(true);
   await page.keyboard.press('Space');
   await page.getByRole('button', { name: 'Settings' }).click();
-  await sounds.selectOption('default');
+  await sounds.getByRole('radio', { name: /Built-in/ }).check();
   await expect.poll(() => page.evaluate(() => (window as any).fretline.settings.audio.soundFont)).toBe('default');
   await expect.poll(ready, { timeout: 15_000 }).toBe(true);
   expect(errors).toEqual([]);
@@ -330,6 +361,7 @@ test('the reverb setting routes playback through the reverb bus', async ({ page 
   const errors = watchErrors(page);
   await openSong(page, 'Glass Harbor');
   await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: 'Audio', exact: true }).click();
   await page.getByRole('slider', { name: 'Reverb' }).fill('0.5');
   await expect.poll(() => page.evaluate(() => (window as any).fretline.settings.audio.reverb)).toBe(0.5);
   await page.keyboard.press('Escape');
