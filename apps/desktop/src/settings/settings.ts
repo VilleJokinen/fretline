@@ -83,7 +83,7 @@ export const GOAL_BPM_RANGE = [20, 400] as const;
 export const DEFAULT_SETTINGS: Settings = {
   version: 1,
   theme: 'dark',
-  audio: { soundFont: 'default', latencyOffsetMs: 0, masterVolume: 0.9, metronomeVolume: 1, reverb: 0.2 },
+  audio: { soundFont: 'default', latencyOffsetMs: 0, masterVolume: 0.9, metronomeVolume: 1, reverb: 0 },
   practice: {
     countIn: false,
     loopCountIn: 'everyPass',

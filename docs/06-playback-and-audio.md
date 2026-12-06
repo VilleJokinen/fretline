@@ -54,7 +54,7 @@ All alphaTab calls go through `player/AlphaTabPlayer.ts`. No other module import
 
 ## Reverb
 
-alphaSynth (TinySoundFont) has no reverb or chorus, and it mixes every track inside one AudioWorklet with one stereo output. So Fretline has one **whole-mix reverb** (Settings → Audio → Reverb, 0–100 %, default 20 %), in `player/reverb.ts`:
+alphaSynth (TinySoundFont) has no reverb or chorus, and it mixes every track inside one AudioWorklet with one stereo output. So Fretline has one **whole-mix reverb** (Settings → Audio → Reverb, 0–100 %, off by default), in `player/reverb.ts`:
 
 - alphaTab connects its worklet to `ctx.destination` and makes a new worklet on every play. The reverb bus shadows `destination` on that context instance (`Object.defineProperty`), so alphaTab connects into the bus, and the bus feeds the real destination. This leans on alphaTab internals (`api.player.output.context`, the `ctx.destination` connect); recheck on an alphaTab upgrade.
 - Dry path: gain only, no added latency, so latency compensation is unchanged. Wet path: a `ConvolverNode` with a generated 2.2 s stereo impulse response, connected only while the amount is above 0.
