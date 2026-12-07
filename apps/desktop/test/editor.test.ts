@@ -126,6 +126,20 @@ describe('editor session', () => {
     expect(ed.song).toEqual(song());
   });
 
+  test('track ops: add moves the caret to the new track; the edited track can’t be removed; undo', () => {
+    const ed = new EditorSession(song(), 'gtr', { string: 6 });
+    ed.run({ kind: 'addTrack', trackKind: 'bass' });
+    expect(ed.song.tracks.map((t) => t.id)).toEqual(['gtr', 'bass']);
+    expect(ed.caret).toMatchObject({ trackId: 'bass', string: 1, beat: 0 });
+    expect(ed.run({ kind: 'removeTrack', trackId: 'bass' }).message).toMatch(/Switch to another track/);
+    expect(ed.run({ kind: 'editTrack', trackId: 'gtr' }).caretMoved).toBe(true);
+    ed.run({ kind: 'removeTrack', trackId: 'bass' });
+    expect(ed.song.tracks).toHaveLength(1);
+    ed.run({ kind: 'undo' });
+    ed.run({ kind: 'undo' });
+    expect(ed.song).toEqual(song());
+  });
+
   test('an impossible edit reports a message instead of throwing', () => {
     const ed = new EditorSession(song(), 'gtr', { string: 6 });
     expect(ed.run({ kind: 'tie' }).message).toMatch(/Nothing to tie/);
