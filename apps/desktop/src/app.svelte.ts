@@ -432,8 +432,10 @@ export class App {
       this.syncPractice();
       this.updateDaily();
     }, IDLE_CHECK_MS);
-    if (this.onBeforeClose) this.onBeforeClose(() => this.endPractice());
-    else window.addEventListener('pagehide', () => void this.endPractice());
+    // Closing within the 1.5 s autosave delay would lose the last edits: write them first.
+    const beforeClose = () => Promise.all([this.flushSave(), this.endPractice()]).then(() => {});
+    if (this.onBeforeClose) this.onBeforeClose(beforeClose);
+    else window.addEventListener('pagehide', () => void beforeClose());
     await this.refreshLibrary();
     void this.refreshDaily();
     this.statsBackend
