@@ -1,0 +1,104 @@
+<script lang="ts">
+  import type { App } from '../app.svelte.ts';
+
+  let { app }: { app: App } = $props();
+  let dialog: HTMLDialogElement;
+
+  $effect(() => {
+    if (app.historyOpen && !dialog.open) dialog.showModal();
+    if (!app.historyOpen && dialog.open) dialog.close();
+  });
+
+  const fmt = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  function when(iso: string | undefined): string {
+    if (!iso) return '';
+    const t = Date.parse(iso);
+    if (!Number.isFinite(t)) return '';
+    const min = Math.round((Date.now() - t) / 60_000);
+    if (min < 1) return 'just now';
+    if (min < 60) return `${min} min ago`;
+    return fmt.format(t);
+  }
+  const who = (by: string | undefined) => (by === 'claude' ? 'Claude' : by === 'user' ? 'You' : '');
+</script>
+
+<dialog bind:this={dialog} aria-labelledby="history-title" oncancel={() => (app.historyOpen = false)}>
+  <h2 id="history-title">History: {app.current?.title}</h2>
+  <p class="sub">The last 20 versions. Restoring one saves it as the newest version, so you can undo that too.</p>
+  <ul>
+    {#each app.revisions as r (r.revision)}
+      <li>
+        <span class="rev">#{r.revision}</span>
+        <span class="who" class:claude={r.updatedBy === 'claude'}>{who(r.updatedBy)}</span>
+        <span class="when">{when(r.updatedAt)}</span>
+        {#if r.current}
+          <span class="now">Current</span>
+        {:else}
+          <button onclick={() => void app.restoreRevision(r.revision)} aria-label="Restore version {r.revision}">Restore</button>
+        {/if}
+      </li>
+    {:else}
+      <li class="sub">No earlier versions yet.</li>
+    {/each}
+  </ul>
+  <div class="actions">
+    <button onclick={() => (app.historyOpen = false)}>Close</button>
+  </div>
+</dialog>
+
+<style>
+  dialog {
+    width: min(460px, 94vw);
+    max-height: min(560px, 90vh);
+    padding: 20px 24px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--text);
+  }
+  dialog::backdrop {
+    background: rgb(0 0 0 / 0.5);
+  }
+  h2 {
+    margin: 0 0 4px;
+    font-size: 17px;
+  }
+  .sub {
+    margin: 0;
+    color: var(--text-dim);
+    font-size: 13px;
+  }
+  ul {
+    list-style: none;
+    margin: 14px 0 0;
+    padding: 0;
+    max-height: 360px;
+    overflow: auto;
+  }
+  li {
+    display: grid;
+    grid-template-columns: 3em 5em 1fr auto;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 0;
+    border-top: 1px solid var(--border);
+    font-variant-numeric: tabular-nums;
+  }
+  .rev,
+  .when {
+    color: var(--text-dim);
+  }
+  .claude {
+    color: var(--accent);
+  }
+  .now {
+    color: var(--text-dim);
+    font-size: 12px;
+    padding: 0 10px;
+  }
+  .actions {
+    margin-top: 14px;
+    display: flex;
+    justify-content: flex-end;
+  }
+</style>

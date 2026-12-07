@@ -18,6 +18,15 @@ export interface SongEntry {
   source: 'builtin' | 'imported';
   addedAt: number;
   difficulty?: number;
+  /** Someone other than the author changed it (meta.editedBy), e.g. you edited a Claude song. */
+  edited?: boolean;
+}
+
+export interface Revision {
+  revision: number;
+  updatedAt?: string;
+  updatedBy?: 'claude' | 'user';
+  current: boolean;
 }
 
 export type LoadedSource =
@@ -44,6 +53,10 @@ export interface LibraryBackend {
    * session: those don't add a history entry (history keeps 20, docs/09).
    */
   saveSong?(id: string, json: string, baseRevision: number, squash: boolean): Promise<number>;
+  /** A Song JSON song's revisions, newest first (the current file, then history/). Missing without history. */
+  history?(id: string): Promise<Revision[]>;
+  /** The text of an earlier revision from history/. */
+  readRevision?(id: string, revision: number): Promise<string>;
   /** Songs changed on disk outside the app; `'*'` means rescan everything. */
   onChange?(fn: (ids: string[]) => void): void;
 }
@@ -98,6 +111,7 @@ export function entryFromMeta(
     source,
     addedAt,
     difficulty: typeof meta.difficulty === 'number' ? meta.difficulty : undefined,
+    edited: Array.isArray(meta.editedBy) && meta.editedBy.some((x) => x !== author) ? true : undefined,
   };
 }
 
@@ -258,7 +272,26 @@ interface StoredFile {
   title: string;
   artist?: string;
   addedAt: number;
+  /** Earlier Song JSON revisions (tab editor saves), oldest first, at most 20 like history/. */
+  history?: { revision: number; bytes: Uint8Array }[];
 }
+
+const metaOfBytes = (bytes: Uint8Array): { revision?: unknown; updatedAt?: unknown; updatedBy?: unknown } => {
+  try {
+    return (JSON.parse(new TextDecoder().decode(bytes)) as { meta?: object }).meta ?? {};
+  } catch {
+    return {};
+  }
+};
+const revisionEntry = (bytes: Uint8Array, current: boolean, revision?: number): Revision => {
+  const m = metaOfBytes(bytes);
+  return {
+    revision: revision ?? (typeof m.revision === 'number' && m.revision >= 1 ? m.revision : 1),
+    current,
+    ...(typeof m.updatedAt === 'string' ? { updatedAt: m.updatedAt } : {}),
+    ...(m.updatedBy === 'claude' || m.updatedBy === 'user' ? { updatedBy: m.updatedBy } : {}),
+  };
+};
 
 function idb<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -360,8 +393,8 @@ export class BrowserLibrary implements LibraryBackend {
     await idb('readwrite', (s) => s.put({ ...f, title, artist }));
   }
 
-  /** No history in the browser build: the song is just replaced. */
-  async saveSong(id: string, json: string, baseRevision: number): Promise<number> {
+  /** Like the desktop app: the first save of an edit session keeps the old version in the song's history. */
+  async saveSong(id: string, json: string, baseRevision: number, squash: boolean): Promise<number> {
     const f = await idb<StoredFile | undefined>('readonly', (s) => s.get(id));
     if (!f || f.format !== 'json') throw new Error('only Fretline songs can be edited');
     const revisionOf = (text: string) => {
@@ -373,7 +406,21 @@ export class BrowserLibrary implements LibraryBackend {
     const song = JSON.parse(json) as { meta: Record<string, unknown> };
     song.meta.revision = stored + 1;
     song.meta.updatedAt = new Date().toISOString();
-    await idb('readwrite', (s) => s.put({ ...f, bytes: new TextEncoder().encode(JSON.stringify(song, null, 2) + '\n') }));
+    const history = squash ? f.history : [...(f.history ?? []), { revision: stored, bytes: f.bytes }].slice(-20);
+    await idb('readwrite', (s) => s.put({ ...f, history, bytes: new TextEncoder().encode(JSON.stringify(song, null, 2) + '\n') }));
     return stored + 1;
+  }
+
+  async history(id: string): Promise<Revision[]> {
+    const f = await idb<StoredFile | undefined>('readonly', (s) => s.get(id));
+    if (!f || f.format !== 'json') return [];
+    return [revisionEntry(f.bytes, true), ...(f.history ?? []).map((h) => revisionEntry(h.bytes, false, h.revision)).reverse()];
+  }
+
+  async readRevision(id: string, revision: number): Promise<string> {
+    const f = await idb<StoredFile | undefined>('readonly', (s) => s.get(id));
+    const h = f?.history?.find((x) => x.revision === revision);
+    if (!h) throw new Error(`revision ${revision} is no longer in the history`);
+    return new TextDecoder().decode(h.bytes);
   }
 }

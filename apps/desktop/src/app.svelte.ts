@@ -43,6 +43,7 @@ import {
   toggleTagInQuery,
   type LibraryBackend,
   type NewSongs,
+  type Revision,
   type SongEntry,
 } from './library/library.ts';
 import type { AlphaTabPlayer, LoadedScore } from './player/AlphaTabPlayer.ts';
@@ -825,7 +826,70 @@ export class App {
     this.pendingBar = this.bar;
     const wasPlaying = this.playing;
     await this.open(updated);
-    this.notify(`${updated.title} was updated${wasPlaying ? '; press Space to resume' : ''}.`);
+    const by = this.songData?.meta.updatedBy === 'claude' ? ' by Claude' : '';
+    this.notify(`${updated.title} was updated${by}${wasPlaying ? '; press Space to resume' : ''}.`, this.undoClaudeAction());
+  }
+
+  /** Toast action that puts back the revision before Claude's change, when the open song's newest revision is Claude's. */
+  private undoClaudeAction(): { label: string; run: () => void } | undefined {
+    const song = this.songData;
+    const rev = song?.meta.revision ?? 1;
+    if (song?.meta.updatedBy !== 'claude' || rev < 2 || !this.library.readRevision) return undefined;
+    return { label: 'Undo', run: () => void this.restoreRevision(rev - 1) };
+  }
+
+  // ── Revision history (tab editor plan, E3) ───────────────────────────────
+
+  historyOpen = $state(false);
+  revisions = $state.raw<Revision[]>([]);
+
+  get canShowHistory(): boolean {
+    const cur = this.current;
+    return !!cur && cur.format === 'json' && cur.source !== 'builtin' && !!this.library.history && !!this.library.readRevision;
+  }
+
+  async openHistory(): Promise<void> {
+    const cur = this.current;
+    if (!cur || !this.canShowHistory) return this.notify('Only your library’s Fretline songs (Song JSON) keep a history.');
+    await this.flushSave();
+    this.revisions = await this.library.history!(cur.id);
+    this.historyOpen = true;
+  }
+
+  /** Make an earlier revision the newest one (a new revision, so the restore itself can be undone). */
+  async restoreRevision(revision: number): Promise<void> {
+    const cur = this.current;
+    const lib = this.library;
+    if (!cur || !lib.readRevision || !lib.saveSong) return;
+    try {
+      await this.flushSave();
+      const old = songOf(prepare('json', await lib.readRevision(cur.id, revision)));
+      if (!old) throw new Error(`revision ${revision} isn’t a valid song`);
+      const base = await this.storedRevision(cur.id);
+      if (base === null) throw new Error('the song is no longer in the library');
+      this.markOwnWrite(cur.id);
+      const next = await lib.saveSong(cur.id, JSON.stringify({ ...old, meta: withUserEdit(old.meta, base) }), base, false);
+      this.markOwnWrite(cur.id);
+      const song: Song = { ...old, meta: withUserEdit(old.meta, next) };
+      if (this.historyOpen) this.revisions = (await lib.history?.(cur.id)) ?? [];
+      if (this.editing && this.editor) {
+        this.editor.replaceSong(song);
+        this.songData = song;
+        const st = this.saving;
+        if (st) Object.assign(st, { base: next, saved: song, pending: null, squash: false });
+        this.player?.renderEdit(toAlphaTex(song).tex, [this.editTrack], 0);
+        this.editCaret = this.editor.caret;
+        this.syncEditState();
+        this.saveStatus = 'saved';
+      } else {
+        this.pendingBar = this.bar;
+        await this.refreshLibrary();
+        await this.open(this.entries.find((e) => e.id === cur.id) ?? cur);
+      }
+      this.notify(`Restored revision ${revision}.`);
+    } catch (e) {
+      this.notify(`Couldn’t restore revision ${revision}: ${(e as Error).message}`);
+    }
   }
   private pendingBar: number | null = null;
 
@@ -1649,6 +1713,9 @@ export class App {
         return;
       case 'editMode':
         return this.toggleEdit();
+      case 'history':
+        void this.openHistory();
+        return;
       case 'newSong':
         if (!this.settings.display.tabEditor)
           return this.notify('Turn on the tab editor in Settings → General → Experimental to write new songs.');
@@ -1750,7 +1817,7 @@ export class App {
   private async writeSave(st: SaveState, retried = false): Promise<void> {
     const song = st.pending;
     if (!song || song === st.saved || !this.library.saveSong) return;
-    const json = JSON.stringify({ ...song, meta: { ...song.meta, revision: st.base } });
+    const json = JSON.stringify({ ...song, meta: withUserEdit(song.meta, st.base) });
     try {
       this.saveStatus = 'saving';
       this.markOwnWrite(st.id);
@@ -1809,7 +1876,13 @@ export class App {
     this.editCaret = ed.caret;
     this.syncEditState();
     this.saveStatus = 'saved';
-    this.notify(`${entry.title} was changed outside the editor. You’re now editing the new version.`);
+    const who = song.meta.updatedBy === 'claude' ? 'Claude changed' : `${entry.title} was changed outside the editor;`;
+    this.notify(
+      song.meta.updatedBy === 'claude'
+        ? `${who} ${entry.title}. You’re now editing the new version.`
+        : `${who} you’re now editing the new version.`,
+      this.undoClaudeAction(),
+    );
   }
 
   runEdit(cmd: EditCommand): void {
@@ -1882,6 +1955,7 @@ const EDIT_PASSTHROUGH = new Set<Action>([
   'palette',
   'editMode',
   'newSong',
+  'history',
   'zoomIn',
   'zoomOut',
   'zoomReset',
@@ -1923,4 +1997,11 @@ interface SaveState {
 
 function songOf(src: ReturnType<typeof prepare>): Song | undefined {
   return src.kind === 'tex' ? src.song : undefined;
+}
+
+/** Meta for a revision the user wrote in the editor: updatedBy user, and editedBy on someone else's song. */
+function withUserEdit(meta: Song['meta'], revision: number): Song['meta'] {
+  const others = meta.author !== undefined && meta.author !== 'user';
+  const editedBy = others && !meta.editedBy?.includes('user') ? [...(meta.editedBy ?? []), 'user' as const] : meta.editedBy;
+  return { ...meta, revision, updatedBy: 'user', ...(editedBy ? { editedBy } : {}) };
 }

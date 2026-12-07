@@ -5,7 +5,7 @@
  */
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { entryFromMeta, loadBuiltins, type LibraryBackend, type SongEntry, type SongFormat } from '../library/library.ts';
+import { entryFromMeta, loadBuiltins, type LibraryBackend, type Revision, type SongEntry, type SongFormat } from '../library/library.ts';
 import type { StatsBackend } from '../practice/stats.ts';
 import type { ConnectInfo, ExtensionResult } from '../runtime/connect.ts';
 import {
@@ -65,6 +65,23 @@ export class TauriLibrary implements LibraryBackend {
 
   async setInstrument(id: string, track: number, instrument: string): Promise<void> {
     await invoke('library_set_instrument', { id, track, instrument });
+  }
+
+  async history(id: string): Promise<Revision[]> {
+    const rs = await invoke<{ revision: number; updatedAt: string | null; updatedBy: string | null; current: boolean }[]>(
+      'library_history',
+      { id },
+    );
+    return rs.map((r) => ({
+      revision: r.revision,
+      current: r.current,
+      ...(r.updatedAt ? { updatedAt: r.updatedAt } : {}),
+      ...(r.updatedBy === 'claude' || r.updatedBy === 'user' ? { updatedBy: r.updatedBy } : {}),
+    }));
+  }
+
+  readRevision(id: string, revision: number): Promise<string> {
+    return invoke<string>('library_read_revision', { id, revision });
   }
 
   async saveSong(id: string, json: string, baseRevision: number, squash: boolean): Promise<number> {

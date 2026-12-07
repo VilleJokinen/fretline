@@ -127,6 +127,25 @@ async fn library_save_song(
 }
 
 #[tauri::command]
+async fn library_history(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<Vec<library::Revision>, String> {
+    let root = state.root.clone();
+    blocking(move || library::history(&root, &id)).await
+}
+
+#[tauri::command]
+async fn library_read_revision(
+    state: State<'_, AppState>,
+    id: String,
+    revision: u64,
+) -> Result<String, String> {
+    let root = state.root.clone();
+    blocking(move || library::read_revision(&root, &id, revision)).await
+}
+
+#[tauri::command]
 async fn soundfont_list(
     state: State<'_, AppState>,
 ) -> Result<Vec<soundfonts::SoundFontFile>, String> {
@@ -427,6 +446,8 @@ pub fn run() {
             library_rename,
             library_set_instrument,
             library_save_song,
+            library_history,
+            library_read_revision,
             library_restore,
             soundfont_list,
             soundfont_read,

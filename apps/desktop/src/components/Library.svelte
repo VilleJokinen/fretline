@@ -31,12 +31,15 @@
   };
 
   // Built-in songs are test fixtures and demos shipped with the app, whatever their meta.author says.
-  const sourceLabel = (e: SongEntry) => (e.source === 'builtin' ? 'Demo' : e.author === 'claude' ? 'Claude' : e.author === 'import' ? 'Imported' : 'You');
+  const sourceLabel = (e: SongEntry) =>
+    e.source === 'builtin' ? 'Demo' : e.author === 'claude' ? (e.edited ? 'Claude · edited' : 'Claude') : e.author === 'import' ? 'Imported' : 'You';
   const sourceTitle = (e: SongEntry) =>
     e.source === 'builtin'
       ? 'Built-in demo (practice stats are not kept)'
       : e.author === 'claude'
-        ? 'Written by Claude'
+        ? e.edited
+          ? 'Written by Claude, edited by you'
+          : 'Written by Claude'
         : e.author === 'import'
           ? 'Imported file'
           : 'Written by you';

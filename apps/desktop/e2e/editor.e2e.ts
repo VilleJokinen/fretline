@@ -219,3 +219,47 @@ test('New song: the dialog creates a blank song and opens it in Edit mode', asyn
   expect((await editSong(page)).sections[0].bars[0].tracks.bass.beats[0].notes).toEqual([{ s: 1, f: 3 }]);
   expect(errors).toEqual([]);
 });
+
+test('history: undo Claude’s change from the toast, restore an older version from the panel', async ({ page }) => {
+  const errors = await importAndEdit(page);
+  const stored = () =>
+    page.evaluate(async () => {
+      const a = (window as any).fretline;
+      const r = await a.library.read(a.current.id);
+      return JSON.parse(typeof r.data === 'string' ? r.data : new TextDecoder().decode(r.data));
+    });
+  const fret = (s: any) => s.sections[0].bars[0].tracks.gtr.beats[0].notes.find((n: any) => n.s === 2)?.f;
+
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('7');
+  await page.keyboard.press('Escape');
+  await expect.poll(async () => fret(await stored())).toBe(7);
+  expect((await stored()).meta).toMatchObject({ updatedBy: 'user', revision: 2 });
+
+  // Claude rewrites the song (through the MCP server in the real app).
+  await page.waitForTimeout(2100);
+  await page.evaluate(async () => {
+    const a = (window as any).fretline;
+    const r = await a.library.read(a.current.id);
+    const song = JSON.parse(typeof r.data === 'string' ? r.data : new TextDecoder().decode(r.data));
+    song.sections[0].bars[0].tracks.gtr.beats[0].notes = [{ s: 6, f: 0 }];
+    song.meta.updatedBy = 'claude';
+    await a.library.saveSong(a.current.id, JSON.stringify(song), song.meta.revision, false);
+    await a.onLibraryChanged([a.current.id]);
+  });
+  await expect(page.getByText('was updated by Claude')).toBeVisible();
+  expect(fret(await stored())).toBeUndefined();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(async () => fret(await stored())).toBe(7);
+  expect((await stored()).meta.revision).toBe(4);
+
+  await page.keyboard.press('Control+Shift+H');
+  const dialog = page.getByRole('dialog', { name: /History/ });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText('Claude')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Restore version 1' }).click();
+  await expect.poll(async () => fret(await stored())).not.toBe(7);
+  expect((await stored()).meta.revision).toBe(5);
+  await expect(dialog.getByText('#5')).toBeVisible();
+  expect(errors).toEqual([]);
+});

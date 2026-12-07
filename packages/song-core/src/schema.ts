@@ -121,6 +121,13 @@ export const MetaSchema = z.strictObject({
   updatedAt: z.string().optional(),
   /** Library revision, set by the writer: 1 on create, +1 per write (docs/05#concurrency). */
   revision: z.number().int().min(1).optional(),
+  /** Who wrote this revision: set by the writer (MCP server: claude; app: user). */
+  updatedBy: z.enum(['claude', 'user']).optional(),
+  /** Others who changed a song after its author, e.g. ["user"] on a Claude song edited in the app. */
+  editedBy: z
+    .array(z.enum(['claude', 'user']))
+    .max(2)
+    .optional(),
 });
 
 export const SongSchema = z.strictObject({
