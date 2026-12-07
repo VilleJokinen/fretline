@@ -20,6 +20,12 @@ import {
   toggleTechnique,
   toggleTie,
   writtenBars,
+  insertBar,
+  duplicateBar,
+  deleteBar,
+  setBarTempo,
+  setBarMarker,
+  setTimeSignature,
   type Caret,
   type EditOptions,
   type EditResult,
@@ -170,6 +176,58 @@ describe('note and rhythm ops together keep songs valid', () => {
           expect(writtenBars(s)).toHaveLength(nBars);
         }),
         { numRuns: 100, seed: 4242 },
+      );
+    });
+  }
+});
+
+const STRUCTURE_OPS: fc.Arbitrary<Op>[] = [
+  fc.constantFrom<'before' | 'after'>('before', 'after').map((w) => (s, c) => insertBar(s, c, w)),
+  fc.constant((s, c) => duplicateBar(s, c)),
+  fc.constant((s, c) => deleteBar(s, c)),
+  fc.option(fc.integer({ min: 20, max: 400 })).map((t) => (s, c) => setBarTempo(s, c, t)),
+  fc.option(fc.constantFrom('Solo', 'x')).map((m) => (s, c) => setBarMarker(s, c, m)),
+  fc
+    .option(fc.tuple(fc.integer({ min: 1, max: 13 }), fc.constantFrom(2, 4, 8, 16)))
+    .map((ts) => (s, c) => setTimeSignature(s, c, ts as [number, 2 | 4 | 8 | 16] | null)),
+];
+
+describe('structure ops with note and rhythm ops keep songs valid', () => {
+  for (const fx of fixtures) {
+    test(fx.name, () => {
+      const start = validate(fx.json).song!;
+      const editable = start.tracks.filter((t) => t.kind === 'guitar' || t.kind === 'bass');
+      const step = fc.record({
+        op: fc.oneof(...STRUCTURE_OPS, ...STRUCTURE_OPS, ...OPS.map((o) => o.arb), ...RHYTHM_OPS.map((o) => o.arb)),
+        track: fc.nat(editable.length - 1),
+        bar: fc.nat(200),
+        beat: fc.nat(40),
+        string: fc.integer({ min: 1, max: 8 }),
+      });
+      fc.assert(
+        fc.property(fc.array(step, { minLength: 1, maxLength: 20 }), (steps) => {
+          let s = start;
+          for (const st of steps) {
+            const t = editable[st.track]!;
+            const bars = writtenBars(s);
+            const bar = st.bar % bars.length;
+            const caret: Caret = {
+              trackId: t.id,
+              bar,
+              beat: st.beat % beatsAt(s, bars, t.id, bar).beats.length,
+              string: 1 + ((st.string - 1) % (t.tuning?.length ?? 1)),
+            };
+            try {
+              s = st.op(s, caret, {}).song;
+            } catch (e) {
+              if (!(e instanceof EditError)) throw e;
+              continue;
+            }
+            const errs = errors(s);
+            if (errs.length) throw new Error(`${JSON.stringify(caret)} → ${errs.map((d) => `${d.code} ${d.message}`).join('; ')}`);
+          }
+        }),
+        { numRuns: 60, seed: 4242 },
       );
     });
   }

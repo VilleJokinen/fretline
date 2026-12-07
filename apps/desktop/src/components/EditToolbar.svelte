@@ -121,10 +121,10 @@
     >
     <button
       class:on={app.inspectorOpen}
-      title="Beat properties: chord, pick, tremolo, dynamic, text (Enter)"
+      title="Beat and bar properties: chord, pick, dynamics, tempo, time signature, marker; insert and delete bars (Enter)"
       aria-pressed={app.inspectorOpen}
       onmousedown={keep}
-      onclick={() => (app.inspectorOpen = !app.inspectorOpen)}>Beat</button
+      onclick={() => (app.inspectorOpen = !app.inspectorOpen)}>Props</button
     >
     <button title="Song history (Ctrl+Shift+H)" onmousedown={keep} onclick={() => void app.openHistory()} disabled={!app.canShowHistory}
       >History</button

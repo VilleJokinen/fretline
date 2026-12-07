@@ -303,3 +303,39 @@ test('inspector sets beat properties; the status line lists warnings and jumps t
   expect((await caret(page)).bar).toBe(1);
   expect(errors).toEqual([]);
 });
+
+test('bars: insert, tempo, time signature and marker from the inspector; Ctrl+Delete deletes, Ctrl+Z restores', async ({ page }) => {
+  const errors = await importAndEdit(page);
+  const riff = async () => (await editSong(page)).sections[0].bars;
+  expect(await riff()).toHaveLength(1);
+
+  await page.keyboard.press('Control+Shift+Insert');
+  expect(await riff()).toHaveLength(2);
+  expect((await caret(page)).bar).toBe(1);
+
+  await page.keyboard.press('Enter');
+  const bar = page.getByRole('group', { name: 'Bar properties' });
+  await expect(bar.getByText('Bar 2 · Riff 2/2')).toBeVisible();
+  await bar.getByLabel('Tempo').fill('90');
+  await bar.getByLabel('Tempo').press('Enter');
+  await bar.getByLabel('Beats per bar').fill('3');
+  await bar.getByLabel('Beats per bar').press('Enter');
+  await bar.getByLabel('Marker').fill('Fill');
+  await bar.getByLabel('Marker').press('Enter');
+  expect((await riff())[1]).toEqual({ timeSignature: [3, 4], tempo: 90, marker: 'Fill' });
+  // The empty bar's rests follow the new meter; the score shows it.
+  await expect
+    .poll(async () => page.evaluate(() => (window as any).fretline.player.api.score.masterBars[1].timeSignatureNumerator))
+    .toBe(3);
+
+  await bar.getByRole('button', { name: 'Duplicate' }).click();
+  expect(await riff()).toHaveLength(3);
+  await page.keyboard.press('Escape'); // close the inspector
+  await page.keyboard.press('Control+Delete');
+  await page.keyboard.press('Control+Delete');
+  expect(await riff()).toHaveLength(1);
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  expect(await riff()).toHaveLength(3);
+  expect(errors).toEqual([]);
+});

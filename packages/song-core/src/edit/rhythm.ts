@@ -22,7 +22,7 @@ export interface RhythmResult extends EditResult {
 const units = (b: Beat) => beatUnits(b);
 const sum = (bs: Beat[]) => bs.reduce((n, b) => n + units(b), 0);
 const sameRatio = (a: Beat, b: Beat) => !!a.tuplet && !!b.tuplet && a.tuplet[0] === b.tuplet[0] && a.tuplet[1] === b.tuplet[1];
-const sounding = (b: Beat) => !b.rest && !!b.notes?.length;
+export const sounding = (b: Beat) => !b.rest && !!b.notes?.length;
 
 /** [start, end) of the tuplet run around index i, or [i, i + 1] for a plain beat. */
 function runAt(beats: Beat[], i: number): [number, number] {
@@ -67,7 +67,7 @@ function take(beats: Beat[], from: number, need: number): { beats: Beat[]; dropp
 }
 
 /** Remove beats from the end (whole runs) until the bar is no longer than `total`, then pad with rests. */
-function fitToBar(beats: Beat[], total: number): { beats: Beat[]; dropped: number } {
+export function fitToBar(beats: Beat[], total: number): { beats: Beat[]; dropped: number } {
   const out = [...beats];
   let dropped = 0;
   while (sum(out) > total) {
@@ -78,7 +78,7 @@ function fitToBar(beats: Beat[], total: number): { beats: Beat[]; dropped: numbe
 }
 
 /** Expand every `times` so each rendered beat is one entry (the chord stays on the first copy). */
-const explode = (beats: Beat[]): Beat[] =>
+export const explode = (beats: Beat[]): Beat[] =>
   beats.flatMap((b) => {
     const n = b.times ?? 1;
     if (n === 1) return [b];
@@ -111,7 +111,7 @@ function open(song: Song, caret: Caret, opts: EditOptions): BarCtx {
 }
 
 /** Ties that a rhythm edit broke (a tied note whose predecessor moved or went) lose their tie. */
-function repair(song: Song): Song {
+export function repair(song: Song): Song {
   const text = JSON.stringify(song);
   if (!text.includes('"tie":true')) return song;
   for (const d of validate(song).diagnostics) {
