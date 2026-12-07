@@ -674,6 +674,13 @@ export class AlphaTabPlayer {
     return { x: beat.onNotesX - w / 2, y: bar.realBounds.y + (string - 1) * gap, w, h: gap };
   }
 
+  /** Playback tick where a beat starts (its first pass, when the bar repeats), for playing from the caret. */
+  beatTick(trackIndex: number, masterBar: number, beatIndex: number): number | null {
+    const cache = this.api.tickCache;
+    const beat = this.api.score?.tracks[trackIndex]?.staves[0]?.bars[masterBar]?.voices[0]?.beats[beatIndex];
+    return cache && beat ? cache.getBeatStart(beat) : null;
+  }
+
   /** The beat and string under a point of the score (in the score's coordinates), for clicks in edit mode. */
   hitTest(x: number, y: number): { trackIndex: number; masterBar: number; beat: number; string: number } | null {
     const lookup = this.api.boundsLookup;

@@ -67,3 +67,77 @@ test('a click puts the caret on the beat and string under it; Esc leaves Edit mo
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.editing)).toBe(false);
   await expect(page.locator('.caret')).toBeHidden();
 });
+
+test('edits are saved: after 1.5 s, and on leaving Edit mode', async ({ page }) => {
+  const errors = await importAndEdit(page);
+  const stored = () =>
+    page.evaluate(async () => {
+      const a = (window as any).fretline;
+      const r = await a.library.read(a.current.id);
+      const text = typeof r.data === 'string' ? r.data : new TextDecoder().decode(r.data);
+      return JSON.parse(text);
+    });
+  const fretOn = (s: any, string: number) => s.sections[0].bars[0].tracks.gtr.beats[0].notes.find((n: any) => n.s === string)?.f;
+  const rev0 = (await stored()).meta.revision ?? 1;
+
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('9');
+  expect(fretOn(await stored(), 2)).not.toBe(9);
+  await expect.poll(async () => fretOn(await stored(), 2), { timeout: 5_000 }).toBe(9);
+  expect((await stored()).meta.revision).toBe(rev0 + 1);
+
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('5');
+  await page.keyboard.press('Escape');
+  await expect.poll(async () => fretOn(await stored(), 3)).toBe(5);
+  expect((await stored()).meta.revision).toBe(rev0 + 2);
+
+  // Space in Edit mode plays from the caret's beat.
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.keyboard.press('Control+ArrowRight');
+  const tick = await page.evaluate(() => {
+    const a = (window as any).fretline;
+    return a.player.beatTick(a.editTrack, a.editCaret.bar, a.editCaret.beat);
+  });
+  expect(tick).toBeGreaterThan(0);
+  await page.keyboard.press('Space');
+  await expect.poll(async () => page.evaluate(() => (window as any).fretline.playing)).toBe(true);
+  expect(await page.evaluate(() => (window as any).fretline.playStartTick)).toBe(tick);
+  await page.keyboard.press('Space');
+  expect(errors).toEqual([]);
+});
+
+test('a change from outside (Claude) while editing: reloads when clean, keeps unsaved edits', async ({ page }) => {
+  await importAndEdit(page);
+  // Stand-in for the MCP server writing the song, then the library watcher reporting it.
+  const outsideWrite = (title: string) =>
+    page.evaluate(async (title) => {
+      const a = (window as any).fretline;
+      const r = await a.library.read(a.current.id);
+      const song = JSON.parse(typeof r.data === 'string' ? r.data : new TextDecoder().decode(r.data));
+      song.meta.title = title;
+      await a.library.saveSong(a.current.id, JSON.stringify(song), song.meta.revision ?? 1, false);
+      await a.onLibraryChanged([a.current.id]);
+    }, title);
+  const stored = () =>
+    page.evaluate(async () => {
+      const a = (window as any).fretline;
+      const r = await a.library.read(a.current.id);
+      return JSON.parse(typeof r.data === 'string' ? r.data : new TextDecoder().decode(r.data));
+    });
+
+  // Change events within 2 s of the app's own write (the import) count as its echo.
+  await page.waitForTimeout(2100);
+  await outsideWrite('From Claude');
+  expect((await editSong(page)).meta.title).toBe('From Claude');
+  expect(await page.evaluate(() => (window as any).fretline.editing)).toBe(true);
+
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('4');
+  const rev = (await stored()).meta.revision;
+  await outsideWrite('Second write');
+  const after = await stored();
+  expect(after.sections[0].bars[0].tracks.gtr.beats[0].notes.find((n: any) => n.s === 2)?.f).toBe(4);
+  expect(after.meta.revision).toBe(rev + 2);
+  await expect(page.getByText('changed outside the editor while you edited')).toBeVisible();
+});

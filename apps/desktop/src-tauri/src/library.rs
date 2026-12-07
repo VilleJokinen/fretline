@@ -395,6 +395,66 @@ pub fn set_instrument(root: &Path, id: &str, track: usize, instrument: &str) -> 
     })
 }
 
+/// Save a whole Song JSON song from the tab editor, as a new revision.
+///
+/// `base_revision` is the revision the editor started from; if the file on disk
+/// has moved on (Claude or another writer saved meanwhile) this returns an
+/// error starting with `E_CONFLICT` and writes nothing. The first save of an
+/// edit session (`squash` false) puts the old file in `history/` like any other
+/// writer. Later saves of the same session (`squash` true) skip that, so one
+/// session costs one history entry, not one per autosave (history keeps 20).
+/// `meta.revision` and `meta.updatedAt` are set here; everything else is the
+/// editor's. Returns the new revision.
+pub fn save_song(
+    root: &Path,
+    id: &str,
+    json: &str,
+    base_revision: u64,
+    squash: bool,
+) -> Result<u64, String> {
+    let dir = song_dir(root, id).ok_or("invalid song id")?;
+    let (_, format) = song_file(&dir).ok_or("song not found")?;
+    if format != "json" {
+        return Err("only Fretline songs (song.json) can be edited".into());
+    }
+    let mut song: Value = serde_json::from_str(json).map_err(|_| "not valid JSON")?;
+    if song.get("format").and_then(Value::as_str) != Some("fretline.song")
+        || song.get("meta").and_then(Value::as_object).is_none()
+        || song.get("tracks").and_then(Value::as_array).is_none()
+    {
+        return Err("not a Fretline song".into());
+    }
+    let path = dir.join("song.json");
+    let raw = fs::read(&path).map_err(|e| e.to_string())?;
+    let disk: Value = serde_json::from_slice(&raw).map_err(|_| "song.json is not valid JSON")?;
+    let revision = disk
+        .pointer("/meta/revision")
+        .and_then(Value::as_u64)
+        .filter(|r| *r >= 1)
+        .unwrap_or(1);
+    if revision != base_revision {
+        return Err(format!(
+            "E_CONFLICT: song is at revision {revision}, the edit is based on {base_revision}"
+        ));
+    }
+    let meta = song.get_mut("meta").and_then(Value::as_object_mut).unwrap();
+    meta.insert("revision".into(), json!(revision + 1));
+    meta.insert(
+        "updatedAt".into(),
+        json!(crate::runtime::iso8601(crate::runtime::now_ms())),
+    );
+    let history = dir.join("history");
+    if !squash {
+        fs::create_dir_all(&history).map_err(|e| e.to_string())?;
+        atomic_write(&history.join(format!("{revision}.json")), &raw).map_err(|e| e.to_string())?;
+        prune_history(&history);
+    }
+    let mut out = serde_json::to_vec_pretty(&song).unwrap();
+    out.push(b'\n');
+    atomic_write(&path, &out).map_err(|e| e.to_string())?;
+    Ok(revision + 1)
+}
+
 /// Keep the newest [`HISTORY_KEEP`] revisions.
 fn prune_history(history: &Path) {
     let Ok(dir) = fs::read_dir(history) else {
@@ -700,6 +760,35 @@ mod tests {
         assert!(set_instrument(&root, &a.id, 0, "drums").is_err());
         let gp = import(&root, "x.gp5", b"not really gp").unwrap();
         assert!(set_instrument(&root, &gp.id, 0, "clean_guitar").is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn save_song_squashes_an_edit_session() {
+        let root = temp_root("save-song");
+        let song = br#"{"format":"fretline.song","version":1,"meta":{"title":"Riff","revision":2},"tracks":[]}"#;
+        let a = import(&root, "riff.json", song).unwrap();
+        let dir = root.join("library").join(&a.id);
+        let edit = |t: &str| {
+            format!(
+                r#"{{"format":"fretline.song","version":1,"meta":{{"title":"{t}","revision":1}},"tracks":[]}}"#
+            )
+        };
+        assert_eq!(save_song(&root, &a.id, &edit("A"), 2, false).unwrap(), 3);
+        assert_eq!(save_song(&root, &a.id, &edit("B"), 3, true).unwrap(), 4);
+        let now: Value = serde_json::from_slice(&fs::read(dir.join("song.json")).unwrap()).unwrap();
+        assert_eq!(now["meta"]["title"], "B");
+        assert_eq!(now["meta"]["revision"], 4);
+        assert!(now["meta"]["updatedAt"].is_string());
+        // One history entry for the session: the song as it was before it.
+        assert_eq!(fs::read(dir.join("history").join("2.json")).unwrap(), song);
+        assert!(!dir.join("history").join("3.json").exists());
+        // A stale base revision is a conflict and writes nothing.
+        let err = save_song(&root, &a.id, &edit("C"), 3, true).unwrap_err();
+        assert!(err.starts_with("E_CONFLICT"), "{err}");
+        assert!(save_song(&root, &a.id, "{}", 4, false).is_err());
+        let gp = import(&root, "x.gp5", b"not really gp").unwrap();
+        assert!(save_song(&root, &gp.id, &edit("A"), 1, false).is_err());
         fs::remove_dir_all(root).unwrap();
     }
 

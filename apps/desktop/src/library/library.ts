@@ -37,6 +37,13 @@ export interface LibraryBackend {
    * Missing where songs can't be rewritten; the app then keeps the choice in view state.
    */
   setInstrument?(id: string, track: number, instrument: string): Promise<void>;
+  /**
+   * Save a Song JSON song from the tab editor as a new revision and resolve to that revision.
+   * Rejects with an error whose message starts with `E_CONFLICT` when the stored song is no
+   * longer at `baseRevision`. `squash` is true for the second and later saves of one edit
+   * session: those don't add a history entry (history keeps 20, docs/09).
+   */
+  saveSong?(id: string, json: string, baseRevision: number, squash: boolean): Promise<number>;
   /** Songs changed on disk outside the app; `'*'` means rescan everything. */
   onChange?(fn: (ids: string[]) => void): void;
 }
@@ -351,5 +358,22 @@ export class BrowserLibrary implements LibraryBackend {
     const f = await idb<StoredFile | undefined>('readonly', (s) => s.get(id));
     if (!f || (f.title === title && f.artist === artist)) return;
     await idb('readwrite', (s) => s.put({ ...f, title, artist }));
+  }
+
+  /** No history in the browser build: the song is just replaced. */
+  async saveSong(id: string, json: string, baseRevision: number): Promise<number> {
+    const f = await idb<StoredFile | undefined>('readonly', (s) => s.get(id));
+    if (!f || f.format !== 'json') throw new Error('only Fretline songs can be edited');
+    const revisionOf = (text: string) => {
+      const r = (JSON.parse(text) as { meta?: { revision?: unknown } }).meta?.revision;
+      return typeof r === 'number' && r >= 1 ? r : 1;
+    };
+    const stored = revisionOf(new TextDecoder().decode(f.bytes));
+    if (stored !== baseRevision) throw new Error(`E_CONFLICT: song is at revision ${stored}, the edit is based on ${baseRevision}`);
+    const song = JSON.parse(json) as { meta: Record<string, unknown> };
+    song.meta.revision = stored + 1;
+    song.meta.updatedAt = new Date().toISOString();
+    await idb('readwrite', (s) => s.put({ ...f, bytes: new TextEncoder().encode(JSON.stringify(song, null, 2) + '\n') }));
+    return stored + 1;
   }
 }
