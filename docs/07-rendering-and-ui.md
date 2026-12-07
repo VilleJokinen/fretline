@@ -92,6 +92,10 @@ alphaTab styling goes through its display resources (colours, fonts) in `setting
 - Rename any library song (✎ or double-click). For Song JSON this writes a new revision of `song.json` (previous one to `history/`), so a pending Claude edit gets `E_CONFLICT`. Remove moves the song to `trash/` with Undo.
 - The bundled example songs can be hidden (`settings.library.showExamples`).
 
+## Tab editor (preview)
+
+Behind Settings → General → Experimental → Tab editor (ADR-0009). **E** or the Edit button switches the player into Edit mode for guitar and bass tracks of Song JSON songs: a caret on the tab staff, digits type frets, letters toggle techniques, Alt+1..7 set durations, Ctrl+Z/Y undo and redo, Esc leaves. Space plays from the caret's beat. Edits autosave (see [09](09-storage.md#migrations)). When the song changes on disk while editing, the editor loads the new version if it has no unsaved edits; otherwise the user's edits are saved on top.
+
 ## Keyboard shortcuts (defaults)
 
 | Key | Action |

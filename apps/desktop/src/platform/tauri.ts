@@ -67,6 +67,15 @@ export class TauriLibrary implements LibraryBackend {
     await invoke('library_set_instrument', { id, track, instrument });
   }
 
+  async saveSong(id: string, json: string, baseRevision: number, squash: boolean): Promise<number> {
+    try {
+      return await invoke<number>('library_save_song', { id, json, baseRevision, squash });
+    } catch (e) {
+      // Tauri rejects with the command's error string; keep it as the message.
+      throw e instanceof Error ? e : new Error(String(e));
+    }
+  }
+
   onChange(fn: (ids: string[]) => void): void {
     void listen<string[]>('library:changed', (e) => fn(e.payload));
   }

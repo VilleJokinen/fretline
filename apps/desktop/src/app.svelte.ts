@@ -145,6 +145,8 @@ export class App {
   editTrack = $state(0);
   private editor: EditorSession | null = null;
   private shownBeforeEdit: number[] | null = null;
+  /** Autosave of editor changes (see flushSave). Outlives edit mode until another song opens. */
+  private saving: SaveState | null = null;
   diagnostics = $state<Diagnostic[]>([]);
   loadError = $state<string | null>(null);
   score = $state.raw<LoadedScore | null>(null);
@@ -594,7 +596,10 @@ export class App {
     await this.playerReady;
     const p = this.player;
     if (!p || seq !== this.openSeq) return;
-    if (this.editing) this.exitEdit(false);
+    if (this.editing) await this.exitEdit(false);
+    if (this.saving) await this.flushSave();
+    if (seq !== this.openSeq) return;
+    this.saving = null;
     if (this.playing) p.pause();
     const [stored] = await Promise.all([this.library.read(entry.id), this.store.load?.(`view.${entry.id}`)]);
     if (seq !== this.openSeq) return;
@@ -665,7 +670,14 @@ export class App {
   private onScoreLoaded(s: LoadedScore): void {
     this.score = s;
     this.timeline = s.timeline;
-    if (!this.initPending) return;
+    if (!this.initPending) {
+      // A re-render after an edit made a new score and MIDI: put mutes, volumes and the loop back.
+      if (this.editing) {
+        this.applyMixer();
+        this.applyLoop();
+      }
+      return;
+    }
     this.initPending = false;
     const p = this.player!;
     const view = this.viewState();
@@ -745,6 +757,7 @@ export class App {
       this.notify(`${cur.title} was removed from the library.`);
       return;
     }
+    if (this.editing) return this.onChangedWhileEditing(updated);
     // Edited outside the app (e.g. by Claude through the MCP server): reload in place.
     this.pendingBar = this.bar;
     const wasPlaying = this.playing;
@@ -864,6 +877,9 @@ export class App {
     if (this.playing) {
       p.pause();
     } else {
+      const c = this.editing ? this.editCaret : null;
+      const from = c ? p.beatTick(this.editTrack, c.bar, c.beat) : null;
+      if (from !== null) p.seekTick(from);
       this.playStartTick = p.tickPosition;
       p.play();
     }
@@ -1583,10 +1599,14 @@ export class App {
   }
 
   toggleEdit(): void {
-    if (this.editing) return this.exitEdit(true);
+    if (this.editing) {
+      void this.exitEdit(true);
+      return;
+    }
     if (!this.settings.display.tabEditor) return;
     const why = this.editBlocker;
     if (why) return this.notify(why);
+    const cur = this.current!;
     const song = this.songData!;
     const p = this.player;
     if (!p) return;
@@ -1600,21 +1620,117 @@ export class App {
     this.editor = new EditorSession(song, song.tracks[track]!.id, { bar });
     this.editCaret = this.editor.caret;
     this.editing = true;
+    if (this.library.saveSong) {
+      const s = this.saving?.id === cur.id ? this.saving : null;
+      // A new edit session: its first save puts the song as it is now in history/.
+      this.saving = {
+        id: cur.id,
+        base: s?.base ?? song.meta.revision ?? 1,
+        squash: false,
+        saved: song,
+        pending: null,
+        timer: null,
+        chain: s?.chain ?? Promise.resolve(),
+      };
+    }
     if (shown.join() !== String(track)) p.showTracks([track]);
   }
 
-  /** Leave edit mode. The preview doesn't save yet: edits stay in the open song until it is reopened. */
-  exitEdit(restoreTracks: boolean): void {
+  /** Leave edit mode, saving any edits not saved yet. */
+  exitEdit(restoreTracks: boolean): Promise<void> {
     const ed = this.editor;
     this.editing = false;
     this.editCaret = null;
     this.editor = null;
-    if (ed && ed.song !== this.songData) {
-      this.songData = ed.song;
-      this.notify('Edit mode preview: edits aren’t saved to the song file yet.');
-    }
+    if (ed && ed.song !== this.songData) this.songData = ed.song;
     if (restoreTracks && this.shownBeforeEdit?.length) this.player?.showTracks(this.shownBeforeEdit);
     this.shownBeforeEdit = null;
+    return this.flushSave();
+  }
+
+  /** Save editor changes 1.5 s after the last one (and on leaving edit mode or opening another song). */
+  private scheduleSave(song: Song): void {
+    const st = this.saving;
+    if (!st) return;
+    st.pending = song;
+    if (st.timer) clearTimeout(st.timer);
+    st.timer = setTimeout(() => void this.flushSave(), 1500);
+  }
+
+  /** Write the pending edits now. Saves run one at a time, in order. */
+  flushSave(): Promise<void> {
+    const st = this.saving;
+    if (!st) return Promise.resolve();
+    if (st.timer) clearTimeout(st.timer);
+    st.timer = null;
+    st.chain = st.chain.then(() => this.writeSave(st));
+    return st.chain;
+  }
+
+  /** True while the editor holds edits that aren't on disk yet. */
+  get unsavedEdits(): boolean {
+    const st = this.saving;
+    return !!st && st.pending !== null && st.pending !== st.saved;
+  }
+
+  private async writeSave(st: SaveState, retried = false): Promise<void> {
+    const song = st.pending;
+    if (!song || song === st.saved || !this.library.saveSong) return;
+    const json = JSON.stringify({ ...song, meta: { ...song.meta, revision: st.base } });
+    try {
+      this.markOwnWrite(st.id);
+      st.base = await this.library.saveSong(st.id, json, st.base, st.squash);
+      this.markOwnWrite(st.id);
+      st.squash = true;
+      st.saved = song;
+      if (st.pending === song) st.pending = null;
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (!msg.startsWith('E_CONFLICT') || retried) {
+        this.notify(`Couldn’t save your edits: ${msg}`);
+        return;
+      }
+      // Someone else (usually Claude) saved the song meanwhile. Keep what the user typed:
+      // save on top of their version, which then goes to the song's history like any revision.
+      const disk = await this.storedRevision(st.id);
+      if (disk === null) return this.notify('Couldn’t save your edits: the song is no longer in the library.');
+      st.base = disk;
+      st.squash = false;
+      await this.writeSave(st, true);
+      this.notify(
+        'This song was changed outside the editor while you edited. Your edits were saved; the other version is in the song’s history.',
+      );
+    }
+  }
+
+  private async storedRevision(id: string): Promise<number | null> {
+    const stored = await this.library.read(id);
+    if (!stored) return null;
+    const song = songOf(prepare('json', stored.data));
+    return song ? (song.meta.revision ?? 1) : null;
+  }
+
+  /** The open song changed on disk while in edit mode (Claude, or another app). */
+  private async onChangedWhileEditing(entry: SongEntry): Promise<void> {
+    const st = this.saving;
+    // Unsaved edits win; the save notices the new revision and keeps both (see writeSave).
+    if (this.unsavedEdits) return this.flushSave();
+    const stored = await this.library.read(entry.id);
+    const ed = this.editor;
+    const song = stored ? songOf(prepare('json', stored.data)) : undefined;
+    if (!ed || !this.editing || this.current?.id !== entry.id || !song) return;
+    if (this.unsavedEdits) return this.flushSave();
+    ed.replaceSong(song);
+    this.songData = song;
+    if (st) {
+      st.base = song.meta.revision ?? 1;
+      st.saved = song;
+      st.pending = null;
+      st.squash = false;
+    }
+    this.player?.renderEdit(toAlphaTex(song).tex, [this.editTrack], 0);
+    this.editCaret = ed.caret;
+    this.notify(`${entry.title} was changed outside the editor. You’re now editing the new version.`);
   }
 
   runEdit(cmd: EditCommand): void {
@@ -1622,8 +1738,14 @@ export class App {
     const p = this.player;
     if (!ed || !p) return;
     const out = ed.run(cmd);
-    if (out.exit) return this.exitEdit(true);
-    if (out.changedFrom !== null) p.renderEdit(toAlphaTex(ed.song).tex, [this.editTrack], out.changedFrom);
+    if (out.exit) {
+      void this.exitEdit(true);
+      return;
+    }
+    if (out.changedFrom !== null) {
+      p.renderEdit(toAlphaTex(ed.song).tex, [this.editTrack], out.changedFrom);
+      this.scheduleSave(ed.song);
+    }
     if (out.caretMoved) this.editCaret = ed.caret;
     if (out.message) this.notify(out.message);
   }
@@ -1649,3 +1771,21 @@ const EDIT_PASSTHROUGH = new Set<Action>([
   'toggleLibrary',
   'practiceMode',
 ]);
+
+/** Autosave bookkeeping for one song's edits. */
+interface SaveState {
+  id: string;
+  /** Revision on disk that the next save builds on. */
+  base: number;
+  /** False for the first save of an edit session, which adds a history entry. */
+  squash: boolean;
+  /** Last song written (or loaded), and the newest one waiting to be written. */
+  saved: Song;
+  pending: Song | null;
+  timer: ReturnType<typeof setTimeout> | null;
+  chain: Promise<void>;
+}
+
+function songOf(src: ReturnType<typeof prepare>): Song | undefined {
+  return src.kind === 'tex' ? src.song : undefined;
+}

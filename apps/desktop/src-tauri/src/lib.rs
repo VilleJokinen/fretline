@@ -115,6 +115,18 @@ fn library_set_instrument(
 }
 
 #[tauri::command]
+async fn library_save_song(
+    state: State<'_, AppState>,
+    id: String,
+    json: String,
+    base_revision: u64,
+    squash: bool,
+) -> Result<u64, String> {
+    let root = state.root.clone();
+    blocking(move || library::save_song(&root, &id, &json, base_revision, squash)).await
+}
+
+#[tauri::command]
 async fn soundfont_list(
     state: State<'_, AppState>,
 ) -> Result<Vec<soundfonts::SoundFontFile>, String> {
@@ -414,6 +426,7 @@ pub fn run() {
             library_remove,
             library_rename,
             library_set_instrument,
+            library_save_song,
             library_restore,
             soundfont_list,
             soundfont_read,
