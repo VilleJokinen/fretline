@@ -1,0 +1,125 @@
+// Pitch edits over a selection (or the note under the caret): transpose by semitones, and move
+// notes to a neighbouring string at the same pitch. Rhythm never changes, so each bar is opened
+// and closed as is; ties that no longer join the same pitch are dropped by close's repair.
+
+import type { Beat, Note, Song } from '../schema.ts';
+import { parsePitch } from '../tuning.ts';
+import { trackOf } from './locate.ts';
+import { close, open } from './rhythm.ts';
+import { spans, type Range } from './selection.ts';
+import { EditError, type Caret, type EditResult } from './types.ts';
+
+interface Strings {
+  /** Open-string MIDI pitch per string, 1-based like Note.s (index 0 unused). */
+  open: number[];
+  maxFret: number;
+}
+
+function stringsOf(song: Song, trackId: string): Strings {
+  const t = trackOf(song, trackId);
+  if (t.kind !== 'guitar' && t.kind !== 'bass') throw new EditError('Only guitar and bass tracks can be transposed here.');
+  return { open: [0, ...(t.tuning ?? []).map((p) => parsePitch(p) ?? 0)], maxFret: t.frets ?? 24 };
+}
+
+/** A beat's notes after the edit; throw EditError to refuse the whole edit. */
+type NotesFn = (notes: Note[], beat: Beat) => Note[];
+
+/** Apply `fn` to every beat with notes in the range, bar by bar. Rhythm is left alone. */
+function mapRange(song: Song, r: Range, fn: NotesFn): Song {
+  let s = song;
+  for (const { bar, first, last } of spans(song, r)) {
+    const caret = { trackId: r.trackId, bar, beat: first, string: 1 };
+    const ctx = open(s, caret, {});
+    let changed = false;
+    const beats = ctx.beats.map((b, i) => {
+      if (i < first || i > last || b.rest || !b.notes?.length) return b;
+      const notes = fn(b.notes, b);
+      if (notes === b.notes) return b;
+      changed = true;
+      return { ...b, notes: [...notes].sort((x, y) => x.s - y.s) };
+    });
+    if (changed) s = close(ctx, beats, caret, 0).song;
+  }
+  return s;
+}
+
+const pointRange = (c: Caret): Range => ({ trackId: c.trackId, from: { bar: c.bar, beat: c.beat }, to: { bar: c.bar, beat: c.beat } });
+
+/** Where the edit applies: the selection, or just the note under the caret. */
+function target(caret: Caret, range: Range | null): { r: Range; only: number | null } {
+  return range ? { r: range, only: null } : { r: pointRange(caret), only: caret.string };
+}
+
+/**
+ * Transpose by `semitones`. A note stays on its string where the new fret fits; otherwise it moves
+ * to the nearest free string that can play it. If any note has nowhere to go, nothing changes.
+ * Dead notes (x) stay as they are.
+ */
+export function transpose(song: Song, caret: Caret, range: Range | null, semitones: number): EditResult {
+  const st = stringsOf(song, caret.trackId);
+  const { r, only } = target(caret, range);
+  let moved = 0;
+  let caretString = caret.string;
+  const s = mapRange(song, r, (notes) => {
+    const mine = notes.filter((n) => n.f !== 'x' && (only === null || n.s === only));
+    if (!mine.length) return notes;
+    const pitchOf = (n: Note) => st.open[n.s]! + (n.f as number) + semitones;
+    const fret = (n: Note, s: number) => pitchOf(n) - st.open[s]!;
+    const playable = (n: Note, s: number) => s >= 1 && s < st.open.length && fret(n, s) >= 0 && fret(n, s) <= st.maxFret;
+    // Notes that fit on their own string stay there; the rest take the nearest free string.
+    const used = new Set(notes.filter((n) => !mine.includes(n) || playable(n, n.s)).map((n) => n.s));
+    const to = new Map<Note, number>();
+    for (const n of mine) {
+      if (playable(n, n.s)) {
+        to.set(n, n.s);
+        continue;
+      }
+      const near = Array.from({ length: st.open.length * 2 }, (_, i) => n.s + (i % 2 ? -1 : 1) * Math.ceil((i + 1) / 2));
+      const s = near.find((s) => !used.has(s) && playable(n, s));
+      if (s === undefined)
+        throw new EditError(`Can't transpose: no free string can play that note ${semitones > 0 ? 'higher' : 'lower'} (string ${n.s}).`);
+      used.add(s);
+      to.set(n, s);
+    }
+    moved += mine.length;
+    return notes.map((n) => {
+      const s = to.get(n);
+      if (s === undefined) return n;
+      if (only !== null) caretString = s;
+      if (s === n.s) return { ...n, f: fret(n, s) };
+      const { bend: _b, ...rest } = n; // a bend belongs to the string it was written on
+      return { ...rest, s, f: fret(n, s) };
+    });
+  });
+  if (!moved) throw new EditError(range ? 'No notes in the selection.' : 'No note under the caret.');
+  return { song: s, caret: { ...caret, string: caretString }, firstChangedBar: r.from.bar };
+}
+
+/**
+ * Move notes to the next string up (`-1`, toward string 1) or down (`+1`) at the same pitch,
+ * as a guitarist re-fingers a phrase. Refused when a note's target string is missing, taken by
+ * another note of the beat, or can't reach the pitch.
+ */
+export function moveToString(song: Song, caret: Caret, range: Range | null, dir: -1 | 1): EditResult {
+  const st = stringsOf(song, caret.trackId);
+  const { r, only } = target(caret, range);
+  let moved = 0;
+  const s = mapRange(song, r, (notes) => {
+    const picked = notes.filter((n) => n.f !== 'x' && (only === null || n.s === only));
+    if (!picked.length) return notes;
+    const stay = new Set(notes.filter((n) => !picked.includes(n)).map((n) => n.s));
+    const out = notes.filter((n) => !picked.includes(n));
+    for (const n of picked) {
+      const to = n.s + dir;
+      const f = st.open[n.s]! + (n.f as number) - (st.open[to] ?? NaN);
+      if (to < 1 || to >= st.open.length) throw new EditError(`String ${n.s} has no string ${dir < 0 ? 'above' : 'below'} it.`);
+      if (stay.has(to)) throw new EditError(`String ${to} already has a note there.`);
+      if (!(f >= 0 && f <= st.maxFret)) throw new EditError(`String ${to} can't play that pitch.`);
+      out.push({ ...n, s: to, f });
+      moved++;
+    }
+    return out;
+  });
+  if (!moved) throw new EditError(range ? 'No notes in the selection.' : 'No note under the caret.');
+  return { song: s, caret: only === null ? caret : { ...caret, string: caret.string + dir }, firstChangedBar: r.from.bar };
+}

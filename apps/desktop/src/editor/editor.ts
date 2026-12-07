@@ -42,6 +42,8 @@ import {
   duplicateRange,
   selectAround,
   rangeBeats,
+  transpose,
+  moveToString,
   type Clip,
   type Range,
   setTuplet,
@@ -62,6 +64,8 @@ export interface Outcome {
   message?: string;
   /** Exit edit mode. */
   exit?: boolean;
+  /** Loop these written bars (first, last). */
+  loop?: [number, number];
   /** Show or hide the beat inspector. */
   inspector?: boolean;
 }
@@ -79,6 +83,9 @@ const KEEPS_SELECTION = new Set<EditCommand['kind']>([
   'extend',
   'selectAll',
   'copy',
+  'transpose',
+  'moveString',
+  'loopSelection',
   'inspector',
   'beatProps',
   'barTempo',
@@ -205,6 +212,14 @@ export class EditorSession {
         if (!clipboard) return { ...NONE, message: 'Nothing copied yet.' };
         const r = pasteClip(s, c, clipboard);
         return this.commit(r, 'Paste', undefined, dropped(r.dropped));
+      }
+      case 'transpose':
+        return this.commit(transpose(s, c, sel, cmd.semitones), 'Transpose', 'transpose');
+      case 'moveString':
+        return this.commit(moveToString(s, c, sel, cmd.dir), 'Move to string');
+      case 'loopSelection': {
+        const r = sel ?? selectAround(s, c, null);
+        return { ...NONE, loop: [r.from.bar, r.to.bar] };
       }
       case 'duplicateSelection': {
         const r = duplicateRange(s, selectAround(s, c, null));

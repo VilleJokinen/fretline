@@ -34,6 +34,8 @@ import {
   moveSection,
   removeSection,
   rangeOf,
+  transpose,
+  moveToString,
   clearRange,
   duplicateRange,
   pasteClip,
@@ -261,7 +263,7 @@ describe('range ops keep songs valid', () => {
       const start = validate(fx.json).song!;
       const editable = start.tracks.filter((t) => t.kind === 'guitar' || t.kind === 'bass');
       const pos = fc.record({ bar: fc.nat(200), beat: fc.nat(40) });
-      const step = fc.record({ op: fc.nat(2), track: fc.nat(editable.length - 1), a: pos, b: pos, c: pos });
+      const step = fc.record({ op: fc.nat(4), track: fc.nat(editable.length - 1), a: pos, b: pos, c: pos });
       fc.assert(
         fc.property(fc.array(step, { minLength: 1, maxLength: 12 }), (steps) => {
           let s = start;
@@ -280,7 +282,11 @@ describe('range ops keep songs valid', () => {
                   ? clearRange(s, range).song
                   : st.op === 1
                     ? duplicateRange(s, range).song
-                    : pasteClip(s, caret(st.c), copyRange(s, range)).song;
+                    : st.op === 2
+                      ? pasteClip(s, caret(st.c), copyRange(s, range)).song
+                      : st.op === 3
+                        ? transpose(s, caret(st.a), range, st.c.beat % 2 ? 1 : -2).song
+                        : moveToString(s, caret(st.a), range, st.c.beat % 2 ? 1 : -1).song;
               if (JSON.stringify(s) !== before) throw new Error('a range op changed its input song');
               s = next;
             } catch (e) {
