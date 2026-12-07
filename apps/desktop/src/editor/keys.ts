@@ -29,6 +29,13 @@ export type EditCommand =
   | { kind: 'barTempo'; bpm: number | null }
   | { kind: 'barMarker'; text: string | null }
   | { kind: 'timeSignature'; ts: TimeSignature | null }
+  | { kind: 'addSection' }
+  | { kind: 'renameSection'; name: string }
+  | { kind: 'sectionRepeat'; times: number | null }
+  | { kind: 'duplicateSection'; mode: 'after' | 'unique' }
+  | { kind: 'playSectionAgain' }
+  | { kind: 'moveSection'; dir: -1 | 1 }
+  | { kind: 'removeSection' }
   | { kind: 'undo' }
   | { kind: 'redo' }
   | { kind: 'exit' };

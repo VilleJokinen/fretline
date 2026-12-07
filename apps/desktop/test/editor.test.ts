@@ -108,6 +108,24 @@ describe('editor session', () => {
     expect(ed.song).toEqual(song());
   });
 
+  test('section ops: add, rename, remove; undo restores', () => {
+    const ed = new EditorSession(song(), 'gtr', { string: 6 });
+    ed.run({ kind: 'addSection' });
+    expect(ed.song.sections.map((x) => x.id)).toEqual(['a', 'section']);
+    expect(ed.caret.bar).toBe(2);
+    ed.run({ kind: 'renameSection', name: 'Outro' });
+    expect(ed.song.sections[1]!.name).toBe('Outro');
+    expect(ed.run({ kind: 'moveSection', dir: 1 }).message).toMatch(/last section/);
+    ed.run({ kind: 'move', move: 'prevBar' });
+    ed.run({ kind: 'move', move: 'prevBar' });
+    expect(ed.run({ kind: 'removeSection' }).message).toMatch(/Removed a section with 4 notes/);
+    expect(ed.song.sections.map((x) => x.id)).toEqual(['section']);
+    ed.run({ kind: 'undo' });
+    ed.run({ kind: 'undo' });
+    ed.run({ kind: 'undo' });
+    expect(ed.song).toEqual(song());
+  });
+
   test('an impossible edit reports a message instead of throwing', () => {
     const ed = new EditorSession(song(), 'gtr', { string: 6 });
     expect(ed.run({ kind: 'tie' }).message).toMatch(/Nothing to tie/);

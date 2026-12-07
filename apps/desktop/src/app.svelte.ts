@@ -1962,6 +1962,10 @@ export class App {
         tempoChange: at.bar.tempoChange,
         timeSignature: [at.bar.timeSignature[0]!, at.bar.timeSignature[1]!],
         marker: at.bar.marker,
+        sectionRepeat: song.sections[at.bar.sectionIndex]?.repeat ?? 1,
+        sectionPlays: (song.arrangement ?? song.sections.map((s) => s.id)).filter((id) => id === at.bar.sectionId).length,
+        entry: at.bar.occurrence + 1,
+        entries: (song.arrangement ?? song.sections).length,
       };
     } catch {
       return null;
@@ -2065,6 +2069,11 @@ export interface EditInfo {
   tempoChange?: number;
   timeSignature: [number, number];
   marker?: string;
+  /** The section's repeat count, how many arrangement entries play it, and this entry's place (1-based). */
+  sectionRepeat: number;
+  sectionPlays: number;
+  entry: number;
+  entries: number;
 }
 
 /** A note for the inspector when the beat under the caret is shared content. */

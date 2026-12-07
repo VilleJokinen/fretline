@@ -23,6 +23,13 @@ import {
   setBarTempo,
   setBarMarker,
   setTimeSignature,
+  addSection,
+  renameSection,
+  setSectionRepeat,
+  duplicateSection,
+  playSectionAgain,
+  moveSection,
+  removeSection,
   setTuplet,
   toggleTechnique,
   toggleTie,
@@ -185,6 +192,30 @@ export class EditorSession {
         return this.commit(setBarTempo(s, c, cmd.bpm), 'Tempo');
       case 'barMarker':
         return this.commit(setBarMarker(s, c, cmd.text), 'Marker');
+      case 'addSection':
+        return this.commit(addSection(s, c, 'Section', 4), 'Add section');
+      case 'renameSection':
+        return this.commit(renameSection(s, c, cmd.name), 'Rename section');
+      case 'sectionRepeat':
+        return this.commit(setSectionRepeat(s, c, cmd.times), 'Section repeat');
+      case 'duplicateSection':
+        return this.commit(duplicateSection(s, c, cmd.mode), cmd.mode === 'unique' ? 'Make section unique' : 'Duplicate section');
+      case 'playSectionAgain':
+        return this.commit(playSectionAgain(s, c), 'Play section again');
+      case 'moveSection': {
+        const r = moveSection(s, c, cmd.dir);
+        return this.commit(r, 'Move section', undefined, dropped(r.dropped));
+      }
+      case 'removeSection': {
+        const r = removeSection(s, c);
+        const n = r.dropped;
+        return this.commit(
+          r,
+          'Remove section',
+          undefined,
+          n ? `Removed a section with ${n} note${n === 1 ? '' : 's'}. Ctrl+Z brings it back.` : undefined,
+        );
+      }
       case 'timeSignature': {
         const r = setTimeSignature(s, c, cmd.ts);
         return this.commit(r, 'Time signature', undefined, dropped(r.dropped));
