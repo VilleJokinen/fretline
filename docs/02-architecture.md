@@ -172,3 +172,6 @@ Rule: **nothing on the WebView main thread may take > 8 ms** during playback. Lo
 | File-based IPC between MCP server and app | [0004](adr/0004-file-based-ipc.md) |
 | Local stdio MCP first, remote later | [0005](adr/0005-local-stdio-mcp-first.md) |
 | Svelte 5 for UI chrome | [0006](adr/0006-svelte-for-ui-chrome.md) |
+| In-app updates with the Tauri updater | [0007](adr/0007-tauri-updater.md) |
+| SpessaSynth as an opt-in audio engine | [0008](adr/0008-spessasynth-audio-engine.md) |
+| Tab editor render path | [0009](adr/0009-editor-render-path.md) |

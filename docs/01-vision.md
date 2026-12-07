@@ -30,9 +30,9 @@ A self-taught electric guitarist who:
 
 ## Non-goals (v1)
 
-- **A notation editor.** Edits happen through Claude or by hand in JSON. A GUI editor is a later, optional feature.
+- **A full notation editor.** Claude writes songs; the in-app tab editor (preview since 0.4.3, complete in 0.5.0, off by default) is for fixing and extending them by hand: guitar and bass tabs only, no drums or keys editing, no staff notation, no Guitar Pro import into the editor yet.
 - **Transcribing commercial songs.** Claude is not reliable at reproducing real songs and must not reproduce copyrighted transcriptions. Fretline's AI path targets original riffs, exercises, arrangements and backing tracks. Users can still import their own legally obtained GP files.
-- **Amp simulation / live guitar processing.** The user's hardware already does that. Fretline never sits in the guitar's monitoring path in v1.
+- **Live guitar processing.** The user's hardware already does that. Fretline never sits in the guitar's monitoring path in v1. (The experimental SpessaSynth engine does include an amp sim, but only on the *played-back* distortion and overdrive tracks, see [06](06-playback-and-audio.md#spessasynth-engine-experimental).)
 - **Mobile app.** The Claude phone app can't reach a local MCP server. A remote MCP + sync path is a post-v1 option (see roadmap M6).
 - **Realistic audio.** SoundFont playback is a practice aid, not a production mix. Export MIDI to a DAW for that.
 

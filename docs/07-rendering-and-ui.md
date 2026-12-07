@@ -111,16 +111,21 @@ Behind Settings → General → Experimental → Tab editor (ADR-0009). **E** or
 | `C` / `M` | Count-in / metronome |
 | `P` | Mute my part(s) |
 | `1`–`8` / `Shift+1`–`8` | Solo / mute track |
-| `V` | Cycle views (page → horizontal → highway) |
+| `V` | Cycle views (Page ↔ Strip; highway comes with M5) |
 | `F` | Toggle fretboard panel |
 | `G` / `B` | Mark loop pass **G**ood / **B**ad (practice stats) |
 | `S` | Toggle practice stats panel |
+| `X` | Tracks popover |
 | `Ctrl+K` | Command palette |
+| `F1` | Shortcut cheat sheet |
+| `E` | Edit mode (tab editor, if enabled) |
+| `Ctrl+N` | New song (opens in the editor) |
+| `Ctrl+Shift+H` | Song history |
 | `Ctrl+O` | Import file |
 | `Ctrl+B` | Toggle library |
 | `F11` | Practice mode |
 
-All shortcuts are remappable and stored in `settings.json`. Design rule: every practice action is one key, reachable with the left hand while the right hand holds a pick. A MIDI/USB foot controller mapping is planned (M6) and reuses the same action ids.
+All shortcuts are remappable (Settings → Shortcuts) and stored in `settings.json`. Edit mode has its own keys, listed in the [tab editor](#tab-editor-preview) section. Design rule: every practice action is one key, reachable with the left hand while the right hand holds a pick. A MIDI/USB foot controller mapping is planned (M6) and reuses the same action ids.
 
 ## Performance budgets
 
