@@ -9,6 +9,7 @@
   import ScoreView from './components/ScoreView.svelte';
   import EditToolbar from './components/EditToolbar.svelte';
   import EditInspector from './components/EditInspector.svelte';
+  import TrackSetupDialog from './components/TrackSetupDialog.svelte';
   import NewSongDialog from './components/NewSongDialog.svelte';
   import HistoryDialog from './components/HistoryDialog.svelte';
   import SettingsDialog from './components/SettingsDialog.svelte';
@@ -153,6 +154,7 @@
 <WelcomeDialog {app} />
 <NewSongDialog {app} />
 <HistoryDialog {app} />
+<TrackSetupDialog {app} />
 <ShortcutHelp {app} />
 <CommandPalette {app} />
 

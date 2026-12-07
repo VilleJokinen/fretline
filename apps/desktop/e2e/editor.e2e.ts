@@ -387,3 +387,34 @@ test('the saved file is compact: beats split by an edit merge back into times', 
   expect(first(await stored()).notes).toEqual([{ s: 6, f: 0, tech: ['pm'] }]);
   expect(errors).toEqual([]);
 });
+
+test('tracks: add a bass and type on it, switch back, retune, remove; mixer follows', async ({ page }) => {
+  const errors = await importAndEdit(page);
+  const song = async () => await editSong(page);
+  await page.getByRole('toolbar', { name: 'Tab editor' }).getByRole('button', { name: 'Tracks' }).click();
+  const dlg = page.getByRole('dialog', { name: 'Tracks' });
+  await dlg.getByRole('button', { name: 'Add bass' }).click();
+  expect((await song()).tracks.map((t: any) => t.id)).toEqual(['gtr', 'bass', 'drums', 'bass-2']);
+  expect((await caret(page)).trackId).toBe('bass-2');
+  expect(await page.evaluate(() => (window as any).fretline.editTrack)).toBe(3);
+  await expect.poll(async () => page.evaluate(() => (window as any).fretline.mixer.length)).toBe(4);
+  await dlg.getByRole('button', { name: 'Done' }).click();
+
+  await page.keyboard.press('ArrowDown'); // string 2
+  await page.keyboard.press('3');
+  expect((await song()).sections[0].bars[0].tracks['bass-2'].beats[0].notes).toEqual([{ s: 2, f: 3 }]);
+
+  await page.getByRole('toolbar', { name: 'Tab editor' }).getByRole('button', { name: 'Tracks' }).click();
+  await dlg.getByLabel('Edit Rhythm Guitar').check();
+  expect((await caret(page)).trackId).toBe('gtr');
+  // Keep the frets: the tab stays the same, the tuning name follows.
+  await dlg.getByLabel('Keep the frets').check();
+  await dlg.getByLabel('Rhythm Guitar tuning').selectOption('Drop D');
+  expect((await song()).tracks[0]).toMatchObject({ tuning: ['E4', 'B3', 'G3', 'D3', 'A2', 'D2'], tuningName: 'Drop D' });
+  await dlg.getByRole('button', { name: 'Remove Bass 2' }).click();
+  expect((await song()).tracks).toHaveLength(3);
+  await dlg.getByRole('button', { name: 'Done' }).click();
+  await page.keyboard.press('Control+z');
+  expect((await song()).tracks).toHaveLength(4);
+  expect(errors).toEqual([]);
+});
