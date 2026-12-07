@@ -116,7 +116,7 @@ The heartbeat's `openSongId` is null for the built-in demo songs, and `position.
 - `song.json`: `migrate.ts` upgrades on read. The pre-migration file is saved to `history/<rev>.json` before the upgraded version is written.
 - `settings.json`: same pattern, with a `settings.v<N>.bak` backup.
 
-The tab editor (ADR-0009) autosaves 1.5 s after the last edit, on leaving Edit mode and before another song opens. Each save is a new revision, but only the first save of an edit session writes `history/<rev>.json` (the song as it was before the session), so one session costs one of the 20 kept history entries. A save based on an old revision is refused (`E_CONFLICT`); the app then saves the user's edits on top, and the other version stays in `history/`.
+The tab editor (ADR-0009) autosaves 1.5 s after the last edit, on leaving Edit mode and before another song opens. Each save is a new revision, but only the first save of an edit session writes `history/<rev>.json` (the song as it was before the session), so one session costs one of the 20 kept history entries. A save based on an old revision is refused (`E_CONFLICT`); the app then saves the user's edits on top, and the other version stays in `history/`. Before writing, the app runs song-core `compact()`: equal neighbouring beats that edits split apart merge back into `times` (a beat with a chord symbol starts a run but never joins one, since the chord prints on the first copy only), so a heavily edited song stays as small as Claude wrote it. The played timeline is unchanged.
 - `stats/*.jsonl`: events are versioned by shape. Readers ignore unknown event types, so stats never need migration.
 
 ## Backup & sync
