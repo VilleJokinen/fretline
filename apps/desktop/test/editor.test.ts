@@ -1,0 +1,80 @@
+import { describe, expect, test } from 'bun:test';
+import type { Song } from '@fretline/song-core';
+import { EditorSession } from '../src/editor/editor.ts';
+import { editCommandFor, type EditKey } from '../src/editor/keys.ts';
+
+const k = (code: string, key = '', mods: Partial<EditKey> = {}): EditKey => ({
+  code,
+  key,
+  ctrlKey: false,
+  metaKey: false,
+  shiftKey: false,
+  altKey: false,
+  ...mods,
+});
+
+function song(): Song {
+  return {
+    format: 'fretline.song',
+    version: 1,
+    meta: { title: 'T' },
+    tempo: 120,
+    timeSignature: [4, 4],
+    tracks: [{ id: 'gtr', name: 'Guitar', kind: 'guitar', tuning: ['E4', 'B3', 'G3', 'D3', 'A2', 'E2'] }],
+    sections: [{ id: 'a', name: 'A', bars: [{ tracks: { gtr: { beats: [{ d: 4, notes: [{ s: 6, f: 0 }], times: 4 }] } } }, {}] }],
+  };
+}
+const beats = (s: Song, bar = 0) => s.sections[0]!.bars[bar]!.tracks!.gtr!.beats!;
+
+describe('edit keymap', () => {
+  test('layout-independent keys', () => {
+    expect(editCommandFor(k('Digit7', '7'))).toEqual({ kind: 'digit', digit: 7 });
+    expect(editCommandFor(k('Minus', '+'))).toEqual({ kind: 'longer' }); // Finnish "+" key
+    expect(editCommandFor(k('Slash', '-'))).toEqual({ kind: 'shorter' });
+    expect(editCommandFor(k('NumpadDecimal', ','))).toEqual({ kind: 'dot' });
+    expect(editCommandFor(k('Digit3', '#', { altKey: true }))).toEqual({ kind: 'duration', d: 4 });
+    expect(editCommandFor(k('KeyZ', 'z', { ctrlKey: true }))).toEqual({ kind: 'undo' });
+    expect(editCommandFor(k('KeyZ', 'Z', { ctrlKey: true, shiftKey: true }))).toEqual({ kind: 'redo' });
+    expect(editCommandFor(k('KeyP', 'p'))).toEqual({ kind: 'tech', token: 'pm' });
+    expect(editCommandFor(k('Delete', 'Delete', { shiftKey: true }))).toEqual({ kind: 'deleteBeat' });
+    expect(editCommandFor(k('KeyQ', 'q'))).toBeNull();
+  });
+});
+
+describe('editor session', () => {
+  test('two digits within the window make one fret and one undo step', () => {
+    const ed = new EditorSession(song(), 'gtr', { string: 6 });
+    ed.run({ kind: 'digit', digit: 1 }, 1000);
+    ed.run({ kind: 'digit', digit: 2 }, 1300);
+    expect(beats(ed.song)[0]!.notes).toEqual([{ s: 6, f: 12 }]);
+    ed.run({ kind: 'digit', digit: 3 }, 1400); // 123 > 24: a new fret
+    expect(beats(ed.song)[0]!.notes).toEqual([{ s: 6, f: 3 }]);
+    ed.run({ kind: 'undo' });
+    expect(beats(ed.song)[0]!.notes).toEqual([{ s: 6, f: 12 }]);
+    ed.run({ kind: 'undo' });
+    expect(beats(ed.song)).toEqual(song().sections[0]!.bars[0]!.tracks!.gtr!.beats!);
+  });
+
+  test('digits far apart are two frets', () => {
+    const ed = new EditorSession(song(), 'gtr', { string: 6 });
+    ed.run({ kind: 'digit', digit: 1 }, 0);
+    ed.run({ kind: 'digit', digit: 2 }, 5000);
+    expect(beats(ed.song)[0]!.notes![0]!.f).toBe(2);
+  });
+
+  test('duration keys keep the bar full and moving off the song is a no-op', () => {
+    const ed = new EditorSession(song(), 'gtr', { string: 6 });
+    const out = ed.run({ kind: 'longer' });
+    expect(beats(ed.song).map((b) => b.d)).toEqual([2, 4, 4]);
+    expect(out.message).toContain('Removed 1 note');
+    ed.run({ kind: 'move', move: 'nextBar' });
+    expect(ed.caret.bar).toBe(1);
+    expect(ed.run({ kind: 'move', move: 'nextBeat' }).caretMoved).toBe(false);
+  });
+
+  test('an impossible edit reports a message instead of throwing', () => {
+    const ed = new EditorSession(song(), 'gtr', { string: 6 });
+    expect(ed.run({ kind: 'tie' }).message).toMatch(/Nothing to tie/);
+    expect(ed.run({ kind: 'exit' }).exit).toBe(true);
+  });
+});

@@ -46,6 +46,16 @@
     <button class:on={app.view === 'page'} aria-pressed={app.view === 'page'} onclick={() => app.setView('page')}>Page</button>
     <button class:on={app.view === 'horizontal'} aria-pressed={app.view === 'horizontal'} onclick={() => app.setView('horizontal')}>Strip</button>
   </div>
+  {#if app.settings.display.tabEditor}
+    <button
+      class="edit"
+      class:on={app.editing}
+      aria-pressed={app.editing}
+      disabled={!app.editing && !!app.editBlocker}
+      onclick={() => app.toggleEdit()}
+      title={app.editing ? tip('Leave Edit mode', 'editMode') : (app.editBlocker ?? tip('Edit this song (preview)', 'editMode'))}>Edit</button
+    >
+  {/if}
   <button class="ghost icon" onclick={() => app.togglePracticeMode()} title={tip('Practice mode', 'practiceMode')} aria-label="Practice mode">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
   </button>
@@ -86,6 +96,9 @@
     font-size: 12px;
     color: var(--text-dim);
     white-space: nowrap;
+  }
+  .edit {
+    height: 32px;
   }
   .spacer {
     flex: 1;

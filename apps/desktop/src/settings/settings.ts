@@ -49,7 +49,15 @@ export interface Settings {
     dailyMinutes: number;
     trainer: TrainerSettings;
   };
-  display: { zoom: number; defaultView: ViewMode; reducedMotion: boolean; showLibrary: boolean; showMixer: boolean };
+  display: {
+    zoom: number;
+    defaultView: ViewMode;
+    reducedMotion: boolean;
+    showLibrary: boolean;
+    showMixer: boolean;
+    /** Preview of the tab editor (Edit mode, E). Off until the editor can save. */
+    tabEditor: boolean;
+  };
   /** Library list order, and whether the bundled example songs are listed. */
   library: { sort: LibrarySort; showExamples: boolean };
   shortcuts: Partial<Record<string, string>>;
@@ -111,7 +119,7 @@ export const DEFAULT_SETTINGS: Settings = {
     dailyMinutes: 0,
     trainer: { startPercent: 60, targetPercent: 100, step: 5, advance: 'afterNGood', n: 2, onBad: 'hold', onTarget: 'keep' },
   },
-  display: { zoom: 1, defaultView: 'page', reducedMotion: false, showLibrary: true, showMixer: true },
+  display: { zoom: 1, defaultView: 'page', reducedMotion: false, showLibrary: true, showMixer: true, tabEditor: false },
   library: { sort: 'newest', showExamples: true },
   shortcuts: {},
   claude: { defaultTuning: 'Standard E' },
@@ -187,6 +195,7 @@ export function mergeSettings(stored: unknown): Settings {
       reducedMotion: pick(display.reducedMotion, isBool, d.display.reducedMotion),
       showLibrary: pick(display.showLibrary, isBool, d.display.showLibrary),
       showMixer: pick(display.showMixer, isBool, d.display.showMixer),
+      tabEditor: pick(display.tabEditor, isBool, d.display.tabEditor),
     },
     library: {
       sort: pick(library.sort, oneOf(...LIBRARY_SORTS), d.library.sort),
