@@ -508,7 +508,7 @@ pub fn history(root: &Path, id: &str) -> Result<Vec<Revision>, String> {
             }
         }
     }
-    out.sort_by(|a, b| b.revision.cmp(&a.revision));
+    out.sort_by_key(|a| std::cmp::Reverse(a.revision));
     out.dedup_by_key(|r| r.revision);
     Ok(out)
 }
