@@ -4,9 +4,9 @@
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/VilleJokinen/fretline)](https://github.com/VilleJokinen/fretline/releases/latest)
 
-A fast desktop practice player for guitar tabs and backing tracks. Songs can be written by Claude and delivered straight into the app over MCP (Model Context Protocol), or imported from Guitar Pro / MusicXML / alphaTex files.
+A desktop practice player for guitar and bass tabs with backing tracks. Claude can write songs and exercises straight into the app over MCP (Model Context Protocol). You can also import Guitar Pro, MusicXML and alphaTex files.
 
-![Fretline playing a Claude-written riff in Drop D](docs/img/player.png)
+![Fretline playing Glass Harbor, a Claude-written song, with the section timeline and transport at the bottom](docs/img/player.png)
 
 ```
 Claude (Desktop / Code) ──MCP──▶ fretline-mcp ──files──▶ Fretline app ──▶ tab + synth playback
@@ -14,20 +14,61 @@ Claude (Desktop / Code) ──MCP──▶ fretline-mcp ──files──▶ Fre
 
 ## Why
 
-- Existing tab players (Guitar Pro, TuxGuitar, Songsterr) play tabs fine, but none of them close the loop with an AI author: *"write me a Drop C# palm-mute exercise at 120 → 180 BPM"* and have it open, playable, a few seconds later.
+- Existing tab players (Guitar Pro, TuxGuitar, Songsterr) play tabs fine, but none of them close the loop with an AI author: *"write me a Drop C# palm-mute exercise at 120 → 180 BPM"* and have it open, playable, moments later.
 - The practice tools in most players are an afterthought. Fretline is built around looping, speed training and practice stats, and feeds those stats back to Claude so it can write targeted exercises.
 
-## Core features (v1)
+## Features
 
-- Tab rendering with a smooth playback cursor (powered by [alphaTab](https://alphatab.net)).
-- Multi-track SoundFont playback: guitar, bass, drums, keys. Per-track mute / solo / volume.
-- Tempo control from 12.5 % to 200 % with no pitch change (it's synthesized from notes, not stretched audio).
-- A-B looping, section looping, count-in, metronome, speed trainer.
-- First-class alternate tunings (Drop C#, Drop D, Eb, 7-string…).
-- MCP server: Claude can create, validate, update, list and open songs, and read practice stats.
-- Strict song validator that returns machine-readable errors so Claude can fix its own mistakes.
+**Player**
 
-See [docs/10-roadmap.md](docs/10-roadmap.md) for what comes after v1 (fretboard and highway views, pitch detection, stem sync).
+- Tab rendering with a smooth playback cursor, in a **Page** or **Strip** view (powered by [alphaTab](https://alphatab.net)).
+- Multi-track playback: guitar, bass, drums, keys. The **Tracks** popover sets solo, mute, volume and which tracks show, and marks your own part (★) so **play along** mutes it.
+- Speed from 25 % to 200 % with no pitch change (it's synthesized from notes, not stretched audio).
+- Alternate tunings (Drop D, Drop C#, Eb, 7-string and others).
+- A section timeline under the score: click a section to loop it.
+- **Ctrl+K** command palette for actions, sections and songs. Every action has a rebindable shortcut, and **F1** shows them all.
+
+**Practice**
+
+- A-B and section loops, count-in, metronome and a speed trainer (**T**) that raises the tempo pass by pass.
+- Grade each loop pass good or bad (**G** / **B**).
+- Practice stats per song (**S**), a target BPM per song, and an optional daily minutes goal with a streak.
+- Practice mode (**F11**) fills the screen with the score and a minimal transport.
+
+**Sounds**
+
+- Each track gets its own sound in the Tracks popover (clean, overdrive or distortion guitar, acoustic, nylon, several basses, keys, pads, strings). Song JSON files remember the choice.
+- Settings → Audio can download a fuller sound pack (GeneralUser GS, 31 MB), load your own `.sf2`/`.sf3` SoundFonts, and add reverb to the whole mix.
+- Experimental: the SpessaSynth audio engine (Settings → Audio → Experimental). It adds per-track effects, starting with an amp sim on distorted guitars. Off by default; applies after a restart.
+
+**Library**
+
+- Search, tags, sort, rename, and removal with Undo (removed songs are kept in the trash for 30 days).
+- Claude's new songs show a "new" badge until you open them. A song that Claude edits while it's open reloads in place.
+
+**Claude (MCP server)**
+
+- Tools to write, check and manage songs: `create_song`, `update_song`, `upsert_section`, `patch_song`, `validate_song`, `review_song`, `critique_song`, `get_song`, `list_songs`, `delete_song` and `open_song`.
+- Tools to read your practice and app state: `get_practice_stats`, `get_app_status`, `get_format_spec`, and `set_sound` for sound settings.
+- Prompts for common requests: write a song, make an exercise, make a backing track, or build an exercise from your practice stats.
+- A strict validator returns machine-readable errors, so Claude fixes its own mistakes. Every write keeps the previous 20 revisions in the song's `history/`.
+
+**Updates**
+
+- Checks GitHub releases at startup and installs updates in the app (Settings → Updates).
+
+### Experimental: tab editor (preview)
+
+Edit Claude's tabs, or your own Song JSON songs, right in the player. Turn it on in **Settings → General → Experimental → Tab editor**, open a song, and press **E** (or the **Edit** button).
+
+- Arrow keys move the caret, and digits type frets.
+- Letters toggle techniques, for example **P** for palm mute and **H** for hammer-on.
+- **Alt+1…7** set note lengths, and **Ctrl+Z** / **Ctrl+Y** undo and redo.
+- **Space** plays from the caret, and **Esc** leaves Edit mode.
+
+Edits save automatically. Each editing session adds one entry to the song's history, so the version from before you started editing is kept.
+
+The preview edits guitar and bass tracks only. Toolbar, selection, copy and paste, and structure edits (adding bars and sections) are still to come: see the [plan in ADR-0009](docs/adr/0009-editor-render-path.md) and the [roadmap](docs/10-roadmap.md).
 
 ## Install
 
@@ -49,13 +90,13 @@ Every release also ships a `SHA256SUMS` file if you want to verify the MCP serve
 
 ## Connect Claude
 
-First time? Follow the [step-by-step setup guide](docs/setup-guide.md) (Claude Desktop and better sounds).
+First time? Fretline's welcome window offers both setup steps (Claude Desktop and better sounds), and the [step-by-step setup guide](docs/setup-guide.md) walks through them.
 
-The MCP server is not bundled in the installer (it would grow it ~10x). Fretline downloads it from the matching GitHub release the first time you ask: open **Settings → Claude** in the app.
+The MCP server is not bundled in the installer, which stays about 6 MB. Fretline downloads it from the matching GitHub release when you ask: open **Settings → Claude** in the app.
 
-**Claude Desktop:** click **Install in Claude Desktop**. It downloads `fretline.mcpb` and opens Claude Desktop's install dialog. Or download `fretline.mcpb` from the release and double-click it.
+**Claude Desktop:** click **Install in Claude Desktop**. It downloads `fretline.mcpb` (under 1 MB; Claude Desktop runs it with its own Node.js) and opens Claude Desktop's install dialog. Or download `fretline.mcpb` from the release and open it from Claude Desktop's extension settings.
 
-**Claude Code:** click **Download server** in Settings → Claude, then run the command Settings shows, which looks like:
+**Claude Code:** click **Download server** in Settings → Claude (about 55 MB, a self-contained binary), then run the command Settings shows, which looks like:
 
 ```bash
 claude mcp add fretline -- "C:\Users\<you>\AppData\Local\fi.villejokinen.fretline\mcp\fretline-mcp.exe"
@@ -65,7 +106,7 @@ The standalone binaries are also on each release (`fretline-mcp-<os>-<arch>.gz`)
 
 Then ask Claude something like *"Write me a Drop C# palm-mute exercise that starts at 120 BPM and open it in Fretline"*. The song appears in the library and opens in the player.
 
-![Looping a section with the speed trainer](docs/img/speed-trainer.png)
+![Looping the first chorus with the speed trainer ramping from 76 % to 100 %](docs/img/speed-trainer.png)
 
 ## Song format
 
@@ -110,7 +151,7 @@ Songs are plain JSON (`fretline.song`, version 1), designed to be easy for an LL
 |---|---|
 | Desktop shell | Tauri 2 (Rust) |
 | UI | TypeScript + Svelte 5, Vite |
-| Notation + synth | alphaTab (`@coderline/alphatab`), pinned version |
+| Notation + synth | alphaTab (`@coderline/alphatab` 1.9), pinned; SpessaSynth as an opt-in second engine |
 | Song format | Fretline Song JSON v1 → converted to alphaTex at load |
 | Core logic | `packages/song-core` (TypeScript, Zod) shared by app and MCP server |
 | MCP server | `@modelcontextprotocol/server` (TS SDK v2), stdio, compiled to a single binary with Bun |
@@ -152,7 +193,18 @@ Start at [docs/README.md](docs/README.md).
 
 ## Status
 
-Early release (v0.1.0). M0 (feasibility spike, [spike/m0](spike/m0/README.md)) is done except for the listening verdict. M1 (`packages/song-core`: schema, validator, expander, alphaTex converter, round-trip) is done. M3's MCP server (`packages/mcp-server`) works with the running app (songs Claude writes open in Fretline); each release carries it as a Claude Desktop extension and as a standalone binary, and Settings → Claude installs either one. M2 (player app in `apps/desktop`) is feature-complete and in its week of real practice: run the desktop app with `bun run tauri dev` from `apps/desktop`, or the frontend alone in a browser with `bun run dev:web`. See the roadmap.
+Version 0.4.3: early, but used for real practice. Windows is the main platform. macOS and Linux builds are made and tested in CI, but they have had little hands-on use.
+
+| Milestone | State |
+|---|---|
+| M1 song-core (schema, validator, converter) | Done |
+| M2 player app | Feature-complete, in real-use testing |
+| M3 MCP server + Claude Desktop / Code install | Done |
+| M4 practice (stats, grading, speed trainer, goals) | Built, in its 2-week real-use run |
+| M5 views and performance (fretboard, highway) | Not started |
+| Tab editor | Preview behind a setting; Claude co-editing and structure edits next |
+
+Details in the [roadmap](docs/10-roadmap.md) and the [changelog](CHANGELOG.md).
 
 ## License
 
