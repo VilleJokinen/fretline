@@ -136,7 +136,7 @@ export class Library {
 
   private stamp(song: Song, id: string, revision: number, createdAt: string): Song {
     const now = this.now().toISOString();
-    return { ...song, meta: { ...song.meta, id, revision, createdAt, updatedAt: now } };
+    return { ...song, meta: { ...song.meta, id, revision, createdAt, updatedAt: now, updatedBy: 'claude' } };
   }
 
   async create(song: Song): Promise<{ id: string; revision: number; song: Song }> {

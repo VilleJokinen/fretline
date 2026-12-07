@@ -109,6 +109,7 @@
     <button title="Redo (Ctrl+Y)" aria-label="Redo" disabled={!app.editCanRedo} onmousedown={keep} onclick={() => run({ kind: 'redo' })}
       >↷</button
     >
+      <button title="Song history (Ctrl+Shift+H)" onmousedown={keep} onclick={() => void app.openHistory()} disabled={!app.canShowHistory}>History</button>
   </div>
   <div class="status" aria-live="polite">
     {#if info}

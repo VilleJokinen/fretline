@@ -329,6 +329,7 @@ fn edit_song_json(
         .unwrap_or(1);
     meta.insert("revision".into(), json!(revision + 1));
     meta.insert("updatedAt".into(), json!(crate::runtime::iso8601(now_ms)));
+    meta.insert("updatedBy".into(), json!("user"));
     let history = dir.join("history");
     fs::create_dir_all(&history).map_err(|e| e.to_string())?;
     atomic_write(&history.join(format!("{revision}.json")), &raw).map_err(|e| e.to_string())?;
@@ -453,6 +454,70 @@ pub fn save_song(
     out.push(b'\n');
     atomic_write(&path, &out).map_err(|e| e.to_string())?;
     Ok(revision + 1)
+}
+
+/// One revision of a Song JSON song: the current file or one in `history/`.
+#[derive(serde::Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Revision {
+    pub revision: u64,
+    pub updated_at: Option<String>,
+    pub updated_by: Option<String>,
+    pub current: bool,
+}
+
+fn revision_of(file: &Path, current: bool) -> Option<Revision> {
+    let v: Value = serde_json::from_slice(&fs::read(file).ok()?).ok()?;
+    let meta = v.get("meta")?;
+    let s = |k: &str| meta.get(k).and_then(Value::as_str).map(str::to_owned);
+    Some(Revision {
+        revision: meta
+            .get("revision")
+            .and_then(Value::as_u64)
+            .filter(|r| *r >= 1)
+            .unwrap_or(1),
+        updated_at: s("updatedAt"),
+        updated_by: s("updatedBy"),
+        current,
+    })
+}
+
+/// The song's revisions, newest first: song.json, then `history/` (docs/09).
+pub fn history(root: &Path, id: &str) -> Result<Vec<Revision>, String> {
+    let dir = song_dir(root, id).ok_or("invalid song id")?;
+    let (_, format) = song_file(&dir).ok_or("song not found")?;
+    if format != "json" {
+        return Ok(vec![]);
+    }
+    let mut out: Vec<Revision> = revision_of(&dir.join("song.json"), true)
+        .into_iter()
+        .collect();
+    if let Ok(rd) = fs::read_dir(dir.join("history")) {
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let Some(n) = name
+                .strip_suffix(".json")
+                .and_then(|n| n.parse::<u64>().ok())
+            else {
+                continue;
+            };
+            if let Some(mut r) = revision_of(&e.path(), false) {
+                // The file name is authoritative: old files may lack meta.revision.
+                r.revision = n;
+                out.push(r);
+            }
+        }
+    }
+    out.sort_by(|a, b| b.revision.cmp(&a.revision));
+    out.dedup_by_key(|r| r.revision);
+    Ok(out)
+}
+
+/// The text of `history/<revision>.json`.
+pub fn read_revision(root: &Path, id: &str, revision: u64) -> Result<String, String> {
+    let dir = song_dir(root, id).ok_or("invalid song id")?;
+    fs::read_to_string(dir.join("history").join(format!("{revision}.json")))
+        .map_err(|_| format!("revision {revision} is no longer in the history"))
 }
 
 /// Keep the newest [`HISTORY_KEEP`] revisions.
@@ -789,6 +854,25 @@ mod tests {
         assert!(save_song(&root, &a.id, "{}", 4, false).is_err());
         let gp = import(&root, "x.gp5", b"not really gp").unwrap();
         assert!(save_song(&root, &gp.id, &edit("A"), 1, false).is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn history_lists_revisions_newest_first() {
+        let root = temp_root("history");
+        let song = br#"{"format":"fretline.song","version":1,"meta":{"title":"Riff","revision":1,"updatedBy":"claude"},"tracks":[]}"#;
+        let a = import(&root, "riff.json", song).unwrap();
+        let edit = r#"{"format":"fretline.song","version":1,"meta":{"title":"Mine","revision":1,"updatedBy":"user"},"tracks":[]}"#;
+        save_song(&root, &a.id, edit, 1, false).unwrap();
+        let h = history(&root, &a.id).unwrap();
+        assert_eq!(h.iter().map(|r| r.revision).collect::<Vec<_>>(), vec![2, 1]);
+        assert!(h[0].current);
+        assert_eq!(h[0].updated_by.as_deref(), Some("user"));
+        assert_eq!(h[1].updated_by.as_deref(), Some("claude"));
+        assert_eq!(read_revision(&root, &a.id, 1).unwrap().as_bytes(), song);
+        assert!(read_revision(&root, &a.id, 9).is_err());
+        let gp = import(&root, "x.gp5", b"not really gp").unwrap();
+        assert!(history(&root, &gp.id).unwrap().is_empty());
         fs::remove_dir_all(root).unwrap();
     }
 

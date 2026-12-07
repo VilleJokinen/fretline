@@ -43,6 +43,8 @@ If `arrangement` is omitted, sections play once each in array order.
 | `license` | `"original" \| "user-owned" \| "public-domain"` | no | Claude-authored songs MUST use `"original"` |
 | `createdAt` / `updatedAt` | ISO 8601 | no | Set by the server |
 | `revision` | integer ≥ 1 | no | Set by the server: 1 on create, +1 per write. Ignored on input |
+| `updatedBy` | `"claude"` \| `"user"` | no | Who wrote this revision. Set by the writer (MCP server: `claude`; app: `user`) |
+| `editedBy` | array of `"claude"` \| `"user"` | no | Others who changed the song after its `author`, e.g. `["user"]` on a Claude song edited in the app (shown as "edited" in the library) |
 
 `meta.practice`:
 
