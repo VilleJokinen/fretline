@@ -26,6 +26,8 @@ import {
   type Song,
   locate,
   writtenBars,
+  newSong,
+  type NewSongOptions,
 } from '@fretline/song-core';
 import { EditorSession } from './editor/editor.ts';
 import { editCommandFor, type EditCommand } from './editor/keys.ts';
@@ -147,6 +149,10 @@ export class App {
   editTrack = $state(0);
   private editor: EditorSession | null = null;
   private shownBeforeEdit: number[] | null = null;
+  /** New song dialog (tab editor preview). */
+  newSongOpen = $state(false);
+  /** Enter Edit mode once the song being opened has loaded (a new song). */
+  private editWhenLoaded = false;
   /** The song being edited, for the toolbar and status line (the editor itself isn't reactive). */
   editSong = $state.raw<Song | null>(null);
   editCanUndo = $state(false);
@@ -735,6 +741,31 @@ export class App {
       const cmd = this.pendingCommand;
       this.pendingCommand = null;
       this.applyOpenCommand(cmd);
+    }
+    if (this.editWhenLoaded) {
+      this.editWhenLoaded = false;
+      if (!this.editing) this.toggleEdit();
+    }
+  }
+
+  /** Create a blank Song JSON song from the New song dialog, open it and start editing. */
+  async createSong(opts: NewSongOptions): Promise<void> {
+    this.newSongOpen = false;
+    const song = newSong(opts);
+    const slug =
+      song.meta.title
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') || 'untitled';
+    try {
+      const entry = await this.library.add(`${slug}.json`, new TextEncoder().encode(JSON.stringify(song, null, 2) + '\n'));
+      this.markOwnWrite(entry.id);
+      await this.refreshLibrary();
+      this.editWhenLoaded = true;
+      await this.open(entry);
+    } catch (e) {
+      this.editWhenLoaded = false;
+      this.notify(`Couldn’t create the song: ${(e as Error).message}`);
     }
   }
 
@@ -1496,6 +1527,8 @@ export class App {
       if (e.key === 'Escape') target.blur();
       return;
     }
+    // A modal dialog (settings, new song) handles its own keys.
+    if (target?.closest('dialog[open]')) return;
     if (this.editing) {
       const a = actionFor(this.keymap, e);
       if (a && EDIT_PASSTHROUGH.has(a)) {
@@ -1594,6 +1627,11 @@ export class App {
         return;
       case 'editMode':
         return this.toggleEdit();
+      case 'newSong':
+        if (!this.settings.display.tabEditor)
+          return this.notify('Turn on the tab editor in Settings → General → Experimental to write new songs.');
+        this.newSongOpen = true;
+        return;
     }
   }
 
@@ -1821,6 +1859,7 @@ const EDIT_PASSTHROUGH = new Set<Action>([
   'help',
   'palette',
   'editMode',
+  'newSong',
   'zoomIn',
   'zoomOut',
   'zoomReset',

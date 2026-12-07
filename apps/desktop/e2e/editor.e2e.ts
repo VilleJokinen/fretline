@@ -192,3 +192,30 @@ test('toolbar: buttons edit the beat under the caret, the status line follows', 
   await expect(bar).toBeHidden();
   expect(errors).toEqual([]);
 });
+
+test('New song: the dialog creates a blank song and opens it in Edit mode', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/');
+  await page.evaluate(() => (window as any).fretline.updateSettings((s: any) => (s.display.tabEditor = true)));
+  await page.getByRole('button', { name: 'New song' }).click();
+  const dialog = page.getByRole('dialog', { name: 'New song' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel('Title').fill('Fresh Riff');
+  await dialog.getByRole('button', { name: 'Bass' }).click();
+  await expect(dialog.getByLabel('Tuning')).toHaveValue('Standard');
+  await dialog.getByLabel('Time signature').selectOption('3/4');
+  await dialog.getByLabel('Bars').fill('4');
+  await dialog.getByRole('button', { name: 'Create' }).click();
+  await expect(dialog).toBeHidden();
+
+  await expect.poll(async () => page.evaluate(() => (window as any).fretline.editing), { timeout: 15_000 }).toBe(true);
+  const song = await editSong(page);
+  expect(song.meta.title).toBe('Fresh Riff');
+  expect(song.tracks[0]).toMatchObject({ kind: 'bass', tuning: ['G2', 'D2', 'A1', 'E1'] });
+  expect(song.timeSignature).toEqual([3, 4]);
+  expect(song.sections[0].bars).toHaveLength(4);
+  await page.keyboard.press('3');
+  expect((await editSong(page)).sections[0].bars[0].tracks.bass.beats[0].notes).toEqual([{ s: 1, f: 3 }]);
+  expect(errors).toEqual([]);
+});

@@ -8,6 +8,7 @@
   import Library from './components/Library.svelte';
   import ScoreView from './components/ScoreView.svelte';
   import EditToolbar from './components/EditToolbar.svelte';
+  import NewSongDialog from './components/NewSongDialog.svelte';
   import SettingsDialog from './components/SettingsDialog.svelte';
   import ShortcutHelp from './components/ShortcutHelp.svelte';
   import CommandPalette from './components/CommandPalette.svelte';
@@ -147,6 +148,7 @@
 <UpdateBanner {app} />
 <SettingsDialog {app} />
 <WelcomeDialog {app} />
+<NewSongDialog {app} />
 <ShortcutHelp {app} />
 <CommandPalette {app} />
 
