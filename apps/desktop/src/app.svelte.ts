@@ -24,6 +24,8 @@ import {
   toAlphaTex,
   type Caret,
   type Song,
+  locate,
+  writtenBars,
 } from '@fretline/song-core';
 import { EditorSession } from './editor/editor.ts';
 import { editCommandFor, type EditCommand } from './editor/keys.ts';
@@ -145,6 +147,12 @@ export class App {
   editTrack = $state(0);
   private editor: EditorSession | null = null;
   private shownBeforeEdit: number[] | null = null;
+  /** The song being edited, for the toolbar and status line (the editor itself isn't reactive). */
+  editSong = $state.raw<Song | null>(null);
+  editCanUndo = $state(false);
+  editCanRedo = $state(false);
+  /** Autosave state for the edit status line. */
+  saveStatus = $state<'saved' | 'pending' | 'saving' | 'failed'>('saved');
   /** Autosave of editor changes (see flushSave). Outlives edit mode until another song opens. */
   private saving: SaveState | null = null;
   diagnostics = $state<Diagnostic[]>([]);
@@ -1621,6 +1629,8 @@ export class App {
     const bar = this.timeline?.bars[this.bar]?.masterBarIndex ?? 0;
     this.editor = new EditorSession(song, song.tracks[track]!.id, { bar });
     this.editCaret = this.editor.caret;
+    this.syncEditState();
+    this.saveStatus = 'saved';
     this.editing = true;
     if (this.library.saveSong) {
       const s = this.saving?.id === cur.id ? this.saving : null;
@@ -1644,6 +1654,7 @@ export class App {
     this.editing = false;
     this.editCaret = null;
     this.editor = null;
+    this.editSong = null;
     if (ed && ed.song !== this.songData) this.songData = ed.song;
     if (restoreTracks && this.shownBeforeEdit?.length) this.player?.showTracks(this.shownBeforeEdit);
     this.shownBeforeEdit = null;
@@ -1655,6 +1666,7 @@ export class App {
     const st = this.saving;
     if (!st) return;
     st.pending = song;
+    this.saveStatus = 'pending';
     if (st.timer) clearTimeout(st.timer);
     st.timer = setTimeout(() => void this.flushSave(), 1500);
   }
@@ -1680,15 +1692,18 @@ export class App {
     if (!song || song === st.saved || !this.library.saveSong) return;
     const json = JSON.stringify({ ...song, meta: { ...song.meta, revision: st.base } });
     try {
+      this.saveStatus = 'saving';
       this.markOwnWrite(st.id);
       st.base = await this.library.saveSong(st.id, json, st.base, st.squash);
       this.markOwnWrite(st.id);
       st.squash = true;
       st.saved = song;
       if (st.pending === song) st.pending = null;
+      if (this.saving === st) this.saveStatus = st.pending ? 'pending' : 'saved';
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       if (!msg.startsWith('E_CONFLICT') || retried) {
+        this.saveStatus = 'failed';
         this.notify(`Couldn’t save your edits: ${msg}`);
         return;
       }
@@ -1732,6 +1747,8 @@ export class App {
     }
     this.player?.renderEdit(toAlphaTex(song).tex, [this.editTrack], 0);
     this.editCaret = ed.caret;
+    this.syncEditState();
+    this.saveStatus = 'saved';
     this.notify(`${entry.title} was changed outside the editor. You’re now editing the new version.`);
   }
 
@@ -1749,8 +1766,45 @@ export class App {
       this.scheduleSave(ed.song);
     }
     if (out.caretMoved) this.editCaret = ed.caret;
+    this.syncEditState();
     if (out.message) this.notify(out.message);
   }
+
+  private syncEditState(): void {
+    const ed = this.editor;
+    this.editSong = ed?.song ?? null;
+    this.editCanUndo = !!ed?.history.canUndo;
+    this.editCanRedo = !!ed?.history.canRedo;
+  }
+
+  /** What the caret is on, for the edit toolbar and status line. */
+  readonly editInfo = $derived.by((): EditInfo | null => {
+    const song = this.editSong;
+    const c = this.editCaret;
+    if (!song || !c) return null;
+    try {
+      const at = locate(song, c);
+      const note = at.beat.notes?.find((n) => n.s === c.string);
+      return {
+        bar: c.bar + 1,
+        bars: writtenBars(song).length,
+        beat: c.beat + 1,
+        beats: at.beats.length,
+        string: c.string,
+        strings: at.track.tuning?.length ?? 1,
+        d: at.beat.d,
+        dots: at.beat.dots ?? 0,
+        triplet: at.beat.tuplet?.[0] === 3 && at.beat.tuplet[1] === 2,
+        rest: !!at.beat.rest || !at.beat.notes?.length,
+        fret: note ? note.f : null,
+        tech: new Set(note?.tech ?? []),
+        tie: !!note?.tie,
+        bend: !!note?.bend,
+      };
+    } catch {
+      return null;
+    }
+  });
 
   /** A click on the score in edit mode: put the caret on the beat and string under it. */
   placeCaret(x: number, y: number): void {
@@ -1773,6 +1827,24 @@ const EDIT_PASSTHROUGH = new Set<Action>([
   'toggleLibrary',
   'practiceMode',
 ]);
+
+/** The beat and note under the edit caret (1-based positions, for display). */
+export interface EditInfo {
+  bar: number;
+  bars: number;
+  beat: number;
+  beats: number;
+  string: number;
+  strings: number;
+  d: number;
+  dots: number;
+  triplet: boolean;
+  rest: boolean;
+  fret: number | 'x' | null;
+  tech: Set<string>;
+  tie: boolean;
+  bend: boolean;
+}
 
 /** Autosave bookkeeping for one song's edits. */
 interface SaveState {

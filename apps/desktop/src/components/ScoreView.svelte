@@ -166,6 +166,8 @@
     position: relative;
     overflow: auto;
     height: 100%;
+    flex: 1 1 auto;
+    min-height: 0;
     contain: strict;
   }
   .stage {

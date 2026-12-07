@@ -161,3 +161,34 @@ test('closing the window saves edits still waiting for the autosave', async ({ p
     .toBe(8);
   expect(Date.now() - t0).toBeLessThan(1200);
 });
+
+test('toolbar: buttons edit the beat under the caret, the status line follows', async ({ page }) => {
+  const errors = await importAndEdit(page);
+  const bar = page.getByRole('toolbar', { name: 'Tab editor' });
+  await expect(bar).toBeVisible();
+  await expect(bar.getByText('Bar 1', { exact: true })).toBeVisible();
+
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('5');
+  await expect(bar.getByText('Fret 5')).toBeVisible();
+  await bar.getByRole('button', { name: 'Palm mute' }).click();
+  await expect(bar.getByRole('button', { name: 'Palm mute' })).toHaveAttribute('aria-pressed', 'true');
+  const firstBeat = (s: any) => s.sections[0].bars[0].tracks.gtr.beats[0];
+  expect(firstBeat(await editSong(page)).notes.find((n: any) => n.s === 2).tech).toContain('pm');
+
+  await bar.getByRole('button', { name: 'Sixteenth note' }).click();
+  expect(firstBeat(await editSong(page)).d).toBe(16);
+  await expect(bar.getByRole('button', { name: 'Sixteenth note' })).toHaveAttribute('aria-pressed', 'true');
+
+  // Keys keep working after a toolbar click (the buttons don't take focus).
+  await page.keyboard.press('ArrowRight');
+  await expect(bar.getByText('Beat 2/')).toBeVisible();
+
+  await bar.getByRole('button', { name: 'Undo' }).click();
+  expect(firstBeat(await editSong(page)).d).toBe(8);
+  await expect(bar.getByText('Saved')).toBeVisible({ timeout: 5_000 });
+
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(bar).toBeHidden();
+  expect(errors).toEqual([]);
+});
