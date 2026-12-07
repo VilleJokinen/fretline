@@ -206,6 +206,7 @@ The server runs with the user's permissions and receives model-generated input, 
 | Validation errors | `isError: true`, `structuredContent.diagnostics` |
 | Unknown id | `isError: true`, `E_NOT_FOUND` with a hint to call `list_songs` |
 | Revision conflict | `E_CONFLICT` |
+| User has unsaved edits to the song in the tab editor (heartbeat `editor.dirty`) | `E_EDITING` on `update_song`, `upsert_section`, `patch_song`, `delete_song`; retry after `get_song` once the autosave (1.5 s) lands |
 | App not running on `open_song` | Success, `appRunning: false`, text: "Saved. Open Fretline to play it." |
 | Disk / IO failure | `isError: true`, `E_IO` with the OS message; logged |
 | Unexpected exception | `isError: true`, `E_INTERNAL`, stack to log only |

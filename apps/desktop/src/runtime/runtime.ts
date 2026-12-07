@@ -28,6 +28,14 @@ export interface RuntimeState {
   openSongId: string | null;
   position: { section?: string; bar: number } | null;
   playing: boolean;
+  /** The tab editor, while open: the MCP server refuses writes to a song with unsaved edits (E_EDITING). */
+  editor: {
+    songId: string;
+    revision: number;
+    dirty: boolean;
+    caret: { trackId: string; bar: number; beat: number; string: number } | null;
+    selection: null;
+  } | null;
 }
 
 export interface RuntimeBridge extends ClaudeBridge, UpdateBridge {

@@ -15,6 +15,20 @@ export interface Heartbeat {
   openSongId?: string | null;
   position?: { section?: string; bar?: number } | null;
   playing?: boolean;
+  /** Present while the tab editor is open (docs/09#heartbeat-runtimeappjson). */
+  editor?: EditorState | null;
+}
+
+/** The app's tab editor, as the heartbeat reports it. */
+export interface EditorState {
+  songId: string;
+  /** Revision on disk that the editor's next save builds on. */
+  revision?: number;
+  /** True while the editor holds edits not saved yet (autosave runs 1.5 s after the last edit). */
+  dirty: boolean;
+  caret?: { trackId: string; bar: number; beat: number; string: number };
+  /** Range selection; null until the editor has one. */
+  selection?: unknown;
 }
 
 export interface AppStatus {
@@ -23,6 +37,7 @@ export interface AppStatus {
   openSongId?: string;
   position?: { section?: string; bar?: number };
   playing?: boolean;
+  editor?: EditorState;
 }
 
 export async function readAppStatus(root: string, now = Date.now()): Promise<AppStatus> {
@@ -34,6 +49,8 @@ export async function readAppStatus(root: string, now = Date.now()): Promise<App
   if (hb.openSongId) s.openSongId = hb.openSongId;
   if (hb.position) s.position = hb.position;
   if (typeof hb.playing === 'boolean') s.playing = hb.playing;
+  const ed = hb.editor;
+  if (ed && typeof ed.songId === 'string' && typeof ed.dirty === 'boolean') s.editor = ed;
   return s;
 }
 

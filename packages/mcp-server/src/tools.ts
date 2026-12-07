@@ -248,9 +248,21 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
       }),
   );
 
+  /** Refuse to write a song the user has unsaved edits to in the app's editor (tab editor plan, E3). */
+  const notWhileEditing = async (songId: string) => {
+    const { editor } = await readAppStatus(root, ctx.now().getTime());
+    if (editor?.songId === songId && editor.dirty)
+      throw new ToolError(
+        'E_EDITING',
+        'The user is editing this song in Fretline and has unsaved changes; they are saved within 2 seconds. Wait a moment, call get_song for the new revision and re-apply your change.',
+        { songId },
+      );
+  };
+
   const save = async (tool: string, songId: string, base: number, next: unknown) => {
     const c = check(next);
     if (!c.ok || !c.song) return invalid(c);
+    await notWhileEditing(songId);
     const saved = await lib.update(songId, base, c.song);
     log.info(`${tool} ${songId} → revision ${saved.revision}`);
     return ok(`Saved revision ${saved.revision} (${counts(c.diagnostics)}).${warningNote(c.diagnostics)}`, {
@@ -266,7 +278,8 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
       title: 'Replace a song',
       description:
         'Replaces a whole song with a new version. Use it for large rewrites; prefer patch_song for small edits and upsert_section for one section. ' +
-        'Pass baseRevision from get_song; E_CONFLICT means the song changed, so call get_song and re-apply.',
+        'Pass baseRevision from get_song; E_CONFLICT means the song changed, so call get_song and re-apply. ' +
+        'E_EDITING means the user has unsaved edits in the app: wait a few seconds, call get_song and re-apply.',
       inputSchema: z.object({ id, baseRevision, song: songInput }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     },
@@ -343,6 +356,7 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
     },
     async ({ id }) =>
       guard(log, 'delete_song', async () => {
+        await notWhileEditing(id);
         const r = await lib.delete(id);
         log.info(`delete_song ${id}`);
         return ok(`Moved "${r.title}" to the trash.`, { id, trashed: true });
@@ -424,10 +438,16 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
       guard(log, 'get_app_status', async () => {
         const [s, audio] = await Promise.all([readAppStatus(root, ctx.now().getTime()), readAudioStatus(root)]);
         const sound = `Sounds: ${audio.soundFont === 'default' ? 'built-in' : audio.soundFont}, reverb ${Math.round(audio.reverb * 100)} %.`;
-        return ok(`${s.running ? `Running${s.openSongId ? `, song ${s.openSongId} open` : ''}.` : 'Fretline is not running.'} ${sound}`, {
-          ...s,
-          audio,
-        });
+        const editing = s.editor
+          ? ` The user is editing song ${s.editor.songId} in the tab editor${s.editor.dirty ? ' (unsaved changes)' : ''}.`
+          : '';
+        return ok(
+          `${s.running ? `Running${s.openSongId ? `, song ${s.openSongId} open` : ''}.${editing}` : 'Fretline is not running.'} ${sound}`,
+          {
+            ...s,
+            audio,
+          },
+        );
       }),
   );
 
