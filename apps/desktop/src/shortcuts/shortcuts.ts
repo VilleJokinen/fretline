@@ -37,6 +37,7 @@ export const ACTIONS = [
   'help',
   'palette',
   'editMode',
+  'newSong',
   'solo1',
   'solo2',
   'solo3',
@@ -90,6 +91,7 @@ export const DEFAULT_SHORTCUTS: Record<Action, string> = {
   help: 'F1',
   palette: 'Ctrl+KeyK',
   editMode: 'KeyE',
+  newSong: 'Ctrl+KeyN',
   solo1: 'Digit1',
   solo2: 'Digit2',
   solo3: 'Digit3',
@@ -211,6 +213,7 @@ export const ACTION_LABELS: Partial<Record<Action, string>> = {
   help: 'Keyboard shortcuts',
   palette: 'Command palette',
   editMode: 'Edit mode (tab editor preview)',
+  newSong: 'New song (tab editor preview)',
 };
 
 /** Cheat-sheet groups, in the order a player reaches for them. */
@@ -235,6 +238,7 @@ export const ACTION_GROUPS: { name: string; actions: Action[] }[] = [
       'help',
       'palette',
       'editMode',
+      'newSong',
     ],
   },
 ];

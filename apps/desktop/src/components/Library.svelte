@@ -72,6 +72,9 @@
   <div class="head">
     <input type="search" placeholder="Search songs" bind:value={app.query} aria-label="Search songs" />
     <button onclick={() => app.pickFile()} title="Import a file (Ctrl+O)">Import</button>
+    {#if app.settings.display.tabEditor}
+      <button class="new" onclick={() => app.run('newSong')} title="New song (Ctrl+N)" aria-label="New song">+</button>
+    {/if}
   </div>
   <div class="tools">
     <label>
