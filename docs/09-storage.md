@@ -64,8 +64,12 @@ Single-writer-per-file wherever possible. The one shared case (`song.json`) is g
 
 ```json
 { "pid": 12345, "version": "0.3.0", "updatedAt": "2026-12-04T09:41:12Z",
-  "openSongId": "01JE8Q…", "position": { "section": "riff", "bar": 1 }, "playing": true }
+  "openSongId": "01JE8Q…", "position": { "section": "riff", "bar": 1 }, "playing": true,
+  "editor": { "songId": "01JE8Q…", "revision": 7, "dirty": true,
+              "caret": { "trackId": "gtr", "bar": 2, "beat": 1, "string": 3 }, "selection": null } }
 ```
+
+`editor` is present only while the tab editor is open (otherwise `null`). `dirty` is true from the first unsaved edit until the autosave lands; while it is true the MCP server refuses writes to that song with `E_EDITING`. `bar` is the written bar index, `beat` the beat index in it, `string` 1 = highest. `selection` is reserved for range selection.
 
 Written every 2 s while running. Considered **stale** after 6 s. Deleted on clean exit.
 

@@ -67,6 +67,24 @@ describe('writing', () => {
     expect(commands()).toEqual([]);
   });
 
+  test('writes wait while the user has unsaved edits in the tab editor (E_EDITING)', async () => {
+    const { data } = await s.call('create_song', { song: fixture('valid/minimal.json'), open: false });
+    const editor = (dirty: boolean) => heartbeat({ editor: { songId: data.id, revision: 1, dirty, caret: null, selection: null } });
+    const patch = (value: number) =>
+      s.call('patch_song', { id: data.id, baseRevision: 1, ops: [{ op: 'replace', path: '/tempo', value }] });
+
+    editor(true);
+    const blocked = await patch(90);
+    expect(blocked.isError).toBe(true);
+    expect(blocked.data.code).toBe('E_EDITING');
+    expect((await s.call('delete_song', { id: data.id })).data.code).toBe('E_EDITING');
+    expect((await s.call('get_app_status', {})).text).toContain('unsaved changes');
+
+    // Saved (clean) editor: Claude may write, and the app reloads the new revision.
+    editor(false);
+    expect((await patch(90)).data.revision).toBe(2);
+  });
+
   test('patch_song, conflict, upsert_section', async () => {
     const { data } = await s.call('create_song', { song: fixture('valid/claude-m0-three-section-song.json'), open: false });
     const p = await s.call('patch_song', { id: data.id, baseRevision: 1, ops: [{ op: 'replace', path: '/tempo', value: 90 }] });

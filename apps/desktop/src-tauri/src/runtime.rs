@@ -30,7 +30,7 @@ fn heartbeat_path(root: &Path) -> PathBuf {
 pub fn heartbeat(pid: u32, version: &str, now: u64, ui: &UiState) -> Value {
     let mut v = json!({ "pid": pid, "version": version, "updatedAt": iso8601(now) });
     let obj = v.as_object_mut().unwrap();
-    for key in ["openSongId", "position", "playing"] {
+    for key in ["openSongId", "position", "playing", "editor"] {
         if let Some(x) = ui.0.get(key) {
             obj.insert(key.into(), x.clone());
         }
@@ -238,7 +238,7 @@ mod tests {
 
         let expected = shared_fixture("heartbeat.json");
         let mut ui = UiState::default();
-        for key in ["openSongId", "position", "playing"] {
+        for key in ["openSongId", "position", "playing", "editor"] {
             ui.0.insert(key.into(), expected[key].clone());
         }
         let now = 1_796_386_712_643;

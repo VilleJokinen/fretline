@@ -39,6 +39,7 @@ test('readAppStatus understands the shared heartbeat', async () => {
     openSongId: hb.openSongId,
     position: hb.position,
     playing: true,
+    editor: hb.editor,
   });
   expect(await readAppStatus(t.root, at + 60_000)).toEqual({ running: false });
 });

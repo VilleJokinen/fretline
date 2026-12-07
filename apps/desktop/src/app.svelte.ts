@@ -72,7 +72,15 @@ import {
   type SoundFontBackend,
   type SoundFontFile,
 } from './player/soundfonts.ts';
-import { openTarget, positionOf, type AudioCommand, type OpenCommand, type RuntimeBridge, type SectionRefs } from './runtime/runtime.ts';
+import {
+  openTarget,
+  positionOf,
+  type AudioCommand,
+  type OpenCommand,
+  type RuntimeBridge,
+  type RuntimeState,
+  type SectionRefs,
+} from './runtime/runtime.ts';
 import { shouldOffer, type UpdateBridge, type UpdateInfo, type UpdateProgress } from './runtime/updates.ts';
 import { actionFor, buildKeymap, type Action, type Keymap } from './shortcuts/shortcuts.ts';
 import { applyThemeCss } from './theme/theme.ts';
@@ -538,6 +546,20 @@ export class App {
       openSongId: cur && cur.source === 'imported' ? cur.id : null,
       position: tl ? positionOf(tl, this.songSections, this.bar) : null,
       playing: this.playing,
+      editor: this.editorState(),
+    };
+  }
+
+  private editorState(): RuntimeState['editor'] {
+    const cur = this.current;
+    if (!this.editing || !cur || cur.source === 'builtin') return null;
+    const c = this.editCaret;
+    return {
+      songId: cur.id,
+      revision: this.saving?.base ?? this.songData?.meta.revision ?? 1,
+      dirty: this.saveStatus !== 'saved',
+      caret: c ? { trackId: c.trackId, bar: c.bar, beat: c.beat, string: c.string } : null,
+      selection: null,
     };
   }
 
