@@ -28,6 +28,7 @@ import {
   writtenBars,
   newSong,
   validate,
+  compact,
   type NewSongOptions,
   type Beat,
 } from '@fretline/song-core';
@@ -1840,7 +1841,8 @@ export class App {
   private async writeSave(st: SaveState, retried = false): Promise<void> {
     const song = st.pending;
     if (!song || song === st.saved || !this.library.saveSong) return;
-    const json = JSON.stringify({ ...song, meta: withUserEdit(song.meta, st.base) });
+    // Edits split repeated beats (`times`) apart; the file gets them merged again (compact).
+    const json = JSON.stringify({ ...compact(song), meta: withUserEdit(song.meta, st.base) });
     try {
       this.saveStatus = 'saving';
       this.markOwnWrite(st.id);

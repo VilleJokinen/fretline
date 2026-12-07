@@ -369,6 +369,25 @@ test('sections: rename, repeat, add, move and remove from the inspector; Ctrl+Z 
   expect(errors).toEqual([]);
 });
 
+test('the saved file is compact: beats split by an edit merge back into times', async ({ page }) => {
+  const errors = await importAndEdit(page);
+  const stored = () =>
+    page.evaluate(async () => {
+      const a = (window as any).fretline;
+      const r = await a.library.read(a.current.id);
+      return JSON.parse(typeof r.data === 'string' ? r.data : new TextDecoder().decode(r.data));
+    });
+  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowDown'); // string 6
+  await page.keyboard.press('3'); // splits the first beat's times: 2
+  await page.keyboard.press('0'); // ...back to the same note as its copy
+  const first = (s: any) => s.sections[0].bars[0].tracks.gtr.beats[0];
+  expect(first(await editSong(page)).times).toBeUndefined(); // the editor keeps working on single beats
+  await page.keyboard.press('Escape');
+  await expect.poll(async () => first(await stored()).times).toBe(2);
+  expect(first(await stored()).notes).toEqual([{ s: 6, f: 0, tech: ['pm'] }]);
+  expect(errors).toEqual([]);
+});
+
 test('tracks: add a bass and type on it, switch back, retune, remove; mixer follows', async ({ page }) => {
   const errors = await importAndEdit(page);
   const song = async () => await editSong(page);
