@@ -11,7 +11,7 @@
 | 07 | [Rendering & UI](07-rendering-and-ui.md) | Views, layout, visual rules, shortcuts, perf budgets |
 | 08 | [Practice features](08-practice-features.md) | Speed trainer, sessions, stats, the feedback loop |
 | 09 | [Storage](09-storage.md) | Data directory, file layout, atomic writes, migrations |
-| 10 | [Roadmap](10-roadmap.md) | Milestones M0–M6 with exit criteria |
+| 10 | [Roadmap](10-roadmap.md) | Milestones M0–M6, tab editor milestones, release history |
 | 11 | [Testing](11-testing.md) | Unit, golden, perf, MCP and manual tests |
 | 12 | [Dev setup](12-dev-setup.md) | Prerequisites, commands, CI, releases |
 | 13 | [Authoring guide (for Claude)](13-authoring-guide.md) | How an LLM should write Fretline songs |

@@ -2,7 +2,7 @@
 
 ## Engine
 
-v1 uses **alphaSynth**, alphaTab's built-in SoundFont synthesizer. It runs in an AudioWorklet in the WebView, generates audio from the MIDI that alphaTab produces for the loaded score, and reports position back to the main thread.
+By default Fretline uses **alphaSynth**, alphaTab's built-in SoundFont synthesizer (an opt-in second engine, SpessaSynth, is described [below](#spessasynth-engine-experimental)). It runs in an AudioWorklet in the WebView, generates audio from the MIDI that alphaTab produces for the loaded score, and reports position back to the main thread.
 
 Consequences:
 

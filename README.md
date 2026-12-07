@@ -68,7 +68,16 @@ Edit Claude's tabs, or your own Song JSON songs, right in the player. Turn it on
 
 Edits save automatically. Each editing session adds one entry to the song's history, so the version from before you started editing is kept.
 
-The preview edits guitar and bass tracks only. Toolbar, selection, copy and paste, and structure edits (adding bars and sections) are still to come: see the [plan in ADR-0009](docs/adr/0009-editor-render-path.md) and the [roadmap](docs/10-roadmap.md).
+Since 0.5.0 the editor is feature-complete for guitar and bass tracks (drums and keys stay read-only):
+
+- A toolbar and status line with note lengths, techniques, warnings (click one to jump to it) and the save state.
+- An inspector (**Enter**) for beats, bars (tempo, time signature, marker, insert, duplicate, delete) and sections (rename, repeat, move, add, duplicate).
+- Range selection (**Shift+arrows**), copy, cut, paste and duplicate, transpose (**Ctrl+↑/↓**), and loop the selection (**Ctrl+L**).
+- A **Tracks** dialog to add, remove, rename and retune tracks, and **Ctrl+N** to start a blank song.
+- A **History** dialog (**Ctrl+Shift+H**) that shows who changed each revision, and restores any of them.
+- Claude co-editing: Claude waits while you have unsaved edits, can read your selection with `get_selection`, and **Ask Claude** (**Ctrl+Shift+C**) copies a prompt about your selection to paste into Claude.
+
+It stays off by default while it gets real use. See [ADR-0009](docs/adr/0009-editor-render-path.md) and the [roadmap](docs/10-roadmap.md).
 
 ## Install
 
@@ -193,16 +202,16 @@ Start at [docs/README.md](docs/README.md).
 
 ## Status
 
-Version 0.4.3: early, but used for real practice. Windows is the main platform. macOS and Linux builds are made and tested in CI, but they have had little hands-on use.
+Version 0.5.0: early, but used for real practice. Windows is the main platform. macOS and Linux builds are made and tested in CI, but they have had little hands-on use.
 
 | Milestone | State |
 |---|---|
 | M1 song-core (schema, validator, converter) | Done |
-| M2 player app | Feature-complete, in real-use testing |
+| M2 player app | Feature-complete, exit week of real practice pending |
 | M3 MCP server + Claude Desktop / Code install | Done |
-| M4 practice (stats, grading, speed trainer, goals) | Built, in its 2-week real-use run |
+| M4 practice (stats, grading, speed trainer, goals) | Built, 2-week real-use exit pending |
 | M5 views and performance (fretboard, highway) | Not started |
-| Tab editor | Preview behind a setting; Claude co-editing and structure edits next |
+| Tab editor (E0–E5) | Built in 0.5.0, off by default behind a setting; in real-use testing |
 
 Details in the [roadmap](docs/10-roadmap.md) and the [changelog](CHANGELOG.md).
 

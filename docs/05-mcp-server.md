@@ -37,7 +37,7 @@ serveStdio(() => {
 });
 ```
 
-> **Decided (Q5):** tools take a **loose** `song` input (any object, or a JSON string) and rely on `validate()`. The full Song schema is ~9.5 KB of JSON Schema; repeated across `validate_song`, `create_song` and `update_song` it would cost ~30 KB of context on every turn, and SDK-side schema rejection would replace our diagnostics with a generic error. The whole tool list is ~9 KB. Pinned SDK: `@modelcontextprotocol/server` 2.4.0. `validate_song`, `create_song` and the edit tools run the full stage 1–8 check (`validateFull`, including the alphaTab round-trip).
+> **Decided (Q5):** tools take a **loose** `song` input (any object, or a JSON string) and rely on `validate()`. The full Song schema is ~9.5 KB of JSON Schema; repeated across `validate_song`, `create_song` and `update_song` it would cost ~30 KB of context on every turn, and SDK-side schema rejection would replace our diagnostics with a generic error. The tool list (16 tools as of 0.5.0) stays small for the same reason. Pinned SDK: `@modelcontextprotocol/server` 2.4.0. `validate_song`, `create_song` and the edit tools run the full stage 1–8 check (`validateFull`, including the alphaTab round-trip).
 
 ## Tools
 

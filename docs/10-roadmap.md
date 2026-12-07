@@ -18,6 +18,8 @@ gantt
     M6 Advanced         :m6, after m5, 30d
 ```
 
+**Where things stand (0.5.0, 2026-12-07):** M1 and M3 are done. M2 and M4 are built and wait for their real-use exit runs. M5 (fretboard, highway view, performance pass) has not started. The tab editor, which was an optional M6 item, was built ahead of M5 as milestones E0–E5 (see [Tab editor](#tab-editor-e0e5)). The Gantt dates are the original plan, not a schedule.
+
 ## M0 — Feasibility spike (1 weekend)
 
 **Question:** Is Claude-written music good enough to build on?
@@ -51,7 +53,7 @@ gantt
 
 **Exit:** You practice the M0 songs and one imported GP file for a full week using only Fretline. Perf budgets for load and frame time met on the reference PC.
 
-**Status:** feature-complete for M2, waiting on the week of real practice. The desktop app (`bun run tauri dev` in `apps/desktop`) reads the library from the data dir, watches it and reloads a song edited outside the app in place, and keeps settings and per-song view state in files. The same frontend also runs in a browser (`bun run dev:web`) with IndexedDB imports and localStorage. A release exe builds with `tauri build --no-bundle` (6.6 MB) and runs under the production CSP. Installers build with `bun run tauri build` (about 5–6 MB, unsigned; the MCP server is downloaded separately, see 05#installing). Count-in before every loop pass works. Not done: perf budgets not measured on the reference PC, heartbeat and command queue (M3).
+**Status:** feature-complete for M2, waiting on the week of real practice. The desktop app (`bun run tauri dev` in `apps/desktop`) reads the library from the data dir, watches it and reloads a song edited outside the app in place, and keeps settings and per-song view state in files. The same frontend also runs in a browser (`bun run dev:web`) with IndexedDB imports and localStorage. A release exe builds with `tauri build --no-bundle` (6.6 MB) and runs under the production CSP. Installers build with `bun run tauri build` (about 5–6 MB, unsigned; the MCP server is downloaded separately, see 05#installing). Count-in before every loop pass works. Not done: perf budgets not measured on the reference PC. The heartbeat and command queue shipped with M3. Since then the app also gained a Ctrl+K command palette, a redesigned top bar, dock and settings dialog, a welcome dialog, per-track sounds, SoundFont downloads, reverb, the opt-in SpessaSynth engine with an amp sim ([ADR-0008](adr/0008-spessasynth-audio-engine.md)) and in-app updates ([ADR-0007](adr/0007-tauri-updater.md)).
 
 ## M3 — MCP server (≈ 1.5 weeks, can overlap with M2)
 
@@ -86,6 +88,23 @@ gantt
 
 **Exit:** All budgets in [07](07-rendering-and-ui.md#performance-budgets) met. No frame > 16 ms in a 10-minute highway run.
 
+## Tab editor (E0–E5)
+
+Built in 0.4.3 and 0.5.0 instead of waiting for M6 ("GUI editing"). Design and measurements: [ADR-0009](adr/0009-editor-render-path.md); the user-facing behaviour is in [07](07-rendering-and-ui.md#tab-editor-preview). Still off by default (Settings → General → Experimental → Tab editor) until it has had real use.
+
+| Step | Scope | Shipped |
+|---|---|---|
+| E0 | Spike: alphaTab incremental render per keystroke, click → beat mapping | ADR-0009 |
+| E1 | Edit core in `song-core`: pure ops on Song JSON, copy-on-write, caret | 0.4.3 |
+| E2 | Edit mode UI: caret, keyboard entry, undo, autosave, toolbar, status line, beat inspector, New song | 0.4.3, 0.5.0 |
+| E3 | Claude co-editing: heartbeat `editor` field, `E_EDITING` guard, `updatedBy`/`editedBy`, History dialog and Undo toast, `get_selection`, Ask Claude | 0.5.0 |
+| E4 | Structure: bar, section and track operations; compaction on save | 0.5.0 |
+| E5 | Selection: range selection, clipboard, transpose, string moves, loop selection | 0.5.0 |
+
+Not done: drums and keys editing, Guitar Pro import into the editor, in-app Claude API integration, and the reference-PC rerun of the edit-latency bench (`bench/editor-e0.ts`).
+
+**Exit (to make it default-on):** real use of the editor for at least a week, with the edit-latency bench re-run on the reference PC.
+
 ## M6 — Advanced (pick based on what M2–M5 taught you)
 
 | Feature | Notes |
@@ -97,12 +116,20 @@ gantt
 | Pitch/onset detection grading | Spike first: DI signal availability |
 | Foot controller / MIDI CC mapping | Reuses action ids |
 | Remote MCP + sync | Cloudflare Worker + R2/D1, OAuth. Makes the phone app work |
-| MCP Bundle (`.mcpb`) | One-click install into Claude Desktop |
-| GUI editing | Small edits: fret, duration, technique. Writes Song JSON |
+| MCP Bundle (`.mcpb`) | Done in 0.1.x–0.4: one-click install into Claude Desktop |
+| GUI editing | Done as the [tab editor](#tab-editor-e0e5) for guitar and bass. Drums and keys remain |
 
-## Release plan
+## Releases
 
-- `0.1.0`: end of M2 (private, own use).
-- `0.2.0`: end of M3. The first version worth showing anyone.
-- `0.3.0`: M4. `0.4.0`: M5.
-- Public GitHub release with Windows installer from `0.2.0`, if licensing questions ([14](14-glossary-and-open-questions.md)) are settled.
+Versions did not follow the milestone numbers. What shipped:
+
+| Version | Date | Contents |
+|---|---|---|
+| 0.1.0 | 2026-12-04 | First public release: player, practice tools, MCP server, library |
+| 0.2.0 | 2026-12-06 | In-app updates, macOS and Linux builds, `review_song`, song-quality eval |
+| 0.3.x | 2026-12-06 | `critique_song`, UI redesign (top bar, dock, Tracks popover) |
+| 0.4.0–0.4.2 | 2026-12-06 | Per-track sounds, SoundFont download, reverb, `set_sound`, sidebar settings, welcome dialog |
+| 0.4.3 | 2026-12-07 | Tab editor preview (E0–E2 core), SpessaSynth engine with amp sim (opt-in) |
+| 0.5.0 | 2026-12-07 | Complete tab editor (E2–E5, E3 co-editing), `get_selection` |
+
+Windows has the most testing. The next milestone is M5, which has not started; M2 and M4 close when their real-use exit runs are done. See the [changelog](../CHANGELOG.md) for details.

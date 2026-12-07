@@ -22,13 +22,16 @@
 | **Command queue** | Files the MCP server drops for the app to act on |
 | **Source map** | Mapping from generated alphaTex beats back to Song JSON locations |
 | **SoundFont** | `.sf2`/`.sf3` sample bank used by the synth |
+| **Edit mode** | The tab editor inside the player (experimental setting); changes Song JSON and autosaves |
+| **SpessaSynth** | Opt-in second audio engine with per-track effects such as the amp sim ([ADR-0008](adr/0008-spessasynth-audio-engine.md)) |
+| **`E_EDITING`** | MCP error: the user has unsaved edits in the editor, retry after `get_song` |
 
 ## Open questions
 
 | # | Question | Options / notes | Decide by |
 |---|---|---|---|
-| Q1 | Project name | "Fretline" is a placeholder. Check trademark / GitHub / domain conflicts | Before public repo |
-| Q2 | Project license | MIT (simple) vs. MPL-2.0 (matches alphaTab, keeps file-level changes open) vs. GPL-3.0. alphaTab's own license must be confirmed and respected | Before `0.2.0` |
+| Q1 | Project name | **Decided:** "Fretline" (repo public since 2026-12-04) | Before public repo |
+| Q2 | Project license | **Decided: GPL-3.0-or-later** (see `LICENSE`) | Before `0.2.0` |
 | Q3 | Default SoundFont | **Decided (Dec 2026):** keep the 1.35 MB SONiVOX bank built in, and offer GeneralUser GS 2.0.3 (32 MB) as an optional download from Settings → Audio, see [06](06-playback-and-audio.md#soundfonts) | M2 |
 | Q4 | Pinned alphaTab version | **Decided (M1): 1.9.0**, pinned exactly in `package.json`. The docs site also has a "next" version with evolving alphaTex; track it, and expect golden files to change on upgrade | M1 |
 | Q5 | ~~Zod schema as MCP `inputSchema` vs. loose schema~~ | **Resolved (M3): loose.** See [05](05-mcp-server.md#server-skeleton) | M3 |
