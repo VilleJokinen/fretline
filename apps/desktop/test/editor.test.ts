@@ -39,6 +39,9 @@ describe('edit keymap', () => {
     expect(editCommandFor(k('Delete', 'Delete', { shiftKey: true }))).toEqual({ kind: 'deleteBeat' });
     expect(editCommandFor(k('KeyQ', 'q'))).toBeNull();
     expect(editCommandFor(k('Enter', 'Enter'))).toEqual({ kind: 'inspector' });
+    expect(editCommandFor(k('Insert', 'Insert', { ctrlKey: true }))).toEqual({ kind: 'insertBar', where: 'before' });
+    expect(editCommandFor(k('Insert', 'Insert', { ctrlKey: true, shiftKey: true }))).toEqual({ kind: 'insertBar', where: 'after' });
+    expect(editCommandFor(k('Delete', 'Delete', { ctrlKey: true }))).toEqual({ kind: 'deleteBar' });
   });
 });
 
@@ -86,6 +89,23 @@ describe('editor session', () => {
     expect(beats(ed.song)[0]!.pick).toBe('down');
     ed.run({ kind: 'move', move: 'nextBar' });
     expect(ed.run({ kind: 'beatProps', props: { pick: 'up' } }).message).toMatch(/rest/);
+  });
+
+  test('bar ops: insert, meter change, delete with a message; each one undo step', () => {
+    const ed = new EditorSession(song(), 'gtr', { string: 6 });
+    ed.run({ kind: 'insertBar', where: 'after' });
+    expect(ed.song.sections[0]!.bars).toHaveLength(3);
+    expect(ed.caret.bar).toBe(1);
+    ed.run({ kind: 'move', move: 'prevBar' });
+    const out = ed.run({ kind: 'timeSignature', ts: [2, 4] });
+    expect(out.changedFrom).toBe(0);
+    expect(out.message).toMatch(/Removed 2 notes/);
+    expect(ed.run({ kind: 'deleteBar' }).message).toMatch(/Deleted a bar with 2 notes/);
+    expect(ed.song.sections[0]!.bars).toHaveLength(2);
+    ed.run({ kind: 'undo' });
+    ed.run({ kind: 'undo' });
+    ed.run({ kind: 'undo' });
+    expect(ed.song).toEqual(song());
   });
 
   test('an impossible edit reports a message instead of throwing', () => {

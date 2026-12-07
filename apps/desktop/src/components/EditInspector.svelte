@@ -27,6 +27,27 @@
     { v: 'up', label: 'V', name: 'Upstroke' },
   ] as const;
   const TREMOLOS = [undefined, 8, 16, 32] as const;
+  const DENOMINATORS = [2, 4, 8, 16] as const;
+
+  function commitTempo(el: HTMLInputElement) {
+    const v = el.value.trim();
+    const bpm = v === '' ? null : Number(v);
+    if (bpm === (info?.tempoChange ?? null)) return;
+    if (bpm !== null && !Number.isFinite(bpm)) {
+      el.value = String(info?.tempoChange ?? '');
+      return;
+    }
+    app.runEdit({ kind: 'barTempo', bpm });
+  }
+  function commitMeter(n: number, d: number) {
+    if (!info || !Number.isInteger(n) || n < 1 || n > 32) return;
+    if (n === info.timeSignature[0] && d === info.timeSignature[1]) return;
+    app.runEdit({ kind: 'timeSignature', ts: [n, d] });
+  }
+  function commitMarker(el: HTMLInputElement) {
+    const v = el.value.trim();
+    if (v !== (info?.marker ?? '')) app.runEdit({ kind: 'barMarker', text: v || null });
+  }
 </script>
 
 {#if info}
@@ -96,6 +117,76 @@
       <span class="shared">{info.shared}</span>
     {/if}
   </div>
+  <div class="inspector" role="group" aria-label="Bar properties">
+    <span class="title">Bar {info.bar} · {info.section} {info.sectionBar}/{info.sectionBars}</span>
+    <label>
+      Tempo
+      <input
+        class="num"
+        type="number"
+        min="20"
+        max="400"
+        placeholder={String(info.tempo)}
+        title="Tempo change on this bar (empty: keep {info.tempo} BPM)"
+        value={info.tempoChange ?? ''}
+        onchange={(e) => commitTempo(e.currentTarget)}
+        onkeydown={onKey}
+      />
+    </label>
+    <span class="field" role="group" aria-label="Time signature">
+      Time
+      <input
+        class="num"
+        type="number"
+        min="1"
+        max="32"
+        aria-label="Beats per bar"
+        value={info.timeSignature[0]}
+        onchange={(e) => commitMeter(Number(e.currentTarget.value), info.timeSignature[1])}
+        onkeydown={onKey}
+      />
+      /
+      <select
+        aria-label="Beat unit"
+        value={info.timeSignature[1]}
+        onchange={(e) => {
+          commitMeter(info.timeSignature[0], Number(e.currentTarget.value));
+          e.currentTarget.blur();
+        }}
+      >
+        {#each DENOMINATORS as d (d)}
+          <option value={d}>{d}</option>
+        {/each}
+      </select>
+    </span>
+    <label class="grow">
+      Marker
+      <input
+        maxlength="120"
+        placeholder="Marker text"
+        value={info.marker ?? ''}
+        onchange={(e) => commitMarker(e.currentTarget)}
+        onkeydown={onKey}
+      />
+    </label>
+    <span class="field" role="group" aria-label="Bar actions">
+      <button title="Insert an empty bar before this one (Ctrl+Insert)" onmousedown={keep} onclick={() => app.runEdit({ kind: 'insertBar', where: 'before' })}
+        >Insert before</button
+      >
+      <button
+        title="Insert an empty bar after this one (Ctrl+Shift+Insert)"
+        onmousedown={keep}
+        onclick={() => app.runEdit({ kind: 'insertBar', where: 'after' })}>Insert after</button
+      >
+      <button title="Copy this bar after it" onmousedown={keep} onclick={() => app.runEdit({ kind: 'duplicateBar' })}>Duplicate</button>
+      <button
+        title="Delete this bar (Ctrl+Delete)"
+        disabled={info.sectionBars === 1}
+        onmousedown={keep}
+        onclick={() => app.runEdit({ kind: 'deleteBar' })}>Delete</button
+      >
+    </span>
+  </div>
 {/if}
 
 <style>
@@ -130,6 +221,13 @@
     flex: 1;
     width: auto;
     min-width: 8em;
+  }
+  .title {
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+  }
+  input.num {
+    width: 4.5em;
   }
   .shared {
     flex-basis: 100%;

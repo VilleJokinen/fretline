@@ -3,7 +3,7 @@
  * KeyboardEvent.code like the rest of the app; digits, "+", "-" and "." use KeyboardEvent.key, so
  * they work on any layout (a Finnish keyboard has "+" without Shift).
  */
-import type { BeatProps, Move } from '@fretline/song-core';
+import type { BeatProps, Move, TimeSignature } from '@fretline/song-core';
 
 export type EditCommand =
   | { kind: 'move'; move: Move }
@@ -23,6 +23,12 @@ export type EditCommand =
   | { kind: 'bend' }
   | { kind: 'beatProps'; props: BeatProps }
   | { kind: 'inspector' }
+  | { kind: 'insertBar'; where: 'before' | 'after' }
+  | { kind: 'duplicateBar' }
+  | { kind: 'deleteBar' }
+  | { kind: 'barTempo'; bpm: number | null }
+  | { kind: 'barMarker'; text: string | null }
+  | { kind: 'timeSignature'; ts: TimeSignature | null }
   | { kind: 'undo' }
   | { kind: 'redo' }
   | { kind: 'exit' };
@@ -55,6 +61,9 @@ export function editCommandFor(e: EditKey): EditCommand | null {
   if (ctrl && !e.altKey) {
     if (e.code === 'KeyZ') return { kind: e.shiftKey ? 'redo' : 'undo' };
     if (e.code === 'KeyY') return { kind: 'redo' };
+    // Bars, as in Guitar Pro: Ctrl+Insert inserts a bar before the caret's, Ctrl+Delete deletes it.
+    if (e.code === 'Insert') return { kind: 'insertBar', where: e.shiftKey ? 'after' : 'before' };
+    if (e.code === 'Delete') return { kind: 'deleteBar' };
     if (e.code === 'ArrowLeft') return { kind: 'move', move: 'prevBar' };
     if (e.code === 'ArrowRight') return { kind: 'move', move: 'nextBar' };
     return null;

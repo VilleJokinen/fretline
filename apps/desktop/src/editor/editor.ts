@@ -17,6 +17,12 @@ import {
   setDuration,
   setFret,
   setBeatProps,
+  insertBar,
+  duplicateBar,
+  deleteBar,
+  setBarTempo,
+  setBarMarker,
+  setTimeSignature,
   setTuplet,
   toggleTechnique,
   toggleTie,
@@ -161,6 +167,28 @@ export class EditorSession {
         return this.commit(setBeatProps(s, c, cmd.props), 'Beat');
       case 'inspector':
         return { ...NONE, inspector: true };
+      case 'insertBar':
+        return this.commit(insertBar(s, c, cmd.where), 'Insert bar');
+      case 'duplicateBar':
+        return this.commit(duplicateBar(s, c), 'Duplicate bar');
+      case 'deleteBar': {
+        const r = deleteBar(s, c);
+        const n = r.dropped;
+        return this.commit(
+          r,
+          'Delete bar',
+          undefined,
+          n ? `Deleted a bar with ${n} note${n === 1 ? '' : 's'}. Ctrl+Z brings it back.` : undefined,
+        );
+      }
+      case 'barTempo':
+        return this.commit(setBarTempo(s, c, cmd.bpm), 'Tempo');
+      case 'barMarker':
+        return this.commit(setBarMarker(s, c, cmd.text), 'Marker');
+      case 'timeSignature': {
+        const r = setTimeSignature(s, c, cmd.ts);
+        return this.commit(r, 'Time signature', undefined, dropped(r.dropped));
+      }
       case 'undo':
       case 'redo': {
         const h = cmd.kind === 'undo' ? this.history.undo() : this.history.redo();

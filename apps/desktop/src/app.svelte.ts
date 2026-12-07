@@ -1955,6 +1955,13 @@ export class App {
         dynamic: at.beat.dynamic,
         text: at.beat.text,
         shared: sharedNote(song, at.bar.sectionId, at.beat.src.path, c.trackId),
+        section: at.bar.sectionName,
+        sectionBar: at.bar.sectionBar + 1,
+        sectionBars: song.sections[at.bar.sectionIndex]?.bars.length ?? 1,
+        tempo: at.bar.tempo,
+        tempoChange: at.bar.tempoChange,
+        timeSignature: [at.bar.timeSignature[0]!, at.bar.timeSignature[1]!],
+        marker: at.bar.marker,
       };
     } catch {
       return null;
@@ -2049,6 +2056,15 @@ export interface EditInfo {
   text?: string;
   /** How far an edit here reaches, when the beat is shared (a pattern, a section played more than once). */
   shared: string | null;
+  section: string;
+  /** 1-based bar in the section, and the section's bar count. */
+  sectionBar: number;
+  sectionBars: number;
+  /** Tempo in effect, and the tempo change set on this bar, if any. */
+  tempo: number;
+  tempoChange?: number;
+  timeSignature: [number, number];
+  marker?: string;
 }
 
 /** A note for the inspector when the beat under the caret is shared content. */
