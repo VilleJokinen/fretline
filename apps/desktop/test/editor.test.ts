@@ -42,6 +42,11 @@ describe('edit keymap', () => {
     expect(editCommandFor(k('Insert', 'Insert', { ctrlKey: true }))).toEqual({ kind: 'insertBar', where: 'before' });
     expect(editCommandFor(k('Insert', 'Insert', { ctrlKey: true, shiftKey: true }))).toEqual({ kind: 'insertBar', where: 'after' });
     expect(editCommandFor(k('Delete', 'Delete', { ctrlKey: true }))).toEqual({ kind: 'deleteBar' });
+    expect(editCommandFor(k('ArrowRight', '', { shiftKey: true }))).toEqual({ kind: 'extend', move: 'nextBeat' });
+    expect(editCommandFor(k('ArrowRight', '', { shiftKey: true, ctrlKey: true }))).toEqual({ kind: 'extend', move: 'nextBar' });
+    expect(editCommandFor(k('KeyA', 'a', { ctrlKey: true }))).toEqual({ kind: 'selectAll' });
+    expect(editCommandFor(k('KeyV', 'v', { ctrlKey: true }))).toEqual({ kind: 'paste' });
+    expect(editCommandFor(k('KeyC', 'C', { ctrlKey: true, shiftKey: true }))).toBeNull(); // kept for Ask Claude
   });
 });
 
@@ -143,6 +148,38 @@ describe('editor session', () => {
   test('an impossible edit reports a message instead of throwing', () => {
     const ed = new EditorSession(song(), 'gtr', { string: 6 });
     expect(ed.run({ kind: 'tie' }).message).toMatch(/Nothing to tie/);
+    expect(ed.run({ kind: 'exit' }).exit).toBe(true);
+  });
+
+  test('selection: Shift+arrows select, copy and paste into the next bar, Delete clears, one undo step each', () => {
+    const ed = new EditorSession(song(), 'gtr', { string: 6 });
+    ed.run({ kind: 'digit', digit: 3 }, 0);
+    ed.run({ kind: 'extend', move: 'nextBeat' });
+    expect(ed.selection()).toEqual({ trackId: 'gtr', from: { bar: 0, beat: 0 }, to: { bar: 0, beat: 1 } });
+    expect(ed.run({ kind: 'copy' }).message).toBe('Copied 2 beats.');
+    expect(ed.selection()).not.toBeNull(); // copy keeps the selection
+    ed.run({ kind: 'move', move: 'nextBar' });
+    expect(ed.selection()).toBeNull(); // a plain move drops it
+    ed.run({ kind: 'paste' });
+    expect(
+      beats(ed.song, 1)
+        .slice(0, 2)
+        .map((b) => b.notes),
+    ).toEqual([[{ s: 6, f: 3 }], [{ s: 6, f: 0 }]]);
+    ed.run({ kind: 'selectAll' });
+    expect(ed.selection()).toEqual({ trackId: 'gtr', from: { bar: 1, beat: 0 }, to: { bar: 1, beat: ed.selection()!.to.beat } });
+    ed.run({ kind: 'deleteNote' });
+    expect(ed.selection()).toBeNull();
+    expect(beats(ed.song, 1).every((b) => !b.notes?.length)).toBe(true);
+    ed.run({ kind: 'undo' });
+    expect(beats(ed.song, 1)[0]!.notes).toEqual([{ s: 6, f: 3 }]);
+  });
+
+  test('selection: Esc clears it before leaving edit mode', () => {
+    const ed = new EditorSession(song(), 'gtr', { string: 6 });
+    ed.run({ kind: 'selectAll' });
+    expect(ed.run({ kind: 'exit' }).exit).toBeUndefined();
+    expect(ed.selection()).toBeNull();
     expect(ed.run({ kind: 'exit' }).exit).toBe(true);
   });
 });

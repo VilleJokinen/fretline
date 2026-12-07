@@ -418,3 +418,44 @@ test('tracks: add a bass and type on it, switch back, retune, remove; mixer foll
   expect((await song()).tracks).toHaveLength(4);
   expect(errors).toEqual([]);
 });
+
+test('selection: Shift+arrows highlight beats, Ctrl+C/Ctrl+V copy them to the next bar, Shift+click extends', async ({ page }) => {
+  const errors = await importAndEdit(page);
+  const bar = (s: any, i: number) =>
+    // written bar i is section i's only bar
+    s.sections[i].bars[0].tracks.gtr.beats.flatMap((b: any) => Array(b.times ?? 1).fill(b.notes ?? null));
+  await page.keyboard.press('Shift+ArrowRight');
+  await page.keyboard.press('Shift+ArrowRight');
+  await expect(page.locator('.selection')).toHaveCount(1);
+  await expect(page.locator('.edit-toolbar, .status').getByText('3 beats selected')).toBeVisible();
+  const copied = bar(await editSong(page), 0).slice(0, 3);
+  await page.keyboard.press('Control+c');
+  await page.keyboard.press('Control+ArrowRight'); // bar 2, drops the selection
+  await expect(page.locator('.selection')).toHaveCount(0);
+  await page.keyboard.press('Control+v');
+  expect(bar(await editSong(page), 1).slice(0, 3)).toEqual(copied);
+  await page.keyboard.press('Control+z');
+
+  // Shift+click from the caret (bar 2, beat 1) back to bar 1's fourth beat selects across the barline.
+  const box = () =>
+    page.evaluate(() => {
+      const a = (window as any).fretline;
+      return a.player.caretBox(a.editTrack, 0, 3, 3);
+    });
+  await expect.poll(box).not.toBeNull(); // re-rendered after the undo
+  const target = await box();
+  const host = await page.locator('.host').boundingBox();
+  await page.keyboard.down('Shift');
+  await page.mouse.click(host!.x + target.x + target.w / 2, host!.y + target.y);
+  await page.keyboard.up('Shift');
+  expect(await page.evaluate(() => (window as any).fretline.editSelection)).toEqual({
+    trackId: 'gtr',
+    from: { bar: 0, beat: 3 },
+    to: { bar: 1, beat: 0 },
+  });
+  await expect(page.locator('.selection')).toHaveCount(2); // one box per bar
+  await page.keyboard.press('Escape'); // clears the selection, stays in Edit mode
+  expect(await page.evaluate(() => (window as any).fretline.editing)).toBe(true);
+  await expect(page.locator('.selection')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

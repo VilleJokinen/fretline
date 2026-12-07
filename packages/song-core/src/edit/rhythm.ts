@@ -20,12 +20,12 @@ export interface RhythmResult extends EditResult {
 }
 
 const units = (b: Beat) => beatUnits(b);
-const sum = (bs: Beat[]) => bs.reduce((n, b) => n + units(b), 0);
+export const sum = (bs: Beat[]) => bs.reduce((n, b) => n + units(b), 0);
 const sameRatio = (a: Beat, b: Beat) => !!a.tuplet && !!b.tuplet && a.tuplet[0] === b.tuplet[0] && a.tuplet[1] === b.tuplet[1];
 export const sounding = (b: Beat) => !b.rest && !!b.notes?.length;
 
 /** [start, end) of the tuplet run around index i, or [i, i + 1] for a plain beat. */
-function runAt(beats: Beat[], i: number): [number, number] {
+export function runAt(beats: Beat[], i: number): [number, number] {
   if (!beats[i]?.tuplet) return [i, i + 1];
   let a = i;
   let z = i + 1;
@@ -46,7 +46,7 @@ function rests(span: number): Beat[] {
  * Take `need` units from the beats starting at index `from`: whole beats (whole tuplet runs) are
  * removed, and a partly taken one is replaced by rests for what's left of it.
  */
-function take(beats: Beat[], from: number, need: number): { beats: Beat[]; dropped: number } {
+export function take(beats: Beat[], from: number, need: number): { beats: Beat[]; dropped: number } {
   const out = beats.slice(0, from);
   let dropped = 0;
   let j = from;
@@ -86,7 +86,7 @@ export const explode = (beats: Beat[]): Beat[] =>
     return Array.from({ length: n }, (_, k): Beat => (k === 0 && chord !== undefined ? { ...plain, chord } : { ...plain }));
   });
 
-interface BarCtx {
+export interface BarCtx {
   song: Song;
   beatsPath: string;
   beats: Beat[];
@@ -96,7 +96,7 @@ interface BarCtx {
 }
 
 /** Make the caret's bar (track) a plain list of beats, one per rendered beat. */
-function open(song: Song, caret: Caret, opts: EditOptions): BarCtx {
+export function open(song: Song, caret: Caret, opts: EditOptions): BarCtx {
   const m = materialize(song, caret, opts);
   const beats = explode(getIn(m.song, m.beatsPath) as Beat[]);
   const loc = locate(m.song, caret, m.bars);
@@ -124,7 +124,7 @@ export function repair(song: Song): Song {
   return song;
 }
 
-function close(ctx: BarCtx, beats: Beat[], caret: Caret, dropped: number): RhythmResult {
+export function close(ctx: BarCtx, beats: Beat[], caret: Caret, dropped: number): RhythmResult {
   if (sum(beats) !== ctx.total) throw new EditError('Internal: bar length changed.');
   const written = setIn(ctx.song, ctx.beatsPath, beats);
   const song = repair(written);

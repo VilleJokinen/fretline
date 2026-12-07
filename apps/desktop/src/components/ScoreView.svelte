@@ -12,6 +12,7 @@
   let nextEl: HTMLDivElement;
   let loopLayer: HTMLDivElement;
   let caretEl: HTMLDivElement;
+  let selectionLayer: HTMLDivElement;
 
   // Plain copies of reactive values the frame loop needs; no proxy reads per frame.
   let latency = 0;
@@ -77,10 +78,29 @@
     }
   });
 
+  // Selection (tab editor): one box per bar, from its first selected beat to its last, all strings.
+  $effect(() => {
+    void app.renderVersion;
+    const sel = app.editSelection;
+    const p = app.player;
+    selectionLayer.replaceChildren();
+    if (!sel || !p) return;
+    const strings = app.editInfo?.strings ?? 6;
+    for (const s of app.selectionSpans()) {
+      const a = p.caretBox(app.editTrack, s.bar, s.first, 1);
+      const b = p.caretBox(app.editTrack, s.bar, s.last, strings);
+      if (!a || !b) continue;
+      const el = document.createElement('div');
+      el.className = 'selection';
+      place(el, { x: a.x, y: a.y - 10, w: b.x + b.w - a.x, h: b.y - a.y + 20 });
+      selectionLayer.append(el);
+    }
+  });
+
   function onStageClick(e: MouseEvent) {
     if (!app.editing) return;
     const r = host.getBoundingClientRect();
-    app.placeCaret(e.clientX - r.left, e.clientY - r.top);
+    app.placeCaret(e.clientX - r.left, e.clientY - r.top, e.shiftKey);
   }
 
   function ensureVisible(sys: { y: number; h: number }) {
@@ -156,6 +176,7 @@
     <div class="tint next" bind:this={nextEl}></div>
     <div class="tint current" bind:this={barEl}></div>
     <div class="host" bind:this={host}></div>
+    <div class="layer" bind:this={selectionLayer} aria-hidden="true"></div>
     <div class="cursor" bind:this={cursorEl}></div>
     <div class="caret" bind:this={caretEl} aria-hidden="true"></div>
   </div>
@@ -219,6 +240,15 @@
     background: var(--cursor);
     border-radius: 2px;
     z-index: 2;
+  }
+  .layer :global(.selection) {
+    position: absolute;
+    top: 0;
+    left: 0;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
+    outline: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+    pointer-events: none;
   }
   .caret {
     display: none;

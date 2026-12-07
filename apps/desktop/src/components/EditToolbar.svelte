@@ -138,6 +138,9 @@
       <span>String {info.string}</span>
       <span class="fret">{info.fret === null ? '–' : info.fret === 'x' ? 'Dead' : `Fret ${info.fret}`}</span>
     {/if}
+    {#if app.selectionLabel}
+      <span class="sel" title="Ctrl+C copy, Ctrl+X cut, Ctrl+V paste, Ctrl+D duplicate, Delete clear">{app.selectionLabel}</span>
+    {/if}
     <span class="diag-wrap">
       <button
         class="diag"
@@ -168,6 +171,9 @@
 </div>
 
 <style>
+  .sel {
+    color: var(--accent);
+  }
   .edit-toolbar {
     display: flex;
     align-items: center;

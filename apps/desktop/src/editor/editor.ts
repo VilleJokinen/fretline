@@ -35,6 +35,15 @@ import {
   setTrackProps,
   retuneTrack,
   type TrackResult,
+  rangeOf,
+  copyRange,
+  clearRange,
+  pasteClip,
+  duplicateRange,
+  selectAround,
+  rangeBeats,
+  type Clip,
+  type Range,
   setTuplet,
   toggleTechnique,
   toggleTie,
@@ -59,6 +68,30 @@ export interface Outcome {
 
 const NONE: Outcome = { changedFrom: null, caretMoved: false };
 
+/** Copied beats, shared by every song's session so a copy can be pasted into another song. */
+let clipboard: Clip | null = null;
+export const clearClipboard = () => {
+  clipboard = null;
+};
+
+/** Commands that keep the selection: everything else clears it first. */
+const KEEPS_SELECTION = new Set<EditCommand['kind']>([
+  'extend',
+  'selectAll',
+  'copy',
+  'inspector',
+  'beatProps',
+  'barTempo',
+  'barMarker',
+  'renameSection',
+  'sectionRepeat',
+  'trackProps',
+]);
+/** Commands that act on the selection when there is one. */
+const USES_SELECTION = new Set<EditCommand['kind']>(['copy', 'cut', 'paste', 'duplicateSelection', 'deleteNote', 'deleteBeat', 'exit']);
+
+const beats = (n: number) => `${n} beat${n === 1 ? '' : 's'}`;
+
 const sameCaret = (a: Caret, b: Caret) => a.trackId === b.trackId && a.bar === b.bar && a.beat === b.beat && a.string === b.string;
 
 export class EditorSession {
@@ -66,10 +99,31 @@ export class EditorSession {
   caret: Caret;
   readonly history = new EditHistory();
   private digit: { value: number; at: number; caret: Caret } | null = null;
+  /** The other end of the selection; null when nothing is selected. */
+  anchor: Caret | null = null;
+
+  /** The selected range, or null. */
+  selection(): Range | null {
+    return this.anchor ? rangeOf(this.anchor, this.caret) : null;
+  }
+
+  get hasClip(): boolean {
+    return clipboard !== null;
+  }
 
   constructor(song: Song, trackId: string, caret?: Partial<Caret>) {
     this.song = song;
     this.caret = clampCaret(song, { trackId, bar: 0, beat: 0, string: 1, ...caret });
+  }
+
+  /** Shift+click: select from the current caret (or the existing anchor) to here. */
+  extendTo(caret: Caret): boolean {
+    const c = clampCaret(this.song, { ...caret, trackId: this.caret.trackId });
+    this.digit = null;
+    this.history.seal();
+    this.anchor ??= this.caret;
+    this.caret = c;
+    return true;
   }
 
   /** Put the caret somewhere (a click). */
@@ -77,6 +131,7 @@ export class EditorSession {
     const c = clampCaret(this.song, caret);
     this.digit = null;
     this.history.seal();
+    this.anchor = null;
     if (sameCaret(c, this.caret)) return false;
     this.caret = c;
     return true;
@@ -86,6 +141,7 @@ export class EditorSession {
   replaceSong(song: Song): void {
     this.song = song;
     this.caret = clampCaret(song, this.caret);
+    this.anchor = null;
     this.history.clear();
     this.digit = null;
   }
@@ -120,9 +176,40 @@ export class EditorSession {
   }
 
   private exec(cmd: EditCommand, now: number): Outcome {
+    const sel = this.selection();
+    if (sel && USES_SELECTION.has(cmd.kind)) return this.onSelection(cmd, sel);
+    if (sel && !KEEPS_SELECTION.has(cmd.kind)) this.anchor = null;
     const c = this.caret;
     const s = this.song;
     switch (cmd.kind) {
+      case 'extend': {
+        const next = moveCaret(s, c, cmd.move);
+        this.history.seal();
+        if (!next) return NONE;
+        this.anchor ??= c;
+        this.caret = next;
+        return { ...NONE, caretMoved: true };
+      }
+      case 'selectAll': {
+        const r = selectAround(s, c, sel);
+        this.history.seal();
+        this.anchor = { ...c, bar: r.from.bar, beat: r.from.beat };
+        this.caret = { ...c, bar: r.to.bar, beat: r.to.beat };
+        return { ...NONE, caretMoved: true };
+      }
+      case 'copy':
+        return { ...NONE, message: 'Select beats first (Shift+arrows or Ctrl+A).' };
+      case 'cut':
+        return { ...NONE, message: 'Select beats first (Shift+arrows or Ctrl+A).' };
+      case 'paste': {
+        if (!clipboard) return { ...NONE, message: 'Nothing copied yet.' };
+        const r = pasteClip(s, c, clipboard);
+        return this.commit(r, 'Paste', undefined, dropped(r.dropped));
+      }
+      case 'duplicateSelection': {
+        const r = duplicateRange(s, selectAround(s, c, null));
+        return this.commit(r, 'Duplicate', undefined, dropped(r.dropped));
+      }
       case 'move': {
         const next = moveCaret(s, c, cmd.move);
         this.history.seal();
@@ -279,6 +366,45 @@ export class EditorSession {
       }
       case 'exit':
         return { ...NONE, exit: true };
+    }
+  }
+
+  private onSelection(cmd: EditCommand, sel: Range): Outcome {
+    const s = this.song;
+    const n = rangeBeats(s, sel);
+    switch (cmd.kind) {
+      case 'copy':
+        clipboard = copyRange(s, sel);
+        return { ...NONE, message: `Copied ${beats(n)}.` };
+      case 'cut': {
+        const r = clearRange(s, sel);
+        clipboard = copyRange(s, sel);
+        this.anchor = null;
+        return this.commit(r, 'Cut', undefined, `Cut ${beats(n)}.`);
+      }
+      case 'deleteNote':
+      case 'deleteBeat': {
+        const r = clearRange(s, sel);
+        this.anchor = null;
+        return this.commit(r, 'Clear');
+      }
+      case 'paste': {
+        if (!clipboard) return { ...NONE, message: 'Nothing copied yet.' };
+        const r = pasteClip(s, { ...this.caret, bar: sel.from.bar, beat: sel.from.beat }, clipboard);
+        this.anchor = null;
+        return this.commit(r, 'Paste', undefined, dropped(r.dropped));
+      }
+      case 'duplicateSelection': {
+        const r = duplicateRange(s, sel);
+        this.anchor = null;
+        return this.commit(r, 'Duplicate', undefined, dropped(r.dropped));
+      }
+      case 'exit':
+        // Esc drops the selection before it leaves edit mode.
+        this.anchor = null;
+        return { ...NONE, caretMoved: true };
+      default:
+        return NONE;
     }
   }
 }

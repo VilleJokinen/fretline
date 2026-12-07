@@ -33,6 +33,11 @@ import {
   playSectionAgain,
   moveSection,
   removeSection,
+  rangeOf,
+  clearRange,
+  duplicateRange,
+  pasteClip,
+  copyRange,
   type Caret,
   type EditOptions,
   type EditResult,
@@ -245,6 +250,49 @@ describe('structure ops with note and rhythm ops keep songs valid', () => {
           }
         }),
         { numRuns: 60, seed: 4242 },
+      );
+    });
+  }
+});
+
+describe('range ops keep songs valid', () => {
+  for (const fx of fixtures) {
+    test(fx.name, () => {
+      const start = validate(fx.json).song!;
+      const editable = start.tracks.filter((t) => t.kind === 'guitar' || t.kind === 'bass');
+      const pos = fc.record({ bar: fc.nat(200), beat: fc.nat(40) });
+      const step = fc.record({ op: fc.nat(2), track: fc.nat(editable.length - 1), a: pos, b: pos, c: pos });
+      fc.assert(
+        fc.property(fc.array(step, { minLength: 1, maxLength: 12 }), (steps) => {
+          let s = start;
+          for (const st of steps) {
+            const t = editable[st.track]!;
+            const bars = writtenBars(s);
+            const caret = (p: { bar: number; beat: number }): Caret => {
+              const bar = p.bar % bars.length;
+              return { trackId: t.id, bar, beat: p.beat % beatsAt(s, bars, t.id, bar).beats.length, string: 1 };
+            };
+            const range = rangeOf(caret(st.a), caret(st.b));
+            const before = JSON.stringify(s);
+            try {
+              const next =
+                st.op === 0
+                  ? clearRange(s, range).song
+                  : st.op === 1
+                    ? duplicateRange(s, range).song
+                    : pasteClip(s, caret(st.c), copyRange(s, range)).song;
+              if (JSON.stringify(s) !== before) throw new Error('a range op changed its input song');
+              s = next;
+            } catch (e) {
+              if (!(e instanceof EditError)) throw e;
+              continue;
+            }
+            const errs = errors(s);
+            if (errs.length) throw new Error(`${JSON.stringify(range)} → ${errs.map((d) => `${d.code} ${d.message}`).join('; ')}`);
+          }
+          expect(writtenBars(s)).toHaveLength(writtenBars(start).length);
+        }),
+        { numRuns: 60, seed: 99 },
       );
     });
   }

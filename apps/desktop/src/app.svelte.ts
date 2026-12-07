@@ -31,6 +31,9 @@ import {
   compact,
   type NewSongOptions,
   type Beat,
+  spans as rangeSpans,
+  rangeBeats,
+  type Range,
 } from '@fretline/song-core';
 import { EditorSession } from './editor/editor.ts';
 import { editCommandFor, type EditCommand } from './editor/keys.ts';
@@ -158,6 +161,8 @@ export class App {
   /** Edit mode (tab editor preview, ADR-0009): on, the caret, and the track being edited. */
   editing = $state(false);
   editCaret = $state.raw<Caret | null>(null);
+  /** The selected range (Shift+arrows, Shift+click, Ctrl+A), or null. */
+  editSelection = $state.raw<Range | null>(null);
   editTrack = $state(0);
   private editor: EditorSession | null = null;
   private shownBeforeEdit: number[] | null = null;
@@ -569,7 +574,7 @@ export class App {
       revision: this.saving?.base ?? this.songData?.meta.revision ?? 1,
       dirty: this.saveStatus !== 'saved',
       caret: c ? { trackId: c.trackId, bar: c.bar, beat: c.beat, string: c.string } : null,
-      selection: null,
+      selection: this.editSelection,
     };
   }
 
@@ -1800,6 +1805,7 @@ export class App {
     const ed = this.editor;
     this.editing = false;
     this.editCaret = null;
+    this.editSelection = null;
     this.editor = null;
     this.editSong = null;
     this.scheduleCheck();
@@ -1979,6 +1985,7 @@ export class App {
   private syncEditState(): void {
     const ed = this.editor;
     this.editSong = ed?.song ?? null;
+    this.editSelection = ed?.selection() ?? null;
     this.editCanUndo = !!ed?.history.canUndo;
     this.editCanRedo = !!ed?.history.canRedo;
     this.scheduleCheck();
@@ -2069,15 +2076,35 @@ export class App {
       if (i >= 0) beat = i;
     }
     if (ed.place({ ...ed.caret, bar: bar.index, beat })) this.editCaret = ed.caret;
+    this.editSelection = null;
   }
 
   /** A click on the score in edit mode: put the caret on the beat and string under it. */
-  placeCaret(x: number, y: number): void {
+  placeCaret(x: number, y: number, extend = false): void {
     const ed = this.editor;
     const hit = this.player?.hitTest(x, y);
     if (!ed || !hit || hit.trackIndex !== this.editTrack) return;
-    if (ed.place({ trackId: ed.caret.trackId, bar: hit.masterBar, beat: hit.beat, string: hit.string })) this.editCaret = ed.caret;
+    const at = { trackId: ed.caret.trackId, bar: hit.masterBar, beat: hit.beat, string: hit.string };
+    const hadSelection = !!ed.anchor;
+    if ((extend ? ed.extendTo(at) : ed.place(at)) || hadSelection) this.editCaret = ed.caret;
+    this.editSelection = ed.selection();
   }
+
+  /** The selection, bar by bar (rendered beat indices), for the score overlay. */
+  selectionSpans(): { bar: number; first: number; last: number }[] {
+    const ed = this.editor;
+    const r = this.editSelection;
+    return ed && r ? rangeSpans(ed.song, r) : [];
+  }
+
+  /** "3 beats selected" for the status line. */
+  readonly selectionLabel = $derived.by(() => {
+    const song = this.editSong;
+    const r = this.editSelection;
+    if (!song || !r) return null;
+    const n = rangeBeats(song, r);
+    return `${n} beat${n === 1 ? '' : 's'} selected`;
+  });
 }
 
 /** App shortcuts that keep working in edit mode; every other key goes to the editor. */
