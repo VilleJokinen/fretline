@@ -4,6 +4,26 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-07
+
+The tab editor is complete. It is still a preview, off by default: Settings → General → Experimental → Tab editor.
+
+### Added
+
+- Editor toolbar and status line: note lengths, rests, ties, bends and techniques as buttons; the caret's bar, beat, string and fret; the song's warnings (click one to jump to it); save state.
+- **New song** (Ctrl+N, or + next to Import): a blank guitar or bass song that opens in the editor.
+- **Inspector** (Enter or Props): beat (chord, pick direction, tremolo, dynamic, text), bar (tempo, time signature, marker; insert, duplicate, delete) and section (rename, repeats, move, add, play again, duplicate, make unique, remove).
+- **Tracks** dialog: add or remove guitar and bass tracks, rename, retune (keep frets or keep pitches), capo, and switch which track you edit. Mixer settings follow their track.
+- **Selection**: Shift+arrows, Shift+click or Ctrl+A; copy, cut, paste and duplicate (Ctrl+C/X/V/D), Delete clears; pastes into other songs too.
+- **Transpose** the selection or note with Ctrl+↑/↓ (Ctrl+Shift for an octave), move notes to the next string at the same pitch with Alt+↑/↓, and loop the selection with Ctrl+L.
+- **History** (Ctrl+Shift+H): every revision of a song with who wrote it; restore any of them. After Claude changes the song you have open, the toast offers **Undo**.
+- Claude co-editing: Claude sees that you're editing and waits while you have unsaved edits; the new `get_selection` tool lets Claude read the beats you've selected, and **Ask Claude** (Ctrl+Shift+C) copies a prompt about your selection to paste into Claude.
+
+### Changed
+
+- Saved songs are compacted: repeated identical beats are stored once with a count.
+- Songs record who changed them last (you or Claude).
+
 ## [0.4.3] - 2026-12-07
 
 ### Added
@@ -110,7 +130,8 @@ First public release.
 
 - Windows x64 only. Installers and binaries are not code-signed, so SmartScreen warns on first run.
 
-[Unreleased]: https://github.com/VilleJokinen/fretline/compare/v0.4.3...HEAD
+[Unreleased]: https://github.com/VilleJokinen/fretline/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/VilleJokinen/fretline/compare/v0.4.3...v0.5.0
 [0.4.3]: https://github.com/VilleJokinen/fretline/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/VilleJokinen/fretline/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/VilleJokinen/fretline/compare/v0.4.0...v0.4.1
