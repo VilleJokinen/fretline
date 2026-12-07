@@ -53,7 +53,7 @@ describe('stdio server', () => {
     for (const dir of ['library', 'stats', 'runtime/commands', 'trash', 'logs']) expect(existsSync(join(root, dir))).toBe(true);
   });
 
-  test('handshake reports the server and all 15 tools', async () => {
+  test('handshake reports the server and all 16 tools', async () => {
     expect(client.getServerVersion()?.name).toBe('fretline');
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
@@ -63,6 +63,7 @@ describe('stdio server', () => {
       'get_app_status',
       'get_format_spec',
       'get_practice_stats',
+      'get_selection',
       'get_song',
       'list_songs',
       'open_song',
@@ -163,7 +164,7 @@ describe('stdio server', () => {
     const r = await call('get_song', { id: '../../etc/passwd' });
     expect(r.isError).toBe(true);
     // The process is still answering.
-    expect((await client.listTools()).tools.length).toBe(15);
+    expect((await client.listTools()).tools.length).toBe(16);
   });
 
   test('logs go to logs/mcp.log, never to stderr', async () => {

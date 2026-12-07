@@ -69,7 +69,7 @@ Single-writer-per-file wherever possible. The one shared case (`song.json`) is g
               "caret": { "trackId": "gtr", "bar": 2, "beat": 1, "string": 3 }, "selection": null } }
 ```
 
-`editor` is present only while the tab editor is open (otherwise `null`). `dirty` is true from the first unsaved edit until the autosave lands; while it is true the MCP server refuses writes to that song with `E_EDITING`. `bar` is the written bar index, `beat` the beat index in it, `string` 1 = highest. `selection` is reserved for range selection.
+`editor` is present only while the tab editor is open (otherwise `null`). `dirty` is true from the first unsaved edit until the autosave lands; while it is true the MCP server refuses writes to that song with `E_EDITING`. `bar` is the written bar index, `beat` the beat index in it, `string` 1 = highest. `selection` is `{ trackId, from: { bar, beat }, to: { bar, beat } }` (same indices, both ends inclusive) while beats are selected, else `null`; `get_selection` resolves it against the saved song.
 
 Written every 2 s while running. Considered **stale** after 6 s. Deleted on clean exit.
 

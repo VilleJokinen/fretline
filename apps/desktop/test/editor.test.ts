@@ -46,7 +46,7 @@ describe('edit keymap', () => {
     expect(editCommandFor(k('ArrowRight', '', { shiftKey: true, ctrlKey: true }))).toEqual({ kind: 'extend', move: 'nextBar' });
     expect(editCommandFor(k('KeyA', 'a', { ctrlKey: true }))).toEqual({ kind: 'selectAll' });
     expect(editCommandFor(k('KeyV', 'v', { ctrlKey: true }))).toEqual({ kind: 'paste' });
-    expect(editCommandFor(k('KeyC', 'C', { ctrlKey: true, shiftKey: true }))).toBeNull(); // kept for Ask Claude
+    expect(editCommandFor(k('KeyC', 'C', { ctrlKey: true, shiftKey: true }))).toEqual({ kind: 'askClaude' });
     expect(editCommandFor(k('ArrowUp', '', { ctrlKey: true }))).toEqual({ kind: 'transpose', semitones: 1 });
     expect(editCommandFor(k('ArrowDown', '', { ctrlKey: true, shiftKey: true }))).toEqual({ kind: 'transpose', semitones: -12 });
     expect(editCommandFor(k('ArrowUp', '', { altKey: true }))).toEqual({ kind: 'moveString', dir: -1 });
