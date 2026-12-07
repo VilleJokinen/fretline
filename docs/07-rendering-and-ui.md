@@ -94,7 +94,7 @@ alphaTab styling goes through its display resources (colours, fonts) in `setting
 
 ## Tab editor (preview)
 
-Behind Settings → General → Experimental → Tab editor (ADR-0009). **E** or the Edit button switches the player into Edit mode for guitar and bass tracks of Song JSON songs: a caret on the tab staff, digits type frets, letters toggle techniques, Alt+1..7 set durations, Ctrl+Z/Y undo and redo, Esc leaves. Space plays from the caret's beat. Edits autosave (see [09](09-storage.md#migrations)). When the song changes on disk while editing, the editor loads the new version if it has no unsaved edits; otherwise the user's edits are saved on top.
+Behind Settings → General → Experimental → Tab editor (ADR-0009). **E** or the Edit button switches the player into Edit mode for guitar and bass tracks of Song JSON songs: a caret on the tab staff, digits type frets, letters toggle techniques, Alt+1..7 set durations, Ctrl+Z/Y undo and redo, Esc leaves. Space plays from the caret's beat. A toolbar above the score has buttons for note lengths, dotted and triplet, rest, tie, bend, techniques, undo and redo, and a status line with the caret position, the fret under it and the save state. Edits autosave (see [09](09-storage.md#migrations)). When the song changes on disk while editing, the editor loads the new version if it has no unsaved edits; otherwise the user's edits are saved on top.
 
 ## Keyboard shortcuts (defaults)
 

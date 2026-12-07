@@ -7,6 +7,7 @@
   import type { SoundFontBackend } from './player/soundfonts.ts';
   import Library from './components/Library.svelte';
   import ScoreView from './components/ScoreView.svelte';
+  import EditToolbar from './components/EditToolbar.svelte';
   import SettingsDialog from './components/SettingsDialog.svelte';
   import ShortcutHelp from './components/ShortcutHelp.svelte';
   import CommandPalette from './components/CommandPalette.svelte';
@@ -117,6 +118,9 @@
     {:else if app.rendering && !app.score}
       <div class="status">Rendering…</div>
     {/if}
+    {#if app.editing}
+      <EditToolbar {app} />
+    {/if}
     <ScoreView {app} />
     {#if app.score && !app.practiceMode}
       <ZoomControl {app} />
@@ -185,6 +189,8 @@
   main {
     grid-area: main;
     position: relative;
+    display: flex;
+    flex-direction: column;
     min-height: 0;
     min-width: 0;
   }
