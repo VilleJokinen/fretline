@@ -34,7 +34,8 @@ export interface RuntimeState {
     revision: number;
     dirty: boolean;
     caret: { trackId: string; bar: number; beat: number; string: number } | null;
-    selection: null;
+    /** The selected beats, written bar and rendered beat indices (0-based), both ends inclusive. */
+    selection: { trackId: string; from: { bar: number; beat: number }; to: { bar: number; beat: number } } | null;
   } | null;
 }
 

@@ -7,6 +7,12 @@ import type { BeatProps, Move, TimeSignature, TrackProps } from '@fretline/song-
 
 export type EditCommand =
   | { kind: 'move'; move: Move }
+  | { kind: 'extend'; move: Move }
+  | { kind: 'selectAll' }
+  | { kind: 'copy' }
+  | { kind: 'cut' }
+  | { kind: 'paste' }
+  | { kind: 'duplicateSelection' }
   | { kind: 'digit'; digit: number }
   | { kind: 'dead' }
   | { kind: 'deleteNote' }
@@ -76,13 +82,24 @@ export function editCommandFor(e: EditKey): EditCommand | null {
     // Bars, as in Guitar Pro: Ctrl+Insert inserts a bar before the caret's, Ctrl+Delete deletes it.
     if (e.code === 'Insert') return { kind: 'insertBar', where: e.shiftKey ? 'after' : 'before' };
     if (e.code === 'Delete') return { kind: 'deleteBar' };
-    if (e.code === 'ArrowLeft') return { kind: 'move', move: 'prevBar' };
-    if (e.code === 'ArrowRight') return { kind: 'move', move: 'nextBar' };
+    if (e.code === 'ArrowLeft') return { kind: e.shiftKey ? 'extend' : 'move', move: 'prevBar' };
+    if (e.code === 'ArrowRight') return { kind: e.shiftKey ? 'extend' : 'move', move: 'nextBar' };
+    if (e.shiftKey) return null;
+    if (e.code === 'KeyA') return { kind: 'selectAll' };
+    if (e.code === 'KeyC') return { kind: 'copy' };
+    if (e.code === 'KeyX') return { kind: 'cut' };
+    if (e.code === 'KeyV') return { kind: 'paste' };
+    if (e.code === 'KeyD') return { kind: 'duplicateSelection' };
     return null;
   }
   if (e.altKey) {
     const m = /^Digit([1-7])$/.exec(e.code);
     return m ? { kind: 'duration', d: DURATION_BY_DIGIT[Number(m[1]) - 1]! } : null;
+  }
+  if (e.shiftKey) {
+    // Shift+arrows extend the selection: beats left and right, Home/End to the bar's ends.
+    const ext: Record<string, Move> = { ArrowLeft: 'prevBeat', ArrowRight: 'nextBeat', Home: 'barStart', End: 'barEnd' };
+    if (ext[e.code]) return { kind: 'extend', move: ext[e.code]! };
   }
   switch (e.code) {
     case 'ArrowLeft':

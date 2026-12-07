@@ -8,4 +8,5 @@ export { setDuration, insertRest, deleteBeat, setTuplet, type RhythmResult } fro
 export * from './structure.ts';
 export * from './new-song.ts';
 export { compact, compactBeats } from './compact.ts';
+export * from './selection.ts';
 export * from './tracks.ts';
