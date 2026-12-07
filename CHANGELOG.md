@@ -4,6 +4,19 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-07
+
+### Added
+
+- Tab editor (preview, off by default): turn it on in Settings → General → Experimental, then press **E** or **Edit** on a Song JSON song. Edit guitar and bass tabs with the keyboard or a click: frets, techniques, note lengths, ties, undo and redo. Edits save automatically, and each editing session adds one entry to the song's history. **Space** plays from the caret. If Claude changes the song while you edit, your unsaved edits are kept.
+- New audio engine (experimental, off by default): Settings → Audio → Experimental switches playback to SpessaSynth, which allows per-track effects. The first one is an amp sim that plays distortion and overdrive tracks as a clean guitar through an amp and cabinet.
+
+### Changed
+
+- The README describes the current app and has new screenshots.
+- Settings → Claude always opens the downloaded `fretline.mcpb` with Claude Desktop. If the install dialog doesn't appear, it says why and offers a manual way to install.
+- The Windows installer uses the Fretline icon.
+
 ## [0.4.2] - 2026-12-06
 
 ### Added
@@ -97,7 +110,8 @@ First public release.
 
 - Windows x64 only. Installers and binaries are not code-signed, so SmartScreen warns on first run.
 
-[Unreleased]: https://github.com/VilleJokinen/fretline/compare/v0.4.2...HEAD
+[Unreleased]: https://github.com/VilleJokinen/fretline/compare/v0.4.3...HEAD
+[0.4.3]: https://github.com/VilleJokinen/fretline/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/VilleJokinen/fretline/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/VilleJokinen/fretline/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/VilleJokinen/fretline/compare/v0.3.2...v0.4.0
