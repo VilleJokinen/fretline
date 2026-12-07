@@ -26,6 +26,13 @@ import {
   setBarTempo,
   setBarMarker,
   setTimeSignature,
+  addSection,
+  renameSection,
+  setSectionRepeat,
+  duplicateSection,
+  playSectionAgain,
+  moveSection,
+  removeSection,
   type Caret,
   type EditOptions,
   type EditResult,
@@ -190,6 +197,13 @@ const STRUCTURE_OPS: fc.Arbitrary<Op>[] = [
   fc
     .option(fc.tuple(fc.integer({ min: 1, max: 13 }), fc.constantFrom(2, 4, 8, 16)))
     .map((ts) => (s, c) => setTimeSignature(s, c, ts as [number, 2 | 4 | 8 | 16] | null)),
+  fc.integer({ min: 1, max: 4 }).map((n) => (s, c) => addSection(s, c, 'New', n)),
+  fc.constant((s, c) => renameSection(s, c, 'Renamed')),
+  fc.option(fc.integer({ min: 1, max: 4 })).map((n) => (s, c) => setSectionRepeat(s, c, n)),
+  fc.constantFrom<'after' | 'unique'>('after', 'unique').map((m) => (s, c) => duplicateSection(s, c, m)),
+  fc.constant((s, c) => playSectionAgain(s, c)),
+  fc.constantFrom<-1 | 1>(-1, 1).map((d) => (s, c) => moveSection(s, c, d)),
+  fc.constant((s, c) => removeSection(s, c)),
 ];
 
 describe('structure ops with note and rhythm ops keep songs valid', () => {
@@ -217,8 +231,11 @@ describe('structure ops with note and rhythm ops keep songs valid', () => {
               beat: st.beat % beatsAt(s, bars, t.id, bar).beats.length,
               string: 1 + ((st.string - 1) % (t.tuning?.length ?? 1)),
             };
+            const before = JSON.stringify(s);
             try {
-              s = st.op(s, caret, {}).song;
+              const next = st.op(s, caret, {}).song;
+              if (JSON.stringify(s) !== before) throw new Error('an edit op changed its input song');
+              s = next;
             } catch (e) {
               if (!(e instanceof EditError)) throw e;
               continue;

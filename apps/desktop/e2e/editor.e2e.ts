@@ -339,3 +339,32 @@ test('bars: insert, tempo, time signature and marker from the inspector; Ctrl+De
   expect(await riff()).toHaveLength(3);
   expect(errors).toEqual([]);
 });
+
+test('sections: rename, repeat, add, move and remove from the inspector; Ctrl+Z restores', async ({ page }) => {
+  const errors = await importAndEdit(page);
+  const ids = async () => (await editSong(page)).sections.map((s: any) => s.id);
+  await page.keyboard.press('Enter');
+  const sec = page.getByRole('group', { name: 'Section properties' });
+  await expect(sec.getByText('Section 1/2')).toBeVisible();
+
+  await sec.getByLabel('Section name').fill('Main riff');
+  await sec.getByLabel('Section name').press('Enter');
+  await sec.getByLabel('Repeat').fill('2');
+  await sec.getByLabel('Repeat').press('Enter');
+  expect((await editSong(page)).sections[0]).toMatchObject({ id: 'riff', name: 'Main riff', repeat: 2 });
+
+  await sec.getByRole('button', { name: 'Add' }).click();
+  expect(await ids()).toEqual(['riff', 'section', 'end']);
+  expect((await caret(page)).bar).toBe(1);
+  await expect(sec.getByText('Section 2/3')).toBeVisible();
+  await sec.getByRole('button', { name: 'Move section earlier' }).click();
+  expect(await ids()).toEqual(['section', 'riff', 'end']);
+  await sec.getByRole('button', { name: 'Remove' }).click();
+  expect(await ids()).toEqual(['riff', 'end']);
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  expect(await ids()).toEqual(['riff', 'section', 'end']);
+  // The section bar under the score follows the new structure.
+  await expect(page.getByRole('group', { name: /^Sections: click to loop/ }).getByText('Section', { exact: true })).toBeVisible();
+  expect(errors).toEqual([]);
+});

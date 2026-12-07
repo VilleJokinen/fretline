@@ -8,6 +8,13 @@ import {
   setBarMarker,
   setBarTempo,
   setTimeSignature,
+  addSection,
+  renameSection,
+  setSectionRepeat,
+  duplicateSection,
+  playSectionAgain,
+  moveSection,
+  removeSection,
   writtenBars,
   type Caret,
 } from '../src/edit/index.ts';
@@ -134,9 +141,82 @@ describe('time signature', () => {
     expect(back.song).toEqual(r.song);
   });
 
-  test('refuses a meter it can’t write and a section that would play in two meters', () => {
+  test('refuses a meter it can’t write; keeps a section in one meter wherever it plays', () => {
     expect(() => setTimeSignature(song(), at(0), [4, 3] as never)).toThrow(EditError);
-    // Without the chorus's own 4/4, the second verse would start in 3/4 while the first is in 4/4.
-    expect(() => setTimeSignature(song(), at(2), null)).toThrow(/break the song/);
+    // Without the chorus's own 4/4, the second verse would start in 3/4: its first bar keeps 4/4.
+    const r = setTimeSignature(song(), at(2), null);
+    ok(r.song);
+    expect(r.song.sections[1]!.bars[0]).not.toHaveProperty('timeSignature');
+    expect(verse(r.song)[0]!.timeSignature).toEqual([4, 4]);
+    expect(writtenBars(r.song).map((b) => b.timeSignature.join('/'))).toEqual(['4/4', '3/4', '3/4', '4/4', '3/4']);
+  });
+});
+
+describe('sections and arrangement', () => {
+  // song(): arrangement Verse Chorus Verse; written bars 0-1 Verse, 2 Chorus, 3-4 Verse.
+  test('add: empty bars after the caret’s entry, unique id and name, caret on it', () => {
+    const r = addSection(song(), at(2), 'Verse', 2);
+    ok(r.song);
+    expect(r.song.sections[2]).toEqual({ id: 'verse-2', name: 'Verse 2', bars: [{}, {}] });
+    expect(r.song.arrangement).toEqual(['v', 'c', 'verse-2', 'v']);
+    expect(r.caret.bar).toBe(3);
+  });
+
+  test('without an arrangement, adding keeps it implicit', () => {
+    const s = song();
+    delete s.arrangement;
+    const r = addSection(s, at(0), 'Bridge', 1);
+    expect(r.song.arrangement).toBeUndefined();
+    expect(r.song.sections.map((x) => x.id)).toEqual(['v', 'bridge', 'c']);
+  });
+
+  test('rename keeps the id; repeat sets and clears', () => {
+    let s = renameSection(song(), at(2), ' Hook ').song;
+    expect(s.sections[1]).toMatchObject({ id: 'c', name: 'Hook' });
+    expect(() => renameSection(s, at(2), '')).toThrow(EditError);
+    s = setSectionRepeat(s, at(2), 3).song;
+    expect(s.sections[1]!.repeat).toBe(3);
+    s = setSectionRepeat(s, at(2), 1).song;
+    expect(s.sections[1]).not.toHaveProperty('repeat');
+  });
+
+  test('a copy keeps its source’s meter even where the bar before it is in another', () => {
+    const r = duplicateSection(song(), at(1)); // Verse ends in 3/4; its copy starts in 4/4 like the Verse
+    ok(r.song);
+    expect(writtenBars(r.song).map((b) => b.timeSignature.join('/'))).toEqual(['4/4', '3/4', '4/4', '3/4', '4/4', '4/4', '3/4']);
+  });
+
+  test('duplicate after, and make this pass unique', () => {
+    const r = duplicateSection(song(), at(2));
+    ok(r.song);
+    expect(r.song.arrangement).toEqual(['v', 'c', 'chorus-2', 'v']);
+    expect(r.caret.bar).toBe(3);
+    const u = duplicateSection(song(), at(3), 'unique');
+    ok(u.song);
+    expect(u.song.arrangement).toEqual(['v', 'c', 'verse-2']);
+    expect(u.song.sections[1]).toMatchObject({ id: 'verse-2', name: 'Verse 2' });
+    expect(u.caret.bar).toBe(3);
+    expect(() => duplicateSection(song(), at(2), 'unique')).toThrow(/only here/);
+  });
+
+  test('play again, move and remove work on arrangement entries', () => {
+    const again = playSectionAgain(song(), at(2));
+    expect(again.song.arrangement).toEqual(['v', 'c', 'c', 'v']);
+    const moved = moveSection(song(), at(2), -1);
+    ok(moved.song);
+    expect(moved.song.arrangement).toEqual(['c', 'v', 'v']);
+    expect(moved.caret.bar).toBe(0);
+    expect(() => moveSection(song(), at(0), -1)).toThrow(/first/);
+    // Removing one Verse entry keeps the section; removing the Chorus deletes it.
+    const one = removeSection(song(), at(3));
+    expect(one.song.arrangement).toBeUndefined(); // v, c: the sections' own order
+    expect(one.song.sections).toHaveLength(2);
+    const gone = removeSection(song(), at(2));
+    ok(gone.song);
+    expect(gone.song.sections.map((x) => x.id)).toEqual(['v']);
+    expect(gone.song.arrangement).toEqual(['v', 'v']);
+    expect(gone.dropped).toBe(2);
+    // The second Verse would have started in the first Verse's closing 3/4: its first bar keeps 4/4.
+    expect(gone.song.sections[0]!.bars[0]!.timeSignature).toEqual([4, 4]);
   });
 });

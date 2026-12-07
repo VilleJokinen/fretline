@@ -44,6 +44,19 @@
     if (n === info.timeSignature[0] && d === info.timeSignature[1]) return;
     app.runEdit({ kind: 'timeSignature', ts: [n, d] });
   }
+  function commitSectionName(el: HTMLInputElement) {
+    const v = el.value.trim();
+    if (!v) el.value = info?.section ?? '';
+    else if (v !== info?.section) app.runEdit({ kind: 'renameSection', name: v });
+  }
+  function commitRepeat(el: HTMLInputElement) {
+    const n = Number(el.value);
+    if (!Number.isInteger(n) || n < 1 || n > 16) {
+      el.value = String(info?.sectionRepeat ?? 1);
+      return;
+    }
+    if (n !== info?.sectionRepeat) app.runEdit({ kind: 'sectionRepeat', times: n });
+  }
   function commitMarker(el: HTMLInputElement) {
     const v = el.value.trim();
     if (v !== (info?.marker ?? '')) app.runEdit({ kind: 'barMarker', text: v || null });
@@ -187,6 +200,67 @@
       >
     </span>
   </div>
+  <div class="inspector" role="group" aria-label="Section properties">
+    <span class="title">Section {info.entry}/{info.entries}</span>
+    <label>
+      Name
+      <input
+        maxlength="40"
+        aria-label="Section name"
+        value={info.section}
+        onchange={(e) => commitSectionName(e.currentTarget)}
+        onkeydown={onKey}
+      />
+    </label>
+    <label>
+      Repeat
+      <input
+        class="num"
+        type="number"
+        min="1"
+        max="16"
+        title="Times the section plays in a row, with repeat signs"
+        value={info.sectionRepeat}
+        onchange={(e) => commitRepeat(e.currentTarget)}
+        onkeydown={onKey}
+      />
+    </label>
+    {#if info.sectionPlays > 1}
+      <span class="plays">Plays {info.sectionPlays}× in the song</span>
+    {/if}
+    <span class="field actions" role="group" aria-label="Section actions">
+      <button title="Move this section earlier" aria-label="Move section earlier" disabled={info.entry === 1} onmousedown={keep} onclick={() => app.runEdit({ kind: 'moveSection', dir: -1 })}
+        >◀</button
+      >
+      <button
+        title="Move this section later"
+        aria-label="Move section later"
+        disabled={info.entry === info.entries}
+        onmousedown={keep}
+        onclick={() => app.runEdit({ kind: 'moveSection', dir: 1 })}>▶</button
+      >
+      <button title="Add a new 4-bar section after this one" onmousedown={keep} onclick={() => app.runEdit({ kind: 'addSection' })}>Add</button>
+      <button title="Play this section again right after (the same bars)" onmousedown={keep} onclick={() => app.runEdit({ kind: 'playSectionAgain' })}
+        >Play again</button
+      >
+      <button title="Copy this section after it, as a new section" onmousedown={keep} onclick={() => app.runEdit({ kind: 'duplicateSection', mode: 'after' })}
+        >Duplicate</button
+      >
+      {#if info.sectionPlays > 1}
+        <button
+          title="Give this place its own copy, so edits here don't change the other times it plays"
+          onmousedown={keep}
+          onclick={() => app.runEdit({ kind: 'duplicateSection', mode: 'unique' })}>Make unique</button
+        >
+      {/if}
+      <button
+        title={info.sectionPlays > 1 ? 'Take this place out of the song (the section stays where else it plays)' : 'Delete this section'}
+        disabled={info.entries === 1}
+        onmousedown={keep}
+        onclick={() => app.runEdit({ kind: 'removeSection' })}>Remove</button
+      >
+    </span>
+  </div>
 {/if}
 
 <style>
@@ -228,6 +302,12 @@
   }
   input.num {
     width: 4.5em;
+  }
+  .plays {
+    font-size: 12px;
+  }
+  .actions {
+    margin-left: auto;
   }
   .shared {
     flex-basis: 100%;
