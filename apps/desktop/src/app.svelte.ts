@@ -21,7 +21,12 @@ import {
   type InstrumentName,
   type GoalProgress,
   type PracticeStats,
+  toAlphaTex,
+  type Caret,
+  type Song,
 } from '@fretline/song-core';
+import { EditorSession } from './editor/editor.ts';
+import { editCommandFor, type EditCommand } from './editor/keys.ts';
 import { checkImport } from './library/importCheck.ts';
 import {
   BrowserLibrary,
@@ -132,6 +137,14 @@ export class App {
   /** Tags across the listed songs, for the tag bar under the list. */
   readonly tags = $derived(tagCounts(this.listed));
   current = $state<SongEntry | null>(null);
+  /** The open song's Song JSON (null for imports and invalid songs). */
+  songData = $state.raw<Song | null>(null);
+  /** Edit mode (tab editor preview, ADR-0009): on, the caret, and the track being edited. */
+  editing = $state(false);
+  editCaret = $state.raw<Caret | null>(null);
+  editTrack = $state(0);
+  private editor: EditorSession | null = null;
+  private shownBeforeEdit: number[] | null = null;
   diagnostics = $state<Diagnostic[]>([]);
   loadError = $state<string | null>(null);
   score = $state.raw<LoadedScore | null>(null);
@@ -581,6 +594,7 @@ export class App {
     await this.playerReady;
     const p = this.player;
     if (!p || seq !== this.openSeq) return;
+    if (this.editing) this.exitEdit(false);
     if (this.playing) p.pause();
     const [stored] = await Promise.all([this.library.read(entry.id), this.store.load?.(`view.${entry.id}`)]);
     if (seq !== this.openSeq) return;
@@ -603,6 +617,7 @@ export class App {
 
     const src = prepare(entry.format, stored.data);
     const song = src.kind === 'tex' ? src.song : undefined;
+    this.songData = song ?? null;
     this.songPractice = song ? { tempo: song.tempo, ...song.meta.practice } : null;
     // Built-in demos aren't in the data dir, so the MCP server couldn't read their stats.
     this.recorder.openSong(entry.source === 'builtin' || src.kind === 'invalid' ? null : entry.id, song?.meta.revision);
@@ -1455,6 +1470,20 @@ export class App {
       if (e.key === 'Escape') target.blur();
       return;
     }
+    if (this.editing) {
+      const a = actionFor(this.keymap, e);
+      if (a && EDIT_PASSTHROUGH.has(a)) {
+        e.preventDefault();
+        this.run(a);
+        return;
+      }
+      const cmd = editCommandFor(e);
+      if (cmd) {
+        e.preventDefault();
+        this.runEdit(cmd);
+      }
+      return;
+    }
     // "?" opens the cheat sheet on any keyboard layout, whatever key produces it.
     const action = actionFor(this.keymap, e) ?? (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey ? 'help' : undefined);
     if (!action) return;
@@ -1537,6 +1566,86 @@ export class App {
       case 'palette':
         this.paletteOpen = !this.paletteOpen;
         return;
+      case 'editMode':
+        return this.toggleEdit();
     }
   }
+
+  // ── Edit mode (tab editor preview) ───────────────────────────────────────
+
+  /** Why the open song can't be edited, or null when it can. */
+  get editBlocker(): string | null {
+    const cur = this.current;
+    if (!cur || !this.songData) return 'Only Fretline songs (Song JSON) can be edited.';
+    if (cur.source === 'builtin') return 'The example songs can’t be edited.';
+    if (!this.songData.tracks.some((t) => t.kind === 'guitar' || t.kind === 'bass')) return 'This song has no guitar or bass track.';
+    return null;
+  }
+
+  toggleEdit(): void {
+    if (this.editing) return this.exitEdit(true);
+    if (!this.settings.display.tabEditor) return;
+    const why = this.editBlocker;
+    if (why) return this.notify(why);
+    const song = this.songData!;
+    const p = this.player;
+    if (!p) return;
+    if (this.playing) p.pause();
+    const editable = (i: number) => ['guitar', 'bass'].includes(song.tracks[i]?.kind ?? '');
+    const shown = this.mixer.filter((m) => m.shown).map((m) => m.index);
+    const track = shown.find(editable) ?? song.tracks.findIndex((t) => t.kind === 'guitar' || t.kind === 'bass');
+    this.shownBeforeEdit = shown;
+    this.editTrack = track;
+    const bar = this.timeline?.bars[this.bar]?.masterBarIndex ?? 0;
+    this.editor = new EditorSession(song, song.tracks[track]!.id, { bar });
+    this.editCaret = this.editor.caret;
+    this.editing = true;
+    if (shown.join() !== String(track)) p.showTracks([track]);
+  }
+
+  /** Leave edit mode. The preview doesn't save yet: edits stay in the open song until it is reopened. */
+  exitEdit(restoreTracks: boolean): void {
+    const ed = this.editor;
+    this.editing = false;
+    this.editCaret = null;
+    this.editor = null;
+    if (ed && ed.song !== this.songData) {
+      this.songData = ed.song;
+      this.notify('Edit mode preview: edits aren’t saved to the song file yet.');
+    }
+    if (restoreTracks && this.shownBeforeEdit?.length) this.player?.showTracks(this.shownBeforeEdit);
+    this.shownBeforeEdit = null;
+  }
+
+  runEdit(cmd: EditCommand): void {
+    const ed = this.editor;
+    const p = this.player;
+    if (!ed || !p) return;
+    const out = ed.run(cmd);
+    if (out.exit) return this.exitEdit(true);
+    if (out.changedFrom !== null) p.renderEdit(toAlphaTex(ed.song).tex, [this.editTrack], out.changedFrom);
+    if (out.caretMoved) this.editCaret = ed.caret;
+    if (out.message) this.notify(out.message);
+  }
+
+  /** A click on the score in edit mode: put the caret on the beat and string under it. */
+  placeCaret(x: number, y: number): void {
+    const ed = this.editor;
+    const hit = this.player?.hitTest(x, y);
+    if (!ed || !hit || hit.trackIndex !== this.editTrack) return;
+    if (ed.place({ trackId: ed.caret.trackId, bar: hit.masterBar, beat: hit.beat, string: hit.string })) this.editCaret = ed.caret;
+  }
 }
+
+/** App shortcuts that keep working in edit mode; every other key goes to the editor. */
+const EDIT_PASSTHROUGH = new Set<Action>([
+  'playPause',
+  'help',
+  'palette',
+  'editMode',
+  'zoomIn',
+  'zoomOut',
+  'zoomReset',
+  'toggleLibrary',
+  'practiceMode',
+]);

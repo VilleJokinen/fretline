@@ -1,0 +1,110 @@
+/**
+ * Edit-mode keymap (tab editor plan, "Keyboard map"). Modelled on Guitar Pro 8. Letters use
+ * KeyboardEvent.code like the rest of the app; digits, "+", "-" and "." use KeyboardEvent.key, so
+ * they work on any layout (a Finnish keyboard has "+" without Shift).
+ */
+import type { Move } from '@fretline/song-core';
+
+export type EditCommand =
+  | { kind: 'move'; move: Move }
+  | { kind: 'digit'; digit: number }
+  | { kind: 'dead' }
+  | { kind: 'deleteNote' }
+  | { kind: 'deleteBeat' }
+  | { kind: 'insertRest' }
+  | { kind: 'rest' }
+  | { kind: 'longer' }
+  | { kind: 'shorter' }
+  | { kind: 'duration'; d: number }
+  | { kind: 'dot' }
+  | { kind: 'triplet' }
+  | { kind: 'tie' }
+  | { kind: 'tech'; token: string }
+  | { kind: 'bend' }
+  | { kind: 'undo' }
+  | { kind: 'redo' }
+  | { kind: 'exit' };
+
+export interface EditKey {
+  key: string;
+  code: string;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  shiftKey: boolean;
+  altKey: boolean;
+}
+
+/** Letter key → technique token (Guitar Pro's letters where they exist). */
+export const TECH_KEYS: Record<string, string> = {
+  KeyP: 'pm',
+  KeyH: 'h',
+  KeyS: 'sl',
+  KeyV: 'v',
+  KeyI: 'lr',
+  KeyO: 'g',
+  KeyN: 'nh',
+  KeyA: 'ac',
+};
+
+const DURATION_BY_DIGIT = [1, 2, 4, 8, 16, 32, 64];
+
+export function editCommandFor(e: EditKey): EditCommand | null {
+  const ctrl = e.ctrlKey || e.metaKey;
+  if (ctrl && !e.altKey) {
+    if (e.code === 'KeyZ') return { kind: e.shiftKey ? 'redo' : 'undo' };
+    if (e.code === 'KeyY') return { kind: 'redo' };
+    if (e.code === 'ArrowLeft') return { kind: 'move', move: 'prevBar' };
+    if (e.code === 'ArrowRight') return { kind: 'move', move: 'nextBar' };
+    return null;
+  }
+  if (e.altKey) {
+    const m = /^Digit([1-7])$/.exec(e.code);
+    return m ? { kind: 'duration', d: DURATION_BY_DIGIT[Number(m[1]) - 1]! } : null;
+  }
+  switch (e.code) {
+    case 'ArrowLeft':
+      return { kind: 'move', move: 'prevBeat' };
+    case 'ArrowRight':
+      return { kind: 'move', move: 'nextBeat' };
+    case 'ArrowUp':
+      return { kind: 'move', move: 'stringUp' };
+    case 'ArrowDown':
+      return { kind: 'move', move: 'stringDown' };
+    case 'Home':
+      return { kind: 'move', move: 'barStart' };
+    case 'End':
+      return { kind: 'move', move: 'barEnd' };
+    case 'Delete':
+    case 'Backspace':
+      return { kind: e.shiftKey ? 'deleteBeat' : 'deleteNote' };
+    case 'Insert':
+      return { kind: 'insertRest' };
+    case 'Escape':
+      return { kind: 'exit' };
+    case 'KeyR':
+      return { kind: 'rest' };
+    case 'KeyL':
+      return { kind: 'tie' };
+    case 'KeyT':
+      return { kind: 'triplet' };
+    case 'KeyB':
+      return { kind: 'bend' };
+    case 'KeyX':
+      return { kind: 'dead' };
+    case 'NumpadAdd':
+      return { kind: 'longer' };
+    case 'NumpadSubtract':
+      return { kind: 'shorter' };
+    case 'NumpadDecimal':
+      return { kind: 'dot' };
+  }
+  if (TECH_KEYS[e.code] && !e.shiftKey) return { kind: 'tech', token: TECH_KEYS[e.code]! };
+  if (/^[0-9]$/.test(e.key)) return { kind: 'digit', digit: Number(e.key) };
+  if (e.key === '+') return { kind: 'longer' };
+  if (e.key === '-') return { kind: 'shorter' };
+  if (e.key === '.') return { kind: 'dot' };
+  return null;
+}
+
+/** Two digits typed within this window make one fret (1, 2 → 12), as in Guitar Pro. */
+export const TWO_DIGIT_MS = 600;

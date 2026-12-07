@@ -276,6 +276,13 @@
           (v) => app.updateSettings((s) => (s.display.reducedMotion = v)),
           'No smooth scrolling while following playback.',
         )}
+        <h4>Experimental</h4>
+        {@render toggle(
+          'Tab editor (preview)',
+          app.settings.display.tabEditor,
+          (v) => app.updateSettings((s) => (s.display.tabEditor = v)),
+          'Adds an Edit button (E) for Fretline songs. Saving edits comes in a later version.',
+        )}
         <h4>Library</h4>
         {@render toggle('Show the example songs', app.settings.library.showExamples, (v) =>
           app.updateSettings((s) => (s.library.showExamples = v)),

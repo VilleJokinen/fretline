@@ -639,6 +639,55 @@ export class AlphaTabPlayer {
     };
   }
 
+  // ── Editing (ADR-0009) ─────────────────────────────────────────────────
+
+  /**
+   * Re-render after an edit: parse the converted song ourselves and hand alphaTab the new score
+   * with RenderHints, so only bars from `firstChangedBar` on are laid out again and the viewport
+   * isn't cleared. alphaTab regenerates the MIDI itself for a new score object.
+   */
+  renderEdit(tex: string, tracks: number[], firstChangedBar: number): void {
+    const imp = new alphaTab.importer.AlphaTexImporter();
+    imp.initFromString(tex, this.api.settings);
+    const score = imp.readScore();
+    this.renderedTracks = new Set(tracks);
+    this.beatHint = null;
+    this.api.renderScore(score, tracks, { firstChangedMasterBar: Math.max(0, firstChangedBar), reuseViewport: true });
+  }
+
+  private tabBar(trackIndex: number, masterBar: number) {
+    const mb = this.api.boundsLookup?.findMasterBarByIndex(masterBar);
+    return mb?.bars.find((b) => b.bar.staff.track.index === trackIndex) ?? null;
+  }
+
+  /**
+   * Where the edit caret goes: the beat's column on the given string line of a track's tab staff.
+   * The tab bar's realBounds run exactly from the top string line to the bottom one (ADR-0009).
+   */
+  caretBox(trackIndex: number, masterBar: number, beatIndex: number, string: number): Rect | null {
+    const bar = this.tabBar(trackIndex, masterBar);
+    const beat = bar?.beats.find((b) => b.beat.index === beatIndex && b.beat.voice.index === 0);
+    if (!bar || !beat) return null;
+    const strings = bar.bar.staff.tuning.length || 1;
+    const gap = strings > 1 ? bar.realBounds.h / (strings - 1) : 0;
+    const w = Math.max(beat.visualBounds.w, 16);
+    return { x: beat.onNotesX - w / 2, y: bar.realBounds.y + (string - 1) * gap, w, h: gap };
+  }
+
+  /** The beat and string under a point of the score (in the score's coordinates), for clicks in edit mode. */
+  hitTest(x: number, y: number): { trackIndex: number; masterBar: number; beat: number; string: number } | null {
+    const lookup = this.api.boundsLookup;
+    const beat = lookup?.getBeatAtPos(x, y);
+    if (!lookup || !beat || beat.voice.index !== 0) return null;
+    const bb = lookup.findBeat(beat);
+    if (!bb) return null;
+    const bar = bb.barBounds.realBounds;
+    const strings = beat.voice.bar.staff.tuning.length || 1;
+    const gap = strings > 1 ? bar.h / (strings - 1) : 1;
+    const row = Math.max(0, Math.min(strings - 1, Math.round((y - bar.y) / gap)));
+    return { trackIndex: beat.voice.bar.staff.track.index, masterBar: beat.voice.bar.masterBar.index, beat: beat.index, string: row + 1 };
+  }
+
   destroy(): void {
     this.engine?.destroy();
     this.api.destroy();

@@ -11,6 +11,7 @@
   let barEl: HTMLDivElement;
   let nextEl: HTMLDivElement;
   let loopLayer: HTMLDivElement;
+  let caretEl: HTMLDivElement;
 
   // Plain copies of reactive values the frame loop needs; no proxy reads per frame.
   let latency = 0;
@@ -63,6 +64,24 @@
     void app.renderVersion;
     forceRemeasure = true;
   });
+
+  // Edit caret (tab editor): the beat column on the caret's string, re-measured after each render.
+  $effect(() => {
+    void app.renderVersion;
+    const c = app.editCaret;
+    const box = c && app.player?.caretBox(app.editTrack, c.bar, c.beat, c.string);
+    place(caretEl, box ? { x: box.x, y: box.y - 9, w: box.w, h: 18 } : null);
+    if (box && !horizontal) ensureVisible({ y: box.y - 40, h: 80 });
+    if (box && horizontal && (box.x < scroller.scrollLeft || box.x > scroller.scrollLeft + scroller.clientWidth - 40)) {
+      scroller.scrollLeft = box.x - scroller.clientWidth * 0.3;
+    }
+  });
+
+  function onStageClick(e: MouseEvent) {
+    if (!app.editing) return;
+    const r = host.getBoundingClientRect();
+    app.placeCaret(e.clientX - r.left, e.clientY - r.top);
+  }
 
   function ensureVisible(sys: { y: number; h: number }) {
     const top = scroller.scrollTop;
@@ -130,13 +149,15 @@
   });
 </script>
 
-<div class="scroller" class:horizontal={app.view === 'horizontal'} bind:this={scroller}>
-  <div class="stage">
+<div class="scroller" class:horizontal={app.view === 'horizontal'} class:editing={app.editing} bind:this={scroller}>
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+  <div class="stage" onclick={onStageClick}>
     <div class="layer" bind:this={loopLayer}></div>
     <div class="tint next" bind:this={nextEl}></div>
     <div class="tint current" bind:this={barEl}></div>
     <div class="host" bind:this={host}></div>
     <div class="cursor" bind:this={cursorEl}></div>
+    <div class="caret" bind:this={caretEl} aria-hidden="true"></div>
   </div>
 </div>
 
@@ -156,7 +177,8 @@
   }
   .layer,
   .tint,
-  .cursor {
+  .cursor,
+  .caret {
     position: absolute;
     top: 0;
     left: 0;
@@ -195,6 +217,16 @@
     background: var(--cursor);
     border-radius: 2px;
     z-index: 2;
+  }
+  .caret {
+    display: none;
+    border: 2px solid var(--accent);
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+    z-index: 3;
+  }
+  .editing .stage {
+    cursor: text;
   }
   /* alphaTab's own cursor and highlight are replaced by the latency-compensated overlay. */
   .host :global(.at-cursor-bar),

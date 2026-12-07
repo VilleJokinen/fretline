@@ -36,6 +36,7 @@ export const ACTIONS = [
   'stats',
   'help',
   'palette',
+  'editMode',
   'solo1',
   'solo2',
   'solo3',
@@ -88,6 +89,7 @@ export const DEFAULT_SHORTCUTS: Record<Action, string> = {
   stats: 'KeyS',
   help: 'F1',
   palette: 'Ctrl+KeyK',
+  editMode: 'KeyE',
   solo1: 'Digit1',
   solo2: 'Digit2',
   solo3: 'Digit3',
@@ -208,6 +210,7 @@ export const ACTION_LABELS: Partial<Record<Action, string>> = {
   stats: 'Practice stats',
   help: 'Keyboard shortcuts',
   palette: 'Command palette',
+  editMode: 'Edit mode (tab editor preview)',
 };
 
 /** Cheat-sheet groups, in the order a player reaches for them. */
@@ -231,6 +234,7 @@ export const ACTION_GROUPS: { name: string; actions: Action[] }[] = [
       'importFile',
       'help',
       'palette',
+      'editMode',
     ],
   },
 ];
