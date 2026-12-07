@@ -459,3 +459,26 @@ test('selection: Shift+arrows highlight beats, Ctrl+C/Ctrl+V copy them to the ne
   await expect(page.locator('.selection')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('transpose the selection with Ctrl+↑, move a note with Alt+↓, loop the selection with Ctrl+L', async ({ page }) => {
+  const errors = await importAndEdit(page);
+  const gtr = (s: any) => s.sections[0].bars[0].tracks.gtr.beats;
+  await page.keyboard.press('Shift+ArrowRight'); // the two palm-muted E notes
+  await page.keyboard.press('Control+ArrowUp');
+  await page.keyboard.press('Control+ArrowUp');
+  const after = gtr(await editSong(page));
+  expect(after[0].notes).toEqual([{ s: 6, f: 2, tech: ['pm'] }]);
+  expect(after[1].notes).toEqual([{ s: 6, f: 2, tech: ['pm'] }]);
+  await page.keyboard.press('Control+l');
+  expect(await page.evaluate(() => (window as any).fretline.loop)).toMatchObject({ firstBar: 0, lastBar: 0, enabled: true });
+  await page.keyboard.press('Control+z'); // both presses undo together
+  expect(gtr(await editSong(page))[0].notes).toEqual([{ s: 6, f: 0, tech: ['pm'] }]);
+
+  await page.keyboard.press('Home');
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowDown'); // string 5
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight'); // beat 3: the E5 chord (frets 3 on strings 6, 5, 4)
+  await page.keyboard.press('Alt+ArrowDown'); // string 5 onto string 6: taken
+  await expect(page.getByText('String 6 already has a note there.')).toBeVisible();
+  expect(errors).toEqual([]);
+});

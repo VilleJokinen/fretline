@@ -9,4 +9,5 @@ export * from './structure.ts';
 export * from './new-song.ts';
 export { compact, compactBeats } from './compact.ts';
 export * from './selection.ts';
+export { transpose, moveToString } from './pitch.ts';
 export * from './tracks.ts';

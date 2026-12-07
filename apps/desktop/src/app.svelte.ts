@@ -1147,6 +1147,17 @@ export class App {
     else this.setLoop(0, tl.bars.length - 1, true);
   }
 
+  /** Loop written bars (the editor's selection): their first pass in playing order. */
+  loopWritten(first: number, last: number): void {
+    const bars = this.timeline?.bars;
+    if (!bars) return;
+    const a = bars.findIndex((b) => b.masterBarIndex === first);
+    const b = a < 0 ? -1 : bars.findIndex((b, i) => i >= a && b.masterBarIndex === last);
+    if (a < 0 || b < 0) return;
+    this.setLoop(a, b, true);
+    this.notify(a === b ? `Looping bar ${first + 1}.` : `Looping bars ${first + 1}–${last + 1}.`);
+  }
+
   setLoopStart(): void {
     const end = this.loop ? Math.max(this.loop.lastBar, this.bar) : this.bar;
     this.setLoop(this.bar, end, this.loop?.enabled ?? true);
@@ -1933,6 +1944,7 @@ export class App {
       if (out.changedFrom === null) p.showTracks([track]);
     }
     if (out.inspector) this.inspectorOpen = !this.inspectorOpen;
+    if (out.loop) this.loopWritten(out.loop[0], out.loop[1]);
     // Esc closes an open popup before it leaves edit mode.
     if (out.exit && (this.inspectorOpen || this.diagnosticsOpen)) {
       this.inspectorOpen = this.diagnosticsOpen = false;

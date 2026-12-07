@@ -13,6 +13,9 @@ export type EditCommand =
   | { kind: 'cut' }
   | { kind: 'paste' }
   | { kind: 'duplicateSelection' }
+  | { kind: 'transpose'; semitones: number }
+  | { kind: 'moveString'; dir: -1 | 1 }
+  | { kind: 'loopSelection' }
   | { kind: 'digit'; digit: number }
   | { kind: 'dead' }
   | { kind: 'deleteNote' }
@@ -84,7 +87,11 @@ export function editCommandFor(e: EditKey): EditCommand | null {
     if (e.code === 'Delete') return { kind: 'deleteBar' };
     if (e.code === 'ArrowLeft') return { kind: e.shiftKey ? 'extend' : 'move', move: 'prevBar' };
     if (e.code === 'ArrowRight') return { kind: e.shiftKey ? 'extend' : 'move', move: 'nextBar' };
+    // Transpose: Ctrl+↑/↓ by a semitone, Ctrl+Shift+↑/↓ by an octave.
+    if (e.code === 'ArrowUp') return { kind: 'transpose', semitones: e.shiftKey ? 12 : 1 };
+    if (e.code === 'ArrowDown') return { kind: 'transpose', semitones: e.shiftKey ? -12 : -1 };
     if (e.shiftKey) return null;
+    if (e.code === 'KeyL') return { kind: 'loopSelection' };
     if (e.code === 'KeyA') return { kind: 'selectAll' };
     if (e.code === 'KeyC') return { kind: 'copy' };
     if (e.code === 'KeyX') return { kind: 'cut' };
@@ -93,6 +100,9 @@ export function editCommandFor(e: EditKey): EditCommand | null {
     return null;
   }
   if (e.altKey) {
+    // Alt+↑/↓: the same pitch on the next string up or down.
+    if (e.code === 'ArrowUp') return { kind: 'moveString', dir: -1 };
+    if (e.code === 'ArrowDown') return { kind: 'moveString', dir: 1 };
     const m = /^Digit([1-7])$/.exec(e.code);
     return m ? { kind: 'duration', d: DURATION_BY_DIGIT[Number(m[1]) - 1]! } : null;
   }

@@ -47,6 +47,10 @@ describe('edit keymap', () => {
     expect(editCommandFor(k('KeyA', 'a', { ctrlKey: true }))).toEqual({ kind: 'selectAll' });
     expect(editCommandFor(k('KeyV', 'v', { ctrlKey: true }))).toEqual({ kind: 'paste' });
     expect(editCommandFor(k('KeyC', 'C', { ctrlKey: true, shiftKey: true }))).toBeNull(); // kept for Ask Claude
+    expect(editCommandFor(k('ArrowUp', '', { ctrlKey: true }))).toEqual({ kind: 'transpose', semitones: 1 });
+    expect(editCommandFor(k('ArrowDown', '', { ctrlKey: true, shiftKey: true }))).toEqual({ kind: 'transpose', semitones: -12 });
+    expect(editCommandFor(k('ArrowUp', '', { altKey: true }))).toEqual({ kind: 'moveString', dir: -1 });
+    expect(editCommandFor(k('KeyL', 'l', { ctrlKey: true }))).toEqual({ kind: 'loopSelection' });
   });
 });
 
@@ -181,5 +185,22 @@ describe('editor session', () => {
     expect(ed.run({ kind: 'exit' }).exit).toBeUndefined();
     expect(ed.selection()).toBeNull();
     expect(ed.run({ kind: 'exit' }).exit).toBe(true);
+  });
+
+  test('transpose: repeated presses are one undo step; Alt+arrows move the note a string; loop reports bars', () => {
+    const ed = new EditorSession(song(), 'gtr', { string: 6 });
+    ed.run({ kind: 'transpose', semitones: 1 });
+    ed.run({ kind: 'transpose', semitones: 1 });
+    expect(beats(ed.song)[0]!.notes).toEqual([{ s: 6, f: 2 }]);
+    ed.run({ kind: 'undo' });
+    expect(beats(ed.song)[0]!.notes).toEqual([{ s: 6, f: 0 }]);
+    ed.run({ kind: 'transpose', semitones: 5 }); // A2 on string 6...
+    ed.run({ kind: 'moveString', dir: -1 }); // ...is open string 5
+    expect(beats(ed.song)[0]!.notes).toEqual([{ s: 5, f: 0 }]);
+    expect(ed.caret.string).toBe(5);
+    expect(ed.run({ kind: 'moveString', dir: -1 }).message).toMatch(/can't play/);
+    ed.run({ kind: 'extend', move: 'nextBar' });
+    expect(ed.run({ kind: 'loopSelection' }).loop).toEqual([0, 1]);
+    expect(ed.selection()).not.toBeNull();
   });
 });
