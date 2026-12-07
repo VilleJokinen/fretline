@@ -8,6 +8,7 @@
   import Library from './components/Library.svelte';
   import ScoreView from './components/ScoreView.svelte';
   import EditToolbar from './components/EditToolbar.svelte';
+  import EditInspector from './components/EditInspector.svelte';
   import NewSongDialog from './components/NewSongDialog.svelte';
   import HistoryDialog from './components/HistoryDialog.svelte';
   import SettingsDialog from './components/SettingsDialog.svelte';
@@ -122,6 +123,7 @@
     {/if}
     {#if app.editing}
       <EditToolbar {app} />
+      {#if app.inspectorOpen}<EditInspector {app} />{/if}
     {/if}
     <ScoreView {app} />
     {#if app.score && !app.practiceMode}

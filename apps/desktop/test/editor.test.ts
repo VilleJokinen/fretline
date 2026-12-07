@@ -38,6 +38,7 @@ describe('edit keymap', () => {
     expect(editCommandFor(k('KeyP', 'p'))).toEqual({ kind: 'tech', token: 'pm' });
     expect(editCommandFor(k('Delete', 'Delete', { shiftKey: true }))).toEqual({ kind: 'deleteBeat' });
     expect(editCommandFor(k('KeyQ', 'q'))).toBeNull();
+    expect(editCommandFor(k('Enter', 'Enter'))).toEqual({ kind: 'inspector' });
   });
 });
 
@@ -70,6 +71,21 @@ describe('editor session', () => {
     ed.run({ kind: 'move', move: 'nextBar' });
     expect(ed.caret.bar).toBe(1);
     expect(ed.run({ kind: 'move', move: 'nextBeat' }).caretMoved).toBe(false);
+  });
+
+  test('beat properties: set, clear, one undo step each; a rest refuses pick', () => {
+    const ed = new EditorSession(song(), 'gtr', { string: 6 });
+    expect(ed.run({ kind: 'inspector' })).toMatchObject({ inspector: true, changedFrom: null });
+    ed.run({ kind: 'beatProps', props: { chord: 'E5', pick: 'down' } });
+    expect(beats(ed.song)[0]).toMatchObject({ d: 4, chord: 'E5', pick: 'down' });
+    // The beat had times: 4, so the edited copy was split off and only it carries the chord.
+    expect(beats(ed.song)[1]).not.toHaveProperty('chord');
+    ed.run({ kind: 'beatProps', props: { pick: undefined } });
+    expect(beats(ed.song)[0]).not.toHaveProperty('pick');
+    ed.run({ kind: 'undo' });
+    expect(beats(ed.song)[0]!.pick).toBe('down');
+    ed.run({ kind: 'move', move: 'nextBar' });
+    expect(ed.run({ kind: 'beatProps', props: { pick: 'up' } }).message).toMatch(/rest/);
   });
 
   test('an impossible edit reports a message instead of throwing', () => {
