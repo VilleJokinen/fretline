@@ -30,6 +30,11 @@ import {
   playSectionAgain,
   moveSection,
   removeSection,
+  addTrack,
+  removeTrack,
+  setTrackProps,
+  retuneTrack,
+  type TrackResult,
   setTuplet,
   toggleTechnique,
   toggleTie,
@@ -92,6 +97,11 @@ export class EditorSession {
     this.caret = clampCaret(r.song, r.caret);
     this.history.record({ before, after: r.song, caretBefore, caretAfter: this.caret, label, key });
     return { changedFrom: r.firstChangedBar, caretMoved: true, message };
+  }
+
+  /** Track ops don't move the caret by themselves; `caret` is where it goes (another track after an add). */
+  private commitTrack(r: TrackResult, label: string, caret: Caret, message?: string): Outcome {
+    return this.commit({ song: r.song, caret: clampCaret(r.song, caret), firstChangedBar: 0 }, label, undefined, message);
   }
 
   private beat() {
@@ -215,6 +225,44 @@ export class EditorSession {
           undefined,
           n ? `Removed a section with ${n} note${n === 1 ? '' : 's'}. Ctrl+Z brings it back.` : undefined,
         );
+      }
+      case 'addTrack': {
+        const r = addTrack(s, cmd.trackKind);
+        // Start typing on the new track.
+        return this.commitTrack(r, 'Add track', { ...c, trackId: r.trackId, bar: c.bar, beat: 0, string: 1 });
+      }
+      case 'removeTrack': {
+        if (cmd.trackId === c.trackId) throw new EditError('Switch to another track before removing this one.');
+        const r = removeTrack(s, cmd.trackId);
+        const n = r.dropped;
+        return this.commitTrack(
+          r,
+          'Remove track',
+          c,
+          n ? `Removed a track with ${n} note${n === 1 ? '' : 's'}. Ctrl+Z brings it back.` : undefined,
+        );
+      }
+      case 'trackProps':
+        return this.commitTrack(setTrackProps(s, cmd.trackId, cmd.props), 'Track', c);
+      case 'retune': {
+        const r = retuneTrack(s, cmd.trackId, cmd.tuning, cmd.keep, cmd.name);
+        const n = r.dropped;
+        return this.commitTrack(
+          r,
+          'Tuning',
+          c,
+          n
+            ? `Removed ${n} note${n === 1 ? '' : 's'} that the new tuning can’t play. Ctrl+Z brings ${n === 1 ? 'it' : 'them'} back.`
+            : undefined,
+        );
+      }
+      case 'editTrack': {
+        const t = s.tracks.find((x) => x.id === cmd.trackId);
+        if (!t || (t.kind !== 'guitar' && t.kind !== 'bass')) throw new EditError('Only guitar and bass tracks can be edited for now.');
+        if (cmd.trackId === c.trackId) return NONE;
+        this.history.seal();
+        this.caret = clampCaret(s, { ...c, trackId: cmd.trackId });
+        return { ...NONE, caretMoved: true };
       }
       case 'timeSignature': {
         const r = setTimeSignature(s, c, cmd.ts);

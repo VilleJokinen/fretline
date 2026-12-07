@@ -1,0 +1,166 @@
+<script lang="ts">
+  import { BASS_TUNINGS, GUITAR_TUNINGS, LIMITS, type Track } from '@fretline/song-core';
+  import type { App } from '../app.svelte.ts';
+
+  let { app }: { app: App } = $props();
+  let dialog: HTMLDialogElement;
+  let keep = $state<'pitches' | 'frets'>('pitches');
+
+  $effect(() => {
+    if (app.trackSetupOpen && !dialog.open) dialog.showModal();
+    if (!app.trackSetupOpen && dialog.open) dialog.close();
+  });
+
+  const song = $derived(app.editSong);
+  const editing = $derived(song?.tracks[app.editTrack]?.id);
+  const fretted = (t: Track) => t.kind === 'guitar' || t.kind === 'bass';
+  const presets = (t: Track) => Object.entries(t.kind === 'bass' ? BASS_TUNINGS : GUITAR_TUNINGS);
+  const presetOf = (t: Track) => presets(t).find(([, p]) => p.join() === t.tuning?.join())?.[0] ?? '';
+
+  function rename(t: Track, el: HTMLInputElement) {
+    const v = el.value.trim();
+    if (!v) el.value = t.name;
+    else if (v !== t.name) app.runEdit({ kind: 'trackProps', trackId: t.id, props: { name: v } });
+  }
+  function capo(t: Track, el: HTMLInputElement) {
+    const n = Number(el.value || 0);
+    if (!Number.isInteger(n) || n < 0 || n > 12) {
+      el.value = String(t.capo ?? 0);
+      return;
+    }
+    if (n !== (t.capo ?? 0)) app.runEdit({ kind: 'trackProps', trackId: t.id, props: { capo: n } });
+  }
+  function retune(t: Track, name: string) {
+    const tuning = presets(t).find(([n]) => n === name)?.[1];
+    if (tuning) app.runEdit({ kind: 'retune', trackId: t.id, tuning, keep, name });
+  }
+</script>
+
+<dialog bind:this={dialog} aria-labelledby="tracks-title" oncancel={() => (app.trackSetupOpen = false)}>
+  <h2 id="tracks-title">Tracks</h2>
+  <p class="sub">Changes apply right away; Ctrl+Z in the editor undoes them.</p>
+  {#if song}
+    <ul>
+      {#each song.tracks as t, i (t.id)}
+        <li>
+          <input
+            type="radio"
+            name="edit-track"
+            aria-label="Edit {t.name}"
+            title={fretted(t) ? 'Edit this track' : 'Only guitar and bass tracks can be edited for now'}
+            checked={t.id === editing}
+            disabled={!fretted(t)}
+            onchange={() => app.runEdit({ kind: 'editTrack', trackId: t.id })}
+          />
+          <input class="name" maxlength="40" aria-label="Track {i + 1} name" value={t.name} onchange={(e) => rename(t, e.currentTarget)} />
+          <span class="kind">{t.kind}</span>
+          {#if fretted(t)}
+            <select aria-label="{t.name} tuning" value={presetOf(t)} onchange={(e) => retune(t, e.currentTarget.value)}>
+              {#if !presetOf(t)}
+                <option value="">{t.tuningName ?? t.tuning?.join(' ')}</option>
+              {/if}
+              {#each presets(t) as [name] (name)}
+                <option value={name}>{name}</option>
+              {/each}
+            </select>
+            <label class="capo">
+              Capo
+              <input type="number" min="0" max="12" aria-label="{t.name} capo" value={t.capo ?? 0} onchange={(e) => capo(t, e.currentTarget)} />
+            </label>
+          {:else}
+            <span></span><span></span>
+          {/if}
+          <button
+            aria-label="Remove {t.name}"
+            title={t.id === editing ? 'Switch to another track to remove this one' : 'Remove this track and its notes'}
+            disabled={t.id === editing || song.tracks.length === 1}
+            onclick={() => app.runEdit({ kind: 'removeTrack', trackId: t.id })}>Remove</button
+          >
+        </li>
+      {/each}
+    </ul>
+    <fieldset>
+      <legend>When the tuning changes</legend>
+      <label><input type="radio" bind:group={keep} value="pitches" /> Keep the pitches (frets move)</label>
+      <label><input type="radio" bind:group={keep} value="frets" /> Keep the frets (the tab stays, the sound changes)</label>
+    </fieldset>
+  {/if}
+  <div class="actions">
+    <button disabled={(song?.tracks.length ?? 0) >= LIMITS.maxTracks} onclick={() => app.runEdit({ kind: 'addTrack', trackKind: 'guitar' })}>Add guitar</button>
+    <button disabled={(song?.tracks.length ?? 0) >= LIMITS.maxTracks} onclick={() => app.runEdit({ kind: 'addTrack', trackKind: 'bass' })}>Add bass</button>
+    <span class="spacer"></span>
+    <button onclick={() => (app.trackSetupOpen = false)}>Done</button>
+  </div>
+</dialog>
+
+<style>
+  dialog {
+    width: min(640px, 94vw);
+    max-height: min(600px, 90vh);
+    padding: 20px 24px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--text);
+  }
+  dialog::backdrop {
+    background: rgb(0 0 0 / 0.5);
+  }
+  h2 {
+    margin: 0 0 4px;
+    font-size: 17px;
+  }
+  .sub {
+    margin: 0;
+    color: var(--text-dim);
+    font-size: 13px;
+  }
+  ul {
+    list-style: none;
+    margin: 14px 0 0;
+    padding: 0;
+  }
+  li {
+    display: grid;
+    grid-template-columns: 1.5em 1fr 4em 11em 6.5em 5.5em;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 0;
+    border-top: 1px solid var(--border);
+  }
+  .name {
+    min-width: 0;
+  }
+  .kind {
+    color: var(--text-dim);
+    font-size: 13px;
+  }
+  .capo {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 13px;
+    color: var(--text-dim);
+  }
+  .capo input {
+    width: 3.5em;
+  }
+  fieldset {
+    margin: 12px 0 0;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .actions {
+    margin-top: 14px;
+    display: flex;
+    gap: 8px;
+  }
+  .spacer {
+    flex: 1;
+  }
+</style>

@@ -170,6 +170,8 @@ export class App {
   editCanRedo = $state(false);
   /** The beat inspector row under the edit toolbar (Enter). */
   inspectorOpen = $state(false);
+  /** The Tracks dialog of the editor (add, remove, retune, switch track). */
+  trackSetupOpen = $state(false);
   /** The song warnings list (from the status line). */
   diagnosticsOpen = $state(false);
   /** Autosave state for the edit status line. */
@@ -718,6 +720,17 @@ export class App {
     if (!this.initPending) {
       // A re-render after an edit made a new score and MIDI: put mutes, volumes and the loop back.
       if (this.editing) {
+        // Names and sounds come from the new score (a track may be new or renamed).
+        for (const t of s.tracks) {
+          const m = this.mixer[t.index];
+          if (m)
+            Object.assign(m, {
+              name: t.name || m.name,
+              isPercussion: t.isPercussion,
+              program: this.programOverrides[t.index] ?? t.program,
+            });
+        }
+        this.mixer = [...this.mixer];
         this.applyMixer();
         this.applyLoop();
       }
@@ -1791,6 +1804,7 @@ export class App {
     this.scheduleCheck();
     this.inspectorOpen = false;
     this.diagnosticsOpen = false;
+    this.trackSetupOpen = false;
     if (ed && ed.song !== this.songData) this.songData = ed.song;
     if (restoreTracks && this.shownBeforeEdit?.length) this.player?.showTracks(this.shownBeforeEdit);
     this.shownBeforeEdit = null;
@@ -1898,7 +1912,18 @@ export class App {
     const ed = this.editor;
     const p = this.player;
     if (!ed || !p) return;
+    const tracksBefore = ed.song.tracks;
     const out = ed.run(cmd);
+    if (ed.song.tracks !== tracksBefore)
+      this.remapTracks(
+        tracksBefore.map((t) => t.id),
+        ed.song,
+      );
+    const track = ed.song.tracks.findIndex((t) => t.id === ed.caret.trackId);
+    if (track >= 0 && track !== this.editTrack) {
+      this.editTrack = track;
+      if (out.changedFrom === null) p.showTracks([track]);
+    }
     if (out.inspector) this.inspectorOpen = !this.inspectorOpen;
     // Esc closes an open popup before it leaves edit mode.
     if (out.exit && (this.inspectorOpen || this.diagnosticsOpen)) {
@@ -1916,6 +1941,37 @@ export class App {
     if (out.caretMoved) this.editCaret = ed.caret;
     this.syncEditState();
     if (out.message) this.notify(out.message);
+  }
+
+  /**
+   * Tracks were added, removed or reordered by an edit (or its undo): carry each track's mixer
+   * settings over by id, so mutes and volumes stay with their track.
+   */
+  private remapTracks(before: string[], song: Song): void {
+    const old = this.mixer;
+    const overrides = this.programOverrides;
+    this.programOverrides = {};
+    this.mixer = song.tracks.map((t, i) => {
+      const j = before.indexOf(t.id);
+      if (j >= 0 && overrides[j] !== undefined) this.programOverrides[i] = overrides[j]!;
+      const m = j >= 0 ? old[j] : undefined;
+      return m
+        ? { ...m, index: i, name: t.name }
+        : {
+            index: i,
+            name: t.name,
+            isPercussion: t.kind === 'drums',
+            mute: false,
+            solo: false,
+            volume: 1,
+            mine: false,
+            shown: false,
+            program: 0,
+          };
+    });
+    if (this.shownBeforeEdit)
+      this.shownBeforeEdit = this.shownBeforeEdit.map((i) => song.tracks.findIndex((t) => t.id === before[i])).filter((i) => i >= 0);
+    this.player?.setPrograms(this.programOverrides);
   }
 
   private syncEditState(): void {
