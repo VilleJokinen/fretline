@@ -14,6 +14,7 @@ import { reviewSong } from './review.ts';
 import { queueAudio, queueOpen, readAppStatus, readAudioStatus, SOUND_PACK_FILE } from './runtime.ts';
 import { formatSpec, SPEC_SECTIONS, userDefaults } from './spec.ts';
 import { practiceStats } from './stats.ts';
+import { parseSelection, resolveSelection, selectionText } from './selection.ts';
 
 // The full Song schema is ~9.5 KB of JSON Schema and would be repeated in several tools on every turn,
 // and SDK-side rejection would hide our diagnostics. Tools take a loose object and validate() does the
@@ -438,8 +439,9 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
       guard(log, 'get_app_status', async () => {
         const [s, audio] = await Promise.all([readAppStatus(root, ctx.now().getTime()), readAudioStatus(root)]);
         const sound = `Sounds: ${audio.soundFont === 'default' ? 'built-in' : audio.soundFont}, reverb ${Math.round(audio.reverb * 100)} %.`;
+        const selected = s.editor && parseSelection(s.editor) ? ' They have beats selected (get_selection shows them).' : '';
         const editing = s.editor
-          ? ` The user is editing song ${s.editor.songId} in the tab editor${s.editor.dirty ? ' (unsaved changes)' : ''}.`
+          ? ` The user is editing song ${s.editor.songId} in the tab editor${s.editor.dirty ? ' (unsaved changes)' : ''}.${selected}`
           : '';
         return ok(
           `${s.running ? `Running${s.openSongId ? `, song ${s.openSongId} open` : ''}.${editing}` : 'Fretline is not running.'} ${sound}`,
@@ -448,6 +450,37 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
             audio,
           },
         );
+      }),
+  );
+
+  server.registerTool(
+    'get_selection',
+    {
+      title: 'Get the selection in the tab editor',
+      description:
+        "Returns the beats the user has selected in Fretline's tab editor: track, section, bar within the section, the JSON pointer of each bar " +
+        '(for patch_song), the selected beats as Song JSON (times written out) and as compact tab text. Use it when the user says ' +
+        '"this", "these bars" or "my selection" while editing. It reads the saved song; the editor autosaves 1.5 s after the last edit.',
+      inputSchema: z.object({}),
+      annotations: { readOnlyHint: true },
+    },
+    async () =>
+      guard(log, 'get_selection', async () => {
+        const s = await readAppStatus(root, ctx.now().getTime());
+        if (!s.running) return ok("Fretline isn't running.", { selection: null }, false);
+        if (!s.editor) return ok("The tab editor isn't open.", { selection: null }, false);
+        const sel = parseSelection(s.editor);
+        if (!sel) return ok('Nothing is selected in the tab editor.', { songId: s.editor.songId, selection: null }, false);
+        const song = await lib.get(s.editor.songId);
+        if (song.kind !== 'json') throw new ToolError('E_NOT_JSON', 'The edited song is not Song JSON.', {});
+        const view = resolveSelection(song.song, sel);
+        const lag = s.editor.dirty ? '\nThe editor has edits not saved yet; call again in 2 s for the latest beats.' : '';
+        return ok(`Song ${song.id} "${song.song.meta.title}", revision ${song.revision}. ${selectionText(view)}${lag}`, {
+          songId: song.id,
+          revision: song.revision,
+          dirty: s.editor.dirty,
+          selection: view,
+        });
       }),
   );
 

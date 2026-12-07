@@ -49,7 +49,7 @@ Claude (Desktop / Code) ──MCP──▶ fretline-mcp ──files──▶ Fre
 **Claude (MCP server)**
 
 - Tools to write, check and manage songs: `create_song`, `update_song`, `upsert_section`, `patch_song`, `validate_song`, `review_song`, `critique_song`, `get_song`, `list_songs`, `delete_song` and `open_song`.
-- Tools to read your practice and app state: `get_practice_stats`, `get_app_status`, `get_format_spec`, and `set_sound` for sound settings.
+- Tools to read your practice and app state: `get_practice_stats`, `get_app_status`, `get_selection` (the beats you've selected in the tab editor), `get_format_spec`, and `set_sound` for sound settings.
 - Prompts for common requests: write a song, make an exercise, make a backing track, or build an exercise from your practice stats.
 - A strict validator returns machine-readable errors, so Claude fixes its own mistakes. Every write keeps the previous 20 revisions in the song's `history/`.
 

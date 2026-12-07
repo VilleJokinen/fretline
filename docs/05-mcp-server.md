@@ -54,6 +54,7 @@ All tools return `structuredContent` (JSON) plus a short text summary in `conten
 | `review_song` | `{ song? , id? }` (a draft or a saved song) | Text: a rhythm grid per bar and track, the guitar's top line and bass notes by name, facts per section and flags (`kick-lock`, `bass-chords`, `static-top`, `repetition`, `chorus-lift`, `transitions`, `subdivision`, `ending`); structured `{ flags[], diagnostics[] }`. The flags come from the song-quality eval's judge findings (`packages/mcp-server/eval`) | read-only |
 | `critique_song` | `{ id, request? }` | A producer's brief: the song as text tab and rhythm grids, with instructions to name the three changes that would most improve it as music and apply them. `create_song` points to it. Saves nothing | read-only |
 | `get_practice_stats` | `{ id?, since?: ISO date, limit? }` | Aggregates per song and section ([08](08-practice-features.md#stats-model)) | read-only |
+| `get_selection` | `{}` | `{ songId, revision, dirty, selection: { trackId, trackName, bars: [{ bar, section, sectionBar, path, firstBeat, lastBeat, beats, tab }] } \| null }`: the tab editor's selection from the heartbeat, resolved against the saved song (`path` is the bar's JSON pointer for `patch_song`) | read-only |
 | `get_app_status` | `{}` | `{ running, version, openSongId?, position?, audio: { reverb, soundFont, installed[], betterSoundsInstalled } }` from the heartbeat, `settings.json` and `soundfonts/` | read-only |
 
 ### Writing

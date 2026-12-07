@@ -1147,6 +1147,39 @@ export class App {
     else this.setLoop(0, tl.bars.length - 1, true);
   }
 
+  /**
+   * Ask Claude (Ctrl+Shift+C): save, then copy a prompt that names the song and the selected bars
+   * and tells Claude to read them with get_selection. The user pastes it into Claude and adds the ask.
+   */
+  async askClaude(): Promise<void> {
+    const ed = this.editor;
+    const cur = this.current;
+    if (!ed || !cur) return;
+    if (!this.claude) {
+      this.notify('Ask Claude needs the desktop app (Claude reads the selection through Fretline’s MCP server).');
+      return;
+    }
+    const r = this.editSelection;
+    if (!r) {
+      this.notify('Select some beats first (Shift+arrows or Ctrl+A), then press Ctrl+Shift+C.');
+      return;
+    }
+    await this.flushSave();
+    const bars = writtenBars(ed.song);
+    const where = (bar: number) => `${bars[bar]?.sectionName ?? '?'} bar ${(bars[bar]?.sectionBar ?? 0) + 1}`;
+    const track = ed.song.tracks.find((t) => t.id === r.trackId)?.name ?? r.trackId;
+    const span = r.from.bar === r.to.bar ? where(r.from.bar) : `${where(r.from.bar)} to ${where(r.to.bar)}`;
+    const prompt =
+      `In Fretline, I've selected ${span} on the ${track} track of "${ed.song.meta.title}" in the tab editor. ` +
+      'Read it with get_selection, then: ';
+    try {
+      await navigator.clipboard.writeText(prompt);
+      this.notify('Copied a prompt for Claude. Paste it in Claude and finish the sentence with what you want.');
+    } catch {
+      this.notify('Couldn’t copy to the clipboard.');
+    }
+  }
+
   /** Loop written bars (the editor's selection): their first pass in playing order. */
   loopWritten(first: number, last: number): void {
     const bars = this.timeline?.bars;
@@ -1945,6 +1978,7 @@ export class App {
     }
     if (out.inspector) this.inspectorOpen = !this.inspectorOpen;
     if (out.loop) this.loopWritten(out.loop[0], out.loop[1]);
+    if (out.ask) void this.askClaude();
     // Esc closes an open popup before it leaves edit mode.
     if (out.exit && (this.inspectorOpen || this.diagnosticsOpen)) {
       this.inspectorOpen = this.diagnosticsOpen = false;

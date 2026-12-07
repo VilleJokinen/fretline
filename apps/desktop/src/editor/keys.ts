@@ -16,6 +16,7 @@ export type EditCommand =
   | { kind: 'transpose'; semitones: number }
   | { kind: 'moveString'; dir: -1 | 1 }
   | { kind: 'loopSelection' }
+  | { kind: 'askClaude' }
   | { kind: 'digit'; digit: number }
   | { kind: 'dead' }
   | { kind: 'deleteNote' }
@@ -90,6 +91,8 @@ export function editCommandFor(e: EditKey): EditCommand | null {
     // Transpose: Ctrl+↑/↓ by a semitone, Ctrl+Shift+↑/↓ by an octave.
     if (e.code === 'ArrowUp') return { kind: 'transpose', semitones: e.shiftKey ? 12 : 1 };
     if (e.code === 'ArrowDown') return { kind: 'transpose', semitones: e.shiftKey ? -12 : -1 };
+    // Ask Claude about the selection: copies a prompt that points Claude at get_selection.
+    if (e.shiftKey && e.code === 'KeyC') return { kind: 'askClaude' };
     if (e.shiftKey) return null;
     if (e.code === 'KeyL') return { kind: 'loopSelection' };
     if (e.code === 'KeyA') return { kind: 'selectAll' };

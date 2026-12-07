@@ -64,6 +64,8 @@ export interface Outcome {
   message?: string;
   /** Exit edit mode. */
   exit?: boolean;
+  /** Copy a prompt asking Claude about the selection. */
+  ask?: boolean;
   /** Loop these written bars (first, last). */
   loop?: [number, number];
   /** Show or hide the beat inspector. */
@@ -86,6 +88,7 @@ const KEEPS_SELECTION = new Set<EditCommand['kind']>([
   'transpose',
   'moveString',
   'loopSelection',
+  'askClaude',
   'inspector',
   'beatProps',
   'barTempo',
@@ -217,6 +220,8 @@ export class EditorSession {
         return this.commit(transpose(s, c, sel, cmd.semitones), 'Transpose', 'transpose');
       case 'moveString':
         return this.commit(moveToString(s, c, sel, cmd.dir), 'Move to string');
+      case 'askClaude':
+        return { ...NONE, ask: true };
       case 'loopSelection': {
         const r = sel ?? selectAround(s, c, null);
         return { ...NONE, loop: [r.from.bar, r.to.bar] };

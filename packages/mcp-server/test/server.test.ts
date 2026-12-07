@@ -85,6 +85,29 @@ describe('writing', () => {
     expect((await patch(90)).data.revision).toBe(2);
   });
 
+  test('get_selection resolves the editor selection to sections, bars and beats', async () => {
+    const { data } = await s.call('create_song', { song: fixture('valid/riff-drop-c-sharp.json'), open: false });
+    const editor = (selection: unknown, dirty = false) =>
+      heartbeat({ editor: { songId: data.id, revision: 1, dirty, caret: null, selection } });
+
+    editor(null);
+    expect((await s.call('get_selection', {})).text).toBe('Nothing is selected in the tab editor.');
+    editor({ trackId: 'gtr', from: { bar: 0, beat: 3 }, to: { bar: 1, beat: 0 } }, true);
+    const r = await s.call('get_selection', {});
+    expect(r.isError).toBe(false);
+    const bars = r.data.selection.bars;
+    expect(bars.map((b: any) => [b.section, b.sectionBar, b.path, b.firstBeat, b.lastBeat])).toEqual([
+      ['riff', 1, '/sections/0/bars/0', 4, 7],
+      ['end', 1, '/sections/1/bars/0', 1, 1],
+    ]);
+    expect(bars[0].beats[2].chord).toBe('F#5');
+    expect(r.text).toContain('riff bar 1 (beats 4–7)');
+    expect(r.text).toContain('not saved yet');
+    expect((await s.call('get_app_status', {})).text).toContain('get_selection');
+    editor({ trackId: 'gtr', from: { bar: 0, beat: 0 }, to: { bar: 9, beat: 0 } });
+    expect((await s.call('get_selection', {})).data.code).toBe('E_CONFLICT');
+  });
+
   test('patch_song, conflict, upsert_section', async () => {
     const { data } = await s.call('create_song', { song: fixture('valid/claude-m0-three-section-song.json'), open: false });
     const p = await s.call('patch_song', { id: data.id, baseRevision: 1, ops: [{ op: 'replace', path: '/tempo', value: 90 }] });
