@@ -263,3 +263,43 @@ test('history: undo Claude’s change from the toast, restore an older version f
   await expect(dialog.getByText('#5')).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('inspector sets beat properties; the status line lists warnings and jumps to them', async ({ page }) => {
+  const errors = await importAndEdit(page);
+  const firstBeat = (s: any) => s.sections[0].bars[0].tracks.gtr.beats[0];
+  await expect(page.getByRole('button', { name: '✓ No warnings' })).toBeVisible();
+
+  // Enter opens the inspector; the chord field commits on Enter and hands the keys back.
+  await page.keyboard.press('Enter');
+  const inspector = page.getByRole('group', { name: 'Beat properties' });
+  await expect(inspector).toBeVisible();
+  await inspector.getByLabel('Chord').fill('E5');
+  await inspector.getByLabel('Chord').press('Enter');
+  expect(firstBeat(await editSong(page)).chord).toBe('E5');
+  await inspector.getByRole('button', { name: 'Downstroke' }).click();
+  await inspector.getByLabel('Dynamic').selectOption('ff');
+  expect(firstBeat(await editSong(page))).toMatchObject({ chord: 'E5', pick: 'down', dynamic: 'ff' });
+  // Esc closes the inspector before it leaves Edit mode.
+  await page.keyboard.press('Escape');
+  await expect(inspector).toBeHidden();
+  expect(await page.evaluate(() => (window as any).fretline.editing)).toBe(true);
+
+  // A 10-fret stretch on the next bar's first beat is a warning; clicking it moves the caret there.
+  await page.keyboard.press('Control+ArrowRight');
+  await page.keyboard.press('2');
+  await page.keyboard.press('ArrowDown'); // string 2
+  await page.waitForTimeout(700); // past the two-digit window
+  await page.keyboard.press('1');
+  await page.keyboard.press('2');
+  const warn = page.getByRole('button', { name: /⚠ 1 warning/ });
+  await expect(warn).toBeVisible();
+  await page.keyboard.press('Control+ArrowLeft');
+  expect((await caret(page)).bar).toBe(0);
+  await warn.click();
+  await page
+    .getByRole('list', { name: 'Warnings' })
+    .getByRole('button', { name: /Stretch of 10 frets/ })
+    .click();
+  expect((await caret(page)).bar).toBe(1);
+  expect(errors).toEqual([]);
+});

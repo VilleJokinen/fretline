@@ -3,7 +3,7 @@
  * KeyboardEvent.code like the rest of the app; digits, "+", "-" and "." use KeyboardEvent.key, so
  * they work on any layout (a Finnish keyboard has "+" without Shift).
  */
-import type { Move } from '@fretline/song-core';
+import type { BeatProps, Move } from '@fretline/song-core';
 
 export type EditCommand =
   | { kind: 'move'; move: Move }
@@ -21,6 +21,8 @@ export type EditCommand =
   | { kind: 'tie' }
   | { kind: 'tech'; token: string }
   | { kind: 'bend' }
+  | { kind: 'beatProps'; props: BeatProps }
+  | { kind: 'inspector' }
   | { kind: 'undo' }
   | { kind: 'redo' }
   | { kind: 'exit' };
@@ -81,6 +83,9 @@ export function editCommandFor(e: EditKey): EditCommand | null {
       return { kind: 'insertRest' };
     case 'Escape':
       return { kind: 'exit' };
+    case 'Enter':
+    case 'NumpadEnter':
+      return { kind: 'inspector' };
     case 'KeyR':
       return { kind: 'rest' };
     case 'KeyL':

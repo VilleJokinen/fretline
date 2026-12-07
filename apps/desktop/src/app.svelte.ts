@@ -27,7 +27,9 @@ import {
   locate,
   writtenBars,
   newSong,
+  validate,
   type NewSongOptions,
+  type Beat,
 } from '@fretline/song-core';
 import { EditorSession } from './editor/editor.ts';
 import { editCommandFor, type EditCommand } from './editor/keys.ts';
@@ -166,6 +168,10 @@ export class App {
   editSong = $state.raw<Song | null>(null);
   editCanUndo = $state(false);
   editCanRedo = $state(false);
+  /** The beat inspector row under the edit toolbar (Enter). */
+  inspectorOpen = $state(false);
+  /** The song warnings list (from the status line). */
+  diagnosticsOpen = $state(false);
   /** Autosave state for the edit status line. */
   saveStatus = $state<'saved' | 'pending' | 'saving' | 'failed'>('saved');
   /** Autosave of editor changes (see flushSave). Outlives edit mode until another song opens. */
@@ -1782,6 +1788,9 @@ export class App {
     this.editCaret = null;
     this.editor = null;
     this.editSong = null;
+    this.scheduleCheck();
+    this.inspectorOpen = false;
+    this.diagnosticsOpen = false;
     if (ed && ed.song !== this.songData) this.songData = ed.song;
     if (restoreTracks && this.shownBeforeEdit?.length) this.player?.showTracks(this.shownBeforeEdit);
     this.shownBeforeEdit = null;
@@ -1890,6 +1899,12 @@ export class App {
     const p = this.player;
     if (!ed || !p) return;
     const out = ed.run(cmd);
+    if (out.inspector) this.inspectorOpen = !this.inspectorOpen;
+    // Esc closes an open popup before it leaves edit mode.
+    if (out.exit && (this.inspectorOpen || this.diagnosticsOpen)) {
+      this.inspectorOpen = this.diagnosticsOpen = false;
+      return;
+    }
     if (out.exit) {
       void this.exitEdit(true);
       return;
@@ -1908,6 +1923,7 @@ export class App {
     this.editSong = ed?.song ?? null;
     this.editCanUndo = !!ed?.history.canUndo;
     this.editCanRedo = !!ed?.history.canRedo;
+    this.scheduleCheck();
   }
 
   /** What the caret is on, for the edit toolbar and status line. */
@@ -1933,11 +1949,58 @@ export class App {
         tech: new Set(note?.tech ?? []),
         tie: !!note?.tie,
         bend: !!note?.bend,
+        chord: at.beat.chord,
+        pick: at.beat.pick,
+        tremolo: at.beat.tremolo,
+        dynamic: at.beat.dynamic,
+        text: at.beat.text,
+        shared: sharedNote(song, at.bar.sectionId, at.beat.src.path, c.trackId),
       };
     } catch {
       return null;
     }
   });
+
+  /**
+   * Warnings for the song being edited, re-checked shortly after the edits stop (validate takes
+   * ~80 ms on a 1000-bar song, too slow for every key). Errors would be a bug in an edit op.
+   */
+  editDiagnostics = $state.raw<Diagnostic[]>([]);
+  private diagTimer: ReturnType<typeof setTimeout> | undefined;
+  private checkedSong: Song | null = null;
+
+  private scheduleCheck(): void {
+    clearTimeout(this.diagTimer);
+    const song = this.editSong;
+    if (!song) {
+      this.checkedSong = null;
+      this.editDiagnostics = [];
+      return;
+    }
+    if (song === this.checkedSong) return;
+    this.diagTimer = setTimeout(() => {
+      if (this.editSong !== song) return;
+      this.checkedSong = song;
+      this.editDiagnostics = validate(song).diagnostics.filter((d) => d.severity !== 'info');
+    }, 250);
+  }
+
+  /** Move the caret to where a warning points (its bar, and its beat when it is on the edited track). */
+  goToDiagnostic(d: Diagnostic): void {
+    const ed = this.editor;
+    const loc = d.location;
+    this.diagnosticsOpen = false;
+    if (!ed || !loc?.section) return;
+    const bars = writtenBars(ed.song);
+    const bar = bars.find((b) => b.sectionId === loc.section && b.sectionBar === (loc.bar ?? 1) - 1);
+    if (!bar) return;
+    let beat = 0;
+    if (loc.track === ed.caret.trackId && loc.beat) {
+      const i = bar.tracks[ed.caret.trackId]?.beats.findIndex((b) => b.src.beatIndex === loc.beat! - 1 && b.src.copy === 0) ?? -1;
+      if (i >= 0) beat = i;
+    }
+    if (ed.place({ ...ed.caret, bar: bar.index, beat })) this.editCaret = ed.caret;
+  }
 
   /** A click on the score in edit mode: put the caret on the beat and string under it. */
   placeCaret(x: number, y: number): void {
@@ -1979,6 +2042,26 @@ export interface EditInfo {
   tech: Set<string>;
   tie: boolean;
   bend: boolean;
+  chord?: string;
+  pick?: Beat['pick'];
+  tremolo?: Beat['tremolo'];
+  dynamic?: Beat['dynamic'];
+  text?: string;
+  /** How far an edit here reaches, when the beat is shared (a pattern, a section played more than once). */
+  shared: string | null;
+}
+
+/** A note for the inspector when the beat under the caret is shared content. */
+function sharedNote(song: Song, sectionId: string, beatPath: string, trackId: string): string | null {
+  const m = /^\/patterns\/([^/]+)\//.exec(beatPath);
+  if (m) {
+    const id = m[1]!;
+    const uses = writtenBars(song).filter((b) => b.tracks[trackId]?.beats.some((x) => x.src.path.startsWith(`/patterns/${id}/`))).length;
+    if (uses > 1) return `From pattern “${id}”, used in ${uses} bars. Edits change this bar only.`;
+  }
+  const section = song.sections.find((s) => s.id === sectionId);
+  const plays = (song.arrangement ?? song.sections.map((s) => s.id)).filter((id) => id === sectionId).length * (section?.repeat ?? 1);
+  return plays > 1 && section ? `Section “${section.name}” plays ${plays} times. Edits change every time it plays.` : null;
 }
 
 /** Autosave bookkeeping for one song's edits. */

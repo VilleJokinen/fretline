@@ -16,6 +16,7 @@ import {
   moveCaret,
   setDuration,
   setFret,
+  setBeatProps,
   setTuplet,
   toggleTechnique,
   toggleTie,
@@ -34,6 +35,8 @@ export interface Outcome {
   message?: string;
   /** Exit edit mode. */
   exit?: boolean;
+  /** Show or hide the beat inspector. */
+  inspector?: boolean;
 }
 
 const NONE: Outcome = { changedFrom: null, caretMoved: false };
@@ -154,6 +157,10 @@ export class EditorSession {
         return this.commit(toggleTechnique(s, c, cmd.token), 'Technique');
       case 'bend':
         return this.commit(cycleBend(s, c), 'Bend');
+      case 'beatProps':
+        return this.commit(setBeatProps(s, c, cmd.props), 'Beat');
+      case 'inspector':
+        return { ...NONE, inspector: true };
       case 'undo':
       case 'redo': {
         const h = cmd.kind === 'undo' ? this.history.undo() : this.history.redo();

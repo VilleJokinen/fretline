@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { App } from '../app.svelte.ts';
+  import type { Diagnostic } from '@fretline/song-core';
   import type { EditCommand } from '../editor/keys.ts';
 
   let { app }: { app: App } = $props();
@@ -28,6 +29,15 @@
   const SAVE_TEXT = { saved: 'Saved', pending: 'Unsaved', saving: 'Saving…', failed: 'Not saved' } as const;
 
   const run = (cmd: EditCommand) => app.runEdit(cmd);
+  const warnings = $derived(app.editDiagnostics);
+  function where(d: Diagnostic): string {
+    const l = d.location;
+    if (!l?.section) return d.code;
+    const song = app.editSong;
+    const name = song?.sections.find((s) => s.id === l.section)?.name ?? l.section;
+    const track = l.track && (song?.tracks.find((t) => t.id === l.track)?.name ?? l.track);
+    return `${name}${l.bar ? `, bar ${l.bar}` : ''}${track ? ` · ${track}` : ''}`;
+  }
   // Buttons must not take focus: the editor's keys go through the window keydown handler.
   const keep = (e: MouseEvent) => e.preventDefault();
 </script>
@@ -109,7 +119,16 @@
     <button title="Redo (Ctrl+Y)" aria-label="Redo" disabled={!app.editCanRedo} onmousedown={keep} onclick={() => run({ kind: 'redo' })}
       >↷</button
     >
-      <button title="Song history (Ctrl+Shift+H)" onmousedown={keep} onclick={() => void app.openHistory()} disabled={!app.canShowHistory}>History</button>
+    <button
+      class:on={app.inspectorOpen}
+      title="Beat properties: chord, pick, tremolo, dynamic, text (Enter)"
+      aria-pressed={app.inspectorOpen}
+      onmousedown={keep}
+      onclick={() => (app.inspectorOpen = !app.inspectorOpen)}>Beat</button
+    >
+    <button title="Song history (Ctrl+Shift+H)" onmousedown={keep} onclick={() => void app.openHistory()} disabled={!app.canShowHistory}
+      >History</button
+    >
   </div>
   <div class="status" aria-live="polite">
     {#if info}
@@ -118,6 +137,31 @@
       <span>String {info.string}</span>
       <span class="fret">{info.fret === null ? '–' : info.fret === 'x' ? 'Dead' : `Fret ${info.fret}`}</span>
     {/if}
+    <span class="diag-wrap">
+      <button
+        class="diag"
+        class:warn={warnings.length > 0}
+        title={warnings.length ? 'Show warnings' : 'No warnings'}
+        aria-expanded={app.diagnosticsOpen}
+        disabled={!warnings.length}
+        onmousedown={keep}
+        onclick={() => (app.diagnosticsOpen = !app.diagnosticsOpen)}
+        >{warnings.length ? `⚠ ${warnings.length} warning${warnings.length === 1 ? '' : 's'}` : '✓ No warnings'}</button
+      >
+      {#if app.diagnosticsOpen && warnings.length}
+        <ul class="diag-list" aria-label="Warnings">
+          {#each warnings as d, i (i)}
+            <li>
+              <button onmousedown={keep} onclick={() => app.goToDiagnostic(d)} disabled={!d.location?.section}>
+                <span class="where">{where(d)}</span>
+                <span>{d.message}</span>
+                {#if d.hint}<span class="hint">{d.hint}</span>{/if}
+              </button>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </span>
     <span class="save" class:failed={app.saveStatus === 'failed'}>{SAVE_TEXT[app.saveStatus]}</span>
   </div>
 </div>
@@ -153,6 +197,55 @@
   .fret {
     color: var(--text);
     min-width: 4.5em;
+  }
+  .diag-wrap {
+    position: relative;
+  }
+  .diag {
+    padding: 1px 6px;
+    border: none;
+    background: none;
+    color: var(--text-dim);
+  }
+  .diag.warn {
+    color: var(--accent);
+  }
+  .diag-list {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 4px);
+    z-index: 20;
+    width: min(420px, 80vw);
+    max-height: 320px;
+    overflow: auto;
+    margin: 0;
+    padding: 4px;
+    list-style: none;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: 0 6px 20px rgb(0 0 0 / 0.3);
+    white-space: normal;
+  }
+  .diag-list button {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    width: 100%;
+    text-align: left;
+    padding: 6px 8px;
+    border: none;
+    background: none;
+    color: var(--text);
+  }
+  .diag-list button:hover:not(:disabled) {
+    background: var(--surface-2);
+  }
+  .where,
+  .hint {
+    font-size: 12px;
+    color: var(--text-dim);
   }
   .save.failed {
     color: var(--danger);
