@@ -141,3 +141,23 @@ test('a change from outside (Claude) while editing: reloads when clean, keeps un
   expect(after.meta.revision).toBe(rev + 2);
   await expect(page.getByText('changed outside the editor while you edited')).toBeVisible();
 });
+
+test('closing the window saves edits still waiting for the autosave', async ({ page }) => {
+  await importAndEdit(page);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('8');
+  const t0 = Date.now();
+  // The browser build saves on pagehide; Tauri runs the same flush from onCloseRequested.
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+  await expect
+    .poll(async () =>
+      page.evaluate(async () => {
+        const a = (window as any).fretline;
+        const r = await a.library.read(a.current.id);
+        const s = JSON.parse(typeof r.data === 'string' ? r.data : new TextDecoder().decode(r.data));
+        return s.sections[0].bars[0].tracks.gtr.beats[0].notes.find((n: any) => n.s === 2)?.f;
+      }),
+    )
+    .toBe(8);
+  expect(Date.now() - t0).toBeLessThan(1200);
+});
