@@ -22,6 +22,10 @@
   const mb = (bytes: number) => (bytes / 1048576).toFixed(bytes < 10485760 ? 1 : 0);
 
   $effect(() => {
+    if (app.settingsOpen) void app.rec?.loadDefaultExportFolder();
+  });
+
+  $effect(() => {
     if (app.settingsOpen && !dialog.open) dialog.showModal();
     if (!app.settingsOpen && dialog.open) dialog.close();
   });
@@ -276,6 +280,23 @@
           (v) => app.updateSettings((s) => (s.display.reducedMotion = v)),
           'No smooth scrolling while following playback.',
         )}
+        {#if app.rec}
+          {@const rec = app.rec}
+          {@const folder = app.settings.recording.exportFolder}
+          <h4>Exports</h4>
+          <div class="row">
+            <span class="text">
+              <span class="lbl">Export folder</span>
+              <span class="sub" title={folder ?? rec.defaultExportFolder ?? ''}>
+                {folder ?? rec.defaultExportFolder ?? 'Downloads\\Fretline'}{folder ? '' : ' (default)'}
+              </span>
+            </span>
+            <span class="actions">
+              <button onclick={() => void rec.chooseExportFolder()}>Choose…</button>
+              {#if folder}<button onclick={() => rec.resetExportFolder()}>Reset</button>{/if}
+            </span>
+          </div>
+        {/if}
         <h4>Experimental</h4>
         {@render toggle(
           'Tab editor (preview)',
@@ -735,6 +756,11 @@
   }
   .lbl.strong {
     font-weight: 600;
+  }
+  .actions {
+    display: flex;
+    gap: 6px;
+    flex-shrink: 0;
   }
   .sub,
   p.sub {

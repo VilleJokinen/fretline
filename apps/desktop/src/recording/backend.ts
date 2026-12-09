@@ -40,7 +40,12 @@ export interface RecorderBackend {
   read(songId: string, file: string): Promise<Uint8Array | null>;
   write(songId: string, file: string, bytes: Uint8Array): Promise<void>;
   delete(songId: string, file: string): Promise<void>;
-  exportDir(title: string, stamp: string): Promise<string>;
+  /** Make the export subfolder inside `parent` (null = the default, Downloads/Fretline). */
+  exportDir(title: string, stamp: string, parent: string | null): Promise<string>;
+  /** The default export folder. */
+  exportDefaultFolder(): Promise<string>;
+  /** Folder picker; null if cancelled. */
+  pickExportFolder(current: string | null): Promise<string | null>;
   exportWrite(dir: string, name: string, bytes: Uint8Array): Promise<string>;
   reveal(path: string): Promise<void>;
 }

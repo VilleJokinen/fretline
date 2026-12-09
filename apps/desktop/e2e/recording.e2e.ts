@@ -35,6 +35,8 @@ function installFake() {
     write: async (song: string, file: string, bytes: Uint8Array) => void files.set(`${song}/${file}`, bytes.slice()),
     delete: async (song: string, file: string) => void files.delete(`${song}/${file}`),
     exportDir: async () => '/fake/export',
+    exportDefaultFolder: async () => '/fake/Downloads/Fretline',
+    pickExportFolder: async () => null,
     exportWrite: async (dir: string, name: string, bytes: Uint8Array) => {
       files.set(`export/${name}`, bytes.slice());
       return `${dir}/${name}`;

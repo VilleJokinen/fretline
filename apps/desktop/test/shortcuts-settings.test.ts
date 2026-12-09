@@ -172,3 +172,13 @@ describe('library helpers', () => {
     expect(fuzzyScore('zzz', 'Glass')).toBe(-1);
   });
 });
+
+describe('recording.exportFolder', () => {
+  test('defaults to null and keeps a valid path', async () => {
+    const { mergeSettings } = await import('../src/settings/settings.ts');
+    expect(mergeSettings({}).recording.exportFolder).toBeNull();
+    expect(mergeSettings({ recording: { exportFolder: 'D:\\Exports' } }).recording.exportFolder).toBe('D:\\Exports');
+    expect(mergeSettings({ recording: { exportFolder: '  ' } }).recording.exportFolder).toBeNull();
+    expect(mergeSettings({ recording: { exportFolder: 5 } }).recording.exportFolder).toBeNull();
+  });
+});

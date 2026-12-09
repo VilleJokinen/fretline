@@ -422,13 +422,53 @@ fn recording_delete(state: State<AppState>, id: String, file: String) -> Result<
     recordings::delete(&state.root, &id, &file)
 }
 
-/// Make `Downloads/Fretline/<title> <stamp>` (the home folder if there is no Downloads).
-#[tauri::command]
-fn export_dir(title: String, stamp: String) -> Result<String, String> {
+/// Export folders `export_dir` made this run; `export_write` writes only into those.
+fn export_dirs() -> &'static Mutex<std::collections::HashSet<PathBuf>> {
+    static DIRS: std::sync::OnceLock<Mutex<std::collections::HashSet<PathBuf>>> =
+        std::sync::OnceLock::new();
+    DIRS.get_or_init(Default::default)
+}
+
+/// Where exports go when the user hasn't picked a folder: `Downloads/Fretline`
+/// (under the home folder if there is no Downloads).
+fn default_export_parent() -> Result<PathBuf, String> {
     let base = dirs::download_dir()
         .or_else(dirs::home_dir)
         .ok_or("no Downloads folder")?;
-    recordings::export_dir(&base, &title, &stamp).map(|p| p.display().to_string())
+    Ok(base.join("Fretline"))
+}
+
+/// Make `<parent>/<title> <stamp>`. `parent` is the folder chosen in Settings, or the default.
+#[tauri::command]
+fn export_dir(title: String, stamp: String, parent: Option<String>) -> Result<String, String> {
+    let parent = match parent.filter(|p| !p.trim().is_empty()) {
+        Some(p) => PathBuf::from(p),
+        None => default_export_parent()?,
+    };
+    let dir = recordings::export_dir(&parent, &title, &stamp)?;
+    if let Ok(mut set) = export_dirs().lock() {
+        set.insert(dir.clone());
+    }
+    Ok(dir.display().to_string())
+}
+
+/// The default export folder, shown in Settings.
+#[tauri::command]
+fn export_default_folder() -> Result<String, String> {
+    default_export_parent().map(|p| p.display().to_string())
+}
+
+/// Let the user pick the export folder. `None` if they cancel.
+#[tauri::command]
+async fn export_pick_folder(current: Option<String>) -> Result<Option<String>, String> {
+    blocking(move || {
+        let mut dialog = rfd::FileDialog::new().set_title("Choose the export folder");
+        if let Some(c) = current.map(PathBuf::from).filter(|c| c.is_dir()) {
+            dialog = dialog.set_directory(c);
+        }
+        Ok(dialog.pick_folder().map(|p| p.display().to_string()))
+    })
+    .await
 }
 
 /// Body: raw file bytes. Headers `x-dir` (from export_dir, URI-encoded), `x-file-name` (URI-encoded).
@@ -446,14 +486,9 @@ async fn export_write(request: Request<'_>) -> Result<String, String> {
             .ok_or(format!("missing {k} header"))
     };
     let (dir, name) = (PathBuf::from(header("x-dir")?), header("x-file-name")?);
-    // Only folders export_dir made: <something>/Fretline/<name>.
-    if dir
-        .parent()
-        .and_then(|p| p.file_name())
-        .and_then(|n| n.to_str())
-        != Some("Fretline")
-        || !dir.is_dir()
-    {
+    // Only folders export_dir made.
+    let known = export_dirs().lock().map(|s| s.contains(&dir)).unwrap_or(false);
+    if !known || !dir.is_dir() {
         return Err("not an export folder".into());
     }
     let bytes = bytes.clone();
@@ -463,7 +498,14 @@ async fn export_write(request: Request<'_>) -> Result<String, String> {
 
 #[tauri::command]
 fn export_reveal(path: String) -> Result<(), String> {
-    mcp::reveal(&PathBuf::from(path)).map_err(|e| e.to_string())
+    let path = PathBuf::from(path);
+    // A folder opens itself; `explorer /select,` on one opens its parent (or Documents).
+    if path.is_dir() {
+        mcp::open_path(&path)
+    } else {
+        mcp::reveal(&path)
+    }
+    .map_err(|e| e.to_string())
 }
 
 /// The UI's open song, position and play state, copied into the heartbeat.
@@ -627,6 +669,8 @@ pub fn run() {
             recording_write,
             recording_delete,
             export_dir,
+            export_default_folder,
+            export_pick_folder,
             export_write,
             export_reveal,
             updater::update_check,

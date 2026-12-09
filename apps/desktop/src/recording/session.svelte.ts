@@ -574,7 +574,11 @@ export class RecordSession {
           stems.push({ name: t.name, volume: t.volume, channels: [fit(l, frames), fit(r, frames)] });
         }
       }
-      const dir = await this.backend.exportDir(app.current?.title || 'Fretline song', exportStamp());
+      const dir = await this.backend.exportDir(
+        app.current?.title || 'Fretline song',
+        exportStamp(),
+        this.app.settings.recording.exportFolder,
+      );
       if (this.exportTracks)
         for (const [n, s] of stems.entries()) {
           this.exporting = `Writing ${s.name}…`;
@@ -594,6 +598,31 @@ export class RecordSession {
     } finally {
       this.exporting = null;
     }
+  }
+
+  /** Default export folder (Downloads/Fretline), for Settings to show. */
+  defaultExportFolder = $state<string | null>(null);
+
+  async loadDefaultExportFolder(): Promise<void> {
+    if (this.defaultExportFolder) return;
+    try {
+      this.defaultExportFolder = await this.backend.exportDefaultFolder();
+    } catch {
+      /* the picker still works */
+    }
+  }
+
+  async chooseExportFolder(): Promise<void> {
+    try {
+      const picked = await this.backend.pickExportFolder(this.app.settings.recording.exportFolder ?? this.defaultExportFolder);
+      if (picked) this.app.updateSettings((s) => (s.recording.exportFolder = picked));
+    } catch (e) {
+      this.message = `Couldn't open the folder picker: ${errText(e)}`;
+    }
+  }
+
+  resetExportFolder(): void {
+    this.app.updateSettings((s) => (s.recording.exportFolder = null));
   }
 
   showExport(): void {
