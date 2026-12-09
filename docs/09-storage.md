@@ -89,7 +89,7 @@ Written every 2 s while running. Considered **stale** after 6 s. Deleted on clea
 - `audio` (from `set_sound`): `{ "v": 1, "cmd": "audio", "reverb"?: 0–1, "soundFont"?: "default" | "<file in soundfonts/>" }`, at least one field. The app applies every queued `audio` command in order through its own settings path and shows a notice.
 - Age comes from the ULID file name, so no clock parsing is needed.
 - How the app drains the queue: the Rust shell polls `runtime/commands/` every 250 ms and emits `runtime:commands`; the UI then calls `runtime_take_commands`, which returns the valid `open` and `audio` commands and deletes every file it read. The UI also takes once at startup, after the last song has opened, so a queued open wins. When several arrive together only the newest is applied.
-- `open` semantics: with `section`, seek to bar `bar` (default 1) of the section's first pass and, with `loop`, loop that pass. Without `section`, seek to song bar `bar` and, with `loop`, loop the whole song. `speed` sets the playback speed.
+- `open` semantics: with `section`, seek to bar `bar` (default 1) of the section's first pass and, with `loop`, select that pass as the loop range. Without `section`, seek to song bar `bar` and, with `loop`, select the whole song. Looping itself only starts when the user turns Loop on. `speed` sets the playback speed.
 
 The heartbeat's `openSongId` is null for the built-in demo songs, and `position.section` is the section id for Song JSON (the section name for imports), with `bar` 1-based within the section pass.
 

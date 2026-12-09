@@ -52,6 +52,8 @@
   let width = $state(window.innerWidth);
   let peek = $state(false);
   const narrow = $derived(width < NARROW);
+  // The Record panel is a column of its own, so the score narrows instead of being covered.
+  const recShown = $derived(!!app.rec?.open && !app.practiceMode);
   const showLibrary = $derived(!app.practiceMode && (narrow ? peek : app.settings.display.showLibrary));
   function toggleLibrary() {
     if (narrow) peek = !peek;
@@ -90,7 +92,13 @@
   ondrop={onDrop}
 />
 
-<div class="app" class:no-library={!showLibrary || narrow} class:peek={narrow && showLibrary} class:practice={app.practiceMode}>
+<div
+  class="app"
+  class:no-library={!showLibrary || narrow}
+  class:peek={narrow && showLibrary}
+  class:practice={app.practiceMode}
+  class:rec-open={recShown}
+>
   {#if !app.practiceMode}
     <TopBar {app} libraryShown={showLibrary} onToggleLibrary={toggleLibrary} />
   {/if}
@@ -137,10 +145,10 @@
     {#if app.statsOpen && !app.practiceMode}
       <StatsPanel {app} />
     {/if}
-    {#if app.rec?.open && !app.practiceMode}
-      <RecordPanel {app} rec={app.rec} />
-    {/if}
   </main>
+  {#if recShown && app.rec}
+    <RecordPanel {app} rec={app.rec} />
+  {/if}
   <Transport {app} />
 </div>
 
@@ -180,6 +188,20 @@
   .app.no-library {
     grid-template-columns: 1fr;
     grid-template-areas: 'top' 'main' 'transport';
+  }
+  .app.rec-open {
+    grid-template-columns: 256px 1fr 340px;
+    grid-template-areas:
+      'top top top'
+      'library main rec'
+      'transport transport transport';
+  }
+  .app.no-library.rec-open {
+    grid-template-columns: 1fr 340px;
+    grid-template-areas: 'top top' 'main rec' 'transport transport';
+  }
+  .app > :global(.rec) {
+    grid-area: rec;
   }
   .app.practice {
     grid-template-rows: 0 1fr auto;

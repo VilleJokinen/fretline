@@ -62,7 +62,7 @@
     drag = null;
     if (d?.moved) {
       suppressClick = true;
-      app.setLoop(d.from, d.to, true);
+      app.setLoop(d.from, d.to, !!app.loop?.enabled);
       setTimeout(() => (suppressClick = false));
     }
   }
@@ -72,7 +72,7 @@
     if (!s) return;
     if (s.sectionIndex >= 0) app.loopSection(s.sectionIndex);
     else {
-      app.setLoop(s.firstBar, s.lastBar, true);
+      app.setLoop(s.firstBar, s.lastBar, !!app.loop?.enabled);
       app.seekBar(s.firstBar);
     }
   }
