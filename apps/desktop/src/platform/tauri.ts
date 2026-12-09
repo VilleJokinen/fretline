@@ -239,3 +239,102 @@ export class TauriSoundFonts implements SoundFontBackend {
     }
   }
 }
+
+// ── Recording (docs/16) ──────────────────────────────────────────────────
+
+export interface InputDevice {
+  id: string;
+  name: string;
+  isDefault: boolean;
+  channels: number;
+  sampleRate: number;
+}
+
+export interface OpenedInput {
+  id: string;
+  name: string;
+  sampleRate: number;
+  channels: number;
+}
+
+export interface RecordingInfo {
+  frames: number;
+  sampleRate: number;
+  overruns: number;
+  stamps: [number, number][];
+  beganAtMs: number;
+}
+
+export interface InputLevel {
+  peak: number;
+  rms: number;
+}
+
+/** Native input capture and the files of a song's recordings/ folder, through the Rust shell. */
+export class TauriRecorder {
+  inputs(): Promise<InputDevice[]> {
+    return invoke<InputDevice[]>('audio_inputs');
+  }
+
+  open(device: string | null, channel: 'mix' | 'left' | 'right'): Promise<OpenedInput> {
+    return invoke<OpenedInput>('input_open', { device, channel });
+  }
+
+  close(): Promise<void> {
+    return invoke('input_close');
+  }
+
+  clockNow(): Promise<number> {
+    return invoke<number>('audio_clock_now');
+  }
+
+  begin(): Promise<number> {
+    return invoke<number>('record_begin');
+  }
+
+  async end(): Promise<{ info: RecordingInfo; samples: ArrayBuffer }> {
+    const info = await invoke<RecordingInfo>('record_end');
+    const samples = await invoke<ArrayBuffer>('record_samples');
+    return { info, samples };
+  }
+
+  onLevel(fn: (l: InputLevel) => void): Promise<() => void> {
+    return listen<InputLevel>('recorder:level', (e) => fn(e.payload));
+  }
+
+  onError(fn: (message: string) => void): Promise<() => void> {
+    return listen<string>('recorder:error', (e) => fn(e.payload));
+  }
+
+  /** A file in the song's recordings/ folder, or null if it doesn't exist. */
+  async read(songId: string, file: string): Promise<Uint8Array | null> {
+    try {
+      return new Uint8Array(await invoke<ArrayBuffer>('recording_read', { id: songId, file }));
+    } catch (e) {
+      if (String(e) === 'not found') return null;
+      throw e instanceof Error ? e : new Error(String(e));
+    }
+  }
+
+  write(songId: string, file: string, bytes: Uint8Array): Promise<void> {
+    return invoke('recording_write', bytes, { headers: { 'x-song-id': songId, 'x-file': file } });
+  }
+
+  delete(songId: string, file: string): Promise<void> {
+    return invoke('recording_delete', { id: songId, file });
+  }
+
+  exportDir(title: string, stamp: string): Promise<string> {
+    return invoke<string>('export_dir', { title, stamp });
+  }
+
+  exportWrite(dir: string, name: string, bytes: Uint8Array): Promise<string> {
+    return invoke<string>('export_write', bytes, {
+      headers: { 'x-dir': encodeURIComponent(dir), 'x-file-name': encodeURIComponent(name) },
+    });
+  }
+
+  reveal(path: string): Promise<void> {
+    return invoke('export_reveal', { path });
+  }
+}

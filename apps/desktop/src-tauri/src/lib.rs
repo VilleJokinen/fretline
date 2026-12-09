@@ -6,6 +6,8 @@ mod fsutil;
 mod library;
 mod mcp;
 mod paths;
+mod recorder;
+mod recordings;
 mod runtime;
 mod soundfonts;
 mod stats;
@@ -318,6 +320,152 @@ fn mcp_reveal_extension(app: tauri::AppHandle) -> Result<(), String> {
     mcp::reveal(&mcp::extension_path(&dir)).map_err(|e| e.to_string())
 }
 
+// ── Recording (docs/16) ──────────────────────────────────────────────────
+
+#[tauri::command]
+async fn audio_inputs() -> Result<Vec<recorder::InputDevice>, String> {
+    blocking(recorder::list_inputs).await
+}
+
+/// Open an input and start metering (`recorder:level` events). Replaces any open input.
+#[tauri::command]
+async fn input_open(
+    app: tauri::AppHandle,
+    device: Option<String>,
+    channel: String,
+) -> Result<recorder::OpenedInput, String> {
+    let level_app = app.clone();
+    let error_app = app.clone();
+    blocking(move || {
+        let rec = app.state::<recorder::Recorder>();
+        rec.open(
+            device.as_deref(),
+            recorder::ChannelPick::parse(&channel),
+            Arc::new(move |l| {
+                let _ = level_app.emit("recorder:level", l);
+            }),
+            Arc::new(move |e| {
+                let _ = error_app.emit("recorder:error", e);
+            }),
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+async fn input_close(app: tauri::AppHandle) -> Result<(), String> {
+    blocking(move || {
+        app.state::<recorder::Recorder>().close();
+        Ok(())
+    })
+    .await
+}
+
+/// The recorder clock in ms, for mapping it to the UI's `performance.now()`.
+#[tauri::command]
+fn audio_clock_now() -> f64 {
+    recorder::clock_ms()
+}
+
+#[tauri::command]
+fn record_begin(rec: State<recorder::Recorder>) -> Result<f64, String> {
+    rec.begin()
+}
+
+#[tauri::command]
+fn record_end(rec: State<recorder::Recorder>) -> Result<recorder::RecordingInfo, String> {
+    rec.end()
+}
+
+/// The last recording's samples: mono little-endian f32, sent without JSON encoding.
+#[tauri::command]
+fn record_samples(rec: State<recorder::Recorder>) -> Response {
+    Response::new(rec.take_samples())
+}
+
+#[tauri::command]
+async fn recording_read(
+    state: State<'_, AppState>,
+    id: String,
+    file: String,
+) -> Result<Response, String> {
+    let root = state.root.clone();
+    blocking(move || {
+        recordings::read(&root, &id, &file)?
+            .map(Response::new)
+            .ok_or_else(|| "not found".to_string())
+    })
+    .await
+}
+
+/// Body: raw file bytes. Headers `x-song-id`, `x-file`.
+#[tauri::command]
+async fn recording_write(state: State<'_, AppState>, request: Request<'_>) -> Result<(), String> {
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err("expected raw file bytes".into());
+    };
+    let header = |k: &str| {
+        request
+            .headers()
+            .get(k)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string)
+            .ok_or(format!("missing {k} header"))
+    };
+    let (id, file) = (header("x-song-id")?, header("x-file")?);
+    let (root, bytes) = (state.root.clone(), bytes.clone());
+    blocking(move || recordings::write(&root, &id, &file, &bytes)).await
+}
+
+#[tauri::command]
+fn recording_delete(state: State<AppState>, id: String, file: String) -> Result<(), String> {
+    recordings::delete(&state.root, &id, &file)
+}
+
+/// Make `Downloads/Fretline/<title> <stamp>` (the home folder if there is no Downloads).
+#[tauri::command]
+fn export_dir(title: String, stamp: String) -> Result<String, String> {
+    let base = dirs::download_dir()
+        .or_else(dirs::home_dir)
+        .ok_or("no Downloads folder")?;
+    recordings::export_dir(&base, &title, &stamp).map(|p| p.display().to_string())
+}
+
+/// Body: raw file bytes. Headers `x-dir` (from export_dir, URI-encoded), `x-file-name` (URI-encoded).
+#[tauri::command]
+async fn export_write(request: Request<'_>) -> Result<String, String> {
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err("expected raw file bytes".into());
+    };
+    let header = |k: &str| {
+        request
+            .headers()
+            .get(k)
+            .and_then(|v| v.to_str().ok())
+            .map(percent_decode)
+            .ok_or(format!("missing {k} header"))
+    };
+    let (dir, name) = (PathBuf::from(header("x-dir")?), header("x-file-name")?);
+    // Only folders export_dir made: <something>/Fretline/<name>.
+    if dir
+        .parent()
+        .and_then(|p| p.file_name())
+        .and_then(|n| n.to_str())
+        != Some("Fretline")
+        || !dir.is_dir()
+    {
+        return Err("not an export folder".into());
+    }
+    let bytes = bytes.clone();
+    blocking(move || recordings::export_write(&dir, &name, &bytes).map(|p| p.display().to_string()))
+        .await
+}
+
+#[tauri::command]
+fn export_reveal(path: String) -> Result<(), String> {
+    mcp::reveal(&PathBuf::from(path)).map_err(|e| e.to_string())
+}
+
 /// The UI's open song, position and play state, copied into the heartbeat.
 #[tauri::command]
 fn runtime_report(state: State<AppState>, ui: serde_json::Map<String, Value>) {
@@ -415,6 +563,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(updater::Pending::default())
+        .manage(recorder::Recorder::default())
         .setup(|app| {
             let root = paths::resolve_data_dir();
             paths::ensure_layout(&root)?;
@@ -467,6 +616,19 @@ pub fn run() {
             mcp_install,
             mcp_open_extension,
             mcp_reveal_extension,
+            audio_inputs,
+            input_open,
+            input_close,
+            audio_clock_now,
+            record_begin,
+            record_end,
+            record_samples,
+            recording_read,
+            recording_write,
+            recording_delete,
+            export_dir,
+            export_write,
+            export_reveal,
             updater::update_check,
             updater::update_install
         ])
@@ -476,6 +638,9 @@ pub fn run() {
             if let RunEvent::Exit = event {
                 if let Some(state) = app.try_state::<AppState>() {
                     runtime::remove_heartbeat(&state.root);
+                }
+                if let Some(rec) = app.try_state::<recorder::Recorder>() {
+                    rec.close();
                 }
             }
         });
