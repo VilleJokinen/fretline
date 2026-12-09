@@ -118,6 +118,8 @@ Export (Record panel → Export WAV, with "Each track" and "Mix" checkboxes) wri
 | `01 <track name>.wav` … | Each non-muted track. A track with an active take: the take, mono 24-bit. Without: the synth part, rendered with alphaTab's audio exporter in the chosen SoundFont, stereo 24-bit. |
 | `Mix.wav` | Every exported track summed with the mixer's volumes, stereo 24-bit. If the sum would clip, the whole mix is scaled down to −0.3 dBFS peak and the dialog says by how much. |
 
+To give someone the song with its takes (not a mix), share it as a `.fretline` bundle instead (docs/09#song-bundles).
+
 All files are 48 kHz, start at song time 0 and have the same length (song length plus a 2 s tail), so they line up sample for sample when dropped into a DAW. Takes are placed with their offset. The synth stems use alphaSynth even when SpessaSynth is the playback engine, so the amp sim and reverb are not in the export.
 
 ## Record panel

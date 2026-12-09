@@ -32,7 +32,7 @@ interface RawEntry {
   modifiedAt: number;
 }
 
-const toEntry = (r: RawEntry): SongEntry => entryFromMeta(r.id, r.meta, r.format, 'imported', r.addedAt);
+const toEntry = (r: RawEntry): SongEntry => ({ ...entryFromMeta(r.id, r.meta, r.format, 'imported', r.addedAt), fileName: r.file });
 
 export class TauriLibrary implements LibraryBackend {
   async list(): Promise<SongEntry[]> {
@@ -96,6 +96,12 @@ export class TauriLibrary implements LibraryBackend {
 
   onChange(fn: (ids: string[]) => void): void {
     void listen<string[]>('library:changed', (e) => fn(e.payload));
+  }
+
+  saveBundle(fileName: string, bytes: Uint8Array, folder: string | null): Promise<string> {
+    const headers: Record<string, string> = { 'x-file-name': encodeURIComponent(fileName) };
+    if (folder) headers['x-folder'] = encodeURIComponent(folder);
+    return invoke<string>('share_write', bytes, { headers });
   }
 }
 

@@ -121,6 +121,26 @@ The heartbeat's `openSongId` is null for the built-in demo songs, and `position.
 The tab editor (ADR-0009) autosaves 1.5 s after the last edit, on leaving Edit mode and before another song opens. Each save is a new revision, but only the first save of an edit session writes `history/<rev>.json` (the song as it was before the session), so one session costs one of the 20 kept history entries. A save based on an old revision is refused (`E_CONFLICT`); the app then saves the user's edits on top, and the other version stays in `history/`. Before writing, the app runs song-core `compact()`: equal neighbouring beats that edits split apart merge back into `times` (a beat with a chord symbol starts a run but never joins one, since the chord prints on the first copy only), so a heavily edited song stays as small as Claude wrote it. The played timeline is unchanged.
 - `stats/*.jsonl`: events are versioned by shape. Readers ignore unknown event types, so stats never need migration.
 
+## Song bundles
+
+A song is shared as one `.fretline` file (Library → ⇪ on a song → Share). It is a zip:
+
+| Entry | Content |
+|---|---|
+| `bundle.json` | `{ "format": "fretline.bundle", "version": 1, "exportedAt", "song": { "file", "title", "artist?", "tags?" }, "takes": <count> }` |
+| `song.json` or `source.<ext>` | The song file exactly as stored in the library (GP, MusicXML and alphaTex keep their original bytes). |
+| `recordings/takes.json` | Optional ("Include recorded takes"): the takes index with offsets and the active take per track (docs/16). |
+| `recordings/<take>.wav` | The audio of every take `takes.json` names. |
+
+The app writes it to the export folder (Settings → Recording, default `Downloads/Fretline`) as `<title>.fretline`, adding ` (2)` rather than replacing a file; the browser build downloads it. Entries are stored, not deflated: WAV barely compresses and the song file is small.
+
+Importing a `.fretline` (Import, Ctrl+O or drop) creates a new library song with a new id and restores its takes. Take keys still match because the song file is byte-identical. Checks on import (`apps/desktop/src/library/bundle.ts`):
+
+- Any entry path with `..`, `.`, a leading `/`, a drive letter or a backslash rejects the whole bundle. Nothing is unpacked by path anyway: only the names above are read, and takes are written through the recordings commands, which accept only `takes.json` and `<id>.wav`.
+- Limits: bundle ≤ 2 GB, ≤ 1000 entries, song file ≤ 32 MB, each take ≤ 512 MB, ≤ 200 takes, all entries ≤ 2 GB unpacked. Deflated entries (a bundle re-zipped by another tool) are inflated with a running cap, so a zip bomb stops at the limit.
+- Every entry's size and CRC-32 are checked, `bundle.json` must name the format and a version this app knows, there must be exactly one song file, and it goes through the same import check as a plain file (docs/04). Each take must be a WAV.
+- If writing the takes fails, the new song is moved to the trash again so no half-imported song is left.
+
 ## Backup & sync
 
 - v1: none built in. Docs recommend putting the data dir in a synced folder via `FRETLINE_HOME`. The atomic-write design tolerates OneDrive/Dropbox reasonably well, but simultaneous edits on two machines are not supported.

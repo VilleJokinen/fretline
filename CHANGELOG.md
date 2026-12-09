@@ -4,6 +4,10 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ## [Unreleased]
 
+### Added
+
+- **Share a song as one file**: Library → ⇪ Share saves a `.fretline` bundle (the song plus, optionally, its recorded takes and offsets) to the export folder. Importing a `.fretline` adds it as a new song with its takes.
+
 ## [0.6.0] - 2026-12-09
 
 Recording: play along with a song and capture your guitar in the app.

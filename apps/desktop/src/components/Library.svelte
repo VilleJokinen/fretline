@@ -177,6 +177,7 @@
         {#if e.source === 'imported'}
           <span class="actions">
             <button class="ghost" title="Rename (or double-click the song)" aria-label="Rename {e.title}" onclick={() => startRename(e)}>✎</button>
+            {#if app.library.saveBundle}<button class="ghost" title="Share as one .fretline file, with its takes" aria-label="Share {e.title}" onclick={() => void app.openShare(e)}>⇪</button>{/if}
             <button class="ghost" title="Remove from library" aria-label="Remove {e.title} from library" onclick={() => app.removeSong(e)}>×</button>
           </span>
         {/if}

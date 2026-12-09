@@ -9,6 +9,7 @@ mod paths;
 mod recorder;
 mod recordings;
 mod runtime;
+mod share;
 mod soundfonts;
 mod stats;
 mod store;
@@ -487,12 +488,40 @@ async fn export_write(request: Request<'_>) -> Result<String, String> {
     };
     let (dir, name) = (PathBuf::from(header("x-dir")?), header("x-file-name")?);
     // Only folders export_dir made.
-    let known = export_dirs().lock().map(|s| s.contains(&dir)).unwrap_or(false);
+    let known = export_dirs()
+        .lock()
+        .map(|s| s.contains(&dir))
+        .unwrap_or(false);
     if !known || !dir.is_dir() {
         return Err("not an export folder".into());
     }
     let bytes = bytes.clone();
     blocking(move || recordings::export_write(&dir, &name, &bytes).map(|p| p.display().to_string()))
+        .await
+}
+
+/// Save a song bundle into the export folder. Body: the bundle's bytes. Headers
+/// `x-file-name` (URI-encoded, `<title>.fretline`) and optional `x-folder` (the folder
+/// chosen in Settings; the default export folder without it). Returns the file's path.
+#[tauri::command]
+async fn share_write(request: Request<'_>) -> Result<String, String> {
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err("expected raw file bytes".into());
+    };
+    let header = |k: &str| {
+        request
+            .headers()
+            .get(k)
+            .and_then(|v| v.to_str().ok())
+            .map(percent_decode)
+    };
+    let name = header("x-file-name").ok_or("missing x-file-name header")?;
+    let parent = match header("x-folder").filter(|p| !p.trim().is_empty()) {
+        Some(p) => PathBuf::from(p),
+        None => default_export_parent()?,
+    };
+    let bytes = bytes.clone();
+    blocking(move || share::write_bundle(&parent, &name, &bytes).map(|p| p.display().to_string()))
         .await
 }
 
@@ -673,6 +702,7 @@ pub fn run() {
             export_pick_folder,
             export_write,
             export_reveal,
+            share_write,
             updater::update_check,
             updater::update_install
         ])
