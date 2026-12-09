@@ -1848,7 +1848,7 @@ export class App {
         return;
       case 'newSong':
         if (!this.settings.display.tabEditor)
-          return this.notify('Turn on the tab editor in Settings → General → Experimental to write new songs.');
+          return this.notify('Turn on the tab editor in Settings → General → Editor to write new songs.');
         this.newSongOpen = true;
         return;
     }

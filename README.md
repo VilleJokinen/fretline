@@ -31,6 +31,7 @@ Claude (Desktop / Code) ──MCP──▶ fretline-mcp ──files──▶ Fre
 **Practice**
 
 - A-B and section loops, count-in, metronome and a speed trainer (**T**) that raises the tempo pass by pass.
+- Loops never turn on by themselves: selecting a range or clicking a section only sets it, and the Loop button (or **Loop <section>** in the palette) turns looping on. The speed trainer needs a loop that's already on.
 - Grade each loop pass good or bad (**G** / **B**).
 - Practice stats per song (**S**), a target BPM per song, and an optional daily minutes goal with a streak.
 - Practice mode (**F11**) fills the screen with the score and a minimal transport.
@@ -57,9 +58,9 @@ Claude (Desktop / Code) ──MCP──▶ fretline-mcp ──files──▶ Fre
 
 - Checks GitHub releases at startup and installs updates in the app (Settings → Updates).
 
-### Experimental: tab editor (preview)
+### Tab editor
 
-Edit Claude's tabs, or your own Song JSON songs, right in the player. Turn it on in **Settings → General → Experimental → Tab editor**, open a song, and press **E** (or the **Edit** button).
+Edit Claude's tabs, or your own Song JSON songs, right in the player. Open a song and press **E** (or the **Edit** button). It is on by default since 0.6.1; **Settings → General → Editor** turns it off.
 
 - Arrow keys move the caret, and digits type frets.
 - Letters toggle techniques, for example **P** for palm mute and **H** for hammer-on.
@@ -77,7 +78,17 @@ Since 0.5.0 the editor is feature-complete for guitar and bass tracks (drums and
 - A **History** dialog (**Ctrl+Shift+H**) that shows who changed each revision, and restores any of them.
 - Claude co-editing: Claude waits while you have unsaved edits, can read your selection with `get_selection`, and **Ask Claude** (**Ctrl+Shift+C**) copies a prompt about your selection to paste into Claude.
 
-It stays off by default while it gets real use. See [ADR-0009](docs/adr/0009-editor-render-path.md) and the [roadmap](docs/10-roadmap.md).
+See [ADR-0009](docs/adr/0009-editor-render-path.md) and the [roadmap](docs/10-roadmap.md).
+
+### Recording and takes
+
+Play along with a song and record your guitar in the app (the **R** key opens the Record panel beside the score; **Shift+R** starts recording).
+
+- Captures from your audio input device, with a per-device latency offset. Fretline doesn't monitor the input: use your interface's direct monitoring.
+- Each recording is a **take** that replaces the synth part of its track on playback. A track can have several takes; pick the active one. Takes play at 100 % speed.
+- **Punch-in** re-records just a selected range of a take.
+- **Export** writes each track and a mix as 48 kHz 24-bit WAV files, all starting at song time 0. Files go into a subfolder of the export folder (default `Downloads\Fretline`). Change the folder in **Settings → General → Exports**; **Open folder** shows it.
+- Recording is only verified with a Line 6 G2X so far; other interfaces are untested.
 
 ## Install
 
@@ -202,7 +213,7 @@ Start at [docs/README.md](docs/README.md).
 
 ## Status
 
-Version 0.5.0: early, but used for real practice. Windows is the main platform. macOS and Linux builds are made and tested in CI, but they have had little hands-on use.
+Version 0.6.1: early, but used for real practice. Windows is the main platform. macOS and Linux builds are made and tested in CI, but they have had little hands-on use.
 
 | Milestone | State |
 |---|---|
@@ -211,7 +222,8 @@ Version 0.5.0: early, but used for real practice. Windows is the main platform. 
 | M3 MCP server + Claude Desktop / Code install | Done |
 | M4 practice (stats, grading, speed trainer, goals) | Built, 2-week real-use exit pending |
 | M5 views and performance (fretboard, highway) | Not started |
-| Tab editor (E0–E5) | Built in 0.5.0, off by default behind a setting; in real-use testing |
+| Tab editor (E0–E5) | Built in 0.5.0, on by default since 0.6.1; in real-use testing |
+| Recording (R1–R4) | Built in 0.6.0 (capture, takes, punch-in, WAV export); hardware verification pending |
 
 Details in the [roadmap](docs/10-roadmap.md) and the [changelog](CHANGELOG.md).
 
