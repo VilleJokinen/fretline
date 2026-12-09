@@ -42,7 +42,7 @@
     dialog.close();
     app.paletteOpen = false;
     if (item.kind === 'action') app.run(item.id as Action);
-    else if (item.kind === 'section') app.loopSection(item.id);
+    else if (item.kind === 'section') app.loopSection(item.id, true); // "Loop <section>": an explicit loop command
     else {
       const entry = app.listed.find((e) => e.id === item.id);
       if (entry) void app.open(entry);

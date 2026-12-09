@@ -40,7 +40,9 @@
 <aside class="rec" aria-label="Record">
   <header>
     <h2>Record</h2>
-    <button class="ghost" onclick={() => app.toggleRecordPanel()} disabled={busy} title="Close ({key('recordPanel')})" aria-label="Close">×</button>
+    <button class="ghost" onclick={() => app.toggleRecordPanel()} title="Hide ({key('recordPanel')}){busy ? ': recording goes on' : ''}" aria-label="Hide"
+      >×</button
+    >
   </header>
 
   {#if !rec.available}
@@ -221,19 +223,13 @@
 
 <style>
   .rec {
-    position: absolute;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    width: 340px;
-    max-width: 100%;
-    z-index: 6;
+    min-height: 0;
+    min-width: 0;
     overflow-y: auto;
     padding: 12px 14px;
     box-sizing: border-box;
     background: var(--surface);
     border-left: 1px solid var(--border);
-    box-shadow: -6px 0 16px rgb(0 0 0 / 0.18);
   }
   header {
     display: flex;

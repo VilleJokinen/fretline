@@ -134,8 +134,10 @@ export class RecordSession {
 
   async setOpen(open: boolean): Promise<void> {
     if (open === this.open) return;
-    if (!open && this.status !== 'idle') return;
     this.open = open;
+    // Hiding the panel while recording only hides it: the input closes when the take is saved.
+    if (!open && this.status !== 'idle') return;
+    if (open && this.input) return;
     if (open) {
       if (this.armed < 0 || !this.recordable.includes(this.armed)) {
         const mine = this.app.mixer.find((t) => t.mine && !t.isPercussion);
@@ -527,6 +529,11 @@ export class RecordSession {
     const run = this.run;
     this.run = null;
     this.status = 'idle';
+    if (!this.open) {
+      // The panel was hidden during the recording: close the input now.
+      this.open = true;
+      await this.setOpen(false);
+    }
     if (run) {
       for (const u of run.unsub) u();
       if (this.app.speed !== run.restore.speed) this.app.setSpeed(run.restore.speed);

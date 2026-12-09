@@ -101,12 +101,24 @@ test('speed and zoom controls', async ({ page }) => {
   await expect.poll(async () => (await state(page)).zoom).toBeCloseTo(1.1);
 });
 
-test('loop toggles on the current song', async ({ page }) => {
+test('loop needs a selected range first, then toggles', async ({ page }) => {
   await openSong(page, 'Glass Harbor');
+  await page.evaluate(() => (window as any).fretline.clearLoop());
   const loop = page.getByTitle(/^Toggle loop/);
-  const before = await loop.evaluate((b) => b.classList.contains('on'));
   await loop.click();
-  await expect.poll(() => loop.evaluate((b) => b.classList.contains('on'))).toBe(!before);
+  // Nothing selected: looping doesn't start, a hint says what to do.
+  await expect(page.getByText(/Select bars first/)).toBeVisible();
+  expect(await page.evaluate(() => (window as any).fretline.loop)).toBeNull();
+  await page
+    .getByRole('group', { name: /^Sections/ })
+    .getByRole('button')
+    .nth(1)
+    .click();
+  expect(await page.evaluate(() => (window as any).fretline.loop.enabled)).toBe(false);
+  await loop.click();
+  await expect.poll(() => loop.evaluate((b) => b.classList.contains('on'))).toBe(true);
+  await loop.click();
+  await expect.poll(() => loop.evaluate((b) => b.classList.contains('on'))).toBe(false);
 });
 
 test('loops a section at half speed', async ({ page }) => {
@@ -117,12 +129,12 @@ test('loops a section at half speed', async ({ page }) => {
   await bar.getByRole('button').nth(1).click();
   await expect
     .poll(() => page.evaluate(() => (window as any).fretline.loop))
-    .toEqual({ firstBar: sections[1][0], lastBar: sections[1][1], enabled: true });
+    .toEqual({ firstBar: sections[1][0], lastBar: sections[1][1], enabled: false });
   for (let i = 0; i < 10; i++) await page.getByRole('button', { name: 'Slower' }).click();
   await expect.poll(async () => (await state(page)).speed).toBeCloseTo(0.5);
 });
 
-test('dragging across the section bar loops that range of bars', async ({ page }) => {
+test('dragging across the section bar selects that range of bars without looping', async ({ page }) => {
   await openSong(page, 'Glass Harbor');
   const box = (await page.getByRole('group', { name: /^Sections/ }).boundingBox())!;
   const y = box.y + box.height / 2;
@@ -132,7 +144,7 @@ test('dragging across the section bar loops that range of bars', async ({ page }
   await page.mouse.move(box.x + box.width * 0.7, y, { steps: 5 });
   await page.mouse.up();
   const loop = await page.evaluate(() => (window as any).fretline.loop);
-  expect(loop.enabled).toBe(true);
+  expect(loop.enabled).toBe(false);
   expect(loop.lastBar).toBeGreaterThan(loop.firstBar);
 });
 

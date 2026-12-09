@@ -647,7 +647,8 @@ export class App {
     if (cmd.speed !== undefined) this.setSpeed(cmd.speed);
     const target = openTarget(tl, this.songSections, cmd);
     if (!target) return this.notify(`Section "${cmd.section}" not found.`);
-    if (target.loop) this.setLoop(target.loop[0], target.loop[1], true);
+    // `loop` selects the range; looping itself starts only when the user turns it on.
+    if (target.loop) this.setLoop(target.loop[0], target.loop[1], !!this.loop?.enabled);
     this.seekBar(target.bar);
   }
 
@@ -1149,11 +1150,15 @@ export class App {
     this.saveView();
   }
 
-  loopSection(sectionIndex: number): void {
+  /**
+   * Select a section as the loop range and go to it. Looping turns on only when asked
+   * (`enable`, e.g. Claude's open command with loop); otherwise it keeps its current state.
+   */
+  loopSection(sectionIndex: number, enable = false): void {
     const s = this.timeline?.sections[sectionIndex];
     if (!s) return;
     // A repeated section ("Riff ×4") loops one pass: same music, quicker restart.
-    this.setLoop(s.firstBar, s.firstBar + s.repeatBars - 1, true);
+    this.setLoop(s.firstBar, s.firstBar + s.repeatBars - 1, enable || !!this.loop?.enabled);
     this.seekBar(s.firstBar);
   }
 
@@ -1166,11 +1171,8 @@ export class App {
       this.saveView();
       return;
     }
-    // No range yet: loop the section under the cursor (or the whole song).
-    const bar = tl.bars[this.bar];
-    const s = bar ? tl.sections[bar.sectionIndex] : undefined;
-    if (s) this.loopSection(bar!.sectionIndex);
-    else this.setLoop(0, tl.bars.length - 1, true);
+    // Looping never starts on its own: a range has to be selected first.
+    this.notify('Select bars first: drag in the tab or on the progress bar, then turn on Loop.');
   }
 
   /**
@@ -1219,12 +1221,12 @@ export class App {
 
   setLoopStart(): void {
     const end = this.loop ? Math.max(this.loop.lastBar, this.bar) : this.bar;
-    this.setLoop(this.bar, end, this.loop?.enabled ?? true);
+    this.setLoop(this.bar, end, this.loop?.enabled ?? false);
   }
 
   setLoopEnd(): void {
     const start = this.loop ? Math.min(this.loop.firstBar, this.bar) : this.bar;
-    this.setLoop(start, this.bar, this.loop?.enabled ?? true);
+    this.setLoop(start, this.bar, this.loop?.enabled ?? false);
   }
 
   clearLoop(): void {
@@ -1247,7 +1249,8 @@ export class App {
     if (!tl || !r) return;
     const first = barIndexAtTick(tl, r.startTick);
     const last = barIndexAtTick(tl, Math.max(r.startTick, r.endTick - 1));
-    this.loop = { firstBar: first, lastBar: last, enabled: true };
+    // Selecting a range doesn't start looping; Loop does.
+    this.loop = { firstBar: first, lastBar: last, enabled: !!this.loop?.enabled };
     this.applyLoop();
     this.saveView();
   }
@@ -1361,7 +1364,8 @@ export class App {
       return;
     }
     if (!this.timeline) return;
-    if (!this.loop?.enabled) this.toggleLoop();
+    // The trainer steps the speed per loop pass; it doesn't turn looping on by itself.
+    if (!this.loop?.enabled) return this.notify('The speed trainer works on a loop: select bars and turn on Loop first.');
     const cfg = trainerConfig(this.settings.practice.trainer, this.settings.practice.grading, this.songPractice);
     this.trainerCfg = cfg;
     this.trainer = initialState(cfg);
@@ -1827,7 +1831,8 @@ export class App {
         return this.toggleRecordPanel();
       case 'record':
         if (!this.rec) return this.notify('Recording needs the desktop app.');
-        if (!this.rec.open) void this.toggleRecordPanel();
+        // Shift+R stops a recording even with the panel hidden.
+        if (!this.rec.open && this.rec.status === 'idle') void this.toggleRecordPanel();
         else void this.rec.toggleRecord();
         return;
       case 'help':

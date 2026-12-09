@@ -369,13 +369,13 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
     {
       title: 'Open a song in Fretline',
       description:
-        'Asks the Fretline app to open a song, optionally at a section or bar, looping, at a practice speed (0.25–2). ' +
+        'Asks the Fretline app to open a song, optionally at a section or bar, with a loop range selected, at a practice speed (0.25–2). ' +
         "Use it after editing a song, or when the user wants to practice one. If the app isn't running, it opens when the app starts within 10 minutes.",
       inputSchema: z.object({
         id,
         section: z.string().optional().describe('Section id to start at.'),
         bar: z.number().int().min(1).optional().describe('1-based bar within the section (or the song, without section).'),
-        loop: z.boolean().default(false),
+        loop: z.boolean().default(false).describe('Select the section (or the whole song) as the loop range. The user turns looping on.'),
         speed: z.number().min(0.25).max(2).optional(),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },

@@ -130,7 +130,7 @@ The reference user plays through a multi-effects unit that is also the PC's USB 
 | Count-in | Toggle `C`. 1 bar at current speed, before play and before each loop pass (configurable: first pass only / every pass) |
 | Metronome | Toggle `M`. Click on beats, accent on downbeat, own volume |
 | Speed | `↑`/`↓` ±5 %, `Shift+↑/↓` ±1 %. Range 25–200 %. Shown as % and effective BPM |
-| Loop | `L` toggles. `[` / `]` set loop start/end at the cursor bar. Double-click a section marker to loop that section |
+| Loop | Select bars first (drag in the tab or on the progress bar, click a section, or `[` / `]` at the cursor bar), then `L` or the Loop button turns looping on and off. Selecting never turns looping on by itself, and neither do the speed trainer or Claude's `open_song` |
 | Seek | `←`/`→` previous/next bar; `Shift+←/→` previous/next section; `Home` to start |
 | Mixer | Per track: mute, solo, volume. `1`–`8` solo track N, `Shift+1–8` mute |
 | My part | `P` toggles muting all `lead`/`rhythm` tracks (play-along mode) |

@@ -130,6 +130,31 @@ test('at other speeds the synth plays', async ({ page }) => {
   await expect(page.getByText('Takes play at 100 % speed only')).toBeVisible();
 });
 
+test('the Record panel sits beside the score and hides while recording goes on', async ({ page }) => {
+  await importSong(page);
+  await page.keyboard.press('r');
+  const panel = page.getByRole('complementary', { name: 'Record' });
+  await expect(panel).toBeVisible();
+  // Beside the score, not over it: the score's right edge stops at the panel's left edge.
+  await expect
+    .poll(async () => {
+      const p = await panel.boundingBox();
+      const m = await page.locator('main').boundingBox();
+      return p && m ? m.x + m.width - p.x : 999;
+    })
+    .toBeLessThanOrEqual(1);
+  await page.keyboard.press('Shift+R');
+  await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status)).toBe('recording');
+  await panel.getByRole('button', { name: 'Hide' }).click();
+  await expect(panel).toBeHidden();
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => (window as any).fretline.rec.status)).toBe('recording');
+  // Shift+R still stops it with the panel hidden, and the take is saved.
+  await page.keyboard.press('Shift+R');
+  await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status), { timeout: 10_000 }).toBe('idle');
+  expect(await page.evaluate(() => (window as any).fretline.rec.message)).toContain('saved');
+});
+
 test('punch-in replaces the loop range in a new take', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
