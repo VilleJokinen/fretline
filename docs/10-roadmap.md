@@ -90,7 +90,7 @@ gantt
 
 ## Tab editor (E0–E5)
 
-Built in 0.4.3 and 0.5.0 instead of waiting for M6 ("GUI editing"). Design and measurements: [ADR-0009](adr/0009-editor-render-path.md); the user-facing behaviour is in [07](07-rendering-and-ui.md#tab-editor-preview). Still off by default (Settings → General → Experimental → Tab editor) until it has had real use.
+Built in 0.4.3 and 0.5.0 instead of waiting for M6 ("GUI editing"). Design and measurements: [ADR-0009](adr/0009-editor-render-path.md); the user-facing behaviour is in [07](07-rendering-and-ui.md#tab-editor-preview). On by default since 0.6.1 (Settings → General → Editor turns it off).
 
 | Step | Scope | Shipped |
 |---|---|---|

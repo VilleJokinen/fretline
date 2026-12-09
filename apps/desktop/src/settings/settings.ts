@@ -55,7 +55,7 @@ export interface Settings {
     reducedMotion: boolean;
     showLibrary: boolean;
     showMixer: boolean;
-    /** Preview of the tab editor (Edit mode, E). Off until the editor can save. */
+    /** The tab editor (Edit mode, E). On by default since 0.6.1. */
     tabEditor: boolean;
   };
   /** Library list order, and whether the bundled example songs are listed. */
@@ -130,7 +130,7 @@ export const DEFAULT_SETTINGS: Settings = {
     dailyMinutes: 0,
     trainer: { startPercent: 60, targetPercent: 100, step: 5, advance: 'afterNGood', n: 2, onBad: 'hold', onTarget: 'keep' },
   },
-  display: { zoom: 1, defaultView: 'page', reducedMotion: false, showLibrary: true, showMixer: true, tabEditor: false },
+  display: { zoom: 1, defaultView: 'page', reducedMotion: false, showLibrary: true, showMixer: true, tabEditor: true },
   library: { sort: 'newest', showExamples: true },
   shortcuts: {},
   claude: { defaultTuning: 'Standard E' },
