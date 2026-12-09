@@ -161,6 +161,8 @@ test('the tag dropdown filters the library and the chip clears it', async ({ pag
 });
 
 test('a narrow window hides the library; the top bar button shows it over the score', async ({ page }) => {
+  // Opening a song puts the library away again: let the startup song open first, or it can close the library under the click.
+  await expect.poll(async () => (await state(page)).title).toBeTruthy();
   await page.setViewportSize({ width: 1024, height: 640 });
   await expect(library(page)).toHaveCount(0);
   await page.getByRole('button', { name: 'Library', exact: true }).click();
