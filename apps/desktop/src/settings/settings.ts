@@ -65,7 +65,16 @@ export interface Settings {
   claude: { defaultTuning: string };
   /** In-app updates (desktop only). `skipVersion`: don't offer that version at startup. */
   updates: { checkAtStartup: boolean; skipVersion: string | null };
+  /** Recording takes (docs/16). `device`: cpal input id, null = system default. */
+  recording: {
+    device: string | null;
+    channel: InputChannel;
+    /** Input device id (or "default") → offset (ms) new takes start with. */
+    offsets: Record<string, number>;
+  };
 }
+
+export type InputChannel = 'mix' | 'left' | 'right';
 
 export interface ViewState {
   zoom?: number;
@@ -124,6 +133,7 @@ export const DEFAULT_SETTINGS: Settings = {
   shortcuts: {},
   claude: { defaultTuning: 'Standard E' },
   updates: { checkAtStartup: true, skipVersion: null },
+  recording: { device: null, channel: 'mix', offsets: {} },
 };
 
 export const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, Math.max(lo, v));
@@ -153,6 +163,10 @@ export function mergeSettings(stored: unknown): Settings {
   const library = isObj(s.library) ? s.library : {};
   const claude = isObj(s.claude) ? s.claude : {};
   const updates = isObj(s.updates) ? s.updates : {};
+  const recording = isObj(s.recording) ? s.recording : {};
+  const offsets: Record<string, number> = {};
+  if (isObj(recording.offsets))
+    for (const [k, v] of Object.entries(recording.offsets)) if (isNum(v) && k.length <= 300) offsets[k] = clamp(v as number, [-500, 500]);
   const trainer = isObj(practice.trainer) ? practice.trainer : {};
   const dt = d.practice.trainer;
   const int = (v: unknown, fallback: number, range: readonly [number, number]) => clamp(Math.round(pick(v, isNum, fallback)), range);
@@ -208,6 +222,11 @@ export function mergeSettings(stored: unknown): Settings {
     updates: {
       checkAtStartup: pick(updates.checkAtStartup, isBool, d.updates.checkAtStartup),
       skipVersion: pick(updates.skipVersion, (x) => typeof x === 'string' && x.length > 0 && x.length <= 40, d.updates.skipVersion),
+    },
+    recording: {
+      device: pick(recording.device, (x) => typeof x === 'string' && x.length > 0 && x.length <= 300, d.recording.device),
+      channel: pick(recording.channel, oneOf('mix', 'left', 'right'), d.recording.channel),
+      offsets,
     },
   };
 }

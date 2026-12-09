@@ -480,7 +480,7 @@ export class AlphaTabPlayer {
    * Output latency the audio context reports (outputLatency + baseLatency), in ms.
    * Reaches into alphaTab's Web Audio output, which isn't public API: 0 if unavailable.
    */
-  private get audioContext(): AudioContext | null {
+  get audioContext(): AudioContext | null {
     if (this.useSpessa) return this.engine?.context ?? null;
     return (this.api.player as unknown as { output?: { context?: AudioContext | null } } | null)?.output?.context ?? null;
   }

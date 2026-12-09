@@ -1,0 +1,46 @@
+/** What the recording UI needs from the platform (the Rust shell; see platform/tauri.ts TauriRecorder). */
+
+export interface InputDevice {
+  id: string;
+  name: string;
+  isDefault: boolean;
+  channels: number;
+  sampleRate: number;
+}
+
+export interface OpenedInput {
+  id: string;
+  name: string;
+  sampleRate: number;
+  channels: number;
+}
+
+export interface RecordingInfo {
+  frames: number;
+  sampleRate: number;
+  overruns: number;
+  stamps: [number, number][];
+  beganAtMs: number;
+}
+
+export interface InputLevel {
+  peak: number;
+  rms: number;
+}
+
+export interface RecorderBackend {
+  inputs(): Promise<InputDevice[]>;
+  open(device: string | null, channel: 'mix' | 'left' | 'right'): Promise<OpenedInput>;
+  close(): Promise<void>;
+  clockNow(): Promise<number>;
+  begin(): Promise<number>;
+  end(): Promise<{ info: RecordingInfo; samples: ArrayBuffer }>;
+  onLevel(fn: (l: InputLevel) => void): Promise<() => void>;
+  onError(fn: (message: string) => void): Promise<() => void>;
+  read(songId: string, file: string): Promise<Uint8Array | null>;
+  write(songId: string, file: string, bytes: Uint8Array): Promise<void>;
+  delete(songId: string, file: string): Promise<void>;
+  exportDir(title: string, stamp: string): Promise<string>;
+  exportWrite(dir: string, name: string, bytes: Uint8Array): Promise<string>;
+  reveal(path: string): Promise<void>;
+}

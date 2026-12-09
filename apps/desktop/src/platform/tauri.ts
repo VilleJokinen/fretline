@@ -19,6 +19,7 @@ import {
 import type { KeyValueStore } from '../settings/settings.ts';
 import type { UpdateInfo, UpdateProgress } from '../runtime/updates.ts';
 import type { SoundFontBackend, SoundFontFile } from '../player/soundfonts.ts';
+import type { InputDevice, InputLevel, OpenedInput, RecorderBackend, RecordingInfo } from '../recording/backend.ts';
 
 export { isTauri };
 
@@ -237,5 +238,76 @@ export class TauriSoundFonts implements SoundFontBackend {
     } finally {
       stop();
     }
+  }
+}
+
+// ── Recording (docs/16) ──────────────────────────────────────────────────
+
+/** Native input capture and the files of a song's recordings/ folder, through the Rust shell. */
+export class TauriRecorder implements RecorderBackend {
+  inputs(): Promise<InputDevice[]> {
+    return invoke<InputDevice[]>('audio_inputs');
+  }
+
+  open(device: string | null, channel: 'mix' | 'left' | 'right'): Promise<OpenedInput> {
+    return invoke<OpenedInput>('input_open', { device, channel });
+  }
+
+  close(): Promise<void> {
+    return invoke('input_close');
+  }
+
+  clockNow(): Promise<number> {
+    return invoke<number>('audio_clock_now');
+  }
+
+  begin(): Promise<number> {
+    return invoke<number>('record_begin');
+  }
+
+  async end(): Promise<{ info: RecordingInfo; samples: ArrayBuffer }> {
+    const info = await invoke<RecordingInfo>('record_end');
+    const samples = await invoke<ArrayBuffer>('record_samples');
+    return { info, samples };
+  }
+
+  onLevel(fn: (l: InputLevel) => void): Promise<() => void> {
+    return listen<InputLevel>('recorder:level', (e) => fn(e.payload));
+  }
+
+  onError(fn: (message: string) => void): Promise<() => void> {
+    return listen<string>('recorder:error', (e) => fn(e.payload));
+  }
+
+  /** A file in the song's recordings/ folder, or null if it doesn't exist. */
+  async read(songId: string, file: string): Promise<Uint8Array | null> {
+    try {
+      return new Uint8Array(await invoke<ArrayBuffer>('recording_read', { id: songId, file }));
+    } catch (e) {
+      if (String(e) === 'not found') return null;
+      throw e instanceof Error ? e : new Error(String(e));
+    }
+  }
+
+  write(songId: string, file: string, bytes: Uint8Array): Promise<void> {
+    return invoke('recording_write', bytes, { headers: { 'x-song-id': songId, 'x-file': file } });
+  }
+
+  delete(songId: string, file: string): Promise<void> {
+    return invoke('recording_delete', { id: songId, file });
+  }
+
+  exportDir(title: string, stamp: string): Promise<string> {
+    return invoke<string>('export_dir', { title, stamp });
+  }
+
+  exportWrite(dir: string, name: string, bytes: Uint8Array): Promise<string> {
+    return invoke<string>('export_write', bytes, {
+      headers: { 'x-dir': encodeURIComponent(dir), 'x-file-name': encodeURIComponent(name) },
+    });
+  }
+
+  reveal(path: string): Promise<void> {
+    return invoke('export_reveal', { path });
   }
 }

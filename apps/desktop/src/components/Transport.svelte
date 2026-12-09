@@ -174,6 +174,19 @@
       >
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16v-2H4zM5 16h3V9H5zm5.5 0h3V4h-3zm5.5 0h3v-5h-3z" /></svg>
       </button>
+      {#if app.rec}
+        <button
+          class="icon"
+          class:on={app.rec.open}
+          class:live={app.rec.status === 'recording'}
+          aria-pressed={app.rec.open}
+          onclick={() => app.toggleRecordPanel()}
+          title={tip('Record takes', 'recordPanel')}
+          aria-label="Record"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6" /></svg>
+        </button>
+      {/if}
     </div>
     <div class="sep"></div>
 
@@ -191,6 +204,9 @@
 </footer>
 
 <style>
+  .live svg {
+    color: var(--danger);
+  }
   .transport {
     padding: 8px 12px 10px;
     background: var(--surface);

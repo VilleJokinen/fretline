@@ -1,0 +1,503 @@
+/**
+ * Recording takes over the open song (docs/16): the Record panel's state, the
+ * recording run, the song's takes and which of them replace synth parts.
+ */
+import type { App } from '../app.svelte.ts';
+import { tickToMs } from '../player/timeline.ts';
+import type { InputDevice, InputLevel, OpenedInput, RecorderBackend } from './backend.ts';
+import { peak, placeRecording } from './place.ts';
+import { TakePlayer, type TakeVoice } from './takePlayer.ts';
+import {
+  activeTake,
+  addTake,
+  emptyTakes,
+  newTakeId,
+  nextTakeName,
+  parseTakes,
+  removeTake,
+  renameTake,
+  serializeTakes,
+  setActive,
+  setOffset,
+  TAKE_RATE,
+  trackKey,
+  trackTakes,
+  type Take,
+  type TakesFile,
+} from './takes.ts';
+import { AnchorEstimator, clockOffset, median, outputMap, type ClockSample } from './timing.ts';
+import { decodeWav, encodeWav, f32FromBytes } from './wav.ts';
+
+const INDEX = 'takes.json';
+/** Audio kept before the playback start, so a nudge earlier still has something to play. */
+const PRE_ROLL_KEEP_MS = 1000;
+/** Fewer position events than this and the run's timing can't be trusted. */
+const MIN_EVENTS = 10;
+/** Below this peak a take is almost certainly the wrong input (or a muted one). */
+const SILENT_PEAK = 0.002;
+
+export type RecordStatus = 'idle' | 'starting' | 'recording' | 'saving';
+
+interface Run {
+  songId: string;
+  track: number;
+  key: string;
+  clock: { offset: number; rttMs: number };
+  anchor: AnchorEstimator;
+  outputSamples: { contextTime: number; performanceTime: number }[];
+  hostMinusCtx: number[];
+  playFromMs: number;
+  /** Stop when the song reaches this time (ms), if finite. */
+  stopAtMs: number;
+  keepToMs: number;
+  restore: { speed: number };
+  unsub: (() => void)[];
+  device: string;
+}
+
+export class RecordSession {
+  /** The Record panel is open (the input is open while it is). */
+  open = $state(false);
+  devices = $state.raw<InputDevice[]>([]);
+  input = $state.raw<OpenedInput | null>(null);
+  inputError = $state<string | null>(null);
+  level = $state.raw<InputLevel>({ peak: 0, rms: 0 });
+  /** Track index that records. */
+  armed = $state(-1);
+  status = $state<RecordStatus>('idle');
+  /** Last result or problem, shown in the panel. */
+  message = $state<string | null>(null);
+  takes = $state.raw<TakesFile>(emptyTakes());
+  /** Bumped when loaded take audio changes, so `replaced` is reactive. */
+  private version = $state(0);
+  /** Takes whose audio is loaded (id → samples at TAKE_RATE). */
+  private readonly audio = new Map<string, Float32Array>();
+  private readonly voices = new Map<string, TakeVoice>();
+  private songId: string | null = null;
+  private loadSeq = 0;
+  private run: Run | null = null;
+  private unlisten: (() => void)[] = [];
+  readonly player = new TakePlayer();
+
+  constructor(
+    private readonly app: App,
+    private readonly backend: RecorderBackend,
+  ) {}
+
+  /** The open song can have takes: it is in the library (not a built-in demo). */
+  get available(): boolean {
+    const cur = this.app.current;
+    return !!cur && cur.source !== 'builtin' && !!this.app.score;
+  }
+
+  /** Tracks that can record: everything but drums. */
+  get recordable(): number[] {
+    return this.app.mixer.filter((t) => !t.isPercussion).map((t) => t.index);
+  }
+
+  keyOf(index: number): string {
+    return trackKey(this.app.songData?.tracks[index]?.id, index);
+  }
+
+  takesOf(index: number): Take[] {
+    return trackTakes(this.takes, this.keyOf(index)).takes;
+  }
+
+  activeOf(index: number): Take | null {
+    return activeTake(this.takes, this.keyOf(index));
+  }
+
+  private get deviceKey(): string {
+    return this.input?.id ?? this.app.settings.recording.device ?? 'default';
+  }
+
+  /** Offset new takes on the current input start with. */
+  get defaultOffset(): number {
+    return this.app.settings.recording.offsets[this.deviceKey] ?? 0;
+  }
+
+  // ── Panel and input ──────────────────────────────────────────────────
+
+  async setOpen(open: boolean): Promise<void> {
+    if (open === this.open) return;
+    if (!open && this.status !== 'idle') return;
+    this.open = open;
+    if (open) {
+      if (this.armed < 0 || !this.recordable.includes(this.armed)) {
+        const mine = this.app.mixer.find((t) => t.mine && !t.isPercussion);
+        this.armed = mine?.index ?? this.recordable[0] ?? -1;
+      }
+      this.unlisten.push(await this.backend.onLevel((l) => (this.level = l)), await this.backend.onError((m) => (this.inputError = m)));
+      void this.refreshDevices();
+      await this.openInput();
+    } else {
+      for (const u of this.unlisten.splice(0)) u();
+      this.input = null;
+      this.level = { peak: 0, rms: 0 };
+      await this.backend.close().catch(() => {});
+    }
+  }
+
+  async refreshDevices(): Promise<void> {
+    try {
+      this.devices = await this.backend.inputs();
+    } catch (e) {
+      this.inputError = `Couldn't list input devices: ${errText(e)}`;
+    }
+  }
+
+  async openInput(): Promise<void> {
+    const r = this.app.settings.recording;
+    this.inputError = null;
+    try {
+      this.input = await this.backend.open(r.device, r.channel);
+    } catch (e) {
+      this.input = null;
+      this.inputError = `Couldn't open the input: ${errText(e)}`;
+    }
+  }
+
+  async setDevice(device: string | null, channel = this.app.settings.recording.channel): Promise<void> {
+    this.app.updateSettings((s) => {
+      s.recording.device = device;
+      s.recording.channel = channel;
+    });
+    if (this.open) await this.openInput();
+  }
+
+  // ── Takes of the open song ───────────────────────────────────────────
+
+  /** The song's score is loaded: read its takes and load the active ones. */
+  async songLoaded(): Promise<void> {
+    const cur = this.app.current;
+    const id = cur && cur.source !== 'builtin' ? cur.id : null;
+    if (this.run && this.run.songId !== id) await this.abort();
+    const seq = ++this.loadSeq;
+    if (id !== this.songId) {
+      this.audio.clear();
+      this.voices.clear();
+      this.takes = emptyTakes();
+    }
+    this.songId = id;
+    if (this.armed >= this.app.mixer.length || this.app.mixer[this.armed]?.isPercussion) this.armed = -1;
+    if (!id) return this.apply();
+    try {
+      const bytes = await this.backend.read(id, INDEX);
+      if (seq !== this.loadSeq) return;
+      this.takes = parseTakes(bytes ? new TextDecoder().decode(bytes) : null);
+    } catch (e) {
+      console.error('reading takes failed', e);
+      this.takes = emptyTakes();
+    }
+    await this.loadActive(seq);
+  }
+
+  private async loadActive(seq = this.loadSeq): Promise<void> {
+    const id = this.songId;
+    if (!id) return;
+    for (const tt of Object.values(this.takes.tracks)) {
+      const t = tt.takes.find((x) => x.id === tt.active);
+      if (!t || this.audio.has(t.id)) continue;
+      try {
+        const bytes = await this.backend.read(id, t.file);
+        if (seq !== this.loadSeq || id !== this.songId) return;
+        if (!bytes) {
+          this.message = `${t.name}'s audio file is missing.`;
+          continue;
+        }
+        const wav = decodeWav(bytes);
+        this.audio.set(t.id, wav.channels[0]!);
+      } catch (e) {
+        this.message = `Couldn't load ${t.name}: ${errText(e)}`;
+      }
+    }
+    this.apply();
+  }
+
+  /** Track indices whose synth part a take replaces right now. */
+  get replaced(): Set<number> {
+    void this.version;
+    const out = new Set<number>();
+    if (this.app.speed !== 1) return out;
+    for (const t of this.app.mixer) {
+      const take = this.activeOf(t.index);
+      if (take && this.audio.has(take.id)) out.add(t.index);
+    }
+    return out;
+  }
+
+  private voiceFor(take: Take): TakeVoice | null {
+    const samples = this.audio.get(take.id);
+    if (!samples) return null;
+    const startMs = take.startMs + take.offsetMs;
+    const v = this.voices.get(take.id);
+    if (v && v.samples === samples && v.startMs === startMs) return v;
+    const nv = { samples, sampleRate: TAKE_RATE, startMs };
+    this.voices.set(take.id, nv);
+    return nv;
+  }
+
+  /** Push active takes to the take player and the mixer. */
+  apply(): void {
+    const voices = new Map<number, TakeVoice>();
+    for (const t of this.app.mixer) {
+      const take = this.activeOf(t.index);
+      const v = take ? this.voiceFor(take) : null;
+      if (v) voices.set(t.index, v);
+    }
+    this.player.setVoices(voices);
+    this.version++;
+    this.player.silent = this.app.speed !== 1 || (this.run !== null && voices.has(this.run.track));
+    this.app.refreshMixer();
+  }
+
+  /** Mixer state for the takes: called from App.applyMixer. */
+  applyGains(gains: Map<number, number>, master: number): void {
+    for (const [i, g] of gains) this.player.setGain(i, g);
+    this.player.setMasterVolume(master);
+  }
+
+  private async saveTakes(songId: string, file: TakesFile): Promise<void> {
+    if (songId === this.songId) this.takes = file;
+    await this.backend.write(songId, INDEX, new TextEncoder().encode(serializeTakes(file)));
+  }
+
+  async choose(index: number, takeId: string | null): Promise<void> {
+    if (!this.songId) return;
+    await this.saveTakes(this.songId, setActive(this.takes, this.keyOf(index), takeId));
+    await this.loadActive();
+  }
+
+  async nudge(index: number, takeId: string, offsetMs: number): Promise<void> {
+    if (!this.songId) return;
+    const file = setOffset(this.takes, this.keyOf(index), takeId, offsetMs);
+    this.takes = file;
+    this.apply();
+    this.scheduleSave();
+  }
+
+  /** Offsets change in quick steps: save once they settle. */
+  private saveTimer = 0;
+  private scheduleSave(): void {
+    const id = this.songId;
+    clearTimeout(this.saveTimer);
+    this.saveTimer = window.setTimeout(() => {
+      if (id && id === this.songId) void this.saveTakes(id, this.takes).catch((e) => (this.message = `Saving takes failed: ${errText(e)}`));
+    }, 400);
+  }
+
+  async rename(index: number, takeId: string, name: string): Promise<void> {
+    if (!this.songId) return;
+    await this.saveTakes(this.songId, renameTake(this.takes, this.keyOf(index), takeId, name));
+  }
+
+  async remove(index: number, takeId: string): Promise<void> {
+    const id = this.songId;
+    if (!id) return;
+    const { file, removed } = removeTake(this.takes, this.keyOf(index), takeId);
+    if (!removed) return;
+    await this.saveTakes(id, file);
+    this.audio.delete(removed.id);
+    this.voices.delete(removed.id);
+    await this.backend.delete(id, removed.file).catch((e) => console.error('deleting take audio failed', e));
+    await this.loadActive();
+  }
+
+  /** Keep this take's offset as the starting offset for new takes on this input. */
+  useOffsetAsDefault(take: Take): void {
+    const key = this.deviceKey;
+    this.app.updateSettings((s) => {
+      s.recording.offsets = { ...s.recording.offsets, [key]: take.offsetMs };
+    });
+  }
+
+  // ── Recording ────────────────────────────────────────────────────────
+
+  /** Why Record can't start now, or null. */
+  get blocker(): string | null {
+    if (!this.available) return 'Recording works on songs in your library, not the built-in examples.';
+    if (this.armed < 0) return 'This song has no track to record (drum tracks are not recorded).';
+    if (!this.input) return this.inputError ?? 'No input is open.';
+    if (this.app.editing) return 'Leave Edit mode to record.';
+    return null;
+  }
+
+  async toggleRecord(): Promise<void> {
+    if (this.status === 'recording') return this.finish();
+    if (this.status === 'idle') return this.start();
+  }
+
+  async start(): Promise<void> {
+    const app = this.app;
+    const p = app.player;
+    const tl = app.timeline;
+    const songId = this.songId;
+    if (this.status !== 'idle' || !p || !tl || !songId || this.blocker) {
+      if (this.blocker) this.message = this.blocker;
+      return;
+    }
+    this.status = 'starting';
+    this.message = null;
+    if (app.playing) p.pause();
+    const restore = { speed: app.speed };
+    if (app.speed !== 1) app.setSpeed(1);
+    app.suspendLoop(true);
+    try {
+      const clock = await this.syncClocks();
+      const fromTick = p.tickPosition;
+      const playFromMs = tickToMs(tl, fromTick);
+      const songEndMs = tl.bars.length ? tl.bars[tl.bars.length - 1]!.endMs : Infinity;
+      const run: Run = {
+        songId,
+        track: this.armed,
+        key: this.keyOf(this.armed),
+        clock,
+        anchor: new AnchorEstimator(1),
+        outputSamples: [],
+        hostMinusCtx: [],
+        playFromMs,
+        stopAtMs: songEndMs + 1500,
+        keepToMs: Infinity,
+        restore,
+        unsub: [],
+        device: this.input?.name ?? '',
+      };
+      this.run = run;
+      run.unsub.push(
+        p.onPosition.on(({ tick, isSeek }) => this.onPosition(tick, isSeek)),
+        p.onState.on(({ playing }) => {
+          if (!playing && this.status === 'recording') void this.finish();
+        }),
+      );
+      await this.backend.begin();
+      this.status = 'recording';
+      this.apply();
+      app.playPause();
+    } catch (e) {
+      this.message = `Couldn't start recording: ${errText(e)}`;
+      await this.cleanup();
+    }
+  }
+
+  private async syncClocks(): Promise<{ offset: number; rttMs: number }> {
+    const samples: ClockSample[] = [];
+    for (let i = 0; i < 15; i++) {
+      const before = performance.now();
+      const remote = await this.backend.clockNow();
+      samples.push({ before, after: performance.now(), remote });
+    }
+    return clockOffset(samples);
+  }
+
+  private onPosition(tick: number, isSeek: boolean): void {
+    const run = this.run;
+    const app = this.app;
+    const p = app.player;
+    const tl = app.timeline;
+    const ctx = p?.audioContext;
+    if (!run || this.status !== 'recording' || !p || !tl || !ctx) return;
+    if (isSeek) {
+      // A seek breaks the run's timing: keep what was recorded before it.
+      run.keepToMs = Math.min(run.keepToMs, run.anchor.count ? run.anchor.songMsAt(ctx.currentTime * 1000) : run.playFromMs);
+      void this.finish();
+      return;
+    }
+    if (p.countingIn || !app.playing) return;
+    const songMs = tickToMs(tl, tick);
+    const ctxMs = ctx.currentTime * 1000;
+    run.anchor.add(songMs, ctxMs);
+    run.hostMinusCtx.push(performance.now() - ctxMs);
+    if (run.anchor.count % 5 === 1 && typeof ctx.getOutputTimestamp === 'function') {
+      const ts = ctx.getOutputTimestamp();
+      if (ts.contextTime !== undefined && ts.performanceTime !== undefined)
+        run.outputSamples.push({ contextTime: ts.contextTime, performanceTime: ts.performanceTime });
+    }
+    if (songMs >= run.stopAtMs) void this.finish();
+  }
+
+  /** Stop recording and save the take. */
+  async finish(): Promise<void> {
+    const run = this.run;
+    if (!run || this.status !== 'recording') return;
+    this.status = 'saving';
+    const app = this.app;
+    try {
+      const { info, samples } = await this.backend.end();
+      if (app.playing) app.stop();
+      if (run.anchor.count < MIN_EVENTS) throw new Error('playback stopped too soon to place the take');
+      const fallback = median(run.hostMinusCtx) + (app.player?.outputLatencyMs ?? 0);
+      const mapping = { clockOffset: run.clock.offset, ctxAnchor: run.anchor.anchor, outputMap: outputMap(run.outputSamples, fallback) };
+      const placed = placeRecording(
+        {
+          samples: f32FromBytes(samples),
+          sampleRate: info.sampleRate,
+          stamps: info.stamps,
+          beganAtMs: info.beganAtMs,
+          overruns: info.overruns,
+        },
+        mapping,
+        Math.max(0, run.playFromMs - PRE_ROLL_KEEP_MS),
+        run.keepToMs,
+      );
+      if (!placed.samples.length) throw new Error('nothing was recorded');
+      const id = newTakeId();
+      const take: Take = {
+        id,
+        name: nextTakeName(this.takes, run.key),
+        file: `${id}.wav`,
+        createdAt: new Date().toISOString(),
+        startMs: Math.round(placed.startMs * 100) / 100,
+        offsetMs: this.defaultOffset,
+        durationMs: Math.round((placed.samples.length / TAKE_RATE) * 1000),
+      };
+      if (run.device) take.device = run.device;
+      if (info.overruns > 0) take.overruns = info.overruns;
+      await this.backend.write(run.songId, take.file, encodeWav({ sampleRate: TAKE_RATE, channels: [placed.samples] }));
+      const base = run.songId === this.songId ? this.takes : emptyTakes();
+      await this.saveTakes(run.songId, addTake(base, run.key, take));
+      if (run.songId === this.songId) this.audio.set(id, placed.samples);
+      const notes: string[] = [`${take.name} saved (${(take.durationMs / 1000).toFixed(1)} s).`];
+      if (peak(placed.samples) < SILENT_PEAK)
+        notes.push('It is silent: check the input and channel, and that Windows lets desktop apps use the microphone.');
+      if (info.overruns > 0) notes.push(`${info.overruns} samples were lost, so its timing after the gap is off.`);
+      this.message = notes.join(' ');
+    } catch (e) {
+      this.message = `The take was not saved: ${errText(e)}`;
+    } finally {
+      await this.cleanup();
+    }
+  }
+
+  /** Stop without saving (the song changed under the recording). */
+  async abort(): Promise<void> {
+    if (!this.run) return;
+    try {
+      await this.backend.end();
+    } catch {
+      // Nothing to keep.
+    }
+    this.message = 'Recording stopped: the song changed.';
+    await this.cleanup();
+  }
+
+  private async cleanup(): Promise<void> {
+    const run = this.run;
+    this.run = null;
+    this.status = 'idle';
+    if (run) {
+      for (const u of run.unsub) u();
+      if (this.app.speed !== run.restore.speed) this.app.setSpeed(run.restore.speed);
+    }
+    this.app.suspendLoop(false);
+    this.apply();
+  }
+
+  destroy(): void {
+    for (const u of this.unlisten.splice(0)) u();
+    this.player.destroy();
+  }
+}
+
+function errText(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
