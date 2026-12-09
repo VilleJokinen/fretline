@@ -4,6 +4,10 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-09
+
+Fixes sharing and exporting songs with many takes.
+
 ### Fixed
 
 - Sharing a song with many recorded takes crashed the app to a black screen. The bundle is now written by the app's native side straight from the files on disk, so its size no longer matters for memory, and a failure shows a message instead.

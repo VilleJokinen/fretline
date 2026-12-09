@@ -19,7 +19,7 @@
     },
     "apps/desktop": {
       "name": "@fretline/desktop",
-      "version": "0.6.1",
+      "version": "0.6.2",
       "dependencies": {
         "@coderline/alphatab": "1.9.0",
         "@fretline/song-core": "workspace:*",
@@ -41,7 +41,7 @@
     },
     "packages/mcp-server": {
       "name": "@fretline/mcp-server",
-      "version": "0.6.1",
+      "version": "0.6.2",
       "bin": {
         "fretline-mcp": "./src/index.ts",
       },
