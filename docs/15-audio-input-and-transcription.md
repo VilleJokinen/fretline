@@ -1,0 +1,93 @@
+# 15 — Audio input, transcription and analysis (plan)
+
+Status: **proposal**, nothing built. It expands the M6 items "Pitch/onset detection grading" and "Audio stem sync" in the [roadmap](10-roadmap.md#m6--advanced-pick-based-on-what-m2m5-taught-you) and the "automatic grading" section in [08](08-practice-features.md#later-automatic-grading-m6).
+
+**Question:** can Fretline record guitar, transcribe it to tabs and run other audio analysis, locally or in the cloud?
+
+**Answer:** yes. None of it needs a high-end GPU. Quality differs a lot by task: tuner, recording and play-along scoring are solid; transcribing a user's own clean playing is good enough for a draft; transcribing a full commercial mix is poor and stays a rough draft at best.
+
+## Scope and the non-goals it touches
+
+| Non-goal in [01](01-vision.md#non-goals-v1) | Effect of this plan |
+|---|---|
+| Transcribing commercial songs | Unchanged for the AI authoring path. This plan transcribes **the user's own recordings**. Stem separation plus transcription of third-party songs is the last phase, opt-in, local-only, and needs an explicit decision (Q11) before any work. |
+| Live guitar processing | Unchanged. Fretline records and analyzes the signal. It never sits in the monitoring path. Input monitoring is not a goal. |
+
+## Capability assessment
+
+| Capability | Difficulty | Approach |
+|---|---|---|
+| Recording | Trivial | WebAudio `getUserMedia` first. Native (Rust, `cpal`) only if browser latency or device selection proves inadequate. |
+| Tuner, monophonic pitch | Easy | YIN / pYIN, or CREPE-tiny. Real-time on CPU. |
+| Play-along scoring | Medium | Onset + pitch detection, then align played notes to the tab with DTW. The expected notes are known, which is far easier than open transcription. Replaces manual `G` / `B` grading. |
+| Beat, tempo, chords | Medium | Beat This! for beats. A chord model (BTC or Chordino) for chords. Usable, imperfect. |
+| Source separation | Medium | Demucs (`htdemucs_6s` has a guitar stem) or Mel-Band RoFormer. About real time on CPU, seconds on a GPU. |
+| Audio to notes (polyphonic) | Hard | Spotify Basic Pitch (small, ONNX, CPU). Expect note F1 around 0.7–0.8 on clean solo guitar, much worse on distorted chords. |
+| Audio to tabs (string and fret) | Hard | One pitch has several fretboard positions. Needs a playability model (Viterbi over fingering cost) or a guitar-specific model trained on GuitarSet. |
+| Technique detection (bends, slides, palm mute, hammer-ons) | Very hard | Research-grade. Not planned. |
+
+Hard limit: a distorted full mix will not yield a correct tab. Output is a draft the user fixes in the [tab editor](10-roadmap.md#tab-editor-e0e5), with Claude helping over MCP.
+
+## Pipeline for recorded audio to tab
+
+```mermaid
+flowchart LR
+    REC[Record / import WAV] --> SEP[Separate guitar stem<br/>optional]
+    SEP --> PITCH[Notes: onset + pitch<br/>Basic Pitch]
+    REC --> PITCH
+    REC --> BEAT[Beats + tempo]
+    PITCH --> Q[Quantize to tick grid<br/>960 / quarter]
+    BEAT --> Q
+    Q --> FRET[String/fret assignment<br/>Viterbi over fingering cost]
+    FRET --> JSON[Song JSON draft<br/>validated by song-core]
+    JSON --> EDIT[Tab editor + Claude fix-up]
+```
+
+The output target is Song JSON ([03](03-song-format.md)), not alphaTex. It passes through the existing validator, so a bad transcription surfaces as validation warnings and not as a broken song.
+
+## Local vs cloud
+
+| | Local | Cloud |
+|---|---|---|
+| Models | ONNX Runtime in the app, or a Python sidecar | Hosted worker (GPU) |
+| Cost | Free | Per-job GPU cost |
+| Privacy | Audio never leaves the machine | Audio is uploaded |
+| Legal | None for own recordings | Hosting copyrighted uploads is a liability |
+| Offline | Yes | No |
+| GPU | Optional, speeds up separation only | Yes |
+
+**Decision:** local by default. A cloud path is optional and later, tied to the remote MCP work in M6. It must never be required.
+
+## Architecture options
+
+1. **ONNX Runtime in the Tauri shell.** Basic Pitch, YIN and beat models all export to ONNX. One binary, no Python. Preferred for phases A1–A3.
+2. **Python sidecar** for Demucs and RoFormer, which are heavy and awkward to port. Downloaded on demand like SoundFonts, never bundled. Needed only for phase A4.
+3. **Pure TypeScript in `song-core`** for the deterministic parts (quantizer, fingering, DTW alignment). These are testable with golden files and have no model dependency.
+
+## Phases
+
+| Phase | Scope | Exit |
+|---|---|---|
+| A0 Spike | Answer [Q8](14-glossary-and-open-questions.md#open-questions) (clean DI over USB). Record 10 clips of the user's own playing (clean, crunch, high gain, single notes, chords). Run Basic Pitch and YIN offline and measure note F1 against hand-written tabs. | Go/no-go on each later phase with numbers. Stop here if high-gain accuracy is unusable without a DI signal. |
+| A1 Record and tune | Input device selection, record to WAV in the data dir, tuner, input level meter. | Record 5 minutes with no dropouts on the reference PC. Tuner within ±3 cents on a clean tone. |
+| A2 Transcribe own playing | Recording to Song JSON draft: notes, beat grid, quantizer, fingering. Opens in the editor. Exposed over MCP as a tool so Claude can clean up the draft. | On the A0 clips, median draft needs ≤ 20 % of notes edited. |
+| A3 Play-along scoring | Live onset and pitch compared with the tab at ±50 ms after latency compensation. Writes `auto` grades to the existing stats. | Auto grade agrees with manual `G` / `B` on 90 % of 50 passes. |
+| A4 Stems and full-song | Demucs stems, external-media sync (existing M6 item), optional full-mix transcription. Local only. Blocked on Q11. | Decided at A0, not before. |
+
+Each phase ships behind an Experimental setting, like the tab editor, until it has had real use.
+
+## Risks
+
+- **Accuracy expectations.** Polyphonic and distorted guitar is the weak spot. Tell users it produces a draft.
+- **Latency.** WebView audio latency varies by platform. Scoring needs the existing latency offset setting plus a calibration step.
+- **DI signal.** Many multi-effects units cannot send dry and processed audio over USB at once ([Q8](14-glossary-and-open-questions.md#open-questions)). Without a dry signal, high-gain pitch detection may be unusable.
+- **Licenses.** The app is GPL-3.0-or-later. Demucs is MIT and Basic Pitch is Apache-2.0, both fine. madmom's pretrained models are CC BY-NC-SA, so prefer Beat This! and verify every model's license before bundling or downloading it.
+- **Size.** Models are downloaded on demand, never bundled, to keep the installer near its current 5–6 MB.
+- **Copyright.** Third-party recordings are the user's responsibility, and no audio is uploaded by default.
+
+## Testing
+
+- Golden fixtures: short WAV clips with hand-made expected Song JSON. Report note F1 and onset error in ms, not just pass/fail.
+- Quantizer, fingering and DTW get unit tests in `song-core`, with no model needed.
+- Models run behind an interface so tests can use recorded model output.
+- Latency calibration is a manual test on the reference PC.

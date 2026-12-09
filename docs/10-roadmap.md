@@ -112,8 +112,9 @@ Not done: drums and keys editing, Guitar Pro import into the editor, in-app Clau
 | MIDI + alphaTex export | Probably pull into M2 if trivial |
 | GP → Song JSON conversion | Makes imported songs editable by Claude |
 | Better drums | Rust sample engine; needs a clock-sync ADR |
-| Audio stem sync | Demucs stems + external-media mode + sync-point editor |
-| Pitch/onset detection grading | Spike first: DI signal availability |
+| Audio stem sync | Demucs stems + external-media mode + sync-point editor. Phase A4 in [15](15-audio-input-and-transcription.md) |
+| Pitch/onset detection grading | Spike first: DI signal availability. Planned as phases A0–A3 in [15](15-audio-input-and-transcription.md) |
+| Recording, tuner, transcription of own playing | Planned in [15](15-audio-input-and-transcription.md), phases A1–A2 |
 | Foot controller / MIDI CC mapping | Reuses action ids |
 | Remote MCP + sync | Cloudflare Worker + R2/D1, OAuth. Makes the phone app work |
 | MCP Bundle (`.mcpb`) | Done in 0.1.x–0.4: one-click install into Claude Desktop |
