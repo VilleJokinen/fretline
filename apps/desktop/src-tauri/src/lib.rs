@@ -488,10 +488,7 @@ async fn export_write(request: Request<'_>) -> Result<String, String> {
     };
     let (dir, name) = (PathBuf::from(header("x-dir")?), header("x-file-name")?);
     // Only folders export_dir made.
-    let known = export_dirs()
-        .lock()
-        .map(|s| s.contains(&dir))
-        .unwrap_or(false);
+    let known = export_dirs().lock().map(|s| s.contains(&dir)).unwrap_or(false);
     if !known || !dir.is_dir() {
         return Err("not an export folder".into());
     }
