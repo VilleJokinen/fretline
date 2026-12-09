@@ -501,29 +501,80 @@ async fn export_write(request: Request<'_>) -> Result<String, String> {
         .await
 }
 
-/// Save a song bundle into the export folder. Body: the bundle's bytes. Headers
-/// `x-file-name` (URI-encoded, `<title>.fretline`) and optional `x-folder` (the folder
-/// chosen in Settings; the default export folder without it). Returns the file's path.
+/// Build a song bundle in the export folder from files on disk. Only small things cross
+/// the IPC boundary: the manifest and takes index (JSON text) and the names of the takes'
+/// WAV files, which are read from the song's recordings folder and streamed into the zip.
+/// `song_name` is the song file's name inside the bundle (`song.json` or `source.<ext>`),
+/// `folder` the folder chosen in Settings (the default export folder without it).
+/// Returns the new file's path.
 #[tauri::command]
-async fn share_write(request: Request<'_>) -> Result<String, String> {
-    let InvokeBody::Raw(bytes) = request.body() else {
-        return Err("expected raw file bytes".into());
-    };
-    let header = |k: &str| {
-        request
-            .headers()
-            .get(k)
-            .and_then(|v| v.to_str().ok())
-            .map(percent_decode)
-    };
-    let name = header("x-file-name").ok_or("missing x-file-name header")?;
-    let parent = match header("x-folder").filter(|p| !p.trim().is_empty()) {
+#[allow(clippy::too_many_arguments)]
+async fn share_bundle(
+    state: State<'_, AppState>,
+    id: String,
+    song_name: String,
+    manifest: String,
+    takes_json: Option<String>,
+    files: Vec<String>,
+    name: String,
+    folder: Option<String>,
+) -> Result<String, String> {
+    let root = state.root.clone();
+    let parent = match folder.filter(|p| !p.trim().is_empty()) {
         Some(p) => PathBuf::from(p),
         None => default_export_parent()?,
     };
-    let bytes = bytes.clone();
-    blocking(move || share::write_bundle(&parent, &name, &bytes).map(|p| p.display().to_string()))
-        .await
+    blocking(move || {
+        let ok_name = song_name == "song.json"
+            || song_name.strip_prefix("source.").is_some_and(|e| {
+                !e.is_empty() && e.len() <= 10 && e.chars().all(|c| c.is_ascii_alphanumeric())
+            });
+        if !ok_name {
+            return Err("bad song file name".to_string());
+        }
+        let mut entries = vec![
+            share::Entry {
+                name: "bundle.json".into(),
+                source: share::Source::Bytes(manifest.into_bytes()),
+            },
+            share::Entry {
+                name: song_name,
+                source: share::Source::Bytes(library::read(&root, &id)?),
+            },
+        ];
+        if let Some(takes) = takes_json.filter(|_| !files.is_empty()) {
+            entries.push(share::Entry {
+                name: format!("recordings/{}", recordings::INDEX),
+                source: share::Source::Bytes(takes.into_bytes()),
+            });
+            let mut seen = std::collections::HashSet::new();
+            for f in files {
+                if f == recordings::INDEX || !seen.insert(f.clone()) {
+                    continue;
+                }
+                let path = recordings::file_path(&root, &id, &f)?;
+                if !path.is_file() {
+                    return Err(format!("the audio of a take ({f}) is missing"));
+                }
+                entries.push(share::Entry {
+                    name: format!("recordings/{f}"),
+                    source: share::Source::File(path),
+                });
+            }
+        }
+        share::write_bundle(&parent, &name, &entries).map(|p| p.display().to_string())
+    })
+    .await
+}
+
+/// Sizes in bytes of the files in a song's recordings folder (for the Share dialog).
+#[tauri::command]
+async fn recording_sizes(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<std::collections::HashMap<String, u64>, String> {
+    let root = state.root.clone();
+    blocking(move || recordings::sizes(&root, &id)).await
 }
 
 /// Paths of `.fretline` files the OS asked us to open since the last call.
@@ -744,7 +795,8 @@ pub fn run() {
             export_pick_folder,
             export_write,
             export_reveal,
-            share_write,
+            share_bundle,
+            recording_sizes,
             open_files_take,
             open_file_read,
             updater::update_check,

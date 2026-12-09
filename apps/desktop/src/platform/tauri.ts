@@ -5,7 +5,15 @@
  */
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { entryFromMeta, loadBuiltins, type LibraryBackend, type Revision, type SongEntry, type SongFormat } from '../library/library.ts';
+import {
+  entryFromMeta,
+  loadBuiltins,
+  type LibraryBackend,
+  type ShareRequest,
+  type Revision,
+  type SongEntry,
+  type SongFormat,
+} from '../library/library.ts';
 import type { StatsBackend } from '../practice/stats.ts';
 import type { ConnectInfo, ExtensionResult } from '../runtime/connect.ts';
 import {
@@ -98,10 +106,16 @@ export class TauriLibrary implements LibraryBackend {
     void listen<string[]>('library:changed', (e) => fn(e.payload));
   }
 
-  saveBundle(fileName: string, bytes: Uint8Array, folder: string | null): Promise<string> {
-    const headers: Record<string, string> = { 'x-file-name': encodeURIComponent(fileName) };
-    if (folder) headers['x-folder'] = encodeURIComponent(folder);
-    return invoke<string>('share_write', bytes, { headers });
+  shareBundle(r: ShareRequest): Promise<string> {
+    return invoke<string>('share_bundle', {
+      id: r.id,
+      songName: r.songName,
+      manifest: r.manifest,
+      takesJson: r.takesJson,
+      files: r.files,
+      name: r.fileName,
+      folder: r.folder,
+    });
   }
 }
 
@@ -321,6 +335,10 @@ export class TauriRecorder implements RecorderBackend {
 
   delete(songId: string, file: string): Promise<void> {
     return invoke('recording_delete', { id: songId, file });
+  }
+
+  sizes(songId: string): Promise<Record<string, number>> {
+    return invoke<Record<string, number>>('recording_sizes', { id: songId });
   }
 
   exportDir(title: string, stamp: string, parent: string | null): Promise<string> {

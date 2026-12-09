@@ -109,6 +109,22 @@ export function addTake(f: TakesFile, key: string, take: Take, makeActive = true
 }
 
 /** Remove a take. If it was active, the newest remaining take becomes active (or the synth). */
+/** Approximate size of a take's WAV file: 48 kHz, 24-bit, mono, plus the 44-byte header. */
+export const takeBytes = (t: Take): number => Math.round((t.durationMs * TAKE_RATE) / 1000) * 3 + 44;
+
+/**
+ * The takes file with only the takes whose id is in `keep`. A track whose active take
+ * is left out falls back to the synth (active null); tracks left without takes go.
+ */
+export function keepTakes(f: TakesFile, keep: ReadonlySet<string>): TakesFile {
+  const tracks: TakesFile['tracks'] = {};
+  for (const [key, tt] of Object.entries(f.tracks)) {
+    const takes = tt.takes.filter((t) => keep.has(t.id));
+    if (takes.length) tracks[key] = { active: takes.some((t) => t.id === tt.active) ? tt.active : null, takes };
+  }
+  return { ...f, tracks };
+}
+
 export function removeTake(f: TakesFile, key: string, id: string): { file: TakesFile; removed: Take | null } {
   const tt = trackTakes(f, key);
   const removed = tt.takes.find((t) => t.id === id) ?? null;

@@ -4,6 +4,15 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ## [Unreleased]
 
+### Fixed
+
+- Sharing a song with many recorded takes crashed the app to a black screen. The bundle is now written by the app's native side straight from the files on disk, so its size no longer matters for memory, and a failure shows a message instead.
+- Export WAV used memory for every track at once; it now handles one track at a time, so songs with many tracks export without crashing.
+
+### Changed
+
+- The Share dialog lists the song's takes with their sizes and the total. By default only the active take of each track is included; All, None or any single take is one click away.
+
 ## [0.6.1] - 2026-12-09
 
 The tab editor is on by default, you can choose the export folder, and songs can be shared as one file with their takes.

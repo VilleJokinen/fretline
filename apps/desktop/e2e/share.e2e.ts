@@ -79,9 +79,14 @@ async function share(page: Page, includeTakes: boolean): Promise<Buffer> {
   await page.locator('.library li', { hasText: 'Share E2E' }).first().hover();
   await page.getByRole('button', { name: 'Share Share E2E' }).first().click();
   const dialog = page.getByRole('dialog', { name: /Share/ });
-  const box = dialog.getByLabel(/Include 1 recorded take/);
+  // The active take is ticked by default; "None" leaves it out.
+  const box = dialog.getByRole('checkbox');
   await expect(box).toBeChecked();
-  if (!includeTakes) await box.uncheck();
+  await expect(dialog).toContainText('1 of 1 takes');
+  if (!includeTakes) {
+    await dialog.getByRole('button', { name: 'None' }).click();
+    await expect(box).not.toBeChecked();
+  }
   const download = page.waitForEvent('download');
   await dialog.getByRole('button', { name: 'Share', exact: true }).click();
   const d = await download;

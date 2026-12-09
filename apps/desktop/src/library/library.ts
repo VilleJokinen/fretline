@@ -66,6 +66,24 @@ export interface LibraryBackend {
    * the default) in the desktop app, a download in the browser. Resolves to where it went.
    */
   saveBundle?(fileName: string, bytes: Uint8Array, folder: string | null): Promise<string>;
+  /**
+   * Desktop app: build the bundle in the export folder from the song's files on disk, without
+   * the takes' audio ever entering the webview. `takesJson` is the (filtered) takes index and
+   * `files` the WAV files it names. Resolves to the file's path.
+   */
+  shareBundle?(req: ShareRequest): Promise<string>;
+}
+
+export interface ShareRequest {
+  id: string;
+  /** The song file's name inside the bundle (`song.json`, `source.gp`, ...). */
+  songName: string;
+  manifest: string;
+  takesJson: string | null;
+  files: string[];
+  /** `<title>.fretline`. */
+  fileName: string;
+  folder: string | null;
 }
 
 export const IMPORT_EXTENSIONS = ['.gp', '.gp3', '.gp4', '.gp5', '.gpx', '.musicxml', '.xml', '.mxl', '.atex', '.json'];
