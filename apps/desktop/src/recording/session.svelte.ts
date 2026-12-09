@@ -6,6 +6,7 @@ import type { App } from '../app.svelte.ts';
 import { tickToMs } from '../player/timeline.ts';
 import type { InputDevice, InputLevel, OpenedInput, RecorderBackend } from './backend.ts';
 import { peak, placeRecording } from './place.ts';
+import { PUNCH_FADE_MS, splice } from './splice.ts';
 import { TakePlayer, type TakeVoice } from './takePlayer.ts';
 import {
   activeTake,
@@ -51,6 +52,8 @@ interface Run {
   stopAtMs: number;
   keepToMs: number;
   restore: { speed: number };
+  /** Punch-in: played bars replaced (inclusive), their song-time range, and the take punched into. */
+  punch: { first: number; last: number; fromMs: number; toMs: number; base: Take | null } | null;
   unsub: (() => void)[];
   device: string;
 }
@@ -65,6 +68,8 @@ export class RecordSession {
   /** Track index that records. */
   armed = $state(-1);
   status = $state<RecordStatus>('idle');
+  /** Record only the loop range (punch-in), with a bar of pre-roll and post-roll. */
+  punch = $state(false);
   /** Last result or problem, shown in the panel. */
   message = $state<string | null>(null);
   takes = $state.raw<TakesFile>(emptyTakes());
@@ -245,9 +250,11 @@ export class RecordSession {
       const v = take ? this.voiceFor(take) : null;
       if (v) voices.set(t.index, v);
     }
+    // While recording, the armed track's take is quiet: you hear yourself through the interface.
+    if (this.run) voices.delete(this.run.track);
     this.player.setVoices(voices);
     this.version++;
-    this.player.silent = this.app.speed !== 1 || (this.run !== null && voices.has(this.run.track));
+    this.player.silent = this.app.speed !== 1;
     this.app.refreshMixer();
   }
 
@@ -313,6 +320,16 @@ export class RecordSession {
 
   // ── Recording ────────────────────────────────────────────────────────
 
+  /** The loop range as a punch range: played bars and song times, or null without a loop. */
+  get punchRange(): { first: number; last: number; fromMs: number; toMs: number } | null {
+    const tl = this.app.timeline;
+    const l = this.app.loop;
+    if (!tl || !l) return null;
+    const a = tl.bars[l.firstBar];
+    const b = tl.bars[l.lastBar];
+    return a && b ? { first: l.firstBar, last: l.lastBar, fromMs: a.startMs, toMs: b.endMs } : null;
+  }
+
   /** Why Record can't start now, or null. */
   get blocker(): string | null {
     if (!this.available) return 'Recording works on songs in your library, not the built-in examples.';
@@ -343,6 +360,9 @@ export class RecordSession {
     if (app.speed !== 1) app.setSpeed(1);
     app.suspendLoop(true);
     try {
+      const range = this.punch ? this.punchRange : null;
+      if (this.punch && !range) throw new Error('set a loop range to punch in');
+      if (range) app.seekBar(Math.max(0, range.first - 1));
       const clock = await this.syncClocks();
       const fromTick = p.tickPosition;
       const playFromMs = tickToMs(tl, fromTick);
@@ -356,9 +376,10 @@ export class RecordSession {
         outputSamples: [],
         hostMinusCtx: [],
         playFromMs,
-        stopAtMs: songEndMs + 1500,
+        stopAtMs: range ? (tl.bars[range.last + 1]?.endMs ?? range.toMs + 1000) : songEndMs + 1500,
         keepToMs: Infinity,
         restore,
+        punch: range ? { ...range, base: this.activeOf(this.armed) } : null,
         unsub: [],
         device: this.input?.name ?? '',
       };
@@ -396,6 +417,8 @@ export class RecordSession {
     const tl = app.timeline;
     const ctx = p?.audioContext;
     if (!run || this.status !== 'recording' || !p || !tl || !ctx) return;
+    // Seeks queued before playback started (the punch pre-roll, a click just before Record) arrive late: ignore them.
+    if (isSeek && !run.anchor.count) return;
     if (isSeek) {
       // A seek breaks the run's timing: keep what was recorded before it.
       run.keepToMs = Math.min(run.keepToMs, run.anchor.count ? run.anchor.songMsAt(ctx.currentTime * 1000) : run.playFromMs);
@@ -427,36 +450,47 @@ export class RecordSession {
       if (run.anchor.count < MIN_EVENTS) throw new Error('playback stopped too soon to place the take');
       const fallback = median(run.hostMinusCtx) + (app.player?.outputLatencyMs ?? 0);
       const mapping = { clockOffset: run.clock.offset, ctxAnchor: run.anchor.anchor, outputMap: outputMap(run.outputSamples, fallback) };
-      const placed = placeRecording(
-        {
-          samples: f32FromBytes(samples),
-          sampleRate: info.sampleRate,
-          stamps: info.stamps,
-          beganAtMs: info.beganAtMs,
-          overruns: info.overruns,
-        },
-        mapping,
-        Math.max(0, run.playFromMs - PRE_ROLL_KEEP_MS),
-        run.keepToMs,
-      );
+      const raw = {
+        samples: f32FromBytes(samples),
+        sampleRate: info.sampleRate,
+        stamps: info.stamps,
+        beganAtMs: info.beganAtMs,
+        overruns: info.overruns,
+      };
+      const punch = run.punch;
+      const baseAudio = punch?.base ? this.audio.get(punch.base.id) : undefined;
+      // Takes play at startMs + offset. A punch keeps the base take's offset (same input, same latency),
+      // so the range to replace in the take's own time is the song range minus that offset.
+      const offsetMs = punch?.base && baseAudio ? punch.base.offsetMs : this.defaultOffset;
+      const keepFrom = punch ? punch.fromMs - offsetMs - PUNCH_FADE_MS : Math.max(0, run.playFromMs - PRE_ROLL_KEEP_MS);
+      const keepTo = punch ? Math.min(run.keepToMs, punch.toMs - offsetMs + PUNCH_FADE_MS) : run.keepToMs;
+      const placed = placeRecording(raw, mapping, keepFrom, keepTo);
       if (!placed.samples.length) throw new Error('nothing was recorded');
+      let clip = { samples: placed.samples, startMs: placed.startMs };
+      if (punch?.base && baseAudio)
+        clip = splice({ samples: baseAudio, startMs: punch.base.startMs }, clip, punch.fromMs - offsetMs, punch.toMs - offsetMs, TAKE_RATE);
       const id = newTakeId();
       const take: Take = {
         id,
         name: nextTakeName(this.takes, run.key),
         file: `${id}.wav`,
         createdAt: new Date().toISOString(),
-        startMs: Math.round(placed.startMs * 100) / 100,
-        offsetMs: this.defaultOffset,
-        durationMs: Math.round((placed.samples.length / TAKE_RATE) * 1000),
+        startMs: Math.round(clip.startMs * 100) / 100,
+        offsetMs,
+        durationMs: Math.round((clip.samples.length / TAKE_RATE) * 1000),
       };
+      if (punch?.base && baseAudio) take.punch = { from: punch.first, to: punch.last, base: punch.base.id };
       if (run.device) take.device = run.device;
       if (info.overruns > 0) take.overruns = info.overruns;
-      await this.backend.write(run.songId, take.file, encodeWav({ sampleRate: TAKE_RATE, channels: [placed.samples] }));
+      await this.backend.write(run.songId, take.file, encodeWav({ sampleRate: TAKE_RATE, channels: [clip.samples] }));
       const base = run.songId === this.songId ? this.takes : emptyTakes();
       await this.saveTakes(run.songId, addTake(base, run.key, take));
-      if (run.songId === this.songId) this.audio.set(id, placed.samples);
-      const notes: string[] = [`${take.name} saved (${(take.durationMs / 1000).toFixed(1)} s).`];
+      if (run.songId === this.songId) this.audio.set(id, clip.samples);
+      const notes: string[] = [
+        take.punch
+          ? `${take.name} saved: ${punch!.base!.name} with bars ${punch!.first + 1}–${punch!.last + 1} replaced.`
+          : `${take.name} saved (${(take.durationMs / 1000).toFixed(1)} s).`,
+      ];
       if (peak(placed.samples) < SILENT_PEAK)
         notes.push('It is silent: check the input and channel, and that Windows lets desktop apps use the microphone.');
       if (info.overruns > 0) notes.push(`${info.overruns} samples were lost, so its timing after the gap is off.`);

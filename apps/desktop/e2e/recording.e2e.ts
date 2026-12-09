@@ -124,3 +124,35 @@ test('at other speeds the synth plays', async ({ page }) => {
   expect(await page.evaluate(() => (window as any).fretline.rec.replaced.size)).toBe(0);
   await expect(page.getByText('Takes play at 100 % speed only')).toBeVisible();
 });
+
+test('punch-in replaces the loop range in a new take', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await importSong(page);
+  await page.keyboard.press('r');
+  await page.keyboard.press('Shift+R');
+  await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status)).toBe('recording');
+  await page.waitForTimeout(1500);
+  await page.keyboard.press('Shift+R');
+  await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status), { timeout: 10_000 }).toBe('idle');
+
+  await page.evaluate(() => (window as any).fretline.setLoop(1, 2));
+  await page.getByLabel(/Punch in on the loop/).check();
+  await page.locator('button.record').click();
+  await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status)).toBe('recording');
+  // Stops by itself a bar after the range.
+  await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status), { timeout: 15_000 }).toBe('idle');
+  const r = await page.evaluate(() => {
+    const rec = (window as any).fretline.rec;
+    const takes = rec.takesOf(rec.armed);
+    return { message: rec.message, takes, active: rec.activeOf(rec.armed), loop: (window as any).fretline.loop };
+  });
+  expect(r.message).toContain('Take 2 saved: Take 1 with bars 2–3 replaced');
+  expect(r.takes.length).toBe(2);
+  expect(r.active.punch).toEqual({ from: 1, to: 2, base: r.takes[0].id });
+  expect(r.active.offsetMs).toBe(r.takes[0].offsetMs);
+  // The base was 1.5 s from bar 1; the punch runs to the end of bar 3, so the new take is longer.
+  expect(r.active.durationMs).toBeGreaterThan(r.takes[0].durationMs);
+  expect(r.loop).toMatchObject({ firstBar: 1, lastBar: 2 });
+  expect(errors).toEqual([]);
+});

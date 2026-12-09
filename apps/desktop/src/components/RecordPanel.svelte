@@ -15,6 +15,7 @@
   const db = $derived(rec.level.peak > 0 ? 20 * Math.log10(rec.level.peak) : -Infinity);
   const meter = $derived(Math.max(0, Math.min(1, (db + 60) / 60)));
   const clipping = $derived(rec.level.peak >= 0.99);
+  const punchRange = $derived(rec.punchRange);
 
   let renaming = $state<string | null>(null);
 
@@ -103,8 +104,19 @@
           <span class="dot" aria-hidden="true"></span>
           {rec.status === 'recording' ? 'Stop' : rec.status === 'saving' ? 'Saving…' : rec.status === 'starting' ? 'Starting…' : 'Record'}
         </button>
-        <span class="dim small">From the cursor at 100 % speed{app.settings.practice.countIn ? ', after the count-in' : ''}.</span>
+        <span class="dim small">
+          {#if rec.punch && punchRange}
+            Bars {punchRange.first + 1}–{punchRange.last + 1}, with a bar before and after.
+          {:else}
+            From the cursor at 100 % speed{app.settings.practice.countIn ? ', after the count-in' : ''}.
+          {/if}
+        </span>
       </div>
+      <label class="check small" title={punchRange ? '' : 'Set a loop range first ([ and ])'}>
+        <input type="checkbox" bind:checked={rec.punch} disabled={busy || !punchRange} />
+        Punch in on the loop{punchRange ? ` (bars ${punchRange.first + 1}–${punchRange.last + 1})` : ''}:
+        {active ? `a new take from ${active.name} with that range replaced` : 'records just that range'}
+      </label>
       {#if rec.status === 'idle' && rec.blocker}<p class="hint small">{rec.blocker}</p>{/if}
       {#if rec.message}<p class="msg small" role="status">{rec.message}</p>{/if}
     </section>
@@ -352,6 +364,12 @@
     text-align: right;
     font-variant-numeric: tabular-nums;
     font-size: 12px;
+  }
+  .check {
+    display: flex;
+    gap: 6px;
+    align-items: flex-start;
+    margin-top: 8px;
   }
   .tiny {
     padding: 1px 7px;
