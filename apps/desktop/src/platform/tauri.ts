@@ -297,8 +297,16 @@ export class TauriRecorder implements RecorderBackend {
     return invoke('recording_delete', { id: songId, file });
   }
 
-  exportDir(title: string, stamp: string): Promise<string> {
-    return invoke<string>('export_dir', { title, stamp });
+  exportDir(title: string, stamp: string, parent: string | null): Promise<string> {
+    return invoke<string>('export_dir', { title, stamp, parent });
+  }
+
+  exportDefaultFolder(): Promise<string> {
+    return invoke<string>('export_default_folder');
+  }
+
+  pickExportFolder(current: string | null): Promise<string | null> {
+    return invoke<string | null>('export_pick_folder', { current });
   }
 
   exportWrite(dir: string, name: string, bytes: Uint8Array): Promise<string> {

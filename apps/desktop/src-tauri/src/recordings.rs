@@ -82,9 +82,8 @@ pub fn safe_name(s: &str) -> String {
     }
 }
 
-/// Make `<base>/Fretline/<title> <stamp>`, adding " (2)" etc. if it exists.
-pub fn export_dir(base: &Path, title: &str, stamp: &str) -> Result<PathBuf, String> {
-    let parent = base.join("Fretline");
+/// Make `<parent>/<title> <stamp>`, adding " (2)" etc. if it exists.
+pub fn export_dir(parent: &Path, title: &str, stamp: &str) -> Result<PathBuf, String> {
     let name = format!("{} {}", safe_name(title), safe_name(stamp));
     for n in 1..100 {
         let dir = if n == 1 {
@@ -153,8 +152,8 @@ mod tests {
         assert_eq!(read(&root, id, "01A.wav").unwrap(), None);
         assert!(write(&root, id, "../song.json", b"x").is_err());
 
-        let a = export_dir(&root, "My: Song", "2026-12-09 1530").unwrap();
-        let b = export_dir(&root, "My: Song", "2026-12-09 1530").unwrap();
+        let a = export_dir(&root.join("Fretline"), "My: Song", "2026-12-09 1530").unwrap();
+        let b = export_dir(&root.join("Fretline"), "My: Song", "2026-12-09 1530").unwrap();
         assert!(a.ends_with("My_ Song 2026-12-09 1530"));
         assert!(b.ends_with("My_ Song 2026-12-09 1530 (2)"));
         let f = export_write(&a, "01 Lead/Gtr.wav", b"RIFF").unwrap();

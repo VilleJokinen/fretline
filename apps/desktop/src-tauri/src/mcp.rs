@@ -317,7 +317,7 @@ pub fn reveal(path: &Path) -> io::Result<()> {
     }
 }
 
-fn open_path(path: &Path) -> io::Result<()> {
+pub fn open_path(path: &Path) -> io::Result<()> {
     use std::process::Command;
     #[cfg(windows)]
     let mut cmd = {
