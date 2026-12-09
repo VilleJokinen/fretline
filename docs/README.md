@@ -17,6 +17,7 @@
 | 13 | [Authoring guide (for Claude)](13-authoring-guide.md) | How an LLM should write Fretline songs |
 | 14 | [Glossary & open questions](14-glossary-and-open-questions.md) | Terms, unresolved decisions |
 | 15 | [Audio input & transcription (plan)](15-audio-input-and-transcription.md) | Recording, tuner, tab transcription, play-along scoring, stems: feasibility and phases |
+| 16 | [Recording & export](16-recording.md) | Recording takes over a song, punch-in, latency offset, WAV export |
 | – | [Setup guide](setup-guide.md) | Step-by-step: Claude Desktop, MCP extension, better sounds |
 | — | [ADRs](adr/) | Architecture decision records |
 
