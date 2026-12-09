@@ -129,10 +129,14 @@ A song is shared as one `.fretline` file (Library → ⇪ on a song → Share). 
 |---|---|
 | `bundle.json` | `{ "format": "fretline.bundle", "version": 1, "exportedAt", "song": { "file", "title", "artist?", "tags?" }, "takes": <count> }` |
 | `song.json` or `source.<ext>` | The song file exactly as stored in the library (GP, MusicXML and alphaTex keep their original bytes). |
-| `recordings/takes.json` | Optional ("Include recorded takes"): the takes index with offsets and the active take per track (docs/16). |
+| `recordings/takes.json` | Optional: the takes index (offsets, active take per track, docs/16) of the takes ticked in the Share dialog. A track whose active take is left out falls back to the synth. |
 | `recordings/<take>.wav` | The audio of every take `takes.json` names. |
 
 The app writes it to the export folder (Settings → General → Exports, default `Downloads/Fretline`) as `<title>.fretline`, adding ` (2)` rather than replacing a file; the browser build downloads it. Entries are stored, not deflated: WAV barely compresses and the song file is small.
+
+**Which takes.** The Share dialog lists the song's takes by track with their sizes. By default only the active take of each track is ticked (Active only); All and None are one click, and each take can be ticked on its own. The total shows before you save. Every take is a full-length 48 kHz 24-bit WAV (about 17 MB per minute), so "all takes" of a song with many tracks reaches gigabytes.
+
+**Built in Rust, not in the webview.** In the desktop app the `share_bundle` command writes the zip (`src-tauri/src/share.rs`): the webview sends only the manifest, the takes index and the names of the WAV files; Rust reads the files from the song's `recordings/` folder in 1 MiB chunks (a CRC pass, then a copy pass) into a `.part` file that becomes `<title>.fretline` when complete. Memory use does not depend on the number or size of takes, errors come back as a message, and nothing large crosses the IPC boundary. Limit: 4 GB (no zip64); beyond it the share fails with a message to leave takes out. Before 0.6.2 the whole bundle was built in the webview, which crashed it (black screen) with many takes. The browser build still builds the zip in memory with `buildBundle`.
 
 Importing a `.fretline` (Import, Ctrl+O, drop, or double-clicking the file: the installers register the extension) creates a new library song with a new id and restores its takes. Take keys still match because the song file is byte-identical. Checks on import (`apps/desktop/src/library/bundle.ts`):
 

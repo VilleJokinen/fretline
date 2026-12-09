@@ -73,25 +73,36 @@ export function bundleFileName(title: string): string {
   return `${base && !/^\.+$/.test(base) ? base : 'Untitled'}${BUNDLE_EXT}`;
 }
 
+/** bundle.json's content. */
+export function bundleManifest(song: BundleSong, takeCount: number, now = new Date()) {
+  return {
+    format: BUNDLE_FORMAT,
+    version: BUNDLE_VERSION,
+    exportedAt: now.toISOString(),
+    song: {
+      file: songFileName(song.fileName),
+      title: song.title,
+      ...(song.artist ? { artist: song.artist } : {}),
+      ...(song.tags?.length ? { tags: song.tags } : {}),
+    },
+    takes: takeCount,
+  };
+}
+
+export const manifestText = (m: ReturnType<typeof bundleManifest>) => JSON.stringify(m, null, 2) + '\n';
+
+/**
+ * Build a whole bundle in memory. Only for small bundles (the browser build, tests): the
+ * desktop app has the Rust side stream the zip from the files on disk instead
+ * (LibraryBackend.shareBundle), because takes add up to gigabytes.
+ */
 export function buildBundle(c: BundleContent, now = new Date()): Uint8Array {
   const enc = new TextEncoder();
   const fileName = songFileName(c.song.fileName);
   const files = c.takes ? takeFiles(c.takes) : [];
   for (const f of files) if (!c.audio.has(f)) throw new Error(`the audio of a take (${f}) is missing`);
-  const manifest = {
-    format: BUNDLE_FORMAT,
-    version: BUNDLE_VERSION,
-    exportedAt: now.toISOString(),
-    song: {
-      file: fileName,
-      title: c.song.title,
-      ...(c.song.artist ? { artist: c.song.artist } : {}),
-      ...(c.song.tags?.length ? { tags: c.song.tags } : {}),
-    },
-    takes: files.length,
-  };
   const entries: ZipInput[] = [
-    { name: 'bundle.json', data: enc.encode(JSON.stringify(manifest, null, 2) + '\n') },
+    { name: 'bundle.json', data: enc.encode(manifestText(bundleManifest(c.song, files.length, now))) },
     { name: fileName, data: c.song.bytes },
   ];
   if (c.takes && files.length) {

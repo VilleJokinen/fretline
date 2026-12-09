@@ -40,6 +40,8 @@ export interface RecorderBackend {
   read(songId: string, file: string): Promise<Uint8Array | null>;
   write(songId: string, file: string, bytes: Uint8Array): Promise<void>;
   delete(songId: string, file: string): Promise<void>;
+  /** Size in bytes of each file in the song's recordings folder, without reading them. */
+  sizes?(songId: string): Promise<Record<string, number>>;
   /** Make the export subfolder inside `parent` (null = the default, Downloads/Fretline). */
   exportDir(title: string, stamp: string, parent: string | null): Promise<string>;
   /** The default export folder. */

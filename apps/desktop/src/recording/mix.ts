@@ -30,13 +30,23 @@ export function fit(channel: Float32Array, frames: number): Float32Array {
   return out;
 }
 
-/** Sum stems into stereo. Returns the gain applied to stay under MIX_CEILING (1 if none). */
-export function mixdown(stems: readonly Stem[], frames: number): { channels: [Float32Array, Float32Array]; gain: number } {
-  const l = new Float32Array(frames);
-  const r = new Float32Array(frames);
-  for (const s of stems) {
+/**
+ * Stereo mix built one stem at a time, so an export never holds more than one stem next to
+ * the mix (a song with many tracks is gigabytes as Float32 otherwise).
+ */
+export class MixAccumulator {
+  readonly l: Float32Array;
+  readonly r: Float32Array;
+
+  constructor(readonly frames: number) {
+    this.l = new Float32Array(frames);
+    this.r = new Float32Array(frames);
+  }
+
+  add(s: Stem): void {
+    const { l, r, frames } = this;
     const [a, b] = s.channels;
-    if (!a) continue;
+    if (!a) return;
     if (b) {
       for (let i = 0; i < frames; i++) {
         l[i]! += a[i]! * s.volume;
@@ -51,15 +61,27 @@ export function mixdown(stems: readonly Stem[], frames: number): { channels: [Fl
       }
     }
   }
-  let peak = 0;
-  for (let i = 0; i < frames; i++) peak = Math.max(peak, Math.abs(l[i]!), Math.abs(r[i]!));
-  const gain = peak > MIX_CEILING ? MIX_CEILING / peak : 1;
-  if (gain !== 1)
-    for (let i = 0; i < frames; i++) {
-      l[i]! *= gain;
-      r[i]! *= gain;
-    }
-  return { channels: [l, r], gain };
+
+  /** The mix, turned down in place to stay under MIX_CEILING. `gain` is 1 if it didn't need to be. */
+  finish(): { channels: [Float32Array, Float32Array]; gain: number } {
+    const { l, r, frames } = this;
+    let peak = 0;
+    for (let i = 0; i < frames; i++) peak = Math.max(peak, Math.abs(l[i]!), Math.abs(r[i]!));
+    const gain = peak > MIX_CEILING ? MIX_CEILING / peak : 1;
+    if (gain !== 1)
+      for (let i = 0; i < frames; i++) {
+        l[i]! *= gain;
+        r[i]! *= gain;
+      }
+    return { channels: [l, r], gain };
+  }
+}
+
+/** Sum stems into stereo. Returns the gain applied to stay under MIX_CEILING (1 if none). */
+export function mixdown(stems: readonly Stem[], frames: number): { channels: [Float32Array, Float32Array]; gain: number } {
+  const mix = new MixAccumulator(frames);
+  for (const s of stems) mix.add(s);
+  return mix.finish();
 }
 
 /** "01 Lead guitar.wav": numbered in track order so the files sort like the song. */

@@ -5,7 +5,7 @@
 import type { App } from '../app.svelte.ts';
 import { tickToMs } from '../player/timeline.ts';
 import type { InputDevice, InputLevel, OpenedInput, RecorderBackend } from './backend.ts';
-import { alignTake, exportStamp, fit, mixdown, stemFileName, type Stem } from './mix.ts';
+import { alignTake, exportStamp, fit, MixAccumulator, stemFileName, type Stem } from './mix.ts';
 import { peak, placeRecording } from './place.ts';
 import { PUNCH_FADE_MS, splice } from './splice.ts';
 import { TakePlayer, type TakeVoice } from './takePlayer.ts';
@@ -562,37 +562,40 @@ export class RecordSession {
       const tracks = app.mixer.filter((t) => !t.mute && (!anySolo || t.solo));
       if (!tracks.length) throw new Error('every track is muted');
       const soundFont = await app.soundFontBytes();
-      const stems: (Stem & { name: string })[] = [];
-      for (const [n, t] of tracks.entries()) {
-        this.exporting = `Rendering ${t.name} (${n + 1}/${tracks.length})…`;
-        const take = this.activeOf(t.index);
-        const audio = take ? this.audio.get(take.id) : undefined;
-        if (take && audio) {
-          stems.push({ name: t.name, volume: t.volume, channels: [alignTake(audio, take.startMs + take.offsetMs, frames, TAKE_RATE)] });
-        } else {
-          const [l, r] = await p.renderAudio(new Map([[t.index, 1]]), soundFont, TAKE_RATE);
-          stems.push({ name: t.name, volume: t.volume, channels: [fit(l, frames), fit(r, frames)] });
-        }
-      }
       const dir = await this.backend.exportDir(
         app.current?.title || 'Fretline song',
         exportStamp(),
         this.app.settings.recording.exportFolder,
       );
-      if (this.exportTracks)
-        for (const [n, s] of stems.entries()) {
-          this.exporting = `Writing ${s.name}…`;
-          await this.backend.exportWrite(dir, stemFileName(n, s.name), encodeWav({ sampleRate: TAKE_RATE, channels: s.channels }));
+      // One stem at a time: render it, write it, add it to the mix, drop it. Holding every
+      // stem at once is gigabytes for a song with many tracks and kills the webview.
+      const mix = this.exportMix ? new MixAccumulator(frames) : null;
+      for (const [n, t] of tracks.entries()) {
+        this.exporting = `Rendering ${t.name} (${n + 1}/${tracks.length})…`;
+        const take = this.activeOf(t.index);
+        const audio = take ? this.audio.get(take.id) : undefined;
+        let stem: Stem;
+        if (take && audio) {
+          stem = { volume: t.volume, channels: [alignTake(audio, take.startMs + take.offsetMs, frames, TAKE_RATE)] };
+        } else {
+          const [l, r] = await p.renderAudio(new Map([[t.index, 1]]), soundFont, TAKE_RATE);
+          stem = { volume: t.volume, channels: [fit(l, frames), fit(r, frames)] };
         }
+        if (this.exportTracks) {
+          this.exporting = `Writing ${t.name}…`;
+          await this.backend.exportWrite(dir, stemFileName(n, t.name), encodeWav({ sampleRate: TAKE_RATE, channels: stem.channels }));
+        }
+        mix?.add(stem);
+      }
       let note = '';
-      if (this.exportMix) {
+      if (mix) {
         this.exporting = 'Writing the mix…';
-        const mix = mixdown(stems, frames);
-        await this.backend.exportWrite(dir, 'Mix.wav', encodeWav({ sampleRate: TAKE_RATE, channels: mix.channels }));
-        if (mix.gain < 1) note = ` The mix was turned down ${(-20 * Math.log10(mix.gain)).toFixed(1)} dB so it doesn't clip.`;
+        const done = mix.finish();
+        await this.backend.exportWrite(dir, 'Mix.wav', encodeWav({ sampleRate: TAKE_RATE, channels: done.channels }));
+        if (done.gain < 1) note = ` The mix was turned down ${(-20 * Math.log10(done.gain)).toFixed(1)} dB so it doesn't clip.`;
       }
       this.exportedTo = dir;
-      this.message = `Exported ${this.exportTracks ? `${stems.length} track${stems.length === 1 ? '' : 's'}` : ''}${this.exportTracks && this.exportMix ? ' and ' : ''}${this.exportMix ? 'a mix' : ''}.${note}`;
+      this.message = `Exported ${this.exportTracks ? `${tracks.length} track${tracks.length === 1 ? '' : 's'}` : ''}${this.exportTracks && this.exportMix ? ' and ' : ''}${this.exportMix ? 'a mix' : ''}.${note}`;
     } catch (e) {
       this.message = `Export failed: ${errText(e)}`;
     } finally {

@@ -120,6 +120,8 @@ Export (Record panel → Export WAV, with "Each track" and "Mix" checkboxes) wri
 
 To give someone the song with its takes (not a mix), share it as a `.fretline` bundle instead (docs/09#song-bundles).
 
+Export holds one stem at a time: each is rendered, written, added to the running mix and dropped, so a song with many tracks does not need gigabytes of memory. Only audible tracks are exported (mute and solo apply) and only the active take of each track, so leave out what you don't need before exporting.
+
 All files are 48 kHz, start at song time 0 and have the same length (song length plus a 2 s tail), so they line up sample for sample when dropped into a DAW. Takes are placed with their offset. The synth stems use alphaSynth even when SpessaSynth is the playback engine, so the amp sim and reverb are not in the export.
 
 ## Record panel

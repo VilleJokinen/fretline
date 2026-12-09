@@ -22,7 +22,7 @@ pub fn is_valid_file(name: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
-fn file_path(root: &Path, id: &str, file: &str) -> Result<PathBuf, String> {
+pub fn file_path(root: &Path, id: &str, file: &str) -> Result<PathBuf, String> {
     if !is_valid_file(file) {
         return Err(format!("bad recording file name {file}"));
     }
@@ -41,6 +41,26 @@ pub fn read(root: &Path, id: &str, file: &str) -> Result<Option<Vec<u8>>, String
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e.to_string()),
     }
+}
+
+/// File name → size for every recording file of a song (none if it has no recordings).
+pub fn sizes(root: &Path, id: &str) -> Result<std::collections::HashMap<String, u64>, String> {
+    let dir = song_dir(root, id).ok_or("bad song id")?.join("recordings");
+    let mut out = std::collections::HashMap::new();
+    let Ok(rd) = fs::read_dir(&dir) else {
+        return Ok(out);
+    };
+    for e in rd.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if is_valid_file(&name) {
+            if let Ok(m) = e.metadata() {
+                if m.is_file() {
+                    out.insert(name, m.len());
+                }
+            }
+        }
+    }
+    Ok(out)
 }
 
 pub fn write(root: &Path, id: &str, file: &str, bytes: &[u8]) -> Result<(), String> {

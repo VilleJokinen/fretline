@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { alignTake, exportStamp, fit, MIX_CEILING, mixdown, stemFileName } from '../src/recording/mix.ts';
+import { alignTake, exportStamp, fit, MIX_CEILING, MixAccumulator, mixdown, stemFileName } from '../src/recording/mix.ts';
 import { placeRecording } from '../src/recording/place.ts';
 import { resample } from '../src/recording/resample.ts';
 import { splice } from '../src/recording/splice.ts';
@@ -338,5 +338,21 @@ describe('export mix', () => {
     expect(stemFileName(0, 'Lead / Rhythm?')).toBe('01 Lead _ Rhythm_.wav');
     expect(stemFileName(11, '  ')).toBe('12 Track 12.wav');
     expect(exportStamp(new Date(2026, 11, 9, 15, 3))).toBe('2026-12-09 1503');
+  });
+});
+
+describe('MixAccumulator', () => {
+  test('adding stems one by one gives the same mix as mixdown', () => {
+    const stems = [
+      { channels: [Float32Array.from([0.5, -0.25, 0.9])], volume: 1 },
+      { channels: [Float32Array.from([0.1, 0.2, 0.3]), Float32Array.from([0.3, 0.2, 0.1])], volume: 0.8 },
+    ];
+    const acc = new MixAccumulator(3);
+    for (const s of stems) acc.add(s);
+    const a = acc.finish();
+    const b = mixdown(stems, 3);
+    expect(Array.from(a.channels[0])).toEqual(Array.from(b.channels[0]));
+    expect(Array.from(a.channels[1])).toEqual(Array.from(b.channels[1]));
+    expect(a.gain).toBe(b.gain);
   });
 });

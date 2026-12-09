@@ -3,7 +3,7 @@ import { deflateRawSync } from 'node:zlib';
 import { readFileSync } from 'node:fs';
 import { buildBundle, bundleFileName, importName, LIMITS, readBundle, songFileName, type BundleContent } from '../src/library/bundle.ts';
 import { crc32, readZip, writeZip } from '../src/library/zip.ts';
-import { addTake, emptyTakes, setOffset, type Take } from '../src/recording/takes.ts';
+import { addTake, emptyTakes, keepTakes, setOffset, takeBytes, type Take } from '../src/recording/takes.ts';
 import { encodeWav } from '../src/recording/wav.ts';
 
 const enc = (s: string) => new TextEncoder().encode(s);
@@ -171,5 +171,26 @@ describe('song bundles', () => {
     expect(songFileName('source.MXL')).toBe('source.mxl');
     expect(songFileName('song.json')).toBe('song.json');
     expect(() => songFileName('x.mp3')).toThrow();
+  });
+});
+
+describe('choosing takes', () => {
+  const T = (id: string): Take => ({ ...take(id), file: `${id}.wav` });
+  test('keepTakes keeps only the chosen takes and drops the active one with them', () => {
+    let f = addTake(emptyTakes(), 'a', T('A1'));
+    f = addTake(f, 'a', T('A2'), false);
+    f = addTake(f, 'b', T('B1'));
+    expect(f.tracks.a!.active).toBe('A1');
+    const k = keepTakes(f, new Set(['A2', 'B1']));
+    expect(k.tracks.a).toEqual({ active: null, takes: [expect.objectContaining({ id: 'A2' })] });
+    expect(k.tracks.b!.active).toBe('B1');
+    expect(Object.keys(keepTakes(f, new Set()).tracks)).toEqual([]);
+    expect(f.tracks.a!.takes.length).toBe(2); // the input is untouched
+  });
+
+  test('takeBytes matches an encoded take', () => {
+    const t = { ...T('X'), durationMs: 2000 };
+    const wav = encodeWav({ sampleRate: 48000, channels: [new Float32Array(96000)] });
+    expect(takeBytes(t)).toBe(wav.length);
   });
 });

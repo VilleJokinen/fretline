@@ -38,7 +38,17 @@ import {
 import { EditorSession } from './editor/editor.ts';
 import { editCommandFor, type EditCommand } from './editor/keys.ts';
 import { checkImport } from './library/importCheck.ts';
-import { buildBundle, bundleFileName, importName, isBundleName, readBundle, takeFiles } from './library/bundle.ts';
+import {
+  buildBundle,
+  bundleFileName,
+  bundleManifest,
+  importName,
+  isBundleName,
+  manifestText,
+  readBundle,
+  songFileName,
+  takeFiles,
+} from './library/bundle.ts';
 import {
   BrowserLibrary,
   isNewSong,
@@ -99,7 +109,15 @@ import { initialState, onPass, stepTiming, type Grade, type TrainerConfig, type 
 import { MemoryStats, StatsWriter, type StatsBackend } from './practice/stats.ts';
 import type { RecorderBackend } from './recording/backend.ts';
 import { RecordSession } from './recording/session.svelte.ts';
-import { parseTakes, removeTake, serializeTakes, type TakesFile } from './recording/takes.ts';
+import { keepTakes, parseTakes, removeTake, serializeTakes, takeBytes, trackKey, type Take, type TakesFile } from './recording/takes.ts';
+
+/** One track's takes in the Share dialog. */
+export interface ShareTrack {
+  key: string;
+  name: string;
+  active: string | null;
+  takes: { take: Take; bytes: number }[];
+}
 
 export interface MixerTrack {
   index: number;
@@ -1026,18 +1044,79 @@ export class App {
 
   /** Song the Share dialog is open for. */
   shareEntry = $state<SongEntry | null>(null);
-  /** Recorded takes that song has (0 = none, or no recordings in this build). */
-  shareTakeCount = $state(0);
-  shareIncludeTakes = $state(true);
+  /** The song's takes, grouped by track, for the dialog; null while loading or if it has none. */
+  shareTakes = $state<ShareTrack[]>([]);
+  /** Take ids ticked in the dialog. By default the active take of each track. */
+  shareChosen = $state<Set<string>>(new Set());
   shareBusy = $state(false);
 
+  /** Number and size of the ticked takes, for the dialog. */
+  get shareSummary(): { count: number; bytes: number; total: number } {
+    let count = 0;
+    let bytes = 0;
+    let total = 0;
+    for (const t of this.shareTakes)
+      for (const k of t.takes) {
+        total++;
+        if (this.shareChosen.has(k.take.id)) {
+          count++;
+          bytes += k.bytes;
+        }
+      }
+    return { count, bytes, total };
+  }
+
+  /** Tick the active takes (`'active'`), every take (`'all'`) or none. */
+  shareSelect(which: 'active' | 'all' | 'none'): void {
+    const ids = new Set<string>();
+    for (const t of this.shareTakes)
+      for (const k of t.takes) if (which === 'all' || (which === 'active' && k.take.id === t.active)) ids.add(k.take.id);
+    this.shareChosen = ids;
+  }
+
+  shareToggle(id: string, on: boolean): void {
+    const next = new Set(this.shareChosen);
+    if (on) next.add(id);
+    else next.delete(id);
+    this.shareChosen = next;
+  }
+
   async openShare(entry: SongEntry): Promise<void> {
-    if (entry.source !== 'imported' || !this.library.saveBundle) return;
+    if (entry.source !== 'imported' || !(this.library.saveBundle || this.library.shareBundle)) return;
     this.shareEntry = entry;
-    this.shareIncludeTakes = true;
-    this.shareTakeCount = 0;
+    this.shareTakes = [];
+    this.shareChosen = new Set();
     const takes = await this.readTakes(entry.id).catch(() => null);
-    if (this.shareEntry?.id === entry.id) this.shareTakeCount = takes ? takeFiles(takes).length : 0;
+    if (!takes || this.shareEntry?.id !== entry.id) return;
+    const sizes = await this.recorderBackend?.sizes?.(entry.id).catch(() => null);
+    const names = await this.trackNames(entry);
+    const tracks: ShareTrack[] = Object.entries(takes.tracks).map(([key, tt]) => ({
+      key,
+      name: names.get(key) ?? (key.startsWith('#') ? `Track ${Number(key.slice(1)) + 1}` : key),
+      active: tt.active,
+      takes: tt.takes.map((take) => ({ take, bytes: sizes?.[take.file] ?? takeBytes(take) })),
+    }));
+    if (this.shareEntry?.id !== entry.id) return;
+    this.shareTakes = tracks;
+    this.shareSelect('active');
+  }
+
+  /** Track keys → names, for the dialog. Empty when the song's tracks aren't at hand. */
+  private async trackNames(entry: SongEntry): Promise<Map<string, string>> {
+    const out = new Map<string, string>();
+    try {
+      if (this.current?.id === entry.id && this.songData) {
+        for (const m of this.mixer) out.set(trackKey(this.songData.tracks[m.index]?.id, m.index), m.name);
+      } else if (entry.format === 'json') {
+        const read = await this.library.read(entry.id);
+        const text = typeof read?.data === 'string' ? read.data : new TextDecoder().decode(read?.data);
+        const tracks = (JSON.parse(text) as { tracks?: { id?: string; name?: string }[] }).tracks ?? [];
+        tracks.forEach((t, i) => t.name && out.set(trackKey(t.id, i), t.name));
+      }
+    } catch {
+      /* the dialog falls back to "Track N" */
+    }
+    return out;
   }
 
   private async readTakes(songId: string): Promise<TakesFile | null> {
@@ -1045,37 +1124,56 @@ export class App {
     return bytes ? parseTakes(new TextDecoder().decode(bytes)) : null;
   }
 
-  /** Build the bundle for the Share dialog's song and save it to the export folder (a download in the browser). */
+  /**
+   * Save the Share dialog's song, with the ticked takes, to the export folder (a download in the
+   * browser). The desktop app has the Rust side stream the zip from the files on disk; the takes'
+   * audio never passes through the webview, and a failure is a message, not a crash.
+   */
   async shareSong(): Promise<void> {
     const entry = this.shareEntry;
-    const save = this.library.saveBundle?.bind(this.library);
-    if (!entry || !save || this.shareBusy) return;
+    if (!entry || this.shareBusy) return;
     this.shareBusy = true;
     try {
       // The open song may have editor changes waiting for autosave.
       if (this.current?.id === entry.id) await this.flushSave();
-      const read = await this.library.read(entry.id);
-      if (!read) throw new Error('it is no longer in the library');
-      const bytes = typeof read.data === 'string' ? new TextEncoder().encode(read.data) : read.data;
       const fallback = { json: 'song.json', atex: 'source.atex', gp: 'source.gp', musicxml: 'source.musicxml' }[entry.format];
-      let takes = this.shareIncludeTakes ? await this.readTakes(entry.id) : null;
-      const audio = new Map<string, Uint8Array>();
-      if (takes)
-        for (const [key, track] of Object.entries(takes.tracks))
-          for (const t of track.takes) {
-            const wav = audio.get(t.file) ?? (await this.recorderBackend!.read(entry.id, t.file));
-            // A take whose audio is gone can't be shared; leave it out rather than fail.
-            if (wav) audio.set(t.file, wav);
-            else takes = removeTake(takes, key, t.id).file;
-          }
-      const bundle = buildBundle({
-        song: { fileName: entry.fileName ?? fallback, bytes, title: entry.title, artist: entry.artist, tags: entry.tags },
-        takes: takes && audio.size ? takes : null,
-        audio,
-      });
-      const where = await save(bundleFileName(entry.title), bundle, this.settings.recording.exportFolder);
+      const fileName = entry.fileName ?? fallback;
+      const meta = { fileName, title: entry.title, artist: entry.artist, tags: entry.tags };
+      let takes = await this.readTakes(entry.id);
+      takes = takes && this.shareChosen.size ? keepTakes(takes, this.shareChosen) : null;
+      let where: string;
+      let count = 0;
+      if (this.library.shareBundle) {
+        const files = takes ? takeFiles(takes) : [];
+        count = files.length;
+        where = await this.library.shareBundle({
+          id: entry.id,
+          songName: songFileName(fileName),
+          manifest: manifestText(bundleManifest({ ...meta, bytes: new Uint8Array() }, files.length)),
+          takesJson: takes && files.length ? serializeTakes(takes) : null,
+          files,
+          fileName: bundleFileName(entry.title),
+          folder: this.settings.recording.exportFolder,
+        });
+      } else {
+        const read = await this.library.read(entry.id);
+        if (!read) throw new Error('it is no longer in the library');
+        const bytes = typeof read.data === 'string' ? new TextEncoder().encode(read.data) : read.data;
+        const audio = new Map<string, Uint8Array>();
+        if (takes)
+          for (const [key, track] of Object.entries(takes.tracks))
+            for (const t of track.takes) {
+              const wav = audio.get(t.file) ?? (await this.recorderBackend!.read(entry.id, t.file));
+              // A take whose audio is gone can't be shared; leave it out rather than fail.
+              if (wav) audio.set(t.file, wav);
+              else takes = removeTake(takes, key, t.id).file;
+            }
+        const bundle = buildBundle({ song: { ...meta, bytes }, takes: takes && audio.size ? takes : null, audio });
+        where = await this.library.saveBundle!(bundleFileName(entry.title), bundle, this.settings.recording.exportFolder);
+        count = audio.size;
+      }
       this.shareEntry = null;
-      const what = audio.size ? `with ${audio.size === 1 ? '1 take' : `${audio.size} takes`}` : 'without takes';
+      const what = count ? `with ${count === 1 ? '1 take' : `${count} takes`}` : 'without takes';
       const backend = this.recorderBackend;
       this.notify(
         `Shared ${entry.title} ${what}: ${where}`,
@@ -1083,7 +1181,7 @@ export class App {
         /[\\/]/.test(where) && backend ? { label: 'Show', run: () => void backend.reveal(where).catch(() => {}) } : undefined,
       );
     } catch (e) {
-      this.notify(`Couldn't share ${entry.title}: ${(e as Error).message}`);
+      this.notify(`Couldn't share ${entry.title}: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       this.shareBusy = false;
     }
