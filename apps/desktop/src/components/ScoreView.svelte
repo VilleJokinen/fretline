@@ -119,6 +119,7 @@
     let raf = 0;
     let lastBar = -1;
     let lastSystemY = -1;
+    let lastFollowTick = -1;
 
     const frame = () => {
       raf = requestAnimationFrame(frame);
@@ -155,9 +156,12 @@
         }
       }
       if (horizontal) {
-        const target = c.x - scroller.clientWidth * 0.3;
-        if (app.clock.isPlaying || Math.abs(scroller.scrollLeft - target) > scroller.clientWidth * 0.6) {
-          scroller.scrollLeft = target;
+        // Follow the cursor while playing, and on a seek; never fight the user's own scrolling while
+        // paused, and never move the view because an edit re-rendered the score (the caret scrolls itself).
+        const sought = tick !== lastFollowTick;
+        lastFollowTick = tick;
+        if (app.clock.isPlaying || (sought && !app.editing)) {
+          scroller.scrollLeft = c.x - scroller.clientWidth * 0.3;
         }
       }
     };
