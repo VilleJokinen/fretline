@@ -24,6 +24,10 @@ const CHANNELS = 16;
 const SEEK_EARLY_S = 0.005;
 /** How often the playing position is pushed to alphaTab. */
 const POSITION_INTERVAL_MS = 15;
+/** A reported position this far from the last seek target means the seek has not landed yet. */
+const SEEK_SETTLE_MS = 250;
+/** Give up waiting for a seek to land after this long. */
+const SEEK_SETTLE_TIMEOUT_MS = 500;
 
 /** Exposes the worklet node, which SpessaSynth keeps protected, to connect channel outputs. */
 class ChannelSynth extends WorkletSynthesizer {
@@ -56,6 +60,10 @@ export class SpessaEngine {
   private targetMs = 0;
   /** True between loading a song and SpessaSynth reporting it loaded (seeks sent before are lost). */
   private loading = false;
+  /** play() came while loading (an edit reloads the MIDI during playback): start once the song is in. */
+  private playAfterLoad = false;
+  /** When the last seek was sent to the worklet, until a reported position shows it landed. */
+  private seekSent: number | null = null;
   private rate = 1;
   private pendingLoad: { smf: ArrayBuffer; tracks: EngineTrack[]; durationMs: number; metronomeChannel: number | null } | null = null;
   /** Channel the MIDI's metronome clicks are on (null when every channel is taken). */
@@ -96,7 +104,11 @@ export class SpessaEngine {
       this.loading = false;
       // Looping is alphaTab's job (it seeks back); SpessaSynth's own song loop would jump on its own.
       seq.loopCount = 0;
-      seq.currentTime = Math.max(0, this.targetMs / 1000 - SEEK_EARLY_S);
+      this.seek(seq);
+      if (this.playAfterLoad) {
+        this.playAfterLoad = false;
+        this.startSequencer();
+      }
     });
     this.synth = synth;
     this.seq = seq;
@@ -218,7 +230,12 @@ export class SpessaEngine {
     // alphaTab passes playback time (see onPosition); the sequencer wants song time.
     this.targetMs = Math.max(0, ms * this.rate);
     const seq = this.seq;
-    if (seq && !this.loading) seq.currentTime = Math.max(0, this.targetMs / 1000 - SEEK_EARLY_S);
+    if (seq && !this.loading) this.seek(seq);
+  }
+
+  private seek(seq: Sequencer): void {
+    seq.currentTime = Math.max(0, this.targetMs / 1000 - SEEK_EARLY_S);
+    this.seekSent = performance.now();
   }
   play(): void {
     void this.context.resume();
@@ -257,19 +274,29 @@ export class SpessaEngine {
 
   private startSequencer(): void {
     const seq = this.seq;
+    if (seq && this.loading) this.playAfterLoad = true;
     if (seq && !this.loading) {
       // SpessaSynth resumes from its own paused time and can drop a seek made while paused, so seek again after starting.
       const resumeAt = seq.currentTime * 1000;
       seq.play();
-      if (Math.abs(resumeAt - this.targetMs) > 20) seq.currentTime = Math.max(0, this.targetMs / 1000 - SEEK_EARLY_S);
+      if (Math.abs(resumeAt - this.targetMs) > 20) this.seek(seq);
     }
     clearInterval(this.timer);
     this.timer = window.setInterval(() => {
       const s = this.seq;
-      if (s && !this.loading && !s.paused) this.onPosition((s.currentTime * 1000) / this.rate);
+      if (!s || this.loading || s.paused) return;
+      const ms = s.currentTime * 1000;
+      // A seek (or the one after a reload) lands in the worklet a moment later; until it does,
+      // currentTime can still report the old place (after an edit's reload: the song start).
+      if (this.seekSent !== null) {
+        if (Math.abs(ms - this.targetMs) > SEEK_SETTLE_MS && performance.now() - this.seekSent < SEEK_SETTLE_TIMEOUT_MS) return;
+        this.seekSent = null;
+      }
+      this.onPosition(ms / this.rate);
     }, POSITION_INTERVAL_MS);
   }
   pause(): void {
+    this.playAfterLoad = false;
     clearInterval(this.timer);
     clearTimeout(this.countInTimer);
     if (this.countingIn) {

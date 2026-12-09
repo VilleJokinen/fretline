@@ -119,6 +119,11 @@ function resources(theme: Theme) {
 
 const layoutOf = (view: ViewMode) => (view === 'horizontal' ? alphaTab.LayoutMode.Horizontal : alphaTab.LayoutMode.Page);
 
+/** Seeking by tick goes through ms and back; the reported tick can be off by a little. */
+const RESTORE_TOLERANCE_TICKS = 10;
+/** Stop waiting for the restored position after this long, so a lost event can't freeze the cursor. */
+const RESTORE_TIMEOUT_MS = 1000;
+
 export class AlphaTabPlayer {
   private readonly api: alphaTab.AlphaTabApi;
   private renderedTracks = new Set<number>([0]);
@@ -187,6 +192,13 @@ export class AlphaTabPlayer {
     });
     api.playerStateChanged.on((e) => this.onState.emit({ playing: e.state === alphaTab.synth.PlayerState.Playing, stopped: e.stopped }));
     api.playerPositionChanged.on((e) => {
+      // After an edit, alphaTab's MIDI reload reports the player back at the start before
+      // renderEdit's restore lands; don't let the cursor (or page view) jump there and back.
+      if (this.restoreTick !== null) {
+        const late = performance.now() - this.restoreAt > RESTORE_TIMEOUT_MS;
+        if (!late && Math.abs(e.currentTick - this.restoreTick) > RESTORE_TOLERANCE_TICKS) return;
+        this.restoreTick = null;
+      }
       // The count-in is over once the song position moves.
       if (this.countInFrom !== null && !e.isSeek && Math.abs(e.currentTick - this.countInFrom) > 1) this.countInFrom = null;
       this.onPosition.emit({ ms: e.currentTime, tick: e.currentTick, isSeek: e.isSeek });
@@ -405,6 +417,9 @@ export class AlphaTabPlayer {
 
   /** Tick where the current count-in started, while one is running. */
   private countInFrom: number | null = null;
+  /** Song position being put back after an edit's MIDI reload; position events elsewhere are dropped until it lands. */
+  private restoreTick: number | null = null;
+  private restoreAt = 0;
 
   play(): void {
     this.applyReverb();
@@ -440,6 +455,7 @@ export class AlphaTabPlayer {
     return this.api.isReadyForPlayback;
   }
   seekTick(tick: number): void {
+    this.restoreTick = null;
     this.api.tickPosition = Math.max(0, Math.round(tick));
   }
   /** A count-in is playing: the song position hasn't moved yet. */
@@ -700,7 +716,24 @@ export class AlphaTabPlayer {
     const score = imp.readScore();
     this.renderedTracks = new Set(tracks);
     this.beatHint = null;
+    // A new score object makes alphaTab regenerate the MIDI, and AlphaSynth.loadMidiFile stops the
+    // player and seeks it to tick 0. Keep the song position, and keep playing if it was.
+    const tick = this.api.tickPosition;
+    const wasPlaying = this.api.playerState === alphaTab.synth.PlayerState.Playing && this.countInFrom === null;
+    this.countInFrom = null;
+    this.restoreTick = tick > 0 ? tick : null;
+    this.restoreAt = performance.now();
     this.api.renderScore(score, tracks, { firstChangedMasterBar: Math.max(0, firstChangedBar), reuseViewport: true });
+    if (this.restoreTick === null && !wasPlaying) return;
+    // The MIDI was regenerated synchronously above; an edit may have made the song shorter.
+    const end = this.api.tickCache?.masterBars.at(-1)?.end ?? tick;
+    const target = Math.min(tick, Math.max(0, end - 1));
+    if (this.restoreTick !== null) this.restoreTick = target;
+    this.api.tickPosition = target;
+    if (wasPlaying) {
+      this.engine?.prepareCountIn(null);
+      this.api.play();
+    }
   }
 
   private tabBar(trackIndex: number, masterBar: number) {
