@@ -4,6 +4,10 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-09
+
+The tab editor is on by default, you can choose the export folder, and songs can be shared as one file with their takes.
+
 ### Added
 
 - **Share a song as one file**: Library → ⇪ Share saves a `.fretline` bundle (the song plus, optionally, its recorded takes and offsets) to the export folder. Importing a `.fretline` adds it as a new song with its takes.
