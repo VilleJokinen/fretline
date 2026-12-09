@@ -156,3 +156,46 @@ test('punch-in replaces the loop range in a new take', async ({ page }) => {
   expect(r.loop).toMatchObject({ firstBar: 1, lastBar: 2 });
   expect(errors).toEqual([]);
 });
+
+test('exports each track and a mix, all the same length', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await importSong(page);
+  await page.keyboard.press('r');
+  await page.keyboard.press('Shift+R');
+  await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status)).toBe('recording');
+  await page.waitForTimeout(1000);
+  await page.keyboard.press('Shift+R');
+  await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.replaced.size), { timeout: 10_000 }).toBe(1);
+
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Show folder' })).toBeVisible({ timeout: 60_000 });
+  const files = await page.evaluate(() => {
+    const out: Record<string, { channels: number; frames: number; rate: number; peak: number }> = {};
+    for (const [k, b] of (window as any).__fretlineTestRecorder.files as Map<string, Uint8Array>) {
+      if (!k.startsWith('export/')) continue;
+      const v = new DataView(b.buffer, b.byteOffset);
+      const ch = v.getUint16(22, true);
+      let peak = 0;
+      for (let p = 44; p + 2 < b.length; p += 3)
+        peak = Math.max(peak, Math.abs(((b[p + 2]! << 24) | (b[p + 1]! << 16) | (b[p]! << 8)) >> 8));
+      out[k.slice(7)] = { channels: ch, rate: v.getUint32(24, true), frames: v.getUint32(40, true) / (ch * 3), peak: peak / 8388608 };
+    }
+    return out;
+  });
+  const names = Object.keys(files).sort();
+  const tracks = await page.evaluate(() => (window as any).fretline.mixer.length);
+  expect(names.length).toBe(tracks + 1);
+  expect(names).toContain('Mix.wav');
+  const lengths = new Set(Object.values(files).map((f) => f.frames));
+  expect(lengths.size).toBe(1);
+  const tl = await page.evaluate(() => (window as any).fretline.timeline.totalMs);
+  expect([...lengths][0]).toBe(Math.round((tl + 2000) * 48));
+  expect(Object.values(files).every((f) => f.rate === 48000)).toBe(true);
+  // The recorded track is a mono take; synth parts and the mix are stereo.
+  expect(Object.values(files).filter((f) => f.channels === 1).length).toBe(1);
+  expect(files['Mix.wav']!.channels).toBe(2);
+  // Synth stems have sound in them.
+  expect(Object.values(files).every((f) => f.peak > 0.01)).toBe(true);
+  expect(errors).toEqual([]);
+});

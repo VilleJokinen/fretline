@@ -1,6 +1,6 @@
 # 16 — Recording takes and audio export
 
-Status: **in progress** (milestones R1–R4 below). Design decision: [ADR-0010](adr/0010-native-recording-and-takes.md). This delivers the recording half of phase A1 in [15](15-audio-input-and-transcription.md#phases); the tuner and transcription stay planned there.
+Status: **built** (R1–R4), waiting on the reference-PC checks below. Design decision: [ADR-0010](adr/0010-native-recording-and-takes.md). This delivers the recording half of phase A1 in [15](15-audio-input-and-transcription.md#phases); the tuner and transcription stay planned there.
 
 ## What it does
 
@@ -111,7 +111,7 @@ sequenceDiagram
 
 ## Export
 
-Export (Record panel → Export WAV) writes to `Downloads/Fretline/<song title> <date time>/` and shows the folder:
+Export (Record panel → Export WAV, with "Each track" and "Mix" checkboxes) writes to `Downloads/Fretline/<song title> <date time>/` and shows the folder:
 
 | File | Content |
 |---|---|

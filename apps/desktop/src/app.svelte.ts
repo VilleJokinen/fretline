@@ -352,6 +352,13 @@ export class App {
     }
   }
 
+  /** Bytes of the SoundFont in use, or null for the built-in bank (also when the file is gone). */
+  async soundFontBytes(): Promise<Uint8Array | null> {
+    const name = this.settings.audio.soundFont;
+    if (name === BUILTIN_SOUNDFONT) return null;
+    return (await this.soundFonts.read(name).catch(() => null)) ?? null;
+  }
+
   async refreshSoundFonts(): Promise<void> {
     try {
       this.soundFontFiles = await this.soundFonts.list();

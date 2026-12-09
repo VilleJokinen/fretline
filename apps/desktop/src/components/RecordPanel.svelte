@@ -192,6 +192,30 @@
         </p>
       </section>
     {/if}
+
+    <section>
+      <h3>Export WAV</h3>
+      <div class="row">
+        <label class="check small inline"><input type="checkbox" bind:checked={rec.exportTracks} disabled={!!rec.exporting} /> Each track</label>
+        <label class="check small inline"><input type="checkbox" bind:checked={rec.exportMix} disabled={!!rec.exporting} /> Mix</label>
+        <button
+          class="export"
+          disabled={!!rec.exporting || busy || (!rec.exportTracks && !rec.exportMix)}
+          onclick={() => void rec.exportWav()}
+          title="48 kHz 24-bit WAVs that start at the song's start, to Downloads/Fretline">Export</button
+        >
+      </div>
+      {#if rec.exporting}<p class="small dim" role="status">{rec.exporting}</p>{/if}
+      {#if rec.exportedTo && !rec.exporting}
+        <p class="small">
+          <button class="link small" onclick={() => rec.showExport()}>Show folder</button>
+        </p>
+      {/if}
+      <p class="hint small">
+        Tracks that aren't muted: your active take, or the synth part. Every file starts at the song's start and has the same length, so they
+        line up in a DAW.
+      </p>
+    </section>
   {/if}
 </aside>
 
@@ -370,6 +394,13 @@
     gap: 6px;
     align-items: flex-start;
     margin-top: 8px;
+  }
+  .inline {
+    margin-top: 0;
+    align-items: center;
+  }
+  .export {
+    margin-left: auto;
   }
   .tiny {
     padding: 1px 7px;

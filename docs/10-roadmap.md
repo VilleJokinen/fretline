@@ -113,8 +113,8 @@ Record your own guitar or bass over a song, use the take in place of the synth p
 |---|---|---|
 | R1 | Native capture (Rust `cpal`), host clock, recordings files; TS WAV codec, resampler, timing fit | built |
 | R2 | Record panel, takes (several per track, active, offset nudge), takes replace synth parts in playback | built, needs reference-PC test |
-| R3 | Punch-in on the loop range | planned |
-| R4 | WAV export: each track and a combined mix, sample-aligned | planned |
+| R3 | Punch-in on the loop range | built |
+| R4 | WAV export: each track and a combined mix, sample-aligned | built |
 
 **Later (decided 2026-12-09, not scheduled):**
 

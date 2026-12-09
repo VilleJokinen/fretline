@@ -639,6 +639,54 @@ export class AlphaTabPlayer {
     };
   }
 
+  // ── Audio export (docs/16#export) ──────────────────────────────────────
+
+  /**
+   * Render the loaded song offline with alphaSynth, at normal speed from the song start:
+   * stereo samples at `sampleRate`. `trackVolumes` maps track index → volume; tracks left out
+   * are silent. Uses `soundFont` (the built-in bank when null), whatever engine plays.
+   */
+  async renderAudio(
+    trackVolumes: Map<number, number>,
+    soundFont: Uint8Array | null,
+    sampleRate: number,
+    onProgress?: (fraction: number) => void,
+  ): Promise<[Float32Array, Float32Array]> {
+    const score = this.api.score;
+    if (!score) throw new Error('no song loaded');
+    const opts = new alphaTab.synth.AudioExportOptions();
+    opts.sampleRate = sampleRate;
+    opts.masterVolume = 1;
+    opts.metronomeVolume = 0;
+    opts.useSyncPoints = false;
+    opts.soundFonts = [soundFont ?? new Uint8Array(await (await fetch(SOUNDFONT_URL)).arrayBuffer())];
+    for (const t of score.tracks) opts.trackVolume.set(t.index, trackVolumes.get(t.index) ?? 0);
+    const exporter = await this.api.exportAudio(opts);
+    const chunks: Float32Array[] = [];
+    let frames = 0;
+    try {
+      for (;;) {
+        const chunk = await exporter.render(2000);
+        if (!chunk) break;
+        chunks.push(chunk.samples);
+        frames += chunk.samples.length / 2;
+        if (chunk.endTime > 0) onProgress?.(Math.min(1, chunk.currentTime / chunk.endTime));
+      }
+    } finally {
+      exporter.destroy();
+    }
+    const left = new Float32Array(frames);
+    const right = new Float32Array(frames);
+    let k = 0;
+    for (const c of chunks) {
+      for (let i = 0; i + 1 < c.length; i += 2, k++) {
+        left[k] = c[i]!;
+        right[k] = c[i + 1]!;
+      }
+    }
+    return [left, right];
+  }
+
   // ── Editing (ADR-0009) ─────────────────────────────────────────────────
 
   /**

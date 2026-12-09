@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { alignTake, exportStamp, fit, MIX_CEILING, mixdown, stemFileName } from '../src/recording/mix.ts';
 import { placeRecording } from '../src/recording/place.ts';
 import { resample } from '../src/recording/resample.ts';
 import { splice } from '../src/recording/splice.ts';
@@ -305,5 +306,37 @@ describe('splice (punch-in)', () => {
     expect(before.samples[15]).toBe(0); // gap between the punch and the base
     expect(before.samples[20]).toBe(1);
     expect(() => splice({ samples: ones(1), startMs: 0 }, { samples: ones(1), startMs: 0 }, 5, 5, rate)).toThrow();
+  });
+});
+
+describe('export mix', () => {
+  test('aligns a take to song time', () => {
+    const s = Float32Array.from([1, 2, 3]);
+    expect([...alignTake(s, 2, 6, 1000)]).toEqual([0, 0, 1, 2, 3, 0]);
+    expect([...alignTake(s, -1, 4, 1000)]).toEqual([2, 3, 0, 0]);
+    expect([...alignTake(s, 10, 4, 1000)]).toEqual([0, 0, 0, 0]);
+    expect([...fit(s, 2)]).toEqual([1, 2]);
+    expect([...fit(s, 4)]).toEqual([1, 2, 3, 0]);
+  });
+
+  test('mixes mono at the centre and stereo as is, scaling to avoid clipping', () => {
+    const quiet = mixdown([{ channels: [Float32Array.from([0.5])], volume: 1 }], 1);
+    expect(quiet.gain).toBe(1);
+    expect(quiet.channels[0][0]).toBeCloseTo(0.5 * Math.SQRT1_2);
+    const loud = mixdown(
+      [
+        { channels: [Float32Array.from([0.8]), Float32Array.from([0.1])], volume: 1 },
+        { channels: [Float32Array.from([0.8]), Float32Array.from([0])], volume: 0.5 },
+      ],
+      1,
+    );
+    expect(Math.max(...loud.channels[0])).toBeCloseTo(MIX_CEILING);
+    expect(loud.gain).toBeCloseTo(MIX_CEILING / 1.2);
+  });
+
+  test('file names', () => {
+    expect(stemFileName(0, 'Lead / Rhythm?')).toBe('01 Lead _ Rhythm_.wav');
+    expect(stemFileName(11, '  ')).toBe('12 Track 12.wav');
+    expect(exportStamp(new Date(2026, 11, 9, 15, 3))).toBe('2026-12-09 1503');
   });
 });
