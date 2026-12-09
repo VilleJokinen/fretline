@@ -4,6 +4,25 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-09
+
+Recording: play along with a song and capture your guitar in the app.
+
+> Recording is untested on real hardware: it still needs verifying with a Line 6 G2X. The tab editor is still a preview, off by default (Settings → General → Experimental → Tab editor).
+
+### Added
+
+- **Recording**: native audio capture from your input device, with a Record panel beside the score (hideable while recording).
+- **Takes**: each recording is saved as a take that replaces the synth part for its track on playback.
+- **Punch-in**: re-record just a selected range of a take.
+- **WAV export** of a recording.
+
+### Fixed
+
+- Horizontal-view scrolling and the view jumping after edits in the editor.
+- Looping is only enabled when you toggle it explicitly, never automatically.
+- The Record panel layout.
+
 ## [0.5.0] - 2026-12-07
 
 The tab editor is complete. It is still a preview, off by default: Settings → General → Experimental → Tab editor.
