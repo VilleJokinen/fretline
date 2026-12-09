@@ -71,6 +71,8 @@ export interface Settings {
     channel: InputChannel;
     /** Input device id (or "default") → offset (ms) new takes start with. */
     offsets: Record<string, number>;
+    /** Folder exports go into (one subfolder per export). null = Downloads/Fretline. */
+    exportFolder: string | null;
   };
 }
 
@@ -133,7 +135,7 @@ export const DEFAULT_SETTINGS: Settings = {
   shortcuts: {},
   claude: { defaultTuning: 'Standard E' },
   updates: { checkAtStartup: true, skipVersion: null },
-  recording: { device: null, channel: 'mix', offsets: {} },
+  recording: { device: null, channel: 'mix', offsets: {}, exportFolder: null },
 };
 
 export const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, Math.max(lo, v));
@@ -227,6 +229,11 @@ export function mergeSettings(stored: unknown): Settings {
       device: pick(recording.device, (x) => typeof x === 'string' && x.length > 0 && x.length <= 300, d.recording.device),
       channel: pick(recording.channel, oneOf('mix', 'left', 'right'), d.recording.channel),
       offsets,
+      exportFolder: pick(
+        recording.exportFolder,
+        (x) => typeof x === 'string' && x.trim().length > 0 && x.length <= 1000,
+        d.recording.exportFolder,
+      ),
     },
   };
 }
