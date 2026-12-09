@@ -17,7 +17,7 @@ Status: **proposal**, nothing built. It expands the M6 items "Pitch/onset detect
 
 | Capability | Difficulty | Approach |
 |---|---|---|
-| Recording | Trivial | WebAudio `getUserMedia` first. Native (Rust, `cpal`) only if browser latency or device selection proves inadequate. |
+| Recording | Trivial | Native (Rust, `cpal`), chosen for device and channel selection: built as takes over a song, see [16](16-recording.md) and ADR-0010. |
 | Tuner, monophonic pitch | Easy | YIN / pYIN, or CREPE-tiny. Real-time on CPU. |
 | Play-along scoring | Medium | Onset + pitch detection, then align played notes to the tab with DTW. The expected notes are known, which is far easier than open transcription. Replaces manual `G` / `B` grading. |
 | Beat, tempo, chords | Medium | Beat This! for beats. A chord model (BTC or Chordino) for chords. Usable, imperfect. |
@@ -69,7 +69,7 @@ The output target is Song JSON ([03](03-song-format.md)), not alphaTex. It passe
 | Phase | Scope | Exit |
 |---|---|---|
 | A0 Spike | Answer [Q8](14-glossary-and-open-questions.md#open-questions) (clean DI over USB). Record 10 clips of the user's own playing (clean, crunch, high gain, single notes, chords). Run Basic Pitch and YIN offline and measure note F1 against hand-written tabs. | Go/no-go on each later phase with numbers. Stop here if high-gain accuracy is unusable without a DI signal. |
-| A1 Record and tune | Input device selection, record to WAV in the data dir, tuner, input level meter. | Record 5 minutes with no dropouts on the reference PC. Tuner within ±3 cents on a clean tone. |
+| A1 Record and tune | Input device selection, record to WAV in the data dir, tuner, input level meter. Recording is built as takes over a song ([16](16-recording.md)); the tuner remains. | Record 5 minutes with no dropouts on the reference PC. Tuner within ±3 cents on a clean tone. |
 | A2 Transcribe own playing | Recording to Song JSON draft: notes, beat grid, quantizer, fingering. Opens in the editor. Exposed over MCP as a tool so Claude can clean up the draft. | On the A0 clips, median draft needs ≤ 20 % of notes edited. |
 | A3 Play-along scoring | Live onset and pitch compared with the tab at ±50 ms after latency compensation. Writes `auto` grades to the existing stats. | Auto grade agrees with manual `G` / `B` on 90 % of 50 passes. |
 | A4 Stems and full-song | Demucs stems, external-media sync (existing M6 item), optional full-mix transcription. Local only. Blocked on Q11. | Decided at A0, not before. |

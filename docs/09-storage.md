@@ -12,6 +12,7 @@ Everything lives in one data directory (resolution rules in [05](05-mcp-server.m
 │  │  ├─ source.gp             # original import file (imports)
 │  │  ├─ meta.json             # imports only: title, tags, etc.
 │  │  ├─ view.json             # per-song UI state: zoom, view, mixer, last loop
+│  │  ├─ recordings/           # recorded takes: takes.json + <take id>.wav (docs/16)
 │  │  └─ history/
 │  │     ├─ 1.json             # previous revisions (JSON songs), keep last 20
 │  │     └─ 2.json
@@ -52,6 +53,7 @@ The one exception is `stats/*.jsonl`: it is append-only with a single writer (th
 |---|---|---|
 | `library/*/song.json`, `history/` | MCP server, app (import, migration, rename, track sound, tab editor) | both |
 | `library/*/view.json` | app | app; MCP server reads `goalBpm` |
+| `library/*/recordings/` | app | app |
 | `stats/` | app | both |
 | `runtime/app.json` | app | MCP server |
 | `runtime/commands/` | MCP server | app (deletes after handling) |

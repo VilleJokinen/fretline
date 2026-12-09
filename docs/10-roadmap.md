@@ -105,6 +105,29 @@ Not done: drums and keys editing, Guitar Pro import into the editor, in-app Clau
 
 **Exit (to make it default-on):** real use of the editor for at least a week, with the edit-latency bench re-run on the reference PC.
 
+## Recording (R1–R4)
+
+Record your own guitar or bass over a song, use the take in place of the synth part, export WAV. Design: [16](16-recording.md), [ADR-0010](adr/0010-native-recording-and-takes.md). Delivers the recording half of phase A1 in [15](15-audio-input-and-transcription.md).
+
+| Step | Scope | Status |
+|---|---|---|
+| R1 | Native capture (Rust `cpal`), host clock, recordings files; TS WAV codec, resampler, timing fit | in progress |
+| R2 | Record panel, takes (several per track, active, offset nudge), takes replace synth parts in playback | planned |
+| R3 | Punch-in on the loop range | planned |
+| R4 | WAV export: each track and a combined mix, sample-aligned | planned |
+
+**Later (decided 2026-12-09, not scheduled):**
+
+| Item | Notes |
+|---|---|
+| Automatic latency calibration | Loopback click + cross-correlation sets the device's default offset; auto-align a take to the tab's onsets. Manual offset per take until then |
+| Tab follows recorded timing | Onset detection moves the tab (or writes sync points) to match a loose take. Overlaps phases A2/A3 in [15](15-audio-input-and-transcription.md) |
+| MP3 / FLAC / OGG export | WAV only at first |
+| Takes at other speeds | Time-stretch worklet; until then takes play only at 100 % and the synth fills in |
+| Comping, waveform view, multi-input recording, drums | |
+
+**Verify on the reference PC:** G2X Four in WASAPI shared mode, offset spread across takes ±2 ms, no drift over 5 minutes, `getOutputTimestamp()` in WebView2 ([16](16-recording.md#must-be-verified-on-the-reference-pc-cloud-ci-has-no-audio-devices)).
+
 ## M6 — Advanced (pick based on what M2–M5 taught you)
 
 | Feature | Notes |
@@ -114,7 +137,7 @@ Not done: drums and keys editing, Guitar Pro import into the editor, in-app Clau
 | Better drums | Rust sample engine; needs a clock-sync ADR |
 | Audio stem sync | Demucs stems + external-media mode + sync-point editor. Phase A4 in [15](15-audio-input-and-transcription.md) |
 | Pitch/onset detection grading | Spike first: DI signal availability. Planned as phases A0–A3 in [15](15-audio-input-and-transcription.md) |
-| Recording, tuner, transcription of own playing | Planned in [15](15-audio-input-and-transcription.md), phases A1–A2 |
+| Recording, tuner, transcription of own playing | Recording: [R1–R4](#recording-r1r4). Tuner and transcription: [15](15-audio-input-and-transcription.md), phases A1–A2 |
 | Foot controller / MIDI CC mapping | Reuses action ids |
 | Remote MCP + sync | Cloudflare Worker + R2/D1, OAuth. Makes the phone app work |
 | MCP Bundle (`.mcpb`) | Done in 0.1.x–0.4: one-click install into Claude Desktop |

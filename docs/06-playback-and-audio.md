@@ -119,7 +119,7 @@ What you **see** must match what you **hear**. Audio leaves the speakers `output
 The reference user plays through a multi-effects unit that is also the PC's USB audio interface (e.g. Zoom G2X Four into Reaper).
 
 - **Recommended:** set the OS default output (or Fretline's output device, if `setOutputDevice` is supported; verify) to the interface. Headphones on the unit then carry **both** the processed guitar (hardware direct monitoring, ~0 ms) and Fretline's backing (WebView output latency). The guitar never passes through the PC, so there's no added latency on the instrument.
-- Fretline never captures audio in v1. Pitch detection (M6) will need input capture, and that gets its own design doc.
+- Fretline captures the interface's input only while recording a take ([16](16-recording.md), native `cpal` capture). It never monitors it: the guitar still reaches your ears through the unit's direct monitoring.
 - WebView2 audio goes through WASAPI shared mode, which typically adds roughly 10–30 ms of output latency. That's fine for playback, compensated visually, and irrelevant to the guitar signal.
 
 ## Transport features
