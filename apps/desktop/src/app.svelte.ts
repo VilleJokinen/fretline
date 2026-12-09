@@ -521,6 +521,8 @@ export class App {
         if (opens.length) void this.handleCommands(opens);
       });
       rt.onServerUpdated((v) => this.notify(`Updated the Claude server (MCP) to ${v}.`));
+      // A .fretline double-clicked in the file manager, at launch or while running.
+      rt.onOpenFiles?.((files) => void this.importFiles(files));
       if (this.settings.updates.checkAtStartup) setTimeout(() => void this.checkForUpdates(false), UPDATE_CHECK_DELAY_MS);
     }
   }

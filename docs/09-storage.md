@@ -134,12 +134,14 @@ A song is shared as one `.fretline` file (Library → ⇪ on a song → Share). 
 
 The app writes it to the export folder (Settings → General → Exports, default `Downloads/Fretline`) as `<title>.fretline`, adding ` (2)` rather than replacing a file; the browser build downloads it. Entries are stored, not deflated: WAV barely compresses and the song file is small.
 
-Importing a `.fretline` (Import, Ctrl+O or drop) creates a new library song with a new id and restores its takes. Take keys still match because the song file is byte-identical. Checks on import (`apps/desktop/src/library/bundle.ts`):
+Importing a `.fretline` (Import, Ctrl+O, drop, or double-clicking the file: the installers register the extension) creates a new library song with a new id and restores its takes. Take keys still match because the song file is byte-identical. Checks on import (`apps/desktop/src/library/bundle.ts`):
 
 - Any entry path with `..`, `.`, a leading `/`, a drive letter or a backslash rejects the whole bundle. Nothing is unpacked by path anyway: only the names above are read, and takes are written through the recordings commands, which accept only `takes.json` and `<id>.wav`.
 - Limits: bundle ≤ 2 GB, ≤ 1000 entries, song file ≤ 32 MB, each take ≤ 512 MB, ≤ 200 takes, all entries ≤ 2 GB unpacked. Deflated entries (a bundle re-zipped by another tool) are inflated with a running cap, so a zip bomb stops at the limit.
 - Every entry's size and CRC-32 are checked, `bundle.json` must name the format and a version this app knows, there must be exactly one song file, and it goes through the same import check as a plain file (docs/04). Each take must be a WAV.
 - If writing the takes fails, the new song is moved to the trash again so no half-imported song is left.
+
+Opening from the OS: Windows and Linux pass the path as a launch argument; a second launch while Fretline runs hands it to the running app (single-instance plugin) and exits, so Fretline now runs once. macOS sends `RunEvent::Opened`. The paths wait in `open_files.rs` until the UI takes them (`open_files_take`) and are the only paths `open_file_read` will read. On Linux the `.deb` registers the MIME type in the desktop entry, but whether a double-click picks Fretline depends on the desktop environment knowing `application/x-fretline`; "Open with" always works.
 
 ## Backup & sync
 

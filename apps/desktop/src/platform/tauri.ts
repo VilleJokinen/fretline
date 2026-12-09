@@ -134,6 +134,26 @@ export class TauriStore implements KeyValueStore {
 export class TauriRuntime implements RuntimeBridge {
   private last = '';
 
+  onOpenFiles(fn: (files: File[]) => void): void {
+    let busy = Promise.resolve();
+    const take = () =>
+      (busy = busy.then(async () => {
+        const paths = await invoke<string[]>('open_files_take');
+        const files: File[] = [];
+        for (const path of paths) {
+          try {
+            const bytes = await invoke<ArrayBuffer>('open_file_read', { path });
+            files.push(new File([bytes], path.split(/[\\/]/).pop() || 'song.fretline'));
+          } catch (e) {
+            console.error(`reading ${path} failed`, e);
+          }
+        }
+        if (files.length) fn(files);
+      }));
+    void listen('open-files', () => void take());
+    void take();
+  }
+
   report(state: RuntimeState): void {
     const key = JSON.stringify(state);
     if (key === this.last) return;

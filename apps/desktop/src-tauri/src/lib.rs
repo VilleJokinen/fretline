@@ -5,6 +5,7 @@
 mod fsutil;
 mod library;
 mod mcp;
+mod open_files;
 mod paths;
 mod recorder;
 mod recordings;
@@ -20,7 +21,7 @@ use notify_debouncer_mini::{
     new_debouncer, notify::RecursiveMode, DebounceEventResult, DebouncedEventBatch,
 };
 use serde_json::Value;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::ipc::{InvokeBody, Request, Response};
@@ -488,7 +489,10 @@ async fn export_write(request: Request<'_>) -> Result<String, String> {
     };
     let (dir, name) = (PathBuf::from(header("x-dir")?), header("x-file-name")?);
     // Only folders export_dir made.
-    let known = export_dirs().lock().map(|s| s.contains(&dir)).unwrap_or(false);
+    let known = export_dirs()
+        .lock()
+        .map(|s| s.contains(&dir))
+        .unwrap_or(false);
     if !known || !dir.is_dir() {
         return Err("not an export folder".into());
     }
@@ -520,6 +524,30 @@ async fn share_write(request: Request<'_>) -> Result<String, String> {
     let bytes = bytes.clone();
     blocking(move || share::write_bundle(&parent, &name, &bytes).map(|p| p.display().to_string()))
         .await
+}
+
+/// Paths of `.fretline` files the OS asked us to open since the last call.
+#[tauri::command]
+fn open_files_take(open: State<open_files::OpenFiles>) -> Vec<String> {
+    open.take()
+}
+
+/// Bytes of a file from `open_files_take`, sent without JSON encoding.
+#[tauri::command]
+async fn open_file_read(app: tauri::AppHandle, path: String) -> Result<Response, String> {
+    blocking(move || {
+        app.state::<open_files::OpenFiles>()
+            .read(&path)
+            .map(Response::new)
+    })
+    .await
+}
+
+/// Queue files the OS opened and tell the UI.
+fn files_opened(app: &tauri::AppHandle, paths: Vec<PathBuf>) {
+    if app.state::<open_files::OpenFiles>().add(paths) {
+        let _ = app.emit(open_files::EVENT, ());
+    }
 }
 
 #[tauri::command]
@@ -629,10 +657,27 @@ fn start_watcher(app: &tauri::AppHandle, root: PathBuf) -> Result<(), String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // First: a second launch (double-clicking a .fretline while Fretline runs) hands its
+        // arguments to this instance and exits, instead of opening a second window on the library.
+        .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.set_focus();
+            }
+            files_opened(
+                app,
+                open_files::bundle_paths(args.into_iter().skip(1), Path::new(&cwd)),
+            );
+        }))
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(open_files::OpenFiles::default())
         .manage(updater::Pending::default())
         .manage(recorder::Recorder::default())
         .setup(|app| {
+            if let Ok(cwd) = std::env::current_dir() {
+                app.state::<open_files::OpenFiles>()
+                    .add(open_files::bundle_paths(std::env::args().skip(1), &cwd));
+            }
             let root = paths::resolve_data_dir();
             paths::ensure_layout(&root)?;
             fsutil::sweep_tmp(&root, 2);
@@ -700,12 +745,27 @@ pub fn run() {
             export_write,
             export_reveal,
             share_write,
+            open_files_take,
+            open_file_read,
             updater::update_check,
             updater::update_install
         ])
         .build(tauri::generate_context!())
         .expect("error while building Fretline")
         .run(|app, event| {
+            // macOS hands opened files to the running app as URLs, at launch too.
+            #[cfg(target_os = "macos")]
+            if let RunEvent::Opened { urls } = &event {
+                let paths = urls
+                    .iter()
+                    .filter_map(|u| u.to_file_path().ok())
+                    .filter(|p| {
+                        p.extension()
+                            .is_some_and(|e| e.eq_ignore_ascii_case("fretline"))
+                    })
+                    .collect();
+                files_opened(app, paths);
+            }
             if let RunEvent::Exit = event {
                 if let Some(state) = app.try_state::<AppState>() {
                     runtime::remove_heartbeat(&state.root);
