@@ -14,6 +14,7 @@
   import TrackSetupDialog from './components/TrackSetupDialog.svelte';
   import NewSongDialog from './components/NewSongDialog.svelte';
   import HistoryDialog from './components/HistoryDialog.svelte';
+  import ShareDialog from './components/ShareDialog.svelte';
   import SettingsDialog from './components/SettingsDialog.svelte';
   import ShortcutHelp from './components/ShortcutHelp.svelte';
   import CommandPalette from './components/CommandPalette.svelte';
@@ -153,7 +154,7 @@
 </div>
 
 {#if dragging}
-  <div class="drop">Drop Guitar Pro, MusicXML, alphaTex or Song JSON files to import</div>
+  <div class="drop">Drop Guitar Pro, MusicXML, alphaTex, Song JSON or .fretline files to import</div>
 {/if}
 {#if app.toast}
   <div class="toast" role="status">
@@ -169,6 +170,7 @@
 <WelcomeDialog {app} />
 <NewSongDialog {app} />
 <HistoryDialog {app} />
+<ShareDialog {app} />
 <TrackSetupDialog {app} />
 <ShortcutHelp {app} />
 <CommandPalette {app} />

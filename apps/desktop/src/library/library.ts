@@ -20,6 +20,8 @@ export interface SongEntry {
   difficulty?: number;
   /** Someone other than the author changed it (meta.editedBy), e.g. you edited a Claude song. */
   edited?: boolean;
+  /** Stored file name (song.json, source.gp5, or the imported name in the browser build). */
+  fileName?: string;
 }
 
 export interface Revision {
@@ -59,6 +61,11 @@ export interface LibraryBackend {
   readRevision?(id: string, revision: number): Promise<string>;
   /** Songs changed on disk outside the app; `'*'` means rescan everything. */
   onChange?(fn: (ids: string[]) => void): void;
+  /**
+   * Save a song bundle (`.fretline`) where the user gets it: the export folder (`folder`, null =
+   * the default) in the desktop app, a download in the browser. Resolves to where it went.
+   */
+  saveBundle?(fileName: string, bytes: Uint8Array, folder: string | null): Promise<string>;
 }
 
 export const IMPORT_EXTENSIONS = ['.gp', '.gp3', '.gp4', '.gp5', '.gpx', '.musicxml', '.xml', '.mxl', '.atex', '.json'];
@@ -345,7 +352,10 @@ export class BrowserLibrary implements LibraryBackend {
 
   private entryOf(f: StoredFile): SongEntry {
     if (f.format === 'json') {
-      const e = entryFromSongJson(f.id, new TextDecoder().decode(f.bytes), 'imported', f.addedAt, f.title || undefined);
+      const e = {
+        ...entryFromSongJson(f.id, new TextDecoder().decode(f.bytes), 'imported', f.addedAt, f.title || undefined),
+        fileName: f.name,
+      };
       return f.title && f.title !== baseName(f.name) ? { ...e, title: f.title } : e;
     }
     return {
@@ -357,6 +367,7 @@ export class BrowserLibrary implements LibraryBackend {
       format: f.format,
       source: 'imported',
       addedAt: f.addedAt,
+      fileName: f.name,
     };
   }
 
@@ -422,5 +433,16 @@ export class BrowserLibrary implements LibraryBackend {
     const h = f?.history?.find((x) => x.revision === revision);
     if (!h) throw new Error(`revision ${revision} is no longer in the history`);
     return new TextDecoder().decode(h.bytes);
+  }
+
+  /** The browser build has no folders: the bundle is downloaded. */
+  async saveBundle(fileName: string, bytes: Uint8Array): Promise<string> {
+    const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'application/zip' }));
+    const a = Object.assign(document.createElement('a'), { href: url, download: fileName });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    return fileName;
   }
 }

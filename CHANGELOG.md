@@ -6,6 +6,8 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Added
 
+- **Share a song as one file**: Library → ⇪ Share saves a `.fretline` bundle (the song plus, optionally, its recorded takes and offsets) to the export folder. Importing a `.fretline` adds it as a new song with its takes.
+- **Double-click a `.fretline`** to import it into Fretline, also while the app is running. Fretline now runs as a single instance: launching it again focuses the open window.
 - **Export folder setting**: Settings → General → Exports chooses where recording exports go (default `Downloads\Fretline`). Exports and Open folder both use it.
 
 ### Changed

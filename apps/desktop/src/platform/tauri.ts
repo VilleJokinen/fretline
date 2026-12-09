@@ -32,7 +32,7 @@ interface RawEntry {
   modifiedAt: number;
 }
 
-const toEntry = (r: RawEntry): SongEntry => entryFromMeta(r.id, r.meta, r.format, 'imported', r.addedAt);
+const toEntry = (r: RawEntry): SongEntry => ({ ...entryFromMeta(r.id, r.meta, r.format, 'imported', r.addedAt), fileName: r.file });
 
 export class TauriLibrary implements LibraryBackend {
   async list(): Promise<SongEntry[]> {
@@ -97,6 +97,12 @@ export class TauriLibrary implements LibraryBackend {
   onChange(fn: (ids: string[]) => void): void {
     void listen<string[]>('library:changed', (e) => fn(e.payload));
   }
+
+  saveBundle(fileName: string, bytes: Uint8Array, folder: string | null): Promise<string> {
+    const headers: Record<string, string> = { 'x-file-name': encodeURIComponent(fileName) };
+    if (folder) headers['x-folder'] = encodeURIComponent(folder);
+    return invoke<string>('share_write', bytes, { headers });
+  }
 }
 
 /** Synchronous reads from a cache; writes go through to disk in the background. */
@@ -127,6 +133,26 @@ export class TauriStore implements KeyValueStore {
 /** Heartbeat state goes to the Rust shell, which writes runtime/app.json; MCP commands come back. */
 export class TauriRuntime implements RuntimeBridge {
   private last = '';
+
+  onOpenFiles(fn: (files: File[]) => void): void {
+    let busy = Promise.resolve();
+    const take = () =>
+      (busy = busy.then(async () => {
+        const paths = await invoke<string[]>('open_files_take');
+        const files: File[] = [];
+        for (const path of paths) {
+          try {
+            const bytes = await invoke<ArrayBuffer>('open_file_read', { path });
+            files.push(new File([bytes], path.split(/[\\/]/).pop() || 'song.fretline'));
+          } catch (e) {
+            console.error(`reading ${path} failed`, e);
+          }
+        }
+        if (files.length) fn(files);
+      }));
+    void listen('open-files', () => void take());
+    void take();
+  }
 
   report(state: RuntimeState): void {
     const key = JSON.stringify(state);

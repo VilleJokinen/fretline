@@ -43,6 +43,8 @@ export interface RuntimeBridge extends ClaudeBridge, UpdateBridge {
   report(state: RuntimeState): void;
   /** Calls `fn` with queued commands now and whenever more arrive. */
   onCommands(fn: (opens: OpenCommand[], audio: AudioCommand[]) => void): void;
+  /** Calls `fn` with `.fretline` files the OS opened (double-click), now and whenever more arrive. */
+  onOpenFiles?(fn: (files: File[]) => void): void;
 }
 
 /** Song JSON section ids and names, in authored order. Null for imports. */

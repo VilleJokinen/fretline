@@ -38,6 +38,7 @@ import {
 import { EditorSession } from './editor/editor.ts';
 import { editCommandFor, type EditCommand } from './editor/keys.ts';
 import { checkImport } from './library/importCheck.ts';
+import { buildBundle, bundleFileName, importName, isBundleName, readBundle, takeFiles } from './library/bundle.ts';
 import {
   BrowserLibrary,
   isNewSong,
@@ -98,6 +99,7 @@ import { initialState, onPass, stepTiming, type Grade, type TrainerConfig, type 
 import { MemoryStats, StatsWriter, type StatsBackend } from './practice/stats.ts';
 import type { RecorderBackend } from './recording/backend.ts';
 import { RecordSession } from './recording/session.svelte.ts';
+import { parseTakes, removeTake, serializeTakes, type TakesFile } from './recording/takes.ts';
 
 export interface MixerTrack {
   index: number;
@@ -282,7 +284,7 @@ export class App {
     private readonly statsBackend: StatsBackend = new MemoryStats(),
     private readonly onBeforeClose?: (fn: () => Promise<void>) => void,
     readonly soundFonts: SoundFontBackend = new MemorySoundFonts(),
-    recorderBackend?: RecorderBackend,
+    private readonly recorderBackend?: RecorderBackend,
   ) {
     this.rec = recorderBackend ? new RecordSession(this, recorderBackend) : null;
     this.stats = new StatsWriter(statsBackend);
@@ -519,6 +521,8 @@ export class App {
         if (opens.length) void this.handleCommands(opens);
       });
       rt.onServerUpdated((v) => this.notify(`Updated the Claude server (MCP) to ${v}.`));
+      // A .fretline double-clicked in the file manager, at launch or while running.
+      rt.onOpenFiles?.((files) => void this.importFiles(files));
       if (this.settings.updates.checkAtStartup) setTimeout(() => void this.checkForUpdates(false), UPDATE_CHECK_DELAY_MS);
     }
   }
@@ -947,9 +951,16 @@ export class App {
     const list = Array.from(files);
     const failed: string[] = [];
     let last: SongEntry | null = null;
+    const done: string[] = [];
     for (const file of list) {
       try {
         const bytes = new Uint8Array(await file.arrayBuffer());
+        if (isBundleName(file.name)) {
+          const { entry, takes } = await this.importBundle(bytes);
+          last = entry;
+          done.push(takes ? `Imported ${entry.title} with ${takes === 1 ? '1 take' : `${takes} takes`}.` : `Imported ${entry.title}.`);
+          continue;
+        }
         const check = await checkImport(file.name, bytes);
         if (!check.ok) {
           failed.push(`${file.name}: ${check.reason}`);
@@ -966,6 +977,7 @@ export class App {
         failed.push(`${file.name}: ${(e as Error).message}`);
       }
     }
+    if (!failed.length && done.length === 1) this.notify(done[0]!);
     if (failed.length === 1) this.notify(`Can't import ${failed[0]}.`);
     else if (failed.length) {
       console.warn('Imports failed:\n' + failed.join('\n'));
@@ -975,6 +987,106 @@ export class App {
     }
     await this.refreshLibrary();
     if (last) await this.open(last);
+  }
+
+  /**
+   * Add a song bundle (`.fretline`) as a new library song, with its takes when it has
+   * some. The song goes through the same import check as a plain file. If the takes
+   * can't be written, the half-imported song is removed again.
+   */
+  private async importBundle(bytes: Uint8Array): Promise<{ entry: SongEntry; takes: number }> {
+    const b = await readBundle(bytes);
+    const name = importName(b.song);
+    const check = await checkImport(name, b.song.bytes);
+    if (!check.ok) throw new Error(check.reason);
+    let entry = await this.library.add(name, b.song.bytes);
+    this.markOwnWrite(entry.id);
+    // Song JSON keeps its title in the file; other formats take the bundle's (the sharer may have renamed it).
+    if (entry.format !== 'json' && (b.song.title !== entry.title || b.song.artist)) {
+      await this.library.rename(entry.id, b.song.title, b.song.artist);
+      entry = { ...entry, title: b.song.title, artist: b.song.artist };
+    }
+    if (!b.takes) return { entry, takes: 0 };
+    const backend = this.recorderBackend;
+    if (!backend) {
+      this.notify(`Imported ${entry.title}; its takes were left out (this build can't store recordings).`);
+      return { entry, takes: 0 };
+    }
+    try {
+      for (const [file, wav] of b.audio) await backend.write(entry.id, file, wav);
+      await backend.write(entry.id, 'takes.json', new TextEncoder().encode(serializeTakes(b.takes)));
+    } catch (e) {
+      await this.library.remove(entry.id).catch(() => {});
+      throw new Error(`couldn't save its takes: ${(e as Error).message}`, { cause: e });
+    }
+    return { entry, takes: b.audio.size };
+  }
+
+  // ── Share (song bundles, docs/09#song-bundles) ────────────────────────
+
+  /** Song the Share dialog is open for. */
+  shareEntry = $state<SongEntry | null>(null);
+  /** Recorded takes that song has (0 = none, or no recordings in this build). */
+  shareTakeCount = $state(0);
+  shareIncludeTakes = $state(true);
+  shareBusy = $state(false);
+
+  async openShare(entry: SongEntry): Promise<void> {
+    if (entry.source !== 'imported' || !this.library.saveBundle) return;
+    this.shareEntry = entry;
+    this.shareIncludeTakes = true;
+    this.shareTakeCount = 0;
+    const takes = await this.readTakes(entry.id).catch(() => null);
+    if (this.shareEntry?.id === entry.id) this.shareTakeCount = takes ? takeFiles(takes).length : 0;
+  }
+
+  private async readTakes(songId: string): Promise<TakesFile | null> {
+    const bytes = await this.recorderBackend?.read(songId, 'takes.json');
+    return bytes ? parseTakes(new TextDecoder().decode(bytes)) : null;
+  }
+
+  /** Build the bundle for the Share dialog's song and save it to the export folder (a download in the browser). */
+  async shareSong(): Promise<void> {
+    const entry = this.shareEntry;
+    const save = this.library.saveBundle?.bind(this.library);
+    if (!entry || !save || this.shareBusy) return;
+    this.shareBusy = true;
+    try {
+      // The open song may have editor changes waiting for autosave.
+      if (this.current?.id === entry.id) await this.flushSave();
+      const read = await this.library.read(entry.id);
+      if (!read) throw new Error('it is no longer in the library');
+      const bytes = typeof read.data === 'string' ? new TextEncoder().encode(read.data) : read.data;
+      const fallback = { json: 'song.json', atex: 'source.atex', gp: 'source.gp', musicxml: 'source.musicxml' }[entry.format];
+      let takes = this.shareIncludeTakes ? await this.readTakes(entry.id) : null;
+      const audio = new Map<string, Uint8Array>();
+      if (takes)
+        for (const [key, track] of Object.entries(takes.tracks))
+          for (const t of track.takes) {
+            const wav = audio.get(t.file) ?? (await this.recorderBackend!.read(entry.id, t.file));
+            // A take whose audio is gone can't be shared; leave it out rather than fail.
+            if (wav) audio.set(t.file, wav);
+            else takes = removeTake(takes, key, t.id).file;
+          }
+      const bundle = buildBundle({
+        song: { fileName: entry.fileName ?? fallback, bytes, title: entry.title, artist: entry.artist, tags: entry.tags },
+        takes: takes && audio.size ? takes : null,
+        audio,
+      });
+      const where = await save(bundleFileName(entry.title), bundle, this.settings.recording.exportFolder);
+      this.shareEntry = null;
+      const what = audio.size ? `with ${audio.size === 1 ? '1 take' : `${audio.size} takes`}` : 'without takes';
+      const backend = this.recorderBackend;
+      this.notify(
+        `Shared ${entry.title} ${what}: ${where}`,
+        // A path means a folder to show; the browser build downloads and returns just the name.
+        /[\\/]/.test(where) && backend ? { label: 'Show', run: () => void backend.reveal(where).catch(() => {}) } : undefined,
+      );
+    } catch (e) {
+      this.notify(`Couldn't share ${entry.title}: ${(e as Error).message}`);
+    } finally {
+      this.shareBusy = false;
+    }
   }
 
   /** Rename a library song (any format; bundled examples are read-only). */
@@ -1031,7 +1143,7 @@ export class App {
       const input = document.createElement('input');
       input.type = 'file';
       input.multiple = true;
-      input.accept = '.gp,.gp3,.gp4,.gp5,.gpx,.musicxml,.xml,.mxl,.atex,.json';
+      input.accept = '.gp,.gp3,.gp4,.gp5,.gpx,.musicxml,.xml,.mxl,.atex,.json,.fretline';
       input.onchange = () => input.files && void this.importFiles(input.files);
       this.fileInput = input;
     }
