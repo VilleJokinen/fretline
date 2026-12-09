@@ -40,3 +40,4 @@
 | Q8 | Clean DI for pitch detection | Can the user's interface send a dry signal over USB alongside the processed one? | Before M6 pitch work |
 | Q9 | Remote MCP auth | Cloudflare Worker + OAuth vs. token in URL. Needed only for phone use | M6 |
 | Q10 | Svelte vs. React | Svelte chosen ([ADR-0006](adr/0006-svelte-for-ui-chrome.md)). Revisit only if it blocks a needed library | M2 start |
+| Q11 | Transcribing third-party recordings | Own recordings only, or also stem separation plus transcription of commercial songs (local-only, opt-in)? Conflicts with a v1 non-goal in [01](01-vision.md#non-goals-v1). See [15](15-audio-input-and-transcription.md) | Before phase A4 |
