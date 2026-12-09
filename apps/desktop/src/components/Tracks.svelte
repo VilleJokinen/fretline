@@ -59,7 +59,9 @@
               title="My part: play along mutes it"
               aria-label="{t.name} is my part">{t.mine ? '★' : '☆'}</button
             >
-            <span class="name" class:muted={t.mute || (app.myPartMuted && t.mine)} title={t.name}>{i < 8 ? `${i + 1} ` : ''}{t.name}</span>
+            <span class="name" class:muted={t.mute || (app.myPartMuted && t.mine)} title={t.name}
+              >{i < 8 ? `${i + 1} ` : ''}{t.name}{#if app.rec?.replaced.has(t.index)}<span class="take" title="Your recorded take plays instead of the synth">take</span>{/if}</span
+            >
             {#if t.isPercussion}
               <span class="tone dim" title="Drum kit">Drums</span>
             {:else}
@@ -107,6 +109,14 @@
 {/if}
 
 <style>
+  .take {
+    margin-left: 6px;
+    padding: 0 5px;
+    border-radius: 4px;
+    font-size: 10px;
+    text-transform: uppercase;
+    background: color-mix(in srgb, var(--danger) 25%, transparent);
+  }
   .tracks {
     position: relative;
   }

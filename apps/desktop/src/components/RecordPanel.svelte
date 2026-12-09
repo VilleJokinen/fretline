@@ -1,0 +1,367 @@
+<script lang="ts">
+  import type { App } from '../app.svelte.ts';
+  import type { RecordSession } from '../recording/session.svelte.ts';
+  import type { Take } from '../recording/takes.ts';
+  import { OFFSET_RANGE } from '../recording/takes.ts';
+  import { bindingLabel, DEFAULT_SHORTCUTS, type Action } from '../shortcuts/shortcuts.ts';
+
+  let { app, rec }: { app: App; rec: RecordSession } = $props();
+
+  const key = (a: Action) => bindingLabel(app.settings.shortcuts[a] ?? DEFAULT_SHORTCUTS[a]);
+  const busy = $derived(rec.status !== 'idle');
+  const takes = $derived(rec.armed >= 0 ? rec.takesOf(rec.armed) : []);
+  const active = $derived(rec.armed >= 0 ? rec.activeOf(rec.armed) : null);
+  // Meter: peak in dBFS mapped to 0..1 over −60…0 dB.
+  const db = $derived(rec.level.peak > 0 ? 20 * Math.log10(rec.level.peak) : -Infinity);
+  const meter = $derived(Math.max(0, Math.min(1, (db + 60) / 60)));
+  const clipping = $derived(rec.level.peak >= 0.99);
+
+  let renaming = $state<string | null>(null);
+
+  function nudge(t: Take, delta: number) {
+    void rec.nudge(rec.armed, t.id, t.offsetMs + delta);
+  }
+  function onOffsetKey(e: KeyboardEvent, t: Take) {
+    const step = e.shiftKey ? 5 : 1;
+    if (e.key === 'ArrowUp' || e.key === 'ArrowRight') nudge(t, step);
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') nudge(t, -step);
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+  const fmt = (ms: number) => `${ms > 0 ? '+' : ''}${ms.toFixed(ms % 1 ? 1 : 0)} ms`;
+  const dur = (ms: number) => {
+    const s = Math.round(ms / 1000);
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  };
+</script>
+
+<aside class="rec" aria-label="Record">
+  <header>
+    <h2>Record</h2>
+    <button class="ghost" onclick={() => app.toggleRecordPanel()} disabled={busy} title="Close ({key('recordPanel')})" aria-label="Close">×</button>
+  </header>
+
+  {#if !rec.available}
+    <p class="hint">Recording works on songs in your library. Built-in examples can't hold takes; import or create a song first.</p>
+  {:else}
+    <section>
+      <label class="field">
+        <span class="label">Input</span>
+        <select
+          value={app.settings.recording.device ?? ''}
+          disabled={busy}
+          onfocus={() => void rec.refreshDevices()}
+          onchange={(e) => void rec.setDevice(e.currentTarget.value || null)}
+        >
+          <option value="">System default{rec.devices.find((d) => d.isDefault) ? ` (${rec.devices.find((d) => d.isDefault)!.name})` : ''}</option>
+          {#each rec.devices as d (d.id)}<option value={d.id}>{d.name}</option>{/each}
+          {#if app.settings.recording.device && !rec.devices.some((d) => d.id === app.settings.recording.device)}
+            <option value={app.settings.recording.device}>Not connected</option>
+          {/if}
+        </select>
+      </label>
+      <div class="row">
+        <label class="field grow">
+          <span class="label">Channel</span>
+          <select
+            value={app.settings.recording.channel}
+            disabled={busy}
+            onchange={(e) => void rec.setDevice(app.settings.recording.device, e.currentTarget.value as 'mix' | 'left' | 'right')}
+          >
+            <option value="mix">Mix to mono</option>
+            <option value="left">Left / input 1</option>
+            <option value="right">Right / input 2</option>
+          </select>
+        </label>
+        <span class="rate dim">{rec.input ? `${(rec.input.sampleRate / 1000).toFixed(1)} kHz · ${rec.input.channels} ch` : ''}</span>
+      </div>
+      <div class="meter" class:clip={clipping} role="meter" aria-label="Input level" aria-valuemin={-60} aria-valuemax={0} aria-valuenow={Math.max(-60, Math.round(db))}>
+        <div class="bar" style:width="{meter * 100}%"></div>
+      </div>
+      {#if rec.inputError}<p class="warn">{rec.inputError}</p>{/if}
+    </section>
+
+    <section>
+      <label class="field">
+        <span class="label">Track</span>
+        <select value={rec.armed} disabled={busy} onchange={(e) => (rec.armed = Number(e.currentTarget.value))}>
+          {#each app.mixer.filter((t) => !t.isPercussion) as t (t.index)}
+            <option value={t.index}>{t.name}{rec.activeOf(t.index) ? ' · take' : ''}</option>
+          {/each}
+        </select>
+      </label>
+
+      <div class="row actions">
+        <button
+          class="record"
+          class:live={rec.status === 'recording'}
+          disabled={rec.status === 'saving' || rec.status === 'starting' || (rec.status === 'idle' && !!rec.blocker)}
+          onclick={() => void rec.toggleRecord()}
+          title="{rec.status === 'recording' ? 'Stop' : 'Record'} ({key('record')})"
+        >
+          <span class="dot" aria-hidden="true"></span>
+          {rec.status === 'recording' ? 'Stop' : rec.status === 'saving' ? 'Saving…' : rec.status === 'starting' ? 'Starting…' : 'Record'}
+        </button>
+        <span class="dim small">From the cursor at 100 % speed{app.settings.practice.countIn ? ', after the count-in' : ''}.</span>
+      </div>
+      {#if rec.status === 'idle' && rec.blocker}<p class="hint small">{rec.blocker}</p>{/if}
+      {#if rec.message}<p class="msg small" role="status">{rec.message}</p>{/if}
+    </section>
+
+    {#if rec.armed >= 0}
+      <section>
+        <h3>Takes</h3>
+        {#if app.speed !== 1 && active}
+          <p class="hint small">Takes play at 100 % speed only. At {Math.round(app.speed * 100)} % you hear the synth part.</p>
+        {/if}
+        <ul class="takes" role="radiogroup" aria-label="Active take">
+          <li class:on={!active}>
+            <label class="pick">
+              <input type="radio" name="take" checked={!active} disabled={busy} onchange={() => void rec.choose(rec.armed, null)} />
+              <span>Synth (no take)</span>
+            </label>
+          </li>
+          {#each [...takes].reverse() as t (t.id)}
+            <li class:on={active?.id === t.id}>
+              <div class="line">
+                <label class="pick">
+                  <input type="radio" name="take" checked={active?.id === t.id} disabled={busy} onchange={() => void rec.choose(rec.armed, t.id)} />
+                  {#if renaming === t.id}
+                    <!-- svelte-ignore a11y_autofocus -->
+                    <input
+                      class="name-edit"
+                      value={t.name}
+                      autofocus
+                      onkeydown={(e) => {
+                        e.stopPropagation();
+                        if (e.key === 'Enter') e.currentTarget.blur();
+                        if (e.key === 'Escape') renaming = null;
+                      }}
+                      onblur={(e) => {
+                        if (renaming === t.id) void rec.rename(rec.armed, t.id, e.currentTarget.value);
+                        renaming = null;
+                      }}
+                    />
+                  {:else}
+                    <span class="name" ondblclick={() => (renaming = t.id)} role="presentation" title="Double-click to rename">{t.name}</span>
+                  {/if}
+                </label>
+                <span class="dim small">{dur(t.durationMs)}{t.punch ? ` · punch ${t.punch.from + 1}–${t.punch.to + 1}` : ''}</span>
+                <button class="ghost tiny" disabled={busy} onclick={() => void rec.remove(rec.armed, t.id)} title="Delete this take" aria-label="Delete {t.name}">🗑</button>
+              </div>
+              <div class="line offset">
+                <span class="label">Offset</span>
+                <button class="tiny" disabled={t.offsetMs <= OFFSET_RANGE[0]} onclick={(e) => nudge(t, e.shiftKey ? -5 : -1)} title="Earlier by 1 ms (Shift: 5 ms)" aria-label="Earlier">−</button>
+                <input
+                  type="range"
+                  min={-100}
+                  max={100}
+                  step={0.5}
+                  value={t.offsetMs}
+                  oninput={(e) => void rec.nudge(rec.armed, t.id, Number(e.currentTarget.value))}
+                  onkeydown={(e) => onOffsetKey(e, t)}
+                  aria-label="{t.name} offset"
+                  aria-valuetext={fmt(t.offsetMs)}
+                />
+                <button class="tiny" disabled={t.offsetMs >= OFFSET_RANGE[1]} onclick={(e) => nudge(t, e.shiftKey ? 5 : 1)} title="Later by 1 ms (Shift: 5 ms)" aria-label="Later">+</button>
+                <span class="value">{fmt(t.offsetMs)}</span>
+              </div>
+              {#if t.offsetMs !== rec.defaultOffset}
+                <button class="link small" onclick={() => rec.useOffsetAsDefault(t)} title="New takes on this input start with this offset">Use for new takes</button>
+              {/if}
+              {#if t.overruns}<p class="warn small">{t.overruns} samples were lost while recording; timing after the gap is off.</p>{/if}
+            </li>
+          {/each}
+        </ul>
+        <p class="hint small">
+          The active take plays instead of the synth part; the track's mute, solo and volume apply to it. If it sounds late, move the offset
+          earlier (−). The input latency is the same for every take on one device.
+        </p>
+      </section>
+    {/if}
+  {/if}
+</aside>
+
+<style>
+  .rec {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 340px;
+    max-width: 100%;
+    z-index: 6;
+    overflow-y: auto;
+    padding: 12px 14px;
+    box-sizing: border-box;
+    background: var(--surface);
+    border-left: 1px solid var(--border);
+    box-shadow: -6px 0 16px rgb(0 0 0 / 0.18);
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  h2 {
+    margin: 0;
+    font-size: 16px;
+  }
+  h3 {
+    margin: 0 0 6px;
+    font-size: 13px;
+  }
+  section {
+    margin-top: 14px;
+  }
+  .label {
+    display: block;
+    color: var(--text-dim);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .field {
+    display: block;
+    margin-bottom: 8px;
+  }
+  .field select {
+    width: 100%;
+    margin-top: 3px;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .grow {
+    flex: 1;
+  }
+  .rate {
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .dim {
+    color: var(--text-dim);
+  }
+  .small {
+    font-size: 12px;
+  }
+  .hint {
+    color: var(--text-dim);
+    font-size: 13px;
+  }
+  .warn {
+    color: var(--danger);
+    font-size: 12px;
+    margin: 6px 0 0;
+  }
+  .msg {
+    margin: 8px 0 0;
+  }
+  .meter {
+    height: 8px;
+    border-radius: 4px;
+    background: var(--surface2);
+    overflow: hidden;
+  }
+  .meter .bar {
+    height: 100%;
+    background: var(--accent);
+    transition: width 60ms linear;
+  }
+  .meter.clip .bar {
+    background: var(--danger);
+  }
+  .actions {
+    margin-top: 4px;
+  }
+  .record {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 104px;
+    justify-content: center;
+    font-weight: 600;
+  }
+  .record .dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--danger);
+  }
+  .record.live {
+    border-color: var(--danger);
+    background: color-mix(in srgb, var(--danger) 22%, var(--surface2));
+  }
+  .record.live .dot {
+    border-radius: 2px;
+    animation: blink 1s steps(2, start) infinite;
+  }
+  @keyframes blink {
+    to {
+      visibility: hidden;
+    }
+  }
+  .takes {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .takes li {
+    padding: 8px 10px;
+    margin-bottom: 6px;
+    border-radius: 8px;
+    background: var(--surface2);
+    border: 1px solid transparent;
+  }
+  .takes li.on {
+    border-color: var(--accent);
+  }
+  .line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .pick {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1;
+    min-width: 0;
+  }
+  .name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .name-edit {
+    flex: 1;
+    min-width: 0;
+  }
+  .offset {
+    margin-top: 6px;
+  }
+  .offset input[type='range'] {
+    flex: 1;
+    min-width: 0;
+  }
+  .offset .value {
+    width: 64px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
+  }
+  .tiny {
+    padding: 1px 7px;
+    font-size: 12px;
+  }
+  .link {
+    background: none;
+    border: none;
+    padding: 2px 0;
+    color: var(--accent);
+    cursor: pointer;
+  }
+</style>

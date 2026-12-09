@@ -28,7 +28,7 @@ Recording needs the desktop app and a song in the library (Song JSON or import).
 
 ## Formats and storage
 
-- Takes: **WAV, 48 kHz, mono, 24-bit PCM**. Input at another rate is resampled to 48 kHz (windowed sinc). Stereo inputs are mixed to mono, or one channel is used (Settings → Recording → Input channel).
+- Takes: **WAV, 48 kHz, mono, 24-bit PCM**. Input at another rate is resampled to 48 kHz (windowed sinc). Stereo inputs are mixed to mono, or one channel is used (Record panel → Channel).
 - Stored per song, next to the song file, so they move to the trash and back with the song:
 
 ```
@@ -120,19 +120,20 @@ Export (Record panel → Export WAV) writes to `Downloads/Fretline/<song title> 
 
 All files are 48 kHz, start at song time 0 and have the same length (song length plus a 2 s tail), so they line up sample for sample when dropped into a DAW. Takes are placed with their offset. The synth stems use alphaSynth even when SpessaSynth is the playback engine, so the amp sim and reverb are not in the export.
 
-## Settings
+## Record panel
 
-Settings → Recording:
+Open it with **R** (or the Record button in the transport); **Shift+R** starts and stops a recording. The panel holds:
 
-- **Input device** (default: the system's default input) and **Input channel** (Mix, Left, Right).
-- **Default offset** for new takes, per device (filled in automatically from the last offset you set).
+- **Input** device (system default or a named one) and **Channel** (mix to mono, left / input 1, right / input 2), with a level meter. Stored in `settings.json` under `recording`.
+- **Track** to record (any non-drum track) and **Record**.
+- **Takes** of that track: pick the active one or *Synth (no take)*, double-click to rename, delete, and the **offset** slider (−100…+100 ms on the slider, ±1 ms buttons, Shift for 5 ms; ±500 ms stored). *Use for new takes* keeps a take's offset as the starting offset for new takes on that input (`recording.offsets`, per device).
 
 ## Milestones
 
 | Step | Scope | Exit |
 |---|---|---|
 | R1 | Rust capture (`cpal`): device list, open/close input, meter events, record begin/end, host clock; file commands for `recordings/`. TS: WAV codec, resampler, timing fit, take model, with unit tests. | `cargo test` and `bun test` green on CI (Windows, Linux, macOS builds) |
-| R2 | Record panel, Settings → Recording, take player in both engines, takes list (active, rename, delete, offset nudge), Tracks popover badge | Record a take on the reference PC and hear it replace the synth part, in time after nudging |
+| R2 | Record panel (input, channel, meter), take player in both engines, takes list (active, rename, delete, offset nudge), Tracks popover badge | Record a take on the reference PC and hear it replace the synth part, in time after nudging |
 | R3 | Punch-in on the loop range | Punch a 4-bar range with no audible seam |
 | R4 | Export WAV: per track and mix | Exported files line up sample-exactly in Reaper |
 

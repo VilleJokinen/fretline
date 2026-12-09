@@ -1,8 +1,18 @@
 import { mount } from 'svelte';
 import App from './App.svelte';
 import './app.css';
-import { beforeClose, isTauri, TauriLibrary, TauriRuntime, TauriSoundFonts, TauriStats, TauriStore } from './platform/tauri.ts';
+import {
+  beforeClose,
+  isTauri,
+  TauriLibrary,
+  TauriRecorder,
+  TauriRuntime,
+  TauriSoundFonts,
+  TauriStats,
+  TauriStore,
+} from './platform/tauri.ts';
 import { BrowserStats } from './practice/stats.ts';
+import type { RecorderBackend } from './recording/backend.ts';
 
 async function boot() {
   const props = isTauri()
@@ -13,8 +23,13 @@ async function boot() {
         stats: new TauriStats(),
         onBeforeClose: beforeClose,
         soundFonts: new TauriSoundFonts(),
+        recorder: new TauriRecorder(),
       }
-    : { stats: new BrowserStats() };
+    : {
+        stats: new BrowserStats(),
+        // e2e tests inject a fake recorder (e2e/recording.e2e.ts); the browser build has no capture of its own.
+        recorder: (window as unknown as { __fretlineTestRecorder?: RecorderBackend }).__fretlineTestRecorder,
+      };
   mount(App, { target: document.getElementById('app')!, props });
 }
 

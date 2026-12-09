@@ -96,6 +96,8 @@ import { passRange } from './practice/range.ts';
 import { PracticeRecorder, type Finalized } from './practice/recorder.ts';
 import { initialState, onPass, stepTiming, type Grade, type TrainerConfig, type TrainerState } from './practice/speedTrainer.ts';
 import { MemoryStats, StatsWriter, type StatsBackend } from './practice/stats.ts';
+import type { RecorderBackend } from './recording/backend.ts';
+import { RecordSession } from './recording/session.svelte.ts';
 
 export interface MixerTrack {
   index: number;
@@ -245,6 +247,8 @@ export class App {
 
   readonly clock = new PlaybackClock();
   player: AlphaTabPlayer | null = null;
+  /** Recording takes (docs/16); desktop only. */
+  readonly rec: RecordSession | null;
   timeline = $state.raw<Timeline | null>(null);
 
   private keymap: Keymap = buildKeymap();
@@ -278,7 +282,9 @@ export class App {
     private readonly statsBackend: StatsBackend = new MemoryStats(),
     private readonly onBeforeClose?: (fn: () => Promise<void>) => void,
     readonly soundFonts: SoundFontBackend = new MemorySoundFonts(),
+    recorderBackend?: RecorderBackend,
   ) {
+    this.rec = recorderBackend ? new RecordSession(this, recorderBackend) : null;
     this.stats = new StatsWriter(statsBackend);
     this.recorder = new PracticeRecorder((id, events) => {
       this.stats.write(id, events);
@@ -441,6 +447,10 @@ export class App {
       this.rendering = false;
     });
     p.onState.on(({ playing }) => {
+      if (this.rec) {
+        this.rec.player.setContext(p.audioContext);
+        this.rec.player.setPlaying(playing);
+      }
       this.playing = playing;
       this.clock.setPlaying(playing);
       this.onPlayingChanged(playing);
@@ -448,7 +458,12 @@ export class App {
     });
     // alphaTab's currentTime is scaled by playback speed; the clock runs in song
     // time, so map the tick through the tempo map instead.
-    p.onPosition.on(({ tick, isSeek }) => this.timeline && this.clock.sync(tickToMs(this.timeline, tick), isSeek));
+    p.onPosition.on(({ tick, isSeek }) => {
+      if (!this.timeline) return;
+      const ms = tickToMs(this.timeline, tick);
+      this.clock.sync(ms, isSeek);
+      this.rec?.player.position(ms, isSeek, p.countingIn);
+    });
     p.onLoaded.on((s) => this.onScoreLoaded(s));
     p.onRangeSelected.on((r) => this.onRangeSelected(r));
   }
@@ -737,6 +752,7 @@ export class App {
             });
         }
         this.mixer = [...this.mixer];
+        this.rec?.apply();
         this.applyMixer();
         this.applyLoop();
       }
@@ -778,6 +794,7 @@ export class App {
     p.setPrograms(this.programOverrides);
     this.myPartMuted = view.myPartMuted ?? false;
     this.applyMixer();
+    void this.rec?.songLoaded();
     if (shown.join() !== this.loadedTracks.join()) p.showTracks(shown);
     this.loop = view.loop && view.loop.lastBar < s.timeline.bars.length ? view.loop : null;
     this.applyLoop();
@@ -1097,6 +1114,8 @@ export class App {
     this.speed = Math.round(clamp(value, SPEED_RANGE) * 100) / 100;
     if (this.player) this.player.speed = this.speed;
     this.clock.setSpeed(this.speed);
+    // Takes play only at 100 %: the synth fills in at other speeds.
+    if ((from === 1) !== (this.speed === 1)) this.rec?.apply();
     this.saveView();
     if (source === 'trainer') {
       this.recorder.speedChanged(from, this.speed, 'trainer');
@@ -1212,7 +1231,7 @@ export class App {
     const tl = this.timeline;
     if (!p || !tl) return;
     this.passValid = false;
-    const l = this.loop;
+    const l = this.loopSuspended ? null : this.loop;
     p.setLoop(l && l.enabled ? barRange(tl, l.firstBar, l.lastBar) : null, !!l?.enabled && !this.restartsEachPass);
   }
 
@@ -1459,7 +1478,9 @@ export class App {
    * again from the loop start, which plays the count-in bar each time.
    */
   private get restartsEachPass(): boolean {
-    return !!this.loop?.enabled && this.settings.practice.countIn && this.settings.practice.loopCountIn === 'everyPass';
+    return (
+      !this.loopSuspended && !!this.loop?.enabled && this.settings.practice.countIn && this.settings.practice.loopCountIn === 'everyPass'
+    );
   }
 
   private restartPending = false;
@@ -1502,11 +1523,30 @@ export class App {
   private applyMixer(): void {
     const p = this.player;
     if (!p) return;
+    // A track whose take plays instead of the synth: the synth part is muted and the mixer drives the take.
+    const replaced = this.rec?.replaced ?? new Set<number>();
+    const anySolo = this.mixer.some((t) => t.solo);
+    const gains = new Map<number, number>();
     for (const t of this.mixer) {
-      p.setMute(t.index, t.mute || (this.myPartMuted && t.mine));
+      const muted = t.mute || (this.myPartMuted && t.mine);
+      p.setMute(t.index, muted || replaced.has(t.index));
       p.setSolo(t.index, t.solo);
       p.setVolume(t.index, t.volume);
+      gains.set(t.index, muted || (anySolo && !t.solo) ? 0 : t.volume);
     }
+    this.rec?.applyGains(gains, this.settings.audio.masterVolume);
+  }
+
+  /** Re-apply mutes and volumes (takes changed which synth parts play). */
+  refreshMixer(): void {
+    this.applyMixer();
+  }
+
+  /** Loop off while recording; back to the user's loop after. */
+  private loopSuspended = false;
+  suspendLoop(on: boolean): void {
+    this.loopSuspended = on;
+    this.applyLoop();
   }
 
   updateTrack(index: number, patch: Partial<Pick<MixerTrack, 'mute' | 'solo' | 'volume' | 'mine' | 'shown'>>): void {
@@ -1622,6 +1662,7 @@ export class App {
       this.player.reverb = this.settings.audio.reverb;
       this.player.setAmpSim(this.settings.audio.ampSim);
       this.player.setMetronome(this.settings.practice.metronome, this.settings.audio.metronomeVolume);
+      this.applyMixer();
     }
   }
 
@@ -1773,6 +1814,14 @@ export class App {
         return this.toggleTrainer();
       case 'stats':
         this.statsOpen = !this.statsOpen;
+        if (this.statsOpen) void this.rec?.setOpen(false);
+        return;
+      case 'recordPanel':
+        return this.toggleRecordPanel();
+      case 'record':
+        if (!this.rec) return this.notify('Recording needs the desktop app.');
+        if (!this.rec.open) void this.toggleRecordPanel();
+        else void this.rec.toggleRecord();
         return;
       case 'help':
         this.helpOpen = !this.helpOpen;
@@ -1791,6 +1840,14 @@ export class App {
         this.newSongOpen = true;
         return;
     }
+  }
+
+  toggleRecordPanel(): void {
+    const rec = this.rec;
+    if (!rec) return this.notify('Recording needs the desktop app.');
+    const open = !rec.open;
+    if (open) this.statsOpen = false;
+    void rec.setOpen(open);
   }
 
   // ── Edit mode (tab editor preview) ───────────────────────────────────────

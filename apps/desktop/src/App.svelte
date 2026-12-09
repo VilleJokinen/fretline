@@ -5,6 +5,8 @@
   import type { StatsBackend } from './practice/stats.ts';
   import type { KeyValueStore } from './settings/settings.ts';
   import type { SoundFontBackend } from './player/soundfonts.ts';
+  import type { RecorderBackend } from './recording/backend.ts';
+  import RecordPanel from './components/RecordPanel.svelte';
   import Library from './components/Library.svelte';
   import ScoreView from './components/ScoreView.svelte';
   import EditToolbar from './components/EditToolbar.svelte';
@@ -29,6 +31,7 @@
     stats,
     onBeforeClose,
     soundFonts,
+    recorder,
   }: {
     store?: KeyValueStore;
     library?: LibraryBackend;
@@ -36,10 +39,11 @@
     stats?: StatsBackend;
     onBeforeClose?: (fn: () => Promise<void>) => void;
     soundFonts?: SoundFontBackend;
+    recorder?: RecorderBackend;
   } = $props();
 
   // svelte-ignore state_referenced_locally
-  const app = new App(store, library, runtime, stats, onBeforeClose, soundFonts);
+  const app = new App(store, library, runtime, stats, onBeforeClose, soundFonts, recorder);
   (window as unknown as { fretline: App }).fretline = app;
 
   let dragging = $state(false);
@@ -132,6 +136,9 @@
     {/if}
     {#if app.statsOpen && !app.practiceMode}
       <StatsPanel {app} />
+    {/if}
+    {#if app.rec?.open && !app.practiceMode}
+      <RecordPanel {app} rec={app.rec} />
     {/if}
   </main>
   <Transport {app} />

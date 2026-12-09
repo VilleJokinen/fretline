@@ -19,6 +19,7 @@ import {
 import type { KeyValueStore } from '../settings/settings.ts';
 import type { UpdateInfo, UpdateProgress } from '../runtime/updates.ts';
 import type { SoundFontBackend, SoundFontFile } from '../player/soundfonts.ts';
+import type { InputDevice, InputLevel, OpenedInput, RecorderBackend, RecordingInfo } from '../recording/backend.ts';
 
 export { isTauri };
 
@@ -242,36 +243,8 @@ export class TauriSoundFonts implements SoundFontBackend {
 
 // ── Recording (docs/16) ──────────────────────────────────────────────────
 
-export interface InputDevice {
-  id: string;
-  name: string;
-  isDefault: boolean;
-  channels: number;
-  sampleRate: number;
-}
-
-export interface OpenedInput {
-  id: string;
-  name: string;
-  sampleRate: number;
-  channels: number;
-}
-
-export interface RecordingInfo {
-  frames: number;
-  sampleRate: number;
-  overruns: number;
-  stamps: [number, number][];
-  beganAtMs: number;
-}
-
-export interface InputLevel {
-  peak: number;
-  rms: number;
-}
-
 /** Native input capture and the files of a song's recordings/ folder, through the Rust shell. */
-export class TauriRecorder {
+export class TauriRecorder implements RecorderBackend {
   inputs(): Promise<InputDevice[]> {
     return invoke<InputDevice[]>('audio_inputs');
   }
