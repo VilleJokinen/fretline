@@ -297,12 +297,12 @@
             </span>
           </div>
         {/if}
-        <h4>Experimental</h4>
+        <h4>Editor</h4>
         {@render toggle(
-          'Tab editor (preview)',
+          'Tab editor',
           app.settings.display.tabEditor,
           (v) => app.updateSettings((s) => (s.display.tabEditor = v)),
-          'Adds an Edit button (E) for Fretline songs. Saving edits comes in a later version.',
+          'Adds an Edit button (E) and New song for Fretline songs. Edits save automatically.',
         )}
         <h4>Library</h4>
         {@render toggle('Show the example songs', app.settings.library.showExamples, (v) =>

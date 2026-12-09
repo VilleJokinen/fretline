@@ -132,7 +132,7 @@ A song is shared as one `.fretline` file (Library → ⇪ on a song → Share). 
 | `recordings/takes.json` | Optional ("Include recorded takes"): the takes index with offsets and the active take per track (docs/16). |
 | `recordings/<take>.wav` | The audio of every take `takes.json` names. |
 
-The app writes it to the export folder (Settings → Recording, default `Downloads/Fretline`) as `<title>.fretline`, adding ` (2)` rather than replacing a file; the browser build downloads it. Entries are stored, not deflated: WAV barely compresses and the song file is small.
+The app writes it to the export folder (Settings → General → Exports, default `Downloads/Fretline`) as `<title>.fretline`, adding ` (2)` rather than replacing a file; the browser build downloads it. Entries are stored, not deflated: WAV barely compresses and the song file is small.
 
 Importing a `.fretline` (Import, Ctrl+O or drop) creates a new library song with a new id and restores its takes. Take keys still match because the song file is byte-identical. Checks on import (`apps/desktop/src/library/bundle.ts`):
 
