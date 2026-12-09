@@ -15,6 +15,7 @@
   const db = $derived(rec.level.peak > 0 ? 20 * Math.log10(rec.level.peak) : -Infinity);
   const meter = $derived(Math.max(0, Math.min(1, (db + 60) / 60)));
   const clipping = $derived(rec.level.peak >= 0.99);
+  const punchRange = $derived(rec.punchRange);
 
   let renaming = $state<string | null>(null);
 
@@ -103,8 +104,19 @@
           <span class="dot" aria-hidden="true"></span>
           {rec.status === 'recording' ? 'Stop' : rec.status === 'saving' ? 'Saving…' : rec.status === 'starting' ? 'Starting…' : 'Record'}
         </button>
-        <span class="dim small">From the cursor at 100 % speed{app.settings.practice.countIn ? ', after the count-in' : ''}.</span>
+        <span class="dim small">
+          {#if rec.punch && punchRange}
+            Bars {punchRange.first + 1}–{punchRange.last + 1}, with a bar before and after.
+          {:else}
+            From the cursor at 100 % speed{app.settings.practice.countIn ? ', after the count-in' : ''}.
+          {/if}
+        </span>
       </div>
+      <label class="check small" title={punchRange ? '' : 'Set a loop range first ([ and ])'}>
+        <input type="checkbox" bind:checked={rec.punch} disabled={busy || !punchRange} />
+        Punch in on the loop{punchRange ? ` (bars ${punchRange.first + 1}–${punchRange.last + 1})` : ''}:
+        {active ? `a new take from ${active.name} with that range replaced` : 'records just that range'}
+      </label>
       {#if rec.status === 'idle' && rec.blocker}<p class="hint small">{rec.blocker}</p>{/if}
       {#if rec.message}<p class="msg small" role="status">{rec.message}</p>{/if}
     </section>
@@ -180,6 +192,30 @@
         </p>
       </section>
     {/if}
+
+    <section>
+      <h3>Export WAV</h3>
+      <div class="row">
+        <label class="check small inline"><input type="checkbox" bind:checked={rec.exportTracks} disabled={!!rec.exporting} /> Each track</label>
+        <label class="check small inline"><input type="checkbox" bind:checked={rec.exportMix} disabled={!!rec.exporting} /> Mix</label>
+        <button
+          class="export"
+          disabled={!!rec.exporting || busy || (!rec.exportTracks && !rec.exportMix)}
+          onclick={() => void rec.exportWav()}
+          title="48 kHz 24-bit WAVs that start at the song's start, to Downloads/Fretline">Export</button
+        >
+      </div>
+      {#if rec.exporting}<p class="small dim" role="status">{rec.exporting}</p>{/if}
+      {#if rec.exportedTo && !rec.exporting}
+        <p class="small">
+          <button class="link small" onclick={() => rec.showExport()}>Show folder</button>
+        </p>
+      {/if}
+      <p class="hint small">
+        Tracks that aren't muted: your active take, or the synth part. Every file starts at the song's start and has the same length, so they
+        line up in a DAW.
+      </p>
+    </section>
   {/if}
 </aside>
 
@@ -352,6 +388,19 @@
     text-align: right;
     font-variant-numeric: tabular-nums;
     font-size: 12px;
+  }
+  .check {
+    display: flex;
+    gap: 6px;
+    align-items: flex-start;
+    margin-top: 8px;
+  }
+  .inline {
+    margin-top: 0;
+    align-items: center;
+  }
+  .export {
+    margin-left: auto;
   }
   .tiny {
     padding: 1px 7px;

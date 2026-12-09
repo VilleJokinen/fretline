@@ -5,7 +5,9 @@
 import type { App } from '../app.svelte.ts';
 import { tickToMs } from '../player/timeline.ts';
 import type { InputDevice, InputLevel, OpenedInput, RecorderBackend } from './backend.ts';
+import { alignTake, exportStamp, fit, mixdown, stemFileName, type Stem } from './mix.ts';
 import { peak, placeRecording } from './place.ts';
+import { PUNCH_FADE_MS, splice } from './splice.ts';
 import { TakePlayer, type TakeVoice } from './takePlayer.ts';
 import {
   activeTake,
@@ -35,6 +37,8 @@ const PRE_ROLL_KEEP_MS = 1000;
 const MIN_EVENTS = 10;
 /** Below this peak a take is almost certainly the wrong input (or a muted one). */
 const SILENT_PEAK = 0.002;
+/** Exports run this long past the song's end, for ringing notes and late takes. */
+const EXPORT_TAIL_MS = 2000;
 
 export type RecordStatus = 'idle' | 'starting' | 'recording' | 'saving';
 
@@ -51,6 +55,8 @@ interface Run {
   stopAtMs: number;
   keepToMs: number;
   restore: { speed: number };
+  /** Punch-in: played bars replaced (inclusive), their song-time range, and the take punched into. */
+  punch: { first: number; last: number; fromMs: number; toMs: number; base: Take | null } | null;
   unsub: (() => void)[];
   device: string;
 }
@@ -65,11 +71,19 @@ export class RecordSession {
   /** Track index that records. */
   armed = $state(-1);
   status = $state<RecordStatus>('idle');
+  /** Record only the loop range (punch-in), with a bar of pre-roll and post-roll. */
+  punch = $state(false);
   /** Last result or problem, shown in the panel. */
   message = $state<string | null>(null);
   takes = $state.raw<TakesFile>(emptyTakes());
   /** Bumped when loaded take audio changes, so `replaced` is reactive. */
   private version = $state(0);
+  /** Export progress text while exporting, else null. */
+  exporting = $state<string | null>(null);
+  /** Folder of the last export, for "Show folder". */
+  exportedTo = $state<string | null>(null);
+  exportTracks = $state(true);
+  exportMix = $state(true);
   /** Takes whose audio is loaded (id → samples at TAKE_RATE). */
   private readonly audio = new Map<string, Float32Array>();
   private readonly voices = new Map<string, TakeVoice>();
@@ -245,9 +259,11 @@ export class RecordSession {
       const v = take ? this.voiceFor(take) : null;
       if (v) voices.set(t.index, v);
     }
+    // While recording, the armed track's take is quiet: you hear yourself through the interface.
+    if (this.run) voices.delete(this.run.track);
     this.player.setVoices(voices);
     this.version++;
-    this.player.silent = this.app.speed !== 1 || (this.run !== null && voices.has(this.run.track));
+    this.player.silent = this.app.speed !== 1;
     this.app.refreshMixer();
   }
 
@@ -313,6 +329,16 @@ export class RecordSession {
 
   // ── Recording ────────────────────────────────────────────────────────
 
+  /** The loop range as a punch range: played bars and song times, or null without a loop. */
+  get punchRange(): { first: number; last: number; fromMs: number; toMs: number } | null {
+    const tl = this.app.timeline;
+    const l = this.app.loop;
+    if (!tl || !l) return null;
+    const a = tl.bars[l.firstBar];
+    const b = tl.bars[l.lastBar];
+    return a && b ? { first: l.firstBar, last: l.lastBar, fromMs: a.startMs, toMs: b.endMs } : null;
+  }
+
   /** Why Record can't start now, or null. */
   get blocker(): string | null {
     if (!this.available) return 'Recording works on songs in your library, not the built-in examples.';
@@ -343,6 +369,9 @@ export class RecordSession {
     if (app.speed !== 1) app.setSpeed(1);
     app.suspendLoop(true);
     try {
+      const range = this.punch ? this.punchRange : null;
+      if (this.punch && !range) throw new Error('set a loop range to punch in');
+      if (range) app.seekBar(Math.max(0, range.first - 1));
       const clock = await this.syncClocks();
       const fromTick = p.tickPosition;
       const playFromMs = tickToMs(tl, fromTick);
@@ -356,9 +385,10 @@ export class RecordSession {
         outputSamples: [],
         hostMinusCtx: [],
         playFromMs,
-        stopAtMs: songEndMs + 1500,
+        stopAtMs: range ? (tl.bars[range.last + 1]?.endMs ?? range.toMs + 1000) : songEndMs + 1500,
         keepToMs: Infinity,
         restore,
+        punch: range ? { ...range, base: this.activeOf(this.armed) } : null,
         unsub: [],
         device: this.input?.name ?? '',
       };
@@ -396,6 +426,8 @@ export class RecordSession {
     const tl = app.timeline;
     const ctx = p?.audioContext;
     if (!run || this.status !== 'recording' || !p || !tl || !ctx) return;
+    // Seeks queued before playback started (the punch pre-roll, a click just before Record) arrive late: ignore them.
+    if (isSeek && !run.anchor.count) return;
     if (isSeek) {
       // A seek breaks the run's timing: keep what was recorded before it.
       run.keepToMs = Math.min(run.keepToMs, run.anchor.count ? run.anchor.songMsAt(ctx.currentTime * 1000) : run.playFromMs);
@@ -427,36 +459,47 @@ export class RecordSession {
       if (run.anchor.count < MIN_EVENTS) throw new Error('playback stopped too soon to place the take');
       const fallback = median(run.hostMinusCtx) + (app.player?.outputLatencyMs ?? 0);
       const mapping = { clockOffset: run.clock.offset, ctxAnchor: run.anchor.anchor, outputMap: outputMap(run.outputSamples, fallback) };
-      const placed = placeRecording(
-        {
-          samples: f32FromBytes(samples),
-          sampleRate: info.sampleRate,
-          stamps: info.stamps,
-          beganAtMs: info.beganAtMs,
-          overruns: info.overruns,
-        },
-        mapping,
-        Math.max(0, run.playFromMs - PRE_ROLL_KEEP_MS),
-        run.keepToMs,
-      );
+      const raw = {
+        samples: f32FromBytes(samples),
+        sampleRate: info.sampleRate,
+        stamps: info.stamps,
+        beganAtMs: info.beganAtMs,
+        overruns: info.overruns,
+      };
+      const punch = run.punch;
+      const baseAudio = punch?.base ? this.audio.get(punch.base.id) : undefined;
+      // Takes play at startMs + offset. A punch keeps the base take's offset (same input, same latency),
+      // so the range to replace in the take's own time is the song range minus that offset.
+      const offsetMs = punch?.base && baseAudio ? punch.base.offsetMs : this.defaultOffset;
+      const keepFrom = punch ? punch.fromMs - offsetMs - PUNCH_FADE_MS : Math.max(0, run.playFromMs - PRE_ROLL_KEEP_MS);
+      const keepTo = punch ? Math.min(run.keepToMs, punch.toMs - offsetMs + PUNCH_FADE_MS) : run.keepToMs;
+      const placed = placeRecording(raw, mapping, keepFrom, keepTo);
       if (!placed.samples.length) throw new Error('nothing was recorded');
+      let clip = { samples: placed.samples, startMs: placed.startMs };
+      if (punch?.base && baseAudio)
+        clip = splice({ samples: baseAudio, startMs: punch.base.startMs }, clip, punch.fromMs - offsetMs, punch.toMs - offsetMs, TAKE_RATE);
       const id = newTakeId();
       const take: Take = {
         id,
         name: nextTakeName(this.takes, run.key),
         file: `${id}.wav`,
         createdAt: new Date().toISOString(),
-        startMs: Math.round(placed.startMs * 100) / 100,
-        offsetMs: this.defaultOffset,
-        durationMs: Math.round((placed.samples.length / TAKE_RATE) * 1000),
+        startMs: Math.round(clip.startMs * 100) / 100,
+        offsetMs,
+        durationMs: Math.round((clip.samples.length / TAKE_RATE) * 1000),
       };
+      if (punch?.base && baseAudio) take.punch = { from: punch.first, to: punch.last, base: punch.base.id };
       if (run.device) take.device = run.device;
       if (info.overruns > 0) take.overruns = info.overruns;
-      await this.backend.write(run.songId, take.file, encodeWav({ sampleRate: TAKE_RATE, channels: [placed.samples] }));
+      await this.backend.write(run.songId, take.file, encodeWav({ sampleRate: TAKE_RATE, channels: [clip.samples] }));
       const base = run.songId === this.songId ? this.takes : emptyTakes();
       await this.saveTakes(run.songId, addTake(base, run.key, take));
-      if (run.songId === this.songId) this.audio.set(id, placed.samples);
-      const notes: string[] = [`${take.name} saved (${(take.durationMs / 1000).toFixed(1)} s).`];
+      if (run.songId === this.songId) this.audio.set(id, clip.samples);
+      const notes: string[] = [
+        take.punch
+          ? `${take.name} saved: ${punch!.base!.name} with bars ${punch!.first + 1}–${punch!.last + 1} replaced.`
+          : `${take.name} saved (${(take.durationMs / 1000).toFixed(1)} s).`,
+      ];
       if (peak(placed.samples) < SILENT_PEAK)
         notes.push('It is silent: check the input and channel, and that Windows lets desktop apps use the microphone.');
       if (info.overruns > 0) notes.push(`${info.overruns} samples were lost, so its timing after the gap is off.`);
@@ -490,6 +533,64 @@ export class RecordSession {
     }
     this.app.suspendLoop(false);
     this.apply();
+  }
+
+  // ── Export (docs/16#export) ──────────────────────────────────────────
+
+  /**
+   * Write each audible track (its active take, or its synth part) and a mix as 48 kHz 24-bit
+   * WAVs that all start at song time 0 and have the same length.
+   */
+  async exportWav(): Promise<void> {
+    const app = this.app;
+    const p = app.player;
+    const tl = app.timeline;
+    if (!p || !tl || this.exporting || this.status !== 'idle' || (!this.exportTracks && !this.exportMix)) return;
+    if (app.playing) p.pause();
+    this.exportedTo = null;
+    this.message = null;
+    try {
+      const frames = Math.round(((tl.totalMs + EXPORT_TAIL_MS) * TAKE_RATE) / 1000);
+      const anySolo = app.mixer.some((t) => t.solo);
+      const tracks = app.mixer.filter((t) => !t.mute && (!anySolo || t.solo));
+      if (!tracks.length) throw new Error('every track is muted');
+      const soundFont = await app.soundFontBytes();
+      const stems: (Stem & { name: string })[] = [];
+      for (const [n, t] of tracks.entries()) {
+        this.exporting = `Rendering ${t.name} (${n + 1}/${tracks.length})…`;
+        const take = this.activeOf(t.index);
+        const audio = take ? this.audio.get(take.id) : undefined;
+        if (take && audio) {
+          stems.push({ name: t.name, volume: t.volume, channels: [alignTake(audio, take.startMs + take.offsetMs, frames, TAKE_RATE)] });
+        } else {
+          const [l, r] = await p.renderAudio(new Map([[t.index, 1]]), soundFont, TAKE_RATE);
+          stems.push({ name: t.name, volume: t.volume, channels: [fit(l, frames), fit(r, frames)] });
+        }
+      }
+      const dir = await this.backend.exportDir(app.current?.title || 'Fretline song', exportStamp());
+      if (this.exportTracks)
+        for (const [n, s] of stems.entries()) {
+          this.exporting = `Writing ${s.name}…`;
+          await this.backend.exportWrite(dir, stemFileName(n, s.name), encodeWav({ sampleRate: TAKE_RATE, channels: s.channels }));
+        }
+      let note = '';
+      if (this.exportMix) {
+        this.exporting = 'Writing the mix…';
+        const mix = mixdown(stems, frames);
+        await this.backend.exportWrite(dir, 'Mix.wav', encodeWav({ sampleRate: TAKE_RATE, channels: mix.channels }));
+        if (mix.gain < 1) note = ` The mix was turned down ${(-20 * Math.log10(mix.gain)).toFixed(1)} dB so it doesn't clip.`;
+      }
+      this.exportedTo = dir;
+      this.message = `Exported ${this.exportTracks ? `${stems.length} track${stems.length === 1 ? '' : 's'}` : ''}${this.exportTracks && this.exportMix ? ' and ' : ''}${this.exportMix ? 'a mix' : ''}.${note}`;
+    } catch (e) {
+      this.message = `Export failed: ${errText(e)}`;
+    } finally {
+      this.exporting = null;
+    }
+  }
+
+  showExport(): void {
+    if (this.exportedTo) void this.backend.reveal(this.exportedTo).catch((e) => (this.message = `Couldn't open the folder: ${errText(e)}`));
   }
 
   destroy(): void {
