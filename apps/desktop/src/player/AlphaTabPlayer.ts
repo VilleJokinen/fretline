@@ -796,6 +796,36 @@ export class AlphaTabPlayer {
     return cache && beat ? cache.getBeatStart(beat) : null;
   }
 
+  /**
+   * Ticks where a track's notes start, in played order (repeats included), one per beat:
+   * what a recorded take of the track should line up with (Auto-align, docs/17). Rests,
+   * beats of only tied notes, and grace notes are left out.
+   */
+  noteStartTicks(trackIndex: number): number[] {
+    const track = this.api.score?.tracks[trackIndex];
+    const cache = this.api.tickCache;
+    if (!track || !cache) return [];
+    const perBar = new Map<number, number[]>();
+    const starts = (barIndex: number): number[] => {
+      let out = perBar.get(barIndex);
+      if (out) return out;
+      const set = new Set<number>();
+      for (const staff of track.staves)
+        for (const voice of staff.bars[barIndex]?.voices ?? [])
+          for (const beat of voice.beats) {
+            if (beat.isRest || beat.graceType !== alphaTab.model.GraceType.None) continue;
+            if (!beat.notes.length || beat.notes.every((n) => n.isTieDestination)) continue;
+            set.add(beat.playbackStart);
+          }
+      out = [...set];
+      perBar.set(barIndex, out);
+      return out;
+    };
+    const ticks: number[] = [];
+    for (const mb of cache.masterBars) for (const t of starts(mb.masterBar.index)) ticks.push(mb.start + t);
+    return ticks.sort((a, b) => a - b);
+  }
+
   /** The beat and string under a point of the score (in the score's coordinates), for clicks in edit mode. */
   hitTest(x: number, y: number): { trackIndex: number; masterBar: number; beat: number; string: number } | null {
     const lookup = this.api.boundsLookup;

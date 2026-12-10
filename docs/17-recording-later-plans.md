@@ -6,7 +6,7 @@ Three items decided on 2026-12-09 to leave out of R1–R4. None is scheduled; th
 |---|---|---|---|
 | [Automatic latency calibration](#automatic-latency-calibration) | 2–3 days | Yes (a loopback or acoustic path) | R2 timing chain |
 | [MP3 / FLAC export](#mp3--flac-export) | FLAC 1 day, MP3 2 days | No for encoding, yes for a listening check | R4 export |
-| [Automatic timing fix for takes](#automatic-timing-fix-for-takes) | 1 week for the offset step, more for per-bar | Yes, for real takes | Onset detection (15 phase A2) |
+| [Automatic timing fix for takes](#automatic-timing-fix-for-takes) (offset step built) | 1 week for the offset step, more for per-bar | Yes, for real takes | Onset detection (15 phase A2) |
 
 Suggested order: calibration first (it makes every later take start closer to right and gives the onset code a test bench), then FLAC, then the timing fix. MP3 only if someone asks.
 
@@ -64,6 +64,8 @@ Recommendation: ship FLAC first. Do MP3 with LAME at 320 kbps CBR / V0 only when
 Two different problems share this name. Do them in this order; the second is optional.
 
 ### 1. Automatic offset (global shift)
+
+**Status: built** (Record panel → each take → *Auto-align*; `src/recording/onsets.ts`, `src/recording/autoAlign.ts`). Not yet tried on real takes: see the checklist in the PR. Differences from the plan below: onsets are log spectral flux at ~24 kHz (21 ms frames, 5 ms hop), then placed on a high-passed envelope (30 % of the rise) so a note over a ringing one is timed to within a couple of ms; the score is an F-measure of take onsets (strength-weighted) and expected notes, with a 10 % penalty at ±150 ms so a steady 16th riff picks the small shift; expected notes with no take onset within 200 ms are left out (gaps, partial takes); the confidence shown is that F-measure at the final shift. Expected notes are one per beat from the alphaTab score in played order (rests, tied-only beats and grace notes left out), so imported files work too. A result applies at once and *Undo Auto-align* puts the old offset back.
 
 **Problem.** A take sits a constant amount early or late of the grid even after calibration, because the player lagged the click or the headphone mix did.
 

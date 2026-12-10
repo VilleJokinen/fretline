@@ -6,7 +6,7 @@ Status: **built** (R1–R4), waiting on the reference-PC checks below. Design de
 
 1. Open a song from the library, pick a guitar or bass track and press Record. The song plays (tabs, synth backing, metronome and count-in as usual) and Fretline records your audio interface's input (for example a Line 6 G2X Four as a Windows input device).
 2. The recording becomes a **take** of that track. The active take **replaces the synth part** of the track in playback. Mute, solo and volume of the track apply to the take.
-3. Each take has a **timing offset** in ms that you nudge until it sits on the beat. That cancels input latency.
+3. Each take has a **timing offset** in ms that you nudge until it sits on the beat, or let *Auto-align* find from the notes in the take (docs/17). That cancels input latency.
 4. A track keeps **several takes**. Choose which one is active, or none to hear the synth again.
 5. **Punch-in:** set a loop range, turn Punch on and record again. Fretline plays from one bar before the range, records, and makes a new take where only the range is replaced (short crossfades at both ends). The old take stays.
 6. **Export** writes WAV files: one per track (the active take, or the synth part for tracks without one) and a combined mix. All files start at the song's start and have the same length, so they line up in any DAW.
