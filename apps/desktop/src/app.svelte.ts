@@ -45,10 +45,12 @@ import {
   importName,
   isBundleName,
   manifestText,
-  readBundle,
+  openBundle,
   songFileName,
   takeFiles,
+  type NamedSource,
 } from './library/bundle.ts';
+import { blobSource, type ByteSource } from './library/zip.ts';
 import {
   BrowserLibrary,
   isNewSong,
@@ -965,20 +967,21 @@ export class App {
   }
   private pendingBar: number | null = null;
 
-  async importFiles(files: FileList | File[]): Promise<void> {
+  async importFiles(files: FileList | (File | NamedSource)[]): Promise<void> {
     const list = Array.from(files);
     const failed: string[] = [];
     let last: SongEntry | null = null;
     const done: string[] = [];
     for (const file of list) {
       try {
-        const bytes = new Uint8Array(await file.arrayBuffer());
         if (isBundleName(file.name)) {
-          const { entry, takes } = await this.importBundle(bytes);
+          // Read in pieces: a bundle with many takes is gigabytes.
+          const { entry, takes } = await this.importBundle('read' in file ? file : blobSource(file));
           last = entry;
           done.push(takes ? `Imported ${entry.title} with ${takes === 1 ? '1 take' : `${takes} takes`}.` : `Imported ${entry.title}.`);
           continue;
         }
+        const bytes = 'read' in file ? await file.read(0, file.size) : new Uint8Array(await file.arrayBuffer());
         const check = await checkImport(file.name, bytes);
         if (!check.ok) {
           failed.push(`${file.name}: ${check.reason}`);
@@ -1012,8 +1015,8 @@ export class App {
    * some. The song goes through the same import check as a plain file. If the takes
    * can't be written, the half-imported song is removed again.
    */
-  private async importBundle(bytes: Uint8Array): Promise<{ entry: SongEntry; takes: number }> {
-    const b = await readBundle(bytes);
+  private async importBundle(source: ByteSource): Promise<{ entry: SongEntry; takes: number }> {
+    const b = await openBundle(source);
     const name = importName(b.song);
     const check = await checkImport(name, b.song.bytes);
     if (!check.ok) throw new Error(check.reason);
@@ -1031,13 +1034,14 @@ export class App {
       return { entry, takes: 0 };
     }
     try {
-      for (const [file, wav] of b.audio) await backend.write(entry.id, file, wav);
+      // One take at a time, so memory holds the largest take, not the whole bundle.
+      for (const file of b.files) await backend.write(entry.id, file, await b.readAudio(file));
       await backend.write(entry.id, 'takes.json', new TextEncoder().encode(serializeTakes(b.takes)));
     } catch (e) {
       await this.library.remove(entry.id).catch(() => {});
       throw new Error(`couldn't save its takes: ${(e as Error).message}`, { cause: e });
     }
-    return { entry, takes: b.audio.size };
+    return { entry, takes: b.files.length };
   }
 
   // ── Share (song bundles, docs/09#song-bundles) ────────────────────────

@@ -13,7 +13,7 @@
  */
 import { formatOf } from './library.ts';
 import { parseTakes, isTakeFileName, serializeTakes, type TakesFile } from '../recording/takes.ts';
-import { readZip, writeZip, type ZipInput } from './zip.ts';
+import { bytesSource, readZip, writeZip, type ByteSource, type ZipInput } from './zip.ts';
 
 export const BUNDLE_EXT = '.fretline';
 export const BUNDLE_FORMAT = 'fretline.bundle';
@@ -47,6 +47,9 @@ export interface BundleContent {
   /** Take file name → WAV bytes, for every take in `takes`. */
   audio: Map<string, Uint8Array>;
 }
+
+/** A file to import that is read in pieces (a `File`, or a path the OS opened). */
+export type NamedSource = ByteSource & { name: string };
 
 export const isBundleName = (name: string) => name.toLowerCase().endsWith(BUNDLE_EXT);
 
@@ -128,10 +131,27 @@ const isWav = (b: Uint8Array) =>
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 
-/** Unpack and check a bundle. Throws an Error with a message for the user when it can't be imported. */
-export async function readBundle(bytes: Uint8Array): Promise<BundleContent> {
-  if (bytes.length > LIMITS.bundle) throw new Error('the bundle is larger than 2 GB');
-  const entries = readZip(bytes, LIMITS.entries);
+/** A bundle that has been checked but whose take audio is still in the file. */
+export interface OpenedBundle {
+  song: BundleSong;
+  /** null: the bundle carries no takes. */
+  takes: TakesFile | null;
+  /** The audio files `takes` names, in a fixed order. */
+  files: string[];
+  /** Read one take's WAV (checked). Only this one is held in memory; the caller drops it after use. */
+  readAudio(file: string): Promise<Uint8Array>;
+}
+
+/**
+ * Check a bundle and read its song and takes index. The audio stays in the source and is
+ * read one take at a time through `readAudio`, so a bundle of many gigabytes imports in
+ * the memory of its largest take. Throws an Error with a message for the user when it
+ * can't be imported.
+ */
+export async function openBundle(input: Uint8Array | ByteSource): Promise<OpenedBundle> {
+  const src = input instanceof Uint8Array ? bytesSource(input) : input;
+  if (src.size > LIMITS.bundle) throw new Error('the bundle is larger than 2 GB');
+  const entries = await readZip(src, LIMITS.entries);
   const bad = entries.find((e) => unsafePath(e.name));
   if (bad) throw new Error(`unsafe file path in the bundle: ${bad.name}`);
   const total = entries.reduce((n, e) => n + e.size, 0);
@@ -171,19 +191,32 @@ export async function readBundle(bytes: Uint8Array): Promise<BundleContent> {
 
   // Takes: only files takes.json names are read; anything else in recordings/ is ignored.
   const index = byName.get('recordings/takes.json');
-  if (!index) return { song, takes: null, audio: new Map() };
+  if (!index) return { song, takes: null, files: [], readAudio: () => Promise.reject(new Error('the bundle has no takes')) };
   const takes = parseTakes(new TextDecoder().decode(await index.read(4 * MiB)));
   const files = takeFiles(takes);
   if (files.length > LIMITS.takes) throw new Error(`too many takes in the bundle (${files.length})`);
+  for (const f of files)
+    if (!isTakeFileName(f) || !byName.has(`recordings/${f}`)) throw new Error(`the audio of a take (${f}) is missing from the bundle`);
+  return {
+    song,
+    takes: files.length ? takes : null,
+    files,
+    async readAudio(f) {
+      const e = files.includes(f) ? byName.get(`recordings/${f}`) : undefined;
+      if (!e) throw new Error(`the audio of a take (${f}) is missing from the bundle`);
+      const wav = await e.read(LIMITS.take);
+      if (!isWav(wav)) throw new Error(`${f} is not a WAV file`);
+      return wav;
+    },
+  };
+}
+
+/** Unpack a whole bundle into memory (small bundles, tests). The app imports through `openBundle`. */
+export async function readBundle(input: Uint8Array | ByteSource): Promise<BundleContent> {
+  const b = await openBundle(input);
   const audio = new Map<string, Uint8Array>();
-  for (const f of files) {
-    const e = isTakeFileName(f) ? byName.get(`recordings/${f}`) : undefined;
-    if (!e) throw new Error(`the audio of a take (${f}) is missing from the bundle`);
-    const wav = await e.read(LIMITS.take);
-    if (!isWav(wav)) throw new Error(`${f} is not a WAV file`);
-    audio.set(f, wav);
-  }
-  return { song, takes: files.length ? takes : null, audio };
+  for (const f of b.files) audio.set(f, await b.readAudio(f));
+  return { song: b.song, takes: b.takes, audio };
 }
 
 /** File name for the import check and the library: the title with the song file's extension. */
