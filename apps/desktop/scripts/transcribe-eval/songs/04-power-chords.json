@@ -1,0 +1,526 @@
+{
+  "format": "fretline.song",
+  "version": 1,
+  "meta": {
+    "title": "Eval 4: Power chord progression",
+    "artist": "Fretline eval",
+    "author": "user",
+    "license": "original",
+    "description": "Eval exercise. E5, A5, D5, B5 power chords on the low strings, half notes then quarters.",
+    "tags": ["eval", "power-chords", "beginner"],
+    "difficulty": 1,
+    "practice": {
+      "focus": ["timing", "clean-notes"],
+      "notes": "Strum the three strings together, let each chord ring until the next."
+    }
+  },
+  "tempo": 80,
+  "timeSignature": [4, 4],
+  "tracks": [
+    {
+      "id": "gtr",
+      "name": "Guitar",
+      "kind": "guitar",
+      "role": "lead",
+      "instrument": "clean_guitar",
+      "tuningName": "Standard E",
+      "tuning": ["E4", "B3", "G3", "D3", "A2", "E2"]
+    }
+  ],
+  "sections": [
+    {
+      "id": "half",
+      "name": "Half notes",
+      "repeat": 2,
+      "bars": [
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                {
+                  "d": 2,
+                  "notes": [
+                    {
+                      "s": 6,
+                      "f": 0
+                    },
+                    {
+                      "s": 5,
+                      "f": 2
+                    },
+                    {
+                      "s": 4,
+                      "f": 2
+                    }
+                  ],
+                  "chord": "E5"
+                },
+                {
+                  "d": 2,
+                  "notes": [
+                    {
+                      "s": 6,
+                      "f": 0
+                    },
+                    {
+                      "s": 5,
+                      "f": 2
+                    },
+                    {
+                      "s": 4,
+                      "f": 2
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                {
+                  "d": 2,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 0
+                    },
+                    {
+                      "s": 4,
+                      "f": 2
+                    },
+                    {
+                      "s": 3,
+                      "f": 2
+                    }
+                  ],
+                  "chord": "A5"
+                },
+                {
+                  "d": 2,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 0
+                    },
+                    {
+                      "s": 4,
+                      "f": 2
+                    },
+                    {
+                      "s": 3,
+                      "f": 2
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                {
+                  "d": 2,
+                  "notes": [
+                    {
+                      "s": 4,
+                      "f": 0
+                    },
+                    {
+                      "s": 3,
+                      "f": 2
+                    },
+                    {
+                      "s": 2,
+                      "f": 3
+                    }
+                  ],
+                  "chord": "D5"
+                },
+                {
+                  "d": 2,
+                  "notes": [
+                    {
+                      "s": 4,
+                      "f": 0
+                    },
+                    {
+                      "s": 3,
+                      "f": 2
+                    },
+                    {
+                      "s": 2,
+                      "f": 3
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                {
+                  "d": 2,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 0
+                    },
+                    {
+                      "s": 4,
+                      "f": 2
+                    },
+                    {
+                      "s": 3,
+                      "f": 2
+                    }
+                  ],
+                  "chord": "A5"
+                },
+                {
+                  "d": 2,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 0
+                    },
+                    {
+                      "s": 4,
+                      "f": 2
+                    },
+                    {
+                      "s": 3,
+                      "f": 2
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "quarter",
+      "name": "Quarter notes",
+      "repeat": 2,
+      "bars": [
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 6,
+                      "f": 0
+                    },
+                    {
+                      "s": 5,
+                      "f": 2
+                    },
+                    {
+                      "s": 4,
+                      "f": 2
+                    }
+                  ],
+                  "chord": "E5"
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 6,
+                      "f": 0
+                    },
+                    {
+                      "s": 5,
+                      "f": 2
+                    },
+                    {
+                      "s": 4,
+                      "f": 2
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 6,
+                      "f": 0
+                    },
+                    {
+                      "s": 5,
+                      "f": 2
+                    },
+                    {
+                      "s": 4,
+                      "f": 2
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 6,
+                      "f": 0
+                    },
+                    {
+                      "s": 5,
+                      "f": 2
+                    },
+                    {
+                      "s": 4,
+                      "f": 2
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 6,
+                      "f": 3
+                    },
+                    {
+                      "s": 5,
+                      "f": 5
+                    },
+                    {
+                      "s": 4,
+                      "f": 5
+                    }
+                  ],
+                  "chord": "G5"
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 6,
+                      "f": 3
+                    },
+                    {
+                      "s": 5,
+                      "f": 5
+                    },
+                    {
+                      "s": 4,
+                      "f": 5
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 6,
+                      "f": 3
+                    },
+                    {
+                      "s": 5,
+                      "f": 5
+                    },
+                    {
+                      "s": 4,
+                      "f": 5
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 6,
+                      "f": 3
+                    },
+                    {
+                      "s": 5,
+                      "f": 5
+                    },
+                    {
+                      "s": 4,
+                      "f": 5
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 6,
+                      "f": 5
+                    },
+                    {
+                      "s": 5,
+                      "f": 7
+                    },
+                    {
+                      "s": 4,
+                      "f": 7
+                    }
+                  ],
+                  "chord": "A5"
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 6,
+                      "f": 5
+                    },
+                    {
+                      "s": 5,
+                      "f": 7
+                    },
+                    {
+                      "s": 4,
+                      "f": 7
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 6,
+                      "f": 5
+                    },
+                    {
+                      "s": 5,
+                      "f": 7
+                    },
+                    {
+                      "s": 4,
+                      "f": 7
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 6,
+                      "f": 5
+                    },
+                    {
+                      "s": 5,
+                      "f": 7
+                    },
+                    {
+                      "s": 4,
+                      "f": 7
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 6,
+                      "f": 0
+                    },
+                    {
+                      "s": 5,
+                      "f": 2
+                    },
+                    {
+                      "s": 4,
+                      "f": 2
+                    }
+                  ],
+                  "chord": "E5"
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 6,
+                      "f": 0
+                    },
+                    {
+                      "s": 5,
+                      "f": 2
+                    },
+                    {
+                      "s": 4,
+                      "f": 2
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 6,
+                      "f": 0
+                    },
+                    {
+                      "s": 5,
+                      "f": 2
+                    },
+                    {
+                      "s": 4,
+                      "f": 2
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 6,
+                      "f": 0
+                    },
+                    {
+                      "s": 5,
+                      "f": 2
+                    },
+                    {
+                      "s": 4,
+                      "f": 2
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

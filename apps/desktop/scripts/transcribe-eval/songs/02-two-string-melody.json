@@ -1,0 +1,346 @@
+{
+  "format": "fretline.song",
+  "version": 1,
+  "meta": {
+    "title": "Eval 2: Two-string melody",
+    "artist": "Fretline eval",
+    "author": "user",
+    "license": "original",
+    "description": "Eval exercise. A slow melody on the B and high E strings.",
+    "tags": ["eval", "melody", "beginner"],
+    "difficulty": 1,
+    "practice": {
+      "focus": ["timing", "clean-notes"],
+      "notes": "Fretting hand stays in the first five frets. One note at a time."
+    }
+  },
+  "tempo": 76,
+  "timeSignature": [4, 4],
+  "tracks": [
+    {
+      "id": "gtr",
+      "name": "Guitar",
+      "kind": "guitar",
+      "role": "lead",
+      "instrument": "clean_guitar",
+      "tuningName": "Standard E",
+      "tuning": ["E4", "B3", "G3", "D3", "A2", "E2"]
+    }
+  ],
+  "sections": [
+    {
+      "id": "melody",
+      "name": "Melody",
+      "repeat": 2,
+      "bars": [
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 2,
+                      "f": 1
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 2,
+                      "f": 3
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 1,
+                      "f": 0
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 2,
+                      "f": 3
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 1,
+                      "f": 1
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 1,
+                      "f": 0
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 2,
+                      "f": 3
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 2,
+                      "f": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 2,
+                      "f": 3
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 1,
+                      "f": 0
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 1,
+                      "f": 3
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 1,
+                      "f": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                {
+                  "d": 2,
+                  "notes": [
+                    {
+                      "s": 1,
+                      "f": 0
+                    }
+                  ]
+                },
+                {
+                  "d": 2,
+                  "notes": [
+                    {
+                      "s": 2,
+                      "f": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 2,
+                      "f": 0
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 2,
+                      "f": 1
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 2,
+                      "f": 3
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 1,
+                      "f": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 1,
+                      "f": 1
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 1,
+                      "f": 3
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 1,
+                      "f": 1
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 1,
+                      "f": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 2,
+                      "f": 3
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 1,
+                      "f": 0
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 2,
+                      "f": 3
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 2,
+                      "f": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                {
+                  "d": 1,
+                  "notes": [
+                    {
+                      "s": 2,
+                      "f": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,442 @@
+{
+  "format": "fretline.song",
+  "version": 1,
+  "meta": {
+    "title": "Eval 5: Open chords Em Am C G",
+    "artist": "Fretline eval",
+    "author": "user",
+    "license": "original",
+    "description": "Eval exercise. Strum Em, Am, C and G, two strums per bar, then one per bar.",
+    "tags": ["eval", "open-chords", "strumming", "beginner"],
+    "difficulty": 1,
+    "practice": {
+      "focus": ["timing", "clean-notes"],
+      "notes": "Strum all notes in the chord together. Mute the low E string on Am and C."
+    }
+  },
+  "tempo": 76,
+  "timeSignature": [4, 4],
+  "tracks": [
+    {
+      "id": "gtr",
+      "name": "Guitar",
+      "kind": "guitar",
+      "role": "lead",
+      "instrument": "clean_guitar",
+      "tuningName": "Standard E",
+      "tuning": ["E4", "B3", "G3", "D3", "A2", "E2"]
+    }
+  ],
+  "sections": [
+    {
+      "id": "strum",
+      "name": "Two strums per bar",
+      "repeat": 2,
+      "bars": [
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                {
+                  "d": 2,
+                  "notes": [
+                    {
+                      "s": 6,
+                      "f": 0
+                    },
+                    {
+                      "s": 5,
+                      "f": 2
+                    },
+                    {
+                      "s": 4,
+                      "f": 2
+                    },
+                    {
+                      "s": 3,
+                      "f": 0
+                    },
+                    {
+                      "s": 2,
+                      "f": 0
+                    },
+                    {
+                      "s": 1,
+                      "f": 0
+                    }
+                  ],
+                  "chord": "Em"
+                },
+                {
+                  "d": 2,
+                  "notes": [
+                    {
+                      "s": 6,
+                      "f": 0
+                    },
+                    {
+                      "s": 5,
+                      "f": 2
+                    },
+                    {
+                      "s": 4,
+                      "f": 2
+                    },
+                    {
+                      "s": 3,
+                      "f": 0
+                    },
+                    {
+                      "s": 2,
+                      "f": 0
+                    },
+                    {
+                      "s": 1,
+                      "f": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                {
+                  "d": 2,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 0
+                    },
+                    {
+                      "s": 4,
+                      "f": 2
+                    },
+                    {
+                      "s": 3,
+                      "f": 2
+                    },
+                    {
+                      "s": 2,
+                      "f": 1
+                    },
+                    {
+                      "s": 1,
+                      "f": 0
+                    }
+                  ],
+                  "chord": "Am"
+                },
+                {
+                  "d": 2,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 0
+                    },
+                    {
+                      "s": 4,
+                      "f": 2
+                    },
+                    {
+                      "s": 3,
+                      "f": 2
+                    },
+                    {
+                      "s": 2,
+                      "f": 1
+                    },
+                    {
+                      "s": 1,
+                      "f": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                {
+                  "d": 2,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 3
+                    },
+                    {
+                      "s": 4,
+                      "f": 2
+                    },
+                    {
+                      "s": 3,
+                      "f": 0
+                    },
+                    {
+                      "s": 2,
+                      "f": 1
+                    },
+                    {
+                      "s": 1,
+                      "f": 0
+                    }
+                  ],
+                  "chord": "C"
+                },
+                {
+                  "d": 2,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 3
+                    },
+                    {
+                      "s": 4,
+                      "f": 2
+                    },
+                    {
+                      "s": 3,
+                      "f": 0
+                    },
+                    {
+                      "s": 2,
+                      "f": 1
+                    },
+                    {
+                      "s": 1,
+                      "f": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                {
+                  "d": 2,
+                  "notes": [
+                    {
+                      "s": 6,
+                      "f": 3
+                    },
+                    {
+                      "s": 5,
+                      "f": 2
+                    },
+                    {
+                      "s": 4,
+                      "f": 0
+                    },
+                    {
+                      "s": 3,
+                      "f": 0
+                    },
+                    {
+                      "s": 2,
+                      "f": 0
+                    },
+                    {
+                      "s": 1,
+                      "f": 3
+                    }
+                  ],
+                  "chord": "G"
+                },
+                {
+                  "d": 2,
+                  "notes": [
+                    {
+                      "s": 6,
+                      "f": 3
+                    },
+                    {
+                      "s": 5,
+                      "f": 2
+                    },
+                    {
+                      "s": 4,
+                      "f": 0
+                    },
+                    {
+                      "s": 3,
+                      "f": 0
+                    },
+                    {
+                      "s": 2,
+                      "f": 0
+                    },
+                    {
+                      "s": 1,
+                      "f": 3
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "hold",
+      "name": "One strum per bar",
+      "repeat": 2,
+      "bars": [
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                {
+                  "d": 1,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 3
+                    },
+                    {
+                      "s": 4,
+                      "f": 2
+                    },
+                    {
+                      "s": 3,
+                      "f": 0
+                    },
+                    {
+                      "s": 2,
+                      "f": 1
+                    },
+                    {
+                      "s": 1,
+                      "f": 0
+                    }
+                  ],
+                  "chord": "C"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                {
+                  "d": 1,
+                  "notes": [
+                    {
+                      "s": 6,
+                      "f": 3
+                    },
+                    {
+                      "s": 5,
+                      "f": 2
+                    },
+                    {
+                      "s": 4,
+                      "f": 0
+                    },
+                    {
+                      "s": 3,
+                      "f": 0
+                    },
+                    {
+                      "s": 2,
+                      "f": 0
+                    },
+                    {
+                      "s": 1,
+                      "f": 3
+                    }
+                  ],
+                  "chord": "G"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                {
+                  "d": 1,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 0
+                    },
+                    {
+                      "s": 4,
+                      "f": 2
+                    },
+                    {
+                      "s": 3,
+                      "f": 2
+                    },
+                    {
+                      "s": 2,
+                      "f": 1
+                    },
+                    {
+                      "s": 1,
+                      "f": 0
+                    }
+                  ],
+                  "chord": "Am"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                {
+                  "d": 1,
+                  "notes": [
+                    {
+                      "s": 6,
+                      "f": 0
+                    },
+                    {
+                      "s": 5,
+                      "f": 2
+                    },
+                    {
+                      "s": 4,
+                      "f": 2
+                    },
+                    {
+                      "s": 3,
+                      "f": 0
+                    },
+                    {
+                      "s": 2,
+                      "f": 0
+                    },
+                    {
+                      "s": 1,
+                      "f": 0
+                    }
+                  ],
+                  "chord": "Em"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

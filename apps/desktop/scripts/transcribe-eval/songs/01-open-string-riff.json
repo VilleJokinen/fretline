@@ -1,0 +1,532 @@
+{
+  "format": "fretline.song",
+  "version": 1,
+  "meta": {
+    "title": "Eval 1: One-string riff",
+    "artist": "Fretline eval",
+    "author": "user",
+    "license": "original",
+    "description": "Eval exercise. Single notes on the A string only: open, 2nd, 3rd and 5th fret.",
+    "tags": ["eval", "single-string", "beginner"],
+    "difficulty": 1,
+    "practice": {
+      "focus": ["timing", "clean-notes"],
+      "notes": "Alternate pick (down-up) on the eighths. Stay on the A string."
+    }
+  },
+  "tempo": 80,
+  "timeSignature": [4, 4],
+  "tracks": [
+    {
+      "id": "gtr",
+      "name": "Guitar",
+      "kind": "guitar",
+      "role": "lead",
+      "instrument": "clean_guitar",
+      "tuningName": "Standard E",
+      "tuning": ["E4", "B3", "G3", "D3", "A2", "E2"]
+    }
+  ],
+  "sections": [
+    {
+      "id": "quarters",
+      "name": "Quarter notes",
+      "repeat": 2,
+      "bars": [
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 0
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 0
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 2
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 3
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 0
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 2
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 5
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 3
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 2
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 0
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 0
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 0
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "eighths",
+      "name": "Eighth notes",
+      "repeat": 2,
+      "bars": [
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                {
+                  "d": 8,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 0
+                    }
+                  ]
+                },
+                {
+                  "d": 8,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 0
+                    }
+                  ]
+                },
+                {
+                  "d": 8,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 2
+                    }
+                  ]
+                },
+                {
+                  "d": 8,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 3
+                    }
+                  ]
+                },
+                {
+                  "d": 8,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 2
+                    }
+                  ]
+                },
+                {
+                  "d": 8,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 0
+                    }
+                  ]
+                },
+                {
+                  "d": 8,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 0
+                    }
+                  ]
+                },
+                {
+                  "d": 8,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                {
+                  "d": 8,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 0
+                    }
+                  ]
+                },
+                {
+                  "d": 8,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 0
+                    }
+                  ]
+                },
+                {
+                  "d": 8,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 2
+                    }
+                  ]
+                },
+                {
+                  "d": 8,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 3
+                    }
+                  ]
+                },
+                {
+                  "d": 8,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 5
+                    }
+                  ]
+                },
+                {
+                  "d": 8,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 3
+                    }
+                  ]
+                },
+                {
+                  "d": 8,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 2
+                    }
+                  ]
+                },
+                {
+                  "d": 8,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                {
+                  "d": 8,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 0
+                    }
+                  ]
+                },
+                {
+                  "d": 8,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 2
+                    }
+                  ]
+                },
+                {
+                  "d": 8,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 3
+                    }
+                  ]
+                },
+                {
+                  "d": 8,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 5
+                    }
+                  ]
+                },
+                {
+                  "d": 8,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 3
+                    }
+                  ]
+                },
+                {
+                  "d": 8,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 2
+                    }
+                  ]
+                },
+                {
+                  "d": 8,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 0
+                    }
+                  ]
+                },
+                {
+                  "d": 8,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                {
+                  "d": 8,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 5
+                    }
+                  ]
+                },
+                {
+                  "d": 8,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 3
+                    }
+                  ]
+                },
+                {
+                  "d": 8,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 2
+                    }
+                  ]
+                },
+                {
+                  "d": 8,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 0
+                    }
+                  ]
+                },
+                {
+                  "d": 8,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 2
+                    }
+                  ]
+                },
+                {
+                  "d": 8,
+                  "notes": [
+                    {
+                      "s": 5,
+                      "f": 0
+                    }
+                  ]
+                },
+                {
+                  "d": 8,
+                  "rest": true
+                },
+                {
+                  "d": 8,
+                  "rest": true
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
