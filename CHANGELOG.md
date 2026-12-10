@@ -12,6 +12,10 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - Settings > Audio > Compressor: an optional gentle compressor on the whole mix, off by default.
 - Settings > Audio > Muted guitar sound: palm-muted and dead notes on guitar tracks use the muted-guitar sound (GM 28), off by default.
 
+### Fixed
+
+- The welcome dialog no longer opens on every launch after you close it. The app saved that it was closed but never read it back.
+
 ## [0.6.2] - 2026-12-09
 
 Fixes sharing and exporting songs with many takes.
