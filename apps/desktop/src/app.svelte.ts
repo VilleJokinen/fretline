@@ -537,6 +537,17 @@ export class App {
     const entry = this.entries.find((e) => e.id === last) ?? this.listed[0] ?? this.entries[0];
     if (entry && this.openSeq === opensBefore) await this.open(entry);
     if (this.runtime && !this.store.get('welcomeDone')) this.welcomeOpen = true;
+    else if (!this.runtime && this.soundFonts.downloadPack && !this.store.get('welcomeDone')) {
+      // Browser build: a modal would get in the way, so offer the sound pack once as a toast.
+      await this.refreshSoundFonts();
+      if (!this.soundFontFiles.some((f) => f.name === PACK.file)) {
+        this.notify('The built-in sounds are basic. Get fuller guitars and drums (31 MB, one time).', {
+          label: 'Download',
+          run: () => void this.downloadSoundPack(),
+        });
+      }
+      this.store.set('welcomeDone', true);
+    }
     if (this.runtime) {
       const rt = this.runtime;
       $effect.root(() => {

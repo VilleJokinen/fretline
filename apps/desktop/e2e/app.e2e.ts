@@ -189,7 +189,9 @@ test('every settings section fits the dialog at the minimum window size', async 
   const dialog = page.locator('dialog[open]');
   const nav = dialog.getByRole('navigation', { name: 'Settings sections' });
   const names = await nav.getByRole('button').allTextContents();
-  expect(names.map((n) => n.trim())).toEqual(expect.arrayContaining(['General', 'Audio', 'Practice', 'Claude', 'Shortcuts']));
+  expect(names.map((n) => n.trim())).toEqual(expect.arrayContaining(['General', 'Audio', 'Practice', 'Shortcuts']));
+  // The Claude (MCP) and Updates sections only exist in the desktop app.
+  expect(names.map((n) => n.trim())).not.toContain('Claude');
   for (const name of names) {
     await nav.getByRole('button', { name: name.trim(), exact: true }).click();
     await expect(dialog.getByRole('heading', { level: 3 })).toHaveText(name.trim());
