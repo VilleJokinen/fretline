@@ -961,7 +961,7 @@ export class RecordSession {
         this.app.settings.recording.exportFolder,
       );
       // FLAC: the same 24-bit WAV bytes go to the backend, which encodes them (docs/17).
-      const ext = this.app.settings.recording.exportFormat;
+      const ext = this.canFlac ? this.app.settings.recording.exportFormat : 'wav';
       // One stem at a time: render it, write it, add it to the mix, drop it. Holding every
       // stem at once is gigabytes for a song with many tracks and kills the webview.
       const mix = this.exportMix ? new MixAccumulator(frames) : null;
@@ -996,6 +996,17 @@ export class RecordSession {
     } finally {
       this.exporting = null;
     }
+  }
+
+  /** The browser build can't encode FLAC, choose a folder in every browser, or open one. */
+  get canFlac(): boolean {
+    return this.backend.caps?.flac ?? true;
+  }
+  get canPickFolder(): boolean {
+    return this.backend.caps?.folderPicker ?? true;
+  }
+  get canReveal(): boolean {
+    return this.backend.caps?.reveal ?? true;
   }
 
   /** Default export folder (Downloads/Fretline), for Settings to show. */
