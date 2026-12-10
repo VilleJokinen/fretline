@@ -70,6 +70,12 @@ describe('cleanNotes', () => {
     expect(r.removed).toMatchObject({ gate: 1, floor: 1, decay: 1 });
   });
 
+  test('a take with no quiet moments has no noise floor to gate against', () => {
+    const notes = [n(0, 50, 0.7, 400, { levelDb: -12, decayDb: 2 }), n(500, 52, 0.7, 400, { levelDb: -14, decayDb: 2 })];
+    const r = cleanNotes(notes, { ...OFF, floorDb: 6 }, { loudDb: -11, floorDb: -15 });
+    expect(r.notes).toHaveLength(2);
+  });
+
   test('weak activations go relative to the take, not absolutely', () => {
     const notes = [...Array.from({ length: 10 }, (_, i) => n(i * 500, 50 + i, 0.3)), n(6000, 40, 0.1)];
     const r = cleanNotes(notes, { ...OFF, minAmpRel: 0.5 });

@@ -148,6 +148,9 @@ export function decayDb(levels: TakeLevels, ms: number): number {
   return f < 0 ? 0 : attackDb(levels, ms) - levels.db[f]!;
 }
 
+/** The noise floor is taken to be at least this far under the take's loud playing, dB. */
+const FLOOR_HEADROOM_DB = 24;
+
 /** Overtones of a note, semitones above it: harmonics 2–8 rounded to the nearest semitone. */
 const OVERTONES = [12, 19, 24, 28, 31, 34, 36];
 /** Notes starting within this of each other are a chord, ms. */
@@ -184,13 +187,16 @@ export function cleanNotes(
     notes = keep;
   }
   if (levels) {
+    // A take with no quiet moments has no measurable noise floor: its quietest frames are
+    // playing. Never put the floor closer than FLOOR_HEADROOM_DB under the playing.
+    const floor = Math.min(levels.floorDb, levels.loudDb - FLOOR_HEADROOM_DB);
     notes = notes.filter((n) => {
       if (n.levelDb === undefined) return true;
       if (n.levelDb < levels.loudDb - opts.gateDb) {
         removed.gate++;
         return false;
       }
-      if (n.levelDb < levels.floorDb + opts.floorDb) {
+      if (n.levelDb < floor + opts.floorDb) {
         removed.floor++;
         return false;
       }
