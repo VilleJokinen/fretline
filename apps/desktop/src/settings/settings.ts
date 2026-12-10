@@ -77,9 +77,12 @@ export interface Settings {
     offsets: Record<string, number>;
     /** Folder exports go into (one subfolder per export). null = Downloads/Fretline. */
     exportFolder: string | null;
+    /** File format of exports. FLAC is lossless and smaller; WAV opens everywhere. */
+    exportFormat: ExportFormat;
   };
 }
 
+export type ExportFormat = 'wav' | 'flac';
 export type InputChannel = 'mix' | 'left' | 'right';
 
 export interface ViewState {
@@ -141,7 +144,7 @@ export const DEFAULT_SETTINGS: Settings = {
   shortcuts: {},
   claude: { defaultTuning: 'Standard E' },
   updates: { checkAtStartup: true, skipVersion: null },
-  recording: { device: null, channel: 'mix', offsets: {}, exportFolder: null },
+  recording: { device: null, channel: 'mix', offsets: {}, exportFolder: null, exportFormat: 'wav' },
 };
 
 export const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, Math.max(lo, v));
@@ -242,6 +245,7 @@ export function mergeSettings(stored: unknown): Settings {
         (x) => typeof x === 'string' && x.trim().length > 0 && x.length <= 1000,
         d.recording.exportFolder,
       ),
+      exportFormat: pick(recording.exportFormat, oneOf('wav', 'flac'), d.recording.exportFormat),
     },
   };
 }

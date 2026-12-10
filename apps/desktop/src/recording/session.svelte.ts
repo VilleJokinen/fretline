@@ -705,6 +705,8 @@ export class RecordSession {
         exportStamp(),
         this.app.settings.recording.exportFolder,
       );
+      // FLAC: the same 24-bit WAV bytes go to the backend, which encodes them (docs/17).
+      const ext = this.app.settings.recording.exportFormat;
       // One stem at a time: render it, write it, add it to the mix, drop it. Holding every
       // stem at once is gigabytes for a song with many tracks and kills the webview.
       const mix = this.exportMix ? new MixAccumulator(frames) : null;
@@ -721,7 +723,7 @@ export class RecordSession {
         }
         if (this.exportTracks) {
           this.exporting = `Writing ${t.name}…`;
-          await this.backend.exportWrite(dir, stemFileName(n, t.name), encodeWav({ sampleRate: TAKE_RATE, channels: stem.channels }));
+          await this.backend.exportWrite(dir, stemFileName(n, t.name, ext), encodeWav({ sampleRate: TAKE_RATE, channels: stem.channels }));
         }
         mix?.add(stem);
       }
@@ -729,7 +731,7 @@ export class RecordSession {
       if (mix) {
         this.exporting = 'Writing the mix…';
         const done = mix.finish();
-        await this.backend.exportWrite(dir, 'Mix.wav', encodeWav({ sampleRate: TAKE_RATE, channels: done.channels }));
+        await this.backend.exportWrite(dir, `Mix.${ext}`, encodeWav({ sampleRate: TAKE_RATE, channels: done.channels }));
         if (done.gain < 1) note = ` The mix was turned down ${(-20 * Math.log10(done.gain)).toFixed(1)} dB so it doesn't clip.`;
       }
       this.exportedTo = dir;

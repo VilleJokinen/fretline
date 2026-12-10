@@ -85,10 +85,10 @@ export function mixdown(stems: readonly Stem[], frames: number): { channels: [Fl
 }
 
 /** "01 Lead guitar.wav": numbered in track order so the files sort like the song. */
-export function stemFileName(position: number, trackName: string): string {
+export function stemFileName(position: number, trackName: string, ext: 'wav' | 'flac' = 'wav'): string {
   const n = String(position + 1).padStart(2, '0');
   const name = trackName.replace(/[<>:"/\\|?*\p{Cc}]/gu, '_').trim() || `Track ${position + 1}`;
-  return `${n} ${name}.wav`;
+  return `${n} ${name}.${ext}`;
 }
 
 /** Local date and time for a folder name: "2026-12-09 1530". */

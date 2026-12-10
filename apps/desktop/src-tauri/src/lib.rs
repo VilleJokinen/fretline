@@ -2,6 +2,7 @@
 //! debounced watcher on `library/` that tells the UI about outside changes
 //! (for example songs written by the MCP server).
 
+mod flac;
 mod fsutil;
 mod library;
 mod mcp;

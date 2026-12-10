@@ -11,7 +11,7 @@
   import ExtensionHelp from './ExtensionHelp.svelte';
   import type { App } from '../app.svelte.ts';
   import type { AdvanceRule, OnBad, OnTarget } from '../practice/speedTrainer.ts';
-  import { DAILY_MINUTES_RANGE, LATENCY_RANGE, TRAINER_N_RANGE, TRAINER_PERCENT_RANGE, TRAINER_STEP_RANGE, type TrainerSettings } from '../settings/settings.ts';
+  import { DAILY_MINUTES_RANGE, LATENCY_RANGE, TRAINER_N_RANGE, TRAINER_PERCENT_RANGE, TRAINER_STEP_RANGE, type ExportFormat, type TrainerSettings } from '../settings/settings.ts';
   import { BUILTIN_SOUNDFONT, PACK, soundFontLabel } from '../player/soundfonts.ts';
   import { ACTION_GROUPS, ACTION_LABELS, ACTIONS, bindingLabel, bindingOf, DEFAULT_SHORTCUTS, type Action } from '../shortcuts/shortcuts.ts';
 
@@ -296,6 +296,20 @@
               {#if folder}<button onclick={() => rec.resetExportFolder()}>Reset</button>{/if}
             </span>
           </div>
+          <label class="row">
+            <span class="text">
+              <span class="lbl">Export format</span>
+              <span class="sub">FLAC is lossless and about half the size. WAV opens everywhere.</span>
+            </span>
+            <select
+              value={app.settings.recording.exportFormat}
+              onchange={(e) => app.updateSettings((s) => (s.recording.exportFormat = e.currentTarget.value as ExportFormat))}
+              aria-label="Export format"
+            >
+              <option value="wav">WAV (24-bit)</option>
+              <option value="flac">FLAC (24-bit)</option>
+            </select>
+          </label>
         {/if}
         <h4>Editor</h4>
         {@render toggle(

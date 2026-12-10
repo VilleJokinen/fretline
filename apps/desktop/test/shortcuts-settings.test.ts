@@ -179,6 +179,14 @@ describe('library helpers', () => {
   });
 });
 
+describe('recording.exportFormat', () => {
+  test('defaults to wav and accepts only known formats', () => {
+    expect(mergeSettings({}).recording.exportFormat).toBe('wav');
+    expect(mergeSettings({ recording: { exportFormat: 'flac' } }).recording.exportFormat).toBe('flac');
+    expect(mergeSettings({ recording: { exportFormat: 'mp3' } }).recording.exportFormat).toBe('wav');
+  });
+});
+
 describe('recording.exportFolder', () => {
   test('defaults to null and keeps a valid path', async () => {
     const { mergeSettings } = await import('../src/settings/settings.ts');
