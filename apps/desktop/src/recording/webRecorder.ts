@@ -8,6 +8,7 @@
  * remains is a constant input latency, which the calibration (clicks into the input) measures.
  */
 import type { InputDevice, InputLevel, OpenedInput, RecorderBackend, RecordingInfo } from './backend.ts';
+import type { Activations } from '@fretline/song-core';
 import { detectPitch, historyLen } from './yin.ts';
 
 const WORKLET = `
@@ -220,6 +221,13 @@ export class WebRecorder implements RecorderBackend {
   async onError(fn: (message: string) => void): Promise<() => void> {
     this.errorFns.add(fn);
     return () => this.errorFns.delete(fn);
+  }
+
+  /** Basic Pitch in WASM; the runtime and model download on first use. */
+  async activations(audio: Float32Array): Promise<Activations> {
+    const { webActivations } = await import('./webActivations.ts');
+    const base = `${import.meta.env.BASE_URL}ort/`;
+    return webActivations(audio, { wasmPaths: base, model: `${base}nmp.onnx` });
   }
 
   async read(songId: string, file: string): Promise<Uint8Array | null> {

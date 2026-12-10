@@ -11,5 +11,6 @@ playwright-report/
 # Copied from @coderline/alphatab by vite.config.ts
 apps/desktop/public/font/
 apps/desktop/public/soundfont/
+apps/desktop/public/ort/
 packages/mcp-server/eval/out/
 apps/desktop/scripts/transcribe-eval/.cache/

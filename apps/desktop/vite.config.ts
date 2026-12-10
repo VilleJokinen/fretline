@@ -39,8 +39,33 @@ function alphaTabAssets(): Plugin {
   };
 }
 
+/**
+ * Transcription in the browser (recording/webActivations.ts): onnxruntime-web's single-threaded WASM
+ * runtime and the Basic Pitch model, served from public/ort/ and fetched only when someone transcribes.
+ * Skipped in Tauri builds: the desktop app transcribes in Rust.
+ */
+function ortAssets(): Plugin {
+  let publicDir = '';
+  return {
+    name: 'fretline-ort-assets',
+    configResolved(config) {
+      publicDir = config.publicDir;
+    },
+    async buildStart() {
+      // The desktop app transcribes in Rust: don't embed 15 MB it never loads.
+      if (process.env.TAURI_ENV_PLATFORM) return;
+      const dist = dirname(createRequire(import.meta.url).resolve('onnxruntime-web/wasm'));
+      const out = join(publicDir, 'ort');
+      await rm(out, { recursive: true, force: true });
+      await mkdir(out, { recursive: true });
+      for (const f of ['ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm']) await cp(join(dist, f), join(out, f));
+      await cp(join(import.meta.dirname, 'src-tauri/models/basic-pitch/nmp.onnx'), join(out, 'nmp.onnx'));
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [svelte(), alphaTab({ assetOutputDir: false }), alphaTabAssets()],
+  plugins: [svelte(), alphaTab({ assetOutputDir: false }), alphaTabAssets(), ortAssets()],
   // Tauri expects a fixed port and doesn't want the screen cleared.
   clearScreen: false,
   server: { port: Number(process.env.PORT) || 5181, strictPort: true, fs: { allow: ['../..'] } },
