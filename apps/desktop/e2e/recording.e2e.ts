@@ -32,7 +32,9 @@ function installFake() {
         const hostMinusCtx = performance.now() - clicks[0]!.ctx.currentTime * 1000;
         for (const c of clicks) {
           const at = Math.round((c.when * 1000 + hostMinusCtx + lat - beganHost) * 48);
-          for (let j = 0; j < 240; j++) if (at + j >= 0 && at + j < frames) samples[at + j] = 0.5 * Math.sin((2 * Math.PI * 1000 * j) / 48000) * (0.5 - 0.5 * Math.cos((2 * Math.PI * j) / 239));
+          for (let j = 0; j < 240; j++)
+            if (at + j >= 0 && at + j < frames)
+              samples[at + j] = 0.5 * Math.sin((2 * Math.PI * 1000 * j) / 48000) * (0.5 - 0.5 * Math.cos((2 * Math.PI * j) / 239));
         }
         (window as any).__clicks = [];
       } else {
@@ -298,13 +300,22 @@ test('calibration measures the input latency, sets the default offset and asks b
   await page.waitForTimeout(800);
   await page.keyboard.press('Shift+R');
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status), { timeout: 10_000 }).toBe('idle');
-  const off = () => page.evaluate(() => { const r = (window as any).fretline.rec; return r.activeOf(r.armed).offsetMs; });
+  const off = () =>
+    page.evaluate(() => {
+      const r = (window as any).fretline.rec;
+      return r.activeOf(r.armed).offsetMs;
+    });
   expect(await off()).toBe(c.cal.offsetMs);
   await page.getByRole('button', { name: 'Later' }).click();
   await expect.poll(off).toBe(c.cal.offsetMs + 1);
 
   // No clicks reaching the input: it says so and changes nothing.
-  await page.evaluate(() => { (window as any).__fretlineTestRecorder.end = async () => ({ info: { frames: 0, sampleRate: 48000, overruns: 0, stamps: [], beganAtMs: 0 }, samples: new ArrayBuffer(48000 * 4 * 6) }); });
+  await page.evaluate(() => {
+    (window as any).__fretlineTestRecorder.end = async () => ({
+      info: { frames: 0, sampleRate: 48000, overruns: 0, stamps: [], beganAtMs: 0 },
+      samples: new ArrayBuffer(48000 * 4 * 6),
+    });
+  });
   await calibrate.click();
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.calibrating)).toBe(false);
   expect(await page.evaluate(() => (window as any).fretline.rec.message)).toContain('heard nothing');

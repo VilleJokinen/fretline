@@ -82,7 +82,9 @@ describe('calibration', () => {
     const few = synth({ lenMs: 7000, firstMs: 550, latencyMs: 10, skip: [0, 1, 2, 3] });
     expect(analyzeCalibration(raw(few), mapping, scheduledAt(1500))).toBeNull();
     // Noise only.
-    expect(analyzeCalibration(raw(synth({ lenMs: 7000, firstMs: 550, latencyMs: 10, noise: 0.3, gain: 0 })), mapping, scheduledAt(1500))).toBeNull();
+    expect(
+      analyzeCalibration(raw(synth({ lenMs: 7000, firstMs: 550, latencyMs: 10, noise: 0.3, gain: 0 })), mapping, scheduledAt(1500)),
+    ).toBeNull();
   });
 
   test('a clock offset between recorder and host does not change the result', () => {
