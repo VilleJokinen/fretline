@@ -71,4 +71,40 @@ describe('transcribeTake', () => {
     expect(beats.map((b) => b.d)).toEqual([4, 4, 4, 4]);
     expect(res.song.meta.tags).toContain('draft');
   });
+
+  test('the tab as a guide keeps a faint tab note, keeps its string, and drops an overtone', async () => {
+    const startMs = 1700;
+    const notes = [0, 500, 1000, 1500].map((d, i) => ({ ms: 2000 + d, midi: [45, 48, 50, 52][i]! }));
+    const model = fakeModel(notes, startMs, 0);
+    const activations = async (audio: Float32Array) => {
+      const act = await model(audio);
+      const frame = (ms: number) => Math.round(((ms - startMs) / 1000) * (BP_RATE / 256));
+      // The third note is faint (weak onset), and the first has a strong octave ghost.
+      act.onset[frame(3000) * BP_BINS + 50 - BP_MIDI_OFFSET] = 0.45;
+      for (let f = frame(3000); f < frame(3000) + 30; f++) act.note[f * BP_BINS + 50 - BP_MIDI_OFFSET] = 0.45;
+      for (let f = frame(2000); f < frame(2000) + 30; f++) act.note[f * BP_BINS + 57 - BP_MIDI_OFFSET] = 0.8;
+      act.onset[frame(2000) * BP_BINS + 57 - BP_MIDI_OFFSET] = 0.9;
+      return act;
+    };
+    const base = {
+      samples: take(startMs, notes, 3000),
+      rate: RATE,
+      startMs,
+      timeline,
+      kind: 'guitar' as const,
+      tuning: ['E4', 'B3', 'G3', 'D3', 'A2', 'E2'],
+      title: 'T',
+      activations,
+    };
+    const blind = await transcribeTake(base);
+    expect(blind.found).toBe(4); // 45, its ghost 57 (as loud, so kept), 48, 52: the faint 50 is lost
+    // The tab: the four notes, the D3 (50) on string 5 fret 5.
+    const guide = notes.map((n, i) => ({ tick: 3840 + i * 960, midi: n.midi, s: n.midi === 50 ? 5 : undefined }));
+    const res = await transcribeTake({ ...base, guide });
+    expect(res.found).toBe(4);
+    expect(res.song.sections[0]!.bars[0]!.tracks!['gtr']!.beats!.flatMap((b) => b.notes ?? [])).toHaveLength(4);
+    const played = res.song.sections[0]!.bars[0]!.tracks!['gtr']!.beats!.flatMap((b) => b.notes ?? []);
+    expect(played.map((n) => `${n.s}:${n.f}`)).toContain('5:5');
+    expect(validate(res.song).ok).toBe(true);
+  });
 });

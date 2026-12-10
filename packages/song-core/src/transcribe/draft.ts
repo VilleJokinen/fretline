@@ -16,6 +16,8 @@ export interface DraftNote {
   endTick: number;
   midi: number;
   amp?: number;
+  /** String the source tab plays it on, if it matched a tab note (1 = highest). */
+  s?: number;
 }
 
 export interface DraftBar {
@@ -164,7 +166,7 @@ export function buildDraft(notes: DraftNote[], bars: DraftBar[], opts: DraftOpti
   const fingered = assignFingering(
     order.map(([b, s]) => ({
       ms: ((bars[b]!.tick + s.pos) / Q) * (60_000 / bars[b]!.tempo),
-      notes: s.notes.map((n) => ({ midi: n.midi, amp: n.amp })),
+      notes: s.notes.map((n) => ({ midi: n.midi, amp: n.amp, s: n.s })),
     })),
     tuning,
     { frets: (opts.frets ?? 22) - capo },

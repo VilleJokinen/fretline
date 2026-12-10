@@ -79,6 +79,10 @@ export interface Settings {
     exportFolder: string | null;
     /** File format of exports. FLAC is lossless and smaller; WAV opens everywhere. */
     exportFormat: ExportFormat;
+    /** Transcribe to tab: how hard to filter out notes that weren't played. */
+    transcribeSensitivity: 'strict' | 'normal' | 'loose';
+    /** Transcribe to tab: use the track's own tab as a guide when it has notes. */
+    transcribeGuide: boolean;
   };
 }
 
@@ -144,7 +148,15 @@ export const DEFAULT_SETTINGS: Settings = {
   shortcuts: {},
   claude: { defaultTuning: 'Standard E' },
   updates: { checkAtStartup: true, skipVersion: null },
-  recording: { device: null, channel: 'mix', offsets: {}, exportFolder: null, exportFormat: 'wav' },
+  recording: {
+    device: null,
+    channel: 'mix',
+    offsets: {},
+    exportFolder: null,
+    exportFormat: 'wav',
+    transcribeSensitivity: 'normal',
+    transcribeGuide: true,
+  },
 };
 
 export const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, Math.max(lo, v));
@@ -246,6 +258,8 @@ export function mergeSettings(stored: unknown): Settings {
         d.recording.exportFolder,
       ),
       exportFormat: pick(recording.exportFormat, oneOf('wav', 'flac'), d.recording.exportFormat),
+      transcribeSensitivity: pick(recording.transcribeSensitivity, oneOf('strict', 'normal', 'loose'), d.recording.transcribeSensitivity),
+      transcribeGuide: pick(recording.transcribeGuide, (x) => typeof x === 'boolean', d.recording.transcribeGuide),
     },
   };
 }

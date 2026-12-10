@@ -26,6 +26,12 @@
     return `${r > 0 ? '+' : r < 0 ? '−' : '±'}${Math.abs(r)}`;
   };
 
+  const SENSITIVITY_LABELS = [
+    ['strict', 'Strict', 'Fewest wrong notes; misses some quiet ones'],
+    ['normal', 'Normal', 'Filters overtones, noise and ringing notes picked up again'],
+    ['loose', 'Loose', 'Keeps more notes, including more wrong ones; for chord-heavy takes'],
+  ] as const;
+
   let renaming = $state<string | null>(null);
 
   function nudge(t: Take, delta: number) {
@@ -266,6 +272,33 @@
                   <button class="link small" onclick={() => rec.useOffsetAsDefault(t)} title="New takes on this input start with this offset">Use for new takes</button>
                 {/if}
               </div>
+              {#if rec.transcription?.takeId === t.id}
+                {@const tr = rec.transcription}
+                {@const sens = app.settings.recording.transcribeSensitivity}
+                <div class="transcribe">
+                  <div class="row">
+                    <span class="label" id="sens-{t.id}">Sensitivity</span>
+                    <div class="segmented" role="group" aria-labelledby="sens-{t.id}">
+                      {#each SENSITIVITY_LABELS as [v, l, tip] (v)}
+                        <button class="tiny" class:on={sens === v} aria-pressed={sens === v} title={tip} onclick={() => rec.setTranscribeOptions({ sensitivity: v })}
+                          >{l} <span class="dim">{tr.counts[v]}</span></button
+                        >
+                      {/each}
+                    </div>
+                  </div>
+                  {#if rec.hasGuide(tr.index)}
+                    <label class="check small inline" title="Notes that match the track's tab are kept even when faint, and keep its strings; other notes need a clearer attack."
+                      ><input type="checkbox" checked={app.settings.recording.transcribeGuide} onchange={(e) => rec.setTranscribeOptions({ guide: e.currentTarget.checked })} /> Use the
+                      tab as a guide</label
+                    >
+                  {/if}
+                  <div class="row">
+                    <span class="small dim grow">{tr.counts[sens]} notes</span>
+                    <button class="link small" onclick={() => rec.cancelTranscription()}>Cancel</button>
+                    <button class="tiny" disabled={!tr.counts[sens]} onclick={() => void rec.createTranscription()}>Create draft</button>
+                  </div>
+                </div>
+              {/if}
               {#if t.overruns}<p class="warn small">{t.overruns} samples were lost while recording; timing after the gap is off.</p>{/if}
             </li>
           {/each}
@@ -273,7 +306,7 @@
         <p class="hint small">
           The active take plays instead of the synth part; the track's mute, solo and volume apply to it. If it sounds late, move the offset
           earlier (−), or let Auto-align match it to the tab. The input latency is the same for every take on one device.
-          Transcribe to tab makes a new song with a rough draft of what you played: record on a clean patch for the best result.
+          Transcribe to tab shows how many notes each sensitivity finds, then makes a new song with a rough draft of what you played: record on a clean patch for the best result.
         </p>
       </section>
     {/if}
@@ -517,6 +550,32 @@
   .name-edit {
     flex: 1;
     min-width: 0;
+  }
+  .transcribe {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 4px;
+    padding: 6px 8px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+  }
+  .segmented {
+    display: inline-flex;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .segmented button {
+    border: 0;
+    border-radius: 0;
+    background: none;
+    color: var(--text-dim);
+  }
+  .segmented button.on {
+    background: color-mix(in srgb, var(--accent) 22%, var(--surface2));
+    color: var(--text);
+    box-shadow: inset 0 0 0 1px var(--accent);
   }
   .offset {
     margin-top: 6px;

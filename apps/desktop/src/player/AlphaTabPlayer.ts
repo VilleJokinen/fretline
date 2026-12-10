@@ -836,6 +836,32 @@ export class AlphaTabPlayer {
     return ticks.sort((a, b) => a - b);
   }
 
+  /**
+   * A fretted track's notes as attacks: song tick, sounding pitch (with the capo, without the
+   * staff's display transposition) and string (1 = highest). Tie continuations, dead notes and
+   * grace notes are left out. For transcription with the tab as a guide.
+   */
+  trackNotes(trackIndex: number): { tick: number; midi: number; s: number }[] {
+    const track = this.api.score?.tracks[trackIndex];
+    const cache = this.api.tickCache;
+    if (!track || !cache) return [];
+    const out: { tick: number; midi: number; s: number }[] = [];
+    for (const mb of cache.masterBars)
+      for (const staff of track.staves) {
+        const strings = staff.tuning.length;
+        if (!strings) continue;
+        for (const voice of staff.bars[mb.masterBar.index]?.voices ?? [])
+          for (const beat of voice.beats) {
+            if (beat.isRest || beat.graceType !== alphaTab.model.GraceType.None) continue;
+            for (const n of beat.notes) {
+              if (n.isTieDestination || n.isDead || !n.isStringed) continue;
+              out.push({ tick: mb.start + beat.playbackStart, midi: n.calculateRealValue(false, false), s: strings - n.string + 1 });
+            }
+          }
+      }
+    return out.sort((a, b) => a.tick - b.tick || a.midi - b.midi);
+  }
+
   /** A track's string pitches (MIDI, string 1 = highest first), or null for unfretted tracks. */
   trackTuning(trackIndex: number): number[] | null {
     const t = this.api.score?.tracks[trackIndex]?.staves[0]?.tuning;

@@ -96,6 +96,10 @@ export interface LeveledNote extends NoteEvent {
   levelDb?: number;
   /** Attack level minus the level 120 ms later, dB. */
   decayDb?: number;
+  /** Matches a note of the source tab: no filter removes it. */
+  guided?: boolean;
+  /** The source tab's string for it (1 = highest). */
+  s?: number;
 }
 
 export interface TakeLevels {
@@ -152,16 +156,16 @@ export function decayDb(levels: TakeLevels, ms: number): number {
 const FLOOR_HEADROOM_DB = 24;
 
 /** Overtones of a note, semitones above it: harmonics 2–8 rounded to the nearest semitone. */
-const OVERTONES = [12, 19, 24, 28, 31, 34, 36];
+export const OVERTONES: readonly number[] = [12, 19, 24, 28, 31, 34, 36];
 /** Notes starting within this of each other are a chord, ms. */
 const CHORD_MS = 40;
 /** A same-pitch note starting within this of the earlier one's end continues it, ms. */
 const RETRIGGER_GAP_MS = 40;
 
 export interface CleanResult {
-  notes: NoteEvent[];
+  notes: (NoteEvent & Pick<LeveledNote, 'guided' | 's'>)[];
   /** Notes removed by each filter. */
-  removed: Record<'amp' | 'gate' | 'floor' | 'decay' | 'harmonic' | 'retrigger' | 'polyphony', number>;
+  removed: Record<'onset' | 'amp' | 'gate' | 'floor' | 'decay' | 'harmonic' | 'retrigger' | 'polyphony', number>;
 }
 
 /**
@@ -173,7 +177,7 @@ export function cleanNotes(
   opts: CleanOptions,
   levels?: Pick<TakeLevels, 'loudDb' | 'floorDb'>,
 ): CleanResult {
-  const removed: CleanResult['removed'] = { amp: 0, gate: 0, floor: 0, decay: 0, harmonic: 0, retrigger: 0, polyphony: 0 };
+  const removed: CleanResult['removed'] = { onset: 0, amp: 0, gate: 0, floor: 0, decay: 0, harmonic: 0, retrigger: 0, polyphony: 0 };
   let notes = input.map((n) => ({ ...n }));
 
   // 1. Level: weak activations, and attacks far below the take's playing or close to its noise.
@@ -182,7 +186,7 @@ export function cleanNotes(
       notes.map((n) => n.amp).sort((a, b) => a - b),
       0.9,
     );
-    const keep = notes.filter((n) => n.amp >= opts.minAmpRel * ref);
+    const keep = notes.filter((n) => n.guided || n.amp >= opts.minAmpRel * ref);
     removed.amp = notes.length - keep.length;
     notes = keep;
   }
@@ -191,7 +195,7 @@ export function cleanNotes(
     // playing. Never put the floor closer than FLOOR_HEADROOM_DB under the playing.
     const floor = Math.min(levels.floorDb, levels.loudDb - FLOOR_HEADROOM_DB);
     notes = notes.filter((n) => {
-      if (n.levelDb === undefined) return true;
+      if (n.levelDb === undefined || n.guided) return true;
       if (n.levelDb < levels.loudDb - opts.gateDb) {
         removed.gate++;
         return false;
@@ -219,6 +223,7 @@ export function cleanNotes(
       const prev = lastByPitch.get(n.midi);
       if (
         prev &&
+        !n.guided &&
         n.startMs - prev.endMs <= RETRIGGER_GAP_MS &&
         n.startMs > prev.startMs + CHORD_MS &&
         (n.onset ?? 0) < opts.retriggerOnset &&
@@ -240,14 +245,16 @@ export function cleanNotes(
     const byPitch = [...notes].sort((a, b) => a.midi - b.midi || a.startMs - b.startMs);
     const kept: LeveledNote[] = [];
     for (const n of byPitch) {
-      const ghost = kept.some(
-        (m) =>
-          OVERTONES.includes(n.midi - m.midi) &&
-          m.startMs <= n.startMs + CHORD_MS &&
-          m.endMs > n.startMs + CHORD_MS &&
-          n.amp < opts.harmonicRatio * m.amp &&
-          n.endMs - n.startMs < opts.harmonicLenRatio * (m.endMs - m.startMs),
-      );
+      const ghost =
+        !n.guided &&
+        kept.some(
+          (m) =>
+            OVERTONES.includes(n.midi - m.midi) &&
+            m.startMs <= n.startMs + CHORD_MS &&
+            m.endMs > n.startMs + CHORD_MS &&
+            n.amp < opts.harmonicRatio * m.amp &&
+            n.endMs - n.startMs < opts.harmonicLenRatio * (m.endMs - m.startMs),
+        );
       if (ghost) removed.harmonic++;
       else kept.push(n);
     }
@@ -263,7 +270,7 @@ export function cleanNotes(
       while (j < notes.length && notes[j]!.startMs - notes[i]!.startMs <= CHORD_MS) j++;
       const group = notes.slice(i, j);
       if (group.length > opts.maxPolyphony) {
-        group.sort((a, b) => b.amp - a.amp);
+        group.sort((a, b) => Number(!!b.guided) - Number(!!a.guided) || b.amp - a.amp);
         removed.polyphony += group.length - opts.maxPolyphony;
         keep.push(...group.slice(0, opts.maxPolyphony));
       } else keep.push(...group);

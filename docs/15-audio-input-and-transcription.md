@@ -127,6 +127,10 @@ Sensitivity presets (`PRESETS`), with synthetic-eval results (precision / recall
 | **Normal** (default) | onset 0.6, overtones under 75 %, gate 30 dB under the playing / 6 dB over the floor, decay 18 dB | 90.1 | 82.7 | 86.3 |
 | Strict | onset 0.7, overtones under 90 %, gate 24 / 10 dB, decay 15 dB, notes ≥ 70 ms | 93.9 | 76.3 | 84.2 |
 
+**Tab as a guide.** A take is recorded over a song, so the armed track's tab says what was meant to be played. With *Use the tab as a guide* on (default, when the track has notes), decoding runs looser (onset 0.4), and a found note that matches a tab note (same pitch, within 70 ms, one to one) passes every filter and keeps the tab's string in the fingering. Notes the tab doesn't have need an onset 0.1 above the preset's, and are dropped when they are an overtone of a tab note sounding then. The tab is never copied: tab notes the model doesn't hear are not added. Eval: Normal with an exact tab 93.7 / 95.0 / 94.3; with a tab the take strays from (a fifth of its notes on other pitches, a tenth missing, a tenth extra) 90.6 / 90.6 / 90.6.
+
+**Panel.** Transcribe to tab runs the model once, then shows Strict / Normal / Loose with the notes each finds and the guide checkbox; Create draft makes the song. Changing either redoes only the filters (no model run). Both are saved in settings (`recording.transcribeSensitivity`, `recording.transcribeGuide`).
+
 Strummed chords lose the most: a played octave inside a chord looks like an overtone, so Normal keeps 59 % of chord notes (with no wrong ones) against 86 % raw. Use Loose for chord-heavy takes. The numbers are from synthetic strings; tune on real takes before trusting them further.
 
 Not done: technique detection (bends, slides, hammer-ons, palm mutes), notes held across bar lines, exposing it over MCP (Claude can already read and fix the draft song with the normal song tools), the A2 exit measurement on real clips. Heavier models (MT3/YourMT3+-class, ~90 % onset F1 on GuitarSet vs Basic Pitch's 79 %) are a possible optional download later; measure on real takes first.

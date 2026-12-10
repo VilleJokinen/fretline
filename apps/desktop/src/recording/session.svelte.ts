@@ -18,8 +18,8 @@ import {
 } from './calibrate.ts';
 import { autoAlign as alignOnsets } from './autoAlign.ts';
 import { TunerSmoother, tuningMidis } from './tuner.ts';
-import { transcribeTake } from './transcribe.ts';
-import { pitchName } from '@fretline/song-core';
+import { sensitivityCounts, takeActivations, transcribeTake, type TranscribeTakeInput } from './transcribe.ts';
+import { pitchName, type Activations, type Sensitivity } from '@fretline/song-core';
 import { alignTake, exportStamp, fit, MixAccumulator, stemFileName, type Stem } from './mix.ts';
 import { peak, placeRecording } from './place.ts';
 import { PUNCH_FADE_MS, splice } from './splice.ts';
@@ -414,7 +414,43 @@ export class RecordSession {
     return { kind: Math.min(...midis) <= 33 ? 'bass' : 'guitar', tuning: midis.map(pitchName) };
   }
 
-  /** Transcribe a take into a new draft song and open it in the editor (docs/15 A2). */
+  /**
+   * The take being transcribed, after the model ran: notes found at each sensitivity, so the panel
+   * can show them before a draft is made. Cleared by Create draft, Cancel, or another take.
+   */
+  transcription = $state<{ takeId: string; index: number; counts: Record<Sensitivity, number>; guided: boolean } | null>(null);
+  /** The model's output for `transcription`, and the input it was made with. */
+  private transcribeRun: { input: TranscribeTakeInput; act: Activations } | null = null;
+
+  /** Inputs for transcribing a take of track `index` with the current settings. */
+  private transcribeInput(index: number, take: Take, samples: Float32Array): TranscribeTakeInput {
+    const inst = this.instrumentOf(index);
+    const song = this.app.current?.title ?? 'Song';
+    const track = this.app.mixer[index]?.name ?? 'track';
+    const r = this.app.settings.recording;
+    const guide = r.transcribeGuide ? (this.app.player?.trackNotes(index) ?? []) : [];
+    return {
+      samples,
+      rate: TAKE_RATE,
+      startMs: take.startMs + take.offsetMs,
+      timeline: this.app.timeline!,
+      ...inst,
+      sensitivity: r.transcribeSensitivity,
+      guide: guide.length ? guide : undefined,
+      title: `${song} (${take.name} transcription)`,
+      description:
+        `Rough draft transcribed from ${take.name} of ${track} in "${song}". Automatic transcription gets notes wrong, ` +
+        'especially chords and distorted sound: check it against the recording and fix it in the editor.',
+      activations: this.backend.activations!.bind(this.backend),
+    };
+  }
+
+  /** Whether the armed track has tab notes to guide a transcription. */
+  hasGuide(index: number): boolean {
+    return (this.app.player?.trackNotes(index).length ?? 0) > 0;
+  }
+
+  /** Run the model on a take and show how many notes each sensitivity finds (docs/15 A2). */
   async transcribe(index: number, takeId: string): Promise<void> {
     const id = this.songId;
     const take = trackTakes(this.takes, this.keyOf(index)).takes.find((t) => t.id === takeId);
@@ -423,8 +459,8 @@ export class RecordSession {
       if (blocker) this.message = blocker;
       return;
     }
-    const run = this.backend.activations!.bind(this.backend);
     this.transcribing = take.id;
+    this.transcription = null;
     this.message = `Transcribing ${take.name}… (about 5 s per minute of audio)`;
     try {
       let samples = this.audio.get(take.id);
@@ -434,36 +470,61 @@ export class RecordSession {
         samples = decodeWav(bytes).channels[0]!;
       }
       await new Promise((r) => setTimeout(r, 30));
-      const inst = this.instrumentOf(index);
-      const song = this.app.current?.title ?? 'Song';
-      const track = this.app.mixer[index]?.name ?? 'track';
-      const res = await transcribeTake({
-        samples,
-        rate: TAKE_RATE,
-        startMs: take.startMs + take.offsetMs,
-        timeline: this.app.timeline!,
-        ...inst,
-        title: `${song} (${take.name} transcription)`,
-        description:
-          `Rough draft transcribed from ${take.name} of ${track} in "${song}". Automatic transcription gets notes wrong, ` +
-          'especially chords and distorted sound: check it against the recording and fix it in the editor.',
-        activations: run,
-      });
-      if (!res.written) {
-        this.message = `No notes found in ${take.name}. Transcription works best on single notes and a clean sound.`;
-        return;
-      }
+      const input = this.transcribeInput(index, take, samples);
+      const act = await takeActivations(input);
       if (id !== this.songId) return;
-      const from = res.firstBar + 1;
-      const ok = await this.app.addSong(res.song, 'Couldn’t save the transcription');
-      if (ok)
-        this.app.notify(
-          `Draft tab from ${take.name}: ${res.written} notes from bar ${from} of the original. It's a rough draft: check every bar.`,
-        );
+      this.transcribeRun = { input, act };
+      this.transcription = { takeId: take.id, index, counts: sensitivityCounts(input, act), guided: !!input.guide };
+      this.message = null;
     } catch (e) {
       this.message = `Couldn’t transcribe ${take.name}: ${(e as Error).message}`;
     } finally {
       this.transcribing = null;
+    }
+  }
+
+  /** Change the sensitivity or the guide; the preview's counts follow. */
+  setTranscribeOptions(o: { sensitivity?: Sensitivity; guide?: boolean }): void {
+    this.app.updateSettings((s) => {
+      if (o.sensitivity) s.recording.transcribeSensitivity = o.sensitivity;
+      if (o.guide !== undefined) s.recording.transcribeGuide = o.guide;
+    });
+    const t = this.transcription;
+    const run = this.transcribeRun;
+    if (o.guide === undefined || !t || !run) return;
+    const take = trackTakes(this.takes, this.keyOf(t.index)).takes.find((x) => x.id === t.takeId);
+    if (!take) return;
+    const input = this.transcribeInput(t.index, take, run.input.samples);
+    this.transcribeRun = { input, act: run.act };
+    this.transcription = { ...t, counts: sensitivityCounts(input, run.act), guided: !!input.guide };
+  }
+
+  cancelTranscription(): void {
+    this.transcription = null;
+    this.transcribeRun = null;
+  }
+
+  /** Make the draft song from the previewed take at the chosen sensitivity and open it. */
+  async createTranscription(): Promise<void> {
+    const run = this.transcribeRun;
+    const t = this.transcription;
+    if (!run || !t) return;
+    const id = this.songId;
+    const sensitivity = this.app.settings.recording.transcribeSensitivity;
+    try {
+      const res = await transcribeTake({ ...run.input, sensitivity }, run.act);
+      const name = run.input.title;
+      if (!res.written) {
+        this.message = `No notes at this sensitivity. Try Loose, or a clean patch and single notes.`;
+        return;
+      }
+      if (id !== this.songId) return;
+      this.cancelTranscription();
+      const from = res.firstBar + 1;
+      const ok = await this.app.addSong(res.song, 'Couldn’t save the transcription');
+      if (ok) this.app.notify(`${name}: ${res.written} notes from bar ${from} of the original. It's a rough draft: check every bar.`);
+    } catch (e) {
+      this.message = `Couldn’t transcribe: ${(e as Error).message}`;
     }
   }
 
