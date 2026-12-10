@@ -121,6 +121,9 @@
       </label>
       {#if rec.status === 'idle' && rec.blocker}<p class="hint small">{rec.blocker}</p>{/if}
       {#if rec.message}<p class="msg small" role="status">{rec.message}</p>{/if}
+      {#if rec.alignUndo && rec.status === 'idle'}
+        <button class="link small" onclick={() => void rec.undoAlign()}>Undo Auto-align</button>
+      {/if}
     </section>
 
     <section>
@@ -210,16 +213,25 @@
                 <button class="tiny" disabled={t.offsetMs >= OFFSET_RANGE[1]} onclick={(e) => nudge(t, e.shiftKey ? 5 : 1)} title="Later by 1 ms (Shift: 5 ms)" aria-label="Later">+</button>
                 <span class="value">{fmt(t.offsetMs)}</span>
               </div>
-              {#if t.offsetMs !== rec.defaultOffset}
-                <button class="link small" onclick={() => rec.useOffsetAsDefault(t)} title="New takes on this input start with this offset">Use for new takes</button>
-              {/if}
+              <div class="line">
+                <button
+                  class="link small"
+                  disabled={!!rec.alignBlocker}
+                  onclick={() => void rec.autoAlign(rec.armed, t.id)}
+                  title={rec.alignBlocker ?? 'Find the notes in this take and move its offset so they sit on the tab’s grid. The audio is not changed.'}
+                  >{rec.aligning === t.id ? 'Aligning…' : 'Auto-align'}</button
+                >
+                {#if t.offsetMs !== rec.defaultOffset}
+                  <button class="link small" onclick={() => rec.useOffsetAsDefault(t)} title="New takes on this input start with this offset">Use for new takes</button>
+                {/if}
+              </div>
               {#if t.overruns}<p class="warn small">{t.overruns} samples were lost while recording; timing after the gap is off.</p>{/if}
             </li>
           {/each}
         </ul>
         <p class="hint small">
           The active take plays instead of the synth part; the track's mute, solo and volume apply to it. If it sounds late, move the offset
-          earlier (−). The input latency is the same for every take on one device.
+          earlier (−), or let Auto-align match it to the tab. The input latency is the same for every take on one device.
         </p>
       </section>
     {/if}

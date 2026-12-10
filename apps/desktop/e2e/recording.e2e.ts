@@ -322,3 +322,52 @@ test('calibration measures the input latency, sets the default offset and asks b
   expect(await page.evaluate(() => (window as any).fretline.rec.defaultOffset)).toBe(c.cal.offsetMs);
   expect(errors).toEqual([]);
 });
+
+test('Auto-align moves a late take onto the grid, and Undo puts it back', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await importSong(page);
+  await page.keyboard.press('r');
+  await page.evaluate(() => (window as any).fretline.seekBar(1));
+  await page.keyboard.press('Shift+R');
+  await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status)).toBe('recording');
+  await page.waitForTimeout(2500);
+  await page.keyboard.press('Shift+R');
+  await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status), { timeout: 10_000 }).toBe('idle');
+
+  // Swap the take's audio for plucks 40 ms behind the tab's notes.
+  const before = await page.evaluate(() => {
+    const f = (window as any).fretline;
+    const rec = f.rec;
+    const take = rec.activeOf(rec.armed);
+    const msAt = (tick: number) => {
+      const b = f.timeline.bars.find((x: any) => tick >= x.startTick && tick < x.endTick) ?? f.timeline.bars.at(-1);
+      return b.startMs + ((tick - b.startTick) * 60000) / (b.tempo * 960);
+    };
+    const notes: number[] = f.player.noteStartTicks(rec.armed).map(msAt);
+    const samples = new Float32Array(Math.round(take.durationMs * 48));
+    for (const ms of notes) {
+      const at = Math.round((ms + 40 - take.startMs - take.offsetMs) * 48);
+      for (let j = 0; j < 9600; j++) {
+        const i = at + j;
+        if (i < 0 || i >= samples.length) continue;
+        const env = Math.min(1, j / 48) * Math.exp(-j / 4800);
+        samples[i]! += 0.3 * env * (Math.sin((2 * Math.PI * 110 * j) / 48000) + 0.5 * Math.sin((2 * Math.PI * 220 * j) / 48000));
+      }
+    }
+    rec.audio.set(take.id, samples);
+    return take.offsetMs;
+  });
+
+  await page.getByRole('button', { name: 'Auto-align' }).click();
+  await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.message)).toContain('Auto-aligned Take 1');
+  if (process.env.SHOT_ALIGN) await page.getByRole('complementary', { name: 'Record' }).screenshot({ path: process.env.SHOT_ALIGN });
+  const after = await page.evaluate(() => (window as any).fretline.rec.activeOf((window as any).fretline.rec.armed).offsetMs);
+  expect(Math.abs(after - (before - 40))).toBeLessThan(3);
+
+  await page.getByRole('button', { name: 'Undo Auto-align' }).click();
+  await expect
+    .poll(async () => page.evaluate(() => (window as any).fretline.rec.activeOf((window as any).fretline.rec.armed).offsetMs))
+    .toBe(before);
+  expect(errors).toEqual([]);
+});

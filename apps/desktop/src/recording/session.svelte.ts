@@ -16,6 +16,7 @@ import {
   needsConfirm,
   type CalibrationResult,
 } from './calibrate.ts';
+import { autoAlign as alignOnsets } from './autoAlign.ts';
 import { alignTake, exportStamp, fit, MixAccumulator, stemFileName, type Stem } from './mix.ts';
 import { peak, placeRecording } from './place.ts';
 import { PUNCH_FADE_MS, splice } from './splice.ts';
@@ -39,6 +40,7 @@ import {
   type TakesFile,
 } from './takes.ts';
 import { AnchorEstimator, clockOffset, median, outputMap, type ClockSample } from './timing.ts';
+import { detectOnsets } from './onsets.ts';
 import { decodeWav, encodeWav, f32FromBytes } from './wav.ts';
 
 const INDEX = 'takes.json';
@@ -99,6 +101,10 @@ export class RecordSession {
   calibration = $state.raw<(CalibrationResult & { device: string }) | null>(null);
   /** A calibration that differs from the stored offset by more than a few ms, waiting for the user's choice. */
   pendingCalibration = $state.raw<(CalibrationResult & { device: string }) | null>(null);
+  /** Take being auto-aligned, or null. */
+  aligning = $state<string | null>(null);
+  /** The last Auto-align that moved an offset, for Undo. */
+  alignUndo = $state.raw<{ key: string; id: string; before: number; after: number } | null>(null);
   exportTracks = $state(true);
   exportMix = $state(true);
   /** Takes whose audio is loaded (id → samples at TAKE_RATE). */
@@ -210,6 +216,7 @@ export class RecordSession {
       this.audio.clear();
       this.voices.clear();
       this.takes = emptyTakes();
+      this.alignUndo = null;
     }
     this.songId = id;
     if (this.armed >= this.app.mixer.length || this.app.mixer[this.armed]?.isPercussion) this.armed = -1;
@@ -306,6 +313,8 @@ export class RecordSession {
   async nudge(index: number, takeId: string, offsetMs: number): Promise<void> {
     if (!this.songId) return;
     const file = setOffset(this.takes, this.keyOf(index), takeId, offsetMs);
+    // A hand nudge after Auto-align is the user's call now: Undo would throw it away.
+    if (this.alignUndo?.id === takeId) this.alignUndo = null;
     this.takes = file;
     this.apply();
     this.scheduleSave();
@@ -344,6 +353,93 @@ export class RecordSession {
     this.app.updateSettings((s) => {
       s.recording.offsets = { ...s.recording.offsets, [key]: take.offsetMs };
     });
+  }
+
+  // ── Auto-align (docs/17#1-automatic-offset-global-shift) ──────────────
+
+  /** Why Auto-align can't run now, or null. */
+  get alignBlocker(): string | null {
+    if (this.status !== 'idle') return 'Wait for the recording to finish.';
+    if (this.aligning) return 'Auto-align is running.';
+    if (!this.app.player || !this.app.timeline) return 'The score is still loading.';
+    return null;
+  }
+
+  /**
+   * Find the notes in a take and move its offset so they sit on the tab's grid. Only the offset
+   * changes (Undo puts it back); below 60 % matched notes nothing changes.
+   */
+  async autoAlign(index: number, takeId: string): Promise<void> {
+    const id = this.songId;
+    const key = this.keyOf(index);
+    const take = trackTakes(this.takes, key).takes.find((t) => t.id === takeId);
+    const blocker = this.alignBlocker;
+    if (!id || !take || blocker) {
+      if (blocker) this.message = blocker;
+      return;
+    }
+    const tl = this.app.timeline!;
+    const expected = this.app.player!.noteStartTicks(index).map((t) => tickToMs(tl, t));
+    if (!expected.length) {
+      this.message = 'This track has no notes to align to.';
+      return;
+    }
+    this.aligning = take.id;
+    this.message = `Finding the notes in ${take.name}…`;
+    try {
+      let samples = this.audio.get(take.id);
+      if (!samples) {
+        const bytes = await this.backend.read(id, take.file);
+        if (!bytes) throw new Error('its audio file is missing');
+        samples = decodeWav(bytes).channels[0]!;
+      }
+      // Let the panel show the message before the analysis takes the thread (about 0.6 s for 3 minutes).
+      await new Promise((r) => setTimeout(r, 30));
+      if (id !== this.songId) return;
+      const at = take.startMs + take.offsetMs;
+      const onsets = detectOnsets(samples, TAKE_RATE).map((o) => ({ ms: at + o.ms, strength: o.strength }));
+      const res = alignOnsets(onsets, expected);
+      const matched = `${Math.round(res.confidence * 100)} % of the notes matched`;
+      if (!res.ok) {
+        this.message = `Auto-align left ${take.name} as it was. ${res.reason ?? ''}`.trim();
+        return;
+      }
+      // The take may have been nudged while the analysis ran: move it by the shift found.
+      const now = trackTakes(this.takes, key).takes.find((t) => t.id === take.id);
+      if (!now) return;
+      const before = now.offsetMs;
+      const file = setOffset(this.takes, key, take.id, before + res.deltaMs);
+      const after = trackTakes(file, key).takes.find((t) => t.id === take.id)!.offsetMs;
+      if (Math.abs(after - before) < 0.5) {
+        this.alignUndo = null;
+        this.message = `${take.name} is already on the grid (${matched}).`;
+        return;
+      }
+      this.takes = file;
+      this.apply();
+      await this.saveTakes(id, file);
+      this.alignUndo = { key, id: take.id, before, after };
+      this.message = `Auto-aligned ${take.name}: offset ${fmtMs(before)} → ${fmtMs(after)} (${matched}).`;
+    } catch (e) {
+      this.message = `Auto-align failed: ${errText(e)}`;
+    } finally {
+      this.aligning = null;
+    }
+  }
+
+  /** Put back the offset the last Auto-align replaced. */
+  async undoAlign(): Promise<void> {
+    const u = this.alignUndo;
+    const id = this.songId;
+    this.alignUndo = null;
+    if (!u || !id) return;
+    const take = trackTakes(this.takes, u.key).takes.find((t) => t.id === u.id);
+    if (!take) return;
+    const file = setOffset(this.takes, u.key, u.id, u.before);
+    this.takes = file;
+    this.apply();
+    await this.saveTakes(id, file);
+    this.message = `${take.name}'s offset is back at ${fmtMs(u.before)}.`;
   }
 
   // ── Automatic latency calibration (docs/17) ──────────────────────────
