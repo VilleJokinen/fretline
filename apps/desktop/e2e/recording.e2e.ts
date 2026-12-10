@@ -24,7 +24,22 @@ function installFake() {
       const ms = performance.now() - beganHost;
       const frames = Math.round(ms * 48);
       const samples = new Float32Array(frames);
-      for (let i = 0; i < frames; i++) samples[i] = 0.3 * Math.sin(i / 20);
+      const clicks: { when: number; ctx: BaseAudioContext }[] = (window as any).__clicks ?? [];
+      if (clicks.length) {
+        // Calibration: the clicks come back `__fakeLatencyMs` after the context says they play.
+        // (host − ctx.currentTime is the same mapping the app falls back to, so only the latency differs.)
+        const lat = (window as any).__fakeLatencyMs ?? 0;
+        const hostMinusCtx = performance.now() - clicks[0]!.ctx.currentTime * 1000;
+        for (const c of clicks) {
+          const at = Math.round((c.when * 1000 + hostMinusCtx + lat - beganHost) * 48);
+          for (let j = 0; j < 240; j++)
+            if (at + j >= 0 && at + j < frames)
+              samples[at + j] = 0.5 * Math.sin((2 * Math.PI * 1000 * j) / 48000) * (0.5 - 0.5 * Math.cos((2 * Math.PI * j) / 239));
+        }
+        (window as any).__clicks = [];
+      } else {
+        for (let i = 0; i < frames; i++) samples[i] = 0.3 * Math.sin(i / 20);
+      }
       const stamps: [number, number][] = [];
       for (let f = 0; f < frames; f += 480) stamps.push([f, beganHost - 5000 + f / 48]);
       return { info: { frames, sampleRate: 48000, overruns: 0, stamps, beganAtMs: beganHost - 5000 }, samples: samples.buffer };
@@ -44,6 +59,12 @@ function installFake() {
     reveal: async () => {},
   };
   (window as any).__fretlineTestRecorder = fake;
+  // Log the clicks the calibration schedules (short buffer sources) so the fake can hear them.
+  const start = AudioBufferSourceNode.prototype.start;
+  AudioBufferSourceNode.prototype.start = function (this: AudioBufferSourceNode, when?: number, ...rest: number[]) {
+    if (this.buffer && this.buffer.duration < 0.02) ((window as any).__clicks ??= []).push({ when: when ?? 0, ctx: this.context });
+    return start.call(this, when, ...rest);
+  } as typeof start;
 }
 
 const app = (page: Page) => page.evaluate(() => (window as any).fretline);
@@ -232,3 +253,72 @@ for (const engine of ['alphasynth', 'spessasynth'])
     expect(Object.values(files).every((f) => f.peak > 0.01)).toBe(true);
     expect(errors).toEqual([]);
   });
+
+test('calibration measures the input latency, sets the default offset and asks before replacing a different one', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await importSong(page);
+  // Start the audio output once so the player has a context.
+  await page.evaluate(() => (window as any).fretline.playPause());
+  await page.waitForTimeout(500);
+  await page.evaluate(() => (window as any).fretline.stop());
+  await page.keyboard.press('r');
+  const calibrate = page.getByRole('button', { name: 'Calibrate' });
+  await expect(calibrate).toBeEnabled();
+
+  const run = async (latency: number) => {
+    await page.evaluate((l) => ((window as any).__fakeLatencyMs = l), latency);
+    await calibrate.click();
+    await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.calibrating)).toBe(false);
+    return page.evaluate(() => {
+      const r = (window as any).fretline.rec;
+      return { cal: r.calibration, pending: r.pendingCalibration, message: r.message, def: r.defaultOffset };
+    });
+  };
+  const a = await run(20);
+  expect(a.cal.used).toBe(8);
+  expect(a.cal.spreadMs).toBeLessThan(1);
+  expect(a.pending).toBeNull();
+  expect(a.def).toBe(a.cal.offsetMs);
+  expect(a.message).toContain('Offset set to');
+
+  // 25 ms more latency: more than 3 ms from the stored offset, so it asks. (±8 ms: the fake maps host to context time coarsely.)
+  const b = await run(45);
+  expect(b.pending).not.toBeNull();
+  expect(b.cal.offsetMs - a.cal.offsetMs).toBeGreaterThan(-33);
+  expect(b.cal.offsetMs - a.cal.offsetMs).toBeLessThan(-17);
+  expect(b.def).toBe(a.cal.offsetMs);
+  await page.getByRole('button', { name: /^Keep/ }).click();
+  expect(await page.evaluate(() => (window as any).fretline.rec.defaultOffset)).toBe(a.cal.offsetMs);
+  const c = await run(45);
+  await page.getByRole('button', { name: /^Use/ }).click();
+  expect(await page.evaluate(() => (window as any).fretline.rec.defaultOffset)).toBe(c.cal.offsetMs);
+
+  // A new take starts with the calibrated offset, and the manual slider still overrides it.
+  await page.keyboard.press('Shift+R');
+  await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status)).toBe('recording');
+  await page.waitForTimeout(800);
+  await page.keyboard.press('Shift+R');
+  await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status), { timeout: 10_000 }).toBe('idle');
+  const off = () =>
+    page.evaluate(() => {
+      const r = (window as any).fretline.rec;
+      return r.activeOf(r.armed).offsetMs;
+    });
+  expect(await off()).toBe(c.cal.offsetMs);
+  await page.getByRole('button', { name: 'Later' }).click();
+  await expect.poll(off).toBe(c.cal.offsetMs + 1);
+
+  // No clicks reaching the input: it says so and changes nothing.
+  await page.evaluate(() => {
+    (window as any).__fretlineTestRecorder.end = async () => ({
+      info: { frames: 0, sampleRate: 48000, overruns: 0, stamps: [], beganAtMs: 0 },
+      samples: new ArrayBuffer(48000 * 4 * 6),
+    });
+  });
+  await calibrate.click();
+  await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.calibrating)).toBe(false);
+  expect(await page.evaluate(() => (window as any).fretline.rec.message)).toContain('heard nothing');
+  expect(await page.evaluate(() => (window as any).fretline.rec.defaultOffset)).toBe(c.cal.offsetMs);
+  expect(errors).toEqual([]);
+});

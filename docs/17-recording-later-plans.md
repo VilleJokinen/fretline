@@ -12,6 +12,8 @@ Suggested order: calibration first (it makes every later take start closer to ri
 
 ## Automatic latency calibration
 
+**Status: built** (Record panel → Input latency → Calibrate; `src/recording/calibrate.ts`). Not yet verified on the reference PC: see the checklist in the PR. Differences from the plan below: the click is a 5 ms Hann-windowed 1 kHz burst correlated in phase and quadrature (so it does not depend on the click's phase), 8 clicks 500 ms apart; clicks with a weak peak or more than 5 ms from the median are dropped (at least 5 must remain); a result differing more than 3 ms from the stored offset asks *Use* / *Keep* instead of replacing it; the manual slider and *Use for new takes* are unchanged.
+
 **Problem.** The per-take offset exists because no API reports the full input latency (converter, driver buffering, USB). Today the user nudges it by ear for the first take on a device; the app remembers it per input device (`recording.offsets`).
 
 **Idea.** Measure it once per device with a click, and use the result as the starting offset.

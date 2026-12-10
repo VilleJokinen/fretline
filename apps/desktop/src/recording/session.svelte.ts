@@ -5,6 +5,17 @@
 import type { App } from '../app.svelte.ts';
 import { tickToMs } from '../player/timeline.ts';
 import type { InputDevice, InputLevel, OpenedInput, RecorderBackend } from './backend.ts';
+import {
+  analyzeCalibration,
+  CLICK_COUNT,
+  CLICK_GAP_MS,
+  CLICK_LEAD_MS,
+  CLICK_TAIL_MS,
+  clickOffsetsMs,
+  clickSamples,
+  needsConfirm,
+  type CalibrationResult,
+} from './calibrate.ts';
 import { alignTake, exportStamp, fit, MixAccumulator, stemFileName, type Stem } from './mix.ts';
 import { peak, placeRecording } from './place.ts';
 import { PUNCH_FADE_MS, splice } from './splice.ts';
@@ -82,6 +93,12 @@ export class RecordSession {
   exporting = $state<string | null>(null);
   /** Folder of the last export, for "Show folder". */
   exportedTo = $state<string | null>(null);
+  /** An automatic latency calibration is running. */
+  calibrating = $state(false);
+  /** The last calibration of the current input, for "Offset −14 ms, spread 0.6 ms". */
+  calibration = $state.raw<(CalibrationResult & { device: string }) | null>(null);
+  /** A calibration that differs from the stored offset by more than a few ms, waiting for the user's choice. */
+  pendingCalibration = $state.raw<(CalibrationResult & { device: string }) | null>(null);
   exportTracks = $state(true);
   exportMix = $state(true);
   /** Takes whose audio is loaded (id → samples at TAKE_RATE). */
@@ -121,7 +138,7 @@ export class RecordSession {
     return activeTake(this.takes, this.keyOf(index));
   }
 
-  private get deviceKey(): string {
+  get deviceKey(): string {
     return this.input?.id ?? this.app.settings.recording.device ?? 'default';
   }
 
@@ -329,6 +346,126 @@ export class RecordSession {
     });
   }
 
+  // ── Automatic latency calibration (docs/17) ──────────────────────────
+
+  /** Why calibration can't start now, or null. */
+  get calibrateBlocker(): string | null {
+    if (!this.input) return this.inputError ?? 'No input is open.';
+    if (this.status !== 'idle') return 'Wait for the recording to finish.';
+    if (this.calibrating) return 'Calibration is running.';
+    if (this.app.playing) return 'Pause playback first.';
+    return null;
+  }
+
+  /**
+   * Play 8 clicks through the player's audio output while the input records, find them in the
+   * recording and set this input's starting offset from where they land. The clicks have to
+   * reach the input: a cable from the output to the input, or headphones next to the pickup.
+   */
+  async calibrate(): Promise<void> {
+    const app = this.app;
+    const blocker = this.calibrateBlocker;
+    if (blocker) {
+      this.message = blocker;
+      return;
+    }
+    const ctx = app.player?.audioContext;
+    if (!ctx) {
+      this.message = 'The audio output is not running yet: press play once, then calibrate.';
+      return;
+    }
+    const device = this.deviceKey;
+    this.calibrating = true;
+    this.pendingCalibration = null;
+    this.message = 'Calibrating: playing 8 clicks…';
+    let began = false;
+    const hostMinusCtx: number[] = [];
+    const outputSamples: { contextTime: number; performanceTime: number }[] = [];
+    let timer = 0;
+    try {
+      if (ctx.state !== 'running') await ctx.resume();
+      const clock = await this.syncClocks();
+      await this.backend.begin();
+      began = true;
+      const sample = () => {
+        hostMinusCtx.push(performance.now() - ctx.currentTime * 1000);
+        if (typeof ctx.getOutputTimestamp === 'function') {
+          const ts = ctx.getOutputTimestamp();
+          if (ts.contextTime !== undefined && ts.performanceTime !== undefined)
+            outputSamples.push({ contextTime: ts.contextTime, performanceTime: ts.performanceTime });
+        }
+      };
+      sample();
+      timer = window.setInterval(sample, 100);
+      const buf = ctx.createBuffer(1, Math.round((ctx.sampleRate * 5) / 1000) + 1, ctx.sampleRate);
+      buf.getChannelData(0).set(clickSamples(ctx.sampleRate).subarray(0, buf.length));
+      const first = ctx.currentTime + CLICK_LEAD_MS / 1000;
+      const scheduled = clickOffsetsMs().map((o) => first * 1000 + o);
+      for (const ms of scheduled) {
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.connect(ctx.destination);
+        src.start(ms / 1000);
+      }
+      await new Promise((r) => setTimeout(r, CLICK_LEAD_MS + (CLICK_COUNT - 1) * CLICK_GAP_MS + CLICK_TAIL_MS));
+      clearInterval(timer);
+      sample();
+      const { info, samples } = await this.backend.end();
+      began = false;
+      const fallback = median(hostMinusCtx) + (app.player?.outputLatencyMs ?? 0);
+      const mapping = { clockOffset: clock.offset, ctxAnchor: 0, outputMap: outputMap(outputSamples, fallback) };
+      const raw = {
+        samples: f32FromBytes(samples),
+        sampleRate: info.sampleRate,
+        stamps: info.stamps,
+        beganAtMs: info.beganAtMs,
+        overruns: info.overruns,
+      };
+      const result = analyzeCalibration(raw, mapping, scheduled);
+      if (!result) {
+        const silent = peak(raw.samples) < SILENT_PEAK;
+        this.message = silent
+          ? 'The input heard nothing. Check the input and channel, and that Windows lets desktop apps use the microphone.'
+          : "Couldn't find the clicks in the input. Connect the output to the input (a cable, or headphones next to the pickup), turn the volume up and try again.";
+        return;
+      }
+      const found = { ...result, device };
+      this.calibration = found;
+      const existing = this.app.settings.recording.offsets[device];
+      if (needsConfirm(existing, result)) {
+        this.pendingCalibration = found;
+        this.message = `Measured ${fmtMs(result.offsetMs)}, but this input's offset is ${fmtMs(existing!)}. Pick which to keep.`;
+      } else {
+        this.applyCalibration(found);
+      }
+    } catch (e) {
+      this.message = `Calibration failed: ${errText(e)}`;
+    } finally {
+      clearInterval(timer);
+      if (began) await this.backend.end().catch(() => {});
+      this.calibrating = false;
+    }
+  }
+
+  /** Use the measured offset as this input's starting offset for new takes. */
+  applyCalibration(c: CalibrationResult & { device: string } = this.pendingCalibration!): void {
+    if (!c) return;
+    this.app.updateSettings((s) => {
+      s.recording.offsets = { ...s.recording.offsets, [c.device]: c.offsetMs };
+    });
+    this.pendingCalibration = null;
+    const spread = `spread ${c.spreadMs.toFixed(1)} ms over ${c.used} of ${c.total} clicks`;
+    this.message = `Offset set to ${fmtMs(c.offsetMs)} for new takes (${spread}).${
+      c.noisy ? ' The spread is over 2 ms, so this is rough: a cable gives a cleaner reading than headphones.' : ''
+    }`;
+  }
+
+  /** Keep the stored offset and drop the measurement. */
+  dismissCalibration(): void {
+    this.pendingCalibration = null;
+    this.message = 'Kept the existing offset.';
+  }
+
   // ── Recording ────────────────────────────────────────────────────────
 
   /** The loop range as a punch range: played bars and song times, or null without a loop. */
@@ -347,6 +484,7 @@ export class RecordSession {
     if (this.armed < 0) return 'This song has no track to record (drum tracks are not recorded).';
     if (!this.input) return this.inputError ?? 'No input is open.';
     if (this.app.editing) return 'Leave Edit mode to record.';
+    if (this.calibrating) return 'Calibration is running.';
     return null;
   }
 
@@ -637,6 +775,8 @@ export class RecordSession {
     this.player.destroy();
   }
 }
+
+const fmtMs = (ms: number) => `${ms > 0 ? '+' : ''}${ms.toFixed(ms % 1 ? 1 : 0)} ms`;
 
 function errText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
