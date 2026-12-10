@@ -420,6 +420,23 @@ test('transcribes a take into a new draft song and opens it in the editor', asyn
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status), { timeout: 10_000 }).toBe('idle');
 
   await page.getByRole('button', { name: 'Transcribe to tab' }).click();
+  // A preview first: notes per sensitivity, then Create draft.
+  const create = page.getByRole('button', { name: 'Create draft' });
+  await expect(create).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('group', { name: 'Sensitivity' }).getByRole('button', { name: /Normal \d+/ })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await page
+    .getByRole('group', { name: 'Sensitivity' })
+    .getByRole('button', { name: /Strict/ })
+    .click();
+  await expect.poll(async () => page.evaluate(() => (window as any).fretline.settings.recording.transcribeSensitivity)).toBe('strict');
+  await page
+    .getByRole('group', { name: 'Sensitivity' })
+    .getByRole('button', { name: /Normal/ })
+    .click();
+  await create.click();
   await expect
     .poll(async () => page.evaluate(() => (window as any).fretline.current?.title), { timeout: 15_000 })
     .toBe('Recording E2E (Take 1 transcription)');

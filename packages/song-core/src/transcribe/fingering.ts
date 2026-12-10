@@ -10,6 +10,8 @@ export interface PitchedNote {
   midi: number;
   /** Louder notes are kept when a chord can't be played as heard. */
   amp?: number;
+  /** String the source tab plays this note on (1 = highest): preferred when playable. */
+  s?: number;
 }
 
 export interface FingerGroup {
@@ -40,6 +42,8 @@ interface Candidate {
   meanString: number;
 }
 
+/** Cost of putting a note on another string than the source tab does. */
+const OFF_TAB = 4;
 /** Widest comfortable stretch, frets (index to pinky in a position). */
 const STRETCH = 3;
 
@@ -64,21 +68,26 @@ function candidates(notes: PitchedNote[], tuning: number[], frets: number, beam:
   const used = new Array<boolean>(tuning.length).fill(false);
   const cur: FrettedNote[] = [];
   const sorted = [...notes].sort((a, b) => b.midi - a.midi);
+  let off = 0;
   const walk = (i: number) => {
     if (out.length > 4000) return;
     if (i === sorted.length) {
       const ns = cur.map((n) => ({ ...n }));
-      out.push({ notes: ns, ...staticCost(ns) });
+      const c = staticCost(ns);
+      out.push({ notes: ns, ...c, cost: c.cost + OFF_TAB * off });
       return;
     }
-    const m = sorted[i]!.midi;
+    const { midi: m, s: pref } = sorted[i]!;
     for (let s = 0; s < tuning.length; s++) {
       const f = m - tuning[s]!;
       if (used[s] || f < 0 || f > frets) continue;
+      const miss = pref !== undefined && pref !== s + 1 ? 1 : 0;
       used[s] = true;
+      off += miss;
       cur.push({ midi: m, s: s + 1, f });
       walk(i + 1);
       cur.pop();
+      off -= miss;
       used[s] = false;
     }
   };

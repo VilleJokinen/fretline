@@ -10,9 +10,12 @@ import {
   decayDb,
   BP_RATE,
   cleanNotes,
+  OVERTONES,
   PRESETS,
+  SENSITIVITIES,
   takeLevels,
   type CleanResult,
+  type LeveledNote,
   type Sensitivity,
   type SensitivityPreset,
   buildDraft,
@@ -24,7 +27,7 @@ import {
   type DraftResult,
   type NoteEvent,
 } from '@fretline/song-core';
-import { msToTick, type Timeline } from '../player/timeline.ts';
+import { msToTick, tickToMs, type Timeline } from '../player/timeline.ts';
 import { detectOnsets } from './onsets.ts';
 import { resample } from './resample.ts';
 
@@ -43,6 +46,8 @@ export interface TranscribeTakeInput {
   capo?: number;
   /** Sensitivity preset (default Normal). */
   sensitivity?: Sensitivity;
+  /** The armed track's notes in song ticks, to use the tab as a guide (omit to transcribe blind). */
+  guide?: readonly { tick: number; midi: number; s?: number }[];
   title: string;
   description?: string;
   /** Runs the model on mono audio at BP_RATE. */
@@ -58,6 +63,27 @@ export interface TranscribeTakeResult extends DraftResult {
 
 /** Onsets this close to a model note start replace it, ms. */
 const SNAP_MS = 40;
+/** A found note this close to a tab note on the same pitch matches it, ms. */
+const GUIDE_MS = 70;
+/** Decoding when a tab guides it: lower onset threshold, short notes allowed. */
+const GUIDED_DECODE = { onsetThreshold: 0.4, minNoteMs: 46 };
+/** With a guide, notes the tab doesn't have need this much more onset than the preset asks. */
+const UNGUIDED_ONSET = 0.1;
+
+function matchGuide(guide: readonly GuideNote[], n: NoteEvent, used: Set<GuideNote>): GuideNote | null {
+  let lo = 0;
+  let hi = guide.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (guide[mid]!.ms < n.startMs - GUIDE_MS) lo = mid + 1;
+    else hi = mid;
+  }
+  let best: GuideNote | null = null;
+  for (let j = lo; j < guide.length && guide[j]!.ms <= n.startMs + GUIDE_MS; j++)
+    if (guide[j]!.midi === n.midi && !used.has(guide[j]!) && (!best || Math.abs(guide[j]!.ms - n.startMs) < Math.abs(best.ms - n.startMs)))
+      best = guide[j]!;
+  return best;
+}
 
 export interface FindNotesInput {
   /** The take's audio, mono. */
@@ -70,10 +96,23 @@ export interface FindNotesInput {
   maxMidi: number;
   /** Decoding and filters (default: the Normal sensitivity). Null: raw Basic Pitch decoding only. */
   preset?: SensitivityPreset | null;
+  /**
+   * The tab the take was played against, ms from the take's first sample. Found notes that match
+   * one (same pitch, close in time) pass every filter and keep the tab's string; the others must
+   * pass the preset's filters as usual.
+   */
+  guide?: readonly GuideNote[];
+}
+
+export interface GuideNote {
+  ms: number;
+  midi: number;
+  /** String, 1 = highest. */
+  s?: number;
 }
 
 export interface FoundNotes {
-  notes: NoteEvent[];
+  notes: (NoteEvent & { guided?: boolean; s?: number })[];
   /** Notes each filter removed (null without filters). */
   removed: CleanResult['removed'] | null;
 }
@@ -81,7 +120,10 @@ export interface FoundNotes {
 /** Notes in a take, ms from its first sample, with starts moved onto the take's own onsets. */
 export function findNotes(i: FindNotesInput): FoundNotes {
   const preset = i.preset === undefined ? PRESETS.normal : i.preset;
-  const raw = decodeNotes(i.act, { ...preset?.decode, minMidi: i.minMidi, maxMidi: i.maxMidi });
+  const guide = preset && i.guide?.length ? [...i.guide].sort((a, b) => a.ms - b.ms) : null;
+  // With a guide, decode loosely: notes the tab confirms may be weak, the rest are checked below.
+  const decode = guide ? { ...preset!.decode, ...GUIDED_DECODE } : preset?.decode;
+  const raw = decodeNotes(i.act, { ...decode, minMidi: i.minMidi, maxMidi: i.maxMidi });
   const onsets = detectOnsets(i.samples, i.rate).map((o) => o.ms);
   let k = 0;
   const snapped = raw.map((n) => {
@@ -98,27 +140,74 @@ export function findNotes(i: FindNotesInput): FoundNotes {
   });
   if (!preset) return { notes: snapped, removed: null };
   const levels = takeLevels(i.samples, i.rate);
-  const leveled = snapped.map((n) => ({ ...n, levelDb: attackDb(levels, n.startMs), decayDb: decayDb(levels, n.startMs) }));
-  return cleanNotes(leveled, preset.clean, levels);
+  let leveled: LeveledNote[] = snapped.map((n) => ({ ...n, levelDb: attackDb(levels, n.startMs), decayDb: decayDb(levels, n.startMs) }));
+  let unguided = 0;
+  let overtones = 0;
+  if (guide) {
+    const minOnset = (preset.decode.onsetThreshold ?? 0.5) + UNGUIDED_ONSET;
+    const minMs = preset.decode.minNoteMs ?? 58;
+    const used = new Set<GuideNote>();
+    leveled = leveled.filter((n) => {
+      const g = matchGuide(guide, n, used);
+      if (g) {
+        used.add(g);
+        n.guided = true;
+        if (g.s !== undefined) n.s = g.s;
+        return true;
+      }
+      // Not in the tab: it needs a clearer attack than the preset asks of other notes.
+      const ok = (n.onset ?? 0) >= minOnset && n.endMs - n.startMs >= minMs;
+      if (!ok) unguided++;
+      return ok;
+    });
+    // Not in the tab and an overtone of a tab note sounding then: a ghost.
+    const guided = leveled.filter((n) => n.guided);
+    leveled = leveled.filter((n) => {
+      const ghost =
+        !n.guided && guided.some((m) => OVERTONES.includes(n.midi - m.midi) && m.startMs <= n.startMs + 40 && m.endMs > n.startMs);
+      if (ghost) overtones++;
+      return !ghost;
+    });
+  }
+  const res = cleanNotes(leveled, preset.clean, levels);
+  res.removed.onset += unguided;
+  res.removed.harmonic += overtones;
+  return res;
 }
 
-export async function transcribeTake(i: TranscribeTakeInput): Promise<TranscribeTakeResult> {
-  const audio = i.rate === BP_RATE ? i.samples : resample(i.samples, i.rate, BP_RATE);
-  const act = await i.activations(audio);
+/** Notes in a take at one sensitivity, ms from its first sample: the instrument's range, the guide. */
+function takeNotes(i: TranscribeTakeInput, act: Activations, sensitivity: Sensitivity): FoundNotes {
   // The instrument's sounding range: open strings (with the capo) to the top fret.
   const capo = i.capo ?? 0;
   const midis = i.tuning.map((p) => (parsePitch(p) ?? 40) + capo);
   const frets = (i.frets ?? 24) - capo;
-  const { notes: raw, removed } = findNotes({
+  return findNotes({
     samples: i.samples,
     rate: i.rate,
     act,
     minMidi: Math.min(...midis),
     maxMidi: Math.max(...midis) + frets,
-    preset: PRESETS[i.sensitivity ?? 'normal'],
+    preset: PRESETS[sensitivity],
+    guide: i.guide?.map((g) => ({ ms: tickToMs(i.timeline, g.tick) - i.startMs, midi: g.midi, s: g.s })),
   });
+}
+
+/** Run the model on a take (resampled to its rate). */
+export function takeActivations(i: Pick<TranscribeTakeInput, 'samples' | 'rate' | 'activations'>): Promise<Activations> {
+  return i.activations(i.rate === BP_RATE ? i.samples : resample(i.samples, i.rate, BP_RATE));
+}
+
+/** How many notes each sensitivity finds, for the preview before a draft is made. */
+export function sensitivityCounts(i: TranscribeTakeInput, act: Activations): Record<Sensitivity, number> {
+  return Object.fromEntries(SENSITIVITIES.map((s) => [s, takeNotes(i, act, s).notes.length])) as Record<Sensitivity, number>;
+}
+
+/** Transcribe a take to a draft song. `act`: the model's output if it already ran. */
+export async function transcribeTake(i: TranscribeTakeInput, act?: Activations): Promise<TranscribeTakeResult> {
+  act ??= await takeActivations(i);
+  const { notes: raw, removed } = takeNotes(i, act, i.sensitivity ?? 'normal');
   const tick = (ms: number) => msToTick(i.timeline, i.startMs + ms);
-  const notes: DraftNote[] = raw.map((n) => ({ startTick: tick(n.startMs), endTick: tick(n.endMs), midi: n.midi, amp: n.amp }));
+  const notes: DraftNote[] = raw.map((n) => ({ startTick: tick(n.startMs), endTick: tick(n.endMs), midi: n.midi, amp: n.amp, s: n.s }));
   const bars: DraftBar[] = i.timeline.bars.map((b) => ({ tick: b.startTick, timeSignature: b.timeSignature, tempo: b.tempo }));
   const draft = buildDraft(notes, bars, {
     title: i.title,

@@ -17,19 +17,39 @@ import { fileURLToPath } from 'node:url';
 import { BP_BINS, BP_RATE, PRESETS, type Activations, type NoteEvent } from '@fretline/song-core';
 import { resample } from '../../src/recording/resample.ts';
 import { findNotes, type FindNotesInput, type FoundNotes } from '../../src/recording/transcribe.ts';
-import { RATE, render, scenes, type TruthNote } from './synth.ts';
+import { RATE, render, rng, scenes, type TruthNote } from './synth.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const cache = join(here, '.cache');
 
-type Variant = (i: FindNotesInput) => FoundNotes;
+type Variant = (i: FindNotesInput, truth: TruthNote[]) => FoundNotes;
 const VARIANTS: Record<string, Variant> = {
   baseline: (i) => findNotes({ ...i, preset: null }),
   loose: (i) => findNotes({ ...i, preset: PRESETS.loose }),
   normal: (i) => findNotes({ ...i, preset: PRESETS.normal }),
   strict: (i) => findNotes({ ...i, preset: PRESETS.strict }),
+  // The tab as a guide: exactly what was played, and a tab the player strayed from.
+  'normal+tab': (i, t) => findNotes({ ...i, guide: t }),
+  'normal+off': (i, t) => findNotes({ ...i, guide: strayed(t) }),
   ...(process.env.ABLATE ? ablations() : {}),
 };
+
+/**
+ * A tab the take doesn't follow exactly: a fifth of its notes on another pitch, a tenth missing
+ * and a tenth extra, so a guide can't just copy the tab.
+ */
+function strayed(truth: TruthNote[]): TruthNote[] {
+  const rand = rng(99);
+  const out: TruthNote[] = [];
+  for (const t of truth) {
+    const r = rand();
+    if (r < 0.1) continue;
+    if (r < 0.3) out.push({ ms: t.ms, midi: t.midi + (rand() < 0.5 ? -2 : 1) });
+    else out.push(t);
+    if (rand() < 0.1) out.push({ ms: t.ms + 150, midi: t.midi + 3 });
+  }
+  return out;
+}
 
 /** Normal with one setting changed at a time, to see what each costs and buys (ABLATE=1). */
 function ablations(): Record<string, Variant> {
@@ -127,7 +147,7 @@ const totals: Record<string, Score> = {};
 console.log(`${'scene'.padEnd(18)} ${'variant'.padEnd(10)}  notes  truth     P     R    F1  harm.FP`);
 for (const sc of list) {
   for (const [vn, v] of variants) {
-    const { notes: found } = v({ samples: sc.samples, rate: RATE, act: sc.act, minMidi: 40, maxMidi: 88 });
+    const { notes: found } = v({ samples: sc.samples, rate: RATE, act: sc.act, minMidi: 40, maxMidi: 88 }, sc.truth);
     const s = score(found, sc.truth);
     const t = (totals[vn] ??= { tp: 0, fp: 0, fn: 0, harmonic: 0 });
     t.tp += s.tp;
@@ -136,7 +156,7 @@ for (const sc of list) {
     t.harmonic += s.harmonic;
     const [p, r, f] = prf(s);
     console.log(
-      `${sc.name.padEnd(18)} ${vn.padEnd(10)} ${String(found.length).padStart(6)} ${String(sc.truth.length).padStart(6)} ${pct(p)} ${pct(r)} ${pct(f)} ${String(s.harmonic).padStart(8)}`,
+      `${sc.name.padEnd(18)} ${vn.padEnd(11)} ${String(found.length).padStart(6)} ${String(sc.truth.length).padStart(6)} ${pct(p)} ${pct(r)} ${pct(f)} ${String(s.harmonic).padStart(8)}`,
     );
   }
 }
@@ -144,6 +164,6 @@ console.log('');
 for (const [vn, t] of Object.entries(totals)) {
   const [p, r, f] = prf(t);
   console.log(
-    `${'ALL'.padEnd(18)} ${vn.padEnd(10)} ${String(t.tp + t.fp).padStart(6)} ${String(t.tp + t.fn).padStart(6)} ${pct(p)} ${pct(r)} ${pct(f)} ${String(t.harmonic).padStart(8)}`,
+    `${'ALL'.padEnd(18)} ${vn.padEnd(11)} ${String(t.tp + t.fp).padStart(6)} ${String(t.tp + t.fn).padStart(6)} ${pct(p)} ${pct(r)} ${pct(f)} ${String(t.harmonic).padStart(8)}`,
   );
 }

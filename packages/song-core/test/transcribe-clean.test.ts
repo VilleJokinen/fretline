@@ -132,3 +132,13 @@ describe('capo', () => {
     expect(validate(r.song).ok).toBe(true);
   });
 });
+
+describe('fingering with the tab as a guide', () => {
+  test('a note goes on the tab’s string when it can', async () => {
+    const { assignFingering } = await import('../src/index.ts');
+    const tuning = [64, 59, 55, 50, 45, 40];
+    // E3 (52): blind it sits low (string 4 fret 2); the tab has it on string 5 fret 7.
+    expect(assignFingering([{ ms: 0, notes: [{ midi: 52 }] }], tuning)[0]![0]).toMatchObject({ s: 4, f: 2 });
+    expect(assignFingering([{ ms: 0, notes: [{ midi: 52, s: 5 }] }], tuning)[0]![0]).toMatchObject({ s: 5, f: 7 });
+  });
+});
