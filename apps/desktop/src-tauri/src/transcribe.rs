@@ -17,7 +17,7 @@ pub const BINS: usize = 88;
 const KEPT: usize = WINDOW_FRAMES - OVERLAP_FRAMES;
 const WINDOW_HOP: usize = WINDOW - OVERLAP_FRAMES * HOP;
 
-type Plan = std::sync::Arc<TypedRunnableModel>;
+type Plan = TypedRunnableModel<TypedModel>;
 
 fn model() -> Result<&'static Plan, String> {
     static PLAN: OnceLock<Result<Plan, String>> = OnceLock::new();
@@ -66,9 +66,7 @@ pub fn activations(audio: &[f32]) -> Result<(usize, Vec<f32>, Vec<f32>), String>
         }
         let (o_onset, o_note) = (by_width.remove(0), by_width.remove(0));
         for (src, dst) in [(o_note, &mut note), (o_onset, &mut onset)] {
-            let v = src
-                .to_plain_array_view::<f32>()
-                .map_err(|e| e.to_string())?;
+            let v = src.to_array_view::<f32>().map_err(|e| e.to_string())?;
             let half = OVERLAP_FRAMES / 2;
             dst.extend(v.iter().skip(half * BINS).take(KEPT * BINS));
         }

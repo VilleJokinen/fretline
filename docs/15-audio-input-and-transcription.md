@@ -92,7 +92,7 @@ Record panel → a take → **Transcribe to tab**. Fretline makes a new library 
 | Step | Where | What |
 |---|---|---|
 | Audio | `src/recording/transcribe.ts` | The take's WAV, resampled to 22 050 Hz. |
-| Model | `src-tauri/src/transcribe.rs` | Basic Pitch (ICASSP 2022 `nmp.onnx`, 230 KB, Apache-2.0, in `src-tauri/models/basic-pitch/`) run with [tract](https://github.com/sonos/tract) 0.23, a pure-Rust ONNX runtime (MIT/Apache-2.0): 2 s windows with 30 frames of overlap, as Basic Pitch's own inference. Output matches onnxruntime to 4 decimals. About 4 s of CPU per minute of audio (cloud container, release build). |
+| Model | `src-tauri/src/transcribe.rs` | Basic Pitch (ICASSP 2022 `nmp.onnx`, 230 KB, Apache-2.0, in `src-tauri/models/basic-pitch/`) run with [tract](https://github.com/sonos/tract) 0.21, a pure-Rust ONNX runtime (MIT/Apache-2.0; 0.21's debug-only consistency checks trip on this graph, so `Cargo.toml` turns debug assertions off for `tract-core`, and 0.23 fixes that but is ~4 MB bigger): 2 s windows with 30 frames of overlap, as Basic Pitch's own inference. Output matches onnxruntime to 4 decimals. About 4 s of CPU per minute of audio (cloud container, release build). |
 | Notes | `song-core/src/transcribe/notes.ts` | Port of Basic Pitch's `output_to_notes_polyphonic` (onset 0.5, frame 0.3, melodia trick), shortest note 58 ms instead of 128 ms so fast picking survives, range limited to the track's strings and frets. |
 | Timing | `transcribe.ts` | Note starts move to the take's own onsets (`onsets.ts`) when one is within 40 ms; the model's frames are 11.6 ms. Then take time → song time (take start + offset) → ticks via the song's timeline. |
 | Grid | `song-core/src/transcribe/draft.ts` | 16ths, or 8th-note triplets for a beat whose onsets clearly sit on triplets. Onsets in one slot form a chord. A note lasts to its own end, or to the next note when the gap is short (ringing), cut at the bar line and at triplet beats. Durations are split so they don't cross a beat unless they start on one; continuations are ties. |
@@ -101,7 +101,7 @@ Record panel → a take → **Transcribe to tab**. Fretline makes a new library 
 
 The input is the take as recorded: the reference interface sends only the processed patch (no dry DI, Q8), so the panel says to record on a clean patch. No Experimental setting: it only ever makes a new song, never changes the original.
 
-Size: tract and the model add about 8 MB to the uncompressed app binary, about 3 MB compressed (Windows installer ~4.0 MB before).
+Size: tract and the model add about 8.5 MB to the uncompressed app binary, about 2–3 MB compressed (measured on Linux; the Windows installer was 4.0 MB in 0.6.2). Ville chose bundling over a download on first use (2026-12-10).
 
 Not done: technique detection (bends, slides, hammer-ons, palm mutes), notes held across bar lines, exposing it over MCP (Claude can already read and fix the draft song with the normal song tools), the A2 exit measurement on real clips. Heavier models (MT3/YourMT3+-class, ~90 % onset F1 on GuitarSet vs Basic Pitch's 79 %) are a possible optional download later; measure on real takes first.
 
