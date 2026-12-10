@@ -551,3 +551,39 @@ const LANES = [
   'kick',
   'hhPedal',
 ];
+
+test('keys: add a keys track, play notes on rows, transpose, click a staff position, undo', async ({ page }) => {
+  const errors = await importAndEdit(page);
+  const toolbar = page.getByRole('toolbar', { name: 'Tab editor' });
+  await toolbar.getByRole('button', { name: 'Tracks' }).click();
+  const dlg = page.getByRole('dialog', { name: 'Tracks' });
+  await dlg.getByRole('button', { name: 'Add keys' }).click();
+  await dlg.getByRole('button', { name: 'Done' }).click();
+  const row = (midi: number) => 109 - midi;
+  expect(await caret(page)).toMatchObject({ trackId: 'keys', string: row(60) }); // middle C
+  await expect(page.locator('.caret')).toBeVisible();
+  await expect(toolbar.getByText('C4', { exact: true })).toBeVisible();
+  const pitches = async () => (await editSong(page)).sections[0].bars[0].tracks.keys.beats[0].pitches;
+
+  await page.keyboard.press('x');
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowUp'); // E4
+  await page.keyboard.press('5');
+  expect(await pitches()).toEqual(['C4', 'E4']);
+  await page.keyboard.press('Control+ArrowUp'); // E4 → F4, the caret follows
+  expect(await pitches()).toEqual(['C4', 'F4']);
+  await expect(toolbar.getByText('F4 ●')).toBeVisible();
+
+  // A click on G4's staff position (the second line from the bottom) picks that row.
+  const target = await page.evaluate((r) => {
+    const a = (window as any).fretline;
+    return a.player.caretBox(a.editTrack, 0, 0, r);
+  }, row(67));
+  const host = (await page.locator('.host').boundingBox())!;
+  await page.mouse.click(host.x + target.x + target.w / 2, host.y + target.y);
+  expect((await caret(page)).string).toBe(row(67));
+
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  expect(await pitches()).toEqual(['C4']);
+  expect(errors).toEqual([]);
+});

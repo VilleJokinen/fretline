@@ -5,7 +5,7 @@ import type { ExpandedBar } from '../expand.ts';
 import type { Beat, Song } from '../schema.ts';
 import { getIn, setIn, updateIn } from './tree.ts';
 import { generatedRests, locate, writtenBars } from './locate.ts';
-import { EditError, type Caret, type EditOptions } from './types.ts';
+import type { Caret, EditOptions } from './types.ts';
 
 const stripExpanded = ({ units: _u, src: _s, ...b }: Beat & { units?: number; src?: unknown }): Beat => b as Beat;
 
@@ -40,8 +40,6 @@ export function splitTimes(beats: Beat[], index: number, copy: number): Beat[] {
 export function materialize(song: Song, caret: Caret, opts: EditOptions = {}, known?: ExpandedBar[]): Materialized {
   let bars = known ?? writtenBars(song);
   let loc = locate(song, caret, bars);
-  const kind = loc.track.kind;
-  if (kind === 'keys') throw new EditError(`${loc.track.name} is a keys track; keys can't be edited yet.`);
   const entryPath = `${loc.bar.barPath}/tracks/${caret.trackId}`;
   let changed = false;
 
