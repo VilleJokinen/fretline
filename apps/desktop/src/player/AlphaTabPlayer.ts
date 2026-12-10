@@ -6,6 +6,7 @@ import * as alphaTab from '@coderline/alphatab';
 import type { Theme, ViewMode } from '../settings/settings.ts';
 import { THEMES } from '../theme/theme.ts';
 import { AMP_VOICES, type AmpVoice } from './amp.ts';
+import { remapMutedNotes } from './mutedNotes.ts';
 import { reverbFor } from './reverb.ts';
 // Type-only: the engine (and SpessaSynth) is imported on demand, so inspectFile stays importable without it.
 import type { SpessaEngine, EngineTrack } from './spessaEngine.ts';
@@ -212,6 +213,15 @@ export class AlphaTabPlayer {
       if (r === null ? own === null : own !== null && own.startTick === r.startTick && own.endTick === r.endTick) return;
       this.onRangeSelected.emit(r);
     });
+    // alphaTab's own synth plays this MidiFile as it is, so the palm-mute remap goes in before it loads.
+    api.midiLoad.on((file) => {
+      if (this.useSpessa || !this.mutedSound || !api.score) return;
+      try {
+        remapMutedNotes(file, api.score, { tickShift: null, programOf: (t) => t.playbackInfo.program });
+      } catch (e) {
+        console.warn('palm-mute remap failed', e);
+      }
+    });
     api.midiLoaded.on((e) => {
       this.loadEngineMidi(e.endTime);
       this.emitLoaded();
@@ -290,6 +300,7 @@ export class AlphaTabPlayer {
       const generator = new alphaTab.midi.MidiFileGenerator(score, this.api.settings, handler);
       generator.applyTranspositionPitches = false;
       generator.generate();
+      if (this.mutedSound) remapMutedNotes(midi, score, { tickShift: handler.tickShift, programOf: (t) => t.playbackInfo.program });
       if (metronomeChannel !== null) this.addMetronome(midi, metronomeChannel, handler.tickShift);
       smf = midi.toBinary();
     } finally {
@@ -340,6 +351,21 @@ export class AlphaTabPlayer {
     } catch (e) {
       this.onError.emit(e instanceof Error ? e : new Error(String(e)));
     }
+  }
+
+  private mutedSound = false;
+  /**
+   * Palm-muted and dead notes use the muted-guitar sound. The built-in synth picks it up when the next
+   * song loads; the SpessaSynth engine reloads now (call while paused).
+   */
+  setMutedSound(on: boolean): void {
+    if (this.mutedSound === on) return;
+    this.mutedSound = on;
+    if (!this.engine) return;
+    this.api.pause();
+    const tick = this.api.tickPosition;
+    this.loadEngineMidi(this.midiEndTime);
+    this.api.tickPosition = tick;
   }
 
   /** SpessaSynth engine: amp sim on distortion/overdrive tracks on or off. Call while paused. */

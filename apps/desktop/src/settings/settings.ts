@@ -35,6 +35,8 @@ export interface Settings {
     reverb: number;
     /** Gentle master-bus compressor. */
     compressor: boolean;
+    /** Palm-muted and dead notes play the muted-guitar sound. */
+    mutedGuitar: boolean;
     /** Experimental SpessaSynth engine with per-track amp sim (docs/06#spessasynth-engine). Applies on restart. */
     experimentalEngine: boolean;
     /** With the experimental engine: distortion/overdrive tracks play through the amp sim. */
@@ -121,6 +123,7 @@ export const DEFAULT_SETTINGS: Settings = {
     metronomeVolume: 1,
     reverb: 0,
     compressor: false,
+    mutedGuitar: false,
     experimentalEngine: false,
     ampSim: true,
   },
@@ -188,6 +191,7 @@ export function mergeSettings(stored: unknown): Settings {
       metronomeVolume: clamp(pick(audio.metronomeVolume, isNum, d.audio.metronomeVolume), [0, 2]),
       reverb: clamp(pick(audio.reverb, isNum, d.audio.reverb), [0, 1]),
       compressor: pick(audio.compressor, isBool, d.audio.compressor),
+      mutedGuitar: pick(audio.mutedGuitar, isBool, d.audio.mutedGuitar),
       experimentalEngine: pick(audio.experimentalEngine, isBool, d.audio.experimentalEngine),
       ampSim: pick(audio.ampSim, isBool, d.audio.ampSim),
     },

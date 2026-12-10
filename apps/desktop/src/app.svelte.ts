@@ -455,6 +455,7 @@ export class App {
     p.masterVolume = this.settings.audio.masterVolume;
     p.reverb = this.settings.audio.reverb;
     p.compressor = this.settings.audio.compressor;
+    p.setMutedSound(this.settings.audio.mutedGuitar);
     p.countIn = this.settings.practice.countIn;
     p.onFinished.on(() => this.onPassFinished());
     p.setMetronome(this.settings.practice.metronome, this.settings.audio.metronomeVolume);
@@ -1883,6 +1884,7 @@ export class App {
       this.player.masterVolume = this.settings.audio.masterVolume;
       this.player.reverb = this.settings.audio.reverb;
       this.player.compressor = this.settings.audio.compressor;
+      this.player.setMutedSound(this.settings.audio.mutedGuitar);
       this.player.setAmpSim(this.settings.audio.ampSim);
       this.player.setMetronome(this.settings.practice.metronome, this.settings.audio.metronomeVolume);
       this.applyMixer();
