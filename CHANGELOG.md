@@ -7,6 +7,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 ### Added
 
 - Settings > Audio > Compressor: an optional gentle compressor on the whole mix, off by default.
+- Settings > Audio > Muted guitar sound: palm-muted and dead notes on guitar tracks use the muted-guitar sound (GM 28), off by default.
 
 ## [0.6.2] - 2026-12-09
 

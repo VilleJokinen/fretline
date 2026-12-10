@@ -384,6 +384,12 @@
           (v) => app.updateSettings((s) => (s.audio.compressor = v)),
           'Evens out loud chords against quiet notes. Gentle, on the whole mix.',
         )}
+        {@render toggle(
+          'Muted guitar sound',
+          app.settings.audio.mutedGuitar,
+          (v) => app.updateSettings((s) => (s.audio.mutedGuitar = v)),
+          'Palm-muted and dead notes use the muted-guitar sound instead of a shortened open note. Applies when the next song opens.',
+        )}
         <h4>Experimental</h4>
         {@render toggle(
           'New audio engine (SpessaSynth)',
