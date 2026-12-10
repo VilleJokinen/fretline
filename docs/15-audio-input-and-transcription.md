@@ -1,6 +1,6 @@
 # 15 — Audio input, transcription and analysis (plan)
 
-Status: **proposal**, nothing built. It expands the M6 items "Pitch/onset detection grading" and "Audio stem sync" in the [roadmap](10-roadmap.md#m6--advanced-pick-based-on-what-m2m5-taught-you) and the "automatic grading" section in [08](08-practice-features.md#later-automatic-grading-m6).
+Status: **A1 built** (recording in [16](16-recording.md), tuner and level meter in the Record panel). A2 in progress. A0's DI question is answered: the reference interface (Line 6 G2X Four) sends only the processed patch over USB, so transcription is built for the take as recorded and asks for a clean patch. It expands the M6 items "Pitch/onset detection grading" and "Audio stem sync" in the [roadmap](10-roadmap.md#m6--advanced-pick-based-on-what-m2m5-taught-you) and the "automatic grading" section in [08](08-practice-features.md#later-automatic-grading-m6).
 
 **Question:** can Fretline record guitar, transcribe it to tabs and run other audio analysis, locally or in the cloud?
 
@@ -69,12 +69,21 @@ The output target is Song JSON ([03](03-song-format.md)), not alphaTex. It passe
 | Phase | Scope | Exit |
 |---|---|---|
 | A0 Spike | Answer [Q8](14-glossary-and-open-questions.md#open-questions) (clean DI over USB). Record 10 clips of the user's own playing (clean, crunch, high gain, single notes, chords). Run Basic Pitch and YIN offline and measure note F1 against hand-written tabs. | Go/no-go on each later phase with numbers. Stop here if high-gain accuracy is unusable without a DI signal. |
-| A1 Record and tune | Input device selection, record to WAV in the data dir, tuner, input level meter. Recording is built as takes over a song ([16](16-recording.md)); the tuner remains. | Record 5 minutes with no dropouts on the reference PC. Tuner within ±3 cents on a clean tone. |
+| A1 Record and tune | Input device selection, record to WAV in the data dir, tuner, input level meter. Built: recording as takes over a song ([16](16-recording.md)); tuner (below). | Record 5 minutes with no dropouts on the reference PC. Tuner within ±3 cents on a clean tone. |
 | A2 Transcribe own playing | Recording to Song JSON draft: notes, beat grid, quantizer, fingering. Opens in the editor. Exposed over MCP as a tool so Claude can clean up the draft. | On the A0 clips, median draft needs ≤ 20 % of notes edited. |
 | A3 Play-along scoring | Live onset and pitch compared with the tab at ±50 ms after latency compensation. Writes `auto` grades to the existing stats. | Auto grade agrees with manual `G` / `B` on 90 % of 50 passes. |
 | A4 Stems and full-song | Demucs stems, external-media sync (existing M6 item), optional full-mix transcription. Local only. Blocked on Q11. | Decided at A0, not before. |
 
 Each phase ships behind an Experimental setting, like the tab editor, until it has had real use.
+
+## Tuner (A1, built)
+
+The Record panel shows a tuner under the input meter whenever the panel is open.
+
+- Pitch: YIN in Rust (`src-tauri/src/pitch.rs`) on the newest ~110 ms of input, every 50 ms meter tick, sent with the `recorder:level` event as `pitch: { hz, clarity }`. It runs at ~24 kHz (input averaged down) with the final period refined at the input rate: within 1 cent on synthetic string tones from 31 Hz (5-string bass low B) to 1319 Hz, about 0.7 ms of CPU per estimate.
+- Display (`src/recording/tuner.ts`): a median over the last 5 readings, restarted when the pitch jumps by more than 50 cents; readings under 0.85 clarity are ignored; the last reading stays, dimmed, for 1.5 s. Cents are shown against the nearest open string of the armed track's tuning (Song JSON `tuning`, else standard guitar or bass), and green within ±3 cents. Imported (non-JSON) songs use standard tuning.
+- Not behind an Experimental setting: it only reads the input that the panel already opens.
+- Exit check on the reference PC: within ±3 cents of a hardware tuner on a clean patch. Distorted patches still read, but clean is steadier.
 
 ## Risks
 

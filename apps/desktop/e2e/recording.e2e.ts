@@ -44,7 +44,10 @@ function installFake() {
       for (let f = 0; f < frames; f += 480) stamps.push([f, beganHost - 5000 + f / 48]);
       return { info: { frames, sampleRate: 48000, overruns: 0, stamps, beganAtMs: beganHost - 5000 }, samples: samples.buffer };
     },
-    onLevel: async () => () => {},
+    onLevel: async (fn: (l: unknown) => void) => {
+      (window as any).__emitLevel = fn;
+      return () => {};
+    },
     onError: async () => () => {},
     read: async (song: string, file: string) => files.get(`${song}/${file}`) ?? null,
     write: async (song: string, file: string, bytes: Uint8Array) => void files.set(`${song}/${file}`, bytes.slice()),
@@ -370,4 +373,25 @@ test('Auto-align moves a late take onto the grid, and Undo puts it back', async 
     .poll(async () => page.evaluate(() => (window as any).fretline.rec.activeOf((window as any).fretline.rec.armed).offsetMs))
     .toBe(before);
   expect(errors).toEqual([]);
+});
+
+test('the tuner reads the input pitch against the armed track tuning', async ({ page }) => {
+  await importSong(page);
+  await page.keyboard.press('r');
+  const tuner = page.getByTestId('tuner');
+  await expect(tuner).toContainText('play one open string');
+  // The fixture is in Drop C#: its low string is C#2 (69.3 Hz). Play it 8 cents flat.
+  const hz = 69.296 * 2 ** (-8 / 1200);
+  for (let i = 0; i < 4; i++)
+    await page.evaluate((hz) => (window as any).__emitLevel({ peak: 0.3, rms: 0.1, pitch: { hz, clarity: 0.97 } }), hz);
+  await expect(tuner).toContainText('C#2');
+  await expect(tuner).toContainText('−8 ¢');
+  await expect(tuner).toContainText('String 6');
+  await expect(tuner.getByRole('meter', { name: 'Tuning' })).toHaveAttribute('aria-valuenow', '-8');
+  // In tune.
+  await page.evaluate(() => (window as any).__emitLevel({ peak: 0.3, rms: 0.1, pitch: { hz: 69.296, clarity: 0.97 } }));
+  for (let i = 0; i < 4; i++)
+    await page.evaluate(() => (window as any).__emitLevel({ peak: 0.3, rms: 0.1, pitch: { hz: 69.3, clarity: 0.97 } }));
+  await expect(tuner).toHaveClass(/ok/);
+  if (process.env.SHOT) await page.getByRole('complementary', { name: 'Record' }).screenshot({ path: process.env.SHOT });
 });

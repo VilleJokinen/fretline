@@ -17,6 +17,7 @@ import {
   type CalibrationResult,
 } from './calibrate.ts';
 import { autoAlign as alignOnsets } from './autoAlign.ts';
+import { TunerSmoother, tuningMidis } from './tuner.ts';
 import { alignTake, exportStamp, fit, MixAccumulator, stemFileName, type Stem } from './mix.ts';
 import { peak, placeRecording } from './place.ts';
 import { PUNCH_FADE_MS, splice } from './splice.ts';
@@ -81,6 +82,11 @@ export class RecordSession {
   input = $state.raw<OpenedInput | null>(null);
   inputError = $state<string | null>(null);
   level = $state.raw<InputLevel>({ peak: 0, rms: 0 });
+  /** Steadied tuner pitch in Hz, null when nothing is ringing (see tuner.ts). */
+  tunerHz = $state<number | null>(null);
+  /** The tuner shows a held reading: the note has stopped. */
+  tunerStale = $state(false);
+  private smoother = new TunerSmoother();
   /** Track index that records. */
   armed = $state(-1);
   status = $state<RecordStatus>('idle');
@@ -166,15 +172,30 @@ export class RecordSession {
         const mine = this.app.mixer.find((t) => t.mine && !t.isPercussion);
         this.armed = mine?.index ?? this.recordable[0] ?? -1;
       }
-      this.unlisten.push(await this.backend.onLevel((l) => (this.level = l)), await this.backend.onError((m) => (this.inputError = m)));
+      this.unlisten.push(await this.backend.onLevel((l) => this.onLevel(l)), await this.backend.onError((m) => (this.inputError = m)));
       void this.refreshDevices();
       await this.openInput();
     } else {
       for (const u of this.unlisten.splice(0)) u();
       this.input = null;
       this.level = { peak: 0, rms: 0 };
+      this.smoother.reset();
+      this.tunerHz = null;
       await this.backend.close().catch(() => {});
     }
+  }
+
+  private onLevel(l: InputLevel): void {
+    this.level = l;
+    const now = performance.now();
+    this.tunerHz = this.smoother.push(l.pitch, now);
+    this.tunerStale = this.smoother.stale(now);
+  }
+
+  /** Open-string pitches (MIDI, string 1 first) of the armed track, for the tuner. */
+  get tunerStrings(): number[] {
+    const t = this.app.songData?.tracks[this.armed];
+    return tuningMidis(t?.tuning, t?.kind);
   }
 
   async refreshDevices(): Promise<void> {

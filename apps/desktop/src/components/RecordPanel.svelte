@@ -3,6 +3,7 @@
   import type { RecordSession } from '../recording/session.svelte.ts';
   import type { Take } from '../recording/takes.ts';
   import { OFFSET_RANGE } from '../recording/takes.ts';
+  import { readTuner } from '../recording/tuner.ts';
   import { bindingLabel, DEFAULT_SHORTCUTS, type Action } from '../shortcuts/shortcuts.ts';
 
   let { app, rec }: { app: App; rec: RecordSession } = $props();
@@ -16,6 +17,14 @@
   const meter = $derived(Math.max(0, Math.min(1, (db + 60) / 60)));
   const clipping = $derived(rec.level.peak >= 0.99);
   const punchRange = $derived(rec.punchRange);
+  // Tuner: cents against the nearest open string of the armed track when there is one, else the nearest note.
+  const tune = $derived(rec.tunerHz ? readTuner(rec.tunerHz, rec.tunerStrings) : null);
+  const tuneCents = $derived(tune ? (tune.string?.cents ?? tune.cents) : 0);
+  const inTune = $derived(tune !== null && Math.abs(tuneCents) <= 3);
+  const signed = (c: number) => {
+    const r = Math.round(c);
+    return `${r > 0 ? '+' : r < 0 ? '−' : '±'}${Math.abs(r)}`;
+  };
 
   let renaming = $state<string | null>(null);
 
@@ -83,6 +92,30 @@
         <div class="bar" style:width="{meter * 100}%"></div>
       </div>
       {#if rec.inputError}<p class="warn">{rec.inputError}</p>{/if}
+      <div class="tuner" class:stale={rec.tunerStale} class:ok={inTune} data-testid="tuner" aria-live="polite">
+        {#if tune}
+          <span class="note">{tune.string ? tune.string.name : tune.note}</span>
+          <div
+            class="scale"
+            role="meter"
+            aria-label="Tuning"
+            aria-valuemin={-50}
+            aria-valuemax={50}
+            aria-valuenow={Math.round(Math.max(-50, Math.min(50, tuneCents)))}
+            aria-valuetext="{signed(tuneCents)} cents"
+          >
+            <span class="mid"></span>
+            <span class="needle" style:left="{50 + Math.max(-50, Math.min(50, tuneCents))}%"></span>
+          </div>
+          <span class="cents">{signed(tuneCents)} ¢</span>
+          <span class="sub dim">
+            {#if tune.string}String {tune.string.number}{#if Math.abs(tune.string.cents) > 50}: hearing {tune.note}{/if} ·{/if}
+            {tune.hz.toFixed(1)} Hz
+          </span>
+        {:else}
+          <span class="sub dim">Tuner: play one open string</span>
+        {/if}
+      </div>
     </section>
 
     <section>
@@ -346,6 +379,69 @@
   }
   .meter.clip .bar {
     background: var(--danger);
+  }
+  .tuner {
+    display: grid;
+    grid-template-columns: 44px 1fr 52px;
+    grid-template-rows: auto auto;
+    align-items: center;
+    column-gap: 8px;
+    margin-top: 10px;
+    min-height: 40px;
+  }
+  .tuner.stale {
+    opacity: 0.45;
+  }
+  .tuner .note {
+    grid-row: span 2;
+    font-size: 22px;
+    font-weight: 600;
+    text-align: center;
+  }
+  .tuner .scale {
+    position: relative;
+    height: 14px;
+    border-radius: 7px;
+    background: var(--surface2);
+  }
+  .tuner .mid {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    margin-left: -1px;
+    background: var(--border);
+  }
+  .tuner .needle {
+    position: absolute;
+    top: -2px;
+    bottom: -2px;
+    width: 4px;
+    margin-left: -2px;
+    border-radius: 2px;
+    background: var(--accent);
+    transition: left 80ms linear;
+  }
+  .tuner.ok .needle,
+  .tuner.ok .note {
+    background: var(--good);
+  }
+  .tuner.ok .note {
+    background: none;
+    color: var(--good);
+  }
+  .tuner .cents {
+    font-family: var(--mono);
+    font-size: 12px;
+    text-align: right;
+  }
+  .tuner .sub {
+    grid-column: 2 / span 2;
+    font-size: 12px;
+  }
+  .tuner > .sub:only-child {
+    grid-column: 1 / -1;
   }
   .actions {
     margin-top: 4px;

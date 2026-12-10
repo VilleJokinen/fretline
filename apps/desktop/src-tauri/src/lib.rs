@@ -8,6 +8,7 @@ mod library;
 mod mcp;
 mod open_files;
 mod paths;
+mod pitch;
 mod recorder;
 mod recordings;
 mod runtime;
