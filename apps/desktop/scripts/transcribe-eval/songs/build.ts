@@ -321,7 +321,7 @@ const defs: Def[] = [
         ]
           .flatMap((c) => [c, c])
           .map((c, i) => {
-            const [s3, s2, s1] = c.t as N[];
+            const [s3, s2, s1] = c.t as [N, N, N];
             const seq = [c.b, s3, s2, s1, s2, s3, s2, s3];
             return bar(seq.map((n, j) => note(8, [n], i % 2 === 0 && j === 0 ? c.sym : undefined)));
           }),
