@@ -892,7 +892,11 @@ export class App {
   /** Create a blank Song JSON song from the New song dialog, open it and start editing. */
   async createSong(opts: NewSongOptions): Promise<void> {
     this.newSongOpen = false;
-    const song = newSong(opts);
+    await this.addSong(newSong(opts), 'Couldn’t create the song');
+  }
+
+  /** Add a Song JSON to the library and open it in the editor. False (and a message) on failure. */
+  async addSong(song: Song, failure = 'Couldn’t add the song'): Promise<boolean> {
     const slug =
       song.meta.title
         .toLowerCase()
@@ -904,9 +908,11 @@ export class App {
       await this.refreshLibrary();
       this.editWhenLoaded = true;
       await this.open(entry);
+      return true;
     } catch (e) {
       this.editWhenLoaded = false;
-      this.notify(`Couldn’t create the song: ${(e as Error).message}`);
+      this.notify(`${failure}: ${(e as Error).message}`);
+      return false;
     }
   }
 

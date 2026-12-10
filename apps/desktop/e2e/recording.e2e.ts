@@ -60,6 +60,17 @@ function installFake() {
       return `${dir}/${name}`;
     },
     reveal: async () => {},
+    // Model stand-in: an A2 quarter note every 0.5 s.
+    activations: async (audio: Float32Array) => {
+      const frames = Math.floor(audio.length / 256);
+      const note = new Float32Array(frames * 88);
+      const onset = new Float32Array(frames * 88);
+      for (let s = 20; s + 30 < frames; s += 43) {
+        for (let f = s; f < s + 30; f++) note[f * 88 + 24] = 0.8;
+        onset[s * 88 + 24] = 0.9;
+      }
+      return { frames, note, onset };
+    },
   };
   (window as any).__fretlineTestRecorder = fake;
   // Log the clicks the calibration schedules (short buffer sources) so the fake can hear them.
@@ -394,4 +405,33 @@ test('the tuner reads the input pitch against the armed track tuning', async ({ 
     await page.evaluate(() => (window as any).__emitLevel({ peak: 0.3, rms: 0.1, pitch: { hz: 69.3, clarity: 0.97 } }));
   await expect(tuner).toHaveClass(/ok/);
   if (process.env.SHOT) await page.getByRole('complementary', { name: 'Record' }).screenshot({ path: process.env.SHOT });
+});
+
+test('transcribes a take into a new draft song and opens it in the editor', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await importSong(page);
+  await page.keyboard.press('r');
+  await page.evaluate(() => (window as any).fretline.seekBar(1));
+  await page.keyboard.press('Shift+R');
+  await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status)).toBe('recording');
+  await page.waitForTimeout(2500);
+  await page.keyboard.press('Shift+R');
+  await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status), { timeout: 10_000 }).toBe('idle');
+
+  await page.getByRole('button', { name: 'Transcribe to tab' }).click();
+  await expect
+    .poll(async () => page.evaluate(() => (window as any).fretline.current?.title), { timeout: 15_000 })
+    .toBe('Recording E2E (Take 1 transcription)');
+  const song = await page.evaluate(() => (window as any).fretline.songData);
+  expect(song.meta.tags).toContain('draft');
+  expect(song.tracks[0].tuning).toEqual(['D#4', 'A#3', 'F#3', 'C#3', 'G#2', 'C#2']);
+  const notes = song.sections.flatMap((s: any) =>
+    s.bars.flatMap((b: any) => (b.tracks.gtr?.beats ?? []).flatMap((x: any) => x.notes ?? [])),
+  );
+  // A2 in Drop C#: string 6 fret 8 or string 5 fret 1.
+  expect(notes.filter((n: any) => !n.tie).length).toBeGreaterThan(2);
+  for (const n of notes) expect([`6:8`, `5:1`]).toContain(`${n.s}:${n.f}`);
+  await expect.poll(async () => page.evaluate(() => (window as any).fretline.editing)).toBe(true);
+  expect(errors).toEqual([]);
 });

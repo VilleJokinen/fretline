@@ -16,6 +16,7 @@ mod share;
 mod soundfonts;
 mod stats;
 mod store;
+mod transcribe;
 mod updater;
 
 use library::LibraryEntry;
@@ -421,6 +422,23 @@ async fn recording_write(state: State<'_, AppState>, request: Request<'_>) -> Re
     blocking(move || recordings::write(&root, &id, &file, &bytes)).await
 }
 
+/// Basic Pitch activations for a take (docs/15 A2). Body: mono 22 050 Hz little-endian f32.
+#[tauri::command]
+async fn transcribe_activations(request: Request<'_>) -> Result<Response, String> {
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err("expected raw samples".into());
+    };
+    let audio: Vec<f32> = bytes
+        .chunks_exact(4)
+        .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+        .collect();
+    blocking(move || {
+        let (frames, note, onset) = transcribe::activations(&audio)?;
+        Ok(Response::new(transcribe::encode(frames, &note, &onset)))
+    })
+    .await
+}
+
 #[tauri::command]
 fn recording_delete(state: State<AppState>, id: String, file: String) -> Result<(), String> {
     recordings::delete(&state.root, &id, &file)
@@ -803,6 +821,7 @@ pub fn run() {
             recording_read,
             recording_write,
             recording_delete,
+            transcribe_activations,
             export_dir,
             export_default_folder,
             export_pick_folder,

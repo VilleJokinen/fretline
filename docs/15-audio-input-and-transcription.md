@@ -1,6 +1,6 @@
 # 15 — Audio input, transcription and analysis (plan)
 
-Status: **A1 built** (recording in [16](16-recording.md), tuner and level meter in the Record panel). A2 in progress. A0's DI question is answered: the reference interface (Line 6 G2X Four) sends only the processed patch over USB, so transcription is built for the take as recorded and asks for a clean patch. It expands the M6 items "Pitch/onset detection grading" and "Audio stem sync" in the [roadmap](10-roadmap.md#m6--advanced-pick-based-on-what-m2m5-taught-you) and the "automatic grading" section in [08](08-practice-features.md#later-automatic-grading-m6).
+Status: **A1 built** (recording in [16](16-recording.md), tuner and level meter in the Record panel). A2 built (transcribe a take to a draft tab, below), waiting on real takes. A0's DI question is answered: the reference interface (Line 6 G2X Four) sends only the processed patch over USB, so transcription is built for the take as recorded and asks for a clean patch. It expands the M6 items "Pitch/onset detection grading" and "Audio stem sync" in the [roadmap](10-roadmap.md#m6--advanced-pick-based-on-what-m2m5-taught-you) and the "automatic grading" section in [08](08-practice-features.md#later-automatic-grading-m6).
 
 **Question:** can Fretline record guitar, transcribe it to tabs and run other audio analysis, locally or in the cloud?
 
@@ -84,6 +84,26 @@ The Record panel shows a tuner under the input meter whenever the panel is open.
 - Display (`src/recording/tuner.ts`): a median over the last 5 readings, restarted when the pitch jumps by more than 50 cents; readings under 0.85 clarity are ignored; the last reading stays, dimmed, for 1.5 s. Cents are shown against the nearest open string of the armed track's tuning (Song JSON `tuning`, else standard guitar or bass), and green within ±3 cents. Imported (non-JSON) songs use standard tuning.
 - Not behind an Experimental setting: it only reads the input that the panel already opens.
 - Exit check on the reference PC: within ±3 cents of a hardware tuner on a clean patch. Distorted patches still read, but clean is steadier.
+
+## Transcribe a take (A2, built)
+
+Record panel → a take → **Transcribe to tab**. Fretline makes a new library song, *"<song> (<take> transcription)"*, tagged `transcription` and `draft`, and opens it in the editor.
+
+| Step | Where | What |
+|---|---|---|
+| Audio | `src/recording/transcribe.ts` | The take's WAV, resampled to 22 050 Hz. |
+| Model | `src-tauri/src/transcribe.rs` | Basic Pitch (ICASSP 2022 `nmp.onnx`, 230 KB, Apache-2.0, in `src-tauri/models/basic-pitch/`) run with [tract](https://github.com/sonos/tract) 0.23, a pure-Rust ONNX runtime (MIT/Apache-2.0): 2 s windows with 30 frames of overlap, as Basic Pitch's own inference. Output matches onnxruntime to 4 decimals. About 4 s of CPU per minute of audio (cloud container, release build). |
+| Notes | `song-core/src/transcribe/notes.ts` | Port of Basic Pitch's `output_to_notes_polyphonic` (onset 0.5, frame 0.3, melodia trick), shortest note 58 ms instead of 128 ms so fast picking survives, range limited to the track's strings and frets. |
+| Timing | `transcribe.ts` | Note starts move to the take's own onsets (`onsets.ts`) when one is within 40 ms; the model's frames are 11.6 ms. Then take time → song time (take start + offset) → ticks via the song's timeline. |
+| Grid | `song-core/src/transcribe/draft.ts` | 16ths, or 8th-note triplets for a beat whose onsets clearly sit on triplets. Onsets in one slot form a chord. A note lasts to its own end, or to the next note when the gap is short (ringing), cut at the bar line and at triplet beats. Durations are split so they don't cross a beat unless they start on one; continuations are ties. |
+| Fingering | `song-core/src/transcribe/fingering.ts` | Viterbi over every playable fingering of each chord or note: cost for stretch beyond 3 frets and for high positions, plus hand movement between groups weighted by how little time there is. Notes outside the instrument's range, or more notes than strings, are dropped (quietest first). |
+| Song | `draft.ts` | Bars from the first to the last with notes, in sections of 32, with the source bars' tempo and meter changes. One track, the armed track's kind and tuning, clean guitar or finger bass sound. Always passes the validator (property-tested). |
+
+The input is the take as recorded: the reference interface sends only the processed patch (no dry DI, Q8), so the panel says to record on a clean patch. No Experimental setting: it only ever makes a new song, never changes the original.
+
+Size: tract and the model add about 8 MB to the uncompressed app binary, about 3 MB compressed (Windows installer ~4.0 MB before).
+
+Not done: technique detection (bends, slides, hammer-ons, palm mutes), notes held across bar lines, exposing it over MCP (Claude can already read and fix the draft song with the normal song tools), the A2 exit measurement on real clips. Heavier models (MT3/YourMT3+-class, ~90 % onset F1 on GuitarSet vs Basic Pitch's 79 %) are a possible optional download later; measure on real takes first.
 
 ## Risks
 

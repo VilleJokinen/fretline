@@ -836,6 +836,12 @@ export class AlphaTabPlayer {
     return ticks.sort((a, b) => a - b);
   }
 
+  /** A track's string pitches (MIDI, string 1 = highest first), or null for unfretted tracks. */
+  trackTuning(trackIndex: number): number[] | null {
+    const t = this.api.score?.tracks[trackIndex]?.staves[0]?.tuning;
+    return t && t.length ? [...t] : null;
+  }
+
   /** The beat and string under a point of the score (in the score's coordinates), for clicks in edit mode. */
   hitTest(x: number, y: number): { trackIndex: number; masterBar: number; beat: number; string: number } | null {
     const lookup = this.api.boundsLookup;
