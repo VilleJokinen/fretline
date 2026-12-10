@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { Song } from '@fretline/song-core';
+import { drumAt, laneOf, type Song } from '@fretline/song-core';
 import { EditorSession } from '../src/editor/editor.ts';
 import { editCommandFor, type EditKey } from '../src/editor/keys.ts';
 
@@ -146,6 +146,33 @@ describe('editor session', () => {
     expect(ed.song.tracks).toHaveLength(1);
     ed.run({ kind: 'undo' });
     ed.run({ kind: 'undo' });
+    expect(ed.song).toEqual(song());
+  });
+
+  test('drums: add a drum track, type hits on lanes, accent, delete, undo', () => {
+    const ed = new EditorSession(song(), 'gtr', { string: 6 });
+    ed.run({ kind: 'addTrack', trackKind: 'drums' });
+    expect(ed.caret).toMatchObject({ trackId: 'drums', string: laneOf('snare'), beat: 0 });
+    ed.run({ kind: 'dead' }); // X: snare
+    ed.run({ kind: 'move', move: 'stringDown' }); // snare rim
+    ed.run({ kind: 'move', move: 'stringDown' }); // mid tom
+    for (let i = 0; i < 3; i++) ed.run({ kind: 'move', move: 'stringDown' }); // kick
+    expect(drumAt(ed.caret)).toBe('kick');
+    ed.run({ kind: 'digit', digit: 1 }, 0);
+    ed.run({ kind: 'tech', token: 'ac' });
+    const drumBeats = () => ed.song.sections[0]!.bars[0]!.tracks!.drums!.beats!;
+    expect(drumBeats()[0]).toEqual({ d: 1, drums: ['snare', 'kick'], accent: true });
+    expect(ed.run({ kind: 'tech', token: 'pm' }).message).toMatch(/accent/);
+    expect(ed.run({ kind: 'bend' }).message).toMatch(/bent/);
+    expect(ed.run({ kind: 'transpose', semitones: 1 }).message).toMatch(/no pitch/);
+    ed.run({ kind: 'deleteNote' });
+    expect(drumBeats()[0]).toEqual({ d: 1, drums: ['snare'], accent: true });
+    // Back to the guitar: the caret goes to string 1; back to drums: the snare lane.
+    ed.run({ kind: 'editTrack', trackId: 'gtr' });
+    expect(ed.caret).toMatchObject({ trackId: 'gtr', string: 1 });
+    ed.run({ kind: 'editTrack', trackId: 'drums' });
+    expect(ed.caret.string).toBe(laneOf('snare'));
+    for (let i = 0; i < 5; i++) ed.run({ kind: 'undo' });
     expect(ed.song).toEqual(song());
   });
 

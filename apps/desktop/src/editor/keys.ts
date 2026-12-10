@@ -46,7 +46,7 @@ export type EditCommand =
   | { kind: 'playSectionAgain' }
   | { kind: 'moveSection'; dir: -1 | 1 }
   | { kind: 'removeSection' }
-  | { kind: 'addTrack'; trackKind: 'guitar' | 'bass' }
+  | { kind: 'addTrack'; trackKind: 'guitar' | 'bass' | 'drums' }
   | { kind: 'removeTrack'; trackId: string }
   | { kind: 'trackProps'; trackId: string; props: TrackProps }
   | { kind: 'retune'; trackId: string; tuning: string[]; keep: 'frets' | 'pitches'; name?: string }

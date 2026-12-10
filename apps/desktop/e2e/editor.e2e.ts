@@ -482,3 +482,72 @@ test('transpose the selection with Ctrl+↑, move a note with Alt+↓, loop the 
   await expect(page.getByText('String 6 already has a note there.')).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('drums: switch to the drum track, put hits on lanes with keys and clicks, accent, undo', async ({ page }) => {
+  const errors = await importAndEdit(page);
+  const drumBeats = async () => {
+    const s = await editSong(page);
+    const e = s.sections[0].bars[0].tracks.drums;
+    return e.beats ?? s.patterns[e.pattern].beats;
+  };
+  const toolbar = page.getByRole('toolbar', { name: 'Tab editor' });
+  await toolbar.getByRole('button', { name: 'Tracks' }).click();
+  const dlg = page.getByRole('dialog', { name: 'Tracks' });
+  await dlg.getByLabel('Edit Drums').check();
+  await dlg.getByRole('button', { name: 'Done' }).click();
+  expect(await caret(page)).toMatchObject({ trackId: 'drums', string: 11 }); // snare lane
+  await expect(page.locator('.caret')).toBeVisible();
+  await expect(toolbar.getByText('Snare', { exact: true })).toBeVisible();
+  await expect(toolbar.getByRole('button', { name: 'Bend' })).toHaveCount(0);
+
+  // Beat 2 (an 8th of hi-hat): add a snare with X, then a crash a few lanes up with a digit.
+  await page.keyboard.press('ArrowRight');
+  const before = await drumBeats();
+  await page.keyboard.press('x');
+  expect((await drumBeats())[1].drums).toEqual(
+    [...before[1].drums, 'snare'].sort((a: string, b: string) => LANES.indexOf(a) - LANES.indexOf(b)),
+  );
+  for (let i = 0; i < 9; i++) await page.keyboard.press('ArrowUp'); // snare → crash
+  await expect(toolbar.getByText('Crash', { exact: true })).toBeVisible();
+  await page.keyboard.press('5');
+  expect((await drumBeats())[1].drums).toContain('crash');
+  await page.keyboard.press('a');
+  expect((await drumBeats())[1].accent).toBe(true);
+  await expect(toolbar.getByRole('button', { name: 'Accent' })).toHaveAttribute('aria-pressed', 'true');
+
+  // A click on the kick's staff position (below the staff's lowest space) picks the kick lane.
+  const target = await page.evaluate(() => {
+    const a = (window as any).fretline;
+    return a.player.caretBox(a.editTrack, 0, 3, 16);
+  });
+  const host = (await page.locator('.host').boundingBox())!;
+  await page.mouse.click(host.x + target.x + target.w / 2, host.y + target.y);
+  expect(await caret(page)).toMatchObject({ trackId: 'drums', bar: 0, beat: 3, string: 16 });
+  await expect(toolbar.getByText(/^Kick/)).toBeVisible();
+
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  expect((await drumBeats())[1].drums).toEqual(before[1].drums);
+  expect(errors).toEqual([]);
+});
+
+const LANES = [
+  'china',
+  'crash',
+  'splash',
+  'hhClosed',
+  'hhOpen',
+  'crash2',
+  'ride',
+  'rideBell',
+  'cowbell',
+  'tomHigh',
+  'snare',
+  'snareRim',
+  'tomMid',
+  'tomLow',
+  'tomFloor',
+  'kick',
+  'hhPedal',
+];

@@ -3,6 +3,7 @@
  * this wrapper, so an alphaTab upgrade touches this file plus the converter.
  */
 import * as alphaTab from '@coderline/alphatab';
+import { DRUM_LANES } from '@fretline/song-core';
 import type { Theme, ViewMode } from '../settings/settings.ts';
 import { THEMES } from '../theme/theme.ts';
 import { AMP_VOICES, type AmpVoice } from './amp.ts';
@@ -783,6 +784,13 @@ export class AlphaTabPlayer {
     const bar = this.tabBar(trackIndex, masterBar);
     const beat = bar?.beats.find((b) => b.beat.index === beatIndex && b.beat.voice.index === 0);
     if (!bar || !beat) return null;
+    if (bar.bar.staff.isPercussion) {
+      // `string` is a drum lane: its piece's staff position. The bar's realBounds run from the
+      // top staff line to the bottom one, four spaces, so a step (half a space) is h / 8.
+      const step = bar.realBounds.h / 8;
+      const w = Math.max(beat.visualBounds.w, 16);
+      return { x: beat.onNotesX - w / 2, y: bar.realBounds.y + drumStaffLine(string) * step, w, h: step * 2 };
+    }
     const strings = bar.bar.staff.tuning.length || 1;
     const gap = strings > 1 ? bar.realBounds.h / (strings - 1) : 0;
     const w = Math.max(beat.visualBounds.w, 16);
@@ -834,14 +842,51 @@ export class AlphaTabPlayer {
     const bb = lookup.findBeat(beat);
     if (!bb) return null;
     const bar = bb.barBounds.realBounds;
+    const where = { trackIndex: beat.voice.bar.staff.track.index, masterBar: beat.voice.bar.masterBar.index, beat: beat.index };
+    if (beat.voice.bar.staff.isPercussion) return { ...where, string: drumLaneAt(Math.round((y - bar.y) / (bar.h / 8))) };
     const strings = beat.voice.bar.staff.tuning.length || 1;
     const gap = strings > 1 ? bar.h / (strings - 1) : 1;
     const row = Math.max(0, Math.min(strings - 1, Math.round((y - bar.y) / gap)));
-    return { trackIndex: beat.voice.bar.staff.track.index, masterBar: beat.voice.bar.masterBar.index, beat: beat.index, string: row + 1 };
+    return { ...where, string: row + 1 };
   }
 
   destroy(): void {
     this.engine?.destroy();
     this.api.destroy();
   }
+}
+
+/**
+ * Where alphaTab 1.9 draws each drum piece: steps (half staff spaces) below the top line, from
+ * its General MIDI percussion articulations. Pieces can share a line (hi-hat closed and open).
+ */
+const DRUM_STAFF_LINE: Record<string, number> = {
+  china: -3,
+  crash: -2,
+  splash: -2,
+  hhClosed: -1,
+  hhOpen: -1,
+  crash2: -1,
+  ride: 0,
+  rideBell: 0,
+  cowbell: 0,
+  tomHigh: 1,
+  snare: 3,
+  snareRim: 3,
+  tomMid: 4,
+  tomLow: 5,
+  tomFloor: 6,
+  kick: 7,
+  hhPedal: 9,
+};
+
+/** Staff position of a drum lane (1-based, DRUM_LANES order). */
+export const drumStaffLine = (lane: number): number => DRUM_STAFF_LINE[DRUM_LANES[lane - 1] ?? 'snare'] ?? 3;
+
+/** The lane drawn nearest a staff position: the first in lane order when pieces share a line. */
+export function drumLaneAt(step: number): number {
+  let best = 1;
+  for (let lane = 1; lane <= DRUM_LANES.length; lane++)
+    if (Math.abs(drumStaffLine(lane) - step) < Math.abs(drumStaffLine(best) - step)) best = lane;
+  return best;
 }

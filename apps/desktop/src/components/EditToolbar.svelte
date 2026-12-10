@@ -80,38 +80,60 @@
       onmousedown={keep}
       onclick={() => run({ kind: 'rest' })}>Rest</button
     >
-    <button
-      class:on={!!info?.tie}
-      title="Tie to the previous note (L)"
-      aria-label="Tie"
-      aria-pressed={!!info?.tie}
-      disabled={info?.fret === null}
-      onmousedown={keep}
-      onclick={() => run({ kind: 'tie' })}>Tie</button
-    >
-    <button
-      class:on={!!info?.bend}
-      title="Bend: ½, full, bend and release, pre-bend, none (B)"
-      aria-label="Bend"
-      aria-pressed={!!info?.bend}
-      disabled={info?.fret === null}
-      onmousedown={keep}
-      onclick={() => run({ kind: 'bend' })}>Bend</button
-    >
-  </div>
-  <div class="group" aria-label="Techniques">
-    {#each TECHS as t (t.token)}
+    {#if info?.drums}
       <button
-        class:on={!!info?.tech.has(t.token)}
-        title="{t.name} ({t.key})"
-        aria-label={t.name}
-        aria-pressed={!!info?.tech.has(t.token)}
+        class:on={info.drums.hit}
+        title="Hit {info.drums.lane} on this beat (X or any digit; ↑/↓ picks the drum)"
+        aria-label="Hit"
+        aria-pressed={info.drums.hit}
+        onmousedown={keep}
+        onclick={() => run({ kind: 'dead' })}>Hit</button
+      >
+      <button
+        class:on={info.drums.accent}
+        title="Accent (A)"
+        aria-label="Accent"
+        aria-pressed={info.drums.accent}
+        disabled={info.rest}
+        onmousedown={keep}
+        onclick={() => run({ kind: 'tech', token: 'ac' })}>&gt;</button
+      >
+    {:else}
+      <button
+        class:on={!!info?.tie}
+        title="Tie to the previous note (L)"
+        aria-label="Tie"
+        aria-pressed={!!info?.tie}
         disabled={info?.fret === null}
         onmousedown={keep}
-        onclick={() => run({ kind: 'tech', token: t.token })}>{t.label}</button
+        onclick={() => run({ kind: 'tie' })}>Tie</button
       >
-    {/each}
+      <button
+        class:on={!!info?.bend}
+        title="Bend: ½, full, bend and release, pre-bend, none (B)"
+        aria-label="Bend"
+        aria-pressed={!!info?.bend}
+        disabled={info?.fret === null}
+        onmousedown={keep}
+        onclick={() => run({ kind: 'bend' })}>Bend</button
+      >
+    {/if}
   </div>
+  {#if !info?.drums}
+    <div class="group" aria-label="Techniques">
+      {#each TECHS as t (t.token)}
+        <button
+          class:on={!!info?.tech.has(t.token)}
+          title="{t.name} ({t.key})"
+          aria-label={t.name}
+          aria-pressed={!!info?.tech.has(t.token)}
+          disabled={info?.fret === null}
+          onmousedown={keep}
+          onclick={() => run({ kind: 'tech', token: t.token })}>{t.label}</button
+        >
+      {/each}
+    </div>
+  {/if}
   <div class="group">
     <button title="Undo (Ctrl+Z)" aria-label="Undo" disabled={!app.editCanUndo} onmousedown={keep} onclick={() => run({ kind: 'undo' })}
       >↶</button
@@ -135,8 +157,12 @@
     {#if info}
       <span>Bar {info.bar}</span>
       <span>Beat {info.beat}/{info.beats}</span>
-      <span>String {info.string}</span>
-      <span class="fret">{info.fret === null ? '–' : info.fret === 'x' ? 'Dead' : `Fret ${info.fret}`}</span>
+      {#if info.drums}
+        <span class="fret">{info.drums.lane}{info.drums.hit ? ' ●' : ''}</span>
+      {:else}
+        <span>String {info.string}</span>
+        <span class="fret">{info.fret === null ? '–' : info.fret === 'x' ? 'Dead' : `Fret ${info.fret}`}</span>
+      {/if}
     {/if}
     {#if app.selectionLabel}
       <span class="sel" title="Ctrl+C copy, Ctrl+X cut, Ctrl+V paste, Ctrl+D duplicate, Delete clear">{app.selectionLabel}</span>

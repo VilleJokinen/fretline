@@ -102,6 +102,7 @@ function repairTies(step: EditResult | Step): EditResult {
 
 function checkTrack(song: Song, caret: Caret) {
   const t = trackOf(song, caret.trackId);
+  if (t.kind !== 'guitar' && t.kind !== 'bass') throw new EditError(`${t.name} has no strings or frets.`);
   const strings = t.tuning?.length ?? 0;
   if (caret.string < 1 || caret.string > strings) throw new EditError(`String ${caret.string} doesn't exist on ${t.name}.`);
   return t;
@@ -151,7 +152,7 @@ export function makeRest(song: Song, caret: Caret, opts: EditOptions = {}): Edit
   if (before.rest) return { song, caret, firstChangedBar: caret.bar };
   const strings = (before.notes ?? []).map((n) => n.s);
   let res = editBeat(song, caret, opts, (beat) => {
-    const { notes: _n, ...b } = beat;
+    const { notes: _n, drums: _d, pitches: _p, accent: _a, flam: _f, ...b } = beat;
     for (const k of NOTE_ONLY_BEAT_PROPS) delete b[k];
     return { ...b, rest: true };
   });
@@ -243,7 +244,9 @@ export type BeatProps = Partial<Pick<Beat, 'chord' | 'pick' | 'tremolo' | 'dynam
 
 /** Set beat-level properties; a key set to undefined is removed. Note-only properties need a note. */
 export function setBeatProps(song: Song, caret: Caret, props: BeatProps, opts: EditOptions = {}): EditResult {
-  checkTrack(song, caret);
+  const t = trackOf(song, caret.trackId);
+  if (t.kind !== 'guitar' && t.kind !== 'bass')
+    for (const k of NOTE_ONLY_BEAT_PROPS) if (props[k] !== undefined) throw new EditError(`${k} only applies to guitar and bass tracks.`);
   return done(
     editBeat(song, caret, opts, (beat) => {
       const out: Beat = { ...beat };

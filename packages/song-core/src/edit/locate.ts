@@ -4,6 +4,7 @@ import { expand, type ExpandedBar, type ExpandedBeat } from '../expand.ts';
 import type { Song, Track } from '../schema.ts';
 import { barUnits, beatUnits, restValuesFor } from '../timing.ts';
 import { EditError, type Caret } from './types.ts';
+import { DRUM_LANES } from '../constants.ts';
 
 const memo = new WeakMap<Song, ExpandedBar[]>();
 
@@ -63,7 +64,8 @@ export function locate(song: Song, caret: Caret, bars: ExpandedBar[] = writtenBa
   return { track, bar, beats, beat, authored };
 }
 
-const stringCount = (t: Track) => t.tuning?.length ?? 1;
+/** Rows the caret moves through: strings on a fretted track, lanes (pieces) on a drum track. */
+export const rowCount = (t: Track): number => (t.kind === 'drums' ? DRUM_LANES.length : (t.tuning?.length ?? 1));
 
 /** Keep a caret inside the song: bar, beat and string clamped to what exists. */
 export function clampCaret(song: Song, caret: Caret, bars: ExpandedBar[] = writtenBars(song)): Caret {
@@ -74,7 +76,7 @@ export function clampCaret(song: Song, caret: Caret, bars: ExpandedBar[] = writt
     trackId: caret.trackId,
     bar,
     beat: Math.max(0, Math.min(n - 1, caret.beat)),
-    string: Math.max(1, Math.min(stringCount(track), caret.string)),
+    string: Math.max(1, Math.min(rowCount(track), caret.string)),
   };
 }
 
@@ -105,7 +107,7 @@ export function moveCaret(song: Song, caret: Caret, move: Move, bars: ExpandedBa
     case 'stringUp':
       return c.string > 1 ? { ...c, string: c.string - 1 } : null;
     case 'stringDown':
-      return c.string < stringCount(trackOf(song, c.trackId)) ? { ...c, string: c.string + 1 } : null;
+      return c.string < rowCount(trackOf(song, c.trackId)) ? { ...c, string: c.string + 1 } : null;
   }
 }
 

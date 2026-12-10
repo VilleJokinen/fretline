@@ -76,6 +76,7 @@
         onkeydown={onKey}
       />
     </label>
+    {#if !info.drums}
     <span class="field" role="group" aria-label="Pick direction">
       Pick
       {#each PICKS as p (p.label)}
@@ -104,6 +105,7 @@
         >
       {/each}
     </span>
+    {/if}
     <label>
       Dynamic
       <select value={info.dynamic ?? ''} onchange={(e) => {

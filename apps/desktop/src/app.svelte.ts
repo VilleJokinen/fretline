@@ -25,6 +25,9 @@ import {
   type Caret,
   type Song,
   locate,
+  rowCount,
+  DRUM_LANES,
+  DRUM_LANE_NAMES,
   writtenBars,
   newSong,
   validate,
@@ -2125,7 +2128,7 @@ export class App {
     if (cur && cur.format !== 'json' && cur.source !== 'builtin' && this.library.saveSong) return null; // converted on Edit
     if (!cur || !this.songData) return 'Only Fretline songs (Song JSON) can be edited.';
     if (cur.source === 'builtin') return 'The example songs can’t be edited.';
-    if (!this.songData.tracks.some((t) => t.kind === 'guitar' || t.kind === 'bass')) return 'This song has no guitar or bass track.';
+    if (!this.songData.tracks.some((t) => t.kind !== 'keys')) return 'Keys tracks can’t be edited yet, and this song has only keys.';
     return null;
   }
 
@@ -2146,9 +2149,11 @@ export class App {
     const p = this.player;
     if (!p) return;
     if (this.playing) p.pause();
-    const editable = (i: number) => ['guitar', 'bass'].includes(song.tracks[i]?.kind ?? '');
+    const editable = (i: number) => ['guitar', 'bass', 'drums'].includes(song.tracks[i]?.kind ?? '');
+    const fretted = (i: number) => ['guitar', 'bass'].includes(song.tracks[i]?.kind ?? '');
     const shown = this.mixer.filter((m) => m.shown).map((m) => m.index);
-    const track = shown.find(editable) ?? song.tracks.findIndex((t) => t.kind === 'guitar' || t.kind === 'bass');
+    // Prefer a shown guitar or bass, then any shown editable track, then the first editable one.
+    const track = shown.find(fretted) ?? shown.find(editable) ?? song.tracks.findIndex((_, i) => editable(i));
     this.shownBeforeEdit = shown;
     this.editTrack = track;
     const bar = this.timeline?.bars[this.bar]?.masterBarIndex ?? 0;
@@ -2374,17 +2379,21 @@ export class App {
     try {
       const at = locate(song, c);
       const note = at.beat.notes?.find((n) => n.s === c.string);
+      const piece = at.track.kind === 'drums' ? DRUM_LANES[c.string - 1] : undefined;
       return {
         bar: c.bar + 1,
         bars: writtenBars(song).length,
         beat: c.beat + 1,
         beats: at.beats.length,
         string: c.string,
-        strings: at.track.tuning?.length ?? 1,
+        strings: rowCount(at.track),
+        drums: piece
+          ? { lane: DRUM_LANE_NAMES[piece], hit: !at.beat.rest && !!at.beat.drums?.includes(piece), accent: !!at.beat.accent }
+          : null,
         d: at.beat.d,
         dots: at.beat.dots ?? 0,
         triplet: at.beat.tuplet?.[0] === 3 && at.beat.tuplet[1] === 2,
-        rest: !!at.beat.rest || !at.beat.notes?.length,
+        rest: !!at.beat.rest || !(at.beat.notes?.length || at.beat.drums?.length),
         fret: note ? note.f : null,
         tech: new Set(note?.tech ?? []),
         tie: !!note?.tie,
@@ -2505,6 +2514,8 @@ export interface EditInfo {
   beats: number;
   string: number;
   strings: number;
+  /** On a drum track: the caret's lane, whether the beat hits it, and the beat's accent. */
+  drums: { lane: string; hit: boolean; accent: boolean } | null;
   d: number;
   dots: number;
   triplet: boolean;

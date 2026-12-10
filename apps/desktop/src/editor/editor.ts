@@ -44,6 +44,10 @@ import {
   rangeBeats,
   transpose,
   moveToString,
+  toggleDrum,
+  removeDrum,
+  toggleDrumFlag,
+  DEFAULT_DRUM_LANE,
   type Clip,
   type Range,
   setTuplet,
@@ -123,7 +127,13 @@ export class EditorSession {
 
   constructor(song: Song, trackId: string, caret?: Partial<Caret>) {
     this.song = song;
-    this.caret = clampCaret(song, { trackId, bar: 0, beat: 0, string: 1, ...caret });
+    const string = song.tracks.find((t) => t.id === trackId)?.kind === 'drums' ? DEFAULT_DRUM_LANE : 1;
+    this.caret = clampCaret(song, { trackId, bar: 0, beat: 0, string, ...caret });
+  }
+
+  /** The caret's track is a drum track: rows are drum pieces, and hits replace frets. */
+  get onDrums(): boolean {
+    return this.song.tracks.find((t) => t.id === this.caret.trackId)?.kind === 'drums';
   }
 
   /** Shift+click: select from the current caret (or the existing anchor) to here. */
@@ -191,6 +201,10 @@ export class EditorSession {
     if (sel && !KEEPS_SELECTION.has(cmd.kind)) this.anchor = null;
     const c = this.caret;
     const s = this.song;
+    if (this.onDrums) {
+      const r = this.drumCommand(cmd);
+      if (r) return r;
+    }
     switch (cmd.kind) {
       case 'extend': {
         const next = moveCaret(s, c, cmd.move);
@@ -336,7 +350,8 @@ export class EditorSession {
       case 'addTrack': {
         const r = addTrack(s, cmd.trackKind);
         // Start typing on the new track.
-        return this.commitTrack(r, 'Add track', { ...c, trackId: r.trackId, bar: c.bar, beat: 0, string: 1 });
+        const string = cmd.trackKind === 'drums' ? DEFAULT_DRUM_LANE : 1;
+        return this.commitTrack(r, 'Add track', { ...c, trackId: r.trackId, bar: c.bar, beat: 0, string });
       }
       case 'removeTrack': {
         if (cmd.trackId === c.trackId) throw new EditError('Switch to another track before removing this one.');
@@ -365,10 +380,12 @@ export class EditorSession {
       }
       case 'editTrack': {
         const t = s.tracks.find((x) => x.id === cmd.trackId);
-        if (!t || (t.kind !== 'guitar' && t.kind !== 'bass')) throw new EditError('Only guitar and bass tracks can be edited for now.');
+        if (!t || t.kind === 'keys') throw new EditError('Keys tracks can’t be edited yet.');
         if (cmd.trackId === c.trackId) return NONE;
         this.history.seal();
-        this.caret = clampCaret(s, { ...c, trackId: cmd.trackId });
+        const wasDrums = this.onDrums;
+        const string = t.kind === 'drums' ? (wasDrums ? c.string : DEFAULT_DRUM_LANE) : wasDrums ? 1 : c.string;
+        this.caret = clampCaret(s, { ...c, trackId: cmd.trackId, string });
         return { ...NONE, caretMoved: true };
       }
       case 'timeSignature': {
@@ -386,6 +403,36 @@ export class EditorSession {
       }
       case 'exit':
         return { ...NONE, exit: true };
+    }
+  }
+
+  /**
+   * Commands that mean something else on a drum track: a digit or X toggles a hit on the caret's
+   * lane, Delete removes it, A toggles the accent. Fret-only commands explain themselves.
+   * Returns null for commands that work the same on every track.
+   */
+  private drumCommand(cmd: EditCommand): Outcome | null {
+    const c = this.caret;
+    const s = this.song;
+    switch (cmd.kind) {
+      case 'digit':
+      case 'dead':
+        this.history.seal();
+        return this.commit(toggleDrum(s, c), 'Drum hit');
+      case 'deleteNote':
+        return this.commit(removeDrum(s, c), 'Remove hit');
+      case 'tech':
+        if (cmd.token === 'ac') return this.commit(toggleDrumFlag(s, c, 'accent'), 'Accent');
+        throw new EditError('Drum hits take an accent (A) but no other techniques.');
+      case 'bend':
+        throw new EditError('Drum hits can’t be bent.');
+      case 'tie':
+        throw new EditError('Drum hits can’t be tied.');
+      case 'transpose':
+      case 'moveString':
+        throw new EditError('Drum hits have no pitch to transpose.');
+      default:
+        return null;
     }
   }
 

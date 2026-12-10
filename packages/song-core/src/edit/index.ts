@@ -3,6 +3,7 @@ export { getIn, setIn, updateIn } from './tree.ts';
 export * from './locate.ts';
 export { materialize, splitTimes, type Materialized } from './materialize.ts';
 export * from './notes.ts';
+export * from './drums.ts';
 export * from './history.ts';
 export { setDuration, insertRest, deleteBeat, setTuplet, type RhythmResult } from './rhythm.ts';
 export * from './structure.ts';
