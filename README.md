@@ -70,7 +70,7 @@ Edit Claude's tabs, or your own Song JSON songs, right in the player. Open a son
 
 Edits save automatically. Each editing session adds one entry to the song's history, so the version from before you started editing is kept.
 
-Since 0.5.0 the editor is feature-complete for guitar and bass tracks. Drum tracks can be edited too: **↑/↓** picks the drum (shown in the status line), **X** or a digit toggles a hit, **A** accents the beat. Keys tracks are still read-only.
+Since 0.5.0 the editor is feature-complete for guitar and bass tracks. Drum tracks can be edited too: **↑/↓** picks the drum (shown in the status line), **X** or a digit toggles a hit, **A** accents the beat. So can keys tracks: **↑/↓** moves a semitone (C8 to A0), **X** or a digit toggles that note in the beat, **Ctrl+↑/↓** transposes.
 
 - A toolbar and status line with note lengths, techniques, warnings (click one to jump to it) and the save state.
 - An inspector (**Enter**) for beats, bars (tempo, time signature, marker, insert, duplicate, delete) and sections (rename, repeat, move, add, duplicate).

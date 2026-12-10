@@ -101,7 +101,7 @@ Built in 0.4.3 and 0.5.0 instead of waiting for M6 ("GUI editing"). Design and m
 | E4 | Structure: bar, section and track operations; compaction on save | 0.5.0 |
 | E5 | Selection: range selection, clipboard, transpose, string moves, loop selection | 0.5.0 |
 
-Guitar Pro (and MusicXML, alphaTex) songs are edited through a conversion to Song JSON (see [03](03-song-format.md#imported-formats)). Drum tracks are editable (lanes per drum piece, hits, accents). Not done: keys editing, in-app Claude API integration, and the reference-PC rerun of the edit-latency bench (`bench/editor-e0.ts`).
+Guitar Pro (and MusicXML, alphaTex) songs are edited through a conversion to Song JSON (see [03](03-song-format.md#imported-formats)). Drum and keys tracks are editable (drum lanes per piece, keys rows per semitone). Not done: in-app Claude API integration, and the reference-PC rerun of the edit-latency bench (`bench/editor-e0.ts`).
 
 **Exit (to make it default-on):** real use of the editor for at least a week, with the edit-latency bench re-run on the reference PC.
 
@@ -141,7 +141,7 @@ Record your own guitar or bass over a song, use the take in place of the synth p
 | Foot controller / MIDI CC mapping | Reuses action ids |
 | Remote MCP + sync | Cloudflare Worker + R2/D1, OAuth. Makes the phone app work |
 | MCP Bundle (`.mcpb`) | Done in 0.1.x–0.4: one-click install into Claude Desktop |
-| GUI editing | Done as the [tab editor](#tab-editor-e0e5) for guitar, bass and drums. Keys remain |
+| GUI editing | Done as the [tab editor](#tab-editor-e0e5) for guitar, bass, drums and keys. |
 
 ## Releases
 

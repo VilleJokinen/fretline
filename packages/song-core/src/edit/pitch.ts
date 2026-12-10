@@ -3,7 +3,7 @@
 // and closed as is; ties that no longer join the same pitch are dropped by close's repair.
 
 import type { Beat, Note, Song } from '../schema.ts';
-import { parsePitch } from '../tuning.ts';
+import { KEYS_RANGE, parsePitch, pitchName } from '../tuning.ts';
 import { trackOf } from './locate.ts';
 import { close, open } from './rhythm.ts';
 import { spans, type Range } from './selection.ts';
@@ -56,6 +56,7 @@ function target(caret: Caret, range: Range | null): { r: Range; only: number | n
  * Dead notes (x) stay as they are.
  */
 export function transpose(song: Song, caret: Caret, range: Range | null, semitones: number): EditResult {
+  if (trackOf(song, caret.trackId).kind === 'keys') return transposeKeys(song, caret, range, semitones);
   const st = stringsOf(song, caret.trackId);
   const { r, only } = target(caret, range);
   let moved = 0;
@@ -122,4 +123,41 @@ export function moveToString(song: Song, caret: Caret, range: Range | null, dir:
   });
   if (!moved) throw new EditError(range ? 'No notes in the selection.' : 'No note under the caret.');
   return { song: s, caret: only === null ? caret : { ...caret, string: caret.string + dir }, firstChangedBar: r.from.bar };
+}
+
+/**
+ * Transpose keys: every pitch in the range (or the caret row's pitch) moves by `semitones`, spelled
+ * with sharps. Refused when a pitch would leave the keyboard (A0–C8). The caret follows its pitch.
+ */
+function transposeKeys(song: Song, caret: Caret, range: Range | null, semitones: number): EditResult {
+  const { r } = target(caret, range);
+  // Keys rows run from C8 (row 1) down, so a pitch `semitones` higher is that many rows up.
+  const caretMidi = KEYS_RANGE.max + 1 - caret.string;
+  let moved = 0;
+  let s = song;
+  for (const { bar, first, last } of spans(song, r)) {
+    const at = { trackId: r.trackId, bar, beat: first, string: 1 };
+    const ctx = open(s, at, {});
+    let changed = false;
+    const beats = ctx.beats.map((b, i) => {
+      if (i < first || i > last || b.rest || !b.pitches?.length) return b;
+      const picked = (p: string) => range !== null || parsePitch(p) === caretMidi;
+      if (!b.pitches.some(picked)) return b;
+      const pitches = b.pitches.map((p) => {
+        if (!picked(p)) return p;
+        const m = parsePitch(p)! + semitones;
+        if (m < KEYS_RANGE.min || m > KEYS_RANGE.max) throw new EditError(`Can't transpose: ${p} would go off the keyboard (A0–C8).`);
+        moved++;
+        return pitchName(m);
+      });
+      // Two notes landing on one key become one; keep each key's first spelling, low to high.
+      const byKey = new Map<number, string>();
+      for (const p of pitches) if (!byKey.has(parsePitch(p)!)) byKey.set(parsePitch(p)!, p);
+      changed = true;
+      return { ...b, pitches: [...byKey].sort((a, z) => a[0] - z[0]).map(([, p]) => p) };
+    });
+    if (changed) s = close(ctx, beats, at, 0).song;
+  }
+  if (!moved) throw new EditError(range ? 'No notes in the selection.' : 'No note under the caret.');
+  return { song: s, caret: range ? caret : { ...caret, string: caret.string - semitones }, firstChangedBar: r.from.bar };
 }

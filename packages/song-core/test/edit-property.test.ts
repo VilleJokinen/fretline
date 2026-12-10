@@ -5,6 +5,7 @@
 import { describe, expect, test } from 'bun:test';
 import fc from 'fast-check';
 import { DRUM_LANES, TECHNIQUES } from '../src/constants.ts';
+import { KEYS_RANGE } from '../src/tuning.ts';
 import {
   beatsAt,
   cycleBend,
@@ -43,6 +44,8 @@ import {
   toggleDrum,
   removeDrum,
   toggleDrumFlag,
+  togglePitch,
+  removePitch,
   type Caret,
   type EditOptions,
   type EditResult,
@@ -349,6 +352,56 @@ describe('drum ops keep songs valid', () => {
             }
             if (JSON.stringify(s) !== before) throw new Error('a drum op changed its input song');
             s = next;
+            const errs = errors(s);
+            if (errs.length) throw new Error(`${JSON.stringify(caret)} → ${errs.map((d) => `${d.code} ${d.message}`).join('; ')}`);
+          }
+          expect(writtenBars(s)).toHaveLength(nBars);
+        }),
+        { numRuns: 100, seed: 4242 },
+      );
+    });
+  }
+});
+
+const KEYS_OPS: fc.Arbitrary<Op>[] = [
+  fc.constant((s, c, o) => togglePitch(s, c, o)),
+  fc.constant((s, c, o) => removePitch(s, c, o)),
+  fc.constant((s, c, o) => makeRest(s, c, o)),
+  fc.constantFrom(1, -1, 12, -12).map((n) => (s, c) => transpose(s, c, null, n)),
+  fc
+    .constantFrom<Parameters<typeof setBeatProps>[2]>({ chord: 'C' }, { dynamic: 'p' }, { tremolo: 16 })
+    .map((p) => (s, c, o) => setBeatProps(s, c, p, o)),
+  ...RHYTHM_OPS.map((o) => o.arb),
+];
+
+describe('keys ops keep songs valid', () => {
+  for (const fx of loadFixtures('valid').filter((f) => (f.json as Song).tracks.some((t) => t.kind === 'keys'))) {
+    test(fx.name, () => {
+      const start = validate(fx.json).song!;
+      const keys = start.tracks.filter((t) => t.kind === 'keys');
+      const nBars = writtenBars(start).length;
+      const step = fc.record({
+        op: fc.oneof(...KEYS_OPS),
+        track: fc.nat(keys.length - 1),
+        bar: fc.nat(nBars - 1),
+        beat: fc.nat(40),
+        // Mostly the middle of the keyboard, where songs have notes, plus both ends.
+        row: fc.oneof(fc.integer({ min: 30, max: 70 }), fc.constantFrom(1, KEYS_RANGE.max - KEYS_RANGE.min + 1)),
+        scope: fc.constantFrom<'bar' | 'pattern'>('bar', 'pattern'),
+      });
+      fc.assert(
+        fc.property(fc.array(step, { minLength: 1, maxLength: 25 }), (steps) => {
+          let s = start;
+          for (const st of steps) {
+            const t = keys[st.track]!;
+            const beats = beatsAt(s, writtenBars(s), t.id, st.bar).beats.length;
+            const caret: Caret = { trackId: t.id, bar: st.bar, beat: st.beat % beats, string: st.row };
+            try {
+              s = st.op(s, caret, { scope: st.scope }).song;
+            } catch (e) {
+              if (!(e instanceof EditError)) throw e;
+              continue;
+            }
             const errs = errors(s);
             if (errs.length) throw new Error(`${JSON.stringify(caret)} → ${errs.map((d) => `${d.code} ${d.message}`).join('; ')}`);
           }

@@ -76,7 +76,7 @@
         onkeydown={onKey}
       />
     </label>
-    {#if !info.drums}
+    {#if !info.drums && !info.keys}
     <span class="field" role="group" aria-label="Pick direction">
       Pick
       {#each PICKS as p (p.label)}

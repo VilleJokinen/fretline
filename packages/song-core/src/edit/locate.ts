@@ -5,6 +5,7 @@ import type { Song, Track } from '../schema.ts';
 import { barUnits, beatUnits, restValuesFor } from '../timing.ts';
 import { EditError, type Caret } from './types.ts';
 import { DRUM_LANES } from '../constants.ts';
+import { KEYS_RANGE } from '../tuning.ts';
 
 const memo = new WeakMap<Song, ExpandedBar[]>();
 
@@ -64,8 +65,9 @@ export function locate(song: Song, caret: Caret, bars: ExpandedBar[] = writtenBa
   return { track, bar, beats, beat, authored };
 }
 
-/** Rows the caret moves through: strings on a fretted track, lanes (pieces) on a drum track. */
-export const rowCount = (t: Track): number => (t.kind === 'drums' ? DRUM_LANES.length : (t.tuning?.length ?? 1));
+/** Rows the caret moves through: strings on a fretted track, lanes (pieces) on a drum track, keys (C8 down to A0) on a keys track. */
+export const rowCount = (t: Track): number =>
+  t.kind === 'drums' ? DRUM_LANES.length : t.kind === 'keys' ? KEYS_RANGE.max - KEYS_RANGE.min + 1 : (t.tuning?.length ?? 1);
 
 /** Keep a caret inside the song: bar, beat and string clamped to what exists. */
 export function clampCaret(song: Song, caret: Caret, bars: ExpandedBar[] = writtenBars(song)): Caret {

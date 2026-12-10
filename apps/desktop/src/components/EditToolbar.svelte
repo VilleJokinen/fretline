@@ -98,6 +98,15 @@
         onmousedown={keep}
         onclick={() => run({ kind: 'tech', token: 'ac' })}>&gt;</button
       >
+    {:else if info?.keys}
+      <button
+        class:on={info.keys.hit}
+        title="Play {info.keys.pitch} on this beat (X or any digit; ↑/↓ picks the key, Ctrl+↑/↓ transposes)"
+        aria-label="Note"
+        aria-pressed={info.keys.hit}
+        onmousedown={keep}
+        onclick={() => run({ kind: 'dead' })}>Note</button
+      >
     {:else}
       <button
         class:on={!!info?.tie}
@@ -119,7 +128,7 @@
       >
     {/if}
   </div>
-  {#if !info?.drums}
+  {#if !info?.drums && !info?.keys}
     <div class="group" aria-label="Techniques">
       {#each TECHS as t (t.token)}
         <button
@@ -159,6 +168,8 @@
       <span>Beat {info.beat}/{info.beats}</span>
       {#if info.drums}
         <span class="fret">{info.drums.lane}{info.drums.hit ? ' ●' : ''}</span>
+      {:else if info.keys}
+        <span class="fret">{info.keys.pitch}{info.keys.hit ? ' ●' : ''}</span>
       {:else}
         <span>String {info.string}</span>
         <span class="fret">{info.fret === null ? '–' : info.fret === 'x' ? 'Dead' : `Fret ${info.fret}`}</span>

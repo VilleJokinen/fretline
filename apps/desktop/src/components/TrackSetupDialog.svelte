@@ -47,9 +47,8 @@
             type="radio"
             name="edit-track"
             aria-label="Edit {t.name}"
-            title={t.kind === 'keys' ? 'Keys tracks can’t be edited yet' : 'Edit this track'}
+            title="Edit this track"
             checked={t.id === editing}
-            disabled={t.kind === 'keys'}
             onchange={() => app.runEdit({ kind: 'editTrack', trackId: t.id })}
           />
           <input class="name" maxlength="40" aria-label="Track {i + 1} name" value={t.name} onchange={(e) => rename(t, e.currentTarget)} />
@@ -89,6 +88,7 @@
     <button disabled={(song?.tracks.length ?? 0) >= LIMITS.maxTracks} onclick={() => app.runEdit({ kind: 'addTrack', trackKind: 'guitar' })}>Add guitar</button>
     <button disabled={(song?.tracks.length ?? 0) >= LIMITS.maxTracks} onclick={() => app.runEdit({ kind: 'addTrack', trackKind: 'bass' })}>Add bass</button>
     <button disabled={(song?.tracks.length ?? 0) >= LIMITS.maxTracks} onclick={() => app.runEdit({ kind: 'addTrack', trackKind: 'drums' })}>Add drums</button>
+    <button disabled={(song?.tracks.length ?? 0) >= LIMITS.maxTracks} onclick={() => app.runEdit({ kind: 'addTrack', trackKind: 'keys' })}>Add keys</button>
     <span class="spacer"></span>
     <button onclick={() => (app.trackSetupOpen = false)}>Done</button>
   </div>
