@@ -26,6 +26,8 @@ export interface RecordingInfo {
 export interface InputLevel {
   peak: number;
   rms: number;
+  /** Tuner reading of the newest input (YIN in the recorder), null when there's no clear pitch. */
+  pitch?: { hz: number; clarity: number } | null;
 }
 
 export interface RecorderBackend {

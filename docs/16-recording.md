@@ -1,6 +1,6 @@
 # 16 — Recording takes and audio export
 
-Status: **built** (R1–R4), waiting on the reference-PC checks below. Design decision: [ADR-0010](adr/0010-native-recording-and-takes.md). This delivers the recording half of phase A1 in [15](15-audio-input-and-transcription.md#phases); the tuner and transcription stay planned there.
+Status: **built** (R1–R4), waiting on the reference-PC checks below. Design decision: [ADR-0010](adr/0010-native-recording-and-takes.md). This delivers the recording half of phase A1 in [15](15-audio-input-and-transcription.md#phases); the tuner is described there too, transcription is phase A2.
 
 ## What it does
 
@@ -128,7 +128,7 @@ All files are 48 kHz, start at song time 0 and have the same length (song length
 
 Open it with **R** (or the Record button in the transport); **Shift+R** starts and stops a recording. The panel holds:
 
-- **Input** device (system default or a named one) and **Channel** (mix to mono, left / input 1, right / input 2), with a level meter. Stored in `settings.json` under `recording`.
+- **Input** device (system default or a named one) and **Channel** (mix to mono, left / input 1, right / input 2), with a level meter and a tuner ([15](15-audio-input-and-transcription.md#tuner-a1-built)). Stored in `settings.json` under `recording`.
 - **Track** to record (any non-drum track) and **Record**.
 - **Takes** of that track: pick the active one or *Synth (no take)*, double-click to rename, delete, and the **offset** slider (−100…+100 ms on the slider, ±1 ms buttons, Shift for 5 ms; ±500 ms stored). *Use for new takes* keeps a take's offset as the starting offset for new takes on that input (`recording.offsets`, per device).
 

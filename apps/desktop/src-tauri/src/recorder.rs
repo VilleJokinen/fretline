@@ -71,6 +71,8 @@ pub struct Level {
     /// Peak absolute sample value since the last report, 0..1 (can exceed 1 for float inputs).
     pub peak: f32,
     pub rms: f32,
+    /// Tuner reading of the newest input, when it has a clear single pitch (pitch.rs).
+    pub pitch: Option<crate::pitch::Pitch>,
 }
 
 /// Which input channel(s) make the mono take.
@@ -119,6 +121,7 @@ pub fn level(samples: &[f32]) -> Level {
         return Level {
             peak: 0.0,
             rms: 0.0,
+            pitch: None,
         };
     }
     let mut peak = 0f32;
@@ -130,6 +133,7 @@ pub fn level(samples: &[f32]) -> Level {
     Level {
         peak,
         rms: (sum / samples.len() as f64).sqrt() as f32,
+        pitch: None,
     }
 }
 
@@ -308,6 +312,9 @@ fn run_stream(
 
     let mut recording: Option<Take> = None;
     let mut meter: Vec<f32> = Vec::with_capacity(4096);
+    // Newest input for the tuner, kept between one and two tuner windows long.
+    let tune_len = crate::pitch::history_len(info.sample_rate);
+    let mut tune: Vec<f32> = Vec::with_capacity(2 * tune_len);
     let mut last_level = Instant::now();
     let mut total_frames: u64 = 0;
     loop {
@@ -318,6 +325,11 @@ fn run_stream(
                 let (a, b) = chunk.as_slices();
                 meter.extend_from_slice(a);
                 meter.extend_from_slice(b);
+                tune.extend_from_slice(a);
+                tune.extend_from_slice(b);
+                if tune.len() > 2 * tune_len {
+                    tune.drain(..tune.len() - tune_len);
+                }
                 if let Some(t) = recording.as_mut() {
                     t.samples.extend_from_slice(a);
                     t.samples.extend_from_slice(b);
@@ -334,7 +346,11 @@ fn run_stream(
             }
         }
         if last_level.elapsed() >= LEVEL_EVERY {
-            on_level(level(&meter));
+            let mut l = level(&meter);
+            if tune.len() >= tune_len {
+                l.pitch = crate::pitch::detect(&tune[tune.len() - tune_len..], info.sample_rate);
+            }
+            on_level(l);
             meter.clear();
             last_level = Instant::now();
         }
