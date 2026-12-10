@@ -61,6 +61,12 @@ describe('settings', () => {
     expect(mergeSettings({ theme: 'neon', audio: { latencyOffsetMs: 'x' } })).toEqual(DEFAULT_SETTINGS);
   });
 
+  test('compressor is off by default and keeps a boolean', () => {
+    expect(DEFAULT_SETTINGS.audio.compressor).toBe(false);
+    expect(mergeSettings({ audio: { compressor: true } }).audio.compressor).toBe(true);
+    expect(mergeSettings({ audio: { compressor: 'yes' } }).audio.compressor).toBe(false);
+  });
+
   test('values are clamped and kept', () => {
     const s = mergeSettings({
       theme: 'light',

@@ -4,6 +4,10 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ## [Unreleased]
 
+### Added
+
+- Settings > Audio > Compressor: an optional gentle compressor on the whole mix, off by default.
+
 ## [0.6.2] - 2026-12-09
 
 Fixes sharing and exporting songs with many takes.

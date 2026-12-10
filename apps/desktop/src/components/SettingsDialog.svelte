@@ -378,6 +378,12 @@
           (v) => app.updateSettings((s) => (s.audio.reverb = v)),
           'One room on the whole mix.',
         )}
+        {@render toggle(
+          'Compressor',
+          app.settings.audio.compressor,
+          (v) => app.updateSettings((s) => (s.audio.compressor = v)),
+          'Evens out loud chords against quiet notes. Gentle, on the whole mix.',
+        )}
         <h4>Experimental</h4>
         {@render toggle(
           'New audio engine (SpessaSynth)',

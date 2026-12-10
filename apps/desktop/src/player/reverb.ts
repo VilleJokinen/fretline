@@ -42,6 +42,10 @@ export class ReverbBus {
   private readonly dry: GainNode;
   private readonly wet: GainNode;
   private readonly convolver: ConvolverNode;
+  private readonly out: GainNode;
+  private readonly comp: DynamicsCompressorNode;
+  private readonly destination: AudioNode;
+  private compOn = false;
   private wetConnected = false;
   private value = 0;
 
@@ -51,8 +55,34 @@ export class ReverbBus {
     this.wet = ctx.createGain();
     this.convolver = ctx.createConvolver();
     this.convolver.buffer = impulseResponse(ctx);
-    this.input.connect(this.dry).connect(destination);
-    this.convolver.connect(this.wet).connect(destination);
+    this.destination = destination;
+    this.out = ctx.createGain();
+    // Gentle glue: low ratio, soft knee, fast-ish attack so palm-mute chugs keep their punch.
+    this.comp = ctx.createDynamicsCompressor();
+    this.comp.threshold.value = -18;
+    this.comp.knee.value = 12;
+    this.comp.ratio.value = 3;
+    this.comp.attack.value = 0.02;
+    this.comp.release.value = 0.25;
+    this.input.connect(this.dry).connect(this.out);
+    this.convolver.connect(this.wet).connect(this.out);
+    this.out.connect(destination);
+  }
+
+  get compressor(): boolean {
+    return this.compOn;
+  }
+
+  /** Master-bus compressor (evens out loud distorted chords against quiet leads). Off = bypassed. */
+  set compressor(on: boolean) {
+    if (on === this.compOn) return;
+    this.compOn = on;
+    this.out.disconnect();
+    if (on) this.out.connect(this.comp).connect(this.destination);
+    else {
+      this.comp.disconnect();
+      this.out.connect(this.destination);
+    }
   }
 
   get amount(): number {
