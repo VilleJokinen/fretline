@@ -116,7 +116,7 @@ Record your own guitar or bass over a song, use the take in place of the synth p
 | R3 | Punch-in on the loop range | built |
 | R4 | WAV export: each track and a combined mix, sample-aligned | built |
 
-**Later (decided 2026-12-09, not scheduled):**
+**Later (decided 2026-12-09, not scheduled; plans in [17](17-recording-later-plans.md)):**
 
 | Item | Notes |
 |---|---|

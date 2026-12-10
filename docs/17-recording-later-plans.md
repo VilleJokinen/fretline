@@ -1,0 +1,86 @@
+# 17 — Recording: later plans
+
+Three items decided on 2026-12-09 to leave out of R1–R4. None is scheduled; this page is what to know before starting one. Context: [16 Recording](16-recording.md), [15 Audio input and transcription](15-audio-input-and-transcription.md), [ADR-0010](adr/0010-native-recording-and-takes.md).
+
+| Item | Effort | Needs the reference PC | Depends on |
+|---|---|---|---|
+| [Automatic latency calibration](#automatic-latency-calibration) | 2–3 days | Yes (a loopback or acoustic path) | R2 timing chain |
+| [MP3 / FLAC export](#mp3--flac-export) | FLAC 1 day, MP3 2 days | No for encoding, yes for a listening check | R4 export |
+| [Automatic timing fix for takes](#automatic-timing-fix-for-takes) | 1 week for the offset step, more for per-bar | Yes, for real takes | Onset detection (15 phase A2) |
+
+Suggested order: calibration first (it makes every later take start closer to right and gives the onset code a test bench), then FLAC, then the timing fix. MP3 only if someone asks.
+
+## Automatic latency calibration
+
+**Problem.** The per-take offset exists because no API reports the full input latency (converter, driver buffering, USB). Today the user nudges it by ear for the first take on a device; the app remembers it per input device (`recording.offsets`).
+
+**Idea.** Measure it once per device with a click, and use the result as the starting offset.
+
+1. Play a short click burst (a 1 kHz, 5 ms impulse train, 8 clicks, 500 ms apart) through the player's `AudioContext` at known song-clock times, using the same anchor and `getOutputTimestamp()` mapping a take uses.
+2. Record the input at the same time through the normal capture path, so the capture clock mapping is the one real takes use.
+3. Cross-correlate the recording with the click template. The peak lag of each click, minus its scheduled heard time, is that click's latency. Take the median and report the spread.
+4. Store the median as the device's default offset (`recording.offsets[deviceId]`) and show "Offset 14 ms, spread 0.6 ms".
+
+**Signal path.** Two ways to get the click back into the input, offered in the dialog:
+
+- **Loopback** (interface with a loopback or direct-monitor return, or a cable from output to input). Cleanest; measures the full output-to-input round trip.
+- **Acoustic** (headphones next to the guitar's pickup, or a microphone). Adds the sound travel time and is noisier; accept it, and warn when the spread is over 2 ms.
+
+The click path includes the output latency, which a real take also has to wait for, so the measurement is "input latency + whatever `getOutputTimestamp()` gets wrong". That is the number a take needs.
+
+**Where it goes.** `src/recording/calibrate.ts` (template, cross-correlation, median/spread; pure, unit-tested with synthetic delays and noise) and a button in the Record panel next to *Use for new takes*. No Rust change: it reuses the recorder as is.
+
+**Open questions.**
+- Does WebView2 on Windows report a usable `getOutputTimestamp()`? Calibration is only as good as that mapping (already on the reference-PC checklist in 16).
+- Should the result replace a manually tuned offset? Proposal: ask when the two differ by more than 3 ms.
+
+**Exit.** Five calibrations in a row on the G2X Four agree within ±1 ms, and a take recorded with the calibrated offset needs no nudge by ear.
+
+## MP3 / FLAC export
+
+**Scope.** The export dialog gets a format choice for stems and the mix. WAV stays the default and the only format used for takes inside the library.
+
+**FLAC.** Lossless, so it replaces WAV where size matters. Encode in Rust with a pure-Rust encoder (`flacenc`, Apache-2.0, fits GPL-3.0). The webview sends the stem as it does now (24-bit PCM through the existing write command); a new `export_encode` command writes `.flac` instead of `.wav`. Memory stays one stem at a time. Tags: title, artist, track name.
+
+**MP3.** Needs an encoder, and the choice is the real decision:
+
+| Option | License | Verdict |
+|---|---|---|
+| LAME as a separate library (`mp3lame-sys` or a bundled DLL) | LGPL, usable from GPL-3.0 | Best quality; adds a C build step to CI on three platforms |
+| `shine` / `minimp3`-style pure Rust | permissive | Easy to build, audibly worse at low bitrates |
+
+Recommendation: ship FLAC first. Do MP3 with LAME at 320 kbps CBR / V0 only when someone needs a small file to send; until then the existing answer is "export WAV and convert".
+
+**Not planned.** OGG/Opus (no request), and normalising or dithering on export beyond the clip guard that exists.
+
+**Exit.** A FLAC export decodes to a file identical to the WAV export (compare samples in a test), tags show up in a player, and the files line up sample for sample in a DAW like the WAVs do.
+
+## Automatic timing fix for takes
+
+Two different problems share this name. Do them in this order; the second is optional.
+
+### 1. Automatic offset (global shift)
+
+**Problem.** A take sits a constant amount early or late of the grid even after calibration, because the player lagged the click or the headphone mix did.
+
+**Idea.** Detect onsets in the take (spectral flux on the mono signal, with a threshold relative to the local level), build the expected onset list from the tab's played notes (`expand()` already gives each beat's time), and find the shift that best matches them:
+
+1. Score every candidate shift in −150…+150 ms at 1 ms steps by how many take onsets fall within ±25 ms of an expected one, weighted by onset strength.
+2. Take the best shift, refine to the median difference of the matched pairs.
+3. Offer it as a button *Auto-align* on the take with the confidence (matched share). Below 60 % matched, say so and change nothing. The take's offset field moves; the audio is untouched and the change is one undo step.
+
+**Where it goes.** `src/recording/onsets.ts` (shared with transcription phase A2 in 15, so write it once and test it against the fixtures with synthetic plucks) and `autoAlign.ts`.
+
+**Limits.** Drum-free single-note lines work best. Chords and heavy palm muting blur onsets: the expected list can use only the first onset per beat. A part played very differently from the tab (improvisation) should fail the confidence check, not guess.
+
+### 2. Per-bar timing fix (tab follows the take, or the take follows the tab)
+
+**Problem.** A loose performance drifts against the grid inside the take.
+
+**Options.**
+- *Tab follows the take.* Move the tab's timing with sync points (alphaTab supports them), so the score scrolls with the performance. The song stays unchanged; the sync points live next to the takes. This is the "Tab follows the recording" item in 16 and the cheaper one.
+- *Take follows the tab.* Time-stretch regions of the take onto the grid. Needs the time-stretch worklet from "Takes at other speeds" in 16; do not start before that exists, and keep the original untouched (write a new take).
+
+**Recommendation.** Start with sync points and treat time-stretching as a separate decision after the offset step has been used on real takes.
+
+**Exit (step 1).** On three real takes, Auto-align lands within 5 ms of what the user would choose by ear, or declines. Exit for step 2 is decided after that.

@@ -150,7 +150,7 @@ Open it with **R** (or the Record button in the transport); **Shift+R** starts a
 
 ## Future work
 
-Recorded in the [roadmap](10-roadmap.md#recording-r1r4):
+Recorded in the [roadmap](10-roadmap.md#recording-r1r4). Plans for the first three are in [17](17-recording-later-plans.md).
 
 - **Automatic latency calibration.** Play a click through the output, record it back (loopback cable, or the guitar's pickup held near the headphones), cross-correlate, set the device's default offset. Also: auto-align a finished take against the tab's note onsets (onset detection, then the median difference to the expected onsets).
 - **Tab follows the recording.** Detect onsets in a take and move the tab's timing (or write alphaTab sync points) so the score follows a loose performance instead of the strict grid. Overlaps with [15](15-audio-input-and-transcription.md) phase A2/A3.
