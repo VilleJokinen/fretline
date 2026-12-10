@@ -254,6 +254,14 @@
                   title={rec.alignBlocker ?? 'Find the notes in this take and move its offset so they sit on the tab’s grid. The audio is not changed.'}
                   >{rec.aligning === t.id ? 'Aligning…' : 'Auto-align'}</button
                 >
+                <button
+                  class="link small"
+                  disabled={!!rec.transcribeBlocker}
+                  onclick={() => void rec.transcribe(rec.armed, t.id)}
+                  title={rec.transcribeBlocker ??
+                    'Make a new song with a rough draft tab of what you played in this take. Works best on single notes and a clean patch; distorted chords come out with many wrong notes.'}
+                  >{rec.transcribing === t.id ? 'Transcribing…' : 'Transcribe to tab'}</button
+                >
                 {#if t.offsetMs !== rec.defaultOffset}
                   <button class="link small" onclick={() => rec.useOffsetAsDefault(t)} title="New takes on this input start with this offset">Use for new takes</button>
                 {/if}
@@ -265,6 +273,7 @@
         <p class="hint small">
           The active take plays instead of the synth part; the track's mute, solo and volume apply to it. If it sounds late, move the offset
           earlier (−), or let Auto-align match it to the tab. The input latency is the same for every take on one device.
+          Transcribe to tab makes a new song with a rough draft of what you played: record on a clean patch for the best result.
         </p>
       </section>
     {/if}

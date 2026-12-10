@@ -88,6 +88,8 @@ Play along with a song and record your guitar in the app (the **R** key opens th
 - Captures from your audio input device, with a per-device latency offset. Fretline doesn't monitor the input: use your interface's direct monitoring.
 - Each recording is a **take** that replaces the synth part of its track on playback. A track can have several takes; pick the active one. Takes play at 100 % speed.
 - **Punch-in** re-records just a selected range of a take.
+- A **tuner** under the input meter shows the note and how far each string is from the track's tuning.
+- **Transcribe to tab** turns a take into a new song with a rough draft tab of what you played, open in the editor to fix up. It runs locally with Spotify's [Basic Pitch](https://github.com/spotify/basic-pitch) model (Apache-2.0). It works best on single notes and a clean patch; chords and distortion come out with many wrong notes.
 - **Export** writes each track and a mix as 48 kHz 24-bit WAV files, all starting at song time 0. Files go into a subfolder of the export folder (default `Downloads\Fretline`). Change the folder in **Settings → General → Exports**; **Open folder** shows it.
 - Recording is only verified with a Line 6 G2X so far; other interfaces are untested.
 
@@ -230,4 +232,4 @@ Details in the [roadmap](docs/10-roadmap.md) and the [changelog](CHANGELOG.md).
 
 ## License
 
-[GPL-3.0-or-later](LICENSE).
+[GPL-3.0-or-later](LICENSE). The bundled Basic Pitch model (`apps/desktop/src-tauri/models/basic-pitch/`) is © 2022 Spotify AB under the Apache License 2.0; its license and notice are next to it.

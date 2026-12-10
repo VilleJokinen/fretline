@@ -29,6 +29,8 @@ import type { KeyValueStore } from '../settings/settings.ts';
 import type { UpdateInfo, UpdateProgress } from '../runtime/updates.ts';
 import type { SoundFontBackend, SoundFontFile } from '../player/soundfonts.ts';
 import type { InputDevice, InputLevel, OpenedInput, RecorderBackend, RecordingInfo } from '../recording/backend.ts';
+import type { Activations } from '@fretline/song-core';
+import { f32FromBytes } from '../recording/wav.ts';
 
 export { isTauri };
 
@@ -315,6 +317,15 @@ export class TauriRecorder implements RecorderBackend {
     const info = await invoke<RecordingInfo>('record_end');
     const samples = await invoke<ArrayBuffer>('record_samples');
     return { info, samples };
+  }
+
+  async activations(audio: Float32Array): Promise<Activations> {
+    const body = new Uint8Array(audio.buffer, audio.byteOffset, audio.byteLength);
+    const buf = await invoke<ArrayBuffer>('transcribe_activations', body);
+    const frames = new DataView(buf).getUint32(0, true);
+    const all = f32FromBytes(new Uint8Array(buf, 4));
+    const n = frames * 88;
+    return { frames, note: all.subarray(0, n), onset: all.subarray(n, 2 * n) };
   }
 
   onLevel(fn: (l: InputLevel) => void): Promise<() => void> {

@@ -6,6 +6,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Added
 
+- Record panel: **Transcribe to tab** on a take makes a new song with a rough draft tab of what you played and opens it in the editor. Runs locally (Spotify's Basic Pitch model, Apache-2.0). Best on single notes with a clean patch.
 - Record panel: a tuner under the input meter. It shows the note, the nearest string of the track's tuning and how many cents off it is.
 - Settings > General > Exports > Export format: export recordings as FLAC (lossless, 24-bit) instead of WAV. WAV stays the default.
 - Settings > Audio > Compressor: an optional gentle compressor on the whole mix, off by default.

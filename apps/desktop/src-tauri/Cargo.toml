@@ -29,6 +29,7 @@ cpal = "0.18"
 rtrb = "0.4"
 rfd = "0.15"
 flacenc = "0.5.1"
+tract-onnx = "0.21.20"
 
 [profile.release]
 codegen-units = 1
@@ -39,3 +40,8 @@ strip = true
 
 [dev-dependencies]
 claxon = "0.4"
+
+# tract 0.21's debug-only consistency checks fail on the Basic Pitch graph (fixed in 0.23, which is
+# ~4 MB bigger). Tests build these crates without debug assertions instead.
+[profile.dev.package.tract-core]
+debug-assertions = false

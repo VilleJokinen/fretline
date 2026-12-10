@@ -18,6 +18,8 @@ import {
 } from './calibrate.ts';
 import { autoAlign as alignOnsets } from './autoAlign.ts';
 import { TunerSmoother, tuningMidis } from './tuner.ts';
+import { transcribeTake } from './transcribe.ts';
+import { pitchName } from '@fretline/song-core';
 import { alignTake, exportStamp, fit, MixAccumulator, stemFileName, type Stem } from './mix.ts';
 import { peak, placeRecording } from './place.ts';
 import { PUNCH_FADE_MS, splice } from './splice.ts';
@@ -390,6 +392,81 @@ export class RecordSession {
    * Find the notes in a take and move its offset so they sit on the tab's grid. Only the offset
    * changes (Undo puts it back); below 60 % matched notes nothing changes.
    */
+  /** Take being transcribed (its id), for the panel. */
+  transcribing = $state<string | null>(null);
+
+  /** Why Transcribe can't run now, or null. */
+  get transcribeBlocker(): string | null {
+    if (!this.backend.activations) return 'Transcription needs the desktop app.';
+    if (this.status !== 'idle') return 'Not while recording.';
+    if (this.transcribing) return 'Already transcribing a take.';
+    if (!this.app.timeline) return 'The song is still loading.';
+    return null;
+  }
+
+  /** What the armed track is, for transcription: kind, tuning (Song JSON names) and frets. */
+  private instrumentOf(index: number): { kind: 'guitar' | 'bass'; tuning: string[]; tuningName?: string; frets?: number } {
+    const t = this.app.songData?.tracks[index];
+    if (t && (t.kind === 'guitar' || t.kind === 'bass') && t.tuning?.length)
+      return { kind: t.kind, tuning: t.tuning, tuningName: t.tuningName, frets: t.frets };
+    const midis = this.app.player?.trackTuning(index) ?? tuningMidis(undefined, 'guitar');
+    // Lowest string at A1 or below: a bass (a 7-string guitar's low B is B1).
+    return { kind: Math.min(...midis) <= 33 ? 'bass' : 'guitar', tuning: midis.map(pitchName) };
+  }
+
+  /** Transcribe a take into a new draft song and open it in the editor (docs/15 A2). */
+  async transcribe(index: number, takeId: string): Promise<void> {
+    const id = this.songId;
+    const take = trackTakes(this.takes, this.keyOf(index)).takes.find((t) => t.id === takeId);
+    const blocker = this.transcribeBlocker;
+    if (!id || !take || blocker) {
+      if (blocker) this.message = blocker;
+      return;
+    }
+    const run = this.backend.activations!.bind(this.backend);
+    this.transcribing = take.id;
+    this.message = `Transcribing ${take.name}… (about 5 s per minute of audio)`;
+    try {
+      let samples = this.audio.get(take.id);
+      if (!samples) {
+        const bytes = await this.backend.read(id, take.file);
+        if (!bytes) throw new Error('its audio file is missing');
+        samples = decodeWav(bytes).channels[0]!;
+      }
+      await new Promise((r) => setTimeout(r, 30));
+      const inst = this.instrumentOf(index);
+      const song = this.app.current?.title ?? 'Song';
+      const track = this.app.mixer[index]?.name ?? 'track';
+      const res = await transcribeTake({
+        samples,
+        rate: TAKE_RATE,
+        startMs: take.startMs + take.offsetMs,
+        timeline: this.app.timeline!,
+        ...inst,
+        title: `${song} (${take.name} transcription)`,
+        description:
+          `Rough draft transcribed from ${take.name} of ${track} in "${song}". Automatic transcription gets notes wrong, ` +
+          'especially chords and distorted sound: check it against the recording and fix it in the editor.',
+        activations: run,
+      });
+      if (!res.written) {
+        this.message = `No notes found in ${take.name}. Transcription works best on single notes and a clean sound.`;
+        return;
+      }
+      if (id !== this.songId) return;
+      const from = res.firstBar + 1;
+      const ok = await this.app.addSong(res.song, 'Couldn’t save the transcription');
+      if (ok)
+        this.app.notify(
+          `Draft tab from ${take.name}: ${res.written} notes from bar ${from} of the original. It's a rough draft: check every bar.`,
+        );
+    } catch (e) {
+      this.message = `Couldn’t transcribe ${take.name}: ${(e as Error).message}`;
+    } finally {
+      this.transcribing = null;
+    }
+  }
+
   async autoAlign(index: number, takeId: string): Promise<void> {
     const id = this.songId;
     const key = this.keyOf(index);

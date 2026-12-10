@@ -10,3 +10,4 @@ export * from './tuning.ts';
 export * from './validate.ts';
 export * from './chords.ts';
 export * from './edit/index.ts';
+export * from './transcribe/index.ts';
