@@ -22,7 +22,7 @@ export interface RhythmResult extends EditResult {
 const units = (b: Beat) => beatUnits(b);
 export const sum = (bs: Beat[]) => bs.reduce((n, b) => n + units(b), 0);
 const sameRatio = (a: Beat, b: Beat) => !!a.tuplet && !!b.tuplet && a.tuplet[0] === b.tuplet[0] && a.tuplet[1] === b.tuplet[1];
-export const sounding = (b: Beat) => !b.rest && !!b.notes?.length;
+export const sounding = (b: Beat) => !b.rest && !!(b.notes?.length || b.drums?.length || b.pitches?.length);
 
 /** [start, end) of the tuplet run around index i, or [i, i + 1] for a plain beat. */
 export function runAt(beats: Beat[], i: number): [number, number] {

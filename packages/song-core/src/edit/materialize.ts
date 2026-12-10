@@ -41,8 +41,7 @@ export function materialize(song: Song, caret: Caret, opts: EditOptions = {}, kn
   let bars = known ?? writtenBars(song);
   let loc = locate(song, caret, bars);
   const kind = loc.track.kind;
-  if (kind !== 'guitar' && kind !== 'bass')
-    throw new EditError(`${loc.track.name} is a ${kind} track; only guitar and bass tracks can be edited for now.`);
+  if (kind === 'keys') throw new EditError(`${loc.track.name} is a keys track; keys can't be edited yet.`);
   const entryPath = `${loc.bar.barPath}/tracks/${caret.trackId}`;
   let changed = false;
 

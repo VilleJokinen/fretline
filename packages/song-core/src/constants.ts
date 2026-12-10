@@ -57,6 +57,53 @@ export const DRUM_PIECES: Record<string, number> = {
   cowbell: 56,
 };
 
+/**
+ * Drum lanes for the editor, top to bottom on the staff. Pieces drawn on the same staff line sit next to each
+ * other, the more common one first. Every DRUM_PIECES name appears once.
+ */
+export const DRUM_LANES = [
+  'china',
+  'crash',
+  'splash',
+  'hhClosed',
+  'hhOpen',
+  'crash2',
+  'ride',
+  'rideBell',
+  'cowbell',
+  'tomHigh',
+  'snare',
+  'snareRim',
+  'tomMid',
+  'tomLow',
+  'tomFloor',
+  'kick',
+  'hhPedal',
+] as const;
+
+export type DrumPiece = (typeof DRUM_LANES)[number];
+
+/** Display names for the status line. */
+export const DRUM_LANE_NAMES: Record<DrumPiece, string> = {
+  china: 'China',
+  crash: 'Crash',
+  splash: 'Splash',
+  hhClosed: 'Hi-hat (closed)',
+  hhOpen: 'Hi-hat (open)',
+  crash2: 'Crash 2',
+  ride: 'Ride',
+  rideBell: 'Ride bell',
+  cowbell: 'Cowbell',
+  tomHigh: 'High tom',
+  snare: 'Snare',
+  snareRim: 'Snare rim',
+  tomMid: 'Mid tom',
+  tomLow: 'Low tom',
+  tomFloor: 'Floor tom',
+  kick: 'Kick',
+  hhPedal: 'Hi-hat pedal',
+};
+
 /** Technique token → alphaTex note effect (verified against alphaTab 1.9.0). */
 export const TECHNIQUES: Record<string, string> = {
   pm: 'pm',

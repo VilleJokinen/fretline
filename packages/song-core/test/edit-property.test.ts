@@ -4,7 +4,7 @@
 
 import { describe, expect, test } from 'bun:test';
 import fc from 'fast-check';
-import { TECHNIQUES } from '../src/constants.ts';
+import { DRUM_LANES, TECHNIQUES } from '../src/constants.ts';
 import {
   beatsAt,
   cycleBend,
@@ -40,6 +40,9 @@ import {
   duplicateRange,
   pasteClip,
   copyRange,
+  toggleDrum,
+  removeDrum,
+  toggleDrumFlag,
   type Caret,
   type EditOptions,
   type EditResult,
@@ -299,6 +302,59 @@ describe('range ops keep songs valid', () => {
           expect(writtenBars(s)).toHaveLength(writtenBars(start).length);
         }),
         { numRuns: 60, seed: 99 },
+      );
+    });
+  }
+});
+
+const DRUM_OPS: fc.Arbitrary<Op>[] = [
+  fc.constant((s, c, o) => toggleDrum(s, c, o)),
+  fc.constant((s, c, o) => removeDrum(s, c, o)),
+  fc.constantFrom<'accent' | 'flam'>('accent', 'flam').map((f) => (s, c, o) => toggleDrumFlag(s, c, f, o)),
+  fc.constant((s, c, o) => makeRest(s, c, o)),
+  fc
+    .constantFrom<Parameters<typeof setBeatProps>[2]>({ text: 'fill' }, { dynamic: 'ff' }, { pick: 'up' })
+    .map((p) => (s, c, o) => setBeatProps(s, c, p, o)),
+  ...RHYTHM_OPS.map((o) => o.arb),
+];
+
+describe('drum ops keep songs valid', () => {
+  for (const fx of loadFixtures('valid').filter((f) => (f.json as Song).tracks.some((t) => t.kind === 'drums'))) {
+    test(fx.name, () => {
+      const start = validate(fx.json).song!;
+      const drums = start.tracks.filter((t) => t.kind === 'drums');
+      const nBars = writtenBars(start).length;
+      const step = fc.record({
+        op: fc.oneof(...DRUM_OPS),
+        track: fc.nat(drums.length - 1),
+        bar: fc.nat(nBars - 1),
+        beat: fc.nat(40),
+        lane: fc.integer({ min: 1, max: DRUM_LANES.length }),
+        scope: fc.constantFrom<'bar' | 'pattern'>('bar', 'pattern'),
+      });
+      fc.assert(
+        fc.property(fc.array(step, { minLength: 1, maxLength: 25 }), (steps) => {
+          let s = start;
+          for (const st of steps) {
+            const t = drums[st.track]!;
+            const beats = beatsAt(s, writtenBars(s), t.id, st.bar).beats.length;
+            const caret: Caret = { trackId: t.id, bar: st.bar, beat: st.beat % beats, string: st.lane };
+            const before = JSON.stringify(s);
+            let next: Song;
+            try {
+              next = st.op(s, caret, { scope: st.scope }).song;
+            } catch (e) {
+              if (!(e instanceof EditError)) throw e;
+              continue;
+            }
+            if (JSON.stringify(s) !== before) throw new Error('a drum op changed its input song');
+            s = next;
+            const errs = errors(s);
+            if (errs.length) throw new Error(`${JSON.stringify(caret)} → ${errs.map((d) => `${d.code} ${d.message}`).join('; ')}`);
+          }
+          expect(writtenBars(s)).toHaveLength(nBars);
+        }),
+        { numRuns: 100, seed: 4242 },
       );
     });
   }

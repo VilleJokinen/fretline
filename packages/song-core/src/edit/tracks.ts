@@ -1,4 +1,4 @@
-// Track edits: add and remove guitar/bass tracks, retune (keeping frets or pitches), capo, name,
+// Track edits: add guitar, bass and drum tracks, remove any track, retune (keeping frets or pitches), capo, name,
 // role and fret count. Like every edit op, each returns a new song and refuses (EditError) a
 // result the validator would reject.
 
@@ -87,15 +87,19 @@ function trackId(song: Song, name: string): string {
  * Add an empty guitar or bass track (it rests until notes are typed). The default tuning follows
  * the song's first guitar or bass track where that is a known preset.
  */
-export function addTrack(song: Song, kind: 'guitar' | 'bass', opts: { name?: string; tuning?: string[] } = {}): TrackResult {
+export function addTrack(song: Song, kind: 'guitar' | 'bass' | 'drums', opts: { name?: string; tuning?: string[] } = {}): TrackResult {
   if (song.tracks.length >= LIMITS.maxTracks) throw new EditError(`A song can have at most ${LIMITS.maxTracks} tracks.`);
   const taken = new Set(song.tracks.map((t) => t.name));
-  const base = (opts.name ?? (kind === 'guitar' ? 'Guitar' : 'Bass')).trim().slice(0, 36) || 'Track';
+  const base = (opts.name ?? { guitar: 'Guitar', bass: 'Bass', drums: 'Drums' }[kind]).trim().slice(0, 36) || 'Track';
   let name = base;
   for (let i = 2; taken.has(name); i++) name = `${base} ${i}`;
-  const tuning = opts.tuning ?? defaultTuning(song, kind);
-  checkTuning(kind, tuning);
-  const track: Track = { id: trackId(song, name), name, kind, tuning: [...tuning] };
+  const id = trackId(song, name);
+  let track: Track = { id, name, kind };
+  if (kind !== 'drums') {
+    const tuning = opts.tuning ?? defaultTuning(song, kind);
+    checkTuning(kind, tuning);
+    track = { ...track, tuning: [...tuning] };
+  }
   return finish({ ...song, tracks: [...song.tracks, track] }, track.id, 0);
 }
 
