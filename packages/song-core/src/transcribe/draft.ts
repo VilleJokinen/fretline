@@ -33,6 +33,8 @@ export interface DraftOptions {
   tuning: string[];
   tuningName?: string;
   frets?: number;
+  /** Capo fret: frets are written from it, as in Song JSON (default 0). */
+  capo?: number;
   /** Allow triplet beats (default true). */
   triplets?: boolean;
 }
@@ -94,7 +96,9 @@ function pieces(a: number, b: number, beat: number): [number, number, number][] 
 }
 
 export function buildDraft(notes: DraftNote[], bars: DraftBar[], opts: DraftOptions): DraftResult {
-  const tuning = opts.tuning.map((p) => parsePitch(p) ?? 40);
+  const capo = Math.max(0, Math.min(12, Math.round(opts.capo ?? 0)));
+  // Sounding pitch of each string with the capo on; frets are counted from the capo.
+  const tuning = opts.tuning.map((p) => (parsePitch(p) ?? 40) + capo);
   const triplets = opts.triplets ?? true;
   const barOf = (tick: number) => {
     let lo = 0;
@@ -163,7 +167,7 @@ export function buildDraft(notes: DraftNote[], bars: DraftBar[], opts: DraftOpti
       notes: s.notes.map((n) => ({ midi: n.midi, amp: n.amp })),
     })),
     tuning,
-    { frets: opts.frets },
+    { frets: (opts.frets ?? 22) - capo },
   );
   const fretsOf = new Map<Slot, FrettedNote[]>();
   order.forEach(([, s], i) => fretsOf.set(s, fingered[i]!));
@@ -293,6 +297,7 @@ export function buildDraft(notes: DraftNote[], bars: DraftBar[], opts: DraftOpti
         tuning: [...opts.tuning],
         ...(opts.tuningName ? { tuningName: opts.tuningName.slice(0, 40) } : {}),
         ...(opts.frets ? { frets: opts.frets } : {}),
+        ...(capo ? { capo } : {}),
       },
     ],
     sections,

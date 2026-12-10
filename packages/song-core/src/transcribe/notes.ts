@@ -55,6 +55,8 @@ export interface NoteEvent {
   midi: number;
   /** Mean activation over the note, 0..1. */
   amp: number;
+  /** Onset activation at the note's start, 0..1; 0 for notes found without an onset (melodia). */
+  onset?: number;
 }
 
 export interface DecodeOptions {
@@ -127,7 +129,7 @@ export function decodeNotes(act: Activations, opts: DecodeOptions = {}): NoteEve
     for (let t = from; t < to; t++) s += frames[t * B + k]!;
     return to > from ? s / (to - from) : 0;
   };
-  const events: [number, number, number, number][] = [];
+  const events: [number, number, number, number, number][] = [];
   for (const [start, k] of peaks) {
     if (start >= n - 1) continue;
     let i = start + 1;
@@ -139,7 +141,7 @@ export function decodeNotes(act: Activations, opts: DecodeOptions = {}): NoteEve
     i -= quiet;
     if (i - start <= minLen) continue;
     clear(start, i, k);
-    events.push([start, i, k, mean(start, i, k)]);
+    events.push([start, i, k, mean(start, i, k), onsets[start * B + k]!]);
   }
 
   if (opts.melodia ?? true) {
@@ -172,11 +174,11 @@ export function decodeNotes(act: Activations, opts: DecodeOptions = {}): NoteEve
       }
       const start = i + 1 + quiet;
       if (end - start <= minLen) continue;
-      events.push([start, end, k, mean(start, end, k)]);
+      events.push([start, end, k, mean(start, end, k), 0]);
     }
   }
 
   return events
-    .map(([s, e, k, amp]) => ({ startMs: frameMs(s), endMs: frameMs(e), midi: k + BP_MIDI_OFFSET, amp }))
+    .map(([s, e, k, amp, onset]) => ({ startMs: frameMs(s), endMs: frameMs(e), midi: k + BP_MIDI_OFFSET, amp, onset }))
     .sort((a, b) => a.startMs - b.startMs || a.midi - b.midi);
 }

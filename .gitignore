@@ -12,3 +12,4 @@ playwright-report/
 apps/desktop/public/font/
 apps/desktop/public/soundfont/
 packages/mcp-server/eval/out/
+apps/desktop/scripts/transcribe-eval/.cache/

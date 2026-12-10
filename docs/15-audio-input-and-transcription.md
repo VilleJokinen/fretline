@@ -93,7 +93,8 @@ Record panel → a take → **Transcribe to tab**. Fretline makes a new library 
 |---|---|---|
 | Audio | `src/recording/transcribe.ts` | The take's WAV, resampled to 22 050 Hz. |
 | Model | `src-tauri/src/transcribe.rs` | Basic Pitch (ICASSP 2022 `nmp.onnx`, 230 KB, Apache-2.0, in `src-tauri/models/basic-pitch/`) run with [tract](https://github.com/sonos/tract) 0.21, a pure-Rust ONNX runtime (MIT/Apache-2.0; 0.21's debug-only consistency checks trip on this graph, so `Cargo.toml` turns debug assertions off for `tract-core`, and 0.23 fixes that but is ~4 MB bigger): 2 s windows with 30 frames of overlap, as Basic Pitch's own inference. Output matches onnxruntime to 4 decimals. About 4 s of CPU per minute of audio (cloud container, release build). |
-| Notes | `song-core/src/transcribe/notes.ts` | Port of Basic Pitch's `output_to_notes_polyphonic` (onset 0.5, frame 0.3, melodia trick), shortest note 58 ms instead of 128 ms so fast picking survives, range limited to the track's strings and frets. |
+| Notes | `song-core/src/transcribe/notes.ts` | Port of Basic Pitch's `output_to_notes_polyphonic`, with thresholds from the Sensitivity preset (below), shortest note 58 ms instead of 128 ms so fast picking survives, range limited to the track's strings and frets (from the capo up). |
+| Filters | `song-core/src/transcribe/clean.ts` | Remove notes that weren't played (below). |
 | Timing | `transcribe.ts` | Note starts move to the take's own onsets (`onsets.ts`) when one is within 40 ms; the model's frames are 11.6 ms. Then take time → song time (take start + offset) → ticks via the song's timeline. |
 | Grid | `song-core/src/transcribe/draft.ts` | 16ths, or 8th-note triplets for a beat whose onsets clearly sit on triplets. Onsets in one slot form a chord. A note lasts to its own end, or to the next note when the gap is short (ringing), cut at the bar line and at triplet beats. Durations are split so they don't cross a beat unless they start on one; continuations are ties. |
 | Fingering | `song-core/src/transcribe/fingering.ts` | Viterbi over every playable fingering of each chord or note: cost for stretch beyond 3 frets and for high positions, plus hand movement between groups weighted by how little time there is. Notes outside the instrument's range, or more notes than strings, are dropped (quietest first). |
@@ -102,6 +103,31 @@ Record panel → a take → **Transcribe to tab**. Fretline makes a new library 
 The input is the take as recorded: the reference interface sends only the processed patch (no dry DI, Q8), so the panel says to record on a clean patch. No Experimental setting: it only ever makes a new song, never changes the original.
 
 Size: tract and the model add about 8.5 MB to the uncompressed app binary, about 2–3 MB compressed (measured on Linux; the Windows installer was 4.0 MB in 0.6.2). Ville chose bundling over a download on first use (2026-12-10).
+
+### Wrong-note filters
+
+Raw Basic Pitch on guitar finds nearly every played note but adds about one wrong note per played note. On the synthetic eval (`apps/desktop/scripts/transcribe-eval`, 9 scenes, 342 notes) the wrong notes were, in order: overtones of a played note (an octave, a 12th, two octaves up), a ringing note picked up again when another string is struck, notes guessed from leftover energy with no attack (Basic Pitch's "melodia trick"), and muted-string or fret noise. `cleanNotes` removes each kind:
+
+| Filter | Removes |
+|---|---|
+| Onset threshold, no melodia | Notes without a clear attack in the model's onset output. |
+| Level gate | Attacks far below the take's loud playing, or close to its noise floor (5th percentile of 20 ms levels): an input deadzone that follows the take's own level instead of a fixed dB value. |
+| Decay | Sounds that fall more than 15–18 dB within 120 ms of the attack: muted thumps, pick and fret noise. |
+| Retrigger | A note on the pitch of one that ends right where it starts, with a weak onset, while another string is struck: merged into the ringing note. |
+| Overtone ghosts | A note 12, 19, 24, 28, 31, 34 or 36 semitones above a note sounding at the time, with under 75 % of its activation. Fifths and fourths are never touched (power chords). |
+| Polyphony | More than 6 notes starting together: the quietest go. |
+| Weak activation | Notes under a share of the take's typical strong note (Strict and Normal). |
+
+Sensitivity presets (`PRESETS`), with synthetic-eval results (precision / recall / F1):
+
+| Preset | Settings | P | R | F1 |
+|---|---|---|---|---|
+| Raw Basic Pitch (before) | onset 0.5, melodia, no filters | 48.5 | 95.0 | 64.2 |
+| Loose | onset 0.5, overtones under 60 %, no level gates | 72.8 | 88.6 | 79.9 |
+| **Normal** (default) | onset 0.6, overtones under 75 %, gate 30 dB under the playing / 6 dB over the floor, decay 18 dB | 90.1 | 82.7 | 86.3 |
+| Strict | onset 0.7, overtones under 90 %, gate 24 / 10 dB, decay 15 dB, notes ≥ 70 ms | 93.9 | 76.3 | 84.2 |
+
+Strummed chords lose the most: a played octave inside a chord looks like an overtone, so Normal keeps 59 % of chord notes (with no wrong ones) against 86 % raw. Use Loose for chord-heavy takes. The numbers are from synthetic strings; tune on real takes before trusting them further.
 
 Not done: technique detection (bends, slides, hammer-ons, palm mutes), notes held across bar lines, exposing it over MCP (Claude can already read and fix the draft song with the normal song tools), the A2 exit measurement on real clips. Heavier models (MT3/YourMT3+-class, ~90 % onset F1 on GuitarSet vs Basic Pitch's 79 %) are a possible optional download later; measure on real takes first.
 

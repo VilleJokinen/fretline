@@ -405,10 +405,10 @@ export class RecordSession {
   }
 
   /** What the armed track is, for transcription: kind, tuning (Song JSON names) and frets. */
-  private instrumentOf(index: number): { kind: 'guitar' | 'bass'; tuning: string[]; tuningName?: string; frets?: number } {
+  private instrumentOf(index: number): { kind: 'guitar' | 'bass'; tuning: string[]; tuningName?: string; frets?: number; capo?: number } {
     const t = this.app.songData?.tracks[index];
     if (t && (t.kind === 'guitar' || t.kind === 'bass') && t.tuning?.length)
-      return { kind: t.kind, tuning: t.tuning, tuningName: t.tuningName, frets: t.frets };
+      return { kind: t.kind, tuning: t.tuning, tuningName: t.tuningName, frets: t.frets, capo: t.capo };
     const midis = this.app.player?.trackTuning(index) ?? tuningMidis(undefined, 'guitar');
     // Lowest string at A1 or below: a bass (a 7-string guitar's low B is B1).
     return { kind: Math.min(...midis) <= 33 ? 'bass' : 'guitar', tuning: midis.map(pitchName) };
