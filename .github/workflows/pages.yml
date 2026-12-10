@@ -24,6 +24,14 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - run: bun run build:web
+      # The "better sounds" pack is served from the site itself: GitHub release downloads send no
+      # CORS headers, so the browser can't fetch them from there. Same file and hash as the desktop app.
+      - name: Add the sound pack to the site
+        run: |
+          mkdir -p apps/desktop/dist/soundfonts
+          curl -fsSL --retry 3 -o apps/desktop/dist/soundfonts/GeneralUser-GS-2.0.3.sf2 \
+            https://github.com/VilleJokinen/fretline/releases/download/soundfont-generaluser-gs-2.0.3/GeneralUser-GS-2.0.3.sf2
+          echo "9575028c7a1f589f5770fccc8cff2734566af40cd26ed836944e9a5152688cfe  apps/desktop/dist/soundfonts/GeneralUser-GS-2.0.3.sf2" | sha256sum -c -
       - uses: actions/upload-pages-artifact@v3
         with:
           path: apps/desktop/dist

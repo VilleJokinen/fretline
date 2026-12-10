@@ -11,6 +11,7 @@ import {
   TauriStats,
   TauriStore,
 } from './platform/tauri.ts';
+import { BrowserSoundFonts } from './player/soundfonts.ts';
 import { BrowserStats } from './practice/stats.ts';
 import { STARTUP_KEYS } from './settings/settings.ts';
 import type { RecorderBackend } from './recording/backend.ts';
@@ -28,6 +29,7 @@ async function boot() {
       }
     : {
         stats: new BrowserStats(),
+        soundFonts: new BrowserSoundFonts(),
         // e2e tests inject a fake recorder (e2e/recording.e2e.ts); the browser build has no capture of its own.
         recorder: (window as unknown as { __fretlineTestRecorder?: RecorderBackend }).__fretlineTestRecorder,
       };
