@@ -12,12 +12,13 @@ import {
   TauriStore,
 } from './platform/tauri.ts';
 import { BrowserStats } from './practice/stats.ts';
+import { STARTUP_KEYS } from './settings/settings.ts';
 import type { RecorderBackend } from './recording/backend.ts';
 
 async function boot() {
   const props = isTauri()
     ? {
-        store: await TauriStore.create(['settings', 'lastSong', 'libraryNew']),
+        store: await TauriStore.create([...STARTUP_KEYS]),
         library: new TauriLibrary(),
         runtime: new TauriRuntime(),
         stats: new TauriStats(),
