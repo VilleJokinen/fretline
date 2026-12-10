@@ -843,6 +843,43 @@ export class App {
     }
   }
 
+  /**
+   * Edit a Guitar Pro, MusicXML or alphaTex song: convert it to Song JSON as a new library
+   * song (the original stays as it is), open that and start editing.
+   */
+  async convertToEditable(entry: SongEntry): Promise<void> {
+    if (this.converting) return;
+    this.converting = true;
+    try {
+      const loaded = await this.library.read(entry.id);
+      if (!loaded || entry.format === 'json') throw new Error('the song file could not be read');
+      const bytes = typeof loaded.data === 'string' ? new TextEncoder().encode(loaded.data) : loaded.data;
+      const { convertToSong } = await import('./library/convert.ts');
+      const { song, warnings } = await convertToSong(entry.format, bytes, entry.title);
+      song.meta.title = `${entry.title} (editable)`.slice(0, 120);
+      const slug =
+        song.meta.title
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '') || 'imported';
+      const added = await this.library.add(`${slug}.json`, new TextEncoder().encode(JSON.stringify(song, null, 2) + '\n'));
+      this.markOwnWrite(added.id);
+      await this.refreshLibrary();
+      this.editWhenLoaded = true;
+      await this.open(this.entries.find((e) => e.id === added.id) ?? added);
+      const kept = warnings.length
+        ? ` Left out or changed: ${warnings.slice(0, 3).join('; ')}${warnings.length > 3 ? `; and ${warnings.length - 3} more` : ''}.`
+        : '';
+      this.notify(`Made an editable copy of ${entry.title}; the original is unchanged.${kept}`);
+    } catch (e) {
+      this.editWhenLoaded = false;
+      this.notify(`Can’t make ${entry.title} editable: ${(e as Error).message}`);
+    } finally {
+      this.converting = false;
+    }
+  }
+  private converting = false;
+
   /** Create a blank Song JSON song from the New song dialog, open it and start editing. */
   async createSong(opts: NewSongOptions): Promise<void> {
     this.newSongOpen = false;
@@ -2077,6 +2114,7 @@ export class App {
   /** Why the open song can't be edited, or null when it can. */
   get editBlocker(): string | null {
     const cur = this.current;
+    if (cur && cur.format !== 'json' && cur.source !== 'builtin' && this.library.saveSong) return null; // converted on Edit
     if (!cur || !this.songData) return 'Only Fretline songs (Song JSON) can be edited.';
     if (cur.source === 'builtin') return 'The example songs can’t be edited.';
     if (!this.songData.tracks.some((t) => t.kind === 'guitar' || t.kind === 'bass')) return 'This song has no guitar or bass track.';
@@ -2091,6 +2129,10 @@ export class App {
     if (!this.settings.display.tabEditor) return;
     const why = this.editBlocker;
     if (why) return this.notify(why);
+    if (this.current && this.current.format !== 'json') {
+      void this.convertToEditable(this.current);
+      return;
+    }
     const cur = this.current!;
     const song = this.songData!;
     const p = this.player;

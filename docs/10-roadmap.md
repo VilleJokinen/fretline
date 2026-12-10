@@ -101,7 +101,7 @@ Built in 0.4.3 and 0.5.0 instead of waiting for M6 ("GUI editing"). Design and m
 | E4 | Structure: bar, section and track operations; compaction on save | 0.5.0 |
 | E5 | Selection: range selection, clipboard, transpose, string moves, loop selection | 0.5.0 |
 
-Not done: drums and keys editing, Guitar Pro import into the editor, in-app Claude API integration, and the reference-PC rerun of the edit-latency bench (`bench/editor-e0.ts`).
+Guitar Pro (and MusicXML, alphaTex) songs are edited through a conversion to Song JSON (see [03](03-song-format.md#imported-formats)). Not done: drums and keys editing, in-app Claude API integration, and the reference-PC rerun of the edit-latency bench (`bench/editor-e0.ts`).
 
 **Exit (to make it default-on):** real use of the editor for at least a week, with the edit-latency bench re-run on the reference PC.
 
