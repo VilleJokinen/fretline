@@ -131,3 +131,7 @@ Installed apps update themselves with the [Tauri updater](https://v2.tauri.app/p
 - `0.1.0` has no updater: users of it install the next version by hand once.
 
 The signing key pair was made with `tauri signer generate`. The public key is in `tauri.conf.json`; the private key and its password are kept offline by the maintainer and stored as the repository secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Losing the private key means installed apps can't verify any later update: they would have to reinstall by hand once a new key ships. Never commit it.
+
+## Web version on GitHub Pages
+
+`.github/workflows/pages.yml` builds the browser build (`bun run build:web`) and deploys it to GitHub Pages on every push to `main`. It is hosted at the root of a domain (for example `fretline.villejokinen.fi`), so Vite's default base `/` is correct. The web build has no desktop features: no file-backed library (songs live in IndexedDB), no audio recording, no MCP bridge, no updater. One-time setup: repo Settings > Pages > Source = GitHub Actions; custom domain `fretline.villejokinen.fi`; Cloudflare CNAME `fretline` to `villejokinen.github.io` (DNS only until the certificate is issued, then Enforce HTTPS).
