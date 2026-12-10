@@ -40,9 +40,11 @@ The click path includes the output latency, which a real take also has to wait f
 
 ## MP3 / FLAC export
 
+**Status.** FLAC is built (Settings → General → Exports → Export format, default WAV). MP3 is not, see below.
+
 **Scope.** The export dialog gets a format choice for stems and the mix. WAV stays the default and the only format used for takes inside the library.
 
-**FLAC.** Lossless, so it replaces WAV where size matters. Encode in Rust with a pure-Rust encoder (`flacenc`, Apache-2.0, fits GPL-3.0). The webview sends the stem as it does now (24-bit PCM through the existing write command); a new `export_encode` command writes `.flac` instead of `.wav`. Memory stays one stem at a time. Tags: title, artist, track name.
+**FLAC.** Lossless, so it replaces WAV where size matters. Encode in Rust with a pure-Rust encoder (`flacenc`, Apache-2.0, fits GPL-3.0). The webview sends the stem as it does now (24-bit PCM through the existing write command); `export_write` sees a `.flac` file name and encodes those WAV bytes in Rust (`src-tauri/src/flac.rs`), so there is no new command. Memory stays one stem at a time. **No tags:** `flacenc` 0.5 cannot write Vorbis comments; the track name is in the file name. Adding tags means a small metadata-block writer of our own.
 
 **MP3.** Needs an encoder, and the choice is the real decision:
 
@@ -55,7 +57,7 @@ Recommendation: ship FLAC first. Do MP3 with LAME at 320 kbps CBR / V0 only when
 
 **Not planned.** OGG/Opus (no request), and normalising or dithering on export beyond the clip guard that exists.
 
-**Exit.** A FLAC export decodes to a file identical to the WAV export (compare samples in a test), tags show up in a player, and the files line up sample for sample in a DAW like the WAVs do.
+**Exit.** (Met except tags: a Rust test decodes the FLAC with `claxon` and compares every sample to the PCM input. Lining up in a DAW is unchecked on a real PC.) A FLAC export decodes to a file identical to the WAV export (compare samples in a test), tags show up in a player, and the files line up sample for sample in a DAW like the WAVs do.
 
 ## Automatic timing fix for takes
 

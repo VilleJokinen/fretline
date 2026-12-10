@@ -337,6 +337,7 @@ describe('export mix', () => {
   test('file names', () => {
     expect(stemFileName(0, 'Lead / Rhythm?')).toBe('01 Lead _ Rhythm_.wav');
     expect(stemFileName(11, '  ')).toBe('12 Track 12.wav');
+    expect(stemFileName(0, 'Lead', 'flac')).toBe('01 Lead.flac');
     expect(exportStamp(new Date(2026, 11, 9, 15, 3))).toBe('2026-12-09 1503');
   });
 });

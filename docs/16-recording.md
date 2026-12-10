@@ -154,7 +154,7 @@ Recorded in the [roadmap](10-roadmap.md#recording-r1r4). Plans for the first thr
 
 - **Automatic latency calibration.** Play a click through the output, record it back (loopback cable, or the guitar's pickup held near the headphones), cross-correlate, set the device's default offset. Also: auto-align a finished take against the tab's note onsets (onset detection, then the median difference to the expected onsets).
 - **Tab follows the recording.** Detect onsets in a take and move the tab's timing (or write alphaTab sync points) so the score follows a loose performance instead of the strict grid. Overlaps with [15](15-audio-input-and-transcription.md) phase A2/A3.
-- **Other export formats:** MP3, FLAC, OGG. FLAC is lossless and easy in Rust (`flacenc`); MP3 needs an encoder whose license fits GPL-3.0 (LAME is LGPL, fine as a separate library).
+- **Other export formats:** MP3, OGG (FLAC is done, see 17). MP3 needs an encoder whose license fits GPL-3.0 (LAME is LGPL, fine as a separate library).
 - **Takes at other speeds** with a time-stretch worklet (for example Signalsmith Stretch, MIT), so slow practice still uses your own recordings.
 - Comping (pick bars from several takes), take waveform view, recording several inputs at once, recording drums.
 - An MCP tool so Claude can list takes, or use a take's analysis to suggest practice.

@@ -6,6 +6,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Added
 
+- Settings > General > Exports > Export format: export recordings as FLAC (lossless, 24-bit) instead of WAV. WAV stays the default.
 - Settings > Audio > Compressor: an optional gentle compressor on the whole mix, off by default.
 - Settings > Audio > Muted guitar sound: palm-muted and dead notes on guitar tracks use the muted-guitar sound (GM 28), off by default.
 

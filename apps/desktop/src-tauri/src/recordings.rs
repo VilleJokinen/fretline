@@ -122,9 +122,17 @@ pub fn export_dir(parent: &Path, title: &str, stamp: &str) -> Result<PathBuf, St
 /// Write one exported file into a folder made by `export_dir`.
 pub fn export_write(dir: &Path, name: &str, bytes: &[u8]) -> Result<PathBuf, String> {
     let file = safe_name(name);
-    if !file.to_ascii_lowercase().ends_with(".wav") {
-        return Err("exports are .wav files".into());
-    }
+    let lower = file.to_ascii_lowercase();
+    // A `.flac` name means the bytes are a PCM WAV, encoded here (docs/17).
+    let encoded;
+    let bytes = if lower.ends_with(".flac") {
+        encoded = crate::flac::wav_to_flac(bytes)?;
+        &encoded[..]
+    } else if lower.ends_with(".wav") {
+        bytes
+    } else {
+        return Err("exports are .wav or .flac files".into());
+    };
     let path = dir.join(file);
     atomic_write(&path, bytes).map_err(|e| e.to_string())?;
     Ok(path)
@@ -179,6 +187,10 @@ mod tests {
         let f = export_write(&a, "01 Lead/Gtr.wav", b"RIFF").unwrap();
         assert!(f.ends_with("01 Lead_Gtr.wav"));
         assert!(export_write(&a, "x.exe", b"").is_err());
+        assert!(
+            export_write(&a, "x.flac", b"RIFF").is_err(),
+            "flac needs real WAV bytes"
+        );
         let _ = fs::remove_dir_all(&root);
     }
 }

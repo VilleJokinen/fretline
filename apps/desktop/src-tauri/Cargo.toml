@@ -28,6 +28,7 @@ tauri-plugin-single-instance = "2"
 cpal = "0.18"
 rtrb = "0.4"
 rfd = "0.15"
+flacenc = "0.5.1"
 
 [profile.release]
 codegen-units = 1
@@ -35,3 +36,6 @@ lto = true
 opt-level = "s"
 panic = "abort"
 strip = true
+
+[dev-dependencies]
+claxon = "0.4"
