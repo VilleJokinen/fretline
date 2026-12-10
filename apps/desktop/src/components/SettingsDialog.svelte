@@ -48,7 +48,9 @@
     updates: 'Updates',
   };
   const sections = $derived(
-    (['general', 'audio', 'practice', 'claude', 'shortcuts', 'updates'] as const).filter((s) => s !== 'updates' || app.updater),
+    (['general', 'audio', 'practice', 'claude', 'shortcuts', 'updates'] as const).filter(
+      (s) => (s !== 'updates' || app.updater) && (s !== 'claude' || app.claude),
+    ),
   );
   let section = $state<SettingsSection>(lastSection);
   const current = $derived(sections.includes(section) ? section : 'general');
