@@ -15,6 +15,7 @@
     "@coderline/alphatab": "1.9.0",
     "@fretline/song-core": "workspace:*",
     "@tauri-apps/api": "^2.13.0",
+    "onnxruntime-web": "^1.31.1",
     "spessasynth_lib": "4.4.12"
   },
   "devDependencies": {

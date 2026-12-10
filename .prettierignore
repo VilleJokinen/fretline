@@ -8,3 +8,4 @@ packages/fixtures/golden/
 **/src-tauri/target
 **/src-tauri/gen
 .dev-home
+apps/desktop/public/ort
