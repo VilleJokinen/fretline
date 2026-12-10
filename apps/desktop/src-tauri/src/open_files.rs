@@ -55,7 +55,7 @@ impl OpenFiles {
             .collect()
     }
 
-    pub fn read(&self, path: &str) -> Result<Vec<u8>, String> {
+    fn check(&self, path: &str) -> Result<PathBuf, String> {
         let path = PathBuf::from(path);
         if !self
             .allowed
@@ -65,7 +65,31 @@ impl OpenFiles {
         {
             return Err("not a file opened from the system".into());
         }
-        std::fs::read(&path).map_err(|e| e.to_string())
+        Ok(path)
+    }
+
+    pub fn size(&self, path: &str) -> Result<u64, String> {
+        std::fs::metadata(self.check(path)?)
+            .map(|m| m.len())
+            .map_err(|e| e.to_string())
+    }
+
+    /// Bytes `start..end` of the file (clamped to its end). The UI reads a bundle in pieces
+    /// because the takes inside add up to gigabytes.
+    pub fn read(&self, path: &str, start: u64, end: u64) -> Result<Vec<u8>, String> {
+        use std::io::{Read, Seek, SeekFrom};
+        const MAX: u64 = 1 << 30;
+        let path = self.check(path)?;
+        let mut f = std::fs::File::open(&path).map_err(|e| e.to_string())?;
+        let len = f.metadata().map_err(|e| e.to_string())?.len();
+        let end = end.min(len);
+        if start > end || end - start > MAX {
+            return Err("bad range".into());
+        }
+        f.seek(SeekFrom::Start(start)).map_err(|e| e.to_string())?;
+        let mut buf = vec![0u8; (end - start) as usize];
+        f.read_exact(&mut buf).map_err(|e| e.to_string())?;
+        Ok(buf)
     }
 }
 
@@ -94,8 +118,13 @@ mod tests {
         let taken = open.take();
         assert_eq!(taken.len(), 2);
         assert!(open.take().is_empty());
-        assert_eq!(open.read(&taken[0]).unwrap(), b"PK");
-        assert!(open.read(&dir.join("c.txt").display().to_string()).is_err());
+        assert_eq!(open.read(&taken[0], 0, 100).unwrap(), b"PK");
+        assert_eq!(open.read(&taken[0], 1, 2).unwrap(), b"K");
+        assert!(open.read(&taken[0], 3, 2).is_err());
+        assert_eq!(open.size(&taken[0]).unwrap(), 2);
+        assert!(open
+            .read(&dir.join("c.txt").display().to_string(), 0, 1)
+            .is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

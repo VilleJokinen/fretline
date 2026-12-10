@@ -14,6 +14,7 @@ import {
   type SongEntry,
   type SongFormat,
 } from '../library/library.ts';
+import type { NamedSource } from '../library/bundle.ts';
 import type { StatsBackend } from '../practice/stats.ts';
 import type { ConnectInfo, ExtensionResult } from '../runtime/connect.ts';
 import {
@@ -148,16 +149,21 @@ export class TauriStore implements KeyValueStore {
 export class TauriRuntime implements RuntimeBridge {
   private last = '';
 
-  onOpenFiles(fn: (files: File[]) => void): void {
+  onOpenFiles(fn: (files: NamedSource[]) => void): void {
     let busy = Promise.resolve();
     const take = () =>
       (busy = busy.then(async () => {
         const paths = await invoke<string[]>('open_files_take');
-        const files: File[] = [];
+        const files: NamedSource[] = [];
         for (const path of paths) {
           try {
-            const bytes = await invoke<ArrayBuffer>('open_file_read', { path });
-            files.push(new File([bytes], path.split(/[\\/]/).pop() || 'song.fretline'));
+            // Read in pieces (a bundle with takes is gigabytes); only the size comes now.
+            const size = await invoke<number>('open_file_size', { path });
+            files.push({
+              name: path.split(/[\\/]/).pop() || 'song.fretline',
+              size,
+              read: async (start, end) => new Uint8Array(await invoke<ArrayBuffer>('open_file_read', { path, start, end })),
+            });
           } catch (e) {
             console.error(`reading ${path} failed`, e);
           }

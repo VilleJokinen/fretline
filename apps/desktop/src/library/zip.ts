@@ -99,29 +99,58 @@ export interface ZipEntry {
   read(limit: number): Promise<Uint8Array>;
 }
 
-/** List a zip's entries from its central directory. Throws on anything this reader doesn't handle. */
-export function readZip(bytes: Uint8Array, maxEntries = 1000): ZipEntry[] {
-  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+/** Random access to a zip's bytes, so a big bundle is never held in memory whole. */
+export interface ByteSource {
+  size: number;
+  /** Bytes `start` up to (not including) `end`. */
+  read(start: number, end: number): Promise<Uint8Array>;
+}
+
+export const bytesSource = (bytes: Uint8Array): ByteSource => ({
+  size: bytes.length,
+  read: async (start, end) => bytes.subarray(start, end),
+});
+
+/** A `File` or `Blob` read in slices: the browser loads only the slice asked for. */
+export const blobSource = (blob: Blob): ByteSource => ({
+  size: blob.size,
+  read: async (start, end) => new Uint8Array(await blob.slice(start, end).arrayBuffer()),
+});
+
+/**
+ * List a zip's entries from its central directory. Only the end record and the directory
+ * are read now; an entry's data is read when its `read` is called. Throws on anything
+ * this reader doesn't handle.
+ */
+export async function readZip(input: Uint8Array | ByteSource, maxEntries = 1000): Promise<ZipEntry[]> {
+  const src = input instanceof Uint8Array ? bytesSource(input) : input;
+  const length = src.size;
   // The end record is in the last 22 + 65 535 (comment) bytes.
-  let end = -1;
-  for (let p = bytes.length - 22; p >= Math.max(0, bytes.length - 22 - 0xffff); p--)
-    if (v.getUint32(p, true) === END) {
-      end = p;
+  const tailStart = Math.max(0, length - 22 - 0xffff);
+  const tail = await src.read(tailStart, length);
+  const tv = new DataView(tail.buffer, tail.byteOffset, tail.byteLength);
+  let endAt = -1;
+  for (let p = tail.length - 22; p >= 0; p--)
+    if (tv.getUint32(p, true) === END) {
+      endAt = p;
       break;
     }
-  if (end < 0) throw new Error('not a zip file');
-  const count = v.getUint16(end + 10, true);
-  const cdSize = v.getUint32(end + 12, true);
-  const cdStart = v.getUint32(end + 16, true);
-  if (v.getUint16(end + 4, true) !== 0 || v.getUint16(end + 6, true) !== 0) throw new Error('multi-part zip files are not supported');
+  if (endAt < 0) throw new Error('not a zip file');
+  const end = tailStart + endAt;
+  const count = tv.getUint16(endAt + 10, true);
+  const cdSize = tv.getUint32(endAt + 12, true);
+  const cdStart = tv.getUint32(endAt + 16, true);
+  if (tv.getUint16(endAt + 4, true) !== 0 || tv.getUint16(endAt + 6, true) !== 0) throw new Error('multi-part zip files are not supported');
   if (count === 0xffff || cdStart === MAX_ZIP) throw new Error('zip64 files are not supported');
   if (count > maxEntries) throw new Error(`too many files in the bundle (${count})`);
   if (cdStart + cdSize > end) throw new Error('damaged zip file');
+  const cd = await src.read(cdStart, cdStart + cdSize);
+  const v = new DataView(cd.buffer, cd.byteOffset, cd.byteLength);
   const dec = new TextDecoder('utf-8', { fatal: true });
   const out: ZipEntry[] = [];
-  let p = cdStart;
+  let p = 0;
   for (let i = 0; i < count; i++) {
-    if (p + 46 > end || v.getUint32(p, true) !== CENTRAL) throw new Error('damaged zip file');
+    if (p + 46 > cd.length || v.getUint32(p, true) !== CENTRAL) throw new Error('damaged zip file');
     const flags = v.getUint16(p + 8, true);
     const method = v.getUint16(p + 10, true);
     const crc = v.getUint32(p + 16, true);
@@ -133,22 +162,25 @@ export function readZip(bytes: Uint8Array, maxEntries = 1000): ZipEntry[] {
     const local = v.getUint32(p + 42, true);
     let name: string;
     try {
-      name = dec.decode(bytes.subarray(p + 46, p + 46 + nameLen));
+      name = dec.decode(cd.subarray(p + 46, p + 46 + nameLen));
     } catch {
       throw new Error('damaged zip file (bad file name)');
     }
     p += 46 + nameLen + extraLen + commentLen;
     if (flags & 1) throw new Error('encrypted zip files are not supported');
     if (method !== 0 && method !== 8) throw new Error(`unsupported compression in ${name}`);
-    if (local + 30 > bytes.length || v.getUint32(local, true) !== LOCAL) throw new Error('damaged zip file');
-    const dataStart = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true);
-    if (dataStart + csize > bytes.length) throw new Error('damaged zip file');
-    const raw = bytes.subarray(dataStart, dataStart + csize);
+    if (local + 30 > length) throw new Error('damaged zip file');
     out.push({
       name,
       size,
       async read(limit) {
         if (size > limit) throw new Error(`${name} is too large`);
+        const head = await src.read(local, local + 30);
+        const hv = new DataView(head.buffer, head.byteOffset, head.byteLength);
+        if (head.length < 30 || hv.getUint32(0, true) !== LOCAL) throw new Error('damaged zip file');
+        const dataStart = local + 30 + hv.getUint16(26, true) + hv.getUint16(28, true);
+        if (dataStart + csize > length) throw new Error('damaged zip file');
+        const raw = await src.read(dataStart, dataStart + csize);
         const data = method === 0 ? raw : await inflate(raw, limit);
         if (data.length !== size || crc32(data) !== crc) throw new Error(`${name} is damaged`);
         return data;

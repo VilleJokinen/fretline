@@ -3,6 +3,7 @@
  * and how an `open` command from the MCP server maps onto the played timeline.
  * Pure, so it can be unit tested; the Tauri bridge lives in platform/tauri.ts.
  */
+import type { NamedSource } from '../library/bundle.ts';
 import type { Timeline } from '../player/timeline.ts';
 import type { ClaudeBridge } from './connect.ts';
 import type { UpdateBridge } from './updates.ts';
@@ -44,7 +45,7 @@ export interface RuntimeBridge extends ClaudeBridge, UpdateBridge {
   /** Calls `fn` with queued commands now and whenever more arrive. */
   onCommands(fn: (opens: OpenCommand[], audio: AudioCommand[]) => void): void;
   /** Calls `fn` with `.fretline` files the OS opened (double-click), now and whenever more arrive. */
-  onOpenFiles?(fn: (files: File[]) => void): void;
+  onOpenFiles?(fn: (files: NamedSource[]) => void): void;
 }
 
 /** Song JSON section ids and names, in authored order. Null for imports. */

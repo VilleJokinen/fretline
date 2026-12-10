@@ -583,12 +583,23 @@ fn open_files_take(open: State<open_files::OpenFiles>) -> Vec<String> {
     open.take()
 }
 
-/// Bytes of a file from `open_files_take`, sent without JSON encoding.
+/// Size of a file from `open_files_take`.
 #[tauri::command]
-async fn open_file_read(app: tauri::AppHandle, path: String) -> Result<Response, String> {
+fn open_file_size(open: State<open_files::OpenFiles>, path: String) -> Result<u64, String> {
+    open.size(&path)
+}
+
+/// Bytes `start..end` of a file from `open_files_take`, sent without JSON encoding.
+#[tauri::command]
+async fn open_file_read(
+    app: tauri::AppHandle,
+    path: String,
+    start: u64,
+    end: u64,
+) -> Result<Response, String> {
     blocking(move || {
         app.state::<open_files::OpenFiles>()
-            .read(&path)
+            .read(&path, start, end)
             .map(Response::new)
     })
     .await
@@ -798,6 +809,7 @@ pub fn run() {
             share_bundle,
             recording_sizes,
             open_files_take,
+            open_file_size,
             open_file_read,
             updater::update_check,
             updater::update_install

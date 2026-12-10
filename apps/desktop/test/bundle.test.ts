@@ -1,7 +1,16 @@
 import { describe, expect, test } from 'bun:test';
 import { deflateRawSync } from 'node:zlib';
 import { readFileSync } from 'node:fs';
-import { buildBundle, bundleFileName, importName, LIMITS, readBundle, songFileName, type BundleContent } from '../src/library/bundle.ts';
+import {
+  openBundle,
+  buildBundle,
+  bundleFileName,
+  importName,
+  LIMITS,
+  readBundle,
+  songFileName,
+  type BundleContent,
+} from '../src/library/bundle.ts';
 import { crc32, readZip, writeZip } from '../src/library/zip.ts';
 import { addTake, emptyTakes, keepTakes, setOffset, takeBytes, type Take } from '../src/recording/takes.ts';
 import { encodeWav } from '../src/recording/wav.ts';
@@ -84,27 +93,48 @@ describe('zip', () => {
       { name: 'a.txt', data: enc('hello') },
       { name: 'dir/ü.bin', data: new Uint8Array([0, 1, 2]) },
     ]);
-    const es = readZip(z);
+    const es = await readZip(z);
     expect(es.map((e) => e.name)).toEqual(['a.txt', 'dir/ü.bin']);
     expect(new TextDecoder().decode(await es[0]!.read(100))).toBe('hello');
-    const d = readZip(zip({ 'b.txt': 'abc'.repeat(1000) }, true));
+    const d = await readZip(zip({ 'b.txt': 'abc'.repeat(1000) }, true));
     expect(new TextDecoder().decode(await d[0]!.read(10_000))).toBe('abc'.repeat(1000));
   });
 
   test('refuses a deflated entry that inflates past the limit', async () => {
-    const d = readZip(zip({ 'big.bin': new Uint8Array(100_000) }, true));
+    const d = await readZip(zip({ 'big.bin': new Uint8Array(100_000) }, true));
     await expect(d[0]!.read(1000)).rejects.toThrow('too large');
   });
 
   test('detects corruption', async () => {
     const z = writeZip([{ name: 'a.txt', data: enc('hello') }]);
     z[30 + 5] = z[30 + 5]! ^ 0xff; // first data byte
-    await expect(readZip(z)[0]!.read(100)).rejects.toThrow('damaged');
-    expect(() => readZip(enc('not a zip at all, definitely not'))).toThrow('not a zip');
+    await expect((await readZip(z))[0]!.read(100)).rejects.toThrow('damaged');
+    await expect(readZip(enc('not a zip at all, definitely not'))).rejects.toThrow('not a zip');
   });
 });
 
 describe('song bundles', () => {
+  test('opens from a source and reads each take on its own', async () => {
+    const z = buildBundle(content());
+    const reads: number[] = [];
+    const src = {
+      size: z.length,
+      read: async (a: number, b: number) => {
+        reads.push(b - a);
+        return z.subarray(a, b);
+      },
+    };
+    const b = await openBundle(src);
+    expect(b.files.sort()).toEqual(['T1.wav', 'T2.wav']);
+    expect(b.song.title).toBe('Riff');
+    const before = reads.length;
+    expect((await b.readAudio('T2.wav')).length).toBe(content().audio.get('T2.wav')!.length);
+    expect(reads.length).toBeGreaterThan(before);
+    // The whole file is never read in one go.
+    expect(Math.max(...reads.slice(before))).toBeLessThan(z.length / 2);
+    await expect(b.readAudio('nope.wav')).rejects.toThrow('missing');
+  });
+
   test('round-trip a song with takes, offsets and active take', async () => {
     const c = content();
     const back = await readBundle(buildBundle(c));
@@ -122,7 +152,7 @@ describe('song bundles', () => {
     const c = { ...content(), takes: null, audio: new Map() };
     c.song = { ...c.song, fileName: 'source.GP5', bytes: enc('gpdata') };
     const z = buildBundle(c);
-    expect(readZip(z).map((e) => e.name)).toEqual(['bundle.json', 'source.gp5']);
+    expect((await readZip(z)).map((e) => e.name)).toEqual(['bundle.json', 'source.gp5']);
     const back = await readBundle(z);
     expect(back.takes).toBeNull();
     expect(back.song.fileName).toBe('source.gp5');
