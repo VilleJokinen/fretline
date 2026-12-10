@@ -123,6 +123,35 @@
       {#if rec.message}<p class="msg small" role="status">{rec.message}</p>{/if}
     </section>
 
+    <section>
+      <h3>Input latency</h3>
+      <div class="row">
+        <button
+          class="calibrate"
+          disabled={!!rec.calibrateBlocker}
+          onclick={() => void rec.calibrate()}
+          title={rec.calibrateBlocker ?? 'Play 8 clicks and measure how late this input hears them'}
+        >{rec.calibrating ? 'Calibrating…' : 'Calibrate'}</button>
+        <span class="dim small">
+          {#if rec.calibration && rec.calibration.device === rec.deviceKey}
+            Measured {fmt(rec.calibration.offsetMs)}, spread {rec.calibration.spreadMs.toFixed(1)} ms
+          {:else}
+            New takes start at {fmt(rec.defaultOffset)}
+          {/if}
+        </span>
+      </div>
+      {#if rec.pendingCalibration}
+        <div class="row">
+          <button class="link small" onclick={() => rec.applyCalibration()}>Use {fmt(rec.pendingCalibration.offsetMs)}</button>
+          <button class="link small" onclick={() => rec.dismissCalibration()}>Keep {fmt(rec.defaultOffset)}</button>
+        </div>
+      {/if}
+      <p class="hint small">
+        Needs the output to reach the input: a cable from the interface's output to its input, or headphones next to the pickup. Sets the
+        starting offset for new takes; each take's offset slider still overrides it.
+      </p>
+    </section>
+
     {#if rec.armed >= 0}
       <section>
         <h3>Takes</h3>
