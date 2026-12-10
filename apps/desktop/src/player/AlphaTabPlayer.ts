@@ -3,7 +3,7 @@
  * this wrapper, so an alphaTab upgrade touches this file plus the converter.
  */
 import * as alphaTab from '@coderline/alphatab';
-import { DRUM_LANES } from '@fretline/song-core';
+import { DRUM_LANES, KEYS_RANGE, pitchRow, rowPitch } from '@fretline/song-core';
 import type { Theme, ViewMode } from '../settings/settings.ts';
 import { THEMES } from '../theme/theme.ts';
 import { AMP_VOICES, type AmpVoice } from './amp.ts';
@@ -784,12 +784,14 @@ export class AlphaTabPlayer {
     const bar = this.tabBar(trackIndex, masterBar);
     const beat = bar?.beats.find((b) => b.beat.index === beatIndex && b.beat.voice.index === 0);
     if (!bar || !beat) return null;
-    if (bar.bar.staff.isPercussion) {
-      // `string` is a drum lane: its piece's staff position. The bar's realBounds run from the
-      // top staff line to the bottom one, four spaces, so a step (half a space) is h / 8.
+    const staff = bar.bar.staff;
+    if (staff.isPercussion || !staff.showTablature) {
+      // `string` is a drum lane or a key: its staff position. A score bar's realBounds run from
+      // the top staff line to the bottom one, four spaces, so a step (half a space) is h / 8.
       const step = bar.realBounds.h / 8;
       const w = Math.max(beat.visualBounds.w, 16);
-      return { x: beat.onNotesX - w / 2, y: bar.realBounds.y + drumStaffLine(string) * step, w, h: step * 2 };
+      const line = staff.isPercussion ? drumStaffLine(string) : keyStaffLine(string);
+      return { x: beat.onNotesX - w / 2, y: bar.realBounds.y + line * step, w, h: step * 2 };
     }
     const strings = bar.bar.staff.tuning.length || 1;
     const gap = strings > 1 ? bar.realBounds.h / (strings - 1) : 0;
@@ -843,7 +845,11 @@ export class AlphaTabPlayer {
     if (!bb) return null;
     const bar = bb.barBounds.realBounds;
     const where = { trackIndex: beat.voice.bar.staff.track.index, masterBar: beat.voice.bar.masterBar.index, beat: beat.index };
-    if (beat.voice.bar.staff.isPercussion) return { ...where, string: drumLaneAt(Math.round((y - bar.y) / (bar.h / 8))) };
+    const staff = beat.voice.bar.staff;
+    if (staff.isPercussion || !staff.showTablature) {
+      const step = Math.round((y - bar.y) / (bar.h / 8));
+      return { ...where, string: staff.isPercussion ? drumLaneAt(step) : keyRowAt(step) };
+    }
     const strings = beat.voice.bar.staff.tuning.length || 1;
     const gap = strings > 1 ? bar.h / (strings - 1) : 1;
     const row = Math.max(0, Math.min(strings - 1, Math.round((y - bar.y) / gap)));
@@ -889,4 +895,21 @@ export function drumLaneAt(step: number): number {
   for (let lane = 1; lane <= DRUM_LANES.length; lane++)
     if (Math.abs(drumStaffLine(lane) - step) < Math.abs(drumStaffLine(best) - step)) best = lane;
   return best;
+}
+
+/** Diatonic index of a MIDI pitch (C-1 = 0), sharps on their natural: C major spelling, no key signature. */
+const NATURAL_STEP = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6];
+const NATURAL_SEMITONE = [0, 2, 4, 5, 7, 9, 11];
+const diatonic = (midi: number) => Math.floor(midi / 12) * 7 + NATURAL_STEP[midi % 12]!;
+/** F5, the treble clef's top line: keys tracks are written in treble clef (to-alphatex writes no clef). */
+const TREBLE_TOP = diatonic(77);
+
+/** Staff position of a keys row (row 1 = C8, see song-core rowPitch). */
+export const keyStaffLine = (row: number): number => TREBLE_TOP - diatonic(rowPitch(row));
+
+/** The keys row of the natural note drawn at a staff position. */
+export function keyRowAt(step: number): number {
+  const d = TREBLE_TOP - step;
+  const midi = Math.floor(d / 7) * 12 + NATURAL_SEMITONE[((d % 7) + 7) % 7]!;
+  return pitchRow(Math.max(KEYS_RANGE.min, Math.min(KEYS_RANGE.max, midi)));
 }

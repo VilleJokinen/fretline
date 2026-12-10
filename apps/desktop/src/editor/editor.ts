@@ -48,6 +48,9 @@ import {
   removeDrum,
   toggleDrumFlag,
   DEFAULT_DRUM_LANE,
+  DEFAULT_KEYS_ROW,
+  togglePitch,
+  removePitch,
   type Clip,
   type Range,
   setTuplet,
@@ -56,6 +59,7 @@ import {
   type Caret,
   type EditResult,
   type Song,
+  type Track,
 } from '@fretline/song-core';
 import { TWO_DIGIT_MS, type EditCommand } from './keys.ts';
 
@@ -127,13 +131,18 @@ export class EditorSession {
 
   constructor(song: Song, trackId: string, caret?: Partial<Caret>) {
     this.song = song;
-    const string = song.tracks.find((t) => t.id === trackId)?.kind === 'drums' ? DEFAULT_DRUM_LANE : 1;
+    const string = startRow(song.tracks.find((t) => t.id === trackId)?.kind);
     this.caret = clampCaret(song, { trackId, bar: 0, beat: 0, string, ...caret });
   }
 
   /** The caret's track is a drum track: rows are drum pieces, and hits replace frets. */
   get onDrums(): boolean {
-    return this.song.tracks.find((t) => t.id === this.caret.trackId)?.kind === 'drums';
+    return this.kind === 'drums';
+  }
+
+  /** The kind of the caret's track. */
+  get kind(): Track['kind'] | undefined {
+    return this.song.tracks.find((t) => t.id === this.caret.trackId)?.kind;
   }
 
   /** Shift+click: select from the current caret (or the existing anchor) to here. */
@@ -201,10 +210,8 @@ export class EditorSession {
     if (sel && !KEEPS_SELECTION.has(cmd.kind)) this.anchor = null;
     const c = this.caret;
     const s = this.song;
-    if (this.onDrums) {
-      const r = this.drumCommand(cmd);
-      if (r) return r;
-    }
+    const special = this.kind === 'drums' ? this.drumCommand(cmd) : this.kind === 'keys' ? this.keysCommand(cmd) : null;
+    if (special) return special;
     switch (cmd.kind) {
       case 'extend': {
         const next = moveCaret(s, c, cmd.move);
@@ -350,7 +357,7 @@ export class EditorSession {
       case 'addTrack': {
         const r = addTrack(s, cmd.trackKind);
         // Start typing on the new track.
-        const string = cmd.trackKind === 'drums' ? DEFAULT_DRUM_LANE : 1;
+        const string = startRow(cmd.trackKind);
         return this.commitTrack(r, 'Add track', { ...c, trackId: r.trackId, bar: c.bar, beat: 0, string });
       }
       case 'removeTrack': {
@@ -380,11 +387,12 @@ export class EditorSession {
       }
       case 'editTrack': {
         const t = s.tracks.find((x) => x.id === cmd.trackId);
-        if (!t || t.kind === 'keys') throw new EditError('Keys tracks can’t be edited yet.');
+        if (!t) throw new EditError(`No track "${cmd.trackId}".`);
         if (cmd.trackId === c.trackId) return NONE;
         this.history.seal();
-        const wasDrums = this.onDrums;
-        const string = t.kind === 'drums' ? (wasDrums ? c.string : DEFAULT_DRUM_LANE) : wasDrums ? 1 : c.string;
+        // Rows mean different things per kind (strings, drum lanes, keys): keep the row only between fretted tracks.
+        const fretted = (k?: string) => k === 'guitar' || k === 'bass';
+        const string = fretted(t.kind) && fretted(this.kind) ? c.string : startRow(t.kind);
         this.caret = clampCaret(s, { ...c, trackId: cmd.trackId, string });
         return { ...NONE, caretMoved: true };
       }
@@ -436,6 +444,32 @@ export class EditorSession {
     }
   }
 
+  /**
+   * Commands that mean something else on a keys track: a digit or X toggles the caret row's note,
+   * Delete removes it; Ctrl+↑/↓ transposes as on guitar. Returns null for the shared commands.
+   */
+  private keysCommand(cmd: EditCommand): Outcome | null {
+    const c = this.caret;
+    const s = this.song;
+    switch (cmd.kind) {
+      case 'digit':
+      case 'dead':
+        this.history.seal();
+        return this.commit(togglePitch(s, c), 'Note');
+      case 'deleteNote':
+        return this.commit(removePitch(s, c), 'Remove note');
+      case 'tech':
+      case 'bend':
+        throw new EditError('Keys notes have no techniques or bends.');
+      case 'tie':
+        throw new EditError('Keys notes can’t be tied yet.');
+      case 'moveString':
+        throw new EditError('Keys have no strings; use Ctrl+↑/↓ to transpose.');
+      default:
+        return null;
+    }
+  }
+
   private onSelection(cmd: EditCommand, sel: Range): Outcome {
     const s = this.song;
     const n = rangeBeats(s, sel);
@@ -475,6 +509,9 @@ export class EditorSession {
     }
   }
 }
+
+/** Where the caret starts on a track of this kind: snare on drums, middle C on keys, the top string otherwise. */
+const startRow = (kind?: Track['kind']) => (kind === 'drums' ? DEFAULT_DRUM_LANE : kind === 'keys' ? DEFAULT_KEYS_ROW : 1);
 
 const dropped = (n: number) =>
   n ? `Removed ${n} note${n === 1 ? '' : 's'} to make room. Ctrl+Z brings ${n === 1 ? 'it' : 'them'} back.` : undefined;

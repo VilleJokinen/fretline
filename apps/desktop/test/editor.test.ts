@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { drumAt, laneOf, type Song } from '@fretline/song-core';
+import { drumAt, keyAt, laneOf, type Song } from '@fretline/song-core';
 import { EditorSession } from '../src/editor/editor.ts';
 import { editCommandFor, type EditKey } from '../src/editor/keys.ts';
 
@@ -172,6 +172,26 @@ describe('editor session', () => {
     expect(ed.caret).toMatchObject({ trackId: 'gtr', string: 1 });
     ed.run({ kind: 'editTrack', trackId: 'drums' });
     expect(ed.caret.string).toBe(laneOf('snare'));
+    for (let i = 0; i < 5; i++) ed.run({ kind: 'undo' });
+    expect(ed.song).toEqual(song());
+  });
+
+  test('keys: add a keys track, toggle notes on rows, transpose, undo', () => {
+    const ed = new EditorSession(song(), 'gtr', { string: 6 });
+    ed.run({ kind: 'addTrack', trackKind: 'keys' });
+    expect(keyAt(ed.caret)).toBe('C4');
+    ed.run({ kind: 'dead' });
+    for (let i = 0; i < 7; i++) ed.run({ kind: 'move', move: 'stringUp' });
+    expect(keyAt(ed.caret)).toBe('G4');
+    ed.run({ kind: 'digit', digit: 0 }, 0);
+    const keyBeats = () => ed.song.sections[0]!.bars[0]!.tracks!.keys!.beats!;
+    expect(keyBeats()[0]!.pitches).toEqual(['C4', 'G4']);
+    ed.run({ kind: 'transpose', semitones: 1 });
+    expect(keyBeats()[0]!.pitches).toEqual(['C4', 'G#4']);
+    expect(keyAt(ed.caret)).toBe('G#4');
+    expect(ed.run({ kind: 'moveString', dir: 1 }).message).toMatch(/no strings/);
+    ed.run({ kind: 'deleteNote' });
+    expect(keyBeats()[0]!.pitches).toEqual(['C4']);
     for (let i = 0; i < 5; i++) ed.run({ kind: 'undo' });
     expect(ed.song).toEqual(song());
   });
