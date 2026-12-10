@@ -324,7 +324,7 @@
         >
       </div>
       {#if rec.exporting}<p class="small dim" role="status">{rec.exporting}</p>{/if}
-      {#if rec.exportedTo && !rec.exporting}
+      {#if rec.exportedTo && rec.canReveal && !rec.exporting}
         <p class="small">
           <button class="link small" onclick={() => rec.showExport()}>Show folder</button>
         </p>

@@ -33,6 +33,8 @@ export interface InputLevel {
 }
 
 export interface RecorderBackend {
+  /** What this platform can do; absent means everything (the desktop app). */
+  caps?: { flac: boolean; folderPicker: boolean; reveal: boolean };
   inputs(): Promise<InputDevice[]>;
   open(device: string | null, channel: 'mix' | 'left' | 'right'): Promise<OpenedInput>;
   close(): Promise<void>;

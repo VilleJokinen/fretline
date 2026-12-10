@@ -286,6 +286,7 @@
           {@const rec = app.rec}
           {@const folder = app.settings.recording.exportFolder}
           <h4>Exports</h4>
+          {#if rec.canPickFolder}
           <div class="row">
             <span class="text">
               <span class="lbl">Export folder</span>
@@ -298,6 +299,8 @@
               {#if folder}<button onclick={() => rec.resetExportFolder()}>Reset</button>{/if}
             </span>
           </div>
+          {/if}
+          {#if rec.canFlac}
           <label class="row">
             <span class="text">
               <span class="lbl">Export format</span>
@@ -312,6 +315,7 @@
               <option value="flac">FLAC (24-bit)</option>
             </select>
           </label>
+          {/if}
         {/if}
         <h4>Editor</h4>
         {@render toggle(
