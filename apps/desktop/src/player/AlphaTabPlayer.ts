@@ -507,12 +507,20 @@ export class AlphaTabPlayer {
     this.reverbAmount = amount;
     this.applyReverb();
   }
+  private compressorOn = false;
+  /** Master-bus compressor, rides on the same bus as the reverb. */
+  set compressor(on: boolean) {
+    this.compressorOn = on;
+    this.applyReverb();
+  }
   private applyReverb(): void {
     const ctx = this.audioContext;
-    // Nothing to do until the context exists, and no bus needed while the reverb was never on.
-    if (!ctx || (this.reverbAmount === 0 && !this.reverbInstalled)) return;
+    // Nothing to do until the context exists, and no bus needed while reverb and compressor were never on.
+    if (!ctx || (this.reverbAmount === 0 && !this.compressorOn && !this.reverbInstalled)) return;
     try {
-      reverbFor(ctx).amount = this.reverbAmount;
+      const bus = reverbFor(ctx);
+      bus.amount = this.reverbAmount;
+      bus.compressor = this.compressorOn;
       this.reverbInstalled = true;
     } catch (e) {
       console.warn('reverb unavailable', e);

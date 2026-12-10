@@ -33,6 +33,8 @@ export interface Settings {
     masterVolume: number;
     metronomeVolume: number;
     reverb: number;
+    /** Gentle master-bus compressor. */
+    compressor: boolean;
     /** Experimental SpessaSynth engine with per-track amp sim (docs/06#spessasynth-engine). Applies on restart. */
     experimentalEngine: boolean;
     /** With the experimental engine: distortion/overdrive tracks play through the amp sim. */
@@ -118,6 +120,7 @@ export const DEFAULT_SETTINGS: Settings = {
     masterVolume: 0.9,
     metronomeVolume: 1,
     reverb: 0,
+    compressor: false,
     experimentalEngine: false,
     ampSim: true,
   },
@@ -184,6 +187,7 @@ export function mergeSettings(stored: unknown): Settings {
       masterVolume: clamp(pick(audio.masterVolume, isNum, d.audio.masterVolume), [0, 1]),
       metronomeVolume: clamp(pick(audio.metronomeVolume, isNum, d.audio.metronomeVolume), [0, 2]),
       reverb: clamp(pick(audio.reverb, isNum, d.audio.reverb), [0, 1]),
+      compressor: pick(audio.compressor, isBool, d.audio.compressor),
       experimentalEngine: pick(audio.experimentalEngine, isBool, d.audio.experimentalEngine),
       ampSim: pick(audio.ampSim, isBool, d.audio.ampSim),
     },
