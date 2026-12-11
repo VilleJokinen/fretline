@@ -6,6 +6,7 @@
 import {
   clampCaret,
   cycleBend,
+  setBend,
   deleteBeat,
   deleteNote,
   EditError,
@@ -82,6 +83,8 @@ export interface Outcome {
   loop?: [number, number];
   /** Show or hide the beat inspector. */
   inspector?: boolean;
+  /** Show or hide the bend picker. */
+  bendPicker?: boolean;
 }
 
 const NONE: Outcome = { changedFrom: null, caretMoved: false };
@@ -362,6 +365,14 @@ export class EditorSession {
         return this.commit(toggleTechnique(s, c, cmd.token), 'Technique');
       case 'bend':
         return this.commit(cycleBend(s, c), 'Bend');
+      case 'bendPicker': {
+        const note = this.beat().notes?.find((n) => n.s === c.string);
+        if (!note) throw new EditError(`No note on string ${c.string} to bend.`);
+        if (note.f === 'x') throw new EditError("A dead note can't be bent.");
+        return { ...NONE, bendPicker: true };
+      }
+      case 'setBend':
+        return this.commit(setBend(s, c, cmd.bend), 'Bend');
       case 'beatProps':
         return this.commit(setBeatProps(s, c, cmd.props), 'Beat');
       case 'inspector':
@@ -498,6 +509,8 @@ export class EditorSession {
         if (cmd.token === 'ac') return this.commit(toggleDrumFlag(s, c, 'accent'), 'Accent');
         throw new EditError('Drum hits take an accent (A) but no other techniques.');
       case 'bend':
+      case 'bendPicker':
+      case 'setBend':
         throw new EditError('Drum hits can’t be bent.');
       case 'tie':
         throw new EditError('Drum hits can’t be tied.');
@@ -528,6 +541,8 @@ export class EditorSession {
         return this.commit(removePitch(s, c), 'Remove note');
       case 'tech':
       case 'bend':
+      case 'bendPicker':
+      case 'setBend':
         throw new EditError('Keys notes have no techniques or bends.');
       case 'tie':
         throw new EditError('Keys notes can’t be tied yet.');

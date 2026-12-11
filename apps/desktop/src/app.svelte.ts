@@ -36,6 +36,7 @@ import {
   compact,
   type NewSongOptions,
   type Beat,
+  type Bend,
   spans as rangeSpans,
   rangeBeats,
   type Range,
@@ -214,6 +215,8 @@ export class App {
   editPen = $state<{ d: number; dots: number }>({ d: 4, dots: 0 });
   /** The beat inspector row under the edit toolbar (Enter). */
   inspectorOpen = $state(false);
+  /** The bend picker under the toolbar's Bend button (Shift+B). */
+  bendPickerOpen = $state(false);
   /** The Tracks dialog of the editor (add, remove, retune, switch track). */
   trackSetupOpen = $state(false);
   songInfoOpen = $state(false);
@@ -2129,8 +2132,8 @@ export class App {
       if (e.key === 'Escape') target.blur();
       return;
     }
-    // A modal dialog (settings, new song) handles its own keys.
-    if (target?.closest('dialog[open]')) return;
+    // A modal dialog (settings, new song) or a popup like the bend picker handles its own keys.
+    if (target?.closest('dialog[open], [data-own-keys]')) return;
     if (this.editing) {
       const a = actionFor(this.keymap, e);
       if (a && EDIT_PASSTHROUGH.has(a)) {
@@ -2470,6 +2473,7 @@ export class App {
       if (out.changedFrom === null) p.showTracks([track]);
     }
     if (out.inspector) this.inspectorOpen = !this.inspectorOpen;
+    this.bendPickerOpen = !!out.bendPicker && !this.bendPickerOpen;
     if (out.loop) this.loopWritten(out.loop[0], out.loop[1]);
     if (out.ask) void this.askClaude();
     // Esc closes an open popup before it leaves edit mode.
@@ -2568,7 +2572,7 @@ export class App {
         fret: note ? note.f : null,
         tech: new Set(note?.tech ?? []),
         tie: !!note?.tie,
-        bend: !!note?.bend,
+        bend: note?.bend ?? null,
         chord: at.beat.chord,
         pick: at.beat.pick,
         tremolo: at.beat.tremolo,
@@ -2701,7 +2705,7 @@ export interface EditInfo {
   fret: number | 'x' | null;
   tech: Set<string>;
   tie: boolean;
-  bend: boolean;
+  bend: Bend | null;
   chord?: string;
   pick?: Beat['pick'];
   tremolo?: Beat['tremolo'];

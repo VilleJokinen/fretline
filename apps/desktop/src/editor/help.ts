@@ -73,6 +73,7 @@ export const EDIT_HELP: EditHelpGroup[] = [
       tech('Hammer-on / pull-off', 'H', 'h'),
       tech('Slide', 'S', 'sl'),
       { label: 'Bend (½, full, release, pre-bend, none)', keys: 'B', run: { kind: 'bend' }, probe: { code: 'KeyB' } },
+      { label: 'Pick a bend type and amount', keys: 'Shift+B', run: { kind: 'bendPicker' }, probe: { code: 'KeyB', shiftKey: true } },
       tech('Vibrato', 'V', 'v'),
       tech('Palm mute', 'P', 'pm'),
       tech('Let ring', 'I', 'lr'),
