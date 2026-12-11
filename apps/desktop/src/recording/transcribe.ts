@@ -24,6 +24,10 @@ import {
   parsePitch,
   pitchName,
   type ShiftCheck,
+  pitchTrack,
+  techniquesFromContour,
+  bendOf,
+  type Bend,
   type Activations,
   type DraftBar,
   type DraftNote,
@@ -110,6 +114,8 @@ export interface FindNotesInput {
    * pass the preset's filters as usual.
    */
   guide?: readonly GuideNote[];
+  /** Look for bends and vibrato on single notes (default true). */
+  techniques?: boolean;
 }
 
 export interface GuideNote {
@@ -119,8 +125,10 @@ export interface GuideNote {
   s?: number;
 }
 
+export type FoundNote = NoteEvent & { guided?: boolean; s?: number; bend?: Bend; vibrato?: boolean };
+
 export interface FoundNotes {
-  notes: (NoteEvent & { guided?: boolean; s?: number })[];
+  notes: FoundNote[];
   /** Notes each filter removed (null without filters). */
   removed: CleanResult['removed'] | null;
 }
@@ -177,10 +185,61 @@ export function findNotes(i: FindNotesInput): FoundNotes {
       return !ghost;
     });
   }
-  const res = cleanNotes(leveled, preset.clean, levels);
-  res.removed.onset += unguided;
-  res.removed.harmonic += overtones;
+  const res: FoundNotes = cleanNotes(leveled, preset.clean, levels);
+  res.removed!.onset += unguided;
+  res.removed!.harmonic += overtones;
+  if (i.techniques !== false) {
+    const before = res.notes.length;
+    res.notes = addTechniques(res.notes, i.samples, i.rate, onsets);
+    res.removed!.bend = before - res.notes.length;
+  }
   return res;
+}
+
+/** Notes starting this close together are a chord: no pitch track, ms. */
+const CHORD_MS = 40;
+/** Longest stretch of a note followed for a bend or vibrato, ms. */
+const TRACK_MAX_MS = 2000;
+
+/**
+ * Bends and vibrato on single notes (docs/19, stage 6), from a pitch track that runs from the
+ * attack to the next note that has a pick attack or is too far in pitch to be its bend. A bend's target (and, with a release, the return to the
+ * start pitch) often shows up as a note of its own without a pick attack: those are merged into
+ * the bent note.
+ */
+export function addTechniques(notes: FoundNote[], samples: Float32Array, rate: number, onsets: readonly number[]): FoundNote[] {
+  const sorted = [...notes].sort((a, b) => a.startMs - b.startMs);
+  const gone = new Set<FoundNote>();
+  const picked = (ms: number) => onsets.some((o) => Math.abs(o - ms) <= 25);
+  for (const [i, n] of sorted.entries()) {
+    if (gone.has(n)) continue;
+    if (sorted.some((m) => m !== n && !gone.has(m) && Math.abs(m.startMs - n.startMs) <= CHORD_MS)) continue;
+    // Follow the note to the next one that is picked, or too far from it to be a bend.
+    const next = sorted
+      .slice(i + 1)
+      .find((m) => m.startMs > n.startMs + CHORD_MS && (picked(m.startMs) || m.midi < n.midi - 1 || m.midi > n.midi + 5));
+    const end = Math.min(next?.startMs ?? Infinity, n.startMs + TRACK_MAX_MS, (samples.length / rate) * 1000);
+    if (end - n.startMs < 150) continue;
+    const t = techniquesFromContour(pitchTrack(samples, rate, n.midi, n.startMs + 30, end - 15));
+    if (t.vibrato) n.vibrato = true;
+    const b = t.bend;
+    if (!b) continue;
+    n.bend = bendOf(b);
+    const top = n.midi + Math.round(b.cents / 100);
+    for (const m of sorted)
+      if (
+        m !== n &&
+        !m.guided &&
+        m.startMs > n.startMs + CHORD_MS &&
+        m.startMs <= Math.max(b.endMs, b.peakMs) + 60 &&
+        m.midi >= (b.release ? n.midi : n.midi + 1) &&
+        m.midi <= top + 1
+      ) {
+        gone.add(m);
+        n.endMs = Math.max(n.endMs, m.endMs);
+      }
+  }
+  return notes.filter((n) => !gone.has(n));
 }
 
 /** Notes in a take at one sensitivity, ms from its first sample: the instrument's range, the guide. */
@@ -236,7 +295,15 @@ export async function transcribeTake(i: TranscribeTakeInput, act?: Activations):
   act ??= await takeActivations(i);
   const { notes: raw, removed } = takeNotes(i, act, i.sensitivity ?? 'normal');
   const tick = (ms: number) => msToTick(i.timeline, i.startMs + ms);
-  const notes: DraftNote[] = raw.map((n) => ({ startTick: tick(n.startMs), endTick: tick(n.endMs), midi: n.midi, amp: n.amp, s: n.s }));
+  const notes: DraftNote[] = raw.map((n) => ({
+    startTick: tick(n.startMs),
+    endTick: tick(n.endMs),
+    midi: n.midi,
+    amp: n.amp,
+    s: n.s,
+    bend: n.bend,
+    vibrato: n.vibrato,
+  }));
   const bars: DraftBar[] = i.timeline.bars.map((b) => ({ tick: b.startTick, timeSignature: b.timeSignature, tempo: b.tempo }));
   const shift = i.shift ?? 0;
   const tuning = shift ? i.tuning.map((p) => pitchName((parsePitch(p) ?? 40) + shift)) : i.tuning;

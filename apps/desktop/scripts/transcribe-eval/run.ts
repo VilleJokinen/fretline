@@ -141,6 +141,41 @@ export function score(found: NoteEvent[], truth: TruthNote[]): Score {
   return { tp, fp: found.length - tp, fn: truth.length - tp, harmonic };
 }
 
+/** Bends and vibrato on notes that match a played one: found right, found wrong, missed. */
+interface TechScore {
+  bendTp: number;
+  bendFp: number;
+  bendFn: number;
+  /** Bends found with the right size and release. */
+  bendExact: number;
+  vibTp: number;
+  vibFp: number;
+  vibFn: number;
+}
+
+const PRESET_CENTS: Record<string, number> = { half: 100, full: 200, '1.5': 300, '2': 400 };
+
+function techScore(found: FoundNotes['notes'], truth: TruthNote[]): TechScore {
+  const s: TechScore = { bendTp: 0, bendFp: 0, bendFn: 0, bendExact: 0, vibTp: 0, vibFp: 0, vibFn: 0 };
+  const used = new Set<TruthNote>();
+  for (const f of found) {
+    const t = truth.find((x) => !used.has(x) && x.midi === f.midi && Math.abs(x.ms - f.startMs) <= TOL);
+    if (!t) continue;
+    used.add(t);
+    const fb = f.bend;
+    if (fb && t.bend) {
+      s.bendTp++;
+      const amount = fb.type === 'bendRelease' ? fb.amount : fb.type;
+      if (PRESET_CENTS[amount as string] === t.bend && (fb.type === 'bendRelease') === !!t.release) s.bendExact++;
+    } else if (fb) s.bendFp++;
+    else if (t.bend) s.bendFn++;
+    if (f.vibrato && t.vibrato) s.vibTp++;
+    else if (f.vibrato) s.vibFp++;
+    else if (t.vibrato) s.vibFn++;
+  }
+  return s;
+}
+
 const pct = (x: number) => (Number.isFinite(x) ? (100 * x).toFixed(1).padStart(5) : '  n/a');
 function prf(s: Score): [number, number, number] {
   const p = s.tp / (s.tp + s.fp);
@@ -156,11 +191,15 @@ const list = scenes().map((s) => {
 });
 
 const totals: Record<string, Score> = {};
+const techTotals: Record<string, TechScore> = {};
 console.log(`${'scene'.padEnd(18)} ${'variant'.padEnd(10)}  notes  truth     P     R    F1  harm.FP`);
 for (const sc of list) {
   for (const [vn, v] of variants) {
     const { notes: found } = v({ samples: sc.samples, rate: RATE, act: sc.act, minMidi: 40, maxMidi: 88 }, sc.truth);
     const s = score(found, sc.truth);
+    const ts = techScore(found, sc.truth);
+    const tt = (techTotals[vn] ??= { bendTp: 0, bendFp: 0, bendFn: 0, bendExact: 0, vibTp: 0, vibFp: 0, vibFn: 0 });
+    for (const k of Object.keys(tt) as (keyof TechScore)[]) tt[k] += ts[k];
     const t = (totals[vn] ??= { tp: 0, fp: 0, fn: 0, harmonic: 0 });
     t.tp += s.tp;
     t.fp += s.fp;
@@ -177,5 +216,14 @@ for (const [vn, t] of Object.entries(totals)) {
   const [p, r, f] = prf(t);
   console.log(
     `${'ALL'.padEnd(18)} ${vn.padEnd(11)} ${String(t.tp + t.fp).padStart(6)} ${String(t.tp + t.fn).padStart(6)} ${pct(p)} ${pct(r)} ${pct(f)} ${String(t.harmonic).padStart(8)}`,
+  );
+}
+console.log('');
+console.log(`${'techniques'.padEnd(18)} ${'variant'.padEnd(10)}  bends: found wrong missed exact   vibrato: found wrong missed`);
+for (const [vn, t] of Object.entries(techTotals)) {
+  if (vn === 'baseline') continue;
+  const c = (x: number) => String(x).padStart(6);
+  console.log(
+    `${''.padEnd(18)} ${vn.padEnd(11)}       ${c(t.bendTp)}${c(t.bendFp)}${c(t.bendFn)}${c(t.bendExact)}            ${c(t.vibTp)}${c(t.vibFp)}${c(t.vibFn)}`,
   );
 }

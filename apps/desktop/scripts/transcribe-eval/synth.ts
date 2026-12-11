@@ -1,7 +1,7 @@
 /**
  * Synthetic guitar takes for the transcription eval: Karplus–Strong plucked strings with the
  * things that make real takes hard (noise floor, mains hum, pick and fret noise, fret buzz,
- * sympathetic open strings, long decay tails, vibrato, drive, delay). Deterministic per scene.
+ * sympathetic open strings, long decay tails, vibrato, bends, drive, delay). Deterministic per scene.
  */
 
 export const RATE = 48_000;
@@ -10,6 +10,11 @@ export interface TruthNote {
   /** Onset, ms from the first sample. */
   ms: number;
   midi: number;
+  /** Bent up this many cents, and released back if `release`. */
+  bend?: number;
+  release?: boolean;
+  /** Played with vibrato. */
+  vibrato?: boolean;
 }
 
 interface Pluck {
@@ -23,6 +28,8 @@ interface Pluck {
   str?: number;
   /** Vibrato depth in cents (default 0). */
   vibrato?: number;
+  /** Bend: up `cents`, starting `at` s after the pluck over `rise` s; back down from `release` s. */
+  bend?: { cents: number; at: number; rise: number; release?: number };
   /** Not part of the truth (sympathetic ringing, ghost noise). */
   ghost?: boolean;
 }
@@ -96,7 +103,14 @@ function pluck(out: Float32Array, p: Pluck, end: number, t60: number, buzz: numb
   for (let n = start; n < stop; n++) {
     const i = n - start;
     const vib = p.vibrato ? (p.vibrato / 1200) * Math.sin((2 * Math.PI * vibHz * i) / RATE) * Math.min(1, i / RATE / 0.3) : 0;
-    const d = base / 2 ** vib;
+    let bend = 0;
+    if (p.bend) {
+      const t = i / RATE;
+      const up = Math.min(1, Math.max(0, (t - p.bend.at) / p.bend.rise));
+      const down = p.bend.release !== undefined ? Math.min(1, Math.max(0, (t - p.bend.release) / p.bend.rise)) : 0;
+      bend = (p.bend.cents / 1200) * (up - down);
+    }
+    const d = base / 2 ** (vib + bend);
     const rp = (w - d + size * 4) % size;
     const r0 = Math.floor(rp);
     const fr = rp - r0;
@@ -204,7 +218,12 @@ export function render(scene: Scene): { samples: Float32Array; truth: TruthNote[
   }
   const truth = scene.plucks
     .filter((p) => !p.ghost)
-    .map((p) => ({ ms: p.t * 1000, midi: p.midi }))
+    .map((p) => ({
+      ms: p.t * 1000,
+      midi: p.midi,
+      ...(p.bend ? { bend: p.bend.cents, release: p.bend.release !== undefined } : {}),
+      ...((p.vibrato ?? 0) >= 20 ? { vibrato: true } : {}),
+    }))
     .sort((a, b) => a.ms - b.ms || a.midi - b.midi);
   return { samples: out, truth };
 }
@@ -318,6 +337,28 @@ export function scenes(): Scene[] {
   list.push({ name: 'delay-staccato', seconds: 10.5, seed: 20, noiseDb: -60, delay: { ms: 300, feedback: 0.4, mix: 0.5 }, plucks: stacc });
   const leg = melody(0.5, 0.3, RIFF.slice(4, 28), 0.8, r);
   list.push({ name: 'delay-legato', seconds: 9.5, seed: 21, noiseDb: -60, delay: { ms: 450, feedback: 0.35, mix: 0.35 }, plucks: leg });
+
+  // Lead playing: bends (half, full, 1½, some released), vibrato, and plain notes between them.
+  const lead: Pluck[] = [];
+  const kinds: (Partial<Pluck> | null)[] = [
+    { bend: { cents: 200, at: 0.12, rise: 0.12 } },
+    null,
+    { bend: { cents: 100, at: 0.1, rise: 0.08, release: 0.5 } },
+    { vibrato: 40 },
+    null,
+    { bend: { cents: 200, at: 0.15, rise: 0.15, release: 0.6 } },
+    { bend: { cents: 300, at: 0.1, rise: 0.2 } },
+    null,
+    { vibrato: 30 },
+    { bend: { cents: 100, at: 0.12, rise: 0.1 } },
+    null,
+    { bend: { cents: 200, at: 0.1, rise: 0.12 } },
+  ];
+  const leadNotes = [64, 62, 67, 69, 64, 62, 59, 57, 64, 67, 69, 62];
+  kinds.forEach((k, i) =>
+    lead.push({ t: 0.5 + i * 1.0 + (r() - 0.5) * 0.01, midi: leadNotes[i]!, vel: 0.8, str: i % 2 ? 1 : 2, dur: 0.9, ...(k ?? {}) }),
+  );
+  list.push({ name: 'lead-bends', seconds: 13, seed: 22, noiseDb: -60, t60: 6, plucks: lead });
 
   return list;
 }

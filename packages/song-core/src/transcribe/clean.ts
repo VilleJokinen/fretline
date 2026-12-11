@@ -238,7 +238,10 @@ const RETRIGGER_GAP_MS = 40;
 export interface CleanResult {
   notes: (NoteEvent & Pick<LeveledNote, 'guided' | 's'>)[];
   /** Notes removed by each filter. */
-  removed: Record<'onset' | 'amp' | 'gate' | 'floor' | 'decay' | 'harmonic' | 'retrigger' | 'polyphony' | 'echo', number>;
+  removed: Record<'onset' | 'amp' | 'gate' | 'floor' | 'decay' | 'harmonic' | 'retrigger' | 'polyphony' | 'echo', number> & {
+    /** Merged into a bent note (set by the app's technique pass). */
+    bend?: number;
+  };
 }
 
 /**
