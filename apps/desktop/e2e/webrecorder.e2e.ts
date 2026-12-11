@@ -46,6 +46,7 @@ test('records a take from the browser microphone and the tuner reads the pitch',
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status), { timeout: 10_000 }).toBe('idle');
   expect(await page.evaluate(() => (window as any).fretline.rec.message)).toContain('Take 1 saved');
 
+  await page.evaluate(() => (window as any).fretline.updateSettings((s: any) => (s.display.transcription = true)));
   // Transcribe to tab runs Basic Pitch in WASM (downloads the runtime on first use).
   await page.getByRole('button', { name: 'Transcribe to tab' }).click();
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.transcribing), { timeout: 60_000 }).toBeNull();

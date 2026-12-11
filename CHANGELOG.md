@@ -4,6 +4,10 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ## [Unreleased]
 
+### Changed
+
+- Transcribe to tab is now an experimental setting (Settings > General > Experimental), off by default. While off, the button, preview and the web model download are hidden or never run.
+
 ## [0.7.0] - 2026-12-10
 
 ### Added

@@ -324,6 +324,13 @@
           (v) => app.updateSettings((s) => (s.display.tabEditor = v)),
           'Adds an Edit button (E) and New song for Fretline songs. Edits save automatically.',
         )}
+        <h4>Experimental</h4>
+        {@render toggle(
+          'Transcribe takes to tab',
+          app.settings.display.transcription,
+          (v) => app.updateSettings((s) => (s.display.transcription = v)),
+          'Adds Transcribe to tab on recorded takes. Rough drafts only; the results are often wrong.',
+        )}
         <h4>Library</h4>
         {@render toggle('Show the example songs', app.settings.library.showExamples, (v) =>
           app.updateSettings((s) => (s.library.showExamples = v)),
