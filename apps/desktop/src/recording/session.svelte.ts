@@ -19,7 +19,7 @@ import {
 import { autoAlign as alignOnsets } from './autoAlign.ts';
 import { TunerSmoother, tuningMidis } from './tuner.ts';
 import { checkShift, sensitivityCounts, takeActivations, transcribeTake, type TranscribeTakeInput } from './transcribe.ts';
-import { pitchName, type Activations, type Sensitivity } from '@fretline/song-core';
+import { pitchName, type Activations, type CrnnOutputs, type Sensitivity } from '@fretline/song-core';
 import { alignTake, exportStamp, fit, MixAccumulator, stemFileName, type Stem } from './mix.ts';
 import { peak, placeRecording } from './place.ts';
 import { PUNCH_FADE_MS, splice } from './splice.ts';
@@ -435,7 +435,7 @@ export class RecordSession {
     useShift: boolean;
   } | null>(null);
   /** The model's output for `transcription`, and the input it was made with. */
-  private transcribeRun: { input: TranscribeTakeInput; act: Activations } | null = null;
+  private transcribeRun: { input: TranscribeTakeInput; act: Activations | CrnnOutputs } | null = null;
 
   /** Inputs for transcribing a take of track `index` with the current settings. */
   private transcribeInput(index: number, take: Take, samples: Float32Array, shift = 0): TranscribeTakeInput {
