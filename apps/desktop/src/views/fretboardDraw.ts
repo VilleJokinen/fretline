@@ -36,6 +36,30 @@ export function notePoint(w: number, h: number, f: FretboardFrame, string: numbe
   };
 }
 
+/**
+ * The string and fret under a point, for clicks: the nearest string line, and the fret slot the
+ * point is in (the slot left of the nut is fret 0). Null outside the neck.
+ */
+export function fretAtPoint(
+  w: number,
+  h: number,
+  range: FretRange,
+  strings: number,
+  flip: boolean,
+  x: number,
+  y: number,
+): { string: number; fret: number } | null {
+  const plotW = w - LEFT - 8;
+  const plotH = h - TOP - BOTTOM;
+  if (x < LEFT || x > LEFT + plotW || y < TOP - 6 || y > TOP + plotH + 6 || strings < 1) return null;
+  const slots = range.hi - range.lo + 1 + (range.lo === 0 ? 1 : 0);
+  const slot = Math.min(slots - 1, Math.floor(((x - LEFT) / plotW) * slots));
+  const fret = range.lo === 0 ? slot : slot + range.lo;
+  const row = Math.min(strings - 1, Math.max(0, Math.floor(((y - TOP) / plotH) * strings)));
+  const string = flip ? strings - row : row + 1;
+  return { string, fret };
+}
+
 export function drawFretboard(ctx: CanvasRenderingContext2D, w: number, h: number, f: FretboardFrame): void {
   const { range, track, colors } = f;
   const plotW = w - LEFT - 8;

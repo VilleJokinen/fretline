@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { drumAt, keyAt, laneOf, type Song } from '@fretline/song-core';
+import { drumAt, keyAt, laneOf, locate, type Song } from '@fretline/song-core';
 import { EditorSession, songIsEmpty } from '../src/editor/editor.ts';
 import { editCommandFor, type EditKey } from '../src/editor/keys.ts';
 
@@ -93,6 +93,24 @@ describe('removed notes flash', () => {
   test('edits that drop nothing report nothing', () => {
     const ed = new EditorSession(empty(), 'gtr', { string: 1 });
     expect(ed.run({ kind: 'digit', digit: 3 }, 0).removed).toBeUndefined();
+  });
+});
+
+describe('fretboard entry', () => {
+  test('a click puts the fret on that string at the pen length; again removes it', () => {
+    const ed = new EditorSession(empty(), 'gtr', { string: 1 });
+    ed.run({ kind: 'fretAt', string: 3, fret: 7 });
+    expect(ed.caret.string).toBe(3);
+    const beat = () => locate(ed.song, { ...ed.caret, beat: 0 }).beat;
+    expect(beat().d).toBe(4);
+    expect(beat().notes).toEqual([{ s: 3, f: 7 }]);
+    ed.run({ kind: 'fretAt', string: 2, fret: 5 });
+    expect(beat().notes?.map((n) => [n.s, n.f])).toEqual([
+      [2, 5],
+      [3, 7],
+    ]);
+    ed.run({ kind: 'fretAt', string: 2, fret: 5 });
+    expect(beat().notes).toEqual([{ s: 3, f: 7 }]);
   });
 });
 
