@@ -20,7 +20,10 @@ import {
   type SensitivityPreset,
   buildDraft,
   decodeNotes,
+  guideShift,
   parsePitch,
+  pitchName,
+  type ShiftCheck,
   type Activations,
   type DraftBar,
   type DraftNote,
@@ -46,6 +49,11 @@ export interface TranscribeTakeInput {
   capo?: number;
   /** Sensitivity preset (default Normal). */
   sensitivity?: Sensitivity;
+  /**
+   * Semitones the take sounds above the track's tuning (−1: guitar tuned a half step down).
+   * The draft gets the shifted tuning, and the guide is shifted to match (default 0).
+   */
+  shift?: number;
   /** The armed track's notes in song ticks, to use the tab as a guide (omit to transcribe blind). */
   guide?: readonly { tick: number; midi: number; s?: number }[];
   title: string;
@@ -176,20 +184,41 @@ export function findNotes(i: FindNotesInput): FoundNotes {
 }
 
 /** Notes in a take at one sensitivity, ms from its first sample: the instrument's range, the guide. */
-function takeNotes(i: TranscribeTakeInput, act: Activations, sensitivity: Sensitivity): FoundNotes {
-  // The instrument's sounding range: open strings (with the capo) to the top fret.
+/** The armed track's tab in take time (ms from the take's first sample), shifted by `shift`. */
+function guideMs(i: TranscribeTakeInput, shift = i.shift ?? 0): GuideNote[] | undefined {
+  return i.guide?.map((g) => ({ ms: tickToMs(i.timeline, g.tick) - i.startMs, midi: g.midi + shift, s: g.s }));
+}
+
+function takeNotes(
+  i: TranscribeTakeInput,
+  act: Activations,
+  sensitivity: Sensitivity,
+  opts: { blind?: boolean; below?: number } = {},
+): FoundNotes {
+  // The instrument's sounding range: open strings (with the capo and the shift) to the top fret.
   const capo = i.capo ?? 0;
-  const midis = i.tuning.map((p) => (parsePitch(p) ?? 40) + capo);
+  const midis = i.tuning.map((p) => (parsePitch(p) ?? 40) + capo + (i.shift ?? 0));
   const frets = (i.frets ?? 24) - capo;
   return findNotes({
     samples: i.samples,
     rate: i.rate,
     act,
-    minMidi: Math.min(...midis),
+    minMidi: Math.min(...midis) - (opts.below ?? 0),
     maxMidi: Math.max(...midis) + frets,
     preset: PRESETS[sensitivity],
-    guide: i.guide?.map((g) => ({ ms: tickToMs(i.timeline, g.tick) - i.startMs, midi: g.midi, s: g.s })),
+    guide: opts.blind ? undefined : guideMs(i),
   });
+}
+
+/**
+ * Whether the take sounds shifted from the tab (tuned down, or a capo the track doesn't have):
+ * the take's notes found blind, a 5th below the track's range included, against the unshifted tab.
+ * Null without a guide, or when the take matches the tab as tuned.
+ */
+export function checkShift(i: TranscribeTakeInput, act: Activations): ShiftCheck | null {
+  if (!i.guide?.length) return null;
+  const found = takeNotes({ ...i, shift: 0 }, act, 'normal', { blind: true, below: 7 }).notes;
+  return guideShift(found, guideMs(i, 0)!);
 }
 
 /** Run the model on a take (resampled to its rate). */
@@ -209,12 +238,15 @@ export async function transcribeTake(i: TranscribeTakeInput, act?: Activations):
   const tick = (ms: number) => msToTick(i.timeline, i.startMs + ms);
   const notes: DraftNote[] = raw.map((n) => ({ startTick: tick(n.startMs), endTick: tick(n.endMs), midi: n.midi, amp: n.amp, s: n.s }));
   const bars: DraftBar[] = i.timeline.bars.map((b) => ({ tick: b.startTick, timeSignature: b.timeSignature, tempo: b.tempo }));
+  const shift = i.shift ?? 0;
+  const tuning = shift ? i.tuning.map((p) => pitchName((parsePitch(p) ?? 40) + shift)) : i.tuning;
+  const shiftName = `${shift > 0 ? '+' : '−'}${Math.abs(shift)} semitone${Math.abs(shift) === 1 ? '' : 's'}`;
   const draft = buildDraft(notes, bars, {
     title: i.title,
     description: i.description,
     kind: i.kind,
-    tuning: i.tuning,
-    tuningName: i.tuningName,
+    tuning,
+    tuningName: shift ? `${i.tuningName ?? 'Track tuning'} ${shiftName}`.slice(0, 40) : i.tuningName,
     frets: i.frets,
     capo: i.capo,
   });

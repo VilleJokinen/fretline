@@ -14,7 +14,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BP_BINS, BP_RATE, PRESETS, type Activations, type NoteEvent } from '@fretline/song-core';
+import { BP_BINS, BP_RATE, guideShift, PRESETS, type Activations, type NoteEvent } from '@fretline/song-core';
 import { resample } from '../../src/recording/resample.ts';
 import { findNotes, type FindNotesInput, type FoundNotes } from '../../src/recording/transcribe.ts';
 import { RATE, render, rng, scenes, type TruthNote } from './synth.ts';
@@ -31,6 +31,15 @@ const VARIANTS: Record<string, Variant> = {
   // The tab as a guide: exactly what was played, and a tab the player strayed from.
   'normal+tab': (i, t) => findNotes({ ...i, guide: t }),
   'normal+off': (i, t) => findNotes({ ...i, guide: strayed(t) }),
+  // A tab written for standard tuning, played on a guitar a whole step down: the take sounds 2
+  // semitones under the tab. As is, and with the tuning check's shift applied to the guide.
+  'tab-down2': (i, t) => findNotes({ ...i, guide: t.map((n) => ({ ...n, midi: n.midi + 2 })) }),
+  'tab-down2+check': (i, t) => {
+    const tab = t.map((n) => ({ ...n, midi: n.midi + 2 }));
+    const blind = findNotes({ ...i, minMidi: i.minMidi - 7 }).notes;
+    const shift = guideShift(blind, tab)?.shift ?? 0;
+    return findNotes({ ...i, guide: tab.map((n) => ({ ...n, midi: n.midi + shift })) });
+  },
   ...(process.env.ABLATE ? ablations() : {}),
 };
 

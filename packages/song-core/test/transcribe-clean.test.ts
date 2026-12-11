@@ -6,6 +6,7 @@ import {
   takeLevels,
   attackDb,
   decayDb,
+  guideShift,
   validate,
   type CleanOptions,
   type LeveledNote,
@@ -164,5 +165,33 @@ describe('fingering with the tab as a guide', () => {
     // E3 (52): blind it sits low (string 4 fret 2); the tab has it on string 5 fret 7.
     expect(assignFingering([{ ms: 0, notes: [{ midi: 52 }] }], tuning)[0]![0]).toMatchObject({ s: 4, f: 2 });
     expect(assignFingering([{ ms: 0, notes: [{ midi: 52, s: 5 }] }], tuning)[0]![0]).toMatchObject({ s: 5, f: 7 });
+  });
+});
+
+describe('guideShift', () => {
+  const tab = Array.from({ length: 24 }, (_, i) => ({ ms: i * 250, midi: [52, 55, 57, 59, 62, 64][i % 6]! }));
+  const play = (shift: number, extra: { startMs: number; midi: number }[] = []) => [
+    ...tab.map((t, i) => ({ startMs: t.ms + ((i * 7) % 21) - 10, midi: t.midi + shift })),
+    ...extra,
+  ];
+
+  test('finds a take played a whole step down, or with a capo', () => {
+    expect(guideShift(play(-2), tab)).toMatchObject({ shift: -2, matched: 24, total: 24 });
+    expect(guideShift(play(3), tab)?.shift).toBe(3);
+  });
+
+  test('says nothing when the take matches the tab as tuned, or is too short to tell', () => {
+    // Overtones and wrong notes a 4th up don't make a shift.
+    expect(
+      guideShift(
+        play(
+          0,
+          tab.slice(0, 10).map((t) => ({ startMs: t.ms, midi: t.midi + 5 })),
+        ),
+        tab,
+      ),
+    ).toBeNull();
+    expect(guideShift(play(-1).slice(0, 5), tab)).toBeNull();
+    expect(guideShift([], tab)).toBeNull();
   });
 });
