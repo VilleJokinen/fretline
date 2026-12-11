@@ -82,6 +82,8 @@ describe('bend picker', () => {
     expect(note()?.bend).toEqual({ type: 'prebend', amount: '1.5' });
     ed.run({ kind: 'setBend', bend: null });
     expect(note()?.bend).toBeUndefined();
+  });
+});
 
 describe('fretboard entry', () => {
   test('a click puts the fret on that string at the pen length; again removes it', () => {
