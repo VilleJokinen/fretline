@@ -65,6 +65,26 @@ const rhythm = (s: Song, bar = 0) =>
     (b) => `${b.rest ? 'r' : (b.notes?.[0]?.f ?? '?')}/${b.d}${'.'.repeat(b.dots ?? 0)}`,
   );
 
+describe('bend picker', () => {
+  const key = (code: string, shiftKey = false): EditKey => ({ key: '', code, ctrlKey: false, metaKey: false, altKey: false, shiftKey });
+  test('Shift+B opens the picker, B still cycles', () => {
+    expect(editCommandFor(key('KeyB', true))).toEqual({ kind: 'bendPicker' });
+    expect(editCommandFor(key('KeyB'))).toEqual({ kind: 'bend' });
+  });
+
+  test('the picker needs a note; a pick sets any bend the format has', () => {
+    const ed = new EditorSession(empty(), 'gtr', { string: 2 });
+    expect(ed.run({ kind: 'bendPicker' }).message).toContain('No note on string 2');
+    ed.run({ kind: 'digit', digit: 7 }, 0);
+    expect(ed.run({ kind: 'bendPicker' }).bendPicker).toBe(true);
+    ed.run({ kind: 'setBend', bend: { type: 'prebend', amount: '1.5' } });
+    const note = () => ed.song.sections[0]!.bars[0]!.tracks?.gtr?.beats?.[0]?.notes?.[0];
+    expect(note()?.bend).toEqual({ type: 'prebend', amount: '1.5' });
+    ed.run({ kind: 'setBend', bend: null });
+    expect(note()?.bend).toBeUndefined();
+  });
+});
+
 describe('removed notes flash', () => {
   test('lengthening a beat reports the notes it swallowed, where they were', () => {
     const ed = new EditorSession(empty(), 'gtr', { string: 1 });

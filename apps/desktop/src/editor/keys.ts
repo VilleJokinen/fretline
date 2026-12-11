@@ -3,7 +3,7 @@
  * KeyboardEvent.code like the rest of the app; digits, "+", "-" and "." use KeyboardEvent.key, so
  * they work on any layout (a Finnish keyboard has "+" without Shift).
  */
-import type { BeatProps, Move, SongInfo, TimeSignature, TrackProps } from '@fretline/song-core';
+import type { BeatProps, Bend, Move, SongInfo, TimeSignature, TrackProps } from '@fretline/song-core';
 
 export type EditCommand =
   /** `hear`: play the beat the caret lands on (Alt+←/→, as in Guitar Pro). */
@@ -36,6 +36,10 @@ export type EditCommand =
   | { kind: 'tie' }
   | { kind: 'tech'; token: string }
   | { kind: 'bend' }
+  /** Open the bend picker (Shift+B, or a click on Bend). */
+  | { kind: 'bendPicker' }
+  /** A bend chosen in the picker; null clears it. */
+  | { kind: 'setBend'; bend: Bend | null }
   | { kind: 'beatProps'; props: BeatProps }
   | { kind: 'inspector' }
   | { kind: 'insertBar'; where: 'before' | 'after' }
@@ -124,6 +128,7 @@ export function editCommandFor(e: EditKey): EditCommand | null {
     // Shift+arrows extend the selection: beats left and right, Home/End to the bar's ends.
     const ext: Record<string, Move> = { ArrowLeft: 'prevBeat', ArrowRight: 'nextBeat', Home: 'barStart', End: 'barEnd' };
     if (ext[e.code]) return { kind: 'extend', move: ext[e.code]! };
+    if (e.code === 'KeyB') return { kind: 'bendPicker' };
     if (e.code === 'Insert') return { kind: 'insertMode' };
   }
   switch (e.code) {

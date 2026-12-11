@@ -2,6 +2,7 @@
   import type { App } from '../app.svelte.ts';
   import type { Diagnostic } from '@fretline/song-core';
   import type { EditCommand } from '../editor/keys.ts';
+  import BendPicker from './BendPicker.svelte';
 
   let { app }: { app: App } = $props();
   const info = $derived(app.editInfo);
@@ -133,15 +134,21 @@
         onmousedown={keep}
         onclick={() => run({ kind: 'tie' })}>Tie</button
       >
-      <button
-        class:on={!!info?.bend}
-        title="Bend: ½, full, bend and release, pre-bend, none (B)"
-        aria-label="Bend"
-        aria-pressed={!!info?.bend}
-        disabled={info?.fret === null}
-        onmousedown={keep}
-        onclick={() => run({ kind: 'bend' })}>Bend</button
-      >
+      <span class="bend-wrap">
+        <button
+          class:on={!!info?.bend}
+          title="Bend type (Shift+B). B steps through ½, full, bend and release, pre-bend, none"
+          aria-label="Bend"
+          aria-pressed={!!info?.bend}
+          aria-haspopup="dialog"
+          aria-expanded={app.bendPickerOpen}
+          data-bend-button
+          disabled={info?.fret === null || info?.fret === 'x'}
+          onmousedown={keep}
+          onclick={() => run({ kind: 'bendPicker' })}>Bend</button
+        >
+        {#if app.bendPickerOpen && info}<BendPicker {app} current={info.bend} />{/if}
+      </span>
     {/if}
   </div>
   {#if !info?.drums && !info?.keys}
@@ -254,6 +261,10 @@
     border-bottom: 1px solid var(--border);
     background: var(--surface);
     font-size: 13px;
+  }
+  .bend-wrap {
+    position: relative;
+    display: flex;
   }
   .group {
     display: flex;
