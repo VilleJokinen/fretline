@@ -467,6 +467,7 @@ export class App {
     p.reverb = this.settings.audio.reverb;
     p.compressor = this.settings.audio.compressor;
     p.setMutedSound(this.settings.audio.mutedGuitar);
+    p.setStringColors(this.settings.display.tabStringColors);
     p.countIn = this.settings.practice.countIn;
     p.onFinished.on(() => this.onPassFinished());
     p.setMetronome(this.settings.practice.metronome, this.settings.audio.metronomeVolume);
@@ -2040,6 +2041,7 @@ export class App {
       this.player.compressor = this.settings.audio.compressor;
       this.player.setMutedSound(this.settings.audio.mutedGuitar);
       this.player.setAmpSim(this.settings.audio.ampSim);
+      this.player.setStringColors(this.settings.display.tabStringColors);
       this.player.setMetronome(this.settings.practice.metronome, this.settings.audio.metronomeVolume);
       this.applyMixer();
     }

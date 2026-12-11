@@ -324,6 +324,12 @@
           (v) => app.updateSettings((s) => (s.display.fretboard = v)),
           'Shows the current and next notes on a neck under the score (F).',
         )}
+        {@render toggle(
+          'String colours in the tab',
+          app.settings.display.tabStringColors,
+          (v) => app.updateSettings((s) => (s.display.tabStringColors = v)),
+          'Fret numbers take the colour of their string, matching the fretboard and highway.',
+        )}
         <h4>Editor</h4>
         {@render toggle(
           'Tab editor',
