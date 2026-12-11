@@ -23,3 +23,18 @@ ABLATE=1 bun apps/desktop/scripts/transcribe-eval/run.ts        # plus Normal wi
 
 Synthetic strings are not a real guitar: use the numbers to compare settings, then check on real
 takes.
+
+## Fingering
+
+```sh
+bun apps/desktop/scripts/transcribe-eval/fingering.ts        # per passage, then totals
+bun apps/desktop/scripts/transcribe-eval/fingering.ts -v     # plus every group fingered unlike the tab
+W='{"move":2}' bun apps/desktop/scripts/transcribe-eval/fingering.ts   # try other weights (WEIGHTS in fingering.ts)
+```
+
+Tabs with known strings and frets (the valid fixtures, the eval songs and ten hand-written
+passages in the script) are reduced to pitches, fingered by `assignFingering`, and scored: share
+of notes on the tab's string and fret, chords spanning more than 5 frets, hand jumps of more than
+4 frets within 300 ms, and repeats of a 4-group pattern fingered unlike its first occurrence.
+Most of these tabs are Claude-written, and many passages can be played equally well in two
+places (open position or the 5th fret), so the accuracy is for comparing versions, not a claim.
