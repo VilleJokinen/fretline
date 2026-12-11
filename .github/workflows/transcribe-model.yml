@@ -1,0 +1,59 @@
+name: Guitar model
+
+# Publishes the optional guitar note model that Settings > General > Experimental downloads
+# (apps/desktop/src-tauri/src/crnn.rs, docs/19 "Heavy models, measured"). Run it by hand once per
+# model version. Like the sound pack, it makes a pre-release (the updater reads releases/latest
+# only) under a tag the Release workflow ignores (it builds v*). The weights come from the
+# author's Hugging Face at a pinned revision and are converted to ONNX with pinned versions, which
+# makes the file byte-identical, so its checksum is checked against crnn.rs before publishing.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  TAG: transcribe-model-guitar-fl-b7bec65
+  FILE: guitar-fl-b7bec65.onnx
+  HF_REPO: xavriley/midi-transcription-models
+  HF_REV: b7bec65a2b860aca72856b0feef58b5df407b777
+  PTH_SHA256: 50d93dba89bdd3401849bc735614478e83d9f46d21fa3f71d8aca5acc0a52028
+  # Must match MODEL_SHA256 in crnn.rs.
+  SHA256: bb03679acd301b92960af0f7b675e91315ec5ed35ac1a78e95b3ede0584f1fe6
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install the exporter
+        run: pip install --extra-index-url https://download.pytorch.org/whl/cpu -r apps/desktop/scripts/guitar-model/requirements.txt
+      - name: Download guitar-fl and export it to ONNX
+        run: |
+          curl -fsSL -o guitar-fl.pth "https://huggingface.co/$HF_REPO/resolve/$HF_REV/guitar-fl.pth"
+          echo "$PTH_SHA256  guitar-fl.pth" | sha256sum -c
+          python -I apps/desktop/scripts/guitar-model/export.py guitar-fl.pth "$FILE"
+          sha256sum "$FILE"
+          echo "$SHA256  $FILE" | sha256sum -c
+          cp apps/desktop/scripts/guitar-model/NOTICE.md NOTICE.md
+          sha256sum "$FILE" NOTICE.md > SHA256SUMS
+      - name: Create the pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > notes.md <<'NOTES'
+          Optional guitar note model that Fretline downloads from Settings > General > Experimental for Transcribe to tab. Not an app release.
+
+          `guitar-fl` from Riley, Edwards and Dixon, "High resolution guitar transcription via domain adaptation" (ICASSP 2024), from https://huggingface.co/xavriley/midi-transcription-models (MIT), converted to ONNX unmodified. Its training data only allows non-commercial use: see NOTICE.md.
+          NOTES
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "$FILE" NOTICE.md SHA256SUMS
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "Guitar model: guitar-fl (Riley et al. 2024)" --notes-file notes.md \
+              "$FILE" NOTICE.md SHA256SUMS
+          fi

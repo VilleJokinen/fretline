@@ -22,6 +22,8 @@ Everything lives in one data directory (resolution rules in [05](05-mcp-server.m
 │  └─ 01JE8Q….summary.json     # compacted older stats
 ├─ soundfonts/
 │  └─ user-*.sf2
+├─ models/
+│  └─ guitar-fl-b7bec65.onnx   # optional guitar note model (docs/19), .part while downloading
 ├─ runtime/
 │  ├─ app.json                 # heartbeat
 │  └─ commands/

@@ -26,6 +26,10 @@
   });
 
   $effect(() => {
+    if (app.settingsOpen && app.settings.display.transcription) void app.rec?.refreshGuitarModel();
+  });
+
+  $effect(() => {
     if (app.settingsOpen && !dialog.open) dialog.showModal();
     if (!app.settingsOpen && dialog.open) dialog.close();
   });
@@ -344,6 +348,52 @@
           (v) => app.updateSettings((s) => (s.display.transcription = v)),
           'Adds Transcribe to tab on recorded takes. Rough drafts only; the results are often wrong.',
         )}
+        {#if app.settings.display.transcription && app.rec?.guitarModel}
+          {@const rec = app.rec}
+          {@const gm = rec.guitarModel!}
+          <div class="sounds" role="radiogroup" aria-label="Note model for Transcribe to tab">
+            <div class="sound" class:on={!rec.usesGuitarModel}>
+              <label class="name">
+                <input
+                  type="radio"
+                  name="transcribe-model"
+                  checked={!rec.usesGuitarModel}
+                  onchange={() => app.updateSettings((s) => (s.recording.transcribeModel = 'basic-pitch'))}
+                />
+                Basic Pitch <span class="sub">· built in, fast</span>
+              </label>
+            </div>
+            <div class="sound" class:on={rec.usesGuitarModel}>
+              {#if gm.installed}
+                <label class="name">
+                  <input
+                    type="radio"
+                    name="transcribe-model"
+                    checked={rec.usesGuitarModel}
+                    onchange={() => app.updateSettings((s) => (s.recording.transcribeModel = 'guitar'))}
+                  />
+                  Guitar model <span class="sub">· {mb(gm.total)} MB, more accurate, slower</span>
+                </label>
+                <button class="small" onclick={() => void rec.removeGuitarModel()} aria-label="Remove the guitar model">Remove</button>
+              {:else}
+                <span class="name"><span>Guitar model <span class="sub">· more accurate on guitar, 10–30 s per minute of audio</span></span></span>
+                <button class="small" disabled={rec.guitarModelProgress !== null} onclick={() => void rec.downloadGuitarModel()}>
+                  {rec.guitarModelProgress !== null
+                    ? `Downloading… ${Math.round(rec.guitarModelProgress * 100)} %`
+                    : gm.partial > 0
+                      ? `Resume download (${mb(gm.total - gm.partial)} MB left)`
+                      : `Download (${mb(gm.total)} MB)`}
+                </button>
+              {/if}
+            </div>
+          </div>
+          <p class="sub">
+            The guitar model is Riley, Edwards and Dixon's high-resolution guitar transcription model (ICASSP 2024), MIT licence. It was
+            trained on data that only allows non-commercial use (MAESTRO piano recordings and François Leduc's jazz guitar transcriptions),
+            so use it for your own playing. On clean guitar recordings it scored 93 against Basic Pitch's 79 (note F1
+            in docs/19). It runs on this computer; nothing is uploaded.
+          </p>
+        {/if}
         <h4>Library</h4>
         {@render toggle('Show the example songs', app.settings.library.showExamples, (v) =>
           app.updateSettings((s) => (s.library.showExamples = v)),
