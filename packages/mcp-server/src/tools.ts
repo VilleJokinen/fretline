@@ -11,7 +11,8 @@ import { applyPatch, type PatchOp } from './patch.ts';
 import { diagnosticsText, fail, guard, ok } from './result.ts';
 import { critiqueBrief } from './critique.ts';
 import { reviewSong } from './review.ts';
-import { queueAudio, queueOpen, readAppStatus, readAudioStatus, SOUND_PACK_FILE } from './runtime.ts';
+import { listTakes } from './takes.ts';
+import { queueAudio, queueMixer, queueOpen, queuePlayback, readAppStatus, readAudioStatus, SOUND_PACK_FILE } from './runtime.ts';
 import { formatSpec, SPEC_SECTIONS, userDefaults } from './spec.ts';
 import { practiceStats } from './stats.ts';
 import { parseSelection, resolveSelection, selectionText } from './selection.ts';
@@ -430,8 +431,8 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
     {
       title: 'Get Fretline app status',
       description:
-        'Tells whether the Fretline app is running, which song is open, where playback is, and the sound settings ' +
-        '(reverb, which SoundFont, whether the better-sounds pack is installed). Use it to check before referring to what the user is playing or hearing.',
+        'Tells whether the Fretline app is running, which song is open, where playback is, the practice state (speed, loop, metronome, trainer), ' +
+        'the mixer tracks (their index, mute, solo, volume) and the sound settings. Use it to check before referring to what the user is playing or hearing, and to read the result of control_playback and set_mixer.',
       inputSchema: z.object({}),
       annotations: { readOnlyHint: true },
     },
@@ -527,6 +528,160 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
         return ok(
           status.running ? 'Applying in Fretline.' : "Queued. Fretline isn't running; it applies this if started within 10 minutes.",
           { queued: true, appRunning: status.running, ...cmd },
+        );
+      }),
+  );
+
+  server.registerTool(
+    'control_playback',
+    {
+      title: 'Control Fretline playback',
+      description:
+        'Drives the open song in Fretline like the dock buttons: play or pause, seek, speed (0.25–2), the loop range and loop on/off, metronome, count-in, ' +
+        'and the speed trainer (needs a loop turned on). Several fields work in one call; play/pause is applied last. Use it when the user asks you to start, ' +
+        'slow down or loop a part, or to run a drill. Check get_app_status afterwards. To open another song use open_song.',
+      inputSchema: z.object({
+        playing: z.boolean().optional().describe('true plays from the current position, false pauses.'),
+        seek: z
+          .object({
+            section: z.string().optional().describe('Section id (Song JSON) or section name (imports).'),
+            bar: z.number().int().min(1).optional().describe('1-based bar within the section, or the song without a section.'),
+          })
+          .optional(),
+        speed: z.number().min(0.25).max(2).optional().describe('1 = 100 %.'),
+        loop: z
+          .object({
+            enabled: z.boolean().optional(),
+            section: z.string().optional().describe('Loop this section (its first pass).'),
+            fromBar: z.number().int().min(1).optional().describe('First bar; within the section when section is set, else a song bar.'),
+            toBar: z.number().int().min(1).optional().describe('Last bar, same counting. Defaults to fromBar, or the section end.'),
+          })
+          .optional()
+          .describe('Pick a range with section or fromBar/toBar, and set enabled. enabled alone turns the existing range on or off.'),
+        metronome: z.boolean().optional(),
+        countIn: z.boolean().optional(),
+        trainer: z.boolean().optional().describe('Start or stop the speed trainer; it needs a loop that is turned on.'),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    },
+    async (args) =>
+      guard(log, 'control_playback', async () => {
+        const cmd: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(args)) if (v !== undefined) cmd[k] = v;
+        // An empty seek or loop object says nothing.
+        for (const k of ['seek', 'loop'] as const) {
+          const o = args[k];
+          if (o && !Object.values(o).some((x) => x !== undefined)) delete cmd[k];
+        }
+        if (!Object.keys(cmd).length)
+          throw new ToolError('E_INVALID', 'Pass at least one of playing, seek, speed, loop, metronome, countIn, trainer.');
+        const status = await readAppStatus(root, ctx.now().getTime());
+        const sectionIds: string[] = [];
+        for (const s of [args.seek?.section, args.loop?.section]) if (s) sectionIds.push(s);
+        if (sectionIds.length && status.openSongId) {
+          const open = await lib.get(status.openSongId).catch(() => null);
+          if (open?.kind === 'json') {
+            const known = open.song.sections?.map((x) => x.id) ?? [];
+            for (const sec of sectionIds)
+              if (!known.includes(sec)) throw new ToolError('E_NOT_FOUND', `The open song has no section "${sec}".`, { sections: known });
+          }
+        }
+        if (status.running && !status.openSongId && !status.practice)
+          throw new ToolError('E_NOT_FOUND', 'No song is open in Fretline. Call open_song first.');
+        await queuePlayback(root, cmd, ctx.now());
+        return ok(
+          status.running ? 'Applying in Fretline.' : "Queued. Fretline isn't running; it applies this if started within 10 minutes.",
+          { queued: true, appRunning: status.running, ...cmd },
+        );
+      }),
+  );
+
+  server.registerTool(
+    'set_mixer',
+    {
+      title: 'Set Fretline mixer',
+      description:
+        'Mutes, solos or sets the volume (0–100 %) of tracks in the open song, like the Tracks popover. Name each track by its name or index from get_app_status. ' +
+        'Use it when the user asks to hear a part alone or without it (play-along: mute their instrument). These are per-song view settings, not saved in the song file.',
+      inputSchema: z.object({
+        tracks: z
+          .array(
+            z.object({
+              track: z.union([z.string(), z.number().int().min(0)]).describe('Track name (case-insensitive) or its index.'),
+              mute: z.boolean().optional(),
+              solo: z.boolean().optional(),
+              volumePercent: z.number().min(0).max(100).optional(),
+            }),
+          )
+          .min(1)
+          .max(32),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    },
+    async ({ tracks }) =>
+      guard(log, 'set_mixer', async () => {
+        const status = await readAppStatus(root, ctx.now().getTime());
+        const mixer = status.tracks;
+        if (!status.running || !mixer?.length)
+          throw new ToolError(
+            'E_NOT_FOUND',
+            'Fretline is not running or has no song open, so there are no tracks to mix. Use open_song first.',
+          );
+        const changes = tracks.map((t) => {
+          const found = mixer.filter((m) =>
+            typeof t.track === 'number' ? m.index === t.track : m.name.toLowerCase() === t.track.trim().toLowerCase(),
+          );
+          if (found.length !== 1)
+            throw new ToolError(
+              'E_NOT_FOUND',
+              found.length ? `Track "${t.track}" is ambiguous; use its index.` : `No track "${t.track}" in the open song.`,
+              {
+                tracks: mixer.map((m) => ({ index: m.index, name: m.name })),
+              },
+            );
+          if (t.mute === undefined && t.solo === undefined && t.volumePercent === undefined)
+            throw new ToolError('E_INVALID', `Track "${t.track}": pass mute, solo or volumePercent.`);
+          return {
+            index: found[0]!.index,
+            ...(t.mute !== undefined ? { mute: t.mute } : {}),
+            ...(t.solo !== undefined ? { solo: t.solo } : {}),
+            ...(t.volumePercent !== undefined ? { volume: Math.round(t.volumePercent) / 100 } : {}),
+          };
+        });
+        await queueMixer(root, changes, ctx.now());
+        return ok('Applying in Fretline.', { queued: true, appRunning: true, tracks: changes });
+      }),
+  );
+
+  server.registerTool(
+    'list_takes',
+    {
+      title: 'List recorded takes',
+      description:
+        "Lists the user's recorded takes of a song, by track: which take is active (plays instead of the synth), each take's name, date, length, timing offset " +
+        'and device, and punch-in range. Use it to see what the user has recorded before suggesting practice. It lists metadata only; Fretline does not expose the audio. Defaults to the open song.',
+      inputSchema: z.object({ id: id.optional().describe('Song id; defaults to the song open in Fretline.') }),
+      annotations: { readOnlyHint: true },
+    },
+    async (args) =>
+      guard(log, 'list_takes', async () => {
+        let songId = args.id;
+        if (!songId) {
+          songId = (await readAppStatus(root, ctx.now().getTime())).openSongId;
+          if (!songId) throw new ToolError('E_INVALID', 'No song is open in Fretline. Pass id (from list_songs).');
+        }
+        const stored = await lib.get(songId);
+        const names = stored.kind === 'json' ? new Map((stored.song.tracks ?? []).map((t) => [t.id, t.name])) : new Map<string, string>();
+        const tracks = await listTakes(root, songId, names);
+        const total = tracks.reduce((n, t) => n + t.takes.length, 0);
+        return ok(
+          total
+            ? `${total} take${total === 1 ? '' : 's'} on ${tracks.length} track${tracks.length === 1 ? '' : 's'}.`
+            : 'No takes recorded for this song.',
+          {
+            songId,
+            tracks,
+          },
         );
       }),
   );

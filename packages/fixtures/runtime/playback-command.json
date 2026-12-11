@@ -1,0 +1,20 @@
+{
+  "v": 1,
+  "cmd": "playback",
+  "playing": true,
+  "seek": {
+    "section": "verse",
+    "bar": 2
+  },
+  "speed": 0.75,
+  "loop": {
+    "enabled": true,
+    "section": "verse",
+    "fromBar": 1,
+    "toBar": 4
+  },
+  "metronome": true,
+  "countIn": false,
+  "trainer": false,
+  "createdAt": "2026-12-11T09:00:00.000Z"
+}

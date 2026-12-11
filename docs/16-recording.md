@@ -157,4 +157,4 @@ Recorded in the [roadmap](10-roadmap.md#recording-r1r4). Plans for the first thr
 - **Other export formats:** MP3, OGG (FLAC is done, see 17). MP3 needs an encoder whose license fits GPL-3.0 (LAME is LGPL, fine as a separate library).
 - **Takes at other speeds** with a time-stretch worklet (for example Signalsmith Stretch, MIT), so slow practice still uses your own recordings.
 - Comping (pick bars from several takes), take waveform view, recording several inputs at once, recording drums.
-- An MCP tool so Claude can list takes, or use a take's analysis to suggest practice.
+- Using a take's analysis to suggest practice (listing takes is the `list_takes` MCP tool).

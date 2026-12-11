@@ -19,8 +19,10 @@ import type { StatsBackend } from '../practice/stats.ts';
 import type { ConnectInfo, ExtensionResult } from '../runtime/connect.ts';
 import {
   parseAudioCommand,
+  parseControlCommand,
   parseOpenCommand,
   type AudioCommand,
+  type ControlCommand,
   type OpenCommand,
   type RuntimeBridge,
   type RuntimeState,
@@ -216,7 +218,7 @@ export class TauriRuntime implements RuntimeBridge {
     void listen<string>('mcp:updated', (e) => fn(e.payload));
   }
 
-  onCommands(fn: (opens: OpenCommand[], audio: AudioCommand[]) => void): void {
+  onCommands(fn: (opens: OpenCommand[], audio: AudioCommand[], control: ControlCommand[]) => void): void {
     let busy = false;
     const take = async () => {
       if (busy) return;
@@ -225,7 +227,8 @@ export class TauriRuntime implements RuntimeBridge {
         const raw = await invoke<unknown[]>('runtime_take_commands');
         const opens = raw.map(parseOpenCommand).filter((c): c is OpenCommand => c !== null);
         const audio = raw.map(parseAudioCommand).filter((c): c is AudioCommand => c !== null);
-        if (opens.length || audio.length) fn(opens, audio);
+        const control = raw.map(parseControlCommand).filter((c): c is ControlCommand => c !== null);
+        if (opens.length || audio.length || control.length) fn(opens, audio, control);
       } catch (e) {
         console.error('runtime_take_commands failed', e);
       } finally {
