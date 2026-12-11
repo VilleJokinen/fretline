@@ -96,6 +96,7 @@
   ondrop={onDrop}
 />
 
+<a class="skip" href="#score" onclick={(e) => { e.preventDefault(); document.getElementById('score')?.focus(); }}>Skip to score</a>
 <div
   class="app"
   class:no-library={!showLibrary || narrow}
@@ -110,7 +111,7 @@
     <Library {app} />
   {/if}
   <!-- The previous song's score stays in the alphaTab host until another one renders; hide it behind a load error. -->
-  <main class:stale={!!app.loadError && !app.score}>
+  <main id="score" tabindex="-1" class:stale={!!app.loadError && !app.score}>
     {#if app.loadError}
       <div class="problem" role="alert">
         <strong>{app.loadError}</strong>
@@ -187,6 +188,23 @@
 <CommandPalette {app} />
 
 <style>
+  .skip {
+    position: fixed;
+    top: 8px;
+    left: 8px;
+    z-index: 50;
+    padding: 6px 12px;
+    border-radius: 6px;
+    background: var(--surface2);
+    border: 1px solid var(--accent);
+    transform: translateY(-200%);
+  }
+  .skip:focus {
+    transform: none;
+  }
+  main:focus {
+    outline: none;
+  }
   .app {
     display: grid;
     grid-template-columns: 256px 1fr;

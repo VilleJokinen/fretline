@@ -29,7 +29,6 @@
     border: 1px solid var(--border);
     border-radius: 8px;
     background: var(--surface);
-    opacity: 0.85;
   }
   .zoom:hover,
   .zoom:focus-within {

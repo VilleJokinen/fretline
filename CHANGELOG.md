@@ -7,6 +7,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 ### Added
 
 - Song info in the tab editor (Info button): edit title, artist, description, starting tempo and time signature, each undoable. Tracks dialog: a Custom… tuning option with one pitch field per string.
+- Accessibility pass: the system's reduce-motion preference now counts like the setting, and with it the Strip view follows playback a page at a time instead of scrolling continuously. A Skip to score link is the first Tab stop. The zoom control no longer dims its label below AA contrast. axe-core checks run in CI over the main screen, fretboard, highway and Settings in both themes.
 - Fretboard panel (F, or Settings > General > Views): a neck under the score showing the notes at the cursor as filled circles in the string's colour with the fret number, and the next notes as hollow circles. Chords are joined by a faint bar. The fret window follows the section being played. "Player's view" puts the lowest string on top.
 - Claude can now control playback and the mix: `control_playback` (play/pause, seek, speed, loop range, metronome, count-in, speed trainer), `set_mixer` (mute, solo, volume per track) and `list_takes` (your recorded takes per track). `get_app_status` reports the speed, loop, metronome, trainer and mixer tracks.
 
