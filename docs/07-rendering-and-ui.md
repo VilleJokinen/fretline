@@ -31,7 +31,7 @@
 |---|---|---|---|
 | **Tab (page)** | alphaTab | ✔ | Default. Reading ahead, page layout, wraps lines |
 | **Tab (horizontal)** | alphaTab `LayoutMode.Horizontal` | ✔ | Single scrolling line, cursor fixed at ~30 % from left. Best for play-along |
-| **Fretboard** | Custom Canvas 2D | M5 | Shows current and next beat's finger positions |
+| **Fretboard** | Custom Canvas 2D | ✔ (0.8) | Shows current and next beat's finger positions |
 | **Highway** | Custom WebGL2 | M5 | Rocksmith-style: notes travel toward a strike line |
 | Standard notation | alphaTab `\staff {score}` | toggle | Off by default (user reads tab) |
 
@@ -66,13 +66,15 @@ The tab view must look good and be fast before any other view gets work.
 
 alphaTab styling goes through its display resources (colours, fonts) in `settings.display.resources`. The theme file maps app tokens to alphaTab resources so both themes stay in sync.
 
-## Fretboard view (M5)
+## Fretboard view
 
 - Horizontal neck, frets 0–24, string 1 on top (tab orientation). Toggle for "player's view" (string 6 on top).
 - Current beat's notes: filled circles in string colour with the fret number inside.
 - Next beat: hollow circles at 40 % opacity.
 - Chord shapes: notes in one beat connected by a faint bar.
-- Auto-zoom to the fret range used in the current section ±2 frets, animated only between sections.
+- Fret window follows the section being played: the fret range its notes use ±2 frets (at least 6 frets wide; fret 0 stays in view near the nut). It changes when the section changes and snaps, with no animation (rule 9).
+- Opens with `F` (action `fretboard`) or Settings → General → Views, under the score. Shows the first shown guitar or bass track; hidden for drums and keys. Note extraction (`views/noteTrack.ts`) expands repeats into played order, so the fretboard and the highway read the same model.
+- The canvas is exposed to screen readers as an image whose label lists the current and next notes (`string 3 fret 5`).
 - Drawn on a single `<canvas>` with `devicePixelRatio` scaling. Redraws **only when the beat changes**, not every frame.
 
 ## Highway view (M5)

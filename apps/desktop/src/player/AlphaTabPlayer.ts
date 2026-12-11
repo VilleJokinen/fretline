@@ -11,6 +11,7 @@ import { remapMutedNotes } from './mutedNotes.ts';
 import { reverbFor } from './reverb.ts';
 // Type-only: the engine (and SpessaSynth) is imported on demand, so inspectFile stays importable without it.
 import type { SpessaEngine, EngineTrack } from './spessaEngine.ts';
+import { buildNoteTrack, type NoteTrack, type RawBeat, type RawPlayedBar } from '../views/noteTrack.ts';
 import { buildTimeline, interpolationFraction, type RawBar, type Timeline } from './timeline.ts';
 
 export const SOUNDFONT_URL = '/soundfont/sonivox.sf2';
@@ -438,6 +439,33 @@ export class AlphaTabPlayer {
       })),
       timeline: this.timeline,
     });
+  }
+
+  /** Fretted notes of a track in played order, for the fretboard and highway views; null for drums and keys. */
+  noteTrack(trackIndex: number): NoteTrack | null {
+    const score = this.api.score;
+    const tl = this.timeline;
+    const track = score?.tracks[trackIndex];
+    const staff = track?.staves[0];
+    if (!score || !tl || !track || !staff || track.isPercussion || !staff.tuning.length) return null;
+    const played: RawPlayedBar[] = tl.bars.map((pb) => {
+      const bar = staff.bars[pb.masterBarIndex];
+      const beats: RawBeat[] = [];
+      for (const voice of bar?.voices ?? []) {
+        for (const b of voice.beats) {
+          if (b.isRest || !b.notes.length) continue;
+          beats.push({
+            tick: b.playbackStart,
+            durTicks: b.playbackDuration,
+            notes: b.notes
+              .filter((n) => n.string > 0 && n.fret >= 0)
+              .map((n) => ({ string: n.string, fret: n.fret, dead: n.isDead, tie: n.isTieDestination })),
+          });
+        }
+      }
+      return { startTick: pb.startTick, beats };
+    });
+    return buildNoteTrack(trackIndex, staff.tuning.length, played, tl);
   }
 
   // ── Transport ──────────────────────────────────────────────────────────

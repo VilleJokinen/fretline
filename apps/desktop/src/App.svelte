@@ -8,6 +8,7 @@
   import type { RecorderBackend } from './recording/backend.ts';
   import RecordPanel from './components/RecordPanel.svelte';
   import Library from './components/Library.svelte';
+  import Fretboard from './components/Fretboard.svelte';
   import ScoreView from './components/ScoreView.svelte';
   import EditToolbar from './components/EditToolbar.svelte';
   import EditInspector from './components/EditInspector.svelte';
@@ -140,6 +141,9 @@
       {#if app.inspectorOpen}<EditInspector {app} />{/if}
     {/if}
     <ScoreView {app} />
+    {#if app.settings.display.fretboard}
+      <Fretboard {app} />
+    {/if}
     {#if app.score && !app.practiceMode}
       <ZoomControl {app} />
     {/if}

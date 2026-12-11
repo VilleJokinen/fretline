@@ -4,6 +4,10 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ## [Unreleased]
 
+### Added
+
+- Fretboard panel (F, or Settings > General > Views): a neck under the score showing the notes at the cursor as filled circles in the string's colour with the fret number, and the next notes as hollow circles. Chords are joined by a faint bar. The fret window follows the section being played. "Player's view" puts the lowest string on top.
+
 ## [0.7.0] - 2026-12-10
 
 ### Added

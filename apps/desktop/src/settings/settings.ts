@@ -61,6 +61,10 @@ export interface Settings {
     showMixer: boolean;
     /** The tab editor (Edit mode, E). On by default since 0.6.1. */
     tabEditor: boolean;
+    /** Fretboard panel under the score (F). */
+    fretboard: boolean;
+    /** Fretboard drawn as the player sees it: lowest string on top. */
+    fretboardFlip: boolean;
   };
   /** Library list order, and whether the bundled example songs are listed. */
   library: { sort: LibrarySort; showExamples: boolean };
@@ -143,7 +147,16 @@ export const DEFAULT_SETTINGS: Settings = {
     dailyMinutes: 0,
     trainer: { startPercent: 60, targetPercent: 100, step: 5, advance: 'afterNGood', n: 2, onBad: 'hold', onTarget: 'keep' },
   },
-  display: { zoom: 1, defaultView: 'page', reducedMotion: false, showLibrary: true, showMixer: true, tabEditor: true },
+  display: {
+    zoom: 1,
+    defaultView: 'page',
+    reducedMotion: false,
+    showLibrary: true,
+    showMixer: true,
+    tabEditor: true,
+    fretboard: false,
+    fretboardFlip: false,
+  },
   library: { sort: 'newest', showExamples: true },
   shortcuts: {},
   claude: { defaultTuning: 'Standard E' },
@@ -235,6 +248,8 @@ export function mergeSettings(stored: unknown): Settings {
       showLibrary: pick(display.showLibrary, isBool, d.display.showLibrary),
       showMixer: pick(display.showMixer, isBool, d.display.showMixer),
       tabEditor: pick(display.tabEditor, isBool, d.display.tabEditor),
+      fretboard: pick(display.fretboard, isBool, d.display.fretboard),
+      fretboardFlip: pick(display.fretboardFlip, isBool, d.display.fretboardFlip),
     },
     library: {
       sort: pick(library.sort, oneOf(...LIBRARY_SORTS), d.library.sort),
