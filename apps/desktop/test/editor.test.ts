@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { drumAt, keyAt, laneOf, type Song } from '@fretline/song-core';
-import { EditorSession } from '../src/editor/editor.ts';
+import { EditorSession, songIsEmpty } from '../src/editor/editor.ts';
 import { editCommandFor, type EditKey } from '../src/editor/keys.ts';
 
 const k = (code: string, key = '', mods: Partial<EditKey> = {}): EditKey => ({
@@ -249,5 +249,15 @@ describe('editor session', () => {
     ed.run({ kind: 'extend', move: 'nextBar' });
     expect(ed.run({ kind: 'loopSelection' }).loop).toEqual([0, 1]);
     expect(ed.selection()).not.toBeNull();
+  });
+});
+
+describe('songIsEmpty', () => {
+  const blank = (): Song => ({ ...song(), sections: [{ id: 'a', name: 'A', bars: [{}, {}] }] });
+  test('a song of empty bars is empty; one note anywhere (patterns too) is not', () => {
+    expect(songIsEmpty(blank())).toBe(true);
+    expect(songIsEmpty(song())).toBe(false);
+    const withPattern = { ...blank(), patterns: { p: { beats: [{ d: 1, notes: [{ s: 1, f: 0 }] }] } } } as unknown as Song;
+    expect(songIsEmpty(withPattern)).toBe(false);
   });
 });

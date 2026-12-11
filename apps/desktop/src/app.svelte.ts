@@ -40,7 +40,7 @@ import {
   rangeBeats,
   type Range,
 } from '@fretline/song-core';
-import { EditorSession } from './editor/editor.ts';
+import { EditorSession, songIsEmpty } from './editor/editor.ts';
 import { editCommandFor, type EditCommand } from './editor/keys.ts';
 import { checkImport } from './library/importCheck.ts';
 import {
@@ -2561,6 +2561,8 @@ export class App {
    * ~80 ms on a 1000-bar song, too slow for every key). Errors would be a bug in an edit op.
    */
   editDiagnostics = $state.raw<Diagnostic[]>([]);
+  /** The song being edited has no notes yet (shows the first-steps hint). */
+  readonly editEmpty = $derived(!!this.editSong && songIsEmpty(this.editSong));
   private diagTimer: ReturnType<typeof setTimeout> | undefined;
   private checkedSong: Song | null = null;
 
@@ -2576,7 +2578,9 @@ export class App {
     this.diagTimer = setTimeout(() => {
       if (this.editSong !== song) return;
       this.checkedSong = song;
-      this.editDiagnostics = validate(song).diagnostics.filter((d) => d.severity !== 'info');
+      // "Track never plays a note" is noise on a song that has no notes yet.
+      const empty = songIsEmpty(song);
+      this.editDiagnostics = validate(song).diagnostics.filter((d) => d.severity !== 'info' && !(empty && d.code === 'W106'));
     }, 250);
   }
 

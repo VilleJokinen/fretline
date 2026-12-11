@@ -341,6 +341,12 @@
           (v) => app.updateSettings((s) => (s.display.tabEditor = v)),
           'Adds an Edit button (E) and New song for Fretline songs. Edits save automatically.',
         )}
+        {@render toggle(
+          'Key hints on a new song',
+          app.settings.display.editorHint,
+          (v) => app.updateSettings((s) => (s.display.editorHint = v)),
+          'Shows the main editor keys above a song that has no notes yet.',
+        )}
         <h4>Experimental</h4>
         {@render toggle(
           'Transcribe takes to tab',

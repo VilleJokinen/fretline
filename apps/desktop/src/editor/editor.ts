@@ -524,6 +524,18 @@ export class EditorSession {
   }
 }
 
+/** True while no track plays anything yet: a new song. Patterns count, wherever they're used. */
+export function songIsEmpty(song: Song): boolean {
+  const sounds = (v: unknown): boolean => {
+    if (Array.isArray(v)) return v.some(sounds);
+    if (!v || typeof v !== 'object') return false;
+    const o = v as Record<string, unknown>;
+    for (const k of ['notes', 'drums', 'pitches']) if (Array.isArray(o[k]) && (o[k] as unknown[]).length) return true;
+    return Object.values(o).some(sounds);
+  };
+  return !sounds(song.sections) && !sounds((song as { patterns?: unknown }).patterns);
+}
+
 /** Where the caret starts on a track of this kind: snare on drums, middle C on keys, the top string otherwise. */
 const startRow = (kind?: Track['kind']) => (kind === 'drums' ? DEFAULT_DRUM_LANE : kind === 'keys' ? DEFAULT_KEYS_ROW : 1);
 
