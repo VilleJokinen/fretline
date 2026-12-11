@@ -7,7 +7,10 @@
  *
  * Models: bp-raw (Basic Pitch, raw decoding), bp-normal (Basic Pitch + the app's Normal filters,
  * what ships), crnn-fl, crnn-gaps, ymt3-plus, ymt3-moe, and any heavy model with +echo (its notes
- * through the app's delay-echo filter only; the other filters read Basic Pitch activations). Heavy models run through transcribe.py
+ * through the app's delay-echo filter only; the other filters read Basic Pitch activations), and
+ * crnn-fl-app / crnn-gaps-app: the CRNN's raw outputs through the app's own decoding and CRNN
+ * Normal preset (song-core crnn.ts; -app-strict, -app-loose: those presets; -app-raw: decoding
+ * only; $CRNN_PRESET overrides the preset as JSON). Heavy models run through transcribe.py
  * with $HEAVY_PY (default .cache/heavy/venv/bin/python, made by setup.py); their notes are cached in
  * .cache/heavy/out/. GuitarSet: $GUITARSET (default .cache/guitarset, with annotation/ and mic/),
  * files matching $GS_FILTER (default ^05_, player 05's 60 excerpts). guitarset-drive and
@@ -20,7 +23,20 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { attackDb, BP_BINS, BP_RATE, cleanNotes, decayDb, PRESETS, takeLevels, type Activations } from '@fretline/song-core';
+import {
+  attackDb,
+  BP_BINS,
+  BP_RATE,
+  cleanNotes,
+  CRNN_BINS,
+  CRNN_PRESETS,
+  decayDb,
+  PRESETS,
+  takeLevels,
+  type Activations,
+  type CrnnOutputs,
+  type CrnnPreset,
+} from '@fretline/song-core';
 import { resample } from '../../../src/recording/resample.ts';
 import { findNotes } from '../../../src/recording/transcribe.ts';
 import { decodeWav, encodeWav } from '../../../src/recording/wav.ts';
@@ -181,6 +197,22 @@ function activations(name: string, samples: Float32Array, rate: number): Activat
   return { frames, note: all.slice(0, frames * BP_BINS), onset: all.slice(frames * BP_BINS) };
 }
 
+/** The CRNN's outputs for an item, from transcribe.py's -raw mode. */
+function crnnRaw(base: string, it: Item): CrnnOutputs {
+  const b = readFileSync(join(heavyHome, 'out', `${base}-raw`, `${it.stem}.bin`));
+  const frames = b.readUInt32LE(0);
+  const n = frames * CRNN_BINS;
+  const all = new Float32Array(b.buffer.slice(b.byteOffset + 4, b.byteOffset + 4 + n * 4 * 4));
+  return {
+    model: 'crnn',
+    frames,
+    onset: all.slice(0, n),
+    offset: all.slice(n, 2 * n),
+    frame: all.slice(2 * n, 3 * n),
+    velocity: all.slice(3 * n),
+  };
+}
+
 /** Runs a heavy model on every item it hasn't seen yet; returns notes and timing per stem. */
 function heavy(model: string, items: Item[]): Map<string, { notes: Found[]; audioS: number; inferS: number; device: string }> {
   const out = join(heavyHome, 'out', model);
@@ -295,6 +327,30 @@ function evaluate(items: Item[]) {
           found.map((n) => ({ ms: n.startMs, midi: n.midi })),
           it.truth,
         );
+      }
+      continue;
+    }
+    if (m.includes('-app')) {
+      const base = m.slice(0, m.indexOf('-app'));
+      const res = heavy(`${base}-raw`, items);
+      const t = (time[m] = { audioS: 0, inferS: 0, device: '' });
+      const preset: CrnnPreset | null = m.endsWith('-app-raw')
+        ? null
+        : process.env.CRNN_PRESET
+          ? (JSON.parse(process.env.CRNN_PRESET) as CrnnPreset)
+          : CRNN_PRESETS[(['strict', 'loose'] as const).find((x) => m.endsWith(`-app-${x}`)) ?? 'normal'];
+      for (const it of items) {
+        const { samples, rate } = readMono(it.wav);
+        const act = crnnRaw(base, it);
+        const found = findNotes({ samples, rate, act, minMidi: MIN_MIDI, maxMidi: MAX_MIDI, preset, techniques: false }).notes;
+        (per[it.name] ??= {})[m] = score(
+          found.map((n) => ({ ms: n.startMs, midi: n.midi })),
+          it.truth,
+        );
+        const r = res.get(it.stem)!;
+        t.audioS += r.audioS;
+        t.inferS += r.inferS;
+        t.device = r.device;
       }
       continue;
     }

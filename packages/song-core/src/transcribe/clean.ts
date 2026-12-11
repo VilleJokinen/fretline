@@ -44,6 +44,12 @@ export interface CleanOptions {
    * whose attack is at least this many dB quieter is dropped (0 or unset = off). Needs levels.
    */
   echoDropDb?: number;
+  /**
+   * Share of the take's notes that must be quieter repeats at the echo time to call it a delay
+   * (default ECHO_MIN_SHARE). A model that hears echoes as clear notes can use a smaller drop
+   * with a higher share, so a take's rhythmic repeats aren't taken for a delay.
+   */
+  echoMinShare?: number;
 }
 
 export interface SensitivityPreset {
@@ -183,7 +189,7 @@ function quieterRepeat(m: LeveledNote, n: LeveledNote, dropDb: number): boolean 
  * The take's echo time, ms, or null: the gap (in 5 ms steps) at which the most quieter
  * same-pitch repeats follow a note, if there are enough of them. Notes need `levelDb`.
  */
-export function echoTime(notes: readonly LeveledNote[], dropDb: number): number | null {
+export function echoTime(notes: readonly LeveledNote[], dropDb: number, minShare = ECHO_MIN_SHARE): number | null {
   const sorted = [...notes].sort((a, b) => a.startMs - b.startMs);
   const gaps: number[] = [];
   for (let j = 0; j < sorted.length; j++) {
@@ -202,15 +208,15 @@ export function echoTime(notes: readonly LeveledNote[], dropDb: number): number 
       bestCount = c;
     }
   }
-  if (best === null || bestCount < Math.max(ECHO_MIN_PAIRS, ECHO_MIN_SHARE * notes.length)) return null;
+  if (best === null || bestCount < Math.max(ECHO_MIN_PAIRS, minShare * notes.length)) return null;
   // Refine to the mean of the gaps in the winning bin.
   const near = gaps.filter((g) => Math.abs(g - best!) <= ECHO_TOL_MS / 2);
   return near.reduce((a, b) => a + b, 0) / near.length;
 }
 
 /** Drop the echoes of a delay pedal (see CleanOptions.echoDropDb). */
-function dropEchoes<T extends LeveledNote>(notes: T[], dropDb: number): T[] {
-  const d = echoTime(notes, dropDb);
+function dropEchoes<T extends LeveledNote>(notes: T[], dropDb: number, minShare?: number): T[] {
+  const d = echoTime(notes, dropDb, minShare);
   if (d === null) return notes;
   const sorted = [...notes].sort((a, b) => a.startMs - b.startMs);
   const keep: T[] = [];
@@ -328,7 +334,7 @@ export function cleanNotes(
   // 2b. Delay echoes.
   if (opts.echoDropDb) {
     const before = notes.length;
-    notes = dropEchoes(notes, opts.echoDropDb);
+    notes = dropEchoes(notes, opts.echoDropDb, opts.echoMinShare);
     removed.echo = before - notes.length;
   }
 

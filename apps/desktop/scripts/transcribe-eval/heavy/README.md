@@ -41,6 +41,7 @@ Models:
 | `crnn-gaps` | The same architecture trained on GAPS (Riley et al., ISMIR 2024) |
 | `ymt3-moe` | YourMT3+ YPTF.MoE+Multi (noPS), the paper's best and the demo's default |
 | `ymt3-plus` | YourMT3+ YMT3+ (T5 encoder) |
+| `crnn-fl-app` (`-app-strict`, `-app-loose`, `-app-raw`) | The CRNN's raw outputs through the app's own decoding and `CRNN_PRESETS` (song-core `transcribe/crnn.ts`), as Transcribe to tab runs it; `-app-raw`: decoding only |
 | `<model>-onnx` | A CRNN exported to ONNX and run with onnxruntime (same notes as PyTorch) |
 | `<model>+echo` | Heavy-model notes through the app's delay-echo filter only (the other filters read Basic Pitch activations) |
 
