@@ -26,6 +26,8 @@
     { token: 'ac', label: '>', name: 'Accent', key: 'A' },
   ];
 
+  const penLabel = $derived(`${DURATIONS.find((x) => x.d === app.editPen.d)?.label ?? app.editPen.d}${'.'.repeat(app.editPen.dots)}`);
+
   const SAVE_TEXT = { saved: 'Saved', pending: 'Unsaved', saving: 'Saving…', failed: 'Not saved' } as const;
 
   const run = (cmd: EditCommand) => app.runEdit(cmd);
@@ -69,6 +71,9 @@
       aria-pressed={!!info?.triplet}
       onmousedown={keep}
       onclick={() => run({ kind: 'triplet' })}>3</button
+    >
+    <span class="pen" title="The length a note typed on a rest gets. Set it with the length buttons, Alt+1–7 or +/−; typing on a note picks up that note's length."
+      >Next <b>{penLabel}</b></span
     >
   </div>
   <div class="group" aria-label="Note">
@@ -211,6 +216,19 @@
 <style>
   .sel {
     color: var(--accent);
+  }
+  .pen {
+    align-self: center;
+    margin-left: 4px;
+    padding: 1px 6px;
+    border: 1px dashed var(--border);
+    border-radius: 6px;
+    color: var(--text-dim);
+    white-space: nowrap;
+  }
+  .pen b {
+    color: var(--accent);
+    font-weight: 600;
   }
   .edit-toolbar {
     display: flex;

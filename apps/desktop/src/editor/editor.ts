@@ -16,6 +16,7 @@ import {
   moveCaret,
   setDuration,
   setFret,
+  beatUnits,
   setBeatProps,
   insertBar,
   duplicateBar,
@@ -125,6 +126,11 @@ export class EditorSession {
   private digit: { value: number; at: number; caret: Caret } | null = null;
   /** The other end of the selection; null when nothing is selected. */
   anchor: Caret | null = null;
+  /**
+   * The pen: the length the next note typed on a rest gets (Guitar Pro fills a bar with the
+   * previous note value). Set by the length keys and by typing on a note; a quarter to start.
+   */
+  pen: { d: number; dots: number } = { d: 4, dots: 0 };
 
   /** The selected range, or null. */
   selection(): Range | null {
@@ -179,6 +185,38 @@ export class EditorSession {
     this.anchor = null;
     this.history.clear();
     this.digit = null;
+  }
+
+  /**
+   * Typing on a rest: give it the pen's length first. A longer rest is split (the rest of it stays
+   * rest after the note); a shorter one grows into the rests after it, but never over a note or
+   * past the barline. On a note, the pen takes that note's length instead. Returns the song and
+   * caret to put the note on.
+   */
+  private penned(): EditResult {
+    const s = this.song;
+    const c = this.caret;
+    const b = this.beat();
+    const unchanged = { song: s, caret: c, firstChangedBar: c.bar };
+    if (!b.rest) {
+      if (!b.tuplet) this.pen = { d: b.d, dots: b.dots ?? 0 };
+      return unchanged;
+    }
+    const { d, dots } = this.pen;
+    if (b.tuplet || (b.d === d && (b.dots ?? 0) === dots)) return unchanged;
+    try {
+      const r = setDuration(s, c, d, dots);
+      return r.dropped && beatUnits(this.pen) > beatUnits(b) ? unchanged : r;
+    } catch (e) {
+      if (e instanceof EditError) return unchanged;
+      throw e;
+    }
+  }
+
+  /** `then` applied after `first`, as one edit. */
+  private static chain(first: EditResult, then: (r: EditResult) => EditResult): EditResult {
+    const r = then(first);
+    return { ...r, firstChangedBar: Math.min(first.firstChangedBar, r.firstChangedBar) };
   }
 
   private commit(r: EditResult, label: string, key?: string, message?: string): Outcome {
@@ -272,10 +310,17 @@ export class EditorSession {
         this.digit = joined !== null && joined <= max ? null : { value: cmd.digit, at: now, caret: c };
         const key = `fret:${c.bar}:${c.beat}:${c.string}`;
         if (joined === null || joined > max) this.history.seal();
-        return this.commit(setFret(s, c, fret), `Fret ${fret}`, key);
+        return this.commit(
+          EditorSession.chain(this.penned(), (p) => setFret(p.song, p.caret, fret)),
+          `Fret ${fret}`,
+          key,
+        );
       }
       case 'dead':
-        return this.commit(setFret(s, c, 'x'), 'Dead note');
+        return this.commit(
+          EditorSession.chain(this.penned(), (p) => setFret(p.song, p.caret, 'x')),
+          'Dead note',
+        );
       case 'deleteNote':
         return this.commit(deleteNote(s, c), 'Delete note');
       case 'rest':
@@ -300,6 +345,7 @@ export class EditorSession {
         else if (cmd.kind === 'shorter') d = Math.min(64, d * 2);
         else if (cmd.kind === 'duration') d = cmd.d;
         else dots = (dots + 1) % 3;
+        this.pen = { d, dots };
         if (d === b.d && dots === (b.dots ?? 0)) return NONE;
         const r = setDuration(s, c, d, dots);
         return this.commit(r, 'Duration', undefined, dropped(r.dropped));
@@ -440,7 +486,10 @@ export class EditorSession {
       case 'digit':
       case 'dead':
         this.history.seal();
-        return this.commit(toggleDrum(s, c), 'Drum hit');
+        return this.commit(
+          EditorSession.chain(this.penned(), (p) => toggleDrum(p.song, p.caret)),
+          'Drum hit',
+        );
       case 'deleteNote':
         return this.commit(removeDrum(s, c), 'Remove hit');
       case 'tech':
@@ -469,7 +518,10 @@ export class EditorSession {
       case 'digit':
       case 'dead':
         this.history.seal();
-        return this.commit(togglePitch(s, c), 'Note');
+        return this.commit(
+          EditorSession.chain(this.penned(), (p) => togglePitch(p.song, p.caret)),
+          'Note',
+        );
       case 'deleteNote':
         return this.commit(removePitch(s, c), 'Remove note');
       case 'tech':

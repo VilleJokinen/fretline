@@ -54,6 +54,61 @@ describe('edit keymap', () => {
   });
 });
 
+/** A 4/4 song of empty bars: each bar is one generated whole rest. */
+function empty(bars = 2): Song {
+  return { ...song(), sections: [{ id: 'a', name: 'A', bars: Array.from({ length: bars }, () => ({})) }] };
+}
+const rhythm = (s: Song, bar = 0) =>
+  (s.sections[0]!.bars[bar]!.tracks?.gtr?.beats ?? []).map(
+    (b) => `${b.rest ? 'r' : (b.notes?.[0]?.f ?? '?')}/${b.d}${'.'.repeat(b.dots ?? 0)}`,
+  );
+
+describe('pen length', () => {
+  test('frets typed into an empty bar are quarters, and → walks the new rests', () => {
+    const ed = new EditorSession(empty(), 'gtr', { string: 1 });
+    for (const f of [5, 7, 8, 5]) {
+      ed.run({ kind: 'digit', digit: f }, 0);
+      ed.run({ kind: 'move', move: 'nextBeat' });
+    }
+    expect(rhythm(ed.song)).toEqual(['5/4', '7/4', '8/4', '5/4']);
+    expect(ed.caret.bar).toBe(1);
+  });
+
+  test('a length key sets the pen; a typed note is one undo step', () => {
+    const ed = new EditorSession(empty(), 'gtr', { string: 1 });
+    ed.run({ kind: 'duration', d: 8 });
+    expect(ed.pen).toEqual({ d: 8, dots: 0 });
+    ed.run({ kind: 'move', move: 'nextBeat' });
+    ed.run({ kind: 'digit', digit: 3 }, 0);
+    expect(rhythm(ed.song).slice(0, 3)).toEqual(['r/8', '3/8', 'r/2']);
+    ed.run({ kind: 'undo' });
+    expect(rhythm(ed.song).every((b) => b.startsWith('r/'))).toBe(true);
+  });
+
+  test('two digits on a rest still make one fret', () => {
+    const ed = new EditorSession(empty(), 'gtr', { string: 1 });
+    ed.run({ kind: 'digit', digit: 1 }, 0);
+    ed.run({ kind: 'digit', digit: 2 }, 100);
+    expect(rhythm(ed.song)[0]).toBe('12/4');
+    ed.run({ kind: 'undo' });
+    expect(rhythm(ed.song)).toEqual([]);
+  });
+
+  test('typing on a note adopts its length; a shorter rest grows only over rests', () => {
+    const ed = new EditorSession(song(), 'gtr', { string: 6 });
+    ed.run({ kind: 'duration', d: 2 });
+    expect(ed.pen).toEqual({ d: 2, dots: 0 });
+    // Bar 0 is now ½ note, ¼ note, ¼ note. Typing on the ¼ note takes its length as the pen.
+    ed.run({ kind: 'move', move: 'nextBeat' });
+    ed.run({ kind: 'digit', digit: 3 }, 0);
+    expect(ed.pen).toEqual({ d: 4, dots: 0 });
+    // A ½ pen on a ¼ rest followed by a note: the rest keeps its length (no note is eaten).
+    ed.run({ kind: 'rest' });
+    ed.run({ kind: 'duration', d: 2 });
+    expect(rhythm(ed.song)).toEqual(['0/2', 'r/2']);
+  });
+});
+
 describe('editor session', () => {
   test('two digits within the window make one fret and one undo step', () => {
     const ed = new EditorSession(song(), 'gtr', { string: 6 });
@@ -161,12 +216,13 @@ describe('editor session', () => {
     ed.run({ kind: 'digit', digit: 1 }, 0);
     ed.run({ kind: 'tech', token: 'ac' });
     const drumBeats = () => ed.song.sections[0]!.bars[0]!.tracks!.drums!.beats!;
-    expect(drumBeats()[0]).toEqual({ d: 1, drums: ['snare', 'kick'], accent: true });
+    // The first hit took the pen's length (a quarter) from the whole-bar rest.
+    expect(drumBeats()[0]).toEqual({ d: 4, drums: ['snare', 'kick'], accent: true });
     expect(ed.run({ kind: 'tech', token: 'pm' }).message).toMatch(/accent/);
     expect(ed.run({ kind: 'bend' }).message).toMatch(/bent/);
     expect(ed.run({ kind: 'transpose', semitones: 1 }).message).toMatch(/no pitch/);
     ed.run({ kind: 'deleteNote' });
-    expect(drumBeats()[0]).toEqual({ d: 1, drums: ['snare'], accent: true });
+    expect(drumBeats()[0]).toEqual({ d: 4, drums: ['snare'], accent: true });
     // Back to the guitar: the caret goes to string 1; back to drums: the snare lane.
     ed.run({ kind: 'editTrack', trackId: 'gtr' });
     expect(ed.caret).toMatchObject({ trackId: 'gtr', string: 1 });
