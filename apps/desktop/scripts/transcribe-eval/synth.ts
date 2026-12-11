@@ -1,7 +1,7 @@
 /**
  * Synthetic guitar takes for the transcription eval: Karplus–Strong plucked strings with the
  * things that make real takes hard (noise floor, mains hum, pick and fret noise, fret buzz,
- * sympathetic open strings, long decay tails, vibrato, drive). Deterministic per scene.
+ * sympathetic open strings, long decay tails, vibrato, drive, delay). Deterministic per scene.
  */
 
 export const RATE = 48_000;
@@ -43,6 +43,8 @@ export interface Scene {
   sympathetic?: boolean;
   /** tanh drive (1 = clean). */
   drive?: number;
+  /** Delay pedal after the drive: echo time, feedback (0…1) and wet level (linear). */
+  delay?: { ms: number; feedback: number; mix: number };
   /** Decay time of a free string, s (time to −60 dB at E2; higher strings decay faster). */
   t60?: number;
   seed: number;
@@ -171,6 +173,13 @@ export function render(scene: Scene): { samples: Float32Array; truth: TruthNote[
   if ((scene.drive ?? 1) > 1) {
     const d = scene.drive!;
     for (let i = 0; i < out.length; i++) out[i] = Math.tanh(d * out[i]!) / Math.tanh(d);
+  }
+  if (scene.delay) {
+    // Feedback delay line: each echo is the previous one times feedback, added at `mix`.
+    const d = Math.round((scene.delay.ms / 1000) * RATE);
+    const line = new Float32Array(out.length);
+    for (let i = d; i < out.length; i++) line[i] = out[i - d]! + scene.delay.feedback * line[i - d]!;
+    for (let i = 0; i < out.length; i++) out[i]! += scene.delay.mix * line[i]!;
   }
   // Normalize the playing to −6 dBFS peak, then add the room: noise and hum.
   let peak = 0;
@@ -302,6 +311,13 @@ export function scenes(): Scene[] {
       });
   }
   list.push({ name: 'gaps-handling', seconds: 14.5, seed: 19, noiseDb: -58, humDb: -48, squeaks: 1.5, plucks: gaps });
+
+  // Delay pedal: short notes with clear echoes between them, and a legato line with a longer,
+  // quieter delay. The echoes repeat the pitch with no pick attack.
+  const stacc = melody(0.5, 0.45, RIFF.slice(0, 20), 0.8, r).map((p) => ({ ...p, dur: 0.18 }));
+  list.push({ name: 'delay-staccato', seconds: 10.5, seed: 20, noiseDb: -60, delay: { ms: 300, feedback: 0.4, mix: 0.5 }, plucks: stacc });
+  const leg = melody(0.5, 0.3, RIFF.slice(4, 28), 0.8, r);
+  list.push({ name: 'delay-legato', seconds: 9.5, seed: 21, noiseDb: -60, delay: { ms: 450, feedback: 0.35, mix: 0.35 }, plucks: leg });
 
   return list;
 }

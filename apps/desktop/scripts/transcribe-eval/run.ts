@@ -69,6 +69,9 @@ function ablations(): Record<string, Variant> {
     'harm.5': v({}, { harmonicRatio: 0.5 }),
     'harm.9': v({}, { harmonicRatio: 0.9 }),
     'no-retrig': v({}, { retriggerOnset: 0 }),
+    echo2: v({}, { echoDropDb: 2 }),
+    echo3: v({}, { echoDropDb: 3 }),
+    echo4: v({}, { echoDropDb: 4 }),
   };
 }
 
