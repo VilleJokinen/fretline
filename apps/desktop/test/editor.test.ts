@@ -114,6 +114,49 @@ describe('fretboard entry', () => {
   });
 });
 
+describe('insert mode', () => {
+  const four = () => {
+    const ed = new EditorSession(empty(), 'gtr', { string: 1 });
+    for (const f of [5, 7, 8, 9]) {
+      ed.run({ kind: 'digit', digit: f }, 0);
+      ed.run({ kind: 'move', move: 'nextBeat' });
+    }
+    ed.run({ kind: 'move', move: 'prevBar' });
+    return ed;
+  };
+
+  test('off by default: typing on a note overwrites it', () => {
+    const ed = four();
+    expect(ed.insertMode).toBe(false);
+    ed.run({ kind: 'digit', digit: 3 }, 0);
+    expect(rhythm(ed.song)).toEqual(['3/4', '7/4', '8/4', '9/4']);
+  });
+
+  test('on: typing on a note inserts a beat, the barline cuts the overflow, a chord stays on the new beat', () => {
+    const ed = four();
+    expect(ed.run({ kind: 'insertMode' }).message).toContain('Insert mode');
+    const out = ed.run({ kind: 'digit', digit: 3 }, 0);
+    expect(rhythm(ed.song)).toEqual(['3/4', '5/4', '7/4', '8/4']);
+    expect(out.message).toContain('Removed 1 note');
+    ed.run({ kind: 'move', move: 'stringDown' });
+    ed.run({ kind: 'digit', digit: 2 }, 1000);
+    const beats = ed.song.sections[0]!.bars[0]!.tracks?.gtr?.beats;
+    expect(beats?.length).toBe(4);
+    expect(beats?.[0]?.notes?.map((n) => n.f)).toEqual([3, 2]);
+    ed.run({ kind: 'undo' });
+    ed.run({ kind: 'undo' });
+    expect(rhythm(ed.song)).toEqual(['5/4', '7/4', '8/4', '9/4']);
+  });
+
+  test('on: typing on a rest fills it, and two digits make one fret', () => {
+    const ed = new EditorSession(empty(), 'gtr', { string: 1 });
+    ed.run({ kind: 'insertMode' });
+    ed.run({ kind: 'digit', digit: 1 }, 0);
+    ed.run({ kind: 'digit', digit: 2 }, 100);
+    expect(rhythm(ed.song)).toEqual(['12/4', 'r/2', 'r/4']);
+  });
+});
+
 describe('pen length', () => {
   test('frets typed into an empty bar are quarters, and → walks the new rests', () => {
     const ed = new EditorSession(empty(), 'gtr', { string: 1 });
