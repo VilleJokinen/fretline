@@ -13,6 +13,7 @@
   let nextEl: HTMLDivElement;
   let loopLayer: HTMLDivElement;
   let caretEl: HTMLDivElement;
+  let hoverEl: HTMLDivElement;
   let selectionLayer: HTMLDivElement;
 
   // Plain copies of reactive values the frame loop needs; no proxy reads per frame.
@@ -98,11 +99,66 @@
     }
   });
 
-  function onStageClick(e: MouseEvent) {
-    if (!app.editing) return;
+  // Edit mode pointer (docs/20 item 11): a press places the caret (Shift extends), dragging
+  // across beats selects them, and hovering shows the box a click would land on.
+  let drag: { x: number; y: number; at: string; moved: boolean } | null = null;
+  let hoverRaf = 0;
+
+  function point(e: PointerEvent): { x: number; y: number } {
     const r = host.getBoundingClientRect();
-    app.placeCaret(e.clientX - r.left, e.clientY - r.top, e.shiftKey);
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
   }
+
+  /** Bar and beat under a point of the edited track, or null. */
+  function beatKey(x: number, y: number): string | null {
+    const hit = app.player?.hitTest(x, y);
+    return hit && hit.trackIndex === app.editTrack ? `${hit.masterBar}:${hit.beat}` : null;
+  }
+
+  function onPointerDown(e: PointerEvent) {
+    if (!app.editing || e.button !== 0) return;
+    e.preventDefault(); // no text selection, and keys stay with the editor
+    const { x, y } = point(e);
+    app.placeCaret(x, y, e.shiftKey);
+    drag = { x, y, at: beatKey(x, y) ?? '', moved: false };
+    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    place(hoverEl, null);
+  }
+
+  function onPointerMove(e: PointerEvent) {
+    if (!app.editing) return;
+    const { x, y } = point(e);
+    if (drag) {
+      drag.moved ||= Math.hypot(x - drag.x, y - drag.y) > 4;
+      const at = beatKey(x, y);
+      if (drag.moved && at && at !== drag.at) {
+        drag.at = at;
+        app.placeCaret(x, y, true);
+      }
+      return;
+    }
+    cancelAnimationFrame(hoverRaf);
+    hoverRaf = requestAnimationFrame(() => {
+      const hit = app.player?.hitTest(x, y);
+      const box = hit && hit.trackIndex === app.editTrack ? app.player?.caretBox(hit.trackIndex, hit.masterBar, hit.beat, hit.string) : null;
+      place(hoverEl, box ? { x: box.x, y: box.y - 9, w: box.w, h: 18 } : null);
+    });
+  }
+
+  function onPointerUp() {
+    drag = null;
+  }
+
+  function onPointerLeave() {
+    cancelAnimationFrame(hoverRaf);
+    place(hoverEl, null);
+  }
+
+  // Hover box goes when edit mode ends or the score re-renders under it.
+  $effect(() => {
+    void app.renderVersion;
+    if (!app.editing) place(hoverEl, null);
+  });
 
   function ensureVisible(sys: { y: number; h: number }) {
     const top = scroller.scrollTop;
@@ -176,14 +232,21 @@
 </script>
 
 <div class="scroller" class:horizontal={app.view !== 'page'} class:editing={app.editing} bind:this={scroller}>
-  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="stage" onclick={onStageClick}>
+  <!-- svelte-ignore a11y_no_static_element_interactions (the keyboard moves the caret directly) -->
+  <div
+    class="stage"
+    onpointerdown={onPointerDown}
+    onpointermove={onPointerMove}
+    onpointerup={onPointerUp}
+    onpointercancel={onPointerUp}
+    onpointerleave={onPointerLeave}>
     <div class="layer" bind:this={loopLayer}></div>
     <div class="tint next" bind:this={nextEl}></div>
     <div class="tint current" bind:this={barEl}></div>
     <div class="host" bind:this={host}></div>
     <div class="layer" bind:this={selectionLayer} aria-hidden="true"></div>
     <div class="cursor" bind:this={cursorEl}></div>
+    <div class="hover" bind:this={hoverEl} aria-hidden="true"></div>
     <div class="caret" bind:this={caretEl} aria-hidden="true"></div>
   </div>
 </div>
@@ -207,6 +270,7 @@
   .layer,
   .tint,
   .cursor,
+  .hover,
   .caret {
     position: absolute;
     top: 0;
@@ -265,6 +329,13 @@
   }
   .editing .stage {
     cursor: text;
+    user-select: none;
+  }
+  .hover {
+    display: none;
+    border: 1px dashed color-mix(in srgb, var(--accent) 70%, transparent);
+    border-radius: 4px;
+    z-index: 2;
   }
   /* alphaTab's own cursor and highlight are replaced by the latency-compensated overlay. */
   .host :global(.at-cursor-bar),
