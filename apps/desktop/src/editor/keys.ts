@@ -3,7 +3,7 @@
  * KeyboardEvent.code like the rest of the app; digits, "+", "-" and "." use KeyboardEvent.key, so
  * they work on any layout (a Finnish keyboard has "+" without Shift).
  */
-import type { BeatProps, Move, TimeSignature, TrackProps } from '@fretline/song-core';
+import type { BeatProps, Move, SongInfo, TimeSignature, TrackProps } from '@fretline/song-core';
 
 export type EditCommand =
   | { kind: 'move'; move: Move }
@@ -39,6 +39,9 @@ export type EditCommand =
   | { kind: 'barTempo'; bpm: number | null }
   | { kind: 'barMarker'; text: string | null }
   | { kind: 'timeSignature'; ts: TimeSignature | null }
+  | { kind: 'songInfo'; info: SongInfo }
+  | { kind: 'songTempo'; bpm: number }
+  | { kind: 'songTimeSignature'; ts: TimeSignature }
   | { kind: 'addSection' }
   | { kind: 'renameSection'; name: string }
   | { kind: 'sectionRepeat'; times: number | null }

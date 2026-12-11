@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { BASS_TUNINGS, GUITAR_TUNINGS, LIMITS, type Track } from '@fretline/song-core';
+  import { BASS_TUNINGS, GUITAR_TUNINGS, LIMITS, STRING_COUNTS, firstAscendingString, parsePitch, type Track } from '@fretline/song-core';
   import type { App } from '../app.svelte.ts';
 
   let { app }: { app: App } = $props();
@@ -30,6 +30,38 @@
     }
     if (n !== (t.capo ?? 0)) app.runEdit({ kind: 'trackProps', trackId: t.id, props: { capo: n } });
   }
+  // Custom tuning: one pitch per string, highest first, applied with the keep-pitches/keep-frets choice below.
+  let custom = $state<{ id: string; pitches: string[]; name: string } | null>(null);
+  const CUSTOM = '__custom';
+  const customError = $derived.by(() => {
+    if (!custom) return '';
+    const bad = custom.pitches.findIndex((p) => parsePitch(p.trim()) === null);
+    if (bad >= 0) return `String ${bad + 1}: write a pitch like E2 or F#3.`;
+    const up = firstAscendingString(custom.pitches.map((p) => parsePitch(p.trim())!));
+    return up ? `String ${up} is higher than string ${up - 1}; list strings from the highest down.` : '';
+  });
+  function openCustom(t: Track) {
+    custom = { id: t.id, pitches: [...(t.tuning ?? [])], name: t.tuningName ?? '' };
+  }
+  function addString(t: Track, delta: 1 | -1) {
+    if (!custom) return;
+    const { min, max } = STRING_COUNTS[t.kind as 'guitar' | 'bass'];
+    const n = custom.pitches.length + delta;
+    if (n < min || n > max) return;
+    custom.pitches = delta > 0 ? [...custom.pitches, custom.pitches.at(-1) ?? 'E2'] : custom.pitches.slice(0, -1);
+  }
+  function applyCustom(t: Track) {
+    if (!custom || customError) return;
+    const tuning = custom.pitches.map((p) => p.trim());
+    app.runEdit({ kind: 'retune', trackId: t.id, tuning, keep, name: custom.name.trim() || undefined });
+    custom = null;
+  }
+  function onTuning(t: Track, el: HTMLSelectElement) {
+    if (el.value === CUSTOM) {
+      openCustom(t);
+      el.value = presetOf(t);
+    } else retune(t, el.value);
+  }
   function retune(t: Track, name: string) {
     const tuning = presets(t).find(([n]) => n === name)?.[1];
     if (tuning) app.runEdit({ kind: 'retune', trackId: t.id, tuning, keep, name });
@@ -54,13 +86,14 @@
           <input class="name" maxlength="40" aria-label="Track {i + 1} name" value={t.name} onchange={(e) => rename(t, e.currentTarget)} />
           <span class="kind">{t.kind}</span>
           {#if fretted(t)}
-            <select aria-label="{t.name} tuning" value={presetOf(t)} onchange={(e) => retune(t, e.currentTarget.value)}>
+            <select aria-label="{t.name} tuning" value={presetOf(t)} onchange={(e) => onTuning(t, e.currentTarget)}>
               {#if !presetOf(t)}
                 <option value="">{t.tuningName ?? t.tuning?.join(' ')}</option>
               {/if}
               {#each presets(t) as [name] (name)}
                 <option value={name}>{name}</option>
               {/each}
+              <option value={CUSTOM}>Custom…</option>
             </select>
             <label class="capo">
               Capo
@@ -75,6 +108,29 @@
             disabled={t.id === editing || song.tracks.length === 1}
             onclick={() => app.runEdit({ kind: 'removeTrack', trackId: t.id })}>Remove</button
           >
+          {#if custom?.id === t.id}
+            <div class="custom">
+              <div class="strings" role="group" aria-label="{t.name} custom tuning">
+                {#each custom.pitches as _p, k (k)}
+                  <label>
+                    {k + 1}
+                    <input aria-label="{t.name} string {k + 1}" maxlength="4" bind:value={custom.pitches[k]} />
+                  </label>
+                {/each}
+                <button type="button" aria-label="Add string" title="Add a string" onclick={() => addString(t, 1)}>+</button>
+                <button type="button" aria-label="Remove string" title="Remove the lowest string" onclick={() => addString(t, -1)}>−</button>
+              </div>
+              <label class="tname">
+                Name (optional)
+                <input maxlength="40" aria-label="{t.name} tuning name" bind:value={custom.name} />
+              </label>
+              <p class="err" role="status">{customError}</p>
+              <div class="row">
+                <button type="button" disabled={!!customError} onclick={() => applyCustom(t)}>Apply tuning</button>
+                <button type="button" onclick={() => (custom = null)}>Cancel</button>
+              </div>
+            </div>
+          {/if}
         </li>
       {/each}
     </ul>
@@ -131,6 +187,40 @@
   }
   .name {
     min-width: 0;
+  }
+  .custom {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 6px 0 2px 1.5em;
+  }
+  .strings {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 6px;
+  }
+  .strings label,
+  .tname {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+  .strings input {
+    width: 3.6em;
+  }
+  .err {
+    margin: 0;
+    min-height: 1.2em;
+    font-size: 12px;
+    color: var(--error, #e5484d);
+  }
+  .row {
+    display: flex;
+    gap: 8px;
   }
   .kind {
     color: var(--text-dim);

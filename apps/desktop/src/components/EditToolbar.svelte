@@ -157,6 +157,7 @@
       onmousedown={keep}
       onclick={() => (app.inspectorOpen = !app.inspectorOpen)}>Props</button
     >
+    <button title="Song info: title, artist, description, tempo, time signature" onmousedown={keep} onclick={() => (app.songInfoOpen = true)}>Info</button>
     <button title="Tracks: add, remove, tuning, capo, which track you edit" onmousedown={keep} onclick={() => (app.trackSetupOpen = true)}>Tracks</button>
     <button title="Song history (Ctrl+Shift+H)" onmousedown={keep} onclick={() => void app.openHistory()} disabled={!app.canShowHistory}
       >History</button

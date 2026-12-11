@@ -211,6 +211,59 @@ export function setTimeSignature(song: Song, caret: Caret, ts: TimeSignature | n
   return finish(out, { ...caret, beat: 0 }, r.dropped);
 }
 
+/** Check a time signature the way every meter edit does. */
+function checkMeter(ts: TimeSignature): void {
+  const [n, d] = ts;
+  if (!Number.isInteger(n) || n < 1 || n > 32 || !(TIME_SIGNATURE_DENOMINATORS as readonly number[]).includes(d))
+    throw new EditError(`${n}/${d} isn't a time signature Fretline can write.`);
+}
+
+/** Set the song's starting tempo (bars with their own tempo keep it). */
+export function setSongTempo(song: Song, caret: Caret, bpm: number): StructureResult {
+  if (!Number.isFinite(bpm) || bpm < 20 || bpm > 400) throw new EditError('Tempo must be 20–400 BPM.');
+  return finish({ ...song, tempo: Math.round(bpm * 100) / 100 }, caret, 0);
+}
+
+/**
+ * Set the song's own time signature: the meter of every bar that doesn't write one itself.
+ * Bars whose length changes are cut or padded with rests; `dropped` counts the notes cut off.
+ */
+export function setSongTimeSignature(song: Song, caret: Caret, ts: TimeSignature): StructureResult {
+  checkMeter(ts);
+  const r = refit({ ...song, timeSignature: [ts[0], ts[1]] as Song['timeSignature'] });
+  return finish(r.song, { ...caret, beat: 0 }, r.dropped);
+}
+
+/** Title, artist and description: `undefined` leaves a field alone, "" removes artist or description. */
+export interface SongInfo {
+  title?: string;
+  artist?: string;
+  description?: string;
+}
+
+export function setSongInfo(song: Song, caret: Caret, info: SongInfo): StructureResult {
+  const meta = { ...song.meta };
+  if (info.title !== undefined) {
+    const t = info.title.trim();
+    if (!t) throw new EditError('A song needs a title.');
+    if (t.length > 120) throw new EditError('A title can be at most 120 characters.');
+    meta.title = t;
+  }
+  if (info.artist !== undefined) {
+    const a = info.artist.trim();
+    if (a.length > 120) throw new EditError('An artist can be at most 120 characters.');
+    if (a) meta.artist = a;
+    else delete meta.artist;
+  }
+  if (info.description !== undefined) {
+    const d = info.description.trim();
+    if (d.length > 2000) throw new EditError('A description can be at most 2000 characters.');
+    if (d) meta.description = d;
+    else delete meta.description;
+  }
+  return finish({ ...song, meta }, caret, 0);
+}
+
 // ── Sections and the arrangement ───────────────────────────────────────────
 
 /** An id for a new section from its name, unique in the song ("Verse 2" → "verse-2", then "verse-2-b"). */
