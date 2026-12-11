@@ -2004,7 +2004,8 @@ export class App {
   }
 
   cycleView(): void {
-    this.setView(this.view === 'page' ? 'horizontal' : 'page');
+    const order: ViewMode[] = ['page', 'horizontal', 'highway'];
+    this.setView(order[(order.indexOf(this.view) + 1) % order.length]!);
   }
 
   setZoom(zoom: number): void {

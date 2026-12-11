@@ -45,6 +45,7 @@
   <div class="segmented" role="group" aria-label="Score view" title={tip('Switch view', 'cycleView')}>
     <button class:on={app.view === 'page'} aria-pressed={app.view === 'page'} onclick={() => app.setView('page')}>Page</button>
     <button class:on={app.view === 'horizontal'} aria-pressed={app.view === 'horizontal'} onclick={() => app.setView('horizontal')}>Strip</button>
+    <button class:on={app.view === 'highway'} aria-pressed={app.view === 'highway'} onclick={() => app.setView('highway')}>Highway</button>
   </div>
   {#if app.settings.display.tabEditor}
     <button

@@ -110,7 +110,8 @@ describe('settings', () => {
       mute: [1],
       shown: [0, 2],
     });
-    expect(mergeViewState({ speed: 9, view: 'highway' })).toEqual({ speed: 2 });
+    expect(mergeViewState({ speed: 9, view: 'highway' })).toEqual({ speed: 2, view: 'highway' });
+    expect(mergeViewState({ view: 'cube' })).toEqual({});
     expect(mergeViewState({ goalBpm: 152.4 })).toEqual({ goalBpm: 152 });
     expect(mergeViewState({ goalBpm: 9999 })).toEqual({ goalBpm: 400 });
     expect(mergeViewState({ goalBpm: 'fast' })).toEqual({});

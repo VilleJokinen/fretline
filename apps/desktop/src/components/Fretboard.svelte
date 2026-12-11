@@ -27,6 +27,10 @@
   let drawn = '';
   let dirty = true;
   const ranges = new Map<number, FretRange>();
+  let latency = 0;
+  $effect(() => {
+    latency = app.autoLatencyMs + app.settings.audio.latencyOffsetMs;
+  });
 
   $effect(() => {
     void track;
@@ -54,7 +58,8 @@
     const t = track;
     const tl = app.timeline;
     if (canvas && t && tl && w > 0 && h > 0) {
-      const ms = app.clock.now();
+      // Same latency compensation as the score cursor, so the notes light up when you hear them.
+      const ms = Math.max(0, app.clock.now() - (app.clock.isPlaying ? latency : 0));
       const { cur, next } = beatsAt(t, ms);
       const range = rangeAt(t, tl, ms, ranges);
       const theme = document.documentElement.dataset.theme ?? '';

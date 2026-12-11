@@ -31,8 +31,8 @@
 |---|---|---|---|
 | **Tab (page)** | alphaTab | ✔ | Default. Reading ahead, page layout, wraps lines |
 | **Tab (horizontal)** | alphaTab `LayoutMode.Horizontal` | ✔ | Single scrolling line, cursor fixed at ~30 % from left. Best for play-along |
-| **Fretboard** | Custom Canvas 2D | ✔ (0.8) | Shows current and next beat's finger positions |
-| **Highway** | Custom WebGL2 | M5 | Rocksmith-style: notes travel toward a strike line |
+| **Fretboard** | Custom Canvas 2D | ✔ | Shows current and next beat's finger positions |
+| **Highway** | Custom WebGL2 | ✔ | Rocksmith-style: notes travel toward a strike line |
 | Standard notation | alphaTab `\staff {score}` | toggle | Off by default (user reads tab) |
 
 The tab view must look good and be fast before any other view gets work.
@@ -77,11 +77,15 @@ alphaTab styling goes through its display resources (colours, fonts) in `setting
 - The canvas is exposed to screen readers as an image whose label lists the current and next notes (`string 3 fret 5`).
 - Drawn on a single `<canvas>` with `devicePixelRatio` scaling. Redraws **only when the beat changes**, not every frame.
 
-## Highway view (M5)
+## Highway view
 
 - WebGL2 (raw or a thin helper; PixiJS only if it proves necessary). Instanced quads for notes, one draw call per frame for notes and one for the board.
 - Note geometry built once per song from the expanded timeline (song-core gives `{timeMs, durMs, string, fret, techniques}`), uploaded as a static buffer. Per frame, only a uniform (`currentTimeMs`) changes. CPU cost per frame is essentially zero.
-- Look-ahead window: 3 s at 100 % speed, scaled with speed so note spacing stays readable.
+- Look-ahead window: 3 s at 100 % speed, scaled with speed so note spacing stays readable (0.75–6 s).
+- Pick it with the Highway button, `V` (cycles Page, Strip, Highway) or Settings → Display. It is drawn over a horizontal score that keeps rendering underneath, so the clock, loops and the cursor stay as they are. Edit mode shows the strip score instead.
+- Lanes run lowest string on the left (the player's view), in the string colours; the strike line is at the bottom. Heads are rounded boxes with the fret number (× for dead notes) from a glyph atlas drawn once. Sustains are a thin bar behind the head, ties continue as a sustain only. Bar lines are bright, beat lines faint. Played notes fade out within 250 ms.
+- The perspective sets `w` per vertex so the number texture is interpolated correctly. Draw calls per frame: board, lines, notes (heads and sustains in one instanced draw).
+- It uses the same latency-compensated clock as the score cursor. If WebGL 2 or the graphics context is lost, a message offers Page view.
 
 ## Library
 
