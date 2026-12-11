@@ -210,6 +210,7 @@ export class App {
   inspectorOpen = $state(false);
   /** The Tracks dialog of the editor (add, remove, retune, switch track). */
   trackSetupOpen = $state(false);
+  songInfoOpen = $state(false);
   /** The song warnings list (from the status line). */
   diagnosticsOpen = $state(false);
   /** Autosave state for the edit status line. */
@@ -2300,6 +2301,7 @@ export class App {
     this.inspectorOpen = false;
     this.diagnosticsOpen = false;
     this.trackSetupOpen = false;
+    this.songInfoOpen = false;
     if (ed && ed.song !== this.songData) this.songData = ed.song;
     if (restoreTracks && this.shownBeforeEdit?.length) this.player?.showTracks(this.shownBeforeEdit);
     this.shownBeforeEdit = null;

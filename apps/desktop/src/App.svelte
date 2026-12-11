@@ -13,6 +13,7 @@
   import EditToolbar from './components/EditToolbar.svelte';
   import EditInspector from './components/EditInspector.svelte';
   import TrackSetupDialog from './components/TrackSetupDialog.svelte';
+  import SongInfoDialog from './components/SongInfoDialog.svelte';
   import NewSongDialog from './components/NewSongDialog.svelte';
   import HistoryDialog from './components/HistoryDialog.svelte';
   import ShareDialog from './components/ShareDialog.svelte';
@@ -176,6 +177,7 @@
 <HistoryDialog {app} />
 <ShareDialog {app} />
 <TrackSetupDialog {app} />
+<SongInfoDialog {app} />
 <ShortcutHelp {app} />
 <CommandPalette {app} />
 

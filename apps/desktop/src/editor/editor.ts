@@ -33,6 +33,9 @@ import {
   addTrack,
   removeTrack,
   setTrackProps,
+  setSongInfo,
+  setSongTempo,
+  setSongTimeSignature,
   retuneTrack,
   type TrackResult,
   rangeOf,
@@ -104,6 +107,9 @@ const KEEPS_SELECTION = new Set<EditCommand['kind']>([
   'renameSection',
   'sectionRepeat',
   'trackProps',
+  'songInfo',
+  'songTempo',
+  'songTimeSignature',
 ]);
 /** Commands that act on the selection when there is one. */
 const USES_SELECTION = new Set<EditCommand['kind']>(['copy', 'cut', 'paste', 'duplicateSelection', 'deleteNote', 'deleteBeat', 'exit']);
@@ -399,6 +405,14 @@ export class EditorSession {
       case 'timeSignature': {
         const r = setTimeSignature(s, c, cmd.ts);
         return this.commit(r, 'Time signature', undefined, dropped(r.dropped));
+      }
+      case 'songInfo':
+        return this.commit(setSongInfo(s, c, cmd.info), 'Song info');
+      case 'songTempo':
+        return this.commit(setSongTempo(s, c, cmd.bpm), 'Song tempo');
+      case 'songTimeSignature': {
+        const r = setSongTimeSignature(s, c, cmd.ts);
+        return this.commit(r, 'Song time signature', undefined, dropped(r.dropped));
       }
       case 'undo':
       case 'redo': {

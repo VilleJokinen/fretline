@@ -587,3 +587,55 @@ test('keys: add a keys track, play notes on rows, transpose, click a staff posit
   expect(await pitches()).toEqual(['C4']);
   expect(errors).toEqual([]);
 });
+
+test('song info: edit title, artist, description, tempo and time signature; undo', async ({ page }) => {
+  const errors = await importAndEdit(page);
+  const song = async () => await editSong(page);
+  const startMeter = (await song()).timeSignature;
+  await page.getByRole('toolbar', { name: 'Tab editor' }).getByRole('button', { name: 'Info' }).click();
+  const dlg = page.getByRole('dialog', { name: 'Song info' });
+  await dlg.getByLabel('Artist').fill('The Testers');
+  await dlg.getByLabel('Description').fill('Drop C# riff.\nPlay it loud.');
+  await dlg.getByLabel('Title').fill('Renamed');
+  await dlg.getByLabel('Tempo (BPM)').fill('77');
+  await dlg.getByLabel('Tempo (BPM)').blur();
+  await dlg.getByLabel('Beats per bar').fill('3');
+  await dlg.getByLabel('Beats per bar').blur();
+  await dlg.getByLabel('Beat unit').selectOption('8');
+  expect(await song()).toMatchObject({
+    tempo: 77,
+    timeSignature: [3, 8],
+    meta: { title: 'Renamed', artist: 'The Testers', description: 'Drop C# riff.\nPlay it loud.' },
+  });
+  // A refused value goes back to what the song has.
+  await dlg.getByLabel('Tempo (BPM)').fill('9999');
+  await dlg.getByLabel('Tempo (BPM)').blur();
+  await expect(dlg.getByLabel('Tempo (BPM)')).toHaveValue('77');
+  await dlg.getByRole('button', { name: 'Done' }).click();
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  expect((await song()).timeSignature).toEqual(startMeter);
+  expect(errors).toEqual([]);
+});
+
+test('tracks: custom tuning with per-string pitches', async ({ page }) => {
+  const errors = await importAndEdit(page);
+  const song = async () => await editSong(page);
+  await page.getByRole('toolbar', { name: 'Tab editor' }).getByRole('button', { name: 'Tracks' }).click();
+  const dlg = page.getByRole('dialog', { name: 'Tracks' });
+  const gtr = (await song()).tracks[0];
+  await dlg.getByLabel(`${gtr.name} tuning`).selectOption('__custom');
+  await dlg.getByLabel(`${gtr.name} string 6`).fill('Q2');
+  await expect(dlg.getByRole('button', { name: 'Apply tuning' })).toBeDisabled();
+  await dlg.getByLabel(`${gtr.name} string 6`).fill('B1');
+  await dlg.getByLabel(`${gtr.name} tuning name`).fill('Low B');
+  await dlg.getByLabel('Keep the frets').check();
+  await dlg.getByRole('button', { name: 'Apply tuning' }).click();
+  const t = (await song()).tracks[0];
+  expect(t.tuning[5]).toBe('B1');
+  expect(t.tuningName).toBe('Low B');
+  await dlg.getByRole('button', { name: 'Done' }).click();
+  await page.keyboard.press('Control+z');
+  expect((await song()).tracks[0].tuning).toEqual(gtr.tuning);
+  expect(errors).toEqual([]);
+});

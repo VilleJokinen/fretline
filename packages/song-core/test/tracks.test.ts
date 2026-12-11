@@ -118,3 +118,18 @@ describe('track ops', () => {
     expect(r.song.sections[0]!.bars[0]!.tracks!.bass2).toEqual({ pattern: 'root' });
   });
 });
+
+describe('custom tunings', () => {
+  test('retunes to a tuning that is no preset, keeping pitches, with a name or without', () => {
+    const tuning = ['D4', 'A3', 'F3', 'C3', 'G2', 'C2'];
+    const r = retuneTrack(song(), 'gtr', tuning, 'pitches', 'My open C');
+    expect(r.song.tracks[0]).toMatchObject({ tuning, tuningName: 'My open C' });
+    ok(r.song);
+    const un = retuneTrack(r.song, 'gtr', tuning, 'frets');
+    expect(un.song.tracks[0]!.tuningName).toBeUndefined();
+  });
+  test('refuses a pitch that is not one, and strings listed low to high', () => {
+    expect(() => retuneTrack(song(), 'gtr', ['E4', 'B3', 'G3', 'D3', 'A2', 'H2'], 'frets')).toThrow(EditError);
+    expect(() => retuneTrack(song(), 'gtr', ['E2', 'A2', 'D3', 'G3', 'B3', 'E4'], 'frets')).toThrow(EditError);
+  });
+});
