@@ -347,6 +347,12 @@
           (v) => app.updateSettings((s) => (s.display.editorHearNotes = v)),
           'Plays the beat under the caret after you type a fret, hit or note, or step onto it with Alt+← →.',
         )}
+        {@render toggle(
+          'Key hints on a new song',
+          app.settings.display.editorHint,
+          (v) => app.updateSettings((s) => (s.display.editorHint = v)),
+          'Shows the main editor keys above a song that has no notes yet.',
+        )}
         <h4>Experimental</h4>
         {@render toggle(
           'Transcribe takes to tab',

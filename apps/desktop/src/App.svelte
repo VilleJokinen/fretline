@@ -13,6 +13,7 @@
   import ScoreView from './components/ScoreView.svelte';
   import EditToolbar from './components/EditToolbar.svelte';
   import EditInspector from './components/EditInspector.svelte';
+  import EditHint from './components/EditHint.svelte';
   import TrackSetupDialog from './components/TrackSetupDialog.svelte';
   import SongInfoDialog from './components/SongInfoDialog.svelte';
   import NewSongDialog from './components/NewSongDialog.svelte';
@@ -141,6 +142,7 @@
     {/if}
     {#if app.editing}
       <EditToolbar {app} />
+      {#if app.editEmpty && app.settings.display.editorHint}<EditHint {app} />{/if}
       {#if app.inspectorOpen}<EditInspector {app} />{/if}
     {/if}
     <div class="stage">
