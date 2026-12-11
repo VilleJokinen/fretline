@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
   assignFingering,
+  fingerPassage,
   BP_BINS,
   BP_MIDI_OFFSET,
   buildDraft,
@@ -90,6 +91,43 @@ describe('assignFingering', () => {
     }
     expect(out[1]!.map((n) => `${n.s}:${n.f}`)).toContain('6:3');
     expect(out[2]).toEqual([]);
+  });
+
+  test('power chords stay on adjacent strings, not split around an open string', () => {
+    // G5 = G2 D3 G3: 6/3 5/5 4/5, not 6/3 4/0 3/0.
+    const out = assignFingering([{ ms: 0, notes: [{ midi: 43 }, { midi: 50 }, { midi: 55 }] }], STD_MIDI);
+    expect(out[0]!.map((n) => `${n.s}/${n.f}`)).toEqual(['4/5', '5/5', '6/3']);
+  });
+
+  test('no stretch over five frets when another voicing exists', () => {
+    const wide = { maxSpan: 5 };
+    const out = assignFingering([{ ms: 0, notes: [{ midi: 41 }, { midi: 64 }] }], STD_MIDI, { weights: wide });
+    const fretted = out[0]!.map((n) => n.f).filter((f) => f > 0);
+    expect(Math.max(...fretted) - Math.min(...fretted)).toBeLessThanOrEqual(5);
+  });
+
+  test('a repeated riff gets the same fingering every time', () => {
+    const riff = [50, 52, 55, 57, 55, 52];
+    const groups = Array.from({ length: 4 }, (_, r) =>
+      riff.map((m, i) => ({ ms: (r * riff.length + i) * 160, notes: [{ midi: m }] })),
+    ).flat();
+    // A high note between repeats pulls the hand up the neck for some of them.
+    groups.splice(12, 0, { ms: 12 * 160 - 80, notes: [{ midi: 79 }] });
+    const out = assignFingering(groups, STD_MIDI).map((g) => g.map((n) => `${n.s}/${n.f}`).join());
+    const reps = [out.slice(0, 6), out.slice(6, 12), out.slice(13, 19), out.slice(19, 25)].map((x) => x.join(' '));
+    expect(new Set(reps).size).toBe(1);
+  });
+
+  test('alternatives are other valid positions of the same notes, ranked by extra cost', () => {
+    const res = fingerPassage([{ ms: 0, notes: [{ midi: 57 }] }], STD_MIDI, { alternatives: 3 });
+    expect(res[0]!.notes).toHaveLength(1);
+    const alts = res[0]!.alternatives;
+    expect(alts.length).toBeGreaterThan(0);
+    for (const a of alts) {
+      expect(STD_MIDI[a.notes[0]!.s - 1]! + a.notes[0]!.f).toBe(57);
+      expect(a.notes[0]!.s).not.toBe(res[0]!.notes[0]!.s);
+    }
+    expect(alts.map((a) => a.cost)).toEqual([...alts.map((a) => a.cost)].sort((x, y) => x - y));
   });
 });
 
