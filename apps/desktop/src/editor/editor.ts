@@ -131,6 +131,14 @@ export class EditorSession {
    * previous note value). Set by the length keys and by typing on a note; a quarter to start.
    */
   pen: { d: number; dots: number } = { d: 4, dots: 0 };
+  /**
+   * Insert mode (docs/20 item 12, off by default): a note typed on a beat that already sounds goes
+   * on a new beat before it, and the rest of the bar moves along (the barline cuts what overflows).
+   * Typing more notes on the new beat builds a chord there.
+   */
+  insertMode = false;
+  /** The beat the last note was typed on, so a chord's second note doesn't insert another beat. */
+  private lastEntry: string | null = null;
 
   /** The selected range, or null. */
   selection(): Range | null {
@@ -213,6 +221,28 @@ export class EditorSession {
     }
   }
 
+  /**
+   * A note typed at the caret: `then` puts it on the beat. In overwrite mode the beat first takes
+   * the pen length if it is a rest (`penned`); in insert mode a beat that already sounds gets a new
+   * beat of the pen length before it.
+   */
+  private entry(then: (r: EditResult) => EditResult, label: string, key?: string): Outcome {
+    const c = this.caret;
+    const here = `${c.trackId}:${c.bar}:${c.beat}`;
+    const beat = this.beat();
+    if (this.insertMode && !beat.rest && this.lastEntry !== here) {
+      this.history.seal();
+      const ins = insertRest(this.song, c, this.pen.d, this.pen.dots);
+      const r = EditorSession.chain(ins, then);
+      const out = this.commit({ ...r, dropped: ins.dropped } as EditResult, 'Insert note', key, dropped(ins.dropped));
+      this.lastEntry = `${this.caret.trackId}:${this.caret.bar}:${this.caret.beat}`;
+      return out;
+    }
+    const out = this.commit(EditorSession.chain(this.penned(), then), label, key);
+    this.lastEntry = `${this.caret.trackId}:${this.caret.bar}:${this.caret.beat}`;
+    return out;
+  }
+
   /** `then` applied after `first`, as one edit. */
   private static chain(first: EditResult, then: (r: EditResult) => EditResult): EditResult {
     const r = then(first);
@@ -240,6 +270,10 @@ export class EditorSession {
   /** Run one command. `now` is a ms timestamp, for the two-digit fret window. */
   run(cmd: EditCommand, now = performance.now()): Outcome {
     if (cmd.kind !== 'digit') this.digit = null;
+    // A chord: notes typed on one beat, moving between strings, don't insert a beat each.
+    const sameBeat =
+      cmd.kind === 'digit' || cmd.kind === 'dead' || (cmd.kind === 'move' && (cmd.move === 'stringUp' || cmd.move === 'stringDown'));
+    if (!sameBeat) this.lastEntry = null;
     try {
       return this.exec(cmd, now);
     } catch (e) {
@@ -312,17 +346,18 @@ export class EditorSession {
         this.digit = joined !== null && joined <= max ? null : { value: cmd.digit, at: now, caret: c };
         const key = `fret:${c.bar}:${c.beat}:${c.string}`;
         if (joined === null || joined > max) this.history.seal();
-        return this.commit(
-          EditorSession.chain(this.penned(), (p) => setFret(p.song, p.caret, fret)),
-          `Fret ${fret}`,
-          key,
-        );
+        return this.entry((p) => setFret(p.song, p.caret, fret), `Fret ${fret}`, key);
       }
       case 'dead':
-        return this.commit(
-          EditorSession.chain(this.penned(), (p) => setFret(p.song, p.caret, 'x')),
-          'Dead note',
-        );
+        return this.entry((p) => setFret(p.song, p.caret, 'x'), 'Dead note');
+      case 'insertMode':
+        this.insertMode = !this.insertMode;
+        return {
+          ...NONE,
+          message: this.insertMode
+            ? 'Insert mode: notes typed on a note go on a new beat before it (Shift+Insert to turn off).'
+            : 'Overwrite mode: notes typed replace what is there.',
+        };
       case 'fretAt': {
         if (this.kind === 'drums' || this.kind === 'keys') throw new EditError('The fretboard edits guitar and bass tracks.');
         this.history.seal();
@@ -499,10 +534,7 @@ export class EditorSession {
       case 'digit':
       case 'dead':
         this.history.seal();
-        return this.commit(
-          EditorSession.chain(this.penned(), (p) => toggleDrum(p.song, p.caret)),
-          'Drum hit',
-        );
+        return this.entry((p) => toggleDrum(p.song, p.caret), 'Drum hit');
       case 'deleteNote':
         return this.commit(removeDrum(s, c), 'Remove hit');
       case 'tech':
@@ -531,10 +563,7 @@ export class EditorSession {
       case 'digit':
       case 'dead':
         this.history.seal();
-        return this.commit(
-          EditorSession.chain(this.penned(), (p) => togglePitch(p.song, p.caret)),
-          'Note',
-        );
+        return this.entry((p) => togglePitch(p.song, p.caret), 'Note');
       case 'deleteNote':
         return this.commit(removePitch(s, c), 'Remove note');
       case 'tech':
