@@ -277,6 +277,12 @@ export class App {
   daily = $state.raw<DailyGoal | null>(null);
 
   readonly clock = new PlaybackClock();
+  /** The system's "reduce motion" preference; see {@link reducedMotion}. */
+  private osReducedMotion = $state(false);
+  /** Reduced motion: the setting, or the operating system asking for it. */
+  get reducedMotion(): boolean {
+    return this.settings.display.reducedMotion || this.osReducedMotion;
+  }
   player: AlphaTabPlayer | null = null;
   /** Recording takes (docs/16); desktop only. */
   readonly rec: RecordSession | null;
@@ -323,6 +329,11 @@ export class App {
       if (events.length) this.lastPracticed = { ...this.lastPracticed, [id]: Date.now() };
       if (events.some((e) => e.e === 'session_end')) this.scheduleDaily([id]);
     });
+    if (typeof matchMedia === 'function') {
+      const mq = matchMedia('(prefers-reduced-motion: reduce)');
+      this.osReducedMotion = mq.matches;
+      mq.addEventListener?.('change', (e) => (this.osReducedMotion = e.matches));
+    }
     this.settings = mergeSettings(store.get('settings'));
     this.newSongs = this.loadNewSongs();
     this.keymap = buildKeymap(this.settings.shortcuts);

@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import type { App } from '../app.svelte.ts';
   import { barIndexAtTick, msToTick } from '../player/timeline.ts';
+  import { followScrollLeft } from '../views/follow.ts';
 
   let { app }: { app: App } = $props();
 
@@ -22,7 +23,7 @@
 
   $effect(() => {
     latency = app.autoLatencyMs + app.settings.audio.latencyOffsetMs;
-    reducedMotion = app.settings.display.reducedMotion;
+    reducedMotion = app.reducedMotion;
   });
   $effect(() => {
     horizontal = app.view !== 'page';
@@ -161,7 +162,8 @@
         const sought = tick !== lastFollowTick;
         lastFollowTick = tick;
         if (app.clock.isPlaying || (sought && !app.editing)) {
-          scroller.scrollLeft = c.x - scroller.clientWidth * 0.3;
+          const to = followScrollLeft(c.x, scroller.scrollLeft, scroller.clientWidth, reducedMotion);
+          if (to !== null) scroller.scrollLeft = to;
         }
       }
     };

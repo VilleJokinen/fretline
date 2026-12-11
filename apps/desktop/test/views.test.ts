@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { followScrollLeft } from '../src/views/follow.ts';
 import { buildTimeline, type RawBar } from '../src/player/timeline.ts';
 import { fretRange, fretX, stringY } from '../src/views/fretboardGeometry.ts';
 import { beatsAt, rangeAt } from '../src/views/fretboardState.ts';
@@ -220,5 +221,23 @@ describe('string colours in the tab', () => {
   test('colours that already read are left alone', () => {
     expect(tabStringColor(1, 'dark').toLowerCase()).toBe(stringColor(1).toLowerCase());
     expect(tabStringColor(3, 'dark').toLowerCase()).toBe(stringColor(3).toLowerCase());
+  });
+});
+
+describe('horizontal follow', () => {
+  test('continuous follow keeps the cursor at 30 %', () => {
+    expect(followScrollLeft(1000, 0, 1000, false)).toBe(700);
+    expect(followScrollLeft(100, 0, 1000, false)).toBe(0);
+  });
+  test('reduced motion flips a page when the cursor nears the right edge', () => {
+    // Cursor well inside the page: no scroll at all.
+    expect(followScrollLeft(500, 0, 1000, true)).toBeNull();
+    expect(followScrollLeft(890, 0, 1000, true)).toBeNull();
+    // Past 90 %: the next page starts with the cursor at 10 %.
+    expect(followScrollLeft(950, 0, 1000, true)).toBe(850);
+    // After a seek backwards, off the left edge: flip back.
+    expect(followScrollLeft(200, 1000, 1000, true)).toBe(100);
+    // Never a negative scroll.
+    expect(followScrollLeft(20, 500, 1000, true)).toBe(0);
   });
 });

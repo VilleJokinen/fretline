@@ -99,7 +99,7 @@
           <button
             class="grade good"
             class:ask={app.awaitingGrade}
-            class:still={app.settings.display.reducedMotion}
+            class:still={app.reducedMotion}
             class:on={app.lastGrade === 'good' && !app.awaitingGrade}
             onclick={() => app.grade('good')}
             disabled={!app.awaitingGrade}
@@ -109,7 +109,7 @@
           <button
             class="grade bad"
             class:ask={app.awaitingGrade}
-            class:still={app.settings.display.reducedMotion}
+            class:still={app.reducedMotion}
             class:on={app.lastGrade === 'bad' && !app.awaitingGrade}
             onclick={() => app.grade('bad')}
             disabled={!app.awaitingGrade}

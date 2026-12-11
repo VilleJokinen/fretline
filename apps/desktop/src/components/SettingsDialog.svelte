@@ -280,7 +280,7 @@
           'Reduced motion',
           app.settings.display.reducedMotion,
           (v) => app.updateSettings((s) => (s.display.reducedMotion = v)),
-          'No smooth scrolling while following playback.',
+          'Follows playback a page at a time instead of scrolling continuously, and drops other animation. Follows your system setting too.',
         )}
         {#if app.rec}
           {@const rec = app.rec}

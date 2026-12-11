@@ -64,7 +64,8 @@ The tab view must look good and be fast before any other view gets work.
    In the tab the colours apply to fret numbers (Settings → General → Views). The yellow, and the blue on the dark theme, would fail as text, so `tabStringColor` moves each colour toward the text colour only as far as needed to reach 4.5:1 against the score background. This is the one place rule 2's 7:1 is relaxed (AA, not AAA), because the colour carries the string; turn the option off for 7:1 black or white numbers. The fretboard and highway draw the colours as fills and use them unchanged.
 
 9. **No motion that isn't information.** No decorative animations. Only the cursor, the scroll and the highway move.
-10. **Reduced-motion setting** switches the horizontal view from continuous scroll to page-flip per line.
+10. **Reduced motion** (Settings → Display, or the system's "reduce motion" preference, which counts too) switches the Strip view from continuous scroll to page-flip: the score stays still until the cursor passes 90 % of the width, then the next page starts with it at 10 %. The page view's smooth scrolling and the Trainer's pulse stop as well. The highway moves by design (the notes are the information), so it is unaffected; use Page view for a still score.
+11. **Accessibility checks.** `e2e/a11y.e2e.ts` runs axe-core (WCAG 2.1 A/AA) over the main screen, the fretboard and highway, and Settings in both themes, and checks the Tab order (a Skip to score link first, then top bar, library, score, transport), dialog focus and Esc, and the reduced-motion preference. The alphaTab score drawing is excluded: it is notation, not text.
 
 alphaTab styling goes through its display resources (colours, fonts) in `settings.display.resources`. The theme file maps app tokens to alphaTab resources so both themes stay in sync.
 
