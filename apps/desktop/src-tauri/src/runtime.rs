@@ -30,7 +30,14 @@ fn heartbeat_path(root: &Path) -> PathBuf {
 pub fn heartbeat(pid: u32, version: &str, now: u64, ui: &UiState) -> Value {
     let mut v = json!({ "pid": pid, "version": version, "updatedAt": iso8601(now) });
     let obj = v.as_object_mut().unwrap();
-    for key in ["openSongId", "position", "playing", "editor"] {
+    for key in [
+        "openSongId",
+        "position",
+        "playing",
+        "practice",
+        "tracks",
+        "editor",
+    ] {
         if let Some(x) = ui.0.get(key) {
             obj.insert(key.into(), x.clone());
         }
@@ -67,7 +74,7 @@ pub fn has_commands(root: &Path) -> bool {
     !command_files(root).is_empty()
 }
 
-/// Valid `open` and `audio` commands in queue order. Every file read is deleted: handled,
+/// Valid `open`, `audio`, `playback` and `mixer` commands in queue order. Every file read is deleted: handled,
 /// stale, unknown and malformed alike.
 pub fn take_commands(root: &Path, now: u64) -> Vec<Value> {
     let mut out = vec![];
@@ -80,7 +87,15 @@ pub fn take_commands(root: &Path, now: u64) -> Vec<Value> {
         let _ = fs::remove_file(&path);
         let fresh = created.is_some_and(|t| now.saturating_sub(t) <= COMMAND_MAX_AGE_MS);
         match cmd {
-            Some(c) if fresh && (is_open_command(&c) || is_audio_command(&c)) => out.push(c),
+            Some(c)
+                if fresh
+                    && (is_open_command(&c)
+                        || is_audio_command(&c)
+                        || is_playback_command(&c)
+                        || is_mixer_command(&c)) =>
+            {
+                out.push(c)
+            }
             Some(c) if fresh => eprintln!("ignoring unknown runtime command {stem}: {c}"),
             _ => eprintln!("dropping stale or unreadable runtime command {stem}"),
         }
@@ -106,6 +121,72 @@ fn is_audio_command(c: &Value) -> bool {
         && (reverb.is_some() || sound_font.is_some())
         && reverb_ok
         && font_ok
+}
+
+fn is_bool(c: &Value, key: &str) -> bool {
+    c.get(key).is_none_or(Value::is_boolean)
+}
+
+fn is_bar(v: &Value) -> bool {
+    v.as_u64().is_some_and(|n| n >= 1)
+}
+
+/// `playback`: any of playing, seek, speed (0.25–2), loop, metronome, countIn, trainer; at least one.
+fn is_playback_command(c: &Value) -> bool {
+    if c["v"] != 1 || c["cmd"] != "playback" {
+        return false;
+    }
+    let keys = [
+        "playing",
+        "seek",
+        "speed",
+        "loop",
+        "metronome",
+        "countIn",
+        "trainer",
+    ];
+    if !keys.iter().any(|k| c.get(*k).is_some()) {
+        return false;
+    }
+    let speed_ok = c
+        .get("speed")
+        .is_none_or(|s| s.as_f64().is_some_and(|x| (0.25..=2.0).contains(&x)));
+    let section_ok = |o: &Value| o.get("section").is_none_or(Value::is_string);
+    let seek_ok = c
+        .get("seek")
+        .is_none_or(|s| s.is_object() && section_ok(s) && s.get("bar").is_none_or(is_bar));
+    let loop_ok = c.get("loop").is_none_or(|l| {
+        l.is_object()
+            && section_ok(l)
+            && is_bool(l, "enabled")
+            && l.get("fromBar").is_none_or(is_bar)
+            && l.get("toBar").is_none_or(is_bar)
+    });
+    speed_ok
+        && seek_ok
+        && loop_ok
+        && ["playing", "metronome", "countIn", "trainer"]
+            .iter()
+            .all(|k| is_bool(c, k))
+}
+
+/// `mixer`: a non-empty `tracks` list of { index, mute?, solo?, volume? 0–1 }.
+fn is_mixer_command(c: &Value) -> bool {
+    c["v"] == 1
+        && c["cmd"] == "mixer"
+        && c["tracks"].as_array().is_some_and(|ts| {
+            !ts.is_empty()
+                && ts.iter().all(|t| {
+                    t["index"].as_u64().is_some()
+                        && is_bool(t, "mute")
+                        && is_bool(t, "solo")
+                        && t.get("volume")
+                            .is_none_or(|v| v.as_f64().is_some_and(|x| (0.0..=1.0).contains(&x)))
+                        && (t.get("mute").is_some()
+                            || t.get("solo").is_some()
+                            || t.get("volume").is_some())
+                })
+        })
 }
 
 /// Milliseconds since the epoch as `YYYY-MM-DDTHH:MM:SS.mmmZ`.
@@ -236,9 +317,40 @@ mod tests {
             &json!({ "v": 1, "cmd": "audio", "soundFont": "default" })
         ));
 
+        let playback = shared_fixture("playback-command.json");
+        assert!(is_playback_command(&playback));
+        assert!(!is_playback_command(&json!({ "v": 1, "cmd": "playback" })));
+        assert!(!is_playback_command(
+            &json!({ "v": 1, "cmd": "playback", "speed": 3 })
+        ));
+        assert!(!is_playback_command(
+            &json!({ "v": 1, "cmd": "playback", "loop": { "fromBar": 0 } })
+        ));
+        assert!(is_playback_command(
+            &json!({ "v": 1, "cmd": "playback", "playing": false })
+        ));
+        let mixer = shared_fixture("mixer-command.json");
+        assert!(is_mixer_command(&mixer));
+        assert!(!is_mixer_command(
+            &json!({ "v": 1, "cmd": "mixer", "tracks": [] })
+        ));
+        assert!(!is_mixer_command(
+            &json!({ "v": 1, "cmd": "mixer", "tracks": [{ "index": 0 }] })
+        ));
+        assert!(!is_mixer_command(
+            &json!({ "v": 1, "cmd": "mixer", "tracks": [{ "index": 0, "volume": 2 }] })
+        ));
+
         let expected = shared_fixture("heartbeat.json");
         let mut ui = UiState::default();
-        for key in ["openSongId", "position", "playing", "editor"] {
+        for key in [
+            "openSongId",
+            "position",
+            "playing",
+            "practice",
+            "tracks",
+            "editor",
+        ] {
             ui.0.insert(key.into(), expected[key].clone());
         }
         let now = 1_796_386_712_643;

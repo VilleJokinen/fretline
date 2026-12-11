@@ -2,6 +2,7 @@
 
 exports[`tool list names and description length 1`] = `
 [
+  "control_playback",
   "create_song",
   "critique_song",
   "delete_song",
@@ -11,9 +12,11 @@ exports[`tool list names and description length 1`] = `
   "get_selection",
   "get_song",
   "list_songs",
+  "list_takes",
   "open_song",
   "patch_song",
   "review_song",
+  "set_mixer",
   "set_sound",
   "update_song",
   "upsert_section",

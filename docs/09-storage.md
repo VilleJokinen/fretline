@@ -67,9 +67,14 @@ Single-writer-per-file wherever possible. The one shared case (`song.json`) is g
 ```json
 { "pid": 12345, "version": "0.3.0", "updatedAt": "2026-12-04T09:41:12Z",
   "openSongId": "01JE8Q…", "position": { "section": "riff", "bar": 1 }, "playing": true,
+  "practice": { "speed": 0.75, "loop": { "firstBar": 3, "lastBar": 6, "enabled": true },
+                "metronome": false, "countIn": true, "trainer": null },
+  "tracks": [{ "index": 0, "name": "Lead guitar", "mute": false, "solo": false, "volume": 1 }],
   "editor": { "songId": "01JE8Q…", "revision": 7, "dirty": true,
               "caret": { "trackId": "gtr", "bar": 2, "beat": 1, "string": 3 }, "selection": null } }
 ```
+
+`practice` and `tracks` are `null` until a song is open. `practice.loop` bars are 1-based in played order; `trainer` is `{ speed }` while the speed trainer runs. `tracks` is the mixer; `index` is what the `mixer` command takes (`percussion: true` marks drum tracks).
 
 `editor` is present only while the tab editor is open (otherwise `null`). `dirty` is true from the first unsaved edit until the autosave lands; while it is true the MCP server refuses writes to that song with `E_EDITING`. `bar` is the written bar index, `beat` the beat index in it, `string` 1 = highest. `selection` is `{ trackId, from: { bar, beat }, to: { bar, beat } }` (same indices, both ends inclusive) while beats are selected, else `null`; `get_selection` resolves it against the saved song.
 
@@ -85,10 +90,13 @@ Written every 2 s while running. Considered **stale** after 6 s. Deleted on clea
 - The app processes commands in ULID order, then deletes them.
 - Commands older than 10 min are discarded unhandled, so you don't get surprise song switches hours later.
 - Unknown `cmd` or `v` → logged and deleted.
-- `open` and `audio` exist in v1. Planned: `seek`, `setSpeed`, `loop`.
+- `open`, `audio`, `playback` and `mixer` exist in v1.
 - `audio` (from `set_sound`): `{ "v": 1, "cmd": "audio", "reverb"?: 0–1, "soundFont"?: "default" | "<file in soundfonts/>" }`, at least one field. The app applies every queued `audio` command in order through its own settings path and shows a notice.
+- `playback` (from `control_playback`): `{ "v": 1, "cmd": "playback", "playing"?, "seek"?: { section?, bar? }, "speed"?: 0.25–2, "loop"?: { enabled?, section?, fromBar?, toBar? }, "metronome"?, "countIn"?, "trainer"? }`, at least one field. The app does what the dock buttons do, in this order: speed, loop range and on/off, seek, metronome, count-in, trainer, then play/pause. A loop range is a section's first pass (`fromBar`/`toBar` counted inside it) or song bars; `enabled` alone flips the existing range. The trainer needs a loop turned on, as in the UI.
+- `mixer` (from `set_mixer`): `{ "v": 1, "cmd": "mixer", "tracks": [{ "index", "mute"?, "solo"?, "volume"? 0–1 }] }`. Same path as the Tracks popover, so it is a per-song view setting (saved with the song's view state), not part of the song file.
+- Unlike `open`, every `playback` and `mixer` command is applied, in order, after the newest `open` has finished loading its song. They act on whatever song is open; with none open the app shows a notice.
 - Age comes from the ULID file name, so no clock parsing is needed.
-- How the app drains the queue: the Rust shell polls `runtime/commands/` every 250 ms and emits `runtime:commands`; the UI then calls `runtime_take_commands`, which returns the valid `open` and `audio` commands and deletes every file it read. The UI also takes once at startup, after the last song has opened, so a queued open wins. When several arrive together only the newest is applied.
+- How the app drains the queue: the Rust shell polls `runtime/commands/` every 250 ms and emits `runtime:commands`; the UI then calls `runtime_take_commands`, which returns the valid `open`, `audio`, `playback` and `mixer` commands and deletes every file it read. The UI also takes once at startup, after the last song has opened, so a queued open wins. When several arrive together only the newest is applied.
 - `open` semantics: with `section`, seek to bar `bar` (default 1) of the section's first pass and, with `loop`, select that pass as the loop range. Without `section`, seek to song bar `bar` and, with `loop`, select the whole song. Looping itself only starts when the user turns Loop on. `speed` sets the playback speed.
 
 The heartbeat's `openSongId` is null for the built-in demo songs, and `position.section` is the section id for Song JSON (the section name for imports), with `bar` 1-based within the section pass.

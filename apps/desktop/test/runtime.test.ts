@@ -1,6 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import { buildTimeline, type RawBar } from '../src/player/timeline.ts';
-import { openTarget, parseAudioCommand, parseOpenCommand, positionOf, sectionIndexFor } from '../src/runtime/runtime.ts';
+import {
+  loopRange,
+  openTarget,
+  parseAudioCommand,
+  parseControlCommand,
+  parseOpenCommand,
+  positionOf,
+  sectionIndexFor,
+} from '../src/runtime/runtime.ts';
 
 const Q = 960;
 const bar = (i: number, section: string | null = null): RawBar => ({
@@ -53,6 +61,55 @@ describe('runtime', () => {
     expect(positionOf(tl, sections, 5)).toEqual({ section: 'riff', bar: 2 });
     expect(positionOf(tl, null, 6)).toEqual({ section: 'Outro', bar: 1 });
     expect(positionOf(tl, sections, 99)).toBeNull();
+  });
+});
+
+describe('control commands', () => {
+  test('parseControlCommand keeps valid fields only', () => {
+    expect(parseControlCommand({ cmd: 'playback' })).toBeNull();
+    expect(parseControlCommand({ cmd: 'playback', speed: 5 })).toBeNull();
+    expect(parseControlCommand({ cmd: 'playback', speed: 0.5, playing: 'yes', seek: { bar: 0 } })).toEqual({ cmd: 'playback', speed: 0.5 });
+    expect(parseControlCommand({ cmd: 'playback', loop: { enabled: true, fromBar: 2.9 } })).toEqual({
+      cmd: 'playback',
+      loop: { enabled: true, fromBar: 2 },
+    });
+    expect(parseControlCommand({ cmd: 'mixer', tracks: [] })).toBeNull();
+    expect(parseControlCommand({ cmd: 'mixer', tracks: [{ index: 0 }, { index: -1, mute: true }, { index: 2, volume: 2 }] })).toBeNull();
+    expect(parseControlCommand({ cmd: 'mixer', tracks: [{ index: 1, mute: true, volume: 0.5 }, { index: 0 }] })).toEqual({
+      cmd: 'mixer',
+      tracks: [{ index: 1, mute: true, volume: 0.5 }],
+    });
+  });
+
+  test('loopRange', () => {
+    expect(loopRange(tl, sections, { section: 'riff' })).toEqual([2, 3]);
+    expect(loopRange(tl, sections, { section: 'riff', fromBar: 2, toBar: 9 })).toEqual([3, 3]);
+    expect(loopRange(tl, sections, { section: 'nope' })).toBeNull();
+    expect(loopRange(tl, sections, { fromBar: 3, toBar: 2 })).toEqual([1, 2]);
+    expect(loopRange(tl, sections, { fromBar: 99 })).toEqual([6, 6]);
+    expect(loopRange(tl, sections, { enabled: true })).toBeNull();
+  });
+
+  test('parses the playback and mixer commands the MCP server writes', async () => {
+    const { readFileSync } = await import('node:fs');
+    const read = (n: string) => JSON.parse(readFileSync(new URL(`../../../packages/fixtures/runtime/${n}`, import.meta.url), 'utf8'));
+    expect(parseControlCommand(read('playback-command.json'))).toEqual({
+      cmd: 'playback',
+      playing: true,
+      seek: { section: 'verse', bar: 2 },
+      speed: 0.75,
+      loop: { enabled: true, section: 'verse', fromBar: 1, toBar: 4 },
+      metronome: true,
+      countIn: false,
+      trainer: false,
+    });
+    expect(parseControlCommand(read('mixer-command.json'))).toEqual({
+      cmd: 'mixer',
+      tracks: [
+        { index: 0, mute: true },
+        { index: 1, solo: true, volume: 0.6 },
+      ],
+    });
   });
 });
 

@@ -98,9 +98,12 @@ import {
   type SoundFontFile,
 } from './player/soundfonts.ts';
 import {
+  loopRange,
   openTarget,
   positionOf,
   type AudioCommand,
+  type MixerCommand,
+  type PlaybackCommand,
   type OpenCommand,
   type RuntimeBridge,
   type RuntimeState,
@@ -554,9 +557,16 @@ export class App {
         $effect(() => rt.report(this.runtimeState()));
       });
       // Commands are taken after the startup song so a queued open wins over "last song".
-      rt.onCommands((opens, audio) => {
+      rt.onCommands((opens, audio, control) => {
         for (const a of audio) void this.applyAudioCommand(a);
-        if (opens.length) void this.handleCommands(opens);
+        // Playback and mixer commands act on the open song, so they wait for a queued open.
+        void (async () => {
+          if (opens.length) await this.handleCommands(opens);
+          for (const c of control) {
+            if (c.cmd === 'playback') this.applyPlaybackCommand(c);
+            else this.applyMixerCommand(c);
+          }
+        })();
       });
       rt.onServerUpdated((v) => this.notify(`Updated the Claude server (MCP) to ${v}.`));
       // A .fretline double-clicked in the file manager, at launch or while running.
@@ -625,6 +635,25 @@ export class App {
       openSongId: cur && cur.source === 'imported' ? cur.id : null,
       position: tl ? positionOf(tl, this.songSections, this.bar) : null,
       playing: this.playing,
+      practice: tl
+        ? {
+            speed: this.speed,
+            loop: this.loop ? { firstBar: this.loop.firstBar + 1, lastBar: this.loop.lastBar + 1, enabled: this.loop.enabled } : null,
+            metronome: this.settings.practice.metronome,
+            countIn: this.settings.practice.countIn,
+            trainer: this.trainer ? { speed: this.speed } : null,
+          }
+        : null,
+      tracks: tl
+        ? this.mixer.map((t) => ({
+            index: t.index,
+            name: t.name,
+            mute: t.mute,
+            solo: t.solo,
+            volume: t.volume,
+            ...(t.isPercussion ? { percussion: true } : {}),
+          }))
+        : null,
       editor: this.editorState(),
     };
   }
@@ -681,6 +710,66 @@ export class App {
       }
     }
     if (said.length) this.notify(`Claude set ${said.join(' and ')}.`);
+  }
+
+  /** Claude's control_playback: the same actions as the dock buttons, applied in a fixed order (play last). */
+  applyPlaybackCommand(cmd: PlaybackCommand & { cmd?: string }): void {
+    const tl = this.timeline;
+    if (!tl || !this.player) return this.notify('Claude tried to control playback, but no song is open.');
+    const said: string[] = [];
+    if (cmd.speed !== undefined) {
+      this.setSpeed(cmd.speed);
+      said.push(`speed ${Math.round(this.speed * 100)} %`);
+    }
+    if (cmd.loop) {
+      const l = cmd.loop;
+      if (l.section !== undefined || l.fromBar !== undefined || l.toBar !== undefined) {
+        const range = loopRange(tl, this.songSections, l);
+        if (!range) this.notify(l.section !== undefined ? `Section "${l.section}" not found.` : 'No such bars to loop.');
+        else {
+          this.setLoop(range[0], range[1], l.enabled ?? !!this.loop?.enabled);
+          said.push(`loop bars ${range[0] + 1}–${range[1] + 1}`);
+        }
+      } else if (l.enabled !== undefined && l.enabled !== !!this.loop?.enabled) {
+        this.toggleLoop();
+        said.push(l.enabled ? 'loop on' : 'loop off');
+      }
+    }
+    if (cmd.seek) {
+      const target = openTarget(tl, this.songSections, { songId: '', ...cmd.seek });
+      if (target) this.seekBar(target.bar);
+      else this.notify(`Section "${cmd.seek.section}" not found.`);
+    }
+    if (cmd.metronome !== undefined && cmd.metronome !== this.settings.practice.metronome) {
+      this.toggleMetronome();
+      said.push(cmd.metronome ? 'metronome on' : 'metronome off');
+    }
+    if (cmd.countIn !== undefined && cmd.countIn !== this.settings.practice.countIn) {
+      this.toggleCountIn();
+      said.push(cmd.countIn ? 'count-in on' : 'count-in off');
+    }
+    if (cmd.trainer !== undefined && cmd.trainer !== !!this.trainer) {
+      this.toggleTrainer();
+      if (!!this.trainer === cmd.trainer) said.push(cmd.trainer ? 'speed trainer on' : 'speed trainer off');
+    }
+    if (cmd.playing !== undefined && cmd.playing !== this.playing) {
+      this.playPause();
+      said.push(cmd.playing ? 'play' : 'pause');
+    }
+    if (said.length) this.notify(`Claude set ${said.join(', ')}.`);
+  }
+
+  /** Claude's set_mixer: mute, solo and volume per track. */
+  applyMixerCommand(cmd: MixerCommand): void {
+    let changed = 0;
+    for (const t of cmd.tracks) {
+      if (!this.mixer[t.index]) continue;
+      const { index, ...patch } = t;
+      this.updateTrack(index, patch);
+      changed++;
+    }
+    if (changed) this.notify(`Claude changed the mix (${changed} track${changed === 1 ? '' : 's'}).`);
+    else this.notify("Claude changed the mix, but those tracks aren't in the open song.");
   }
 
   private applyOpenCommand(cmd: OpenCommand): void {

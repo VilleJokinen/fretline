@@ -8,6 +8,34 @@
     "bar": 3
   },
   "playing": true,
+  "practice": {
+    "speed": 0.75,
+    "loop": {
+      "firstBar": 3,
+      "lastBar": 6,
+      "enabled": true
+    },
+    "metronome": false,
+    "countIn": true,
+    "trainer": null
+  },
+  "tracks": [
+    {
+      "index": 0,
+      "name": "Lead guitar",
+      "mute": false,
+      "solo": false,
+      "volume": 1
+    },
+    {
+      "index": 1,
+      "name": "Drums",
+      "mute": true,
+      "solo": false,
+      "volume": 0.8,
+      "percussion": true
+    }
+  ],
   "editor": {
     "songId": "01JE8Q7Z3K5V9X2M4N6P8R0T1W",
     "revision": 7,
