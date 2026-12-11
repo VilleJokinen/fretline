@@ -18,7 +18,7 @@ import {
 } from './calibrate.ts';
 import { autoAlign as alignOnsets } from './autoAlign.ts';
 import { TunerSmoother, tuningMidis } from './tuner.ts';
-import { sensitivityCounts, takeActivations, transcribeTake, type TranscribeTakeInput } from './transcribe.ts';
+import { checkShift, sensitivityCounts, takeActivations, transcribeTake, type TranscribeTakeInput } from './transcribe.ts';
 import { pitchName, type Activations, type Sensitivity } from '@fretline/song-core';
 import { alignTake, exportStamp, fit, MixAccumulator, stemFileName, type Stem } from './mix.ts';
 import { peak, placeRecording } from './place.ts';
@@ -424,12 +424,21 @@ export class RecordSession {
    * The take being transcribed, after the model ran: notes found at each sensitivity, so the panel
    * can show them before a draft is made. Cleared by Create draft, Cancel, or another take.
    */
-  transcription = $state<{ takeId: string; index: number; counts: Record<Sensitivity, number>; guided: boolean } | null>(null);
+  transcription = $state<{
+    takeId: string;
+    index: number;
+    counts: Record<Sensitivity, number>;
+    guided: boolean;
+    /** The take sounds shifted from the tab by this many semitones (tuned down, capo), if it clearly does. */
+    shift: number | null;
+    /** Transcribe for the shifted tuning (on by default when a shift is found; shown in the panel). */
+    useShift: boolean;
+  } | null>(null);
   /** The model's output for `transcription`, and the input it was made with. */
   private transcribeRun: { input: TranscribeTakeInput; act: Activations } | null = null;
 
   /** Inputs for transcribing a take of track `index` with the current settings. */
-  private transcribeInput(index: number, take: Take, samples: Float32Array): TranscribeTakeInput {
+  private transcribeInput(index: number, take: Take, samples: Float32Array, shift = 0): TranscribeTakeInput {
     const inst = this.instrumentOf(index);
     const song = this.app.current?.title ?? 'Song';
     const track = this.app.mixer[index]?.name ?? 'track';
@@ -442,6 +451,7 @@ export class RecordSession {
       timeline: this.app.timeline!,
       ...inst,
       sensitivity: r.transcribeSensitivity,
+      shift,
       guide: guide.length ? guide : undefined,
       title: `${song} (${take.name} transcription)`,
       description:
@@ -476,11 +486,21 @@ export class RecordSession {
         samples = decodeWav(bytes).channels[0]!;
       }
       await new Promise((r) => setTimeout(r, 30));
-      const input = this.transcribeInput(index, take, samples);
+      let input = this.transcribeInput(index, take, samples);
       const act = await takeActivations(input);
       if (id !== this.songId) return;
+      // Checked against the tab even when the guide is off: a tuned-down guitar is worth knowing.
+      const shift = checkShift(input.guide ? input : { ...input, guide: this.app.player?.trackNotes(index) }, act)?.shift ?? null;
+      if (shift) input = this.transcribeInput(index, take, samples, shift);
       this.transcribeRun = { input, act };
-      this.transcription = { takeId: take.id, index, counts: sensitivityCounts(input, act), guided: !!input.guide };
+      this.transcription = {
+        takeId: take.id,
+        index,
+        counts: sensitivityCounts(input, act),
+        guided: !!input.guide,
+        shift,
+        useShift: !!shift,
+      };
       this.message = null;
     } catch (e) {
       this.message = `Couldn’t transcribe ${take.name}: ${(e as Error).message}`;
@@ -490,19 +510,21 @@ export class RecordSession {
   }
 
   /** Change the sensitivity or the guide; the preview's counts follow. */
-  setTranscribeOptions(o: { sensitivity?: Sensitivity; guide?: boolean }): void {
-    this.app.updateSettings((s) => {
-      if (o.sensitivity) s.recording.transcribeSensitivity = o.sensitivity;
-      if (o.guide !== undefined) s.recording.transcribeGuide = o.guide;
-    });
+  setTranscribeOptions(o: { sensitivity?: Sensitivity; guide?: boolean; useShift?: boolean }): void {
+    if (o.sensitivity || o.guide !== undefined)
+      this.app.updateSettings((s) => {
+        if (o.sensitivity) s.recording.transcribeSensitivity = o.sensitivity;
+        if (o.guide !== undefined) s.recording.transcribeGuide = o.guide;
+      });
     const t = this.transcription;
     const run = this.transcribeRun;
-    if (o.guide === undefined || !t || !run) return;
+    if ((o.guide === undefined && o.useShift === undefined) || !t || !run) return;
     const take = trackTakes(this.takes, this.keyOf(t.index)).takes.find((x) => x.id === t.takeId);
     if (!take) return;
-    const input = this.transcribeInput(t.index, take, run.input.samples);
+    const useShift = o.useShift ?? t.useShift;
+    const input = this.transcribeInput(t.index, take, run.input.samples, useShift ? (t.shift ?? 0) : 0);
     this.transcribeRun = { input, act: run.act };
-    this.transcription = { ...t, counts: sensitivityCounts(input, run.act), guided: !!input.guide };
+    this.transcription = { ...t, useShift, counts: sensitivityCounts(input, run.act), guided: !!input.guide };
   }
 
   cancelTranscription(): void {

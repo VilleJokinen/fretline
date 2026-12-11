@@ -294,6 +294,15 @@
                       tab as a guide</label
                     >
                   {/if}
+                  {#if tr.shift}
+                    {@const n = Math.abs(tr.shift)}
+                    <label
+                      class="check small inline"
+                      title="The notes in this take match the tab best {n} semitone{n === 1 ? '' : 's'} {tr.shift < 0 ? 'lower' : 'higher'}. The draft gets that tuning and keeps the tab's frets."
+                      ><input type="checkbox" checked={tr.useShift} onchange={(e) => rec.setTranscribeOptions({ useShift: e.currentTarget.checked })} />
+                      Sounds {n} semitone{n === 1 ? '' : 's'} {tr.shift < 0 ? 'lower' : 'higher'} than the tab ({tr.shift < 0 ? 'tuned down' : 'capo'}?): transcribe for that tuning</label
+                    >
+                  {/if}
                   <div class="row">
                     <span class="small dim grow">{tr.counts[sens]} notes</span>
                     <button class="link small" onclick={() => rec.cancelTranscription()}>Cancel</button>

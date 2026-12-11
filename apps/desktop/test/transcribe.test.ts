@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { BP_BINS, BP_MIDI_OFFSET, BP_RATE, frameCount, validate, type Activations } from '@fretline/song-core';
 import { buildTimeline, type RawBar } from '../src/player/timeline.ts';
-import { transcribeTake } from '../src/recording/transcribe.ts';
+import { checkShift, takeActivations, transcribeTake } from '../src/recording/transcribe.ts';
 
 const RATE = 48000;
 
@@ -105,6 +105,33 @@ describe('transcribeTake', () => {
     expect(res.song.sections[0]!.bars[0]!.tracks!['gtr']!.beats!.flatMap((b) => b.notes ?? [])).toHaveLength(4);
     const played = res.song.sections[0]!.bars[0]!.tracks!['gtr']!.beats!.flatMap((b) => b.notes ?? []);
     expect(played.map((n) => `${n.s}:${n.f}`)).toContain('5:5');
+    expect(validate(res.song).ok).toBe(true);
+  });
+
+  test("a take on a guitar tuned a half step down: found, and transcribed with the tab's frets", async () => {
+    const startMs = 0;
+    // The tab: 16 eighths over bars 1–2; the take sounds each a semitone lower.
+    const tab = Array.from({ length: 16 }, (_, i) => ({ tick: i * 480, midi: [45, 48, 50, 52, 55, 57, 55, 52][i % 8]! }));
+    const played = tab.map((t, i) => ({ ms: i * 250, midi: t.midi - 1 }));
+    const input = {
+      samples: take(startMs, played, 4500),
+      rate: RATE,
+      startMs,
+      timeline,
+      kind: 'guitar' as const,
+      tuning: ['E4', 'B3', 'G3', 'D3', 'A2', 'E2'],
+      tuningName: 'Standard',
+      title: 'T',
+      guide: tab,
+      activations: fakeModel(played, startMs, 0),
+    };
+    const act = await takeActivations(input);
+    expect(checkShift(input, act)?.shift).toBe(-1);
+    expect(checkShift({ ...input, guide: undefined }, act)).toBeNull();
+    const res = await transcribeTake({ ...input, shift: -1 }, act);
+    expect(res.song.tracks[0]!.tuning).toEqual(['D#4', 'A#3', 'F#3', 'C#3', 'G#2', 'D#2']);
+    expect(res.song.tracks[0]!.tuningName).toBe('Standard −1 semitone');
+    expect(res.written).toBeGreaterThanOrEqual(15); // the note at the very first sample can be lost
     expect(validate(res.song).ok).toBe(true);
   });
 });
