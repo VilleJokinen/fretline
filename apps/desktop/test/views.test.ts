@@ -3,6 +3,15 @@ import { buildTimeline, type RawBar } from '../src/player/timeline.ts';
 import { fretRange, fretX, stringY } from '../src/views/fretboardGeometry.ts';
 import { beatsAt, rangeAt } from '../src/views/fretboardState.ts';
 import { beatIndexAt, buildNoteTrack, firstBeatFrom, type RawPlayedBar } from '../src/views/noteTrack.ts';
+import {
+  GLYPH_DEAD,
+  NOTE_STRIDE,
+  buildLineInstances,
+  buildNoteInstances,
+  laneOf,
+  project,
+  windowMs,
+} from '../src/views/highwayGeometry.ts';
 import { STRING_COLORS, onStringColor, stringColor } from '../src/views/stringColors.ts';
 import { contrastRatio } from '../src/theme/theme.ts';
 
@@ -133,5 +142,66 @@ describe('string colours', () => {
   });
   test('text on a string colour reads at 4.5:1 or better', () => {
     for (let s = 1; s <= 7; s++) expect(contrastRatio(stringColor(s), onStringColor(s))).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe('highway geometry', () => {
+  test('window scales with speed within bounds', () => {
+    expect(windowMs(1)).toBe(3000);
+    expect(windowMs(0.5)).toBe(1500);
+    expect(windowMs(0.1)).toBe(750);
+    expect(windowMs(4)).toBe(6000);
+  });
+  test('projection: strike line at 0, horizon at 1, notes shrink with depth, monotonic', () => {
+    expect(project(0)).toEqual({ y: 0, scale: 1 });
+    expect(project(1).y).toBeCloseTo(1);
+    expect(project(1).scale).toBeLessThan(project(0.5).scale);
+    let prev = -1;
+    for (let d = 0; d <= 1; d += 0.1) {
+      const y = project(d).y;
+      expect(y).toBeGreaterThan(prev);
+      prev = y;
+    }
+    // Perspective compresses the distance: the half-way time sits above half the screen height.
+    expect(project(0.5).y).toBeGreaterThan(0.5);
+  });
+  test('note instances: lowest string on the left, dead notes use the × glyph', () => {
+    const t = buildNoteTrack(
+      0,
+      6,
+      [
+        {
+          startTick: 0,
+          beats: [
+            {
+              tick: 0,
+              durTicks: 960,
+              notes: [
+                { string: 1, fret: 5, dead: false, tie: false },
+                { string: 6, fret: 0, dead: true, tie: true },
+              ],
+            },
+          ],
+        },
+      ],
+      tl,
+    );
+    const a = buildNoteInstances(t);
+    expect(a.length).toBe(2 * NOTE_STRIDE);
+    // string 6 in alphaTab numbering is the high string: lane 5 (right), fret 0; string 1 is low: lane 0.
+    // Notes are sorted high string first: the tab-string-1 note is alphaTab string 6.
+    const byLane = [a.slice(0, NOTE_STRIDE), a.slice(NOTE_STRIDE)].sort((x, y) => x[2]! - y[2]!);
+    // alphaTab string 1 = lowest = tab string 6 → lane 0, fret 5.
+    expect([byLane[0]![2], byLane[0]![3], byLane[0]![4]]).toEqual([0, 5, 6]);
+    // alphaTab string 6 = highest = tab string 1 → lane 5, dead, tied.
+    expect([byLane[1]![2], byLane[1]![3], byLane[1]![4], byLane[1]![5]]).toEqual([5, GLYPH_DEAD, 1, 1]);
+    expect(laneOf(1, 6)).toBe(5);
+    expect(laneOf(6, 6)).toBe(0);
+  });
+  test('line instances: a bar line then beat lines per bar', () => {
+    const lines = buildLineInstances(tl);
+    expect(lines.length / 2).toBe(tl.bars.length * 4);
+    expect([lines[0], lines[1]]).toEqual([0, 1]);
+    expect([lines[2], lines[3]]).toEqual([500, 0]);
   });
 });

@@ -5,7 +5,7 @@
 import type { AdvanceRule, OnBad, OnTarget } from '../practice/speedTrainer.ts';
 
 export type Theme = 'dark' | 'light';
-export type ViewMode = 'page' | 'horizontal';
+export type ViewMode = 'page' | 'horizontal' | 'highway';
 /** When looping with count-in on: count in before the first pass only, or before every pass. */
 export type LoopCountIn = 'firstPass' | 'everyPass';
 
@@ -246,7 +246,7 @@ export function mergeSettings(stored: unknown): Settings {
     },
     display: {
       zoom: clamp(pick(display.zoom, isNum, d.display.zoom), ZOOM_RANGE),
-      defaultView: pick(display.defaultView, oneOf('page', 'horizontal'), d.display.defaultView),
+      defaultView: pick(display.defaultView, oneOf('page', 'horizontal', 'highway'), d.display.defaultView),
       reducedMotion: pick(display.reducedMotion, isBool, d.display.reducedMotion),
       showLibrary: pick(display.showLibrary, isBool, d.display.showLibrary),
       showMixer: pick(display.showMixer, isBool, d.display.showMixer),
@@ -287,7 +287,7 @@ export function mergeViewState(stored: unknown): ViewState {
   if (!isObj(stored)) return {};
   const v: ViewState = {};
   if (isNum(stored.zoom)) v.zoom = clamp(stored.zoom as number, ZOOM_RANGE);
-  if (oneOf('page', 'horizontal')(stored.view)) v.view = stored.view as ViewMode;
+  if (oneOf('page', 'horizontal', 'highway')(stored.view)) v.view = stored.view as ViewMode;
   if (isNum(stored.speed)) v.speed = clamp(stored.speed as number, SPEED_RANGE);
   const ints = (x: unknown) => (Array.isArray(x) ? x.filter((n): n is number => Number.isInteger(n) && n >= 0) : undefined);
   const mute = ints(stored.mute);

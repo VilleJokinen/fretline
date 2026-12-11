@@ -120,7 +120,8 @@ function resources(theme: Theme) {
   };
 }
 
-const layoutOf = (view: ViewMode) => (view === 'horizontal' ? alphaTab.LayoutMode.Horizontal : alphaTab.LayoutMode.Page);
+// The highway view is drawn over a horizontal score: alphaTab keeps rendering underneath for playback and the cursor clock.
+const layoutOf = (view: ViewMode) => (view === 'page' ? alphaTab.LayoutMode.Page : alphaTab.LayoutMode.Horizontal);
 
 /** Seeking by tick goes through ms and back; the reported tick can be off by a little. */
 const RESTORE_TOLERANCE_TICKS = 10;

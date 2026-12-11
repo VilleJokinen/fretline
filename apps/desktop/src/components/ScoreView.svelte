@@ -25,7 +25,7 @@
     reducedMotion = app.settings.display.reducedMotion;
   });
   $effect(() => {
-    horizontal = app.view === 'horizontal';
+    horizontal = app.view !== 'page';
   });
 
   function place(el: HTMLElement, r: { x: number; y: number; w: number; h: number } | null) {
@@ -173,7 +173,7 @@
   });
 </script>
 
-<div class="scroller" class:horizontal={app.view === 'horizontal'} class:editing={app.editing} bind:this={scroller}>
+<div class="scroller" class:horizontal={app.view !== 'page'} class:editing={app.editing} bind:this={scroller}>
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="stage" onclick={onStageClick}>
     <div class="layer" bind:this={loopLayer}></div>

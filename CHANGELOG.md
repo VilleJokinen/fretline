@@ -12,6 +12,8 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 ### Changed
 
 - Transcribe to tab is now an experimental setting (Settings > General > Experimental), off by default. While off, the button, preview and the web model download are hidden or never run.
+- Highway view (WebGL2): notes travel toward a strike line, one lane per string in the string's colour, with the fret number on each. Choose it next to Page and Strip, or cycle with V. Bar and beat lines mark the time.
+- Fretboard panel (F, or Settings > General > Views): a neck under the score showing the notes at the cursor as filled circles in the string's colour with the fret number, and the next notes as hollow circles. Chords are joined by a faint bar. The fret window follows the section being played, and it uses the same latency compensation as the score cursor. "Player's view" puts the lowest string on top.
 
 ## [0.7.0] - 2026-12-10
 

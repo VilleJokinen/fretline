@@ -1,0 +1,94 @@
+// Highway view (M5): WebGL2 notes travelling toward the strike line, over the same clock as the score.
+import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const FIXTURE = join(import.meta.dirname, '../../../packages/fixtures/valid/riff-drop-c-sharp.json');
+
+function watchErrors(page: Page) {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  page.on('console', (m) => m.type() === 'error' && errors.push(`console: ${m.text()}`));
+  return errors;
+}
+
+async function load(page: Page) {
+  await page.goto('/');
+  const song = JSON.parse(readFileSync(FIXTURE, 'utf8'));
+  song.meta.title = 'Highway E2E';
+  const chooser = page.waitForEvent('filechooser');
+  await page.locator('.library').getByRole('button', { name: 'Import' }).click();
+  await (await chooser).setFiles({ name: 's.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
+  await expect.poll(async () => page.evaluate(() => (window as any).fretline.current?.title)).toBe('Highway E2E');
+  await expect.poll(async () => page.evaluate(() => !!(window as any).fretline.score), { timeout: 15_000 }).toBe(true);
+}
+
+/** Draw a frame at `ms` and count pixels that are neither the background nor the board. */
+const coloured = (page: Page, ms: number) =>
+  page.evaluate(async (t) => {
+    const hw = (window as any).highway;
+    hw.draw(t, 1);
+    const img = new Image();
+    img.src = hw.canvas.toDataURL();
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = img.width;
+    c.height = img.height;
+    const ctx = c.getContext('2d')!;
+    ctx.drawImage(img, 0, 0);
+    const d = ctx.getImageData(0, 0, c.width, c.height).data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const [r, g, b] = [d[i]!, d[i + 1]!, d[i + 2]!];
+      // Saturated pixels: string colours, not the grey board.
+      if (Math.max(r, g, b) - Math.min(r, g, b) > 90) n++;
+    }
+    return n;
+  }, ms);
+
+test('Highway view draws the notes, and nothing when no note is in the window', async ({ page }) => {
+  const errors = watchErrors(page);
+  await load(page);
+  await page.getByRole('button', { name: 'Highway', exact: true }).click();
+  await expect(page.locator('.highway canvas')).toBeVisible();
+  expect(await page.evaluate(() => (window as any).highway.notes)).toBeGreaterThan(10);
+  const withNotes = await coloured(page, 0);
+  // Far past the end of the song: only the board.
+  // (The board's string lines and strike line are saturated too, so compare against that baseline.)
+  const boardOnly = await coloured(page, 600_000);
+  expect(withNotes).toBeGreaterThan(boardOnly + 5000);
+  expect(errors.filter((e) => !/GPU stall|GL Driver/.test(e))).toEqual([]);
+});
+
+test('V cycles Page, Strip, Highway and the choice is remembered per song', async ({ page }) => {
+  await load(page);
+  const view = () => page.evaluate(() => (window as any).fretline.view);
+  expect(await view()).toBe('page');
+  await page.keyboard.press('v');
+  expect(await view()).toBe('horizontal');
+  await page.keyboard.press('v');
+  expect(await view()).toBe('highway');
+  await expect(page.locator('.highway')).toBeVisible();
+  await page.keyboard.press('v');
+  expect(await view()).toBe('page');
+  await expect(page.locator('.highway')).toHaveCount(0);
+});
+
+test('the highway follows playback', async ({ page }) => {
+  await load(page);
+  await page.getByRole('button', { name: 'Highway', exact: true }).click();
+  await page.keyboard.press('Space');
+  await expect.poll(async () => page.evaluate(() => (window as any).fretline.playing)).toBe(true);
+  await page.waitForTimeout(800);
+  const ms = await page.evaluate(() => (window as any).fretline.clock.now());
+  expect(ms).toBeGreaterThan(300);
+  await page.keyboard.press('Space');
+});
+
+test('highway and fretboard show together', async ({ page }) => {
+  await load(page);
+  await page.getByRole('button', { name: 'Highway', exact: true }).click();
+  await page.keyboard.press('f');
+  await expect(page.locator('.fretboard')).toBeVisible();
+  await expect(page.locator('.highway')).toBeVisible();
+});

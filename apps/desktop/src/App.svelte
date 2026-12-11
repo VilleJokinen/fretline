@@ -8,6 +8,7 @@
   import type { RecorderBackend } from './recording/backend.ts';
   import RecordPanel from './components/RecordPanel.svelte';
   import Library from './components/Library.svelte';
+  import Highway from './components/Highway.svelte';
   import Fretboard from './components/Fretboard.svelte';
   import ScoreView from './components/ScoreView.svelte';
   import EditToolbar from './components/EditToolbar.svelte';
@@ -140,12 +141,16 @@
       <EditToolbar {app} />
       {#if app.inspectorOpen}<EditInspector {app} />{/if}
     {/if}
-    <ScoreView {app} />
+    <div class="stage">
+      <ScoreView {app} />
+      {#if app.view === 'highway' && !app.editing}
+        <Highway {app} />
+      {:else if app.score && !app.practiceMode}
+        <ZoomControl {app} />
+      {/if}
+    </div>
     {#if app.settings.display.fretboard}
       <Fretboard {app} />
-    {/if}
-    {#if app.score && !app.practiceMode}
-      <ZoomControl {app} />
     {/if}
     {#if app.statsOpen && !app.practiceMode}
       <StatsPanel {app} />
@@ -236,6 +241,13 @@
     flex-direction: column;
     min-height: 0;
     min-width: 0;
+  }
+  .stage {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
   }
   main.stale :global(.scroller) {
     visibility: hidden;

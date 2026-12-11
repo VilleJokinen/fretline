@@ -267,7 +267,7 @@
             <span class="sub">How a song opens. The top bar switches it any time.</span>
           </span>
           <div class="segmented" role="group" aria-labelledby="view-label">
-            {#each [['page', 'Page'], ['horizontal', 'Strip']] as const as [v, l] (v)}
+            {#each [['page', 'Page'], ['horizontal', 'Strip'], ['highway', 'Highway']] as const as [v, l] (v)}
               <button
                 class:on={app.settings.display.defaultView === v}
                 aria-pressed={app.settings.display.defaultView === v}
