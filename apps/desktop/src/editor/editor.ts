@@ -298,6 +298,8 @@ export class EditorSession {
       case 'move': {
         const next = moveCaret(s, c, cmd.move);
         this.history.seal();
+        // → on the song's last beat adds a bar, as in Guitar Pro and Soundslice.
+        if (!next && cmd.move === 'nextBeat') return this.commit(insertBar(s, c, 'after'), 'Add bar');
         if (!next) return NONE;
         this.caret = next;
         return { ...NONE, caretMoved: true };
