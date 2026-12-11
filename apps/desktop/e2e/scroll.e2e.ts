@@ -30,6 +30,8 @@ async function load(page: Page, view: 'page' | 'horizontal', engine = false) {
 test('horizontal view: a scrolled position sticks while paused', async ({ page }) => {
   await load(page, 'horizontal');
   const scroller = page.locator('.scroller');
+  // alphaTab lays the 60 bars out after the score exists; until then there is nothing to scroll to.
+  await expect.poll(async () => scroller.evaluate((el) => el.scrollWidth - el.clientWidth), { timeout: 15_000 }).toBeGreaterThan(6000);
   await scroller.evaluate((el) => (el.scrollLeft = 3000));
   await page.waitForTimeout(500);
   expect(await scroller.evaluate((el) => el.scrollLeft)).toBeGreaterThan(2900);
