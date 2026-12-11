@@ -66,6 +66,7 @@ import {
   type Track,
 } from '@fretline/song-core';
 import { TWO_DIGIT_MS, type EditCommand } from './keys.ts';
+import { removedNotes, type RemovedNote } from './removed.ts';
 
 export interface Outcome {
   /** The song changed: re-render from this written bar. */
@@ -74,6 +75,8 @@ export interface Outcome {
   caretMoved: boolean;
   /** Something to tell the user: an edit that couldn't be done, or notes that were removed. */
   message?: string;
+  /** Notes a rhythm edit pushed out, where they were before it: flashed red on the score. */
+  removed?: RemovedNote[];
   /** Exit edit mode. */
   exit?: boolean;
   /** Copy a prompt asking Claude about the selection. */
@@ -255,7 +258,11 @@ export class EditorSession {
     this.song = r.song;
     this.caret = clampCaret(r.song, r.caret);
     this.history.record({ before, after: r.song, caretBefore, caretAfter: this.caret, label, key });
-    return { changedFrom: r.firstChangedBar, caretMoved: true, message };
+    const out: Outcome = { changedFrom: r.firstChangedBar, caretMoved: true, message };
+    // Notes "removed to make room": show where they were. Only for edits that keep bars in place.
+    if ((r as { dropped?: number }).dropped && FLASH_REMOVED.has(label))
+      out.removed = removedNotes(before, r.song, caretBefore.trackId, r.firstChangedBar);
+    return out;
   }
 
   /** Track ops don't move the caret by themselves; `caret` is where it goes (another track after an add). */
@@ -632,6 +639,19 @@ export function songIsEmpty(song: Song): boolean {
 
 /** Where the caret starts on a track of this kind: snare on drums, middle C on keys, the top string otherwise. */
 const startRow = (kind?: Track['kind']) => (kind === 'drums' ? DEFAULT_DRUM_LANE : kind === 'keys' ? DEFAULT_KEYS_ROW : 1);
+
+/** Edits whose dropped notes are flashed: they keep every bar where it was. */
+const FLASH_REMOVED = new Set([
+  'Paste',
+  'Duplicate',
+  'Delete beat',
+  'Insert rest',
+  'Insert note',
+  'Duration',
+  'Triplet',
+  'Time signature',
+  'Song time signature',
+]);
 
 const dropped = (n: number) =>
   n ? `Removed ${n} note${n === 1 ? '' : 's'} to make room. Ctrl+Z brings ${n === 1 ? 'it' : 'them'} back.` : undefined;
