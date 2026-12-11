@@ -115,6 +115,7 @@ Raw Basic Pitch on guitar finds nearly every played note but adds about one wron
 | Decay | Sounds that fall more than 15–18 dB within 120 ms of the attack: muted thumps, pick and fret noise. |
 | Retrigger | A note on the pitch of one that ends right where it starts, with a weak onset, while another string is struck: merged into the ringing note. |
 | Overtone ghosts | A note 12, 19, 24, 28, 31, 34 or 36 semitones above a note sounding at the time, with under 75 % of its activation. Fifths and fourths are never touched (power chords). |
+| Delay echoes | When the take has a steady echo time (at least 4 quieter same-pitch repeats, and 12 % of its notes, within ±6 ms of one gap), a note repeating an earlier one at that gap, or 2× or 3× it (±12 ms), with an attack 3 / 4 / 6 dB quieter (Strict / Normal / Loose). A delay pedal is sample-exact; a player isn't, so played repeats survive. Synthetic delay scenes: Normal F1 60.6 → 90.9 and 63.2 → 87.3, other scenes unchanged. |
 | Polyphony | More than 6 notes starting together: the quietest go. |
 | Weak activation | Notes under a share of the take's typical strong note (Strict and Normal). |
 

@@ -32,6 +32,30 @@ const n = (startMs: number, midi: number, amp = 0.7, len = 400, extra: Partial<L
 });
 
 describe('cleanNotes', () => {
+  test("drops delay echoes at the take's echo time, keeps loud played repeats", () => {
+    const notes: LeveledNote[] = [];
+    const pitches = [52, 55, 57, 59, 62, 64];
+    pitches.forEach((m, i) => {
+      const t = i * 900;
+      notes.push(n(t, m, 0.8, 150, { levelDb: -10 }));
+      notes.push(n(t + 300, m, 0.8, 150, { levelDb: -16 })); // first echo
+      notes.push(n(t + 600, m, 0.7, 150, { levelDb: -22 })); // second echo
+    });
+    // A played repeat at the echo time but as loud as the first note, and one 3 s later.
+    notes.push(n(6000, 52, 0.8, 150, { levelDb: -10 }), n(6301, 52, 0.8, 150, { levelDb: -10 }));
+    const r = cleanNotes(notes, { ...OFF, echoDropDb: 4 });
+    expect(r.removed.echo).toBe(12);
+    expect(r.notes).toHaveLength(8);
+    // No steady echo time: quieter repeats at scattered gaps stay.
+    const scattered = [
+      n(0, 52, 0.8, 150, { levelDb: -10 }),
+      n(310, 52, 0.8, 150, { levelDb: -16 }),
+      n(1000, 55, 0.8, 150, { levelDb: -10 }),
+      n(1450, 55, 0.8, 150, { levelDb: -16 }),
+    ];
+    expect(cleanNotes(scattered, { ...OFF, echoDropDb: 4 }).removed.echo).toBe(0);
+  });
+
   test('drops overtone ghosts above a stronger note, keeps a played octave', () => {
     const notes = [n(0, 45), n(0, 57, 0.3, 120), n(0, 64, 0.25, 100), n(1000, 45), n(1000, 57, 0.65)];
     const r = cleanNotes(notes, { ...OFF, harmonicRatio: 0.75 });
