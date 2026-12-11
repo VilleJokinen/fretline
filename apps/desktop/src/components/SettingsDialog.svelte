@@ -317,6 +317,13 @@
           </label>
           {/if}
         {/if}
+        <h4>Views</h4>
+        {@render toggle(
+          'Fretboard panel',
+          app.settings.display.fretboard,
+          (v) => app.updateSettings((s) => (s.display.fretboard = v)),
+          'Shows the current and next notes on a neck under the score (F).',
+        )}
         <h4>Editor</h4>
         {@render toggle(
           'Tab editor',

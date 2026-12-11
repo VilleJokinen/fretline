@@ -1,0 +1,137 @@
+import { describe, expect, test } from 'bun:test';
+import { buildTimeline, type RawBar } from '../src/player/timeline.ts';
+import { fretRange, fretX, stringY } from '../src/views/fretboardGeometry.ts';
+import { beatsAt, rangeAt } from '../src/views/fretboardState.ts';
+import { beatIndexAt, buildNoteTrack, firstBeatFrom, type RawPlayedBar } from '../src/views/noteTrack.ts';
+import { STRING_COLORS, onStringColor, stringColor } from '../src/views/stringColors.ts';
+import { contrastRatio } from '../src/theme/theme.ts';
+
+// 4/4 at 120 BPM: a bar is 2000 ms; 960 ticks per quarter, 3840 per bar.
+const bar = (i: number, section: string | null = null): RawBar => ({
+  masterBarIndex: i % 2,
+  startTick: i * 3840,
+  endTick: (i + 1) * 3840,
+  tempo: 120,
+  tempoChanges: [],
+  section,
+  timeSignature: [4, 4],
+});
+// Two written bars played A B A B: repeats expand.
+const tl = buildTimeline([bar(0, 'Intro'), bar(1), bar(2, 'Riff'), bar(3)]);
+const played: RawPlayedBar[] = tl.bars.map((pb) => ({
+  startTick: pb.startTick,
+  beats:
+    pb.masterBarIndex === 0
+      ? [{ tick: 0, durTicks: 960, notes: [{ string: 1, fret: 3, dead: false, tie: false }] }] // alphaTab string 1 = lowest
+      : [
+          {
+            tick: 960,
+            durTicks: 960,
+            notes: [
+              { string: 6, fret: 0, dead: false, tie: false },
+              { string: 4, fret: 14, dead: false, tie: true },
+            ],
+          },
+        ],
+}));
+const track = buildNoteTrack(0, 6, played, tl);
+
+describe('buildNoteTrack', () => {
+  test('expands repeats into played order with times in ms', () => {
+    expect(track.beats.map((b) => b.ms)).toEqual([0, 2500, 4000, 6500]);
+    expect(track.beats[0]!.durMs).toBe(500);
+  });
+  test('flips alphaTab string numbers (1 = lowest) to tab numbers (1 = highest)', () => {
+    expect(track.beats[0]!.notes).toEqual([{ string: 6, fret: 3, dead: false, tie: false }]);
+    expect(track.beats[1]!.notes.map((n) => n.string)).toEqual([1, 3]);
+  });
+  test('merges voices at the same instant and drops notes off the tuning', () => {
+    const two: RawPlayedBar[] = [
+      {
+        startTick: 0,
+        beats: [
+          { tick: 0, durTicks: 960, notes: [{ string: 3, fret: 5, dead: false, tie: false }] },
+          {
+            tick: 0,
+            durTicks: 1920,
+            notes: [
+              { string: 1, fret: 2, dead: false, tie: false },
+              { string: 9, fret: 1, dead: false, tie: false },
+            ],
+          },
+        ],
+      },
+    ];
+    const t = buildNoteTrack(2, 6, two, tl);
+    expect(t.beats).toHaveLength(1);
+    expect(t.beats[0]!.notes.map((n) => [n.string, n.fret])).toEqual([
+      [4, 5],
+      [6, 2],
+    ]);
+    expect(t.beats[0]!.durMs).toBe(1000);
+  });
+});
+
+describe('beat lookup', () => {
+  test('beatIndexAt', () => {
+    expect(beatIndexAt(track, -5)).toBe(-1);
+    expect(beatIndexAt(track, 0)).toBe(0);
+    expect(beatIndexAt(track, 2499)).toBe(0);
+    expect(beatIndexAt(track, 2500)).toBe(1);
+    expect(beatIndexAt(track, 99999)).toBe(3);
+    expect(firstBeatFrom(track, 2501)).toBe(2);
+    expect(firstBeatFrom(track, 99999)).toBe(4);
+  });
+  test('beatsAt: current while sounding, next is the following beat', () => {
+    expect(beatsAt(track, 100)).toEqual({ cur: 0, next: 1 });
+    // Past the first note's length: nothing current, the next note waits.
+    expect(beatsAt(track, 1000)).toEqual({ cur: -1, next: 1 });
+    expect(beatsAt(track, 2600)).toEqual({ cur: 1, next: 2 });
+    expect(beatsAt(track, 6600)).toEqual({ cur: 3, next: -1 });
+    expect(beatsAt(track, 7500)).toEqual({ cur: -1, next: -1 });
+  });
+});
+
+describe('fret range', () => {
+  test('pads by 2 and keeps a minimum span', () => {
+    const r = fretRange(track, 0, 4);
+    expect(r).toEqual({ lo: 0, hi: 16 });
+    const one = buildNoteTrack(
+      0,
+      6,
+      [{ startTick: 0, beats: [{ tick: 0, durTicks: 960, notes: [{ string: 1, fret: 9, dead: false, tie: false }] }] }],
+      tl,
+    );
+    expect(fretRange(one, 0, 1)).toEqual({ lo: 7, hi: 12 });
+  });
+  test('empty range falls back to the first 12 frets; dead notes do not count', () => {
+    expect(fretRange(track, 0, 0)).toEqual({ lo: 0, hi: 12 });
+  });
+  test('range is per section and cached', () => {
+    const cache = new Map();
+    const intro = rangeAt(track, tl, 100, cache);
+    expect(intro).toEqual({ lo: 0, hi: 16 }); // intro bars play only the fret-3 note and fret 0/14 from the second bar
+    expect(cache.size).toBe(1);
+    rangeAt(track, tl, 5000, cache);
+    expect(cache.size).toBe(2);
+  });
+  test('fretX and stringY', () => {
+    const r = { lo: 0, hi: 4 };
+    expect(fretX(0, r)).toBeCloseTo(0.5 / 6);
+    expect(fretX(4, r)).toBeCloseTo(4.5 / 6);
+    const r2 = { lo: 5, hi: 9 };
+    expect(fretX(5, r2)).toBeCloseTo(0.5 / 5);
+    expect(stringY(1, 6, false)).toBeCloseTo(0.5 / 6);
+    expect(stringY(6, 6, true)).toBeCloseTo(0.5 / 6);
+  });
+});
+
+describe('string colours', () => {
+  test('one per string, clamped', () => {
+    expect(stringColor(1)).toBe(STRING_COLORS[0]);
+    expect(stringColor(9)).toBe(STRING_COLORS[6]);
+  });
+  test('text on a string colour reads at 4.5:1 or better', () => {
+    for (let s = 1; s <= 7; s++) expect(contrastRatio(stringColor(s), onStringColor(s))).toBeGreaterThanOrEqual(4.5);
+  });
+});

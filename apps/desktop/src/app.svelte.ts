@@ -2168,6 +2168,8 @@ export class App {
         return this.toggleMyPart();
       case 'cycleView':
         return this.cycleView();
+      case 'fretboard':
+        return this.updateSettings((s) => (s.display.fretboard = !s.display.fretboard));
       case 'toggleLibrary':
         return this.updateSettings((s) => (s.display.showLibrary = !s.display.showLibrary));
       case 'toggleMixer':

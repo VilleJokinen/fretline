@@ -61,6 +61,10 @@ export interface Settings {
     showMixer: boolean;
     /** The tab editor (Edit mode, E). On by default since 0.6.1. */
     tabEditor: boolean;
+    /** Fretboard panel under the score (F). */
+    fretboard: boolean;
+    /** Fretboard drawn as the player sees it: lowest string on top. */
+    fretboardFlip: boolean;
     /** Experimental: Transcribe to tab (takes → draft song). Off by default; hides all of it. */
     transcription: boolean;
   };
@@ -152,6 +156,8 @@ export const DEFAULT_SETTINGS: Settings = {
     showLibrary: true,
     showMixer: true,
     tabEditor: true,
+    fretboard: false,
+    fretboardFlip: false,
     transcription: false,
   },
   library: { sort: 'newest', showExamples: true },
@@ -245,6 +251,8 @@ export function mergeSettings(stored: unknown): Settings {
       showLibrary: pick(display.showLibrary, isBool, d.display.showLibrary),
       showMixer: pick(display.showMixer, isBool, d.display.showMixer),
       tabEditor: pick(display.tabEditor, isBool, d.display.tabEditor),
+      fretboard: pick(display.fretboard, isBool, d.display.fretboard),
+      fretboardFlip: pick(display.fretboardFlip, isBool, d.display.fretboardFlip),
       transcription: pick(display.transcription, isBool, d.display.transcription),
     },
     library: {
