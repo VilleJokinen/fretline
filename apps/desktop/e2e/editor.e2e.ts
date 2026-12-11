@@ -516,6 +516,8 @@ test('drums: switch to the drum track, put hits on lanes with keys and clicks, a
   await expect(toolbar.getByRole('button', { name: 'Accent' })).toHaveAttribute('aria-pressed', 'true');
 
   // A click on the kick's staff position (below the staff's lowest space) picks the kick lane.
+  // The accent re-rendered the score; measure once that layout is done, or the click lands on the old one.
+  await expect.poll(async () => page.evaluate(() => (window as any).fretline.rendering)).toBe(false);
   const target = await page.evaluate(() => {
     const a = (window as any).fretline;
     return a.player.caretBox(a.editTrack, 0, 3, 16);
