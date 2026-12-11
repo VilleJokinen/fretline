@@ -25,6 +25,8 @@ export type EditCommand =
   | { kind: 'deleteNote' }
   | { kind: 'deleteBeat' }
   | { kind: 'insertRest' }
+  /** Insert mode on or off (Shift+Insert): typing on a note inserts a beat instead of overwriting. */
+  | { kind: 'insertMode' }
   | { kind: 'rest' }
   | { kind: 'longer' }
   | { kind: 'shorter' }
@@ -127,6 +129,7 @@ export function editCommandFor(e: EditKey): EditCommand | null {
     const ext: Record<string, Move> = { ArrowLeft: 'prevBeat', ArrowRight: 'nextBeat', Home: 'barStart', End: 'barEnd' };
     if (ext[e.code]) return { kind: 'extend', move: ext[e.code]! };
     if (e.code === 'KeyB') return { kind: 'bendPicker' };
+    if (e.code === 'Insert') return { kind: 'insertMode' };
   }
   switch (e.code) {
     case 'ArrowLeft':
