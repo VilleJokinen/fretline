@@ -1,6 +1,6 @@
 # 15 — Audio input, transcription and analysis (plan)
 
-Status: **A1 built** (recording in [16](16-recording.md), tuner and level meter in the Record panel). A2 built (transcribe a take to a draft tab, below), waiting on real takes. A0's DI question is answered: the reference interface (Line 6 G2X Four) sends only the processed patch over USB, so transcription is built for the take as recorded and asks for a clean patch. It expands the M6 items "Pitch/onset detection grading" and "Audio stem sync" in the [roadmap](10-roadmap.md#m6--advanced-pick-based-on-what-m2m5-taught-you) and the "automatic grading" section in [08](08-practice-features.md#later-automatic-grading-m6).
+Status: **A1 built** (recording in [16](16-recording.md), tuner and level meter in the Record panel). A2 built (transcribe a take to a draft tab, below), waiting on real takes. A0's DI question is answered: the reference interface (Zoom G2X Four) sends only the processed patch over USB, so transcription is built for the take as recorded and asks for a clean patch. It expands the M6 items "Pitch/onset detection grading" and "Audio stem sync" in the [roadmap](10-roadmap.md#m6--advanced-pick-based-on-what-m2m5-taught-you) and the "automatic grading" section in [08](08-practice-features.md#later-automatic-grading-m6).
 
 **Question:** can Fretline record guitar, transcribe it to tabs and run other audio analysis, locally or in the cloud?
 
@@ -133,7 +133,7 @@ Sensitivity presets (`PRESETS`), with synthetic-eval results (precision / recall
 
 Strummed chords lose the most: a played octave inside a chord looks like an overtone, so Normal keeps 59 % of chord notes (with no wrong ones) against 86 % raw. Use Loose for chord-heavy takes. The numbers are from synthetic strings; tune on real takes before trusting them further.
 
-Not done: technique detection (bends, slides, hammer-ons, palm mutes), notes held across bar lines, exposing it over MCP (Claude can already read and fix the draft song with the normal song tools), the A2 exit measurement on real clips. Next steps for accuracy on real takes: [18](18-transcription-accuracy-research.md). Heavier models (MT3/YourMT3+-class, ~90 % onset F1 on GuitarSet vs Basic Pitch's 79 %) are a possible optional download later; measure on real takes first.
+Not done: technique detection (bends, slides, hammer-ons, palm mutes), notes held across bar lines, exposing it over MCP (Claude can already read and fix the draft song with the normal song tools), the A2 exit measurement on real clips. Next steps for accuracy on real takes: [18](18-transcription-accuracy-research.md); stage-by-stage pipeline, licences and roadmap: [19](19-transcription-pipeline.md). Heavier models (MT3/YourMT3+-class, ~90 % onset F1 on GuitarSet vs Basic Pitch's 79 %) are a possible optional download later; measure on real takes first.
 
 ## Risks
 

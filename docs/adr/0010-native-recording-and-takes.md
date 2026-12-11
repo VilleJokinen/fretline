@@ -5,7 +5,7 @@
 
 ## Context
 
-Users want to record their own guitar or bass while a song plays (tab, synth backing, metronome), use the recording in place of the synth part of that track, line it up by hand to cancel input latency, keep several takes, punch in over a bar range, and export the tracks as WAV ([16](../16-recording.md)). The reference user records through a multi-effects unit that is also a USB audio interface (Line 6 G2X Four), with the unit's own headphone output for monitoring. Doc 15 had planned WebAudio `getUserMedia` first and native capture only if needed; the user chose native.
+Users want to record their own guitar or bass while a song plays (tab, synth backing, metronome), use the recording in place of the synth part of that track, line it up by hand to cancel input latency, keep several takes, punch in over a bar range, and export the tracks as WAV ([16](../16-recording.md)). The reference user records through a multi-effects unit that is also a USB audio interface (Zoom G2X Four), with the unit's own headphone output for monitoring. Doc 15 had planned WebAudio `getUserMedia` first and native capture only if needed; the user chose native.
 
 The hard part is timing: the input is captured in one place and the backing is played by alphaTab or SpessaSynth in the WebView, on clocks that are not shared.
 
