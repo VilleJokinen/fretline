@@ -646,6 +646,7 @@ const FLASH_REMOVED = new Set([
   'Duplicate',
   'Delete beat',
   'Insert rest',
+  'Insert note',
   'Duration',
   'Triplet',
   'Time signature',

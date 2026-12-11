@@ -90,6 +90,18 @@ describe('removed notes flash', () => {
     expect(out.removed).toEqual([{ bar: 0, beat: 3, string: 1, label: '9' }]);
   });
 
+  test('a note typed in insert mode flashes the note it pushed past the barline', () => {
+    const ed = new EditorSession(empty(), 'gtr', { string: 1 });
+    for (const f of [5, 7, 8, 9]) {
+      ed.run({ kind: 'digit', digit: f }, 0);
+      ed.run({ kind: 'move', move: 'nextBeat' });
+    }
+    ed.run({ kind: 'move', move: 'prevBar' });
+    ed.run({ kind: 'insertMode' });
+    const out = ed.run({ kind: 'digit', digit: 3 }, 0);
+    expect(out.removed).toEqual([{ bar: 0, beat: 3, string: 1, label: '9' }]);
+  });
+
   test('edits that drop nothing report nothing', () => {
     const ed = new EditorSession(empty(), 'gtr', { string: 1 });
     expect(ed.run({ kind: 'digit', digit: 3 }, 0).removed).toBeUndefined();
