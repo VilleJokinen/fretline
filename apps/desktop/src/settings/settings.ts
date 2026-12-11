@@ -91,6 +91,8 @@ export interface Settings {
     transcribeSensitivity: 'strict' | 'normal' | 'loose';
     /** Transcribe to tab: use the track's own tab as a guide when it has notes. */
     transcribeGuide: boolean;
+    /** Transcribe to tab: the note model. 'guitar' (the downloadable guitar CRNN, docs/19) once downloaded. */
+    transcribeModel: 'basic-pitch' | 'guitar';
   };
 }
 
@@ -175,6 +177,7 @@ export const DEFAULT_SETTINGS: Settings = {
     exportFormat: 'wav',
     transcribeSensitivity: 'normal',
     transcribeGuide: true,
+    transcribeModel: 'basic-pitch',
   },
 };
 
@@ -283,6 +286,7 @@ export function mergeSettings(stored: unknown): Settings {
       exportFormat: pick(recording.exportFormat, oneOf('wav', 'flac'), d.recording.exportFormat),
       transcribeSensitivity: pick(recording.transcribeSensitivity, oneOf('strict', 'normal', 'loose'), d.recording.transcribeSensitivity),
       transcribeGuide: pick(recording.transcribeGuide, (x) => typeof x === 'boolean', d.recording.transcribeGuide),
+      transcribeModel: pick(recording.transcribeModel, oneOf('basic-pitch', 'guitar'), d.recording.transcribeModel),
     },
   };
 }

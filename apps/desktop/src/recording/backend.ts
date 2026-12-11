@@ -1,4 +1,4 @@
-import type { Activations } from '@fretline/song-core';
+import type { Activations, CrnnOutputs } from '@fretline/song-core';
 
 /** What the recording UI needs from the platform (the Rust shell; see platform/tauri.ts TauriRecorder). */
 
@@ -58,4 +58,19 @@ export interface RecorderBackend {
   reveal(path: string): Promise<void>;
   /** Basic Pitch note/onset activations for mono audio at 22 050 Hz (desktop only; docs/15 A2). */
   activations?(audio: Float32Array): Promise<Activations>;
+  /** The optional guitar CRNN's outputs for mono audio at 16 kHz (desktop only, once downloaded; docs/19). */
+  crnn?(audio: Float32Array): Promise<CrnnOutputs>;
+  /** The guitar CRNN's download: whether it is installed, and a partial download's size. */
+  guitarModelStatus?(): Promise<GuitarModelStatus>;
+  /** Download the guitar CRNN (resumes a partial download, checks its SHA-256). */
+  guitarModelDownload?(onProgress: (fraction: number) => void): Promise<void>;
+  guitarModelRemove?(): Promise<void>;
+}
+
+export interface GuitarModelStatus {
+  installed: boolean;
+  /** Bytes already downloaded by an interrupted download. */
+  partial: number;
+  /** Size of the model, bytes. */
+  total: number;
 }

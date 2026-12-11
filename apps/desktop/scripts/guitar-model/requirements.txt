@@ -1,0 +1,7 @@
+# Python 3.11, CPU wheels: pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt
+torch==2.4.1
+numpy==1.26.4
+onnx==1.23.2
+librosa==0.11.0
+huggingface_hub==0.36.2
+piano-transcription-inference @ git+https://github.com/xavriley/piano_transcription_inference@7568dc7f78b625e40cf9776e2806d164006610e3

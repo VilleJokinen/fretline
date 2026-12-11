@@ -215,7 +215,18 @@ Cost:
 - **Pipeline work:** the CRNN's decoding (onset/offset regression → notes, ~150 lines of Python in `piano_transcription_inference`) ported to TypeScript or Rust; 16 kHz input; the echo, level and guide steps re-tuned for its notes on the eval.
 - **Licence step:** the weights are MIT, so a converted ONNX can be hosted with the sound pack's release flow with the MIT notice; the download dialog should name the model and say it was trained on non-commercial data, the same caveat Basic Pitch carries silently. Fetching the `.pth` from the author's Hugging Face and converting needs PyTorch on the user's machine, so hosting the ONNX is the practical route. Ville's call.
 
-Before building, the result to wait for is still the real-take eval: Ville's 8 songs, clean and on his usual patch, added as a set to `heavy/models.ts` once they're shared. GuitarSet + tanh is not a G2X Four.
+The real-take eval still decides how much of this holds for Ville's playing: his 8 songs, clean and on his usual patch, added as a set to `heavy/models.ts` once they're shared. GuitarSet + tanh is not a G2X Four.
+
+### Built (2026-12-11)
+
+Ville chose to build it. **Settings > General > Experimental**, with Transcribe to tab on, offers the note model: Basic Pitch (built in) or the guitar model, downloaded on request.
+
+- **Hosting:** the manual **Guitar model** workflow (`.github/workflows/transcribe-model.yml`) fetches `guitar-fl.pth` from the author's Hugging Face at a pinned revision, converts it with `apps/desktop/scripts/guitar-model/export.py` (pinned versions make the ONNX byte-identical), checks its SHA-256 against `crnn.rs`, and publishes it with a NOTICE (licence, training data) to the `transcribe-model-guitar-fl-b7bec65` pre-release, like the sound pack.
+- **Download:** `src-tauri/src/crnn.rs` stores it in `<data dir>/models/` (98.7 MB), resumes an interrupted download from its `.part` file with an HTTP range request, and keeps it only if the SHA-256 matches.
+- **Runtime:** tract, as for Basic Pitch: no new native library. The 10 s segments run on all cores (`std::thread::scope`); 32 s of audio took 18.5 s on 4 busy cloud cores, so expect 10–30 s per minute of audio on a desktop. Outputs match onnxruntime to 1e-5. The `ort` crate (onnxruntime, DirectML/CUDA) would be faster but adds a 15–25 MB native library per platform; not worth it for a background step that runs once per take.
+- **Decoding:** `song-core/transcribe/crnn.ts`, a port of the reference's regression post-processing; it gives the same notes as the Python reference on every eval file. Notes skip Basic Pitch's onset snapping (the CRNN regresses starts to under 10 ms) and get their own presets (`CRNN_PRESETS`): no level, overtone or retrigger filters (each cost F1), and an echo filter that accepts a 1 dB drop but asks a delay to explain a fifth of the take's notes. The tab guide works as with Basic Pitch.
+- **Measured with the app's own path** (`heavy/models.ts`, `crnn-fl-app`): synthetic 95.1 (Basic Pitch + Normal 86.9), GuitarSet 93.1 (79.1), GuitarSet + drive 74.4 (60.6), GuitarSet solos + delay 71.3 (70.9). Strict trades recall for precision as with Basic Pitch (delay 74.3, drive 74.9, GuitarSet 93.6).
+- **Web build:** not offered (98 MB in a browser, and no native threads).
 
 ## Realistic ceiling
 
