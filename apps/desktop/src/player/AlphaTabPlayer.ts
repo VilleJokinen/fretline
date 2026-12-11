@@ -841,6 +841,19 @@ export class AlphaTabPlayer {
     }
   }
 
+  /**
+   * Play one beat of the rendered score on its own (the editor's "hear notes as you type"). Only
+   * while stopped: alphaTab's one-time playback would stop the song. alphaTab's own synth only;
+   * the SpessaSynth engine doesn't take one-time MIDI.
+   */
+  auditionBeat(trackIndex: number, masterBar: number, beatIndex: number): boolean {
+    if (this.useSpessa || this.api.playerState === alphaTab.synth.PlayerState.Playing) return false;
+    const beat = this.api.score?.tracks[trackIndex]?.staves[0]?.bars[masterBar]?.voices[0]?.beats[beatIndex];
+    if (!beat || beat.isRest) return false;
+    this.api.playBeat(beat);
+    return true;
+  }
+
   private tabBar(trackIndex: number, masterBar: number) {
     const mb = this.api.boundsLookup?.findMasterBarByIndex(masterBar);
     return mb?.bars.find((b) => b.bar.staff.track.index === trackIndex) ?? null;

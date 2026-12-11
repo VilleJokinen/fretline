@@ -341,6 +341,12 @@
           (v) => app.updateSettings((s) => (s.display.tabEditor = v)),
           'Adds an Edit button (E) and New song for Fretline songs. Edits save automatically.',
         )}
+        {@render toggle(
+          'Hear notes as you type them',
+          app.settings.display.editorHearNotes,
+          (v) => app.updateSettings((s) => (s.display.editorHearNotes = v)),
+          'Plays the beat under the caret after you type a fret, hit or note, or step onto it with Alt+← →.',
+        )}
         <h4>Experimental</h4>
         {@render toggle(
           'Transcribe takes to tab',

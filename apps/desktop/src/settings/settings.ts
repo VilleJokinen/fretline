@@ -61,6 +61,8 @@ export interface Settings {
     showMixer: boolean;
     /** The tab editor (Edit mode, E). On by default since 0.6.1. */
     tabEditor: boolean;
+    /** Edit mode plays the beat under the caret after a note edit (docs/20 item 5). */
+    editorHearNotes: boolean;
     /** Fretboard panel under the score (F). */
     fretboard: boolean;
     /** Fretboard drawn as the player sees it: lowest string on top. */
@@ -160,6 +162,7 @@ export const DEFAULT_SETTINGS: Settings = {
     showLibrary: true,
     showMixer: true,
     tabEditor: true,
+    editorHearNotes: true,
     fretboard: false,
     fretboardFlip: false,
     transcription: false,
@@ -257,6 +260,7 @@ export function mergeSettings(stored: unknown): Settings {
       showLibrary: pick(display.showLibrary, isBool, d.display.showLibrary),
       showMixer: pick(display.showMixer, isBool, d.display.showMixer),
       tabEditor: pick(display.tabEditor, isBool, d.display.tabEditor),
+      editorHearNotes: pick(display.editorHearNotes, isBool, d.display.editorHearNotes),
       fretboard: pick(display.fretboard, isBool, d.display.fretboard),
       fretboardFlip: pick(display.fretboardFlip, isBool, d.display.fretboardFlip),
       transcription: pick(display.transcription, isBool, d.display.transcription),

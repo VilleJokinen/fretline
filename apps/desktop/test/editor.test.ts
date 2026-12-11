@@ -51,6 +51,8 @@ describe('edit keymap', () => {
     expect(editCommandFor(k('ArrowDown', '', { ctrlKey: true, shiftKey: true }))).toEqual({ kind: 'transpose', semitones: -12 });
     expect(editCommandFor(k('ArrowUp', '', { altKey: true }))).toEqual({ kind: 'moveString', dir: -1 });
     expect(editCommandFor(k('KeyL', 'l', { ctrlKey: true }))).toEqual({ kind: 'loopSelection' });
+    expect(editCommandFor(k('ArrowRight', '', { altKey: true }))).toEqual({ kind: 'move', move: 'nextBeat', hear: true });
+    expect(editCommandFor(k('ArrowLeft', '', { altKey: true }))).toEqual({ kind: 'move', move: 'prevBeat', hear: true });
   });
 });
 

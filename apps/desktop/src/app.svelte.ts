@@ -2452,6 +2452,8 @@ export class App {
       p.renderEdit(toAlphaTex(ed.song).tex, [this.editTrack], out.changedFrom);
       this.scheduleSave(ed.song);
     }
+    const hear = (cmd.kind === 'move' && cmd.hear) || (HEAR_AFTER.has(cmd.kind) && out.changedFrom !== null);
+    if (hear && out.caretMoved && this.settings.display.editorHearNotes) p.auditionBeat(this.editTrack, ed.caret.bar, ed.caret.beat);
     if (out.caretMoved) this.editCaret = ed.caret;
     this.syncEditState();
     if (out.message) this.notify(out.message);
@@ -2627,6 +2629,9 @@ export class App {
 }
 
 /** App shortcuts that keep working in edit mode; every other key goes to the editor. */
+/** Editor commands after which the beat under the caret is played (Settings → Hear notes as you type them). */
+const HEAR_AFTER = new Set<EditCommand['kind']>(['digit', 'dead', 'transpose', 'moveString']);
+
 const EDIT_PASSTHROUGH = new Set<Action>([
   'playPause',
   'help',
