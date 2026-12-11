@@ -42,6 +42,7 @@ import {
 } from '@fretline/song-core';
 import { EditorSession } from './editor/editor.ts';
 import { editCommandFor, type EditCommand } from './editor/keys.ts';
+import type { EditRun } from './editor/help.ts';
 import { checkImport } from './library/importCheck.ts';
 import {
   buildBundle,
@@ -2124,6 +2125,11 @@ export class App {
         this.run(a);
         return;
       }
+      if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        this.run('help');
+        return;
+      }
       const cmd = editCommandFor(e);
       if (cmd) {
         e.preventDefault();
@@ -2420,6 +2426,16 @@ export class App {
     );
   }
 
+  /** Run an editor row from the command palette: a command, or one of the toolbar's dialogs. */
+  runEditRow(run: EditRun): void {
+    if (run.kind === 'dialog') {
+      if (run.dialog === 'tracks') this.trackSetupOpen = true;
+      else this.songInfoOpen = true;
+      return;
+    }
+    this.runEdit(run);
+  }
+
   runEdit(cmd: EditCommand): void {
     const ed = this.editor;
     const p = this.player;
@@ -2627,7 +2643,8 @@ export class App {
 }
 
 /** App shortcuts that keep working in edit mode; every other key goes to the editor. */
-const EDIT_PASSTHROUGH = new Set<Action>([
+/** Player actions whose keys still work in Edit mode. */
+export const EDIT_PASSTHROUGH = new Set<Action>([
   'playPause',
   'help',
   'palette',

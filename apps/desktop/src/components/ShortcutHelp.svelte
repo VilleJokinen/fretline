@@ -1,12 +1,21 @@
 <script lang="ts">
   import type { App } from '../app.svelte.ts';
   import { ACTION_GROUPS, ACTION_LABELS, bindingLabel, DEFAULT_SHORTCUTS, type Action } from '../shortcuts/shortcuts.ts';
+  import { EDIT_HELP } from '../editor/help.ts';
+  import { EDIT_PASSTHROUGH } from '../app.svelte.ts';
 
   let { app }: { app: App } = $props();
   let dialog: HTMLDialogElement;
+  /** In Edit mode the sheet shows the editor's keys; this flips to the player's. */
+  let playerKeys = $state(false);
+  const editorSheet = $derived(app.editing && !playerKeys);
+  const passthrough = [...EDIT_PASSTHROUGH].filter((a) => ACTION_LABELS[a]);
 
   $effect(() => {
-    if (app.helpOpen && !dialog.open) dialog.showModal();
+    if (app.helpOpen && !dialog.open) {
+      playerKeys = false;
+      dialog.showModal();
+    }
     if (!app.helpOpen && dialog.open) dialog.close();
   });
 
@@ -27,29 +36,56 @@
     if (!dialog.open) app.helpOpen = false;
   }} onkeydown={onKey} aria-labelledby="shortcut-help-title">
   <header>
-    <h2 id="shortcut-help-title">Keyboard shortcuts</h2>
+    <h2 id="shortcut-help-title">{editorSheet ? 'Editor keys' : 'Keyboard shortcuts'}</h2>
+    {#if app.editing}
+      <button class="ghost switch" onclick={() => (playerKeys = !playerKeys)}>{editorSheet ? 'Player keys' : 'Editor keys'}</button>
+    {/if}
     <button class="ghost" onclick={() => (app.helpOpen = false)} aria-label="Close">×</button>
   </header>
-  <div class="groups">
-    {#each ACTION_GROUPS as g (g.name)}
+  {#if editorSheet}
+    <div class="groups">
+      {#each EDIT_HELP as g (g.name)}
+        <section>
+          <h3>{g.name}</h3>
+          <dl>
+            {#each g.rows.filter((r) => r.keys) as r (r.label)}
+              <div><dt>{r.label}</dt><dd><kbd>{r.keys}</kbd></dd></div>
+            {/each}
+          </dl>
+        </section>
+      {/each}
       <section>
-        <h3>{g.name}</h3>
+        <h3>Also in Edit mode</h3>
         <dl>
-          {#each g.actions as a (a)}
+          {#each passthrough as a (a)}
             <div><dt>{ACTION_LABELS[a]}</dt><dd><kbd>{key(a)}</kbd></dd></div>
           {/each}
         </dl>
       </section>
-    {/each}
-    <section>
-      <h3>Tracks</h3>
-      <dl>
-        <div><dt>Solo track 1–8</dt><dd><kbd>1</kbd>–<kbd>8</kbd></dd></div>
-        <div><dt>Mute track 1–8</dt><dd><kbd>Shift+1</kbd>–<kbd>8</kbd></dd></div>
-      </dl>
-    </section>
-  </div>
-  <p class="hint">Change any of these in Settings → Shortcuts. Drag across bars in the score to loop them.</p>
+    </div>
+    <p class="hint">Every editor command, including the ones with no key, is also in the command palette (Ctrl+K) while you edit.</p>
+  {:else}
+    <div class="groups">
+      {#each ACTION_GROUPS as g (g.name)}
+        <section>
+          <h3>{g.name}</h3>
+          <dl>
+            {#each g.actions as a (a)}
+              <div><dt>{ACTION_LABELS[a]}</dt><dd><kbd>{key(a)}</kbd></dd></div>
+            {/each}
+          </dl>
+        </section>
+      {/each}
+      <section>
+        <h3>Tracks</h3>
+        <dl>
+          <div><dt>Solo track 1–8</dt><dd><kbd>1</kbd>–<kbd>8</kbd></dd></div>
+          <div><dt>Mute track 1–8</dt><dd><kbd>Shift+1</kbd>–<kbd>8</kbd></dd></div>
+        </dl>
+      </section>
+    </div>
+    <p class="hint">Change any of these in Settings → Shortcuts. Drag across bars in the score to loop them.</p>
+  {/if}
 </dialog>
 
 <style>
@@ -67,10 +103,15 @@
   }
   header {
     display: flex;
+    gap: 8px;
     justify-content: space-between;
     align-items: center;
     padding: 12px 16px;
     border-bottom: 1px solid var(--border);
+  }
+  .switch {
+    margin-left: auto;
+    font-size: 13px;
   }
   h2 {
     margin: 0;
