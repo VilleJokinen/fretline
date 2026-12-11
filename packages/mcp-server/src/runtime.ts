@@ -15,8 +15,29 @@ export interface Heartbeat {
   openSongId?: string | null;
   position?: { section?: string; bar?: number } | null;
   playing?: boolean;
+  /** Practice state while a song is open; bars are 1-based, in played order. */
+  practice?: PracticeState | null;
+  /** The open song's mixer. `index` is what the `mixer` command takes. */
+  tracks?: TrackState[] | null;
   /** Present while the tab editor is open (docs/09#heartbeat-runtimeappjson). */
   editor?: EditorState | null;
+}
+
+export interface PracticeState {
+  speed: number;
+  loop: { firstBar: number; lastBar: number; enabled: boolean } | null;
+  metronome: boolean;
+  countIn: boolean;
+  trainer: { speed: number } | null;
+}
+
+export interface TrackState {
+  index: number;
+  name: string;
+  mute: boolean;
+  solo: boolean;
+  volume: number;
+  percussion?: boolean;
 }
 
 /** The app's tab editor, as the heartbeat reports it. */
@@ -37,6 +58,8 @@ export interface AppStatus {
   openSongId?: string;
   position?: { section?: string; bar?: number };
   playing?: boolean;
+  practice?: PracticeState;
+  tracks?: TrackState[];
   editor?: EditorState;
 }
 
@@ -49,6 +72,8 @@ export async function readAppStatus(root: string, now = Date.now()): Promise<App
   if (hb.openSongId) s.openSongId = hb.openSongId;
   if (hb.position) s.position = hb.position;
   if (typeof hb.playing === 'boolean') s.playing = hb.playing;
+  if (hb.practice && typeof hb.practice.speed === 'number') s.practice = hb.practice;
+  if (Array.isArray(hb.tracks)) s.tracks = hb.tracks;
   const ed = hb.editor;
   if (ed && typeof ed.songId === 'string' && typeof ed.dirty === 'boolean') s.editor = ed;
   return s;
@@ -85,6 +110,47 @@ export async function queueAudio(root: string, cmd: AudioCommand, now = new Date
   await atomicWrite(
     join(root, 'runtime', 'commands', `${id}.json`),
     JSON.stringify({ v: 1, cmd: 'audio', ...cmd, createdAt: now.toISOString() }),
+  );
+  return id;
+}
+
+export interface PlaybackCommand {
+  playing?: boolean;
+  /** Bar `bar` (1-based) of `section`'s first pass; without a section, a song bar. */
+  seek?: { section?: string; bar?: number };
+  /** 0.25–2 (1 = 100 %). */
+  speed?: number;
+  /** A range is a `section` (first pass, `fromBar`/`toBar` counted inside it) or song bars `fromBar`/`toBar`. */
+  loop?: { enabled?: boolean; section?: string; fromBar?: number; toBar?: number };
+  metronome?: boolean;
+  countIn?: boolean;
+  trainer?: boolean;
+}
+
+/** Queue a `playback` command: the app does what the dock buttons do (play last). */
+export async function queuePlayback(root: string, cmd: PlaybackCommand, now = new Date()): Promise<string> {
+  const id = ulid(now.getTime());
+  await atomicWrite(
+    join(root, 'runtime', 'commands', `${id}.json`),
+    JSON.stringify({ v: 1, cmd: 'playback', ...cmd, createdAt: now.toISOString() }),
+  );
+  return id;
+}
+
+export interface MixerChange {
+  index: number;
+  mute?: boolean;
+  solo?: boolean;
+  /** 0–1. */
+  volume?: number;
+}
+
+/** Queue a `mixer` command: mute, solo and volume of tracks in the open song. */
+export async function queueMixer(root: string, tracks: MixerChange[], now = new Date()): Promise<string> {
+  const id = ulid(now.getTime());
+  await atomicWrite(
+    join(root, 'runtime', 'commands', `${id}.json`),
+    JSON.stringify({ v: 1, cmd: 'mixer', tracks, createdAt: now.toISOString() }),
   );
   return id;
 }
