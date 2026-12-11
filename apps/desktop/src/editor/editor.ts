@@ -326,6 +326,17 @@ export class EditorSession {
           EditorSession.chain(this.penned(), (p) => setFret(p.song, p.caret, 'x')),
           'Dead note',
         );
+      case 'fretAt': {
+        if (this.kind === 'drums' || this.kind === 'keys') throw new EditError('The fretboard edits guitar and bass tracks.');
+        this.history.seal();
+        const at = clampCaret(s, { ...c, string: cmd.string });
+        this.caret = at;
+        if (locate(s, at).beat.notes?.find((n) => n.s === at.string)?.f === cmd.fret) return this.commit(deleteNote(s, at), 'Delete note');
+        return this.commit(
+          EditorSession.chain(this.penned(), (p) => setFret(p.song, p.caret, cmd.fret)),
+          `Fret ${cmd.fret}`,
+        );
+      }
       case 'deleteNote':
         return this.commit(deleteNote(s, c), 'Delete note');
       case 'rest':

@@ -172,7 +172,7 @@ const IDLE_CHECK_MS = 30_000;
 const UPDATE_CHECK_DELAY_MS = 4000;
 
 /** Editor commands after which the beat under the caret is played (Settings → Hear notes as you type them). */
-const HEAR_AFTER = new Set<EditCommand['kind']>(['digit', 'dead', 'transpose', 'moveString']);
+const HEAR_AFTER = new Set<EditCommand['kind']>(['digit', 'dead', 'fretAt', 'transpose', 'moveString']);
 
 export class App {
   settings = $state<Settings>(mergeSettings(undefined));
@@ -2684,6 +2684,7 @@ export const EDIT_PASSTHROUGH = new Set<Action>([
   'zoomReset',
   'toggleLibrary',
   'practiceMode',
+  'fretboard',
 ]);
 
 /** The beat and note under the edit caret (1-based positions, for display). */

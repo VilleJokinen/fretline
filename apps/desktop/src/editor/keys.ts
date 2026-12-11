@@ -19,6 +19,8 @@ export type EditCommand =
   | { kind: 'loopSelection' }
   | { kind: 'askClaude' }
   | { kind: 'digit'; digit: number }
+  /** A click on the fretboard panel: this fret on this string at the caret's beat (again: remove it). */
+  | { kind: 'fretAt'; string: number; fret: number }
   | { kind: 'dead' }
   | { kind: 'deleteNote' }
   | { kind: 'deleteBeat' }
