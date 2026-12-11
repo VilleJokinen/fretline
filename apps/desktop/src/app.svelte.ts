@@ -1002,6 +1002,14 @@ export class App {
   }
   private converting = false;
 
+  /** Edit on an example song: add a copy to the library ("<title> (copy)") and edit that. */
+  async copyExampleToEdit(title: string, song: Song): Promise<void> {
+    const copy = structuredClone($state.snapshot(song)) as Song;
+    const { revision: _r, updatedBy: _u, editedBy: _e, ...meta } = copy.meta as Song['meta'] & Record<string, unknown>;
+    copy.meta = { ...meta, title: `${title} (copy)`.slice(0, 120) } as Song['meta'];
+    if (await this.addSong(copy, `Couldn’t copy ${title}`)) this.notify(`Editing a copy of ${title}; the example stays as it was.`);
+  }
+
   /** Create a blank Song JSON song from the New song dialog, open it and start editing. */
   async createSong(opts: NewSongOptions): Promise<void> {
     this.newSongOpen = false;
@@ -2252,8 +2260,8 @@ export class App {
     const cur = this.current;
     if (cur && cur.format !== 'json' && cur.source !== 'builtin' && this.library.saveSong) return null; // converted on Edit
     if (!cur || !this.songData) return 'Only Fretline songs (Song JSON) can be edited.';
-    if (cur.source === 'builtin') return 'The example songs can’t be edited.';
-    return null;
+    if (cur.source === 'builtin' && !this.library.saveSong) return 'The example songs can’t be edited.';
+    return null; // an example song is copied on Edit
   }
 
   toggleEdit(): void {
@@ -2266,6 +2274,10 @@ export class App {
     if (why) return this.notify(why);
     if (this.current && this.current.format !== 'json') {
       void this.convertToEditable(this.current);
+      return;
+    }
+    if (this.current?.source === 'builtin' && this.songData) {
+      void this.copyExampleToEdit(this.current.title, this.songData);
       return;
     }
     const cur = this.current!;
