@@ -12,14 +12,14 @@ ABLATE=1 bun apps/desktop/scripts/transcribe-eval/run.ts        # plus Normal wi
 ```
 
 - `synth.ts`: Karplus–Strong plucked strings with a noise floor, 50 Hz hum, pick clicks, finger
-  squeaks, fret buzz, sympathetic open strings, long decay tails, vibrato, drive, and pauses full
-  of muted-string thumps. Nine scenes; deterministic.
+  squeaks, fret buzz, sympathetic open strings, long decay tails, vibrato, bends, drive, a delay pedal, and pauses full
+  of muted-string thumps. Twelve scenes; deterministic.
 - `activations.py`: Basic Pitch (the app's bundled `nmp.onnx`) with onnxruntime, framed exactly as
   `src-tauri/src/transcribe.rs`. Results are cached in `.cache/` (git-ignored).
 - `run.ts`: runs `findNotes` (the app's code path from activations to notes) and scores it: a found
   note matches a played one with the same pitch and an onset within 50 ms, one to one (mir_eval's
   onset-only note F1). `normal+tab` uses the played notes as the tab guide; `normal+off` a tab the
-  take strays from (a fifth of the notes on other pitches, a tenth missing, a tenth extra). `harm.FP` counts wrong notes an octave or a 12th from a played note.
+  take strays from (a fifth of the notes on other pitches, a tenth missing, a tenth extra). `harm.FP` counts wrong notes an octave or a 12th from a played note. `tab-down2` plays against a tab a whole step above the take (tuned down), as is and with the tuning check. The last table scores bends (found, wrong, missed, exact size and release) and vibrato on notes that match a played one.
 
 Synthetic strings are not a real guitar: use the numbers to compare settings, then check on real
 takes.

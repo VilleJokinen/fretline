@@ -5,7 +5,7 @@
  * can't express (overlapping notes, sustain across a bar line or a triplet beat) is cut short.
  */
 
-import type { Beat, Song } from '../schema.ts';
+import type { Beat, Bend, Song } from '../schema.ts';
 import { barTicks, TICKS_PER_QUARTER } from '../timing.ts';
 import { parsePitch } from '../tuning.ts';
 import { assignFingering, type FrettedNote } from './fingering.ts';
@@ -18,6 +18,10 @@ export interface DraftNote {
   amp?: number;
   /** String the source tab plays it on, if it matched a tab note (1 = highest). */
   s?: number;
+  /** Bent (from its pitch contour). */
+  bend?: Bend;
+  /** Played with vibrato. */
+  vibrato?: boolean;
 }
 
 export interface DraftBar {
@@ -188,9 +192,18 @@ export function buildDraft(notes: DraftNote[], bars: DraftBar[], opts: DraftOpti
     const trip = tripletBeats.get(b) ?? new Set<number>();
     const slots = (perBar.get(b) ?? []).filter((s) => fretsOf.get(s)!.length);
     const beats: Beat[] = [];
-    const note = (ns: FrettedNote[], tie: boolean) => {
+    const note = (ns: FrettedNote[], tie: boolean, slot?: Slot) => {
       if (!tie) written += ns.length;
-      return ns.map((n) => (tie ? { s: n.s, f: n.f, tie: true } : { s: n.s, f: n.f }));
+      return ns.map((n) => {
+        if (tie) return { s: n.s, f: n.f, tie: true };
+        const src = slot?.notes.find((x) => x.midi === n.midi);
+        return {
+          s: n.s,
+          f: n.f,
+          ...(src?.bend ? { bend: src.bend } : {}),
+          ...(src?.vibrato ? { tech: ['v'] } : {}),
+        };
+      });
     };
     // Where each slot's sound ends: its own end, the next slot, a triplet beat's edge, the bar line.
     const ends = slots.map((s, i) => {
@@ -205,9 +218,9 @@ export function buildDraft(notes: DraftNote[], bars: DraftBar[], opts: DraftOpti
     });
     let p = 0;
     let i = 0;
-    const emitStraight = (a: number, b2: number, ns: FrettedNote[] | null) => {
+    const emitStraight = (a: number, b2: number, ns: FrettedNote[] | null, slot?: Slot) => {
       pieces(a, b2, beat).forEach(([, d, dots], k) => {
-        const beatObj: Beat = ns ? { d, notes: note(ns, k > 0) } : { d, rest: true };
+        const beatObj: Beat = ns ? { d, notes: note(ns, k > 0, slot) } : { d, rest: true };
         if (dots) beatObj.dots = dots;
         beats.push(beatObj);
       });
@@ -221,7 +234,7 @@ export function buildDraft(notes: DraftNote[], bars: DraftBar[], opts: DraftOpti
           const startHere = slots[i]?.pos === at ? i : -1;
           const ringing = slots.findIndex((s, j) => s.pos < at && ends[j]! > at && s.pos >= q * Q);
           if (startHere >= 0) {
-            beats.push({ d: 8, tuplet: [3, 2], notes: note(fretsOf.get(slots[i]!)!, false) });
+            beats.push({ d: 8, tuplet: [3, 2], notes: note(fretsOf.get(slots[i]!)!, false, slots[i]!) });
             i++;
           } else if (ringing >= 0) beats.push({ d: 8, tuplet: [3, 2], notes: note(fretsOf.get(slots[ringing]!)!, true) });
           else beats.push({ d: 8, tuplet: [3, 2], rest: true });
@@ -238,7 +251,7 @@ export function buildDraft(notes: DraftNote[], bars: DraftBar[], opts: DraftOpti
         }
       if (slots[i] && slots[i]!.pos === p) {
         const end = Math.min(ends[i]!, stop);
-        emitStraight(p, end, fretsOf.get(slots[i]!)!);
+        emitStraight(p, end, fretsOf.get(slots[i]!)!, slots[i]!);
         p = end;
         i++;
         continue;
