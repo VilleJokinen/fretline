@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { followScrollLeft } from '../src/views/follow.ts';
 import { buildTimeline, type RawBar } from '../src/player/timeline.ts';
 import { fretRange, fretX, stringY } from '../src/views/fretboardGeometry.ts';
+import { fretAtPoint } from '../src/views/fretboardDraw.ts';
 import { beatsAt, rangeAt } from '../src/views/fretboardState.ts';
 import { beatIndexAt, buildNoteTrack, firstBeatFrom, type RawPlayedBar } from '../src/views/noteTrack.ts';
 import {
@@ -239,5 +240,19 @@ describe('horizontal follow', () => {
     expect(followScrollLeft(200, 1000, 1000, true)).toBe(100);
     // Never a negative scroll.
     expect(followScrollLeft(20, 500, 1000, true)).toBe(0);
+  });
+});
+
+describe('fretAtPoint', () => {
+  // 6 strings, open + frets 1–12 = 13 slots over 520 px from x=28; plot 100 px tall from y=8.
+  const at = (x: number, y: number, flip = false) => fretAtPoint(556, 128, { lo: 0, hi: 12 }, 6, flip, x, y);
+  test('slot left of the nut is fret 0; rows map to strings, high string on top', () => {
+    expect(at(30, 10)).toEqual({ string: 1, fret: 0 });
+    expect(at(28 + 40 * 5 + 20, 8 + 100 - 2)).toEqual({ string: 6, fret: 5 });
+    expect(at(28 + 40 * 5 + 20, 10, true)).toEqual({ string: 6, fret: 5 });
+  });
+  test('outside the neck is no hit', () => {
+    expect(at(10, 50)).toBeNull();
+    expect(at(300, 127)).toBeNull();
   });
 });

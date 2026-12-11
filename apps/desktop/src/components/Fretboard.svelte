@@ -1,8 +1,9 @@
 <script lang="ts">
+  import { locate } from '@fretline/song-core';
   import { onMount } from 'svelte';
   import type { App } from '../app.svelte.ts';
   import { bindingLabel, DEFAULT_SHORTCUTS } from '../shortcuts/shortcuts.ts';
-  import { drawFretboard, type FretboardColors } from '../views/fretboardDraw.ts';
+  import { drawFretboard, fretAtPoint, type FretboardColors } from '../views/fretboardDraw.ts';
   import type { FretRange } from '../views/fretboardGeometry.ts';
   import { beatsAt, rangeAt } from '../views/fretboardState.ts';
   import type { NoteTrack } from '../views/noteTrack.ts';
@@ -11,11 +12,37 @@
 
   const key = $derived(bindingLabel(app.settings.shortcuts.fretboard ?? DEFAULT_SHORTCUTS.fretboard));
 
+  /**
+   * In Edit mode on a guitar or bass track the panel is an input (docs/20 item 10): it shows the
+   * caret's beat over the whole neck, and a click puts that fret on that string at the caret.
+   */
+  const editTrack = $derived.by(() => {
+    const song = app.editSong;
+    const t = app.editing && song ? song.tracks[app.editTrack] : undefined;
+    return t && (t.kind === 'guitar' || t.kind === 'bass') ? t : null;
+  });
+  const editBeat = $derived.by<NoteTrack | null>(() => {
+    const t = editTrack;
+    const song = app.editSong;
+    const caret = app.editCaret;
+    if (!t || !song || !caret) return null;
+    let beat;
+    try {
+      beat = locate(song, caret).beat;
+    } catch {
+      return null; // caret briefly out of step with a new song
+    }
+    const notes = (beat.notes ?? []).map((n) => ({ string: n.s, fret: n.f === 'x' ? 0 : n.f, dead: n.f === 'x', tie: !!n.tie }));
+    return { trackIndex: app.editTrack, strings: t.tuning?.length ?? (t.kind === 'bass' ? 4 : 6), beats: [{ ms: 0, durMs: 1, notes }] };
+  });
+  const editRange = $derived<FretRange>({ lo: 0, hi: editTrack?.frets ?? 24 });
+
   // First shown track with strings; drums and keys have no fretboard.
-  const trackIndex = $derived(app.mixer.find((m) => m.shown && !m.isPercussion)?.index ?? -1);
+  const trackIndex = $derived(editTrack ? app.editTrack : (app.mixer.find((m) => m.shown && !m.isPercussion)?.index ?? -1));
   const track = $derived.by<NoteTrack | null>(() => {
+    if (editBeat) return editBeat;
     void app.score; // a new score (load or edit) means new notes
-    return trackIndex >= 0 ? (app.player?.noteTrack(trackIndex) ?? null) : null;
+    return trackIndex >= 0 && !app.editing ? (app.player?.noteTrack(trackIndex) ?? null) : null;
   });
   const trackName = $derived(app.mixer[trackIndex]?.name ?? '');
 
@@ -60,8 +87,8 @@
     if (canvas && t && tl && w > 0 && h > 0) {
       // Same latency compensation as the score cursor, so the notes light up when you hear them.
       const ms = Math.max(0, app.clock.now() - (app.clock.isPlaying ? latency : 0));
-      const { cur, next } = beatsAt(t, ms);
-      const range = rangeAt(t, tl, ms, ranges);
+      const { cur, next } = editBeat ? { cur: 0, next: -1 } : beatsAt(t, ms);
+      const range = editBeat ? editRange : rangeAt(t, tl, ms, ranges);
       const theme = document.documentElement.dataset.theme ?? '';
       const flip = app.settings.display.fretboardFlip;
       // Only redraw when something changed: the beat pair, the fret window, or the box.
@@ -77,6 +104,16 @@
     }
     raf = requestAnimationFrame(frame);
   }
+
+  /** A click in Edit mode: the fret and string under the pointer go on the caret's beat. */
+  function onClick(e: MouseEvent) {
+    if (!editBeat || !canvas) return;
+    const r = canvas.getBoundingClientRect();
+    const hit = fretAtPoint(r.width, r.height, editRange, editBeat.strings, app.settings.display.fretboardFlip, e.clientX - r.left, e.clientY - r.top);
+    if (hit) app.runEdit({ kind: 'fretAt', string: hit.string, fret: hit.fret });
+  }
+  // Buttons and the canvas must not take focus: the editor's keys go through the window handler.
+  const keep = (e: MouseEvent) => e.preventDefault();
 
   let raf = 0;
   onMount(() => {
@@ -100,7 +137,9 @@
 
 <section class="fretboard" aria-label="Fretboard">
   <header>
-    <h2>Fretboard{trackName ? ` · ${trackName}` : ''}</h2>
+    <h2>
+      Fretboard{trackName ? ` · ${trackName}` : ''}{#if editBeat}<span class="tip">{' · click a fret to put it on the caret’s beat, again to remove it'}</span>{/if}
+    </h2>
     <button
       class="ghost"
       aria-pressed={app.settings.display.fretboardFlip}
@@ -110,7 +149,8 @@
     <button class="ghost" onclick={() => app.run('fretboard')} title="Close ({key})" aria-label="Close fretboard">×</button>
   </header>
   <div class="plot" bind:this={wrap}>
-    <div class="img" role="img" aria-label={label} hidden={!track}>
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (the keyboard enters frets directly) -->
+    <div class="img" class:input={!!editBeat} role="img" aria-label={label} hidden={!track} onmousedown={keep} onclick={onClick}>
       <canvas bind:this={canvas}></canvas>
     </div>
     {#if !track}
@@ -150,6 +190,12 @@
     inset: 0;
     width: 100%;
     height: 100%;
+  }
+  .input {
+    cursor: pointer;
+  }
+  .tip {
+    font-weight: 400;
   }
   .empty {
     margin: 0;
