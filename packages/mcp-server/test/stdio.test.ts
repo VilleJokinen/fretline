@@ -57,6 +57,7 @@ describe('stdio server', () => {
     expect(client.getServerVersion()?.name).toBe('fretline');
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
+      'control_playback',
       'create_song',
       'critique_song',
       'delete_song',
@@ -66,9 +67,11 @@ describe('stdio server', () => {
       'get_selection',
       'get_song',
       'list_songs',
+      'list_takes',
       'open_song',
       'patch_song',
       'review_song',
+      'set_mixer',
       'set_sound',
       'update_song',
       'upsert_section',
@@ -139,6 +142,16 @@ describe('stdio server', () => {
     );
     expect((await call('get_app_status')).data).toMatchObject({ running: true, openSongId: id, playing: true });
 
+    // control_playback and set_mixer queue commands; list_takes reads the takes index
+    const before = commands().length;
+    expect(
+      (await call('control_playback', { speed: 0.5, loop: { fromBar: 1, toBar: 2, enabled: true }, playing: true })).data,
+    ).toMatchObject({ queued: true, appRunning: true });
+    expect(commands().at(-1)).toMatchObject({ cmd: 'playback', speed: 0.5, playing: true, loop: { fromBar: 1, toBar: 2, enabled: true } });
+    expect(commands().length).toBe(before + 1);
+    expect((await call('set_mixer', { tracks: [{ track: 0, mute: true }] })).data.code).toBe('E_NOT_FOUND');
+    expect((await call('list_takes', { id })).data).toMatchObject({ songId: id, tracks: [] });
+
     // set_sound queues an audio command for the app
     expect((await call('set_sound', { reverbPercent: 25 })).data).toMatchObject({ queued: true, appRunning: true, reverb: 0.25 });
 
@@ -164,7 +177,7 @@ describe('stdio server', () => {
     const r = await call('get_song', { id: '../../etc/passwd' });
     expect(r.isError).toBe(true);
     // The process is still answering.
-    expect((await client.listTools()).tools.length).toBe(16);
+    expect((await client.listTools()).tools.length).toBe(19);
   });
 
   test('logs go to logs/mcp.log, never to stderr', async () => {

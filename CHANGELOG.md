@@ -7,6 +7,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 ### Added
 
 - Fretboard panel (F, or Settings > General > Views): a neck under the score showing the notes at the cursor as filled circles in the string's colour with the fret number, and the next notes as hollow circles. Chords are joined by a faint bar. The fret window follows the section being played. "Player's view" puts the lowest string on top.
+- Claude can now control playback and the mix: `control_playback` (play/pause, seek, speed, loop range, metronome, count-in, speed trainer), `set_mixer` (mute, solo, volume per track) and `list_takes` (your recorded takes per track). `get_app_status` reports the speed, loop, metronome, trainer and mixer tracks.
 
 ## [0.7.0] - 2026-12-10
 

@@ -36,7 +36,7 @@ describe('tool list', () => {
     expect(tools.map((t) => t.name).sort()).toMatchSnapshot();
     for (const t of tools) expect(t.description!.length).toBeLessThanOrEqual(600);
     // Loose song input: the tool list must stay small (docs/14 Q5).
-    expect(JSON.stringify(tools).length).toBeLessThan(15_000);
+    expect(JSON.stringify(tools).length).toBeLessThan(17_000);
   });
 });
 
@@ -298,6 +298,92 @@ describe('sound', () => {
     expect(take()).toMatchObject({ cmd: 'audio', soundFont: 'GeneralUser-GS-2.0.3.sf2', reverb: 0 });
     await s.call('set_sound', { soundFont: 'builtin' });
     expect(take()).toMatchObject({ cmd: 'audio', soundFont: 'default' });
+  });
+});
+
+describe('playback, mixer and takes', () => {
+  const beat = (extra: object) => {
+    mkdirSync(join(root, 'runtime'), { recursive: true });
+    writeFileSync(join(root, 'runtime', 'app.json'), JSON.stringify({ updatedAt: new Date().toISOString(), ...extra }));
+  };
+  const take = () => {
+    const c = commands();
+    rmSync(join(root, 'runtime', 'commands'), { recursive: true, force: true });
+    expect(c.length).toBe(1);
+    return c[0];
+  };
+
+  test('control_playback queues a playback command', async () => {
+    expect((await s.call('control_playback', {})).data.code).toBe('E_INVALID');
+    expect((await s.call('control_playback', { loop: {} })).data.code).toBe('E_INVALID');
+    expect((await s.call('control_playback', { speed: 3 })).isError).toBe(true);
+    const r = await s.call('control_playback', { speed: 0.7, playing: true, loop: { section: 'x', fromBar: 1, toBar: 2, enabled: true } });
+    expect(r.data).toMatchObject({ queued: true, appRunning: false });
+    expect(take()).toMatchObject({
+      v: 1,
+      cmd: 'playback',
+      speed: 0.7,
+      playing: true,
+      loop: { section: 'x', fromBar: 1, toBar: 2, enabled: true },
+    });
+    beat({ openSongId: null });
+    expect((await s.call('control_playback', { playing: true })).data.code).toBe('E_NOT_FOUND');
+  });
+
+  test('set_mixer resolves tracks from the heartbeat', async () => {
+    expect((await s.call('set_mixer', { tracks: [{ track: 'Lead', mute: true }] })).data.code).toBe('E_NOT_FOUND');
+    beat({
+      tracks: [
+        { index: 0, name: 'Lead', mute: false, solo: false, volume: 1 },
+        { index: 1, name: 'Bass', mute: false, solo: false, volume: 1 },
+      ],
+    });
+    expect((await s.call('set_mixer', { tracks: [{ track: 'Piano', mute: true }] })).data.code).toBe('E_NOT_FOUND');
+    expect((await s.call('set_mixer', { tracks: [{ track: 'Lead' }] })).data.code).toBe('E_INVALID');
+    await s.call('set_mixer', {
+      tracks: [
+        { track: 'lead', mute: true },
+        { track: 1, solo: true, volumePercent: 60 },
+      ],
+    });
+    expect(take()).toMatchObject({
+      cmd: 'mixer',
+      tracks: [
+        { index: 0, mute: true },
+        { index: 1, solo: true, volume: 0.6 },
+      ],
+    });
+    const st = (await s.call('get_app_status')).data;
+    expect(st.tracks).toHaveLength(2);
+  });
+
+  test('list_takes reads the takes index', async () => {
+    const { data } = await s.call('create_song', { song: fixture('valid/minimal.json'), open: false });
+    const dir = join(root, 'library', data.id, 'recordings');
+    expect((await s.call('list_takes', { id: data.id })).data.tracks).toEqual([]);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      join(dir, 'takes.json'),
+      JSON.stringify({
+        version: 1,
+        tracks: {
+          gtr: {
+            active: 'T2',
+            takes: [
+              { id: 'T1', name: 'Take 1', file: 'T1.wav', durationMs: 1000.4, offsetMs: 0 },
+              { id: 'T2', name: 'Take 2', file: 'T2.wav', device: 'Mic', punch: { from: 2, to: 3, base: 'T1' } },
+            ],
+          },
+          empty: { active: null, takes: [] },
+        },
+      }),
+    );
+    const tracks = (await s.call('list_takes', { id: data.id })).data.tracks;
+    expect(tracks).toHaveLength(1);
+    expect(tracks[0]).toMatchObject({ track: 'gtr', active: 'T2' });
+    expect(tracks[0].takes[0]).toEqual({ id: 'T1', name: 'Take 1', durationMs: 1000, offsetMs: 0, active: false });
+    expect(tracks[0].takes[1]).toEqual({ id: 'T2', name: 'Take 2', device: 'Mic', punch: { from: 2, to: 3 }, active: true });
+    expect((await s.call('list_takes', {})).data.code).toBe('E_INVALID');
   });
 });
 

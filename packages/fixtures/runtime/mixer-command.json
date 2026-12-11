@@ -1,0 +1,16 @@
+{
+  "v": 1,
+  "cmd": "mixer",
+  "tracks": [
+    {
+      "index": 0,
+      "mute": true
+    },
+    {
+      "index": 1,
+      "solo": true,
+      "volume": 0.6
+    }
+  ],
+  "createdAt": "2026-12-11T09:00:00.000Z"
+}

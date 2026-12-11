@@ -68,6 +68,9 @@ All tools return `structuredContent` (JSON) plus a short text summary in `conten
 | `delete_song` | `{ id }` | Moves to `trash/`. Recoverable for 30 days | destructive |
 | `open_song` | `{ id, section?, bar?, loop? = false, speed?: 0.25–2 }` | Queues an `open` command for the app | |
 | `set_sound` | `{ reverbPercent?: 0–100, soundFont?: "builtin" \| "better" \| file name }` | Queues an `audio` command; the app applies it to its settings (it stays the only writer of `settings.json`). Rejects a SoundFont that isn't installed. A track's own sound is its `instrument` in the song, edited with `patch_song` | idempotent |
+| `control_playback` | `{ playing?, seek?: { section?, bar? }, speed?: 0.25–2, loop?: { enabled?, section?, fromBar?, toBar? }, metronome?, countIn?, trainer? }` | Queues a `playback` command: play/pause, seek, speed, loop range and on/off, metronome, count-in, speed trainer. Rejects an unknown section of the open song. `get_app_status` shows the result (`practice`) | idempotent |
+| `set_mixer` | `{ tracks: [{ track: name or index, mute?, solo?, volumePercent? }] }` | Queues a `mixer` command for tracks of the open song, resolved against the heartbeat's `tracks`. A per-song view setting, not saved in the song file | idempotent |
+| `list_takes` | `{ id? }` (default: the open song) | Reads `recordings/takes.json`: per track the active take and each take's name, date, length, offset, device, punch range. Metadata only, no audio | read-only |
 
 ### Chunked authoring flow (long songs)
 

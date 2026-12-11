@@ -4,7 +4,7 @@
 import { afterEach, expect, test } from 'bun:test';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { queueAudio, queueOpen, readAppStatus } from '../src/runtime.ts';
+import { queueAudio, queueMixer, queueOpen, queuePlayback, readAppStatus } from '../src/runtime.ts';
 import { FIXTURES, tempRoot } from './helpers.ts';
 
 const fixture = (name: string) => JSON.parse(readFileSync(join(FIXTURES, 'runtime', name), 'utf8'));
@@ -39,6 +39,8 @@ test('readAppStatus understands the shared heartbeat', async () => {
     openSongId: hb.openSongId,
     position: hb.position,
     playing: true,
+    practice: hb.practice,
+    tracks: hb.tracks,
     editor: hb.editor,
   });
   expect(await readAppStatus(t.root, at + 60_000)).toEqual({ running: false });
@@ -51,4 +53,21 @@ test('queueAudio writes exactly the shared audio-command shape', async () => {
   await queueAudio(t.root, { reverb: 0.3, soundFont: expected.soundFont }, new Date(expected.createdAt));
   const [name] = readdirSync(join(t.root, 'runtime', 'commands'));
   expect(JSON.parse(readFileSync(join(t.root, 'runtime', 'commands', name!), 'utf8'))).toEqual(expected);
+});
+
+test('queuePlayback and queueMixer write exactly the shared command shapes', async () => {
+  const t = tempRoot();
+  cleanup = t.cleanup;
+  const pb = fixture('playback-command.json');
+  const { v: _v, cmd: _c, createdAt, ...fields } = pb;
+  await queuePlayback(t.root, fields, new Date(createdAt));
+  const mx = fixture('mixer-command.json');
+  await queueMixer(t.root, mx.tracks, new Date(new Date(mx.createdAt).getTime() + 1));
+  const dir = join(t.root, 'runtime', 'commands');
+  const [a, b] = readdirSync(dir).sort();
+  expect(JSON.parse(readFileSync(join(dir, a!), 'utf8'))).toEqual(pb);
+  expect(JSON.parse(readFileSync(join(dir, b!), 'utf8'))).toEqual({
+    ...mx,
+    createdAt: new Date(new Date(mx.createdAt).getTime() + 1).toISOString(),
+  });
 });
