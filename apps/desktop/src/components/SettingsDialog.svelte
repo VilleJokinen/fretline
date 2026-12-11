@@ -342,6 +342,12 @@
           'Adds an Edit button (E) and New song for Fretline songs. Edits save automatically.',
         )}
         {@render toggle(
+          'Hear notes as you type them',
+          app.settings.display.editorHearNotes,
+          (v) => app.updateSettings((s) => (s.display.editorHearNotes = v)),
+          'Plays the beat under the caret after you type a fret, hit or note, or step onto it with Alt+← →.',
+        )}
+        {@render toggle(
           'Key hints on a new song',
           app.settings.display.editorHint,
           (v) => app.updateSettings((s) => (s.display.editorHint = v)),

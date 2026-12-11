@@ -169,6 +169,9 @@ const IDLE_CHECK_MS = 30_000;
 /** Startup update check waits until the song is open and sounds are loading. */
 const UPDATE_CHECK_DELAY_MS = 4000;
 
+/** Editor commands after which the beat under the caret is played (Settings → Hear notes as you type them). */
+const HEAR_AFTER = new Set<EditCommand['kind']>(['digit', 'dead', 'transpose', 'moveString']);
+
 export class App {
   settings = $state<Settings>(mergeSettings(undefined));
   /** Replaced wholesale on every refresh, never mutated: no deep proxy needed. */
@@ -2452,6 +2455,8 @@ export class App {
       p.renderEdit(toAlphaTex(ed.song).tex, [this.editTrack], out.changedFrom);
       this.scheduleSave(ed.song);
     }
+    const hear = (cmd.kind === 'move' && cmd.hear) || (HEAR_AFTER.has(cmd.kind) && out.changedFrom !== null);
+    if (hear && out.caretMoved && this.settings.display.editorHearNotes) p.auditionBeat(this.editTrack, ed.caret.bar, ed.caret.beat);
     if (out.caretMoved) this.editCaret = ed.caret;
     this.syncEditState();
     if (out.message) this.notify(out.message);

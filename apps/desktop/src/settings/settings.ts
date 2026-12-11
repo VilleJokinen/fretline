@@ -61,6 +61,8 @@ export interface Settings {
     showMixer: boolean;
     /** The tab editor (Edit mode, E). On by default since 0.6.1. */
     tabEditor: boolean;
+    /** Edit mode plays the beat under the caret after a note edit (docs/20 item 5). */
+    editorHearNotes: boolean;
     /** The "Start writing" key hint over an empty song in Edit mode; Hide turns it off. */
     editorHint: boolean;
     /** Fretboard panel under the score (F). */
@@ -162,6 +164,7 @@ export const DEFAULT_SETTINGS: Settings = {
     showLibrary: true,
     showMixer: true,
     tabEditor: true,
+    editorHearNotes: true,
     editorHint: true,
     fretboard: false,
     fretboardFlip: false,
@@ -260,6 +263,7 @@ export function mergeSettings(stored: unknown): Settings {
       showLibrary: pick(display.showLibrary, isBool, d.display.showLibrary),
       showMixer: pick(display.showMixer, isBool, d.display.showMixer),
       tabEditor: pick(display.tabEditor, isBool, d.display.tabEditor),
+      editorHearNotes: pick(display.editorHearNotes, isBool, d.display.editorHearNotes),
       editorHint: pick(display.editorHint, isBool, d.display.editorHint),
       fretboard: pick(display.fretboard, isBool, d.display.fretboard),
       fretboardFlip: pick(display.fretboardFlip, isBool, d.display.fretboardFlip),

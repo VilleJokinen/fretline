@@ -517,6 +517,12 @@ export class AlphaTabPlayer {
   private restoreAt = 0;
 
   play(): void {
+    // A one-time beat (auditionBeat) may still be sounding: AlphaSynth refuses play() until it ends.
+    // Pausing first lets play() drop it and go back to the song (a no-op when it already ended).
+    if (this.auditioned) {
+      this.auditioned = false;
+      this.api.pause();
+    }
     this.applyReverb();
     if (this.engine) {
       // alphaTab can't count in for external media; the engine plays the bar and starts late.
@@ -840,6 +846,21 @@ export class AlphaTabPlayer {
       this.api.play();
     }
   }
+
+  /**
+   * Play one beat of the rendered score on its own (the editor's "hear notes as you type"). Only
+   * while stopped: alphaTab's one-time playback would stop the song. alphaTab's own synth only;
+   * the SpessaSynth engine doesn't take one-time MIDI.
+   */
+  auditionBeat(trackIndex: number, masterBar: number, beatIndex: number): boolean {
+    if (this.useSpessa || this.api.playerState === alphaTab.synth.PlayerState.Playing) return false;
+    const beat = this.api.score?.tracks[trackIndex]?.staves[0]?.bars[masterBar]?.voices[0]?.beats[beatIndex];
+    if (!beat || beat.isRest) return false;
+    this.api.playBeat(beat);
+    this.auditioned = true;
+    return true;
+  }
+  private auditioned = false;
 
   private tabBar(trackIndex: number, masterBar: number) {
     const mb = this.api.boundsLookup?.findMasterBarByIndex(masterBar);
