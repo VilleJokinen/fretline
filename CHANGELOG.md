@@ -4,8 +4,15 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-11
+
+New views (fretboard, highway), Claude can control playback and the mix, and transcription gets a lot better, behind an experimental switch.
+
 ### Added
 
+- Transcription (experimental): a better string and fret choice (fewer wide stretches, chord shapes that keep strings together, open strings that no longer let a line jump positions, one fingering for repeated passages); delay-pedal echoes are dropped; bends (with release) and vibrato are read from each note's pitch contour; and a tuning check notices a take that sounds shifted from the tab (half or whole step down, capo) and offers to transcribe for that tuning.
+- Transcription (experimental, desktop): an optional, more accurate guitar note model (guitar-fl, MIT, trained on non-commercial data) that you download from Settings > General > Experimental. It is checked by SHA-256, resumes interrupted downloads and runs locally. Basic Pitch stays the default.
+- Browser build: recording takes and the tuner, transcribing takes to tab, and downloading the better sound pack (kept in IndexedDB) all work in the browser.
 - Song info in the tab editor (Info button): edit title, artist, description, starting tempo and time signature, each undoable. Tracks dialog: a Custom… tuning option with one pitch field per string.
 - Accessibility pass: the system's reduce-motion preference now counts like the setting, and with it the Strip view follows playback a page at a time instead of scrolling continuously. A Skip to score link is the first Tab stop. The zoom control no longer dims its label below AA contrast. axe-core checks run in CI over the main screen, fretboard, highway and Settings in both themes.
 - Fretboard panel (F, or Settings > General > Views): a neck under the score showing the notes at the cursor as filled circles in the string's colour with the fret number, and the next notes as hollow circles. Chords are joined by a faint bar. The fret window follows the section being played. "Player's view" puts the lowest string on top.
@@ -16,7 +23,6 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - Transcribe to tab is now an experimental setting (Settings > General > Experimental), off by default. While off, the button, preview and the web model download are hidden or never run.
 - Settings > General > Views > String colours in the tab: fret numbers take their string's colour, the same colours as the fretboard and highway. Each colour is moved just far enough toward the text colour to read at 4.5:1 on the current theme (yellow on the light theme, blue on the dark one).
 - Highway view (WebGL2): notes travel toward a strike line, one lane per string in the string's colour, with the fret number on each. Choose it next to Page and Strip, or cycle with V. Bar and beat lines mark the time.
-- Fretboard panel (F, or Settings > General > Views): a neck under the score showing the notes at the cursor as filled circles in the string's colour with the fret number, and the next notes as hollow circles. Chords are joined by a faint bar. The fret window follows the section being played, and it uses the same latency compensation as the score cursor. "Player's view" puts the lowest string on top.
 
 ## [0.7.0] - 2026-12-10
 
@@ -210,7 +216,8 @@ First public release.
 
 - Windows x64 only. Installers and binaries are not code-signed, so SmartScreen warns on first run.
 
-[Unreleased]: https://github.com/VilleJokinen/fretline/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/VilleJokinen/fretline/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/VilleJokinen/fretline/compare/v0.7.0...v0.8.0
 [0.5.0]: https://github.com/VilleJokinen/fretline/compare/v0.4.3...v0.5.0
 [0.4.3]: https://github.com/VilleJokinen/fretline/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/VilleJokinen/fretline/compare/v0.4.1...v0.4.2
