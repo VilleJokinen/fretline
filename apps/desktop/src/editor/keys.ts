@@ -6,7 +6,8 @@
 import type { BeatProps, Move, SongInfo, TimeSignature, TrackProps } from '@fretline/song-core';
 
 export type EditCommand =
-  | { kind: 'move'; move: Move }
+  /** `hear`: play the beat the caret lands on (Alt+←/→, as in Guitar Pro). */
+  | { kind: 'move'; move: Move; hear?: boolean }
   | { kind: 'extend'; move: Move }
   | { kind: 'selectAll' }
   | { kind: 'copy' }
@@ -109,6 +110,9 @@ export function editCommandFor(e: EditKey): EditCommand | null {
     // Alt+↑/↓: the same pitch on the next string up or down.
     if (e.code === 'ArrowUp') return { kind: 'moveString', dir: -1 };
     if (e.code === 'ArrowDown') return { kind: 'moveString', dir: 1 };
+    // Alt+←/→: step a beat and hear it.
+    if (e.code === 'ArrowLeft') return { kind: 'move', move: 'prevBeat', hear: true };
+    if (e.code === 'ArrowRight') return { kind: 'move', move: 'nextBeat', hear: true };
     const m = /^Digit([1-7])$/.exec(e.code);
     return m ? { kind: 'duration', d: DURATION_BY_DIGIT[Number(m[1]) - 1]! } : null;
   }
