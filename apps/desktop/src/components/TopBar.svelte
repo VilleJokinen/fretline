@@ -54,7 +54,7 @@
       aria-pressed={app.editing}
       disabled={!app.editing && !!app.editBlocker}
       onclick={() => app.toggleEdit()}
-      title={app.editing ? tip('Leave Edit mode', 'editMode') : (app.editBlocker ?? (app.current?.format !== 'json' ? 'Edit a copy of this song as a Fretline song (the original stays)' : tip('Edit this song (preview)', 'editMode')))}>Edit</button
+      title={app.editing ? tip('Leave Edit mode', 'editMode') : (app.editBlocker ?? (app.current?.source === 'builtin' ? 'Edit a copy of this example song (the example stays)' : app.current?.format !== 'json' ? 'Edit a copy of this song as a Fretline song (the original stays)' : tip('Edit this song (preview)', 'editMode')))}>Edit</button
     >
   {/if}
   <button class="ghost icon" onclick={() => app.togglePracticeMode()} title={tip('Practice mode', 'practiceMode')} aria-label="Practice mode">

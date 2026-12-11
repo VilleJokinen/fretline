@@ -42,6 +42,7 @@ import {
 } from '@fretline/song-core';
 import { EditorSession, songIsEmpty } from './editor/editor.ts';
 import { editCommandFor, type EditCommand } from './editor/keys.ts';
+import type { EditRun } from './editor/help.ts';
 import { checkImport } from './library/importCheck.ts';
 import {
   buildBundle,
@@ -209,6 +210,8 @@ export class App {
   editSong = $state.raw<Song | null>(null);
   editCanUndo = $state(false);
   editCanRedo = $state(false);
+  /** The length the next note typed on a rest gets (the editor's pen). */
+  editPen = $state<{ d: number; dots: number }>({ d: 4, dots: 0 });
   /** The beat inspector row under the edit toolbar (Enter). */
   inspectorOpen = $state(false);
   /** The Tracks dialog of the editor (add, remove, retune, switch track). */
@@ -1004,6 +1007,14 @@ export class App {
     }
   }
   private converting = false;
+
+  /** Edit on an example song: add a copy to the library ("<title> (copy)") and edit that. */
+  async copyExampleToEdit(title: string, song: Song): Promise<void> {
+    const copy = structuredClone($state.snapshot(song)) as Song;
+    const { revision: _r, updatedBy: _u, editedBy: _e, ...meta } = copy.meta as Song['meta'] & Record<string, unknown>;
+    copy.meta = { ...meta, title: `${title} (copy)`.slice(0, 120) } as Song['meta'];
+    if (await this.addSong(copy, `Couldn’t copy ${title}`)) this.notify(`Editing a copy of ${title}; the example stays as it was.`);
+  }
 
   /** Create a blank Song JSON song from the New song dialog, open it and start editing. */
   async createSong(opts: NewSongOptions): Promise<void> {
@@ -2127,6 +2138,11 @@ export class App {
         this.run(a);
         return;
       }
+      if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        this.run('help');
+        return;
+      }
       const cmd = editCommandFor(e);
       if (cmd) {
         e.preventDefault();
@@ -2255,8 +2271,8 @@ export class App {
     const cur = this.current;
     if (cur && cur.format !== 'json' && cur.source !== 'builtin' && this.library.saveSong) return null; // converted on Edit
     if (!cur || !this.songData) return 'Only Fretline songs (Song JSON) can be edited.';
-    if (cur.source === 'builtin') return 'The example songs can’t be edited.';
-    return null;
+    if (cur.source === 'builtin' && !this.library.saveSong) return 'The example songs can’t be edited.';
+    return null; // an example song is copied on Edit
   }
 
   toggleEdit(): void {
@@ -2269,6 +2285,10 @@ export class App {
     if (why) return this.notify(why);
     if (this.current && this.current.format !== 'json') {
       void this.convertToEditable(this.current);
+      return;
+    }
+    if (this.current?.source === 'builtin' && this.songData) {
+      void this.copyExampleToEdit(this.current.title, this.songData);
       return;
     }
     const cur = this.current!;
@@ -2423,6 +2443,16 @@ export class App {
     );
   }
 
+  /** Run an editor row from the command palette: a command, or one of the toolbar's dialogs. */
+  runEditRow(run: EditRun): void {
+    if (run.kind === 'dialog') {
+      if (run.dialog === 'tracks') this.trackSetupOpen = true;
+      else this.songInfoOpen = true;
+      return;
+    }
+    this.runEdit(run);
+  }
+
   runEdit(cmd: EditCommand): void {
     const ed = this.editor;
     const p = this.player;
@@ -2499,6 +2529,7 @@ export class App {
     this.editSelection = ed?.selection() ?? null;
     this.editCanUndo = !!ed?.history.canUndo;
     this.editCanRedo = !!ed?.history.canRedo;
+    if (ed) this.editPen = { ...ed.pen };
     this.scheduleCheck();
   }
 
@@ -2636,7 +2667,8 @@ export class App {
 }
 
 /** App shortcuts that keep working in edit mode; every other key goes to the editor. */
-const EDIT_PASSTHROUGH = new Set<Action>([
+/** Player actions whose keys still work in Edit mode. */
+export const EDIT_PASSTHROUGH = new Set<Action>([
   'playPause',
   'help',
   'palette',
