@@ -395,8 +395,14 @@ export class RecordSession {
   /** Take being transcribed (its id), for the panel. */
   transcribing = $state<string | null>(null);
 
+  /** Experimental setting; when off, no transcription UI is shown and the model never loads. */
+  get transcribeEnabled(): boolean {
+    return this.app.settings.display.transcription;
+  }
+
   /** Why Transcribe can't run now, or null. */
   get transcribeBlocker(): string | null {
+    if (!this.transcribeEnabled) return 'Transcription is off in Settings.';
     if (!this.backend.activations) return 'Transcription needs the desktop app.';
     if (this.status !== 'idle') return 'Not while recording.';
     if (this.transcribing) return 'Already transcribing a take.';

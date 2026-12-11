@@ -8,6 +8,10 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 - Claude can now control playback and the mix: `control_playback` (play/pause, seek, speed, loop range, metronome, count-in, speed trainer), `set_mixer` (mute, solo, volume per track) and `list_takes` (your recorded takes per track). `get_app_status` reports the speed, loop, metronome, trainer and mixer tracks.
 
+### Changed
+
+- Transcribe to tab is now an experimental setting (Settings > General > Experimental), off by default. While off, the button, preview and the web model download are hidden or never run.
+
 ## [0.7.0] - 2026-12-10
 
 ### Added

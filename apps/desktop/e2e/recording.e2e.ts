@@ -407,10 +407,26 @@ test('the tuner reads the input pitch against the armed track tuning', async ({ 
   if (process.env.SHOT) await page.getByRole('complementary', { name: 'Record' }).screenshot({ path: process.env.SHOT });
 });
 
+test('Transcribe to tab is hidden until the experimental setting is on', async ({ page }) => {
+  await importSong(page);
+  await page.keyboard.press('r');
+  await page.evaluate(() => (window as any).fretline.seekBar(1));
+  await page.keyboard.press('Shift+R');
+  await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status)).toBe('recording');
+  await page.waitForTimeout(1500);
+  await page.keyboard.press('Shift+R');
+  await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status), { timeout: 10_000 }).toBe('idle');
+  await expect(page.getByRole('button', { name: 'Auto-align' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Transcribe to tab' })).toHaveCount(0);
+  await page.evaluate(() => (window as any).fretline.updateSettings((s: any) => (s.display.transcription = true)));
+  await expect(page.getByRole('button', { name: 'Transcribe to tab' })).toBeVisible();
+});
+
 test('transcribes a take into a new draft song and opens it in the editor', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await importSong(page);
+  await page.evaluate(() => (window as any).fretline.updateSettings((s: any) => (s.display.transcription = true)));
   await page.keyboard.press('r');
   await page.evaluate(() => (window as any).fretline.seekBar(1));
   await page.keyboard.press('Shift+R');
