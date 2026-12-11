@@ -38,3 +38,10 @@ test('update settings merge', () => {
   });
   expect(mergeSettings({ updates: { checkAtStartup: 'no', skipVersion: 3 } }).updates).toEqual(DEFAULT_SETTINGS.updates);
 });
+
+test('transcription setting defaults off and persists only when boolean', () => {
+  expect(DEFAULT_SETTINGS.display.transcription).toBe(false);
+  expect(mergeSettings({}).display.transcription).toBe(false);
+  expect(mergeSettings({ display: { transcription: true } }).display.transcription).toBe(true);
+  expect(mergeSettings({ display: { transcription: 'yes' } }).display.transcription).toBe(false);
+});

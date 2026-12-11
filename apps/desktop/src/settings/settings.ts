@@ -65,6 +65,8 @@ export interface Settings {
     fretboard: boolean;
     /** Fretboard drawn as the player sees it: lowest string on top. */
     fretboardFlip: boolean;
+    /** Experimental: Transcribe to tab (takes → draft song). Off by default; hides all of it. */
+    transcription: boolean;
   };
   /** Library list order, and whether the bundled example songs are listed. */
   library: { sort: LibrarySort; showExamples: boolean };
@@ -156,6 +158,7 @@ export const DEFAULT_SETTINGS: Settings = {
     tabEditor: true,
     fretboard: false,
     fretboardFlip: false,
+    transcription: false,
   },
   library: { sort: 'newest', showExamples: true },
   shortcuts: {},
@@ -250,6 +253,7 @@ export function mergeSettings(stored: unknown): Settings {
       tabEditor: pick(display.tabEditor, isBool, d.display.tabEditor),
       fretboard: pick(display.fretboard, isBool, d.display.fretboard),
       fretboardFlip: pick(display.fretboardFlip, isBool, d.display.fretboardFlip),
+      transcription: pick(display.transcription, isBool, d.display.transcription),
     },
     library: {
       sort: pick(library.sort, oneOf(...LIBRARY_SORTS), d.library.sort),
