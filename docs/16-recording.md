@@ -4,7 +4,7 @@ Status: **built** (R1–R4), waiting on the reference-PC checks below. Design de
 
 ## What it does
 
-1. Open a song from the library, pick a guitar or bass track and press Record. The song plays (tabs, synth backing, metronome and count-in as usual) and Fretline records your audio interface's input (for example a Line 6 G2X Four as a Windows input device).
+1. Open a song from the library, pick a guitar or bass track and press Record. The song plays (tabs, synth backing, metronome and count-in as usual) and Fretline records your audio interface's input (for example a Zoom G2X Four as a Windows input device).
 2. The recording becomes a **take** of that track. The active take **replaces the synth part** of the track in playback. Mute, solo and volume of the track apply to the take.
 3. Each take has a **timing offset** in ms that you nudge until it sits on the beat, or let *Auto-align* find from the notes in the take (docs/17). That cancels input latency.
 4. A track keeps **several takes**. Choose which one is active, or none to hear the synth again.
@@ -51,7 +51,7 @@ library/<song id>/recordings/
           "startMs": 1830.4,       // song time of the file's first sample, as measured
           "offsetMs": -14,         // user nudge; the take plays at startMs + offsetMs
           "durationMs": 61234,
-          "device": "Line 6 G2X Four",
+          "device": "Zoom G2X Four",
           "punch": { "from": 8, "to": 11, "base": "01JF0…" }   // punch-in takes only, written bars, inclusive
         }
       ]

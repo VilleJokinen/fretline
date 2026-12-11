@@ -1,8 +1,8 @@
 # 18 — Making "Transcribe to tab" accurate on real takes (research)
 
-Status: research, 2026-12-10. No code yet. Follows [15](15-audio-input-and-transcription.md#transcribe-a-take-a2-built) (A2 built, PRs 108, 110, 111).
+Status: research, 2026-12-10. No code yet. Follows [15](15-audio-input-and-transcription.md#transcribe-a-take-a2-built) (A2 built, PRs 108, 110, 111). The wider stage-by-stage plan is [19](19-transcription-pipeline.md).
 
-**Problem:** on real takes from the Line 6 G2X Four (processed patch only, no dry DI), Transcribe to tab is still very bad, though it adds fewer wrong notes since the filters (PR 110) and the tab guide (PR 111).
+**Problem:** on real takes from the Zoom G2X Four (processed patch only, no dry DI), Transcribe to tab is still very bad, though it adds fewer wrong notes since the filters (PR 110) and the tab guide (PR 111).
 
 **Short answer:** the biggest gains are not a better model. They are (1) measuring on real takes, which has never been done, (2) treating a take of a known song as *alignment and verification against the tab* instead of blind transcription, and (3) recording on a clean patch. A model fine-tuned on amp-rendered guitar is the right fix for distorted takes, but it costs one to two weeks and some GPU time, so it comes after the numbers.
 
