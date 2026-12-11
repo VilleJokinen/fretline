@@ -12,8 +12,8 @@ import {
   project,
   windowMs,
 } from '../src/views/highwayGeometry.ts';
-import { STRING_COLORS, onStringColor, stringColor } from '../src/views/stringColors.ts';
-import { contrastRatio } from '../src/theme/theme.ts';
+import { STRING_COLORS, TAB_COLOR_CONTRAST, onStringColor, stringColor, tabStringColor } from '../src/views/stringColors.ts';
+import { THEMES, contrastRatio } from '../src/theme/theme.ts';
 
 // 4/4 at 120 BPM: a bar is 2000 ms; 960 ticks per quarter, 3840 per bar.
 const bar = (i: number, section: string | null = null): RawBar => ({
@@ -203,5 +203,22 @@ describe('highway geometry', () => {
     expect(lines.length / 2).toBe(tl.bars.length * 4);
     expect([lines[0], lines[1]]).toEqual([0, 1]);
     expect([lines[2], lines[3]]).toEqual([500, 0]);
+  });
+});
+
+describe('string colours in the tab', () => {
+  for (const theme of ['dark', 'light'] as const) {
+    test(`${theme} theme: every string reads at ${TAB_COLOR_CONTRAST}:1 against the score background`, () => {
+      for (let s = 1; s <= 7; s++)
+        expect(contrastRatio(tabStringColor(s, theme), THEMES[theme].bg)).toBeGreaterThanOrEqual(TAB_COLOR_CONTRAST);
+    });
+    test(`${theme} theme: the seven colours stay distinct`, () => {
+      const all = Array.from({ length: 7 }, (_, i) => tabStringColor(i + 1, theme));
+      expect(new Set(all).size).toBe(7);
+    });
+  }
+  test('colours that already read are left alone', () => {
+    expect(tabStringColor(1, 'dark').toLowerCase()).toBe(stringColor(1).toLowerCase());
+    expect(tabStringColor(3, 'dark').toLowerCase()).toBe(stringColor(3).toLowerCase());
   });
 });

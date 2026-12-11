@@ -67,6 +67,8 @@ export interface Settings {
     fretboardFlip: boolean;
     /** Experimental: Transcribe to tab (takes → draft song). Off by default; hides all of it. */
     transcription: boolean;
+    /** Fret numbers in the tab take their string's colour. */
+    tabStringColors: boolean;
   };
   /** Library list order, and whether the bundled example songs are listed. */
   library: { sort: LibrarySort; showExamples: boolean };
@@ -159,6 +161,7 @@ export const DEFAULT_SETTINGS: Settings = {
     fretboard: false,
     fretboardFlip: false,
     transcription: false,
+    tabStringColors: false,
   },
   library: { sort: 'newest', showExamples: true },
   shortcuts: {},
@@ -254,6 +257,7 @@ export function mergeSettings(stored: unknown): Settings {
       fretboard: pick(display.fretboard, isBool, d.display.fretboard),
       fretboardFlip: pick(display.fretboardFlip, isBool, d.display.fretboardFlip),
       transcription: pick(display.transcription, isBool, d.display.transcription),
+      tabStringColors: pick(display.tabStringColors, isBool, d.display.tabStringColors),
     },
     library: {
       sort: pick(library.sort, oneOf(...LIBRARY_SORTS), d.library.sort),

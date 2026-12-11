@@ -11,6 +11,7 @@ import { remapMutedNotes } from './mutedNotes.ts';
 import { reverbFor } from './reverb.ts';
 // Type-only: the engine (and SpessaSynth) is imported on demand, so inspectFile stays importable without it.
 import type { SpessaEngine, EngineTrack } from './spessaEngine.ts';
+import { tabStringColor } from '../views/stringColors.ts';
 import { buildNoteTrack, type NoteTrack, type RawBeat, type RawPlayedBar } from '../views/noteTrack.ts';
 import { buildTimeline, interpolationFraction, type RawBar, type Timeline } from './timeline.ts';
 
@@ -157,6 +158,7 @@ export class AlphaTabPlayer {
   constructor(element: HTMLElement, opts: PlayerOptions) {
     this.useSpessa = opts.engine === 'spessasynth';
     this.ampSim = opts.ampSim ?? true;
+    this.theme = opts.theme;
     this.api = new alphaTab.AlphaTabApi(element, {
       core: { fontDirectory: FONT_DIR, smuflFontSources: FONT_SOURCES, useWorkers: true, logLevel: alphaTab.LogLevel.Warning },
       display: {
@@ -188,6 +190,10 @@ export class AlphaTabPlayer {
       if (!this.useSpessa || this.engineReady) this.onReady.emit();
     });
     api.soundFontLoad.on((e) => this.onSoundFontProgress.emit(e.total ? e.loaded / e.total : 0));
+    // Before the first render of a score (and of every edit's reload): put the string colours on the notes.
+    api.scoreLoaded.on((score) => {
+      if (this.stringColors) this.paintStrings(score);
+    });
     api.renderStarted.on(() => this.onRenderStarted.emit());
     api.postRenderFinished.on(() => this.onRendered.emit());
     api.error.on((e) => this.onError.emit(e));
@@ -353,6 +359,39 @@ export class AlphaTabPlayer {
       this.onSoundFontLoaded.emit();
     } catch (e) {
       this.onError.emit(e instanceof Error ? e : new Error(String(e)));
+    }
+  }
+
+  private stringColors = false;
+  private theme: Theme = 'dark';
+
+  /** Colour the fret numbers in the tab by string (docs/07 rule 8). Applies to the open song and later ones. */
+  setStringColors(on: boolean): void {
+    if (this.stringColors === on) return;
+    this.stringColors = on;
+    const score = this.api.score;
+    if (!score) return;
+    this.paintStrings(score);
+    this.rerender();
+  }
+
+  private paintStrings(score: alphaTab.model.Score): void {
+    const sub = alphaTab.model.NoteSubElement.GuitarTabFretNumber;
+    for (const track of score.tracks) {
+      for (const staff of track.staves) {
+        const strings = staff.tuning.length;
+        if (!strings) continue;
+        for (const bar of staff.bars)
+          for (const voice of bar.voices)
+            for (const beat of voice.beats)
+              for (const note of beat.notes) {
+                if (note.string < 1) continue;
+                if (this.stringColors) {
+                  note.style ??= new alphaTab.model.NoteStyle();
+                  note.style.colors.set(sub, alphaTab.model.Color.fromJson(tabStringColor(strings - note.string + 1, this.theme)));
+                } else note.style?.colors.delete(sub);
+              }
+      }
     }
   }
 
@@ -669,6 +708,8 @@ export class AlphaTabPlayer {
     this.rerender();
   }
   setTheme(theme: Theme): void {
+    this.theme = theme;
+    if (this.stringColors && this.api.score) this.paintStrings(this.api.score);
     const res = this.api.settings.display.resources;
     for (const [k, v] of Object.entries(resources(theme))) {
       (res as unknown as Record<string, alphaTab.model.Color>)[k] = alphaTab.model.Color.fromJson(v)!;
