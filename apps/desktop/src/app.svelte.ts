@@ -169,6 +169,9 @@ const IDLE_CHECK_MS = 30_000;
 /** Startup update check waits until the song is open and sounds are loading. */
 const UPDATE_CHECK_DELAY_MS = 4000;
 
+/** Editor commands after which the beat under the caret is played (Settings → Hear notes as you type them). */
+const HEAR_AFTER = new Set<EditCommand['kind']>(['digit', 'dead', 'transpose', 'moveString']);
+
 export class App {
   settings = $state<Settings>(mergeSettings(undefined));
   /** Replaced wholesale on every refresh, never mutated: no deep proxy needed. */
@@ -2629,9 +2632,6 @@ export class App {
 }
 
 /** App shortcuts that keep working in edit mode; every other key goes to the editor. */
-/** Editor commands after which the beat under the caret is played (Settings → Hear notes as you type them). */
-const HEAR_AFTER = new Set<EditCommand['kind']>(['digit', 'dead', 'transpose', 'moveString']);
-
 const EDIT_PASSTHROUGH = new Set<Action>([
   'playPause',
   'help',
