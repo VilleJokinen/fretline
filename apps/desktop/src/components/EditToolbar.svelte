@@ -75,6 +75,17 @@
     <span class="pen" title="The length a note typed on a rest gets. Set it with the length buttons, Alt+1–7 or +/−; typing on a note picks up that note's length."
       >Next <b>{penLabel}</b></span
     >
+    <button
+      class="mode"
+      class:on={app.editInsert}
+      title={app.editInsert
+        ? 'Insert mode: a note typed on a note goes on a new beat before it, and the bar moves along (Shift+Insert)'
+        : 'Overwrite mode: a note typed replaces what is there. Shift+Insert switches to insert mode'}
+      aria-label="Insert mode"
+      aria-pressed={app.editInsert}
+      onmousedown={keep}
+      onclick={() => run({ kind: 'insertMode' })}>{app.editInsert ? 'Insert' : 'Overwrite'}</button
+    >
   </div>
   <div class="group" aria-label="Note">
     <button
@@ -225,6 +236,10 @@
     border-radius: 6px;
     color: var(--text-dim);
     white-space: nowrap;
+  }
+  .group .mode {
+    margin-left: 4px;
+    min-width: 76px;
   }
   .pen b {
     color: var(--accent);

@@ -46,6 +46,12 @@ export const EDIT_HELP: EditHelpGroup[] = [
       { label: 'Delete note', keys: 'Del', run: { kind: 'deleteNote' }, probe: { code: 'Delete' } },
       { label: 'Delete beat', keys: 'Shift+Del', run: { kind: 'deleteBeat' }, probe: { code: 'Delete', shiftKey: true } },
       { label: 'Insert rest before the beat', keys: 'Ins', run: { kind: 'insertRest' }, probe: { code: 'Insert' } },
+      {
+        label: 'Insert mode: typing on a note inserts a beat (off: overwrite)',
+        keys: 'Shift+Ins',
+        run: { kind: 'insertMode' },
+        probe: { code: 'Insert', shiftKey: true },
+      },
       { label: 'Same pitch, string above', keys: 'Alt+↑', run: { kind: 'moveString', dir: -1 }, probe: { code: 'ArrowUp', altKey: true } },
       { label: 'Same pitch, string below', keys: 'Alt+↓', run: { kind: 'moveString', dir: 1 }, probe: { code: 'ArrowDown', altKey: true } },
       { label: 'Next beat (adds a bar at the end)', keys: '→' },

@@ -212,6 +212,8 @@ export class App {
   editCanRedo = $state(false);
   /** The length the next note typed on a rest gets (the editor's pen). */
   editPen = $state<{ d: number; dots: number }>({ d: 4, dots: 0 });
+  /** Insert mode (Shift+Insert): typing on a note inserts a beat. Off: overwrite. */
+  editInsert = $state(false);
   /** The beat inspector row under the edit toolbar (Enter). */
   inspectorOpen = $state(false);
   /** The Tracks dialog of the editor (add, remove, retune, switch track). */
@@ -2530,6 +2532,7 @@ export class App {
     this.editCanUndo = !!ed?.history.canUndo;
     this.editCanRedo = !!ed?.history.canRedo;
     if (ed) this.editPen = { ...ed.pen };
+    this.editInsert = !!ed?.insertMode;
     this.scheduleCheck();
   }
 
