@@ -2,7 +2,9 @@
 
 Usage: python transcribe.py <model> <list.txt> <out-dir>
   model:   ymt3-moe | ymt3-plus | crnn-gaps | crnn-fl, or a CRNN with -onnx (exported to ONNX and run
-           with onnxruntime, the way an app would), e.g. crnn-gaps-onnx
+           with onnxruntime, the way an app would), e.g. crnn-gaps-onnx, or -raw (no notes: the model's
+           four outputs, deframed, in <stem>.bin as u32 frames then onset, offset, frame and
+           velocity, frames x 88 f32 each, for the app's own decoding in song-core)
   list:    one WAV path per line
   out-dir: <wav stem>.json per file: {"notes": [[onset_s, offset_s, midi, program], ...],
            "audio_s": ..., "infer_s": ...}; files already there are skipped.
@@ -38,6 +40,7 @@ YMT3 = {
     "ymt3-plus": ("notask_all_cross_v6_xk2_amp0811_gm_ext_plus_nops_b72@model.ckpt", []),
 }
 CRNN = {"crnn-gaps": "guitar-gaps.pth", "crnn-fl": "guitar-fl.pth"}
+RAW_OUT = pathlib.Path(".")
 
 
 def load(path: str, rate: int) -> np.ndarray:
@@ -128,10 +131,11 @@ class OrtCrnn(torch.nn.Module):
 def crnn(name: str):
     from piano_transcription_inference import PianoTranscription, sample_rate
 
-    base = name.removesuffix("-onnx")
+    raw = name.endswith("-raw")
+    base = name.removesuffix("-onnx").removesuffix("-raw")
     t = PianoTranscription(
         "Regress_onset_offset_frame_velocity_CRNN",
-        device="cpu" if base != name else DEVICE,
+        device="cpu" if base != name else DEVICE,  # -onnx and -raw run the ONNX export, as the app does
         checkpoint_path=str(HOME / "crnn" / CRNN[base]),
         segment_samples=10 * sample_rate,
         batch_size=8,
@@ -141,6 +145,20 @@ def crnn(name: str):
 
     def run(path: str):
         audio = load(path, sample_rate)
+        if raw:
+            from piano_transcription_inference.pytorch_utils import forward
+
+            x = audio[None, :]
+            pad = int(np.ceil(x.shape[1] / t.segment_samples)) * t.segment_samples - x.shape[1]
+            x = np.concatenate((x, np.zeros((1, pad), np.float32)), axis=1)
+            with torch.inference_mode():
+                out = forward(t.model, t.enframe(x, t.segment_samples), batch_size=8)
+            mats = [t.deframe(out[k]).astype("<f4") for k in ONNX_OUTPUTS]
+            with open(RAW_OUT / f"{pathlib.Path(path).stem}.bin", "wb") as f:
+                f.write(np.uint32(len(mats[0])).tobytes())
+                for m in mats:
+                    f.write(m.tobytes())
+            return [], len(audio) / sample_rate
         with torch.inference_mode():
             r = t.transcribe(audio, None)
         out = [[float(e["onset_time"]), float(e["offset_time"]), int(e["midi_note"]), 24] for e in r["est_note_events"]]
@@ -153,6 +171,8 @@ def main() -> None:
     name, listfile, outdir = sys.argv[1], pathlib.Path(sys.argv[2]).resolve(), pathlib.Path(sys.argv[3]).resolve()
     wavs = [pathlib.Path(l.strip()).resolve() for l in listfile.read_text().splitlines() if l.strip()]
     outdir.mkdir(parents=True, exist_ok=True)
+    global RAW_OUT
+    RAW_OUT = outdir
     todo = [w for w in wavs if not (outdir / f"{w.stem}.json").exists()]
     if not todo:
         return
@@ -163,7 +183,7 @@ def main() -> None:
         t = time.perf_counter()
         notes, secs = run(str(w))
         el = time.perf_counter() - t
-        (outdir / f"{w.stem}.json").write_text(json.dumps({"notes": notes, "audio_s": secs, "infer_s": el, "device": "cpu, onnxruntime" if name.endswith("-onnx") else DEVICE}))
+        (outdir / f"{w.stem}.json").write_text(json.dumps({"notes": notes, "audio_s": secs, "infer_s": el, "device": "cpu, onnxruntime" if name.endswith(("-onnx", "-raw")) else DEVICE}))
         print(f"  {w.stem}: {len(notes)} notes, {secs:.1f} s audio in {el:.1f} s", file=sys.stderr)
 
 
