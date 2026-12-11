@@ -43,6 +43,7 @@ import {
 import { EditorSession, songIsEmpty } from './editor/editor.ts';
 import { editCommandFor, type EditCommand } from './editor/keys.ts';
 import type { EditRun } from './editor/help.ts';
+import type { RemovedNote } from './editor/removed.ts';
 import { checkImport } from './library/importCheck.ts';
 import {
   buildBundle,
@@ -71,7 +72,7 @@ import {
   type Revision,
   type SongEntry,
 } from './library/library.ts';
-import type { AlphaTabPlayer, LoadedScore } from './player/AlphaTabPlayer.ts';
+import type { AlphaTabPlayer, LoadedScore, Rect } from './player/AlphaTabPlayer.ts';
 import { PlaybackClock } from './player/clock.ts';
 import { barIndexAtTick, barRange, msToTick, tempoAtTick, tickToMs, type Timeline } from './player/timeline.ts';
 import {
@@ -199,6 +200,9 @@ export class App {
   editCaret = $state.raw<Caret | null>(null);
   /** The selected range (Shift+arrows, Shift+click, Ctrl+A), or null. */
   editSelection = $state.raw<Range | null>(null);
+  /** Where notes an edit just removed were, on the score before it (docs/20 item 8). Cleared after a moment. */
+  editFlash = $state.raw<(Rect & RemovedNote)[]>([]);
+  private flashTimer: ReturnType<typeof setTimeout> | undefined;
   editTrack = $state(0);
   private editor: EditorSession | null = null;
   private shownBeforeEdit: number[] | null = null;
@@ -2480,6 +2484,15 @@ export class App {
     if (out.exit) {
       void this.exitEdit(true);
       return;
+    }
+    if (out.removed?.length) {
+      // Measured on the score as it is now, before the re-render moves things.
+      this.editFlash = out.removed.flatMap((n) => {
+        const box = p.caretBox(this.editTrack, n.bar, n.beat, n.string);
+        return box ? [{ ...box, ...n }] : [];
+      });
+      clearTimeout(this.flashTimer);
+      this.flashTimer = setTimeout(() => (this.editFlash = []), 600);
     }
     if (out.changedFrom !== null) {
       p.renderEdit(toAlphaTex(ed.song).tex, [this.editTrack], out.changedFrom);

@@ -14,6 +14,7 @@
   let loopLayer: HTMLDivElement;
   let caretEl: HTMLDivElement;
   let selectionLayer: HTMLDivElement;
+  let flashLayer: HTMLDivElement;
 
   // Plain copies of reactive values the frame loop needs; no proxy reads per frame.
   let latency = 0;
@@ -76,6 +77,22 @@
     if (box && !horizontal) ensureVisible({ y: box.y - 40, h: 80 });
     if (box && horizontal && (box.x < scroller.scrollLeft || box.x > scroller.scrollLeft + scroller.clientWidth - 40)) {
       scroller.scrollLeft = box.x - scroller.clientWidth * 0.3;
+    }
+  });
+
+  // Notes an edit just removed (tab editor): red marks where they were, fading out.
+  // Measured before the re-render; once it lands, the string line is taken from the new layout.
+  $effect(() => {
+    void app.renderVersion;
+    const boxes = app.editFlash;
+    flashLayer.replaceChildren();
+    for (const b of boxes) {
+      const el = document.createElement('div');
+      el.className = 'removed';
+      el.textContent = b.label;
+      const y = app.player?.caretBox(app.editTrack, b.bar, 0, b.string)?.y ?? b.y;
+      place(el, { x: b.x, y: y - 9, w: b.w, h: 18 });
+      flashLayer.append(el);
     }
   });
 
@@ -183,6 +200,7 @@
     <div class="tint current" bind:this={barEl}></div>
     <div class="host" bind:this={host}></div>
     <div class="layer" bind:this={selectionLayer} aria-hidden="true"></div>
+    <div class="layer flash" bind:this={flashLayer} aria-hidden="true"></div>
     <div class="cursor" bind:this={cursorEl}></div>
     <div class="caret" bind:this={caretEl} aria-hidden="true"></div>
   </div>
@@ -255,6 +273,38 @@
     background: color-mix(in srgb, var(--accent) 22%, transparent);
     outline: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
     pointer-events: none;
+  }
+  .layer.flash {
+    z-index: 3;
+  }
+  .layer :global(.removed) {
+    position: absolute;
+    top: 0;
+    left: 0;
+    border-radius: 4px;
+    text-align: center;
+    line-height: 18px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #fff;
+    background: var(--danger);
+    outline: 2px solid var(--danger);
+    text-decoration: line-through;
+    animation: removed-fade 600ms ease-in forwards;
+  }
+  @keyframes removed-fade {
+    0%,
+    50% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .layer :global(.removed) {
+      animation: none;
+    }
   }
   .caret {
     display: none;

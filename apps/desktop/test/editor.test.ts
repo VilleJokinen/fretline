@@ -65,6 +65,37 @@ const rhythm = (s: Song, bar = 0) =>
     (b) => `${b.rest ? 'r' : (b.notes?.[0]?.f ?? '?')}/${b.d}${'.'.repeat(b.dots ?? 0)}`,
   );
 
+describe('removed notes flash', () => {
+  test('lengthening a beat reports the notes it swallowed, where they were', () => {
+    const ed = new EditorSession(empty(), 'gtr', { string: 1 });
+    for (const f of [5, 7, 8, 9]) {
+      ed.run({ kind: 'digit', digit: f }, 0);
+      ed.run({ kind: 'move', move: 'nextBeat' });
+    }
+    ed.run({ kind: 'move', move: 'prevBar' });
+    const out = ed.run({ kind: 'duration', d: 2 });
+    expect(rhythm(ed.song)).toEqual(['5/2', '8/4', '9/4']);
+    expect(out.removed).toEqual([{ bar: 0, beat: 1, string: 1, label: '7' }]);
+  });
+
+  test('a rest inserted before notes reports only the one pushed past the barline', () => {
+    const ed = new EditorSession(empty(), 'gtr', { string: 1 });
+    for (const f of [5, 7, 8, 9]) {
+      ed.run({ kind: 'digit', digit: f }, 0);
+      ed.run({ kind: 'move', move: 'nextBeat' });
+    }
+    ed.run({ kind: 'move', move: 'prevBar' });
+    const out = ed.run({ kind: 'insertRest' });
+    expect(rhythm(ed.song)).toEqual(['r/4', '5/4', '7/4', '8/4']);
+    expect(out.removed).toEqual([{ bar: 0, beat: 3, string: 1, label: '9' }]);
+  });
+
+  test('edits that drop nothing report nothing', () => {
+    const ed = new EditorSession(empty(), 'gtr', { string: 1 });
+    expect(ed.run({ kind: 'digit', digit: 3 }, 0).removed).toBeUndefined();
+  });
+});
+
 describe('pen length', () => {
   test('frets typed into an empty bar are quarters, and → walks the new rests', () => {
     const ed = new EditorSession(empty(), 'gtr', { string: 1 });
