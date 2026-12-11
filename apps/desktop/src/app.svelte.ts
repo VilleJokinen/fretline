@@ -207,6 +207,8 @@ export class App {
   editSong = $state.raw<Song | null>(null);
   editCanUndo = $state(false);
   editCanRedo = $state(false);
+  /** The length the next note typed on a rest gets (the editor's pen). */
+  editPen = $state<{ d: number; dots: number }>({ d: 4, dots: 0 });
   /** The beat inspector row under the edit toolbar (Enter). */
   inspectorOpen = $state(false);
   /** The Tracks dialog of the editor (add, remove, retune, switch track). */
@@ -2510,6 +2512,7 @@ export class App {
     this.editSelection = ed?.selection() ?? null;
     this.editCanUndo = !!ed?.history.canUndo;
     this.editCanRedo = !!ed?.history.canRedo;
+    if (ed) this.editPen = { ...ed.pen };
     this.scheduleCheck();
   }
 

@@ -160,9 +160,15 @@ export function setDuration(song: Song, caret: Caret, d: number, dots = 0, opts:
     const t = take(list, ctx.index + 1, after - before);
     return close(ctx, t.beats, caret, t.dropped);
   }
+  // Only plain rests after the beat: refill the bar's end in one go, so repeated splits read
+  // ¼ ½ rather than ⅛ ¼ ⅛ ¼.
+  const tail = list.slice(ctx.index + 1);
+  if (tail.every(plainRest)) return close(ctx, [...list.slice(0, ctx.index + 1), ...rests(ctx.total - start - after)], caret, 0);
   list.splice(ctx.index + 1, 0, ...rests(before - after));
   return close(ctx, list, caret, 0);
 }
+
+const plainRest = (b: Beat) => !!b.rest && Object.keys(b).every((k) => k === 'd' || k === 'dots' || k === 'rest');
 
 /** Insert a rest before the caret's beat; the bar's end makes room. */
 export function insertRest(song: Song, caret: Caret, d: number, dots = 0, opts: EditOptions = {}): RhythmResult {
