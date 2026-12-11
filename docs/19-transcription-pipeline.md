@@ -2,7 +2,7 @@
 
 Status: plan, 2026-12-11. Adapted from an external technical report Ville commissioned (a survey of commercial tools and papers up to late 2026). It does not replace [15](15-audio-input-and-transcription.md) (what is built) or [18](18-transcription-accuracy-research.md) (ranked plan for real takes); it adds the stage-by-stage design, the licensing picture and a longer roadmap. Transcribe to tab sits behind **Settings > Experimental** (PR 120).
 
-**Short answer:** the report's staged pipeline matches what Fretline already has (notes, then fingering, then a grid) and its best ideas for a local-first app are cheap: a better string/fret search, echo suppression, bends and vibrato from the pitch contour, a tuning check, and confidence plus alternatives in the editor. Its heavy parts (a Python/PyTorch CUDA sidecar, BS-RoFormer separation, a fine-tuned CRNN, a T5 fretter) don't fit Fretline as shipped and mostly can't be shipped anyway, because the weights or the training data are non-commercial or unlicensed. The rest waits on Ville's real takes.
+**Short answer:** the report's staged pipeline matches what Fretline already has (notes, then fingering, then a grid), and its cheapest ideas ship in the app as it is: a better string/fret search, echo suppression, bends and vibrato from the pitch contour, a tuning check, and confidence plus alternatives in the editor. Its heavy models (BS-RoFormer separation, a guitar CRNN, YourMT3+) can come as an **optional download** for the desktop app, like the sound pack, preferably exported to ONNX and run with GPU acceleration rather than as a Python/CUDA install. Two things limit that: several of the best weights can't be redistributed by Fretline (non-commercial training data or no licence), and the very best models are unreleased. For the user's own takes the gain is in the note model, and that needs amp-augmented fine-tuning, which needs data (Ville's takes or a DI corpus).
 
 ## How to read the evidence
 
@@ -29,7 +29,7 @@ The report was written for "quality only, cost and speed secondary" on Ville's R
 
 | Report assumes | Fretline is | Consequence |
 |---|---|---|
-| A local Python/PyTorch CUDA process beside the app | A Tauri app with a bundled 230 KB Basic Pitch model run by tract in Rust, and a **web build** (onnxruntime-web) with no native process at all | Anything needing Python, CUDA or a GPU can be an offline experiment in the eval harness, not a shipped stage. A model only ships if it exports to ONNX, runs on CPU and is small enough to bundle or download. |
+| A local Python/PyTorch CUDA process beside the app | A Tauri app with a bundled 230 KB Basic Pitch model run by tract in Rust, and a **web build** (onnxruntime-web) with no native process at all | Heavy models are fine as an **optional desktop download** (like the sound pack). Prefer ONNX export run by onnxruntime with DirectML/CUDA (hundreds of MB) over a bundled Python + PyTorch + CUDA runtime (2–3 GB, NVIDIA only). The bundled model stays the default and the only one on the web build. Measure each model offline in the eval harness before building its download. |
 | Input is often a third-party full mix | Input is **the user's own take**, recorded over a song in the library, through the interface's processed patch | Separation, beat tracking and tuning *detection* are mostly unneeded for own takes: the song gives the grid, the tuning and the capo. They matter only for transcribing other people's recordings (gated on [Q11](14-glossary-and-open-questions.md#open-questions), phase B below). |
 | Clean DI is available, or can be recorded | The reference interface (Zoom G2X Four) sends **only the processed patch** over USB, no dry DI (Q8, answered) | Recording a DI corpus needs a separate DI box or an all-bypass patch. Users are told to record on a clean patch. |
 | Personal, non-commercial use can use research-only data | The repo is **public, GPL-3.0-or-later**, with released installers | Research-only or NC weights and datasets can't ship and shouldn't be committed. They can be used on Ville's own machine for experiments, and nothing trained on them ships. |
@@ -58,7 +58,7 @@ Verify each before relying on it; several readings come from a third-party audit
 | MuScriptor, Guitab | CC BY-NC(-SA) | ❌ (already ruled out in docs/18) |
 | Harmonica, TART, AudioFret, Fretting-Transformer, MIDI-to-Tab, Wachter quantizer | Unreleased | — reimplement or wait |
 
-"Research purposes only" never permits redistributing weights in a released app, even a free one.
+"Research purposes only" never permits redistributing weights in a released app, even a free one. For weights Fretline can't redistribute, the download can fetch them from the author's own host onto the user's machine for personal use, the way UVR and similar tools do; that is a grey zone and needs a per-model decision, shown to the user with the model's licence.
 
 ## The pipeline, stage by stage
 
