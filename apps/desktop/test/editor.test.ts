@@ -82,7 +82,21 @@ describe('editor session', () => {
     expect(out.message).toContain('Removed 1 note');
     ed.run({ kind: 'move', move: 'nextBar' });
     expect(ed.caret.bar).toBe(1);
-    expect(ed.run({ kind: 'move', move: 'nextBeat' }).caretMoved).toBe(false);
+    expect(ed.run({ kind: 'move', move: 'nextBar' }).caretMoved).toBe(false);
+  });
+
+  test('→ on the last beat of the song adds a bar; one undo removes it', () => {
+    const ed = new EditorSession(song(), 'gtr', { string: 6, bar: 1 });
+    expect(ed.run({ kind: 'move', move: 'prevBeat' }).caretMoved).toBe(true);
+    ed.run({ kind: 'move', move: 'nextBeat' });
+    expect(ed.caret.bar).toBe(1);
+    const out = ed.run({ kind: 'move', move: 'nextBeat' });
+    expect(out.changedFrom).not.toBeNull();
+    expect(ed.song.sections[0]!.bars.length).toBe(3);
+    expect(ed.caret).toMatchObject({ bar: 2, beat: 0, string: 6 });
+    ed.run({ kind: 'undo' });
+    expect(ed.song.sections[0]!.bars.length).toBe(2);
+    expect(ed.caret.bar).toBe(1);
   });
 
   test('beat properties: set, clear, one undo step each; a rest refuses pick', () => {
