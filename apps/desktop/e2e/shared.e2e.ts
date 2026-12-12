@@ -62,6 +62,9 @@ test('make shared, join with the link, edit together, undo own change, copy', as
   await b.keyboard.press('ArrowDown');
   await b.keyboard.press('5');
   await expect.poll(async () => (await beat(a, 1)).notes.find((n: any) => n.s === 3)?.f).toBe(5);
+  // Each sees the other's caret, named.
+  await expect(a.locator('.band')).toHaveText('Bandmate');
+  await expect(b.locator('.band')).toHaveText('Ville');
 
   // Undo takes back only Ville's note.
   await a.keyboard.press('Control+z');

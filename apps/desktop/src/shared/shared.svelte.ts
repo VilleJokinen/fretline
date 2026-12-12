@@ -6,7 +6,7 @@
  * (read-only when offline) in the app's key-value store; nothing goes into the personal library
  * until someone makes a copy.
  */
-import { compact, validate, type Member, type Presence, type Song } from '@fretline/song-core';
+import { anchorOf, caretAt, compact, validate, type Caret, type Member, type Presence, type Song } from '@fretline/song-core';
 import type { App } from '../app.svelte.ts';
 import type { SongEntry } from '../library/library.ts';
 import type { KeyValueStore } from '../settings/settings.ts';
@@ -26,6 +26,8 @@ const INDEX = 'shared';
 const cacheKey = (id: string) => `shared.cache.${id}`;
 /** How long after the last change the local copy is written. */
 const CACHE_DELAY_MS = 3000;
+/** Caret updates to bandmates, at most this often. */
+const PRESENCE_MS = 100;
 
 export const isSharedId = (id: string): boolean => id.startsWith('shared-');
 
@@ -48,11 +50,47 @@ export class SharedSongs {
   busy = $state(false);
   error = $state<string | null>(null);
   private cacheTimer: ReturnType<typeof setTimeout> | null = null;
+  private sentAt: string | null = null;
+  private presenceTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private readonly app: App,
     private readonly store: KeyValueStore,
-  ) {}
+  ) {
+    // Tell bandmates where our caret is (Edit mode in the open shared song), at most every 100 ms.
+    $effect.root(() => {
+      $effect(() => {
+        const caret = app.editing && app.current?.source === 'shared' && this.state === 'online' ? app.editCaret : null;
+        void app.songData;
+        if (this.presenceTimer) return;
+        this.presenceTimer = setTimeout(() => {
+          this.presenceTimer = null;
+          this.sendPresence(caret);
+        }, PRESENCE_MS);
+      });
+    });
+  }
+
+  private sendPresence(caret: Caret | null, force = false): void {
+    const song = this.app.songData;
+    const at = caret && song && this.app.editing ? anchorOf(song, this.app.editCaret ?? caret) : null;
+    const key = JSON.stringify(at);
+    if (!force && key === this.sentAt) return;
+    this.sentAt = key;
+    this.conn?.presence(at);
+  }
+
+  /** Bandmates' carets in the open song, where they are now. */
+  bandCarets(song: Song): { member: Member; caret: Caret }[] {
+    const out: { member: Member; caret: Caret }[] = [];
+    for (const [id, at] of Object.entries(this.carets)) {
+      const member = this.members.find((m) => m.id === id);
+      if (!member || id === this.app.settings.profile.id) continue;
+      const caret = caretAt(song, at);
+      if (caret) out.push({ member, caret });
+    }
+    return out;
+  }
 
   async load(): Promise<void> {
     await this.store.load?.(INDEX);
@@ -124,11 +162,15 @@ export class SharedSongs {
         if (this.conn?.shared.id !== id) return;
         this.state = st;
         if (st !== 'online') this.carets = {};
+        if (st === 'online') this.sentAt = null;
         app.sharedStateChanged(st, why);
       },
       members: (members, online) => {
+        const fresh = online.some((m) => !this.online.includes(m));
         this.members = members;
         this.online = online;
+        // Someone came online: they haven't seen our caret yet.
+        if (fresh && this.sentAt && this.sentAt !== 'null') this.sendPresence(app.editCaret, true);
         const me = members.find((m) => m.id === app.settings.profile.id);
         if (me && me.role !== s.role) this.update(id, { role: me.role });
       },

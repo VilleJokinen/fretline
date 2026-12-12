@@ -4,7 +4,7 @@ import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
 import { setFret, writtenBars } from '@fretline/song-core';
 import { LIVE_PROTOCOL, LiveDoc, keysToObject, shareKeys, type ServerMsg } from '@fretline/song-core/live';
-import { Hub, type Conn } from '../src/hub.ts';
+import { cleanPresence, Hub, type Conn } from '../src/hub.ts';
 import { Room, type Sql } from '../src/room.ts';
 import { baseSong } from '../../../packages/song-core/test/helpers.ts';
 
@@ -56,6 +56,21 @@ async function setup() {
   };
   return { room, hub, owner, ownerKey, keys, connect, tick: (ms: number) => (now += ms) };
 }
+
+describe('presence', () => {
+  test('only a caret’s known fields pass, junk becomes null', () => {
+    expect(cleanPresence({ barId: 'b1', trackId: 'gtr', unit: 5, string: 2, occurrence: 1, evil: '<script>' })).toEqual({
+      barId: 'b1',
+      trackId: 'gtr',
+      unit: 5,
+      string: 2,
+      occurrence: 1,
+    });
+    expect(cleanPresence({ barId: 'x'.repeat(100), trackId: 'gtr', unit: 0, string: 1 })).toBeNull();
+    expect(cleanPresence({ barId: 'b', trackId: 'gtr', unit: -1, string: 1 })).toBeNull();
+    expect(cleanPresence('hi')).toBeNull();
+  });
+});
 
 describe('members and invites', () => {
   test('an invite joins a new member as editor; the key authenticates', async () => {

@@ -24,6 +24,8 @@ export interface Presence {
   /** Start of the caret's beat in the bar, in units. */
   unit: number;
   string: number;
+  /** Which written repeat of the bar (0 = the first), when it is written more than once. */
+  occurrence?: number;
   /** Selection end, when there is one. */
   to?: { barId: string; unit: number };
 }
