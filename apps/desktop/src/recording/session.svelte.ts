@@ -28,6 +28,7 @@ import {
   activeTake,
   addTake,
   emptyTakes,
+  mergeRemoteTakes,
   newTakeId,
   nextTakeName,
   parseTakes,
@@ -40,9 +41,11 @@ import {
   TAKE_RATE,
   trackKey,
   trackTakes,
+  type RemoteTake,
   type Take,
   type TakesFile,
 } from './takes.ts';
+import { deleteTake, downloadTake, updateTake, uploadTake, type SharedSong } from '../shared/client.ts';
 import { AnchorEstimator, clockOffset, median, outputMap, type ClockSample } from './timing.ts';
 import { detectOnsets } from './onsets.ts';
 import { decodeWav, encodeWav, f32FromBytes } from './wav.ts';
@@ -270,7 +273,101 @@ export class RecordSession {
       console.error('reading takes failed', e);
       this.takes = emptyTakes();
     }
+    const remote = this.sharedSong() && this.app.shared?.takes;
+    if (remote) return this.remoteTakes(remote);
     await this.loadActive(seq);
+  }
+
+  // ── Shared songs (docs/22#takes): every take is on the server too ──────
+
+  /** The open song's shared record, when it is a shared song. */
+  private sharedSong(id = this.songId): SharedSong | null {
+    return (id?.startsWith('shared-') && this.app.shared?.byId(id)) || null;
+  }
+
+  /** The last take list from the server, to tell our own changes from theirs. */
+  private remote = new Map<string, RemoteTake>();
+  private uploading = new Set<string>();
+
+  /** Who may rename, move or delete a shared take: whoever recorded it, or the song's owner. */
+  private mayChange(t: Take): boolean {
+    if (!t.shared) return true;
+    return t.by === this.app.settings.profile.id || this.sharedSong()?.role === 'owner';
+  }
+
+  private refuse(t: Take): void {
+    const who = this.app.shared.members.find((m) => m.id === t.by)?.name ?? 'a bandmate';
+    this.message = `${t.name} is ${who}’s take: only they can change it.`;
+  }
+
+  /** The server's take list for the open shared song arrived or changed. */
+  async remoteTakes(list: RemoteTake[]): Promise<void> {
+    const id = this.songId;
+    const shared = this.sharedSong(id);
+    if (!id || !shared || this.app.shared.conn?.shared.id !== id) return;
+    this.remote = new Map(list.map((t) => [t.id, t]));
+    await this.indexRead.catch(() => {});
+    if (id !== this.songId) return;
+    const { file, upload } = mergeRemoteTakes(this.takes, list);
+    // Takes deleted by their owner: drop their audio here too.
+    const gone = Object.values(this.takes.tracks)
+      .flatMap((tt) => tt.takes)
+      .filter((t) => t.shared && !this.remote.has(t.id));
+    await this.saveTakes(id, file);
+    for (const t of gone) {
+      this.audio.delete(t.id);
+      this.voices.delete(t.id);
+      void this.backend.delete(id, t.file).catch(() => {});
+    }
+    for (const t of upload) void this.upload(id, shared, t);
+    await this.loadActive();
+  }
+
+  /** Share a take recorded here (or one that was here before the song was shared). */
+  private async upload(songId: string, shared: SharedSong, take: Take): Promise<void> {
+    if (this.uploading.has(take.id)) return;
+    this.uploading.add(take.id);
+    try {
+      const bytes = await this.backend.read(songId, take.file);
+      if (!bytes) return;
+      const key = Object.entries(this.takes.tracks).find(([, tt]) => tt.takes.some((t) => t.id === take.id))?.[0];
+      if (!key) return;
+      await uploadTake(
+        shared,
+        take.id,
+        {
+          track: key,
+          name: take.name,
+          startMs: take.startMs,
+          offsetMs: take.offsetMs,
+          durationMs: take.durationMs,
+          ...(take.punch ? { punch: take.punch } : {}),
+        },
+        bytes,
+      );
+      // The server's new take list follows on the connection and marks it shared.
+    } catch (e) {
+      if (songId === this.songId) this.message = `${take.name} isn’t shared yet: ${errText(e)}`;
+    } finally {
+      this.uploading.delete(take.id);
+    }
+  }
+
+  /** Our own changes to shared takes (name, offset) go to the server. */
+  private pushChanges(songId: string, file: TakesFile): void {
+    const shared = this.sharedSong(songId);
+    if (!shared) return;
+    for (const tt of Object.values(file.tracks))
+      for (const t of tt.takes) {
+        const r = this.remote.get(t.id);
+        if (!t.shared || !r || !this.mayChange(t)) continue;
+        const patch: { name?: string; offsetMs?: number } = {};
+        if (t.name !== r.name) patch.name = t.name;
+        if (t.offsetMs !== r.offsetMs) patch.offsetMs = t.offsetMs;
+        if (patch.name === undefined && patch.offsetMs === undefined) continue;
+        this.remote.set(t.id, { ...r, ...patch });
+        void updateTake(shared, t.id, patch).catch((e) => (this.message = `Couldn’t update ${t.name}: ${errText(e)}`));
+      }
   }
 
   private async loadActive(seq = this.loadSeq): Promise<void> {
@@ -280,7 +377,15 @@ export class RecordSession {
       const t = tt.takes.find((x) => x.id === tt.active);
       if (!t || this.audio.has(t.id)) continue;
       try {
-        const bytes = await this.backend.read(id, t.file);
+        let bytes = await this.backend.read(id, t.file);
+        const shared = !bytes && t.shared ? this.sharedSong(id) : null;
+        if (shared) {
+          // A bandmate's take: fetch it once, then it plays from this device.
+          this.message = `Fetching ${t.name}…`;
+          bytes = await downloadTake(shared, t.id);
+          await this.backend.write(id, t.file, bytes);
+          if (this.message === `Fetching ${t.name}…`) this.message = '';
+        }
         if (seq !== this.loadSeq || id !== this.songId) return;
         if (!bytes) {
           this.message = `${t.name}'s audio file is missing.`;
@@ -342,6 +447,7 @@ export class RecordSession {
 
   private async saveTakes(songId: string, file: TakesFile): Promise<void> {
     if (songId === this.songId) this.takes = file;
+    this.pushChanges(songId, file);
     await this.backend.write(songId, INDEX, new TextEncoder().encode(serializeTakes(file)));
   }
 
@@ -353,6 +459,8 @@ export class RecordSession {
 
   async nudge(index: number, takeId: string, offsetMs: number): Promise<void> {
     if (!this.songId) return;
+    const t = this.takesOf(index).find((x) => x.id === takeId);
+    if (t && !this.mayChange(t)) return this.refuse(t);
     const file = setOffset(this.takes, this.keyOf(index), takeId, offsetMs);
     // A hand nudge after Auto-align is the user's call now: Undo would throw it away.
     if (this.alignUndo?.id === takeId) this.alignUndo = null;
@@ -373,6 +481,8 @@ export class RecordSession {
 
   async rename(index: number, takeId: string, name: string): Promise<void> {
     if (!this.songId) return;
+    const t = this.takesOf(index).find((x) => x.id === takeId);
+    if (t && !this.mayChange(t)) return this.refuse(t);
     await this.saveTakes(this.songId, renameTake(this.takes, this.keyOf(index), takeId, name));
   }
 
@@ -385,6 +495,26 @@ export class RecordSession {
     if (!id) return;
     const key = this.keyOf(index);
     const before = trackTakes(this.takes, key);
+    const shared = this.sharedSong(id);
+    const t = before.takes.find((x) => x.id === takeId);
+    if (shared && t?.shared) {
+      // Deleting a shared take deletes it for everyone, at once (no Undo).
+      if (!this.mayChange(t)) return this.refuse(t);
+      try {
+        await deleteTake(shared, t.id);
+      } catch (e) {
+        this.message = `Couldn’t delete ${t.name}: ${errText(e)}`;
+        return;
+      }
+      const { file } = removeTake(this.takes, key, takeId);
+      this.remote.delete(t.id);
+      await this.saveTakes(id, file);
+      this.audio.delete(t.id);
+      this.voices.delete(t.id);
+      await this.backend.delete(id, t.file).catch(() => {});
+      this.app.notify(`Deleted ${t.name} for everyone`);
+      return this.loadActive();
+    }
     const { file, removed } = removeTake(this.takes, key, takeId);
     if (!removed) return;
     await this.saveTakes(id, file);
@@ -1034,6 +1164,8 @@ export class RecordSession {
       const base = run.songId === this.songId ? this.takes : emptyTakes();
       await this.saveTakes(run.songId, addTake(base, run.key, take));
       if (run.songId === this.songId) this.audio.set(id, clip.samples);
+      const sharedSong = this.sharedSong(run.songId);
+      if (sharedSong) void this.upload(run.songId, sharedSong, take);
       const notes: string[] = [
         take.punch
           ? `${take.name} saved: ${punch!.base!.name} with bars ${punch!.first + 1}–${punch!.last + 1} replaced.`

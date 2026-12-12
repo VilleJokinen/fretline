@@ -8,6 +8,8 @@
     "bindings": [{ "name": "ROOMS", "class_name": "RoomObject" }],
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomObject"] }],
+  // Takes' audio (docs/22#takes). Create once: bunx wrangler@4.173.1 r2 bucket create fretline-takes --jurisdiction eu
+  "r2_buckets": [{ "binding": "TAKES", "bucket_name": "fretline-takes", "jurisdiction": "eu" }],
   "vars": {
     // Origins allowed to call the API from a browser (the web build). Comma-separated.
     "ALLOWED_ORIGINS": "https://fretline.villejokinen.fi,http://localhost:5173,http://tauri.localhost,tauri://localhost",

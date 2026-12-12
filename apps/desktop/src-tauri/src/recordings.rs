@@ -22,15 +22,24 @@ pub fn is_valid_file(name: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
+/// Where a song's takes live: `library/<id>/recordings/`, or `shared/<id>/recordings/` for a
+/// shared song (docs/22), which has no library folder.
+fn recordings_dir(root: &Path, id: &str) -> Result<PathBuf, String> {
+    let dir = song_dir(root, id).ok_or("bad song id")?;
+    if id.starts_with("shared-") {
+        return Ok(root.join("shared").join(id).join("recordings"));
+    }
+    if !dir.is_dir() {
+        return Err("the song is not in the library".into());
+    }
+    Ok(dir.join("recordings"))
+}
+
 pub fn file_path(root: &Path, id: &str, file: &str) -> Result<PathBuf, String> {
     if !is_valid_file(file) {
         return Err(format!("bad recording file name {file}"));
     }
-    let dir = song_dir(root, id).ok_or("bad song id")?;
-    if !dir.is_dir() {
-        return Err("the song is not in the library".into());
-    }
-    Ok(dir.join("recordings").join(file))
+    Ok(recordings_dir(root, id)?.join(file))
 }
 
 /// Contents of a recording file, or None if it doesn't exist.
@@ -45,7 +54,7 @@ pub fn read(root: &Path, id: &str, file: &str) -> Result<Option<Vec<u8>>, String
 
 /// File name → size for every recording file of a song (none if it has no recordings).
 pub fn sizes(root: &Path, id: &str) -> Result<std::collections::HashMap<String, u64>, String> {
-    let dir = song_dir(root, id).ok_or("bad song id")?.join("recordings");
+    let dir = recordings_dir(root, id)?;
     let mut out = std::collections::HashMap::new();
     let Ok(rd) = fs::read_dir(&dir) else {
         return Ok(out);
@@ -141,6 +150,18 @@ pub fn export_write(dir: &Path, name: &str, bytes: &[u8]) -> Result<PathBuf, Str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shared_songs_keep_takes_outside_the_library() {
+        let root = std::env::temp_dir().join(format!("fretline-rec-shared-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        write(&root, "shared-abc-def", "t1.wav", b"RIFF").unwrap();
+        assert!(root.join("shared/shared-abc-def/recordings/t1.wav").is_file());
+        assert_eq!(read(&root, "shared-abc-def", "t1.wav").unwrap().unwrap(), b"RIFF");
+        assert!(write(&root, "plain", "t1.wav", b"RIFF").is_err());
+        assert!(write(&root, "shared-../x", "t1.wav", b"RIFF").is_err());
+        let _ = fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn file_names() {

@@ -6,7 +6,17 @@
  * (read-only when offline) in the app's key-value store; nothing goes into the personal library
  * until someone makes a copy.
  */
-import { anchorOf, caretAt, compact, validate, type Caret, type Member, type Presence, type Song } from '@fretline/song-core';
+import {
+  anchorOf,
+  caretAt,
+  compact,
+  validate,
+  type Caret,
+  type Member,
+  type Presence,
+  type Song,
+  type TakeInfo,
+} from '@fretline/song-core';
 import type { App } from '../app.svelte.ts';
 import type { SongEntry } from '../library/library.ts';
 import type { KeyValueStore } from '../settings/settings.ts';
@@ -41,6 +51,8 @@ export class SharedSongs {
   online = $state.raw<string[]>([]);
   /** Member id → where their caret is in the open song. */
   carets = $state.raw<Record<string, Presence>>({});
+  /** The open song's takes as the server lists them (null until they arrive, or with no takes on the server). */
+  takes = $state.raw<TakeInfo[] | null>(null);
   /** The invite link to show (Share dialog), and the dialogs. */
   link = $state<string | null>(null);
   shareOpen = $state(false);
@@ -179,6 +191,11 @@ export class SharedSongs {
         this.carets = at ? { ...rest, [member]: at } : rest;
       },
       notice: (m) => app.notify(m),
+      takes: (list) => {
+        if (this.conn?.shared.id !== id) return;
+        this.takes = list;
+        void app.rec?.remoteTakes(list);
+      },
     });
   }
 
@@ -189,6 +206,7 @@ export class SharedSongs {
     this.members = [];
     this.online = [];
     this.carets = {};
+    this.takes = null;
   }
 
   /** True while the open shared song can be edited (online, editor role, current app). */

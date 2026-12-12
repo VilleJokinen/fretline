@@ -2,7 +2,7 @@
 // forwarding batches and carets. Transport-agnostic: the Durable Object wraps its hibernatable
 // WebSockets as `Conn`s, tests use plain objects.
 
-import type { ClientMsg, Member, Presence, ServerMsg } from '@fretline/song-core/live';
+import type { ClientMsg, Member, Presence, ServerMsg, TakeInfo } from '@fretline/song-core/live';
 import { RoomError, type Room } from './room.ts';
 
 export interface ConnState {
@@ -51,7 +51,21 @@ export class Hub {
     private readonly room: Room,
     private readonly conns: () => Conn[],
     private readonly now: () => number = () => Date.now(),
+    /** A song's takes, sent after catch-up (absent: the server keeps no takes). */
+    private readonly takes: ((song: string) => TakeInfo[]) | null = null,
   ) {}
+
+  private catchUp(conn: Conn, song: string, have: number): void {
+    for (const out of this.room.catchUp(song, have)) conn.send(out);
+    if (this.takes) conn.send({ t: 'takes', song, takes: this.takes(song) });
+  }
+
+  /** A take was added, changed or deleted: everyone following the song gets the new list. */
+  takesChanged(song: string): void {
+    if (!this.takes) return;
+    const msg: ServerMsg = { t: 'takes', song, takes: this.takes(song) };
+    for (const c of this.conns()) if (c.state?.subs.includes(song)) c.send(msg);
+  }
 
   private online(): string[] {
     return [...new Set(this.conns().flatMap((c) => (c.state ? [c.state.member] : [])))].sort();
@@ -118,7 +132,7 @@ export class Hub {
         songs,
         canEdit: this.room.canEdit(m, protocol),
       });
-      for (const id of subs) for (const out of this.room.catchUp(id, Number(have[id]) || 0)) conn.send(out);
+      for (const id of subs) this.catchUp(conn, id, Number(have[id]) || 0);
       this.broadcastMembers();
       return;
     }
@@ -135,7 +149,7 @@ export class Hub {
           return;
         }
         if (!conn.state.subs.includes(msg.song)) conn.state = { ...conn.state, subs: [...conn.state.subs, msg.song] };
-        for (const out of this.room.catchUp(msg.song, Number(msg.have) || 0)) conn.send(out);
+        this.catchUp(conn, msg.song, Number(msg.have) || 0);
         return;
       }
       case 'close':
