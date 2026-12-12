@@ -76,7 +76,7 @@ function refit(song: Song): { song: Song; dropped: number } {
  * meter, it gets its time signature explicitly: the meter it had in `before` (for a copy, its
  * source's, via `alias`), else the meter of its first place in `after`.
  */
-function pinMeters(before: Song | null, after: Song, alias: Record<string, string> = {}): Song {
+export function pinMeters(before: Song | null, after: Song, alias: Record<string, string> = {}): Song {
   const meter = new Map<string, TimeSignature>();
   if (before)
     for (const b of writtenBars(before)) if (b.sectionBar === 0 && !meter.has(b.sectionId)) meter.set(b.sectionId, b.timeSignature);
