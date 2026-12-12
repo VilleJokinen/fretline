@@ -192,6 +192,19 @@ export class EditorSession {
     return true;
   }
 
+  /**
+   * Take a new version of the song that keeps the editor's own steps meaningful: a shared song
+   * after a bandmate's change, or after the editor's own edit came back from the live model. Undo
+   * history stays (shared songs undo by diff, see App.sharedUndo); the caret is the caller's.
+   */
+  adopt(song: Song, caret: Caret = this.caret, keepDigit = false): void {
+    this.song = song;
+    this.caret = clampCaret(song, caret);
+    if (this.anchor) this.anchor = clampCaret(song, this.anchor);
+    // After our own edit the caret didn't move, so a second digit can still join the first.
+    if (!keepDigit || !this.digit || !sameCaret(this.digit.caret, this.caret)) this.digit = null;
+  }
+
   /** Replace the song after an external change (e.g. Claude wrote it). Undo can't cross it. */
   replaceSong(song: Song): void {
     this.song = song;

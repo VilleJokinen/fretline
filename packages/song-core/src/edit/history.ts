@@ -45,20 +45,36 @@ export class EditHistory {
     this.undone = [];
   }
 
-  undo(): { song: Song; caret: Caret; label: string } | null {
+  /** Step back: `song` is the snapshot to go to, `from` the one the step left (for shared songs, which undo by diff). */
+  undo(): { song: Song; from: Song; caret: Caret; label: string } | null {
     const e = this.done.pop();
     if (!e) return null;
     this.undone.push(e);
     this.sealed = true;
-    return { song: e.before, caret: e.caretBefore, label: e.label };
+    return { song: e.before, from: e.after, caret: e.caretBefore, label: e.label };
   }
 
-  redo(): { song: Song; caret: Caret; label: string } | null {
+  redo(): { song: Song; from: Song; caret: Caret; label: string } | null {
     const e = this.undone.pop();
     if (!e) return null;
     this.done.push(e);
     this.sealed = true;
-    return { song: e.after, caret: e.caretAfter, label: e.label };
+    return { song: e.after, from: e.before, caret: e.caretAfter, label: e.label };
+  }
+
+  /**
+   * The last step's result became `song` (a shared song after its keys were flattened, with ids
+   * for new bars): later steps then start from it and still merge into it.
+   */
+  retarget(song: Song): void {
+    const last = this.done.at(-1);
+    if (last) last.after = song;
+  }
+
+  /** Same for the step redo would bring back's start, after an undo was applied as `song`. */
+  retargetUndone(song: Song): void {
+    const e = this.undone.at(-1);
+    if (e) e.before = song;
   }
 
   get canUndo(): boolean {

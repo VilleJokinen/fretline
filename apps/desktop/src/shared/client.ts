@@ -1,0 +1,346 @@
+// The app's side of the sync server (docs/22, apps/sync/README.md): the HTTP calls to make a
+// song shared and to join one, and a live connection to one shared song.
+//
+// A connection keeps a LiveDoc. Own edits go out at once; batches from bandmates come in and
+// update the song. When the connection drops, editing stops (shared songs are edited online
+// only) and the connection retries; edits the server hadn't confirmed are sent again then, and
+// the server skips any it already had.
+
+import {
+  LIVE_PROTOCOL,
+  LiveDoc,
+  keysToObject,
+  randomId,
+  shareKeys,
+  type Batch,
+  type ClientMsg,
+  type Member,
+  type Op,
+  type Presence,
+  type Profile,
+  type ServerMsg,
+  type Song,
+  type UndoStep,
+} from '@fretline/song-core';
+
+/** A shared song as this device knows it (stored in the app's key-value store). */
+export interface SharedSong {
+  /** Local id, used for view state and the cache: `shared-<room>-<song>`. */
+  id: string;
+  server: string;
+  room: string;
+  song: string;
+  /** This device's key for the room. A secret: never shown or logged. */
+  key: string;
+  title: string;
+  artist?: string;
+  role: Member['role'];
+  addedAt: number;
+}
+
+export interface Invite {
+  server: string;
+  room: string;
+  token: string;
+}
+
+export class ShareError extends Error {}
+
+/** Normalise a server address typed by the user: https, no trailing slash. */
+export function serverUrl(input: string): string {
+  let s = input.trim().replace(/\/+$/, '');
+  if (!s) throw new ShareError('Set the sync server address in Settings → Sharing first.');
+  if (!/^https?:\/\//i.test(s)) s = `https://${s}`;
+  const u = new URL(s);
+  if (u.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(u.hostname))
+    throw new ShareError('The sync server address must start with https://.');
+  return u.origin + u.pathname.replace(/\/+$/, '');
+}
+
+const WEB_JOIN = 'https://fretline.villejokinen.fi/join';
+
+/**
+ * An invite link. Everything is in the fragment (#…), which browsers never send to a web
+ * server, so the invite token only reaches the sync server.
+ */
+export function inviteLink(inv: Invite): string {
+  const p = new URLSearchParams({ s: inv.server, r: inv.room, i: inv.token });
+  return `${WEB_JOIN}#${p.toString()}`;
+}
+
+/** Read an invite link (or just its #… part). Null when it isn't one. */
+export function parseInvite(text: string): Invite | null {
+  const t = text.trim();
+  const hash = t.includes('#') ? t.slice(t.indexOf('#') + 1) : t;
+  const p = new URLSearchParams(hash);
+  const server = p.get('s');
+  const room = p.get('r');
+  const token = p.get('i');
+  if (!server || !room || !token || !/^[0-9a-f]{64}$/.test(room) || !/^[A-Za-z0-9_-]{20,100}$/.test(token)) return null;
+  try {
+    return { server: serverUrl(server), room, token };
+  } catch {
+    return null;
+  }
+}
+
+async function call<T>(url: string, method: string, body: unknown, headers: Record<string, string> = {}): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(url, { method, headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+  } catch {
+    throw new ShareError('Can’t reach the sync server. Check your connection and the server address.');
+  }
+  const json = (await res.json().catch(() => ({}))) as { error?: string };
+  if (!res.ok) throw new ShareError(json.error ?? `The sync server said ${res.status}.`);
+  return json as T;
+}
+
+const sharedId = (room: string, song: string) => `shared-${room.slice(0, 16)}-${song}`;
+
+/** Make a song shared: a new room on `server` holding it. Returns the record and an invite link. */
+export async function createShared(
+  server: string,
+  profile: Profile,
+  song: Song,
+  createToken?: string,
+): Promise<{ shared: SharedSong; link: string }> {
+  const base = serverUrl(server);
+  const songId = randomId(12);
+  const r = await call<{ room: string; key: string; member: Member; invite: { token: string } }>(
+    `${base}/api/rooms`,
+    'POST',
+    { profile, song: { id: songId, keys: keysToObject(shareKeys(song)) } },
+    createToken ? { Authorization: `Bearer ${createToken}` } : {},
+  );
+  const shared: SharedSong = {
+    id: sharedId(r.room, songId),
+    server: base,
+    room: r.room,
+    song: songId,
+    key: r.key,
+    title: song.meta.title,
+    ...(song.meta.artist ? { artist: song.meta.artist } : {}),
+    role: r.member.role,
+    addedAt: Date.now(),
+  };
+  return { shared, link: inviteLink({ server: base, room: r.room, token: r.invite.token }) };
+}
+
+/** A new invite link for a shared song. */
+export async function newInvite(s: SharedSong): Promise<string> {
+  const r = await call<{ token: string }>(`${s.server}/api/rooms/${s.room}/invites`, 'POST', { key: s.key });
+  return inviteLink({ server: s.server, room: s.room, token: r.token });
+}
+
+/** Join with an invite: one record per song in the room. */
+export async function joinShared(inv: Invite, profile: Profile): Promise<SharedSong[]> {
+  const r = await call<{ room: string; key: string; member: Member; songs: { id: string }[] }>(
+    `${inv.server}/api/rooms/${inv.room}/join`,
+    'POST',
+    { invite: inv.token, profile },
+  );
+  return r.songs.map((s) => ({
+    id: sharedId(r.room, s.id),
+    server: inv.server,
+    room: r.room,
+    song: s.id,
+    key: r.key,
+    title: 'Shared song',
+    role: r.member.role,
+    addedAt: Date.now(),
+  }));
+}
+
+/** Leave a shared song (the owner deletes it for everyone instead). */
+export async function leaveShared(s: SharedSong, profile: Profile): Promise<void> {
+  if (s.role === 'owner') await call(`${s.server}/api/rooms/${s.room}`, 'DELETE', { key: s.key });
+  else await call(`${s.server}/api/rooms/${s.room}/members/${profile.id}`, 'DELETE', { key: s.key });
+}
+
+export type ConnectionState = 'connecting' | 'online' | 'offline' | 'gone';
+
+export interface ConnectionHooks {
+  /** The song changed: `remote` when a bandmate's batch (or a resync) did it. */
+  song(song: Song, remote: boolean): void;
+  state(state: ConnectionState, why?: string): void;
+  members(members: Member[], online: string[]): void;
+  presence(member: string, at: Presence | null): void;
+  /** A message for the user (a refused edit). */
+  notice(message: string): void;
+}
+
+/** A live connection to one shared song. */
+export class SharedConnection {
+  state: ConnectionState = 'connecting';
+  doc: LiveDoc | null = null;
+  canEdit = false;
+  you: Member | null = null;
+  private ws: WebSocket | null = null;
+  private retry = 0;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private closed = false;
+  private readonly clientId = randomId(8);
+
+  constructor(
+    readonly shared: SharedSong,
+    private readonly profile: Profile,
+    private readonly hooks: ConnectionHooks,
+    private readonly socket: (url: string) => WebSocket = (url) => new WebSocket(url),
+  ) {
+    this.connect();
+  }
+
+  /** Online and allowed to edit. */
+  get editable(): boolean {
+    return this.state === 'online' && this.canEdit && !!this.doc;
+  }
+
+  private setState(s: ConnectionState, why?: string): void {
+    this.state = s;
+    this.hooks.state(s, why);
+  }
+
+  private connect(): void {
+    if (this.closed) return;
+    this.setState('connecting');
+    const url = `${this.shared.server.replace(/^http/, 'ws')}/api/rooms/${this.shared.room}/ws`;
+    let ws: WebSocket;
+    try {
+      ws = this.socket(url);
+    } catch {
+      this.dropped();
+      return;
+    }
+    this.ws = ws;
+    ws.onopen = () => {
+      const have = { [this.shared.song]: this.doc?.seq ?? 0 };
+      this.send({ t: 'hello', key: this.shared.key, protocol: LIVE_PROTOCOL, have });
+    };
+    ws.onmessage = (e) => {
+      try {
+        this.onMessage(JSON.parse(String(e.data)) as ServerMsg);
+      } catch (err) {
+        console.error('shared: bad message', err);
+      }
+    };
+    ws.onclose = () => {
+      if (this.ws === ws) this.dropped();
+    };
+  }
+
+  private dropped(): void {
+    this.ws = null;
+    if (this.closed || this.state === 'gone') return;
+    this.setState('offline');
+    const wait = Math.min(30_000, 1000 * 2 ** this.retry++);
+    this.timer = setTimeout(() => this.connect(), wait);
+  }
+
+  private send(m: ClientMsg): boolean {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false;
+    this.ws.send(JSON.stringify(m));
+    return true;
+  }
+
+  private onMessage(m: ServerMsg): void {
+    switch (m.t) {
+      case 'welcome':
+        this.retry = 0;
+        this.you = m.you;
+        this.canEdit = m.canEdit;
+        this.hooks.members(m.members, m.online);
+        if (!m.songs.some((s) => s.id === this.shared.song)) {
+          this.setState('gone', 'This song is no longer shared.');
+          this.close();
+          return;
+        }
+        // Catch-up follows; then what we sent before the drop goes again (the server skips repeats).
+        queueMicrotask(() => {
+          for (const b of this.doc?.pending ?? []) this.send({ t: 'ops', song: this.shared.song, batch: b });
+        });
+        this.setState('online');
+        return;
+      case 'snapshot': {
+        if (m.song !== this.shared.song) return;
+        const old = this.doc;
+        const doc = new LiveDoc(new Map(Object.entries(m.keys)), m.seq, { user: this.profile.id }, this.clientId);
+        if (old?.pending.length) doc.resume(old.pending);
+        this.doc = doc;
+        this.hooks.song(doc.song, true);
+        return;
+      }
+      case 'batch': {
+        if (m.song !== this.shared.song || !this.doc) return;
+        const own = this.doc.pending[0]?.id === m.b.id;
+        if (!this.doc.receive(m.b)) {
+          // A gap: start over from a snapshot.
+          this.ws?.close();
+          return;
+        }
+        if (!own) this.hooks.song(this.doc.song, true);
+        return;
+      }
+      case 'reject':
+        if (!this.doc) return;
+        this.doc.reject(m.id);
+        if (m.reason !== 'Already applied.') {
+          this.hooks.notice(`An edit didn’t go through: ${m.reason}`);
+          this.hooks.song(this.doc.song, true);
+        }
+        return;
+      case 'members':
+        this.hooks.members(m.members, m.online);
+        return;
+      case 'presence':
+        if (m.song === this.shared.song) this.hooks.presence(m.member, m.at);
+        return;
+      case 'song':
+        if (m.id === this.shared.song && m.removed) {
+          this.setState('gone', 'This song is no longer shared.');
+          this.close();
+        }
+        return;
+      case 'error':
+        if (m.code === 'auth' || m.code === 'gone') {
+          this.setState('gone', m.message);
+          this.close();
+        } else if (m.code !== 'rate') this.hooks.notice(m.message);
+        return;
+    }
+  }
+
+  /** Send a local edit (`after` was made from `this.doc.song`). Null when nothing changed or editing isn't possible. */
+  edit(after: Song): UndoStep | null {
+    if (!this.editable || !this.doc) return null;
+    const r = this.doc.edit(after);
+    if (!r) return null;
+    this.push(r.batch);
+    return r.undo;
+  }
+
+  /** Send ops (an undo or a redo); returns the step that undoes them. */
+  ops(ops: Op[]): UndoStep | null {
+    if (!this.editable || !this.doc) return null;
+    const r = this.doc.local(ops);
+    if (!r) return null;
+    this.push(r.batch);
+    return r.undo;
+  }
+
+  private push(b: Batch): void {
+    this.send({ t: 'ops', song: this.shared.song, batch: b });
+  }
+
+  presence(at: Presence | null): void {
+    this.send({ t: 'presence', song: this.shared.song, at });
+  }
+
+  close(): void {
+    this.closed = true;
+    if (this.timer) clearTimeout(this.timer);
+    const ws = this.ws;
+    this.ws = null;
+    ws?.close();
+  }
+}

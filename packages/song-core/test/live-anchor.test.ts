@@ -1,0 +1,61 @@
+// Carets kept through bandmates' edits, and undo of own changes only (docs/22).
+
+import { describe, expect, test } from 'bun:test';
+import { insertBar, setFret, type Caret } from '../src/edit/index.ts';
+import { anchorOf, assignBarIds, caretAt, project, revertOps, shareKeys } from '../src/live/index.ts';
+import type { Song } from '../src/schema.ts';
+import { baseSong } from './helpers.ts';
+
+function twoBars(): Song {
+  const s = baseSong();
+  s.sections[0].bars[0].tracks.gtr.beats = [
+    { d: 4, notes: [{ s: 6, f: 0 }] },
+    { d: 4, notes: [{ s: 6, f: 1 }] },
+    { d: 4, notes: [{ s: 6, f: 2 }] },
+    { d: 4, notes: [{ s: 6, f: 3 }] },
+  ];
+  s.sections[0].bars.push(structuredClone(s.sections[0].bars[0]));
+  let n = 0;
+  return assignBarIds(s, () => `b${n++}`);
+}
+
+const caret = (bar: number, beat: number): Caret => ({ trackId: 'gtr', bar, beat, string: 6 });
+
+describe('anchors', () => {
+  test('a caret stays on its bar and beat when a bar is inserted before it', () => {
+    const song = twoBars();
+    const a = anchorOf(song, caret(1, 2))!;
+    expect(a.barId).toBe('b1');
+    let n = 0;
+    const after = assignBarIds(insertBar(song, caret(0, 0), 'before').song, () => `n${n++}`);
+    expect(caretAt(after, a)).toMatchObject({ bar: 2, beat: 2 });
+  });
+
+  test('a deleted bar has no caret', () => {
+    const song = twoBars();
+    expect(caretAt(song, { barId: 'gone', trackId: 'gtr', unit: 0, string: 6 })).toBeNull();
+  });
+});
+
+describe('revertOps', () => {
+  test('undoes own change but leaves what someone changed since', () => {
+    const base = twoBars();
+    const k0 = shareKeys(base);
+    // Mine: bar 1 beat 1 and bar 2 beat 1.
+    const mine = setFret(setFret(base, caret(0, 0), 5).song, caret(1, 0), 7).song;
+    const k1 = project(mine, k0);
+    // A bandmate then changes bar 2 beat 1 again.
+    const theirs = setFret(mine, caret(1, 0), 9).song;
+    const k2 = project(theirs, k1);
+    const ops = revertOps(k1, k0, k2);
+    const keys = new Map(k2);
+    for (const op of ops)
+      if (op.v === undefined || op.v === null) keys.delete(op.k);
+      else keys.set(op.k, op.v);
+    const changed = ops.map((o) => o.k);
+    expect(changed.length).toBeGreaterThan(0);
+    // Nothing of bar 2 (theirs now) is touched.
+    const bar2 = [...k2.keys()].filter((k) => k.startsWith('note/b1/'));
+    expect(changed.some((k) => bar2.includes(k))).toBe(false);
+  });
+});

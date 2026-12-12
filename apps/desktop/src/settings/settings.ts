@@ -80,6 +80,8 @@ export interface Settings {
   shortcuts: Partial<Record<string, string>>;
   /** Who you are in shared projects (docs/22#identity): made on first run, no account. */
   profile: Profile;
+  /** Shared songs server (docs/22). `server`: base URL, '' = the default. `createToken`: only if the server asks for one. */
+  sharing: { server: string; createToken: string };
   /** Read by the MCP server's get_format_spec (docs/09#settings-settingsjson). */
   claude: { defaultTuning: string };
   /** In-app updates (desktop only). `skipVersion`: don't offer that version at startup. */
@@ -178,6 +180,7 @@ export const DEFAULT_SETTINGS: Settings = {
   shortcuts: {},
   // Placeholder: mergeSettings makes the real id (random) the first time.
   profile: { id: '', name: '', color: PROFILE_COLORS[0] },
+  sharing: { server: '', createToken: '' },
   claude: { defaultTuning: 'Standard E' },
   updates: { checkAtStartup: true, skipVersion: null },
   recording: {
@@ -219,6 +222,7 @@ export function mergeSettings(stored: unknown): Settings {
   const library = isObj(s.library) ? s.library : {};
   const claude = isObj(s.claude) ? s.claude : {};
   const updates = isObj(s.updates) ? s.updates : {};
+  const sharing = isObj(s.sharing) ? s.sharing : {};
   const recording = isObj(s.recording) ? s.recording : {};
   const offsets: Record<string, number> = {};
   if (isObj(recording.offsets))
@@ -281,6 +285,14 @@ export function mergeSettings(stored: unknown): Settings {
     },
     shortcuts,
     profile: normalizeProfile(s.profile),
+    sharing: {
+      server: pick(
+        sharing.server,
+        (x) => typeof x === 'string' && x.length <= 200 && (x === '' || /^https?:\/\//.test(x)),
+        d.sharing.server,
+      ),
+      createToken: pick(sharing.createToken, (x) => typeof x === 'string' && x.length <= 200, d.sharing.createToken),
+    },
     claude: {
       defaultTuning: pick(claude.defaultTuning, (x) => typeof x === 'string' && x.length > 0 && x.length <= 60, d.claude.defaultTuning),
     },
