@@ -1,19 +1,23 @@
 # 22 — Shared projects (plan)
 
-Status: **plan, nothing built.** Open questions for Ville are at the end; the defaults below are what gets built if he accepts them.
+Status: **plan, nothing built.** Revised 2026-12-12 after Ville's answers: about **5 bandmates**, changes should **show up all the time** (live, not "send me your changes later"), backend is **acceptable**. Remaining questions are at the end.
+
+## In one paragraph
+
+A band of about five shares a project in Fretline. When Mikko changes the bass line, everyone else who has the song open sees it within a couple of seconds, with Mikko's name and colour on the bars he touched. Takes recorded by anyone show up in everyone's Tracks popover a little later (audio is big). Everyone can keep working offline; changes go out when they reconnect. Bandmates who don't install the app can join from the browser build. Claude can be a collaborator for whoever runs it. This needs a **small server** run by Ville on Cloudflare, which costs nothing at one band's size (numbers below). Nobody needs an account: joining is an invite link.
 
 ## What "shared projects" means here
 
-**Reading chosen:** a few people (a band, a teacher and a student, two friends writing a song) work on the same song over days or weeks. Each person has their own Fretline. They edit the tab, record their own takes, leave notes, and see what the others changed. Claude can be one of the collaborators. Work is **asynchronous**: people are rarely in the app at the same time, and the app must keep working offline.
+**Reading chosen:** a band of ~5 works on the same songs. Each person has their own Fretline (desktop or browser). Changes reach the others **live**: within ~2 seconds while both are online, and on reconnect otherwise.
 
-Other readings, and where they land in this plan:
+Other readings, and where they land:
 
 | Reading | Where it is in this plan |
 |---|---|
-| A **shared library folder** (my whole library on Dropbox, used from two PCs) | Mostly the same machinery as S3, but for one person. Cheaper version: [09 Backup & sync](09-storage.md#backup--sync) already suggests `FRETLINE_HOME` in a synced folder; S1 makes that safe. |
-| **Live co-editing** (two carets in the same tab, Google Docs style) | S6, not recommended now. Needs a server and a CRDT rewrite of the edit layer. Cheap substitute: presence and "Ville is editing Chorus" in S5. |
-| **Send a song to a friend** | Already shipped: `.fretline` bundles ([09 Song bundles](09-storage.md#song-bundles), PR 92). Today an import is a *new* song; S2 turns a re-import into a merge. |
-| **Public gallery / song sharing site** | Out of scope. Different product (moderation, copyright). |
+| A **shared library** across my own PCs | Falls out of the same server (a project with one member), or the no-server shared folder in [Alternatives](#alternatives-to-running-a-server). |
+| **Keystroke-level co-editing** of the same bar (two carets typing in one bar, Google Docs style) | Not planned. See [What "updates all the time" looks like](#what-updates-all-the-time-looks-like): same-bar edits get a soft lock instead, which suits music better. |
+| **Send a song to a friend** | Already shipped: `.fretline` bundles (PR 92). Kept as is, plus an "export project" for backups. |
+| **Public gallery** | Out of scope. |
 
 ## What exists today that this builds on
 
@@ -23,7 +27,7 @@ Other readings, and where they land in this plan:
 - **Library watcher** on `library/` (Rust `notify`), atomic writes with Windows retry, trash with 30-day purge.
 - **MCP server** reads and writes the same data dir; the heartbeat says what the editor is doing (`editor.dirty` blocks Claude's writes with `E_EDITING`).
 - **Web build** on GitHub Pages: no backend, IndexedDB storage, no MCP.
-- Principle 5 in [01](01-vision.md): *local first, no accounts, no network needed, no telemetry.* Any backend is a change of principle and is Ville's call (Q4).
+- Principle 5 in [01](01-vision.md): *local first, no accounts, no network needed, no telemetry.* The server below is used only by shared projects, so this still holds for everything else (see [option A](#what-option-a-involves-in-plain-terms)).
 
 ## The core problem: two writers on `song.json`
 
@@ -42,9 +46,9 @@ A **local profile**, created on first use of sharing (not at install):
 "profile": { "id": "01JG…", "name": "Ville", "color": "#e8a33d" }
 ```
 
-- `id` is a ULID made on this machine. No accounts, no email, no password.
+- `id` is a ULID made on this machine. No accounts, no email, no password. When the profile joins a server project, the server also issues a per-device key and maps it to this `id`.
 - Claude writes as `claude` *on behalf of* the profile that ran the MCP server: author `{ "user": "01JG…", "agent": "claude" }`. So "Claude (Ville's)" and "Claude (Mikko's)" are told apart.
-- Honest limit: without a server anyone with write access to the folder can write files claiming to be anyone. That is the same trust model as a shared Dropbox folder. Signing revisions (ed25519 key per profile) is possible later and is listed as optional, not planned.
+- With the server, the author of a revision is checked against the device key that uploaded it, so nobody can write as someone else. In a shared folder (option B) anyone with write access could; that is the sync tool's trust model.
 
 `meta.updatedBy` / `editedBy` keep their current values for old songs; shared songs add `meta.authors[]` (profile ids that ever wrote) and revisions carry the full author object.
 
@@ -53,7 +57,7 @@ A **local profile**, created on first use of sharing (not at install):
 A **project** is a folder with a manifest and one or more songs. MVP UI treats a one-song project as the common case (a band working on one song), but a setlist of songs fits without a format change.
 
 ```
-<project root>/                    # inside the library, or in a synced folder (S3)
+<project root>/                    # in the library (synced via the server), or in a shared folder (S6)
 ├─ project.json                    # id, name, members (advisory), created
 ├─ songs/<songId>/
 │  ├─ revs/<profileId>/<ulid>.json # one Song JSON revision per file, written once, never changed
@@ -114,56 +118,67 @@ After merging, the result runs through `validate` and `compact()`. A merge that 
 
 Why not a CRDT (Automerge, Yjs)? A CRDT gives automatic merges but the merge result of two musical edits to the same bar is noise either way, and it would mean rewriting the editor's pure ops (`song-core/src/edit`) on a CRDT document, replacing Song JSON on disk as the source of truth, and losing the "files you can read and back up" property. Three-way merge on the format we already validate is smaller and keeps everything else unchanged. Revisit only if live co-editing (S6) becomes a goal; [Automerge 3](https://automerge.org/blog/automerge-3/) is the candidate then.
 
-## Transports
+## What "updates all the time" looks like
 
-All transports carry the same thing: revision files, take files, note lines, member files. None needs special conflict handling because nothing is overwritten.
+Fretline already autosaves the tab editor 1.5 s after your last edit. In a shared project each save becomes a revision that the server forwards to everyone who has the project open, and their app merges it in. Concretely, with Ville and Mikko both in the Chorus:
 
-### T1 — Bundles (works everywhere, including the web build)
-
-Bundle format v2 adds `project.json` and the `revs/`, `takes/`, `notes/` folders. Import checks `project.id`:
-
-- Unknown project → new project (like today).
-- Known project → **add the files I don't have** and merge heads. "Send me your changes" over WhatsApp/Discord/email works with no setup. Export can be "everything" or "only what's new since <member> last sent me a bundle" (takes are the big part).
-- Same safety checks as today's import (paths, sizes, CRC, `checkImport` on every revision).
-
-### T2 — Shared folder (desktop, no backend)
-
-"Add project folder…" points the app at a folder inside Dropbox, OneDrive, Google Drive for desktop, iCloud Drive or Syncthing. The app watches it like `library/` and shows the project in the library with a shared badge.
-
-- Works because every file has one writer and is never modified after it's complete (`project.json` and `members/` aside). Write to `*.tmp-*` and rename, as now; readers already ignore tmp files.
-- Partial sync: a revision whose parent hasn't arrived yet waits; a take whose WAV/FLAC isn't complete shows "syncing". Sync tools' "conflicted copy" files are only possible for `project.json`; the app reads the newest and logs the rest.
-- Online-only placeholders (OneDrive Files On-Demand, Dropbox online-only) make reads slow or fail; the app asks the tool to keep the folder offline where it can, and otherwise shows "not downloaded".
-- **git** is the same layout in a repo (commit = new files only, so merges never conflict). Good for technical users; no UI for it in MVP.
-- Not available in the browser build, except Chromium's File System Access API on a locally synced folder (read/write, no watcher; poll on focus). Firefox/Safari: bundles only.
-
-### T3 — Hosted sync (needs a backend; Ville's decision)
-
-A small service that stores the same files: Cloudflare Worker + R2 (blobs: revisions, takes) + D1 (projects, members, invites, file index). It is the same stack the roadmap already names for M6 remote MCP ([10](10-roadmap.md)), so they would share accounts.
-
-| | |
+| Situation | What happens |
 |---|---|
-| Gains | Invite links, works on the web build and on phones, real permissions (server enforces viewer/editor), presence, no user setup |
-| Accounts | OAuth sign-in (GitHub/Google). Needed to enforce permissions at all |
-| Cost | R2 has a free tier (10 GB-month) and no egress fees ([pricing](https://developers.cloudflare.com/r2/pricing/)); takes dominate storage, so per-project quotas are needed before it's opened to anyone |
-| Privacy | Personal data (accounts, recordings of people's playing) on a server run by Ville: EU GDPR applies (privacy notice, deletion on request, data location). Breaks the "no accounts, no network" principle unless strictly opt-in |
-| Ops | Someone is on call for it; abuse (people using it as free file hosting) |
-| GPL-3.0 | Running a server is not "distribution", so GPL-3.0 does not require publishing server code; it can live in this repo anyway. Anyone can self-host it. AGPL would be the choice if forks running the service should have to share changes; not needed for a hobby service |
+| Ville edits the guitar in bar 3, Mikko edits the bass in bar 3 | Both see the other's notes appear about 1–2 s after they stop typing. No prompt, no conflict: different tracks merge cleanly. Changed bars get a brief highlight in the other person's colour (the editor already flashes removed notes, PR 145). |
+| Ville is listening (not editing) while Mikko edits | Ville's tab updates in place, playback keeps going (same path as Claude's live edits today). |
+| Both want to edit **the guitar in bar 3** | Presence shows Mikko's caret on that bar in his colour ("Mikko is editing"). If Ville starts typing there he gets a one-line warning; that cell is *soft-locked* for as long as Mikko's caret is on it plus a few seconds. |
+| Both type in that same cell anyway (or one of them was offline) | The second save to arrive gets a small prompt on that bar only: **Keep mine / Keep Mikko's / Keep both** (both = a copy of the bar range in a new section). Everything else in the song has merged already. |
+| Someone deletes or moves a section another person is editing | Same prompt, on the section. Nothing is lost: the old revision stays in history. |
+| Someone records a take | Their bandmates see "Mikko recorded a bass take (3:12)" right away; the audio arrives after upload (~25 MB for a 3-minute take as FLAC, so seconds to a minute). Each person chooses which takes they hear. |
 
-Recommendation: **build T1 and T2 first; decide T3 after real use.** T1+T2 cover a band with a shared Dropbox folder at zero running cost and no change to the local-first principle.
+Why not merge two people typing in the same bar note by note (a CRDT, as Google Docs does with letters)? Because the merged result of two people's simultaneous guesses at the same riff is not a riff. A soft lock plus a three-way merge on everything else gives "always up to date" without producing musical noise, and keeps the song as plain Song JSON files. A CRDT is noted as a later option ([Automerge 3](https://automerge.org/blog/automerge-3/)) only if same-bar co-typing becomes a real need.
+
+Revision volume: autosave every ~1.5 s while typing would make hundreds of tiny revisions. The server keeps every revision for ~10 minutes, then squashes each person's consecutive revisions into one per edit session, as the editor already does for `history/` locally.
+
+## Where the data lives (the backend question, explained)
+
+"Live for five people" means each app has to hear about the others' changes without being asked, so something always online has to pass them along. There are four ways to do that.
+
+| Option | How it works | Live? | Cost to Ville | Effort | Verdict |
+|---|---|---|---|---|---|
+| **A. Fretline's own small server** (recommended) | A program running on Cloudflare's network. Each open app keeps one connection to it; the server stores revisions and takes, and forwards changes to everyone in the project. | Yes, ~1–2 s | €0 at one band's size; ~$5/month only if it grows well past that | ~6 weeks (S0–S5) | Best fit: live, works in the browser build, invite links, Fretline controls the data |
+| **B. Shared cloud folder** (Dropbox, OneDrive, Google Drive) | Everyone's Fretline writes into one shared folder; the sync tool copies files between computers. No Fretline server. | Mostly: Dropbox/OneDrive usually sync in seconds to a minute, but not guaranteed, and there's no presence or soft lock | €0 for Ville; each bandmate needs space (Dropbox free is 2 GB and a shared folder counts against everyone's quota, so takes fill it fast) | ~3 weeks (S0, S1, S6) | Good stepping stone or "no server" fallback, not live enough for co-editing, desktop only |
+| **C. Someone else's sync service** (Supabase, Firebase, Liveblocks…) | Their server instead of ours, through their SDK | Yes | Free tiers, then their pricing; free projects may pause when idle | ~5 weeks | Saves little over A, adds a vendor (lock-in, their terms, their data location) |
+| **D. Peer-to-peer** (apps talk directly) | Apps connect to each other directly (WebRTC) | Only while both people are online at once | Still needs a small server to introduce peers, plus relays when networks block direct links | ~7 weeks | Bad fit: in a band people are rarely online together, so changes would wait for someone to be online at the same time |
+
+### What option A involves, in plain terms
+
+- **What it is.** A Cloudflare Worker (a small program on Cloudflare's servers) with one **Durable Object per project**. A Durable Object is a tiny always-reachable room: it holds the project's revision list in its own database, keeps the live connections of the people who have it open, and forwards changes. Takes go to **R2** (Cloudflare's file storage). Same stack the roadmap already names for the M6 remote MCP, so the two would share it.
+- **What it costs.** Cloudflare's free plan includes Durable Objects (SQLite) with 100,000 requests/day and 5 GB stored ([pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/)); idle connections cost nothing with WebSocket hibernation. R2 is free up to 10 GB-month with free downloads, then about $0.0185 per GB-month ([pricing](https://developers.cloudflare.com/r2/pricing/)). One band: song revisions are kilobytes; takes dominate. 100 takes of 4 minutes as FLAC ≈ 3 GB, so **€0**. If it grows, the paid plan starts at $5/month. Ville pays; to keep that bounded, the server has a per-project storage quota (say 10 GB) and is invite-only.
+- **Who can see what.** No accounts in v1. The project owner creates an **invite link**; opening it in Fretline joins the project, and the server gives that device its own key. The owner can remove a member (revokes their keys). Honest limit: anyone who gets an unused invite link can join, so links expire after 7 days or first use. Accounts (sign in with Google/GitHub) are only needed if this ever opens beyond bands Ville knows.
+- **Privacy.** The server stores names the members typed, their songs and their recordings. That is personal data under GDPR (Ville is in the EU): it needs a short privacy note in the app, data stored in the EU (Cloudflare jurisdiction setting), and "delete my data" when someone leaves. Songs are not end-to-end encrypted in v1; Ville, as the operator, could technically read them. E2E encryption is possible later (a key in the invite link) but makes server-side squashing and quotas harder.
+- **Fretline's principles.** Docs/01 says "local first, no accounts, no network needed". This keeps all of that for anyone who doesn't use sharing: the server is used only by shared projects, the app works offline, and nothing is sent unless a song is in a project.
+- **GPL-3.0.** Running a server is not distributing it, so GPL-3.0 doesn't force the server code to be published; it lives in this repo anyway (`apps/sync`), so anyone can run their own server and point Fretline at it (Settings → Sharing → Server). AGPL would oblige other people's hosted forks to publish their changes; not needed now.
+- **Ops.** Cloudflare runs the machines; Ville's chores are the bill (likely €0), the quota, and updating the server when the format changes. The app must handle the server being down: everything keeps working locally and syncs later.
+
+### Alternatives to running a server
+
+Option B is kept as an offline/no-server path and as a stepping stone: the same per-person files ([Data model](#data-model)) go into a shared Dropbox/OneDrive folder, and the app's existing library watcher picks up others' revisions. It works today's way (no server, nothing for Ville to run) but gives no presence, no soft locks, no browser build, and speed depends on the sync tool. Bundles (`.fretline` export of a whole project, import merges) stay as a backup and hand-off path.
+
+## Transports, summarised
+
+| | Server (A) | Shared folder (B) | Bundle |
+|---|---|---|---|
+| Live | ~1–2 s | seconds to minutes | no |
+| Browser build | yes | Chromium only, no watcher | yes |
+| Presence, soft locks | yes | no | no |
+| Permissions enforced | by the server (owner, editor, viewer) | only the sync tool's sharing | n/a |
+| Cost to Ville | €0 at band size | €0 | €0 |
+
+All three move the same files: immutable revisions, takes, notes, member cards. None overwrites anything, so none needs file-level conflict handling.
 
 ## Permissions
 
-| Transport | What's enforced |
-|---|---|
-| Bundles | Nothing to enforce: you choose what to import |
-| Shared folder | Only what the sync tool enforces (e.g. a Dropbox view-only share). `project.json` roles (`owner`, `editor`, `viewer`) are **advisory**: the app hides editing for viewers but can't stop a determined user |
-| Hosted | Server enforces roles per upload |
-
-In every case nobody can *destroy* another person's work: deletes are new revisions (the old ones stay), and takes/notes are only ever written by their owner.
+Roles per project: **owner** (invites, removes, deletes the project), **editor** (default for bandmates), **viewer** (listen and practise only, e.g. a session player or a teacher). With the server these are enforced on every upload; in a shared folder they are advisory. In every case nobody can destroy another person's work: deletes are new revisions, and takes and notes are only ever written by their owner.
 
 ## Offline behaviour
 
-Unchanged from today: every write is local first. Shared-folder and hosted projects queue nothing special; files sync when the tool or the app gets a connection. Merges happen when new revisions arrive. A long offline session that diverges a lot just produces a bigger merge with possible conflicts. The editor's autosave keeps working; a merge never happens under an open Edit session with unsaved changes (`dirty`), it waits for the autosave, like `E_EDITING` does for Claude today.
+Every write is local first, exactly as now. Offline, a shared song keeps working; your revisions and takes queue and upload when the connection returns, then merge. The longer two people work apart, the more likely the same-bar prompt appears, but the rest merges silently. A merge never lands under an open Edit session with unsaved changes; it waits for the autosave (as `E_EDITING` does for Claude today).
 
 ## UI (sketch)
 
@@ -171,7 +186,7 @@ Unchanged from today: every write is local first. Shared-folder and hosted proje
 - Song header: avatars of members, "3 new changes" button → **Activity** list (revisions with author and summary, takes added, notes), each entry jumps to the bar; *Compare* plays or shows before/after (reuses the History dialog and flash-removed diff).
 - Tab: coloured margin marks on bars changed since I last looked, note markers.
 - Tracks popover: takes grouped by person.
-- Share dialog: *Share as project…* (creates the project, picks bundle or folder).
+- Share dialog: *Share as project…* (creates the project on the server and copies an invite link). Settings → Sharing: your name and colour, server address, projects and members.
 - Conflict view as described above.
 
 ## Claude as a collaborator (MCP)
@@ -186,34 +201,36 @@ Claude is already a co-author today (`updatedBy: claude`, history, Undo on Claud
 
 ## Milestones
 
-Effort is in focused working days for one developer (Claude threads, as with earlier milestones), excluding Ville's checks on real sync tools.
+Effort is in focused working days (Claude threads, as before), excluding Ville's checks with real bandmates.
 
 | # | What | Effort | Depends on | Verify |
 |---|---|---|---|---|
-| S0 | Local profile; author object on writes (app + MCP); takes record `by` | 1–2 d | – | Old songs unchanged; MCP writes carry the profile |
-| S1 | `song-core` revision graph + three-way merge + conflict model, with a fuzz test (random edit ops on two branches, merge, validate) | 5–7 d | S0 | Merge never produces an invalid song; band cases (different tracks) never conflict |
-| S2 | Project layout in the library; bundle v2 export/import with merge; conflict view; activity list | 5–7 d | S1 | Two data dirs swapping bundles converge to the same head |
-| S3 | Shared-folder projects (desktop): watcher, partial-sync handling, FLAC takes, members | 4–6 d | S2 | Ville + one other person on a real Dropbox/OneDrive folder, Windows; online-only placeholders |
-| S4 | Notes, changed-bar marks, MCP `list_projects` / `get_activity` / `add_note` / `merge_help` | 3–4 d | S2 | Claude summarises a bandmate's change correctly |
-| S5 | *Optional, needs Q4.* Hosted sync (Worker + R2 + D1), OAuth, invites, enforced roles, presence, web build support | 3–5 weeks + ongoing ops | S2 | Separate security and privacy review before opening it |
-| S6 | *Not recommended now.* Live co-editing (CRDT, websockets) | 6+ weeks | S5 | – |
+| S0 | Local profile (name, colour); author object on every write (app + MCP); takes record who recorded them | 1–2 d | – | Old songs unchanged; MCP writes carry the profile |
+| S1 | `song-core` revision graph + three-way merge + conflict model, fuzz-tested (random edit ops on two branches, merge, validate) | 5–7 d | S0 | Merges never produce an invalid song; different-track edits never conflict |
+| S2 | Sync server MVP (`apps/sync`): Worker + Durable Object per project, invite links, device keys, revision upload/download, live push over WebSocket, squashing, quota. App: Settings → Sharing, "Share as project", join by link, live merge into the open song | 8–10 d | S1 | Two desktop apps and one browser tab see each other's edits within 2 s; offline edits merge on reconnect |
+| S3 | Takes over R2 as FLAC: upload/download with resume, per-person takes in the Tracks popover, quota display | 4–5 d | S2 | 3-minute take reaches a bandmate on home broadband in < 1 min |
+| S4 | Presence (who's in which bar), soft locks, changed-bar highlights, same-bar prompt, Activity list | 4–5 d | S2 | Two people in the same cell get the warning and, if forced, the prompt |
+| S5 | Notes on bars; MCP `list_projects`, `get_activity`, `add_note`, `merge_help`; privacy note, delete-my-data, member removal | 3–4 d | S2 | Claude summarises a bandmate's change correctly |
+| S6 | *Optional.* Shared-folder transport (option B) and project bundles | 4–6 d | S1 | Real Dropbox/OneDrive folder on Windows |
+| S7 | *Optional, not planned.* Keystroke-level co-editing (CRDT) | 6+ weeks | S4 | – |
 
-S0–S4 is about 3–4 weeks of work and needs no server. S2 alone already gives a working "send changes back and forth" loop.
+**S0–S5 is about 6 weeks** and gives the live band experience. S0–S2 (about 4 weeks in) is the first usable version: live tab edits between bandmates, without takes or presence.
 
 ## Risks
 
-- **Merge quality.** The bar-alignment step is the risky part; a bad alignment makes clean edits look like conflicts. Mitigation: fuzz test in S1, and conflicts always offer "keep both as copies", so nothing is lost.
-- **Sync tools.** Each behaves differently with many small files, placeholders and renames. Only Ville's own setup can be tested end to end; the docs should say which ones were tested.
-- **Storage growth.** Takes. FLAC plus a "only active takes" default when sharing, as the Share dialog already does.
-- **Two library layouts** (plain `song.json` vs `revs/`) means the MCP server and the app both read both. Keep the resolution in `song-core` so it exists once (like `resolveDataDir`).
+- **Merge quality.** Bar alignment is the risky part; a bad alignment makes clean edits look like conflicts. Mitigation: fuzz test in S1; "Keep both" means nothing is lost.
+- **Server is a new kind of code** for this repo: security (it accepts uploads from the internet), abuse (free file hosting), uptime. Mitigation: invite-only, quotas, size checks on upload (same limits as bundle import), a security review before S2 ships to anyone outside the band.
+- **Storage growth** from takes. FLAC, per-project quota, "share only active takes" default.
+- **Two song layouts** (plain `song.json` vs `revs/`): both the app and the MCP server read both. Keep the resolution in `song-core` so it exists once (like `resolveDataDir`).
+- **Cost creep** if the server ever opens to the public. Stays invite-only until Ville decides otherwise.
 
 ## Open questions for Ville
 
-1. **Who collaborates, and how many?** Bandmates (2–5 people), teacher and students, or you across your own machines? This sets whether permissions matter at all.
-2. **Live or async?** This plan assumes async (days, not seconds). Is real-time co-editing a goal, or is "see what changed" enough?
-3. **Where should shared data live?** Bundles sent in chat, a shared Dropbox/OneDrive/Drive folder, or a Fretline service?
-4. **Is a backend acceptable?** It means accounts, a privacy notice, running costs and someone looking after it, and it changes the "no accounts" principle. Default: no backend; S0–S4 only.
-5. **Do collaborators all use the desktop app,** or must the browser build work as a full member? (Browser = bundles only, unless S5.)
-6. **Takes:** share them by default, or only when ticked? FLAC for shared takes OK?
-7. **Unit:** one song per project, or setlists of songs from day one? (Format supports both; affects UI only.)
-8. **Claude:** should a bandmate's Claude be able to write to the shared song, or only the owner's?
+Answered 2026-12-12: about 5 bandmates; changes should show up all the time; a backend is acceptable.
+
+1. **Go with option A** (Fretline's own small server on Cloudflare, €0 at band size, invite links, no accounts)? Default: yes.
+2. **Same bar at the same time:** is the soft lock + "Keep mine / theirs / both" prompt OK, or do you need two people typing in one bar at once? Default: soft lock.
+3. **Do all bandmates install the desktop app,** or should some join from the browser? Default: both work.
+4. **Takes:** shared automatically when recorded, or only when you tick them? Default: only your active take per track is shared automatically; others on request.
+5. **Setlists:** one song per project, or a project holding the band's whole set? Default: a project holds many songs.
+6. **Claude:** can every bandmate's Claude edit shared songs, or only yours? Default: every editor's Claude, labelled with whose it is.
