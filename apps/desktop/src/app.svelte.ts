@@ -378,7 +378,11 @@ export class App {
       this.osReducedMotion = mq.matches;
       mq.addEventListener?.('change', (e) => (this.osReducedMotion = e.matches));
     }
-    this.settings = mergeSettings(store.get('settings'));
+    const storedSettings = store.get('settings');
+    this.settings = mergeSettings(storedSettings);
+    // First run: the profile id was just made. Write it back so it stays the same next time.
+    const storedProfile = (storedSettings as { profile?: { id?: unknown } } | null | undefined)?.profile;
+    if (storedProfile?.id !== this.settings.profile.id) store.set('settings', $state.snapshot(this.settings));
     this.newSongs = this.loadNewSongs();
     this.keymap = buildKeymap(this.settings.shortcuts);
     this.view = this.settings.display.defaultView;

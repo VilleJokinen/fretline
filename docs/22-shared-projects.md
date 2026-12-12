@@ -1,6 +1,6 @@
 # 22 — Shared projects (plan)
 
-Status: **plan, nothing built.** Revised 2026-12-12 after Ville's answers: about **5 bandmates**; it should work **like Google Docs** ("everyone can edit anytime and everyone has the latest stuff automatically"); a backend is acceptable. Ville's decisions are at the end.
+Status: **being built** (L0 done: profile, stable bar ids, [ADR-0011](adr/0011-live-editing-and-bar-ids.md)). Revised 2026-12-12 after Ville's answers: about **5 bandmates**; it should work **like Google Docs** ("everyone can edit anytime and everyone has the latest stuff automatically"); a backend is acceptable. Ville's decisions are at the end.
 
 ## In one paragraph
 
@@ -183,4 +183,4 @@ All decided by Ville 2026-12-12:
 - **All recorded takes are shared** automatically (your own playing recorded over the song, docs/16), within a per-project size cap (10 GB to start).
 - **A project holds many songs** (the band's set); every song in it is shared with every member.
 
-No open questions left. Building waits for Ville's go.
+No open questions left. Ville said go on 2026-12-12; milestones are built in order, one PR each.

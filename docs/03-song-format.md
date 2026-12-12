@@ -136,6 +136,7 @@ If `arrangement` is omitted, sections play once each in array order.
 
 ```jsonc
 {
+  "id": "k3v9x0q2m8",            // OPTIONAL stable bar id, made by the app; don't write or change it
   "tempo": 150,                  // OPTIONAL tempo change at start of bar
   "timeSignature": [7, 8],       // OPTIONAL time signature change
   "marker": "Solo starts",       // OPTIONAL text marker
@@ -149,6 +150,7 @@ If `arrangement` is omitted, sections play once each in array order.
 
 - Every track MUST appear in every bar, **or** be omitted to mean "a full-bar rest". Omission is the recommended way to leave an instrument silent.
 - A track entry has **exactly one** of `beats` or `pattern`.
+- `id` is set by the app on songs that are shared live ([22](22-shared-projects.md), [ADR-0011](adr/0011-live-editing-and-bar-ids.md)): 1–32 letters, digits, `_` or `-`, unique in the song. Authors leave it out; when rewriting a song that has bar ids, keep each bar's `id` on that bar and give a new or copied bar none.
 - `tempo` and `timeSignature` persist until changed again. Inside a section `repeat`, they apply on every pass.
 - A bar's time signature is fixed by its written position, as in the rendered score: the latest `timeSignature` at or before it, reading sections in arrangement order with repeats written once. So the first bar of a repeated section keeps its own meter on every pass, even if the section's last bar changed it. If a section can follow different meters, set `timeSignature` on its first bar.
 

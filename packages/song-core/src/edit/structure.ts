@@ -133,7 +133,8 @@ export function duplicateBar(song: Song, caret: Caret): StructureResult {
   const a = at(song, caret);
   full(a);
   // Tempo and meter carry on into the next bar anyway, so the copy doesn't repeat them.
-  const { marker: _m, tempo: _t, timeSignature: _ts, ...copy } = structuredClone(a.section.bars[a.wb.sectionBar]!);
+  // The copy is a new bar: it doesn't keep the original's stable id (docs/22).
+  const { id: _id, marker: _m, tempo: _t, timeSignature: _ts, ...copy } = structuredClone(a.section.bars[a.wb.sectionBar]!);
   const out = withBars(song, a, (bars) => bars.splice(a.wb.sectionBar + 1, 0, copy));
   return finish(out, { ...caret, bar: caret.bar + 1 }, 0);
 }
@@ -361,7 +362,9 @@ export function duplicateSection(song: Song, caret: Caret, mode: 'after' | 'uniq
   const { wb, section } = at(song, caret);
   checkSections(song);
   const name = freshName(song, section.name);
-  const copy: Section = { ...structuredClone(section), id: sectionId(song, name), name };
+  // Copied bars are new bars: they don't keep the originals' stable ids (docs/22).
+  const bars = structuredClone(section.bars).map(({ id: _id, ...bar }) => bar);
+  const copy: Section = { ...structuredClone(section), id: sectionId(song, name), name, bars };
   const arr = arrangement(song);
   const sections = [...song.sections];
   sections.splice(wb.sectionIndex + 1, 0, copy);
