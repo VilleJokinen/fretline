@@ -19,6 +19,7 @@
   import NewSongDialog from './components/NewSongDialog.svelte';
   import HistoryDialog from './components/HistoryDialog.svelte';
   import ShareDialog from './components/ShareDialog.svelte';
+  import SharedDialogs from './components/SharedDialogs.svelte';
   import SettingsDialog from './components/SettingsDialog.svelte';
   import ShortcutHelp from './components/ShortcutHelp.svelte';
   import CommandPalette from './components/CommandPalette.svelte';
@@ -213,6 +214,7 @@
 <NewSongDialog {app} />
 <HistoryDialog {app} />
 <ShareDialog {app} />
+<SharedDialogs {app} />
 <TrackSetupDialog {app} />
 <SongInfoDialog {app} />
 <ShortcutHelp {app} />

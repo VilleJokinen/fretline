@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { validate } from '@fretline/song-core';
   import type { App } from '../app.svelte.ts';
   import { parseQuery, practicedLabel, type SongEntry } from '../library/library.ts';
   import { LIBRARY_SORTS, type LibrarySort } from '../settings/settings.ts';
@@ -29,6 +30,21 @@
     el.focus();
     el.select();
   };
+
+  const personal = $derived(app.filtered.filter((e) => e.source !== 'shared'));
+  const sharedRows = $derived(app.filtered.filter((e) => e.source === 'shared'));
+  /** Shared row asking "Leave?" before it does. */
+  let leaving = $state<string | null>(null);
+  const dotLabel = { online: 'Online', connecting: 'Connecting', offline: 'Offline', gone: 'No longer shared' } as const;
+
+  async function makeShared(e: SongEntry) {
+    // The open song may have edits that aren't saved yet: take what's on screen.
+    const open = app.current?.id === e.id && app.songData;
+    const stored = open ? null : await app.library.read(e.id);
+    const song = open ? app.songData! : stored && typeof stored.data === 'string' ? validate(stored.data).song : undefined;
+    if (!song) return app.notify('Only Fretline songs (Song JSON) can be shared.');
+    await app.shared.makeShared(e, song);
+  }
 
   // Built-in songs are test fixtures and demos shipped with the app, whatever their meta.author says.
   const sourceLabel = (e: SongEntry) =>
@@ -143,7 +159,44 @@
     </div>
   {/if}
   <ul>
-    {#each app.filtered as e (e.id)}
+    <li class="group">
+      <span id="shared-head">Shared songs</span>
+      <button class="ghost" onclick={() => (app.shared.joinOpen = true)} title="Join a shared song with an invite link">Join…</button>
+    </li>
+    {#each sharedRows as e (e.id)}
+      {@const open = app.current?.id === e.id}
+      <li class:active={open}>
+        <button class="row" onclick={() => app.open(e)} aria-current={open ? 'true' : undefined}>
+          <span class="text">
+            <span class="title">{e.title}</span>
+            <span class="meta">{e.artist ?? 'Shared'}</span>
+          </span>
+          {#if open && app.shared.state}
+            <span class="members" aria-label="{app.shared.online.length} online">
+              {#each app.shared.members as m (m.id)}
+                <span class="av" class:off={!app.shared.online.includes(m.id)} style:background={m.color} title={m.name}>{(m.name || '?').slice(0, 1).toUpperCase()}</span>
+              {/each}
+            </span>
+            <span class="conn {app.shared.state}" role="img" aria-label={dotLabel[app.shared.state]} title={dotLabel[app.shared.state]}></span>
+          {/if}
+        </button>
+        <span class="actions">
+          {#if leaving === e.id}
+            <span class="ask">Leave?</span>
+            <button class="ghost" onclick={() => ((leaving = null), void app.shared.leave(e.id))}>Yes</button>
+            <button class="ghost" onclick={() => (leaving = null)}>No</button>
+          {:else}
+            <button class="ghost" title="Invite link" aria-label="Share link for {e.title}" onclick={() => void app.shared.invite(e.id)}>⇪</button>
+            <button class="ghost" title="Make a copy in your library" aria-label="Make a copy of {e.title}" onclick={() => void app.shared.copy(e.id)}>⧉</button>
+            <button class="ghost" title="Leave this shared song" aria-label="Leave {e.title}" onclick={() => (leaving = e.id)}>×</button>
+          {/if}
+        </span>
+      </li>
+    {:else}
+      {#if !app.query}<li class="hint small">Songs you share or join show up here.</li>{/if}
+    {/each}
+    <li class="group"><span>Your songs</span></li>
+    {#each personal as e (e.id)}
       <li class:active={app.current?.id === e.id}>
         {#if editing === e.id}
           <form class="rename" onsubmit={(ev) => (ev.preventDefault(), finishRename(e, true))}>
@@ -178,6 +231,7 @@
           <span class="actions">
             <button class="ghost" title="Rename (or double-click the song)" aria-label="Rename {e.title}" onclick={() => startRename(e)}>✎</button>
             {#if app.library.saveBundle}<button class="ghost" title="Share as one .fretline file, with its takes" aria-label="Share {e.title}" onclick={() => void app.openShare(e)}>⇪</button>{/if}
+            {#if e.format === 'json'}<button class="ghost" title="Make shared: edit it together online" aria-label="Make {e.title} shared" onclick={() => void makeShared(e)}>⇄</button>{/if}
             <button class="ghost" title="Remove from library" aria-label="Remove {e.title} from library" onclick={() => app.removeSong(e)}>×</button>
           </span>
         {/if}
@@ -448,7 +502,65 @@
     color: var(--text);
     text-decoration: underline;
   }
-  .empty {
+  .group {
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 8px;
+    padding: 6px 8px 2px;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-dim);
+  }
+  .group button {
+    padding: 1px 8px;
+    font-size: 12px;
+    text-transform: none;
+    letter-spacing: 0;
+  }
+  .small {
+    padding: 4px 8px;
+    font-size: 12px;
+  }
+  .ask {
+    align-self: center;
+    padding: 0 4px;
+    font-size: 12px;
+  }
+  .members {
+    display: flex;
+    flex: none;
+    margin-left: auto;
+  }
+  .av {
+    width: 18px;
+    height: 18px;
+    margin-left: -4px;
+    border-radius: 50%;
+    border: 1px solid var(--surface);
+    font-size: 10px;
+    line-height: 16px;
+    text-align: center;
+    color: #000;
+  }
+  .av.off {
+    opacity: 0.4;
+  }
+  .conn {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #888;
+  }
+  .conn.online {
+    background: #3fb950;
+  }
+  .conn.connecting {
+    background: #d9a21b;
+  }
+  .empty,
+  .hint {
     padding: 16px 8px;
     color: var(--text-dim);
   }

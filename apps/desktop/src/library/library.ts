@@ -15,7 +15,8 @@ export interface SongEntry {
   tags: string[];
   author: Author;
   format: SongFormat;
-  source: 'builtin' | 'imported';
+  /** shared: a shared song (docs/22), kept outside the library and edited live. */
+  source: 'builtin' | 'imported' | 'shared';
   addedAt: number;
   difficulty?: number;
   /** Someone other than the author changed it (meta.editedBy), e.g. you edited a Claude song. */

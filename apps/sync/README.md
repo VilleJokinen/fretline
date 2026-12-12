@@ -53,3 +53,14 @@ Messages are `ClientMsg` and `ServerMsg` in `packages/song-core/src/live/protoco
 - `open` / `close` follow or unfollow a song; `ping` → `pong`.
 
 Limits: 50,000 ops and 4 MB per batch, 24 MB of keys per song, 200 songs and 32 members per room, about 40 messages per second per connection.
+
+## Testing the app against a local server
+
+With `bun run dev:sync` running and the app's Vite dev server on port 5173 (an allowed origin):
+
+```sh
+cd apps/desktop
+E2E_PORT=5173 FRETLINE_SYNC_URL=http://localhost:8787 bunx playwright test e2e/shared.e2e.ts
+```
+
+It makes a song shared in one browser, joins with the link in another, edits in both, undoes and makes a copy. Without `FRETLINE_SYNC_URL` the test is skipped (CI has no sync server).

@@ -11,6 +11,7 @@ export default tseslint.config(
       '**/src-tauri/target/**',
       '**/src-tauri/gen/**',
       '.dev-home/**',
+      '**/.wrangler/**',
       '**/public/ort/**',
     ],
   },

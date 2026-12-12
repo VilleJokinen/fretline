@@ -227,7 +227,7 @@
         </ul>
       {/if}
     </span>
-    <span class="save" class:failed={app.saveStatus === 'failed'}>{SAVE_TEXT[app.saveStatus]}</span>
+    <span class="save" class:failed={app.saveStatus === 'failed'}>{app.current?.source === 'shared' ? (app.shared.state === 'online' ? 'Live' : 'Offline') : SAVE_TEXT[app.saveStatus]}</span>
   </div>
 </div>
 

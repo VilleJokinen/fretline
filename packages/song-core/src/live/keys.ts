@@ -284,3 +284,13 @@ export const keysFromObject = (o: Record<string, Json>): KeyMap => new Map(Objec
 
 /** Drum piece names, for telling note keys apart. */
 export const isDrumPiece = (n: string): boolean => n in DRUM_PIECES;
+
+/**
+ * Ops that take the keys of `from` to those of `to`, but only where `current` still holds what
+ * `from` had: undo and redo of one own edit, which never overwrite a bandmate's later change.
+ */
+export function revertOps(from: KeyMap, to: KeyMap, current: KeyMap): Op[] {
+  const ops: Op[] = [];
+  for (const op of diff(from, to)) if (sameJson(current.get(op.k), from.get(op.k))) ops.push(op);
+  return ops;
+}

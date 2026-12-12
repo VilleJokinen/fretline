@@ -2,7 +2,7 @@
 // forwarding batches and carets. Transport-agnostic: the Durable Object wraps its hibernatable
 // WebSockets as `Conn`s, tests use plain objects.
 
-import type { ClientMsg, Member, ServerMsg } from '@fretline/song-core/live';
+import type { ClientMsg, Member, Presence, ServerMsg } from '@fretline/song-core/live';
 import { RoomError, type Room } from './room.ts';
 
 export interface ConnState {
@@ -16,6 +16,28 @@ export interface Conn {
   close(code: number, reason: string): void;
   /** Kept across hibernation (the Durable Object stores it as the socket's attachment). */
   state: ConnState | null;
+}
+
+const ID = /^[A-Za-z0-9_#-]{1,32}$/;
+const int = (v: unknown, max: number) => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= max;
+
+/** A caret as sent by a client, or null when it doesn't look like one (only known fields pass). */
+export function cleanPresence(at: unknown): Presence | null {
+  if (!at || typeof at !== 'object') return null;
+  const a = at as Record<string, unknown>;
+  if (typeof a.barId !== 'string' || !ID.test(a.barId) || typeof a.trackId !== 'string' || !ID.test(a.trackId)) return null;
+  if (!int(a.unit, 1e9) || !int(a.string, 128)) return null;
+  const out: Presence & { occurrence?: number } = {
+    barId: a.barId,
+    trackId: a.trackId,
+    unit: a.unit as number,
+    string: a.string as number,
+  };
+  if (int(a.occurrence, 10_000)) out.occurrence = a.occurrence as number;
+  const to = a.to as Record<string, unknown> | undefined;
+  if (to && typeof to === 'object' && typeof to.barId === 'string' && ID.test(to.barId) && int(to.unit, 1e9))
+    out.to = { barId: to.barId, unit: to.unit as number };
+  return out;
 }
 
 /** Messages per second a connection may send on average, and the burst it may save up. */
@@ -130,7 +152,7 @@ export class Hub {
       }
       case 'presence': {
         if (typeof msg.song !== 'string' || !conn.state.subs.includes(msg.song)) return;
-        const out: ServerMsg = { t: 'presence', song: msg.song, member: m.id, at: msg.at ?? null };
+        const out: ServerMsg = { t: 'presence', song: msg.song, member: m.id, at: cleanPresence(msg.at) };
         for (const c of this.conns()) if (c !== conn && c.state?.subs.includes(msg.song)) c.send(out);
         return;
       }

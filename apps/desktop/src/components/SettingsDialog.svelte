@@ -721,7 +721,28 @@
             {/each}
           </div>
         </div>
-        <p class="sub">Shared projects are coming. Your name and colour show next to your changes and your caret.</p>
+        <p class="sub">Your name and colour show next to your changes and your caret in shared songs.</p>
+        <h4>Shared songs</h4>
+        <label class="row">
+          <span class="lbl">Sync server</span>
+          <input
+            type="text"
+            placeholder="https://sync.example.com"
+            value={app.settings.sharing.server}
+            onchange={(e) => app.updateSettings((s) => (s.sharing.server = e.currentTarget.value.trim()))}
+          />
+        </label>
+        <label class="row">
+          <span class="lbl">Create token</span>
+          <input
+            type="password"
+            autocomplete="off"
+            placeholder="Optional"
+            value={app.settings.sharing.createToken}
+            onchange={(e) => app.updateSettings((s) => (s.sharing.createToken = e.currentTarget.value))}
+          />
+        </label>
+        <p class="sub">The address of your sync server. The token is only needed if the server asks for one when you make a song shared.</p>
       {:else if current === 'shortcuts'}
         <div class="inline">
           <input type="search" placeholder="Filter shortcuts" aria-label="Filter shortcuts" bind:value={filter} />

@@ -13,6 +13,7 @@
   let nextEl: HTMLDivElement;
   let loopLayer: HTMLDivElement;
   let caretEl: HTMLDivElement;
+  let bandLayer: HTMLDivElement;
   let hoverEl: HTMLDivElement;
   let selectionLayer: HTMLDivElement;
   let flashLayer: HTMLDivElement;
@@ -78,6 +79,27 @@
     if (box && !horizontal) ensureVisible({ y: box.y - 40, h: 80 });
     if (box && horizontal && (box.x < scroller.scrollLeft || box.x > scroller.scrollLeft + scroller.clientWidth - 40)) {
       scroller.scrollLeft = box.x - scroller.clientWidth * 0.3;
+    }
+  });
+
+  // Bandmates' carets in a shared song (docs/22): a box in their colour with their name.
+  $effect(() => {
+    void app.renderVersion;
+    const song = app.songData;
+    const list = song && app.current?.source === 'shared' ? app.shared.bandCarets(song) : [];
+    bandLayer.replaceChildren();
+    for (const { member, caret } of list) {
+      const track = song!.tracks.findIndex((t) => t.id === caret.trackId);
+      const box = track >= 0 ? app.player?.caretBox(track, caret.bar, caret.beat, caret.string) : null;
+      if (!box) continue;
+      const el = document.createElement('div');
+      el.className = 'band';
+      el.style.setProperty('--who', member.color);
+      const name = document.createElement('span');
+      name.textContent = member.name || 'Bandmate';
+      el.append(name);
+      place(el, { x: box.x, y: box.y - 9, w: box.w, h: 18 });
+      bandLayer.append(el);
     }
   });
 
@@ -265,6 +287,7 @@
     <div class="layer flash" bind:this={flashLayer} aria-hidden="true"></div>
     <div class="cursor" bind:this={cursorEl}></div>
     <div class="hover" bind:this={hoverEl} aria-hidden="true"></div>
+    <div class="layer" bind:this={bandLayer} aria-hidden="true"></div>
     <div class="caret" bind:this={caretEl} aria-hidden="true"></div>
   </div>
 </div>
@@ -405,5 +428,25 @@
   }
   .host :global(.at-selection div) {
     background: var(--loop-tint) !important;
+  }
+  .layer :global(.band) {
+    position: absolute;
+    top: 0;
+    left: 0;
+    border: 2px solid var(--who);
+    border-radius: 3px;
+    pointer-events: none;
+  }
+  .layer :global(.band span) {
+    position: absolute;
+    bottom: 100%;
+    left: -2px;
+    padding: 0 4px;
+    font-size: 10px;
+    line-height: 14px;
+    white-space: nowrap;
+    color: #fff;
+    background: var(--who);
+    border-radius: 3px 3px 3px 0;
   }
 </style>

@@ -41,7 +41,13 @@ import {
   spans as rangeSpans,
   rangeBeats,
   type Range,
+  anchorOf,
+  caretAt,
+  project,
+  revertOps,
 } from '@fretline/song-core';
+import { SharedSongs } from './shared/shared.svelte.ts';
+import { parseInvite, type ConnectionState } from './shared/client.ts';
 import { EditorSession, songIsEmpty } from './editor/editor.ts';
 import { editCommandFor, type EditCommand } from './editor/keys.ts';
 import type { EditRun } from './editor/help.ts';
@@ -330,6 +336,12 @@ export class App {
   player: AlphaTabPlayer | null = null;
   /** Recording takes (docs/16); desktop only. */
   readonly rec: RecordSession | null;
+  /** Shared songs (docs/22): the library group, the live connection to the open one. */
+  readonly shared: SharedSongs;
+  /** A bandmate's change waiting for the next bar while playing (so playback doesn't stutter). */
+  private remotePending: Song | null = null;
+  private remoteTimer: ReturnType<typeof setTimeout> | null = null;
+  private remoteAt = 0;
   timeline = $state.raw<Timeline | null>(null);
 
   private keymap: Keymap = buildKeymap();
@@ -366,6 +378,7 @@ export class App {
     private readonly recorderBackend?: RecorderBackend,
   ) {
     this.rec = recorderBackend ? new RecordSession(this, recorderBackend) : null;
+    this.shared = new SharedSongs(this, store);
     this.stats = new StatsWriter(statsBackend);
     this.recorder = new PracticeRecorder((id, events) => {
       this.stats.write(id, events);
@@ -571,10 +584,16 @@ export class App {
   async refreshLibrary(): Promise<void> {
     const prev = new Map(this.entries.map((e) => [e.id, e]));
     // Keep unchanged entries as the same objects, so the list only re-renders the rows that changed.
-    this.entries = (await this.library.list()).map((e) => {
+    this.entries = [...(await this.library.list()), ...this.shared.entries()].map((e) => {
       const old = prev.get(e.id);
       return old && sameEntry(old, e) ? old : e;
     });
+    // A shared song's title comes from the server: keep the open one's up to date.
+    const cur = this.current;
+    if (cur?.source === 'shared') {
+      const now = this.entries.find((e) => e.id === cur.id);
+      if (now && now !== cur) this.current = now;
+    }
   }
 
   async start(): Promise<void> {
@@ -588,7 +607,14 @@ export class App {
     const beforeClose = () => Promise.all([this.flushSave(), this.endPractice(), this.rec?.flushDeletes()]).then(() => {});
     if (this.onBeforeClose) this.onBeforeClose(beforeClose);
     else window.addEventListener('pagehide', () => void beforeClose());
+    await this.shared.load();
     await this.refreshLibrary();
+    // The browser build opened from an invite link: offer to join.
+    if (typeof location !== 'undefined' && parseInvite(location.hash)) {
+      this.shared.pendingLink = location.href;
+      this.shared.joinOpen = true;
+      history.replaceState(null, '', location.pathname + location.search);
+    }
     void this.refreshDaily();
     this.statsBackend
       .lastPracticed?.()
@@ -869,13 +895,19 @@ export class App {
     if (seq !== this.openSeq) return;
     this.saving = null;
     if (this.playing) p.pause();
-    const [stored] = await Promise.all([this.library.read(entry.id), this.store.load?.(`view.${entry.id}`)]);
+    const [stored] = await Promise.all([
+      entry.source === 'shared' ? this.readShared(entry) : this.library.read(entry.id),
+      this.store.load?.(`view.${entry.id}`),
+    ]);
     if (seq !== this.openSeq) return;
     if (!stored) {
       this.loadError = `Song ${entry.title} is no longer in the library.`;
       return;
     }
     this.current = entry;
+    if (entry.source === 'shared') this.shared.connect(entry.id);
+    else this.shared.disconnect();
+    this.remotePending = null;
     this.loadError = null;
     this.diagnostics = [];
     this.score = null;
@@ -942,8 +974,8 @@ export class App {
     this.score = s;
     this.timeline = s.timeline;
     if (!this.initPending) {
-      // A re-render after an edit made a new score and MIDI: put mutes, volumes and the loop back.
-      if (this.editing) {
+      // A re-render after an edit (or a bandmate's change) made a new score and MIDI: put mutes, volumes and the loop back.
+      if (this.editing || this.current?.source === 'shared') {
         // Names and sounds come from the new score (a track may be new or renamed).
         for (const t of s.tracks) {
           const m = this.mixer[t.index];
@@ -1108,7 +1140,7 @@ export class App {
   private async onLibraryChanged(ids: string[]): Promise<void> {
     await this.refreshLibrary();
     const cur = this.current;
-    if (!cur || cur.source === 'builtin') return;
+    if (!cur || cur.source === 'builtin' || cur.source === 'shared') return;
     if (!ids.includes('*') && !ids.includes(cur.id)) return;
     const own = this.ownWrites.get(cur.id);
     if (own !== undefined && performance.now() - own < 2000) return;
@@ -1141,7 +1173,7 @@ export class App {
 
   get canShowHistory(): boolean {
     const cur = this.current;
-    return !!cur && cur.format === 'json' && cur.source !== 'builtin' && !!this.library.history && !!this.library.readRevision;
+    return !!cur && cur.format === 'json' && cur.source === 'imported' && !!this.library.history && !!this.library.readRevision;
   }
 
   async openHistory(): Promise<void> {
@@ -2011,7 +2043,7 @@ export class App {
   /** Song JSON songs in the data dir store a track's sound in the song file. */
   private canStoreTone(): boolean {
     const cur = this.current;
-    return !!cur && cur.format === 'json' && cur.source !== 'builtin' && !!this.library.setInstrument;
+    return !!cur && cur.format === 'json' && cur.source === 'imported' && !!this.library.setInstrument;
   }
 
   /**
@@ -2336,6 +2368,7 @@ export class App {
   get editBlocker(): string | null {
     if (this.smallScreen) return SMALL_SCREEN_EDIT;
     const cur = this.current;
+    if (cur?.source === 'shared') return this.songData ? this.shared.blocker : 'This shared song hasn’t loaded yet.';
     if (cur && cur.format !== 'json' && cur.source !== 'builtin' && this.library.saveSong) return null; // converted on Edit
     if (!cur || !this.songData) return 'Only Fretline songs (Song JSON) can be edited.';
     if (cur.source === 'builtin' && !this.library.saveSong) return 'The example songs can’t be edited.';
@@ -2377,7 +2410,8 @@ export class App {
     this.syncEditState();
     this.saveStatus = 'saved';
     this.editing = true;
-    if (this.library.saveSong) {
+    if (cur.source === 'shared') this.saving = null;
+    else if (this.library.saveSong) {
       const s = this.saving?.id === cur.id ? this.saving : null;
       // A new edit session: its first save puts the song as it is now in history/.
       this.saving = {
@@ -2524,8 +2558,26 @@ export class App {
     const ed = this.editor;
     const p = this.player;
     if (!ed || !p) return;
+    const shared = this.current?.source === 'shared';
+    if (shared && (cmd.kind === 'undo' || cmd.kind === 'redo')) return this.sharedUndo(cmd.kind);
+    if (shared && !this.shared.editable && cmd.kind !== 'exit' && cmd.kind !== 'move') {
+      const why = this.shared.blocker;
+      if (why) return this.notify(why);
+    }
     const tracksBefore = ed.song.tracks;
     const out = ed.run(cmd);
+    if (shared && out.changedFrom !== null) {
+      // Send it, then show what the live model made of it (bar ids for new bars, same as everyone sees).
+      const caret = anchorOf(ed.song, ed.caret);
+      this.shared.conn?.edit(ed.song);
+      const doc = this.shared.conn?.doc;
+      if (doc) {
+        const live = doc.song;
+        ed.adopt(live, (caret && caretAt(live, caret)) ?? ed.caret, true);
+        ed.history.retarget(live);
+        this.songData = live;
+      }
+    }
     if (ed.song.tracks !== tracksBefore)
       this.remapTracks(
         tracksBefore.map((t) => t.id),
@@ -2560,13 +2612,141 @@ export class App {
     }
     if (out.changedFrom !== null) {
       p.renderEdit(toAlphaTex(ed.song).tex, [this.editTrack], out.changedFrom);
-      this.scheduleSave(ed.song);
+      if (!shared) this.scheduleSave(ed.song);
     }
     const hear = (cmd.kind === 'move' && cmd.hear) || (HEAR_AFTER.has(cmd.kind) && out.changedFrom !== null);
     if (hear && out.caretMoved && this.settings.display.editorHearNotes) p.auditionBeat(this.editTrack, ed.caret.bar, ed.caret.beat);
     if (out.caretMoved) this.editCaret = ed.caret;
     this.syncEditState();
     if (out.message) this.notify(out.message);
+  }
+
+  // ── Shared songs (docs/22) ─────────────────────────────────────────────
+
+  /** The last version of a shared song on this device, or a placeholder until it arrives. */
+  private async readShared(entry: SongEntry): Promise<{ entry: SongEntry; data: string } | null> {
+    if (!this.shared.byId(entry.id)) return null;
+    const live = this.shared.live(entry.id);
+    if (live) return { entry, data: JSON.stringify(live) };
+    const cached = await this.shared.cached(entry.id);
+    if (cached) return { entry, data: cached };
+    const song = newSong({
+      title: entry.title,
+      kind: 'guitar',
+      tuning: ['E4', 'B3', 'G3', 'D3', 'A2', 'E2'],
+      tempo: 120,
+      timeSignature: [4, 4],
+      bars: 1,
+    });
+    return { entry, data: JSON.stringify(song) };
+  }
+
+  /** Undo or redo one own step of a shared song: only the keys it changed that nobody changed since. */
+  private sharedUndo(kind: 'undo' | 'redo'): void {
+    const ed = this.editor;
+    const conn = this.shared.conn;
+    const p = this.player;
+    if (!ed || !p) return;
+    if (!conn?.editable || !conn.doc) return this.notify(this.shared.blocker ?? 'Not connected.');
+    const h = kind === 'undo' ? ed.history.undo() : ed.history.redo();
+    if (!h) return;
+    let ops;
+    try {
+      ops = revertOps(project(h.from, conn.doc.keys), project(h.song, conn.doc.keys), conn.doc.keys);
+    } catch (e) {
+      console.error('shared undo failed', e);
+      return this.notify('That step can’t be undone in a shared song.');
+    }
+    if (ops.length) conn.ops(ops);
+    const live = conn.doc.song;
+    const caret = anchorOf(h.song, h.caret);
+    ed.adopt(live, (caret && caretAt(live, caret)) ?? h.caret);
+    if (kind === 'undo') ed.history.retargetUndone(live);
+    else ed.history.retarget(live);
+    this.songData = live;
+    this.editCaret = ed.caret;
+    p.renderEdit(toAlphaTex(live).tex, [this.editTrack], 0);
+    this.syncEditState();
+    if (!ops.length) this.notify(kind === 'undo' ? 'Nothing to undo there: a bandmate has changed it since.' : 'Nothing to redo there.');
+  }
+
+  /** A bandmate's change (or a resync) to the open shared song. While playing, it waits for a quiet moment. */
+  applySharedSong(song: Song): void {
+    if (this.current?.source !== 'shared') return;
+    if (this.playing && !this.editing) {
+      this.remotePending = song;
+      if (!this.remoteTimer) {
+        const wait = Math.max(0, 2000 - (performance.now() - this.remoteAt));
+        this.remoteTimer = setTimeout(() => {
+          this.remoteTimer = null;
+          const s = this.remotePending;
+          this.remotePending = null;
+          if (s) this.showSharedSong(s);
+        }, wait);
+      }
+      return;
+    }
+    this.showSharedSong(song);
+  }
+
+  private showSharedSong(song: Song): void {
+    const p = this.player;
+    if (!p || this.current?.source !== 'shared') return;
+    this.remoteAt = performance.now();
+    this.songData = song;
+    this.songSections = song.sections.map((x) => ({ id: x.id, name: x.name }));
+    this.songTrackRoles = song.tracks.map((t) => t.role);
+    const ed = this.editor;
+    if (this.editing && ed) {
+      const caret = anchorOf(ed.song, ed.caret);
+      const tracksBefore = ed.song.tracks;
+      ed.adopt(song, (caret && caretAt(song, caret)) ?? ed.caret);
+      if (song.tracks !== tracksBefore)
+        this.remapTracks(
+          tracksBefore.map((t) => t.id),
+          song,
+        );
+      const track = song.tracks.findIndex((t) => t.id === ed.caret.trackId);
+      if (track >= 0) this.editTrack = track;
+      this.editCaret = ed.caret;
+      p.renderEdit(toAlphaTex(song).tex, [this.editTrack], 0);
+      this.syncEditState();
+      return;
+    }
+    if (this.mixer.length !== song.tracks.length) {
+      // Tracks were added or removed: load it like a new song (keeps the position).
+      this.pendingBar = this.bar;
+      void this.open(this.current);
+      return;
+    }
+    const shown = this.mixer.filter((m) => m.shown).map((m) => m.index);
+    p.renderEdit(toAlphaTex(song).tex, shown.length ? shown : [0], 0);
+  }
+
+  /** The open shared song's connection changed. */
+  sharedStateChanged(state: ConnectionState, why?: string): void {
+    if (state === 'offline' && this.editing && this.current?.source === 'shared') {
+      void this.exitEdit(true);
+      this.notify('Connection lost. Editing this shared song pauses until it’s back; you can still play it.');
+    } else if (state === 'gone') this.notify(why ?? 'This song is no longer shared with you.');
+  }
+
+  /** After Make shared: the library copy goes to the trash and the shared one opens. */
+  async moveToShared(entry: SongEntry, sharedId: string): Promise<void> {
+    if (this.editing) await this.exitEdit(false);
+    if (this.saving) await this.flushSave();
+    await this.library.remove(entry.id);
+    await this.refreshLibrary();
+    const shared = this.entries.find((e) => e.id === sharedId);
+    if (shared) await this.open(shared);
+  }
+
+  /** A shared song was left or deleted on this device. */
+  async sharedForgotten(id: string): Promise<void> {
+    await this.refreshLibrary();
+    if (this.current?.id !== id) return;
+    const next = this.listed[0];
+    if (next) await this.open(next);
   }
 
   /**

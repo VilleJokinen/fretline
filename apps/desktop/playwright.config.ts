@@ -2,7 +2,7 @@
 // in headless Chromium. The Tauri shell is covered by `cargo test`; this covers the UI.
 import { defineConfig, devices } from '@playwright/test';
 
-const PORT = 4179;
+const PORT = Number(process.env.E2E_PORT ?? 4179);
 
 export default defineConfig({
   testDir: 'e2e',
