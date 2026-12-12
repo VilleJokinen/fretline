@@ -134,6 +134,17 @@ export function removeTake(f: TakesFile, key: string, id: string): { file: Takes
   return { file: withTrack(f, key, { active, takes }), removed };
 }
 
+/**
+ * Put a removed take back where it was in the track's list. `reactivate` makes it the
+ * active take again. Does nothing if the take is already there.
+ */
+export function restoreTake(f: TakesFile, key: string, take: Take, index: number, reactivate: boolean): TakesFile {
+  const tt = trackTakes(f, key);
+  if (tt.takes.some((t) => t.id === take.id)) return f;
+  const takes = [...tt.takes.slice(0, index), take, ...tt.takes.slice(index)];
+  return withTrack(f, key, { active: reactivate ? take.id : tt.active, takes });
+}
+
 export function setActive(f: TakesFile, key: string, id: string | null): TakesFile {
   const tt = trackTakes(f, key);
   if (id !== null && !tt.takes.some((t) => t.id === id)) return f;

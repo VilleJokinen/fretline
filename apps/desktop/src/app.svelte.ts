@@ -124,6 +124,13 @@ import type { RecorderBackend } from './recording/backend.ts';
 import { RecordSession } from './recording/session.svelte.ts';
 import { keepTakes, parseTakes, removeTake, serializeTakes, takeBytes, trackKey, type Take, type TakesFile } from './recording/takes.ts';
 
+/** The toast's button. `dismiss` runs when the toast goes away without it being pressed. */
+export interface ToastAction {
+  label: string;
+  run: () => void;
+  dismiss?: () => void;
+}
+
 /** One track's takes in the Share dialog. */
 export interface ShareTrack {
   key: string;
@@ -266,7 +273,7 @@ export class App {
   /** Which Claude songs were opened since the "new" badge started being tracked. */
   private newSongs = $state.raw<NewSongs>({ since: 0, opened: [] });
   /** Optional button on the toast, e.g. Undo after removing a song. */
-  toastAction = $state<{ label: string; run: () => void } | null>(null);
+  toastAction = $state<ToastAction | null>(null);
 
   // In-app updates (desktop only).
   /** The newer release offered in the update banner. */
@@ -552,7 +559,7 @@ export class App {
       this.updateDaily();
     }, IDLE_CHECK_MS);
     // Closing within the 1.5 s autosave delay would lose the last edits: write them first.
-    const beforeClose = () => Promise.all([this.flushSave(), this.endPractice()]).then(() => {});
+    const beforeClose = () => Promise.all([this.flushSave(), this.endPractice(), this.rec?.flushDeletes()]).then(() => {});
     if (this.onBeforeClose) this.onBeforeClose(beforeClose);
     else window.addEventListener('pagehide', () => void beforeClose());
     await this.refreshLibrary();
@@ -2109,14 +2116,17 @@ export class App {
     }, 250);
   }
 
-  notify(message: string, action?: { label: string; run: () => void }): void {
+  notify(message: string, action?: ToastAction): void {
+    this.toastAction?.dismiss?.();
     this.toast = message;
     this.toastAction = action ?? null;
     clearTimeout(this.toastTimer);
     this.toastTimer = window.setTimeout(
       () => {
+        const expired = this.toastAction;
         this.toast = null;
         this.toastAction = null;
+        expired?.dismiss?.();
       },
       action ? 8000 : 3500,
     );
