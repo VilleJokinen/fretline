@@ -20,9 +20,10 @@ Nothing is deployed by CI. It needs your Cloudflare account:
 
 1. Create a free Cloudflare account, if you don't have one. The Workers free plan includes SQLite Durable Objects.
 2. `cd apps/sync && bunx wrangler@4.173.1 login`
-3. Optional, to stop strangers from creating rooms on your server: `bunx wrangler@4.173.1 secret put CREATE_TOKEN` and enter a long random string. Fretline then asks for it the first time someone makes a song shared. Joining with an invite never needs it.
-4. `bun run deploy`. Wrangler prints the address, e.g. `https://fretline-sync.<you>.workers.dev`. Put it in Fretline's Settings → Sharing → Server (L3), or give it a custom domain in the Cloudflare dashboard (Workers → fretline-sync → Domains), e.g. `sync.villejokinen.fi`.
-5. If the web build moves, update `ALLOWED_ORIGINS` in `wrangler.jsonc` and deploy again.
+3. Create the bucket for shared takes: `bunx wrangler@4.173.1 r2 bucket create fretline-takes --jurisdiction eu`. R2 is free up to 10 GB.
+4. Optional, to stop strangers from creating rooms on your server: `bunx wrangler@4.173.1 secret put CREATE_TOKEN` and enter a long random string. Fretline then asks for it the first time someone makes a song shared. Joining with an invite never needs it.
+5. `bun run deploy`. Wrangler prints the address, e.g. `https://fretline-sync.<you>.workers.dev`. Put it in Fretline's Settings → Sharing → Server (L3), or give it a custom domain in the Cloudflare dashboard (Workers → fretline-sync → Domains), e.g. `sync.villejokinen.fi`.
+6. If the web build moves, update `ALLOWED_ORIGINS` in `wrangler.jsonc` and deploy again.
 
 Rooms are created in the EU jurisdiction (`JURISDICTION` in `wrangler.jsonc`). Changing the song format's live protocol (`LIVE_PROTOCOL` in song-core) needs a deploy at the same time as the app release.
 
@@ -41,6 +42,10 @@ All bodies are JSON. `key` is a device key, returned when a room is created or j
 | `POST /api/rooms/:room/me` | `{ key, profile }` (new name or colour) | `{ member }` |
 | `DELETE /api/rooms/:room` | `{ key }` (owner) | `{ ok }` |
 | `GET /api/rooms/:room/ws` | WebSocket upgrade | see below |
+| `PUT /api/rooms/:room/takes/:song/:take` (header `Authorization: Bearer <key>`, `X-Take: { track, name, startMs, offsetMs, durationMs, punch? }`) | the take's WAV | the take's info |
+| `GET /api/rooms/:room/takes/:song/:take` (header `Authorization: Bearer <key>`) | | the WAV |
+| `POST /api/rooms/:room/takes/:song/:take` | `{ key, name?, offsetMs? }` (whoever recorded it, or the owner) | the take's info |
+| `DELETE /api/rooms/:room/takes/:song/:take` | `{ key }` (whoever recorded it, or the owner) | `{ ok }` |
 
 `profile` is `{ id, name, color }` from settings.json. Invites default to 7 days and 10 uses (at most 30 days and 50 uses). Roles: owner, editor (the default) and viewer.
 
@@ -50,9 +55,10 @@ Messages are `ClientMsg` and `ServerMsg` in `packages/song-core/src/live/protoco
 
 - `ops { song, batch }` → `batch` to everyone following the song, the sender included (its echo confirms it), or `reject` to the sender alone.
 - `presence { song, at }` → to the others following the song.
+- `takes { song, takes }` from the server after catch-up and whenever a take is added, changed or deleted.
 - `open` / `close` follow or unfollow a song; `ping` → `pong`.
 
-Limits: 50,000 ops and 4 MB per batch, 24 MB of keys per song, 200 songs and 32 members per room, about 40 messages per second per connection.
+Limits: 50,000 ops and 4 MB per batch, 24 MB of keys per song, 200 songs and 32 members per room, about 40 messages per second per connection. Takes: 90 MB each (about 10 minutes of the app's mono 24-bit WAV), 500 per song, 10 GB per room.
 
 ## Testing the app against a local server
 

@@ -2735,10 +2735,28 @@ export class App {
   async moveToShared(entry: SongEntry, sharedId: string): Promise<void> {
     if (this.editing) await this.exitEdit(false);
     if (this.saving) await this.flushSave();
+    await this.copyTakes(entry.id, sharedId);
     await this.library.remove(entry.id);
     await this.refreshLibrary();
     const shared = this.entries.find((e) => e.id === sharedId);
     if (shared) await this.open(shared);
+  }
+
+  /** A song's takes go with it when it becomes shared (they upload once it's open). */
+  private async copyTakes(from: string, to: string): Promise<void> {
+    const backend = this.recorderBackend;
+    const index = await backend?.read(from, 'takes.json').catch(() => null);
+    if (!backend || !index) return;
+    const file = parseTakes(new TextDecoder().decode(index));
+    try {
+      for (const t of Object.values(file.tracks).flatMap((tt) => tt.takes)) {
+        const wav = await backend.read(from, t.file);
+        if (wav) await backend.write(to, t.file, wav);
+      }
+      await backend.write(to, 'takes.json', index);
+    } catch (e) {
+      this.notify(`The song’s takes didn’t come along: ${String(e)}. They’re still in the song in the trash.`);
+    }
   }
 
   /** A shared song was left or deleted on this device. */

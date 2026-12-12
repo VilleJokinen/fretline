@@ -71,6 +71,41 @@ test('make shared, join with the link, edit together, undo own change, copy', as
   await expect.poll(async () => (await beat(b, 0)).notes.some((n: any) => n.s === 2)).toBe(false);
   expect((await beat(b, 1)).notes.find((n: any) => n.s === 3)?.f).toBe(5);
 
+  // A take shared by Ville (uploaded as the app does) shows up for the bandmate, who can play it.
+  await a.evaluate(async () => {
+    const s = (window as any).fretline.shared.conn.shared;
+    const n = 48_000;
+    const buf = new DataView(new ArrayBuffer(44 + n * 2));
+    const w = (o: number, t: string) => [...t].forEach((c, i) => buf.setUint8(o + i, c.charCodeAt(0)));
+    w(0, 'RIFF');
+    buf.setUint32(4, 36 + n * 2, true);
+    w(8, 'WAVEfmt ');
+    buf.setUint32(16, 16, true);
+    buf.setUint16(20, 1, true);
+    buf.setUint16(22, 1, true);
+    buf.setUint32(24, 48_000, true);
+    buf.setUint32(28, 96_000, true);
+    buf.setUint16(32, 2, true);
+    buf.setUint16(34, 16, true);
+    w(36, 'data');
+    buf.setUint32(40, n * 2, true);
+    const meta = { track: 'gtr', name: 'Ville 1', startMs: 0, offsetMs: 0, durationMs: 1000 };
+    const res = await fetch(`${s.server}/api/rooms/${s.room}/takes/${s.song}/e2etake`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${s.key}`, 'X-Take': JSON.stringify(meta) },
+      body: buf.buffer,
+    });
+    if (!res.ok) throw new Error(await res.text());
+  });
+  await expect.poll(() => app(b, (x) => x.rec?.takesOf(0).map((t: any) => `${t.name} ${t.shared}`))).toEqual(['Ville 1 true']);
+  await app(b, (x) => x.rec.choose(0, 'e2etake'));
+  await expect.poll(() => app(b, (x) => x.rec.replaced.has(0))).toBe(true);
+  // Only Ville can rename it.
+  await app(b, (x) => x.rec.rename(0, 'e2etake', 'Mine now'));
+  expect(await app(b, (x) => x.rec.message)).toContain('only they can change it');
+  await app(a, (x) => x.rec.rename(0, 'e2etake', 'Ville solo'));
+  await expect.poll(() => app(b, (x) => x.rec.takesOf(0)[0]?.name)).toBe('Ville solo');
+
   await b.keyboard.press('Escape');
   await b.getByRole('button', { name: 'Make a copy of Shared E2E' }).click({ force: true });
   await expect.poll(() => app(b, (x) => x.listed.some((e: any) => e.source === 'imported' && e.title === 'Shared E2E (copy)'))).toBe(true);

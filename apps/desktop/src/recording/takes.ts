@@ -21,6 +21,9 @@ export interface Take {
   overruns?: number;
   /** Punch-in takes: the written bars replaced (inclusive) and the take they started from. */
   punch?: { from: number; to: number; base: string };
+  /** Shared songs (docs/22): the member who recorded it, and whether the server has it. */
+  by?: string;
+  shared?: boolean;
 }
 
 export interface TrackTakes {
@@ -60,6 +63,8 @@ function parseTake(x: unknown): Take | null {
   };
   if (isStr(x.device)) t.device = x.device;
   if (isNum(x.overruns) && x.overruns > 0) t.overruns = x.overruns;
+  if (isStr(x.by)) t.by = x.by;
+  if (x.shared === true) t.shared = true;
   if (isObj(x.punch) && isNum(x.punch.from) && isNum(x.punch.to) && isStr(x.punch.base))
     t.punch = { from: x.punch.from, to: x.punch.to, base: x.punch.base };
   return t;
@@ -197,4 +202,57 @@ export function newTakeId(now = Date.now(), random: () => number = Math.random):
 export function orphanKeys(f: TakesFile, keys: readonly string[]): string[] {
   const set = new Set(keys);
   return Object.keys(f.tracks).filter((k) => !set.has(k));
+}
+
+/** A take as the sync server lists it (docs/22#takes); the same shape as song-core's TakeInfo. */
+export interface RemoteTake {
+  id: string;
+  track: string;
+  by: string;
+  name: string;
+  startMs: number;
+  offsetMs: number;
+  durationMs: number;
+  bytes: number;
+  at: number;
+  punch?: { from: number; to: number; base: string };
+}
+
+/**
+ * A shared song's takes: the server's list, with this device's choice of which take plays.
+ * Takes the server doesn't have yet (recorded here, `shared` unset) stay and are returned in
+ * `upload`; takes it had but no longer lists were deleted by someone and go.
+ */
+export function mergeRemoteTakes(local: TakesFile, remote: readonly RemoteTake[]): { file: TakesFile; upload: Take[] } {
+  const tracks: TakesFile['tracks'] = {};
+  const upload: Take[] = [];
+  const seen = new Set<string>();
+  for (const r of remote) {
+    seen.add(r.id);
+    const tt = (tracks[r.track] ??= { active: trackTakes(local, r.track).active, takes: [] });
+    const old = trackTakes(local, r.track).takes.find((t) => t.id === r.id);
+    const t: Take = {
+      id: r.id,
+      name: r.name,
+      file: old?.file ?? `${r.id}.wav`,
+      createdAt: old?.createdAt ?? new Date(r.at).toISOString(),
+      startMs: r.startMs,
+      offsetMs: r.offsetMs,
+      durationMs: r.durationMs,
+      by: r.by,
+      shared: true,
+    };
+    if (old?.device) t.device = old.device;
+    if (old?.overruns) t.overruns = old.overruns;
+    if (r.punch) t.punch = r.punch;
+    tt.takes.push(t);
+  }
+  for (const [key, tt] of Object.entries(local.tracks))
+    for (const t of tt.takes)
+      if (!seen.has(t.id) && !t.shared) {
+        (tracks[key] ??= { active: tt.active, takes: [] }).takes.push(t);
+        upload.push(t);
+      }
+  for (const tt of Object.values(tracks)) if (tt.active && !tt.takes.some((t) => t.id === tt.active)) tt.active = null;
+  return { file: { version: 1, tracks }, upload };
 }

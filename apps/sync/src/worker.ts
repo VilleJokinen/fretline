@@ -4,12 +4,31 @@
 import { DurableObject } from 'cloudflare:workers';
 import { Hub, type Conn, type ConnState } from './hub.ts';
 import { checkProfile, Room, RoomError, type Sql, type SqlValue } from './room.ts';
+import { Takes, type Blobs } from './takes.ts';
 
 export interface Env {
   ROOMS: DurableObjectNamespace<RoomObject>;
   ALLOWED_ORIGINS?: string;
   JURISDICTION?: string;
   CREATE_TOKEN?: string;
+  /** Takes' audio (R2). Without it the server keeps no takes. */
+  TAKES?: R2Bucket;
+}
+
+function r2(bucket: R2Bucket): Blobs {
+  return {
+    put: async (key, body, bytes) => {
+      const stream = body instanceof Uint8Array ? body : body.pipeThrough(new FixedLengthStream(bytes));
+      await bucket.put(key, stream, { httpMetadata: { contentType: 'audio/wav' } });
+    },
+    get: async (key) => {
+      const o = await bucket.get(key);
+      return o ? { body: o.body, bytes: o.size } : null;
+    },
+    delete: async (keys) => {
+      if (keys.length) await bucket.delete(keys);
+    },
+  };
 }
 
 const MAX_BODY = 30_000_000;
@@ -20,8 +39,8 @@ function cors(env: Env, req: Request): Record<string, string> {
   if (!origin || !allowed.includes(origin)) return {};
   return {
     'Access-Control-Allow-Origin': origin,
-    'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Take',
     'Access-Control-Max-Age': '86400',
     Vary: 'Origin',
   };
@@ -67,6 +86,7 @@ export default {
 export class RoomObject extends DurableObject<Env> {
   private readonly room: Room;
   private readonly hub: Hub;
+  private readonly takes: Takes;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -75,7 +95,13 @@ export class RoomObject extends DurableObject<Env> {
       tx: (fn) => ctx.storage.transactionSync(fn),
     };
     this.room = new Room(sql);
-    this.hub = new Hub(this.room, () => ctx.getWebSockets().map((ws) => this.conn(ws)));
+    this.takes = new Takes(sql, ctx.id.toString(), env.TAKES ? r2(env.TAKES) : null);
+    this.hub = new Hub(
+      this.room,
+      () => ctx.getWebSockets().map((ws) => this.conn(ws)),
+      undefined,
+      env.TAKES ? (song) => this.takes.list(song) : null,
+    );
   }
 
   private readonly conns = new WeakMap<WebSocket, Conn>();
@@ -129,6 +155,7 @@ export class RoomObject extends DurableObject<Env> {
         this.ctx.acceptWebSocket(pair[1]);
         return new Response(null, { status: 101, webSocket: pair[0] });
       }
+      if (what === 'takes' && parts[4] && parts[5]) return await this.take(req, parts[4], parts[5]);
       const body = await this.body(req);
       if (what === 'join' && req.method === 'POST') {
         const r = await this.room.join(body.invite, checkProfile(body.profile));
@@ -137,6 +164,7 @@ export class RoomObject extends DurableObject<Env> {
       const me = await this.room.auth(body.key);
       if (what === undefined && req.method === 'DELETE') {
         this.room.deleteAll(me);
+        await this.takes.removeSong(null);
         this.hub.closeAll();
         await this.ctx.storage.deleteAll();
         return json({ ok: true });
@@ -149,6 +177,7 @@ export class RoomObject extends DurableObject<Env> {
       }
       if (what === 'songs' && req.method === 'DELETE' && parts[4]) {
         this.room.removeSong(me, parts[4]);
+        await this.takes.removeSong(parts[4]);
         this.hub.songChanged(parts[4], true);
         return json({ ok: true });
       }
@@ -164,6 +193,50 @@ export class RoomObject extends DurableObject<Env> {
       if (e instanceof RoomError) return json({ error: e.message }, e.status);
       throw e;
     }
+  }
+
+  /** Takes: PUT uploads (meta in the X-Take header), GET downloads, POST renames or nudges, DELETE. */
+  private async take(req: Request, song: string, id: string): Promise<Response> {
+    if (this.room.seqOf(song) === null) return json({ error: 'No such song.' }, 404);
+    const bearer = req.headers.get('Authorization')?.replace(/^Bearer /, '');
+    if (req.method === 'PUT' || req.method === 'GET') {
+      const me = await this.room.auth(bearer);
+      if (req.method === 'GET') {
+        const a = await this.takes.audio(song, id);
+        return new Response(a.body, {
+          headers: {
+            'Content-Type': 'audio/wav',
+            'Content-Length': String(a.bytes),
+            'Cache-Control': 'private, max-age=31536000, immutable',
+          },
+        });
+      }
+      const metaText = req.headers.get('X-Take') ?? '';
+      if (metaText.length > 4000) throw new RoomError(400, 'Bad take.');
+      let meta: unknown;
+      try {
+        meta = JSON.parse(metaText);
+      } catch {
+        throw new RoomError(400, 'Bad take.');
+      }
+      if (!req.body) throw new RoomError(400, 'No audio.');
+      const info = await this.takes.add(me, song, id, meta, req.body, Number(req.headers.get('Content-Length')));
+      this.hub.takesChanged(song);
+      return json(info);
+    }
+    const body = await this.body(req);
+    const me = await this.room.auth(body.key);
+    if (req.method === 'POST') {
+      const info = this.takes.update(me, song, id, body);
+      this.hub.takesChanged(song);
+      return json(info);
+    }
+    if (req.method === 'DELETE') {
+      await this.takes.remove(me, song, id);
+      this.hub.takesChanged(song);
+      return json({ ok: true });
+    }
+    return json({ error: 'Method not allowed.' }, 405);
   }
 
   private async body(req: Request): Promise<Record<string, unknown>> {

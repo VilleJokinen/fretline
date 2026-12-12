@@ -30,6 +30,26 @@ export interface Presence {
   to?: { barId: string; unit: number };
 }
 
+/** A recorded take in a shared song (docs/22#takes): its audio lives on the server, fetched on demand. */
+export interface TakeInfo {
+  id: string;
+  /** Track id the take belongs to. */
+  track: string;
+  /** Member who recorded it (only they, or the owner, change or delete it). */
+  by: string;
+  name: string;
+  /** Song time (ms) of the first sample, and the recorder's nudge. */
+  startMs: number;
+  offsetMs: number;
+  durationMs: number;
+  /** Size of the audio file (WAV). */
+  bytes: number;
+  /** When it was uploaded (ms since 1970). */
+  at: number;
+  /** Punch-in takes: the written bars replaced and the take they started from. */
+  punch?: { from: number; to: number; base: string };
+}
+
 export type ClientMsg =
   /** First message: authenticates with the device key; `have` = songs to follow → last seq seen (0 = none). */
   | { t: 'hello'; key: string; protocol: number; have: Record<string, number> }
@@ -48,6 +68,8 @@ export type ServerMsg =
   /** A batch the server refused (role, size, protocol): the client drops it from pending and resyncs. */
   | { t: 'reject'; song: string; id: string; reason: string }
   | { t: 'presence'; song: string; member: string; at: Presence | null }
+  /** The song's takes (sent after catch-up and whenever one is added, changed or deleted). */
+  | { t: 'takes'; song: string; takes: TakeInfo[] }
   | { t: 'members'; members: Member[]; online: string[] }
   /** The song was added to or removed from the room. */
   | { t: 'song'; id: string; removed?: boolean }

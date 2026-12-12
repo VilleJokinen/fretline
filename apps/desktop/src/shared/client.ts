@@ -20,6 +20,7 @@ import {
   type Profile,
   type ServerMsg,
   type Song,
+  type TakeInfo,
   type UndoStep,
 } from '@fretline/song-core';
 
@@ -152,6 +153,52 @@ export async function joinShared(inv: Invite, profile: Profile): Promise<SharedS
   }));
 }
 
+// ── Takes (docs/22#takes) ──────────────────────────────────────────────
+
+const takeUrl = (s: SharedSong, take: string) => `${s.server}/api/rooms/${s.room}/takes/${s.song}/${take}`;
+
+/** Upload a take's WAV with its details. */
+export async function uploadTake(
+  s: SharedSong,
+  id: string,
+  meta: Pick<TakeInfo, 'track' | 'name' | 'startMs' | 'offsetMs' | 'durationMs' | 'punch'>,
+  wav: Uint8Array,
+): Promise<TakeInfo> {
+  let res: Response;
+  try {
+    res = await fetch(takeUrl(s, id), {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${s.key}`, 'X-Take': JSON.stringify(meta), 'Content-Type': 'audio/wav' },
+      body: wav as BodyInit,
+    });
+  } catch {
+    throw new ShareError('Can’t reach the sync server to share the take.');
+  }
+  const json = (await res.json().catch(() => ({}))) as TakeInfo & { error?: string };
+  if (!res.ok) throw new ShareError(json.error ?? `The sync server said ${res.status}.`);
+  return json;
+}
+
+/** A take's WAV from the server. */
+export async function downloadTake(s: SharedSong, id: string): Promise<Uint8Array> {
+  let res: Response;
+  try {
+    res = await fetch(takeUrl(s, id), { headers: { Authorization: `Bearer ${s.key}` } });
+  } catch {
+    throw new ShareError('Can’t reach the sync server to fetch the take.');
+  }
+  if (!res.ok) {
+    const json = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new ShareError(json.error ?? `The sync server said ${res.status}.`);
+  }
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+export const updateTake = (s: SharedSong, id: string, patch: { name?: string; offsetMs?: number }) =>
+  call<TakeInfo>(takeUrl(s, id), 'POST', { key: s.key, ...patch });
+
+export const deleteTake = (s: SharedSong, id: string) => call<unknown>(takeUrl(s, id), 'DELETE', { key: s.key });
+
 /** Leave a shared song (the owner deletes it for everyone instead). */
 export async function leaveShared(s: SharedSong, profile: Profile): Promise<void> {
   if (s.role === 'owner') await call(`${s.server}/api/rooms/${s.room}`, 'DELETE', { key: s.key });
@@ -168,6 +215,8 @@ export interface ConnectionHooks {
   presence(member: string, at: Presence | null): void;
   /** A message for the user (a refused edit). */
   notice(message: string): void;
+  /** The song's takes as the server lists them. */
+  takes?(takes: TakeInfo[]): void;
 }
 
 /** A live connection to one shared song. */
@@ -288,6 +337,9 @@ export class SharedConnection {
           this.hooks.notice(`An edit didn’t go through: ${m.reason}`);
           this.hooks.song(this.doc.song, true);
         }
+        return;
+      case 'takes':
+        if (m.song === this.shared.song) this.hooks.takes?.(m.takes);
         return;
       case 'members':
         this.hooks.members(m.members, m.online);
