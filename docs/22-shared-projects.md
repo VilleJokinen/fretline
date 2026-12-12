@@ -1,10 +1,12 @@
 # 22 — Shared projects (plan)
 
-Status: **being built** (L0 done: profile, stable bar ids, [ADR-0011](adr/0011-live-editing-and-bar-ids.md)). Revised 2026-12-12 after Ville's answers: about **5 bandmates**; it should work **like Google Docs** ("everyone can edit anytime and everyone has the latest stuff automatically"); a backend is acceptable. Ville's decisions are at the end.
+Status: **being built.** L0 (profile, stable bar ids, [ADR-0011](adr/0011-live-editing-and-bar-ids.md)) and L1 (the live model in `song-core/src/live`) are done.
+
+**Changed by Ville on 2026-12-12 (evening):** shared songs live in a new **Shared songs** group in the library, separate from personal songs. *Make shared* moves a song there. A shared song is editable **only while online**; anyone with its link can open and edit it there (online). A copy of a shared song is an ordinary personal song, editable offline, and never merges back. This replaces the offline-queue parts below. Open: whether a link shares one song or a band space with many songs (recommended: one song per link). Revised 2026-12-12 after Ville's answers: about **5 bandmates**; it should work **like Google Docs** ("everyone can edit anytime and everyone has the latest stuff automatically"); a backend is acceptable. Ville's decisions are at the end.
 
 ## In one paragraph
 
-A band of about five shares a project. Everyone can edit any song at any time, and everyone always sees the latest version: when Mikko types a fret, it appears on everyone else's screen a fraction of a second later, with his coloured caret where he is working. There are no "keep mine / keep theirs" prompts. If two people change the very same note at the same moment, the later one wins, as in Google Docs, and version history can bring back anything. Takes recorded by anyone show up for everyone shortly after (audio is big). Offline editing still works and catches up on reconnect. Bandmates can join from the desktop app or the browser build with an invite link, no accounts. Claude can edit too, as one more live participant. This needs a **small server** run by Ville on Cloudflare, which should cost nothing at one band's size.
+A band of about five shares a project. Everyone can edit any song at any time, and everyone always sees the latest version: when Mikko types a fret, it appears on everyone else's screen a fraction of a second later, with his coloured caret where he is working. There are no "keep mine / keep theirs" prompts. If two people change the very same note at the same moment, the later one wins, as in Google Docs, and version history can bring back anything. Takes recorded by anyone show up for everyone shortly after (audio is big). A shared song is edited online only; offline it opens read-only, and *Make a copy* gives an ordinary song to edit offline. Bandmates can join from the desktop app or the browser build with an invite link, no accounts. Claude can edit too, as one more live participant. This needs a **small server** run by Ville on Cloudflare, which should cost nothing at one band's size.
 
 ## What "like Google Docs" means for tab
 
@@ -17,7 +19,7 @@ A band of about five shares a project. Everyone can edit any song at any time, a
 | Same word edited by two people at once | The same *note slot* (one string at one time position in one bar of one track) changed by two people at once: the change the server received last wins. Everything else both people did is kept. |
 | Undo undoes only your own changes | Ctrl+Z undoes your last change, not Mikko's, even if he edited since. If he has since changed the same note, your undo skips it (as Docs and Figma do). |
 | Version history | History shows sessions by author ("Mikko, 14:02–14:20, 37 changes"); preview and restore any point. Restore is itself a change everyone sees. |
-| Works offline, syncs later | Your changes queue locally and apply on reconnect. Same-note collisions with what others did meanwhile resolve by last-arrived-wins, and the activity list says so. |
+| Works offline, syncs later | **Not in Fretline (Ville, 2026-12-12):** shared songs are edited online only. Offline they open read-only from the last copy seen; *Make a copy* makes a personal song that is editable offline and never merges back. |
 
 What is *not* Docs-like on purpose: playback. If remote edits re-rendered the score every few hundred ms while you play along, audio would stutter (every re-render reloads alphaTab's MIDI; see PR 89). While you play, remote changes are collected and applied at the next bar boundary of *your* playback, or at most every 2 s.
 
@@ -67,16 +69,18 @@ The editor already works on Song JSON through pure ops (`song-core/src/edit`) an
 
 6. **Patterns and `times`.** Editing a shared pattern edits `pattern/…` keys, which every bar using it follows; making a pattern bar local is the editor's existing copy-on-write, which becomes ordinary bar keys.
 
+As built (L1): the server only orders and stores ops and checks each one's shape (`validOp`); it never needs to repair, since every client flattens the same keys with the same song-core. `LiveDoc` keeps confirmed keys plus its own pending batches; a local edit that only changed bar contents is diffed bar by bar (by object identity) and the song is patched bar by bar with a validator check of just those bars and their neighbours, so on a 1000-bar, 8-track song an edit or a bandmate's change costs about 2 ms. Structural changes (bars, sections, meters, patterns, tracks) flatten the whole song again: about 140 ms on that song on a laptop, worth improving if it shows in L3.
+
 Gate for this milestone, a fuzz test: random editor ops by three simulated users, delivered in random interleavings, must converge to byte-identical Song JSON that validates.
 
 ## Sync, history, undo, autosave
 
 - **Sync.** The client sends ops in batches every ~50–100 ms over one WebSocket per open project. The server gives each op a sequence number, stores it and broadcasts it. A client applies its own ops at once (optimistic); if the server ordered someone else's op on the same key after it, the client just takes the server's value.
 - **Snapshots.** The server stores a Song JSON snapshot every ~200 ops or 5 minutes; a joining client loads the latest snapshot plus the ops after it.
-- **Autosave changes meaning.** No 1.5 s debounce for shared songs: every op is sent at once. Locally the app writes the song to `library/<id>/song.json` every few seconds and keeps an op journal, so a crash or offline period loses nothing. `E_CONFLICT` and the `dirty` guard (`E_EDITING`) are not used for shared songs: Claude's writes merge like a bandmate's.
+- **Autosave changes meaning.** No 1.5 s debounce for shared songs: every op is sent at once. Locally the app keeps the last song seen as a read-only cache for offline viewing. `E_CONFLICT` and the `dirty` guard (`E_EDITING`) are not used for shared songs: Claude's writes merge like a bandmate's.
 - **Undo.** The editor's snapshot history stays, but for a shared song an undo step is turned into a diff (the keys the step changed and their old values). Undo sets those keys back **only where they still hold the value your step wrote**, so it never reverts a bandmate's later edit. Today `replaceSong` clears undo after an outside change; in a shared song outside changes no longer clear it.
 - **History.** The server's op log is the history, grouped into sessions per author (5 minutes of quiet ends a session) and shown in the History dialog with preview and *Restore*, which is a set of ops. Plain library songs keep `history/` as now. Ops older than 30 days are squashed into snapshots; session boundaries are kept.
-- **Offline.** Ops queue in the local journal and go out on reconnect; the server orders them after everything it already has, so on a same-note collision the offline edit wins (as in Docs). The activity list shows "Your 12 offline changes were merged; 2 replaced newer changes by Mikko", with a jump to each.
+- **Offline.** Editing locks as soon as the connection drops (banner: "Offline: reconnect to edit, or make a copy"). Edits the server hadn't confirmed yet stay pending in memory and are sent when the connection comes back in the same session, so nothing typed is lost; nothing is queued across restarts.
 
 ## Data model around the song
 
@@ -125,14 +129,14 @@ Comments pinned to a bar (and track): `{ at: { barId, trackId? }, text, author, 
 - **What it costs.** Cloudflare's free plan includes SQLite Durable Objects with 100,000 requests a day and 5 GB stored ([pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/)). A WebSocket message counts as 1/20 of a request and idle connections cost nothing with hibernation, so even a long band session (5 people, a few thousand batched edits) is far under the daily limit. R2 is free up to 10 GB-month with free downloads, then about $0.0185 per GB-month ([pricing](https://developers.cloudflare.com/r2/pricing/)). Songs are kilobytes; takes dominate: 100 takes of 4 minutes as FLAC ≈ 3 GB. So **€0** for one band. The paid plan starts at $5/month if it grows. Ville pays; a per-project storage quota (say 10 GB) and invite-only access keep that bounded.
 - **Who can get in.** No accounts in v1. The owner creates an **invite link**; opening it joins the project and gives that device its own key. Links expire after 7 days or first use; the owner can remove a member, which revokes their keys. Roles: owner, editor (default), viewer (listen and practise only). The server enforces them on every op. Accounts (sign in with Google/GitHub) only if this ever opens beyond bands Ville knows.
 - **Privacy.** The server stores member names, songs and recordings: personal data under GDPR (Ville is in the EU). Needed: a short privacy note in the app, EU jurisdiction for the Durable Objects and the R2 bucket, and "delete my data" when someone leaves. Not end-to-end encrypted in v1 (the server must read ops to repair and snapshot); Ville as operator could technically read songs.
-- **Fretline's principles.** Docs/01 says "local first, no accounts, no network needed". That stays true for everyone who doesn't share: the server is contacted only for shared projects, nothing else is sent, and shared songs keep working offline.
+- **Fretline's principles.** Docs/01 says "local first, no accounts, no network needed". That stays true for everyone who doesn't share: the server is contacted only for shared songs and nothing else is sent. Shared songs are the one online-only part: offline they can be played, practised and copied, not edited.
 - **GPL-3.0.** Running a server is not distributing it, so GPL-3.0 does not force the server code to be published; it is in the repo anyway, and Settings → Sharing → Server lets anyone point Fretline at their own copy. AGPL would oblige other people's hosted forks to share their changes; not needed now.
 - **Ops.** Cloudflare runs the machines. Ville's chores: the bill (likely €0), quotas, and deploying the server when the song format changes. The server runs song-core's repair, so ops carry the song-core version and a client that is too old is asked to update before it may edit.
-- **Server down.** The app keeps working locally and syncs when it is back, same as offline.
+- **Server down.** Same as offline: shared songs are read-only until it is back; personal songs are unaffected.
 
 ## UI (sketch)
 
-- Library: shared projects as a group with member avatars and an unread dot.
+- Library: a **Shared songs** group in the left bar, separate from your own songs, with member avatars and an unread dot. *Make shared* on a song moves it there (with its takes); *Make a copy* on a shared song puts a personal copy in your library; *Leave* removes it from your Shared songs (the owner can delete it for everyone).
 - Song header: avatars of who is in the song now (click = jump to their caret); share button with the invite link.
 - Tab: others' carets and selections in their colour; changed notes flash in the author's colour; note markers.
 - Edit mode is per person: you can be editing while others only listen, and you see their carets either way.
@@ -156,7 +160,7 @@ Effort is in focused working days (Claude threads, as before), excluding Ville's
 | L0 | Local profile (name, colour); author stamp on writes (app + MCP); ADR for live editing and stable bar ids; optional `bar.id` in the format, kept by every edit op | 2–3 d | – | Old songs load unchanged; ids survive every editor op |
 | L1 | `song-core` live model: Song JSON → keys, diff → ops, apply, repair, flatten; convergence fuzz test | 8–10 d | L0 | 3 simulated users, random ops, random delivery order → identical valid songs |
 | L2 | Sync server (`apps/sync`): Durable Object per project, op ordering and broadcast, snapshots, invite links, device keys, roles, quotas, version check | 8–10 d | L1 | Two desktop apps and one browser tab converge; connections killed and restored mid-edit |
-| L3 | App integration: share/join, editor emits ops, remote ops applied with incremental render, carets and presence, playback-safe batching, own-changes undo, local journal and offline queue | 9–11 d | L2 | Two people typing in the same bar see each other within 0.5 s; playback doesn't stutter; undo skips others' edits |
+| L3 | App integration: Shared songs group, make shared/join/copy/leave, editor emits ops, remote ops applied with incremental render, carets and presence, playback-safe batching, own-changes undo, read-only offline | 8–10 d | L2 | Two people typing in the same bar see each other within 0.5 s; playback doesn't stutter; undo skips others' edits |
 | L4 | Takes via R2 as FLAC: upload/download with resume, take list sync, per-person take choice | 4–5 d | L2 | A 3-minute take reaches a bandmate on home broadband in < 1 min |
 | L5 | Version history by session, restore, activity list, notes; MCP tools; privacy note, delete-my-data, member removal; security review of the server | 6–8 d | L3 | Restore an old session while others edit; Claude summarises a bandmate's change |
 
@@ -173,7 +177,7 @@ Effort is in focused working days (Claude threads, as before), excluding Ville's
 
 ## Decisions
 
-All decided by Ville 2026-12-12:
+All decided by Ville 2026-12-12 (the online-only change is at the top of this doc):
 
 - About 5 bandmates; Google Docs behaviour (everyone edits anytime, everyone has the latest automatically); a backend is acceptable.
 - **Fretline's own small server on Cloudflare** (invite links, no accounts).
@@ -181,6 +185,6 @@ All decided by Ville 2026-12-12:
 - **Bandmates can join from the browser build** as well as the desktop app.
 - **Every bandmate's Claude can edit shared songs**, labelled with whose it is.
 - **All recorded takes are shared** automatically (your own playing recorded over the song, docs/16), within a per-project size cap (10 GB to start).
-- **A project holds many songs** (the band's set); every song in it is shared with every member.
+- **A project holds many songs** (the band's set); every song in it is shared with every member. *Reopened by the online-only change: one song per link may replace this.*
 
 No open questions left. Ville said go on 2026-12-12; milestones are built in order, one PR each.

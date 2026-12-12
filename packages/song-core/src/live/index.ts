@@ -1,2 +1,6 @@
 export * from './ids.ts';
 export * from './profile.ts';
+export * from './position.ts';
+export * from './keys.ts';
+export { flatten, layout, cleanUp } from './flatten.ts';
+export * from './doc.ts';
