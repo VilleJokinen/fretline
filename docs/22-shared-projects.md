@@ -1,6 +1,6 @@
 # 22 — Shared projects (plan)
 
-Status: **plan, nothing built.** Revised 2026-12-12 after Ville's answers: about **5 bandmates**; it should work **like Google Docs** ("everyone can edit anytime and everyone has the latest stuff automatically"); a backend is acceptable. Remaining questions are at the end.
+Status: **plan, nothing built.** Revised 2026-12-12 after Ville's answers: about **5 bandmates**; it should work **like Google Docs** ("everyone can edit anytime and everyone has the latest stuff automatically"); a backend is acceptable. Ville's decisions are at the end.
 
 ## In one paragraph
 
@@ -168,20 +168,19 @@ Effort is in focused working days (Claude threads, as before), excluding Ville's
 - **Re-render cost.** Remote edits trigger alphaTab re-renders; the editor renders incrementally (`firstChangedMasterBar`), but five people editing a long song at once has not been measured. Measure in L3 with the 1000-bar stress song.
 - **The server is a new kind of code** for this repo: it accepts input from the internet. Validate every op (size, key shape, role), use the bundle-import limits for takes, rate-limit per device, security review before anyone outside the band uses it.
 - **Version skew.** Server and clients must run the same repair rules; old clients are view-only until updated.
-- **Storage growth** from takes: FLAC, quota, a "share only the active take" default.
+- **Storage growth** from takes, since every take is shared: FLAC, the per-project cap, and a takes list showing each person's usage so the band can delete old ones.
 - **Cost creep** if it ever opens to the public. Stays invite-only until Ville decides otherwise.
 
-## Decisions and open questions
+## Decisions
 
-Decided by Ville 2026-12-12:
+All decided by Ville 2026-12-12:
 
 - About 5 bandmates; Google Docs behaviour (everyone edits anytime, everyone has the latest automatically); a backend is acceptable.
 - **Fretline's own small server on Cloudflare** (invite links, no accounts).
 - **Same note at the same moment: last change wins**, with version history to get the other back.
 - **Bandmates can join from the browser build** as well as the desktop app.
 - **Every bandmate's Claude can edit shared songs**, labelled with whose it is.
+- **All recorded takes are shared** automatically (your own playing recorded over the song, docs/16), within a per-project size cap (10 GB to start).
+- **A project holds many songs** (the band's set); every song in it is shared with every member.
 
-Pending Ville (the defaults below are what gets built unless he says otherwise):
-
-4. **Recorded takes** (your own playing recorded over the song, docs/16; not the synth backing tracks, which are part of the song and always shared): shared automatically, or only when you tick them? Default: your active take per track is shared automatically, others with one click. Ville leaned towards "share everything"; at band size storage allows it (see costs), so sharing all takes is a one-line setting if he confirms.
-5. **Setlists:** one song per project, or a project holding the band's whole set? Default: a project holds many songs (the band's set), and each song in it is shared with every member.
+No open questions left. Building waits for Ville's go.
