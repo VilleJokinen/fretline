@@ -130,7 +130,7 @@ Open it with **R** (or the Record button in the transport); **Shift+R** starts a
 
 - **Input** device (system default or a named one) and **Channel** (mix to mono, left / input 1, right / input 2), with a level meter and a tuner ([15](15-audio-input-and-transcription.md#tuner-a1-built)). Stored in `settings.json` under `recording`.
 - **Track** to record (any non-drum track) and **Record**.
-- **Takes** of that track: pick the active one or *Synth (no take)*, double-click to rename, delete, and the **offset** slider (−100…+100 ms on the slider, ±1 ms buttons, Shift for 5 ms; ±500 ms stored). *Use for new takes* keeps a take's offset as the starting offset for new takes on that input (`recording.offsets`, per device).
+- **Takes** of that track: pick the active one or *Synth (no take)*, double-click to rename, delete (with an Undo toast; the audio file is removed when the toast goes away or the app closes), and the **offset** slider (−100…+100 ms on the slider, ±1 ms buttons, Shift for 5 ms; ±500 ms stored). *Use for new takes* keeps a take's offset as the starting offset for new takes on that input (`recording.offsets`, per device).
 
 ## Milestones
 
