@@ -74,7 +74,7 @@ pub fn has_commands(root: &Path) -> bool {
     !command_files(root).is_empty()
 }
 
-/// Valid `open`, `audio`, `playback` and `mixer` commands in queue order. Every file read is deleted: handled,
+/// Valid `open`, `audio`, `playback`, `mixer` and `sharedEdit` commands in queue order. Every file read is deleted: handled,
 /// stale, unknown and malformed alike.
 pub fn take_commands(root: &Path, now: u64) -> Vec<Value> {
     let mut out = vec![];
@@ -92,7 +92,8 @@ pub fn take_commands(root: &Path, now: u64) -> Vec<Value> {
                     && (is_open_command(&c)
                         || is_audio_command(&c)
                         || is_playback_command(&c)
-                        || is_mixer_command(&c)) =>
+                        || is_mixer_command(&c)
+                        || is_shared_edit_command(&c)) =>
             {
                 out.push(c)
             }
@@ -187,6 +188,47 @@ fn is_mixer_command(c: &Value) -> bool {
                             || t.get("volume").is_some())
                 })
         })
+}
+
+/// `sharedEdit`: a shared song id, the song Claude read (`base`) and the new version (`song`).
+fn is_shared_edit_command(c: &Value) -> bool {
+    c["v"] == 1
+        && c["cmd"] == "sharedEdit"
+        && c["songId"]
+            .as_str()
+            .is_some_and(|s| s.starts_with("shared-") && is_valid_id(s))
+        && c["base"].is_object()
+        && c["song"].is_object()
+}
+
+fn shared_dir(root: &Path) -> PathBuf {
+    root.join("runtime").join("shared")
+}
+
+/// Largest shared song file the app writes.
+pub const SHARED_MAX_BYTES: usize = 32_000_000;
+
+/// `runtime/shared/<id>.json`: the open shared song, for the MCP server to read.
+pub fn write_shared(root: &Path, id: &str, text: &str) -> std::io::Result<()> {
+    if !id.starts_with("shared-") || !is_valid_id(id) {
+        return Err(std::io::Error::other("invalid shared song id"));
+    }
+    if text.len() > SHARED_MAX_BYTES {
+        return Err(std::io::Error::other("shared song too large"));
+    }
+    atomic_write(&shared_dir(root).join(format!("{id}.json")), text.as_bytes())
+}
+
+/// Delete every `runtime/shared/*.json`; errors and a missing folder are ignored.
+pub fn clear_shared(root: &Path) {
+    let Ok(entries) = fs::read_dir(shared_dir(root)) else {
+        return;
+    };
+    for path in entries.flatten().map(|e| e.path()) {
+        if path.extension().is_some_and(|e| e == "json") {
+            let _ = fs::remove_file(path);
+        }
+    }
 }
 
 /// Milliseconds since the epoch as `YYYY-MM-DDTHH:MM:SS.mmmZ`.
@@ -292,6 +334,23 @@ mod tests {
         fs::remove_dir_all(root).unwrap();
     }
 
+    #[test]
+    fn writes_and_clears_shared_song_files() {
+        let root = temp_root("shared");
+        let id = "shared-0123456789abcdef-AbC_-123xyZ0";
+        write_shared(&root, id, "{\"a\":1}").unwrap();
+        let file = shared_dir(&root).join(format!("{id}.json"));
+        assert_eq!(fs::read_to_string(&file).unwrap(), "{\"a\":1}");
+        write_shared(&root, id, "{}").unwrap();
+        assert_eq!(fs::read_to_string(&file).unwrap(), "{}");
+        assert!(write_shared(&root, "01JE8Q7Z3K5V9X2M4N6P8R0T1W", "{}").is_err());
+        assert!(write_shared(&root, "shared-../x", "{}").is_err());
+        clear_shared(&root);
+        assert!(!file.exists());
+        clear_shared(&root);
+        fs::remove_dir_all(root).unwrap();
+    }
+
     fn shared_fixture(name: &str) -> Value {
         let path = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../../packages/fixtures/runtime")
@@ -340,6 +399,18 @@ mod tests {
         assert!(!is_mixer_command(
             &json!({ "v": 1, "cmd": "mixer", "tracks": [{ "index": 0, "volume": 2 }] })
         ));
+
+        let shared = shared_fixture("shared-edit-command.json");
+        assert!(is_shared_edit_command(&shared));
+        let mut bad_id = shared.clone();
+        bad_id["songId"] = json!("abc");
+        assert!(!is_shared_edit_command(&bad_id));
+        let mut no_base = shared.clone();
+        no_base.as_object_mut().unwrap().remove("base");
+        assert!(!is_shared_edit_command(&no_base));
+        let mut bad_song = shared.clone();
+        bad_song["song"] = json!("x");
+        assert!(!is_shared_edit_command(&bad_song));
 
         let expected = shared_fixture("heartbeat.json");
         let mut ui = UiState::default();

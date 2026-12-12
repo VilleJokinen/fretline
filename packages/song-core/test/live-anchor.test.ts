@@ -2,7 +2,7 @@
 
 import { describe, expect, test } from 'bun:test';
 import { insertBar, setFret, type Caret } from '../src/edit/index.ts';
-import { anchorOf, assignBarIds, caretAt, project, revertOps, shareKeys } from '../src/live/index.ts';
+import { anchorOf, assignBarIds, caretAt, diff, flatten, project, revertOps, shareKeys } from '../src/live/index.ts';
 import type { Song } from '../src/schema.ts';
 import { baseSong } from './helpers.ts';
 
@@ -57,5 +57,24 @@ describe('revertOps', () => {
     // Nothing of bar 2 (theirs now) is touched.
     const bar2 = [...k2.keys()].filter((k) => k.startsWith('note/b1/'));
     expect(changed.some((k) => bar2.includes(k))).toBe(false);
+  });
+});
+
+describe('an edit measured from an older version (Claude via MCP)', () => {
+  test('only what changed since the base goes out; a bandmate’s newer note stays', () => {
+    const base = twoBars();
+    const k0 = shareKeys(base);
+    const bandmate = setFret(base, caret(1, 0), 9).song;
+    const now = project(bandmate, k0);
+    const claude = setFret(base, caret(0, 1), 4).song; // made from the base, without the bandmate's note
+    const ops = diff(project(base, now), project(claude, now));
+    const after = new Map(now);
+    for (const op of ops)
+      if (op.v === undefined) after.delete(op.k);
+      else after.set(op.k, op.v);
+    const song = flatten(after);
+    const notes = (bar: number, beat: number) => song.sections[0]!.bars[bar]!.tracks!['gtr']!.beats![beat]!.notes!;
+    expect(notes(0, 1).find((n) => n.s === 6)?.f).toBe(4);
+    expect(notes(1, 0).find((n) => n.s === 6)?.f).toBe(9);
   });
 });

@@ -214,6 +214,14 @@ export class TauriRuntime implements RuntimeBridge {
     }
   }
 
+  sharedWrite(id: string, text: string): Promise<void> {
+    return invoke('runtime_shared_write', { id, text });
+  }
+
+  sharedClear(): Promise<void> {
+    return invoke('runtime_shared_clear');
+  }
+
   onServerUpdated(fn: (version: string) => void): void {
     void listen<string>('mcp:updated', (e) => fn(e.payload));
   }

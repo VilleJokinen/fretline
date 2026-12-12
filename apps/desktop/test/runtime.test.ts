@@ -110,6 +110,11 @@ describe('control commands', () => {
         { index: 1, solo: true, volume: 0.6 },
       ],
     });
+    const shared = read('shared-edit-command.json');
+    expect(parseControlCommand(shared)).toEqual({ cmd: 'sharedEdit', songId: shared.songId, base: shared.base, song: shared.song });
+    expect(parseControlCommand({ ...shared, songId: 'abc' })).toBeNull();
+    expect(parseControlCommand({ ...shared, base: undefined })).toBeNull();
+    expect(parseControlCommand({ ...shared, song: null })).toBeNull();
   });
 });
 

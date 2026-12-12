@@ -48,7 +48,15 @@ export interface MixerCommand {
   tracks: { index: number; mute?: boolean; solo?: boolean; volume?: number }[];
 }
 
-export type ControlCommand = ({ cmd: 'playback' } & PlaybackCommand) | ({ cmd: 'mixer' } & MixerCommand);
+/** `sharedEdit` command: Claude's edit of a shared song. `base` is the song Claude read, `song` its new version (both unvalidated Song JSON). */
+export interface SharedEditCommand {
+  songId: string;
+  base: unknown;
+  song: unknown;
+}
+
+export type ControlCommand =
+  ({ cmd: 'playback' } & PlaybackCommand) | ({ cmd: 'mixer' } & MixerCommand) | ({ cmd: 'sharedEdit' } & SharedEditCommand);
 
 /** Practice state in the heartbeat; bars are 1-based, in played order. */
 export interface PracticeReport {
@@ -92,6 +100,10 @@ export interface RuntimeBridge extends ClaudeBridge, UpdateBridge {
   onCommands(fn: (opens: OpenCommand[], audio: AudioCommand[], control: ControlCommand[]) => void): void;
   /** Calls `fn` with `.fretline` files the OS opened (double-click), now and whenever more arrive. */
   onOpenFiles?(fn: (files: NamedSource[]) => void): void;
+  /** Writes `runtime/shared/<id>.json` for the MCP server (docs/09); `id` is a shared song id. */
+  sharedWrite?(id: string, text: string): Promise<void>;
+  /** Removes every `runtime/shared/*.json`. */
+  sharedClear?(): Promise<void>;
 }
 
 /** Song JSON section ids and names, in authored order. Null for imports. */
@@ -148,6 +160,11 @@ export function parseControlCommand(v: unknown): ControlCommand | null {
       if (Object.keys(out).length > 1) tracks.push(out);
     }
     return tracks.length ? { cmd: 'mixer', tracks } : null;
+  }
+  if (c.cmd === 'sharedEdit') {
+    const isObj = (x: unknown) => typeof x === 'object' && x !== null;
+    if (typeof c.songId !== 'string' || !c.songId.startsWith('shared-') || !isObj(c.base) || !isObj(c.song)) return null;
+    return { cmd: 'sharedEdit', songId: c.songId, base: c.base, song: c.song };
   }
   if (c.cmd !== 'playback') return null;
   const out: PlaybackCommand = {};

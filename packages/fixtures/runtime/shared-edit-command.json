@@ -1,0 +1,8 @@
+{
+  "v": 1,
+  "cmd": "sharedEdit",
+  "songId": "shared-0123456789abcdef-AbC_-123xyZ0",
+  "base": { "format": "fretline.song", "version": 1, "meta": { "title": "T" } },
+  "song": { "format": "fretline.song", "version": 1, "meta": { "title": "T2" } },
+  "createdAt": "2026-12-04T12:18:32.643Z"
+}

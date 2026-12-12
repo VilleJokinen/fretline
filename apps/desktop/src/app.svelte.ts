@@ -45,6 +45,7 @@ import {
   caretAt,
   project,
   revertOps,
+  diff,
 } from '@fretline/song-core';
 import { SharedSongs } from './shared/shared.svelte.ts';
 import { parseInvite, type ConnectionState } from './shared/client.ts';
@@ -651,9 +652,33 @@ export class App {
           if (opens.length) await this.handleCommands(opens);
           for (const c of control) {
             if (c.cmd === 'playback') this.applyPlaybackCommand(c);
+            else if (c.cmd === 'sharedEdit') this.applySharedEdit(c);
             else this.applyMixerCommand(c);
           }
         })();
+      });
+      // The open shared song, for Claude (docs/09#shared-song): rewritten as it changes.
+      let sharedTimer: ReturnType<typeof setTimeout> | null = null;
+      let sharedShown: string | null = null;
+      $effect.root(() => {
+        $effect(() => {
+          const cur = this.current;
+          const song = this.songData;
+          const seq = this.shared.conn?.doc?.seq ?? 0;
+          const editable = this.shared.editable;
+          if (sharedTimer) clearTimeout(sharedTimer);
+          sharedTimer = setTimeout(() => {
+            if (cur?.source !== 'shared' || !song) {
+              if (sharedShown) void rt.sharedClear?.().catch(() => {});
+              sharedShown = null;
+              return;
+            }
+            if (sharedShown && sharedShown !== cur.id) void rt.sharedClear?.().catch(() => {});
+            sharedShown = cur.id;
+            const file = { v: 1, id: cur.id, title: song.meta.title, seq, editable, song, updatedAt: new Date().toISOString() };
+            void rt.sharedWrite?.(cur.id, JSON.stringify(file)).catch((e) => console.error('writing the shared song for Claude failed', e));
+          }, 500);
+        });
       });
       rt.onServerUpdated((v) => this.notify(`Updated the Claude server (MCP) to ${v}.`));
       // A .fretline double-clicked in the file manager, at launch or while running.
@@ -719,7 +744,7 @@ export class App {
     const cur = this.current;
     const tl = this.timeline;
     return {
-      openSongId: cur && cur.source === 'imported' ? cur.id : null,
+      openSongId: cur && (cur.source === 'imported' || cur.source === 'shared') ? cur.id : null,
       position: tl ? positionOf(tl, this.songSections, this.bar) : null,
       playing: this.playing,
       practice: tl
@@ -2727,6 +2752,27 @@ export class App {
     }
     const shown = this.mixer.filter((m) => m.shown).map((m) => m.index);
     p.renderEdit(toAlphaTex(song).tex, shown.length ? shown : [0], 0);
+  }
+
+  /**
+   * Claude changed the open shared song (MCP, docs/09#commands): only what it changed between the
+   * version it read and its new one goes out, so bandmates' edits since are kept.
+   */
+  private applySharedEdit(c: { songId: string; base: unknown; song: unknown }): void {
+    const conn = this.shared.conn;
+    if (this.current?.id !== c.songId || conn?.shared.id !== c.songId || !conn.doc)
+      return this.notify('Claude edited a shared song that isn’t open.');
+    if (!conn.editable) return this.notify(`Claude’s change didn’t go through: ${this.shared.blocker ?? 'not connected.'}`);
+    const base = validate(c.base).song;
+    const next = validate(c.song).song;
+    if (!base || !next) return this.notify('Claude’s change to the shared song wasn’t a valid song.');
+    const keys = conn.doc.keys;
+    const ops = diff(project(base, keys), project(next, keys));
+    if (!ops.length) return;
+    conn.ops(ops, 'claude');
+    const live = conn.doc.song;
+    this.showSharedSong(live);
+    this.notify('Claude changed the shared song. Everyone sees it now.');
   }
 
   /** The open shared song's connection changed. */

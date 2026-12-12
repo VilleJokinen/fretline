@@ -397,10 +397,10 @@ export class SharedConnection {
     return r.undo;
   }
 
-  /** Send ops (an undo or a redo); returns the step that undoes them. */
-  ops(ops: Op[]): UndoStep | null {
+  /** Send ops (an undo, a redo, Claude's edit); returns the step that undoes them. */
+  ops(ops: Op[], agent?: 'claude'): UndoStep | null {
     if (!this.editable || !this.doc) return null;
-    const r = this.doc.local(ops);
+    const r = this.doc.local(ops, agent ? { user: this.profile.id, agent } : undefined);
     if (!r) return null;
     this.push(r.batch);
     return r.undo;
