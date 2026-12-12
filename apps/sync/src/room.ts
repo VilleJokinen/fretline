@@ -40,7 +40,24 @@ export const LIMITS = {
   catchUpBatches: 2_000,
   inviteDays: { default: 7, max: 30 },
   inviteUses: { default: 10, max: 50 },
+  historySessions: 200,
+  /** Bytes of one song's edit log (its history). A long band's year of editing is far below this. */
+  logBytes: 300_000_000,
 } as const;
+
+/** A pause longer than this ends an editing session in the history. */
+export const SESSION_GAP_MS = 10 * 60_000;
+
+export interface HistorySession {
+  user: string;
+  agent?: 'claude';
+  /** First and last batch of the session. */
+  from: number;
+  to: number;
+  start: number;
+  end: number;
+  batches: number;
+}
 
 export class RoomError extends Error {
   constructor(
@@ -89,9 +106,10 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS members (id TEXT PRIMARY KEY, name TEXT NOT NULL, color TEXT NOT NULL, role TEXT NOT NULL, joined INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS devices (hash TEXT PRIMARY KEY, member TEXT NOT NULL, created INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS invites (hash TEXT PRIMARY KEY, role TEXT NOT NULL, uses INTEGER NOT NULL, expires INTEGER NOT NULL, by TEXT NOT NULL)',
-  'CREATE TABLE IF NOT EXISTS songs (id TEXT PRIMARY KEY, seq INTEGER NOT NULL, bytes INTEGER NOT NULL, created INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS songs (id TEXT PRIMARY KEY, seq INTEGER NOT NULL, bytes INTEGER NOT NULL, created INTEGER NOT NULL, logBytes INTEGER NOT NULL DEFAULT 0)',
   'CREATE TABLE IF NOT EXISTS state (song TEXT NOT NULL, k TEXT NOT NULL, v TEXT NOT NULL, PRIMARY KEY (song, k))',
-  'CREATE TABLE IF NOT EXISTS log (song TEXT NOT NULL, seq INTEGER NOT NULL, id TEXT NOT NULL, author TEXT NOT NULL, at INTEGER NOT NULL, ops TEXT NOT NULL, PRIMARY KEY (song, seq))',
+  // `prev`: each op's key as it was before, so the song can be shown as it was at any seq.
+  'CREATE TABLE IF NOT EXISTS log (song TEXT NOT NULL, seq INTEGER NOT NULL, id TEXT NOT NULL, author TEXT NOT NULL, at INTEGER NOT NULL, ops TEXT NOT NULL, prev TEXT NOT NULL, PRIMARY KEY (song, seq))',
   'CREATE INDEX IF NOT EXISTS log_id ON log (song, id)',
 ];
 
@@ -324,31 +342,98 @@ export class Room {
     }
     const author = b.author?.agent === 'claude' ? { user: by.id, agent: 'claude' as const } : { user: by.id };
     return this.sql.tx(() => {
-      const row = this.sql.exec('SELECT seq, bytes FROM songs WHERE id = ?', song)[0]!;
+      const row = this.sql.exec('SELECT seq, bytes, logBytes FROM songs WHERE id = ?', song)[0]!;
       let bytes = Number(row.bytes);
+      const prev = new Map<string, string | null>();
       for (const op of ops) {
-        const old = this.sql.exec('SELECT length(k) + length(v) AS n FROM state WHERE song = ? AND k = ?', song, op.k)[0];
-        if (old) bytes -= Number(old.n);
-        if (op.v !== undefined) bytes += op.k.length + JSON.stringify(op.v).length;
+        if (prev.has(op.k)) continue;
+        const old = this.sql.exec('SELECT v FROM state WHERE song = ? AND k = ?', song, op.k)[0];
+        if (!prev.has(op.k)) prev.set(op.k, old ? (old.v as string) : null);
+      }
+      // Size after the batch: every key it touches, as it ends up.
+      const after = new Map<string, Json | undefined>();
+      for (const op of ops) after.set(op.k, op.v);
+      for (const [k, v] of after) {
+        const old = prev.get(k);
+        if (old !== null && old !== undefined) bytes -= k.length + old.length;
+        if (v !== undefined) bytes += k.length + JSON.stringify(v).length;
       }
       if (bytes > LIMITS.songBytes) return reject('The song is at its size limit.');
+      const prevText = JSON.stringify([...prev]);
+      const logBytes = Number(row.logBytes) + text.length + prevText.length;
+      if (logBytes > LIMITS.logBytes) return reject('This song’s history is full. Make a copy and share that instead.');
       for (const op of ops) {
         if (op.v === undefined) this.sql.exec('DELETE FROM state WHERE song = ? AND k = ?', song, op.k);
         else this.sql.exec('INSERT OR REPLACE INTO state (song, k, v) VALUES (?, ?, ?)', song, op.k, JSON.stringify(op.v));
       }
       const seq = Number(row.seq) + 1;
       const at = this.now();
-      this.sql.exec('UPDATE songs SET seq = ?, bytes = ? WHERE id = ?', seq, bytes, song);
+      this.sql.exec('UPDATE songs SET seq = ?, bytes = ?, logBytes = ? WHERE id = ?', seq, bytes, logBytes, song);
       this.sql.exec(
-        'INSERT INTO log (song, seq, id, author, at, ops) VALUES (?, ?, ?, ?, ?, ?)',
+        'INSERT INTO log (song, seq, id, author, at, ops, prev) VALUES (?, ?, ?, ?, ?, ?, ?)',
         song,
         seq,
         id,
         JSON.stringify(author),
         at,
         text,
+        prevText,
       );
       return { ok: true as const, msg: { t: 'batch' as const, song, b: { seq, id, author, at, ops } } };
     });
+  }
+
+  // ── History (docs/22#sync-history-undo-autosave) ─────────────────────────────────────────
+
+  /**
+   * Editing sessions, newest first: a member's batches with no pause over `gapMs` between them
+   * (another member's batches in between don't split a session). `to` is the seq after it.
+   */
+  history(song: string, gapMs = SESSION_GAP_MS): HistorySession[] {
+    if (this.seqOf(song) === null) throw new RoomError(404, 'No such song.');
+    const open = new Map<string, HistorySession>();
+    const out: HistorySession[] = [];
+    for (const r of this.sql.exec('SELECT seq, author, at FROM log WHERE song = ? ORDER BY seq', song)) {
+      const a = JSON.parse(r.author as string) as { user: string; agent?: 'claude' };
+      const who = a.agent ? `${a.user}/${a.agent}` : a.user;
+      const seq = Number(r.seq);
+      const at = Number(r.at);
+      const s = open.get(who);
+      if (s && at - s.end <= gapMs) {
+        s.to = seq;
+        s.end = at;
+        s.batches++;
+      } else {
+        const n: HistorySession = {
+          user: a.user,
+          ...(a.agent ? { agent: a.agent } : {}),
+          from: seq,
+          to: seq,
+          start: at,
+          end: at,
+          batches: 1,
+        };
+        open.set(who, n);
+        out.push(n);
+      }
+    }
+    return out.sort((x, y) => y.to - x.to).slice(0, LIMITS.historySessions);
+  }
+
+  /** The song's keys as they were right after batch `seq` (0 = as it was shared). */
+  keysAt(song: string, seq: number): Record<string, Json> {
+    const now = this.seqOf(song);
+    if (now === null) throw new RoomError(404, 'No such song.');
+    if (!Number.isInteger(seq) || seq < 0 || seq > now) throw new RoomError(400, 'Bad version.');
+    const keys = new Map<string, string>();
+    for (const r of this.sql.exec('SELECT k, v FROM state WHERE song = ?', song)) keys.set(r.k as string, r.v as string);
+    for (const r of this.sql.exec('SELECT prev FROM log WHERE song = ? AND seq > ? ORDER BY seq DESC', song, seq))
+      for (const [k, v] of JSON.parse(r.prev as string) as [string, string | null][]) {
+        if (v === null) keys.delete(k);
+        else keys.set(k, v);
+      }
+    const out: Record<string, Json> = {};
+    for (const [k, v] of keys) out[k] = JSON.parse(v) as Json;
+    return out;
   }
 }

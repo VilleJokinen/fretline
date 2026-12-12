@@ -221,3 +221,40 @@ describe('ordering', () => {
     expect(a.take('error').some((e) => e.code === 'rate')).toBe(true);
   });
 });
+
+describe('history', () => {
+  const op = (title: string) => [{ k: 'meta/title', v: title }];
+  test('sessions per member split by pauses, and the song as it was after any batch', async () => {
+    const s = await setup();
+    const { token } = await s.room.invite(s.owner);
+    const band = (await s.room.join(token, profile('band'))).member;
+    const send = (m: typeof band, id: string, title: string) =>
+      expect(s.room.order(m, LIVE_PROTOCOL, 'song1', { id, ops: op(title) }).ok).toBe(true);
+    send(s.owner, 'a1', 'One');
+    s.tick(60_000);
+    send(band, 'b1', 'Two');
+    s.tick(60_000);
+    send(s.owner, 'a2', 'Three');
+    s.tick(60 * 60_000);
+    send(s.owner, 'a3', 'Four');
+    const h = s.room.history('song1');
+    expect(h.map((x) => [x.user.slice(0, 4), x.from, x.to, x.batches])).toEqual([
+      ['vill', 4, 4, 1],
+      ['vill', 1, 3, 2],
+      ['band', 2, 2, 1],
+    ]);
+    expect(s.room.keysAt('song1', 0)['meta/title']).toBe('Test');
+    expect(s.room.keysAt('song1', 2)['meta/title']).toBe('Two');
+    expect(s.room.keysAt('song1', 4)['meta/title']).toBe('Four');
+    expect(() => s.room.keysAt('song1', 9)).toThrow('Bad version');
+  });
+
+  test('keys added later are gone in earlier versions', async () => {
+    const s = await setup();
+    expect(s.room.order(s.owner, LIVE_PROTOCOL, 'song1', { id: 'x', ops: [{ k: 'meta/artist', v: 'Band' }] }).ok).toBe(true);
+    expect(s.room.order(s.owner, LIVE_PROTOCOL, 'song1', { id: 'y', ops: [{ k: 'meta/artist' }] }).ok).toBe(true);
+    expect(s.room.keysAt('song1', 0)['meta/artist']).toBeUndefined();
+    expect(s.room.keysAt('song1', 1)['meta/artist']).toBe('Band');
+    expect(s.room.keysAt('song1', 2)['meta/artist']).toBeUndefined();
+  });
+});

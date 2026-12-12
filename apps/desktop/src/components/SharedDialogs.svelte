@@ -6,10 +6,13 @@
   let joinDlg: HTMLDialogElement;
   let text = $state('');
   let copied = $state(false);
+  let removing = $state<string | null>(null);
+  const me = $derived(app.shared.members.find((m) => m.id === app.settings.profile.id));
 
   $effect(() => {
     if (app.shared.shareOpen && !shareDlg.open) {
       copied = false;
+      removing = null;
       shareDlg.showModal();
     }
     if (!app.shared.shareOpen && shareDlg.open) shareDlg.close();
@@ -52,6 +55,30 @@
     <button disabled={!app.shared.link} onclick={copy}>{copied ? 'Copied' : 'Copy'}</button>
   </div>
   {#if app.shared.error}<p class="err" role="alert">{app.shared.error}</p>{/if}
+  {#if app.shared.members.length}
+    <h3>People</h3>
+    <ul class="people">
+      {#each app.shared.members as m (m.id)}
+        <li class:off={!app.shared.online.includes(m.id)}>
+          <span class="dot" style:background={m.color}></span>
+          <span class="name">{m.name}{m.id === app.settings.profile.id ? ' (you)' : ''}</span>
+          <span class="role">{m.role}</span>
+          {#if me?.role === 'owner' && m.id !== me.id}
+            <span class="rm">
+              {#if removing === m.id}
+                <span class="ask">Remove {m.name}?</span>
+                <button onclick={() => ((removing = null), void app.shared.removeMember(m.id))}>Yes</button>
+                <button onclick={() => (removing = null)}>No</button>
+              {:else}
+                <button aria-label="Remove {m.name}" onclick={() => (removing = m.id)}>Remove</button>
+              {/if}
+            </span>
+          {/if}
+        </li>
+      {/each}
+    </ul>
+    <p class="note">Removing someone stops their access at once; their copy on their device stays.</p>
+  {/if}
   <div class="actions"><button class="primary" onclick={closeShare}>Close</button></div>
 </dialog>
 
@@ -97,6 +124,47 @@
     flex: 1;
     width: 100%;
     min-width: 0;
+  }
+  h3 {
+    margin: 16px 0 6px;
+    font-size: 14px;
+  }
+  .people {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .people li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 0;
+    border-top: 1px solid var(--border);
+  }
+  .people li.off .dot,
+  .people li.off .name {
+    opacity: 0.45;
+  }
+  .dot {
+    width: 10px;
+    height: 10px;
+    flex: none;
+    border-radius: 50%;
+  }
+  .role,
+  .note {
+    color: var(--text-dim);
+    font-size: 12px;
+  }
+  .note {
+    margin: 8px 0 0;
+  }
+  .rm {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
   }
   .err {
     margin: 10px 0 0;

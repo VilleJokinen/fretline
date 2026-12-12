@@ -106,7 +106,19 @@ test('make shared, join with the link, edit together, undo own change, copy', as
   await app(a, (x) => x.rec.rename(0, 'e2etake', 'Ville solo'));
   await expect.poll(() => app(b, (x) => x.rec.takesOf(0)[0]?.name)).toBe('Ville solo');
 
+  // History: sessions by person; restoring the first version takes both notes away, for both.
   await b.keyboard.press('Escape');
+  await a.keyboard.press('Escape');
+  await app(a, (x) => x.openHistory());
+  await expect(a.locator('dialog[open]').getByText('Bandmate')).toBeVisible();
+  await a.getByRole('button', { name: 'Restore to how it was shared' }).click();
+  await expect.poll(async () => (await beat(b, 1)).notes.some((n: any) => n.s === 3)).toBe(false);
+  await a.keyboard.press('Escape');
+  // The owner sees the bandmate in People.
+  await a.getByRole('button', { name: 'Share link for Shared E2E' }).click({ force: true });
+  await expect(a.locator('dialog[open]').getByText('Bandmate')).toBeVisible();
+  await a.keyboard.press('Escape');
+
   await b.getByRole('button', { name: 'Make a copy of Shared E2E' }).click({ force: true });
   await expect.poll(() => app(b, (x) => x.listed.some((e: any) => e.source === 'imported' && e.title === 'Shared E2E (copy)'))).toBe(true);
 });

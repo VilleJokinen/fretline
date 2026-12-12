@@ -24,23 +24,56 @@
 
 <dialog bind:this={dialog} aria-labelledby="history-title" oncancel={() => (app.historyOpen = false)}>
   <h2 id="history-title">History: {app.current?.title}</h2>
-  <p class="sub">The last 20 versions. Restoring one saves it as the newest version, so you can undo that too.</p>
-  <ul>
-    {#each app.revisions as r (r.revision)}
-      <li>
-        <span class="rev">#{r.revision}</span>
-        <span class="who" class:claude={r.updatedBy === 'claude'}>{who(r.updatedBy)}</span>
-        <span class="when">{when(r.updatedAt)}</span>
-        {#if r.current}
-          <span class="now">Current</span>
-        {:else}
-          <button onclick={() => void app.restoreRevision(r.revision)} aria-label="Restore version {r.revision}">Restore</button>
-        {/if}
-      </li>
-    {:else}
-      <li class="sub">No earlier versions yet.</li>
-    {/each}
-  </ul>
+  {#if app.current?.source === 'shared'}
+    <p class="sub">
+      Who changed what, in editing sessions. Restoring brings the song back to how it was after that session, for everyone; you can restore away from it
+      again.
+    </p>
+    <ul>
+      {#each app.shared.sessions as x, i (x.to)}
+        <li class="shared">
+          <span class="dot" style:background={x.color}></span>
+          <span class="name">{x.name}</span>
+          <span class="when">{when(new Date(x.end).toISOString())}</span>
+          <span class="when">{x.batches === 1 ? '1 edit' : `${x.batches} edits`}</span>
+          {#if i === 0}
+            <span class="now">Current</span>
+          {:else}
+            <button onclick={() => void app.shared.restore(x.to)} aria-label="Restore to after {x.name}’s session">Restore</button>
+          {/if}
+        </li>
+      {:else}
+        <li class="sub">No edits yet.</li>
+      {/each}
+      {#if app.shared.sessions.length}
+        <li class="shared">
+          <span class="dot"></span>
+          <span class="name">As it was shared</span>
+          <span class="when"></span>
+          <span class="when"></span>
+          <button onclick={() => void app.shared.restore(0)} aria-label="Restore to how it was shared">Restore</button>
+        </li>
+      {/if}
+    </ul>
+  {:else}
+    <p class="sub">The last 20 versions. Restoring one saves it as the newest version, so you can undo that too.</p>
+    <ul>
+      {#each app.revisions as r (r.revision)}
+        <li>
+          <span class="rev">#{r.revision}</span>
+          <span class="who" class:claude={r.updatedBy === 'claude'}>{who(r.updatedBy)}</span>
+          <span class="when">{when(r.updatedAt)}</span>
+          {#if r.current}
+            <span class="now">Current</span>
+          {:else}
+            <button onclick={() => void app.restoreRevision(r.revision)} aria-label="Restore version {r.revision}">Restore</button>
+          {/if}
+        </li>
+      {:else}
+        <li class="sub">No earlier versions yet.</li>
+      {/each}
+    </ul>
+  {/if}
   <div class="actions">
     <button onclick={() => (app.historyOpen = false)}>Close</button>
   </div>
@@ -83,6 +116,15 @@
     padding: 6px 0;
     border-top: 1px solid var(--border);
     font-variant-numeric: tabular-nums;
+  }
+  li.shared {
+    grid-template-columns: 10px 1fr auto auto auto;
+  }
+  .dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--border);
   }
   .rev,
   .when {

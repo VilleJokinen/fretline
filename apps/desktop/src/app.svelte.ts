@@ -1173,11 +1173,17 @@ export class App {
 
   get canShowHistory(): boolean {
     const cur = this.current;
+    if (cur?.source === 'shared') return this.shared.state === 'online';
     return !!cur && cur.format === 'json' && cur.source === 'imported' && !!this.library.history && !!this.library.readRevision;
   }
 
   async openHistory(): Promise<void> {
     const cur = this.current;
+    if (cur?.source === 'shared') {
+      if (!this.canShowHistory) return this.notify('A shared song’s history needs a connection.');
+      if (await this.shared.loadHistory()) this.historyOpen = true;
+      return;
+    }
     if (!cur || !this.canShowHistory) return this.notify('Only your library’s Fretline songs (Song JSON) keep a history.');
     await this.flushSave();
     this.revisions = await this.library.history!(cur.id);
