@@ -8,6 +8,7 @@ import * as z from 'zod/v4';
 import type { ServerContext } from './context.ts';
 import { ToolError } from './errors.ts';
 import { applyPatch, type PatchOp } from './patch.ts';
+import { isSharedId } from './library.ts';
 import { diagnosticsText, fail, guard, ok } from './result.ts';
 import { critiqueBrief } from './critique.ts';
 import { reviewSong } from './review.ts';
@@ -23,7 +24,9 @@ import { parseSelection, resolveSelection, selectionText } from './selection.ts'
 const songInput = z
   .union([z.record(z.string(), z.unknown()), z.string()])
   .describe('A complete Fretline Song JSON v1 document (object, or a JSON string). Call get_format_spec for the format.');
-const id = z.string().describe('Song id (26-character ULID) from list_songs or create_song.');
+const id = z
+  .string()
+  .describe('Song id from list_songs or create_song: a 26-character ULID, or shared-… for the shared song open in Fretline.');
 const baseRevision = z
   .number()
   .int()
@@ -252,6 +255,8 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
 
   /** Refuse to write a song the user has unsaved edits to in the app's editor (tab editor plan, E3). */
   const notWhileEditing = async (songId: string) => {
+    // Shared songs merge live edits, so a bandmate (or the user) typing doesn't block Claude.
+    if (isSharedId(songId)) return;
     const { editor } = await readAppStatus(root, ctx.now().getTime());
     if (editor?.songId === songId && editor.dirty)
       throw new ToolError(
@@ -266,6 +271,13 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
     if (!c.ok || !c.song) return invalid(c);
     await notWhileEditing(songId);
     const saved = await lib.update(songId, base, c.song);
+    if (isSharedId(songId)) {
+      log.info(`${tool} ${songId} → sent to the shared song`);
+      return ok(
+        `Sent to the shared song in Fretline (${counts(c.diagnostics)}). Everyone in it sees the change in a moment; edits bandmates made meanwhile are kept. Call get_song for the new revision before changing it again.${warningNote(c.diagnostics)}`,
+        { id: songId, shared: true, diagnostics: c.diagnostics },
+      );
+    }
     log.info(`${tool} ${songId} → revision ${saved.revision}`);
     return ok(`Saved revision ${saved.revision} (${counts(c.diagnostics)}).${warningNote(c.diagnostics)}`, {
       id: songId,

@@ -118,12 +118,12 @@ export class LiveDoc {
     return this.local(ops);
   }
 
-  /** Send ops made some other way (an undo, a restore). */
-  local(ops: Op[]): { batch: Batch; undo: UndoStep } | null {
+  /** Send ops made some other way (an undo, a restore, Claude's edit with `author.agent`). */
+  local(ops: Op[], author: Author = this.author): { batch: Batch; undo: UndoStep } | null {
     const valid = ops.filter(validOp);
     if (!valid.length) return null;
     const undo: UndoStep = { changes: valid.map((op) => ({ k: op.k, before: this.shown.get(op.k), after: op.v })) };
-    const batch: Batch = { id: `${this.clientId}:${++this.counter}`, author: this.author, ops: valid };
+    const batch: Batch = { id: `${this.clientId}:${++this.counter}`, author, ops: valid };
     this.pending.push(batch);
     for (const op of valid) {
       this.pendingKeys.set(op.k, (this.pendingKeys.get(op.k) ?? 0) + 1);

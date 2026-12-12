@@ -26,6 +26,8 @@ export interface SongSummary {
   /** json | atex | gp | musicxml */
   format: string;
   revision?: number;
+  /** A shared song (docs/22), open in Fretline: edits go to everyone in it, only while it's editable. */
+  shared?: { editable: boolean };
 }
 
 export type StoredSong =
@@ -46,6 +48,21 @@ function formatOf(file: string): string | undefined {
   return undefined;
 }
 
+/** Shared songs (docs/22) live on a sync server; the app mirrors the open one to runtime/shared/. */
+export const SHARED_RE = /^shared-[A-Za-z0-9_-]{1,56}$/;
+export const isSharedId = (id: string): boolean => SHARED_RE.test(id);
+
+interface SharedFile {
+  v: 1;
+  id: string;
+  title?: string;
+  /** The song's version on the sync server; revision = seq + 1 here. */
+  seq: number;
+  editable: boolean;
+  song: Song;
+  updatedAt?: string;
+}
+
 const revisionOf = (song: { meta?: { revision?: unknown } }): number =>
   typeof song.meta?.revision === 'number' && song.meta.revision >= 1 ? song.meta.revision : 1;
 
@@ -53,6 +70,8 @@ export class Library {
   private readonly now: () => Date;
   private readonly maxWrites: number;
   private readonly writes: number[] = [];
+  /** Shared songs as read here, by revision: the base Claude's edit is measured from. */
+  private readonly sharedSeen = new Map<string, Map<number, Song>>();
 
   constructor(
     readonly root: string,
@@ -72,7 +91,33 @@ export class Library {
     return undefined;
   }
 
+  private async sharedFile(id: string): Promise<SharedFile | undefined> {
+    if (!isSharedId(id)) return undefined;
+    const f = await readJson<SharedFile>(inside(this.root, 'runtime', 'shared', `${id}.json`));
+    return f && f.v === 1 && f.id === id && f.song && typeof f.seq === 'number' ? f : undefined;
+  }
+
+  private sharedSummary(f: SharedFile): SongSummary {
+    const meta = (f.song.meta ?? {}) as Record<string, unknown>;
+    const s: SongSummary = {
+      id: f.id,
+      title: typeof meta.title === 'string' ? meta.title : (f.title ?? '(untitled)'),
+      tags: [],
+      updatedAt: f.updatedAt ?? this.now().toISOString(),
+      kind: 'json',
+      format: 'json',
+      revision: f.seq + 1,
+      shared: { editable: f.editable },
+    };
+    if (typeof meta.artist === 'string') s.artist = meta.artist;
+    return s;
+  }
+
   async summary(id: string): Promise<SongSummary | undefined> {
+    if (isSharedId(id)) {
+      const f = await this.sharedFile(id);
+      return f && this.sharedSummary(f);
+    }
     const dir = songDir(this.root, id);
     const found = await this.songFile(dir);
     if (!found) return undefined;
@@ -99,10 +144,29 @@ export class Library {
   async list(): Promise<SongSummary[]> {
     const ids = (await readdir(join(this.root, 'library')).catch(() => [] as string[])).filter((n) => ULID_RE.test(n));
     const all = await Promise.all(ids.map((id) => this.summary(id).catch(() => undefined)));
-    return all.filter((s): s is SongSummary => !!s).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    const shared = (await readdir(join(this.root, 'runtime', 'shared')).catch(() => [] as string[]))
+      .filter((n) => n.endsWith('.json'))
+      .map((n) => n.slice(0, -5))
+      .filter(isSharedId);
+    const sharedAll = await Promise.all(shared.map((id) => this.summary(id).catch(() => undefined)));
+    return [...sharedAll, ...all].filter((s): s is SongSummary => !!s).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }
 
   async get(id: string): Promise<StoredSong> {
+    if (isSharedId(id)) {
+      const f = await this.sharedFile(id);
+      if (!f)
+        throw new ToolError(
+          'E_NOT_FOUND',
+          `Shared song ${id} isn't open in Fretline. Claude can only read and edit the shared song that is open.`,
+        );
+      const revision = f.seq + 1;
+      const seen = this.sharedSeen.get(id) ?? new Map<number, Song>();
+      seen.set(revision, f.song);
+      while (seen.size > 20) seen.delete(seen.keys().next().value!);
+      this.sharedSeen.set(id, seen);
+      return { id, kind: 'json', revision, song: f.song };
+    }
     const dir = songDir(this.root, id);
     const found = await this.songFile(dir);
     if (!found) throw notFound(id);
@@ -147,8 +211,38 @@ export class Library {
     return { id, revision: 1, song: stamped };
   }
 
+  /**
+   * Change the open shared song: the app sends what changed between the version Claude read
+   * (`baseRevision`) and `song`, so bandmates' edits since then are kept (docs/09#commands).
+   */
+  async updateShared(id: string, baseRevision: number, song: Song): Promise<{ id: string; revision: number; song: Song }> {
+    const f = await this.sharedFile(id);
+    if (!f) throw new ToolError('E_NOT_FOUND', `Shared song ${id} isn't open in Fretline.`);
+    if (!f.editable)
+      throw new ToolError(
+        'E_EDITING',
+        'This shared song can’t be edited right now: Fretline is offline or the user can only listen to it.',
+      );
+    const base = this.sharedSeen.get(id)?.get(baseRevision) ?? (f.seq + 1 === baseRevision ? f.song : undefined);
+    if (!base)
+      throw new ToolError(
+        'E_CONFLICT',
+        `Revision ${baseRevision} of this shared song isn't known here. Call get_song and re-apply your change.`,
+      );
+    this.takeWriteSlot();
+    const now = this.now();
+    await io(() =>
+      atomicWrite(
+        join(this.root, 'runtime', 'commands', `${ulid(now.getTime())}.json`),
+        JSON.stringify({ v: 1, cmd: 'sharedEdit', songId: id, base, song, createdAt: now.toISOString() }),
+      ),
+    );
+    return { id, revision: baseRevision, song };
+  }
+
   /** Replace a JSON song. `baseRevision` must match the stored revision. */
   async update(id: string, baseRevision: number, song: Song): Promise<{ id: string; revision: number; song: Song }> {
+    if (isSharedId(id)) return this.updateShared(id, baseRevision, song);
     const current = await this.getJson(id);
     checkRevision(current.revision, baseRevision);
     this.takeWriteSlot();
@@ -177,6 +271,8 @@ export class Library {
 
   /** Move to trash/ (recoverable for 30 days). */
   async delete(id: string): Promise<{ id: string; title: string }> {
+    if (isSharedId(id))
+      throw new ToolError('E_INVALID', 'Shared songs are left or deleted in Fretline (Library → Shared songs), not by Claude.');
     const dir = songDir(this.root, id);
     const s = await this.summary(id);
     if (!s) throw notFound(id);

@@ -717,6 +717,28 @@ async fn runtime_take_commands(state: State<'_, AppState>) -> Result<Vec<Value>,
     blocking(move || Ok(runtime::take_commands(&root, runtime::now_ms()))).await
 }
 
+/// The open shared song, as `runtime/shared/<id>.json` for the MCP server (docs/09).
+#[tauri::command]
+async fn runtime_shared_write(
+    state: State<'_, AppState>,
+    id: String,
+    text: String,
+) -> Result<(), String> {
+    let root = state.root.clone();
+    blocking(move || runtime::write_shared(&root, &id, &text).map_err(|e| e.to_string())).await
+}
+
+/// Remove every `runtime/shared/*.json`: no shared song is open any more.
+#[tauri::command]
+async fn runtime_shared_clear(state: State<'_, AppState>) -> Result<(), String> {
+    let root = state.root.clone();
+    blocking(move || {
+        runtime::clear_shared(&root);
+        Ok(())
+    })
+    .await
+}
+
 /// Heartbeat every 2 s; poll the command queue every 250 ms and ping the UI.
 fn start_runtime(app: &tauri::AppHandle, root: PathBuf, ui: Arc<Mutex<runtime::UiState>>) {
     let handle = app.clone();
@@ -864,6 +886,8 @@ pub fn run() {
             stats_last_practiced,
             runtime_report,
             runtime_take_commands,
+            runtime_shared_write,
+            runtime_shared_clear,
             mcp_info,
             mcp_install,
             mcp_open_extension,
@@ -915,6 +939,7 @@ pub fn run() {
             if let RunEvent::Exit = event {
                 if let Some(state) = app.try_state::<AppState>() {
                     runtime::remove_heartbeat(&state.root);
+                    runtime::clear_shared(&state.root);
                 }
                 if let Some(rec) = app.try_state::<recorder::Recorder>() {
                     rec.close();

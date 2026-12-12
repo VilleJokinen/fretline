@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ToolError } from '../src/errors.ts';
 import { Library } from '../src/library.ts';
@@ -99,5 +99,56 @@ describe('Library', () => {
     expect(() => songDir('/data', '01je8q7z3k5v9x2m4n6p8r0t1w')).toThrow(ToolError);
     expect(() => inside('/data', '..', 'etc')).toThrow(ToolError);
     expect(songDir('/data', '01JE8Q7Z3K5V9X2M4N6P8R0T1W')).toContain('01JE8Q7Z3K5V9X2M4N6P8R0T1W');
+  });
+});
+
+describe('shared songs (docs/22)', () => {
+  const ID = 'shared-0123456789abcdef-AbC_-123xyZ0';
+  const put = (root: string, seq: number, title: string, editable = true) => {
+    const song = fixture('valid/minimal.json');
+    song.meta.title = title;
+    mkdirSync(join(root, 'runtime', 'shared'), { recursive: true });
+    writeFileSync(join(root, 'runtime', 'shared', `${ID}.json`), JSON.stringify({ v: 1, id: ID, seq, editable, song }));
+    return song;
+  };
+
+  test('the open shared song is listed and read, revision = seq + 1', async () => {
+    const l = lib();
+    put(l.root, 4, 'Band song');
+    const list = await l.list();
+    expect(list.map((s) => [s.id, s.title, s.revision, s.shared])).toEqual([[ID, 'Band song', 5, { editable: true }]]);
+    const s = await l.get(ID);
+    expect(s.kind === 'json' && s.revision).toBe(5);
+  });
+
+  test('an edit becomes a sharedEdit command with the version Claude read as its base', async () => {
+    const l = lib();
+    put(l.root, 4, 'Before');
+    await l.get(ID);
+    put(l.root, 6, 'A bandmate changed it'); // the song moved on meanwhile
+    const next = fixture('valid/minimal.json');
+    next.meta.title = 'Claude';
+    await l.update(ID, 5, next);
+    const dir = join(l.root, 'runtime', 'commands');
+    const [file] = readdirSync(dir);
+    const cmd = JSON.parse(readFileSync(join(dir, file!), 'utf8'));
+    expect(cmd).toMatchObject({
+      v: 1,
+      cmd: 'sharedEdit',
+      songId: ID,
+      base: { meta: { title: 'Before' } },
+      song: { meta: { title: 'Claude' } },
+    });
+  });
+
+  test('unknown base, offline song, not open, delete: refused', async () => {
+    const l = lib();
+    expect(await code(l.get(ID))).toBe('E_NOT_FOUND');
+    put(l.root, 1, 'X');
+    expect(await code(l.update(ID, 9, fixture('valid/minimal.json')))).toBe('E_CONFLICT');
+    put(l.root, 1, 'X', false);
+    expect(await code(l.update(ID, 2, fixture('valid/minimal.json')))).toBe('E_EDITING');
+    expect(await code(l.delete(ID))).toBe('E_INVALID');
+    expect(await code(l.get('shared-../../x'))).toBe('E_NOT_FOUND');
   });
 });
