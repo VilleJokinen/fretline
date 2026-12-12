@@ -4,6 +4,21 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-12
+
+A stage view for practising from the guitar, tablet and phone layouts, undo for deleted takes, and a faster tab editor.
+
+### Added
+
+- Practice mode stage view: large fret numbers you can read from the guitar, beat lights that follow playback, and a big visual count-in. Zooming by hand works on stage, with a Fit button to return to the fitted size; leaving practice mode restores the song's own zoom.
+- Tablet and phone layouts. Below 1100px the library opens as a drawer, the Record panel as a sheet and Tracks from the bottom; the transport wraps to two rows, dialogs fit the screen and touch targets are at least 44px. Phones get a reduced player (score, section bar, play, stop, loop and speed) with the rest in an overflow menu. Editing needs a tablet or computer.
+- Deleting a recorded take can be undone from the toast. The audio is only removed once the toast expires or the app closes.
+- Tab editor: click the fretboard to enter notes; hover box and drag-select on the score; an optional Insert mode; hear each beat as you type it, and Alt+←/→ to step and listen; the note length carries forward (Next length pen); → on the song's last beat adds a bar; a bend type picker; notes a rhythm edit removes flash briefly; key hints on an empty song; the editor's keys in F1 and its commands in Ctrl+K.
+
+### Changed
+
+- Edit on an example song now edits a copy, so the example stays as it was.
+
 ## [0.8.0] - 2026-12-11
 
 New views (fretboard, highway), Claude can control playback and the mix, and transcription gets a lot better, behind an experimental switch.
@@ -216,7 +231,8 @@ First public release.
 
 - Windows x64 only. Installers and binaries are not code-signed, so SmartScreen warns on first run.
 
-[Unreleased]: https://github.com/VilleJokinen/fretline/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/VilleJokinen/fretline/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/VilleJokinen/fretline/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/VilleJokinen/fretline/compare/v0.7.0...v0.8.0
 [0.5.0]: https://github.com/VilleJokinen/fretline/compare/v0.4.3...v0.5.0
 [0.4.3]: https://github.com/VilleJokinen/fretline/compare/v0.4.2...v0.4.3
