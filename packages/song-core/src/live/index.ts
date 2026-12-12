@@ -4,3 +4,4 @@ export * from './position.ts';
 export * from './keys.ts';
 export { flatten, layout, cleanUp } from './flatten.ts';
 export * from './doc.ts';
+export * from './protocol.ts';

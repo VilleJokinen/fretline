@@ -1,0 +1,53 @@
+// The sync protocol between Fretline and its sync server (apps/sync, docs/22). JSON messages
+// over one WebSocket per room; the HTTP calls around it are in apps/sync/README.md.
+
+import type { Batch, Sequenced } from './doc.ts';
+import type { Json } from './keys.ts';
+
+/** Bumped when the keyed model or its repair changes; older clients may view but not edit. */
+export const LIVE_PROTOCOL = 1;
+
+export type Role = 'owner' | 'editor' | 'viewer';
+
+export interface Member {
+  /** Profile id. */
+  id: string;
+  name: string;
+  color: string;
+  role: Role;
+}
+
+/** Where someone is working, shown as their caret. Null when they left the song or Edit mode. */
+export interface Presence {
+  barId: string;
+  trackId: string;
+  /** Start of the caret's beat in the bar, in units. */
+  unit: number;
+  string: number;
+  /** Selection end, when there is one. */
+  to?: { barId: string; unit: number };
+}
+
+export type ClientMsg =
+  /** First message: authenticates with the device key; `have` = songs to follow → last seq seen (0 = none). */
+  | { t: 'hello'; key: string; protocol: number; have: Record<string, number> }
+  /** Follow one more song: batches after `have` (or a snapshot) follow. */
+  | { t: 'open'; song: string; have: number }
+  | { t: 'close'; song: string }
+  | { t: 'ops'; song: string; batch: Batch }
+  | { t: 'presence'; song: string; at: Presence | null }
+  | { t: 'ping' };
+
+export type ServerMsg =
+  | { t: 'welcome'; you: Member; members: Member[]; online: string[]; songs: { id: string; seq: number }[]; canEdit: boolean }
+  /** All keys of a song at `seq`; batches after it follow. */
+  | { t: 'snapshot'; song: string; seq: number; keys: Record<string, Json> }
+  | { t: 'batch'; song: string; b: Sequenced }
+  /** A batch the server refused (role, size, protocol): the client drops it from pending and resyncs. */
+  | { t: 'reject'; song: string; id: string; reason: string }
+  | { t: 'presence'; song: string; member: string; at: Presence | null }
+  | { t: 'members'; members: Member[]; online: string[] }
+  /** The song was added to or removed from the room. */
+  | { t: 'song'; id: string; removed?: boolean }
+  | { t: 'error'; code: 'auth' | 'protocol' | 'rate' | 'size' | 'gone'; message: string }
+  | { t: 'pong' };
