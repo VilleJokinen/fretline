@@ -117,11 +117,12 @@ The heartbeat's `openSongId` is null for the built-in demo songs, and `position.
   "tunings": [ { "name": "Drop C#", "strings": ["D#4","A#3","F#3","C#3","G#2","C#2"] } ],
   "shortcuts": { "play": "Space", "loop": "KeyL" },
   "claude": { "defaultTuning": "Drop C#" },
-  "updates": { "checkAtStartup": true, "skipVersion": null }
+  "updates": { "checkAtStartup": true, "skipVersion": null },
+  "profile": { "id": "k3v9x0q2m8r1t5ab", "name": "Ville", "color": "#e8a33d" }
 }
 ```
 
-`claude.defaultTuning` is exposed through `get_format_spec`, so Claude uses the user's tuning without being told every time. `updates` controls the startup update check ([12](12-dev-setup.md#updates)); `skipVersion` is the version the user chose to skip.
+`claude.defaultTuning` is exposed through `get_format_spec`, so Claude uses the user's tuning without being told every time. `updates` controls the startup update check ([12](12-dev-setup.md#updates)); `skipVersion` is the version the user chose to skip. `profile` is who you are in shared projects ([22](22-shared-projects.md#identity)): the id is made on first run (16 random base-36 characters, no account), name and colour are set in Settings → Sharing.
 
 ## Migrations
 

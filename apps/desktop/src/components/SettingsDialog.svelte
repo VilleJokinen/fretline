@@ -1,11 +1,11 @@
 <script lang="ts" module>
-  export type SettingsSection = 'general' | 'audio' | 'practice' | 'claude' | 'shortcuts' | 'updates';
+  export type SettingsSection = 'general' | 'audio' | 'practice' | 'claude' | 'sharing' | 'shortcuts' | 'updates';
   /** The dialog reopens on the section used last (for this run of the app). */
   let lastSection: SettingsSection = 'general';
 </script>
 
 <script lang="ts">
-  import { GUITAR_TUNINGS } from '@fretline/song-core';
+  import { GUITAR_TUNINGS, PROFILE_COLORS } from '@fretline/song-core';
   import { onDestroy } from 'svelte';
   import { claudeCodeCommand, claudeDesktopSnippet, serverState, type ConnectInfo, type ExtensionResult } from '../runtime/connect.ts';
   import ExtensionHelp from './ExtensionHelp.svelte';
@@ -40,6 +40,7 @@
     audio: 'M11 5 6 9H3v6h3l5 4V5zM16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12',
     practice: 'M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
     claude: 'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6',
+    sharing: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 19a6 6 0 0 1 12 0M16 6a3 3 0 0 1 0 5M18 14a5 5 0 0 1 3 5',
     shortcuts: 'M3 7h18v10H3zM7 11h1M11 11h1M15 11h1M8 14h8',
     updates: 'M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5',
   };
@@ -48,11 +49,12 @@
     audio: 'Audio',
     practice: 'Practice',
     claude: 'Claude',
+    sharing: 'Sharing',
     shortcuts: 'Shortcuts',
     updates: 'Updates',
   };
   const sections = $derived(
-    (['general', 'audio', 'practice', 'claude', 'shortcuts', 'updates'] as const).filter(
+    (['general', 'audio', 'practice', 'claude', 'sharing', 'shortcuts', 'updates'] as const).filter(
       (s) => (s !== 'updates' || app.updater) && (s !== 'claude' || app.claude),
     ),
   );
@@ -691,6 +693,35 @@
             </p>
           </details>
         {/if}
+      {:else if current === 'sharing'}
+        <h4>You</h4>
+        <label class="row">
+          <span class="lbl">Your name</span>
+          <input
+            type="text"
+            maxlength="40"
+            placeholder="Shown to bandmates"
+            value={app.settings.profile.name}
+            onchange={(e) => app.updateSettings((s) => (s.profile.name = e.currentTarget.value))}
+          />
+        </label>
+        <div class="row">
+          <span class="lbl" id="profile-color-label">Colour</span>
+          <div class="swatches" role="radiogroup" aria-labelledby="profile-color-label">
+            {#each PROFILE_COLORS as c, i (c)}
+              <label class="swatch" class:on={app.settings.profile.color === c} style:--swatch={c}>
+                <input
+                  type="radio"
+                  name="profile-color"
+                  aria-label={`Colour ${i + 1}`}
+                  checked={app.settings.profile.color === c}
+                  onchange={() => app.updateSettings((s) => (s.profile.color = c))}
+                />
+              </label>
+            {/each}
+          </div>
+        </div>
+        <p class="sub">Shared projects are coming. Your name and colour show next to your changes and your caret.</p>
       {:else if current === 'shortcuts'}
         <div class="inline">
           <input type="search" placeholder="Filter shortcuts" aria-label="Filter shortcuts" bind:value={filter} />
@@ -1013,6 +1044,35 @@
     gap: 10px;
   }
   .sound label.name {
+    cursor: pointer;
+  }
+  .swatches {
+    display: flex;
+    gap: 8px;
+  }
+  .swatch {
+    position: relative;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--swatch);
+    border: 2px solid transparent;
+    box-shadow: 0 0 0 1px var(--border);
+    cursor: pointer;
+  }
+  .swatch.on {
+    border-color: var(--surface);
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+  .swatch:has(input:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+  .swatch input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    margin: 0;
     cursor: pointer;
   }
   .small {

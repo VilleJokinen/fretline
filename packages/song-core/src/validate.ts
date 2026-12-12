@@ -191,8 +191,13 @@ function checkStructure(song: Song, bag: DiagnosticBag) {
     for (const [id, path] of ids) {
       if (!ID_PATTERNS[kind].test(id)) {
         const max = kind === 'track' ? 24 : 32;
+        const what =
+          kind === 'bar'
+            ? `letters, digits, "_" and "-", at most ${max} characters`
+            : `lowercase letters, digits and dashes, starting with a letter, at most ${max} characters`;
         bag.add('E005', path, `Invalid ${kind} id "${id}".`, {
-          hint: `Use lowercase letters, digits and dashes, starting with a letter, at most ${max} characters (e.g. "${suggestId(id) || kind}").`,
+          hint:
+            kind === 'bar' ? `Use ${what}, or leave bar ids out (the app adds them).` : `Use ${what} (e.g. "${suggestId(id) || kind}").`,
           actual: id,
         });
       }
@@ -208,6 +213,12 @@ function checkStructure(song: Song, bag: DiagnosticBag) {
   checkIds(
     'section',
     song.sections.map((s, i) => [s.id, ptr('sections', i, 'id')]),
+  );
+  checkIds(
+    'bar',
+    song.sections.flatMap((s, i) =>
+      s.bars.flatMap((b, j): [string, string][] => (b.id === undefined ? [] : [[b.id, ptr('sections', i, 'bars', j, 'id')]])),
+    ),
   );
   checkIds(
     'pattern',

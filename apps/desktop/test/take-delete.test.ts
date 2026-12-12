@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, jest, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, describe, expect, jest, test } from 'bun:test';
 import { plugin } from 'bun';
 import { compileModule } from 'svelte/compiler';
 import { addTake, emptyTakes, parseTakes, serializeTakes, type Take } from '../src/recording/takes.ts';
@@ -17,10 +17,21 @@ plugin({
 
 let RecordSession: typeof import('../src/recording/session.svelte.ts').RecordSession;
 let App: typeof import('../src/app.svelte.ts').App;
+// The app modules expect `window`. alphaTab, if another test file loads it while `window` is set,
+// takes that for a browser and patches `Element.prototype`: give it one, and take both away after,
+// so later test files (import-check) still see a plain runtime.
+const g = globalThis as { window?: unknown; Element?: unknown };
+const hadWindow = 'window' in g;
+const hadElement = 'Element' in g;
 beforeAll(async () => {
-  (globalThis as { window?: unknown }).window ??= globalThis;
+  g.window ??= globalThis;
+  g.Element ??= class Element {};
   ({ RecordSession } = await import('../src/recording/session.svelte.ts'));
   ({ App } = await import('../src/app.svelte.ts'));
+});
+afterAll(() => {
+  if (!hadWindow) delete g.window;
+  if (!hadElement) delete g.Element;
 });
 
 const take = (id: string, name: string, offsetMs = 0): Take => ({

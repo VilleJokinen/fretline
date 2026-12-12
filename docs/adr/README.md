@@ -12,5 +12,6 @@
 | [0008](0008-spessasynth-audio-engine.md) | SpessaSynth as an opt-in audio engine for per-track effects | accepted |
 | [0009](0009-editor-render-path.md) | Tab editor render path: Song JSON ops, alphaTab incremental render, own caret | accepted |
 | [0010](0010-native-recording-and-takes.md) | Native audio capture for recorded takes | accepted |
+| [0011](0011-live-editing-and-bar-ids.md) | Live shared editing: server-ordered key ops and stable bar ids | accepted |
 
 New ADR: copy [0000-template.md](0000-template.md), take the next number, open a PR.

@@ -2,6 +2,7 @@
  * App settings (docs/09 `settings.json`) and per-song view state (`view.json`).
  * Pure merge/clamp logic here; persistence goes through a `KeyValueStore`.
  */
+import { normalizeProfile, PROFILE_COLORS, type Profile } from '@fretline/song-core';
 import type { AdvanceRule, OnBad, OnTarget } from '../practice/speedTrainer.ts';
 
 export type Theme = 'dark' | 'light';
@@ -77,6 +78,8 @@ export interface Settings {
   /** Library list order, and whether the bundled example songs are listed. */
   library: { sort: LibrarySort; showExamples: boolean };
   shortcuts: Partial<Record<string, string>>;
+  /** Who you are in shared projects (docs/22#identity): made on first run, no account. */
+  profile: Profile;
   /** Read by the MCP server's get_format_spec (docs/09#settings-settingsjson). */
   claude: { defaultTuning: string };
   /** In-app updates (desktop only). `skipVersion`: don't offer that version at startup. */
@@ -173,6 +176,8 @@ export const DEFAULT_SETTINGS: Settings = {
   },
   library: { sort: 'newest', showExamples: true },
   shortcuts: {},
+  // Placeholder: mergeSettings makes the real id (random) the first time.
+  profile: { id: '', name: '', color: PROFILE_COLORS[0] },
   claude: { defaultTuning: 'Standard E' },
   updates: { checkAtStartup: true, skipVersion: null },
   recording: {
@@ -275,6 +280,7 @@ export function mergeSettings(stored: unknown): Settings {
       showExamples: pick(library.showExamples, isBool, d.library.showExamples),
     },
     shortcuts,
+    profile: normalizeProfile(s.profile),
     claude: {
       defaultTuning: pick(claude.defaultTuning, (x) => typeof x === 'string' && x.length > 0 && x.length <= 60, d.claude.defaultTuning),
     },

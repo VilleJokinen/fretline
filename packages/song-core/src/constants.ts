@@ -154,4 +154,6 @@ export const ID_PATTERNS = {
   track: /^[a-z][a-z0-9-]{0,23}$/,
   section: /^[a-z][a-z0-9-]{0,31}$/,
   pattern: /^[a-z][a-z0-9-]{0,31}$/,
+  /** Stable bar ids (docs/22): random, made by the app, never authored by hand. */
+  bar: /^[A-Za-z0-9_-]{1,32}$/,
 } as const;

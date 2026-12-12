@@ -64,6 +64,8 @@ export const TrackEntrySchema = z.strictObject({
 });
 
 export const BarSchema = z.strictObject({
+  /** Stable bar id for live shared editing (docs/22, ADR 0011). Optional; kept by every edit op. */
+  id: z.string().optional(),
   tempo: z.number().min(20).max(400).optional(),
   timeSignature: TimeSignatureSchema.optional(),
   marker: z.string().max(120).optional(),
