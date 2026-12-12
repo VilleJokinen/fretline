@@ -167,6 +167,16 @@ Effort is in focused working days (Claude threads, as before), excluding Ville's
 
 **L0–L5 is about 8–9 weeks.** The first usable version, live tab editing for the band without takes or history, is L0–L3, about **6 weeks**. Compared with the previous draft (a prompt on same-bar conflicts, ~2 s updates, about 6 weeks in total), Docs-style costs roughly 2–3 more weeks, mostly in the live model (L1) and the editor integration (L3).
 
+## Security review of the server (L5, 2026-12-12)
+
+What the sync server (`apps/sync`) accepts from the internet, and how it is bounded:
+
+- **Who gets in.** A room is entered only with a device key (32 random bytes, stored as SHA-256) or an invite token (32 random bytes, hashed, expiring, limited uses). Removing a member deletes their device keys and closes their connections. Invite links carry everything in the URL fragment, which browsers don't send to web servers.
+- **What they can send.** Every op is checked against the key grammar and value schemas (`validOp`); batches, songs, logs, takes and rooms have size caps (README limits); presence is cut down to its known fields; names are trimmed to 40 characters and colours must be `#rrggbb`. Messages over 5 MB and more than about 40 a second per connection are refused. Take uploads must state their length, which R2 enforces; take and song ids are checked before they become storage keys.
+- **Who can change what.** Viewers can't edit, add takes or invite; only a take's recorder or the owner changes it; only the owner removes others or deletes the room.
+- **Browsers.** CORS allows only the web build's and the desktop app's origins.
+- **Open points.** Anyone who finds the server's address can create rooms unless `CREATE_TOKEN` is set: set it when deploying. There is no per-IP limit on room creation (Cloudflare's own rate limiting rules can add one). Logs are never pruned, so a room's storage grows with editing up to the caps.
+
 ## Risks
 
 - **Repair rules decide how merges feel.** Overlapping beats and Insert-mode shifts are where concurrent edits can produce odd bars. Mitigation: fuzz test in L1, flashes in the author's colour so it's visible, history to restore.

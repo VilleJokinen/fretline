@@ -14,6 +14,7 @@ import {
   shareKeys,
   type Batch,
   type ClientMsg,
+  type Json,
   type Member,
   type Op,
   type Presence,
@@ -58,7 +59,8 @@ export function serverUrl(input: string): string {
   return u.origin + u.pathname.replace(/\/+$/, '');
 }
 
-const WEB_JOIN = 'https://fretline.villejokinen.fi/join';
+// The web build's root: GitHub Pages has no fallback for other paths, and the app reads the invite from the fragment.
+const WEB_JOIN = 'https://fretline.villejokinen.fi/';
 
 /**
  * An invite link. Everything is in the fragment (#…), which browsers never send to a web
@@ -198,6 +200,30 @@ export const updateTake = (s: SharedSong, id: string, patch: { name?: string; of
   call<TakeInfo>(takeUrl(s, id), 'POST', { key: s.key, ...patch });
 
 export const deleteTake = (s: SharedSong, id: string) => call<unknown>(takeUrl(s, id), 'DELETE', { key: s.key });
+
+// ── History and members ──────────────────────────────────────────────────
+
+export interface HistorySession {
+  user: string;
+  agent?: 'claude';
+  from: number;
+  to: number;
+  start: number;
+  end: number;
+  batches: number;
+}
+
+const roomUrl = (s: SharedSong, ...rest: (string | number)[]) => [`${s.server}/api/rooms/${s.room}`, ...rest].join('/');
+
+export const historyOf = (s: SharedSong) =>
+  call<{ sessions: HistorySession[]; members: Member[] }>(roomUrl(s, 'history', s.song), 'POST', { key: s.key });
+
+export const keysAt = (s: SharedSong, seq: number) =>
+  call<{ keys: Record<string, Json> }>(roomUrl(s, 'history', s.song, seq), 'POST', { key: s.key });
+
+export const removeMember = (s: SharedSong, id: string) => call<unknown>(roomUrl(s, 'members', id), 'DELETE', { key: s.key });
+
+export const renameMe = (s: SharedSong, profile: Profile) => call<{ member: Member }>(roomUrl(s, 'me'), 'POST', { key: s.key, profile });
 
 /** Leave a shared song (the owner deletes it for everyone instead). */
 export async function leaveShared(s: SharedSong, profile: Profile): Promise<void> {

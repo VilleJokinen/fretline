@@ -21,7 +21,7 @@ Nothing is deployed by CI. It needs your Cloudflare account:
 1. Create a free Cloudflare account, if you don't have one. The Workers free plan includes SQLite Durable Objects.
 2. `cd apps/sync && bunx wrangler@4.173.1 login`
 3. Create the bucket for shared takes: `bunx wrangler@4.173.1 r2 bucket create fretline-takes --jurisdiction eu`. R2 is free up to 10 GB.
-4. Optional, to stop strangers from creating rooms on your server: `bunx wrangler@4.173.1 secret put CREATE_TOKEN` and enter a long random string. Fretline then asks for it the first time someone makes a song shared. Joining with an invite never needs it.
+4. Recommended, to stop strangers from creating rooms on your server: `bunx wrangler@4.173.1 secret put CREATE_TOKEN` and enter a long random string. Fretline then asks for it the first time someone makes a song shared. Joining with an invite never needs it.
 5. `bun run deploy`. Wrangler prints the address, e.g. `https://fretline-sync.<you>.workers.dev`. Put it in Fretline's Settings → Sharing → Server (L3), or give it a custom domain in the Cloudflare dashboard (Workers → fretline-sync → Domains), e.g. `sync.villejokinen.fi`.
 6. If the web build moves, update `ALLOWED_ORIGINS` in `wrangler.jsonc` and deploy again.
 
@@ -39,6 +39,9 @@ All bodies are JSON. `key` is a device key, returned when a room is created or j
 | `POST /api/rooms/:room/songs` | `{ key, id, keys }` | `{ ok }` |
 | `DELETE /api/rooms/:room/songs/:song` | `{ key }` | `{ ok }` |
 | `DELETE /api/rooms/:room/members/:id` | `{ key }` (the owner removes anyone; anyone removes themselves) | `{ ok }` |
+| `POST /api/rooms/:room/history/:song` | `{ key }` | `{ sessions, members }`: editing sessions, newest first (`{ user, agent?, from, to, start, end, batches }`) |
+| `POST /api/rooms/:room/history/:song/:seq` | `{ key }` | `{ keys }`: the song as it was right after batch `seq` |
+| `POST /api/rooms/:room/members` | `{ key }` | `{ members }` |
 | `POST /api/rooms/:room/me` | `{ key, profile }` (new name or colour) | `{ member }` |
 | `DELETE /api/rooms/:room` | `{ key }` (owner) | `{ ok }` |
 | `GET /api/rooms/:room/ws` | WebSocket upgrade | see below |

@@ -186,6 +186,11 @@ export class RoomObject extends DurableObject<Env> {
         this.hub.kick(parts[4]);
         return json({ ok: true });
       }
+      if (what === 'history' && req.method === 'POST' && parts[4]) {
+        if (parts[5] === undefined) return json({ sessions: this.room.history(parts[4]), members: this.room.members() });
+        return json({ keys: this.room.keysAt(parts[4], Number(parts[5])) });
+      }
+      if (what === 'members' && req.method === 'POST') return json({ members: this.room.members() });
       if (what === 'me' && req.method === 'POST')
         return json({ member: this.room.rename(me, checkProfile({ ...(body.profile as object), id: me.id })) });
       return json({ error: 'Not found.' }, 404);

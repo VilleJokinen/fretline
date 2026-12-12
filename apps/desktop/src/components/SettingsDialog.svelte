@@ -743,6 +743,12 @@
           />
         </label>
         <p class="sub">The address of your sync server. The token is only needed if the server asks for one when you make a song shared.</p>
+        <h4>Privacy</h4>
+        <p class="sub">
+          Shared songs, their takes and edit history are kept on the sync server you set above, in the EU, until the song’s owner deletes it. Your name and
+          colour are shown to bandmates. Leaving a shared song removes you from it; the owner’s Leave deletes the song, its takes and history for everyone.
+          Personal songs never leave your device.
+        </p>
       {:else if current === 'shortcuts'}
         <div class="inline">
           <input type="search" placeholder="Filter shortcuts" aria-label="Filter shortcuts" bind:value={filter} />

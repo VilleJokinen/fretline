@@ -10,6 +10,7 @@ import {
   anchorOf,
   caretAt,
   compact,
+  flatten,
   validate,
   type Caret,
   type Member,
@@ -21,6 +22,11 @@ import type { App } from '../app.svelte.ts';
 import type { SongEntry } from '../library/library.ts';
 import type { KeyValueStore } from '../settings/settings.ts';
 import {
+  historyOf,
+  keysAt,
+  removeMember,
+  renameMe,
+  type HistorySession,
   createShared,
   joinShared,
   leaveShared,
@@ -61,6 +67,8 @@ export class SharedSongs {
   pendingLink = $state('');
   busy = $state(false);
   error = $state<string | null>(null);
+  /** The open song's editing sessions (History dialog), newest first, with names. */
+  sessions = $state.raw<(HistorySession & { name: string; color: string })[]>([]);
   private cacheTimer: ReturnType<typeof setTimeout> | null = null;
   private sentAt: string | null = null;
   private presenceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -69,6 +77,19 @@ export class SharedSongs {
     private readonly app: App,
     private readonly store: KeyValueStore,
   ) {
+    // A new name or colour goes to every room this device is in.
+    $effect.root(() => {
+      let first = true;
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      $effect(() => {
+        const { name, color } = app.settings.profile;
+        void name;
+        void color;
+        if (first) return void (first = false);
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => void this.syncProfile(), 1500);
+      });
+    });
     // Tell bandmates where our caret is (Edit mode in the open shared song), at most every 100 ms.
     $effect.root(() => {
       $effect(() => {
@@ -342,5 +363,63 @@ export class SharedSongs {
     this.save();
     this.store.set(cacheKey(id), null);
     void this.app.sharedForgotten(id);
+  }
+
+  // ── Profile, members, history (docs/22, L5) ─────────────────────────────
+
+  private async syncProfile(): Promise<void> {
+    const rooms = new Map(this.list.map((s) => [`${s.server} ${s.room}`, s]));
+    for (const s of rooms.values()) await renameMe(s, this.app.settings.profile).catch((e) => console.warn('profile sync failed', e));
+  }
+
+  /** The owner removes a bandmate: their devices lose access at once. */
+  async removeMember(memberId: string): Promise<void> {
+    const s = this.conn?.shared;
+    if (!s) return;
+    try {
+      await removeMember(s, memberId);
+    } catch (e) {
+      this.app.notify(e instanceof ShareError ? e.message : String(e));
+    }
+  }
+
+  /** Load the open shared song's editing sessions. */
+  async loadHistory(): Promise<boolean> {
+    const s = this.conn?.shared;
+    if (!s) return false;
+    try {
+      const { sessions, members } = await historyOf(s);
+      const byId = new Map(members.map((m) => [m.id, m]));
+      this.sessions = sessions.map((x) => {
+        const m = byId.get(x.user);
+        const name = m?.name ?? 'Someone who left';
+        return { ...x, name: x.agent === 'claude' ? `Claude (for ${name})` : name, color: m?.color ?? '#888888' };
+      });
+      return true;
+    } catch (e) {
+      this.app.notify(e instanceof ShareError ? e.message : String(e));
+      return false;
+    }
+  }
+
+  /**
+   * Bring the song back to how it was right after batch `seq`, as a new edit everyone gets
+   * (so it shows in the history too and can itself be restored away).
+   */
+  async restore(seq: number): Promise<void> {
+    const s = this.conn?.shared;
+    const conn = this.conn;
+    if (!s || !conn?.editable) return this.app.notify(this.blocker ?? 'Not connected.');
+    try {
+      const { keys } = await keysAt(s, seq);
+      const song = flatten(new Map(Object.entries(keys)));
+      if (!conn.edit(song)) return this.app.notify('That version is the same as now.');
+      const live = conn.doc?.song;
+      if (live) this.app.applySharedSong(live);
+      await this.loadHistory();
+      this.app.notify('Restored. Everyone sees it now.');
+    } catch (e) {
+      this.app.notify(e instanceof ShareError ? e.message : `Couldn’t restore: ${String(e)}`);
+    }
   }
 }
