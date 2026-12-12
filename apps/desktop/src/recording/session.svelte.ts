@@ -33,6 +33,7 @@ import {
   parseTakes,
   removeTake,
   renameTake,
+  restoreTake,
   serializeTakes,
   setActive,
   setOffset,
@@ -57,6 +58,18 @@ const SILENT_PEAK = 0.002;
 const EXPORT_TAIL_MS = 2000;
 
 export type RecordStatus = 'idle' | 'starting' | 'recording' | 'saving';
+
+/** A removed take whose audio is still on disk, so Undo can put it back. */
+interface DeletedTake {
+  songId: string;
+  key: string;
+  take: Take;
+  /** Where it was in the track's list. */
+  index: number;
+  wasActive: boolean;
+  /** The track's active take right after the removal. */
+  activeAfter: string | null;
+}
 
 interface Run {
   songId: string;
@@ -120,6 +133,9 @@ export class RecordSession {
   private readonly voices = new Map<string, TakeVoice>();
   private songId: string | null = null;
   private loadSeq = 0;
+  /** The last read of a song's takes.json; Undo waits for it. */
+  private indexRead: Promise<unknown> = Promise.resolve();
+  private readonly deleted = new Set<DeletedTake>();
   private run: Run | null = null;
   private unlisten: (() => void)[] = [];
   readonly player = new TakePlayer();
@@ -245,7 +261,9 @@ export class RecordSession {
     if (this.armed >= this.app.mixer.length || this.app.mixer[this.armed]?.isPercussion) this.armed = -1;
     if (!id) return this.apply();
     try {
-      const bytes = await this.backend.read(id, INDEX);
+      const read = this.backend.read(id, INDEX);
+      this.indexRead = read;
+      const bytes = await read;
       if (seq !== this.loadSeq) return;
       this.takes = parseTakes(bytes ? new TextDecoder().decode(bytes) : null);
     } catch (e) {
@@ -358,16 +376,65 @@ export class RecordSession {
     await this.saveTakes(this.songId, renameTake(this.takes, this.keyOf(index), takeId, name));
   }
 
+  /**
+   * Take the take out of takes.json at once, but keep its audio until the Undo toast goes
+   * away. takes.json never names a file that isn't there.
+   */
   async remove(index: number, takeId: string): Promise<void> {
     const id = this.songId;
     if (!id) return;
-    const { file, removed } = removeTake(this.takes, this.keyOf(index), takeId);
+    const key = this.keyOf(index);
+    const before = trackTakes(this.takes, key);
+    const { file, removed } = removeTake(this.takes, key, takeId);
     if (!removed) return;
     await this.saveTakes(id, file);
     this.audio.delete(removed.id);
     this.voices.delete(removed.id);
-    await this.backend.delete(id, removed.file).catch((e) => console.error('deleting take audio failed', e));
+    const gone: DeletedTake = {
+      songId: id,
+      key,
+      take: removed,
+      index: before.takes.indexOf(removed),
+      wasActive: before.active === removed.id,
+      activeAfter: trackTakes(file, key).active,
+    };
+    this.deleted.add(gone);
+    this.app.notify(`Deleted ${removed.name}`, {
+      label: 'Undo',
+      run: () => void this.restore(gone),
+      dismiss: () => void this.purge(gone),
+    });
     await this.loadActive();
+  }
+
+  /** Undo a removal. Works after a song switch too. */
+  private async restore(gone: DeletedTake): Promise<void> {
+    if (!this.deleted.delete(gone)) return;
+    const { songId, key, take } = gone;
+    try {
+      if (songId === this.songId) await this.indexRead.catch(() => {});
+      let current = this.takes;
+      if (songId !== this.songId) {
+        const bytes = await this.backend.read(songId, INDEX);
+        current = parseTakes(bytes ? new TextDecoder().decode(bytes) : null);
+      }
+      const reactivate = gone.wasActive && trackTakes(current, key).active === gone.activeAfter;
+      await this.saveTakes(songId, restoreTake(current, key, take, gone.index, reactivate));
+      if (songId === this.songId) await this.loadActive();
+    } catch (e) {
+      this.app.notify(`Couldn't restore ${take.name}: ${errText(e)}`);
+    }
+  }
+
+  /** Delete a removed take's audio: Undo is gone. */
+  private async purge(gone: DeletedTake): Promise<void> {
+    if (!this.deleted.delete(gone)) return;
+    await this.backend.delete(gone.songId, gone.take.file).catch((e) => console.error('deleting take audio failed', e));
+  }
+
+  /** The app is closing: delete what is still waiting for Undo. */
+  async flushDeletes(): Promise<void> {
+    await Promise.all([...this.deleted].map((d) => this.purge(d)));
   }
 
   /** Keep this take's offset as the starting offset for new takes on this input. */

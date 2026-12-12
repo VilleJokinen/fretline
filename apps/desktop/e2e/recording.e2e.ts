@@ -147,10 +147,18 @@ for (const engine of ['alphasynth', 'spessasynth'])
       .toBe(-1);
     await page.getByText('Synth (no take)').click();
     await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.replaced.size)).toBe(0);
+    const wavs = () =>
+      page.evaluate(() => [...(window as any).__fretlineTestRecorder.files.keys()].filter((k) => (k as string).endsWith('.wav')).length);
     await page.getByRole('button', { name: 'Delete Take 1' }).click();
     await expect(page.locator('.takes li')).toHaveCount(1);
-    const stored = await page.evaluate(() => [...(window as any).__fretlineTestRecorder.files.keys()]);
-    expect(stored.some((k: string) => k.endsWith('.wav'))).toBe(false);
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect(page.locator('.takes li')).toHaveCount(2);
+    expect(await wavs()).toBe(1);
+    // The audio goes only once the Undo toast has expired.
+    await page.getByRole('button', { name: 'Delete Take 1' }).click();
+    await expect(page.locator('.takes li')).toHaveCount(1);
+    expect(await wavs()).toBe(1);
+    await expect.poll(wavs, { timeout: 12_000 }).toBe(0);
     expect(errors).toEqual([]);
   });
 

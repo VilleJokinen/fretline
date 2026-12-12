@@ -31,6 +31,7 @@
   import PhoneMenu from './components/PhoneMenu.svelte';
   import { untrack } from 'svelte';
   import { isPhone, NARROW_WIDTH, SMALL_SCREEN_EDIT } from './platform/screen.ts';
+  import StageView from './components/StageView.svelte';
 
   let {
     store,
@@ -169,6 +170,7 @@
       {#if app.inspectorOpen}<EditInspector {app} />{/if}
     {/if}
     <div class="stage">
+      {#if app.practiceMode}<StageView {app} />{/if}
       <ScoreView {app} />
       {#if app.view === 'highway' && !app.editing}
         <Highway {app} />

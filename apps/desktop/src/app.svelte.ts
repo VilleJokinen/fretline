@@ -125,6 +125,13 @@ import type { RecorderBackend } from './recording/backend.ts';
 import { RecordSession } from './recording/session.svelte.ts';
 import { keepTakes, parseTakes, removeTake, serializeTakes, takeBytes, trackKey, type Take, type TakesFile } from './recording/takes.ts';
 
+/** The toast's button. `dismiss` runs when the toast goes away without it being pressed. */
+export interface ToastAction {
+  label: string;
+  run: () => void;
+  dismiss?: () => void;
+}
+
 /** One track's takes in the Share dialog. */
 export interface ShareTrack {
   key: string;
@@ -259,7 +266,26 @@ export class App {
   zoom = $state(1);
   mixer = $state<MixerTrack[]>([]);
   myPartMuted = $state(false);
-  practiceMode = $state(false);
+  private practice = $state(false);
+  /** Practice mode: the stage view, read from about a metre away (see StageView). */
+  get practiceMode(): boolean {
+    return this.practice;
+  }
+  set practiceMode(on: boolean) {
+    if (on === this.practice) return;
+    this.practice = on;
+    this.stageZoomManual = false;
+    // Leaving puts back the zoom the stage view replaced; a zoom picked on stage stays on stage.
+    if (!on && this.zoomOffStage !== null) {
+      const z = this.zoomOffStage;
+      this.zoomOffStage = null;
+      this.setZoom(z);
+    }
+  }
+  /** The song's own zoom while the stage view shows another one; saved in its place. */
+  private zoomOffStage: number | null = null;
+  /** The zoom was changed by hand during practice mode, so the stage view stops fitting it. */
+  stageZoomManual = $state(false);
   settingsOpen = $state(false);
   /** First-run setup dialog (Claude Desktop + better sounds); shown once on the desktop app. */
   welcomeOpen = $state(false);
@@ -269,7 +295,7 @@ export class App {
   /** Which Claude songs were opened since the "new" badge started being tracked. */
   private newSongs = $state.raw<NewSongs>({ since: 0, opened: [] });
   /** Optional button on the toast, e.g. Undo after removing a song. */
-  toastAction = $state<{ label: string; run: () => void } | null>(null);
+  toastAction = $state<ToastAction | null>(null);
 
   // In-app updates (desktop only).
   /** The newer release offered in the update banner. */
@@ -555,7 +581,7 @@ export class App {
       this.updateDaily();
     }, IDLE_CHECK_MS);
     // Closing within the 1.5 s autosave delay would lose the last edits: write them first.
-    const beforeClose = () => Promise.all([this.flushSave(), this.endPractice()]).then(() => {});
+    const beforeClose = () => Promise.all([this.flushSave(), this.endPractice(), this.rec?.flushDeletes()]).then(() => {});
     if (this.onBeforeClose) this.onBeforeClose(beforeClose);
     else window.addEventListener('pagehide', () => void beforeClose());
     await this.refreshLibrary();
@@ -881,6 +907,9 @@ export class App {
     this.goalBpm = view.goalBpm ?? null;
     this.speed = view.speed ?? 1;
     this.zoom = view.zoom ?? this.settings.display.zoom;
+    // A song opened on stage gets its own fit.
+    this.zoomOffStage = null;
+    this.stageZoomManual = false;
     this.view = view.view ?? this.settings.display.defaultView;
     p.speed = this.speed;
     // The load below renders; setScale/setView would re-render the outgoing song twice first.
@@ -2048,9 +2077,26 @@ export class App {
   }
 
   setZoom(zoom: number): void {
+    if (this.practice) {
+      this.zoomOffStage ??= this.zoom;
+      this.stageZoomManual = true;
+    }
     this.zoom = Math.round(clamp(zoom, ZOOM_RANGE) * 10) / 10;
     this.player?.setScale(this.zoom);
     this.saveView();
+  }
+
+  /** Fit zoom from the stage view: shown, but not saved as the song's zoom. Ignored after a zoom by hand. */
+  setStageZoom(zoom: number): void {
+    if (!this.practice || this.stageZoomManual) return;
+    this.zoomOffStage ??= this.zoom;
+    this.zoom = Math.round(clamp(zoom, ZOOM_RANGE) * 10) / 10;
+    this.player?.setScale(this.zoom);
+  }
+
+  /** Let the stage view fit the zoom again after a zoom by hand. */
+  fitStageZoom(): void {
+    this.stageZoomManual = false;
   }
 
   setTheme(theme: Settings['theme']): void {
@@ -2095,7 +2141,7 @@ export class App {
     clearTimeout(this.viewSaveTimer);
     this.viewSaveTimer = window.setTimeout(() => {
       const v: ViewState = {
-        zoom: this.zoom,
+        zoom: this.zoomOffStage ?? this.zoom,
         view: this.view,
         speed: this.speed,
         loop: this.loop ? { ...this.loop } : null,
@@ -2112,14 +2158,17 @@ export class App {
     }, 250);
   }
 
-  notify(message: string, action?: { label: string; run: () => void }): void {
+  notify(message: string, action?: ToastAction): void {
+    this.toastAction?.dismiss?.();
     this.toast = message;
     this.toastAction = action ?? null;
     clearTimeout(this.toastTimer);
     this.toastTimer = window.setTimeout(
       () => {
+        const expired = this.toastAction;
         this.toast = null;
         this.toastAction = null;
+        expired?.dismiss?.();
       },
       action ? 8000 : 3500,
     );
