@@ -248,7 +248,7 @@
   });
 </script>
 
-<div class="scroller" class:horizontal={app.view !== 'page'} class:editing={app.editing} bind:this={scroller}>
+<div class="scroller" class:horizontal={app.view !== 'page'} class:editing={app.editing} class:centred={app.practiceMode} bind:this={scroller}>
   <!-- svelte-ignore a11y_no_static_element_interactions (the keyboard moves the caret directly) -->
   <div
     class="stage"
@@ -284,6 +284,17 @@
   }
   .host {
     position: relative;
+  }
+  /* Practice mode (stage view): a score shorter than the view sits in its middle, not at the top.
+     Auto margins centre it and still let a taller one scroll from its first line. */
+  .scroller.centred {
+    display: flex;
+    flex-direction: column;
+  }
+  .centred > .stage {
+    flex: none;
+    min-height: 0;
+    margin-block: auto;
   }
   .layer,
   .tint,

@@ -28,6 +28,7 @@
   import WelcomeDialog from './components/WelcomeDialog.svelte';
   import UpdateBanner from './components/UpdateBanner.svelte';
   import ZoomControl from './components/ZoomControl.svelte';
+  import StageView from './components/StageView.svelte';
 
   let {
     store,
@@ -146,6 +147,7 @@
       {#if app.inspectorOpen}<EditInspector {app} />{/if}
     {/if}
     <div class="stage">
+      {#if app.practiceMode}<StageView {app} />{/if}
       <ScoreView {app} />
       {#if app.view === 'highway' && !app.editing}
         <Highway {app} />
