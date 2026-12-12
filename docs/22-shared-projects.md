@@ -171,13 +171,17 @@ Effort is in focused working days (Claude threads, as before), excluding Ville's
 - **Storage growth** from takes: FLAC, quota, a "share only the active take" default.
 - **Cost creep** if it ever opens to the public. Stays invite-only until Ville decides otherwise.
 
-## Open questions for Ville
+## Decisions and open questions
 
-Answered 2026-12-12: about 5 bandmates; Google Docs behaviour (everyone edits anytime, everyone has the latest automatically); a backend is acceptable.
+Decided by Ville 2026-12-12:
 
-1. **Go with Fretline's own small server on Cloudflare** (€0 at band size, invite links, no accounts)? Default: yes.
-2. **Same note at the same moment:** last change wins, with version history to get the other back, as in Docs. OK? Default: yes.
-3. **Do all bandmates install the desktop app,** or should some join from the browser? Default: both work.
-4. **Takes:** shared automatically when recorded, or only when you tick them? Default: your active take per track is shared automatically; others on request.
-5. **Setlists:** one song per project, or a project holding the band's whole set? Default: a project holds many songs.
-6. **Claude:** can every bandmate's Claude edit shared songs, or only yours? Default: every editor's Claude, labelled with whose it is.
+- About 5 bandmates; Google Docs behaviour (everyone edits anytime, everyone has the latest automatically); a backend is acceptable.
+- **Fretline's own small server on Cloudflare** (invite links, no accounts).
+- **Same note at the same moment: last change wins**, with version history to get the other back.
+- **Bandmates can join from the browser build** as well as the desktop app.
+- **Every bandmate's Claude can edit shared songs**, labelled with whose it is.
+
+Pending Ville (the defaults below are what gets built unless he says otherwise):
+
+4. **Recorded takes** (your own playing recorded over the song, docs/16; not the synth backing tracks, which are part of the song and always shared): shared automatically, or only when you tick them? Default: your active take per track is shared automatically, others with one click. Ville leaned towards "share everything"; at band size storage allows it (see costs), so sharing all takes is a one-line setting if he confirms.
+5. **Setlists:** one song per project, or a project holding the band's whole set? Default: a project holds many songs (the band's set), and each song in it is shared with every member.
