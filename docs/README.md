@@ -22,6 +22,7 @@
 | 18 | [Transcription accuracy research](18-transcription-accuracy-research.md) | Ranked plan to make Transcribe to tab work on real distorted takes |
 | 19 | [Audio-to-tab pipeline (plan)](19-transcription-pipeline.md) | Stage-by-stage transcription design, licences, what can ship, eval plan and roadmap |
 | 20 | [Tab editor usability review](20-tab-editor-usability.md) | How intuitive the editor is vs Guitar Pro, MuseScore, Soundslice, Songsterr; ranked fixes and mockups |
+| 21 | [Automatic harmony writing (research)](21-harmony-writing.md) | Harmony lines vs backing parts, what's deterministic vs Claude, inputs needed, other tools, ranked plan |
 | – | [Setup guide](setup-guide.md) | Step-by-step: Claude Desktop, MCP extension, better sounds |
 | — | [ADRs](adr/) | Architecture decision records |
 
