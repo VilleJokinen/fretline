@@ -1,0 +1,55 @@
+# Fretline sync server
+
+The small server behind shared songs ([docs/22](../../docs/22-shared-projects.md), [ADR-0011](../../docs/adr/0011-live-editing-and-bar-ids.md)). A Cloudflare Worker with one Durable Object per room. A room holds its members, their device keys, invite links, its songs as keyed values, and each song's edit log, all in the Durable Object's own SQLite storage.
+
+The server only orders edits. It checks every op's shape with song-core's `validOp`, gives each batch the next sequence number per song, stores it and forwards it. It never repairs a song: every client flattens the same keys with the same song-core.
+
+## Run it locally
+
+```sh
+cd apps/sync
+bun run dev                                   # wrangler dev on http://127.0.0.1:8787
+bun ../../apps/sync/test/smoke.ts http://127.0.0.1:8787   # from apps/sync: two members, live edits, reconnect
+```
+
+Unit tests (`bun test apps/sync`) run the room logic on bun:sqlite and need no server.
+
+## Deploy (Ville, once)
+
+Nothing is deployed by CI. It needs your Cloudflare account:
+
+1. Create a free Cloudflare account, if you don't have one. The Workers free plan includes SQLite Durable Objects.
+2. `cd apps/sync && bunx wrangler@4.173.1 login`
+3. Optional, to stop strangers from creating rooms on your server: `bunx wrangler@4.173.1 secret put CREATE_TOKEN` and enter a long random string. Fretline then asks for it the first time someone makes a song shared. Joining with an invite never needs it.
+4. `bun run deploy`. Wrangler prints the address, e.g. `https://fretline-sync.<you>.workers.dev`. Put it in Fretline's Settings → Sharing → Server (L3), or give it a custom domain in the Cloudflare dashboard (Workers → fretline-sync → Domains), e.g. `sync.villejokinen.fi`.
+5. If the web build moves, update `ALLOWED_ORIGINS` in `wrangler.jsonc` and deploy again.
+
+Rooms are created in the EU jurisdiction (`JURISDICTION` in `wrangler.jsonc`). Changing the song format's live protocol (`LIVE_PROTOCOL` in song-core) needs a deploy at the same time as the app release.
+
+## HTTP API
+
+All bodies are JSON. `key` is a device key, returned when a room is created or joined. Keep it secret: it is the device's login to the room.
+
+| Call | Body | Returns |
+|---|---|---|
+| `POST /api/rooms` (header `Authorization: Bearer <CREATE_TOKEN>` if set) | `{ profile, song?: { id, keys } }` | `{ room, key, member, invite }` |
+| `POST /api/rooms/:room/join` | `{ invite, profile }` | `{ room, key, member, songs }` |
+| `POST /api/rooms/:room/invites` | `{ key, role?, uses?, days? }` | `{ token, expires, uses, role }` |
+| `POST /api/rooms/:room/songs` | `{ key, id, keys }` | `{ ok }` |
+| `DELETE /api/rooms/:room/songs/:song` | `{ key }` | `{ ok }` |
+| `DELETE /api/rooms/:room/members/:id` | `{ key }` (the owner removes anyone; anyone removes themselves) | `{ ok }` |
+| `POST /api/rooms/:room/me` | `{ key, profile }` (new name or colour) | `{ member }` |
+| `DELETE /api/rooms/:room` | `{ key }` (owner) | `{ ok }` |
+| `GET /api/rooms/:room/ws` | WebSocket upgrade | see below |
+
+`profile` is `{ id, name, color }` from settings.json. Invites default to 7 days and 10 uses (at most 30 days and 50 uses). Roles: owner, editor (the default) and viewer.
+
+## WebSocket
+
+Messages are `ClientMsg` and `ServerMsg` in `packages/song-core/src/live/protocol.ts`. The first message is `hello { key, protocol, have }`, where `have` maps the songs to follow to the last sequence seen (0 = none). The server answers `welcome`, then each song's missing batches, or a `snapshot` when the client has nothing or is more than 2000 batches behind. After that:
+
+- `ops { song, batch }` → `batch` to everyone following the song, the sender included (its echo confirms it), or `reject` to the sender alone.
+- `presence { song, at }` → to the others following the song.
+- `open` / `close` follow or unfollow a song; `ping` → `pong`.
+
+Limits: 50,000 ops and 4 MB per batch, 24 MB of keys per song, 200 songs and 32 members per room, about 40 messages per second per connection.

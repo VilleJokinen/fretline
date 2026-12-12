@@ -1,0 +1,172 @@
+// The live side of a room: authenticated WebSocket connections, which songs each one follows,
+// forwarding batches and carets. Transport-agnostic: the Durable Object wraps its hibernatable
+// WebSockets as `Conn`s, tests use plain objects.
+
+import type { ClientMsg, Member, ServerMsg } from '@fretline/song-core/live';
+import { RoomError, type Room } from './room.ts';
+
+export interface ConnState {
+  member: string;
+  protocol: number;
+  subs: string[];
+}
+
+export interface Conn {
+  send(msg: ServerMsg): void;
+  close(code: number, reason: string): void;
+  /** Kept across hibernation (the Durable Object stores it as the socket's attachment). */
+  state: ConnState | null;
+}
+
+/** Messages per second a connection may send on average, and the burst it may save up. */
+const RATE = { perSecond: 40, burst: 400 };
+const MAX_MESSAGE = 5_000_000;
+
+export class Hub {
+  private readonly buckets = new WeakMap<Conn, { tokens: number; at: number }>();
+
+  constructor(
+    private readonly room: Room,
+    private readonly conns: () => Conn[],
+    private readonly now: () => number = () => Date.now(),
+  ) {}
+
+  private online(): string[] {
+    return [...new Set(this.conns().flatMap((c) => (c.state ? [c.state.member] : [])))].sort();
+  }
+
+  private broadcastMembers(): void {
+    const msg: ServerMsg = { t: 'members', members: this.room.members(), online: this.online() };
+    for (const c of this.conns()) if (c.state) c.send(msg);
+  }
+
+  private allow(conn: Conn): boolean {
+    const t = this.now();
+    const b = this.buckets.get(conn) ?? { tokens: RATE.burst, at: t };
+    b.tokens = Math.min(RATE.burst, b.tokens + ((t - b.at) / 1000) * RATE.perSecond);
+    b.at = t;
+    this.buckets.set(conn, b);
+    if (b.tokens < 1) return false;
+    b.tokens -= 1;
+    return true;
+  }
+
+  private memberOf(conn: Conn): Member | null {
+    const id = conn.state?.member;
+    return id ? (this.room.members().find((m) => m.id === id) ?? null) : null;
+  }
+
+  async message(conn: Conn, raw: string | ArrayBuffer): Promise<void> {
+    if (typeof raw !== 'string' || raw.length > MAX_MESSAGE) {
+      conn.send({ t: 'error', code: 'size', message: 'Message too large.' });
+      return;
+    }
+    if (!this.allow(conn)) {
+      conn.send({ t: 'error', code: 'rate', message: 'Slow down.' });
+      return;
+    }
+    let msg: ClientMsg;
+    try {
+      msg = JSON.parse(raw) as ClientMsg;
+    } catch {
+      conn.send({ t: 'error', code: 'protocol', message: 'Not JSON.' });
+      return;
+    }
+    if (msg?.t === 'ping') {
+      conn.send({ t: 'pong' });
+      return;
+    }
+    if (msg?.t === 'hello') {
+      const m = await this.room.member(msg.key);
+      if (!m) {
+        conn.send({ t: 'error', code: 'auth', message: 'Unknown device key: join again with an invite.' });
+        conn.close(4001, 'auth');
+        return;
+      }
+      const protocol = typeof msg.protocol === 'number' ? msg.protocol : 0;
+      const have = msg.have && typeof msg.have === 'object' ? msg.have : {};
+      const songs = this.room.songs();
+      const subs = Object.keys(have).filter((id) => songs.some((s) => s.id === id));
+      conn.state = { member: m.id, protocol, subs };
+      conn.send({
+        t: 'welcome',
+        you: m,
+        members: this.room.members(),
+        online: this.online(),
+        songs,
+        canEdit: this.room.canEdit(m, protocol),
+      });
+      for (const id of subs) for (const out of this.room.catchUp(id, Number(have[id]) || 0)) conn.send(out);
+      this.broadcastMembers();
+      return;
+    }
+    const m = this.memberOf(conn);
+    if (!m || !conn.state) {
+      conn.send({ t: 'error', code: 'auth', message: 'Say hello first.' });
+      conn.close(4001, 'auth');
+      return;
+    }
+    switch (msg.t) {
+      case 'open': {
+        if (typeof msg.song !== 'string' || this.room.seqOf(msg.song) === null) {
+          conn.send({ t: 'song', id: String(msg.song).slice(0, 40), removed: true });
+          return;
+        }
+        if (!conn.state.subs.includes(msg.song)) conn.state = { ...conn.state, subs: [...conn.state.subs, msg.song] };
+        for (const out of this.room.catchUp(msg.song, Number(msg.have) || 0)) conn.send(out);
+        return;
+      }
+      case 'close':
+        conn.state = { ...conn.state, subs: conn.state.subs.filter((s) => s !== msg.song) };
+        return;
+      case 'ops': {
+        const r = this.room.order(m, conn.state.protocol, msg.song, msg.batch);
+        if (!r.ok) {
+          conn.send(r.msg);
+          return;
+        }
+        for (const c of this.conns()) if (c.state?.subs.includes(msg.song)) c.send(r.msg);
+        return;
+      }
+      case 'presence': {
+        if (typeof msg.song !== 'string' || !conn.state.subs.includes(msg.song)) return;
+        const out: ServerMsg = { t: 'presence', song: msg.song, member: m.id, at: msg.at ?? null };
+        for (const c of this.conns()) if (c !== conn && c.state?.subs.includes(msg.song)) c.send(out);
+        return;
+      }
+      default:
+        conn.send({ t: 'error', code: 'protocol', message: 'Unknown message.' });
+    }
+  }
+
+  closed(_conn: Conn): void {
+    this.broadcastMembers();
+  }
+
+  /** Disconnect a removed member's devices and tell the others. */
+  kick(memberId: string): void {
+    for (const c of this.conns())
+      if (c.state?.member === memberId) {
+        c.send({ t: 'error', code: 'gone', message: 'You were removed from this room.' });
+        c.close(4003, 'removed');
+        c.state = null;
+      }
+    this.broadcastMembers();
+  }
+
+  /** The room was deleted: close everyone. */
+  closeAll(): void {
+    for (const c of this.conns()) {
+      c.send({ t: 'error', code: 'gone', message: 'This room was deleted.' });
+      c.close(4004, 'deleted');
+      c.state = null;
+    }
+  }
+
+  /** A song was added or removed over HTTP: tell everyone. */
+  songChanged(id: string, removed = false): void {
+    for (const c of this.conns()) if (c.state) c.send(removed ? { t: 'song', id, removed } : { t: 'song', id });
+  }
+}
+
+export { RoomError };

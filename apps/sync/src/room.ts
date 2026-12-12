@@ -1,0 +1,354 @@
+// One room of the sync server: its members, device keys, invites, songs and their edit logs
+// (docs/22). Pure logic over a synchronous SQL interface, so the same code runs in the Durable
+// Object (its SQLite storage) and in tests (bun:sqlite).
+//
+// The server never repairs songs. It checks each op's shape (song-core `validOp`), puts every
+// batch in one order per song, keeps the current keys and the log, and forwards batches. Every
+// client flattens the same keys with the same song-core and so shows the same song.
+
+import {
+  LIVE_PROTOCOL,
+  validOp,
+  type Json,
+  type Member,
+  type Op,
+  type Role,
+  type Sequenced,
+  type ServerMsg,
+} from '@fretline/song-core/live';
+
+export type SqlValue = string | number | null;
+export type Row = Record<string, SqlValue>;
+
+export interface Sql {
+  exec(query: string, ...bindings: SqlValue[]): Row[];
+  /** Run `fn` atomically. */
+  tx<T>(fn: () => T): T;
+}
+
+export const LIMITS = {
+  /** Ops in one batch (a large paste or a whole-song rewrite by Claude). */
+  batchOps: 50_000,
+  /** Bytes of one batch's ops as JSON. */
+  batchBytes: 4_000_000,
+  /** Bytes of one song's keys and values (a 1000-bar, 8-track song is about 6 MB). */
+  songBytes: 24_000_000,
+  songs: 200,
+  members: 32,
+  invitesOpen: 20,
+  /** Behind by more than this many batches, a client gets a snapshot instead. */
+  catchUpBatches: 2_000,
+  inviteDays: { default: 7, max: 30 },
+  inviteUses: { default: 10, max: 50 },
+} as const;
+
+export class RoomError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export interface ProfileIn {
+  id: string;
+  name: string;
+  color: string;
+}
+
+const PROFILE_ID = /^[a-z0-9]{16}$/;
+const COLOR = /^#[0-9a-f]{6}$/i;
+const SONG_ID = /^[A-Za-z0-9_-]{1,40}$/;
+
+export function checkProfile(p: unknown): ProfileIn {
+  const r = (p ?? {}) as Record<string, unknown>;
+  if (typeof r.id !== 'string' || !PROFILE_ID.test(r.id)) throw new RoomError(400, 'Bad profile id.');
+  const name = typeof r.name === 'string' ? r.name.replace(/\s+/g, ' ').trim().slice(0, 40) : '';
+  const color = typeof r.color === 'string' && COLOR.test(r.color) ? r.color.toLowerCase() : '#888888';
+  return { id: r.id, name: name || 'Bandmate', color };
+}
+
+/** 32 random bytes, base64url. */
+export function newToken(): string {
+  const b = new Uint8Array(32);
+  crypto.getRandomValues(b);
+  return btoa(String.fromCharCode(...b))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+}
+
+export async function hash(token: string): Promise<string> {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+  return [...new Uint8Array(d)].map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+
+const SCHEMA = [
+  'CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)',
+  'CREATE TABLE IF NOT EXISTS members (id TEXT PRIMARY KEY, name TEXT NOT NULL, color TEXT NOT NULL, role TEXT NOT NULL, joined INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS devices (hash TEXT PRIMARY KEY, member TEXT NOT NULL, created INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS invites (hash TEXT PRIMARY KEY, role TEXT NOT NULL, uses INTEGER NOT NULL, expires INTEGER NOT NULL, by TEXT NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS songs (id TEXT PRIMARY KEY, seq INTEGER NOT NULL, bytes INTEGER NOT NULL, created INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS state (song TEXT NOT NULL, k TEXT NOT NULL, v TEXT NOT NULL, PRIMARY KEY (song, k))',
+  'CREATE TABLE IF NOT EXISTS log (song TEXT NOT NULL, seq INTEGER NOT NULL, id TEXT NOT NULL, author TEXT NOT NULL, at INTEGER NOT NULL, ops TEXT NOT NULL, PRIMARY KEY (song, seq))',
+  'CREATE INDEX IF NOT EXISTS log_id ON log (song, id)',
+];
+
+const toMember = (r: Row): Member => ({ id: r.id as string, name: r.name as string, color: r.color as string, role: r.role as Role });
+
+export class Room {
+  constructor(
+    private readonly sql: Sql,
+    private readonly now: () => number = () => Date.now(),
+  ) {
+    for (const q of SCHEMA) sql.exec(q);
+  }
+
+  get exists(): boolean {
+    return this.sql.exec("SELECT 1 FROM meta WHERE k = 'created'").length > 0;
+  }
+
+  // ── Members, devices, invites ────────────────────────────────────────────────────────────
+
+  /** Make the room with its owner; returns the owner's device key. */
+  async create(profile: ProfileIn): Promise<string> {
+    if (this.exists) throw new RoomError(409, 'Room exists.');
+    const key = newToken();
+    const h = await hash(key);
+    this.sql.tx(() => {
+      this.sql.exec("INSERT INTO meta (k, v) VALUES ('created', ?)", String(this.now()));
+      this.sql.exec("INSERT INTO meta (k, v) VALUES ('protocol', ?)", String(LIVE_PROTOCOL));
+      this.sql.exec(
+        'INSERT INTO members (id, name, color, role, joined) VALUES (?, ?, ?, ?, ?)',
+        profile.id,
+        profile.name,
+        profile.color,
+        'owner',
+        this.now(),
+      );
+      this.sql.exec('INSERT INTO devices (hash, member, created) VALUES (?, ?, ?)', h, profile.id, this.now());
+    });
+    return key;
+  }
+
+  /** The member a device key belongs to, or null. */
+  async member(key: unknown): Promise<Member | null> {
+    if (typeof key !== 'string' || key.length < 20 || key.length > 100) return null;
+    const rows = this.sql.exec('SELECT m.* FROM devices d JOIN members m ON m.id = d.member WHERE d.hash = ?', await hash(key));
+    return rows[0] ? toMember(rows[0]) : null;
+  }
+
+  async auth(key: unknown): Promise<Member> {
+    const m = await this.member(key);
+    if (!m) throw new RoomError(401, 'Unknown device key.');
+    return m;
+  }
+
+  members(): Member[] {
+    return this.sql.exec('SELECT * FROM members ORDER BY joined, id').map(toMember);
+  }
+
+  /** An invite link token. Owners invite anyone; editors invite editors and viewers. */
+  async invite(
+    by: Member,
+    opts: { role?: unknown; uses?: unknown; days?: unknown } = {},
+  ): Promise<{ token: string; expires: number; uses: number; role: Role }> {
+    if (by.role === 'viewer') throw new RoomError(403, 'Viewers cannot invite.');
+    const role: Role = opts.role === 'viewer' ? 'viewer' : 'editor';
+    const clamp = (v: unknown, d: number, max: number) => (typeof v === 'number' && Number.isInteger(v) && v >= 1 ? Math.min(v, max) : d);
+    const uses = clamp(opts.uses, LIMITS.inviteUses.default, LIMITS.inviteUses.max);
+    const days = clamp(opts.days, LIMITS.inviteDays.default, LIMITS.inviteDays.max);
+    const expires = this.now() + days * 86_400_000;
+    this.sql.exec('DELETE FROM invites WHERE expires < ? OR uses <= 0', this.now());
+    const open = Number(this.sql.exec('SELECT COUNT(*) AS n FROM invites')[0]!.n);
+    if (open >= LIMITS.invitesOpen) throw new RoomError(429, 'Too many open invites.');
+    const token = newToken();
+    this.sql.exec(
+      'INSERT INTO invites (hash, role, uses, expires, by) VALUES (?, ?, ?, ?, ?)',
+      await hash(token),
+      role,
+      uses,
+      expires,
+      by.id,
+    );
+    return { token, expires, uses, role };
+  }
+
+  /** Join with an invite: a new device key for this profile (a new member, or a known one on a new device). */
+  async join(token: unknown, profile: ProfileIn): Promise<{ key: string; member: Member }> {
+    if (typeof token !== 'string' || token.length > 100) throw new RoomError(400, 'Bad invite.');
+    const h = await hash(token);
+    const key = newToken();
+    const kh = await hash(key);
+    return this.sql.tx(() => {
+      const inv = this.sql.exec('SELECT * FROM invites WHERE hash = ?', h)[0];
+      if (!inv || Number(inv.expires) < this.now() || Number(inv.uses) <= 0)
+        throw new RoomError(403, 'This invite has expired or been used up.');
+      const known = this.sql.exec('SELECT * FROM members WHERE id = ?', profile.id)[0];
+      if (known) {
+        this.sql.exec('UPDATE members SET name = ?, color = ? WHERE id = ?', profile.name, profile.color, profile.id);
+      } else {
+        const n = Number(this.sql.exec('SELECT COUNT(*) AS n FROM members')[0]!.n);
+        if (n >= LIMITS.members) throw new RoomError(403, 'This room is full.');
+        this.sql.exec(
+          'INSERT INTO members (id, name, color, role, joined) VALUES (?, ?, ?, ?, ?)',
+          profile.id,
+          profile.name,
+          profile.color,
+          inv.role as string,
+          this.now(),
+        );
+      }
+      this.sql.exec('UPDATE invites SET uses = uses - 1 WHERE hash = ?', h);
+      this.sql.exec('INSERT INTO devices (hash, member, created) VALUES (?, ?, ?)', kh, profile.id, this.now());
+      return { key, member: toMember(this.sql.exec('SELECT * FROM members WHERE id = ?', profile.id)[0]!) };
+    });
+  }
+
+  /** Remove a member (the owner removes anyone else; anyone removes themselves). Their keys stop working. */
+  removeMember(by: Member, id: string): void {
+    if (id !== by.id && by.role !== 'owner') throw new RoomError(403, 'Only the owner can remove others.');
+    if (id === by.id && by.role === 'owner') throw new RoomError(400, 'The owner deletes the room instead of leaving.');
+    this.sql.tx(() => {
+      this.sql.exec('DELETE FROM devices WHERE member = ?', id);
+      this.sql.exec('DELETE FROM members WHERE id = ?', id);
+    });
+  }
+
+  /** Change your own name and colour. */
+  rename(by: Member, profile: ProfileIn): Member {
+    this.sql.exec('UPDATE members SET name = ?, color = ? WHERE id = ?', profile.name, profile.color, by.id);
+    return { ...by, name: profile.name, color: profile.color };
+  }
+
+  /** Delete everything (owner only). */
+  deleteAll(by: Member): void {
+    if (by.role !== 'owner') throw new RoomError(403, 'Only the owner can delete this.');
+    this.sql.tx(() => {
+      for (const t of ['meta', 'members', 'devices', 'invites', 'songs', 'state', 'log']) this.sql.exec(`DELETE FROM ${t}`);
+    });
+  }
+
+  // ── Songs ────────────────────────────────────────────────────────────────────────────────
+
+  songs(): { id: string; seq: number }[] {
+    return this.sql.exec('SELECT id, seq FROM songs ORDER BY created, id').map((r) => ({ id: r.id as string, seq: Number(r.seq) }));
+  }
+
+  /** Add a song with its first keys (seq 0). */
+  addSong(by: Member, id: unknown, keys: unknown): void {
+    if (by.role === 'viewer') throw new RoomError(403, 'Viewers cannot add songs.');
+    if (typeof id !== 'string' || !SONG_ID.test(id)) throw new RoomError(400, 'Bad song id.');
+    if (!keys || typeof keys !== 'object' || Array.isArray(keys)) throw new RoomError(400, 'Bad song keys.');
+    const entries = Object.entries(keys as Record<string, Json>);
+    if (entries.length > LIMITS.batchOps * 4) throw new RoomError(413, 'Song too large.');
+    let bytes = 0;
+    for (const [k, v] of entries) {
+      if (!validOp({ k, v })) throw new RoomError(400, `Bad key ${k.slice(0, 80)}.`);
+      bytes += k.length + JSON.stringify(v).length;
+    }
+    if (bytes > LIMITS.songBytes) throw new RoomError(413, 'Song too large.');
+    this.sql.tx(() => {
+      if (this.sql.exec('SELECT 1 FROM songs WHERE id = ?', id).length) throw new RoomError(409, 'Song exists.');
+      if (this.songs().length >= LIMITS.songs) throw new RoomError(403, 'Too many songs.');
+      this.sql.exec('INSERT INTO songs (id, seq, bytes, created) VALUES (?, 0, ?, ?)', id, bytes, this.now());
+      for (const [k, v] of entries) this.sql.exec('INSERT INTO state (song, k, v) VALUES (?, ?, ?)', id, k, JSON.stringify(v));
+    });
+  }
+
+  removeSong(by: Member, id: string): void {
+    if (by.role === 'viewer') throw new RoomError(403, 'Viewers cannot remove songs.');
+    this.sql.tx(() => {
+      for (const t of ['state', 'log']) this.sql.exec(`DELETE FROM ${t} WHERE song = ?`, id);
+      this.sql.exec('DELETE FROM songs WHERE id = ?', id);
+    });
+  }
+
+  seqOf(song: string): number | null {
+    const r = this.sql.exec('SELECT seq FROM songs WHERE id = ?', song)[0];
+    return r ? Number(r.seq) : null;
+  }
+
+  /** What a client that has seen up to `have` needs: the batches since, or a snapshot. */
+  catchUp(song: string, have: number): ServerMsg[] {
+    const seq = this.seqOf(song);
+    if (seq === null) return [{ t: 'song', id: song, removed: true }];
+    if (have > 0 && have === seq) return [];
+    if (have > 0 && have < seq && seq - have <= LIMITS.catchUpBatches) {
+      return this.sql
+        .exec('SELECT * FROM log WHERE song = ? AND seq > ? ORDER BY seq', song, have)
+        .map((r) => ({ t: 'batch' as const, song, b: this.toSequenced(r) }));
+    }
+    const keys: Record<string, Json> = {};
+    for (const r of this.sql.exec('SELECT k, v FROM state WHERE song = ? ORDER BY k', song))
+      keys[r.k as string] = JSON.parse(r.v as string) as Json;
+    return [{ t: 'snapshot', song, seq, keys }];
+  }
+
+  private toSequenced(r: Row): Sequenced {
+    return {
+      seq: Number(r.seq),
+      id: r.id as string,
+      author: JSON.parse(r.author as string),
+      at: Number(r.at),
+      ops: JSON.parse(r.ops as string),
+    };
+  }
+
+  /** Whether a client speaking `protocol` may edit (an older or newer one may only watch). */
+  canEdit(m: Member, protocol: number): boolean {
+    return m.role !== 'viewer' && protocol === LIVE_PROTOCOL;
+  }
+
+  /**
+   * Order a batch: check it, give it the next sequence number, apply it to the song's keys and
+   * log it. The author is the member the device key belongs to (an agent label is kept).
+   */
+  order(by: Member, protocol: number, song: unknown, batch: unknown): { ok: true; msg: ServerMsg } | { ok: false; msg: ServerMsg } {
+    const b = (batch ?? {}) as { id?: unknown; ops?: unknown; author?: { agent?: unknown } };
+    const id = typeof b.id === 'string' && b.id.length <= 80 ? b.id : '';
+    const reject = (reason: string) => ({ ok: false as const, msg: { t: 'reject' as const, song: String(song).slice(0, 40), id, reason } });
+    if (typeof song !== 'string' || this.seqOf(song) === null) return reject('No such song.');
+    if (!id) return reject('Bad batch id.');
+    // A client resends what it hadn't seen confirmed after a reconnect: never order a batch twice.
+    if (this.sql.exec('SELECT 1 FROM log WHERE song = ? AND id = ?', song, id).length) return reject('Already applied.');
+    if (!this.canEdit(by, protocol)) return reject(by.role === 'viewer' ? 'Viewers cannot edit.' : 'Update Fretline to edit this song.');
+    if (!Array.isArray(b.ops) || b.ops.length === 0 || b.ops.length > LIMITS.batchOps) return reject('Bad batch size.');
+    const ops = b.ops as Op[];
+    const text = JSON.stringify(ops);
+    if (text.length > LIMITS.batchBytes) return reject('Batch too large.');
+    for (const op of ops) {
+      if (!op || typeof op !== 'object' || typeof op.k !== 'string' || Object.keys(op).some((x) => x !== 'k' && x !== 'v') || !validOp(op))
+        return reject('Bad op.');
+    }
+    const author = b.author?.agent === 'claude' ? { user: by.id, agent: 'claude' as const } : { user: by.id };
+    return this.sql.tx(() => {
+      const row = this.sql.exec('SELECT seq, bytes FROM songs WHERE id = ?', song)[0]!;
+      let bytes = Number(row.bytes);
+      for (const op of ops) {
+        const old = this.sql.exec('SELECT length(k) + length(v) AS n FROM state WHERE song = ? AND k = ?', song, op.k)[0];
+        if (old) bytes -= Number(old.n);
+        if (op.v !== undefined) bytes += op.k.length + JSON.stringify(op.v).length;
+      }
+      if (bytes > LIMITS.songBytes) return reject('The song is at its size limit.');
+      for (const op of ops) {
+        if (op.v === undefined) this.sql.exec('DELETE FROM state WHERE song = ? AND k = ?', song, op.k);
+        else this.sql.exec('INSERT OR REPLACE INTO state (song, k, v) VALUES (?, ?, ?)', song, op.k, JSON.stringify(op.v));
+      }
+      const seq = Number(row.seq) + 1;
+      const at = this.now();
+      this.sql.exec('UPDATE songs SET seq = ?, bytes = ? WHERE id = ?', seq, bytes, song);
+      this.sql.exec(
+        'INSERT INTO log (song, seq, id, author, at, ops) VALUES (?, ?, ?, ?, ?, ?)',
+        song,
+        seq,
+        id,
+        JSON.stringify(author),
+        at,
+        text,
+      );
+      return { ok: true as const, msg: { t: 'batch' as const, song, b: { seq, id, author, at, ops } } };
+    });
+  }
+}

@@ -9,3 +9,4 @@ packages/fixtures/golden/
 **/src-tauri/gen
 .dev-home
 apps/desktop/public/ort
+.wrangler/

@@ -14,3 +14,4 @@ apps/desktop/public/soundfont/
 apps/desktop/public/ort/
 packages/mcp-server/eval/out/
 apps/desktop/scripts/transcribe-eval/.cache/
+.wrangler/

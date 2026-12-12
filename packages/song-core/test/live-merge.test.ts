@@ -92,6 +92,28 @@ describe('concurrent edits', () => {
   });
 });
 
+describe('rejects and resyncs', () => {
+  test('a rejected batch disappears and the rest stays', () => {
+    const r = room(twoBarSong());
+    const one = r.a.edit(setFret(r.a.song, at('gtr', 0, 0, 1), 5).song)!;
+    r.a.edit(setFret(r.a.song, at('gtr', 1, 0, 2), 3).song);
+    r.a.reject(one.batch.id);
+    expect(beat0(r.a.song).notes!.map((n) => n.s)).toEqual([6]);
+    expect(beat0(r.a.song, 1).notes!.find((n) => n.s === 2)!.f).toBe(3);
+  });
+
+  test('resumed batches show at once and clear on their echo', () => {
+    const r = room(twoBarSong());
+    const e = r.a.edit(setFret(r.a.song, at('gtr', 0, 0, 1), 5).song)!;
+    const fresh = new LiveDoc(r.a.confirmed, 0, { user: 'a' }, 'a2');
+    fresh.resume(r.a.pending);
+    expect(beat0(fresh.song).notes!.find((n) => n.s === 1)!.f).toBe(5);
+    r.deliver(e.batch);
+    fresh.receive({ ...e.batch, seq: 1, at: 0 });
+    expect(fresh.pending).toHaveLength(0);
+  });
+});
+
 describe('own-changes undo', () => {
   test('undo reverts my note but not a bandmate’s later change to it', () => {
     const r = room(twoBarSong());

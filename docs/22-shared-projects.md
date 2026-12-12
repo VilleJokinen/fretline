@@ -1,6 +1,6 @@
 # 22 — Shared projects (plan)
 
-Status: **being built.** L0 (profile, stable bar ids, [ADR-0011](adr/0011-live-editing-and-bar-ids.md)) and L1 (the live model in `song-core/src/live`) are done.
+Status: **being built.** L0 (profile, stable bar ids, [ADR-0011](adr/0011-live-editing-and-bar-ids.md)), L1 (the live model in `song-core/src/live`) and L2 (the sync server in [`apps/sync`](../apps/sync/README.md), tested locally, not deployed) are done.
 
 **Changed by Ville on 2026-12-12 (evening):** shared songs live in a new **Shared songs** group in the library, separate from personal songs. *Make shared* moves a song there. A shared song is editable **only while online**; anyone with its link can open and edit it there (online). A copy of a shared song is an ordinary personal song, editable offline, and never merges back. This replaces the offline-queue parts below. Open: whether a link shares one song or a band space with many songs (recommended: one song per link). Revised 2026-12-12 after Ville's answers: about **5 bandmates**; it should work **like Google Docs** ("everyone can edit anytime and everyone has the latest stuff automatically"); a backend is acceptable. Ville's decisions are at the end.
 

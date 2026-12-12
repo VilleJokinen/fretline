@@ -145,6 +145,45 @@ export class LiveDoc {
     return ops;
   }
 
+  /**
+   * The server refused one of our batches (or already had it): forget it and show confirmed +
+   * the rest of pending again.
+   */
+  reject(id: string): void {
+    const i = this.pending.findIndex((p) => p.id === id);
+    if (i < 0) return;
+    this.pending.splice(i, 1);
+    this.rebuild();
+  }
+
+  /**
+   * Batches of an earlier copy that the server may not have yet (after a resync from a
+   * snapshot): shown at once and kept pending with their ids, so the server can tell repeats.
+   */
+  resume(batches: Batch[]): void {
+    for (const b of batches) {
+      this.pending.push(b);
+      for (const op of b.ops) {
+        this.pendingKeys.set(op.k, (this.pendingKeys.get(op.k) ?? 0) + 1);
+        this.write(op);
+      }
+    }
+  }
+
+  /** Recompute shown = confirmed + pending (after a reject). */
+  private rebuild(): void {
+    this.pendingKeys.clear();
+    const next = new Map(this.confirmed);
+    for (const p of this.pending)
+      for (const op of p.ops) {
+        this.pendingKeys.set(op.k, (this.pendingKeys.get(op.k) ?? 0) + 1);
+        if (op.v === undefined) next.delete(op.k);
+        else next.set(op.k, op.v);
+      }
+    for (const k of [...this.shown.keys()]) if (!next.has(k)) this.write({ k });
+    for (const [k, v] of next) this.write({ k, v });
+  }
+
   /** A batch from the server, in sequence order. Returns false if one was skipped (resync). */
   receive(b: Sequenced): boolean {
     if (b.seq <= this.seq) return true;
