@@ -131,7 +131,7 @@
   <div class="window lamps" class:still={app.reducedMotion} style:--beat-ms="{beatMs}ms" role="img" aria-label="Beat">
     {#each { length: beats } as _, i (i)}
       {#key lit?.beat === i ? `${lit.count}${lit.beat}${lit.beats}` : 'off'}
-        <span class="lamp" class:down={i === 0} class:on={lit?.beat === i} class:count={lit?.count}></span>
+        <span class="lamp" class:down={i === 0} class:on={lit?.beat === i} class:counting={lit?.count}></span>
       {/key}
     {/each}
   </div>
@@ -310,7 +310,7 @@
     box-shadow: inset 0 2px 3px rgb(255 255 255 / 0.35);
     animation: lamp var(--beat-ms) cubic-bezier(0.16, 1, 0.3, 1) forwards;
   }
-  .lamp.on.count {
+  .lamp.on.counting {
     background: var(--text);
     border-color: var(--text);
   }
@@ -427,6 +427,18 @@
   .zoom .fit {
     min-width: 64px;
     font-weight: 600;
+  }
+  /* Portrait tablets: keep the band to one row; the zoom readout gives way first. */
+  @media (max-width: 900px) {
+    .where {
+      flex-basis: 150px;
+    }
+    .window {
+      padding-inline: 12px;
+    }
+    .zoom .value {
+      display: none;
+    }
   }
 
   /* Count-in: one numeral the size of a fist, centred on the score. */
