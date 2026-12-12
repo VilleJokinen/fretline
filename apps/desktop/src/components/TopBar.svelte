@@ -2,7 +2,17 @@
   import type { App } from '../app.svelte.ts';
   import { bindingLabel, DEFAULT_SHORTCUTS, type Action } from '../shortcuts/shortcuts.ts';
 
-  let { app, libraryShown, onToggleLibrary }: { app: App; libraryShown: boolean; onToggleLibrary: () => void } = $props();
+  let {
+    app,
+    phone,
+    libraryShown,
+    onToggleLibrary,
+    onMore,
+  }: { app: App; phone: boolean; libraryShown: boolean; onToggleLibrary: () => void; onMore: () => void } = $props();
+
+  // Things in the overflow menu that need attention while it is closed.
+  const recording = $derived(app.rec?.status === 'recording');
+  const askGrade = $derived(!!app.loop?.enabled && app.recordsStats && app.settings.practice.grading && app.awaitingGrade);
 
   const key = (a: Action) => bindingLabel(app.settings.shortcuts[a] ?? DEFAULT_SHORTCUTS[a]);
   const tip = (label: string, a: Action) => `${label} (${key(a)})`;
@@ -37,11 +47,17 @@
     {#if meta}<span class="meta">{meta}</span>{/if}
   </div>
   <div class="spacer"></div>
-  <button class="search" onclick={() => (app.paletteOpen = true)} title={tip('Search songs, sections and commands', 'palette')}>
+  <button class="search" onclick={() => (app.paletteOpen = true)} title={tip('Search songs, sections and commands', 'palette')} aria-label="Search">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg>
     <span class="label long">Songs, sections, commands</span><span class="label short">Search</span>
     <kbd>{key('palette')}</kbd>
   </button>
+  {#if phone}
+    <button class="ghost icon more" onclick={onMore} title="More" aria-label={askGrade ? 'More: grade the last pass' : recording ? 'More: recording' : 'More'}>
+      <svg class="dots" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="12" cy="19" r="1" /></svg>
+      {#if askGrade || recording}<span class="badge" class:recording></span>{/if}
+    </button>
+  {:else}
   <div class="segmented" role="group" aria-label="Score view" title={tip('Switch view', 'cycleView')}>
     <button class:on={app.view === 'page'} aria-pressed={app.view === 'page'} onclick={() => app.setView('page')}>Page</button>
     <button class:on={app.view === 'horizontal'} aria-pressed={app.view === 'horizontal'} onclick={() => app.setView('horizontal')}>Strip</button>
@@ -67,6 +83,7 @@
       /></svg
     >
   </button>
+  {/if}
 </header>
 
 <style>
@@ -94,6 +111,9 @@
     text-overflow: ellipsis;
   }
   .meta {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     font-size: 12px;
     color: var(--text-dim);
     white-space: nowrap;
@@ -176,5 +196,65 @@
     .search .short {
       display: block;
     }
+  }
+  .more {
+    position: relative;
+  }
+  .badge {
+    position: absolute;
+    top: 7px;
+    right: 7px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+  .badge.recording {
+    background: var(--danger);
+  }
+  @media (max-width: 1099px) {
+    .topbar {
+      gap: 8px;
+    }
+    .song {
+      flex: 1;
+    }
+    h1 {
+      min-width: 0;
+    }
+    .spacer {
+      display: none;
+    }
+    .search {
+      flex: none;
+      justify-content: center;
+      width: 36px;
+      padding: 0;
+      background: none;
+      border-color: transparent;
+    }
+    .search .short,
+    .search .long,
+    .search kbd {
+      display: none;
+    }
+  }
+  @media (max-width: 899px) {
+    .meta {
+      display: none;
+    }
+  }
+  @media (pointer: coarse) {
+    .topbar {
+      height: 56px;
+    }
+    kbd {
+      display: none;
+    }
+  }
+  :global(.app.phone) .topbar {
+    height: 52px;
+    padding: 0 6px;
+    gap: 4px;
   }
 </style>

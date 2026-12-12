@@ -315,4 +315,9 @@
     flex-basis: 100%;
     font-size: 12px;
   }
+  @media (pointer: coarse) {
+    .field button {
+      min-width: 44px;
+    }
+  }
 </style>

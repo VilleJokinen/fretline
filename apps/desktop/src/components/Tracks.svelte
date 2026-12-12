@@ -48,9 +48,11 @@
         <div class="head">
           <strong>Tracks</strong>
           <span class="dim">{mine.length ? `You play: ${mine.join(', ')}` : 'Star the part you play'}</span>
+          <button class="ghost close" onclick={() => (app.tracksOpen = false)} aria-label="Close">×</button>
         </div>
         <div class="grid">
           {#each app.mixer as t, i (t.index)}
+            <div class="trk">
             <button
               class="star ghost"
               class:mine={t.mine}
@@ -100,6 +102,7 @@
               aria-valuetext="{Math.round(t.volume * 100)} %"
               title="Volume {Math.round(t.volume * 100)} %"
             />
+            </div>
           {/each}
         </div>
         <p class="dim foot">★ marks your part; play along mutes it. 1–8 solo, Shift+1–8 mute. The sound you pick is kept with the song.</p>
@@ -223,6 +226,87 @@
     height: 1px;
     overflow: hidden;
     clip: rect(0 0 0 0);
+  }
+.trk {
+    display: contents;
+  }
+  .close {
+    display: none;
+  }
+  /* Narrow or touch: a sheet at the bottom of the screen instead of a popover on the button. */
+  @media (max-width: 1099px), (pointer: coarse) {
+    .pop {
+      position: fixed;
+      left: 8px;
+      right: 8px;
+      bottom: 8px;
+      width: auto;
+      max-width: 640px;
+      max-height: calc(100dvh - 16px);
+      margin: 0 auto;
+      overflow-y: auto;
+    }
+    .head {
+      align-items: center;
+    }
+    .close {
+      display: block;
+    }
+    .grid {
+      max-height: none;
+      grid-template-columns: auto minmax(0, 1fr) 128px auto auto auto minmax(64px, 96px);
+    }
+    input[type='range'] {
+      width: 100%;
+    }
+  }
+  /* Two lines per track: name and buttons, then sound and volume. */
+  @media (max-width: 599px) {
+    .grid {
+      display: block;
+    }
+    .trk {
+      display: grid;
+      grid-template-columns: auto repeat(2, minmax(0, 1fr)) auto auto auto;
+      grid-template-areas:
+        'star name name solo mute show'
+        'tone tone tone vol vol vol';
+      gap: 6px;
+      align-items: center;
+      padding: 6px 0;
+      border-top: 1px solid var(--border);
+    }
+    .star {
+      grid-area: star;
+    }
+    .name {
+      grid-area: name;
+    }
+    .tone {
+      grid-area: tone;
+      width: 100%;
+    }
+    input[type='range'] {
+      grid-area: vol;
+    }
+    .tiny:nth-of-type(2) {
+      grid-area: solo;
+    }
+    .tiny:nth-of-type(3) {
+      grid-area: mute;
+    }
+    .tiny:nth-of-type(4) {
+      grid-area: show;
+    }
+    .foot {
+      display: none;
+    }
+  }
+  :global(.app.phone) .tracks {
+    display: contents;
+  }
+  :global(.app.phone) .tracks > button {
+    display: none;
   }
   @media (max-width: 1180px) {
     .long {

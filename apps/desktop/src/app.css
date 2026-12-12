@@ -67,3 +67,23 @@ input[type='range'] {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
+/* Touch screens: every control is at least 44 px. */
+@media (pointer: coarse) {
+  button,
+  select,
+  summary,
+  input:not([type='checkbox'], [type='radio']) {
+    min-height: 44px;
+  }
+  button {
+    min-width: 44px;
+  }
+  input[type='radio'],
+  input[type='checkbox']:not([role='switch']) {
+    width: 20px;
+    height: 20px;
+  }
+  label:has(> input[type='checkbox'], > input[type='radio']) {
+    min-height: 44px;
+  }
+}

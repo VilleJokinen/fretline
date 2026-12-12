@@ -77,7 +77,8 @@ With `fast-check`:
 - every bundled example renders with no page or console errors;
 - library search, import (valid; invalid and unsupported files refused with a message), persistence across reload, removal;
 - play / pause (Space) / stop, speed, zoom, loop toggle, looping a section at 50 %;
-- settings dialog (theme persists across reload; every section fits the dialog at the 1024×640 minimum window with nothing spilling sideways) and the stats panel.
+- settings dialog (theme persists across reload; every section fits the dialog at the 1024×640 minimum window with nothing spilling sideways) and the stats panel;
+- tablet and phone layouts (`responsive.e2e.ts`): at widths from 320 to 1440 px no control is clipped or off screen, and touch targets are at least 44 px.
 
 The app exposes itself as `window.fretline`, which the tests read for state instead of scraping the score.
 

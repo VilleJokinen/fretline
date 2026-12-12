@@ -165,6 +165,15 @@
   .loop.drag {
     border-style: dashed;
   }
+  @media (pointer: coarse) {
+    .sections {
+      height: 44px;
+    }
+    /* Chips are sized to the song's timing, so the global 44 px minimum width can't apply. */
+    .span {
+      min-width: 0;
+    }
+  }
   .head {
     position: absolute;
     top: -3px;

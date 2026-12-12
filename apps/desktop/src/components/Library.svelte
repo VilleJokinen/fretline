@@ -452,4 +452,18 @@
     padding: 16px 8px;
     color: var(--text-dim);
   }
+  /* No hover on touch: the row's actions are always there, beside the title. */
+  @media (hover: none) {
+    .actions {
+      position: static;
+      transform: none;
+      align-self: center;
+      opacity: 1;
+      background: none;
+    }
+  }
+  /* The editor has no phone layout. */
+  :global(.app.phone) .new {
+    display: none;
+  }
 </style>
