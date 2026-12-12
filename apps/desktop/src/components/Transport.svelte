@@ -52,7 +52,7 @@
     return tip(`Speed trainer: ${Math.round(cfg.start * 100)} → ${Math.round(cfg.target * 100)} %, ${next}. Click to stop`, 'trainer');
   });
 </script>
-<!-- The dock: sections to scale on top, then one row of controls. It has to fit one line at the 1024 px minimum. -->
+<!-- The dock: sections to scale on top, then one row of controls. One line at the desktop's 1024 px minimum; narrower screens wrap. -->
 <footer class="transport" class:minimal={app.practiceMode} aria-label="Transport">
   <SectionBar {app} />
   <div class="row">
@@ -72,9 +72,10 @@
     </div>
     <div class="sep"></div>
 
+    <!-- On a phone only play, stop, loop and speed stay; `.extra` is in the overflow menu (PhoneMenu). -->
     <button class="loop" class:on={app.loop?.enabled} aria-pressed={!!app.loop?.enabled} onclick={() => app.toggleLoop()} title={tip('Toggle loop', 'loopToggle')} disabled={!app.score}>
       <svg class="line" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2l4 4-4 4" /><path d="M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4" /><path d="M21 13v1a4 4 0 0 1-4 4H3" /></svg>
-      <span class="clip">{loopName?.name ?? 'Loop'}{#if loopName?.bars}<span class="long">{` · ${loopName.bars}`}</span>{/if}</span>
+      <span class="clip name">{loopName?.name ?? 'Loop'}{#if loopName?.bars}<span class="long">{` · ${loopName.bars}`}</span>{/if}</span>
     </button>
 
     <div class="group speed" role="group" aria-label="Speed" title="Speed (↑/↓ ±5 %, Shift ±1 %)">
@@ -83,13 +84,13 @@
       <button class="ghost" onclick={() => app.setSpeed(app.speed + 0.05)} aria-label="Faster">+</button>
     </div>
 
-    <button class:on={!!app.trainer} aria-pressed={!!app.trainer} onclick={() => app.toggleTrainer()} title={trainerTip} disabled={!app.score}>
+    <button class="extra" class:on={!!app.trainer} aria-pressed={!!app.trainer} onclick={() => app.toggleTrainer()} title={trainerTip} disabled={!app.score}>
       Trainer{#if trainerLabel}<span class="long">{` ${trainerLabel}`}</span>{/if}
     </button>
 
     {#if app.loop?.enabled && app.recordsStats}
       <div class="sep"></div>
-      <div class="group">
+      <div class="group extra">
         <!-- While a finished pass waits for its grade, the counter asks for it instead. -->
         <span class="value small pass" class:ask={app.settings.practice.grading && app.awaitingGrade} title="Loop passes this session"
           >{app.settings.practice.grading && app.awaitingGrade ? 'Grade?' : `Pass ${app.passCount}`}</span
@@ -122,7 +123,7 @@
 
     <div class="spacer"></div>
 
-    <div class="group">
+    <div class="group extra">
       <!-- Icon toggles: names live in aria-label and the tooltip. -->
       <button
         class="icon"
@@ -353,6 +354,93 @@
     height: 1px;
     overflow: hidden;
     clip: rect(0 0 0 0);
+  }
+  /* Narrow screens get a second row instead of overflowing. */
+  @media (max-width: 1099px) {
+    .row {
+      flex-wrap: wrap;
+    }
+    .sep {
+      display: none;
+    }
+  }
+  @media (pointer: coarse) {
+    .grade {
+      min-width: 44px;
+    }
+    .play {
+      width: 56px;
+      height: 48px;
+    }
+    kbd {
+      display: none;
+    }
+  }
+  :global(.app.phone) .transport {
+    padding: 6px 8px max(8px, env(safe-area-inset-bottom));
+  }
+  :global(.app.phone) .row {
+    justify-content: space-between;
+    gap: 6px;
+    margin-top: 6px;
+  }
+  :global(.app.phone) .extra,
+  :global(.app.phone) .sep,
+  :global(.app.phone) .spacer,
+  :global(.app.phone) .readout,
+  :global(.app.phone) .secondary > .icon {
+    display: none;
+  }
+  /* The Tracks button is in the menu; its sheet still lives here. */
+  :global(.app.phone) .secondary {
+    display: contents;
+  }
+  :global(.app.phone) .loop {
+    flex: 1 1 44px;
+    justify-content: center;
+    min-width: 44px;
+  }
+  :global(.app.phone) .clip {
+    max-width: 100%;
+    min-width: 0;
+  }
+  :global(.app.phone) .value {
+    min-width: 52px;
+    line-height: 1.2;
+  }
+  :global(.app.phone) .value small {
+    display: block;
+    font-size: 11px;
+  }
+  @media (max-width: 359px) {
+    :global(.app.phone) .name {
+      display: none;
+    }
+    :global(.app.phone) .row {
+      gap: 4px;
+    }
+    :global(.app.phone) .play {
+      width: 48px;
+    }
+  }
+  /* Phone in landscape: sections and controls share one line, so the score keeps the height. */
+  @media (max-height: 500px) and (max-width: 1023px) and (orientation: landscape) {
+    :global(.app.phone) .transport {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    :global(.app.phone) .transport > :global(.sections) {
+      flex: 1;
+      min-width: 0;
+    }
+    :global(.app.phone) .row {
+      flex-wrap: nowrap;
+      margin-top: 0;
+    }
+    :global(.app.phone) .loop {
+      max-width: 120px;
+    }
   }
   /* Down to the 1024 px window minimum: drop the long labels, keep every control. */
   @media (max-width: 1180px) {

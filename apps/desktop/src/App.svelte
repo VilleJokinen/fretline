@@ -28,6 +28,9 @@
   import WelcomeDialog from './components/WelcomeDialog.svelte';
   import UpdateBanner from './components/UpdateBanner.svelte';
   import ZoomControl from './components/ZoomControl.svelte';
+  import PhoneMenu from './components/PhoneMenu.svelte';
+  import { untrack } from 'svelte';
+  import { isPhone, NARROW_WIDTH, SMALL_SCREEN_EDIT } from './platform/screen.ts';
 
   let {
     store,
@@ -52,12 +55,26 @@
   (window as unknown as { fretline: App }).fretline = app;
 
   let dragging = $state(false);
-  // Below this width the score needs the room: the library hides, and the top bar button shows it over the score.
-  const NARROW = 1100;
+  // Narrow (tablets, small windows): the library and Record panel open over the score instead of beside it.
+  // Phone: a reduced player; the rest moves into the overflow menu.
   let width = $state(window.innerWidth);
+  let height = $state(window.innerHeight);
   let peek = $state(false);
-  const narrow = $derived(width < NARROW);
-  // The Record panel is a column of its own, so the score narrows instead of being covered.
+  let menuOpen = $state(false);
+  const narrow = $derived(width < NARROW_WIDTH);
+  const phone = $derived(isPhone(width, height));
+  $effect(() => {
+    app.smallScreen = phone;
+    if (!phone) menuOpen = false;
+    // Edit mode has no phone layout: leave it (edits are saved) when the screen shrinks to a phone.
+    else
+      untrack(() => {
+        if (!app.editing) return;
+        app.toggleEdit();
+        app.notify(SMALL_SCREEN_EDIT);
+      });
+  });
+  // On a wide window the Record panel is a column of its own, so the score narrows instead of being covered.
   const recShown = $derived(!!app.rec?.open && !app.practiceMode);
   const showLibrary = $derived(!app.practiceMode && (narrow ? peek : app.settings.display.showLibrary));
   function toggleLibrary() {
@@ -86,6 +103,7 @@
 
 <svelte:window
   bind:innerWidth={width}
+  bind:innerHeight={height}
   onkeydown={(e) => app.handleKey(e)}
   ondragover={(e) => {
     e.preventDefault();
@@ -102,14 +120,19 @@
   class="app"
   class:no-library={!showLibrary || narrow}
   class:peek={narrow && showLibrary}
+  class:narrow
+  class:phone
   class:practice={app.practiceMode}
-  class:rec-open={recShown}
+  class:rec-open={recShown && !narrow}
 >
   {#if !app.practiceMode}
-    <TopBar {app} libraryShown={showLibrary} onToggleLibrary={toggleLibrary} />
+    <TopBar {app} {phone} libraryShown={showLibrary} onToggleLibrary={toggleLibrary} onMore={() => (menuOpen = true)} />
   {/if}
   {#if showLibrary}
     <Library {app} />
+    {#if narrow}
+      <button class="scrim" aria-label="Close library" tabindex="-1" onclick={() => (peek = false)}></button>
+    {/if}
   {/if}
   <!-- The previous song's score stays in the alphaTab host until another one renders; hide it behind a load error. -->
   <main id="score" tabindex="-1" class:stale={!!app.loadError && !app.score}>
@@ -149,11 +172,12 @@
       <ScoreView {app} />
       {#if app.view === 'highway' && !app.editing}
         <Highway {app} />
-      {:else if app.score && !app.practiceMode}
+      {:else if app.score && !app.practiceMode && !phone}
         <ZoomControl {app} />
       {/if}
     </div>
-    {#if app.settings.display.fretboard}
+    <!-- A phone in landscape has no height to spare for it. -->
+    {#if app.settings.display.fretboard && !(phone && height <= 500)}
       <Fretboard {app} />
     {/if}
     {#if app.statsOpen && !app.practiceMode}
@@ -178,6 +202,9 @@
   </div>
 {/if}
 
+{#if phone}
+  <PhoneMenu {app} bind:open={menuOpen} />
+{/if}
 <UpdateBanner {app} />
 <SettingsDialog {app} />
 <WelcomeDialog {app} />
@@ -216,10 +243,12 @@
       'library main'
       'transport transport';
     height: 100vh;
+    height: 100dvh;
+    padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
     position: relative;
   }
   .app.no-library {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-areas: 'top' 'main' 'transport';
   }
   .app.rec-open {
@@ -255,6 +284,36 @@
     width: 256px;
     z-index: 15;
     box-shadow: 8px 0 24px rgb(0 0 0 / 0.35);
+  }
+  .scrim {
+    grid-area: main;
+    z-index: 14;
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+    background: rgb(0 0 0 / 0.45);
+  }
+  .scrim:hover:not(:disabled) {
+    background: rgb(0 0 0 / 0.45);
+  }
+  .app.narrow > :global(.rec) {
+    grid-area: main;
+    justify-self: end;
+    width: min(360px, 100%);
+    z-index: 16;
+    box-shadow: -8px 0 24px rgb(0 0 0 / 0.35);
+  }
+  .app.phone > :global(.rec),
+  .app.phone :global(.stats) {
+    width: 100%;
+  }
+  .app.phone.peek > :global(.library) {
+    width: min(320px, 85%);
+  }
+  @media (pointer: coarse) {
+    .app.peek > :global(.library) {
+      width: min(320px, 85%);
+    }
   }
   main {
     grid-area: main;
@@ -333,5 +392,14 @@
   }
   .toast-action {
     font-weight: 600;
+  }
+  /* The transport can be two rows tall here, so toasts come from the top. */
+  @media (max-width: 1099px) {
+    .toast {
+      top: 62px;
+      bottom: auto;
+      width: max-content;
+      max-width: calc(100vw - 24px);
+    }
   }
 </style>

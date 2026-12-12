@@ -1,0 +1,181 @@
+// Tablet and phone layouts (docs/07-rendering-and-ui.md#screen-sizes): nothing is clipped or
+// off screen, and touch targets are big enough.
+import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const SIZES = [
+  { name: 'phone 320', width: 320, height: 640, touch: true },
+  { name: 'phone 375', width: 375, height: 812, touch: true },
+  { name: 'phone 390', width: 390, height: 844, touch: true },
+  { name: 'phone landscape', width: 812, height: 375, touch: true },
+  { name: 'tablet portrait', width: 768, height: 1024, touch: true },
+  { name: 'tablet landscape', width: 1024, height: 768, touch: true },
+  { name: 'small desktop', width: 1024, height: 640, touch: false },
+  { name: 'desktop', width: 1440, height: 900, touch: false },
+];
+
+/**
+ * Visible controls that are cut off or off screen (inside something that scrolls, only the
+ * scroller has to fit), and, on touch, those under 44 px. Section chips are sized to the
+ * song's timing, so only their height counts.
+ */
+const problems = (page: Page, touch: boolean, root = '.app') =>
+  page.evaluate(
+    ({ touch, root }) => {
+      const out: string[] = [];
+      const over = document.documentElement.scrollWidth - window.innerWidth;
+      if (over > 0) out.push(`page overflows by ${over} px`);
+      const scope = document.querySelector(root)!;
+      for (const el of scope.querySelectorAll<HTMLElement>('button, select, input, summary')) {
+        if (el.closest('.skip, [inert]') || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width <= 1) continue;
+        const name = el.getAttribute('aria-label') || el.textContent?.trim() || el.getAttribute('title') || el.className;
+        let scrolls = false;
+        let [left, right] = [0, window.innerWidth];
+        for (let a = el.parentElement; a && !scrolls; a = a.parentElement) {
+          // A fixed sheet escapes its ancestors' clipping.
+          const s = getComputedStyle(a);
+          if (/auto|scroll/.test(s.overflowX + s.overflowY)) scrolls = true;
+          else if (/hidden|clip/.test(s.overflowX) && a !== document.body && a !== document.documentElement) {
+            const b = a.getBoundingClientRect();
+            left = Math.max(left, b.left);
+            right = Math.min(right, b.right);
+          }
+          if (s.position === 'fixed') break;
+        }
+        if (!scrolls && (r.left < left - 1 || r.right > right + 1 || r.top < -1 || r.bottom > window.innerHeight + 1))
+          out.push(`clipped: ${name} (${Math.round(r.left)}..${Math.round(r.right)} × ${Math.round(r.top)}..${Math.round(r.bottom)})`);
+        const type = (el as HTMLInputElement).type;
+        if (touch && type !== 'checkbox' && type !== 'radio') {
+          const narrowOk = el.classList.contains('span');
+          if (r.height < 43.5 || (!narrowOk && r.width < 43.5)) out.push(`small: ${name} ${Math.round(r.width)}×${Math.round(r.height)}`);
+        }
+      }
+      return out;
+    },
+    { touch, root },
+  );
+
+const SONG = readFileSync(join(import.meta.dirname, '../../../packages/fixtures/valid/all-techniques.json'), 'utf8');
+
+const open = async (page: Page) => {
+  await page.goto('/');
+  await expect
+    .poll(() => page.evaluate(() => !!(window as any).fretline?.score && (window as any).fretline.soundFontReady), { timeout: 20_000 })
+    .toBe(true);
+  // The browser build's one-time sound pack offer is not part of the layout under test.
+  await page.evaluate(() => ((window as any).fretline.toast = null));
+};
+
+test('shrinking to a phone while editing leaves Edit mode and says why', async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => (window as any).fretline.toggleEdit());
+  await expect(page.locator('.edit-toolbar')).toBeVisible({ timeout: 15_000 });
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(page.locator('.edit-toolbar')).toHaveCount(0);
+  await expect(page.locator('.toast')).toHaveText('Editing needs a tablet or a computer.');
+});
+
+for (const size of SIZES) {
+  test.describe(`${size.name} (${size.width}×${size.height})`, () => {
+    test.use({ viewport: { width: size.width, height: size.height }, hasTouch: size.touch, isMobile: size.touch });
+    const phone = size.name.startsWith('phone');
+    const narrow = size.width < 1100;
+
+    test('player, library drawer and panels fit', async ({ page }) => {
+      await open(page);
+      expect(await problems(page, size.touch)).toEqual([]);
+      for (const name of ['Play', 'Stop'])
+        await expect(page.locator('.transport').getByRole('button', { name, exact: true })).toBeInViewport();
+
+      // Phone: play, stop, loop and speed share one line.
+      if (size.width < 600) {
+        const tops = await page.locator('.transport').evaluate((t) =>
+          ['.play', '.loop', '.speed'].map((s) => {
+            const r = t.querySelector(s)!.getBoundingClientRect();
+            return Math.round(r.top + r.height / 2);
+          }),
+        );
+        expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(2);
+      }
+
+      // The widest transport: an imported song (it records stats) with a loop on adds the pass counter and grades.
+      await page.evaluate(async (song) => {
+        const app = (window as any).fretline;
+        await app.importFiles([new File([song], 'loop-test.json')]);
+      }, SONG);
+      await expect
+        .poll(() => page.evaluate(() => (window as any).fretline.current?.source === 'imported' && !!(window as any).fretline.score))
+        .toBe(true);
+      await page.evaluate(() => {
+        const app = (window as any).fretline;
+        app.setLoop(0, 1, true);
+        app.toast = null;
+      });
+      if (!phone) await expect(page.locator('.transport .grade').first()).toBeVisible();
+      expect(await problems(page, size.touch)).toEqual([]);
+
+      if (narrow) {
+        await page.getByRole('button', { name: 'Library', exact: true }).click();
+        await expect(page.locator('.library')).toBeVisible();
+        expect(await problems(page, size.touch)).toEqual([]);
+        await page.getByRole('button', { name: 'Close library' }).click({ position: { x: size.width - 10, y: 10 } });
+        await expect(page.locator('.library')).toHaveCount(0);
+      }
+
+      await page.evaluate(() => (window as any).fretline.run('stats'));
+      await expect(page.locator('.stats')).toBeVisible();
+      expect(await problems(page, size.touch)).toEqual([]);
+      await page.evaluate(() => (window as any).fretline.run('stats'));
+    });
+
+    test('tracks, settings, palette and menu fit', async ({ page }) => {
+      await open(page);
+      await page.evaluate(() => (window as any).fretline.run('toggleMixer'));
+      await expect(page.locator('.tracks .pop')).toBeVisible();
+      expect(await problems(page, size.touch, '.tracks .pop')).toEqual([]);
+      await page.evaluate(() => (window as any).fretline.run('toggleMixer'));
+
+      await page.evaluate(() => ((window as any).fretline.settingsOpen = true));
+      for (const section of ['General', 'Audio', 'Practice', 'Shortcuts']) {
+        await page.locator('dialog[open] nav').getByRole('button', { name: section }).click();
+        const spill = await page.evaluate(() => {
+          const d = document.querySelector('dialog[open]')!;
+          const body = d.querySelector('.body')!;
+          const r = d.getBoundingClientRect();
+          return {
+            body: body.scrollWidth - body.clientWidth,
+            left: r.left < 0,
+            right: r.right > innerWidth,
+            bottom: r.bottom > innerHeight,
+          };
+        });
+        expect(spill, section).toEqual({ body: 0, left: false, right: false, bottom: false });
+      }
+      await page.evaluate(() => ((window as any).fretline.settingsOpen = false));
+
+      await page.evaluate(() => ((window as any).fretline.paletteOpen = true));
+      expect(await problems(page, false, 'dialog[open]')).toEqual([]);
+      await page.keyboard.press('Escape');
+
+      // The editor is a tablet and desktop feature; its toolbar has to fit there too.
+      if (!phone) {
+        await page.evaluate(() => (window as any).fretline.toggleEdit());
+        await expect(page.locator('.edit-toolbar')).toBeVisible({ timeout: 15_000 });
+        await page.evaluate(() => ((window as any).fretline.toast = null));
+        expect(await problems(page, size.touch)).toEqual([]);
+      }
+
+      if (phone) {
+        await page.getByRole('button', { name: 'More', exact: true }).click();
+        const menu = page.getByRole('dialog');
+        await expect(menu.getByText('Editing needs a tablet or a computer.')).toBeVisible();
+        expect(await problems(page, size.touch, 'dialog[open]')).toEqual([]);
+        await menu.getByRole('button', { name: /Tracks and mixer/ }).click();
+        await expect(page.locator('.tracks .pop')).toBeVisible();
+      }
+    });
+  });
+}

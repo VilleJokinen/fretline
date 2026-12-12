@@ -145,6 +145,11 @@
   .grid select {
     width: 100%;
   }
+  @media (max-width: 599px) {
+    .grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
   .sub {
     margin: 0;
     color: var(--text-dim);

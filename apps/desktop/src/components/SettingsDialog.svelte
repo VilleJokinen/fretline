@@ -1141,4 +1141,86 @@
   .foot {
     margin-top: 10px;
   }
+  /* The 44 px touch minimum on rows must not let this scrolling column squash them into each other. */
+  .body > :global(*) {
+    flex-shrink: 0;
+  }
+  /* Small screens: the dialog is the screen. */
+  @media (max-width: 699px), (max-height: 500px) {
+    dialog {
+      width: 100vw;
+      height: 100dvh;
+      max-width: 100vw;
+      max-height: 100dvh;
+      margin: 0;
+      border: 0;
+      border-radius: 0;
+    }
+    .keys {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @media (max-height: 500px) {
+    nav {
+      overflow-y: auto;
+    }
+    .nav {
+      flex: none;
+    }
+  }
+  /* Too narrow for a sidebar: the sections become a scrolling tab strip. */
+  @media (max-width: 699px) {
+    dialog[open] {
+      flex-direction: column;
+    }
+    nav {
+      width: auto;
+      flex-direction: row;
+      overflow-x: auto;
+      overflow-y: hidden;
+      padding: 8px;
+      border-right: 0;
+      border-bottom: 1px solid var(--border);
+    }
+    h2,
+    nav .grow,
+    .version {
+      display: none;
+    }
+    .nav {
+      flex: none;
+      width: auto;
+      white-space: nowrap;
+    }
+    .nav.on {
+      box-shadow: inset 0 -2px 0 var(--accent);
+    }
+    .main {
+      min-height: 0;
+    }
+    header {
+      padding: 8px 8px 8px 14px;
+    }
+    .body {
+      padding: 12px 14px 20px;
+    }
+    .row:not(:has(.switch)) {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 6px;
+    }
+    .control input[type='range'] {
+      flex: 1;
+      width: auto;
+      min-width: 0;
+    }
+    .card.app,
+    .card .head,
+    .inline {
+      flex-wrap: wrap;
+    }
+    .calibrate {
+      flex-direction: column;
+      align-items: stretch;
+    }
+  }
 </style>

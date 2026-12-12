@@ -119,7 +119,7 @@
   }
   .groups {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
     gap: 4px 24px;
     padding: 12px 16px;
   }

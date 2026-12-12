@@ -187,4 +187,23 @@
     color: var(--text-dim);
     cursor: default;
   }
+  @media (pointer: coarse) {
+    li {
+      min-height: 44px;
+    }
+    kbd {
+      display: none;
+    }
+  }
+  @media (max-width: 599px), (max-height: 500px) {
+    dialog {
+      margin-top: 8px;
+    }
+    ul {
+      max-height: calc(100dvh - 120px);
+    }
+    .kind {
+      display: none;
+    }
+  }
 </style>

@@ -6,6 +6,7 @@
  * reads `clock` directly and only writes `bar` when the bar changes.
  */
 import { setFullscreen } from './platform/fullscreen.ts';
+import { SMALL_SCREEN_EDIT } from './platform/screen.ts';
 import {
   aggregateStats,
   dailyGoal,
@@ -196,6 +197,8 @@ export class App {
   current = $state<SongEntry | null>(null);
   /** The open song's Song JSON (null for imports and invalid songs). */
   songData = $state.raw<Song | null>(null);
+  /** Phone-sized screen (set by App.svelte): the editor is not available. */
+  smallScreen = $state(false);
   /** Edit mode (tab editor preview, ADR-0009): on, the caret, and the track being edited. */
   editing = $state(false);
   editCaret = $state.raw<Caret | null>(null);
@@ -2258,6 +2261,7 @@ export class App {
         void this.openHistory();
         return;
       case 'newSong':
+        if (this.smallScreen) return this.notify(SMALL_SCREEN_EDIT);
         if (!this.settings.display.tabEditor)
           return this.notify('Turn on the tab editor in Settings → General → Editor to write new songs.');
         this.newSongOpen = true;
@@ -2277,6 +2281,7 @@ export class App {
 
   /** Why the open song can't be edited, or null when it can. */
   get editBlocker(): string | null {
+    if (this.smallScreen) return SMALL_SCREEN_EDIT;
     const cur = this.current;
     if (cur && cur.format !== 'json' && cur.source !== 'builtin' && this.library.saveSong) return null; // converted on Edit
     if (!cur || !this.songData) return 'Only Fretline songs (Song JSON) can be edited.';

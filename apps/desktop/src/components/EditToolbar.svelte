@@ -339,4 +339,12 @@
   .save.failed {
     color: var(--danger);
   }
+  @media (pointer: coarse) {
+    .group button {
+      min-width: 44px;
+    }
+    .group {
+      flex-wrap: wrap;
+    }
+  }
 </style>
