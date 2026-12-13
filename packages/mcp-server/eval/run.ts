@@ -9,13 +9,13 @@
 // the prompt in their client) instead of the plain request.
 
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { Library } from '../src/library.ts';
 import { addPartText } from '../src/prompts.ts';
 import { seedSong } from './seed.ts';
 
-const here = dirname(new URL(import.meta.url).pathname);
+const here = import.meta.dir;
 const server = resolve(here, '../src/index.ts');
 
 export interface Case {
@@ -96,12 +96,19 @@ async function runOne({ c, model, n }: Job) {
     JSON.stringify({ case: c.id, model, n, seconds: (Date.now() - started) / 1000, exit: proc.exitCode }),
   );
   console.log(`${c.id} ${model} #${n}: exit ${proc.exitCode}, ${Math.round((Date.now() - started) / 1000)} s`);
+  if (proc.exitCode !== 0) failed++;
 }
 
+let failed = 0;
 const queue = [...jobs];
 await Promise.all(
   Array.from({ length: Math.min(Number(values.jobs), queue.length) }, async () => {
-    for (let j = queue.shift(); j; j = queue.shift()) await runOne(j).catch((e) => console.error(`${j.c.id} ${j.model}: ${e}`));
+    for (let j = queue.shift(); j; j = queue.shift())
+      await runOne(j).catch((e) => {
+        failed++;
+        console.error(`${j.c.id} ${j.model}: ${e}`);
+      });
   }),
 );
-console.log(`Done: ${jobs.length} runs in ${outRoot}`);
+console.log(`Done: ${jobs.length} runs in ${outRoot}${failed ? `, ${failed} failed (see transcript.jsonl and stderr.txt)` : ''}`);
+if (failed) process.exitCode = 1;

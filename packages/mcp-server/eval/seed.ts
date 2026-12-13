@@ -2,10 +2,10 @@
 // (the add_part cases remove the part they then ask Claude to write).
 
 import { readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import type { Song } from '@fretline/song-core';
 
-const fixtures = resolve(dirname(new URL(import.meta.url).pathname), '../../fixtures/valid');
+const fixtures = resolve(import.meta.dir, '../../fixtures/valid');
 
 /** The song without the given track ids: the tracks, their bar entries and patterns only they used. */
 export function dropTracks(song: Song, ids: string[]): Song {

@@ -12,12 +12,12 @@
 import { reviewSong } from '../src/review.ts';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { cp, readFile, rm, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import type { Case } from './run.ts';
 import { latestSong, renderSong } from './render.ts';
 
-const here = dirname(new URL(import.meta.url).pathname);
+const here = import.meta.dir;
 const server = resolve(here, '../src/index.ts');
 const cases: Case[] = JSON.parse(readFileSync(join(here, 'cases.json'), 'utf8'));
 const { values } = parseArgs({

@@ -7,13 +7,13 @@
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { latestSong, renderSong } from './render.ts';
 import type { Case } from './run.ts';
 import { seedSong } from './seed.ts';
 
-const here = dirname(new URL(import.meta.url).pathname);
+const here = import.meta.dir;
 const cases: Case[] = JSON.parse(readFileSync(join(here, 'cases.json'), 'utf8'));
 const { values, positionals } = parseArgs({
   allowPositionals: true,
