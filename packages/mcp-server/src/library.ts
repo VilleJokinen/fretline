@@ -173,6 +173,7 @@ export class Library {
         throw new ToolError(
           'E_NOT_FOUND',
           `Shared song ${id} isn't open in Fretline. Claude can only read and edit the shared song that is open.`,
+          { hint: 'Ask the user to open it in Fretline (Library → Shared songs) and stay online, then call get_song again.' },
         );
       const revision = f.seq + 1;
       const seen = this.sharedSeen.get(id) ?? new Map<number, Song>();

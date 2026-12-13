@@ -360,7 +360,7 @@ export function mergeViewState(stored: unknown): ViewState {
 }
 
 /** Keys the app reads with a plain `get`; async stores must load them before the app starts. */
-export const STARTUP_KEYS = ['settings', 'lastSong', 'libraryNew', 'welcomeDone'] as const;
+export const STARTUP_KEYS = ['settings', 'lastSong', 'libraryNew', 'welcomeDone', 'claudeOutdatedWarned'] as const;
 
 /** Minimal persistence seam: localStorage in the browser, files under the data dir in Tauri. */
 export interface KeyValueStore {

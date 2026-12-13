@@ -7,7 +7,15 @@
 <script lang="ts">
   import { GUITAR_TUNINGS, PROFILE_COLORS } from '@fretline/song-core';
   import { onDestroy } from 'svelte';
-  import { claudeCodeCommand, claudeDesktopSnippet, serverState, type ConnectInfo, type ExtensionResult } from '../runtime/connect.ts';
+  import {
+    claudeCodeCommand,
+    claudeDesktopSnippet,
+    outdatedAdvice,
+    outdatedClients,
+    serverState,
+    type ConnectInfo,
+    type ExtensionResult,
+  } from '../runtime/connect.ts';
   import ExtensionHelp from './ExtensionHelp.svelte';
   import type { App } from '../app.svelte.ts';
   import type { AdvanceRule, OnBad, OnTarget } from '../practice/speedTrainer.ts';
@@ -174,9 +182,17 @@
   let busy = $state<'extension' | 'server' | null>(null);
   let claudeError = $state<string | null>(null);
   let extension = $state<ExtensionResult | null>(null);
+  // Fetched on every open: which server versions Claude apps use changes while the app runs.
   $effect(() => {
-    if (app.settingsOpen && !connect) void app.claude?.connectInfo().then((i) => (connect = i));
+    if (app.settingsOpen) void app.claude?.connectInfo().then((i) => (connect = i));
   });
+  $effect(() => {
+    if (app.settingsOpen && app.settingsPage) {
+      go(app.settingsPage);
+      app.settingsPage = null;
+    }
+  });
+  const outdated = $derived(connect ? outdatedClients(connect) : []);
   const server = $derived(connect ? serverState(connect) : 'missing');
   const tunings = $derived(
     Object.keys(GUITAR_TUNINGS).includes(app.settings.claude.defaultTuning)
@@ -620,6 +636,9 @@
       {:else if current === 'claude'}
         <p class="sub">Let Claude write songs straight into your library. Pick the app you use.</p>
         {#if connect}
+          {#each outdated as c (c.client)}
+            <p class="warn">{outdatedAdvice(c, connect.appVersion)}</p>
+          {/each}
           <div class="card app">
             <div class="text">
               <span class="lbl strong">Claude Desktop</span>

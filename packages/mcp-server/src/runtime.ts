@@ -1,7 +1,7 @@
 // Heartbeat (`runtime/app.json`, written by the app) and the command queue (`runtime/commands/`,
 // written here). docs/09#heartbeat-runtimeappjson.
 
-import { readdir } from 'node:fs/promises';
+import { mkdir, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ulid } from 'ulid';
 import { atomicWrite, readJson } from './fs.ts';
@@ -77,6 +77,52 @@ export async function readAppStatus(root: string, now = Date.now()): Promise<App
   const ed = hb.editor;
   if (ed && typeof ed.songId === 'string' && typeof ed.dirty === 'boolean') s.editor = ed;
   return s;
+}
+
+/** Which MCP server version a Claude app runs: the app warns in Settings → Claude when it lags (docs/09). */
+export interface ClientRecord {
+  v: 1;
+  /** This server's version. */
+  server: string;
+  /** The MCP client's name and version (`claude-ai` is Claude Desktop, `claude-code` is Claude Code). */
+  client: string;
+  clientVersion?: string;
+  connectedAt: string;
+}
+
+/** File name for a client: one file per client app, so Claude Desktop and Claude Code don't overwrite each other. */
+export const clientFileName = (client: string): string =>
+  `${
+    client
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 64) || 'unknown'
+  }.json`;
+
+/** Record in `runtime/mcp/<client>.json` that `client` connected to this server. */
+export async function recordClient(
+  root: string,
+  server: string,
+  client: { name?: string; version?: string } | undefined,
+  now = new Date(),
+): Promise<void> {
+  const name = client?.name || 'unknown';
+  const rec: ClientRecord = { v: 1, server, client: name, connectedAt: now.toISOString() };
+  if (client?.version) rec.clientVersion = client.version;
+  await mkdir(join(root, 'runtime', 'mcp'), { recursive: true });
+  await atomicWrite(join(root, 'runtime', 'mcp', clientFileName(name)), JSON.stringify(rec));
+}
+
+/** Compare dotted versions; NaN parts count as 0. */
+export function compareVersions(a: string, b: string): number {
+  const pa = a.split(/[.-]/).map(Number);
+  const pb = b.split(/[.-]/).map(Number);
+  for (let i = 0; i < 3; i++) {
+    const d = (pa[i] || 0) - (pb[i] || 0);
+    if (d) return Math.sign(d);
+  }
+  return 0;
 }
 
 export interface OpenCommand {
