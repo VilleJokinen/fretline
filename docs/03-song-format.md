@@ -18,7 +18,7 @@ Design goals, in priority order:
   "meta": { ... },                 // title, author, tags, practice info
   "tempo": 140,                    // initial BPM (quarter note), 20–400
   "timeSignature": [4, 4],         // initial time signature
-  "key": "C#m",                    // OPTIONAL, display only
+  "key": "C#m",                    // OPTIONAL: shown in the app, and the song-wide key for harmony tools
   "tracks": [ ... ],               // 1–8 tracks
   "patterns": { ... },             // OPTIONAL reusable bar content
   "sections": [ ... ],             // 1–64 sections
@@ -126,9 +126,12 @@ If `arrangement` is omitted, sections play once each in array order.
   "id": "verse",                 // [a-z][a-z0-9-]{0,31}, unique
   "name": "Verse",               // shown as a section marker
   "repeat": 2,                   // OPTIONAL, 1–16, default 1; rendered with repeat signs
+  "key": "E",                    // OPTIONAL: this section's key, when it differs from the song's
   "bars": [ Bar, Bar, ... ]      // 1–64 bars
 }
 ```
+
+`key` (on the song and on a section) is a tonic and a mode, at most 24 characters: `"Am"`, `"F#"`, `"Bb major"`, `"C# minor"`, `"E dorian"`, `"A harmonic minor"` (modes: major, minor, harmonic minor, dorian, phrygian, lydian, mixolydian, locrian). Harmony tools ([21](21-harmony-writing.md)) use a section's `key`, else the song's, else infer the key from the notes; anything else in the field is ignored with `W113`. Set a section `key` only for a key change; the app writes one when the user corrects an inferred key and says to save it. Chords are not stored separately: they are the beat `chord` labels.
 
 `arrangement` entries reference section ids and may repeat them. Total expanded length MUST be ≤ 2000 bars.
 

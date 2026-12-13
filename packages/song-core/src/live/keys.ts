@@ -8,7 +8,7 @@
 //   song/tempo | song/timeSignature | song/key        top-level scalars
 //   meta/<field>                                     title, artist, … (not revision/updatedAt/…)
 //   track/<trackId>                                  track props + pos
-//   section/<sectionId>                              { name, repeat?, pos }
+//   section/<sectionId>                              { name, repeat?, key?, pos }
 //   arrangement                                      the whole list (last wins)
 //   bar/<barId>                                      { section, pos, tempo?, timeSignature?, marker? }
 //   pref/<barId>/<trackId>                           pattern id the bar's track plays
@@ -64,7 +64,12 @@ const MAX_UNITS = 32 * WHOLE_TICKS * UNITS_PER_TICK;
 const pos = z.string().refine(isPosition);
 const { id: _tid, ...trackShape } = TrackSchema.shape;
 const TrackValue = z.strictObject({ ...trackShape, pos });
-const SectionValue = z.strictObject({ name: SectionSchema.shape.name, repeat: SectionSchema.shape.repeat, pos });
+const SectionValue = z.strictObject({
+  name: SectionSchema.shape.name,
+  repeat: SectionSchema.shape.repeat,
+  key: SectionSchema.shape.key,
+  pos,
+});
 const { tracks: _bt, id: _bid, ...barShape } = BarSchema.shape;
 const BarValue = z.strictObject({ ...barShape, section: z.string().regex(ID_PATTERNS.section), pos });
 const { notes: _n, drums: _d, pitches: _p, rest: _r, times: _x, ...beatShape } = BeatSchema.shape;
@@ -199,7 +204,10 @@ export function project(song: Song, prev?: KeyMap): KeyMap {
     (id) => oldPos(`section/${id}`),
   );
   song.sections.forEach((sec, i) => {
-    out.set(`section/${sec.id}`, json(ordered({ name: sec.name, repeat: sec.repeat, pos: spos[i]! }, ['name', 'repeat', 'pos'])));
+    out.set(
+      `section/${sec.id}`,
+      json(ordered({ name: sec.name, repeat: sec.repeat, key: sec.key, pos: spos[i]! }, ['name', 'repeat', 'key', 'pos'])),
+    );
     const bpos = positionsFor(
       sec.bars.map((b) => {
         if (b.id === undefined) throw new Error('project: every bar needs an id (assignBarIds)');
