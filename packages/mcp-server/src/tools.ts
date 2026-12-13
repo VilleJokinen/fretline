@@ -1,7 +1,17 @@
 // The MCP tools (docs/05#tools). Descriptions are the model's manual: first sentence what, second when,
 // then the most common mistake. Each stays under 600 characters.
 
-import type { Diagnostic, Song } from '@fretline/song-core';
+import {
+  analyzeHarmony,
+  EditError,
+  guessMelodyTrack,
+  hasNotesIn,
+  harmonizeLine,
+  writtenBars,
+  type Diagnostic,
+  type Song,
+} from '@fretline/song-core';
+import { analysisText, barLabel, harmonizeText } from './harmony.ts';
 import { validateFull } from '@fretline/song-core/roundtrip';
 import type { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
@@ -387,6 +397,136 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
         const current = await lib.getJson(id);
         const next = applyPatch(current.song, ops as PatchOp[]);
         return save('patch_song', id, baseRevision, next);
+      }),
+  );
+
+  server.registerTool(
+    'analyze_harmony',
+    {
+      title: 'Analyze key and chords',
+      description:
+        'Returns the key and scale per section and the chord per bar of a saved song (the labels it has, else inferred from the notes, with a confidence), ' +
+        'and a guess of the melody track. Use it before writing harmony or a backing part for an existing song, and trust a key or chord the song sets over an inferred one. ' +
+        'fromBar and toBar are 1-based written bars, as in get_selection.',
+      inputSchema: z.object({
+        id,
+        fromBar: z.number().int().min(1).optional(),
+        toBar: z.number().int().min(1).optional(),
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    async ({ id: songId, fromBar, toBar }) =>
+      guard(log, 'analyze_harmony', async () => {
+        const stored = await lib.getJson(songId);
+        const c = check(stored.song);
+        if (!c.ok || !c.song) return invalid(c);
+        const song = c.song;
+        const n = writtenBars(song).length;
+        const from = Math.min(fromBar ?? 1, n) - 1;
+        const to = Math.min(toBar ?? n, n) - 1;
+        if (to < from) throw new ToolError('E_INVALID', 'toBar is before fromBar.');
+        const a = analyzeHarmony(song);
+        const chords = a.chords.filter((x) => x.bar >= from && x.bar <= to).map((x) => ({ ...x, bar: x.bar + 1 }));
+        return ok(analysisText(song, a, from, to), { id: songId, revision: stored.revision, ...a, chords });
+      }),
+  );
+
+  server.registerTool(
+    'harmonize',
+    {
+      title: 'Write a harmony line',
+      description:
+        "Writes a second guitar line that follows a melody track in 3rds (or another interval), fingered for the target's tuning, into a new track or an existing one. " +
+        'Use it when the user asks for a harmony or twin guitars; then refine it with patch_song. source defaults to the tab editor selection, else the melody guess; ' +
+        'fromBar/toBar (1-based written bars) default to the selection, else the whole song. Refuses an existing target that has notes there unless overwrite is true.',
+      inputSchema: z.object({
+        id,
+        baseRevision,
+        source: z.string().optional().describe('Melody track id. Pass it when you harmonize again: the guess may pick the harmony track.'),
+        fromBar: z.number().int().min(1).optional(),
+        toBar: z.number().int().min(1).optional(),
+        interval: z.number().int().min(1).max(15).default(3).describe('Diatonic: 3 = a 3rd, 5, 6, 8 = octave, 1 = unison.'),
+        semitones: z.number().int().min(-24).max(24).optional().describe('A fixed parallel interval instead of interval.'),
+        direction: z.enum(['above', 'below']).default('above'),
+        target: z.string().default('new').describe('"new" for a new track, or the id of an existing guitar or bass track.'),
+        name: z.string().max(40).optional().describe('Name of the new track.'),
+        overwrite: z.boolean().default(false),
+        key: z.string().optional().describe('Override the key for every section, e.g. "Am" or "E dorian".'),
+        chordAware: z.boolean().default(false),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+    },
+    async (a) =>
+      guard(log, 'harmonize', async () => {
+        const current = await lib.getJson(a.id);
+        const c0 = check(current.song);
+        if (!c0.ok || !c0.song) return invalid(c0);
+        const song = c0.song;
+        await notWhileEditing(a.id);
+        const status = await readAppStatus(root, ctx.now().getTime());
+        const sel = status.editor?.songId === a.id ? parseSelection(status.editor) : null;
+        const source = a.source ?? (sel ? sel.trackId : guessMelodyTrack(song));
+        if (!source) throw new ToolError('E_INVALID', 'No melody track found; pass source (a guitar or bass track id).');
+        if (!song.tracks.some((t) => t.id === source))
+          throw new ToolError('E_NOT_FOUND', `No track "${source}".`, { tracks: song.tracks.map((t) => t.id) });
+        const n = writtenBars(song).length;
+        let range:
+          | { fromBar: number; toBar: number }
+          | { trackId: string; from: { bar: number; beat: number }; to: { bar: number; beat: number } }
+          | undefined;
+        if (a.fromBar !== undefined || a.toBar !== undefined) {
+          range = { fromBar: Math.min(a.fromBar ?? 1, n) - 1, toBar: Math.min(a.toBar ?? n, n) - 1 };
+          if (range.toBar < range.fromBar) throw new ToolError('E_INVALID', 'toBar is before fromBar.');
+        } else if (sel && sel.trackId === source) range = { trackId: sel.trackId, from: sel.from, to: sel.to };
+        const fromBar = range ? ('fromBar' in range ? range.fromBar : range.from.bar) : 0;
+        const toBar = range ? ('fromBar' in range ? range.toBar : range.to.bar) : n - 1;
+        try {
+          const target =
+            a.target === 'new' ? { new: true as const, ...(a.name ? { name: a.name } : {}) } : { track: a.target, overwrite: a.overwrite };
+          if ('track' in target && !target.overwrite && song.tracks.some((t) => t.id === target.track)) {
+            const busy = hasNotesIn(song, a.target, range ?? { fromBar: 0, toBar: n - 1 }, source);
+            if (busy.length)
+              throw new ToolError(
+                'E_EXISTS',
+                `Track "${a.target}" already has notes in ${busy.length} bar${busy.length === 1 ? '' : 's'} of that range (first: ${barLabel(song, busy[0]!)}). ` +
+                  'Pass overwrite: true to replace them (the user can undo from History), or target "new".',
+                { bars: busy.map((b) => b + 1) },
+              );
+          }
+          const r = harmonizeLine(song, {
+            source,
+            ...(range ? { range } : {}),
+            voices: [
+              a.semitones !== undefined
+                ? { semitones: a.semitones, direction: a.direction }
+                : { interval: a.interval, direction: a.direction },
+            ],
+            target,
+            ...(a.key ? { key: a.key } : {}),
+            chordAware: a.chordAware,
+          });
+          const c = check(r.song);
+          if (!c.ok || !c.song) return invalid(c);
+          const saved = await lib.update(a.id, a.baseRevision, c.song);
+          log.info(`harmonize ${a.id} → revision ${saved.revision}`);
+          const warn = r.warnings.length
+            ? `\nHarmony warnings (clashes and dropped notes; fix with patch_song if you disagree):\n${diagnosticsText(r.warnings)}`
+            : '';
+          return ok(`${harmonizeText(c.song, r, fromBar, toBar)} Saved revision ${saved.revision}.${warn}`, {
+            id: a.id,
+            revision: saved.revision,
+            tracks: r.tracks,
+            created: r.created,
+            keys: r.keys,
+            dropped: r.dropped,
+            overwritten: r.overwritten,
+            warnings: r.warnings,
+            diagnostics: c.diagnostics,
+          });
+        } catch (e) {
+          if (e instanceof EditError) throw new ToolError('E_INVALID', e.message);
+          throw e;
+        }
       }),
   );
 

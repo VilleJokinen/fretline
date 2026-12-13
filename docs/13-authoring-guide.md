@@ -124,6 +124,10 @@ Read your song back once as a listener, bar by bar, and fix what fails:
 
 Right after `create_song`, call `critique_song` with the song's id and the user's request. It gives you the song as text tab and rhythm grids and asks you to listen as a producer: name the three changes that would most improve it as music (hook, groove, shape), then apply the ones you still agree with. In the eval, a blind judge preferred the revised song over its first draft in 12 of 20 runs and the draft in 1 (7 even).
 
+## Adding a harmony line to an existing song
+
+When the user asks for a second guitar, a harmony or twin leads, call `analyze_harmony` (trust a key or chord the song sets over an inferred one), then `harmonize` with the melody track, the bars and the interval (3rd above by default; 4ths and 5ths on strong beats, unison or octave at phrase ends, and a rest on fast runs are what players do by hand). `harmonize` writes a new track unless you name one; it refuses an existing track that has notes there unless `overwrite` is true, so ask the user before setting it. Then refine only that track with `patch_song`, and say what you changed.
+
 ## Reviewing an existing song
 
 When the user asks you to review or improve a song, call `review_song` with its id. It shows each bar as a rhythm grid per track, the guitar's top line and the bass notes by name, facts per section and flags. Flags are hints: ignore one when the style wants it (a reggae skank is not on the kick). Fix with `patch_song` or `upsert_section`.
