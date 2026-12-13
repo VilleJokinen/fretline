@@ -72,6 +72,8 @@ export interface Settings {
     fretboardFlip: boolean;
     /** Experimental: Transcribe to tab (takes → draft song). Off by default; hides all of it. */
     transcription: boolean;
+    /** Experimental: Harmonize (a harmony line for a selection in the tab editor, docs/21). Off by default; hides all of it. */
+    harmonize: boolean;
     /** Fret numbers in the tab take their string's colour. */
     tabStringColors: boolean;
   };
@@ -174,6 +176,7 @@ export const DEFAULT_SETTINGS: Settings = {
     fretboard: false,
     fretboardFlip: false,
     transcription: false,
+    harmonize: false,
     tabStringColors: false,
   },
   library: { sort: 'newest', showExamples: true },
@@ -277,6 +280,7 @@ export function mergeSettings(stored: unknown): Settings {
       fretboard: pick(display.fretboard, isBool, d.display.fretboard),
       fretboardFlip: pick(display.fretboardFlip, isBool, d.display.fretboardFlip),
       transcription: pick(display.transcription, isBool, d.display.transcription),
+      harmonize: pick(display.harmonize, isBool, d.display.harmonize),
       tabStringColors: pick(display.tabStringColors, isBool, d.display.tabStringColors),
     },
     library: {

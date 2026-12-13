@@ -46,10 +46,12 @@ import {
   project,
   revertOps,
   diff,
+  EditError,
 } from '@fretline/song-core';
 import { SharedSongs } from './shared/shared.svelte.ts';
 import { parseInvite, type ConnectionState } from './shared/client.ts';
 import { EditorSession, songIsEmpty } from './editor/editor.ts';
+import { harmonize, refinePrompt, type HarmonizeRequest } from './editor/harmonize.ts';
 import { editCommandFor, type EditCommand } from './editor/keys.ts';
 import type { EditRun } from './editor/help.ts';
 import type { RemovedNote } from './editor/removed.ts';
@@ -244,6 +246,10 @@ export class App {
   /** The Tracks dialog of the editor (add, remove, retune, switch track). */
   trackSetupOpen = $state(false);
   songInfoOpen = $state(false);
+  /** The Harmonize dialog (docs/21). */
+  harmonizeOpen = $state(false);
+  /** The "Keep / Undo" strip after a harmony: shown while the song is still the one the harmony made. */
+  harmonizeStrip = $state.raw<{ song: Song; text: string } | null>(null);
   /** The song warnings list (from the status line). */
   diagnosticsOpen = $state(false);
   /** Autosave state for the edit status line. */
@@ -1711,6 +1717,58 @@ export class App {
     }
   }
 
+  /** Open Harmonize on the caret's track and the selection (docs/21). Experimental, so off unless Settings says so. */
+  openHarmonize(): void {
+    const ed = this.editor;
+    if (!ed) return;
+    if (!this.settings.display.harmonize) {
+      this.notify('Harmonize is experimental: turn it on in Settings, General, Experimental.');
+      return;
+    }
+    const t = ed.song.tracks.find((x) => x.id === ed.caret.trackId);
+    if (t?.kind !== 'guitar' && t?.kind !== 'bass') {
+      this.notify('Harmonize needs a guitar or bass track: move the caret onto one first.');
+      return;
+    }
+    this.harmonizeOpen = true;
+  }
+
+  /**
+   * Write the harmony the dialog asked for, as one undo step. Returns the outcome, or null when the
+   * song refused it (the reason is shown). `refine` also copies the prompt for Claude.
+   */
+  async applyHarmonize(req: HarmonizeRequest, refine: boolean): Promise<boolean> {
+    const ed = this.editor;
+    if (!ed) return false;
+    let out;
+    try {
+      out = harmonize(ed.song, req);
+    } catch (e) {
+      if (e instanceof EditError) {
+        this.notify(e.message);
+        return false;
+      }
+      throw e;
+    }
+    const before = ed.song;
+    this.runEdit({ kind: 'harmonize', song: out.song, firstChangedBar: out.firstChangedBar, message: out.message });
+    if (ed.song === before) return false;
+    this.harmonizeStrip = { song: ed.song, text: out.message };
+    if (refine) {
+      if (!this.claude) this.notify('Refine with Claude needs the desktop app (Claude reads the song through Fretline’s MCP server).');
+      else {
+        await this.flushSave();
+        try {
+          await navigator.clipboard.writeText(refinePrompt(before, out, req));
+          this.notify('Harmony written. Copied a prompt for Claude: paste it in Claude to refine it.');
+        } catch {
+          this.notify('Harmony written, but I couldn’t copy the prompt to the clipboard.');
+        }
+      }
+    }
+    return true;
+  }
+
   /** Loop written bars (the editor's selection): their first pass in playing order. */
   loopWritten(first: number, last: number): void {
     const bars = this.timeline?.bars;
@@ -2477,6 +2535,8 @@ export class App {
     this.diagnosticsOpen = false;
     this.trackSetupOpen = false;
     this.songInfoOpen = false;
+    this.harmonizeOpen = false;
+    this.harmonizeStrip = null;
     if (ed && ed.song !== this.songData) this.songData = ed.song;
     if (restoreTracks && this.shownBeforeEdit?.length) this.player?.showTracks(this.shownBeforeEdit);
     this.shownBeforeEdit = null;
@@ -2585,6 +2645,7 @@ export class App {
   runEditRow(run: EditRun): void {
     if (run.kind === 'dialog') {
       if (run.dialog === 'tracks') this.trackSetupOpen = true;
+      else if (run.dialog === 'harmonize') this.openHarmonize();
       else this.songInfoOpen = true;
       return;
     }

@@ -182,6 +182,13 @@
     >
     <button title="Song info: title, artist, description, tempo, time signature" onmousedown={keep} onclick={() => (app.songInfoOpen = true)}>Info</button>
     <button title="Tracks: add, remove, tuning, capo, which track you edit" onmousedown={keep} onclick={() => (app.trackSetupOpen = true)}>Tracks</button>
+    {#if app.settings.display.harmonize}
+      <button
+        title="Harmonize: write a harmony line for the selected bars (experimental)"
+        onmousedown={keep}
+        onclick={() => app.openHarmonize()}>Harmonize</button
+      >
+    {/if}
     <button title="Song history (Ctrl+Shift+H)" onmousedown={keep} onclick={() => void app.openHistory()} disabled={!app.canShowHistory}
       >History</button
     >
@@ -206,6 +213,19 @@
     {/if}
     {#if app.selectionLabel}
       <span class="sel" title="Ctrl+C copy, Ctrl+X cut, Ctrl+V paste, Ctrl+D duplicate, Delete clear">{app.selectionLabel}</span>
+    {/if}
+    {#if app.harmonizeStrip && app.harmonizeStrip.song === app.editSong}
+      <span class="harmony-strip" role="status">
+        {app.harmonizeStrip.text}
+        <button onmousedown={keep} onclick={() => (app.harmonizeStrip = null)}>Keep</button>
+        <button
+          onmousedown={keep}
+          onclick={() => {
+            app.harmonizeStrip = null;
+            run({ kind: 'undo' });
+          }}>Undo</button
+        >
+      </span>
     {/if}
     <span class="diag-wrap">
       <button
@@ -237,6 +257,14 @@
 </div>
 
 <style>
+  .harmony-strip {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    padding: 1px 8px;
+    border: 1px solid var(--accent, var(--border));
+    border-radius: 6px;
+  }
   .sel {
     color: var(--accent);
   }

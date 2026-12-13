@@ -3,7 +3,7 @@
  * KeyboardEvent.code like the rest of the app; digits, "+", "-" and "." use KeyboardEvent.key, so
  * they work on any layout (a Finnish keyboard has "+" without Shift).
  */
-import type { BeatProps, Bend, Move, SongInfo, TimeSignature, TrackProps } from '@fretline/song-core';
+import type { BeatProps, Bend, Song, Move, SongInfo, TimeSignature, TrackProps } from '@fretline/song-core';
 
 export type EditCommand =
   /** `hear`: play the beat the caret lands on (Alt+←/→, as in Guitar Pro). */
@@ -63,6 +63,8 @@ export type EditCommand =
   | { kind: 'trackProps'; trackId: string; props: TrackProps }
   | { kind: 'retune'; trackId: string; tuning: string[]; keep: 'frets' | 'pitches'; name?: string }
   | { kind: 'editTrack'; trackId: string }
+  /** Put in a song the Harmonize dialog made (harmonizeLine's result), as one undo step. */
+  | { kind: 'harmonize'; song: Song; firstChangedBar: number; message?: string }
   | { kind: 'undo' }
   | { kind: 'redo' }
   | { kind: 'exit' };

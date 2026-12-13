@@ -28,7 +28,11 @@
     if (!app.paletteOpen) return [];
     const out: PaletteItem[] = [];
     const tl = app.score ? app.timeline : null;
-    if (app.editing) EDIT_PALETTE.forEach((r, i) => out.push({ kind: 'edit', id: i, label: r.label, hint: r.keys || undefined }));
+    if (app.editing)
+      EDIT_PALETTE.forEach((r, i) => {
+        if (r.run.kind === 'dialog' && r.run.dialog === 'harmonize' && !app.settings.display.harmonize) return;
+        out.push({ kind: 'edit', id: i, label: r.label, hint: r.keys || undefined });
+      });
     tl?.sections.forEach((s, i) => out.push({ kind: 'section', id: i, label: `Loop ${sectionLabel(tl, i)}`, hint: `bar ${s.firstBar + 1}` }));
     for (const a of ACTIONS) {
       const label = ACTION_LABELS[a];

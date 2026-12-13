@@ -641,3 +641,27 @@ test('tracks: custom tuning with per-string pitches', async ({ page }) => {
   expect((await song()).tracks[0].tuning).toEqual(gtr.tuning);
   expect(errors).toEqual([]);
 });
+
+test('Harmonize writes a 3rd above on a new track, then Undo takes it back', async ({ page }) => {
+  const errors = await importAndEdit(page);
+  const tracks = async () => (await editSong(page)).tracks.length as number;
+  const n = await tracks();
+
+  // Off by default: no button.
+  await expect(page.getByRole('button', { name: 'Harmonize', exact: true })).toHaveCount(0);
+  await page.evaluate(() => (window as any).fretline.updateSettings((s: any) => (s.display.harmonize = true)));
+  await page.getByRole('button', { name: 'Harmonize', exact: true }).click();
+
+  const dialog = page.getByRole('dialog', { name: 'Harmonize' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Harmonize', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  expect(await tracks()).toBe(n + 1);
+
+  const strip = page.locator('.harmony-strip');
+  await expect(strip).toContainText('Harmony written to');
+  await strip.getByRole('button', { name: 'Undo' }).click();
+  expect(await tracks()).toBe(n);
+  await expect(strip).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
