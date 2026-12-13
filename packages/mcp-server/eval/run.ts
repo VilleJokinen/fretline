@@ -3,21 +3,29 @@
 // case and model, and keep each run's transcript and library. Costs real API money (about $0.2 per
 // Sonnet run, more for Opus); see eval/README.md.
 //
-//   bun packages/mcp-server/eval/run.ts --label baseline [--models sonnet,opus] [--cases a,b] [--runs 1] [--jobs 4]
+//   bun packages/mcp-server/eval/run.ts --label baseline [--models sonnet,opus] [--cases a,b] [--runs 1] [--jobs 4] [--via-prompt]
+//
+// --via-prompt: cases with promptArgs send the add_part prompt's text (what the user gets by picking
+// the prompt in their client) instead of the plain request.
 
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { Library } from '../src/library.ts';
+import { addPartText } from '../src/prompts.ts';
+import { seedSong } from './seed.ts';
 
-const here = dirname(new URL(import.meta.url).pathname);
+const here = import.meta.dir;
 const server = resolve(here, '../src/index.ts');
-const fixtures = resolve(here, '../../fixtures/valid');
 
 export interface Case {
   id: string;
   prompt: string;
   seed?: string;
+  /** Track ids removed from the seed before the run (add_part cases). */
+  drop?: string[];
+  /** add_part prompt arguments, for --via-prompt. */
+  promptArgs?: { part: string; style?: string; bars?: string };
   expect: Record<string, unknown>;
 }
 
@@ -29,6 +37,7 @@ const { values } = parseArgs({
     runs: { type: 'string', default: '1' },
     jobs: { type: 'string', default: '4' },
     budget: { type: 'string', default: '3' },
+    'via-prompt': { type: 'boolean', default: false },
   },
 });
 
@@ -48,7 +57,9 @@ async function runOne({ c, model, n }: Job) {
   await rm(dir, { recursive: true, force: true });
   const home = join(dir, 'home');
   for (const d of ['library', 'stats', 'runtime/commands', 'trash', 'logs']) await mkdir(join(home, d), { recursive: true });
-  if (c.seed) await new Library(home).create(JSON.parse(await readFile(join(fixtures, c.seed), 'utf8')));
+  const seed = seedSong(c);
+  const seeded = seed ? await new Library(home).create(seed) : null;
+  const prompt = values['via-prompt'] && c.promptArgs && seeded ? addPartText({ ...c.promptArgs, id: seeded.id }) : c.prompt;
   const mcp = { mcpServers: { fretline: { command: 'bun', args: [server], env: { FRETLINE_HOME: home } } } };
   await writeFile(join(dir, 'mcp.json'), JSON.stringify(mcp));
   const started = Date.now();
@@ -56,7 +67,7 @@ async function runOne({ c, model, n }: Job) {
     [
       'claude',
       '-p',
-      c.prompt,
+      prompt,
       '--model',
       model,
       '--mcp-config',
@@ -85,12 +96,19 @@ async function runOne({ c, model, n }: Job) {
     JSON.stringify({ case: c.id, model, n, seconds: (Date.now() - started) / 1000, exit: proc.exitCode }),
   );
   console.log(`${c.id} ${model} #${n}: exit ${proc.exitCode}, ${Math.round((Date.now() - started) / 1000)} s`);
+  if (proc.exitCode !== 0) failed++;
 }
 
+let failed = 0;
 const queue = [...jobs];
 await Promise.all(
   Array.from({ length: Math.min(Number(values.jobs), queue.length) }, async () => {
-    for (let j = queue.shift(); j; j = queue.shift()) await runOne(j).catch((e) => console.error(`${j.c.id} ${j.model}: ${e}`));
+    for (let j = queue.shift(); j; j = queue.shift())
+      await runOne(j).catch((e) => {
+        failed++;
+        console.error(`${j.c.id} ${j.model}: ${e}`);
+      });
   }),
 );
-console.log(`Done: ${jobs.length} runs in ${outRoot}`);
+console.log(`Done: ${jobs.length} runs in ${outRoot}${failed ? `, ${failed} failed (see transcript.jsonl and stderr.txt)` : ''}`);
+if (failed) process.exitCode = 1;

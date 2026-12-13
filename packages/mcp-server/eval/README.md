@@ -22,10 +22,28 @@ with the transcript, the library and `judge.json`. Claude only gets the `mcp__fr
 The server runs from this working tree, so don't edit `src/` or `song-core` while a run is going. To
 measure a baseline of another commit, check it out in a separate worktree and run from there.
 
+## Backing parts for an existing song (`part-*` cases)
+
+Six cases (docs/21, H5) seed the library with a fixture, some without a track (`drop`), and ask Claude
+to add one part: bass on a pop-rock song, a gallop riff and a 7/8 riff, keys, a clean rhythm guitar on
+a backing track, and drums. `--via-prompt` sends the `add_part` prompt's text instead of the plain
+request (what the user gets by picking the prompt in their client):
+
+```sh
+bun packages/mcp-server/eval/run.ts --label parts --cases part-bass-rock,part-bass-gallop,part-bass-7-8,part-keys,part-gtr-backing,part-drums --models sonnet,opus --via-prompt
+```
+
+They are scored on: exactly one new track of the asked kind, the seed's tracks and bar count unchanged,
+the part playing in at least 75 % of bars, and `partFitsChord` (share of the part's on-beat notes that are
+chord tones of the seed's chords: its labels, else `analyzeHarmony`'s inferred ones; low on single-note
+riffs, where inferred chords are unsure). The judge is told that only the new track is Claude's and
+scores that part in the song.
+
 ## What is scored
 
 - **Adherence** (`cases.json` `expect`): tuning, tracks, techniques, length, tempo, meter, instrument
-  sound, key, practice tempos, and for the edit case that the original sections survive.
+  sound, key, practice tempos, for the edit case that the original sections survive, and for the
+  `part-*` cases that the user's tracks survive.
 - **Heuristics**: kick/bass and kick/guitar lock, bass on the chord root and below the harmony, chord
   labels vs notes, notes in key, backbeat and timekeeping, crash on section starts, drum limb limits,
   muddy distortion chords, bar variety and a clean ending. They are context-free, so read them per case
