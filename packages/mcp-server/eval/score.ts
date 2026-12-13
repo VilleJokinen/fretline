@@ -148,9 +148,17 @@ interface Expect {
   addPart?: string;
 }
 
+/** JSON with object keys sorted, so two songs compare equal whatever order a writer put the keys in. */
+const canonical = (v: unknown): string =>
+  JSON.stringify(v, (_k, x: unknown) =>
+    x && typeof x === 'object' && !Array.isArray(x)
+      ? Object.fromEntries(Object.entries(x as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : x,
+  );
+
 /** A track's played beats without source pointers, to compare two versions of a song. */
 function trackBeats(song: Song, id: string): string {
-  return JSON.stringify(
+  return canonical(
     expand(song, { unrollRepeats: true }).bars.map((b) => (b.tracks[id]?.beats ?? []).map(({ src: _src, ...beat }) => beat)),
   );
 }
