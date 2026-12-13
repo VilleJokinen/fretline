@@ -1,6 +1,6 @@
 # 21. Automatic harmony writing (research)
 
-Status: research, 2026-12-12. Nothing here is built yet. Open questions for Ville are at the end.
+Status: research 2026-12-12; Ville's decisions and the build plan added 2026-12-13 (see "Decisions" and "Build plan" at the end). Nothing is built yet.
 
 **Verdict.** Yes, Fretline can write harmonies automatically, and most of it doesn't need Claude. "Harmony" means two different features, and they need different engines:
 
@@ -120,16 +120,59 @@ What this says for Fretline: every tool that is chord-aware makes the user **typ
 
 H1–H4 is about two and a half weeks and gives (a) in both the app and Claude. H5 builds on H1.
 
-## Open questions for Ville
+## Decisions (Ville, 2026-12-13)
 
-1. Which do you mean first: a second guitar playing harmony to the lead (a), or new backing parts under a melody (b)? This doc recommends (a).
-2. Should the app do it on its own (offline, instant, free), with Claude as an optional refine step? Or Claude only?
-3. Where should a harmony go by default: a new track, or double stops in the same track?
-4. Which style should the defaults fit: rock/metal twin guitars (3rds and 5ths above), or something else?
-5. Should a corrected key and chords be saved in the song? Today `key` is display only and there's no key per section.
-6. Two voices (twin guitar) enough, or also three-part harmony?
-7. Behind the Experimental toggle first, like transcription?
-8. Should it work on imported and transcribed songs too? They already become editable copies first, so nothing extra is needed beyond accepting lower accuracy.
+1. **Harmony lines first**, mainly 3rds, but other intervals must be possible too. Backing parts (b) come later.
+2. **Both engines, as options**: the app's own rule-based harmony, and Claude refining it.
+3. **The user picks the target**: an existing track or a new track. If the chosen track already has notes in those bars, the app asks: overwrite them, or create a new track instead.
+4. **Key and chords**: when the user corrects the inferred key or chords, the app asks whether to save them in the song.
+5. **Style defaults**: rock/metal twin guitars, 3rd above by default; 4th, 5th, 6th, octave and custom a click away.
+6. **Two guitars for now** (one harmony voice). Three-part harmony later; see the cost below.
+7. **Behind Settings → Experimental for the first release.**
+8. **Works on every song**: written, imported (via its editable copy) and transcribed. Transcribed takes only get lower accuracy, because their wrong notes get harmonized too.
+
+**What three-part harmony would cost.** The core op takes a list of voices from the start (H2), so the extra is about 1–2 days: keep the two added lines from crossing or landing on the same note, a second target picker in the dialog, a check that the song has room for two more tracks, and tests. Cheap to add once two-part works.
+
+## Build plan
+
+One PR per slice, each merged when CI is green. Pure TypeScript in `song-core`, so the web build gets it too. Opus for H1–H2 (music rules and the fingering edge cases), Sonnet for H3–H4.
+
+### H1. Analysis core (3–4 days)
+
+- `packages/song-core/src/harmony/`: `pitches.ts` (a track's notes in play order as `{bar, tick, ticks, midi[], beat path, techniques}` from tuning + fret + capo), `key.ts` (key and scale per section from a duration-weighted pitch-class histogram of all pitched tracks, Krumhansl–Schmuckler profiles, a confidence 0–1, harmonic minor when the raised 7th is played), `chords.ts` (chords per bar or half bar: `chord` labels first, else template scoring smoothed by Viterbi; low confidence on single-note riffs), `index.ts`.
+- Format, additive (no version bump): optional `sections[].key`, so a corrected key per section can be saved when the user says yes. `song.key` stays the song-wide fallback; chords are saved as the existing beat `chord` labels. docs/03 and the validator updated.
+- Tests: the three fixtures that set `key` (Am, Em, Bm) as ground truth, plus small hand-written Fretline melodies with a known key, a key change, a relative-minor case and a single-note riff.
+
+### H2. Harmony line op (4–5 days)
+
+- `harmonizeLine(song, opts)` in `song-core/src/harmony/line.ts`, an edit op like the others (returns a new song, refuses with `EditError`). Options: `source` track, `range` (bars or the editor selection), `voices: [{ steps or semitones, direction }]` (UI sends one for now), `scale` override per section, `chordAware`, `keepPedalTones` (default on), `chromatic: "parallel" | "rest"`, `target: { new: true } | { track, overwrite: true }`.
+- Steps as in "(a) Harmony line: how it works": scale steps, parallel chromatic notes, chord-aware fix on strong beats, octave flip per phrase, pedal tones, `fingerPassage` on the target tuning with legato pairs kept on one string, techniques copied, bend amounts recomputed.
+- New track: `kind: "guitar"`, `role: "lead"`, "Harmony (3rds)", source tuning and instrument, panned opposite. Refused when the song has 8 tracks.
+- New warnings for clashes (minor 2nd/9th against a chord tone or the melody on a strong beat), and for notes the fingering had to drop.
+- `hasNotesIn(song, track, range)` so the UI can ask before overwriting.
+- Tests: exact expected notes for 3rds/6ths/5ths in major and minor, chromatic passages, a bend, a slide pair, a pedal-tone riff, the octave flip, overwrite vs new track, the 8-track refusal.
+
+### H3. Editor UI (3 days)
+
+- Settings → General → Experimental → "Harmonize" (off by default).
+- Edit mode, selection on a guitar or bass track → **Harmonize…** (toolbar, Ctrl+K, F1 sheet). Dialog: interval presets, above/below, the inferred key per section with its confidence (editable), the inferred chords (editable), chord-aware and pedal-tone options, and the target: a list of the song's guitar tracks plus "New track".
+- If the target has notes in the range: "This track has notes in bars N–M. Overwrite them, or put the harmony on a new track?"
+- Apply is one undo step; the song plays with the harmony right away, and the existing removed-notes flash shows what an overwrite replaced. A "Keep / Undo" strip stays until the next edit.
+- If the user changed the key or chords: "Save the key and chords in the song?" (Yes writes `sections[].key` / `song.key` and `chord` labels; No uses them for this harmony only.)
+- **Refine with Claude** button: the app can't call Claude itself (in-app Claude API is "later"), so it copies a prompt like Ask Claude does (Ctrl+Shift+C): refine the harmony on track X, bars N–M, via `get_selection`, `analyze_harmony` and `patch_song`. When the in-app API exists, this button calls it directly.
+- E2E test in the web build; docs/07 editor paragraph (one line, conflicts with parallel editor PRs).
+
+### H4. MCP (2 days)
+
+- `analyze_harmony { id, track?, fromBar?, toBar? }` (read-only): key per section with confidence, chords per bar, and which track looks like the melody.
+- `harmonize { id, baseRevision, source, fromBar, toBar, interval, direction?, target: "new" | trackId, overwrite?, chordAware? }`: wraps `harmonizeLine`, so Claude gets the same result as the app, then can refine with `patch_song`. It refuses an overwrite unless `overwrite: true` is passed.
+- docs/05 (tool table and count), a "Twin-guitar harmony" section in docs/13 (mix 3rds with 4ths/5ths, unison or octave at phrase ends, drop out on fast runs, answer instead of shadow), mcp-server tests.
+- Optional later: an eval case or two in `packages/mcp-server/eval` for the refine step (~$20–25 per round).
+
+### Later
+
+- H5 Claude backing parts, H6 rule-based backing (see "Ranked plan").
+- Three-part harmony: about 1–2 days on top of H3 (see above).
 
 ## Sources
 
