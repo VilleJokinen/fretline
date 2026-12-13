@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { App } from '../app.svelte.ts';
+  import { writtenIndexesOf, type NoteInfo } from '@fretline/song-core';
   import { barIndexAtTick, msToTick } from '../player/timeline.ts';
   import { followScrollLeft } from '../views/follow.ts';
 
@@ -106,6 +107,41 @@
       bandLayer.append(el);
     }
   });
+
+  // Notes pinned to bars of a shared song (docs/22#notes): a marker above each bar with open notes,
+  // on the note's track when it is shown, else on the first track shown. A click opens the notes.
+  interface NoteMark {
+    key: string;
+    x: number;
+    y: number;
+    bar: string;
+    notes: NoteInfo[];
+  }
+  const noteMarks = $derived.by((): NoteMark[] => {
+    void app.renderVersion;
+    const song = app.songData;
+    const p = app.player;
+    if (!song || !p || app.current?.source !== 'shared') return [];
+    const marks = new Map<string, NoteMark>();
+    for (const n of app.shared.openNotes) {
+      const ti = n.track ? song.tracks.findIndex((t) => t.id === n.track) : -1;
+      for (const written of writtenIndexesOf(song, n.bar)) {
+        const box = p.barBox(ti >= 0 ? ti : null, written);
+        if (!box) continue;
+        const key = `${written}:${Math.round(box.y)}`;
+        const m = marks.get(key);
+        if (m) m.notes.push(n);
+        else marks.set(key, { key, x: box.x + 10, y: box.y - 24, bar: n.bar, notes: [n] });
+      }
+    }
+    return [...marks.values()];
+  });
+  function markLabel(m: NoteMark): string {
+    const first = m.notes[0]!;
+    const who = app.shared.who(first.by).name;
+    const text = first.text.length > 80 ? `${first.text.slice(0, 80)}…` : first.text;
+    return m.notes.length === 1 ? `Note from ${who}: ${text}` : `${m.notes.length} notes on this bar. ${who}: ${text}`;
+  }
 
   // Notes an edit just removed (tab editor): red marks where they were, fading out.
   // Measured before the re-render; once it lands, the string line is taken from the new layout.
@@ -292,6 +328,17 @@
     <div class="cursor" bind:this={cursorEl}></div>
     <div class="hover" bind:this={hoverEl} aria-hidden="true"></div>
     <div class="layer" bind:this={bandLayer} aria-hidden="true"></div>
+    {#each noteMarks as m (m.key)}
+      <button
+        class="note-mark"
+        style:transform="translate({m.x}px, {m.y}px)"
+        style:--who={app.shared.who(m.notes[0]!.by).color}
+        title={markLabel(m)}
+        aria-label={markLabel(m)}
+        onpointerdown={(e) => e.stopPropagation()}
+        onclick={() => app.shared.showNotes(m.bar)}>✎{m.notes.length > 1 ? ` ${m.notes.length}` : ''}</button
+      >
+    {/each}
     <div class="caret" bind:this={caretEl} aria-hidden="true"></div>
   </div>
 </div>
@@ -432,6 +479,27 @@
   }
   .host :global(.at-selection div) {
     background: var(--loop-tint) !important;
+  }
+  .note-mark {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 2;
+    height: 18px;
+    min-width: 20px;
+    padding: 0 5px;
+    border: none;
+    border-radius: 9px 9px 9px 2px;
+    background: var(--who);
+    color: #fff;
+    font-size: 11px;
+    line-height: 18px;
+    cursor: pointer;
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+  }
+  .note-mark:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
   }
   .layer :global(.band) {
     position: absolute;

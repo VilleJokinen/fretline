@@ -93,7 +93,7 @@ Written every 2 s while running. Considered **stale** after 6 s. Deleted on clea
   "updatedAt": "2026-12-04T09:41:12.000Z" }
 ```
 
-Written by the app (atomic, see above) while a shared song is open, and rewritten as it changes, at most every ~500 ms. `seq` is the song's version on the sync server; `editable` is false while offline or for viewers. `song` is the full Song JSON. The file is removed when the song closes and every such file is removed when the app quits. The MCP server only reads it; to change the song it queues a `sharedEdit` command.
+Written by the app (atomic, see above) while a shared song is open, and rewritten as it changes, at most every ~500 ms. `seq` is the song's version on the sync server; `editable` is false while offline or for viewers. `song` is the full Song JSON. `notes` lists the song's notes on bars (docs/22#notes): `{ id, bar (written bar, 1-based, null when deleted), track?, text, by (a name; "You" is the user), claude?, resolved? }`. The file is removed when the song closes and every such file is removed when the app quits. The MCP server only reads it; to change the song it queues a `sharedEdit` command.
 
 ## Commands (`runtime/commands/<ulid>.json`)
 
@@ -105,14 +105,15 @@ Written by the app (atomic, see above) while a shared song is open, and rewritte
 - The app processes commands in ULID order, then deletes them.
 - Commands older than 10 min are discarded unhandled, so you don't get surprise song switches hours later.
 - Unknown `cmd` or `v` → logged and deleted.
-- `open`, `audio`, `playback`, `mixer` and `sharedEdit` exist in v1.
+- `open`, `audio`, `playback`, `mixer`, `sharedEdit` and `sharedNote` exist in v1.
 - `audio` (from `set_sound`): `{ "v": 1, "cmd": "audio", "reverb"?: 0–1, "soundFont"?: "default" | "<file in soundfonts/>" }`, at least one field. The app applies every queued `audio` command in order through its own settings path and shows a notice.
 - `playback` (from `control_playback`): `{ "v": 1, "cmd": "playback", "playing"?, "seek"?: { section?, bar? }, "speed"?: 0.25–2, "loop"?: { enabled?, section?, fromBar?, toBar? }, "metronome"?, "countIn"?, "trainer"? }`, at least one field. The app does what the dock buttons do, in this order: speed, loop range and on/off, seek, metronome, count-in, trainer, then play/pause. A loop range is a section's first pass (`fromBar`/`toBar` counted inside it) or song bars; `enabled` alone flips the existing range. The trainer needs a loop turned on, as in the UI.
 - `mixer` (from `set_mixer`): `{ "v": 1, "cmd": "mixer", "tracks": [{ "index", "mute"?, "solo"?, "volume"? 0–1 }] }`. Same path as the Tracks popover, so it is a per-song view setting (saved with the song's view state), not part of the song file.
 - `sharedEdit` (from the shared-song edit tool): `{ "v": 1, "cmd": "sharedEdit", "songId": "shared-<16 hex>-<12 chars>", "base": {Song JSON}, "song": {Song JSON}, "createdAt": "…" }`. `base` is the song Claude read from `runtime/shared/<id>.json`, `song` the new version. The app validates both itself and sends only the difference between them to the sync server, so bandmates' concurrent edits to other notes are kept. It is ignored unless that shared song is open and editable.
+- `sharedNote` (from `add_note`): `{ "v": 1, "cmd": "sharedNote", "songId": "shared-…", "bar": 3, "track"?: "gtr", "text": "…", "createdAt": "…" }` pins a note to written bar 3 for everyone, marked as Claude's; `{ …, "resolve": "<note id>" }` instead resolves a note. Ignored unless that shared song is open and online.
 - Unlike `open`, every `playback` and `mixer` command is applied, in order, after the newest `open` has finished loading its song. They act on whatever song is open; with none open the app shows a notice.
 - Age comes from the ULID file name, so no clock parsing is needed.
-- How the app drains the queue: the Rust shell polls `runtime/commands/` every 250 ms and emits `runtime:commands`; the UI then calls `runtime_take_commands`, which returns the valid `open`, `audio`, `playback`, `mixer` and `sharedEdit` commands and deletes every file it read. The UI also takes once at startup, after the last song has opened, so a queued open wins. When several arrive together only the newest is applied.
+- How the app drains the queue: the Rust shell polls `runtime/commands/` every 250 ms and emits `runtime:commands`; the UI then calls `runtime_take_commands`, which returns the valid `open`, `audio`, `playback`, `mixer`, `sharedEdit` and `sharedNote` commands and deletes every file it read. The UI also takes once at startup, after the last song has opened, so a queued open wins. When several arrive together only the newest is applied.
 - `open` semantics: with `section`, seek to bar `bar` (default 1) of the section's first pass and, with `loop`, select that pass as the loop range. Without `section`, seek to song bar `bar` and, with `loop`, select the whole song. Looping itself only starts when the user turns Loop on. `speed` sets the playback speed.
 
 The heartbeat's `openSongId` is null for the built-in demo songs, and `position.section` is the section id for Song JSON (the section name for imports), with `bar` 1-based within the section pass.

@@ -53,3 +53,18 @@ export function caretAt(song: Song, a: Pick<Anchor, 'barId' | 'trackId' | 'unit'
   }
   return clampCaret(song, { trackId: a.trackId, bar, beat, string: a.string }, bars);
 }
+
+/** The id of a written bar (null when it has none). */
+export function barIdAt(song: Song, written: number): string | null {
+  const wb = writtenBars(song)[written];
+  return wb ? ((getIn(song, wb.barPath) as Bar).id ?? null) : null;
+}
+
+/** Every written bar (index) that shows the bar with this id: more than one when its section repeats. */
+export function writtenIndexesOf(song: Song, barId: string): number[] {
+  const out: number[] = [];
+  writtenBars(song).forEach((wb, i) => {
+    if ((getIn(song, wb.barPath) as Bar).id === barId) out.push(i);
+  });
+  return out;
+}

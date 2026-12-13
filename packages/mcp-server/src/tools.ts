@@ -133,7 +133,37 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
       guard(log, 'get_song', async () => {
         const s = await lib.get(id);
         if (s.kind === 'import') return ok(`Imported ${s.format} file; only metadata is available.`, { ...s });
-        return ok(`"${s.song.meta?.title}", revision ${s.revision}.`, { ...s });
+        const open = s.notes?.filter((n) => !n.resolved).length;
+        const notes = s.notes ? ` Shared song with ${open} open note${open === 1 ? '' : 's'} on bars (in notes; add_note writes one).` : '';
+        return ok(`"${s.song.meta?.title}", revision ${s.revision}.${notes}`, { ...s });
+      }),
+  );
+
+  server.registerTool(
+    'add_note',
+    {
+      title: 'Add a note to a bar of a shared song',
+      description:
+        'Pins a note to a bar (1-based, as in get_song notes) of the open shared song, shown to everyone as written by Claude. ' +
+        'Optional track id. Or pass resolve (a note id) to mark a note done.',
+      inputSchema: z.object({
+        id,
+        bar: z.number().int().min(1).optional(),
+        track: z.string().max(24).optional(),
+        text: z.string().max(2000).optional(),
+        resolve: z.string().max(64).optional(),
+      }),
+    },
+    async ({ id, bar, track, text, resolve }) =>
+      guard(log, 'add_note', async () => {
+        if (!isSharedId(id)) throw new ToolError('E_INVALID', 'Notes on bars are only for shared songs (ids starting with "shared-").');
+        if (resolve) {
+          await lib.sharedNote(id, { resolve });
+          return ok(`Sent: note ${resolve} resolved.`, { id, resolve });
+        }
+        if (bar === undefined || !text) throw new ToolError('E_INVALID', 'Pass bar and text to add a note, or resolve with a note id.');
+        await lib.sharedNote(id, { bar, ...(track ? { track } : {}), text });
+        return ok(`Sent a note on bar ${bar} to the shared song. Fretline shows it to everyone in it.`, { id, bar, track, text });
       }),
   );
 

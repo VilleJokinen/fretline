@@ -119,6 +119,7 @@ import {
   type RuntimeBridge,
   type RuntimeState,
   type SectionRefs,
+  type SharedNoteCommand,
 } from './runtime/runtime.ts';
 import { shouldOffer, type UpdateBridge, type UpdateInfo, type UpdateProgress } from './runtime/updates.ts';
 import { actionFor, buildKeymap, type Action, type Keymap } from './shortcuts/shortcuts.ts';
@@ -653,6 +654,7 @@ export class App {
           for (const c of control) {
             if (c.cmd === 'playback') this.applyPlaybackCommand(c);
             else if (c.cmd === 'sharedEdit') this.applySharedEdit(c);
+            else if (c.cmd === 'sharedNote') this.applySharedNote(c);
             else this.applyMixerCommand(c);
           }
         })();
@@ -666,6 +668,7 @@ export class App {
           const song = this.songData;
           const seq = this.shared.conn?.doc?.seq ?? 0;
           const editable = this.shared.editable;
+          void this.shared.notes;
           if (sharedTimer) clearTimeout(sharedTimer);
           sharedTimer = setTimeout(() => {
             if (cur?.source !== 'shared' || !song) {
@@ -675,7 +678,8 @@ export class App {
             }
             if (sharedShown && sharedShown !== cur.id) void rt.sharedClear?.().catch(() => {});
             sharedShown = cur.id;
-            const file = { v: 1, id: cur.id, title: song.meta.title, seq, editable, song, updatedAt: new Date().toISOString() };
+            const notes = this.shared.notesForClaude(song);
+            const file = { v: 1, id: cur.id, title: song.meta.title, seq, editable, song, notes, updatedAt: new Date().toISOString() };
             void rt.sharedWrite?.(cur.id, JSON.stringify(file)).catch((e) => console.error('writing the shared song for Claude failed', e));
           }, 500);
         });
@@ -2257,8 +2261,10 @@ export class App {
       if (e.key === 'Escape') target.blur();
       return;
     }
-    // A modal dialog (settings, new song) or a popup like the bend picker handles its own keys.
-    if (target?.closest('dialog[open], [data-own-keys]')) return;
+    // A modal dialog (settings, new song) or a popup like the bend picker handles its own keys,
+    // also when focus fell back to the page (the focused button went away, e.g. a resolved note).
+    if (target?.closest('dialog[open], [data-own-keys]') || (typeof document !== 'undefined' && document.querySelector('dialog[open]')))
+      return;
     if (this.editing) {
       const a = actionFor(this.keymap, e);
       if (a && EDIT_PASSTHROUGH.has(a)) {
@@ -2758,6 +2764,19 @@ export class App {
    * Claude changed the open shared song (MCP, docs/09#commands): only what it changed between the
    * version it read and its new one goes out, so bandmates' edits since are kept.
    */
+  /** Claude's note on a bar of the open shared song (docs/22#notes), or a note it resolves. */
+  private applySharedNote(c: SharedNoteCommand): void {
+    const song = this.songData;
+    if (this.current?.id !== c.songId || !song) return this.notify('Claude’s note is for a shared song that isn’t open.');
+    if ('resolve' in c) {
+      if (this.shared.notes.some((n) => n.id === c.resolve)) this.shared.resolveNote(c.resolve, true);
+      return;
+    }
+    const track = c.track && song.tracks.some((t) => t.id === c.track) ? c.track : null;
+    if (c.bar > writtenBars(song).length) return this.notify(`Claude’s note is for bar ${c.bar}, which this song doesn’t have.`);
+    if (this.shared.addNote(c.bar - 1, track, c.text.slice(0, 2000), 'claude')) this.notify(`Claude added a note to bar ${c.bar}.`);
+  }
+
   private applySharedEdit(c: { songId: string; base: unknown; song: unknown }): void {
     const conn = this.shared.conn;
     if (this.current?.id !== c.songId || conn?.shared.id !== c.songId || !conn.doc)
@@ -2964,6 +2983,19 @@ export class App {
     }
     if (ed.place({ ...ed.caret, bar: bar.index, beat })) this.editCaret = ed.caret;
     this.editSelection = null;
+  }
+
+  /** Go to a written bar (a note on a bar): the caret there in Edit mode, else the play position. */
+  goToWrittenBar(written: number, trackId?: string): void {
+    const ed = this.editor;
+    if (ed && this.editing) {
+      const track = trackId && trackId === ed.caret.trackId ? trackId : ed.caret.trackId;
+      if (ed.place({ ...ed.caret, trackId: track, bar: written, beat: 0 })) this.editCaret = ed.caret;
+      this.editSelection = null;
+      return;
+    }
+    const i = this.timeline?.bars.findIndex((b) => b.masterBarIndex === written) ?? -1;
+    if (i >= 0) this.seekBar(i);
   }
 
   /** A click on the score in edit mode: put the caret on the beat and string under it. */

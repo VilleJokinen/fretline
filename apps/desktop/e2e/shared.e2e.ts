@@ -119,6 +119,23 @@ test('make shared, join with the link, edit together, undo own change, copy', as
   await expect(a.locator('dialog[open]').getByText('Bandmate')).toBeVisible();
   await a.keyboard.press('Escape');
 
+  // Notes on bars: Ville pins one, the bandmate sees its marker, can't edit it, and resolves it.
+  await a.getByRole('button', { name: 'Notes for Shared E2E' }).click({ force: true });
+  const notes = a.locator('dialog[open]');
+  await notes.getByLabel('New note').fill('Palm-mute this bar');
+  await notes.getByRole('button', { name: 'Add note' }).click();
+  await expect(notes.getByText('Palm-mute this bar')).toBeVisible();
+  await a.keyboard.press('Escape');
+  await expect(a.locator('.note-mark')).toHaveCount(1);
+  await b.locator('.note-mark').click();
+  const theirs = b.locator('dialog[open]');
+  await expect(theirs.getByText('Palm-mute this bar')).toBeVisible();
+  await expect(theirs.getByText('Ville', { exact: true })).toBeVisible();
+  await expect(theirs.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
+  await theirs.getByRole('button', { name: 'Resolve' }).click();
+  await expect(a.locator('.note-mark')).toHaveCount(0);
+  await b.keyboard.press('Escape');
+
   await b.getByRole('button', { name: 'Make a copy of Shared E2E' }).click({ force: true });
   await expect.poll(() => app(b, (x) => x.listed.some((e: any) => e.source === 'imported' && e.title === 'Shared E2E (copy)'))).toBe(true);
 });

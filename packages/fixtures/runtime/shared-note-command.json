@@ -1,0 +1,9 @@
+{
+  "v": 1,
+  "cmd": "sharedNote",
+  "songId": "shared-abcdef0123456789-0123456789ab",
+  "bar": 3,
+  "track": "gtr",
+  "text": "Try palm-muting this bar.",
+  "createdAt": "2026-12-13T12:00:00.000Z"
+}

@@ -57,6 +57,7 @@ describe('stdio server', () => {
     expect(client.getServerVersion()?.name).toBe('fretline');
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
+      'add_note',
       'control_playback',
       'create_song',
       'critique_song',
@@ -177,7 +178,7 @@ describe('stdio server', () => {
     const r = await call('get_song', { id: '../../etc/passwd' });
     expect(r.isError).toBe(true);
     // The process is still answering.
-    expect((await client.listTools()).tools.length).toBe(19);
+    expect((await client.listTools()).tools.length).toBe(20);
   });
 
   test('logs go to logs/mcp.log, never to stderr', async () => {

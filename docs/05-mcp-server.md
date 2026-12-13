@@ -71,6 +71,7 @@ All tools return `structuredContent` (JSON) plus a short text summary in `conten
 | `control_playback` | `{ playing?, seek?: { section?, bar? }, speed?: 0.25–2, loop?: { enabled?, section?, fromBar?, toBar? }, metronome?, countIn?, trainer? }` | Queues a `playback` command: play/pause, seek, speed, loop range and on/off, metronome, count-in, speed trainer. Rejects an unknown section of the open song. `get_app_status` shows the result (`practice`) | idempotent |
 | `set_mixer` | `{ tracks: [{ track: name or index, mute?, solo?, volumePercent? }] }` | Queues a `mixer` command for tracks of the open song, resolved against the heartbeat's `tracks`. A per-song view setting, not saved in the song file | idempotent |
 | `list_takes` | `{ id? }` (default: the open song) | Reads `recordings/takes.json`: per track the active take and each take's name, date, length, offset, device, punch range. Metadata only, no audio | read-only |
+| `add_note` | `{ id, bar?, track?, text?, resolve? }` | Shared songs only: pins a note to a written bar of the open shared song for everyone (marked as Claude's), or resolves a note by id. Notes come with `get_song` of a shared song | write |
 
 ### Chunked authoring flow (long songs)
 

@@ -4,6 +4,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { Hub, type Conn, type ConnState } from './hub.ts';
 import { checkProfile, Room, RoomError, type Sql, type SqlValue } from './room.ts';
+import { Notes } from './notes.ts';
 import { Takes, type Blobs } from './takes.ts';
 
 export interface Env {
@@ -87,6 +88,7 @@ export class RoomObject extends DurableObject<Env> {
   private readonly room: Room;
   private readonly hub: Hub;
   private readonly takes: Takes;
+  private readonly notes: Notes;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -96,11 +98,13 @@ export class RoomObject extends DurableObject<Env> {
     };
     this.room = new Room(sql);
     this.takes = new Takes(sql, ctx.id.toString(), env.TAKES ? r2(env.TAKES) : null);
+    this.notes = new Notes(sql);
     this.hub = new Hub(
       this.room,
       () => ctx.getWebSockets().map((ws) => this.conn(ws)),
       undefined,
       env.TAKES ? (song) => this.takes.list(song) : null,
+      this.notes,
     );
   }
 
@@ -178,6 +182,7 @@ export class RoomObject extends DurableObject<Env> {
       if (what === 'songs' && req.method === 'DELETE' && parts[4]) {
         this.room.removeSong(me, parts[4]);
         await this.takes.removeSong(parts[4]);
+        this.notes.removeSong(parts[4]);
         this.hub.songChanged(parts[4], true);
         return json({ ok: true });
       }

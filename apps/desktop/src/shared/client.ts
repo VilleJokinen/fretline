@@ -21,6 +21,8 @@ import {
   type Profile,
   type ServerMsg,
   type Song,
+  type NoteEdit,
+  type NoteInfo,
   type TakeInfo,
   type UndoStep,
 } from '@fretline/song-core';
@@ -243,6 +245,8 @@ export interface ConnectionHooks {
   notice(message: string): void;
   /** The song's takes as the server lists them. */
   takes?(takes: TakeInfo[]): void;
+  /** The song's notes as the server lists them (docs/22#notes). */
+  notes?(notes: NoteInfo[]): void;
 }
 
 /** A live connection to one shared song. */
@@ -367,6 +371,12 @@ export class SharedConnection {
       case 'takes':
         if (m.song === this.shared.song) this.hooks.takes?.(m.takes);
         return;
+      case 'notes':
+        if (m.song === this.shared.song) this.hooks.notes?.(m.notes);
+        return;
+      case 'noteError':
+        if (m.song === this.shared.song) this.hooks.notice(`The note didn’t go through: ${m.message}`);
+        return;
       case 'members':
         this.hooks.members(m.members, m.online);
         return;
@@ -412,6 +422,15 @@ export class SharedConnection {
 
   presence(at: Presence | null): void {
     this.send({ t: 'presence', song: this.shared.song, at });
+  }
+
+  /** Add or change a note; false when offline. */
+  note(note: NoteEdit): boolean {
+    return this.state === 'online' && this.send({ t: 'note', song: this.shared.song, note });
+  }
+
+  deleteNote(id: string): boolean {
+    return this.state === 'online' && this.send({ t: 'noteDelete', song: this.shared.song, id });
   }
 
   close(): void {

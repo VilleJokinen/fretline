@@ -3,6 +3,7 @@
 // WebSockets as `Conn`s, tests use plain objects.
 
 import type { ClientMsg, Member, Presence, ServerMsg, TakeInfo } from '@fretline/song-core/live';
+import type { Notes } from './notes.ts';
 import { RoomError, type Room } from './room.ts';
 
 export interface ConnState {
@@ -53,11 +54,20 @@ export class Hub {
     private readonly now: () => number = () => Date.now(),
     /** A song's takes, sent after catch-up (absent: the server keeps no takes). */
     private readonly takes: ((song: string) => TakeInfo[]) | null = null,
+    /** Notes pinned to bars (absent: the server keeps no notes). */
+    private readonly notes: Notes | null = null,
   ) {}
 
   private catchUp(conn: Conn, song: string, have: number): void {
     for (const out of this.room.catchUp(song, have)) conn.send(out);
     if (this.takes) conn.send({ t: 'takes', song, takes: this.takes(song) });
+    if (this.notes) conn.send({ t: 'notes', song, notes: this.notes.list(song) });
+  }
+
+  private notesChanged(song: string): void {
+    if (!this.notes) return;
+    const msg: ServerMsg = { t: 'notes', song, notes: this.notes.list(song) };
+    for (const c of this.conns()) if (c.state?.subs.includes(song)) c.send(msg);
   }
 
   /** A take was added, changed or deleted: everyone following the song gets the new list. */
@@ -168,6 +178,21 @@ export class Hub {
         if (typeof msg.song !== 'string' || !conn.state.subs.includes(msg.song)) return;
         const out: ServerMsg = { t: 'presence', song: msg.song, member: m.id, at: cleanPresence(msg.at) };
         for (const c of this.conns()) if (c !== conn && c.state?.subs.includes(msg.song)) c.send(out);
+        return;
+      }
+      case 'note':
+      case 'noteDelete': {
+        if (typeof msg.song !== 'string' || !conn.state.subs.includes(msg.song) || !this.notes) return;
+        const id = msg.t === 'note' ? String(msg.note?.id ?? '') : String(msg.id);
+        try {
+          if (msg.t === 'note') this.notes.write(m, msg.song, msg.note);
+          else this.notes.remove(m, msg.song, id);
+        } catch (e) {
+          if (!(e instanceof RoomError)) throw e;
+          conn.send({ t: 'noteError', song: msg.song, id: id.slice(0, 64), message: e.message });
+          return;
+        }
+        this.notesChanged(msg.song);
         return;
       }
       default:

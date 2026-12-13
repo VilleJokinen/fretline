@@ -93,7 +93,8 @@ pub fn take_commands(root: &Path, now: u64) -> Vec<Value> {
                         || is_audio_command(&c)
                         || is_playback_command(&c)
                         || is_mixer_command(&c)
-                        || is_shared_edit_command(&c)) =>
+                        || is_shared_edit_command(&c)
+                        || is_shared_note_command(&c)) =>
             {
                 out.push(c)
             }
@@ -199,6 +200,24 @@ fn is_shared_edit_command(c: &Value) -> bool {
             .is_some_and(|s| s.starts_with("shared-") && is_valid_id(s))
         && c["base"].is_object()
         && c["song"].is_object()
+}
+
+/// `sharedNote`: Claude adds a note to a bar of the open shared song (`bar`, 1-based, and
+/// `text`), or resolves one (`resolve`: the note's id).
+fn is_shared_note_command(c: &Value) -> bool {
+    let add = c["bar"].as_u64().is_some_and(|b| b >= 1)
+        && c["text"]
+            .as_str()
+            .is_some_and(|t| !t.is_empty() && t.len() <= 8000);
+    let resolve = c["resolve"]
+        .as_str()
+        .is_some_and(|r| !r.is_empty() && r.len() <= 64);
+    c["v"] == 1
+        && c["cmd"] == "sharedNote"
+        && c["songId"]
+            .as_str()
+            .is_some_and(|s| s.starts_with("shared-") && is_valid_id(s))
+        && (add || resolve)
 }
 
 fn shared_dir(root: &Path) -> PathBuf {
@@ -411,6 +430,19 @@ mod tests {
         let mut bad_song = shared.clone();
         bad_song["song"] = json!("x");
         assert!(!is_shared_edit_command(&bad_song));
+
+        let note = shared_fixture("shared-note-command.json");
+        assert!(is_shared_note_command(&note));
+        let mut no_text = note.clone();
+        no_text.as_object_mut().unwrap().remove("text");
+        assert!(!is_shared_note_command(&no_text));
+        let mut bar0 = note.clone();
+        bar0["bar"] = json!(0);
+        assert!(!is_shared_note_command(&bar0));
+        let song_id = note["songId"].clone();
+        assert!(is_shared_note_command(&json!({
+            "v": 1, "cmd": "sharedNote", "songId": song_id, "resolve": "abc123"
+        })));
 
         let expected = shared_fixture("heartbeat.json");
         let mut ui = UiState::default();
