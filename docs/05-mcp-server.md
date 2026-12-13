@@ -52,7 +52,7 @@ All tools return `structuredContent` (JSON) plus a short text summary in `conten
 | `get_song` | `{ id }` | `{ id, revision, song }` (JSON songs) or `{ id, meta }` (imports) | read-only |
 | `validate_song` | `{ song }` | `{ ok, diagnostics[] }` | read-only |
 | `review_song` | `{ song? , id? }` (a draft or a saved song) | Text: a rhythm grid per bar and track, the guitar's top line and bass notes by name, facts per section and flags (`kick-lock`, `bass-chords`, `static-top`, `repetition`, `chorus-lift`, `transitions`, `subdivision`, `ending`); structured `{ flags[], diagnostics[] }`. The flags come from the song-quality eval's judge findings (`packages/mcp-server/eval`) | read-only |
-| `critique_song` | `{ id, request? }` | A producer's brief: the song as text tab and rhythm grids, with instructions to name the three changes that would most improve it as music and apply them. `create_song` points to it. Saves nothing | read-only |
+| `critique_song` | `{ id, request?, track? }` | A producer's brief: the song as text tab and rhythm grids, with instructions to name the three changes that would most improve it as music and apply them. `create_song` points to it. With `track` (a part Claude added to an existing song, `add_part`), the critique is about how that part fits the band and only that track changes. Saves nothing | read-only |
 | `get_practice_stats` | `{ id?, since?: ISO date, limit? }` | Aggregates per song and section ([08](08-practice-features.md#stats-model)) | read-only |
 | `get_selection` | `{}` | `{ songId, revision, dirty, selection: { trackId, trackName, bars: [{ bar, section, sectionBar, path, firstBeat, lastBeat, beats, tab }] } \| null }`: the tab editor's selection from the heartbeat, resolved against the saved song (`path` is the bar's JSON pointer for `patch_song`) | read-only |
 | `analyze_harmony` | `{ id, fromBar?, toBar? }` (1-based written bars) | Key and scale per section (the song's own, else inferred, with a confidence), chords per bar (labels first, else inferred; `?` marks unsure ones) and the melody-track guess: `{ song, sections, chords, melodyTrack }`. Saves nothing. [21](21-harmony-writing.md) | read-only |
@@ -114,8 +114,9 @@ Resources matter because some clients let the user attach them as context. The t
 | `make_exercise` | `focus` (e.g. `alternate-picking`, `tapping`, `palm-mute`, `legato`), `tuning?`, `level?` | Technique exercise with a speed-trainer range |
 | `from_practice_stats` | `id?` | Reads stats, finds weak spots, writes a targeted exercise |
 | `backing_track` | `progression` (e.g. `"C#m A E B"`), `style`, `tempo`, `bars` | Bass + drums + keys only; the user improvises over it |
+| `add_part` | `part` (e.g. `bass`, `keys pad`, `rhythm guitar`), `id?` (default: the open song), `style?`, `bars?` | A new backing track for an existing song: reads it with `get_song`, `analyze_harmony` and `review_song`, adds one track with `patch_song` without touching the others, then `critique_song` with `track` (docs/21, H5) |
 
-Each prompt tells Claude to call `get_format_spec` first if it hasn't this session, to call `validate_song` before `create_song` for anything over ~32 bars, and to set `meta.author = "claude"` and `meta.license = "original"`.
+Each prompt that writes a new song tells Claude to call `get_format_spec` first if it hasn't this session, to call `validate_song` before `create_song` for anything over ~32 bars, and to set `meta.author = "claude"` and `meta.license = "original"`.
 
 ## Tool descriptions (exact wording matters)
 

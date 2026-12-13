@@ -131,5 +131,50 @@
     "seed": "claude-m0-three-section-song.json",
     "prompt": "Take the song that's already in my Fretline library and add a short 8-bar guitar solo section after the chorus, with bends. Keep everything else the same.",
     "expect": { "edit": true, "techs": ["v"], "bends": true }
+  },
+  {
+    "id": "part-bass-rock",
+    "seed": "claude-m0-three-section-song.json",
+    "drop": ["bass"],
+    "prompt": "The song in my Fretline library only has guitar and drums. Add a bass part to it. Keep the guitar and drums exactly as they are.",
+    "promptArgs": { "part": "bass" },
+    "expect": { "addPart": "bass" }
+  },
+  {
+    "id": "part-bass-gallop",
+    "seed": "claude-m0-riff.json",
+    "drop": ["bass"],
+    "prompt": "Write a bass line for the gallop riff in my Fretline library that locks with the kick. Don't change the guitar or drums.",
+    "promptArgs": { "part": "bass", "style": "lock with the kick" },
+    "expect": { "addPart": "bass" }
+  },
+  {
+    "id": "part-bass-7-8",
+    "seed": "claude-m0-seven-eight.json",
+    "drop": ["bass"],
+    "prompt": "My 7/8 riff in Fretline has no bass. Add one, keep everything else the same.",
+    "promptArgs": { "part": "bass" },
+    "expect": { "addPart": "bass" }
+  },
+  {
+    "id": "part-keys",
+    "seed": "claude-m0-three-section-song.json",
+    "prompt": "Add a keys part to the song in my Fretline library: something that fills out the sound and lifts the chorus without getting in the guitar's way. Don't change the other parts.",
+    "promptArgs": { "part": "keys", "style": "fills out the sound and lifts the chorus, out of the guitar's way" },
+    "expect": { "addPart": "keys" }
+  },
+  {
+    "id": "part-gtr-backing",
+    "seed": "claude-m0-backing-track.json",
+    "prompt": "Add a clean rhythm guitar part to the backing track in my Fretline library, something that sits with the bass and pad. Leave the other tracks alone.",
+    "promptArgs": { "part": "clean rhythm guitar", "style": "sits with the bass and pad" },
+    "expect": { "addPart": "guitar" }
+  },
+  {
+    "id": "part-drums",
+    "seed": "seven-string.json",
+    "prompt": "Add drums to the 7-string song in my Fretline library. Keep the guitar, bass and keys as they are.",
+    "promptArgs": { "part": "drums" },
+    "expect": { "addPart": "drums" }
   }
 ]

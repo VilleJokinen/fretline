@@ -54,6 +54,23 @@ describe('prompts', () => {
     expect(t).toContain('no guitar track');
   });
 
+  test('add_part: grounded by analyze_harmony, scoped critique, other tracks kept', async () => {
+    const t = await text('add_part', { part: 'bass', id: '01ABC', style: 'follow the kick', bars: 'chorus only' });
+    expect(t).toContain('Add a bass part to song 01ABC');
+    expect(t).toContain('Style or feel: follow the kick');
+    expect(t).toContain('Bars: chorus only (play nothing elsewhere)');
+    for (const tool of ['analyze_harmony', 'review_song', 'patch_song', 'critique_song']) expect(t).toContain(tool);
+    expect(t).toContain('track set to the new track');
+    expect(t).toContain('Change nothing else');
+    expect(t).not.toContain('meta.license to "original"');
+  });
+
+  test('add_part without an id uses the open song', async () => {
+    const t = await text('add_part', { part: 'keys pad' });
+    expect(t).toContain('Add a keys pad part to the song open in Fretline');
+    expect(t).not.toContain('Bars:');
+  });
+
   test('missing required argument is rejected', async () => {
     await expect(s.client.getPrompt({ name: 'backing_track', arguments: { style: 'x' } })).rejects.toThrow();
   });

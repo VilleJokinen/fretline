@@ -14,12 +14,15 @@ import {
   type Song,
   type Track,
   validate,
+  analyzeHarmony,
+  trackPitches,
   DEFAULT_INSTRUMENT,
   BASS_TUNINGS,
 } from '@fretline/song-core';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { Case } from './run.ts';
+import { seedSong } from './seed.ts';
 
 const here = dirname(new URL(import.meta.url).pathname);
 const cases: Case[] = JSON.parse(readFileSync(join(here, 'cases.json'), 'utf8'));
@@ -141,6 +144,36 @@ interface Expect {
   startTempo?: [number, number];
   targetTempo?: [number, number];
   edit?: boolean;
+  /** add_part case: the kind of the one track Claude adds; the seed's tracks must stay as they were. */
+  addPart?: string;
+}
+
+/** A track's played beats without source pointers, to compare two versions of a song. */
+function trackBeats(song: Song, id: string): string {
+  return JSON.stringify(
+    expand(song, { unrollRepeats: true }).bars.map((b) => (b.tracks[id]?.beats ?? []).map(({ src: _src, ...beat }) => beat)),
+  );
+}
+
+/**
+ * add_part: how often the new part's notes on the beat (tick multiple of a quarter) are tones of the
+ * chord the seed song implies there (its labels, else analyze_harmony's inferred chords).
+ */
+function partFitsChord(song: Song, original: Song, id: string): number {
+  const chords = analyzeHarmony(original).chords.filter((c) => c.tones.length);
+  let n = 0;
+  let fit = 0;
+  for (const b of trackPitches(song, id)) {
+    if (b.tick % 960) continue;
+    const c = chords.find((x) => b.start >= x.start && b.start < x.start + x.units);
+    if (!c) continue;
+    for (const note of b.notes) {
+      if (note.tie) continue;
+      n++;
+      if (c.tones.includes(((note.midi % 12) + 12) % 12)) fit++;
+    }
+  }
+  return ratio(fit, n);
 }
 
 // ── Per-run scoring ───────────────────────────────────────────────────────────
@@ -300,11 +333,32 @@ function scoreSong(song: Song, c: Case, original: Song | null) {
       song.sections.filter((s) => !original.sections.some((o) => o.id === s.id)).every((s) => arr.includes(s.id)),
     );
   }
-  check(
-    'guitar instrument set explicitly',
-    guitars.every((g) => !!g.instrument),
-  );
-  check('key set', !!song.key);
+  let added: Track | undefined;
+  if (e.addPart && original) {
+    const fresh = song.tracks.filter((t) => !original.tracks.some((o) => o.id === t.id));
+    added = fresh[0];
+    check(`one new track (got ${fresh.length})`, fresh.length === 1);
+    check(`new track is ${e.addPart} (got ${added?.kind})`, added?.kind === e.addPart);
+    check(
+      'original tracks unchanged',
+      original.tracks.every((o) => song.tracks.some((t) => t.id === o.id) && trackBeats(song, o.id) === trackBeats(original, o.id)),
+    );
+    check('tempo unchanged', song.tempo === original.tempo);
+    const before = expand(original, { unrollRepeats: true }).bars.length;
+    check(`bar count unchanged (${before} → ${played.bars.length})`, played.bars.length === before);
+    if (added) {
+      const id = added.id;
+      const plays = played.bars.filter((b) => b.tracks[id]?.beats.some((x) => !x.rest)).length;
+      check(`new part plays in ≥75 % of bars (${plays}/${played.bars.length})`, plays >= 0.75 * played.bars.length);
+    }
+  } else {
+    // The user's own song in an add_part case; these are for songs Claude writes.
+    check(
+      'guitar instrument set explicitly',
+      guitars.every((g) => !!g.instrument),
+    );
+    check('key set', !!song.key);
+  }
 
   // ── Musical heuristics ──
   const m: Record<string, number> = {};
@@ -315,6 +369,8 @@ function scoreSong(song: Song, c: Case, original: Song | null) {
     if (!at.has(k)) at.set(k, []);
     at.get(k)!.push(p);
   }
+
+  if (added && original && added.kind !== 'drums') m.partFitsChord = partFitsChord(song, original, added.id);
 
   // Kick ↔ bass lock: share of kick hits where the bass also starts a note.
   let kicks = 0;
@@ -556,7 +612,7 @@ function scoreRun(label: string, dir: string): Row {
   }
   if (existsSync(join(dir, 'critique.json'))) t.cost += JSON.parse(readFileSync(join(dir, 'critique.json'), 'utf8')).cost ?? 0;
   const song = latestSong(join(dir, 'home'));
-  const original = c.seed ? (JSON.parse(readFileSync(join(here, '../../fixtures/valid', c.seed), 'utf8')) as Song) : null;
+  const original = seedSong(c);
   const edited = !c.seed || (song && (song.meta.revision ?? 1) > 1);
   const base: Row = {
     label,
@@ -610,6 +666,7 @@ const METRICS = [
   'chorusLift',
   'endsClean',
   'bassTuning',
+  'partFitsChord',
 ];
 
 if (detail)

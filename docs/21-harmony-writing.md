@@ -169,9 +169,16 @@ One PR per slice, each merged when CI is green. Pure TypeScript in `song-core`, 
 - docs/05 (tool table and count), a "Twin-guitar harmony" section in docs/13 (mix 3rds with 4ths/5ths, unison or octave at phrase ends, drop out on fast runs, answer instead of shadow), mcp-server tests.
 - Optional later: an eval case or two in `packages/mcp-server/eval` for the refine step (~$20–25 per round).
 
+### H5. Claude backing parts
+
+- `add_part` prompt (`part`, `id?` default the open song, `style?`, `bars?`): read the song with `get_song`, `analyze_harmony` (key and chords) and `review_song` (where the kick and the riff hit), add one track with `patch_song` without touching the others, then `critique_song` with `track`.
+- `critique_song { track? }`: for a part added to an existing song, the brief asks how that part fits the band (kick, chords, room for the melody, its own shape per section) and allows changes to that track only.
+- docs/13 "Adding a backing part to an existing song" (bass, keys, rhythm guitar and drum rules), so a plain request without the prompt follows the same steps.
+- Eval: six `part-*` cases in `packages/mcp-server/eval` (bass ×3, keys, rhythm guitar, drums) seeded from fixtures with the part removed; scored on the user's tracks staying unchanged, one new track of the asked kind, and `partFitsChord`. `--via-prompt` runs them through the prompt's text.
+
 ### Later
 
-- H5 Claude backing parts, H6 rule-based backing (see "Ranked plan").
+- H6 rule-based backing (see "Ranked plan").
 - Three-part harmony: about 1–2 days on top of H3 (see above).
 
 ## Sources

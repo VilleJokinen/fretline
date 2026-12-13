@@ -35,8 +35,8 @@ describe('tool list', () => {
     const { tools } = await s.client.listTools();
     expect(tools.map((t) => t.name).sort()).toMatchSnapshot();
     for (const t of tools) expect(t.description!.length).toBeLessThanOrEqual(600);
-    // Loose song input: the tool list must stay small (docs/14 Q5). Raised from 17,000 for add_note (shared songs' notes), then for analyze_harmony and harmonize.
-    expect(JSON.stringify(tools).length).toBeLessThan(20_600);
+    // Loose song input: the tool list must stay small (docs/14 Q5). Raised from 17,000 for add_note (shared songs' notes), then for analyze_harmony and harmonize, then for critique_song's track.
+    expect(JSON.stringify(tools).length).toBeLessThan(20_800);
   });
 });
 
@@ -214,6 +214,18 @@ describe('reading', () => {
     expect(r.text).toContain('<grids>');
     expect(r.text).not.toContain('## Flags');
     expect((await s.call('critique_song', { id: '01ARZ3NDEKTSV4RRFFQ69G5FAV' })).isError).toBe(true);
+  });
+
+  test('critique_song with track scopes the brief to an added part', async () => {
+    const created = await s.call('create_song', { song: fixture('valid/riff-drop-c-sharp.json'), open: false });
+    const r = await s.call('critique_song', { id: created.data.id, request: 'add a bass', track: 'bass' });
+    expect(r.isError).toBe(false);
+    expect(r.text).toContain('to track bass only');
+    expect(r.text).toContain('The other tracks are the user');
+    expect(r.text).toContain('<grids>');
+    const bad = await s.call('critique_song', { id: created.data.id, track: 'nope' });
+    expect(bad.isError).toBe(true);
+    expect(bad.data.code).toBe('E_NOT_FOUND');
   });
 
   test('list_songs filters', async () => {
@@ -442,7 +454,7 @@ describe('resources and prompts', () => {
 
   test('prompts', async () => {
     const { prompts } = await s.client.listPrompts();
-    expect(prompts.map((p) => p.name).sort()).toEqual(['backing_track', 'from_practice_stats', 'make_exercise', 'write_song']);
+    expect(prompts.map((p) => p.name).sort()).toEqual(['add_part', 'backing_track', 'from_practice_stats', 'make_exercise', 'write_song']);
     const p = await s.client.getPrompt({ name: 'make_exercise', arguments: { focus: 'tapping' } });
     expect((p.messages[0]!.content as any).text).toContain('tapping');
     expect((p.messages[0]!.content as any).text).toContain('get_format_spec');
