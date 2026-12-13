@@ -58,6 +58,7 @@ describe('stdio server', () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
       'add_note',
+      'analyze_harmony',
       'control_playback',
       'create_song',
       'critique_song',
@@ -67,6 +68,7 @@ describe('stdio server', () => {
       'get_practice_stats',
       'get_selection',
       'get_song',
+      'harmonize',
       'list_songs',
       'list_takes',
       'open_song',
@@ -178,7 +180,7 @@ describe('stdio server', () => {
     const r = await call('get_song', { id: '../../etc/passwd' });
     expect(r.isError).toBe(true);
     // The process is still answering.
-    expect((await client.listTools()).tools.length).toBe(20);
+    expect((await client.listTools()).tools.length).toBe(22);
   });
 
   test('logs go to logs/mcp.log, never to stderr', async () => {

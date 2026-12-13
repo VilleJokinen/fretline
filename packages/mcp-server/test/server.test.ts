@@ -35,8 +35,8 @@ describe('tool list', () => {
     const { tools } = await s.client.listTools();
     expect(tools.map((t) => t.name).sort()).toMatchSnapshot();
     for (const t of tools) expect(t.description!.length).toBeLessThanOrEqual(600);
-    // Loose song input: the tool list must stay small (docs/14 Q5). Raised from 17,000 for add_note (shared songs' notes).
-    expect(JSON.stringify(tools).length).toBeLessThan(17_700);
+    // Loose song input: the tool list must stay small (docs/14 Q5). Raised from 17,000 for add_note (shared songs' notes), then for analyze_harmony and harmonize.
+    expect(JSON.stringify(tools).length).toBeLessThan(20_600);
   });
 });
 
@@ -106,6 +106,46 @@ describe('writing', () => {
     expect((await s.call('get_app_status', {})).text).toContain('get_selection');
     editor({ trackId: 'gtr', from: { bar: 0, beat: 0 }, to: { bar: 9, beat: 0 } });
     expect((await s.call('get_selection', {})).data.code).toBe('E_CONFLICT');
+  });
+
+  test('analyze_harmony and harmonize', async () => {
+    const { data } = await s.call('create_song', { song: fixture('valid/claude-m0-riff.json'), open: false });
+    const a = await s.call('analyze_harmony', { id: data.id });
+    expect(a.isError).toBe(false);
+    expect(a.text).toContain('Song key:');
+    expect(a.data.melodyTrack).toBeTruthy();
+    expect(a.data.chords.length).toBeGreaterThan(0);
+    expect(a.data.chords[0].bar).toBe(1);
+
+    const h = await s.call('harmonize', { id: data.id, baseRevision: 1 });
+    expect(h.isError).toBe(false);
+    expect(h.data.revision).toBe(2);
+    expect(h.data.created.length).toBe(1);
+    const song = (await s.call('get_song', { id: data.id })).data.song;
+    expect(song.tracks.some((t: any) => t.id === h.data.tracks[0])).toBe(true);
+
+    // Existing target with notes: refused unless overwrite is explicit.
+    const again = await s.call('harmonize', {
+      id: data.id,
+      baseRevision: 2,
+      source: a.data.melodyTrack,
+      target: h.data.tracks[0],
+      interval: 5,
+    });
+    expect(again.data.code).toBe('E_EXISTS');
+    const over = await s.call('harmonize', {
+      id: data.id,
+      baseRevision: 2,
+      source: a.data.melodyTrack,
+      target: h.data.tracks[0],
+      interval: 5,
+      overwrite: true,
+    });
+    expect(over.isError).toBe(false);
+    expect(over.data.overwritten).toBeGreaterThan(0);
+
+    expect((await s.call('harmonize', { id: data.id, baseRevision: 3, source: 'nope' })).data.code).toBe('E_NOT_FOUND');
+    expect((await s.call('harmonize', { id: data.id, baseRevision: 1 })).data.code).toBe('E_CONFLICT');
   });
 
   test('patch_song, conflict, upsert_section', async () => {
