@@ -4,8 +4,14 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-13
+
+Warns when Claude Desktop's Fretline extension is out of date, and recording on drum tracks.
+
 ### Changed
 
+- Settings now warns when the Fretline extension installed in Claude Desktop is older than the app, and a toast says so at startup. To get the new warning, reinstall the extension once (Settings → Claude → Install in Claude Desktop).
+- `get_app_status` reports the extension and app versions, and the error for an unknown shared-song id is clearer.
 - Recording: you can now record takes on drum tracks too (a custom backing track, for example). The tuner and Transcribe to tab are hidden for drums, since they need pitched notes.
 
 ## [0.10.0] - 2026-12-13
