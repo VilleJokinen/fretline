@@ -4,6 +4,10 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ## [Unreleased]
 
+### Fixed
+
+- Web: recording no longer fails with "Couldn't open the input: The object can not be found here." when the saved input is gone; it falls back to the default input (and says so), refreshes the device list with names after permission is granted, and shows a clear message for a blocked, missing or busy microphone.
+
 ## [0.10.1] - 2026-12-13
 
 Warns when Claude Desktop's Fretline extension is out of date, and recording on drum tracks.

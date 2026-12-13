@@ -2,6 +2,7 @@
  * Recording takes over the open song (docs/16): the Record panel's state, the
  * recording run, the song's takes and which of them replace synth parts.
  */
+import { describeInputError } from './webInput.ts';
 import type { App } from '../app.svelte.ts';
 import { tickToMs } from '../player/timeline.ts';
 import type { GuitarModelStatus, InputDevice, InputLevel, OpenedInput, RecorderBackend } from './backend.ts';
@@ -237,9 +238,12 @@ export class RecordSession {
     this.inputError = null;
     try {
       this.input = await this.backend.open(r.device, r.channel);
+      if (r.device && this.input.id !== r.device) this.message = 'The saved input isn’t available, so the default input is open. Pick another in the list.';
+      // Browsers only show device names once permission is granted, so list again now.
+      void this.refreshDevices();
     } catch (e) {
       this.input = null;
-      this.inputError = `Couldn't open the input: ${errText(e)}`;
+      this.inputError = `Couldn't open the input: ${describeInputError(e)}`;
     }
   }
 
