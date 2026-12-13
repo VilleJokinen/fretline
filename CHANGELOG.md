@@ -4,6 +4,10 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ## [Unreleased]
 
+### Changed
+
+- Recording: you can now record takes on drum tracks too (a custom backing track, for example). The tuner and Transcribe to tab are hidden for drums, since they need pitched notes.
+
 ## [0.10.0] - 2026-12-13
 
 Live shared songs you edit together with other people, and an experimental Harmonize feature that writes a harmony line for you.

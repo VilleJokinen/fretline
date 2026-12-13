@@ -31,3 +31,7 @@ The hard part is timing: the input is captured in one place and the backing is p
 - Takes cannot play at other speeds until a time-stretch engine exists.
 - Export renders synth stems with alphaSynth's offline exporter even when SpessaSynth plays, so amp sim and reverb are not in exported files.
 - An alphaTab upgrade must recheck that position events still come from the audio thread at a steady rate (the anchor estimator depends on it).
+
+## Update 2026-12-13
+
+Drum tracks can record too. Takes are plain audio, so nothing in capture, storage, playback, export or sharing depends on pitch; only the tuner and Transcribe to tab are hidden for drums. Auto-align uses onset times only and works as before.
