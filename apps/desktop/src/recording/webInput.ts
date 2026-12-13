@@ -11,7 +11,12 @@ const name = (e: unknown): string => (e && typeof e === 'object' && 'name' in e 
  * device was not the one opened.
  */
 export async function openStream(gum: GetUserMedia, device: string | null): Promise<{ stream: MediaStream; fellBack: boolean }> {
-  const base: MediaTrackConstraints = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 } };
+  const base: MediaTrackConstraints = {
+    echoCancellation: false,
+    noiseSuppression: false,
+    autoGainControl: false,
+    channelCount: { ideal: 2 },
+  };
   const ladder: { audio: MediaTrackConstraints | true; fellBack: boolean }[] = [];
   const wanted = !!device && device !== 'default';
   if (wanted) ladder.push({ audio: { ...base, deviceId: { exact: device! } }, fellBack: false });

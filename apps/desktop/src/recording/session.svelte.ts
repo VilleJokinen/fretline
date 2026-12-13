@@ -238,7 +238,8 @@ export class RecordSession {
     this.inputError = null;
     try {
       this.input = await this.backend.open(r.device, r.channel);
-      if (r.device && this.input.id !== r.device) this.message = 'The saved input isn’t available, so the default input is open. Pick another in the list.';
+      if (r.device && this.input.id !== r.device)
+        this.message = 'The saved input isn’t available, so the default input is open. Pick another in the list.';
       // Browsers only show device names once permission is granted, so list again now.
       void this.refreshDevices();
     } catch (e) {
