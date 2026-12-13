@@ -4,6 +4,15 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-13
+
+Live shared songs you edit together with other people, and an experimental Harmonize feature that writes a harmony line for you.
+
+### Added
+
+- Shared songs: a Shared songs group in the library. Share a song and edit it live with others, with name-labelled carets, history, members and privacy controls, notes on bars, and shared takes. Claude can edit the open shared song through the MCP tools. Shared songs sync through a server you run yourself (apps/sync, Cloudflare); its address is set by you in Settings, nothing is built into the app, so the group stays unused until you add one.
+- Harmonize (experimental): the app works out the key, scale and chords of each section, and the Harmonize dialog in the tab editor writes a harmony line to a new or existing track. Claude gets `analyze_harmony` and `harmonize` MCP tools and an add_part prompt for writing backing parts.
+
 ## [0.9.0] - 2026-12-12
 
 A stage view for practising from the guitar, tablet and phone layouts, undo for deleted takes, and a faster tab editor.
