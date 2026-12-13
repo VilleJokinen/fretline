@@ -890,6 +890,11 @@ export class AlphaTabPlayer {
     return { x: beat.onNotesX - w / 2, y: bar.realBounds.y + (string - 1) * gap, w, h: gap };
   }
 
+  /** Top line of a track's staff in a bar: where labels above the staff (bandmates' names) sit. */
+  staffTop(trackIndex: number, masterBar: number): number | null {
+    return this.tabBar(trackIndex, masterBar)?.realBounds.y ?? null;
+  }
+
   /** Playback tick where a beat starts (its first pass, when the bar repeats), for playing from the caret. */
   beatTick(trackIndex: number, masterBar: number, beatIndex: number): number | null {
     const cache = this.api.tickCache;

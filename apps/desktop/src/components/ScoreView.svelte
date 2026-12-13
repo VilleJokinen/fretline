@@ -98,7 +98,11 @@
       const name = document.createElement('span');
       name.textContent = member.name || 'Bandmate';
       el.append(name);
-      place(el, { x: box.x, y: box.y - 9, w: box.w, h: 18 });
+      const y = box.y - 9;
+      // The name sits above the staff's top line, not on the lines around the caret.
+      const top = app.player?.staffTop(track, caret.bar) ?? y;
+      el.style.setProperty('--lift', `${Math.max(0, y - top) + 4}px`);
+      place(el, { x: box.x, y, w: box.w, h: 18 });
       bandLayer.append(el);
     }
   });
@@ -439,7 +443,7 @@
   }
   .layer :global(.band span) {
     position: absolute;
-    bottom: 100%;
+    bottom: calc(100% + var(--lift, 0px));
     left: -2px;
     padding: 0 4px;
     font-size: 10px;
