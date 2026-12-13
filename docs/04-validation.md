@@ -123,6 +123,8 @@ Messages express durations in **quarter notes** (people and LLMs think in beats)
 | `W111` | Very dense part: > 16 notes per second at the authored tempo on a `lead`/`rhythm` track |
 | `W112` | Vibrato (`v`, `vw`) or a bend on an open string (fret 0): it can't be done without a whammy bar |
 | `W113` | `key` (song or section) isn't a key the harmony tools can read, e.g. `"H minor"` or `"Am/C"`. Write a tonic and a mode: `"Am"`, `"F#"`, `"E dorian"` ([03](03-song-format.md#sections)) |
+| `W114` | *Harmonize op only, not the validator.* A harmony note a minor 2nd or 9th from the chord or the melody on a strong beat ([21](21-harmony-writing.md)). Path: the harmony note |
+| `W115` | *Harmonize op only, not the validator.* A harmony note left out because the target track can't play it (out of range after the octave flip). Path: the harmony beat |
 
 ### Info
 

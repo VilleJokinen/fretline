@@ -131,11 +131,19 @@ export interface Histogram {
   bass: number[];
   /** Pitch class of the first bar's lowest downbeat note: songs and sections tend to start on the tonic. */
   first: number | null;
+  /** Pitch class of the lowest note of the last beat that sounds: songs and sections tend to end on the tonic. */
+  last: number | null;
   /** Total of `pcs`, quarters. */
   total: number;
 }
 
-export const emptyHistogram = (): Histogram => ({ pcs: new Array(12).fill(0), bass: new Array(12).fill(0), first: null, total: 0 });
+export const emptyHistogram = (): Histogram => ({
+  pcs: new Array(12).fill(0),
+  bass: new Array(12).fill(0),
+  first: null,
+  last: null,
+  total: 0,
+});
 
 const SHORT = UNITS_PER_QUARTER / 8; // a 32nd note
 const LONG = UNITS_PER_QUARTER * 2; // a half note
@@ -189,6 +197,9 @@ const rotate = (profile: number[], tonic: number): number[] => profile.map((_, i
 
 const clamp01 = (x: number): number => Math.max(0, Math.min(1, x));
 
+/** Penalty per share of the notes that fall outside a key's scale. */
+const OUTSIDE = 0.5;
+
 /** Major/minor key scores for a histogram: 24 entries, tonic 0–11 major then minor. */
 export function keyScores(h: Histogram): { key: Key; score: number }[] {
   const out: { key: Key; score: number }[] = [];
@@ -196,9 +207,17 @@ export function keyScores(h: Histogram): { key: Key; score: number }[] {
   for (const mode of ['major', 'minor'] as const) {
     for (let tonic = 0; tonic < 12; tonic++) {
       let score = corr(h.pcs, rotate(mode === 'major' ? KK_MAJOR : KK_MINOR, tonic));
+      // Notes outside the scale count against it (a minor key may raise its 7th): the profiles
+      // alone let a key win that contradicts a note played often.
+      if (h.total) {
+        const inKey = new Set(MODES[mode].map((i) => (tonic + i) % 12));
+        if (mode === 'minor') inKey.add((tonic + 11) % 12);
+        score -= OUTSIDE * (h.pcs.reduce((s, w, pc) => (inKey.has(pc) ? s : s + w), 0) / h.total);
+      }
       // The bass on the downbeat points at the tonic: it tells relative major and minor apart.
       if (bassTotal) score += 0.15 * (h.bass[tonic]! / bassTotal);
       if (h.first === tonic) score += 0.15;
+      if (h.last === tonic) score += 0.2;
       out.push({ key: { tonic, mode }, score });
     }
   }
@@ -216,6 +235,19 @@ export function refineScale(key: Key, h: Histogram): Key {
   const raised = h.pcs[(key.tonic + 11) % 12]!;
   const flat = h.pcs[(key.tonic + 10) % 12]!;
   return raised > 0 && raised >= flat && raised >= 0.02 * h.total ? { ...key, mode: 'harmonic minor' } : key;
+}
+
+/**
+ * Dorian or Mixolydian when the notes say so (inferred keys only; a key the song names is kept):
+ * a minor key whose raised 6th sounds more than its flat 6th is Dorian, a major key whose flat
+ * 7th sounds more than its natural 7th is Mixolydian. The tonic stays; only the scale changes.
+ */
+export function refineMode(key: Key, h: Histogram): Key {
+  const at = (i: number) => h.pcs[(key.tonic + i) % 12]!;
+  const enough = (w: number) => w > 0 && w >= 0.02 * h.total;
+  if (key.mode === 'minor' && enough(at(9)) && at(9) > at(8)) return { ...key, mode: 'dorian' };
+  if (key.mode === 'major' && enough(at(10)) && at(10) > at(11)) return { ...key, mode: 'mixolydian' };
+  return key;
 }
 
 /** Quarters of music it takes to trust a key fully (four bars of 4/4 in every voice). */
@@ -240,9 +272,15 @@ export function estimateKey(h: Histogram, prefer?: Key): KeyEstimate | null {
   const relative = scores.find((s) => s !== best && sameScale(s.key, best.key))!;
   const amount = clamp01(h.total / ENOUGH);
   const fit = clamp01(best.score / 0.5);
-  const scaleConfidence = clamp01(((best.score - otherScale.score) / 0.15) * fit * amount);
-  const confidence = Math.min(scaleConfidence, clamp01((best.score - relative.score) / 0.12));
-  const key = refineScale(best.key, h);
+  const key = refineMode(refineScale(best.key, h), h);
+  // Notes the chosen scale leaves out (chromatic riffs) make any seven-note reading shaky.
+  const scale = new Set(scaleOf(key));
+  const outside = h.pcs.reduce((s, w, pc) => (scale.has(pc) ? s : s + w), 0) / h.total;
+  const scaleConfidence = clamp01(((best.score - otherScale.score) / 0.15) * fit * amount * (1 - 2 * outside));
+  // Starting on one tonic and ending on its relative (an Em intro, a chorus that ends on G) is a
+  // fair reading either way.
+  const split = h.first !== null && h.last !== null && h.first !== h.last && [h.first, h.last].includes(relative.key.tonic);
+  const confidence = Math.min(scaleConfidence, clamp01((best.score - relative.score) / 0.12), split ? 0.5 : 1);
   return { key, name: keyName(key), scale: scaleOf(key), scaleConfidence, confidence, score: best.score };
 }
 
@@ -287,9 +325,18 @@ export function histograms(song: Song, options: HarmonyOptions = {}): { song: Hi
     return h;
   };
   const lowestOnDownbeat = new Map<number, number>();
+  // The last beat that sounds, song-wide and per section: [start, lowest MIDI].
+  const lastOf = new Map<string, [number, number]>();
+  const noteLast = (key: string, start: number, lo: number) => {
+    const prev = lastOf.get(key);
+    if (!prev || start > prev[0] || (start === prev[0] && lo < prev[1])) lastOf.set(key, [start, lo]);
+  };
   for (const id of ids) {
     const beats = trackPitches(song, id, { expanded: timeline });
     for (const b of beats) {
+      const low = Math.min(...b.notes.map((n) => n.midi));
+      noteLast('', b.start, low);
+      noteLast(`s:${b.sectionId}`, b.start, low);
       addToHistogram(whole, [b]);
       addToHistogram(of(b.sectionId), [b]);
       if (b.tick === 0) {
@@ -305,6 +352,10 @@ export function histograms(song: Song, options: HarmonyOptions = {}): { song: Hi
     h.bass[midi % 12]! += 1;
     whole.first ??= midi % 12;
     h.first ??= midi % 12;
+  }
+  for (const [key, [, midi]] of lastOf) {
+    if (key === '') whole.last = midi % 12;
+    else of(key.slice(2)).last = midi % 12;
   }
   return { song: whole, sections };
 }
