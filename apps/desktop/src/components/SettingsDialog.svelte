@@ -357,6 +357,12 @@
         )}
         <h4>Experimental</h4>
         {@render toggle(
+          'Harmonize',
+          app.settings.display.harmonize,
+          (v) => app.updateSettings((s) => (s.display.harmonize = v)),
+          'Adds Harmonize to the tab editor: writes a harmony line (thirds, fifths, …) for the bars you select, on a new or an existing track.',
+        )}
+        {@render toggle(
           'Transcribe takes to tab',
           app.settings.display.transcription,
           (v) => app.updateSettings((s) => (s.display.transcription = v)),

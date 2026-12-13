@@ -107,6 +107,7 @@ const KEEPS_SELECTION = new Set<EditCommand['kind']>([
   'moveString',
   'loopSelection',
   'askClaude',
+  'harmonize',
   'inspector',
   'beatProps',
   'barTempo',
@@ -344,6 +345,8 @@ export class EditorSession {
         return this.commit(moveToString(s, c, sel, cmd.dir), 'Move to string');
       case 'askClaude':
         return { ...NONE, ask: true };
+      case 'harmonize':
+        return this.commit({ song: cmd.song, caret: c, firstChangedBar: cmd.firstChangedBar }, 'Harmonize', undefined, cmd.message);
       case 'loopSelection': {
         const r = sel ?? selectAround(s, c, null);
         return { ...NONE, loop: [r.from.bar, r.to.bar] };

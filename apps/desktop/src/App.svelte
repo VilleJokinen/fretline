@@ -16,6 +16,7 @@
   import EditHint from './components/EditHint.svelte';
   import TrackSetupDialog from './components/TrackSetupDialog.svelte';
   import SongInfoDialog from './components/SongInfoDialog.svelte';
+  import HarmonizeDialog from './components/HarmonizeDialog.svelte';
   import NewSongDialog from './components/NewSongDialog.svelte';
   import HistoryDialog from './components/HistoryDialog.svelte';
   import NotesDialog from './components/NotesDialog.svelte';
@@ -219,6 +220,7 @@
 <SharedDialogs {app} />
 <TrackSetupDialog {app} />
 <SongInfoDialog {app} />
+<HarmonizeDialog {app} />
 <ShortcutHelp {app} />
 <CommandPalette {app} />
 
