@@ -62,6 +62,7 @@ The one exception is `stats/*.jsonl`: it is append-only with a single writer (th
 | `runtime/app.json` | app | MCP server |
 | `runtime/commands/` | MCP server | app (deletes after handling) |
 | `runtime/shared/` | app | MCP server |
+| `runtime/mcp/` | MCP server | app (Settings → Claude) |
 | `settings.json`, `soundfonts/`, `logs/app.log` | app | app |
 | `logs/mcp.log` | MCP server | user |
 
@@ -94,6 +95,14 @@ Written every 2 s while running. Considered **stale** after 6 s. Deleted on clea
 ```
 
 Written by the app (atomic, see above) while a shared song is open, and rewritten as it changes, at most every ~500 ms. `seq` is the song's version on the sync server; `editable` is false while offline or for viewers. `song` is the full Song JSON. `notes` lists the song's notes on bars (docs/22#notes): `{ id, bar (written bar, 1-based, null when deleted), track?, text, by (a name; "You" is the user), claude?, resolved? }`. The file is removed when the song closes and every such file is removed when the app quits. The MCP server only reads it; to change the song it queues a `sharedEdit` command.
+
+## Connected Claude apps (`runtime/mcp/<client>.json`)
+
+```json
+{ "v": 1, "server": "0.11.0", "client": "claude-ai", "clientVersion": "1.2.3", "connectedAt": "2026-12-13T18:00:00.000Z" }
+```
+
+Written by the MCP server (from 0.11.0) when a Claude app connects, one file per MCP client name (`claude-ai` is Claude Desktop, `claude-code` is Claude Code). The Claude Desktop extension doesn't update with the app, so the app compares `server` with its own version: when it is older, Settings → Claude says to install the extension again, and a toast says so once per app version. `get_app_status` also tells Claude when the app is newer than the server.
 
 ## Commands (`runtime/commands/<ulid>.json`)
 

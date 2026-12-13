@@ -11,6 +11,16 @@ export interface ConnectInfo {
   dataDir: string;
   /** Set when the app runs with FRETLINE_HOME; the server needs the same value. */
   fretlineHome: string | null;
+  /** Claude apps that connected to a Fretline MCP server (runtime/mcp/, written by servers from 0.11.0 on). */
+  clients?: McpClient[];
+}
+
+/** A Claude app and the Fretline MCP server version it last connected with. */
+export interface McpClient {
+  /** MCP client name: `claude-ai` is Claude Desktop, `claude-code` is Claude Code. */
+  client: string;
+  server: string;
+  connectedAt: string;
 }
 
 /** Claude-related actions the desktop shell offers; absent in the browser build. */
@@ -80,4 +90,35 @@ const quote = (s: string) => `"${s.replace(/[\\/]+$/, '')}"`;
 export function claudeCodeCommand(info: ConnectInfo): string {
   const env = info.fretlineHome ? ` -e FRETLINE_HOME=${quote(info.fretlineHome)}` : '';
   return `claude mcp add fretline${env} -- ${quote(info.serverPath)}`;
+}
+
+/** Compare dotted versions (`0.10.0` > `0.9.0`); missing or non-numeric parts count as 0. */
+export function compareVersions(a: string, b: string): number {
+  const pa = a.split(/[.-]/).map(Number);
+  const pb = b.split(/[.-]/).map(Number);
+  for (let i = 0; i < 3; i++) {
+    const d = (pa[i] || 0) - (pb[i] || 0);
+    if (d) return Math.sign(d);
+  }
+  return 0;
+}
+
+export function clientLabel(client: string): string {
+  if (client === 'claude-ai') return 'Claude Desktop';
+  if (client === 'claude-code') return 'Claude Code';
+  return client;
+}
+
+/**
+ * Claude apps running a Fretline MCP server older than this app. The Claude Desktop extension
+ * doesn't update with the app, so a new app feature (like editing shared songs) is missing there
+ * until the user installs it again.
+ */
+export function outdatedClients(info: ConnectInfo): McpClient[] {
+  return (info.clients ?? []).filter((c) => compareVersions(c.server, info.appVersion) < 0);
+}
+
+export function outdatedAdvice(c: McpClient, appVersion: string): string {
+  const fix = c.client === 'claude-code' ? 'Update server' : 'Install in Claude Desktop';
+  return `${clientLabel(c.client)} uses Fretline’s Claude connection ${c.server}, older than this app (${appVersion}), so Claude misses newer features. Click ${fix} in Settings → Claude, then restart ${clientLabel(c.client)}.`;
 }

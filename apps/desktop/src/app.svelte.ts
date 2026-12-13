@@ -101,7 +101,7 @@ import {
   type ViewMode,
   type ViewState,
 } from './settings/settings.ts';
-import type { ClaudeBridge } from './runtime/connect.ts';
+import { outdatedAdvice, outdatedClients, type ClaudeBridge } from './runtime/connect.ts';
 import {
   BUILTIN_SOUNDFONT,
   MemorySoundFonts,
@@ -301,6 +301,8 @@ export class App {
   /** The zoom was changed by hand during practice mode, so the stage view stops fitting it. */
   stageZoomManual = $state(false);
   settingsOpen = $state(false);
+  /** A Settings page to show the next time Settings opens (e.g. from a toast's button). */
+  settingsPage = $state<'claude' | null>(null);
   /** First-run setup dialog (Claude Desktop + better sounds); shown once on the desktop app. */
   welcomeOpen = $state(false);
   helpOpen = $state(false);
@@ -646,6 +648,7 @@ export class App {
       }
       this.store.set('welcomeDone', true);
     }
+    if (this.runtime) void this.warnOutdatedClaude();
     if (this.runtime) {
       const rt = this.runtime;
       $effect.root(() => {
@@ -2285,6 +2288,30 @@ export class App {
       if (this.goalBpm !== null) v.goalBpm = this.goalBpm;
       this.store.set(`view.${id}`, v);
     }, 250);
+  }
+
+  /**
+   * The Claude Desktop extension doesn't update with the app: say so once per app version when a
+   * Claude app last connected with an older Fretline MCP server (its tools then lack new features).
+   */
+  private async warnOutdatedClaude(): Promise<void> {
+    try {
+      const info = await this.claude?.connectInfo();
+      const c = info && outdatedClients(info)[0];
+      if (!c) return;
+      const key = `${c.client}@${info.appVersion}`;
+      if (this.store.get('claudeOutdatedWarned') === key) return;
+      this.store.set('claudeOutdatedWarned', key);
+      this.notify(outdatedAdvice(c, info.appVersion), {
+        label: 'Open Settings',
+        run: () => {
+          this.settingsPage = 'claude';
+          this.settingsOpen = true;
+        },
+      });
+    } catch (e) {
+      console.error('checking the Claude connection version failed', e);
+    }
   }
 
   notify(message: string, action?: ToastAction): void {

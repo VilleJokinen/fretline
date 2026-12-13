@@ -1,11 +1,12 @@
 import { McpServer } from '@modelcontextprotocol/server';
-import pkg from '../package.json' with { type: 'json' };
 import type { ServerContext } from './context.ts';
 import { registerPrompts } from './prompts.ts';
 import { registerResources } from './resources.ts';
+import { recordClient } from './runtime.ts';
 import { registerTools } from './tools.ts';
+import { SERVER_VERSION } from './version.ts';
 
-export const SERVER_VERSION = pkg.version;
+export { SERVER_VERSION };
 
 export function createServer(ctx: ServerContext): McpServer {
   const server = new McpServer(
@@ -18,6 +19,12 @@ export function createServer(ctx: ServerContext): McpServer {
         'set_sound changes the reverb and SoundFont for the whole app.',
     },
   );
+  // Tell the app which server version this Claude app runs, so it can say when the extension is outdated.
+  server.server.oninitialized = () => {
+    recordClient(ctx.root, SERVER_VERSION, server.server.getClientVersion(), ctx.now()).catch((e) =>
+      ctx.log.error('recording the MCP client failed', e),
+    );
+  };
   registerTools(server, ctx);
   registerResources(server, ctx);
   registerPrompts(server);

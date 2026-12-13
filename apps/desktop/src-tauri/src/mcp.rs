@@ -54,6 +54,43 @@ pub fn installed_version(dir: &Path) -> Option<String> {
         .filter(|s| !s.is_empty())
 }
 
+/// A Claude app that connected to a Fretline MCP server, from `runtime/mcp/<client>.json`
+/// (written by the server on connect, docs/09). Lets Settings → Claude say when the Claude
+/// Desktop extension lags the app: the extension doesn't update with the app.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpClient {
+    /// MCP client name: `claude-ai` is Claude Desktop, `claude-code` is Claude Code.
+    pub client: String,
+    /// Version of the Fretline MCP server that client runs.
+    pub server: String,
+    pub connected_at: String,
+}
+
+/// Every recorded client, newest connection first. Unreadable files are skipped.
+pub fn read_clients(root: &Path) -> Vec<McpClient> {
+    let Ok(dir) = fs::read_dir(root.join("runtime").join("mcp")) else {
+        return vec![];
+    };
+    let mut out: Vec<McpClient> = dir
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .filter_map(|p| fs::read(&p).ok())
+        .filter_map(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+        .filter(|v| v["v"] == 1)
+        .filter_map(|v| {
+            Some(McpClient {
+                client: v["client"].as_str()?.chars().take(64).collect(),
+                server: v["server"].as_str()?.chars().take(32).collect(),
+                connected_at: v["connectedAt"].as_str()?.chars().take(40).collect(),
+            })
+        })
+        .collect();
+    out.sort_by(|a, b| b.connected_at.cmp(&a.connected_at));
+    out
+}
+
 /// The hex SHA-256 of `asset` in a `SHA256SUMS` file (`<hash>  <name>` lines).
 pub fn expected_sha256(sums: &str, asset: &str) -> Option<String> {
     sums.lines().find_map(|line| {
@@ -364,6 +401,40 @@ mod tests {
         assert_eq!(a, "fretline-mcp-macos-aarch64.gz");
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
         assert_eq!(a, "fretline-mcp-linux-x86_64.gz");
+    }
+
+    #[test]
+    fn reads_recorded_clients() {
+        let root =
+            std::env::temp_dir().join(format!("fretline-mcp-clients-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        assert!(read_clients(&root).is_empty());
+        let dir = root.join("runtime").join("mcp");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(
+            dir.join("claude-ai.json"),
+            r#"{"v":1,"server":"0.9.0","client":"claude-ai","connectedAt":"2026-12-13T10:00:00.000Z"}"#,
+        )
+        .unwrap();
+        fs::write(
+            dir.join("claude-code.json"),
+            r#"{"v":1,"server":"0.10.0","client":"claude-code","connectedAt":"2026-12-13T11:00:00.000Z"}"#,
+        )
+        .unwrap();
+        fs::write(dir.join("bad.json"), "{").unwrap();
+        fs::write(
+            dir.join("old.json"),
+            r#"{"v":2,"server":"1","client":"x","connectedAt":"z"}"#,
+        )
+        .unwrap();
+        let c = read_clients(&root);
+        assert_eq!(
+            c.iter()
+                .map(|c| (c.client.as_str(), c.server.as_str()))
+                .collect::<Vec<_>>(),
+            vec![("claude-code", "0.10.0"), ("claude-ai", "0.9.0")]
+        );
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
