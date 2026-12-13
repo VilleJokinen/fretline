@@ -185,6 +185,11 @@
     <button title="Song history (Ctrl+Shift+H)" onmousedown={keep} onclick={() => void app.openHistory()} disabled={!app.canShowHistory}
       >History</button
     >
+    {#if app.current?.source === 'shared'}
+      <button title="Notes pinned to bars, for everyone in this shared song" onmousedown={keep} onclick={() => app.shared.showNotes()}
+        >Notes{app.shared.openNotes.length ? ` (${app.shared.openNotes.length})` : ''}</button
+      >
+    {/if}
   </div>
   <div class="status" aria-live="polite">
     {#if info}

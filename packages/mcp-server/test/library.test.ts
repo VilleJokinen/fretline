@@ -104,11 +104,11 @@ describe('Library', () => {
 
 describe('shared songs (docs/22)', () => {
   const ID = 'shared-0123456789abcdef-AbC_-123xyZ0';
-  const put = (root: string, seq: number, title: string, editable = true) => {
+  const put = (root: string, seq: number, title: string, editable = true, notes?: unknown[]) => {
     const song = fixture('valid/minimal.json');
     song.meta.title = title;
     mkdirSync(join(root, 'runtime', 'shared'), { recursive: true });
-    writeFileSync(join(root, 'runtime', 'shared', `${ID}.json`), JSON.stringify({ v: 1, id: ID, seq, editable, song }));
+    writeFileSync(join(root, 'runtime', 'shared', `${ID}.json`), JSON.stringify({ v: 1, id: ID, seq, editable, song, notes }));
     return song;
   };
 
@@ -139,6 +139,29 @@ describe('shared songs (docs/22)', () => {
       base: { meta: { title: 'Before' } },
       song: { meta: { title: 'Claude' } },
     });
+  });
+
+  test('notes come with the song; add_note becomes a sharedNote command; resolving needs a known note', async () => {
+    const l = lib();
+    const notes = [{ id: 'n1', bar: 2, text: 'Slower', by: 'Mikko' }];
+    put(l.root, 1, 'X', true, notes);
+    const s = await l.get(ID);
+    expect(s.kind === 'json' && s.notes).toEqual(notes);
+    await l.sharedNote(ID, { bar: 3, track: 'gtr', text: 'Palm-mute' });
+    const dir = join(l.root, 'runtime', 'commands');
+    const [file] = readdirSync(dir);
+    expect(JSON.parse(readFileSync(join(dir, file!), 'utf8'))).toMatchObject({
+      v: 1,
+      cmd: 'sharedNote',
+      songId: ID,
+      bar: 3,
+      track: 'gtr',
+      text: 'Palm-mute',
+    });
+    expect(await code(l.sharedNote(ID, { resolve: 'nope' }))).toBe('E_NOT_FOUND');
+    expect(await code(l.sharedNote(ID, { bar: 1, text: '  ' }))).toBe('E_INVALID');
+    put(l.root, 1, 'X', false, notes);
+    expect(await code(l.sharedNote(ID, { resolve: 'n1' }))).toBe('E_EDITING');
   });
 
   test('unknown base, offline song, not open, delete: refused', async () => {

@@ -30,8 +30,21 @@ export interface SongSummary {
   shared?: { editable: boolean };
 }
 
+/** A note pinned to a bar of a shared song (docs/22#notes), as the app lists it for Claude. */
+export interface SharedNote {
+  id: string;
+  /** Written bar, 1-based (null when its bar was deleted). */
+  bar: number | null;
+  track?: string;
+  text: string;
+  /** Name of who wrote it ("You" = the user). */
+  by: string;
+  claude?: true;
+  resolved?: true;
+}
+
 export type StoredSong =
-  | { id: string; kind: 'json'; revision: number; song: Song }
+  | { id: string; kind: 'json'; revision: number; song: Song; notes?: SharedNote[] }
   | { id: string; kind: 'import'; format: string; meta: Record<string, unknown> };
 
 export interface LibraryOptions {
@@ -60,6 +73,7 @@ interface SharedFile {
   seq: number;
   editable: boolean;
   song: Song;
+  notes?: SharedNote[];
   updatedAt?: string;
 }
 
@@ -165,7 +179,7 @@ export class Library {
       seen.set(revision, f.song);
       while (seen.size > 20) seen.delete(seen.keys().next().value!);
       this.sharedSeen.set(id, seen);
-      return { id, kind: 'json', revision, song: f.song };
+      return { id, kind: 'json', revision, song: f.song, notes: Array.isArray(f.notes) ? f.notes : [] };
     }
     const dir = songDir(this.root, id);
     const found = await this.songFile(dir);
@@ -238,6 +252,31 @@ export class Library {
       ),
     );
     return { id, revision: baseRevision, song };
+  }
+
+  /**
+   * Pin a note to a written bar (1-based) of the open shared song, or resolve one by id: the app
+   * sends it to everyone, marked as written by Claude (docs/22#notes).
+   */
+  async sharedNote(id: string, note: { bar: number; track?: string; text: string } | { resolve: string }): Promise<void> {
+    const f = await this.sharedFile(id);
+    if (!f) throw new ToolError('E_NOT_FOUND', `Shared song ${id} isn't open in Fretline. Notes go only to the shared song that is open.`);
+    if (!f.editable) throw new ToolError('E_EDITING', 'Fretline is offline from this shared song right now, so notes can’t be sent.');
+    if ('resolve' in note) {
+      if (!f.notes?.some((n) => n.id === note.resolve))
+        throw new ToolError('E_NOT_FOUND', `No note ${note.resolve} in this song. Call get_song for its notes.`);
+    } else {
+      if (!note.text.trim()) throw new ToolError('E_INVALID', 'A note needs some text.');
+      if (note.text.length > 2000) throw new ToolError('E_INVALID', 'Notes are at most 2000 characters.');
+    }
+    this.takeWriteSlot();
+    const now = this.now();
+    await io(() =>
+      atomicWrite(
+        join(this.root, 'runtime', 'commands', `${ulid(now.getTime())}.json`),
+        JSON.stringify({ v: 1, cmd: 'sharedNote', songId: id, ...note, createdAt: now.toISOString() }),
+      ),
+    );
   }
 
   /** Replace a JSON song. `baseRevision` must match the stored revision. */

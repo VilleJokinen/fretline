@@ -50,6 +50,34 @@ export interface TakeInfo {
   punch?: { from: number; to: number; base: string };
 }
 
+/** A note pinned to a bar (and track) of a shared song (docs/22#notes), shown to everyone. */
+export interface NoteInfo {
+  id: string;
+  /** Bar id it is pinned to, and the track when it is about one part. */
+  bar: string;
+  track?: string;
+  text: string;
+  /** Member who wrote it (only they edit the text; they or the owner delete it). */
+  by: string;
+  /** Written by that member's Claude. */
+  agent?: 'claude';
+  /** Written, and last edited (ms since 1970). */
+  at: number;
+  edited?: number;
+  /** Resolved notes stay listed but are hidden from the tab. Anyone can resolve or reopen. */
+  resolved?: { by: string; at: number };
+}
+
+/** A note as a client sends it: a new one (new id) or a change to one (text and/or resolved). */
+export interface NoteEdit {
+  id: string;
+  bar?: string;
+  track?: string;
+  text?: string;
+  resolved?: boolean;
+  agent?: 'claude';
+}
+
 export type ClientMsg =
   /** First message: authenticates with the device key; `have` = songs to follow → last seq seen (0 = none). */
   | { t: 'hello'; key: string; protocol: number; have: Record<string, number> }
@@ -58,6 +86,9 @@ export type ClientMsg =
   | { t: 'close'; song: string }
   | { t: 'ops'; song: string; batch: Batch }
   | { t: 'presence'; song: string; at: Presence | null }
+  /** Add or change a note (docs/22#notes). */
+  | { t: 'note'; song: string; note: NoteEdit }
+  | { t: 'noteDelete'; song: string; id: string }
   | { t: 'ping' };
 
 export type ServerMsg =
@@ -70,6 +101,10 @@ export type ServerMsg =
   | { t: 'presence'; song: string; member: string; at: Presence | null }
   /** The song's takes (sent after catch-up and whenever one is added, changed or deleted). */
   | { t: 'takes'; song: string; takes: TakeInfo[] }
+  /** The song's notes (sent after catch-up and whenever one is added, changed or deleted). */
+  | { t: 'notes'; song: string; notes: NoteInfo[] }
+  /** A note change the server refused (permission, size). */
+  | { t: 'noteError'; song: string; id: string; message: string }
   | { t: 'members'; members: Member[]; online: string[] }
   /** The song was added to or removed from the room. */
   | { t: 'song'; id: string; removed?: boolean }

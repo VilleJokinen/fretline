@@ -186,6 +186,11 @@
             <button class="ghost" onclick={() => ((leaving = null), void app.shared.leave(e.id))}>Yes</button>
             <button class="ghost" onclick={() => (leaving = null)}>No</button>
           {:else}
+            {#if open && app.shared.state}
+              <button class="ghost" title="Notes on bars" aria-label="Notes for {e.title}" onclick={() => app.shared.showNotes()}
+                >✎{app.shared.openNotes.length ? app.shared.openNotes.length : ''}</button
+              >
+            {/if}
             <button class="ghost" title="Invite link" aria-label="Share link for {e.title}" onclick={() => void app.shared.invite(e.id)}>⇪</button>
             <button class="ghost" title="Make a copy in your library" aria-label="Make a copy of {e.title}" onclick={() => void app.shared.copy(e.id)}>⧉</button>
             <button class="ghost" title="Leave this shared song" aria-label="Leave {e.title}" onclick={() => (leaving = e.id)}>×</button>

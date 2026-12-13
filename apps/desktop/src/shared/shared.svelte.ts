@@ -8,13 +8,18 @@
  */
 import {
   anchorOf,
+  barIdAt,
   caretAt,
+  writtenIndexesOf,
   compact,
   flatten,
   validate,
   type Caret,
   type Member,
+  type NoteEdit,
+  type NoteInfo,
   type Presence,
+  randomId,
   type Song,
   type TakeInfo,
 } from '@fretline/song-core';
@@ -59,6 +64,11 @@ export class SharedSongs {
   carets = $state.raw<Record<string, Presence>>({});
   /** The open song's takes as the server lists them (null until they arrive, or with no takes on the server). */
   takes = $state.raw<TakeInfo[] | null>(null);
+  /** The open song's notes pinned to bars (docs/22#notes), oldest first. */
+  notes = $state.raw<NoteInfo[]>([]);
+  notesOpen = $state(false);
+  /** The bar (id) whose notes the Notes dialog was opened for, highlighted there. */
+  notesFocus = $state<string | null>(null);
   /** The invite link to show (Share dialog), and the dialogs. */
   link = $state<string | null>(null);
   shareOpen = $state(false);
@@ -217,6 +227,10 @@ export class SharedSongs {
         this.takes = list;
         void app.rec?.remoteTakes(list);
       },
+      notes: (list) => {
+        if (this.conn?.shared.id !== id) return;
+        this.notes = list;
+      },
     });
   }
 
@@ -228,6 +242,73 @@ export class SharedSongs {
     this.online = [];
     this.carets = {};
     this.takes = null;
+    this.notes = [];
+    this.notesOpen = false;
+  }
+
+  // ── Notes on bars (docs/22#notes) ─────────────────────────────────────
+
+  /** Open notes (not resolved) of the open song. */
+  get openNotes(): NoteInfo[] {
+    return this.notes.filter((n) => !n.resolved);
+  }
+
+  showNotes(barId: string | null = null): void {
+    this.notesFocus = barId;
+    this.notesOpen = true;
+  }
+
+  /** A member's name and colour, also for someone who has left. */
+  who(id: string): { name: string; color: string } {
+    const m = this.members.find((x) => x.id === id);
+    if (id === this.app.settings.profile.id) return { name: 'You', color: m?.color ?? this.app.settings.profile.color };
+    return m ? { name: m.name || 'Bandmate', color: m.color } : { name: 'Someone who left', color: 'var(--border)' };
+  }
+
+  private sendNote(ok: boolean | undefined): boolean {
+    if (!ok) this.app.notify('Notes need a connection to the sync server. Try again when you’re online.');
+    return !!ok;
+  }
+
+  /** Pins a note to a written bar (and a track, or the whole bar). */
+  addNote(written: number, trackId: string | null, text: string, agent?: 'claude'): boolean {
+    const song = this.app.songData;
+    const bar = song ? barIdAt(song, written) : null;
+    if (!bar || !text.trim()) return false;
+    const note: NoteEdit = { id: randomId(12), bar, text: text.trim() };
+    if (trackId) note.track = trackId;
+    if (agent) note.agent = agent;
+    return this.sendNote(this.conn?.note(note));
+  }
+
+  /** The open song's notes for Claude (runtime/shared, docs/09): bars as numbers, names instead of ids. */
+  notesForClaude(
+    song: Song,
+  ): { id: string; bar: number | null; track?: string; text: string; by: string; claude?: true; resolved?: true }[] {
+    return this.notes.map((n) => {
+      const i = writtenIndexesOf(song, n.bar)[0];
+      return {
+        id: n.id,
+        bar: i === undefined ? null : i + 1,
+        ...(n.track ? { track: n.track } : {}),
+        text: n.text,
+        by: this.who(n.by).name,
+        ...(n.agent === 'claude' ? { claude: true as const } : {}),
+        ...(n.resolved ? { resolved: true as const } : {}),
+      };
+    });
+  }
+
+  editNote(id: string, text: string): boolean {
+    return this.sendNote(this.conn?.note({ id, text }));
+  }
+
+  resolveNote(id: string, resolved: boolean): boolean {
+    return this.sendNote(this.conn?.note({ id, resolved }));
+  }
+
+  deleteNote(id: string): boolean {
+    return this.sendNote(this.conn?.deleteNote(id));
   }
 
   /** True while the open shared song can be edited (online, editor role, current app). */

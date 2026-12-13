@@ -35,8 +35,8 @@ describe('tool list', () => {
     const { tools } = await s.client.listTools();
     expect(tools.map((t) => t.name).sort()).toMatchSnapshot();
     for (const t of tools) expect(t.description!.length).toBeLessThanOrEqual(600);
-    // Loose song input: the tool list must stay small (docs/14 Q5).
-    expect(JSON.stringify(tools).length).toBeLessThan(17_000);
+    // Loose song input: the tool list must stay small (docs/14 Q5). Raised from 17,000 for add_note (shared songs' notes).
+    expect(JSON.stringify(tools).length).toBeLessThan(17_700);
   });
 });
 

@@ -55,8 +55,14 @@ export interface SharedEditCommand {
   song: unknown;
 }
 
+/** `sharedNote` command: Claude adds a note to a written bar (1-based) of the open shared song, or resolves one by id. */
+export type SharedNoteCommand = { songId: string } & ({ bar: number; track?: string; text: string } | { resolve: string });
+
 export type ControlCommand =
-  ({ cmd: 'playback' } & PlaybackCommand) | ({ cmd: 'mixer' } & MixerCommand) | ({ cmd: 'sharedEdit' } & SharedEditCommand);
+  | ({ cmd: 'playback' } & PlaybackCommand)
+  | ({ cmd: 'mixer' } & MixerCommand)
+  | ({ cmd: 'sharedEdit' } & SharedEditCommand)
+  | ({ cmd: 'sharedNote' } & SharedNoteCommand);
 
 /** Practice state in the heartbeat; bars are 1-based, in played order. */
 export interface PracticeReport {
@@ -165,6 +171,20 @@ export function parseControlCommand(v: unknown): ControlCommand | null {
     const isObj = (x: unknown) => typeof x === 'object' && x !== null;
     if (typeof c.songId !== 'string' || !c.songId.startsWith('shared-') || !isObj(c.base) || !isObj(c.song)) return null;
     return { cmd: 'sharedEdit', songId: c.songId, base: c.base, song: c.song };
+  }
+  if (c.cmd === 'sharedNote') {
+    if (typeof c.songId !== 'string' || !c.songId.startsWith('shared-')) return null;
+    if (typeof c.resolve === 'string' && c.resolve) return { cmd: 'sharedNote', songId: c.songId, resolve: c.resolve };
+    const bar = num(c.bar);
+    if (bar === undefined || !Number.isInteger(bar) || bar < 1 || typeof c.text !== 'string' || !c.text.trim()) return null;
+    const out: { cmd: 'sharedNote'; songId: string; bar: number; track?: string; text: string } = {
+      cmd: 'sharedNote',
+      songId: c.songId,
+      bar,
+      text: c.text,
+    };
+    if (typeof c.track === 'string' && c.track) out.track = c.track;
+    return out;
   }
   if (c.cmd !== 'playback') return null;
   const out: PlaybackCommand = {};

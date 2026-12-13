@@ -59,9 +59,10 @@ Messages are `ClientMsg` and `ServerMsg` in `packages/song-core/src/live/protoco
 - `ops { song, batch }` → `batch` to everyone following the song, the sender included (its echo confirms it), or `reject` to the sender alone.
 - `presence { song, at }` → to the others following the song.
 - `takes { song, takes }` from the server after catch-up and whenever a take is added, changed or deleted.
+- `note { song, note }` adds or changes a note on a bar, `noteDelete { song, id }` deletes one → `notes { song, notes }` to everyone following the song (also sent after catch-up), or `noteError` to the sender alone. Anyone, viewers too, writes and resolves notes; only the writer edits the text; the writer or the owner deletes.
 - `open` / `close` follow or unfollow a song; `ping` → `pong`.
 
-Limits: 50,000 ops and 4 MB per batch, 24 MB of keys per song, 200 songs and 32 members per room, about 40 messages per second per connection. Takes: 90 MB each (about 10 minutes of the app's mono 24-bit WAV), 500 per song, 10 GB per room.
+Limits: 50,000 ops and 4 MB per batch, 24 MB of keys per song, 200 songs and 32 members per room, about 40 messages per second per connection. Notes: 500 per song, 2000 characters each. Takes: 90 MB each (about 10 minutes of the app's mono 24-bit WAV), 500 per song, 10 GB per room.
 
 ## Testing the app against a local server
 

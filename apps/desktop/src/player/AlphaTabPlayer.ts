@@ -895,6 +895,20 @@ export class AlphaTabPlayer {
     return this.tabBar(trackIndex, masterBar)?.realBounds.y ?? null;
   }
 
+  /**
+   * A bar's staff lines (top line to bottom line) on a track, or on the first track shown when
+   * that one isn't (notes on bars, docs/22#notes). Null when the bar isn't rendered.
+   */
+  barBox(trackIndex: number | null, masterBar: number): Rect | null {
+    const bar =
+      (trackIndex !== null ? this.tabBar(trackIndex, masterBar) : null) ??
+      this.api.boundsLookup?.findMasterBarByIndex(masterBar)?.bars[0] ??
+      null;
+    if (!bar) return null;
+    const r = bar.realBounds;
+    return { x: r.x, y: r.y, w: r.w, h: r.h };
+  }
+
   /** Playback tick where a beat starts (its first pass, when the bar repeats), for playing from the caret. */
   beatTick(trackIndex: number, masterBar: number, beatIndex: number): number | null {
     const cache = this.api.tickCache;

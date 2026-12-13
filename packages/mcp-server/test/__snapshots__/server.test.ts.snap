@@ -2,6 +2,7 @@
 
 exports[`tool list names and description length 1`] = `
 [
+  "add_note",
   "control_playback",
   "create_song",
   "critique_song",

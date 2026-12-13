@@ -2,7 +2,18 @@
 
 import { describe, expect, test } from 'bun:test';
 import { insertBar, setFret, type Caret } from '../src/edit/index.ts';
-import { anchorOf, assignBarIds, caretAt, diff, flatten, project, revertOps, shareKeys } from '../src/live/index.ts';
+import {
+  anchorOf,
+  assignBarIds,
+  barIdAt,
+  writtenIndexesOf,
+  caretAt,
+  diff,
+  flatten,
+  project,
+  revertOps,
+  shareKeys,
+} from '../src/live/index.ts';
 import type { Song } from '../src/schema.ts';
 import { baseSong } from './helpers.ts';
 
@@ -34,6 +45,21 @@ describe('anchors', () => {
   test('a deleted bar has no caret', () => {
     const song = twoBars();
     expect(caretAt(song, { barId: 'gone', trackId: 'gtr', unit: 0, string: 6 })).toBeNull();
+  });
+});
+
+describe('bar ids of written bars', () => {
+  test('maps both ways; a repeated section shows the bar twice', () => {
+    const song = twoBars();
+    expect(barIdAt(song, 1)).toBe('b1');
+    expect(barIdAt(song, 9)).toBeNull();
+    expect(writtenIndexesOf(song, 'b0')).toEqual([0]);
+    const a = structuredClone(song.sections[0]!);
+    const b = { ...structuredClone(a), id: 'other', name: 'Other' };
+    b.bars = [{ ...b.bars[0]!, id: 'b9' }];
+    const abA: Song = { ...song, sections: [a, b], arrangement: [a.id, b.id, a.id] };
+    expect(writtenIndexesOf(abA, 'b1')).toEqual([1, 4]);
+    expect(barIdAt(abA, 2)).toBe('b9');
   });
 });
 

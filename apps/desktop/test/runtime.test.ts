@@ -115,6 +115,15 @@ describe('control commands', () => {
     expect(parseControlCommand({ ...shared, songId: 'abc' })).toBeNull();
     expect(parseControlCommand({ ...shared, base: undefined })).toBeNull();
     expect(parseControlCommand({ ...shared, song: null })).toBeNull();
+    const note = read('shared-note-command.json');
+    expect(parseControlCommand(note)).toEqual({ cmd: 'sharedNote', songId: note.songId, bar: 3, track: 'gtr', text: note.text });
+    expect(parseControlCommand({ ...note, bar: 0 })).toBeNull();
+    expect(parseControlCommand({ ...note, text: ' ' })).toBeNull();
+    expect(parseControlCommand({ v: 1, cmd: 'sharedNote', songId: note.songId, resolve: 'n1' })).toEqual({
+      cmd: 'sharedNote',
+      songId: note.songId,
+      resolve: 'n1',
+    });
   });
 });
 
