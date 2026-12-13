@@ -76,6 +76,8 @@ export const SectionSchema = z.strictObject({
   id: z.string(),
   name: z.string().min(1).max(40),
   repeat: z.number().int().min(1).max(16).optional(),
+  /** Key of this section when it differs from `song.key`, e.g. after a key change (docs/21). Optional. */
+  key: z.string().max(24).optional(),
   bars: z.array(BarSchema).min(1).max(64),
 });
 
@@ -138,7 +140,7 @@ export const SongSchema = z.strictObject({
   meta: MetaSchema,
   tempo: z.number().min(20).max(400),
   timeSignature: TimeSignatureSchema,
-  key: z.string().max(12).optional(),
+  key: z.string().max(24).optional(),
   tracks: z.array(TrackSchema).min(1),
   patterns: z.record(z.string(), PatternSchema).optional(),
   sections: z.array(SectionSchema).min(1),

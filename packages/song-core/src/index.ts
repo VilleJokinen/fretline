@@ -11,4 +11,5 @@ export * from './validate.ts';
 export * from './chords.ts';
 export * from './edit/index.ts';
 export * from './transcribe/index.ts';
+export * from './harmony/index.ts';
 export * from './live/index.ts';

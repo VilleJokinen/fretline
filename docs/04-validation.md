@@ -122,6 +122,7 @@ Messages express durations in **quarter notes** (people and LLMs think in beats)
 | `W110` | Chord symbol doesn't match the notes under it: a power chord (`E5`) over other notes or not on its root, a missing root (unless the symbol has a 7th or extension, where rootless voicings are normal), or a third of the wrong quality. With a capo, either the sounding chord or the shape name is accepted. Unknown spellings are skipped |
 | `W111` | Very dense part: > 16 notes per second at the authored tempo on a `lead`/`rhythm` track |
 | `W112` | Vibrato (`v`, `vw`) or a bend on an open string (fret 0): it can't be done without a whammy bar |
+| `W113` | `key` (song or section) isn't a key the harmony tools can read, e.g. `"H minor"` or `"Am/C"`. Write a tonic and a mode: `"Am"`, `"F#"`, `"E dorian"` ([03](03-song-format.md#sections)) |
 
 ### Info
 

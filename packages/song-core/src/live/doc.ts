@@ -249,7 +249,7 @@ export class LiveDoc {
       const a = after.sections[i]!;
       const b = before.sections[i]!;
       if (a === b) continue;
-      if (a.id !== b.id || a.name !== b.name || a.repeat !== b.repeat || a.bars.length !== b.bars.length) return null;
+      if (a.id !== b.id || a.name !== b.name || a.repeat !== b.repeat || a.key !== b.key || a.bars.length !== b.bars.length) return null;
       for (let j = 0; j < a.bars.length; j++) {
         const ab = a.bars[j]!;
         const bb = b.bars[j]!;
