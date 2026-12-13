@@ -28,7 +28,15 @@ afterAll(() => {
 
 async function setup(mixer: { index: number; isPercussion: boolean; mine?: boolean }[]) {
   const backend = { read: async () => null, write: async () => {}, delete: async () => {} };
-  const app = { current: { id: 'song', source: 'imported' }, mixer, speed: 1, score: {}, editing: false, refreshMixer() {}, settings: { display: { transcription: true } } };
+  const app = {
+    current: { id: 'song', source: 'imported' },
+    mixer,
+    speed: 1,
+    score: {},
+    editing: false,
+    refreshMixer() {},
+    settings: { display: { transcription: true } },
+  };
   const rec = new RecordSession(app as never, backend as never);
   await rec.songLoaded();
   return rec;

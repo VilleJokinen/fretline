@@ -195,7 +195,7 @@ export class RecordSession {
     if (open && this.input) return;
     if (open) {
       if (this.armed < 0 || !this.recordable.includes(this.armed)) {
-        const mine = this.app.mixer.find((t) => t.mine && !t.isPercussion);  // prefer a pitched track
+        const mine = this.app.mixer.find((t) => t.mine && !t.isPercussion); // prefer a pitched track
         this.armed = mine?.index ?? this.recordable[0] ?? -1;
       }
       this.unlisten.push(await this.backend.onLevel((l) => this.onLevel(l)), await this.backend.onError((m) => (this.inputError = m)));
