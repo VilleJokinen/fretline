@@ -107,9 +107,13 @@ describe('control commands', () => {
       cmd: 'mixer',
       tracks: [
         { index: 0, mute: true },
-        { index: 1, solo: true, volume: 0.6 },
+        { index: 1, solo: true, volume: 0.6, pan: -0.5, reverb: 0.25 },
       ],
+      reverb: 0.3,
     });
+    expect(parseControlCommand({ v: 1, cmd: 'mixer', reverb: 0 })).toEqual({ cmd: 'mixer', tracks: [], reverb: 0 });
+    expect(parseControlCommand({ v: 1, cmd: 'mixer', tracks: [{ index: 0, pan: 2 }] })).toBeNull();
+    expect(parseControlCommand({ v: 1, cmd: 'mixer', tracks: [] })).toBeNull();
     const shared = read('shared-edit-command.json');
     expect(parseControlCommand(shared)).toEqual({ cmd: 'sharedEdit', songId: shared.songId, base: shared.base, song: shared.song });
     expect(parseControlCommand({ ...shared, songId: 'abc' })).toBeNull();

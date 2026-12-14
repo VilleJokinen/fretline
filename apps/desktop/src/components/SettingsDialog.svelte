@@ -479,14 +479,14 @@
           (v) => app.updateSettings((s) => (s.audio.metronomeVolume = v)),
         )}
         {@render slider(
-          'Reverb',
+          'Default reverb',
           app.settings.audio.reverb,
           0,
           1,
           0.05,
           app.settings.audio.reverb === 0 ? 'off' : `${Math.round(app.settings.audio.reverb * 100)} %`,
           (v) => app.updateSettings((s) => (s.audio.reverb = v)),
-          'One room on the whole mix.',
+          'For songs that have no reverb of their own. Set a song\'s reverb, and each track\'s, in Tracks.',
         )}
         {@render toggle(
           'Compressor',

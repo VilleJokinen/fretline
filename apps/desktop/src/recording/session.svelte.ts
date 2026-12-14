@@ -21,6 +21,7 @@ import { TunerSmoother, tuningMidis } from './tuner.ts';
 import { checkShift, sensitivityCounts, takeActivations, transcribeTake, type TranscribeTakeInput } from './transcribe.ts';
 import { pitchName, type Activations, type CrnnOutputs, type Sensitivity } from '@fretline/song-core';
 import { alignTake, exportStamp, fit, MixAccumulator, stemFileName, type Stem } from './mix.ts';
+import { addReverbOffline } from '../player/reverb.ts';
 import { peak, placeRecording } from './place.ts';
 import { PUNCH_FADE_MS, splice } from './splice.ts';
 import { TakePlayer, type TakeVoice } from './takePlayer.ts';
@@ -443,6 +444,14 @@ export class RecordSession {
   applyGains(gains: Map<number, number>, master: number): void {
     for (const [i, g] of gains) this.player.setGain(i, g);
     this.player.setMasterVolume(master);
+  }
+
+  /** Mixer pan and reverb send per track, for the takes that play instead of the synth. */
+  applyMix(mix: Map<number, { pan: number; reverb: number }>): void {
+    for (const [i, m] of mix) {
+      this.player.setPan(i, m.pan);
+      this.player.setReverbSend(i, m.reverb);
+    }
   }
 
   private async saveTakes(songId: string, file: TakesFile): Promise<void> {
@@ -1240,17 +1249,24 @@ export class RecordSession {
       const ext = this.canFlac ? this.app.settings.recording.exportFormat : 'wav';
       // One stem at a time: render it, write it, add it to the mix, drop it. Holding every
       // stem at once is gigabytes for a song with many tracks and kills the webview.
-      const mix = this.exportMix ? new MixAccumulator(frames) : null;
+      // The mix gets the song's reverb and each track's pan and send, as playback has them.
+      const mix = this.exportMix ? new MixAccumulator(frames, app.reverbAmount) : null;
       for (const [n, t] of tracks.entries()) {
         this.exporting = `Rendering ${t.name} (${n + 1}/${tracks.length})…`;
         const take = this.activeOf(t.index);
         const audio = take ? this.audio.get(take.id) : undefined;
         let stem: Stem;
         if (take && audio) {
-          stem = { volume: t.volume, channels: [alignTake(audio, take.startMs + take.offsetMs, frames, TAKE_RATE)] };
+          stem = {
+            volume: t.volume,
+            pan: t.pan,
+            reverb: t.reverb,
+            channels: [alignTake(audio, take.startMs + take.offsetMs, frames, TAKE_RATE)],
+          };
         } else {
+          // Rendered with the track's pan (the player puts the mixer's pans into the export MIDI).
           const [l, r] = await p.renderAudio(new Map([[t.index, 1]]), soundFont, TAKE_RATE);
-          stem = { volume: t.volume, channels: [fit(l, frames), fit(r, frames)] };
+          stem = { volume: t.volume, reverb: t.reverb, channels: [fit(l, frames), fit(r, frames)] };
         }
         if (this.exportTracks) {
           this.exporting = `Writing ${t.name}…`;
@@ -1261,7 +1277,8 @@ export class RecordSession {
       let note = '';
       if (mix) {
         this.exporting = 'Writing the mix…';
-        const done = mix.finish();
+        if (mix.reverb > 0) this.exporting = 'Adding reverb to the mix…';
+        const done = await mix.finish((sl, sr, ol, or, amount) => addReverbOffline(sl, sr, ol, or, amount, TAKE_RATE));
         await this.backend.exportWrite(dir, `Mix.${ext}`, encodeWav({ sampleRate: TAKE_RATE, channels: done.channels }));
         if (done.gain < 1) note = ` The mix was turned down ${(-20 * Math.log10(done.gain)).toFixed(1)} dB so it doesn't clip.`;
       }

@@ -37,8 +37,19 @@ export function impulseResponse(ctx: BaseAudioContext, seconds = 2.2, decay = 3.
   return buf;
 }
 
+/** Dry level of a signal sending `send` (0–1) to a reverb of `amount`: a little less dry as the tail grows. */
+export const dryLevel = (amount: number, send = 1): number => 1 - 0.25 * amount * send;
+/** Level of the convolver's output at `amount`. */
+export const wetLevel = (amount: number): number => 0.9 * amount;
+
 export class ReverbBus {
+  /** The whole-mix input: everything connected here gets the full reverb (send 1). */
   readonly input: GainNode;
+  /** Per-track paths ({@link TrackSend}): straight to the output, unscaled. */
+  readonly direct: GainNode;
+  /** Per-track paths: into the reverb only. */
+  readonly send: GainNode;
+  private readonly sends = new Set<TrackSend>();
   private readonly dry: GainNode;
   private readonly wet: GainNode;
   private readonly convolver: ConvolverNode;
@@ -51,6 +62,8 @@ export class ReverbBus {
 
   constructor(ctx: BaseAudioContext, destination: AudioNode) {
     this.input = ctx.createGain();
+    this.direct = ctx.createGain();
+    this.send = ctx.createGain();
     this.dry = ctx.createGain();
     this.wet = ctx.createGain();
     this.convolver = ctx.createConvolver();
@@ -65,6 +78,7 @@ export class ReverbBus {
     this.comp.attack.value = 0.02;
     this.comp.release.value = 0.25;
     this.input.connect(this.dry).connect(this.out);
+    this.direct.connect(this.out);
     this.convolver.connect(this.wet).connect(this.out);
     this.out.connect(destination);
   }
@@ -93,12 +107,125 @@ export class ReverbBus {
   set amount(v: number) {
     this.value = Math.min(1, Math.max(0, v));
     // Keep loudness about even: a little less dry as the tail grows.
-    this.dry.gain.value = 1 - 0.25 * this.value;
-    this.wet.gain.value = 0.9 * this.value;
+    this.dry.gain.value = dryLevel(this.value);
+    this.wet.gain.value = wetLevel(this.value);
     const on = this.value > 0;
-    if (on && !this.wetConnected) this.input.connect(this.convolver);
-    if (!on && this.wetConnected) this.input.disconnect(this.convolver);
+    if (on && !this.wetConnected) {
+      this.input.connect(this.convolver);
+      this.send.connect(this.convolver);
+    }
+    if (!on && this.wetConnected) {
+      this.input.disconnect(this.convolver);
+      this.send.disconnect(this.convolver);
+    }
     this.wetConnected = on;
+    for (const s of this.sends) s.update();
+  }
+
+  /** A per-track path into this bus; `dry` and `wet` are where it lands (e.g. master gains before the bus). */
+  createSend(dry: AudioNode = this.direct, wet: AudioNode = this.send): TrackSend {
+    const s = new TrackSend(this, dry, wet);
+    this.sends.add(s);
+    return s;
+  }
+
+  /** @internal */
+  forget(s: TrackSend): void {
+    this.sends.delete(s);
+  }
+}
+
+/**
+ * One track's way into the reverb (only where tracks reach Web Audio apart: takes and the
+ * SpessaSynth engine's channels). `amount` 1 is what {@link ReverbBus.input} gives everything.
+ */
+export class TrackSend {
+  readonly input: GainNode;
+  private readonly dryGain: GainNode;
+  private readonly sendGain: GainNode;
+  private value = 1;
+
+  constructor(
+    private readonly bus: ReverbBus,
+    dry: AudioNode,
+    wet: AudioNode,
+  ) {
+    const ctx = bus.input.context;
+    this.input = ctx.createGain();
+    this.dryGain = ctx.createGain();
+    this.sendGain = ctx.createGain();
+    this.input.connect(this.dryGain).connect(dry);
+    this.input.connect(this.sendGain).connect(wet);
+    this.update();
+  }
+
+  get amount(): number {
+    return this.value;
+  }
+
+  /** 0 = dry, 1 = the song's reverb in full. */
+  set amount(v: number) {
+    this.value = Math.min(1, Math.max(0, v));
+    this.update();
+  }
+
+  /** @internal Re-reads the bus amount. */
+  update(): void {
+    this.dryGain.gain.value = dryLevel(this.bus.amount, this.value);
+    this.sendGain.gain.value = this.value;
+  }
+
+  disconnect(): void {
+    this.input.disconnect();
+    this.dryGain.disconnect();
+    this.sendGain.disconnect();
+    this.bus.forget(this);
+  }
+}
+
+/**
+ * Offline reverb for export, the same room as {@link ReverbBus}: convolves the send signal
+ * (stereo, `frames` long) in chunks, so a long song never needs one huge render, and adds
+ * `wetLevel(amount)` of it into `outL`/`outR`. Needs OfflineAudioContext (browser/webview).
+ */
+export async function addReverbOffline(
+  sendL: Float32Array,
+  sendR: Float32Array,
+  outL: Float32Array,
+  outR: Float32Array,
+  amount: number,
+  sampleRate: number,
+  chunkSeconds = 30,
+): Promise<void> {
+  const frames = outL.length;
+  if (amount <= 0 || !frames) return;
+  const ir = impulseResponse(new OfflineAudioContext(2, 1, sampleRate));
+  const chunk = Math.max(1, Math.round(chunkSeconds * sampleRate));
+  const level = wetLevel(amount);
+  for (let start = 0; start < frames; start += chunk) {
+    const n = Math.min(chunk, frames - start);
+    let silent = true;
+    for (let i = start; i < start + n && silent; i++) if (sendL[i] !== 0 || sendR[i] !== 0) silent = false;
+    if (silent) continue;
+    // Each chunk rings on for the impulse length past its end (overlap-add).
+    const len = Math.min(n + ir.length, frames - start);
+    const ctx = new OfflineAudioContext(2, len, sampleRate);
+    const buf = ctx.createBuffer(2, n, sampleRate);
+    buf.copyToChannel(sendL.subarray(start, start + n) as Float32Array<ArrayBuffer>, 0);
+    buf.copyToChannel(sendR.subarray(start, start + n) as Float32Array<ArrayBuffer>, 1);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const conv = ctx.createConvolver();
+    conv.buffer = ir;
+    src.connect(conv).connect(ctx.destination);
+    src.start();
+    const out = await ctx.startRendering();
+    const l = out.getChannelData(0);
+    const r = out.getChannelData(1);
+    for (let i = 0; i < len; i++) {
+      outL[start + i]! += l[i]! * level;
+      outR[start + i]! += r[i]! * level;
+    }
   }
 }
 

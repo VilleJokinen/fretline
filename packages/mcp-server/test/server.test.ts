@@ -35,8 +35,8 @@ describe('tool list', () => {
     const { tools } = await s.client.listTools();
     expect(tools.map((t) => t.name).sort()).toMatchSnapshot();
     for (const t of tools) expect(t.description!.length).toBeLessThanOrEqual(600);
-    // Loose song input: the tool list must stay small (docs/14 Q5). Raised from 17,000 for add_note (shared songs' notes), then for analyze_harmony and harmonize.
-    expect(JSON.stringify(tools).length).toBeLessThan(20_600);
+    // Loose song input: the tool list must stay small (docs/14 Q5). Raised from 17,000 for add_note (shared songs' notes), then for analyze_harmony and harmonize, then for set_mixer pan/reverb.
+    expect(JSON.stringify(tools).length).toBeLessThan(20_800);
   });
 });
 
@@ -395,6 +395,11 @@ describe('playback, mixer and takes', () => {
     });
     const st = (await s.call('get_app_status')).data;
     expect(st.tracks).toHaveLength(2);
+    expect((await s.call('set_mixer', {})).data.code).toBe('E_INVALID');
+    await s.call('set_mixer', { tracks: [{ track: 'Bass', pan: -40, reverbPercent: 25 }], songReverbPercent: 30 });
+    expect(take()).toMatchObject({ cmd: 'mixer', tracks: [{ index: 1, pan: -0.4, reverb: 0.25 }], reverb: 0.3 });
+    await s.call('set_mixer', { songReverbPercent: 0 });
+    expect(take()).toMatchObject({ cmd: 'mixer', tracks: [], reverb: 0 });
   });
 
   test('list_takes reads the takes index', async () => {

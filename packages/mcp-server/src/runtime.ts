@@ -19,6 +19,8 @@ export interface Heartbeat {
   practice?: PracticeState | null;
   /** The open song's mixer. `index` is what the `mixer` command takes. */
   tracks?: TrackState[] | null;
+  /** The open song's reverb 0–1 (its own, or the app's default). */
+  reverb?: number | null;
   /** Present while the tab editor is open (docs/09#heartbeat-runtimeappjson). */
   editor?: EditorState | null;
 }
@@ -37,6 +39,10 @@ export interface TrackState {
   mute: boolean;
   solo: boolean;
   volume: number;
+  /** −1 (left) … 1 (right); missing from apps before 0.10.2. */
+  pan?: number;
+  /** Reverb send 0–1 (share of the song's reverb). */
+  reverb?: number;
   percussion?: boolean;
 }
 
@@ -60,6 +66,7 @@ export interface AppStatus {
   playing?: boolean;
   practice?: PracticeState;
   tracks?: TrackState[];
+  reverb?: number;
   editor?: EditorState;
 }
 
@@ -74,6 +81,7 @@ export async function readAppStatus(root: string, now = Date.now()): Promise<App
   if (typeof hb.playing === 'boolean') s.playing = hb.playing;
   if (hb.practice && typeof hb.practice.speed === 'number') s.practice = hb.practice;
   if (Array.isArray(hb.tracks)) s.tracks = hb.tracks;
+  if (typeof hb.reverb === 'number') s.reverb = hb.reverb;
   const ed = hb.editor;
   if (ed && typeof ed.songId === 'string' && typeof ed.dirty === 'boolean') s.editor = ed;
   return s;
@@ -143,14 +151,18 @@ export interface MixerChange {
   solo?: boolean;
   /** 0–1. */
   volume?: number;
+  /** −1 (left) … 1 (right). */
+  pan?: number;
+  /** Reverb send 0–1. */
+  reverb?: number;
 }
 
-/** Queue a `mixer` command: mute, solo and volume of tracks in the open song. */
-export async function queueMixer(root: string, tracks: MixerChange[], now = new Date()): Promise<string> {
+/** Queue a `mixer` command: mute, solo, volume, pan and reverb of tracks in the open song, and/or its reverb (0–1). */
+export async function queueMixer(root: string, tracks: MixerChange[], now = new Date(), reverb?: number): Promise<string> {
   const id = ulid(now.getTime());
   await atomicWrite(
     join(root, 'runtime', 'commands', `${id}.json`),
-    JSON.stringify({ v: 1, cmd: 'mixer', tracks, createdAt: now.toISOString() }),
+    JSON.stringify({ v: 1, cmd: 'mixer', tracks, ...(reverb !== undefined ? { reverb } : {}), createdAt: now.toISOString() }),
   );
   return id;
 }

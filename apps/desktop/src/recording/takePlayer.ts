@@ -6,6 +6,7 @@
  * found from the run's position events with the same AnchorEstimator that
  * placed recordings on the song timeline, so constant biases cancel.
  */
+import { reverbFor, type TrackSend } from '../player/reverb.ts';
 import { AnchorEstimator } from './timing.ts';
 
 export interface TakeVoice {
@@ -35,13 +36,23 @@ interface Playing {
   gain: GainNode;
 }
 
+/** A track's take chain: mixer gain → pan → reverb send. */
+interface TrackChain {
+  gain: GainNode;
+  pan: StereoPannerNode;
+  send: TrackSend;
+}
+
 export class TakePlayer {
   private ctx: AudioContext | null = null;
-  private master: GainNode | null = null;
+  /** Master volume, twice: for the dry signal and for what goes into the reverb. */
+  private master: { dry: GainNode; wet: GainNode } | null = null;
   private readonly voices = new Map<number, TakeVoice>();
   private readonly buffers = new WeakMap<TakeVoice, AudioBuffer>();
   private readonly gains = new Map<number, number>();
-  private readonly trackGains = new Map<number, GainNode>();
+  private readonly pans = new Map<number, number>();
+  private readonly sends = new Map<number, number>();
+  private readonly chains = new Map<number, TrackChain>();
   private readonly playing = new Map<number, Playing>();
   private run: AnchorEstimator | null = null;
   private scheduledAnchor = NaN;
@@ -54,13 +65,20 @@ export class TakePlayer {
     if (ctx === this.ctx) return;
     this.stopAll(0);
     this.ctx = ctx;
-    this.trackGains.clear();
+    for (const c of this.chains.values()) c.send.disconnect();
+    this.chains.clear();
+    this.master?.dry.disconnect();
+    this.master?.wet.disconnect();
     this.master = null;
     if (!ctx) return;
-    this.master = ctx.createGain();
-    this.master.gain.value = this.masterVolume;
-    // `destination` may be the reverb bus (reverb.ts), so takes get the same reverb as the synth.
-    this.master.connect(ctx.destination);
+    // Takes reach Web Audio one by one, so each gets its own reverb send (the synth's mix shares one).
+    const bus = reverbFor(ctx);
+    const dry = ctx.createGain();
+    const wet = ctx.createGain();
+    dry.gain.value = wet.gain.value = this.masterVolume;
+    dry.connect(bus.direct);
+    wet.connect(bus.send);
+    this.master = { dry, wet };
   }
 
   get context(): AudioContext | null {
@@ -86,13 +104,30 @@ export class TakePlayer {
   /** Mixer gain of a track's take (0 when muted). */
   setGain(track: number, gain: number): void {
     this.gains.set(track, gain);
-    const g = this.trackGains.get(track);
-    if (g && this.ctx) g.gain.setTargetAtTime(gain, this.ctx.currentTime, 0.01);
+    const c = this.chains.get(track);
+    if (c && this.ctx) c.gain.gain.setTargetAtTime(gain, this.ctx.currentTime, 0.01);
+  }
+
+  /** Mixer pan of a track's take, −1 (left) … 1 (right). */
+  setPan(track: number, pan: number): void {
+    this.pans.set(track, pan);
+    const c = this.chains.get(track);
+    if (c && this.ctx) c.pan.pan.setTargetAtTime(pan, this.ctx.currentTime, 0.01);
+  }
+
+  /** Reverb send of a track's take, 0 (dry) … 1 (the song's reverb in full). */
+  setReverbSend(track: number, amount: number): void {
+    this.sends.set(track, amount);
+    const c = this.chains.get(track);
+    if (c) c.send.amount = amount;
   }
 
   setMasterVolume(v: number): void {
     this.masterVolume = v;
-    if (this.master && this.ctx) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.01);
+    if (this.master && this.ctx) {
+      this.master.dry.gain.setTargetAtTime(v, this.ctx.currentTime, 0.01);
+      this.master.wet.gain.setTargetAtTime(v, this.ctx.currentTime, 0.01);
+    }
   }
 
   set silent(on: boolean) {
@@ -155,14 +190,19 @@ export class TakePlayer {
   private trackGain(track: number): GainNode | null {
     const ctx = this.ctx;
     if (!ctx || !this.master) return null;
-    let g = this.trackGains.get(track);
-    if (!g) {
-      g = ctx.createGain();
-      g.gain.value = this.gains.get(track) ?? 1;
-      g.connect(this.master);
-      this.trackGains.set(track, g);
+    let c = this.chains.get(track);
+    if (!c) {
+      const gain = ctx.createGain();
+      gain.gain.value = this.gains.get(track) ?? 1;
+      const pan = ctx.createStereoPanner();
+      pan.pan.value = this.pans.get(track) ?? 0;
+      const send = reverbFor(ctx).createSend(this.master.dry, this.master.wet);
+      send.amount = this.sends.get(track) ?? 1;
+      gain.connect(pan).connect(send.input);
+      c = { gain, pan, send };
+      this.chains.set(track, c);
     }
-    return g;
+    return c.gain;
   }
 
   private startAll(anchor: number): void {
@@ -210,8 +250,6 @@ export class TakePlayer {
   }
 
   destroy(): void {
-    this.stopAll(0);
-    this.master?.disconnect();
-    this.ctx = null;
+    this.setContext(null);
   }
 }

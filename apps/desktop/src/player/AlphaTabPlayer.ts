@@ -224,7 +224,9 @@ export class AlphaTabPlayer {
     });
     // alphaTab's own synth plays this MidiFile as it is, so the palm-mute remap goes in before it loads.
     api.midiLoad.on((file) => {
-      if (this.useSpessa || !this.mutedSound || !api.score) return;
+      if (this.useSpessa || !api.score) return;
+      this.writeMidiPans(file, api.score);
+      if (!this.mutedSound) return;
       try {
         remapMutedNotes(file, api.score, { tickShift: null, programOf: (t) => t.playbackInfo.program });
       } catch (e) {
@@ -246,7 +248,16 @@ export class AlphaTabPlayer {
   private playerReadyFired = false;
 
   /** Mixer state set before the engine exists, replayed onto it. */
-  private readonly mixer = { mute: new Map<number, boolean>(), solo: new Map<number, boolean>(), volume: new Map<number, number>() };
+  private readonly mixer = {
+    mute: new Map<number, boolean>(),
+    solo: new Map<number, boolean>(),
+    volume: new Map<number, number>(),
+    /** Track index → pan −1…1, where the mixer overrides the song's own. */
+    pan: new Map<number, number>(),
+    reverb: new Map<number, number>(),
+  };
+  /** Track index → MIDI pan (CC10) the loaded alphaSynth MIDI was written with (only overridden tracks). */
+  private midiPans = new Map<number, number>();
 
   private startEngine(soundFont: Uint8Array | undefined): void {
     void (async () => {
@@ -255,6 +266,8 @@ export class AlphaTabPlayer {
       for (const [i, on] of this.mixer.mute) engine.setMute(i, on);
       for (const [i, on] of this.mixer.solo) engine.setSolo(i, on);
       for (const [i, v] of this.mixer.volume) engine.setVolume(i, v);
+      for (const [i, v] of this.mixer.pan) engine.setPan(i, v);
+      for (const [i, v] of this.mixer.reverb) engine.setReverbSend(i, v);
       engine.setMetronome(this.metronomeState.on, this.metronomeState.volume);
       this.engine = engine;
       this.loadEngineMidi(this.midiEndTime);
@@ -287,7 +300,12 @@ export class AlphaTabPlayer {
     if (!engine || !score) return;
     const tracks: EngineTrack[] = [];
     const restore: [alphaTab.model.Track, number][] = [];
+    const balances: [alphaTab.model.Track, number][] = [];
     for (const t of score.tracks) {
+      // The engine pans each track itself (live), so the MIDI keeps every track centred.
+      balances.push([t, t.playbackInfo.balance]);
+      engine.setPan(t.index, this.mixer.pan.get(t.index) ?? songPanOf(t));
+      t.playbackInfo.balance = 8;
       const amp = this.ampSim && !t.isPercussion ? (AMP_FOR_PROGRAM[t.playbackInfo.program] ?? null) : null;
       if (amp) {
         restore.push([t, t.playbackInfo.program]);
@@ -314,6 +332,7 @@ export class AlphaTabPlayer {
       smf = midi.toBinary();
     } finally {
       for (const [t, program] of restore) t.playbackInfo.program = program;
+      for (const [t, balance] of balances) t.playbackInfo.balance = balance;
     }
     engine.load(smf.slice().buffer, tracks, endTime, metronomeChannel);
   }
@@ -661,6 +680,79 @@ export class AlphaTabPlayer {
     this.api.changeTrackVolume(this.track(i), v);
   }
 
+  /** The pan a track has in the song file (alphaTab balance), −1 … 1. */
+  songPan(i: number): number {
+    const t = this.api.score?.tracks[i];
+    return t ? songPanOf(t) : 0;
+  }
+
+  /**
+   * Pan a track, −1 (left) … 1 (right). The SpessaSynth engine pans live. alphaSynth only pans
+   * through the MIDI it plays, so this returns true when the MIDI must be regenerated
+   * ({@link reloadMidi}) for it to be heard.
+   */
+  setPan(i: number, pan: number): boolean {
+    pan = Math.min(1, Math.max(-1, pan));
+    this.mixer.pan.set(i, pan);
+    this.engine?.setPan(i, pan);
+    if (this.useSpessa) return false;
+    return (this.midiPans.get(i) ?? panCc(this.songPan(i))) !== panCc(pan);
+  }
+
+  /** Reverb send of a track, 0 (dry) … 1. Only the SpessaSynth engine plays it per track ({@link perTrackReverb}). */
+  setReverbSend(i: number, amount: number): void {
+    this.mixer.reverb.set(i, amount);
+    this.engine?.setReverbSend(i, amount);
+  }
+
+  /** Synth tracks get their own pan in Web Audio and their own reverb send (SpessaSynth engine only). */
+  get perTrackReverb(): boolean {
+    return this.useSpessa;
+  }
+
+  /** Forget the mixer's pans and sends (a different song is about to load). */
+  clearMix(): void {
+    this.mixer.pan.clear();
+    this.mixer.reverb.clear();
+  }
+
+  /**
+   * Regenerate the MIDI (after pan changes on alphaSynth). AlphaSynth.loadMidiFile stops and
+   * rewinds, so, as in {@link renderEdit}, the position is put back and playback goes on if it was
+   * playing. Mute/solo/volume live in the synth and survive it.
+   */
+  reloadMidi(): void {
+    if (!this.api.score) return;
+    const tick = this.api.tickPosition;
+    const wasPlaying = this.api.playerState === alphaTab.synth.PlayerState.Playing && this.countInFrom === null;
+    this.countInFrom = null;
+    this.restoreTick = tick > 0 ? tick : null;
+    this.restoreAt = performance.now();
+    this.api.loadMidiForScore();
+    this.api.tickPosition = tick;
+    if (wasPlaying) this.api.play();
+  }
+
+  /** alphaSynth: write the mixer's pans into the MIDI it is about to play (CC10 of each track's channels). */
+  private writeMidiPans(file: alphaTab.midi.MidiFile, score: alphaTab.model.Score): void {
+    this.midiPans = new Map();
+    const channels = new Map<number, number>();
+    for (const [i, pan] of this.mixer.pan) {
+      const t = score.tracks[i];
+      if (!t) continue;
+      const cc = panCc(pan);
+      this.midiPans.set(i, cc);
+      channels.set(t.playbackInfo.primaryChannel, cc);
+      channels.set(t.playbackInfo.secondaryChannel, cc);
+    }
+    if (!channels.size) return;
+    for (const e of file.events) {
+      if (!(e instanceof alphaTab.midi.ControlChangeEvent) || e.controller !== alphaTab.midi.ControllerType.PanCoarse) continue;
+      const cc = channels.get(e.channel);
+      if (cc !== undefined) e.value = cc;
+    }
+  }
+
   /**
    * Change tracks' GM programs (track index → program). alphaTab bakes programs into the MIDI it
    * generates, so this regenerates it; that stops playback and rewinds, so the
@@ -788,7 +880,20 @@ export class AlphaTabPlayer {
     opts.useSyncPoints = false;
     opts.soundFonts = [soundFont ?? new Uint8Array(await (await fetch(SOUNDFONT_URL)).arrayBuffer())];
     for (const t of score.tracks) opts.trackVolume.set(t.index, trackVolumes.get(t.index) ?? 0);
-    const exporter = await this.api.exportAudio(opts);
+    // The export makes its own MIDI from the score: put the mixer's pans in for it (alphaTab balance is 0–16).
+    const balances: [alphaTab.model.Track, number][] = [];
+    for (const [i, pan] of this.mixer.pan) {
+      const t = score.tracks[i];
+      if (!t) continue;
+      balances.push([t, t.playbackInfo.balance]);
+      t.playbackInfo.balance = panCc(pan) / 8;
+    }
+    let exporter: Awaited<ReturnType<alphaTab.AlphaTabApi['exportAudio']>>;
+    try {
+      exporter = await this.api.exportAudio(opts);
+    } finally {
+      for (const [t, b] of balances) t.playbackInfo.balance = b;
+    }
     const chunks: Float32Array[] = [];
     let frames = 0;
     try {
@@ -1054,4 +1159,14 @@ export function keyRowAt(step: number): number {
   const d = TREBLE_TOP - step;
   const midi = Math.floor(d / 7) * 12 + NATURAL_SEMITONE[((d % 7) + 7) % 7]!;
   return pitchRow(Math.max(KEYS_RANGE.min, Math.min(KEYS_RANGE.max, midi)));
+}
+
+/** MIDI pan (CC10, 0–127, 64 = centre) of a pan −1 … 1. */
+export function panCc(pan: number): number {
+  return Math.min(127, Math.max(0, Math.round(64 + 64 * pan)));
+}
+
+/** A track's own pan from its alphaTab balance (0–16, 8 = centre), −1 … 1. */
+function songPanOf(t: alphaTab.model.Track): number {
+  return Math.min(1, Math.max(-1, (t.playbackInfo.balance - 8) / 8));
 }

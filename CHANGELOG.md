@@ -4,6 +4,17 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ## [Unreleased]
 
+### Added
+
+- Pan per track in Tracks (double-click centres). Works for synth tracks, drums and recorded takes, on both audio engines, and in exported audio.
+- Song reverb in Tracks, kept with the song. Settings > Audio > Reverb is now the default for songs that don't set their own.
+- Reverb amount per track in Tracks. Recorded takes, the experimental engine and exports use it; with the standard engine synth tracks share one reverb in playback (the sliders say so).
+- Claude's `set_mixer` sets pan, per-track reverb and the song's reverb; `get_app_status` reports them.
+
+### Changed
+
+- Exported mixes now include the reverb you hear (stems stay dry).
+
 ## [0.9.0] - 2026-12-12
 
 A stage view for practising from the guitar, tablet and phone layouts, undo for deleted takes, and a faster tab editor.

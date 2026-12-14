@@ -36,6 +36,7 @@ pub fn heartbeat(pid: u32, version: &str, now: u64, ui: &UiState) -> Value {
         "playing",
         "practice",
         "tracks",
+        "reverb",
         "editor",
     ] {
         if let Some(x) = ui.0.get(key) {
@@ -172,21 +173,31 @@ fn is_playback_command(c: &Value) -> bool {
             .all(|k| is_bool(c, k))
 }
 
-/// `mixer`: a non-empty `tracks` list of { index, mute?, solo?, volume? 0–1 }.
+/// `mixer`: a `tracks` list of { index, mute?, solo?, volume? 0–1, pan? −1–1, reverb? 0–1 }
+/// and/or the song's `reverb` 0–1; at least one change.
 fn is_mixer_command(c: &Value) -> bool {
+    let in_range = |v: Option<&Value>, lo: f64, hi: f64| {
+        v.is_none_or(|v| v.as_f64().is_some_and(|x| (lo..=hi).contains(&x)))
+    };
+    let tracks = match c.get("tracks") {
+        None => Some(&[][..]),
+        Some(ts) => ts.as_array().map(Vec::as_slice),
+    };
     c["v"] == 1
         && c["cmd"] == "mixer"
-        && c["tracks"].as_array().is_some_and(|ts| {
-            !ts.is_empty()
+        && in_range(c.get("reverb"), 0.0, 1.0)
+        && tracks.is_some_and(|ts| {
+            (!ts.is_empty() || c.get("reverb").is_some())
                 && ts.iter().all(|t| {
                     t["index"].as_u64().is_some()
                         && is_bool(t, "mute")
                         && is_bool(t, "solo")
-                        && t.get("volume")
-                            .is_none_or(|v| v.as_f64().is_some_and(|x| (0.0..=1.0).contains(&x)))
-                        && (t.get("mute").is_some()
-                            || t.get("solo").is_some()
-                            || t.get("volume").is_some())
+                        && in_range(t.get("volume"), 0.0, 1.0)
+                        && in_range(t.get("pan"), -1.0, 1.0)
+                        && in_range(t.get("reverb"), 0.0, 1.0)
+                        && ["mute", "solo", "volume", "pan", "reverb"]
+                            .iter()
+                            .any(|k| t.get(*k).is_some())
                 })
         })
 }
@@ -418,6 +429,21 @@ mod tests {
         assert!(!is_mixer_command(
             &json!({ "v": 1, "cmd": "mixer", "tracks": [{ "index": 0, "volume": 2 }] })
         ));
+        assert!(is_mixer_command(
+            &json!({ "v": 1, "cmd": "mixer", "reverb": 0.4 })
+        ));
+        assert!(is_mixer_command(
+            &json!({ "v": 1, "cmd": "mixer", "tracks": [{ "index": 0, "pan": -1 }] })
+        ));
+        assert!(!is_mixer_command(
+            &json!({ "v": 1, "cmd": "mixer", "tracks": [{ "index": 0, "pan": -1.5 }] })
+        ));
+        assert!(!is_mixer_command(
+            &json!({ "v": 1, "cmd": "mixer", "tracks": [{ "index": 0, "reverb": 2 }] })
+        ));
+        assert!(!is_mixer_command(
+            &json!({ "v": 1, "cmd": "mixer", "reverb": 1.5 })
+        ));
 
         let shared = shared_fixture("shared-edit-command.json");
         assert!(is_shared_edit_command(&shared));
@@ -452,6 +478,7 @@ mod tests {
             "playing",
             "practice",
             "tracks",
+            "reverb",
             "editor",
         ] {
             ui.0.insert(key.into(), expected[key].clone());

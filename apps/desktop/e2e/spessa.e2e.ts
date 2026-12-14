@@ -73,7 +73,7 @@ test('plays in sync, per-track channels carry sound, guitar goes through the amp
   const master = await page.evaluate(async () => {
     const e = (window as any).fretline.player.engine;
     const an = e.context.createAnalyser();
-    e.master.connect(an);
+    e.master.dry.connect(an);
     const buf = new Float32Array(2048);
     let pk = 0;
     for (let i = 0; i < 20; i++) {
@@ -121,6 +121,42 @@ test('seek, half speed and mute', async ({ page }) => {
   const bass = await page.evaluate(() => (window as any).fretline.player.engine.tracks[1].channels as number[]);
   console.log('peaks with bass muted', peaks.map((p, i) => `${i}:${p.toFixed(3)}`).join(' '));
   for (const c of bass) expect(peaks[c]).toBeLessThan(0.001);
+});
+
+test('pans a track live and sends it to the reverb by its own amount', async ({ page }) => {
+  await page.keyboard.press('Space');
+  await expect.poll(async () => (await app(page)).playing).toBe(true);
+  await page.evaluate(() => {
+    const f = (window as any).fretline;
+    f.updateTrack(0, { pan: -1, reverb: 0 });
+  });
+  await page.waitForTimeout(150);
+  // Left and right peaks after the guitar's panner.
+  const lr = await page.evaluate(async () => {
+    const e = (window as any).fretline.player.engine;
+    const ch = e.tracks[0].channels[0];
+    const ctx: AudioContext = e.context;
+    const split = ctx.createChannelSplitter(2);
+    e.channelPan[ch].connect(split);
+    const [l, r] = [ctx.createAnalyser(), ctx.createAnalyser()];
+    split.connect(l, 0);
+    split.connect(r, 1);
+    const buf = new Float32Array(2048);
+    const pk = [0, 0];
+    for (let i = 0; i < 12; i++) {
+      await new Promise((res) => setTimeout(res, 50));
+      [l, r].forEach((an, k) => {
+        an.getFloatTimeDomainData(buf);
+        for (const x of buf) pk[k] = Math.max(pk[k]!, Math.abs(x));
+      });
+    }
+    return { pk, send: e.channelSend[ch].amount, metronome: e.metronomeChannel === null ? null : e.channelSend[e.metronomeChannel].amount };
+  });
+  console.log('guitar hard left', JSON.stringify(lr));
+  expect(lr.pk[0]).toBeGreaterThan(0.001);
+  expect(lr.pk[1]!).toBeLessThan(lr.pk[0]! * 0.05);
+  expect(lr.send).toBe(0);
+  if (lr.metronome !== null) expect(lr.metronome).toBe(0);
 });
 
 test('a loop wraps back to its start', async ({ page }) => {
