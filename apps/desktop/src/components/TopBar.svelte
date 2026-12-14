@@ -42,6 +42,7 @@
   >
     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" /></svg>
   </button>
+  <img class="logo" src="/favicon.svg" alt="" width="26" height="26" />
   <div class="song">
     <h1>{title}</h1>
     {#if meta}<span class="meta">{meta}</span>{/if}
@@ -58,24 +59,35 @@
       {#if askGrade || recording}<span class="badge" class:recording></span>{/if}
     </button>
   {:else}
-  <div class="segmented" role="group" aria-label="Score view" title={tip('Switch view', 'cycleView')}>
-    <button class:on={app.view === 'page'} aria-pressed={app.view === 'page'} onclick={() => app.setView('page')}>Page</button>
-    <button class:on={app.view === 'horizontal'} aria-pressed={app.view === 'horizontal'} onclick={() => app.setView('horizontal')}>Strip</button>
-    <button class:on={app.view === 'highway'} aria-pressed={app.view === 'highway'} onclick={() => app.setView('highway')}>Highway</button>
+  <div class="cluster">
+    <span class="cap">View</span>
+    <div class="segmented" role="group" aria-label="Score view" title={tip('Switch view', 'cycleView')}>
+      <button class:on={app.view === 'page'} aria-pressed={app.view === 'page'} onclick={() => app.setView('page')}>Page</button>
+      <button class:on={app.view === 'horizontal'} aria-pressed={app.view === 'horizontal'} onclick={() => app.setView('horizontal')}>Strip</button>
+      <button class:on={app.view === 'highway'} aria-pressed={app.view === 'highway'} onclick={() => app.setView('highway')}>Highway</button>
+    </div>
   </div>
-  {#if app.settings.display.tabEditor}
-    <button
-      class="edit"
-      class:on={app.editing}
-      aria-pressed={app.editing}
-      disabled={!app.editing && !!app.editBlocker}
-      onclick={() => app.toggleEdit()}
-      title={app.editing ? tip('Leave Edit mode', 'editMode') : (app.editBlocker ?? (app.current?.source === 'builtin' ? 'Edit a copy of this example song (the example stays)' : app.current?.format !== 'json' ? 'Edit a copy of this song as a Fretline song (the original stays)' : tip('Edit this song (preview)', 'editMode')))}>Edit</button
-    >
-  {/if}
-  <button class="ghost icon" onclick={() => app.togglePracticeMode()} title={tip('Practice mode', 'practiceMode')} aria-label="Practice mode">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
-  </button>
+  <div class="sep"></div>
+  <div class="cluster">
+    <span class="cap">Work</span>
+    <div class="group" role="group" aria-label="Work on the song">
+      {#if app.settings.display.tabEditor}
+        <button
+          class="edit"
+          class:on={app.editing}
+          aria-pressed={app.editing}
+          disabled={!app.editing && !!app.editBlocker}
+          onclick={() => app.toggleEdit()}
+          title={app.editing ? tip('Leave Edit mode', 'editMode') : (app.editBlocker ?? (app.current?.source === 'builtin' ? 'Edit a copy of this example song (the example stays)' : app.current?.format !== 'json' ? 'Edit a copy of this song as a Fretline song (the original stays)' : tip('Edit this song (preview)', 'editMode')))}>Edit</button
+        >
+      {/if}
+      <button class="focus" onclick={() => app.togglePracticeMode()} title={tip('Practice mode: just the score and the controls', 'practiceMode')} aria-label="Practice mode">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
+        <span class="long">Practice</span>
+      </button>
+    </div>
+  </div>
+  <div class="sep"></div>
   <button class="ghost icon" onclick={() => (app.settingsOpen = true)} title="Settings" aria-label="Settings">
     <svg viewBox="0 0 24 24" aria-hidden="true"
       ><circle cx="12" cy="12" r="3" /><path
@@ -91,7 +103,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    height: 48px;
+    height: 56px;
     padding: 0 12px;
     background: var(--surface);
     border-bottom: 1px solid var(--border);
@@ -118,8 +130,43 @@
     color: var(--text-dim);
     white-space: nowrap;
   }
-  .edit {
-    height: 32px;
+  .logo {
+    flex: none;
+    display: block;
+    border-radius: 6px;
+  }
+  .cluster {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: none;
+  }
+  .cap {
+    padding-left: 2px;
+    font-size: 10px;
+    line-height: 1;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    white-space: nowrap;
+  }
+  .group {
+    display: flex;
+    gap: 4px;
+  }
+  .sep {
+    flex: none;
+    width: 1px;
+    height: 28px;
+    background: var(--border);
+  }
+  .edit,
+  .focus {
+    height: 30px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
   }
   .spacer {
     flex: 1;
@@ -187,6 +234,9 @@
     color: var(--text);
   }
   @media (max-width: 1180px) {
+    .focus .long {
+      display: none;
+    }
     .search {
       width: 200px;
     }
@@ -246,7 +296,7 @@
   }
   @media (pointer: coarse) {
     .topbar {
-      height: 56px;
+      height: 60px;
     }
     kbd {
       display: none;
