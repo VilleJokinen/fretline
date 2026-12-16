@@ -4,7 +4,13 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-16
+
+Right-click menus, pan and reverb in the mixer, and 5-string bass.
+
 ### Added
+
+- 4/5-string bass toggle in the New song and Tracks dialogs, plus 5-string presets (Eb, Drop A, High C). Switching keeps the tuning family.
 
 - Right-click menus in the library (song rows and the list background), opened with right-click, the Menu key, Shift+F10 or a long press. Shift+right-click and text fields keep the native menu.
 - Right-click menus in Edit mode: on a note or selection (cut, copy, paste, transpose, length, techniques, bend, delete, properties, loop, play from here, Ask Claude, Harmonize) and a Bar submenu (insert, duplicate, delete, select, tempo/meter/marker, loop). The Menu key opens it at the caret. Right-clicking inside a selection keeps it.
@@ -18,6 +24,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 ### Changed
 
 - Exported mixes now include the reverb you hear (stems stay dry).
+- Controls are grouped into labelled clusters, and the app has a logo and favicon. The clipped Take badge is fixed.
 
 ### Fixed
 
@@ -269,7 +276,7 @@ First public release.
 
 - Windows x64 only. Installers and binaries are not code-signed, so SmartScreen warns on first run.
 
-[Unreleased]: https://github.com/VilleJokinen/fretline/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/VilleJokinen/fretline/compare/v0.11.0...HEAD
 [0.9.0]: https://github.com/VilleJokinen/fretline/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/VilleJokinen/fretline/compare/v0.7.0...v0.8.0
 [0.5.0]: https://github.com/VilleJokinen/fretline/compare/v0.4.3...v0.5.0
