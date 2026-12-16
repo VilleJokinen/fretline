@@ -1,5 +1,16 @@
 import { describe, expect, test } from 'bun:test';
-import { type Song, BASS_TUNINGS, bassPresetFor, bassPresetNames, GUITAR_TUNINGS, newSong, parsePitch, pitchName, toAlphaTex, validate } from '../src/index.ts';
+import {
+  type Song,
+  BASS_TUNINGS,
+  bassPresetFor,
+  bassPresetNames,
+  GUITAR_TUNINGS,
+  newSong,
+  parsePitch,
+  pitchName,
+  toAlphaTex,
+  validate,
+} from '../src/index.ts';
 
 const errors = (s: Song) => validate(s).diagnostics.filter((d) => d.severity === 'error');
 
