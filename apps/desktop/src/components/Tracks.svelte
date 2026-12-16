@@ -3,6 +3,8 @@
   import { bindingLabel, DEFAULT_SHORTCUTS } from '../shortcuts/shortcuts.ts';
   import { TONE_GROUPS, toneLabel, toneOfProgram } from '../player/tones.ts';
   import type { InstrumentName } from '@fretline/song-core';
+  import { contextMenu } from '../menus/trigger.ts';
+  import { trackMenu } from '../menus/recording.ts';
 
   let { app }: { app: App } = $props();
 
@@ -21,6 +23,36 @@
     app.trackReverbWorks(i)
       ? ''
       : ' Playback: synth tracks share one reverb on the standard engine (Settings > Audio > Experimental engine plays it per track). Export uses it.';
+
+  // Right-click menu (docs/23): the same commands as the row's buttons.
+  const rowMenu = (i: number) => ({
+    state: app.contextMenu,
+    label: app.mixer[i]?.name ?? 'Track',
+    items: () => {
+      const t = app.mixer[i];
+      if (!t) return [];
+      return trackMenu({
+        index: i,
+        name: t.name,
+        mute: t.mute,
+        solo: t.solo,
+        mine: t.mine,
+        shown: t.shown,
+        isPercussion: t.isPercussion,
+        program: t.program,
+        pan: t.pan,
+        soloKey: i < 8 ? String(i + 1) : undefined,
+        muteKey: i < 8 ? `Shift+${i + 1}` : undefined,
+        toggleSolo: () => app.toggleSolo(i),
+        toggleMute: () => app.toggleMute(i),
+        toggleMine: () => app.updateTrack(i, { mine: !t.mine }),
+        toggleShown: () => app.updateTrack(i, { shown: !t.shown }),
+        setTone: (tone) => void app.setTone(i, tone),
+        centrePan: () => app.updateTrack(i, { pan: 0 }),
+        openTrackSetup: app.settings.display.tabEditor ? () => (app.trackSetupOpen = true) : undefined,
+      });
+    },
+  });
 
   function onWindowDown(e: PointerEvent) {
     if (app.tracksOpen && box && !box.contains(e.target as Node)) app.tracksOpen = false;
@@ -83,7 +115,7 @@
           <span class="colhead"></span><span class="colhead"></span><span class="colhead"></span><span class="colhead"></span><span class="colhead"></span><span class="colhead"></span>
           <span class="colhead dim">Volume</span><span class="colhead dim">Pan</span><span class="colhead dim">Reverb</span>
           {#each app.mixer as t, i (t.index)}
-            <div class="trk">
+            <div class="trk" use:contextMenu={rowMenu(i)}>
             <button
               class="star ghost"
               class:mine={t.mine}

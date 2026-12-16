@@ -476,3 +476,49 @@ test('transcribes a take into a new draft song and opens it in the editor', asyn
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.editing)).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test('right-click menus: take (rename, nudge, delete) and track (mute, solo)', async ({ page }) => {
+  await importSong(page);
+  await page.keyboard.press('r');
+  await expect(page.getByRole('button', { name: 'Record', exact: true }).last()).toBeEnabled();
+  await page.keyboard.press('Shift+R');
+  await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status)).toBe('recording');
+  await page.waitForTimeout(1000);
+  await page.keyboard.press('Shift+R');
+  await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status), { timeout: 10_000 }).toBe('idle');
+  await expect(page.locator('.takes li')).toHaveCount(2);
+
+  const offset = () => page.evaluate(() => (window as any).fretline.rec.activeOf((window as any).fretline.rec.armed).offsetMs);
+  const takeRow = page.locator('.takes li').nth(1);
+  await takeRow.click({ button: 'right', position: { x: 60, y: 10 } });
+  const menu = page.getByRole('menu');
+  await expect(menu).toHaveAttribute('aria-label', 'Take 1');
+  await menu.getByRole('menuitem', { name: 'Nudge earlier 1 ms' }).click();
+  await expect.poll(offset).toBe(-1);
+
+  // Rename is reachable from the keyboard.
+  await takeRow.locator('.pick').focus();
+  await page.keyboard.press('Shift+F10');
+  await menu.getByRole('menuitem', { name: 'Rename…' }).click();
+  await page.locator('.name-edit').fill('Keeper');
+  await page.locator('.name-edit').press('Enter');
+  await expect(page.locator('.takes li').nth(1)).toContainText('Keeper');
+
+  await page
+    .locator('.takes li')
+    .nth(1)
+    .click({ button: 'right', position: { x: 60, y: 10 } });
+  await menu.getByRole('menuitem', { name: 'Delete take' }).click();
+  await expect(page.locator('.takes li')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.locator('.takes li')).toHaveCount(2);
+
+  // Track rows in the Tracks popover.
+  await page
+    .getByRole('button', { name: /^Tracks/ })
+    .first()
+    .click();
+  await page.locator('.trk .name').first().click({ button: 'right' });
+  await menu.getByRole('menuitemcheckbox', { name: /^Mute/ }).click();
+  await expect.poll(async () => page.evaluate(() => (window as any).fretline.mixer[0].mute)).toBe(true);
+});

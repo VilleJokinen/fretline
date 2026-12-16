@@ -3,6 +3,8 @@
   import type { RecordSession } from '../recording/session.svelte.ts';
   import type { Take } from '../recording/takes.ts';
   import { OFFSET_RANGE } from '../recording/takes.ts';
+  import { contextMenu } from '../menus/trigger.ts';
+  import { synthRowMenu, takeMenu, type TakeMenuHost } from '../menus/recording.ts';
   import { readTuner } from '../recording/tuner.ts';
   import { bindingLabel, DEFAULT_SHORTCUTS, type Action } from '../shortcuts/shortcuts.ts';
 
@@ -33,6 +35,42 @@
   ] as const;
 
   let renaming = $state<string | null>(null);
+
+  // Right-click menus (docs/23): the same commands as the row's buttons.
+  const menuHost = (): TakeMenuHost => ({
+    busy,
+    exporting: !!rec.exporting,
+    alignBlocker: rec.alignBlocker,
+    aligning: !!rec.aligning,
+    transcribeEnabled: rec.transcribeEnabled,
+    transcribeBlocker: rec.transcribeBlocker,
+    isDrums: rec.armedIsDrums,
+    canReveal: rec.canReveal,
+    exportedTo: rec.exportedTo,
+    defaultOffset: rec.defaultOffset,
+    offsetRange: OFFSET_RANGE,
+    choose: (id) => void rec.choose(rec.armed, id),
+    startRename: (id) => (renaming = id),
+    nudge: (id, ms) => void rec.nudge(rec.armed, id, ms),
+    autoAlign: (id) => void rec.autoAlign(rec.armed, id),
+    transcribe: (id) => void rec.transcribe(rec.armed, id),
+    useOffsetAsDefault: (id) => {
+      const t = takes.find((x) => x.id === id);
+      if (t) rec.useOffsetAsDefault(t);
+    },
+    exportTake: (id) => {
+      const t = takes.find((x) => x.id === id);
+      if (t) void rec.exportTake(rec.armed, t);
+    },
+    showExport: () => rec.showExport(),
+    remove: (id) => void rec.remove(rec.armed, id),
+  });
+  const takeRowMenu = (t: Take) => ({
+    state: app.contextMenu,
+    label: t.name,
+    items: () => takeMenu(menuHost(), { id: t.id, name: t.name, offsetMs: t.offsetMs, active: active?.id === t.id }),
+  });
+  const synthMenu = $derived({ state: app.contextMenu, label: 'Synth', items: () => synthRowMenu(menuHost(), !active) });
 
   function nudge(t: Take, delta: number) {
     void rec.nudge(rec.armed, t.id, t.offsetMs + delta);
@@ -203,14 +241,14 @@
           <p class="hint small">Takes play at 100 % speed only. At {Math.round(app.speed * 100)} % you hear the synth part.</p>
         {/if}
         <ul class="takes" role="radiogroup" aria-label="Active take">
-          <li class:on={!active}>
+          <li class:on={!active} use:contextMenu={synthMenu}>
             <label class="pick">
               <input type="radio" name="take" checked={!active} disabled={busy} onchange={() => void rec.choose(rec.armed, null)} />
               <span>Synth (no take)</span>
             </label>
           </li>
           {#each [...takes].reverse() as t (t.id)}
-            <li class:on={active?.id === t.id}>
+            <li class:on={active?.id === t.id} use:contextMenu={takeRowMenu(t)}>
               <div class="line">
                 <label class="pick">
                   <input type="radio" name="take" checked={active?.id === t.id} disabled={busy} onchange={() => void rec.choose(rec.armed, t.id)} />
