@@ -263,3 +263,134 @@ describe('edit menus (CM4)', () => {
     );
   });
 });
+
+import { synthRowMenu, takeMenu, trackMenu, type TakeMenuHost, type TrackMenuHost } from '../src/menus/recording.ts';
+
+function takeHost(over: Partial<TakeMenuHost> = {}): TakeMenuHost & { calls: string[] } {
+  const calls: string[] = [];
+  return {
+    calls,
+    busy: false,
+    exporting: false,
+    alignBlocker: null,
+    aligning: false,
+    transcribeEnabled: false,
+    transcribeBlocker: null,
+    isDrums: false,
+    canReveal: true,
+    exportedTo: null,
+    defaultOffset: 0,
+    offsetRange: [-100, 100],
+    choose: (id) => void calls.push(`choose ${id}`),
+    startRename: (id) => void calls.push(`rename ${id}`),
+    nudge: (id, ms) => void calls.push(`nudge ${id} ${ms}`),
+    autoAlign: (id) => void calls.push(`align ${id}`),
+    transcribe: (id) => void calls.push(`transcribe ${id}`),
+    useOffsetAsDefault: (id) => void calls.push(`default ${id}`),
+    exportTake: (id) => void calls.push(`export ${id}`),
+    showExport: () => void calls.push('show'),
+    remove: (id) => void calls.push(`remove ${id}`),
+    ...over,
+  };
+}
+const take = { id: 't1', name: 'Take 1', offsetMs: 0, active: false };
+const disabledOf = (items: MenuItem[], label: string) => {
+  const it = items.find((i) => i.kind === 'action' && i.label === label);
+  return it && it.kind === 'action' ? it.disabled : 'missing';
+};
+
+describe('take menus', () => {
+  test('a take offers choose, rename, nudge, align, export and delete', () => {
+    const h = takeHost();
+    const items = takeMenu(h, take);
+    expect(labels(items)).toEqual(['Make active', 'Rename…', 'Nudge earlier 1 ms', 'Nudge later 1 ms', 'Auto-align', 'Export as WAV', 'Delete take']);
+    for (const l of ['Make active', 'Rename…', 'Nudge earlier 1 ms', 'Nudge later 1 ms', 'Auto-align', 'Export as WAV', 'Delete take']) run(items, l);
+    expect(h.calls).toEqual(['choose t1', 'rename t1', 'nudge t1 -1', 'nudge t1 1', 'align t1', 'export t1', 'remove t1']);
+  });
+
+  test('Use offset appears only for a non-default offset; Show folder only after an export on desktop', () => {
+    const items = takeMenu(takeHost({ exportedTo: '/x' }), { ...take, offsetMs: 12 });
+    expect(labels(items)).toContain('Use offset for new takes');
+    expect(labels(items)).toContain('Show export folder');
+    expect(labels(takeMenu(takeHost({ exportedTo: '/x', canReveal: false }), take))).not.toContain('Show export folder');
+  });
+
+  test('transcribe needs the experimental setting and a non-drum track', () => {
+    expect(labels(takeMenu(takeHost(), take))).not.toContain('Transcribe to tab');
+    expect(labels(takeMenu(takeHost({ transcribeEnabled: true, isDrums: true }), take))).not.toContain('Transcribe to tab');
+    const items = takeMenu(takeHost({ transcribeEnabled: true, transcribeBlocker: 'Needs the desktop app.' }), take);
+    expect(disabledOf(items, 'Transcribe to tab')).toBe('Needs the desktop app.');
+  });
+
+  test('state-dependent items stay focusable but say why they cannot run', () => {
+    const items = takeMenu(takeHost({ busy: true, alignBlocker: 'Wait.', exporting: true }), { ...take, active: true, offsetMs: 100 });
+    expect(disabledOf(items, 'Make active')).toBe('Already the active take.');
+    expect(disabledOf(items, 'Delete take')).toBe('Not while recording.');
+    expect(disabledOf(items, 'Export as WAV')).toBe('An export is running.');
+    expect(disabledOf(items, 'Auto-align')).toBe('Wait.');
+    expect(disabledOf(items, 'Nudge later 1 ms')).toBe('At the latest offset.');
+  });
+
+  test('the synth row switches back to the synth part', () => {
+    const h = takeHost();
+    run(synthRowMenu(h, false), 'Use the synth part');
+    expect(h.calls).toEqual(['choose null']);
+    expect(disabledOf(synthRowMenu(h, true), 'Use the synth part')).toBe('Already using the synth part.');
+  });
+});
+
+function trackHost(over: Partial<TrackMenuHost> = {}): TrackMenuHost & { calls: string[] } {
+  const calls: string[] = [];
+  return {
+    calls,
+    index: 0,
+    name: 'Lead',
+    mute: false,
+    solo: false,
+    mine: false,
+    shown: true,
+    isPercussion: false,
+    program: 29,
+    pan: 0,
+    toggleSolo: () => void calls.push('solo'),
+    toggleMute: () => void calls.push('mute'),
+    toggleMine: () => void calls.push('mine'),
+    toggleShown: () => void calls.push('shown'),
+    setTone: (t) => void calls.push(`tone ${t}`),
+    centrePan: () => void calls.push('centre'),
+    ...over,
+  };
+}
+
+describe('track menus', () => {
+  test('toggles reflect state and show the digit shortcuts', () => {
+    const h = trackHost({ solo: true, soloKey: '1', muteKey: 'Shift+1' });
+    const items = trackMenu(h);
+    expect(items.filter((i) => i.kind === 'check').map((i) => [(i as { label: string }).label, (i as { checked: boolean }).checked])).toEqual([
+      ['Solo (1)', true],
+      ['Mute (Shift+1)', false],
+      ['My part', false],
+      ['Show in score', true],
+    ]);
+    run(items, 'Solo (1)');
+    run(items, 'My part');
+    expect(h.calls).toEqual(['solo', 'mine']);
+  });
+
+  test('sound submenu picks a tone; drums have none; the track dialog needs the editor', () => {
+    const h = trackHost();
+    const sound = trackMenu(h).find((i) => i.kind === 'submenu' && i.label === 'Sound');
+    expect(sound).toBeTruthy();
+    const group = (sound as { items: MenuItem[] }).items[0] as { items: MenuItem[] };
+    run(group.items, (group.items[0] as { label: string }).label);
+    expect(h.calls[0]).toMatch(/^tone /);
+    expect(labels(trackMenu(trackHost({ isPercussion: true })))).not.toContain('Sound');
+    expect(labels(trackMenu(h))).not.toContain('Tracks: tuning, capo, remove…');
+    expect(labels(trackMenu(trackHost({ openTrackSetup: () => {} })))).toContain('Tracks: tuning, capo, remove…');
+  });
+
+  test('Centre pan is disabled when already centred', () => {
+    expect(disabledOf(trackMenu(trackHost()), 'Centre pan')).toBe('Already centred.');
+    expect(disabledOf(trackMenu(trackHost({ pan: -0.5 })), 'Centre pan')).toBeUndefined();
+  });
+});
