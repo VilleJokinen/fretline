@@ -92,9 +92,10 @@
               title="My part: play along mutes it"
               aria-label="{t.name} is my part">{t.mine ? '★' : '☆'}</button
             >
-            <span class="name" class:muted={t.mute || (app.myPartMuted && t.mine)} title={t.name}
-              >{i < 8 ? `${i + 1} ` : ''}{t.name}{#if app.rec?.replaced.has(t.index)}<span class="take" title="Your recorded take plays instead of the synth">take</span>{/if}</span
-            >
+            <span class="name" class:muted={t.mute || (app.myPartMuted && t.mine)}>
+              <span class="label" title={t.name}>{i < 8 ? `${i + 1} ` : ''}{t.name}</span>
+              {#if app.rec?.replaced.has(t.index)}<span class="take" title="Your recorded take plays instead of the synth">Take</span>{/if}
+            </span>
             {#if t.isPercussion}
               <span class="tone dim" title="Drum kit">Drums</span>
             {:else}
@@ -172,12 +173,16 @@
 {/if}
 
 <style>
+  /* The badge sits beside the name, not inside it: a long name shrinks, the badge never clips. */
   .take {
-    margin-left: 6px;
-    padding: 0 5px;
+    flex: none;
+    padding: 1px 6px;
     border-radius: 4px;
     font-size: 10px;
+    line-height: 14px;
+    letter-spacing: 0.04em;
     text-transform: uppercase;
+    white-space: nowrap;
     background: color-mix(in srgb, var(--danger) 25%, transparent);
   }
   .tracks {
@@ -233,12 +238,18 @@
     overflow-y: auto;
   }
   .name {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .name .label {
     min-width: 0;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
   }
-  .name.muted {
+  .name.muted .label {
     color: var(--text-dim);
     text-decoration: line-through;
   }

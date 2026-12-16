@@ -98,6 +98,7 @@
         <div class="bar" style:width="{meter * 100}%"></div>
       </div>
       {#if rec.inputError}<p class="warn">{rec.inputError}</p>{/if}
+      {#if !rec.armedIsDrums}
       <div class="tuner" class:stale={rec.tunerStale} class:ok={inTune} data-testid="tuner" aria-live="polite">
         {#if tune}
           <span class="note">{tune.string ? tune.string.name : tune.note}</span>
@@ -122,13 +123,14 @@
           <span class="sub dim">Tuner: play one open string</span>
         {/if}
       </div>
+      {/if}
     </section>
 
     <section>
       <label class="field">
         <span class="label">Track</span>
         <select value={rec.armed} disabled={busy} onchange={(e) => (rec.armed = Number(e.currentTarget.value))}>
-          {#each app.mixer.filter((t) => !t.isPercussion) as t (t.index)}
+          {#each app.mixer as t (t.index)}
             <option value={t.index}>{t.name}{rec.activeOf(t.index) ? ' · take' : ''}</option>
           {/each}
         </select>
@@ -262,7 +264,7 @@
                   title={rec.alignBlocker ?? 'Find the notes in this take and move its offset so they sit on the tab’s grid. The audio is not changed.'}
                   >{rec.aligning === t.id ? 'Aligning…' : 'Auto-align'}</button
                 >
-                {#if rec.transcribeEnabled}
+                {#if rec.transcribeEnabled && !rec.armedIsDrums}
                 <button
                   class="link small"
                   disabled={!!rec.transcribeBlocker}

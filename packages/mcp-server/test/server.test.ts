@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { INSTRUMENT_NAMES, planCompaction } from '@fretline/song-core';
+import { SERVER_VERSION } from '../src/version.ts';
+import { compareVersions, clientFileName } from '../src/runtime.ts';
 import { connect, fixture, tempRoot } from './helpers.ts';
 
 let root: string;
@@ -35,8 +37,8 @@ describe('tool list', () => {
     const { tools } = await s.client.listTools();
     expect(tools.map((t) => t.name).sort()).toMatchSnapshot();
     for (const t of tools) expect(t.description!.length).toBeLessThanOrEqual(600);
-    // Loose song input: the tool list must stay small (docs/14 Q5). Raised from 17,000 for add_note (shared songs' notes), then for analyze_harmony and harmonize, then for set_mixer pan/reverb.
-    expect(JSON.stringify(tools).length).toBeLessThan(20_800);
+    // Loose song input: the tool list must stay small (docs/14 Q5). Raised from 17,000 for add_note (shared songs' notes), then for analyze_harmony and harmonize, then for critique_song's track and set_mixer pan/reverb.
+    expect(JSON.stringify(tools).length).toBeLessThan(21_000);
   });
 });
 
@@ -216,6 +218,18 @@ describe('reading', () => {
     expect((await s.call('critique_song', { id: '01ARZ3NDEKTSV4RRFFQ69G5FAV' })).isError).toBe(true);
   });
 
+  test('critique_song with track scopes the brief to an added part', async () => {
+    const created = await s.call('create_song', { song: fixture('valid/riff-drop-c-sharp.json'), open: false });
+    const r = await s.call('critique_song', { id: created.data.id, request: 'add a bass', track: 'bass' });
+    expect(r.isError).toBe(false);
+    expect(r.text).toContain('to track bass only');
+    expect(r.text).toContain('The other tracks are the user');
+    expect(r.text).toContain('<grids>');
+    const bad = await s.call('critique_song', { id: created.data.id, track: 'nope' });
+    expect(bad.isError).toBe(true);
+    expect(bad.data.code).toBe('E_NOT_FOUND');
+  });
+
   test('list_songs filters', async () => {
     await s.call('create_song', { song: fixture('valid/riff-drop-c-sharp.json'), open: false });
     await s.call('create_song', { song: fixture('valid/minimal.json'), open: false });
@@ -249,6 +263,40 @@ describe('reading', () => {
     expect(r.data).toEqual({ queued: true, appRunning: true });
     expect(commands()[0]).toMatchObject({ cmd: 'open', songId: data.id, section, loop: true, speed: 0.8 });
     expect((await s.call('open_song', { id: data.id, section: 'nope' })).data.code).toBe('E_NOT_FOUND');
+  });
+
+  test('records the connected client and warns when the app is newer than this server', async () => {
+    // connect() initializes with clientInfo { name: 'test', version: '0' }.
+    const file = join(root, 'runtime', 'mcp', 'test.json');
+    for (let i = 0; i < 50 && !existsSync(file); i++) await Bun.sleep(10); // written after the initialized notification
+    const rec = JSON.parse(readFileSync(file, 'utf8'));
+    expect(rec).toMatchObject({ v: 1, server: SERVER_VERSION, client: 'test', clientVersion: '0' });
+
+    heartbeat({ version: SERVER_VERSION });
+    const same = await s.call('get_app_status');
+    expect(same.data.serverVersion).toBe(SERVER_VERSION);
+    expect(same.data.serverOutdated).toBeUndefined();
+    expect(same.text).not.toContain('update it');
+
+    heartbeat({ version: '99.0.0' });
+    const newer = await s.call('get_app_status');
+    expect(newer.data.serverOutdated).toBe(true);
+    expect(newer.text).toContain('Settings → Claude');
+  });
+
+  test('a shared id that is not open says what to do', async () => {
+    const r = await s.call('get_song', { id: 'shared-5f0e655b' });
+    expect(r.data.code).toBe('E_NOT_FOUND');
+    expect(JSON.stringify(r.data)).toContain('Shared songs');
+  });
+
+  test('compareVersions and clientFileName', () => {
+    expect(compareVersions('0.10.0', '0.9.0')).toBe(1);
+    expect(compareVersions('0.9.0', '0.10.0')).toBe(-1);
+    expect(compareVersions('1.2.3', '1.2.3')).toBe(0);
+    expect(clientFileName('claude-ai')).toBe('claude-ai.json');
+    expect(clientFileName('../Evil Name')).toBe('evil-name.json');
+    expect(clientFileName('')).toBe('unknown.json');
   });
 
   test('get_practice_stats aggregates the event log', async () => {
@@ -447,7 +495,7 @@ describe('resources and prompts', () => {
 
   test('prompts', async () => {
     const { prompts } = await s.client.listPrompts();
-    expect(prompts.map((p) => p.name).sort()).toEqual(['backing_track', 'from_practice_stats', 'make_exercise', 'write_song']);
+    expect(prompts.map((p) => p.name).sort()).toEqual(['add_part', 'backing_track', 'from_practice_stats', 'make_exercise', 'write_song']);
     const p = await s.client.getPrompt({ name: 'make_exercise', arguments: { focus: 'tapping' } });
     expect((p.messages[0]!.content as any).text).toContain('tapping');
     expect((p.messages[0]!.content as any).text).toContain('get_format_spec');

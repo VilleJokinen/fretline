@@ -7,13 +7,36 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 ### Added
 
 - Pan per track in Tracks (double-click centres). Works for synth tracks, drums and recorded takes, on both audio engines, and in exported audio.
-- Song reverb in Tracks, kept with the song. Settings > Audio > Reverb is now the default for songs that don't set their own.
+- Song reverb in Tracks, kept with the song. Settings > Audio > Reverb (now "Default reverb") is the default for songs that don't set their own.
 - Reverb amount per track in Tracks. Recorded takes, the experimental engine and exports use it; with the standard engine synth tracks share one reverb in playback (the sliders say so).
 - Claude's `set_mixer` sets pan, per-track reverb and the song's reverb; `get_app_status` reports them.
 
 ### Changed
 
 - Exported mixes now include the reverb you hear (stems stay dry).
+
+### Fixed
+
+- Web: recording no longer fails with "Couldn't open the input: The object can not be found here." when the saved input is gone; it falls back to the default input (and says so), refreshes the device list with names after permission is granted, and shows a clear message for a blocked, missing or busy microphone.
+
+## [0.10.1] - 2026-12-13
+
+Warns when Claude Desktop's Fretline extension is out of date, and recording on drum tracks.
+
+### Changed
+
+- Settings now warns when the Fretline extension installed in Claude Desktop is older than the app, and a toast says so at startup. To get the new warning, reinstall the extension once (Settings → Claude → Install in Claude Desktop).
+- `get_app_status` reports the extension and app versions, and the error for an unknown shared-song id is clearer.
+- Recording: you can now record takes on drum tracks too (a custom backing track, for example). The tuner and Transcribe to tab are hidden for drums, since they need pitched notes.
+
+## [0.10.0] - 2026-12-13
+
+Live shared songs you edit together with other people, and an experimental Harmonize feature that writes a harmony line for you.
+
+### Added
+
+- Shared songs: a Shared songs group in the library. Share a song and edit it live with others, with name-labelled carets, history, members and privacy controls, notes on bars, and shared takes. Claude can edit the open shared song through the MCP tools. Shared songs sync through a server you run yourself (apps/sync, Cloudflare); its address is set by you in Settings, nothing is built into the app, so the group stays unused until you add one.
+- Harmonize (experimental): the app works out the key, scale and chords of each section, and the Harmonize dialog in the tab editor writes a harmony line to a new or existing track. Claude gets `analyze_harmony` and `harmonize` MCP tools and an add_part prompt for writing backing parts.
 
 ## [0.9.0] - 2026-12-12
 

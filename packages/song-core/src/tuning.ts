@@ -41,6 +41,9 @@ export const BASS_TUNINGS: Record<string, string[]> = {
   'Drop C#': ['F#2', 'C#2', 'G#1', 'C#1'],
   'Drop C': ['F2', 'C2', 'G1', 'C1'],
   '5-string': ['G2', 'D2', 'A1', 'E1', 'B0'],
+  'Eb 5-string': ['Gb2', 'Db2', 'Ab1', 'Eb1', 'Bb0'],
+  'Drop A 5-string': ['G2', 'D2', 'A1', 'E1', 'A0'],
+  'High C 5-string': ['C3', 'G2', 'D2', 'A1', 'E1'],
 };
 
 /** The bass tuning that matches each guitar tuning (same low note, an octave down). */
@@ -53,6 +56,32 @@ export const BASS_FOR_GUITAR: Record<string, string> = {
   'D Standard': 'D Standard',
   'B Standard (7-string)': '5-string',
 };
+
+/** The 5-string bass preset that pairs with each 4-string one. Others fall back to '5-string'. */
+const BASS_FIVE_FOR_FOUR: Record<string, string> = {
+  Standard: '5-string',
+  'Eb Standard': 'Eb 5-string',
+  'Drop D': 'Drop A 5-string',
+};
+
+/** Bass preset names with the given string count (4 or 5), in list order. */
+export function bassPresetNames(strings: 4 | 5): string[] {
+  return Object.entries(BASS_TUNINGS)
+    .filter(([, t]) => t.length === strings)
+    .map(([n]) => n);
+}
+
+/**
+ * The bass preset to switch to when going to `strings` strings from the named tuning.
+ * Keeps the family where there is one (Standard ↔ 5-string); otherwise the plain standard preset.
+ */
+export function bassPresetFor(name: string | undefined, strings: 4 | 5): string {
+  const current = name ? BASS_TUNINGS[name] : undefined;
+  if (current?.length === strings) return name!;
+  if (strings === 5) return (name && BASS_FIVE_FOR_FOUR[name]) || '5-string';
+  const four = Object.entries(BASS_FIVE_FOR_FOUR).find(([, five]) => five === name)?.[0];
+  return four ?? 'Standard';
+}
 
 /**
  * Index (1-based string number) of the first string that is higher than the string above it,

@@ -21,8 +21,8 @@ Monitoring is not Fretline's job. You hear your guitar through the interface's o
 | Recording at 100 % speed, from the cursor or as punch-in on the loop range | Playing takes at other speeds (time-stretch) |
 | Takes per track: several, one active, rename, delete, offset | Tab following the recorded timing |
 | Takes replace the synth part in playback, with mixer controls | MP3/FLAC/OGG export |
-| WAV export: per track and combined, sample-aligned | Takes for drum tracks, multiple inputs at once |
-| Guitar and bass tracks, and any other non-drum track | Recording into built-in demo songs |
+| WAV export: per track and combined, sample-aligned | Multiple inputs at once |
+| Takes on any track, drum tracks included (added 2026-12-13) | Recording into built-in demo songs |
 
 Recording needs the desktop app and a song in the library (Song JSON or import). The browser build and the built-in demos have no Record button.
 
@@ -129,7 +129,7 @@ All files are 48 kHz, start at song time 0 and have the same length (song length
 Open it with **R** (or the Record button in the transport); **Shift+R** starts and stops a recording. The panel holds:
 
 - **Input** device (system default or a named one) and **Channel** (mix to mono, left / input 1, right / input 2), with a level meter and a tuner ([15](15-audio-input-and-transcription.md#tuner-a1-built)). Stored in `settings.json` under `recording`.
-- **Track** to record (any non-drum track) and **Record**.
+- **Track** to record (any track; for drums the tuner and Transcribe to tab are hidden) and **Record**.
 - **Takes** of that track: pick the active one or *Synth (no take)*, double-click to rename, delete (with an Undo toast; the audio file is removed when the toast goes away or the app closes), and the **offset** slider (−100…+100 ms on the slider, ±1 ms buttons, Shift for 5 ms; ±500 ms stored). *Use for new takes* keeps a take's offset as the starting offset for new takes on that input (`recording.offsets`, per device).
 
 ## Milestones
@@ -156,5 +156,5 @@ Recorded in the [roadmap](10-roadmap.md#recording-r1r4). Plans for the first thr
 - **Tab follows the recording.** Detect onsets in a take and move the tab's timing (or write alphaTab sync points) so the score follows a loose performance instead of the strict grid. Overlaps with [15](15-audio-input-and-transcription.md) phase A2/A3.
 - **Other export formats:** MP3, OGG (FLAC is done, see 17). MP3 needs an encoder whose license fits GPL-3.0 (LAME is LGPL, fine as a separate library).
 - **Takes at other speeds** with a time-stretch worklet (for example Signalsmith Stretch, MIT), so slow practice still uses your own recordings.
-- Comping (pick bars from several takes), take waveform view, recording several inputs at once, recording drums.
+- Comping (pick bars from several takes), take waveform view, recording several inputs at once.
 - Using a take's analysis to suggest practice (listing takes is the `list_takes` MCP tool).

@@ -20,6 +20,28 @@ const msg = (text: string) => ({
 
 const opt = (label: string, v: string | undefined) => (v ? `\n${label}: ${v}` : '');
 
+/** add_part (docs/21, H5): a backing part for a song that already exists, grounded by analyze_harmony. */
+export function addPartText(a: { part: string; id?: string; style?: string; bars?: string }): string {
+  const which = a.id
+    ? `song ${a.id}`
+    : 'the song open in Fretline (get_app_status gives its id; if none is open, ask me which song with list_songs)';
+  return [
+    `Add a ${a.part} part to ${which}, written by you to fit the song as it is.` +
+      opt('Style or feel', a.style) +
+      opt('Bars', a.bars ? `${a.bars} (play nothing elsewhere)` : undefined),
+    '',
+    'Steps:',
+    '1. If you have not called get_format_spec this session, call it first.',
+    '2. Read the song: get_song (tracks, tempo, sections, arrangement, patterns, revision), analyze_harmony (key per section and chord per bar; trust a key or chord label the song sets over an inferred one, and decide a chord marked "?" from the bass and guitar notes yourself) and review_song (rhythm grid per bar and track: where the kick and the riff hit).',
+    '3. Write the part as one new track, following "Adding a backing part to an existing song" in the guide: lock to the kick and the riff, play every chord, stay out of the melody\'s register and rhythm, and give each section its own version with fills or approach notes into section changes. Use the instrument and tuning that fit the part (bass: the bass tuning from the spec).',
+    '4. Save it with patch_song (add the track to /tracks, its patterns to /patterns, and its entry to each bar where it plays; for long songs, several patch_song calls). Change nothing else: the other tracks, sections, tempo, key and arrangement are mine. If the song already has 8 tracks, stop and tell me. If it already has a part like this one, add the new one anyway and say so.',
+    "5. When it is saved, call critique_song with the id, my request and track set to the new track's id, and do what it says.",
+    '6. Then tell me in one or two sentences what you added and how it fits the song.',
+    '',
+    'Fix validation errors at exactly the reported paths and fix warnings you did not intend. Do not change meta.author or meta.license.',
+  ].join('\n');
+}
+
 export function registerPrompts(server: McpServer) {
   server.registerPrompt(
     'write_song',
@@ -98,5 +120,22 @@ export function registerPrompts(server: McpServer) {
           `Progression: ${progression}\nStyle: ${style}\nTempo (BPM): ${tempo}\nLength (bars): ${bars}\n` +
           'Use patterns and arrangement so it stays compact. Put the chord names in the bars so I can read them.',
       ),
+  );
+
+  server.registerPrompt(
+    'add_part',
+    {
+      title: 'Add a part to a song',
+      description: 'A bass, keys, rhythm guitar or drum part written for a song that already exists, fitted to its key, chords and groove.',
+      argsSchema: z.object({
+        part: z.string().describe('e.g. "bass", "keys pad", "rhythm guitar", "drums"'),
+        id: z.string().optional().describe('Song id; the song open in Fretline when empty'),
+        style: z.string().optional().describe('e.g. "walking bass", "follow the kick", "sparse piano"'),
+        bars: z.string().optional().describe('e.g. "chorus only" or "bars 9-16"; the whole song when empty'),
+      }),
+    },
+    ({ part, id, style, bars }) => ({
+      messages: [{ role: 'user' as const, content: { type: 'text' as const, text: addPartText({ part, id, style, bars }) } }],
+    }),
   );
 }

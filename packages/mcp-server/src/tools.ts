@@ -23,7 +23,17 @@ import { diagnosticsText, fail, guard, ok } from './result.ts';
 import { critiqueBrief } from './critique.ts';
 import { reviewSong } from './review.ts';
 import { listTakes } from './takes.ts';
-import { queueAudio, queueMixer, queueOpen, queuePlayback, readAppStatus, readAudioStatus, SOUND_PACK_FILE } from './runtime.ts';
+import {
+  compareVersions,
+  queueAudio,
+  queueMixer,
+  queueOpen,
+  queuePlayback,
+  readAppStatus,
+  readAudioStatus,
+  SOUND_PACK_FILE,
+} from './runtime.ts';
+import { SERVER_VERSION } from './version.ts';
 import { formatSpec, SPEC_SECTIONS, userDefaults } from './spec.ts';
 import { practiceStats } from './stats.ts';
 import { parseSelection, resolveSelection, selectionText } from './selection.ts';
@@ -240,16 +250,19 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
       inputSchema: z.object({
         id,
         request: z.string().optional().describe("The user's request, in their words."),
+        track: z.string().optional().describe('Id of a part you added to an existing song: critique and change only that track.'),
       }),
       annotations: { readOnlyHint: true },
     },
-    async ({ id: songId, request }) =>
+    async ({ id: songId, request, track }) =>
       guard(log, 'critique_song', async () => {
         const stored = await lib.getJson(songId);
         const c = check(stored.song);
         if (!c.ok || !c.song) return invalid(c);
+        if (track && !c.song.tracks.some((t) => t.id === track))
+          throw new ToolError('E_NOT_FOUND', `No track "${track}" in this song.`, { tracks: c.song.tracks.map((t) => t.id) });
         // Text only: with structuredContent, Claude Code would show the model the JSON and drop the brief.
-        return { content: [{ type: 'text' as const, text: critiqueBrief(c.song, songId, request) }] };
+        return { content: [{ type: 'text' as const, text: critiqueBrief(c.song, songId, request, track) }] };
       }),
   );
 
@@ -627,10 +640,18 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
         const editing = s.editor
           ? ` The user is editing song ${s.editor.songId} in the tab editor${s.editor.dirty ? ' (unsaved changes)' : ''}.${selected}`
           : '';
+        // An app newer than this server has tools this server lacks (e.g. editing shared songs in 0.10.0).
+        const outdated = s.running && s.version && compareVersions(s.version, SERVER_VERSION) > 0;
+        const update = outdated
+          ? ` This Fretline MCP server is ${SERVER_VERSION} but the app is ${s.version}, so some app features are missing here. ` +
+            'Tell the user to update it: Fretline Settings → Claude → Install in Claude Desktop (Claude Code: Update server), then restart Claude.'
+          : '';
         return ok(
-          `${s.running ? `Running${s.openSongId ? `, song ${s.openSongId} open` : ''}.${editing}` : 'Fretline is not running.'} ${sound}`,
+          `${s.running ? `Running${s.openSongId ? `, song ${s.openSongId} open` : ''}.${editing}` : 'Fretline is not running.'} ${sound}${update}`,
           {
             ...s,
+            serverVersion: SERVER_VERSION,
+            ...(outdated ? { serverOutdated: true } : {}),
             audio,
           },
         );

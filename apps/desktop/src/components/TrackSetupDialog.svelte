@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { BASS_TUNINGS, GUITAR_TUNINGS, LIMITS, STRING_COUNTS, firstAscendingString, parsePitch, type Track } from '@fretline/song-core';
+  import { BASS_TUNINGS, bassPresetFor, bassPresetNames, GUITAR_TUNINGS, LIMITS, STRING_COUNTS, firstAscendingString, parsePitch, type Track } from '@fretline/song-core';
   import type { App } from '../app.svelte.ts';
 
   let { app }: { app: App } = $props();
@@ -14,7 +14,14 @@
   const song = $derived(app.editSong);
   const editing = $derived(song?.tracks[app.editTrack]?.id);
   const fretted = (t: Track) => t.kind === 'guitar' || t.kind === 'bass';
-  const presets = (t: Track) => Object.entries(t.kind === 'bass' ? BASS_TUNINGS : GUITAR_TUNINGS);
+  const bassCount = (t: Track): 4 | 5 => ((t.tuning?.length ?? 4) >= 5 ? 5 : 4);
+  const presets = (t: Track) =>
+    t.kind === 'bass'
+      ? bassPresetNames(bassCount(t)).map((n) => [n, BASS_TUNINGS[n]!] as [string, string[]])
+      : Object.entries(GUITAR_TUNINGS);
+  function bassStrings(t: Track, n: 4 | 5) {
+    if (n !== bassCount(t)) retune(t, bassPresetFor(t.tuningName, n), BASS_TUNINGS);
+  }
   const presetOf = (t: Track) => presets(t).find(([, p]) => p.join() === t.tuning?.join())?.[0] ?? '';
 
   function rename(t: Track, el: HTMLInputElement) {
@@ -62,8 +69,8 @@
       el.value = presetOf(t);
     } else retune(t, el.value);
   }
-  function retune(t: Track, name: string) {
-    const tuning = presets(t).find(([n]) => n === name)?.[1];
+  function retune(t: Track, name: string, from?: Record<string, string[]>) {
+    const tuning = from ? from[name] : presets(t).find(([n]) => n === name)?.[1];
     if (tuning) app.runEdit({ kind: 'retune', trackId: t.id, tuning, keep, name });
   }
 </script>
@@ -85,6 +92,14 @@
           />
           <input class="name" maxlength="40" aria-label="Track {i + 1} name" value={t.name} onchange={(e) => rename(t, e.currentTarget)} />
           <span class="kind">{t.kind}</span>
+          {#if t.kind === 'bass'}
+            <span class="count" role="group" aria-label="{t.name} strings">
+              <button type="button" aria-pressed={bassCount(t) === 4} onclick={() => bassStrings(t, 4)}>4</button>
+              <button type="button" aria-pressed={bassCount(t) === 5} onclick={() => bassStrings(t, 5)}>5</button>
+            </span>
+          {:else}
+            <span></span>
+          {/if}
           {#if fretted(t)}
             <select aria-label="{t.name} tuning" value={presetOf(t)} onchange={(e) => onTuning(t, e.currentTarget)}>
               {#if !presetOf(t)}
@@ -179,7 +194,7 @@
   }
   li {
     display: grid;
-    grid-template-columns: 1.5em 1fr 4em 11em 6.5em 5.5em;
+    grid-template-columns: 1.5em 1fr 4em 5em 11em 6.5em 5.5em;
     align-items: center;
     gap: 8px;
     padding: 6px 0;
@@ -221,6 +236,14 @@
   .row {
     display: flex;
     gap: 8px;
+  }
+  .count {
+    display: flex;
+    gap: 2px;
+  }
+  .count button[aria-pressed='true'] {
+    background: var(--accent, #3b82f6);
+    color: #fff;
   }
   .kind {
     color: var(--text-dim);

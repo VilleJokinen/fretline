@@ -2,6 +2,7 @@
  * Recording takes over the open song (docs/16): the Record panel's state, the
  * recording run, the song's takes and which of them replace synth parts.
  */
+import { describeInputError } from './webInput.ts';
 import type { App } from '../app.svelte.ts';
 import { tickToMs } from '../player/timeline.ts';
 import type { GuitarModelStatus, InputDevice, InputLevel, OpenedInput, RecorderBackend } from './backend.ts';
@@ -155,9 +156,14 @@ export class RecordSession {
     return !!cur && cur.source !== 'builtin' && !!this.app.score;
   }
 
-  /** Tracks that can record: everything but drums. */
+  /** Tracks that can record: all of them, drums included (takes are plain audio). */
   get recordable(): number[] {
-    return this.app.mixer.filter((t) => !t.isPercussion).map((t) => t.index);
+    return this.app.mixer.map((t) => t.index);
+  }
+
+  /** The armed track is a drum track: no tuner, no transcription (both are pitch based). */
+  get armedIsDrums(): boolean {
+    return !!this.app.mixer[this.armed]?.isPercussion;
   }
 
   keyOf(index: number): string {
@@ -191,7 +197,7 @@ export class RecordSession {
     if (open && this.input) return;
     if (open) {
       if (this.armed < 0 || !this.recordable.includes(this.armed)) {
-        const mine = this.app.mixer.find((t) => t.mine && !t.isPercussion);
+        const mine = this.app.mixer.find((t) => t.mine && !t.isPercussion); // prefer a pitched track
         this.armed = mine?.index ?? this.recordable[0] ?? -1;
       }
       this.unlisten.push(await this.backend.onLevel((l) => this.onLevel(l)), await this.backend.onError((m) => (this.inputError = m)));
@@ -233,9 +239,13 @@ export class RecordSession {
     this.inputError = null;
     try {
       this.input = await this.backend.open(r.device, r.channel);
+      if (r.device && this.input.id !== r.device)
+        this.message = 'The saved input isn’t available, so the default input is open. Pick another in the list.';
+      // Browsers only show device names once permission is granted, so list again now.
+      void this.refreshDevices();
     } catch (e) {
       this.input = null;
-      this.inputError = `Couldn't open the input: ${errText(e)}`;
+      this.inputError = `Couldn't open the input: ${describeInputError(e)}`;
     }
   }
 
@@ -262,7 +272,7 @@ export class RecordSession {
       this.alignUndo = null;
     }
     this.songId = id;
-    if (this.armed >= this.app.mixer.length || this.app.mixer[this.armed]?.isPercussion) this.armed = -1;
+    if (this.armed >= this.app.mixer.length) this.armed = -1;
     if (!id) return this.apply();
     try {
       const read = this.backend.read(id, INDEX);
@@ -609,6 +619,7 @@ export class RecordSession {
   /** Why Transcribe can't run now, or null. */
   get transcribeBlocker(): string | null {
     if (!this.transcribeEnabled) return 'Transcription is off in Settings.';
+    if (this.armedIsDrums) return 'Transcription works on guitar and bass, not drums.';
     if (!this.backend.activations) return 'Transcription needs the desktop app.';
     if (this.status !== 'idle') return 'Not while recording.';
     if (this.transcribing) return 'Already transcribing a take.';
@@ -1019,7 +1030,7 @@ export class RecordSession {
   /** Why Record can't start now, or null. */
   get blocker(): string | null {
     if (!this.available) return 'Recording works on songs in your library, not the built-in examples.';
-    if (this.armed < 0) return 'This song has no track to record (drum tracks are not recorded).';
+    if (this.armed < 0) return 'This song has no track to record.';
     if (!this.input) return this.inputError ?? 'No input is open.';
     if (this.app.editing) return 'Leave Edit mode to record.';
     if (this.calibrating) return 'Calibration is running.';

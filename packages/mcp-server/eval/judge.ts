@@ -7,12 +7,13 @@
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { latestSong, renderSong } from './render.ts';
 import type { Case } from './run.ts';
+import { seedSong } from './seed.ts';
 
-const here = dirname(new URL(import.meta.url).pathname);
+const here = import.meta.dir;
 const cases: Case[] = JSON.parse(readFileSync(join(here, 'cases.json'), 'utf8'));
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -61,7 +62,14 @@ async function judge(dir: string) {
   const c = cases.find((x) => x.id === run.case)!;
   const song = latestSong(join(dir, 'home'));
   if (!song) return;
-  const prompt = RUBRIC.replace('{PROMPT}', c.prompt).replace('{SONG}', renderSong(song));
+  const e = c.expect as { addPart?: string };
+  const seed = e.addPart ? seedSong(c) : null;
+  const added = seed ? song.tracks.find((t) => !seed.tracks.some((o) => o.id === t.id)) : undefined;
+  // add_part cases: the rest of the song is the student's own, so score the added part in it.
+  const request = added
+    ? `${c.prompt}\n\n(The student wrote the rest of the song. Only the ${added.kind} track "${added.name}" was added by the AI: score that part and how it fits the song, not the student's parts.)`
+    : c.prompt;
+  const prompt = RUBRIC.replace('{PROMPT}', request).replace('{SONG}', renderSong(song));
   const proc = Bun.spawn(
     ['claude', '-p', prompt, '--model', values.model!, '--tools', '', '--setting-sources', '', '--output-format', 'json'],
     {

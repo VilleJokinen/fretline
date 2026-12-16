@@ -9,6 +9,7 @@
  */
 import type { InputDevice, InputLevel, OpenedInput, RecorderBackend, RecordingInfo } from './backend.ts';
 import type { Activations } from '@fretline/song-core';
+import { openStream } from './webInput.ts';
 import { detectPitch, historyLen } from './yin.ts';
 
 const WORKLET = `
@@ -100,10 +101,9 @@ export class WebRecorder implements RecorderBackend {
 
   async open(device: string | null, channel: 'mix' | 'left' | 'right'): Promise<OpenedInput> {
     await this.close();
-    // Everything that colours the signal is off: this is a guitar, not a voice call.
-    const audio: MediaTrackConstraints = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 2 };
-    if (device && device !== 'default') audio.deviceId = { exact: device };
-    const stream = await navigator.mediaDevices.getUserMedia({ audio });
+    // Everything that colours the signal is off (this is a guitar, not a voice call); a missing saved
+    // device falls back to the default input.
+    const { stream, fellBack } = await openStream((c) => navigator.mediaDevices.getUserMedia(c), device);
     const ctx = new AudioContext({ latencyHint: 'interactive' });
     try {
       const url = URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }));
@@ -132,7 +132,7 @@ export class WebRecorder implements RecorderBackend {
     this.frames = 0;
     this.levelTimer = window.setInterval(() => this.emitLevel(), LEVEL_MS);
     const label = stream.getAudioTracks()[0]?.label || 'Microphone';
-    return { id: device ?? 'default', name: label, sampleRate: ctx.sampleRate, channels: 2 };
+    return { id: fellBack ? 'default' : (device ?? 'default'), name: label, sampleRate: ctx.sampleRate, channels: 2 };
   }
 
   async close(): Promise<void> {

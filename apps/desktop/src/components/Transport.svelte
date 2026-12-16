@@ -56,6 +56,8 @@
 <footer class="transport" class:minimal={app.practiceMode} aria-label="Transport">
   <SectionBar {app} />
   <div class="row">
+    <div class="cluster c-play">
+    <span class="cap">Play</span>
     <div class="group">
       <button class="play" onclick={() => app.playPause()} title={tip(app.playing ? 'Pause' : 'Play', 'playPause')} disabled={!app.score || !app.soundFontReady}>
         {#if app.playing}
@@ -70,9 +72,13 @@
         <span class="sr">Stop</span>
       </button>
     </div>
+    </div>
     <div class="sep"></div>
 
     <!-- On a phone only play, stop, loop and speed stay; `.extra` is in the overflow menu (PhoneMenu). -->
+    <div class="cluster c-loop">
+    <span class="cap">Loop &amp; speed</span>
+    <div class="group inner">
     <button class="loop" class:on={app.loop?.enabled} aria-pressed={!!app.loop?.enabled} onclick={() => app.toggleLoop()} title={tip('Toggle loop', 'loopToggle')} disabled={!app.score}>
       <svg class="line" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2l4 4-4 4" /><path d="M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4" /><path d="M21 13v1a4 4 0 0 1-4 4H3" /></svg>
       <span class="clip name">{loopName?.name ?? 'Loop'}{#if loopName?.bars}<span class="long">{` · ${loopName.bars}`}</span>{/if}</span>
@@ -87,6 +93,8 @@
     <button class="extra" class:on={!!app.trainer} aria-pressed={!!app.trainer} onclick={() => app.toggleTrainer()} title={trainerTip} disabled={!app.score}>
       Trainer{#if trainerLabel}<span class="long">{` ${trainerLabel}`}</span>{/if}
     </button>
+    </div>
+    </div>
 
     {#if app.loop?.enabled && app.recordsStats}
       <div class="sep"></div>
@@ -123,7 +131,9 @@
 
     <div class="spacer"></div>
 
-    <div class="group extra">
+    <div class="cluster extra">
+    <span class="cap">Practice aids</span>
+    <div class="group">
       <!-- Icon toggles: names live in aria-label and the tooltip. -->
       <button
         class="icon"
@@ -162,8 +172,12 @@
         >
       </button>
     </div>
+    </div>
+    <div class="sep extra"></div>
 
-    <div class="group secondary">
+    <div class="cluster secondary">
+    <span class="cap">Panels</span>
+    <div class="group">
       <Tracks {app} />
       <button
         class="icon"
@@ -188,6 +202,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6" /></svg>
         </button>
       {/if}
+    </div>
     </div>
     <div class="sep"></div>
 
@@ -223,6 +238,25 @@
     display: flex;
     align-items: center;
     gap: 4px;
+  }
+  .group.inner {
+    gap: 8px;
+  }
+  /* A cluster is one kind of control under a small caption, so the dock reads as a few labelled areas. */
+  .cluster {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    flex: none;
+  }
+  .cap {
+    padding-left: 2px;
+    font-size: 10px;
+    line-height: 1;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    white-space: nowrap;
   }
   .spacer {
     flex: 1;
@@ -388,12 +422,26 @@
   :global(.app.phone) .sep,
   :global(.app.phone) .spacer,
   :global(.app.phone) .readout,
-  :global(.app.phone) .secondary > .icon {
+  :global(.app.phone) .secondary .icon,
+  :global(.app.phone) .cap {
     display: none;
   }
   /* The Tracks button is in the menu; its sheet still lives here. */
-  :global(.app.phone) .secondary {
+  :global(.app.phone) .secondary,
+  :global(.app.phone) .secondary .group,
+  :global(.app.phone) .c-play,
+  :global(.app.phone) .c-loop {
     display: contents;
+  }
+  :global(.app.phone) .c-loop .group.inner {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: 6px;
+  }
+  :global(.app.phone) .c-play .group {
+    display: flex;
+    gap: 4px;
   }
   :global(.app.phone) .loop {
     flex: 1 1 44px;

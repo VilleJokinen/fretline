@@ -272,6 +272,8 @@ struct McpInfo {
     data_dir: String,
     /// FRETLINE_HOME when set: the server must get the same value.
     fretline_home: Option<String>,
+    /// Claude apps that connected to a Fretline MCP server, and which server version they run.
+    clients: Vec<mcp::McpClient>,
 }
 
 fn mcp_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
@@ -294,6 +296,7 @@ fn mcp_info(app: tauri::AppHandle, state: State<AppState>) -> Result<McpInfo, St
         fretline_home: std::env::var("FRETLINE_HOME")
             .ok()
             .filter(|v| !v.is_empty()),
+        clients: mcp::read_clients(&state.root),
     })
 }
 
