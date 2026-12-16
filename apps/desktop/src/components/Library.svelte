@@ -3,11 +3,15 @@
   import type { App } from '../app.svelte.ts';
   import { parseQuery, practicedLabel, type SongEntry } from '../library/library.ts';
   import { LIBRARY_SORTS, type LibrarySort } from '../settings/settings.ts';
+  import TagsDialog from './TagsDialog.svelte';
   import { contextMenu } from '../menus/trigger.ts';
   import { libraryBackgroundMenu, songRowMenu, SORT_LABELS, type LibraryMenuHost } from '../menus/library.ts';
 
   let { app }: { app: App } = $props();
 
+
+  /** Song whose tags are being edited. */
+  let tagging = $state<SongEntry | null>(null);
 
   /** Song being renamed inline, and the draft title. */
   let editing = $state<string | null>(null);
@@ -48,6 +52,8 @@
           if (app.current?.id === e.id && app.songData) await app.copyExampleToEdit(e.title, app.songData);
         }
       : undefined,
+    editTags: app.library.saveSong ? (e) => (tagging = e) : undefined,
+    reveal: app.library.reveal ? (e) => app.library.reveal!(e.id) : undefined,
     invite: (e) => app.shared.invite(e.id),
     copyShared: (e) => app.shared.copy(e.id),
     askLeave: (e) => (leaving = e.id),
@@ -294,6 +300,7 @@
     </div>
   {/if}
 </aside>
+<TagsDialog {app} bind:entry={tagging} />
 
 <style>
   .library {

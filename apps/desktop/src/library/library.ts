@@ -55,6 +55,8 @@ export interface LibraryBackend {
    * longer at `baseRevision`. `squash` is true for the second and later saves of one edit
    * session: those don't add a history entry (history keeps 20, docs/09).
    */
+  /** Show the song's file in the file manager (desktop only). */
+  reveal?(id: string): Promise<void>;
   saveSong?(id: string, json: string, baseRevision: number, squash: boolean): Promise<number>;
   /** A Song JSON song's revisions, newest first (the current file, then history/). Missing without history. */
   history?(id: string): Promise<Revision[]>;
@@ -207,6 +209,20 @@ export function parseQuery(query: string): { tags: string[]; text: string } {
     .join(' ')
     .trim();
   return { tags, text };
+}
+
+/** Tags typed as "riff, Drop C#": trimmed, de-duplicated ignoring case, at most 20 of 40 characters. */
+export function parseTagInput(text: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of text.split(/[,\n]/)) {
+    const t = raw.trim().replace(/^#+/, '').trim().slice(0, 40);
+    const key = t.toLowerCase();
+    if (!t || seen.has(key)) continue;
+    seen.add(key);
+    out.push(t);
+  }
+  return out.slice(0, 20);
 }
 
 /** Fuzzy search over title, artist and tags; `#tag` words must match a tag exactly (case-insensitive). */

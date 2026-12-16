@@ -1285,6 +1285,36 @@ export class RecordSession {
     }
   }
 
+  /** Write one take as a WAV that starts at song time 0 (aligned like the full export), with no mix. */
+  async exportTake(index: number, take: Take): Promise<void> {
+    const app = this.app;
+    const tl = app.timeline;
+    const id = this.songId;
+    if (!tl || !id || this.exporting || this.status !== 'idle') return;
+    this.exportedTo = null;
+    this.message = null;
+    try {
+      this.exporting = `Writing ${take.name}…`;
+      let audio = this.audio.get(take.id);
+      if (!audio) {
+        const bytes = await this.backend.read(id, take.file);
+        if (!bytes) throw new Error('its audio file is missing');
+        audio = decodeWav(bytes).channels[0]!;
+      }
+      const frames = Math.round(((tl.totalMs + EXPORT_TAIL_MS) * TAKE_RATE) / 1000);
+      const dir = await this.backend.exportDir(app.current?.title || 'Fretline song', exportStamp(), app.settings.recording.exportFolder);
+      const ext = this.canFlac ? app.settings.recording.exportFormat : 'wav';
+      const channel = alignTake(audio, take.startMs + take.offsetMs, frames, TAKE_RATE);
+      await this.backend.exportWrite(dir, stemFileName(index, take.name, ext), encodeWav({ sampleRate: TAKE_RATE, channels: [channel] }));
+      this.exportedTo = dir;
+      this.message = `Exported ${take.name}.`;
+    } catch (e) {
+      this.message = `Export failed: ${errText(e)}`;
+    } finally {
+      this.exporting = null;
+    }
+  }
+
   /** The browser build can't encode FLAC, choose a folder in every browser, or open one. */
   get canFlac(): boolean {
     return this.backend.caps?.flac ?? true;

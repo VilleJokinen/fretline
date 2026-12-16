@@ -107,6 +107,7 @@ export function editCommandFor(e: EditKey): EditCommand | null {
     if (e.code === 'ArrowDown') return { kind: 'transpose', semitones: e.shiftKey ? -12 : -1 };
     // Ask Claude about the selection: copies a prompt that points Claude at get_selection.
     if (e.shiftKey && e.code === 'KeyC') return { kind: 'askClaude' };
+    if (e.shiftKey && e.code === 'KeyD') return { kind: 'duplicateBar' };
     if (e.shiftKey) return null;
     if (e.code === 'KeyL') return { kind: 'loopSelection' };
     if (e.code === 'KeyA') return { kind: 'selectAll' };

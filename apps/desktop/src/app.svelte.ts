@@ -1507,6 +1507,29 @@ export class App {
     await this.refreshLibrary();
   }
 
+  /** Replace a Fretline song's tags. Not a history entry (the edit is squashed), like a rename. */
+  async setSongTags(entry: SongEntry, tags: string[]): Promise<void> {
+    if (entry.source !== 'imported' || entry.format !== 'json' || !this.library.saveSong) return;
+    if (this.editing && this.current?.id === entry.id) return this.notify('Leave Edit mode before changing this song’s tags.');
+    try {
+      const stored = await this.library.read(entry.id);
+      if (!stored) throw new Error('the song is gone');
+      const text = typeof stored.data === 'string' ? stored.data : new TextDecoder().decode(stored.data);
+      const song = JSON.parse(text) as { meta: { tags?: string[]; revision?: unknown } };
+      const same = JSON.stringify(song.meta.tags ?? []) === JSON.stringify(tags);
+      if (same) return;
+      if (tags.length) song.meta.tags = tags;
+      else delete song.meta.tags;
+      const base = typeof song.meta.revision === 'number' && song.meta.revision >= 1 ? song.meta.revision : 1;
+      this.markOwnWrite(entry.id);
+      await this.library.saveSong(entry.id, JSON.stringify(song, null, 2) + '\n', base, true);
+    } catch (e) {
+      this.notify(`Couldn't change tags on ${entry.title}: ${(e as Error).message}`);
+      return;
+    }
+    await this.refreshLibrary();
+  }
+
   setLibrarySort(sort: LibrarySort): void {
     this.updateSettings((s) => (s.library.sort = sort));
   }
@@ -2398,6 +2421,8 @@ export class App {
         return this.setLoopStart();
       case 'loopEnd':
         return this.setLoopEnd();
+      case 'loopClear':
+        return this.clearLoop();
       case 'prevBar':
         return this.stepBar(-1);
       case 'nextBar':

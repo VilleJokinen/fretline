@@ -7,6 +7,8 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 ### Added
 
 - Right-click menus in the library (song rows and the list background), opened with right-click, the Menu key, Shift+F10 or a long press. Shift+right-click and text fields keep the native menu.
+- Library rows: Edit tags… (per-song tags, no history entry) and Show in folder (desktop).
+- Shift+L clears the loop, Ctrl+Shift+D duplicates the bar in Edit mode, and each take in the Record panel has an export button (one WAV lined up with the song).
 
 ### Fixed
 

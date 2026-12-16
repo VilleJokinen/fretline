@@ -455,6 +455,32 @@ test.describe('context menus', () => {
     await expect(library(page).locator('.title')).toHaveCount(0);
   });
 
+  test('Edit tags… saves tags that the Tags filter then lists', async ({ page }) => {
+    const song = JSON.parse(readFileSync(join(FIXTURES, 'valid/minimal.json'), 'utf8'));
+    song.meta.title = 'Zz Tag Me';
+    await importFile(page, 'tagme.json', JSON.stringify(song));
+    await row(page, 'Zz Tag Me')
+      .locator('.row')
+      .click({ button: 'right', position: { x: 20, y: 10 } });
+    await menu(page).getByRole('menuitem', { name: 'Edit tags…' }).click();
+    await page.getByRole('dialog').getByRole('combobox').fill('Zz Riff, zz-slow');
+    await page.keyboard.press('Enter');
+    await expect
+      .poll(() => page.evaluate(() => (window as any).fretline.entries.find((e: any) => e.title === 'Zz Tag Me')?.tags))
+      .toEqual(['Zz Riff', 'zz-slow']);
+    await library(page).getByRole('button', { name: /^Tags/ }).click();
+    await expect(library(page).getByText('Zz Riff')).toBeVisible();
+    await expect(library(page).getByText('zz-slow')).toBeVisible();
+  });
+
+  test('Shift+L clears the loop', async ({ page }) => {
+    await openSong(page, builtins[0]!);
+    await page.evaluate(() => (window as any).fretline.setLoop(0, 1, true));
+    expect(await page.evaluate(() => !!(window as any).fretline.loop)).toBe(true);
+    await page.locator('body').press('Shift+L');
+    expect(await page.evaluate(() => (window as any).fretline.loop)).toBeNull();
+  });
+
   test('right-click in the search box keeps the native menu', async ({ page }) => {
     await library(page).getByRole('searchbox').click({ button: 'right' });
     await expect(menu(page)).toHaveCount(0);

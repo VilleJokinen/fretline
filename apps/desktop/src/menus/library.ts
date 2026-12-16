@@ -21,6 +21,10 @@ export interface LibraryMenuHost {
   showHistory?: (e: SongEntry) => void | Promise<unknown>;
   /** Make an editable copy of a demo song. Undefined when the editor is off. */
   copyDemo?: (e: SongEntry) => void | Promise<unknown>;
+  /** Present only where tags can be written. */
+  editTags?: (e: SongEntry) => void;
+  /** Present only on the desktop app. */
+  reveal?: (e: SongEntry) => void | Promise<unknown>;
   invite(e: SongEntry): void | Promise<unknown>;
   copyShared(e: SongEntry): void | Promise<unknown>;
   askLeave(e: SongEntry): void;
@@ -51,7 +55,9 @@ export function songRowMenu(h: LibraryMenuHost, e: SongEntry): MenuItem[] {
     return items;
   }
   items.push({ kind: 'action', label: 'Rename…', run: () => h.startRename(e) });
+  if (h.editTags && e.format === 'json') items.push({ kind: 'action', label: 'Edit tags…', run: () => h.editTags!(e) });
   if (h.showHistory && e.format === 'json') items.push({ kind: 'action', label: 'History…', run: () => void h.showHistory!(e) });
+  if (h.reveal) items.push({ kind: 'action', label: 'Show in folder', run: () => void h.reveal!(e) });
   if (h.openShare || e.format === 'json') items.push({ kind: 'separator' });
   if (h.openShare) items.push({ kind: 'action', label: 'Share as .fretline…', run: () => void h.openShare!(e) });
   if (e.format === 'json') items.push({ kind: 'action', label: 'Make shared', run: () => void h.makeShared(e) });

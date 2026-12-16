@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { clampPosition, isMenuKey, keepsNativeMenu, step, tidy, typeahead, type MenuItem } from '../src/menus/menu.ts';
 import { libraryBackgroundMenu, songRowMenu, type LibraryMenuHost } from '../src/menus/library.ts';
-import type { SongEntry } from '../src/library/library.ts';
+import { parseTagInput, type SongEntry } from '../src/library/library.ts';
+import { editCommandFor } from '../src/editor/keys.ts';
 
 const act = (label: string, disabled?: string): MenuItem => ({ kind: 'action', label, run: () => {}, disabled });
 const sep: MenuItem = { kind: 'separator' };
@@ -133,5 +134,30 @@ describe('library menus', () => {
     run(items, 'Show example songs');
     expect(h.calls).toEqual(['examples false']);
     expect(labels(libraryBackgroundMenu(host()))).not.toContain('New song');
+  });
+});
+
+describe('tags, reveal and the small commands', () => {
+  test('parseTagInput trims, drops #, de-duplicates ignoring case and caps the count', () => {
+    expect(parseTagInput(' riff, #Drop C# ,RIFF,, slow\nexercise ')).toEqual(['riff', 'Drop C#', 'slow', 'exercise']);
+    expect(parseTagInput('')).toEqual([]);
+    expect(parseTagInput(Array.from({ length: 30 }, (_, i) => `t${i}`).join(','))).toHaveLength(20);
+  });
+
+  test('Edit tags and Show in folder appear only where supported', () => {
+    const base = songRowMenu(host(), entry({}));
+    expect(labels(base)).not.toContain('Edit tags…');
+    expect(labels(base)).not.toContain('Show in folder');
+    const h = host({ editTags: () => {}, reveal: () => {} });
+    const items = songRowMenu(h, entry({ id: 'a' }));
+    expect(labels(items)).toEqual(['Open', 'Rename…', 'Edit tags…', 'Show in folder', 'Make shared', 'Remove from library']);
+    run(items, 'Show in folder');
+    expect(labels(songRowMenu(h, entry({ format: 'gp' })))).not.toContain('Edit tags…');
+  });
+
+  test('Ctrl+Shift+D duplicates the bar, Ctrl+D still the selection', () => {
+    const key = (shiftKey: boolean) => ({ key: 'd', code: 'KeyD', ctrlKey: true, metaKey: false, shiftKey, altKey: false });
+    expect(editCommandFor(key(true))?.kind).toBe('duplicateBar');
+    expect(editCommandFor(key(false))?.kind).toBe('duplicateSelection');
   });
 });
