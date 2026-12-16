@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { type Song, BASS_TUNINGS, GUITAR_TUNINGS, newSong, parsePitch, pitchName, toAlphaTex, validate } from '../src/index.ts';
+import { type Song, BASS_TUNINGS, bassPresetFor, bassPresetNames, GUITAR_TUNINGS, newSong, parsePitch, pitchName, toAlphaTex, validate } from '../src/index.ts';
 
 const errors = (s: Song) => validate(s).diagnostics.filter((d) => d.severity === 'error');
 
@@ -38,5 +38,17 @@ describe('newSong', () => {
       expect(errors(s)).toEqual([]);
       expect(toAlphaTex(s).tex).toContain(`\\tuning (${tuning.map((p) => pitchName(parsePitch(p)!)).join(' ')})`);
     }
+  });
+
+  test('4/5-string bass switch keeps the tuning family', () => {
+    expect(bassPresetFor('Standard', 5)).toBe('5-string');
+    expect(bassPresetFor('Eb Standard', 5)).toBe('Eb 5-string');
+    expect(bassPresetFor('Drop C', 5)).toBe('5-string');
+    expect(bassPresetFor('5-string', 4)).toBe('Standard');
+    expect(bassPresetFor('Drop A 5-string', 4)).toBe('Drop D');
+    expect(bassPresetFor('High C 5-string', 4)).toBe('Standard');
+    expect(bassPresetFor('Standard', 4)).toBe('Standard');
+    expect(bassPresetNames(4)).not.toContain('5-string');
+    expect(bassPresetNames(5)).toContain('High C 5-string');
   });
 });
