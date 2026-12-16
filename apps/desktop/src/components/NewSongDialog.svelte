@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { BASS_FOR_GUITAR, BASS_TUNINGS, GUITAR_TUNINGS, NEW_SONG_LIMITS } from '@fretline/song-core';
+  import { BASS_FOR_GUITAR, BASS_TUNINGS, bassPresetFor, bassPresetNames, GUITAR_TUNINGS, NEW_SONG_LIMITS } from '@fretline/song-core';
   import type { App } from '../app.svelte.ts';
 
   let { app }: { app: App } = $props();
@@ -22,7 +22,13 @@
   let ts = $state('4/4');
   let bars = $state(16);
 
+  const bassStrings = $derived<4 | 5>(BASS_TUNINGS[tuning]?.length === 5 ? 5 : 4);
   const tunings = $derived(kind === 'bass' ? BASS_TUNINGS : GUITAR_TUNINGS);
+  const tuningNames = $derived(kind === 'bass' ? bassPresetNames(bassStrings) : Object.keys(GUITAR_TUNINGS));
+
+  function setBassStrings(n: 4 | 5) {
+    tuning = bassPresetFor(tuning, n);
+  }
 
   $effect(() => {
     if (app.newSongOpen && !dialog.open) {
@@ -60,10 +66,16 @@
       <button type="button" class:on={kind === 'guitar'} aria-pressed={kind === 'guitar'} onclick={() => setKind('guitar')}>Guitar</button>
       <button type="button" class:on={kind === 'bass'} aria-pressed={kind === 'bass'} onclick={() => setKind('bass')}>Bass</button>
     </div>
+    {#if kind === 'bass'}
+      <div class="row" role="group" aria-label="Bass strings">
+        <button type="button" class:on={bassStrings === 4} aria-pressed={bassStrings === 4} onclick={() => setBassStrings(4)}>4 strings</button>
+        <button type="button" class:on={bassStrings === 5} aria-pressed={bassStrings === 5} onclick={() => setBassStrings(5)}>5 strings</button>
+      </div>
+    {/if}
     <label>
       Tuning
       <select bind:value={tuning}>
-        {#each Object.keys(tunings) as name (name)}
+        {#each tuningNames as name (name)}
           <option value={name}>{name}</option>
         {/each}
       </select>

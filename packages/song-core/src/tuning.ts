@@ -57,6 +57,32 @@ export const BASS_FOR_GUITAR: Record<string, string> = {
   'B Standard (7-string)': '5-string',
 };
 
+/** The 5-string bass preset that pairs with each 4-string one. Others fall back to '5-string'. */
+const BASS_FIVE_FOR_FOUR: Record<string, string> = {
+  Standard: '5-string',
+  'Eb Standard': 'Eb 5-string',
+  'Drop D': 'Drop A 5-string',
+};
+
+/** Bass preset names with the given string count (4 or 5), in list order. */
+export function bassPresetNames(strings: 4 | 5): string[] {
+  return Object.entries(BASS_TUNINGS)
+    .filter(([, t]) => t.length === strings)
+    .map(([n]) => n);
+}
+
+/**
+ * The bass preset to switch to when going to `strings` strings from the named tuning.
+ * Keeps the family where there is one (Standard ↔ 5-string); otherwise the plain standard preset.
+ */
+export function bassPresetFor(name: string | undefined, strings: 4 | 5): string {
+  const current = name ? BASS_TUNINGS[name] : undefined;
+  if (current?.length === strings) return name!;
+  if (strings === 5) return (name && BASS_FIVE_FOR_FOUR[name]) || '5-string';
+  const four = Object.entries(BASS_FIVE_FOR_FOUR).find(([, five]) => five === name)?.[0];
+  return four ?? 'Standard';
+}
+
 /**
  * Index (1-based string number) of the first string that is higher than the string above it,
  * or 0 when the tuning descends correctly. Equal pitches are allowed (unison courses).
