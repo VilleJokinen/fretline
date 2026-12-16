@@ -164,6 +164,10 @@ export interface MixerTrack {
   shown: boolean;
   /** GM program the track plays (its sound). */
   program: number;
+  /** −1 (left) … 1 (right). Starts at the song's own pan. */
+  pan: number;
+  /** Reverb send 0 (dry) … 1 (the song's reverb in full). */
+  reverb: number;
 }
 
 export interface LoopState {
@@ -549,7 +553,7 @@ export class App {
   private setupPlayer(p: AlphaTabPlayer): void {
     this.player = p;
     p.masterVolume = this.settings.audio.masterVolume;
-    p.reverb = this.settings.audio.reverb;
+    p.reverb = this.reverbAmount;
     p.compressor = this.settings.audio.compressor;
     p.setMutedSound(this.settings.audio.mutedGuitar);
     p.setStringColors(this.settings.display.tabStringColors);
@@ -779,9 +783,12 @@ export class App {
             mute: t.mute,
             solo: t.solo,
             volume: t.volume,
+            pan: t.pan,
+            reverb: t.reverb,
             ...(t.isPercussion ? { percussion: true } : {}),
           }))
         : null,
+      reverb: tl ? this.reverbAmount : null,
       editor: this.editorState(),
     };
   }
@@ -887,7 +894,7 @@ export class App {
     if (said.length) this.notify(`Claude set ${said.join(', ')}.`);
   }
 
-  /** Claude's set_mixer: mute, solo and volume per track. */
+  /** Claude's set_mixer: mute, solo, volume, pan and reverb per track, and the song's reverb. */
   applyMixerCommand(cmd: MixerCommand): void {
     let changed = 0;
     for (const t of cmd.tracks) {
@@ -896,7 +903,13 @@ export class App {
       this.updateTrack(index, patch);
       changed++;
     }
-    if (changed) this.notify(`Claude changed the mix (${changed} track${changed === 1 ? '' : 's'}).`);
+    const said: string[] = [];
+    if (cmd.reverb !== undefined) {
+      this.setSongReverb(cmd.reverb);
+      said.push(cmd.reverb ? `the song's reverb to ${Math.round(cmd.reverb * 100)} %` : "the song's reverb off");
+    }
+    if (changed) said.unshift(`the mix (${changed} track${changed === 1 ? '' : 's'})`);
+    if (said.length) this.notify(`Claude changed ${said.join(' and ')}.`);
     else this.notify("Claude changed the mix, but those tracks aren't in the open song.");
   }
 
@@ -982,6 +995,10 @@ export class App {
     }
     const view = this.viewState();
     this.goalBpm = view.goalBpm ?? null;
+    // The mix of the outgoing song must not leak into this one's first MIDI.
+    p.clearMix();
+    this.songReverb = view.reverb ?? null;
+    p.reverb = this.reverbAmount;
     this.speed = view.speed ?? 1;
     this.zoom = view.zoom ?? this.settings.display.zoom;
     // A song opened on stage gets its own fit.
@@ -1066,6 +1083,8 @@ export class App {
       mine: view.myTracks ? view.myTracks.includes(t.index) : defaultMine(t.index),
       shown: shown.includes(t.index),
       program: program(t),
+      pan: view.pan?.[t.index] ?? p.songPan(t.index),
+      reverb: view.reverbSend?.[t.index] ?? 1,
     }));
     p.setPrograms(this.programOverrides);
     this.myPartMuted = view.myPartMuted ?? false;
@@ -2128,14 +2147,52 @@ export class App {
     const replaced = this.rec?.replaced ?? new Set<number>();
     const anySolo = this.mixer.some((t) => t.solo);
     const gains = new Map<number, number>();
+    let reload = false;
     for (const t of this.mixer) {
       const muted = t.mute || (this.myPartMuted && t.mine);
       p.setMute(t.index, muted || replaced.has(t.index));
       p.setSolo(t.index, t.solo);
       p.setVolume(t.index, t.volume);
+      if (p.setPan(t.index, t.pan)) reload = true;
+      p.setReverbSend(t.index, t.reverb);
       gains.set(t.index, muted || (anySolo && !t.solo) ? 0 : t.volume);
     }
     this.rec?.applyGains(gains, this.settings.audio.masterVolume);
+    this.rec?.applyMix(new Map(this.mixer.map((t) => [t.index, { pan: t.pan, reverb: t.reverb }])));
+    if (reload) this.scheduleMidiReload();
+  }
+
+  private midiReloadTimer = 0;
+  /**
+   * alphaSynth only hears a new pan in a regenerated MIDI: wait until a pan drag settles, then
+   * reload (playback carries on from where it was). Not while recording (it waits).
+   */
+  private scheduleMidiReload(): void {
+    clearTimeout(this.midiReloadTimer);
+    this.midiReloadTimer = window.setTimeout(() => {
+      if (this.rec && this.rec.status !== 'idle') return this.scheduleMidiReload();
+      this.player?.reloadMidi();
+    }, 250);
+  }
+
+  /** The song's own reverb (saved with the song's view), null = the Settings default. */
+  songReverb = $state<number | null>(null);
+
+  /** Reverb amount playing now: the song's, or the default from Settings. */
+  get reverbAmount(): number {
+    return this.songReverb ?? this.settings.audio.reverb;
+  }
+
+  /** Set the open song's reverb, 0–1; null goes back to the Settings default. */
+  setSongReverb(v: number | null): void {
+    this.songReverb = v === null ? null : Math.min(1, Math.max(0, v));
+    if (this.player) this.player.reverb = this.reverbAmount;
+    this.saveView();
+  }
+
+  /** Synth tracks get their own reverb amount only on the SpessaSynth engine; takes always do. */
+  trackReverbWorks(index: number): boolean {
+    return !!this.player?.perTrackReverb || !!this.rec?.replaced.has(index);
   }
 
   /** Re-apply mutes and volumes (takes changed which synth parts play). */
@@ -2150,7 +2207,7 @@ export class App {
     this.applyLoop();
   }
 
-  updateTrack(index: number, patch: Partial<Pick<MixerTrack, 'mute' | 'solo' | 'volume' | 'mine' | 'shown'>>): void {
+  updateTrack(index: number, patch: Partial<Pick<MixerTrack, 'mute' | 'solo' | 'volume' | 'mine' | 'shown' | 'pan' | 'reverb'>>): void {
     const t = this.mixer[index];
     if (!t) return;
     Object.assign(t, patch);
@@ -2278,7 +2335,7 @@ export class App {
     this.keymap = buildKeymap(this.settings.shortcuts);
     if (this.player) {
       this.player.masterVolume = this.settings.audio.masterVolume;
-      this.player.reverb = this.settings.audio.reverb;
+      this.player.reverb = this.reverbAmount;
       this.player.compressor = this.settings.audio.compressor;
       this.player.setMutedSound(this.settings.audio.mutedGuitar);
       this.player.setAmpSim(this.settings.audio.ampSim);
@@ -2306,12 +2363,15 @@ export class App {
         mute: this.mixer.filter((t) => t.mute).map((t) => t.index),
         solo: this.mixer.filter((t) => t.solo).map((t) => t.index),
         volume: Object.fromEntries(this.mixer.filter((t) => t.volume !== 1).map((t) => [t.index, t.volume])),
+        pan: Object.fromEntries(this.mixer.filter((t) => t.pan !== this.player?.songPan(t.index)).map((t) => [t.index, t.pan])),
+        reverbSend: Object.fromEntries(this.mixer.filter((t) => t.reverb !== 1).map((t) => [t.index, t.reverb])),
         myTracks: this.mixer.filter((t) => t.mine).map((t) => t.index),
         myPartMuted: this.myPartMuted,
         shown: this.mixer.filter((t) => t.shown).map((t) => t.index),
       };
       if (Object.keys(this.programOverrides).length) v.programs = { ...this.programOverrides };
       if (this.goalBpm !== null) v.goalBpm = this.goalBpm;
+      if (this.songReverb !== null) v.reverb = this.songReverb;
       this.store.set(`view.${id}`, v);
     }, 250);
   }
@@ -2978,6 +3038,8 @@ export class App {
             mine: false,
             shown: false,
             program: 0,
+            pan: t.pan ?? 0,
+            reverb: 1,
           };
     });
     if (this.shownBeforeEdit)

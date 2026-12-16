@@ -43,9 +43,13 @@ export interface PlaybackCommand {
   trainer?: boolean;
 }
 
-/** `mixer` command: mute, solo and volume of tracks, by the `index` the heartbeat lists. */
+/**
+ * `mixer` command: mute, solo, volume (0–1), pan (−1…1) and reverb send (0–1) of tracks, by the
+ * `index` the heartbeat lists, and/or the song's reverb (0–1).
+ */
 export interface MixerCommand {
-  tracks: { index: number; mute?: boolean; solo?: boolean; volume?: number }[];
+  tracks: { index: number; mute?: boolean; solo?: boolean; volume?: number; pan?: number; reverb?: number }[];
+  reverb?: number;
 }
 
 /** `sharedEdit` command: Claude's edit of a shared song. `base` is the song Claude read, `song` its new version (both unvalidated Song JSON). */
@@ -80,6 +84,10 @@ export interface TrackReport {
   mute: boolean;
   solo: boolean;
   volume: number;
+  /** −1 (left) … 1 (right). */
+  pan: number;
+  /** Reverb send 0–1. */
+  reverb: number;
   percussion?: boolean;
 }
 
@@ -89,6 +97,8 @@ export interface RuntimeState {
   playing: boolean;
   practice: PracticeReport | null;
   tracks: TrackReport[] | null;
+  /** The open song's reverb 0–1 (its own, or the Settings default). */
+  reverb: number | null;
   /** The tab editor, while open: the MCP server refuses writes to a song with unsaved edits (E_EDITING). */
   editor: {
     songId: string;
@@ -149,9 +159,9 @@ export function parseControlCommand(v: unknown): ControlCommand | null {
   if (typeof v !== 'object' || v === null) return null;
   const c = v as Record<string, unknown>;
   if (c.cmd === 'mixer') {
-    if (!Array.isArray(c.tracks)) return null;
+    if (c.tracks !== undefined && !Array.isArray(c.tracks)) return null;
     const tracks: MixerCommand['tracks'] = [];
-    for (const t of c.tracks) {
+    for (const t of (c.tracks ?? []) as unknown[]) {
       if (typeof t !== 'object' || t === null) continue;
       const r = t as Record<string, unknown>;
       const index = num(r.index);
@@ -160,12 +170,19 @@ export function parseControlCommand(v: unknown): ControlCommand | null {
       const mute = bool(r.mute);
       const solo = bool(r.solo);
       const volume = num(r.volume);
+      const pan = num(r.pan);
+      const reverb = num(r.reverb);
       if (mute !== undefined) out.mute = mute;
       if (solo !== undefined) out.solo = solo;
       if (volume !== undefined && volume >= 0 && volume <= 1) out.volume = volume;
+      if (pan !== undefined && pan >= -1 && pan <= 1) out.pan = pan;
+      if (reverb !== undefined && reverb >= 0 && reverb <= 1) out.reverb = reverb;
       if (Object.keys(out).length > 1) tracks.push(out);
     }
-    return tracks.length ? { cmd: 'mixer', tracks } : null;
+    const reverb = num(c.reverb);
+    const songReverb = reverb !== undefined && reverb >= 0 && reverb <= 1 ? reverb : undefined;
+    if (!tracks.length && songReverb === undefined) return null;
+    return { cmd: 'mixer', tracks, ...(songReverb !== undefined ? { reverb: songReverb } : {}) };
   }
   if (c.cmd === 'sharedEdit') {
     const isObj = (x: unknown) => typeof x === 'object' && x !== null;

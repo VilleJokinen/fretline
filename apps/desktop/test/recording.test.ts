@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { alignTake, exportStamp, fit, MIX_CEILING, MixAccumulator, mixdown, stemFileName } from '../src/recording/mix.ts';
+import { alignTake, exportStamp, fit, MIX_CEILING, MixAccumulator, mixdown, panGains, stemFileName } from '../src/recording/mix.ts';
 import { placeRecording } from '../src/recording/place.ts';
 import { resample } from '../src/recording/resample.ts';
 import { splice } from '../src/recording/splice.ts';
@@ -319,11 +319,11 @@ describe('export mix', () => {
     expect([...fit(s, 4)]).toEqual([1, 2, 3, 0]);
   });
 
-  test('mixes mono at the centre and stereo as is, scaling to avoid clipping', () => {
-    const quiet = mixdown([{ channels: [Float32Array.from([0.5])], volume: 1 }], 1);
+  test('mixes mono at the centre and stereo as is, scaling to avoid clipping', async () => {
+    const quiet = await mixdown([{ channels: [Float32Array.from([0.5])], volume: 1 }], 1);
     expect(quiet.gain).toBe(1);
     expect(quiet.channels[0][0]).toBeCloseTo(0.5 * Math.SQRT1_2);
-    const loud = mixdown(
+    const loud = await mixdown(
       [
         { channels: [Float32Array.from([0.8]), Float32Array.from([0.1])], volume: 1 },
         { channels: [Float32Array.from([0.8]), Float32Array.from([0])], volume: 0.5 },
@@ -343,17 +343,57 @@ describe('export mix', () => {
 });
 
 describe('MixAccumulator', () => {
-  test('adding stems one by one gives the same mix as mixdown', () => {
+  test('adding stems one by one gives the same mix as mixdown', async () => {
     const stems = [
       { channels: [Float32Array.from([0.5, -0.25, 0.9])], volume: 1 },
       { channels: [Float32Array.from([0.1, 0.2, 0.3]), Float32Array.from([0.3, 0.2, 0.1])], volume: 0.8 },
     ];
     const acc = new MixAccumulator(3);
     for (const s of stems) acc.add(s);
-    const a = acc.finish();
-    const b = mixdown(stems, 3);
+    const a = await acc.finish();
+    const b = await mixdown(stems, 3);
     expect(Array.from(a.channels[0])).toEqual(Array.from(b.channels[0]));
     expect(Array.from(a.channels[1])).toEqual(Array.from(b.channels[1]));
     expect(a.gain).toBe(b.gain);
+  });
+
+  test('pans mono stems at equal power and leaves stereo stems alone', async () => {
+    expect(panGains(0)[0]).toBeCloseTo(Math.SQRT1_2);
+    expect(panGains(-1)).toEqual([1, 0]);
+    expect(panGains(1)[0]).toBeCloseTo(0);
+    expect(panGains(1)[1]).toBeCloseTo(1);
+    const acc = new MixAccumulator(1);
+    acc.add({ channels: [Float32Array.from([0.4])], volume: 1, pan: -1 });
+    acc.add({ channels: [Float32Array.from([0.1]), Float32Array.from([0.2])], volume: 1, pan: -1 });
+    const { channels } = await acc.finish();
+    expect(channels[0][0]).toBeCloseTo(0.5);
+    expect(channels[1][0]).toBeCloseTo(0.2);
+  });
+
+  test('sends each stem to the reverb by its amount, with a little less dry', async () => {
+    const acc = new MixAccumulator(2, 0.4);
+    acc.add({ channels: [Float32Array.from([1, 0]), Float32Array.from([1, 0])], volume: 0.5, reverb: 1 });
+    acc.add({ channels: [Float32Array.from([0, 0.5]), Float32Array.from([0, 0.5])], volume: 1, reverb: 0 });
+    const seen: number[][] = [];
+    const { channels } = await acc.finish(async (sl, sr, ol, or, amount) => {
+      seen.push([...sl], [...sr], [amount]);
+      ol[0]! += 0.01;
+      or[0]! += 0.01;
+    });
+    expect(seen[0]).toEqual([0.5, 0]);
+    expect(seen[2]).toEqual([0.4]);
+    // Dry: 0.5 × (1 − 0.25 × 0.4) = 0.45, plus the stand-in reverb's 0.01. The dry stem is untouched.
+    expect(channels[0][0]).toBeCloseTo(0.46);
+    expect(channels[0][1]).toBeCloseTo(0.5);
+  });
+
+  test('no reverb kept or rendered when the song has none', async () => {
+    const acc = new MixAccumulator(1, 0);
+    acc.add({ channels: [Float32Array.from([0.5])], volume: 1, reverb: 1 });
+    let called = false;
+    await acc.finish(async () => {
+      called = true;
+    });
+    expect(called).toBe(false);
   });
 });

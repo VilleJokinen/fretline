@@ -13,6 +13,15 @@
   // Something other than plain playback is going on: say so on the closed button.
   const changed = $derived(muted > 0 || soloed > 0 || app.myPartMuted);
 
+  const panText = (p: number) => (Math.abs(p) < 0.025 ? 'centre' : `${Math.round(Math.abs(p) * 100)} % ${p < 0 ? 'left' : 'right'}`);
+  const panShort = (p: number) => (Math.abs(p) < 0.025 ? 'C' : `${p < 0 ? 'L' : 'R'}${Math.round(Math.abs(p) * 100)}`);
+  const pct = (v: number) => `${Math.round(v * 100)} %`;
+  const songReverb = $derived(app.reverbAmount);
+  const reverbNote = (i: number) =>
+    app.trackReverbWorks(i)
+      ? ''
+      : ' Playback: synth tracks share one reverb on the standard engine (Settings > Audio > Experimental engine plays it per track). Export uses it.';
+
   function onWindowDown(e: PointerEvent) {
     if (app.tracksOpen && box && !box.contains(e.target as Node)) app.tracksOpen = false;
   }
@@ -27,7 +36,7 @@
       aria-expanded={app.tracksOpen}
       aria-haspopup="true"
       onclick={() => (app.tracksOpen = !app.tracksOpen)}
-      title="Tracks: sound, mute, solo, volume ({bindingLabel(app.settings.shortcuts.toggleMixer ?? DEFAULT_SHORTCUTS.toggleMixer)})"
+      title="Tracks: sound, mute, solo, volume, pan, reverb ({bindingLabel(app.settings.shortcuts.toggleMixer ?? DEFAULT_SHORTCUTS.toggleMixer)})"
     >
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" /></svg>
       <span class="long">Tracks · {app.mixer.length}</span><span class="sr">Tracks</span>
@@ -50,7 +59,29 @@
           <span class="dim">{mine.length ? `You play: ${mine.join(', ')}` : 'Star the part you play'}</span>
           <button class="ghost close" onclick={() => (app.tracksOpen = false)} aria-label="Close">×</button>
         </div>
+        <div class="songmix">
+          <label for="song-reverb">Song reverb</label>
+          <input
+            id="song-reverb"
+            type="range"
+            min="0"
+            max="1"
+            step="0.05"
+            value={songReverb}
+            oninput={(e) => app.setSongReverb(Number(e.currentTarget.value))}
+            aria-valuetext={songReverb === 0 ? 'off' : pct(songReverb)}
+            title="Reverb for this song, saved with it"
+          />
+          <span class="dim val">{songReverb === 0 ? 'off' : pct(songReverb)}</span>
+          {#if app.songReverb !== null}
+            <button class="ghost link" onclick={() => app.setSongReverb(null)} title="Use the default reverb from Settings ({pct(app.settings.audio.reverb)})">Use default</button>
+          {:else}
+            <span class="dim">default from Settings</span>
+          {/if}
+        </div>
         <div class="grid">
+          <span class="colhead"></span><span class="colhead"></span><span class="colhead"></span><span class="colhead"></span><span class="colhead"></span><span class="colhead"></span>
+          <span class="colhead dim">Volume</span><span class="colhead dim">Pan</span><span class="colhead dim">Reverb</span>
           {#each app.mixer as t, i (t.index)}
             <div class="trk">
             <button
@@ -93,6 +124,7 @@
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
             </button>
             <input
+              class="vol"
               type="range"
               min="0"
               max="1.5"
@@ -103,10 +135,38 @@
               aria-valuetext="{Math.round(t.volume * 100)} %"
               title="Volume {Math.round(t.volume * 100)} %"
             />
+            <span class="mini pl" aria-hidden="true">Pan</span>
+            <input
+              class="pan"
+              type="range"
+              min="-1"
+              max="1"
+              step="0.05"
+              value={t.pan}
+              oninput={(e) => app.updateTrack(i, { pan: Number(e.currentTarget.value) })}
+              ondblclick={() => app.updateTrack(i, { pan: 0 })}
+              aria-label="{t.name} pan"
+              aria-valuetext={panText(t.pan)}
+              title="Pan {panShort(t.pan)} (double-click: centre)"
+            />
+            <span class="mini rl" aria-hidden="true">Reverb</span>
+            <input
+              class="rev"
+              class:dimmed={!app.trackReverbWorks(t.index)}
+              type="range"
+              min="0"
+              max="1"
+              step="0.05"
+              value={t.reverb}
+              oninput={(e) => app.updateTrack(i, { reverb: Number(e.currentTarget.value) })}
+              aria-label="{t.name} reverb"
+              aria-valuetext={pct(t.reverb)}
+              title="Reverb {pct(t.reverb)} of the song's reverb.{reverbNote(t.index)}"
+            />
             </div>
           {/each}
         </div>
-        <p class="dim foot">★ marks your part; play along mutes it. 1–8 solo, Shift+1–8 mute. The sound you pick is kept with the song.</p>
+        <p class="dim foot">★ marks your part; play along mutes it. 1–8 solo, Shift+1–8 mute. Sound, pan and reverb are kept with the song.</p>
       </div>
     {/if}
   </div>
@@ -148,7 +208,7 @@
     right: 0;
     bottom: calc(100% + 8px);
     z-index: 25;
-    width: 480px;
+    width: 640px;
     max-width: calc(100vw - 24px);
     box-sizing: border-box;
     padding: 10px;
@@ -170,7 +230,7 @@
   }
   .grid {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) 128px auto auto auto 80px;
+    grid-template-columns: auto minmax(0, 1fr) 128px auto auto auto 72px 56px 56px;
     gap: 6px;
     align-items: center;
     max-height: 50vh;
@@ -224,9 +284,42 @@
     height: 14px;
   }
   input[type='range'] {
-    width: 80px;
+    width: 100%;
     min-width: 0;
     margin: 0;
+  }
+  input.dimmed {
+    opacity: 0.5;
+  }
+  .colhead {
+    font-size: 11px;
+    text-align: center;
+  }
+  .mini {
+    display: none;
+    font-size: 11px;
+    color: var(--text-dim);
+  }
+  .songmix label {
+    white-space: nowrap;
+  }
+  .songmix {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 4px 8px;
+    font-size: 13px;
+  }
+  .songmix input {
+    width: 140px;
+  }
+  .songmix .val {
+    min-width: 3.5em;
+  }
+  .link {
+    padding: 0 4px;
+    font-size: 12px;
+    text-decoration: underline;
   }
   .foot {
     margin: 8px 4px 0;
@@ -265,10 +358,7 @@
     }
     .grid {
       max-height: none;
-      grid-template-columns: auto minmax(0, 1fr) 128px auto auto auto minmax(64px, 96px);
-    }
-    input[type='range'] {
-      width: 100%;
+      grid-template-columns: auto minmax(0, 1fr) 128px auto auto auto minmax(56px, 88px) minmax(48px, 64px) minmax(48px, 64px);
     }
   }
   /* Two lines per track: name and buttons, then sound and volume. */
@@ -281,7 +371,8 @@
       grid-template-columns: auto repeat(2, minmax(0, 1fr)) auto auto auto;
       grid-template-areas:
         'star name name solo mute show'
-        'tone tone tone vol vol vol';
+        'tone tone tone vol vol vol'
+        'pl pan pan rl rev rev';
       gap: 6px;
       align-items: center;
       padding: 6px 0;
@@ -297,8 +388,26 @@
       grid-area: tone;
       width: 100%;
     }
-    input[type='range'] {
+    .vol {
       grid-area: vol;
+    }
+    .pan {
+      grid-area: pan;
+    }
+    .rev {
+      grid-area: rev;
+    }
+    .colhead {
+      display: none;
+    }
+    .mini {
+      display: block;
+    }
+    .pl {
+      grid-area: pl;
+    }
+    .rl {
+      grid-area: rl;
     }
     .tiny:nth-of-type(2) {
       grid-area: solo;
