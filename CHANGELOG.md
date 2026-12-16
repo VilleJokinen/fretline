@@ -7,6 +7,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 ### Added
 
 - Right-click menus in the library (song rows and the list background), opened with right-click, the Menu key, Shift+F10 or a long press. Shift+right-click and text fields keep the native menu.
+- Right-click menus in Edit mode: on a note or selection (cut, copy, paste, transpose, length, techniques, bend, delete, properties, loop, play from here, Ask Claude, Harmonize) and a Bar submenu (insert, duplicate, delete, select, tempo/meter/marker, loop). The Menu key opens it at the caret. Right-clicking inside a selection keeps it.
 - Library rows: Edit tags… (per-song tags, no history entry) and Show in folder (desktop).
 - Shift+L clears the loop, Ctrl+Shift+D duplicates the bar in Edit mode, and each take in the Record panel has an export button (one WAV lined up with the song).
 - Pan per track in Tracks (double-click centres). Works for synth tracks, drums and recorded takes, on both audio engines, and in exported audio.

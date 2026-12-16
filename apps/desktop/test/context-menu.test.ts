@@ -3,6 +3,7 @@ import { clampPosition, isMenuKey, keepsNativeMenu, step, tidy, typeahead, type 
 import { libraryBackgroundMenu, songRowMenu, type LibraryMenuHost } from '../src/menus/library.ts';
 import { parseTagInput, type SongEntry } from '../src/library/library.ts';
 import { editCommandFor } from '../src/editor/keys.ts';
+import { editBarMenu, editNoteMenu, editRow, type EditMenuHost } from '../src/menus/edit.ts';
 
 const act = (label: string, disabled?: string): MenuItem => ({ kind: 'action', label, run: () => {}, disabled });
 const sep: MenuItem = { kind: 'separator' };
@@ -159,5 +160,106 @@ describe('tags, reveal and the small commands', () => {
     const key = (shiftKey: boolean) => ({ key: 'd', code: 'KeyD', ctrlKey: true, metaKey: false, shiftKey, altKey: false });
     expect(editCommandFor(key(true))?.kind).toBe('duplicateBar');
     expect(editCommandFor(key(false))?.kind).toBe('duplicateSelection');
+  });
+});
+
+describe('edit menus (CM4)', () => {
+  const host = (over: Partial<EditMenuHost> = {}): EditMenuHost => ({
+    run: () => {},
+    kind: 'guitar',
+    hasClip: true,
+    selectedBeats: 0,
+    harmonize: false,
+    inspectorOpen: false,
+    playing: false,
+    playPause: () => {},
+    ...over,
+  });
+  const labels = (items: MenuItem[]) => items.flatMap((i) => (i.kind === 'separator' ? [] : [i.label]));
+  const find = (items: MenuItem[], label: string): MenuItem | undefined => {
+    for (const i of items) {
+      if (i.kind === 'separator') continue;
+      if (i.label === label) return i;
+      if (i.kind === 'submenu') {
+        const r = find(i.items, label);
+        if (r) return r;
+      }
+    }
+  };
+  const leaves = (items: MenuItem[]): MenuItem[] => items.flatMap((i) => (i.kind === 'submenu' ? leaves(i.items) : [i]));
+
+  test('every item points at an EDIT_HELP row, for every track kind', () => {
+    for (const kind of ['guitar', 'bass', 'drums', 'keys'] as const) {
+      expect(() => editNoteMenu(host({ kind, harmonize: true }))).not.toThrow();
+      expect(() => editBarMenu(host({ kind, harmonize: true }))).not.toThrow();
+    }
+    expect(() => editRow({ kind: 'transpose', semitones: 5 })).toThrow();
+  });
+
+  test('items run the commands and show the keys of the table', () => {
+    const ran: unknown[] = [];
+    const items = editNoteMenu(host({ run: (r) => ran.push(r) }));
+    const cut = find(items, 'Cut');
+    expect(cut).toMatchObject({ kind: 'action', shortcut: 'Ctrl+X' });
+    (cut as Extract<MenuItem, { kind: 'action' }>).run();
+    (find(items, 'Up an octave') as Extract<MenuItem, { kind: 'action' }>).run();
+    (find(items, 'Eighth note') as Extract<MenuItem, { kind: 'action' }>).run();
+    expect(ran).toEqual([{ kind: 'cut' }, { kind: 'transpose', semitones: 12 }, { kind: 'duration', d: 8 }]);
+    expect(find(items, 'Up an octave')).toMatchObject({ shortcut: 'Ctrl+Shift+↑' });
+  });
+
+  test('Paste is disabled with a reason when nothing was copied', () => {
+    expect(find(editNoteMenu(host({ hasClip: false })), 'Paste')).toMatchObject({ disabled: 'Nothing copied yet' });
+    expect(find(editNoteMenu(host()), 'Paste')).toMatchObject({ disabled: undefined });
+    expect(find(editBarMenu(host({ hasClip: false })), 'Paste')).toMatchObject({ disabled: 'Nothing copied yet' });
+  });
+
+  test('items that do not apply to the track kind are left out', () => {
+    const drums = labels(leaves(editNoteMenu(host({ kind: 'drums' }))));
+    expect(drums).not.toContain('Up a semitone');
+    expect(drums).not.toContain('Hammer-on / pull-off');
+    expect(drums).not.toContain('Move to the string above');
+    expect(drums).toContain('Toggle hit');
+    const keys = labels(leaves(editNoteMenu(host({ kind: 'keys' }))));
+    expect(keys).toContain('Up a semitone');
+    expect(keys).not.toContain('Slide');
+    expect(keys).not.toContain('Tie to the previous note');
+    const gtr = labels(leaves(editNoteMenu(host())));
+    expect(gtr).toEqual(expect.arrayContaining(['Slide', 'Bend…', 'Move to the string below', 'Tie to the previous note']));
+  });
+
+  test('labels follow the selection and the playing state', () => {
+    expect(find(editNoteMenu(host()), 'Duplicate selection')).toBeUndefined();
+    expect(find(editNoteMenu(host({ selectedBeats: 4 })), 'Duplicate selection')).toBeDefined();
+    expect(find(editNoteMenu(host({ selectedBeats: 4 })), 'Loop selection')).toBeDefined();
+    expect(find(editBarMenu(host({ playing: true })), 'Pause')).toBeDefined();
+    expect(find(editBarMenu(host()), 'Play from here')).toBeDefined();
+  });
+
+  test('Harmonize shows only when enabled and on a guitar or bass track', () => {
+    expect(find(editBarMenu(host()), 'Harmonize…')).toBeUndefined();
+    expect(find(editBarMenu(host({ harmonize: true })), 'Harmonize…')).toBeDefined();
+    expect(find(editBarMenu(host({ harmonize: true, kind: 'drums' })), 'Harmonize…')).toBeUndefined();
+  });
+
+  test('Properties opens the inspector but never closes it', () => {
+    const ran: unknown[] = [];
+    (find(editBarMenu(host({ run: (r) => ran.push(r) })), 'Tempo, meter, marker…') as Extract<MenuItem, { kind: 'action' }>).run();
+    expect(ran).toEqual([{ kind: 'inspector' }]);
+    (
+      find(editBarMenu(host({ run: (r) => ran.push(r), inspectorOpen: true })), 'Tempo, meter, marker…') as Extract<
+        MenuItem,
+        { kind: 'action' }
+      >
+    ).run();
+    expect(ran).toHaveLength(1);
+  });
+
+  test('the note menu ends with a Bar submenu holding the bar commands', () => {
+    const bar = find(editNoteMenu(host()), 'Bar');
+    expect(bar?.kind).toBe('submenu');
+    expect(labels((bar as Extract<MenuItem, { kind: 'submenu' }>).items)).toEqual(
+      expect.arrayContaining(['Insert bar before', 'Insert bar after', 'Duplicate bar', 'Delete bar']),
+    );
   });
 });
