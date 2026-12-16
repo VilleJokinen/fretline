@@ -4,6 +4,17 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ## [Unreleased]
 
+### Added
+
+- Pan per track in Tracks (double-click centres). Works for synth tracks, drums and recorded takes, on both audio engines, and in exported audio.
+- Song reverb in Tracks, kept with the song. Settings > Audio > Reverb (now "Default reverb") is the default for songs that don't set their own.
+- Reverb amount per track in Tracks. Recorded takes, the experimental engine and exports use it; with the standard engine synth tracks share one reverb in playback (the sliders say so).
+- Claude's `set_mixer` sets pan, per-track reverb and the song's reverb; `get_app_status` reports them.
+
+### Changed
+
+- Exported mixes now include the reverb you hear (stems stay dry).
+
 ### Fixed
 
 - Web: recording no longer fails with "Couldn't open the input: The object can not be found here." when the saved input is gone; it falls back to the default input (and says so), refreshes the device list with names after permission is granted, and shows a clear message for a blocked, missing or busy microphone.

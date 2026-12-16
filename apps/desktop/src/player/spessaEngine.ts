@@ -7,12 +7,13 @@
  * impossible. SpessaSynth's worklet has a dry stereo output per MIDI channel (outputs
  * 2–17; the same signal it mixes into output 0), so each channel gets its own gain and,
  * for distorted guitars, an amp sim. Output 0 (with SpessaSynth's own reverb/chorus)
- * is not used; Fretline's reverb bus sits after the channel mix as before.
+ * is not used. Each channel then goes through its track's pan and its own send into
+ * Fretline's reverb bus (reverb.ts), so pan and reverb are per track here.
  */
 import { Sequencer, WorkletSynthesizer } from 'spessasynth_lib';
 import processorUrl from 'spessasynth_lib/dist/spessasynth_processor.min.js?url';
 import { createAmp, type AmpVoice } from './amp.ts';
-import { reverbFor } from './reverb.ts';
+import { reverbFor, type TrackSend } from './reverb.ts';
 
 /** First worklet output carrying a MIDI channel's dry signal. */
 const CHANNEL_OUTPUT_BASE = 2;
@@ -47,8 +48,14 @@ export class SpessaEngine {
   readonly context: AudioContext;
   private synth: ChannelSynth | null = null;
   private seq: Sequencer | null = null;
-  private readonly master: GainNode;
+  /** Master volume, twice: for the dry signal and for what goes into the reverb. */
+  private readonly master: { dry: GainNode; wet: GainNode };
   private readonly channelIn: GainNode[] = [];
+  /** Per channel, after the amp: the track's pan, then its reverb send. */
+  private readonly channelPan: StereoPannerNode[] = [];
+  private readonly channelSend: TrackSend[] = [];
+  private pans = new Map<number, number>();
+  private reverbSends = new Map<number, number>();
   private channelAmps: (AudioNode | null)[] = new Array<AudioNode | null>(CHANNELS).fill(null);
   private tracks: EngineTrack[] = [];
   private mutes = new Set<number>();
@@ -81,14 +88,19 @@ export class SpessaEngine {
   /** Usable at once (mixer settings are kept); sound starts once {@link init} resolves. */
   constructor() {
     this.context = new AudioContext({ latencyHint: 'interactive' });
-    // Install the reverb bus first so the mix below connects into it (reverb.ts shadows destination).
-    reverbFor(this.context);
-    this.master = this.context.createGain();
-    this.master.connect(this.context.destination);
+    const bus = reverbFor(this.context);
+    this.master = { dry: this.context.createGain(), wet: this.context.createGain() };
+    this.master.dry.connect(bus.direct);
+    this.master.wet.connect(bus.send);
     for (let i = 0; i < CHANNELS; i++) {
       const g = this.context.createGain();
-      g.connect(this.master);
+      const pan = this.context.createStereoPanner();
+      const send = bus.createSend(this.master.dry, this.master.wet);
+      pan.connect(send.input);
+      g.connect(pan);
       this.channelIn.push(g);
+      this.channelPan.push(pan);
+      this.channelSend.push(send);
     }
   }
 
@@ -122,6 +134,7 @@ export class SpessaEngine {
     this.tracks = tracks;
     this.durationMs = durationMs;
     this.metronomeChannel = metronomeChannel;
+    this.applyPans();
     const seq = this.seq;
     if (!seq) {
       this.pendingLoad = { smf, tracks, durationMs, metronomeChannel };
@@ -152,10 +165,10 @@ export class SpessaEngine {
       if (track?.amp) {
         const amp = createAmp(this.context, track.amp);
         input.connect(amp.input);
-        amp.output.connect(this.master);
+        amp.output.connect(this.channelPan[ch]!);
         this.channelAmps[ch] = amp.output;
       } else {
-        input.connect(this.master);
+        input.connect(this.channelPan[ch]!);
       }
     }
   }
@@ -175,6 +188,28 @@ export class SpessaEngine {
   setVolume(track: number, v: number): void {
     this.volumes.set(track, v);
     this.applyGains();
+  }
+  /**
+   * Pan −1 (left) … 1 (right). The MIDI this engine gets has every track centred
+   * (AlphaTabPlayer.loadEngineMidi), so this is the only pan.
+   */
+  setPan(track: number, pan: number): void {
+    this.pans.set(track, pan);
+    this.applyPans();
+  }
+  /** Reverb send 0 (dry) … 1 (the song's reverb in full). */
+  setReverbSend(track: number, amount: number): void {
+    this.reverbSends.set(track, amount);
+    this.applyPans();
+  }
+  private applyPans(): void {
+    const now = this.context.currentTime;
+    for (let ch = 0; ch < CHANNELS; ch++) {
+      const i = this.tracks.findIndex((t) => t.channels.includes(ch));
+      // Channels no track owns (the metronome) stay centred and dry.
+      this.channelPan[ch]!.pan.setTargetAtTime(i < 0 ? 0 : (this.pans.get(i) ?? 0), now, 0.01);
+      this.channelSend[ch]!.amount = i < 0 ? 0 : (this.reverbSends.get(i) ?? 1);
+    }
   }
   /** Replace the SoundFont. Reload the MIDI afterwards so every channel picks its preset again. */
   async setSoundFont(soundFont: ArrayBuffer): Promise<void> {
@@ -221,10 +256,11 @@ export class SpessaEngine {
     if (this.seq) this.seq.playbackRate = value;
   }
   get masterVolume(): number {
-    return this.master.gain.value;
+    return this.master.dry.gain.value;
   }
   set masterVolume(value: number) {
-    this.master.gain.value = value;
+    this.master.dry.gain.value = value;
+    this.master.wet.gain.value = value;
   }
   seekTo(ms: number): void {
     // alphaTab passes playback time (see onPosition); the sequencer wants song time.

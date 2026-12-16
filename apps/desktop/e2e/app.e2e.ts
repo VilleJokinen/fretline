@@ -349,6 +349,35 @@ test('the Tracks popover changes a sound and keeps it across reload', async ({ p
   expect(errors).toEqual([]);
 });
 
+test('the Tracks popover pans a track and sets reverb, while playing, and keeps them across reload', async ({ page }) => {
+  const errors = watchErrors(page);
+  await openSong(page, 'Glass Harbor');
+  await expect.poll(() => page.evaluate(() => (window as any).fretline.soundFontReady), { timeout: 20_000 }).toBe(true);
+  await page.keyboard.press('Space');
+  await expect.poll(async () => (await state(page)).playing).toBe(true);
+  await page.getByRole('button', { name: /^Tracks/ }).click();
+  const pop = page.getByRole('group', { name: 'Tracks' });
+  await pop.getByRole('slider', { name: / pan$/ }).first().fill('-0.5');
+  await pop.locator('input.rev').first().fill('0.25');
+  await pop.getByRole('slider', { name: 'Song reverb' }).fill('0.4');
+  const mix = () =>
+    page.evaluate(() => {
+      const f = (window as any).fretline;
+      return { pan: f.mixer[0].pan, reverb: f.mixer[0].reverb, song: f.reverbAmount };
+    });
+  await expect.poll(mix).toEqual({ pan: -0.5, reverb: 0.25, song: 0.4 });
+  // alphaSynth regenerates the MIDI for a new pan once the drag settles, and playback carries on.
+  await page.waitForTimeout(700);
+  expect((await state(page)).playing).toBe(true);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Space');
+  await page.waitForTimeout(400);
+  await page.reload();
+  await openSong(page, 'Glass Harbor');
+  await expect.poll(mix).toEqual({ pan: -0.5, reverb: 0.25, song: 0.4 });
+  expect(errors).toEqual([]);
+});
+
 test('adds a SoundFont in settings, plays with it, and goes back to the built-in sounds', async ({ page }) => {
   const errors = watchErrors(page);
   const sonivox = readFileSync(join(import.meta.dirname, '../public/soundfont/sonivox.sf2'));

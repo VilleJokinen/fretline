@@ -54,11 +54,22 @@ All alphaTab calls go through `player/AlphaTabPlayer.ts`. No other module import
 
 ## Reverb
 
-alphaSynth (TinySoundFont) has no reverb or chorus, and it mixes every track inside one AudioWorklet with one stereo output. So Fretline has one **whole-mix reverb** (Settings → Audio → Reverb, 0–100 %, off by default), in `player/reverb.ts`:
+alphaSynth (TinySoundFont) has no reverb or chorus, and it mixes every track inside one AudioWorklet with one stereo output. So Fretline has one reverb room on the mix, in `player/reverb.ts`. Its amount is the **song's reverb** (Tracks → Song reverb, kept in the song's `view.json` as `reverb`); a song without one uses **Settings → Audio → Default reverb** (0–100 %, off by default).
+
+- **Per-track reverb** (Tracks → Reverb, 0–100 % of the song's reverb, default 100 %, `view.json` `reverbSend`): a `TrackSend` per track scales the track's dry level (`1 − 0.25·amount·send`) and what it sends into the room (`ReverbBus.direct` / `ReverbBus.send`). It needs the track to reach Web Audio on its own: recorded takes and the SpessaSynth engine's channels. On alphaSynth the synth tracks are already summed, so in playback they all get the full song reverb; the mixer dims their reverb sliders and says so. Exports honour every track's send (below).
 
 - alphaTab connects its worklet to `ctx.destination` and makes a new worklet on every play. The reverb bus shadows `destination` on that context instance (`Object.defineProperty`), so alphaTab connects into the bus, and the bus feeds the real destination. This leans on alphaTab internals (`api.player.output.context`, the `ctx.destination` connect); recheck on an alphaTab upgrade.
 - Dry path: gain only, no added latency, so latency compensation is unchanged. Wet path: a `ConvolverNode` with a generated 2.2 s stereo impulse response, connected only while the amount is above 0.
-- Per-track effects (amp, distortion, chorus, delay on one guitar) aren't possible this way: the mix is already summed. They would need a forked worklet with one output per channel, or a second synced synth. Distorted guitar comes from the SoundFont's distortion/overdrive presets instead.
+- Per-track effects (amp, distortion, chorus, delay on one guitar) aren't possible on alphaSynth: the mix is already summed. They would need a forked worklet with one output per channel, or a second synced synth. Distorted guitar comes from the SoundFont's distortion/overdrive presets instead.
+
+## Pan
+
+Tracks → Pan (−100 % left … 100 % right, double-click centres; `view.json` `pan`, only where it differs from the song's own). A Song JSON track's `pan` (alphaTex `balance`) is where it starts.
+
+- **alphaSynth** pans only through MIDI CC10, which alphaTab writes once per track from `playbackInfo.balance` (0–16). `AlphaTabPlayer` rewrites those CC10 events in `api.midiLoad` with the mixer's pan (7-bit, `panCc`). A changed pan needs a new MIDI, and loading one stops playback, so the app waits until a pan drag settles (250 ms), then pauses, regenerates and plays on. Not while recording.
+- **SpessaSynth** gets MIDI with every track centred and pans each channel live with a `StereoPannerNode` after the amp sim.
+- **Takes** pan with a `StereoPannerNode` per track (equal power, mono in).
+- **Export** (docs/16#export): synth stems are rendered with the mixer's pans written into the export MIDI (balance), so stems are panned as heard. Take stems stay mono files; the mix places them with equal-power gains (`panGains`). The mix also gets the song's reverb with each track's send, convolved offline in 30 s chunks (`addReverbOffline`, same impulse response). Stems are written dry.
 
 ## SpessaSynth engine (experimental)
 
@@ -67,7 +78,7 @@ Settings → Audio → Experimental → "New audio engine (SpessaSynth)" (`setti
 - alphaTab runs in `PlayerMode.EnabledExternalMedia`: it still renders, owns the cursor, loop range and speed, but plays nothing. `AlphaTabPlayer` sets `SpessaEngine` as the external-media handler; the engine reports its position every 15 ms through `output.updatePosition`.
 - alphaTab's time axis without sync points is playback time (song time ÷ speed), so the engine divides by the rate when reporting and multiplies on `seekTo`.
 - The MIDI is generated from the score again in SMF1 mode (`AlphaSynthMidiFileHandler(midi, true)`): alphaTab's own player uses MIDI 2.0 per-note bends, which a .mid can't hold. Multi-note bends may be off.
-- SpessaSynth's worklet has 18 outputs: 0 is its mix with its own reverb/chorus, 2–17 are each MIDI channel's dry signal (the same signal it sums into 0). Fretline uses 2–17: one gain per channel (mute/solo/volume), then the master gain and the reverb bus.
+- SpessaSynth's worklet has 18 outputs: 0 is its mix with its own reverb/chorus, 2–17 are each MIDI channel's dry signal (the same signal it sums into 0). Fretline uses 2–17: one gain per channel (mute/solo/volume), the amp sim, the track's pan, then its reverb send into the master gains and the reverb bus. The metronome channel stays centred and dry.
 - **Amp sim** (`settings.audio.ampSim`, on by default with the engine): tracks on GM distortion (30) or overdrive (29) are played as clean electric (27) through `createAmp` (pre-EQ, tanh WaveShaper with 4× oversampling, cab EQ). The score keeps its program.
 - **Metronome:** alphaTab plays its metronome only through its own synth, so one click per beat of every played bar is written into the MIDI on the first channel no track uses (GM woodblock, high note on the downbeat). That channel's gain follows the metronome setting. With all 15 melodic channels taken there is no metronome.
 - **Count-in:** `play()` schedules one bar of clicks on the audio clock (`noteOn` with a time), then starts the sequencer by timer after the bar (a few ms of jitter). alphaTab sees no position change meanwhile, so `countingIn` works as before.

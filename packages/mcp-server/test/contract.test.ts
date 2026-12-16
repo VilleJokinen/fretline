@@ -38,6 +38,7 @@ test('readAppStatus understands the shared heartbeat', async () => {
     version: hb.version,
     openSongId: hb.openSongId,
     position: hb.position,
+    reverb: hb.reverb,
     playing: true,
     practice: hb.practice,
     tracks: hb.tracks,
@@ -62,7 +63,7 @@ test('queuePlayback and queueMixer write exactly the shared command shapes', asy
   const { v: _v, cmd: _c, createdAt, ...fields } = pb;
   await queuePlayback(t.root, fields, new Date(createdAt));
   const mx = fixture('mixer-command.json');
-  await queueMixer(t.root, mx.tracks, new Date(new Date(mx.createdAt).getTime() + 1));
+  await queueMixer(t.root, mx.tracks, new Date(new Date(mx.createdAt).getTime() + 1), mx.reverb);
   const dir = join(t.root, 'runtime', 'commands');
   const [a, b] = readdirSync(dir).sort();
   expect(JSON.parse(readFileSync(join(dir, a!), 'utf8'))).toEqual(pb);

@@ -140,3 +140,13 @@ describe('PlaybackClock getters', () => {
     expect(c.now()).toBeCloseTo(500);
   });
 });
+
+describe('mergeViewState mix', () => {
+  test('keeps pans, reverb sends and the song reverb in range', () => {
+    const v = mergeViewState({ pan: { 0: -0.5, 1: 3, x: 1 }, reverbSend: { 2: 0.25, 3: -1 }, reverb: 1.4 });
+    expect(v.pan).toEqual({ 0: -0.5, 1: 1 });
+    expect(v.reverbSend).toEqual({ 2: 0.25, 3: 0 });
+    expect(v.reverb).toBe(1);
+    expect(mergeViewState({ pan: 'left', reverb: 'x' })).toEqual({});
+  });
+});

@@ -627,14 +627,15 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
       title: 'Get Fretline app status',
       description:
         'Tells whether the Fretline app is running, which song is open, where playback is, the practice state (speed, loop, metronome, trainer), ' +
-        'the mixer tracks (their index, mute, solo, volume) and the sound settings. Use it to check before referring to what the user is playing or hearing, and to read the result of control_playback and set_mixer.',
+        "the mixer tracks (their index, mute, solo, volume, pan, reverb), the song's reverb and the sound settings. Use it to check before referring to what the user is playing or hearing, and to read the result of control_playback and set_mixer.",
       inputSchema: z.object({}),
       annotations: { readOnlyHint: true },
     },
     async () =>
       guard(log, 'get_app_status', async () => {
         const [s, audio] = await Promise.all([readAppStatus(root, ctx.now().getTime()), readAudioStatus(root)]);
-        const sound = `Sounds: ${audio.soundFont === 'default' ? 'built-in' : audio.soundFont}, reverb ${Math.round(audio.reverb * 100)} %.`;
+        const songReverb = s.reverb !== undefined ? ` This song's reverb ${Math.round(s.reverb * 100)} %.` : '';
+        const sound = `Sounds: ${audio.soundFont === 'default' ? 'built-in' : audio.soundFont}, default reverb ${Math.round(audio.reverb * 100)} %.${songReverb}`;
         const selected = s.editor && parseSelection(s.editor) ? ' They have beats selected (get_selection shows them).' : '';
         const editing = s.editor
           ? ` The user is editing song ${s.editor.songId} in the tab editor${s.editor.dirty ? ' (unsaved changes)' : ''}.${selected}`
@@ -804,8 +805,8 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
     {
       title: 'Set Fretline mixer',
       description:
-        'Mutes, solos or sets the volume (0–100 %) of tracks in the open song, like the Tracks popover. Name each track by its name or index from get_app_status. ' +
-        'Use it when the user asks to hear a part alone or without it (play-along: mute their instrument). These are per-song view settings, not saved in the song file.',
+        "Mute, solo, volume, pan and reverb share of tracks in the open song (name or index from get_app_status), and the song's reverb. " +
+        'Per-song app settings, not saved in the song file. Standard engine: synth tracks share one reverb in playback (takes and exports get per-track).',
       inputSchema: z.object({
         tracks: z
           .array(
@@ -814,15 +815,19 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
               mute: z.boolean().optional(),
               solo: z.boolean().optional(),
               volumePercent: z.number().min(0).max(100).optional(),
+              pan: z.number().min(-100).max(100).optional().describe('-100 left, 100 right'),
+              reverbPercent: z.number().min(0).max(100).optional().describe('default 100'),
             }),
           )
-          .min(1)
-          .max(32),
+          .max(32)
+          .optional(),
+        songReverbPercent: z.number().min(0).max(100).optional(),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     },
-    async ({ tracks }) =>
+    async ({ tracks = [], songReverbPercent }) =>
       guard(log, 'set_mixer', async () => {
+        if (!tracks.length && songReverbPercent === undefined) throw new ToolError('E_INVALID', 'Pass tracks and/or songReverbPercent.');
         const status = await readAppStatus(root, ctx.now().getTime());
         const mixer = status.tracks;
         if (!status.running || !mixer?.length)
@@ -842,17 +847,31 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
                 tracks: mixer.map((m) => ({ index: m.index, name: m.name })),
               },
             );
-          if (t.mute === undefined && t.solo === undefined && t.volumePercent === undefined)
-            throw new ToolError('E_INVALID', `Track "${t.track}": pass mute, solo or volumePercent.`);
+          if (
+            t.mute === undefined &&
+            t.solo === undefined &&
+            t.volumePercent === undefined &&
+            t.pan === undefined &&
+            t.reverbPercent === undefined
+          )
+            throw new ToolError('E_INVALID', `Track "${t.track}": pass mute, solo, volumePercent, pan or reverbPercent.`);
           return {
             index: found[0]!.index,
             ...(t.mute !== undefined ? { mute: t.mute } : {}),
             ...(t.solo !== undefined ? { solo: t.solo } : {}),
             ...(t.volumePercent !== undefined ? { volume: Math.round(t.volumePercent) / 100 } : {}),
+            ...(t.pan !== undefined ? { pan: Math.round(t.pan) / 100 } : {}),
+            ...(t.reverbPercent !== undefined ? { reverb: Math.round(t.reverbPercent) / 100 } : {}),
           };
         });
-        await queueMixer(root, changes, ctx.now());
-        return ok('Applying in Fretline.', { queued: true, appRunning: true, tracks: changes });
+        const reverb = songReverbPercent !== undefined ? Math.round(songReverbPercent) / 100 : undefined;
+        await queueMixer(root, changes, ctx.now(), reverb);
+        return ok('Applying in Fretline.', {
+          queued: true,
+          appRunning: true,
+          tracks: changes,
+          ...(reverb !== undefined ? { songReverb: reverb } : {}),
+        });
       }),
   );
 

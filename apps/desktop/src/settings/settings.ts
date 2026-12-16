@@ -119,6 +119,12 @@ export interface ViewState {
   mute?: number[];
   solo?: number[];
   volume?: Record<number, number>;
+  /** Track index → pan −1…1, where it differs from the song's own. */
+  pan?: Record<number, number>;
+  /** Track index → reverb send 0–1 (1 when left out). */
+  reverbSend?: Record<number, number>;
+  /** The song's reverb 0–1; left out = the Settings default (`audio.reverb`). */
+  reverb?: number;
   myTracks?: number[];
   myPartMuted?: boolean;
   /** Track indices drawn in the score. */
@@ -350,6 +356,18 @@ export function mergeViewState(stored: unknown): ViewState {
     v.volume = {};
     for (const [k, val] of Object.entries(stored.volume)) if (isNum(val)) v.volume[Number(k)] = clamp(val as number, [0, 1.5]);
   }
+  const perTrack = (x: unknown, range: readonly [number, number]): Record<number, number> | undefined => {
+    if (!isObj(x)) return undefined;
+    const out: Record<number, number> = {};
+    for (const [k, val] of Object.entries(x))
+      if (Number.isInteger(Number(k)) && Number(k) >= 0 && isNum(val)) out[Number(k)] = clamp(val as number, range);
+    return Object.keys(out).length ? out : undefined;
+  };
+  const pan = perTrack(stored.pan, [-1, 1]);
+  if (pan) v.pan = pan;
+  const reverbSend = perTrack(stored.reverbSend, [0, 1]);
+  if (reverbSend) v.reverbSend = reverbSend;
+  if (isNum(stored.reverb)) v.reverb = clamp(stored.reverb as number, [0, 1]);
   const loop = stored.loop;
   if (isObj(loop) && Number.isInteger(loop.firstBar) && Number.isInteger(loop.lastBar)) {
     // Same normalisation as setLoop(): bars are 0-based and the range is ordered.

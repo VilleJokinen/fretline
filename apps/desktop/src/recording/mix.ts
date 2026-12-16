@@ -1,17 +1,28 @@
 /** WAV export (docs/16#export): stems aligned to song time 0, and a stereo mixdown. */
+import { dryLevel } from '../player/reverb.ts';
 
 export interface Stem {
   /** 1 (take) or 2 (synth) channels, all `frames` long, sample 0 = song time 0. */
   channels: Float32Array[];
   /** Mixer volume applied in the mix (stems themselves are written at unity). */
   volume: number;
+  /**
+   * Mixer pan −1 (left) … 1 (right) of a mono stem in the mix. Stereo (synth) stems come
+   * already panned from the renderer, so this is ignored for them.
+   */
+  pan?: number;
+  /** Reverb send 0–1 (1 = the song's reverb in full). */
+  reverb?: number;
+}
+
+/** Equal-power gains of a mono signal at `pan` (−1…1); centre is √½ on both sides. */
+export function panGains(pan: number): [number, number] {
+  const a = ((Math.min(1, Math.max(-1, pan)) + 1) * Math.PI) / 4;
+  return [Math.cos(a), Math.sin(a)];
 }
 
 /** Peak the mix is scaled down to when the sum would clip: −0.3 dBFS. */
 export const MIX_CEILING = Math.pow(10, -0.3 / 20);
-/** A mono take sits in the centre of the stereo mix at constant power. */
-const CENTER = Math.SQRT1_2;
-
 /** A take's samples on the song timeline: `frames` long, sample k at song time k / rate. */
 export function alignTake(samples: Float32Array, startMs: number, frames: number, rate: number): Float32Array {
   const out = new Float32Array(frames);
@@ -34,37 +45,65 @@ export function fit(channel: Float32Array, frames: number): Float32Array {
  * Stereo mix built one stem at a time, so an export never holds more than one stem next to
  * the mix (a song with many tracks is gigabytes as Float32 otherwise).
  */
+/**
+ * Adds `wetLevel(amount)` of the reverb of the send signal into `outL`/`outR`
+ * (reverb.ts `addReverbOffline` in the app; tests pass their own).
+ */
+export type ReverbRenderer = (
+  sendL: Float32Array,
+  sendR: Float32Array,
+  outL: Float32Array,
+  outR: Float32Array,
+  amount: number,
+) => Promise<void>;
+
 export class MixAccumulator {
   readonly l: Float32Array;
   readonly r: Float32Array;
+  /** What the stems send to the reverb; only kept while the song has reverb. */
+  private readonly sendL: Float32Array | null;
+  private readonly sendR: Float32Array | null;
 
-  constructor(readonly frames: number) {
+  /** `reverb`: the song's reverb amount 0–1, as in playback (reverb.ts). */
+  constructor(
+    readonly frames: number,
+    readonly reverb = 0,
+  ) {
     this.l = new Float32Array(frames);
     this.r = new Float32Array(frames);
+    this.sendL = reverb > 0 ? new Float32Array(frames) : null;
+    this.sendR = reverb > 0 ? new Float32Array(frames) : null;
   }
 
   add(s: Stem): void {
-    const { l, r, frames } = this;
+    const { l, r, frames, sendL, sendR } = this;
     const [a, b] = s.channels;
     if (!a) return;
-    if (b) {
-      for (let i = 0; i < frames; i++) {
-        l[i]! += a[i]! * s.volume;
-        r[i]! += b[i]! * s.volume;
-      }
-    } else {
-      const g = s.volume * CENTER;
-      for (let i = 0; i < frames; i++) {
-        const v = a[i]! * g;
-        l[i]! += v;
-        r[i]! += v;
+    const send = sendL && sendR ? Math.min(1, Math.max(0, s.reverb ?? 1)) : 0;
+    // Same levels as the live TrackSend: a little less dry the more of it goes to the room.
+    const dry = s.volume * dryLevel(this.reverb, send);
+    const wet = s.volume * send;
+    const [gl, gr] = b ? [1, 1] : panGains(s.pan ?? 0);
+    const right = b ?? a;
+    for (let i = 0; i < frames; i++) {
+      const vl = a[i]! * gl;
+      const vr = right[i]! * gr;
+      l[i]! += vl * dry;
+      r[i]! += vr * dry;
+      if (wet) {
+        sendL![i]! += vl * wet;
+        sendR![i]! += vr * wet;
       }
     }
   }
 
-  /** The mix, turned down in place to stay under MIX_CEILING. `gain` is 1 if it didn't need to be. */
-  finish(): { channels: [Float32Array, Float32Array]; gain: number } {
+  /**
+   * The mix with its reverb, turned down in place to stay under MIX_CEILING. `gain` is 1 if it
+   * didn't need to be. Without a `renderReverb` the reverb is left out.
+   */
+  async finish(renderReverb?: ReverbRenderer): Promise<{ channels: [Float32Array, Float32Array]; gain: number }> {
     const { l, r, frames } = this;
+    if (renderReverb && this.sendL && this.sendR) await renderReverb(this.sendL, this.sendR, l, r, this.reverb);
     let peak = 0;
     for (let i = 0; i < frames; i++) peak = Math.max(peak, Math.abs(l[i]!), Math.abs(r[i]!));
     const gain = peak > MIX_CEILING ? MIX_CEILING / peak : 1;
@@ -78,7 +117,7 @@ export class MixAccumulator {
 }
 
 /** Sum stems into stereo. Returns the gain applied to stay under MIX_CEILING (1 if none). */
-export function mixdown(stems: readonly Stem[], frames: number): { channels: [Float32Array, Float32Array]; gain: number } {
+export function mixdown(stems: readonly Stem[], frames: number): Promise<{ channels: [Float32Array, Float32Array]; gain: number }> {
   const mix = new MixAccumulator(frames);
   for (const s of stems) mix.add(s);
   return mix.finish();
