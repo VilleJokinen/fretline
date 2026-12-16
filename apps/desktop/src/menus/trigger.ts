@@ -3,9 +3,10 @@ import { isMenuKey, keepsNativeMenu, type MenuItem } from './menu.ts';
 
 export type TriggerOptions = {
   state: ContextMenuState;
-  label: string;
-  /** Built when the menu opens, so it reflects the state at that moment. */
-  items: () => MenuItem[];
+  /** A function is read after `items`, for menus whose title depends on what was hit. */
+  label: string | (() => string);
+  /** Built when the menu opens, so it reflects the state at that moment. `at` is the client point. An empty list opens nothing and leaves the native menu alone. */
+  items: (at: { x: number; y: number }) => MenuItem[];
 };
 
 const LONG_PRESS_MS = 500;
@@ -22,25 +23,28 @@ export function contextMenu(node: HTMLElement, options: TriggerOptions) {
   let start = { x: 0, y: 0 };
   let longPressed = false;
 
-  const open = (x: number, y: number, opener?: HTMLElement | null) =>
-    opts.state.open({ x, y, label: opts.label, items: opts.items(), opener });
+  const open = (x: number, y: number, opener?: HTMLElement | null): boolean => {
+    const items = opts.items({ x, y });
+    if (!items.length) return false;
+    const label = typeof opts.label === 'function' ? opts.label() : opts.label;
+    opts.state.open({ x, y, label, items, opener });
+    return true;
+  };
 
   function onContext(e: MouseEvent) {
     if (e.defaultPrevented || e.shiftKey || keepsNativeMenu(e.target)) return;
-    e.preventDefault();
     // A synthesised contextmenu from the keyboard has no position.
-    if (e.clientX === 0 && e.clientY === 0 && e.detail === 0) return anchorAtFocus();
-    open(e.clientX, e.clientY);
+    const opened = e.clientX === 0 && e.clientY === 0 && e.detail === 0 ? anchorAtFocus() : open(e.clientX, e.clientY);
+    if (opened) e.preventDefault();
   }
-  function anchorAtFocus() {
+  function anchorAtFocus(): boolean {
     const el = (document.activeElement && node.contains(document.activeElement) ? document.activeElement : node) as HTMLElement;
     const r = el.getBoundingClientRect();
-    open(r.left + Math.min(24, r.width / 2), r.bottom - Math.min(8, r.height / 2), el);
+    return open(r.left + Math.min(24, r.width / 2), r.bottom - Math.min(8, r.height / 2), el);
   }
   function onKey(e: KeyboardEvent) {
     if (!isMenuKey(e) || e.defaultPrevented || keepsNativeMenu(e.target)) return;
-    e.preventDefault();
-    anchorAtFocus();
+    if (anchorAtFocus()) e.preventDefault();
   }
   function cancel() {
     clearTimeout(timer);
@@ -52,8 +56,7 @@ export function contextMenu(node: HTMLElement, options: TriggerOptions) {
     start = { x: e.clientX, y: e.clientY };
     cancel();
     timer = setTimeout(() => {
-      longPressed = true;
-      open(start.x, start.y);
+      longPressed = open(start.x, start.y);
     }, LONG_PRESS_MS);
   }
   function onMove(e: PointerEvent) {

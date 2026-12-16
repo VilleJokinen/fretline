@@ -4,6 +4,8 @@
   import { writtenIndexesOf, type NoteInfo } from '@fretline/song-core';
   import { barIndexAtTick, msToTick } from '../player/timeline.ts';
   import { followScrollLeft } from '../views/follow.ts';
+  import { contextMenu } from '../menus/trigger.ts';
+  import { isMenuKey, keepsNativeMenu } from '../menus/menu.ts';
 
   let { app }: { app: App } = $props();
 
@@ -224,6 +226,29 @@
     });
   }
 
+  // Right-click, long press and the Menu key / Shift+F10 open the Edit-mode menus (docs/23 CM4).
+  let menuLabel = 'Score';
+  const menuOptions = $derived({
+    state: app.contextMenu,
+    label: () => menuLabel,
+    items: (at: { x: number; y: number }) => {
+      const r = host.getBoundingClientRect();
+      const m = app.editMenuAt({ x: at.x - r.left, y: at.y - r.top });
+      menuLabel = m?.label ?? 'Score';
+      return m?.items ?? [];
+    },
+  });
+
+  function onMenuKey(e: KeyboardEvent) {
+    if (!app.editing || !isMenuKey(e) || e.defaultPrevented || keepsNativeMenu(e.target)) return;
+    if ((e.target as HTMLElement | null)?.closest('dialog[open], [data-own-keys]') || document.querySelector('dialog[open]')) return;
+    const m = app.editMenuAt(null);
+    if (!m) return;
+    e.preventDefault();
+    const box = caretEl.getBoundingClientRect();
+    app.contextMenu.open({ x: box.left, y: box.bottom, label: m.label, items: m.items });
+  }
+
   function onPointerUp() {
     drag = null;
   }
@@ -310,10 +335,13 @@
   });
 </script>
 
+<svelte:window onkeydown={onMenuKey} />
+
 <div class="scroller" class:horizontal={app.view !== 'page'} class:editing={app.editing} class:centred={app.practiceMode} bind:this={scroller}>
   <!-- svelte-ignore a11y_no_static_element_interactions (the keyboard moves the caret directly) -->
   <div
     class="stage"
+    use:contextMenu={menuOptions}
     onpointerdown={onPointerDown}
     onpointermove={onPointerMove}
     onpointerup={onPointerUp}

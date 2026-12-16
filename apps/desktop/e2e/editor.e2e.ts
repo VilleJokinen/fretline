@@ -665,3 +665,79 @@ test('Harmonize writes a 3rd above on a new track, then Undo takes it back', asy
   await expect(strip).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test.describe('edit-mode context menus', () => {
+  const menu = (page: Page) => page.getByRole('menu');
+  const beatPoint = (page: Page, bar: number, beat: number, string: number) =>
+    page.evaluate(
+      ([b, t, s]) => {
+        const a = (window as any).fretline;
+        const box = a.player.caretBox(a.editTrack, b, t, s);
+        const host = document.querySelector('.stage .host')!.getBoundingClientRect();
+        return { x: host.left + box.x + box.w / 2, y: host.top + box.y + box.h / 2 };
+      },
+      [bar, beat, string],
+    );
+
+  test('right-click a note: menu, caret moves, Duplicate bar runs, Esc returns focus', async ({ page }) => {
+    await importAndEdit(page);
+    const p = await beatPoint(page, 0, 2, 3);
+    await page.mouse.click(p.x, p.y, { button: 'right' });
+    await expect(menu(page)).toBeVisible();
+    await expect(menu(page)).toHaveAttribute('aria-label', 'Bar 1, beat 3');
+    expect(await caret(page)).toMatchObject({ bar: 0, beat: 2 });
+    await expect(menu(page).getByRole('menuitem', { name: /^Paste/ })).toHaveAttribute('aria-disabled', 'true');
+    await page.keyboard.press('Escape');
+    await expect(menu(page)).toHaveCount(0);
+
+    const bars = async () => (await editSong(page)).sections.reduce((n: number, s: any) => n + s.bars.length, 0);
+    const before = await bars();
+    await page.mouse.click(p.x, p.y, { button: 'right' });
+    await menu(page).getByRole('menuitem', { name: 'Bar', exact: true }).click();
+    await menu(page)
+      .getByRole('menuitem', { name: /^Duplicate bar/ })
+      .click();
+    await expect.poll(bars).toBe(before + 1);
+    await page.keyboard.press('Control+z');
+    await expect.poll(bars).toBe(before);
+  });
+
+  test('right-click inside a selection keeps it; outside it moves the caret', async ({ page }) => {
+    await importAndEdit(page);
+    await page.keyboard.press('Shift+ArrowRight');
+    await page.keyboard.press('Shift+ArrowRight');
+    const sel = () => page.evaluate(() => (window as any).fretline.editSelection);
+    const before = await sel();
+    expect(before).not.toBeNull();
+    const inside = await beatPoint(page, 0, 1, 1);
+    await page.mouse.click(inside.x, inside.y, { button: 'right' });
+    await expect(menu(page)).toHaveAttribute('aria-label', '3 beats selected');
+    expect(await sel()).toEqual(before);
+    await page.keyboard.press('Escape');
+    const outside = await beatPoint(page, 0, 5, 1);
+    await page.mouse.click(outside.x, outside.y, { button: 'right' });
+    expect(await sel()).toBeNull();
+    expect(await caret(page)).toMatchObject({ bar: 0, beat: 5 });
+  });
+
+  test('the Menu key opens the menu at the caret and a menu item types a technique', async ({ page }) => {
+    await importAndEdit(page);
+    await page.keyboard.press('1');
+    await page.keyboard.press('ContextMenu');
+    await expect(menu(page)).toBeVisible();
+    await menu(page).getByRole('menuitem', { name: 'Techniques' }).click();
+    await menu(page).getByRole('menuitem', { name: 'Vibrato' }).click();
+    await expect(menu(page)).toHaveCount(0);
+    const beat = (await editSong(page)).sections[0].bars[0].tracks.gtr.beats[0];
+    expect(JSON.stringify(beat)).toContain('"v"');
+  });
+
+  test('Shift+right-click keeps the native menu', async ({ page }) => {
+    await importAndEdit(page);
+    const p = await beatPoint(page, 0, 1, 1);
+    await page.keyboard.down('Shift');
+    await page.mouse.click(p.x, p.y, { button: 'right' });
+    await page.keyboard.up('Shift');
+    await expect(menu(page)).toHaveCount(0);
+  });
+});

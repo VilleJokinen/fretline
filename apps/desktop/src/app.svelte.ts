@@ -6,6 +6,8 @@
  * reads `clock` directly and only writes `bar` when the bar changes.
  */
 import { ContextMenuState } from './menus/contextMenu.svelte.ts';
+import { editBarMenu, editNoteMenu, type EditMenuHost } from './menus/edit.ts';
+import type { MenuItem } from './menus/menu.ts';
 import { setFullscreen } from './platform/fullscreen.ts';
 import { SMALL_SCREEN_EDIT } from './platform/screen.ts';
 import {
@@ -3185,6 +3187,63 @@ export class App {
     const hadSelection = !!ed.anchor;
     if ((extend ? ed.extendTo(at) : ed.place(at)) || hadSelection) this.editCaret = ed.caret;
     this.editSelection = ed.selection();
+  }
+
+  /** Written bar under a point of the score (host coordinates), or null. */
+  private barAt(x: number, y: number): number | null {
+    const ed = this.editor;
+    const p = this.player;
+    if (!ed || !p) return null;
+    const n = writtenBars(ed.song).length;
+    for (let i = 0; i < n; i++) {
+      const b = p.barBounds(i)?.bar;
+      if (b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return i;
+    }
+    return null;
+  }
+
+  /**
+   * Right-click menu in Edit mode (docs/23 CM4). `pt` is a point of the score in host coordinates;
+   * without one (the Menu key) the menu is for the caret. A right-click on a beat outside the
+   * selection moves the caret there; on one inside it, the selection stays. Empty space in a bar gets
+   * the bar menu. Null when there is nothing to offer.
+   */
+  editMenuAt(pt: { x: number; y: number } | null): { label: string; items: MenuItem[] } | null {
+    const ed = this.editor;
+    const p = this.player;
+    if (!this.editing || !ed || !p) return null;
+    let bar: number | null = null;
+    if (pt) {
+      const hit = p.hitTest(pt.x, pt.y);
+      if (hit && hit.trackIndex === this.editTrack) {
+        const inSelection = this.selectionSpans().some((s) => s.bar === hit.masterBar && hit.beat >= s.first && hit.beat <= s.last);
+        if (!inSelection) this.placeCaret(pt.x, pt.y);
+      } else {
+        bar = this.barAt(pt.x, pt.y);
+        if (bar === null) return null;
+        const inSelection = this.selectionSpans().some((s) => s.bar === bar);
+        if (!inSelection) {
+          if (ed.caret.bar !== bar) ed.place({ ...ed.caret, bar, beat: 0 });
+          else ed.anchor = null;
+          this.editCaret = ed.caret;
+          this.editSelection = ed.selection();
+        }
+      }
+    }
+    const sel = this.editSelection;
+    const host: EditMenuHost = {
+      run: (r) => this.runEditRow(r),
+      kind: (ed.kind ?? 'guitar') as EditMenuHost['kind'],
+      hasClip: ed.hasClip,
+      selectedBeats: sel ? rangeBeats(ed.song, sel) : 0,
+      harmonize: this.settings.display.harmonize,
+      inspectorOpen: this.inspectorOpen,
+      playing: this.playing,
+      playPause: () => this.playPause(),
+    };
+    if (bar !== null) return { label: `Bar ${bar + 1}`, items: editBarMenu(host) };
+    const label = host.selectedBeats > 1 ? `${host.selectedBeats} beats selected` : `Bar ${ed.caret.bar + 1}, beat ${ed.caret.beat + 1}`;
+    return { label, items: editNoteMenu(host) };
   }
 
   /** The selection, bar by bar (rendered beat indices), for the score overlay. */
