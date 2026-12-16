@@ -41,6 +41,9 @@ export const BASS_TUNINGS: Record<string, string[]> = {
   'Drop C#': ['F#2', 'C#2', 'G#1', 'C#1'],
   'Drop C': ['F2', 'C2', 'G1', 'C1'],
   '5-string': ['G2', 'D2', 'A1', 'E1', 'B0'],
+  'Eb 5-string': ['Gb2', 'Db2', 'Ab1', 'Eb1', 'Bb0'],
+  'Drop A 5-string': ['G2', 'D2', 'A1', 'E1', 'A0'],
+  'High C 5-string': ['C3', 'G2', 'D2', 'A1', 'E1'],
 };
 
 /** The bass tuning that matches each guitar tuning (same low note, an octave down). */

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { type Song, BASS_TUNINGS, GUITAR_TUNINGS, newSong, validate } from '../src/index.ts';
+import { type Song, BASS_TUNINGS, GUITAR_TUNINGS, newSong, parsePitch, pitchName, toAlphaTex, validate } from '../src/index.ts';
 
 const errors = (s: Song) => validate(s).diagnostics.filter((d) => d.severity === 'error');
 
@@ -28,5 +28,15 @@ describe('newSong', () => {
     expect(s.meta.title).toBe('Untitled');
     expect(s.tempo).toBe(400);
     expect(s.sections![0]!.bars).toHaveLength(1);
+  });
+
+  test('5-string bass: low B string accepts notes and reaches alphaTex', () => {
+    for (const name of ['5-string', 'Eb 5-string', 'Drop A 5-string', 'High C 5-string']) {
+      const tuning = BASS_TUNINGS[name]!;
+      expect(tuning).toHaveLength(5);
+      const s = newSong({ title: 'B5', kind: 'bass', tuning, tempo: 90, timeSignature: [4, 4], bars: 1 });
+      expect(errors(s)).toEqual([]);
+      expect(toAlphaTex(s).tex).toContain(`\\tuning (${tuning.map((p) => pitchName(parsePitch(p)!)).join(' ')})`);
+    }
   });
 });
