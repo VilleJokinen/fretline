@@ -1,7 +1,13 @@
 /** Context menu model (docs/23): plain data plus the pure helpers the component and tests share. */
 
 export type MenuItem =
-  | { kind: 'action'; label: string; run: () => void; shortcut?: string; /** Reason it can't run now; the item stays focusable. */ disabled?: string }
+  | {
+      kind: 'action';
+      label: string;
+      run: () => void;
+      shortcut?: string;
+      /** Reason it can't run now; the item stays focusable. */ disabled?: string;
+    }
   | { kind: 'check'; label: string; checked: boolean; run: () => void }
   | { kind: 'submenu'; label: string; items: MenuItem[] }
   | { kind: 'separator' };

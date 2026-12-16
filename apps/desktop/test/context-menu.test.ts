@@ -54,7 +54,16 @@ describe('menu model', () => {
   });
 });
 
-const entry = (over: Partial<SongEntry>): SongEntry => ({ id: 'x', title: 'X', tags: [], author: 'user', format: 'json', source: 'imported', addedAt: 1, ...over });
+const entry = (over: Partial<SongEntry>): SongEntry => ({
+  id: 'x',
+  title: 'X',
+  tags: [],
+  author: 'user',
+  format: 'json',
+  source: 'imported',
+  addedAt: 1,
+  ...over,
+});
 const labels = (items: MenuItem[]) => items.filter((i) => i.kind !== 'separator').map((i) => (i as { label: string }).label);
 
 function host(over: Partial<LibraryMenuHost> = {}): LibraryMenuHost & { calls: string[] } {

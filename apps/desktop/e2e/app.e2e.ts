@@ -435,16 +435,22 @@ test.describe('context menus', () => {
   });
 
   test('Shift+right-click leaves the native menu alone', async ({ page }) => {
-    await row(page, builtins[0]!).locator('.row').click({ button: 'right', modifiers: ['Shift'] });
+    await row(page, builtins[0]!)
+      .locator('.row')
+      .click({ button: 'right', modifiers: ['Shift'] });
     await expect(menu(page)).toHaveCount(0);
   });
 
   test('the list background menu sorts and toggles the demos', async ({ page }) => {
-    await library(page).locator('ul').click({ button: 'right', position: { x: 4, y: 2 } });
+    await library(page)
+      .locator('ul')
+      .click({ button: 'right', position: { x: 4, y: 2 } });
     await menu(page).getByRole('menuitem', { name: 'Sort by' }).click();
     await menu(page).getByRole('menuitemcheckbox', { name: 'Title' }).click();
     await expect(library(page).locator('.tools select')).toHaveValue('title');
-    await library(page).locator('ul').click({ button: 'right', position: { x: 4, y: 2 } });
+    await library(page)
+      .locator('ul')
+      .click({ button: 'right', position: { x: 4, y: 2 } });
     await menu(page).getByRole('menuitemcheckbox', { name: 'Show example songs' }).click();
     await expect(library(page).locator('.title')).toHaveCount(0);
   });
