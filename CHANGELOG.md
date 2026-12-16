@@ -4,6 +4,10 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ## [Unreleased]
 
+### Added
+
+- Right-click menus in the library (song rows and the list background), opened with right-click, the Menu key, Shift+F10 or a long press. Shift+right-click and text fields keep the native menu.
+
 ### Fixed
 
 - Web: recording no longer fails with "Couldn't open the input: The object can not be found here." when the saved input is gone; it falls back to the default input (and says so), refreshes the device list with names after permission is granted, and shows a clear message for a blocked, missing or busy microphone.

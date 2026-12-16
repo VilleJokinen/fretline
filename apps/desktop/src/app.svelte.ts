@@ -5,6 +5,7 @@
  * Per-frame work (cursor, tints, scrolling) never goes through here: ScoreView
  * reads `clock` directly and only writes `bar` when the bar changes.
  */
+import { ContextMenuState } from './menus/contextMenu.svelte.ts';
 import { setFullscreen } from './platform/fullscreen.ts';
 import { SMALL_SCREEN_EDIT } from './platform/screen.ts';
 import {
@@ -246,6 +247,8 @@ export class App {
   /** The Tracks dialog of the editor (add, remove, retune, switch track). */
   trackSetupOpen = $state(false);
   songInfoOpen = $state(false);
+  /** The open right-click menu (docs/23). */
+  contextMenu = new ContextMenuState();
   /** The Harmonize dialog (docs/21). */
   harmonizeOpen = $state(false);
   /** The "Keep / Undo" strip after a harmony: shown while the song is still the one the harmony made. */

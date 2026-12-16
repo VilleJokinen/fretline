@@ -402,3 +402,55 @@ test('the reverb setting routes playback through the reverb bus', async ({ page 
   await page.keyboard.press('Space');
   expect(errors).toEqual([]);
 });
+
+test.describe('context menus', () => {
+  const menu = (page: Page) => page.getByRole('menu');
+
+  test('right-click on a library row opens its menu; Esc closes it and returns focus', async ({ page }) => {
+    const song = JSON.parse(readFileSync(join(FIXTURES, 'valid/minimal.json'), 'utf8'));
+    song.meta.title = 'Zz Menu Song';
+    await importFile(page, 'menu.json', JSON.stringify(song));
+    const r = row(page, 'Zz Menu Song');
+    await r.locator('.row').click({ button: 'right', position: { x: 20, y: 10 } });
+    await expect(menu(page)).toBeVisible();
+    await expect(menu(page)).toHaveAttribute('aria-label', 'Zz Menu Song');
+    await expect(menu(page).getByRole('menuitem', { name: 'Open' })).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(menu(page).getByRole('menuitem', { name: 'Rename…' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(menu(page)).toHaveCount(0);
+    await expect(r.locator('.row')).toBeFocused();
+  });
+
+  test('Rename from the menu, via the Menu key', async ({ page }) => {
+    const song = JSON.parse(readFileSync(join(FIXTURES, 'valid/minimal.json'), 'utf8'));
+    song.meta.title = 'Zz Key Menu';
+    await importFile(page, 'keymenu.json', JSON.stringify(song));
+    await row(page, 'Zz Key Menu').locator('.row').focus();
+    await page.keyboard.press('ContextMenu');
+    await menu(page).getByRole('menuitem', { name: 'Rename…' }).click();
+    await library(page).locator('.rename input').fill('Zz Keyed');
+    await library(page).locator('.rename input').press('Enter');
+    await expect(row(page, 'Zz Keyed')).toBeVisible();
+  });
+
+  test('Shift+right-click leaves the native menu alone', async ({ page }) => {
+    await row(page, builtins[0]!).locator('.row').click({ button: 'right', modifiers: ['Shift'] });
+    await expect(menu(page)).toHaveCount(0);
+  });
+
+  test('the list background menu sorts and toggles the demos', async ({ page }) => {
+    await library(page).locator('ul').click({ button: 'right', position: { x: 4, y: 2 } });
+    await menu(page).getByRole('menuitem', { name: 'Sort by' }).click();
+    await menu(page).getByRole('menuitemcheckbox', { name: 'Title' }).click();
+    await expect(library(page).locator('.tools select')).toHaveValue('title');
+    await library(page).locator('ul').click({ button: 'right', position: { x: 4, y: 2 } });
+    await menu(page).getByRole('menuitemcheckbox', { name: 'Show example songs' }).click();
+    await expect(library(page).locator('.title')).toHaveCount(0);
+  });
+
+  test('right-click in the search box keeps the native menu', async ({ page }) => {
+    await library(page).getByRole('searchbox').click({ button: 'right' });
+    await expect(menu(page)).toHaveCount(0);
+  });
+});
