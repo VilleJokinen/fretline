@@ -504,14 +504,20 @@ test('right-click menus: take (rename, nudge, delete) and track (mute, solo)', a
   await page.locator('.name-edit').press('Enter');
   await expect(page.locator('.takes li').nth(1)).toContainText('Keeper');
 
-  await page.locator('.takes li').nth(1).click({ button: 'right', position: { x: 60, y: 10 } });
+  await page
+    .locator('.takes li')
+    .nth(1)
+    .click({ button: 'right', position: { x: 60, y: 10 } });
   await menu.getByRole('menuitem', { name: 'Delete take' }).click();
   await expect(page.locator('.takes li')).toHaveCount(1);
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(page.locator('.takes li')).toHaveCount(2);
 
   // Track rows in the Tracks popover.
-  await page.getByRole('button', { name: /^Tracks/ }).first().click();
+  await page
+    .getByRole('button', { name: /^Tracks/ })
+    .first()
+    .click();
   await page.locator('.trk .name').first().click({ button: 'right' });
   await menu.getByRole('menuitemcheckbox', { name: /^Mute/ }).click();
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.mixer[0].mute)).toBe(true);

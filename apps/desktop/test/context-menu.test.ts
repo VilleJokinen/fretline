@@ -303,8 +303,17 @@ describe('take menus', () => {
   test('a take offers choose, rename, nudge, align, export and delete', () => {
     const h = takeHost();
     const items = takeMenu(h, take);
-    expect(labels(items)).toEqual(['Make active', 'Rename…', 'Nudge earlier 1 ms', 'Nudge later 1 ms', 'Auto-align', 'Export as WAV', 'Delete take']);
-    for (const l of ['Make active', 'Rename…', 'Nudge earlier 1 ms', 'Nudge later 1 ms', 'Auto-align', 'Export as WAV', 'Delete take']) run(items, l);
+    expect(labels(items)).toEqual([
+      'Make active',
+      'Rename…',
+      'Nudge earlier 1 ms',
+      'Nudge later 1 ms',
+      'Auto-align',
+      'Export as WAV',
+      'Delete take',
+    ]);
+    for (const l of ['Make active', 'Rename…', 'Nudge earlier 1 ms', 'Nudge later 1 ms', 'Auto-align', 'Export as WAV', 'Delete take'])
+      run(items, l);
     expect(h.calls).toEqual(['choose t1', 'rename t1', 'nudge t1 -1', 'nudge t1 1', 'align t1', 'export t1', 'remove t1']);
   });
 
@@ -366,7 +375,9 @@ describe('track menus', () => {
   test('toggles reflect state and show the digit shortcuts', () => {
     const h = trackHost({ solo: true, soloKey: '1', muteKey: 'Shift+1' });
     const items = trackMenu(h);
-    expect(items.filter((i) => i.kind === 'check').map((i) => [(i as { label: string }).label, (i as { checked: boolean }).checked])).toEqual([
+    expect(
+      items.filter((i) => i.kind === 'check').map((i) => [(i as { label: string }).label, (i as { checked: boolean }).checked]),
+    ).toEqual([
       ['Solo (1)', true],
       ['Mute (Shift+1)', false],
       ['My part', false],

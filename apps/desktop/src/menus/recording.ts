@@ -55,7 +55,8 @@ export function takeMenu(h: TakeMenuHost, t: TakeInfo): MenuItem[] {
     },
     { kind: 'action', label: h.aligning ? 'Aligning…' : 'Auto-align', run: () => h.autoAlign(t.id), disabled: h.alignBlocker ?? undefined },
   ];
-  if (t.offsetMs !== h.defaultOffset) items.push({ kind: 'action', label: 'Use offset for new takes', run: () => h.useOffsetAsDefault(t.id) });
+  if (t.offsetMs !== h.defaultOffset)
+    items.push({ kind: 'action', label: 'Use offset for new takes', run: () => h.useOffsetAsDefault(t.id) });
   if (h.transcribeEnabled && !h.isDrums) {
     items.push({ kind: 'action', label: 'Transcribe to tab', run: () => h.transcribe(t.id), disabled: h.transcribeBlocker ?? undefined });
   }
@@ -120,17 +121,21 @@ export function trackMenu(h: TrackMenuHost): MenuItem[] {
       {
         kind: 'submenu',
         label: 'Sound',
-        items: TONE_GROUPS.map(
-          (g): MenuItem => ({
-            kind: 'submenu',
-            label: g.label,
-            items: g.tones.map((tone): MenuItem => ({ kind: 'check', label: tone.label, checked: current === tone.name, run: () => h.setTone(tone.name) })),
-          }),
-        ),
+        items: TONE_GROUPS.map((g): MenuItem => ({
+          kind: 'submenu',
+          label: g.label,
+          items: g.tones.map((tone): MenuItem => ({
+            kind: 'check',
+            label: tone.label,
+            checked: current === tone.name,
+            run: () => h.setTone(tone.name),
+          })),
+        })),
       },
     );
   }
   items.push({ kind: 'action', label: 'Centre pan', run: h.centrePan, disabled: Math.abs(h.pan) < 0.025 ? 'Already centred.' : undefined });
-  if (h.openTrackSetup) items.push({ kind: 'separator' }, { kind: 'action', label: 'Tracks: tuning, capo, remove…', run: h.openTrackSetup });
+  if (h.openTrackSetup)
+    items.push({ kind: 'separator' }, { kind: 'action', label: 'Tracks: tuning, capo, remove…', run: h.openTrackSetup });
   return items;
 }
