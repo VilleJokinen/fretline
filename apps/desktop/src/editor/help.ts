@@ -146,7 +146,12 @@ export const EDIT_HELP: EditHelpGroup[] = [
         run: { kind: 'insertBar', where: 'after' },
         probe: { code: 'Insert', ctrlKey: true, shiftKey: true },
       },
-      { label: 'Duplicate bar', keys: '', run: { kind: 'duplicateBar' } },
+      {
+        label: 'Duplicate bar',
+        keys: 'Ctrl+Shift+D',
+        run: { kind: 'duplicateBar' },
+        probe: { code: 'KeyD', ctrlKey: true, shiftKey: true },
+      },
       { label: 'Delete bar', keys: 'Ctrl+Del', run: { kind: 'deleteBar' }, probe: { code: 'Delete', ctrlKey: true } },
       { label: 'Add a section after this one', keys: '', run: { kind: 'addSection' } },
       { label: 'Play this section again', keys: '', run: { kind: 'playSectionAgain' } },

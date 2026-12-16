@@ -73,6 +73,10 @@ export class TauriLibrary implements LibraryBackend {
     return () => invoke('library_restore', { id, trashName });
   }
 
+  reveal(id: string): Promise<void> {
+    return invoke('library_reveal', { id });
+  }
+
   async rename(id: string, title: string, artist?: string): Promise<void> {
     await invoke('library_rename', { id, title, artist: artist ?? null });
   }

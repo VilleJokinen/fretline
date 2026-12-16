@@ -10,6 +10,7 @@ export const ACTIONS = [
   'loopToggle',
   'loopStart',
   'loopEnd',
+  'loopClear',
   'prevBar',
   'nextBar',
   'prevSection',
@@ -68,6 +69,7 @@ export const DEFAULT_SHORTCUTS: Record<Action, string> = {
   loopToggle: 'KeyL',
   loopStart: 'BracketLeft',
   loopEnd: 'BracketRight',
+  loopClear: 'Shift+KeyL',
   prevBar: 'ArrowLeft',
   nextBar: 'ArrowRight',
   prevSection: 'Shift+ArrowLeft',
@@ -194,6 +196,7 @@ export const ACTION_LABELS: Partial<Record<Action, string>> = {
   loopToggle: 'Toggle loop',
   loopStart: 'Loop start at bar',
   loopEnd: 'Loop end at bar',
+  loopClear: 'Clear loop',
   prevBar: 'Previous bar',
   nextBar: 'Next bar',
   prevSection: 'Previous section',
@@ -234,7 +237,7 @@ export const ACTION_GROUPS: { name: string; actions: Action[] }[] = [
   { name: 'Speed', actions: ['speedUp', 'speedDown', 'speedUpFine', 'speedDownFine', 'trainer'] },
   {
     name: 'Loop & practice',
-    actions: ['loopToggle', 'loopStart', 'loopEnd', 'gradeGood', 'gradeBad', 'stats', 'countIn', 'metronome', 'myPart'],
+    actions: ['loopToggle', 'loopStart', 'loopEnd', 'loopClear', 'gradeGood', 'gradeBad', 'stats', 'countIn', 'metronome', 'myPart'],
   },
   { name: 'Recording', actions: ['recordPanel', 'record'] },
   {

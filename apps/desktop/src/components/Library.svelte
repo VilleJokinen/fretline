@@ -3,15 +3,15 @@
   import type { App } from '../app.svelte.ts';
   import { parseQuery, practicedLabel, type SongEntry } from '../library/library.ts';
   import { LIBRARY_SORTS, type LibrarySort } from '../settings/settings.ts';
+  import TagsDialog from './TagsDialog.svelte';
+  import { contextMenu } from '../menus/trigger.ts';
+  import { libraryBackgroundMenu, songRowMenu, SORT_LABELS, type LibraryMenuHost } from '../menus/library.ts';
 
   let { app }: { app: App } = $props();
 
-  const SORT_LABELS: Record<LibrarySort, string> = {
-    newest: 'Newest',
-    practiced: 'Last practiced',
-    title: 'Title',
-    difficulty: 'Difficulty',
-  };
+
+  /** Song whose tags are being edited. */
+  let tagging = $state<SongEntry | null>(null);
 
   /** Song being renamed inline, and the draft title. */
   let editing = $state<string | null>(null);
@@ -30,6 +30,46 @@
     el.focus();
     el.select();
   };
+
+  // Right-click menus (docs/23): the same commands the row buttons and the palette run.
+  // Built when a menu opens, so it reflects the settings at that moment.
+  const buildHost = (): LibraryMenuHost => ({
+    open: (e) => app.open(e),
+    startRename,
+    removeSong: (e) => app.removeSong(e),
+    openShare: app.library.saveBundle ? (e) => app.openShare(e) : undefined,
+    makeShared: (e) => makeShared(e),
+    showHistory:
+      app.library.history && app.library.readRevision
+        ? async (e) => {
+            await app.open(e);
+            if (app.current?.id === e.id) await app.openHistory();
+          }
+        : undefined,
+    copyDemo: app.settings.display.tabEditor
+      ? async (e) => {
+          await app.open(e);
+          if (app.current?.id === e.id && app.songData) await app.copyExampleToEdit(e.title, app.songData);
+        }
+      : undefined,
+    editTags: app.library.saveSong ? (e) => (tagging = e) : undefined,
+    reveal: app.library.reveal ? (e) => app.library.reveal!(e.id) : undefined,
+    invite: (e) => app.shared.invite(e.id),
+    copyShared: (e) => app.shared.copy(e.id),
+    askLeave: (e) => (leaving = e.id),
+    pickFile: () => app.pickFile(),
+    newSong: app.settings.display.tabEditor ? () => app.run('newSong') : undefined,
+    get sort() {
+      return app.settings.library.sort;
+    },
+    setSort: (s) => app.setLibrarySort(s),
+    get showExamples() {
+      return app.settings.library.showExamples;
+    },
+    setShowExamples: (on) => app.updateSettings((st) => (st.library.showExamples = on)),
+  });
+  const rowMenu = (e: SongEntry) => ({ state: app.contextMenu, label: e.title, items: () => songRowMenu(buildHost(), e) });
+  const listMenu = $derived({ state: app.contextMenu, label: 'Library', items: () => libraryBackgroundMenu(buildHost()) });
 
   const personal = $derived(app.filtered.filter((e) => e.source !== 'shared'));
   const sharedRows = $derived(app.filtered.filter((e) => e.source === 'shared'));
@@ -158,14 +198,14 @@
       {/each}
     </div>
   {/if}
-  <ul>
+  <ul use:contextMenu={listMenu}>
     <li class="group">
       <span id="shared-head">Shared songs</span>
       <button class="ghost" onclick={() => (app.shared.joinOpen = true)} title="Join a shared song with an invite link">Join…</button>
     </li>
     {#each sharedRows as e (e.id)}
       {@const open = app.current?.id === e.id}
-      <li class:active={open}>
+      <li class:active={open} use:contextMenu={rowMenu(e)}>
         <button class="row" onclick={() => app.open(e)} aria-current={open ? 'true' : undefined}>
           <span class="text">
             <span class="title">{e.title}</span>
@@ -202,7 +242,7 @@
     {/each}
     <li class="group"><span>Your songs</span></li>
     {#each personal as e (e.id)}
-      <li class:active={app.current?.id === e.id}>
+      <li class:active={app.current?.id === e.id} use:contextMenu={rowMenu(e)}>
         {#if editing === e.id}
           <form class="rename" onsubmit={(ev) => (ev.preventDefault(), finishRename(e, true))}>
             <input
@@ -260,6 +300,7 @@
     </div>
   {/if}
 </aside>
+<TagsDialog {app} bind:entry={tagging} />
 
 <style>
   .library {

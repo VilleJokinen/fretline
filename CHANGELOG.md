@@ -6,6 +6,9 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Added
 
+- Right-click menus in the library (song rows and the list background), opened with right-click, the Menu key, Shift+F10 or a long press. Shift+right-click and text fields keep the native menu.
+- Library rows: Edit tags… (per-song tags, no history entry) and Show in folder (desktop).
+- Shift+L clears the loop, Ctrl+Shift+D duplicates the bar in Edit mode, and each take in the Record panel has an export button (one WAV lined up with the song).
 - Pan per track in Tracks (double-click centres). Works for synth tracks, drums and recorded takes, on both audio engines, and in exported audio.
 - Song reverb in Tracks, kept with the song. Settings > Audio > Reverb (now "Default reverb") is the default for songs that don't set their own.
 - Reverb amount per track in Tracks. Recorded takes, the experimental engine and exports use it; with the standard engine synth tracks share one reverb in playback (the sliders say so).

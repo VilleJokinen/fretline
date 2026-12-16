@@ -168,6 +168,13 @@ pub fn list_cached(root: &Path, cache: &ListCache) -> Vec<LibraryEntry> {
     out
 }
 
+/// Path of the song's file, for showing it in the file manager.
+pub fn song_path(root: &Path, id: &str) -> Result<PathBuf, String> {
+    let dir = song_dir(root, id).ok_or("invalid song id")?;
+    let (file, _) = song_file(&dir).ok_or("song not found")?;
+    Ok(dir.join(file))
+}
+
 pub fn read(root: &Path, id: &str) -> Result<Vec<u8>, String> {
     let dir = song_dir(root, id).ok_or("invalid song id")?;
     let (file, _) = song_file(&dir).ok_or("song not found")?;

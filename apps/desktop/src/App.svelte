@@ -31,6 +31,9 @@
   import WelcomeDialog from './components/WelcomeDialog.svelte';
   import UpdateBanner from './components/UpdateBanner.svelte';
   import ZoomControl from './components/ZoomControl.svelte';
+  import ContextMenu from './components/ContextMenu.svelte';
+  import { keepsNativeMenu } from './menus/menu.ts';
+  import { isTauri } from '@tauri-apps/api/core';
   import PhoneMenu from './components/PhoneMenu.svelte';
   import { untrack } from 'svelte';
   import { isPhone, NARROW_WIDTH, SMALL_SCREEN_EDIT } from './platform/screen.ts';
@@ -91,6 +94,14 @@
     peek = false;
   });
 
+  // Our own menus call preventDefault first. Elsewhere in the packaged desktop app the webview's
+  // Back/Reload menu is noise, so it is suppressed; the web build and dev builds keep the native one,
+  // and Shift+right-click and text fields always do (docs/23).
+  function onContextMenu(e: MouseEvent) {
+    if (e.defaultPrevented || e.shiftKey || keepsNativeMenu(e.target)) return;
+    if (isTauri() && !import.meta.env.DEV) e.preventDefault();
+  }
+
   function onDrop(e: DragEvent) {
     e.preventDefault();
     dragging = false;
@@ -109,6 +120,7 @@
   bind:innerWidth={width}
   bind:innerHeight={height}
   onkeydown={(e) => app.handleKey(e)}
+  oncontextmenu={onContextMenu}
   ondragover={(e) => {
     e.preventDefault();
     dragging = true;
@@ -194,6 +206,8 @@
   {/if}
   <Transport {app} />
 </div>
+
+<ContextMenu menu={app.contextMenu} />
 
 {#if dragging}
   <div class="drop">Drop Guitar Pro, MusicXML, alphaTex, Song JSON or .fretline files to import</div>

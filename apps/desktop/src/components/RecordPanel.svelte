@@ -235,6 +235,7 @@
                   {/if}
                 </label>
                 <span class="dim small">{dur(t.durationMs)}{t.punch ? ` · punch ${t.punch.from + 1}–${t.punch.to + 1}` : ''}</span>
+                <button class="ghost tiny" disabled={busy || !!rec.exporting} onclick={() => void rec.exportTake(rec.armed, t)} title="Export this take as a WAV file, lined up with the song" aria-label="Export {t.name}">⤓</button>
                 <button class="ghost tiny" disabled={busy} onclick={() => void rec.remove(rec.armed, t.id)} title="Delete this take" aria-label="Delete {t.name}">
                   <svg class="trash" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" /></svg>
                 </button>

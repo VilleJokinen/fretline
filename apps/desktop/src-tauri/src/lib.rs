@@ -93,6 +93,12 @@ fn library_import(state: State<AppState>, request: Request) -> Result<LibraryEnt
 }
 
 #[tauri::command]
+fn library_reveal(state: State<AppState>, id: String) -> Result<(), String> {
+    let path = library::song_path(&state.root, &id)?;
+    mcp::reveal(&path).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn library_remove(state: State<AppState>, id: String) -> Result<String, String> {
     library::remove(&state.root, &id, runtime::now_ms())
 }
@@ -870,6 +876,7 @@ pub fn run() {
             library_import,
             library_remove,
             library_rename,
+            library_reveal,
             library_set_instrument,
             library_save_song,
             library_history,
