@@ -239,11 +239,27 @@ describe('toggleTechniqueRange', () => {
   const chord = (): Song => {
     const s = baseSong();
     s.sections[0].bars = [
-      { tracks: { gtr: { beats: [{ d: 4, notes: [{ s: 6, f: 0, tech: ['pm'] }, { s: 5, f: 2, tech: ['pm'] }], times: 4 }] } } },
+      {
+        tracks: {
+          gtr: {
+            beats: [
+              {
+                d: 4,
+                notes: [
+                  { s: 6, f: 0, tech: ['pm'] },
+                  { s: 5, f: 2, tech: ['pm'] },
+                ],
+                times: 4,
+              },
+            ],
+          },
+        },
+      },
     ];
     return s;
   };
-  const pms = (s: Song) => (s.sections[0].bars[0]!.tracks!.gtr!.beats ?? []).flatMap((b) => b.notes ?? []).filter((n) => n.tech?.includes('pm')).length;
+  const pms = (s: Song) =>
+    (s.sections[0].bars[0]!.tracks!.gtr!.beats ?? []).flatMap((b) => b.notes ?? []).filter((n) => n.tech?.includes('pm')).length;
 
   test('removes palm mute from every note in the selection', () => {
     const r = toggleTechniqueRange(chord(), at(0, 0, 6), { trackId: 'gtr', from: { bar: 0, beat: 0 }, to: { bar: 0, beat: 3 } }, 'pm');
