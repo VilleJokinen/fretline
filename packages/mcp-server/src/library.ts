@@ -50,6 +50,16 @@ export type StoredSong =
 export interface LibraryOptions {
   now?: () => Date;
   maxWritesPerMinute?: number;
+  /** How long an edit of a shared song waits for the app to report its outcome (ms). */
+  sharedEditWaitMs?: number;
+}
+
+/** What the app made of one of Claude's shared-song edits (`claudeEdits` in the shared file). */
+export interface SharedEditOutcome {
+  id: string;
+  ok: boolean;
+  message: string;
+  at?: string;
 }
 
 function formatOf(file: string): string | undefined {
@@ -74,6 +84,8 @@ interface SharedFile {
   editable: boolean;
   song: Song;
   notes?: SharedNote[];
+  /** Outcomes of Claude's latest edits, newest last (apps since 0.11.1; absent before). */
+  claudeEdits?: SharedEditOutcome[];
   updatedAt?: string;
 }
 
@@ -86,6 +98,7 @@ export class Library {
   private readonly writes: number[] = [];
   /** Shared songs as read here, by revision: the base Claude's edit is measured from. */
   private readonly sharedSeen = new Map<string, Map<number, Song>>();
+  private readonly sharedEditWaitMs: number;
 
   constructor(
     readonly root: string,
@@ -93,6 +106,7 @@ export class Library {
   ) {
     this.now = options.now ?? (() => new Date());
     this.maxWrites = options.maxWritesPerMinute ?? 30;
+    this.sharedEditWaitMs = options.sharedEditWaitMs ?? 6000;
   }
 
   private async songFile(dir: string): Promise<{ file: string; format: string } | undefined> {
@@ -230,7 +244,11 @@ export class Library {
    * Change the open shared song: the app sends what changed between the version Claude read
    * (`baseRevision`) and `song`, so bandmates' edits since then are kept (docs/09#commands).
    */
-  async updateShared(id: string, baseRevision: number, song: Song): Promise<{ id: string; revision: number; song: Song }> {
+  async updateShared(
+    id: string,
+    baseRevision: number,
+    song: Song,
+  ): Promise<{ id: string; revision: number; song: Song; outcome?: SharedEditOutcome }> {
     const f = await this.sharedFile(id);
     if (!f) throw new ToolError('E_NOT_FOUND', `Shared song ${id} isn't open in Fretline.`);
     if (!f.editable)
@@ -246,13 +264,32 @@ export class Library {
       );
     this.takeWriteSlot();
     const now = this.now();
+    const editId = ulid(now.getTime());
     await io(() =>
       atomicWrite(
-        join(this.root, 'runtime', 'commands', `${ulid(now.getTime())}.json`),
-        JSON.stringify({ v: 1, cmd: 'sharedEdit', songId: id, base, song, createdAt: now.toISOString() }),
+        join(this.root, 'runtime', 'commands', `${editId}.json`),
+        JSON.stringify({ v: 1, cmd: 'sharedEdit', songId: id, editId, base, song, createdAt: now.toISOString() }),
       ),
     );
-    return { id, revision: baseRevision, song };
+    // Apps that report outcomes list them in the shared file: wait for this edit's, so a change
+    // that didn't land is an error here, not a mystery on the next read.
+    if (!Array.isArray(f.claudeEdits)) return { id, revision: baseRevision, song };
+    const outcome = await this.sharedOutcome(id, editId);
+    if (outcome && !outcome.ok) throw new ToolError('E_INVALID', outcome.message, { editId });
+    const after = await this.sharedFile(id);
+    return { id, revision: after ? after.seq + 1 : baseRevision, song, ...(outcome ? { outcome } : {}) };
+  }
+
+  /** The app's outcome for edit `editId`, once it's in the shared file (undefined after the wait). */
+  private async sharedOutcome(id: string, editId: string): Promise<SharedEditOutcome | undefined> {
+    const end = Date.now() + this.sharedEditWaitMs;
+    for (;;) {
+      const f = await this.sharedFile(id);
+      const found = f?.claudeEdits?.find((e) => e?.id === editId);
+      if (found) return found;
+      if (Date.now() >= end) return undefined;
+      await new Promise((r) => setTimeout(r, 200));
+    }
   }
 
   /**
@@ -281,7 +318,11 @@ export class Library {
   }
 
   /** Replace a JSON song. `baseRevision` must match the stored revision. */
-  async update(id: string, baseRevision: number, song: Song): Promise<{ id: string; revision: number; song: Song }> {
+  async update(
+    id: string,
+    baseRevision: number,
+    song: Song,
+  ): Promise<{ id: string; revision: number; song: Song; outcome?: SharedEditOutcome }> {
     if (isSharedId(id)) return this.updateShared(id, baseRevision, song);
     const current = await this.getJson(id);
     checkRevision(current.revision, baseRevision);

@@ -48,7 +48,7 @@ import {
   caretAt,
   project,
   revertOps,
-  diff,
+  changeOps,
   EditError,
 } from '@fretline/song-core';
 import { SharedSongs } from './shared/shared.svelte.ts';
@@ -361,6 +361,8 @@ export class App {
   private remotePending: Song | null = null;
   private remoteTimer: ReturnType<typeof setTimeout> | null = null;
   private remoteAt = 0;
+  /** Outcomes of Claude's latest shared-song edits, for the shared song file (newest last). */
+  claudeEdits = $state<{ id: string; ok: boolean; message: string; at: string }[]>([]);
   timeline = $state.raw<Timeline | null>(null);
 
   private keymap: Keymap = buildKeymap();
@@ -670,10 +672,15 @@ export class App {
         void (async () => {
           if (opens.length) await this.handleCommands(opens);
           for (const c of control) {
-            if (c.cmd === 'playback') this.applyPlaybackCommand(c);
-            else if (c.cmd === 'sharedEdit') this.applySharedEdit(c);
-            else if (c.cmd === 'sharedNote') this.applySharedNote(c);
-            else this.applyMixerCommand(c);
+            // One failing command mustn't take the rest down with it (or fail without a trace).
+            try {
+              if (c.cmd === 'playback') this.applyPlaybackCommand(c);
+              else if (c.cmd === 'sharedEdit') this.applySharedEdit(c);
+              else if (c.cmd === 'sharedNote') this.applySharedNote(c);
+              else this.applyMixerCommand(c);
+            } catch (e) {
+              console.error(`runtime command ${c.cmd} failed`, e);
+            }
           }
         })();
       });
@@ -687,6 +694,7 @@ export class App {
           const seq = this.shared.conn?.doc?.seq ?? 0;
           const editable = this.shared.editable;
           void this.shared.notes;
+          const claudeEdits = this.claudeEdits;
           if (sharedTimer) clearTimeout(sharedTimer);
           sharedTimer = setTimeout(() => {
             if (cur?.source !== 'shared' || !song) {
@@ -697,7 +705,17 @@ export class App {
             if (sharedShown && sharedShown !== cur.id) void rt.sharedClear?.().catch(() => {});
             sharedShown = cur.id;
             const notes = this.shared.notesForClaude(song);
-            const file = { v: 1, id: cur.id, title: song.meta.title, seq, editable, song, notes, updatedAt: new Date().toISOString() };
+            const file = {
+              v: 1,
+              id: cur.id,
+              title: song.meta.title,
+              seq,
+              editable,
+              song,
+              notes,
+              claudeEdits,
+              updatedAt: new Date().toISOString(),
+            };
             void rt.sharedWrite?.(cur.id, JSON.stringify(file)).catch((e) => console.error('writing the shared song for Claude failed', e));
           }, 500);
         });
@@ -2955,21 +2973,38 @@ export class App {
     if (this.shared.addNote(c.bar - 1, track, c.text.slice(0, 2000), 'claude')) this.notify(`Claude added a note to bar ${c.bar}.`);
   }
 
-  private applySharedEdit(c: { songId: string; base: unknown; song: unknown }): void {
+  /**
+   * Claude's edit of the open shared song: what changed between the song Claude read (`base`)
+   * and its new version goes to everyone. The outcome is reported back in the shared song file
+   * (`claudeEdits`), so Claude learns when an edit didn't land instead of re-reading in vain.
+   */
+  private applySharedEdit(c: { songId: string; base: unknown; song: unknown; editId?: string }): void {
+    const report = (ok: boolean, message: string) => {
+      if (!ok) this.notify(message);
+      if (c.editId) this.claudeEdits = [...this.claudeEdits, { id: c.editId, ok, message, at: new Date().toISOString() }].slice(-10);
+    };
     const conn = this.shared.conn;
     if (this.current?.id !== c.songId || conn?.shared.id !== c.songId || !conn.doc)
-      return this.notify('Claude edited a shared song that isn’t open.');
-    if (!conn.editable) return this.notify(`Claude’s change didn’t go through: ${this.shared.blocker ?? 'not connected.'}`);
+      return report(false, 'Claude edited a shared song that isn’t open.');
+    if (!conn.editable) return report(false, `Claude’s change didn’t go through: ${this.shared.blocker ?? 'not connected.'}`);
     const base = validate(c.base).song;
     const next = validate(c.song).song;
-    if (!base || !next) return this.notify('Claude’s change to the shared song wasn’t a valid song.');
-    const keys = conn.doc.keys;
-    const ops = diff(project(base, keys), project(next, keys));
-    if (!ops.length) return;
-    conn.ops(ops, 'claude');
+    if (!base || !next) return report(false, 'Claude’s change to the shared song wasn’t a valid song.');
+    let ops;
+    try {
+      // New bars Claude wrote have no id yet and copied bars repeat one: changeOps gives them
+      // their own (before, an edit that added bars threw here and never landed).
+      ops = changeOps(base, next, conn.doc.keys);
+    } catch (e) {
+      console.error('Claude’s shared edit failed', e);
+      return report(false, `Claude’s change to the shared song couldn’t be applied: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    if (!ops.length) return report(true, 'No change: the shared song already was like this.');
+    if (!conn.ops(ops, 'claude')) return report(false, 'Claude’s change to the shared song had nothing that could be sent.');
     const live = conn.doc.song;
     this.showSharedSong(live);
     this.notify('Claude changed the shared song. Everyone sees it now.');
+    report(true, `Applied ${ops.length} change${ops.length === 1 ? '' : 's'}; sent to everyone in the song.`);
   }
 
   /** The open shared song's connection changed. */

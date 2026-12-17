@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ToolError } from '../src/errors.ts';
 import { Library } from '../src/library.ts';
@@ -139,6 +139,52 @@ describe('shared songs (docs/22)', () => {
       base: { meta: { title: 'Before' } },
       song: { meta: { title: 'Claude' } },
     });
+  });
+
+  test('with an app that reports outcomes, an edit waits for its own and fails when it failed', async () => {
+    const l = lib({ sharedEditWaitMs: 3000 });
+    const file = join(l.root, 'runtime', 'shared', `${ID}.json`);
+    const put2 = (seq: number, claudeEdits: unknown[]) => {
+      const f = JSON.parse(readFileSync(file, 'utf8'));
+      writeFileSync(file, JSON.stringify({ ...f, seq, claudeEdits }));
+    };
+    put(l.root, 4, 'Before');
+    put2(4, []);
+    await l.get(ID);
+    const dir = join(l.root, 'runtime', 'commands');
+    /** Plays the app: answers the next command with `ok`. */
+    const answer = (ok: boolean, message: string) =>
+      new Promise<void>((done) => {
+        const t = setInterval(() => {
+          const [cmdFile] = existsSync(dir) ? readdirSync(dir).filter((n) => n.endsWith('.json')) : [];
+          if (!cmdFile) return;
+          const cmd = JSON.parse(readFileSync(join(dir, String(cmdFile)), 'utf8'));
+          rmSync(join(dir, String(cmdFile)));
+          put2(5, [
+            { id: 'older', ok: true, message: 'x' },
+            { id: cmd.editId, ok, message },
+          ]);
+          clearInterval(t);
+          done();
+        }, 20);
+      });
+    const next = fixture('valid/minimal.json');
+    const [saved] = await Promise.all([l.update(ID, 5, next), answer(true, 'Applied 3 changes.')]);
+    expect(saved.outcome).toMatchObject({ ok: true, message: 'Applied 3 changes.' });
+    expect(saved.revision).toBe(6);
+    const [failed] = await Promise.all([l.update(ID, 6, next).catch((e) => e), answer(false, 'Not a valid song.')]);
+    expect(failed).toBeInstanceOf(ToolError);
+    expect((failed as ToolError).message).toBe('Not a valid song.');
+  });
+
+  test('no outcome within the wait: the edit counts as sent', async () => {
+    const l = lib({ sharedEditWaitMs: 50 });
+    put(l.root, 4, 'Before');
+    const file = join(l.root, 'runtime', 'shared', `${ID}.json`);
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), claudeEdits: [] }));
+    const saved = await l.update(ID, 5, fixture('valid/minimal.json'));
+    expect(saved.outcome).toBeUndefined();
+    expect(saved.revision).toBe(5);
   });
 
   test('notes come with the song; add_note becomes a sharedNote command; resolving needs a known note', async () => {
