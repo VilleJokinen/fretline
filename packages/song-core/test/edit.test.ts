@@ -272,3 +272,35 @@ describe('toggleTechniqueRange', () => {
     expect(pms(r.song)).toBe(8);
   });
 });
+
+test('palm mute on a chord follows the caret note across the beat', () => {
+  const s = baseSong();
+  s.sections[0].bars = [
+    {
+      tracks: {
+        gtr: {
+          beats: [
+            {
+              d: 4,
+              notes: [
+                { s: 6, f: 3, tech: ['pm'] },
+                { s: 5, f: 5, tech: ['pm'] },
+              ],
+              times: 4,
+            },
+          ],
+        },
+      },
+    },
+  ];
+  const off = toggleTechniqueRange(s, at(0, 1, 6), null, 'pm').song;
+  const beats = off.sections[0]!.bars[0]!.tracks!.gtr!.beats!;
+  expect(beats.map((b) => b.notes!.map((n) => n.tech?.length ?? 0))).toEqual([
+    [1, 1],
+    [0, 0],
+    [1, 1],
+    [1, 1],
+  ]);
+  const on = toggleTechniqueRange(off, at(0, 1, 5), null, 'pm').song;
+  expect(on.sections[0]!.bars[0]!.tracks!.gtr!.beats![1]!.notes!.map((n) => n.tech)).toEqual([['pm'], ['pm']]);
+});
