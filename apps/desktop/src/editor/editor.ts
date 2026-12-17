@@ -59,7 +59,7 @@ import {
   type Clip,
   type Range,
   setTuplet,
-  toggleTechnique,
+  toggleTechniqueRange,
   toggleTie,
   type Caret,
   type EditResult,
@@ -104,6 +104,7 @@ const KEEPS_SELECTION = new Set<EditCommand['kind']>([
   'selectAll',
   'copy',
   'transpose',
+  'tech',
   'moveString',
   'loopSelection',
   'askClaude',
@@ -431,7 +432,7 @@ export class EditorSession {
       case 'tie':
         return this.commit(toggleTie(s, c), 'Tie');
       case 'tech':
-        return this.commit(toggleTechnique(s, c, cmd.token), 'Technique');
+        return this.commit(toggleTechniqueRange(s, c, sel, cmd.token), 'Technique');
       case 'bend':
         return this.commit(cycleBend(s, c), 'Bend');
       case 'bendPicker': {

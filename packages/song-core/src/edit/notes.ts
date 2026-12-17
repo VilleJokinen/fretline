@@ -164,7 +164,7 @@ export function makeRest(song: Song, caret: Caret, opts: EditOptions = {}): Edit
 }
 
 /** Techniques that can't be on one note together. */
-const EXCLUSIVE: string[][] = [
+export const EXCLUSIVE: string[][] = [
   ['h', 'sl', 'ss'],
   ['slideInBelow', 'slideInAbove'],
   ['slideOutDown', 'slideOutUp'],

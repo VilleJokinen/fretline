@@ -4,7 +4,9 @@
 
 import type { Beat, Note, Song } from '../schema.ts';
 import { KEYS_RANGE, parsePitch, pitchName } from '../tuning.ts';
-import { trackOf } from './locate.ts';
+import { TECHNIQUES } from '../constants.ts';
+import { locate, trackOf } from './locate.ts';
+import { EXCLUSIVE, toggleTechnique } from './notes.ts';
 import { close, open } from './rhythm.ts';
 import { spans, type Range } from './selection.ts';
 import { EditError, type Caret, type EditResult } from './types.ts';
@@ -160,4 +162,47 @@ function transposeKeys(song: Song, caret: Caret, range: Range | null, semitones:
   }
   if (!moved) throw new EditError(range ? 'No notes in the selection.' : 'No note under the caret.');
   return { song: s, caret: range ? caret : { ...caret, string: caret.string - semitones }, firstChangedBar: r.from.bar };
+}
+
+/** Techniques that apply to every note of a beat, not just the one under the caret. */
+const BEAT_WIDE = new Set(['pm', 'lr']);
+
+/**
+ * Toggle a technique over a selection: if every note in it has the technique it comes off all of
+ * them, otherwise it goes on all of them. With no selection this is the note under the caret,
+ * except palm mute and let ring, which follow the caret's note across the whole beat.
+ */
+export function toggleTechniqueRange(song: Song, caret: Caret, range: Range | null, token: string): EditResult {
+  let decider: Note | null = null;
+  if (!range) {
+    if (!BEAT_WIDE.has(token)) return toggleTechnique(song, caret, token);
+    // Palm mute and let ring read as one mark over the beat's whole chord: toggling it on one string
+    // while the others keep it would leave the tab saying "P.M." with the toolbar button off.
+    const note = locate(song, caret).beat.notes?.find((n) => n.s === caret.string);
+    if (!note) return toggleTechnique(song, caret, token);
+    range = pointRange(caret);
+    decider = note;
+  }
+  if (!(token in TECHNIQUES)) throw new EditError(`Unknown technique "${token}".`);
+  stringsOf(song, caret.trackId); // guitar/bass only
+  const group = EXCLUSIVE.find((g) => g.includes(token)) ?? [token];
+  let all = true;
+  let any = false;
+  mapRange(song, range, (notes) => {
+    for (const n of notes) {
+      any = true;
+      if (!n.tech?.includes(token)) all = false;
+    }
+    return notes;
+  });
+  if (!any) throw new EditError('No notes in the selection.');
+  if (decider) all = !!decider.tech?.includes(token);
+  const s = mapRange(song, range, (notes) =>
+    notes.map((n) => {
+      const { tech: _t, ...rest } = n;
+      const tech = all ? (n.tech ?? []).filter((t) => t !== token) : [...(n.tech ?? []).filter((t) => !group.includes(t)), token];
+      return tech.length ? { ...rest, tech } : rest;
+    }),
+  );
+  return { song: s, caret, firstChangedBar: range.from.bar };
 }
