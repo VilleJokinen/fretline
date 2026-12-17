@@ -4,6 +4,19 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-17
+
+Multi-select techniques, shared-song edit fixes, and a +N badge for shared participants.
+
+### Changed
+
+- Techniques toggle across the whole selection in Edit mode, and palm mute and let ring follow the whole beat.
+- Offline members of a shared song collapse into a +N badge in the library row.
+
+### Fixed
+
+- Shared songs: Claude's edits that add bars are no longer dropped, and the outcome is reported. Reinstall the Fretline extension in Claude Desktop (Settings → Claude → Install in Claude Desktop) to get this fix.
+
 ## [0.11.0] - 2026-12-16
 
 Right-click menus, pan and reverb in the mixer, and 5-string bass.
