@@ -212,10 +212,16 @@
             <span class="meta">{e.artist ?? 'Shared'}</span>
           </span>
           {#if open && app.shared.state}
-            <span class="members" aria-label="{app.shared.online.length} online">
-              {#each app.shared.members as m (m.id)}
-                <span class="av" class:off={!app.shared.online.includes(m.id)} style:background={m.color} title={m.name}>{(m.name || '?').slice(0, 1).toUpperCase()}</span>
+            {@const myId = app.settings.profile.id}
+            {@const shown = app.shared.members.filter((m) => m.id === myId || app.shared.online.includes(m.id))}
+            {@const hidden = app.shared.members.length - shown.length}
+            <span class="members" aria-label="{app.shared.online.length} online{hidden ? `, ${hidden} more offline` : ''}">
+              {#each shown as m (m.id)}
+                <span class="av" style:background={m.color} title={m.name}>{(m.name || '?').slice(0, 1).toUpperCase()}</span>
               {/each}
+              {#if hidden > 0}
+                <span class="av more" title="{hidden} offline">+{hidden}</span>
+              {/if}
             </span>
             <span class="conn {app.shared.state}" role="img" aria-label={dotLabel[app.shared.state]} title={dotLabel[app.shared.state]}></span>
           {/if}
@@ -589,8 +595,13 @@
     text-align: center;
     color: #000;
   }
-  .av.off {
-    opacity: 0.4;
+  .av.more {
+    width: auto;
+    min-width: 18px;
+    padding: 0 4px;
+    box-sizing: border-box;
+    background: var(--surface-2, #555);
+    color: var(--text, #fff);
   }
   .conn {
     flex: none;
