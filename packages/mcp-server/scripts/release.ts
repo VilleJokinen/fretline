@@ -23,12 +23,7 @@ const version = process.argv[2] ?? tauriConf.version;
 if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version)) throw new Error(`not a semver version: ${version}`);
 
 /** Bun compile target → asset suffix. x64 uses the baseline builds so CPUs without AVX2 can run them. */
-const BINARIES: [target: string, name: string][] = [
-  ['bun-windows-x64-baseline', 'windows-x86_64.exe'],
-  ['bun-darwin-arm64', 'macos-aarch64'],
-  ['bun-darwin-x64', 'macos-x86_64'],
-  ['bun-linux-x64-baseline', 'linux-x86_64'],
-];
+const BINARIES: [target: string, name: string][] = [['bun-windows-x64-baseline', 'windows-x86_64.exe']];
 
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
@@ -61,7 +56,7 @@ const manifest = {
   prompts_generated: true,
   keywords: ['guitar', 'tabs', 'music', 'practice'],
   license: 'GPL-3.0-or-later',
-  compatibility: { platforms: ['win32', 'darwin', 'linux'], runtimes: { node: '>=20.0.0' } },
+  compatibility: { platforms: ['win32'], runtimes: { node: '>=20.0.0' } },
 };
 await writeFile(join(stage, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
 await $`mcpb validate ${join(stage, 'manifest.json')}`.cwd(root).quiet();
