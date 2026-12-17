@@ -260,6 +260,8 @@ export class SharedConnection {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private closed = false;
   private readonly clientId = randomId(8);
+  /** Docs made so far: each new doc numbers its batches from 1, so its ids get their own prefix. */
+  private docs = 0;
 
   constructor(
     readonly shared: SharedSong,
@@ -343,7 +345,9 @@ export class SharedConnection {
       case 'snapshot': {
         if (m.song !== this.shared.song) return;
         const old = this.doc;
-        const doc = new LiveDoc(new Map(Object.entries(m.keys)), m.seq, { user: this.profile.id }, this.clientId);
+        // A fresh prefix per doc: reusing one would repeat batch ids the server already ordered,
+        // and it drops repeats as "Already applied." without a word.
+        const doc = new LiveDoc(new Map(Object.entries(m.keys)), m.seq, { user: this.profile.id }, `${this.clientId}.${++this.docs}`);
         if (old?.pending.length) doc.resume(old.pending);
         this.doc = doc;
         this.hooks.song(doc.song, true);

@@ -276,3 +276,11 @@ export class LiveDoc {
 
 /** A fresh shared song's first keys: ids for every bar, positions from scratch. */
 export const shareKeys = (song: Song): KeyMap => project(assignBarIds(song));
+
+/**
+ * Ops that make the change from `base` to `next` (an edit made elsewhere, such as Claude's, from
+ * the song as it was then) on top of `keys`, the song as it is now. Bars without an id (new ones)
+ * get one, and a repeated id (a copied bar) is replaced on the copy, so every bar keeps its own keys.
+ */
+export const changeOps = (base: Song, next: Song, keys: KeyMap): Op[] =>
+  diff(project(assignBarIds(base), keys), project(assignBarIds(next), keys));

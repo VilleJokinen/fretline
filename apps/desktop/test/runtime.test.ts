@@ -116,6 +116,8 @@ describe('control commands', () => {
     expect(parseControlCommand({ v: 1, cmd: 'mixer', tracks: [] })).toBeNull();
     const shared = read('shared-edit-command.json');
     expect(parseControlCommand(shared)).toEqual({ cmd: 'sharedEdit', songId: shared.songId, base: shared.base, song: shared.song });
+    expect(parseControlCommand({ ...shared, editId: '01JX' })).toMatchObject({ cmd: 'sharedEdit', editId: '01JX' });
+    expect(parseControlCommand({ ...shared, editId: '../x' })).not.toHaveProperty('editId');
     expect(parseControlCommand({ ...shared, songId: 'abc' })).toBeNull();
     expect(parseControlCommand({ ...shared, base: undefined })).toBeNull();
     expect(parseControlCommand({ ...shared, song: null })).toBeNull();

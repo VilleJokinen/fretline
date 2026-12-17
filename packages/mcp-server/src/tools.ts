@@ -326,9 +326,14 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
     const saved = await lib.update(songId, base, c.song);
     if (isSharedId(songId)) {
       log.info(`${tool} ${songId} → sent to the shared song`);
+      const outcome = saved.outcome;
+      const what = outcome
+        ? `Fretline applied it: ${outcome.message}`
+        : 'Sent to the shared song in Fretline; everyone in it sees the change in a moment.';
       return ok(
-        `Sent to the shared song in Fretline (${counts(c.diagnostics)}). Everyone in it sees the change in a moment; edits bandmates made meanwhile are kept. Call get_song for the new revision before changing it again.${warningNote(c.diagnostics)}`,
-        { id: songId, shared: true, diagnostics: c.diagnostics },
+        `${what} (${counts(c.diagnostics)}). Edits bandmates made meanwhile are kept. Call get_song for the new revision before changing it again; ` +
+          `for big changes, send one section or a few bars per call.${warningNote(c.diagnostics)}`,
+        { id: songId, shared: true, ...(outcome ? { outcome } : {}), diagnostics: c.diagnostics },
       );
     }
     log.info(`${tool} ${songId} → revision ${saved.revision}`);

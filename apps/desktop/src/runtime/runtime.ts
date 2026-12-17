@@ -57,6 +57,8 @@ export interface SharedEditCommand {
   songId: string;
   base: unknown;
   song: unknown;
+  /** Set by the MCP server: the app reports the edit's outcome under this id (`claudeEdits`). */
+  editId?: string;
 }
 
 /** `sharedNote` command: Claude adds a note to a written bar (1-based) of the open shared song, or resolves one by id. */
@@ -187,7 +189,9 @@ export function parseControlCommand(v: unknown): ControlCommand | null {
   if (c.cmd === 'sharedEdit') {
     const isObj = (x: unknown) => typeof x === 'object' && x !== null;
     if (typeof c.songId !== 'string' || !c.songId.startsWith('shared-') || !isObj(c.base) || !isObj(c.song)) return null;
-    return { cmd: 'sharedEdit', songId: c.songId, base: c.base, song: c.song };
+    const out: { cmd: 'sharedEdit' } & SharedEditCommand = { cmd: 'sharedEdit', songId: c.songId, base: c.base, song: c.song };
+    if (typeof c.editId === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(c.editId)) out.editId = c.editId;
+    return out;
   }
   if (c.cmd === 'sharedNote') {
     if (typeof c.songId !== 'string' || !c.songId.startsWith('shared-')) return null;
