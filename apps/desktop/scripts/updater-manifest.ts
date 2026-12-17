@@ -34,7 +34,8 @@ export function assetUrl(version: string, file: string): string {
  * Release asset name → updater targets. Names are what the release workflow uploads:
  * Tauri's own names, except the macOS tarball, which the workflow renames (Tauri's has no version).
  * The macOS bundle is universal, so Apple Silicon and Intel share one tarball; on Linux only the
- * AppImage updates in place (a .deb is reinstalled by hand).
+ * AppImage updates in place (a .deb is reinstalled by hand). Releases after 0.11.0 carry only Windows
+ * installers; the other targets stay so those builds can come back.
  */
 const ASSETS: { suffix: (version: string) => string; targets: string[] }[] = [
   { suffix: (v) => `_${v}_x64-setup.exe`, targets: ['windows-x86_64-nsis'] },

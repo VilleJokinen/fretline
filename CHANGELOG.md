@@ -4,6 +4,10 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ## [Unreleased]
 
+### Removed
+
+- macOS and Linux desktop builds, for now. 0.13.0 is the last release with them. Use the browser version on those platforms.
+
 ## [0.13.0] - 2026-12-19
 
 Backing tracks, and the player is now split into Play, Edit and Tracks modes.
