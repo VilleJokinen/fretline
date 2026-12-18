@@ -235,6 +235,16 @@ export class BackingSession {
     this.player.silent = this.app.speed !== 1;
   }
 
+  /** The audible clips with their audio, decoding any still loading (for export). */
+  async exportVoices(): Promise<ClipVoice[]> {
+    const audible = audibleClips(this.list);
+    await Promise.all(audible.map((c) => this.ensureDecoded(c)));
+    return audible.flatMap((c) => {
+      const buffer = this.buffers.get(c.id);
+      return buffer ? [{ clip: c, buffer }] : [];
+    });
+  }
+
   // ── Import ─────────────────────────────────────────────────────────────
 
   /** Desktop: pick a file with the OS dialog, then import it. */

@@ -26,6 +26,7 @@ import { addReverbOffline } from '../player/reverb.ts';
 import { peak, placeRecording } from './place.ts';
 import { PUNCH_FADE_MS, splice } from './splice.ts';
 import { TakePlayer, type TakeVoice } from './takePlayer.ts';
+import { renderBackingStem } from '../backing/export.ts';
 import {
   activeTake,
   addTake,
@@ -1255,7 +1256,9 @@ export class RecordSession {
       const frames = Math.round(((tl.totalMs + EXPORT_TAIL_MS) * TAKE_RATE) / 1000);
       const anySolo = app.mixer.some((t) => t.solo);
       const tracks = app.mixer.filter((t) => !t.mute && (!anySolo || t.solo));
-      if (!tracks.length) throw new Error('every track is muted');
+      // Backing clips (docs/26): one more stem, placed like the takes.
+      const backing = (await app.backing?.exportVoices()) ?? [];
+      if (!tracks.length && !backing.length) throw new Error('every track is muted');
       const soundFont = await app.soundFontBytes();
       const dir = await this.backend.exportDir(
         app.current?.title || 'Fretline song',
@@ -1291,6 +1294,25 @@ export class RecordSession {
         }
         mix?.add(stem);
       }
+      let backingStem = false;
+      if (backing.length) {
+        this.exporting = 'Rendering the backing tracks…';
+        const channels = await renderBackingStem(backing, frames, TAKE_RATE, tl.totalMs);
+        if (channels) {
+          backingStem = true;
+          // Gains and pans are in the render; no reverb on a finished mix (as in playback).
+          const stem: Stem = { volume: 1, reverb: 0, channels };
+          if (this.exportTracks) {
+            this.exporting = 'Writing the backing tracks…';
+            await this.backend.exportWrite(
+              dir,
+              stemFileName(tracks.length, 'Backing', ext),
+              encodeWav({ sampleRate: TAKE_RATE, channels }),
+            );
+          }
+          mix?.add(stem);
+        }
+      }
       let note = '';
       if (mix) {
         this.exporting = 'Writing the mix…';
@@ -1300,6 +1322,7 @@ export class RecordSession {
         if (done.gain < 1) note = ` The mix was turned down ${(-20 * Math.log10(done.gain)).toFixed(1)} dB so it doesn't clip.`;
       }
       this.exportedTo = dir;
+      if (backingStem) note = ` Backing tracks included${this.exportTracks ? ' as a stem and' : ''} in the mix.${note}`;
       this.message = `Exported ${this.exportTracks ? `${tracks.length} track${tracks.length === 1 ? '' : 's'}` : ''}${this.exportTracks && this.exportMix ? ' and ' : ''}${this.exportMix ? 'a mix' : ''}.${note}`;
     } catch (e) {
       this.message = `Export failed: ${errText(e)}`;

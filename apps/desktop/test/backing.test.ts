@@ -18,6 +18,7 @@ import { buildTimeline } from '../src/player/timeline.ts';
 import { fitZoom, gridLines, LEAD_MS, msToX, nearestBeat, peakRange, xToMs } from '../src/backing/scale.ts';
 import { estimateTempo, firstBeat, gridError, markBeatOffset, nearestOnset, snapOffset, tapAlign } from '../src/backing/align.ts';
 import { detectOnsets } from '../src/recording/onsets.ts';
+import { scheduleFromStart } from '../src/backing/export.ts';
 import { BackingImportError, computePeaks, describeImportError, encodePeaks, parsePeaks } from '../src/backing/backend.ts';
 
 const imported = (over: Partial<ImportedFile> = {}): ImportedFile => ({
@@ -251,5 +252,25 @@ describe('alignment', () => {
     expect(g.lastMs).not.toBeNull();
     expect(gridError({ ...c, fileBpm: 120 }, tl)!.lastMs).toBeCloseTo(0, 6);
     expect(gridError(base, tl)).toBeNull();
+  });
+});
+
+describe('export schedule', () => {
+  const c = clipFromImport(imported({ durationMs: 10_000 }), 'a.wav');
+  const v = (over: Partial<typeof c>) => ({ clip: { ...c, ...over }, buffer: {} as AudioBuffer });
+  test('placed at its offset, trimmed, from song time 0', () => {
+    expect(scheduleFromStart(v({ offsetMs: 500 }), 60_000)).toEqual({ whenS: 0.5, offsetS: 0, durationS: 10, loop: null, stopS: 10.5 });
+    // Starts before bar 1: the early part is skipped.
+    expect(scheduleFromStart(v({ offsetMs: -2000, trimInMs: 500 }), 60_000)).toEqual({
+      whenS: 0,
+      offsetS: 2,
+      durationS: 8,
+      loop: null,
+      stopS: 8,
+    });
+    expect(scheduleFromStart(v({ offsetMs: -20_000 }), 60_000)).toBeNull();
+    const r = scheduleFromStart(v({ repeat: true, trimOutMs: 6000 }), 30_000)!;
+    expect(r.loop).toEqual({ start: 0, end: 4 });
+    expect(r.stopS).toBe(30);
   });
 });
