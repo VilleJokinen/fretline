@@ -166,3 +166,21 @@ test('M1: Only this track solos the edited track while editing, and ends with Ed
   await expect.poll(() => app(page, () => ({ ...(window as any).__solo }))).toEqual({ 0: false, 1: false, 2: false });
   expect(errors).toEqual([]);
 });
+
+test('M4: Edit keeps its own zoom and Page/Strip; Play gets its own back, and the heartbeat says which mode', async ({ page }) => {
+  const errors = await open(page);
+  const look = () => app(page, (a) => ({ zoom: a.zoom, view: a.view, scale: a.player.api.settings.display.scale }));
+  await app(page, (a) => (a.setView('highway'), a.setZoom(1.2)));
+  await editTrack(page, 'Bass');
+  // From the highway, Edit starts on the page (the highway has no editor).
+  expect(await look()).toEqual({ zoom: 1.2, view: 'page', scale: 1.2 });
+  await app(page, (a) => (a.setView('horizontal'), a.setZoom(0.8)));
+  await toPlay(page);
+  expect(await look()).toEqual({ zoom: 1.2, view: 'highway', scale: 1.2 });
+  await editTrack(page, 'Bass');
+  expect(await look()).toEqual({ zoom: 0.8, view: 'horizontal', scale: 0.8 });
+  expect(await app(page, (a) => a.runtimeState().mode)).toBe('edit');
+  await toPlay(page);
+  expect(await app(page, (a) => a.runtimeState().mode)).toBe('play');
+  expect(errors).toEqual([]);
+});

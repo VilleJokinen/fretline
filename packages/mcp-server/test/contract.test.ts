@@ -43,6 +43,7 @@ test('readAppStatus understands the shared heartbeat', async () => {
     practice: hb.practice,
     tracks: hb.tracks,
     editor: hb.editor,
+    mode: 'edit',
   });
   expect(await readAppStatus(t.root, at + 60_000)).toEqual({ running: false });
 });

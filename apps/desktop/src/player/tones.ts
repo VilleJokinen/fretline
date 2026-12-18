@@ -1,5 +1,5 @@
 /**
- * Sounds offered in the Tracks popover. Song JSON stores the preset name
+ * Sounds offered in the Mix popover. Song JSON stores the preset name
  * (song-core's INSTRUMENTS); imported files only have a GM program, so a
  * program that is no preset shows as "Original".
  */

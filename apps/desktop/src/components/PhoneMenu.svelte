@@ -81,12 +81,12 @@
 
     <div class="list">
       {#if app.mixer.length}
-        <button class="item" onclick={() => go(() => (app.tracksOpen = true))}><span>Tracks and mixer</span></button>
+        <button class="item" onclick={() => go(() => (app.tracksOpen = true))}><span>Mix</span></button>
       {/if}
       <button class="item" onclick={() => go(() => app.run('stats'))}><span>Practice stats</span></button>
       {#if app.rec}
-        <button class="item" onclick={() => go(() => app.toggleRecordPanel())}>
-          <span>Record takes</span>{#if app.rec.status === 'recording'}<span class="state live">Recording</span>{/if}
+        <button class="item" onclick={() => go(() => void app.toggleRecording())}>
+          <span>{app.rec.status === 'recording' ? 'Stop recording' : 'Record a take'}</span>{#if app.rec.status === 'recording'}<span class="state live">Recording</span>{/if}
         </button>
       {/if}
       <button class="item" onclick={() => go(() => app.togglePracticeMode())}><span>Practice mode</span></button>

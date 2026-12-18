@@ -7,7 +7,7 @@
   import type { SoundFontBackend } from './player/soundfonts.ts';
   import type { RecorderBackend } from './recording/backend.ts';
   import type { BackingBackend } from './backing/backend.ts';
-  import RecordPanel from './components/RecordPanel.svelte';
+  import RecordStrip from './components/RecordStrip.svelte';
   import Library from './components/Library.svelte';
   import Highway from './components/Highway.svelte';
   import Fretboard from './components/Fretboard.svelte';
@@ -87,7 +87,6 @@
       });
   });
   // On a wide window the Record panel is a column of its own, so the score narrows instead of being covered.
-  const recShown = $derived(!!app.rec?.open && !app.practiceMode && !app.editing);
   const showLibrary = $derived(!app.practiceMode && (narrow ? peek : app.settings.display.showLibrary));
   function toggleLibrary() {
     if (narrow) peek = !peek;
@@ -153,7 +152,6 @@
   class:narrow
   class:phone
   class:practice={app.practiceMode}
-  class:rec-open={recShown && !narrow}
 >
   {#if !app.practiceMode}
     <TopBar {app} {phone} libraryShown={showLibrary} onToggleLibrary={toggleLibrary} onMore={() => (menuOpen = true)} />
@@ -214,13 +212,13 @@
     {#if app.statsOpen && !app.practiceMode}
       <StatsPanel {app} />
     {/if}
-    {#if app.backingOpen && app.backing && !app.practiceMode}
+    {#if app.mode === 'tracks' && app.backing && !app.practiceMode}
       <BackingView {app} backing={app.backing} />
     {/if}
+    {#if app.rec && app.rec.status !== 'idle' && app.mode !== 'tracks'}
+      <RecordStrip {app} rec={app.rec} />
+    {/if}
   </main>
-  {#if recShown && app.rec}
-    <RecordPanel {app} rec={app.rec} />
-  {/if}
   <Transport {app} />
 </div>
 
@@ -228,7 +226,7 @@
 
 {#if dragging}
   <div class="drop">
-    {#if app.backingOpen}Drop to import · MP3, WAV, FLAC, OGG or M4A · it opens here for alignment{:else}Drop Guitar Pro, MusicXML, alphaTex, Song JSON or
+    {#if app.mode === 'tracks'}Drop to import · MP3, WAV, FLAC, OGG or M4A · it opens here for alignment{:else}Drop Guitar Pro, MusicXML, alphaTex, Song JSON or
       .fretline files to import{app.backing ? ', or audio for a backing track' : ''}{/if}
   </div>
 {/if}
@@ -293,20 +291,6 @@
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: 'top' 'main' 'transport';
   }
-  .app.rec-open {
-    grid-template-columns: 256px 1fr 340px;
-    grid-template-areas:
-      'top top top'
-      'library main rec'
-      'transport transport transport';
-  }
-  .app.no-library.rec-open {
-    grid-template-columns: 1fr 340px;
-    grid-template-areas: 'top top' 'main rec' 'transport transport';
-  }
-  .app > :global(.rec) {
-    grid-area: rec;
-  }
   .app.practice {
     grid-template-rows: 0 1fr auto;
   }
@@ -338,14 +322,6 @@
   .scrim:hover:not(:disabled) {
     background: rgb(0 0 0 / 0.45);
   }
-  .app.narrow > :global(.rec) {
-    grid-area: main;
-    justify-self: end;
-    width: min(360px, 100%);
-    z-index: 16;
-    box-shadow: -8px 0 24px rgb(0 0 0 / 0.35);
-  }
-  .app.phone > :global(.rec),
   .app.phone :global(.stats) {
     width: 100%;
   }

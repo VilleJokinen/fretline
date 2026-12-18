@@ -11,7 +11,7 @@ The hard part is timing: the input is captured in one place and the backing is p
 
 ## Decision
 
-- **Capture in Rust with `cpal`** (Apache-2.0; WASAPI shared mode on Windows, CoreAudio, ALSA). An SPSC ring buffer (`rtrb`) carries samples from the audio callback to a drain thread that keeps them in memory, meters them and stores one timestamp per input buffer. The input stream is opened when the Record panel opens and closed when it closes.
+- **Capture in Rust with `cpal`** (Apache-2.0; WASAPI shared mode on Windows, CoreAudio, ALSA). An SPSC ring buffer (`rtrb`) carries samples from the audio callback to a drain thread that keeps them in memory, meters them and stores one timestamp per input buffer. The input stream is opened when the Record panel opens and closed when it closes (since docs/27 M3: when the Tracks tab opens and closes).
 - **All DSP and timing math in TypeScript** (`apps/desktop/src/recording/`): line fit of buffer timestamps, song-time mapping, trimming, resampling to 48 kHz, punch-in splicing, WAV encode/decode, mixdown. Rust only captures and reads/writes files. This keeps the logic unit-testable with `bun test` and fixtures, like the rest of the app (ADR-0003).
 - **One host clock.** Captured frames, position events and the audio output are all mapped to `performance.now()`. Takes are played on the player's own `AudioContext` with the same song-time anchor estimator that placed them, so constant biases cancel and only the unreported input latency is left for the manual per-take offset.
 - **Takes are WAV files next to the song** (`library/<id>/recordings/`), 48 kHz mono 24-bit, with `takes.json` as the index. Takes replace a track's synth part only at 100 % speed.

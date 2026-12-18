@@ -12,7 +12,7 @@ Suggested order: calibration first (it makes every later take start closer to ri
 
 ## Automatic latency calibration
 
-**Status: built** (Record panel → Input latency → Calibrate; `src/recording/calibrate.ts`). Not yet verified on the reference PC: see the checklist in the PR. Differences from the plan below: the click is a 5 ms Hann-windowed 1 kHz burst correlated in phase and quadrature (so it does not depend on the click's phase), 8 clicks 500 ms apart; clicks with a weak peak or more than 5 ms from the median are dropped (at least 5 must remain); a result differing more than 3 ms from the stored offset asks *Use* / *Keep* instead of replacing it; the manual slider and *Use for new takes* are unchanged.
+**Status: built** (Tracks → Input… → Input latency → Calibrate; `src/recording/calibrate.ts`). Not yet verified on the reference PC: see the checklist in the PR. Differences from the plan below: the click is a 5 ms Hann-windowed 1 kHz burst correlated in phase and quadrature (so it does not depend on the click's phase), 8 clicks 500 ms apart; clicks with a weak peak or more than 5 ms from the median are dropped (at least 5 must remain); a result differing more than 3 ms from the stored offset asks *Use* / *Keep* instead of replacing it; the manual slider and *Use for new takes* are unchanged.
 
 **Problem.** The per-take offset exists because no API reports the full input latency (converter, driver buffering, USB). Today the user nudges it by ear for the first take on a device; the app remembers it per input device (`recording.offsets`).
 
@@ -30,7 +30,7 @@ Suggested order: calibration first (it makes every later take start closer to ri
 
 The click path includes the output latency, which a real take also has to wait for, so the measurement is "input latency + whatever `getOutputTimestamp()` gets wrong". That is the number a take needs.
 
-**Where it goes.** `src/recording/calibrate.ts` (template, cross-correlation, median/spread; pure, unit-tested with synthetic delays and noise) and a button in the Record panel next to *Use for new takes*. No Rust change: it reuses the recorder as is.
+**Where it goes.** `src/recording/calibrate.ts` (template, cross-correlation, median/spread; pure, unit-tested with synthetic delays and noise) and a button next to *Use for new takes* (now in Tracks → Input…). No Rust change: it reuses the recorder as is.
 
 **Open questions.**
 - Does WebView2 on Windows report a usable `getOutputTimestamp()`? Calibration is only as good as that mapping (already on the reference-PC checklist in 16).
@@ -65,7 +65,7 @@ Two different problems share this name. Do them in this order; the second is opt
 
 ### 1. Automatic offset (global shift)
 
-**Status: built** (Record panel → each take → *Auto-align*; `src/recording/onsets.ts`, `src/recording/autoAlign.ts`). Not yet tried on real takes: see the checklist in the PR. Differences from the plan below: onsets are log spectral flux at ~24 kHz (21 ms frames, 5 ms hop), then placed on a high-passed envelope (30 % of the rise) so a note over a ringing one is timed to within a couple of ms; the score is an F-measure of take onsets (strength-weighted) and expected notes, with a 10 % penalty at ±150 ms so a steady 16th riff picks the small shift; expected notes with no take onset within 200 ms are left out (gaps, partial takes); the confidence shown is that F-measure at the final shift. Expected notes are one per beat from the alphaTab score in played order (rests, tied-only beats and grace notes left out), so imported files work too. A result applies at once and *Undo Auto-align* puts the old offset back.
+**Status: built** (Tracks → a take → *Auto-align*; `src/recording/onsets.ts`, `src/recording/autoAlign.ts`). Not yet tried on real takes: see the checklist in the PR. Differences from the plan below: onsets are log spectral flux at ~24 kHz (21 ms frames, 5 ms hop), then placed on a high-passed envelope (30 % of the rise) so a note over a ringing one is timed to within a couple of ms; the score is an F-measure of take onsets (strength-weighted) and expected notes, with a 10 % penalty at ±150 ms so a steady 16th riff picks the small shift; expected notes with no take onset within 200 ms are left out (gaps, partial takes); the confidence shown is that F-measure at the final shift. Expected notes are one per beat from the alphaTab score in played order (rests, tied-only beats and grace notes left out), so imported files work too. A result applies at once and *Undo Auto-align* puts the old offset back.
 
 **Problem.** A take sits a constant amount early or late of the grid even after calibration, because the player lagged the click or the headphone mix did.
 

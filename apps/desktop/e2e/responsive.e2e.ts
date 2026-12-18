@@ -173,7 +173,7 @@ for (const size of SIZES) {
         const menu = page.getByRole('dialog');
         await expect(menu.getByText('Editing needs a tablet or a computer.')).toBeVisible();
         expect(await problems(page, size.touch, 'dialog[open]')).toEqual([]);
-        await menu.getByRole('button', { name: /Tracks and mixer/ }).click();
+        await menu.getByRole('button', { name: /^Mix/ }).click();
         await expect(page.locator('.tracks .pop')).toBeVisible();
       }
     });

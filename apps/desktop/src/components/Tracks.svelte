@@ -68,17 +68,17 @@
       aria-expanded={app.tracksOpen}
       aria-haspopup="true"
       onclick={() => (app.tracksOpen = !app.tracksOpen)}
-      title="Tracks: sound, mute, solo, volume, pan, reverb ({bindingLabel(app.settings.shortcuts.toggleMixer ?? DEFAULT_SHORTCUTS.toggleMixer)})"
+      title="Mix: sound, mute, solo, volume, pan, reverb ({bindingLabel(app.settings.shortcuts.toggleMixer ?? DEFAULT_SHORTCUTS.toggleMixer)})"
     >
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" /></svg>
-      <span class="long">Tracks · {app.mixer.length}</span><span class="sr">Tracks</span>
+      <span class="long">Mix · {app.mixer.length}</span><span class="sr">Mix</span>
     </button>
     {#if app.tracksOpen}
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions: Esc closes the popover without reaching the player's Esc (stop). -->
       <div
         class="pop"
         role="group"
-        aria-label="Tracks"
+        aria-label="Mix"
         onkeydown={(e) => {
           if (e.key === 'Escape') {
             e.stopPropagation();
@@ -87,7 +87,7 @@
         }}
       >
         <div class="head">
-          <strong>Tracks</strong>
+          <strong>Mix</strong>
           <span class="dim">{mine.length ? `You play: ${mine.join(', ')}` : 'Star the part you play'}</span>
           <button class="ghost close" onclick={() => (app.tracksOpen = false)} aria-label="Close">×</button>
         </div>

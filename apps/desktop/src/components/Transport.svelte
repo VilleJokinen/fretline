@@ -192,12 +192,12 @@
       {#if app.rec}
         <button
           class="icon"
-          class:on={app.rec.open}
           class:live={app.rec.status === 'recording'}
-          aria-pressed={app.rec.open}
-          onclick={() => app.toggleRecordPanel()}
-          title={tip('Record takes', 'recordPanel')}
-          aria-label="Record"
+          aria-pressed={app.rec.status === 'recording'}
+          disabled={app.rec.status === 'saving' || app.rec.status === 'starting'}
+          onclick={() => void app.toggleRecording()}
+          title={tip(app.rec.status === 'recording' ? 'Stop recording' : `Record ${app.mixer[app.rec.armed]?.name ?? 'a take'}`, 'record')}
+          aria-label={app.rec.status === 'recording' ? 'Stop recording' : 'Record'}
         >
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6" /></svg>
         </button>

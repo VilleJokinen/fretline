@@ -54,6 +54,25 @@
     onChange('name');
     void rec.rename(index, take.id, name);
   }
+
+  // docs/27 M5: a take becomes a free backing clip (e.g. to keep it while recording the track again).
+  let copying = $state(false);
+  async function toClips() {
+    const b = app.backing;
+    if (!b || copying) return;
+    copying = true;
+    try {
+      const wav = await rec.takeWav(take.id);
+      if (!wav) return app.notify(`${take.name}'s audio isn't here, so it can't be copied.`);
+      const at = take.startMs + take.offsetMs;
+      const name = `${take.name}.wav`;
+      // Back to the synth first: the import selects the new clip, which closes this inspector.
+      if (playing) onChoose(null);
+      await b.importSource({ file: new Blob([wav.slice().buffer], { type: 'audio/wav' }), name }, at);
+    } finally {
+      copying = false;
+    }
+  }
 </script>
 
 <div class="panels take-inspector" aria-label="Take {take.name}">
@@ -72,6 +91,13 @@
         <button disabled={busy} onclick={() => onChoose(take.id)} title="Play this take instead of the synth">Play this take</button>
       {/if}
       <button disabled={busy || !!rec.exporting} onclick={() => void rec.exportTake(index, take)} title="Export this take as a WAV file, lined up with the song">Export</button>
+      {#if app.backing?.available}
+        <button
+          disabled={busy || copying}
+          title="Add this take to the backing clips, where it plays at the same place. If it was playing, the track goes back to the synth so it doesn't play twice."
+          onclick={() => void toClips()}>{copying ? 'Copying…' : 'Copy to clips'}</button
+        >
+      {/if}
       <button class="ghost danger" disabled={busy} onclick={() => void rec.remove(index, take.id)}>Delete take</button>
     </div>
     {#if app.speed !== 1 && playing}
@@ -112,7 +138,11 @@
       {#if take.offsetMs !== rec.defaultOffset}
         <button class="ghost" onclick={() => rec.useOffsetAsDefault(take)} title="New takes on this input start with this offset">Use for new takes</button>
       {/if}
-      <button class="ghost" disabled={!canUndo} onclick={onUndo} title="Undo the last take change made here (Ctrl+Z)">Undo</button>
+      {#if rec.alignUndo?.id === take.id && rec.status === 'idle'}
+        <button class="ghost" onclick={() => void rec.undoAlign()}>Undo Auto-align</button>
+      {:else}
+        <button class="ghost" disabled={!canUndo} onclick={onUndo} title="Undo the last take change made here (Ctrl+Z)">Undo</button>
+      {/if}
     </div>
   </div>
 

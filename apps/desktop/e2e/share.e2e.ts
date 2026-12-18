@@ -66,7 +66,8 @@ async function songWithTake(page: Page) {
   await page.keyboard.press('Shift+R');
   await expect.poll(() => app(page, 'a.rec.status'), { timeout: 10_000 }).toBe('idle');
   // Nudge it so the offset has to travel too.
-  await page.getByRole('button', { name: 'Earlier' }).click();
+  await page.getByRole('region', { name: 'Backing tracks' }).getByRole('button', { name: 'Take 1', exact: true }).click();
+  await page.getByLabel('Take Take 1', { exact: true }).getByRole('button', { name: 'Earlier' }).click();
   await expect.poll(() => app(page, 'a.rec.activeOf(a.rec.armed).offsetMs')).toBe(-1);
   const id = (await app(page, 'a.current.id')) as string;
   // The offset is saved to takes.json, not just shown.

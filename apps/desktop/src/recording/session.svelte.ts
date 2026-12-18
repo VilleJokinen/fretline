@@ -477,6 +477,57 @@ export class RecordSession {
     await this.backend.write(songId, INDEX, new TextEncoder().encode(serializeTakes(file)));
   }
 
+  /**
+   * Add audio from elsewhere (a backing clip, docs/27 M5) as a new take of track `index`, playing
+   * instead of the synth. The offset is 0: the audio is already where it plays.
+   */
+  async addTakeFrom(index: number, samples: Float32Array, startMs: number, name: string): Promise<Take | null> {
+    const songId = this.songId;
+    if (!songId) return null;
+    if (this.status !== 'idle') {
+      this.message = 'Wait for the recording to finish.';
+      return null;
+    }
+    if (!samples.length) {
+      this.message = 'That clip has no audio to use.';
+      return null;
+    }
+    const id = newTakeId();
+    const take: Take = {
+      id,
+      name,
+      file: `${id}.wav`,
+      createdAt: new Date().toISOString(),
+      startMs: Math.round(startMs * 100) / 100,
+      offsetMs: 0,
+      durationMs: Math.round((samples.length / TAKE_RATE) * 1000),
+    };
+    try {
+      await this.backend.write(songId, take.file, encodeWav({ sampleRate: TAKE_RATE, channels: [samples] }));
+      if (songId !== this.songId) return null;
+      await this.saveTakes(songId, addTake(this.takes, this.keyOf(index), take));
+    } catch (e) {
+      this.message = `The take was not saved: ${errText(e)}`;
+      return null;
+    }
+    this.audio.set(id, samples);
+    const shared = this.sharedSong(songId);
+    if (shared) void this.upload(songId, shared, take);
+    await this.loadActive();
+    this.message = `${take.name} added to ${this.app.mixer[index]?.name ?? 'the track'}; it plays instead of the synth.`;
+    return take;
+  }
+
+  /** A take's WAV file, for copying it to the backing clips. */
+  async takeWav(takeId: string): Promise<Uint8Array | null> {
+    const songId = this.songId;
+    const t = Object.values(this.takes.tracks)
+      .flatMap((tt) => tt.takes)
+      .find((x) => x.id === takeId);
+    if (!songId || !t) return null;
+    return (await this.backend.read(songId, t.file)) ?? null;
+  }
+
   async choose(index: number, takeId: string | null): Promise<void> {
     if (!this.songId) return;
     await this.saveTakes(this.songId, setActive(this.takes, this.keyOf(index), takeId));

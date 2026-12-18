@@ -113,6 +113,7 @@ function installFake() {
   // A recorder that only exports (WAV files into memory), for the export test.
   const exported = new Map<string, Uint8Array>();
   (window as any).__exported = exported;
+  const takeFiles = new Map<string, Uint8Array>();
   (window as any).__fretlineTestRecorder = {
     inputs: async () => [],
     open: async () => ({ id: 'x', name: 'x', sampleRate: 48000, channels: 1 }),
@@ -122,9 +123,9 @@ function installFake() {
     end: async () => ({ info: { frames: 0, sampleRate: 48000, overruns: 0, stamps: [], beganAtMs: 0 }, samples: new ArrayBuffer(0) }),
     onLevel: async () => () => {},
     onError: async () => () => {},
-    read: async () => null,
-    write: async () => {},
-    delete: async () => {},
+    read: async (song: string, file: string) => takeFiles.get(`${song}/${file}`) ?? null,
+    write: async (song: string, file: string, bytes: Uint8Array) => void takeFiles.set(`${song}/${file}`, bytes.slice()),
+    delete: async (song: string, file: string) => void takeFiles.delete(`${song}/${file}`),
     exportDir: async () => '/fake/export',
     exportDefaultFolder: async () => '/fake',
     pickExportFolder: async () => null,
@@ -413,5 +414,46 @@ test('browser build: imports into IndexedDB with decodeAudioData and keeps it ac
   await expect
     .poll(() => evaluate(page, () => !!(window as any).fretline.backing.bufferOf((window as any).fretline.backing.list[0].id)))
     .toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('docs/27 M5: a clip becomes a take of a track, and a take is copied back to the clips', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await openSong(page);
+  await page.getByRole('tab', { name: 'Tracks', exact: true }).click();
+  const view = page.getByRole('region', { name: 'Backing tracks' });
+  await importAudio(page, 'DI guitar.wav', wav(2, 44100, 200));
+  await expect(view.getByRole('button', { name: /^DI guitar, starts at/ })).toBeVisible();
+  await expect.poll(async () => evaluate(page, () => (window as any).fretline.backing.importing)).toBeNull();
+  await view.getByLabel('Offset').fill('500');
+  await view.getByLabel('Offset').press('Enter');
+
+  await view.getByLabel('Use as take of').selectOption({ label: 'Bass' });
+  await view.getByRole('button', { name: 'Add take' }).click();
+  const take = () =>
+    evaluate(page, () => {
+      const f = (window as any).fretline;
+      const i = f.mixer.findIndex((t: any) => t.name === 'Bass');
+      const t = f.rec.activeOf(i);
+      return t && { name: t.name, startMs: t.startMs, offsetMs: t.offsetMs, durationMs: t.durationMs, clipMuted: f.backing.list[0].mute };
+    });
+  await expect.poll(take).toMatchObject({ name: 'DI guitar', startMs: 500, offsetMs: 0, clipMuted: true });
+  expect(Math.abs((await take())!.durationMs - 2000)).toBeLessThan(5);
+  // The take's audio is the clip at 48 kHz: its first click 200 ms in.
+  const firstClick = await evaluate(page, () => {
+    const f = (window as any).fretline;
+    const t = f.rec.activeOf(f.mixer.findIndex((x: any) => x.name === 'Bass'));
+    return f.rec.audio.get(t.id).findIndex((v: number) => Math.abs(v) > 0.05);
+  });
+  expect(Math.abs(firstClick - 9600)).toBeLessThan(5);
+
+  // The inspector shows it; Copy to clips adds a clip at the same place and the track goes back to the synth.
+  const insp = page.getByLabel('Take DI guitar', { exact: true });
+  await expect(insp).toBeVisible();
+  await insp.getByRole('button', { name: 'Copy to clips' }).click();
+  await expect.poll(async () => evaluate(page, () => (window as any).fretline.backing.list.length)).toBe(2);
+  expect(await evaluate(page, () => (window as any).fretline.backing.list[1].offsetMs)).toBe(500);
+  await expect.poll(take).toBeNull();
   expect(errors).toEqual([]);
 });
