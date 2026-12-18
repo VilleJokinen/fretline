@@ -22,6 +22,28 @@
   let { app, backing }: { app: App; backing: BackingSession } = $props();
 
   let inputOpen = $state(false);
+
+  // docs/27 M5: a clip becomes a take of a track (an audio file replacing the synth part).
+  let takeTarget = $state(-1);
+  let converting = $state(false);
+  async function clipToTake(c: Clip) {
+    const rec = app.rec;
+    const index = rec?.recordable.includes(takeTarget) ? takeTarget : rec?.recordable[0];
+    if (!rec || index === undefined || converting) return;
+    converting = true;
+    try {
+      const a = await backing.takeAudio(c.id);
+      if (!a) return app.notify(`${c.name} couldn't be decoded, so it can't become a take.`);
+      const take = await rec.addTakeFrom(index, a.samples, a.startMs, c.name);
+      if (!take) return;
+      // Both would play otherwise.
+      backing.update(c.id, { mute: true }, false);
+      app.notify(`${c.name} is now a take of ${app.mixer[index]?.name ?? 'the track'} and plays instead of the synth. The clip is muted.`);
+      selectTake(index, take.id);
+    } finally {
+      converting = false;
+    }
+  }
   const recBusy = $derived(!!app.rec && app.rec.status !== 'idle');
   const armedName = $derived(app.rec ? (app.mixer[app.rec.armed]?.name ?? null) : null);
 
@@ -891,6 +913,19 @@
             </div>
             <label class="check"><input type="checkbox" checked={sel.repeat} onchange={(e) => backing.update(sel.id, { repeat: e.currentTarget.checked })} /> Repeat file to fill the song</label>
             <p class="dim small">The loop range on the ruler loops audio and tab together.</p>
+            {#if app.rec?.recordable.length}
+              <div class="row">
+                <label for="bt-take">Use as take of</label>
+                <select id="bt-take" value={app.rec.recordable.includes(takeTarget) ? takeTarget : app.rec.recordable[0]} onchange={(e) => (takeTarget = Number(e.currentTarget.value))}>
+                  {#each app.rec.recordable as i (i)}<option value={i}>{app.mixer[i]?.name}</option>{/each}
+                </select>
+                <button
+                  disabled={converting || app.rec.status !== 'idle'}
+                  title="Add this clip (trimmed, with its gain) as a take of the track: it plays instead of the synth part, and you can nudge, auto-align or transcribe it"
+                  onclick={() => void clipToTake(sel)}>{converting ? 'Adding…' : 'Add take'}</button
+                >
+              </div>
+            {/if}
           </div>
         {/if}
       </div>

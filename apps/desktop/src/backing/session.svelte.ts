@@ -28,6 +28,8 @@ import {
 import { BackingPlayer, type ClipVoice } from './player.ts';
 import { estimateTempo, firstBeat, markBeatOffset, monoSlice, nearestOnset, type TapResult } from './align.ts';
 import { detectOnsets } from '../recording/onsets.ts';
+import { resample } from '../recording/resample.ts';
+import { TAKE_RATE } from '../recording/takes.ts';
 import { nearestBeat } from './scale.ts';
 
 const INDEX = 'clips.json';
@@ -45,6 +47,8 @@ export interface ImportState {
 interface Pending {
   token: string;
   name: string;
+  /** Song time of the new clip's first sample (a take copied to the clips). */
+  offsetMs?: number;
 }
 
 interface DeletedClip {
@@ -253,7 +257,7 @@ export class BackingSession {
     if (src) await this.importSource(src);
   }
 
-  async importSource(src: BackingSource): Promise<void> {
+  async importSource(src: BackingSource, offsetMs?: number): Promise<void> {
     const songId = this.songId;
     if (!songId || !this.available) return this.app.notify('Open a song from your library to add a backing track.');
     if (this.importing && !this.importing.error) return this.app.notify('Another file is being imported.');
@@ -269,7 +273,7 @@ export class BackingSession {
       void this.backend.cancel(token);
       return;
     }
-    this.pending = { token, name: src.name };
+    this.pending = { token, name: src.name, ...(offsetMs !== undefined ? { offsetMs } : {}) };
     await this.finish(false);
   }
 
@@ -296,6 +300,7 @@ export class BackingSession {
     this.pending = null;
     if (songId !== this.songId) return;
     const clip = clipFromImport(file, p.name);
+    if (p.offsetMs !== undefined) clip.offsetMs = p.offsetMs;
     this.clips = addClip(this.clips, clip);
     this.selected = clip.id;
     await this.save();
@@ -402,6 +407,28 @@ export class BackingSession {
     if (!buf) return null;
     const x = monoSlice(buf, fromMs, toMs);
     return detectOnsets(x, buf.sampleRate).map((o) => ({ ...o, ms: o.ms + Math.max(0, fromMs) }));
+  }
+
+  /**
+   * A clip's audio as a take (docs/27 M5): the trimmed part with its gain, mono at 48 kHz, starting
+   * where it plays. Repeats and fades are left out. Null when it can't be decoded.
+   */
+  async takeAudio(id: string): Promise<{ samples: Float32Array; startMs: number } | null> {
+    const c = this.clips.clips.find((x) => x.id === id);
+    if (!c) return null;
+    const buf = await this.audioOf(c);
+    if (!buf) return null;
+    let startMs = c.offsetMs + c.trimInMs;
+    let fromMs = c.trimInMs;
+    // A take can't start before the song: drop what plays before bar 1.
+    if (startMs < 0) {
+      fromMs -= startMs;
+      startMs = 0;
+    }
+    const x = resample(monoSlice(buf, fromMs, c.durationMs - c.trimOutMs), buf.sampleRate, TAKE_RATE);
+    const g = 10 ** (c.gainDb / 20);
+    if (g !== 1) for (let i = 0; i < x.length; i++) x[i]! *= g;
+    return { samples: x, startMs };
   }
 
   /** Wait for a clip's audio (decoding it if needed, e.g. while muted). */
