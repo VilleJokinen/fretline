@@ -1,0 +1,214 @@
+// Backing tracks (docs/26) with a fake backend in the page: import, the view, inspector, errors,
+// and the 1024×640 minimum window.
+import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const FIXTURE = join(import.meta.dirname, '../../../packages/fixtures/valid/riff-drop-c-sharp.json');
+
+/** A 16-bit stereo WAV of `seconds` with a click every 0.5 s. */
+function wav(seconds: number, rate = 44100): Buffer {
+  const frames = Math.round(seconds * rate);
+  const b = Buffer.alloc(44 + frames * 4);
+  b.write('RIFF', 0);
+  b.writeUInt32LE(36 + frames * 4, 4);
+  b.write('WAVEfmt ', 8);
+  b.writeUInt32LE(16, 16);
+  b.writeUInt16LE(1, 20);
+  b.writeUInt16LE(2, 22);
+  b.writeUInt32LE(rate, 24);
+  b.writeUInt32LE(rate * 4, 28);
+  b.writeUInt16LE(4, 32);
+  b.writeUInt16LE(16, 34);
+  b.write('data', 36);
+  b.writeUInt32LE(frames * 4, 40);
+  for (let i = 0; i < frames; i++) {
+    const t = (i % (rate / 2)) / rate;
+    const v = Math.round(Math.sin(2 * Math.PI * 220 * t) * Math.exp(-t * 20) * 20000);
+    b.writeInt16LE(v, 44 + i * 4);
+    b.writeInt16LE(v, 46 + i * 4);
+  }
+  return b;
+}
+
+/** Fake BackingBackend: files in memory, decoded with Web Audio. */
+function installFake() {
+  const files = new Map<string, Uint8Array>();
+  const staged = new Map<string, { song: string; name: string; bytes: Uint8Array }>();
+  let n = 0;
+  const err = (o: object) => {
+    throw new Error(JSON.stringify(o));
+  };
+  const fake = {
+    files,
+    async stage(song: string, src: { file: Blob; name: string }) {
+      const ext = src.name.split('.').pop()!.toLowerCase();
+      if (!['mp3', 'wav', 'flac', 'ogg', 'm4a'].includes(ext)) err({ code: 'unsupported', detail: `${ext.toUpperCase()} isn't supported` });
+      const token = `t${++n}`;
+      staged.set(token, { song, name: src.name, bytes: new Uint8Array(await src.file.arrayBuffer()) });
+      return token;
+    },
+    async finish(token: string) {
+      const s = staged.get(token)!;
+      let buf: AudioBuffer;
+      try {
+        buf = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(s.bytes.slice().buffer);
+      } catch {
+        return err({ code: 'damaged', atMs: 0, detail: 'no audio could be decoded' });
+      }
+      staged.delete(token);
+      const id = `01CLIP${++n}`;
+      const ext = s.name.split('.').pop()!.toLowerCase();
+      files.set(`${s.song}/${id}.${ext}`, s.bytes);
+      return {
+        id,
+        file: `${id}.${ext}`,
+        peaks: '',
+        codec: 'pcm',
+        sampleRate: buf.sampleRate,
+        channels: buf.numberOfChannels,
+        frames: buf.length,
+        durationMs: (buf.length / buf.sampleRate) * 1000,
+        bytes: s.bytes.length,
+        partial: false,
+      };
+    },
+    async cancel(token: string) {
+      staged.delete(token);
+    },
+    async read(song: string, file: string) {
+      return files.get(`${song}/${file}`) ?? null;
+    },
+    async writeIndex(song: string, text: string) {
+      files.set(`${song}/clips.json`, new TextEncoder().encode(text));
+    },
+    async delete(song: string, file: string) {
+      files.delete(`${song}/${file}`);
+    },
+    async sizes() {
+      return {};
+    },
+    async decode(song: string, file: string) {
+      const bytes = files.get(`${song}/${file}`)!;
+      return new OfflineAudioContext(1, 1, 44100).decodeAudioData(bytes.slice().buffer);
+    },
+  };
+  (window as any).__fretlineTestBacking = fake;
+}
+
+const evaluate = <T>(page: Page, fn: () => T) => page.evaluate(fn);
+
+async function openSong(page: Page) {
+  await page.addInitScript(installFake);
+  await page.goto('/');
+  const song = JSON.parse(readFileSync(FIXTURE, 'utf8'));
+  song.meta.title = 'Backing E2E';
+  const chooser = page.waitForEvent('filechooser');
+  await page.locator('.library').getByRole('button', { name: 'Import' }).click();
+  await (await chooser).setFiles({ name: 'bt.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
+  await expect.poll(async () => evaluate(page, () => (window as any).fretline.current?.title)).toBe('Backing E2E');
+  await expect
+    .poll(async () => evaluate(page, () => !!(window as any).fretline.score && (window as any).fretline.soundFontReady), {
+      timeout: 20_000,
+    })
+    .toBe(true);
+}
+
+async function importAudio(page: Page, name: string, buffer: Buffer) {
+  const chooser = page.waitForEvent('filechooser');
+  await page
+    .getByRole('button', { name: /Import audio|Choose file/ })
+    .first()
+    .click();
+  await (await chooser).setFiles({ name, mimeType: 'application/octet-stream', buffer });
+}
+
+test('imports a clip, lines it up, plays it, removes it with undo', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await openSong(page);
+  await page.getByRole('button', { name: 'Backing', exact: true }).click();
+  const view = page.getByRole('region', { name: 'Backing tracks' });
+  await expect(view).toBeVisible();
+  await expect(view.getByText('Add a backing track')).toBeVisible();
+
+  await importAudio(page, 'Riff backing.wav', wav(4));
+  const clip = view.getByRole('button', { name: /^Riff backing, starts at/ });
+  await expect(clip).toBeVisible();
+  await expect.poll(async () => evaluate(page, () => (window as any).fretline.backing.importing)).toBeNull();
+  await expect(view.getByText('Alignment ·')).toBeVisible();
+  await expect
+    .poll(async () => evaluate(page, () => !!(window as any).fretline.backing.bufferOf((window as any).fretline.backing.list[0].id)))
+    .toBe(true);
+
+  await view.getByRole('button', { name: '+10', exact: true }).click();
+  await view.getByRole('button', { name: '−1', exact: true }).click();
+  expect(await evaluate(page, () => (window as any).fretline.backing.list[0].offsetMs)).toBe(9);
+  await view.getByLabel('Repeat file to fill the song').check();
+  expect(await evaluate(page, () => (window as any).fretline.backing.list[0].repeat)).toBe(true);
+  // Saved to clips.json (debounced).
+  await expect
+    .poll(async () =>
+      evaluate(page, () => [...(window as any).__fretlineTestBacking.files.keys()].some((k: string) => k.endsWith('clips.json'))),
+    )
+    .toBe(true);
+
+  // It plays with the song, and is silent at other speeds.
+  await evaluate(page, () => (window as any).fretline.playPause());
+  await expect.poll(async () => evaluate(page, () => (window as any).fretline.backing.player.clipIds.length)).toBe(1);
+  await evaluate(page, () => (window as any).fretline.stop());
+  await evaluate(page, () => (window as any).fretline.setSpeed(0.75));
+  await expect(view.getByText('Backing is silent below 100 % speed')).toBeVisible();
+  expect(await evaluate(page, () => (window as any).fretline.backing.player.silent)).toBe(true);
+  await evaluate(page, () => (window as any).fretline.setSpeed(1));
+
+  // Remove, Undo, remove again: the file goes once the toast is gone.
+  await clip.click();
+  await page.keyboard.press('Delete');
+  await expect(clip).toBeHidden();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(clip).toBeVisible();
+  await view.getByRole('button', { name: 'Remove clip' }).click();
+  await expect(clip).toBeHidden();
+  const audioFiles = () =>
+    evaluate(page, () => [...(window as any).__fretlineTestBacking.files.keys()].filter((k: string) => k.endsWith('.wav')).length);
+  await expect.poll(audioFiles, { timeout: 12_000 }).toBe(0);
+
+  // Esc goes back to the score.
+  await page.keyboard.press('Escape');
+  await expect(view).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('import errors: unsupported and unreadable files', async ({ page }) => {
+  await openSong(page);
+  await page.getByRole('button', { name: 'Backing', exact: true }).click();
+  const view = page.getByRole('region', { name: 'Backing tracks' });
+  await importAudio(page, 'Intro-theme.wma', Buffer.from('nope'));
+  await expect(view.getByRole('alertdialog')).toContainText("“Intro-theme.wma” can't be imported");
+  await expect(view.getByRole('alertdialog')).toContainText("WMA isn't supported");
+  await view.getByRole('alertdialog').getByRole('button', { name: 'Close' }).click();
+  await importAudio(page, 'track03.mp3', Buffer.from('not really an mp3'));
+  await expect(view.getByRole('alertdialog')).toContainText("Couldn't read “track03.mp3”");
+  await page.keyboard.press('Escape');
+  await expect(view.getByRole('alertdialog')).toBeHidden();
+  await expect(view.getByText('Add a backing track')).toBeVisible();
+});
+
+test('fits the 1024×640 minimum window', async ({ page }) => {
+  await openSong(page);
+  await page.setViewportSize({ width: 1024, height: 640 });
+  await page.getByRole('button', { name: 'Backing', exact: true }).click();
+  const view = page.getByRole('region', { name: 'Backing tracks' });
+  await importAudio(page, 'Backing.wav', wav(3));
+  await expect(view.getByRole('button', { name: /^Backing, starts at/ })).toBeVisible();
+  // The inspector turns into tabs, and everything stays inside the window.
+  await expect(view.getByRole('tab', { name: 'Alignment' })).toBeVisible();
+  await view.getByRole('tab', { name: 'Trim, loop, level' }).click();
+  await expect(view.getByLabel('Fade')).toBeVisible();
+  const box = await view.boundingBox();
+  expect(box!.y + box!.height).toBeLessThanOrEqual(640);
+  const insp = await view.locator('.inspector').boundingBox();
+  expect(insp!.y + insp!.height).toBeLessThanOrEqual(box!.y + box!.height + 1);
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+});

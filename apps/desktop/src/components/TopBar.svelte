@@ -81,6 +81,14 @@
           title={app.editing ? tip('Leave Edit mode', 'editMode') : (app.editBlocker ?? (app.current?.source === 'builtin' ? 'Edit a copy of this example song (the example stays)' : app.current?.format !== 'json' ? 'Edit a copy of this song as a Fretline song (the original stays)' : tip('Edit this song (preview)', 'editMode')))}>Edit</button
         >
       {/if}
+      {#if app.backing}
+        <button
+          class:on={app.backingOpen}
+          aria-pressed={app.backingOpen}
+          onclick={() => app.toggleBacking()}
+          title={app.backingOpen ? 'Back to the score (Esc)' : 'Backing tracks: import your own audio and line it up with the tab'}>Backing</button
+        >
+      {/if}
       <button class="focus" onclick={() => app.togglePracticeMode()} title={tip('Practice mode: just the score and the controls', 'practiceMode')} aria-label="Practice mode">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
         <span class="long">Practice</span>

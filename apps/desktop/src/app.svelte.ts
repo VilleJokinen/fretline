@@ -227,6 +227,8 @@ export class App {
   smallScreen = $state(false);
   /** Edit mode (tab editor preview, ADR-0009): on, the caret, and the track being edited. */
   editing = $state(false);
+  /** The Backing tracks view is open instead of the score (docs/26). */
+  backingOpen = $state(false);
   editCaret = $state.raw<Caret | null>(null);
   /** The selected range (Shift+arrows, Shift+click, Ctrl+A), or null. */
   editSelection = $state.raw<Range | null>(null);
@@ -2365,6 +2367,7 @@ export class App {
   }
 
   togglePracticeMode(): void {
+    if (!this.practiceMode) this.backingOpen = false;
     this.practiceMode = !this.practiceMode;
     // Esc only stops in practice mode; F11 or the Exit button leaves it.
     void setFullscreen(this.practiceMode).catch(() => {});
@@ -2480,6 +2483,12 @@ export class App {
     // also when focus fell back to the page (the focused button went away, e.g. a resolved note).
     if (target?.closest('dialog[open], [data-own-keys]') || (typeof document !== 'undefined' && document.querySelector('dialog[open]')))
       return;
+    if (this.backingOpen && e.key === 'Escape') {
+      e.preventDefault();
+      if (this.backing?.importing) this.backing.closeImport();
+      else this.backingOpen = false;
+      return;
+    }
     if (this.editing) {
       const a = actionFor(this.keymap, e);
       if (a && EDIT_PASSTHROUGH.has(a)) {
@@ -2629,7 +2638,17 @@ export class App {
     return null; // an example song is copied on Edit
   }
 
+  /** Open or close the Backing tracks view; it and Edit mode are never open together. */
+  toggleBacking(open = !this.backingOpen): void {
+    if (open === this.backingOpen) return;
+    if (open && !this.backing) return;
+    if (open && this.editing) void this.exitEdit(true);
+    if (open && this.practiceMode) this.togglePracticeMode();
+    this.backingOpen = open;
+  }
+
   toggleEdit(): void {
+    if (this.backingOpen) this.backingOpen = false;
     if (this.editing) {
       void this.exitEdit(true);
       return;
