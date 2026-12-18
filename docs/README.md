@@ -26,6 +26,7 @@
 | 22 | [Shared projects (plan)](22-shared-projects.md) | A band (and Claude) editing the same songs Google-Docs style: keyed song model, server-ordered ops, Cloudflare sync server, undo/history, costs, privacy, milestones L0–L5 |
 | 23 | [Context menus (proposal)](23-context-menus.md) | Right-click menus per area (library, score/bars, sections, tracks, takes), existing commands they map to, keyboard/touch/a11y rules, web parity, slices CM0–CM6 |
 | 25 | [Licensing audit](25-licensing.md) | Can Fretline be sold: own licence, every dependency, assets, ML models, alphaTab/SpessaSynth, paid-distribution options, what to fix |
+| 26 | [Backing tracks](26-backing-tracks.md) | Importing your own audio and lining it up with the tab: model, milestones B0–B7, decode route (B0 spike results) |
 | – | [Setup guide](setup-guide.md) | Step-by-step: Claude Desktop, MCP extension, better sounds |
 | — | [ADRs](adr/) | Architecture decision records |
 
