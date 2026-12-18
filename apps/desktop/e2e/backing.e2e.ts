@@ -95,6 +95,30 @@ function installFake() {
     },
   };
   (window as any).__fretlineTestBacking = fake;
+  // A recorder that only exports (WAV files into memory), for the export test.
+  const exported = new Map<string, Uint8Array>();
+  (window as any).__exported = exported;
+  (window as any).__fretlineTestRecorder = {
+    inputs: async () => [],
+    open: async () => ({ id: 'x', name: 'x', sampleRate: 48000, channels: 1 }),
+    close: async () => {},
+    clockNow: async () => performance.now(),
+    begin: async () => 0,
+    end: async () => ({ info: { frames: 0, sampleRate: 48000, overruns: 0, stamps: [], beganAtMs: 0 }, samples: new ArrayBuffer(0) }),
+    onLevel: async () => () => {},
+    onError: async () => () => {},
+    read: async () => null,
+    write: async () => {},
+    delete: async () => {},
+    exportDir: async () => '/fake/export',
+    exportDefaultFolder: async () => '/fake',
+    pickExportFolder: async () => null,
+    exportWrite: async (dir: string, name: string, bytes: Uint8Array) => {
+      exported.set(name, bytes.slice());
+      return `${dir}/${name}`;
+    },
+    reveal: async () => {},
+  };
 }
 
 const evaluate = <T>(page: Page, fn: () => T) => page.evaluate(fn);
@@ -259,4 +283,34 @@ test('lines a clip up: auto-detect, undo, drag with snap, mark beat', async ({ p
   const m = await evaluate(page, () => (window as any).fretline.backing.list[0]);
   const hit = m.offsetMs + 800;
   expect(Math.abs(hit / beat - Math.round(hit / beat)) * beat).toBeLessThan(10);
+});
+
+test('exports a Backing stem and includes it in the mix, placed at its offset', async ({ page }) => {
+  await openSong(page);
+  await page.getByRole('button', { name: 'Backing', exact: true }).click();
+  const view = page.getByRole('region', { name: 'Backing tracks' });
+  await importAudio(page, 'Clicks.wav', wav(2));
+  await expect(view.getByRole('button', { name: /^Clicks, starts at/ })).toBeVisible();
+  await expect.poll(async () => evaluate(page, () => (window as any).fretline.backing.importing)).toBeNull();
+  await view.getByLabel('Offset').fill('500');
+  await view.getByLabel('Offset').press('Enter');
+  // Mute the tab's tracks so the mix is the backing alone.
+  await evaluate(page, () => (window as any).fretline.mixer.forEach((t: any) => (window as any).fretline.toggleMute(t.index)));
+  await view.getByRole('button', { name: 'Export mix incl. backing…' }).click();
+  await expect(view.getByText(/Backing tracks included/)).toBeVisible({ timeout: 30_000 });
+  const r = await evaluate(page, async () => {
+    const files: Map<string, Uint8Array> = (window as any).__exported;
+    const first = async (name: string) => {
+      const bytes = [...files].find(([k]) => k.endsWith(name))![1];
+      const b = await new OfflineAudioContext(1, 1, 48000).decodeAudioData(bytes.slice().buffer);
+      const d = b.getChannelData(0);
+      return { at: d.findIndex((v) => Math.abs(v) > 0.05), rate: b.sampleRate, len: b.length };
+    };
+    return { names: [...files.keys()], stem: await first('Backing.wav'), mix: await first('Mix.wav') };
+  });
+  expect(r.names.some((n) => /^\d\d Backing\.wav$/.test(n))).toBe(true);
+  // The first click is at 500 ms: sample 24 000 at 48 kHz, in the stem and the mix.
+  expect(Math.abs(r.stem.at - 24_000)).toBeLessThan(5);
+  expect(Math.abs(r.mix.at - 24_000)).toBeLessThan(5);
+  expect(r.stem.len).toBe(r.mix.len);
 });

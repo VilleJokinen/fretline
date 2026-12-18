@@ -476,12 +476,25 @@
     >
     <button onclick={fit}>Fit song</button>
     <span class="grow"></span>
+    {#if app.rec}
+      <button
+        onclick={() => void app.rec?.exportWav()}
+        disabled={!!app.rec.exporting || !backing.list.length}
+        title="Write every track, the backing tracks and a mix as WAV files (Record panel settings)">{app.rec.exporting ?? 'Export mix incl. backing…'}</button
+      >
+    {/if}
     {#if silentBySpeed}<span class="chip warn" role="status">Backing is silent below 100 % speed</span>{/if}
     {#if storedIn && backing.list.length}<span class="chip" title="Where the files are stored">Stored in {storedIn}</span>{/if}
     <button class="ghost" onclick={() => app.toggleBacking(false)} title="Back to the score (Esc)">Back to score</button>
   </div>
 
   {#if backing.message}<p class="msg" role="status">{backing.message}</p>{/if}
+  {#if app.rec?.message && app.rec.message.startsWith('Export')}
+    <p class="msg ok" role="status">
+      {app.rec.message}
+      {#if app.rec.exportedTo && app.rec.canReveal}<button class="ghost" onclick={() => app.rec?.showExport()}>Show folder</button>{/if}
+    </p>
+  {/if}
 
   <div class="body">
     <div class="heads" style:height="{RULER_H + lanesH}px">
@@ -796,6 +809,9 @@
   .chip.warn {
     color: var(--accent);
     border-color: var(--accent);
+  }
+  .msg.ok {
+    color: var(--text);
   }
   .msg {
     margin: 0;
