@@ -138,8 +138,8 @@ function installFake() {
 
 const evaluate = <T>(page: Page, fn: () => T) => page.evaluate(fn);
 
-async function openSong(page: Page) {
-  await page.addInitScript(installFake);
+async function openSong(page: Page, fake = true) {
+  if (fake) await page.addInitScript(installFake);
   await page.goto('/');
   const song = JSON.parse(readFileSync(FIXTURE, 'utf8'));
   song.meta.title = 'Backing E2E';
@@ -368,5 +368,48 @@ test('shares a song with its backing audio and imports it back', async ({ page }
     return [f.get(`${a.current.id}/${a.backing.list[0].file}`)?.length, a.backing.list[0].bytes];
   });
   expect(sizes).toEqual([audio.length, audio.length]);
+  expect(errors).toEqual([]);
+});
+
+test('browser build: imports into IndexedDB with decodeAudioData and keeps it across a reload', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await openSong(page, false);
+  await page.getByRole('button', { name: 'Backing', exact: true }).click();
+  const view = page.getByRole('region', { name: 'Backing tracks' });
+  await importAudio(page, 'Web loop.wav', wav(3));
+  await expect(view.getByRole('button', { name: /^Web loop, starts at/ })).toBeVisible();
+  await expect.poll(() => evaluate(page, () => (window as any).fretline.backing.importing)).toBeNull();
+  const clip = await evaluate(page, () => {
+    const c = (window as any).fretline.backing.list[0];
+    return { rate: c.sampleRate, frames: c.frames, codec: c.codec, peaks: c.peaks };
+  });
+  expect(clip.rate).toBe(48000);
+  expect(Math.abs(clip.frames - 3 * 48000)).toBeLessThan(10);
+  expect(clip.codec).toBe('pcm');
+  await view.getByRole('button', { name: '+10', exact: true }).click();
+  await expect
+    .poll(() =>
+      evaluate(page, () =>
+        (window as any).fretline.backing.backend
+          .read((window as any).fretline.current.id, 'clips.json')
+          .then((b: Uint8Array | null) => !!b && new TextDecoder().decode(b).includes('"offsetMs": 10')),
+      ),
+    )
+    .toBe(true);
+
+  // An unsupported file gets the error card, not an exception.
+  await importAudio(page, 'notes.txt.mp3', Buffer.from('not audio at all'));
+  await expect(page.getByText(/can't be imported|Couldn't read/)).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  await page.reload();
+  await expect.poll(() => evaluate(page, () => !!(window as any).fretline.score), { timeout: 20_000 }).toBe(true);
+  await expect
+    .poll(() => evaluate(page, () => (window as any).fretline.backing.list.map((c: any) => [c.name, c.offsetMs])))
+    .toEqual([['Web loop', 10]]);
+  await expect
+    .poll(() => evaluate(page, () => !!(window as any).fretline.backing.bufferOf((window as any).fretline.backing.list[0].id)))
+    .toBe(true);
   expect(errors).toEqual([]);
 });

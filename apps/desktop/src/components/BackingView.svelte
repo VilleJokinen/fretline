@@ -395,7 +395,10 @@
   };
   const panText = (p: number) => (Math.abs(p) < 0.025 ? 'C' : `${p < 0 ? 'L' : 'R'}${Math.round(Math.abs(p) * 100)}`);
   const silentBySpeed = $derived(app.speed !== 1 && backing.list.length > 0);
-  const storedIn = $derived(app.current ? `${app.current.source === 'shared' ? 'shared' : 'library'}/${app.current.id}/backing` : '');
+  // The desktop keeps files in the library folder; the browser build (no file picker of its own) in IndexedDB.
+  const storedIn = $derived(
+    !app.current ? '' : backing.backend.pickFile ? `${app.current.source === 'shared' ? 'shared' : 'library'}/${app.current.id}/backing` : 'this browser',
+  );
 
   // ── Import ───────────────────────────────────────────────────────────
   let fileInput = $state<HTMLInputElement>();
