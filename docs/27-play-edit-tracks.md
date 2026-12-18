@@ -1,6 +1,6 @@
 # 27 — Play, Edit and Tracks
 
-Status: **plan, not built.** Waiting for Ville's answers to the open questions at the end. Mock: the project's `play-edit-tracks-mock` page.
+Status: **plan approved, building M0.** Mock: the project's `play-edit-tracks-mock` page.
 
 ## The ask (Ville, 2026-12-18)
 
@@ -126,11 +126,11 @@ M0–M4 is about a week of work in PRs of 1–2 days each.
 - **Third top-level view** (Backing decision, 2026-12-18) becomes the *Tracks* tab rather than a Backing tab.
 - **Esc leaves Edit** (editor E2) no longer holds.
 
-## Open questions for Ville
+## Decisions (Ville, 2026-12-18)
 
-1. **Storage:** UI merge only (recommended), or one audio file with migration?
-2. **Mix popover in Play:** keep a compact one (recommended), or all mixing only in Tracks?
-3. **Drums:** keep drum tracks recordable (recommended), or guitars and bass only?
-4. **Recording from Play:** OK that Record lives in the Play transport and setup in Tracks (recommended), or record only from Tracks (no score visible)?
-5. **Playback in Edit:** whole mix by default with an *Only this track* toggle (recommended), or only the edited track?
-6. **M5:** do you want *Use as take of…* (an imported file becoming a track's take)?
+1. **Storage:** two files stay (`takes.json`, `clips.json`); the merge is in the UI only.
+2. **Mix popover** stays in Play, slimmed.
+3. **Drum tracks stay recordable.**
+4. **Record from the Play transport**, setup in Tracks: yes.
+5. **Edit playback:** whole mix, with an *Only this track* toggle.
+6. **M5** (*Use as take of…*): yes.
