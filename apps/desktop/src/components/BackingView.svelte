@@ -13,6 +13,7 @@
   import { TAKE_RATE, type Take } from '../recording/takes.ts';
   import BackingImport from './BackingImport.svelte';
   import TapAlong from './TapAlong.svelte';
+  import TakeInspector from './TakeInspector.svelte';
   import { gridError, snapOffset, type SnapMode } from '../backing/align.ts';
 
   let { app, backing }: { app: App; backing: BackingSession } = $props();
@@ -26,7 +27,7 @@
 
   type Lane =
     | { kind: 'tab'; key: string; track: MixerTrack; color: string; h: number }
-    | { kind: 'take'; key: string; track: MixerTrack; take: Take; color: string; h: number }
+    | { kind: 'take'; key: string; track: MixerTrack; take: Take; active: boolean; color: string; h: number }
     | { kind: 'clip'; key: string; clip: Clip; color: string; h: number };
 
   const tl = $derived(app.timeline);
@@ -34,18 +35,74 @@
 
   const lanes = $derived.by((): Lane[] => {
     const out: Lane[] = [];
+    // Every song track (docs/27): its tab lane, then its takes, newest first (only the one playing unless expanded).
     for (const t of app.mixer) {
-      if (!t.shown) continue;
-      out.push({ kind: 'tab', key: `tab${t.index}`, track: t, color: PALETTE[t.index % PALETTE.length]!, h: TAB_H });
-    }
-    for (const t of app.mixer) {
-      const take = app.rec?.activeOf(t.index);
-      if (take && app.rec?.samplesOf(take.id))
-        out.push({ kind: 'take', key: `take${take.id}`, track: t, take, color: PALETTE[(t.index + 1) % PALETTE.length]!, h: TAKE_H });
+      const color = PALETTE[t.index % PALETTE.length]!;
+      out.push({ kind: 'tab', key: `tab${t.index}`, track: t, color, h: TAB_H });
+      const active = app.rec?.activeOf(t.index) ?? null;
+      const takes = [...(app.rec?.takesOf(t.index) ?? [])].reverse();
+      for (const take of expanded[t.index] ? takes : takes.filter((x) => x.id === active?.id))
+        out.push({ kind: 'take', key: `take${take.id}`, track: t, take, active: take.id === active?.id, color, h: TAKE_H });
     }
     backing.list.forEach((clip, i) => out.push({ kind: 'clip', key: `clip${clip.id}`, clip, color: PALETTE[(i + 2) % PALETTE.length]!, h: CLIP_H }));
     return out;
   });
+  /** Tracks whose every take is listed, not only the one that plays. */
+  let expanded = $state<Record<number, boolean>>({});
+  /** The selected take (the inspector shows it); a clip selection clears it and the other way round. */
+  let selTake = $state<{ index: number; id: string } | null>(null);
+  const takeSel = $derived(selTake ? (app.rec?.takesOf(selTake.index).find((t) => t.id === selTake!.id) ?? null) : null);
+  function selectTake(index: number, id: string) {
+    backing.select(null);
+    selTake = { index, id };
+  }
+  $effect(() => {
+    if (backing.selected) selTake = null;
+  });
+
+  // Undo for take changes made here (which take plays, offset, name). Ctrl+Z undoes these while a take is
+  // selected, clip changes otherwise. Changes of one kind to one take within 1.5 s are one step.
+  type TakeStep = { index: number; id: string; key: string; at: number; active?: string | null; offsetMs?: number; name?: string };
+  let takeUndo = $state<TakeStep[]>([]);
+  function remember(index: number, id: string, key: 'active' | 'offsetMs' | 'name') {
+    const rec = app.rec;
+    if (!rec) return;
+    const now = performance.now();
+    const last = takeUndo.at(-1);
+    if (last && last.id === id && last.key === key && now - last.at < 1500) {
+      last.at = now;
+      return;
+    }
+    const take = rec.takesOf(index).find((t) => t.id === id);
+    const step: TakeStep = { index, id, key, at: now };
+    if (key === 'active') step.active = rec.activeOf(index)?.id ?? null;
+    if (key === 'offsetMs') step.offsetMs = take?.offsetMs ?? 0;
+    if (key === 'name') step.name = take?.name ?? '';
+    takeUndo = [...takeUndo.slice(-99), step];
+  }
+  function undoTake() {
+    const rec = app.rec;
+    const step = takeUndo.at(-1);
+    if (!rec || !step) return;
+    takeUndo = takeUndo.slice(0, -1);
+    if (step.key === 'active') void rec.choose(step.index, step.active ?? null);
+    else if (step.key === 'offsetMs') void rec.nudge(step.index, step.id, step.offsetMs ?? 0);
+    else if (step.key === 'name') void rec.rename(step.index, step.id, step.name ?? '');
+  }
+  function chooseTake(index: number, id: string | null) {
+    const rec = app.rec;
+    if (!rec || (rec.activeOf(index)?.id ?? null) === id) return;
+    remember(index, id ?? rec.activeOf(index)!.id, 'active');
+    void rec.choose(index, id);
+  }
+  const takeLength = (ms: number) => {
+    const s = Math.round(ms / 1000);
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  };
+  const takeWhen = (t: Take) => {
+    const d = t.createdAt ? new Date(t.createdAt) : null;
+    return d && !Number.isNaN(d.getTime()) ? d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+  };
   const lanesH = $derived(lanes.reduce((s, l) => s + l.h, 0));
   const laneTop = (i: number) => RULER_H + lanes.slice(0, i).reduce((s, l) => s + l.h, 0);
 
@@ -232,19 +289,30 @@
         }
       } else if (lane.kind === 'take') {
         const take = lane.take;
-        const p = peaksOfTake(take.id);
+        // Only the take that plays is decoded; the others show as blocks.
+        const p = lane.active ? peaksOfTake(take.id) : null;
         const start = take.startMs + take.offsetMs;
         const x0 = X(start);
         const x1 = X(start + take.durationMs);
-        ctx.fillStyle = `color-mix(in srgb, ${lane.color} 12%, transparent)`;
+        ctx.fillStyle = `color-mix(in srgb, ${lane.active ? lane.color : dim} ${lane.active ? 14 : 10}%, transparent)`;
         ctx.fillRect(x0, top + 4, x1 - x0, h - 8);
+        if (!lane.active) {
+          ctx.strokeStyle = `color-mix(in srgb, ${dim} 45%, transparent)`;
+          ctx.strokeRect(x0 + 0.5, top + 4.5, x1 - x0 - 1, h - 9);
+        }
+        if (selTake?.id === take.id) {
+          ctx.strokeStyle = accent;
+          ctx.lineWidth = 2;
+          ctx.strokeRect(x0 + 1, top + 5, x1 - x0 - 2, h - 10);
+          ctx.lineWidth = 1;
+        }
         if (p)
           drawWave(ctx, p, TAKE_RATE, lane.color, top + 4, h - 8, x0, x1, (x) => {
             const f = xToMs(scale, x + scrollLeft) - start;
             return f >= 0 && f < take.durationMs ? f : null;
           });
         ctx.fillStyle = text;
-        ctx.fillText(`${take.name} · ${lane.track.name}`, Math.max(x0, 0) + 6, top + 12);
+        ctx.fillText(`${take.name} · ${lane.track.name}${lane.active ? '' : ' (not playing)'}`, Math.max(x0, 0) + 6, top + 12);
       } else {
         const clip = lane.clip;
         const { startMs, endMs } = clipSpan(clip, totalMs);
@@ -313,7 +381,8 @@
 
   $effect(() => {
     // Everything draw() reads.
-    void [canvas, tl, lanes, lanesH, pxPerMs, scrollLeft, viewW, app.loop, backing.version, backing.selected, backing.clips, backing.loading, app.renderVersion];
+    void [canvas, tl, lanes, lanesH, pxPerMs, scrollLeft, viewW, app.loop, backing.version, backing.selected, backing.clips, backing.loading, app.renderVersion, selTake];
+    for (const l of lanes) if (l.kind === 'take' && l.active) void app.rec?.samplesOf(l.take.id);
     untrack(draw);
   });
 
@@ -418,7 +487,8 @@
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
       e.preventDefault();
       e.stopPropagation();
-      if (e.shiftKey) backing.redo();
+      if (takeSel && !e.shiftKey) undoTake();
+      else if (e.shiftKey) backing.redo();
       else backing.undo();
       return;
     }
@@ -522,11 +592,49 @@
               <span class="num">{panText(c.pan)}</span>
             </div>
             {#if c.id in backing.loading}<div class="loading" style:width="{(backing.loading[c.id] ?? 0) * 100}%"></div>{/if}
+          {:else if lane.kind === 'take'}
+            {@const tk = lane.take}
+            {@const t = lane.track}
+            <div class="row take-head" class:sel={selTake?.id === tk.id}>
+              <input
+                type="radio"
+                name="plays-{t.index}"
+                checked={lane.active}
+                disabled={app.rec?.status !== 'idle'}
+                aria-label="Play {tk.name} instead of the synth"
+                title="Play this take instead of the synth"
+                onchange={() => chooseTake(t.index, tk.id)}
+              />
+              <button class="name ghost" onclick={() => selectTake(t.index, tk.id)} title={tk.name}>{tk.name}</button>
+              <span class="num">{takeLength(tk.durationMs)}</span>
+            </div>
+            <div class="row dim small">{takeWhen(tk)}{tk.punch ? ` · punch ${tk.punch.from + 1}–${tk.punch.to + 1}` : ''}{tk.by ? ` · ${tk.by}` : ''}</div>
           {:else}
             {@const t = lane.track}
+            {@const n = app.rec?.takesOf(t.index).length ?? 0}
+            {@const playing = app.rec?.activeOf(t.index)}
             <div class="row">
-              <span class="name"><span class="dot" style:background={lane.color}></span>{lane.kind === 'take' ? `${lane.take.name} · ${t.name}` : t.name}</span>
-              <span class="tag">{lane.kind}</span>
+              <span class="name"><span class="dot" style:background={lane.color}></span>{t.name}</span>
+              {#if app.rec}
+                <button
+                  class="ms synth"
+                  class:on={!playing}
+                  aria-pressed={!playing}
+                  disabled={!playing || app.rec.status !== 'idle'}
+                  title={playing ? 'Play the synth (the tab) instead of the take' : 'The synth plays this track'}
+                  onclick={() => chooseTake(t.index, null)}>Synth</button
+                >
+                {#if n > 1}
+                  <button
+                    class="ms more"
+                    aria-expanded={!!expanded[t.index]}
+                    title={expanded[t.index] ? 'Show only the take that plays' : 'Show every take of this track'}
+                    onclick={() => (expanded = { ...expanded, [t.index]: !expanded[t.index] })}>{n} takes {expanded[t.index] ? '▾' : '▸'}</button
+                  >
+                {/if}
+              {:else}
+                <span class="tag">tab</span>
+              {/if}
               <button class="ms" class:on={t.mute} aria-pressed={t.mute} title="Mute" onclick={() => app.toggleMute(t.index)}>M</button>
               <button class="ms" class:on={t.solo} aria-pressed={t.solo} title="Solo" onclick={() => app.toggleSolo(t.index)}>S</button>
             </div>
@@ -546,7 +654,20 @@
         <canvas bind:this={canvas}></canvas>
         <button class="ruler" style:width="{contentW}px" style:height="{RULER_H}px" onclick={onRulerClick} aria-label="Move the playhead" tabindex="-1"></button>
         {#each lanes as lane, i (lane.key)}
-          {#if lane.kind === 'clip'}
+          {#if lane.kind === 'take'}
+            {@const tk = lane.take}
+            {@const x0 = msToX(scale, tk.startMs + tk.offsetMs)}
+            <button
+              class="take"
+              style:left="{x0}px"
+              style:width="{Math.max(6, msToX(scale, tk.startMs + tk.offsetMs + tk.durationMs) - x0)}px"
+              style:top="{laneTop(i) + 4}px"
+              style:height="{lane.h - 8}px"
+              aria-pressed={selTake?.id === tk.id}
+              aria-label="{tk.name}, {lane.track.name}"
+              onclick={() => selectTake(lane.track.index, tk.id)}
+            ></button>
+          {:else if lane.kind === 'clip'}
             {@const c = lane.clip}
             {@const box = clipBox(c)}
             <button
@@ -574,7 +695,7 @@
         <div class="playhead" bind:this={playhead} style:height="{RULER_H + lanesH}px"></div>
       </div>
       {#if !backing.list.length}
-        <div class="empty-wrap">
+        <div class="empty-wrap" style:width="{viewW}px">
           <BackingImport {app} {backing} onChoose={chooseFile} />
         </div>
       {/if}
@@ -694,6 +815,17 @@
           </div>
         {/if}
       </div>
+    {:else if takeSel && selTake && app.rec}
+      <TakeInspector
+        {app}
+        rec={app.rec}
+        index={selTake.index}
+        take={takeSel}
+        canUndo={takeUndo.length > 0}
+        onUndo={undoTake}
+        onChange={(key) => remember(selTake!.index, takeSel!.id, key)}
+        onChoose={(id) => chooseTake(selTake!.index, id)}
+      />
     {:else if backing.list.length}
       <p class="dim pick">Select a clip to line it up, trim it or set its level. Click the ruler to move the playhead.</p>
     {/if}
@@ -825,7 +957,7 @@
   }
   .body {
     display: grid;
-    grid-template-columns: 220px 1fr;
+    grid-template-columns: 270px 1fr;
     min-height: 0;
     overflow-y: auto;
     overflow-x: hidden;
@@ -942,6 +1074,22 @@
   .ruler:hover:not(:disabled) {
     background: rgba(255, 255, 255, 0.03);
   }
+  .take {
+    position: absolute;
+    background: none;
+    border: 0;
+    padding: 0;
+    border-radius: 4px;
+  }
+  .take:hover {
+    background: rgba(255, 255, 255, 0.04);
+  }
+  .take-head.sel .name {
+    color: var(--accent);
+  }
+  .small {
+    font-size: 11px;
+  }
   .clip {
     position: absolute;
     background: none;
@@ -980,11 +1128,13 @@
     background: var(--accent);
     pointer-events: none;
   }
+  /* Below the track lanes (docs/27: the lanes stay visible with no clips yet). */
   .empty-wrap {
-    position: absolute;
-    inset: 46px 0 0 0;
+    position: sticky;
+    left: 0;
     display: grid;
     place-items: center;
+    padding: 16px 0;
     pointer-events: none;
   }
   .empty-wrap > :global(*) {

@@ -522,3 +522,47 @@ test('right-click menus: take (rename, nudge, delete) and track (mute, solo)', a
   await menu.getByRole('menuitemcheckbox', { name: /^Mute/ }).click();
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.mixer[0].mute)).toBe(true);
 });
+
+test('Tracks view (docs/27 M2): every take of a track, pick which plays, nudge, undo', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await importSong(page);
+  const rec = <T>(fn: string) => page.evaluate(`(r => ${fn})(window.fretline.rec)`) as Promise<T>;
+  await page.keyboard.press('r');
+  for (let i = 0; i < 2; i++) {
+    await page.keyboard.press('Shift+R');
+    await expect.poll(() => rec('r.status')).toBe('recording');
+    await page.waitForTimeout(600);
+    await page.keyboard.press('Shift+R');
+    await expect.poll(() => rec('r.status'), { timeout: 10_000 }).toBe('idle');
+  }
+  const armed = await rec<number>('r.armed');
+  const [t1, t2] = await rec<string[]>(`r.takesOf(r.armed).map(t => t.id)`);
+  expect(await rec(`r.activeOf(r.armed).id`)).toBe(t2);
+
+  await page.getByRole('tab', { name: 'Tracks', exact: true }).click();
+  const view = page.getByRole('region', { name: 'Backing tracks' });
+  // Collapsed: only the take that plays; the toggle lists both.
+  await expect(view.getByRole('button', { name: 'Take 2', exact: true })).toBeVisible();
+  await expect(view.getByRole('button', { name: 'Take 1', exact: true })).toHaveCount(0);
+  await view.getByRole('button', { name: '2 takes ▸' }).click();
+  await view.getByRole('button', { name: 'Take 1', exact: true }).click();
+  const insp = page.getByLabel('Take Take 1');
+  await expect(insp).toBeVisible();
+  await insp.getByRole('button', { name: 'Play this take' }).click();
+  await expect.poll(() => rec(`r.activeOf(${armed}).id`)).toBe(t1);
+  if (process.env.SHOT_TRACKS) await page.screenshot({ path: process.env.SHOT_TRACKS });
+  await insp.getByRole('button', { name: 'Later' }).click();
+  await insp.getByRole('button', { name: 'Later' }).click();
+  await expect.poll(() => rec(`r.takesOf(${armed}).find(t => t.id === '${t1}').offsetMs`)).toBe(2);
+  // Ctrl+Z: the nudges are one step, then the take choice.
+  await view.getByRole('button', { name: 'Take 1', exact: true }).focus();
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => rec(`r.takesOf(${armed}).find(t => t.id === '${t1}').offsetMs`)).toBe(0);
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => rec(`r.activeOf(${armed}).id`)).toBe(t2);
+  // The Synth button in the track row plays the tab again.
+  await view.getByRole('button', { name: 'Synth', exact: true }).nth(armed).click();
+  await expect.poll(() => rec(`r.activeOf(${armed})`)).toBeNull();
+  expect(errors).toEqual([]);
+});
