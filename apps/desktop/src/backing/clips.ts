@@ -44,6 +44,8 @@ export interface Clip {
   partial?: boolean;
   /** Tempo the user or auto-detect found in the file, for the grid readout (v2 uses it to stretch). */
   fileBpm?: number;
+  /** File ms of the file's first beat (marked, tapped or detected): drags snap this point. */
+  firstBeatMs?: number;
 }
 
 export interface ClipsFile {
@@ -111,6 +113,7 @@ function parseClip(x: unknown): Clip | null {
   };
   if (x.partial === true) c.partial = true;
   if (isNum(x.fileBpm) && x.fileBpm > 0) c.fileBpm = x.fileBpm;
+  if (isNum(x.firstBeatMs) && x.firstBeatMs >= 0 && x.firstBeatMs < dur) c.firstBeatMs = x.firstBeatMs;
   return c;
 }
 

@@ -12,6 +12,8 @@
   import { msToTick } from '../player/timeline.ts';
   import { TAKE_RATE, type Take } from '../recording/takes.ts';
   import BackingImport from './BackingImport.svelte';
+  import TapAlong from './TapAlong.svelte';
+  import { gridError, snapOffset, type SnapMode } from '../backing/align.ts';
 
   let { app, backing }: { app: App; backing: BackingSession } = $props();
 
@@ -322,7 +324,8 @@
     const tick = () => {
       raf = requestAnimationFrame(tick);
       if (!playhead) return;
-      const ms = app.clock.now();
+      // What is heard now: the visual clock minus the output latency, like the score cursor.
+      const ms = app.clock.now() - (app.playing ? app.autoLatencyMs + app.settings.audio.latencyOffsetMs : 0);
       const x = msToX({ pxPerMs }, ms);
       playhead.style.transform = `translateX(${x}px)`;
       // Follow the playhead while playing, a page at a time.
@@ -340,6 +343,40 @@
     app.seekTick(msToTick(t, ms));
   }
 
+  // ── Tools: move (drag with snap) and mark beat ─────────────────────────
+  let tool = $state<'move' | 'mark'>('move');
+  let snap = $state<SnapMode>('beat');
+  let tapOpen = $state(false);
+  let drag: { id: string; x0: number; offset0: number; moved: boolean } | null = null;
+
+  function onClipDown(e: PointerEvent, c: Clip) {
+    if (e.button !== 0) return;
+    backing.select(c.id);
+    if (tool === 'mark') {
+      const rect = scroller!.getBoundingClientRect();
+      const songMs = xToMs(scale, e.clientX - rect.left + scroller!.scrollLeft);
+      void backing.markBeat(c.id, songMs - c.offsetMs, snap === 'half' ? 'half' : 'beat');
+      tool = 'move';
+      return;
+    }
+    drag = { id: c.id, x0: e.clientX, offset0: c.offsetMs, moved: false };
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  }
+  function onClipMove(e: PointerEvent, c: Clip) {
+    if (!drag || drag.id !== c.id) return;
+    const dx = e.clientX - drag.x0;
+    if (!drag.moved && Math.abs(dx) < 3) return;
+    if (!drag.moved) backing.record(`${c.id}:drag:${drag.x0}`);
+    drag.moved = true;
+    const raw = drag.offset0 + dx / pxPerMs;
+    // Alt drags freely, whatever the snap.
+    const offsetMs = Math.round(snapOffset(c, raw, e.altKey ? 'off' : snap, tl) * 10) / 10;
+    if (offsetMs !== c.offsetMs) backing.update(c.id, { offsetMs }, false);
+  }
+  function onClipUp() {
+    drag = null;
+  }
+
   // ── Clip boxes ───────────────────────────────────────────────────────
   function clipBox(c: Clip) {
     const { startMs, endMs } = clipSpan(c, totalMs);
@@ -349,7 +386,9 @@
   // ── Inspector ────────────────────────────────────────────────────────
   const sel = $derived(backing.selectedClip);
   let compact = $state(false);
-  let tab = $state<'align' | 'trim'>('align');
+  let tab = $state<'align' | 'tempo' | 'trim'>('align');
+  const grid = $derived(sel && tl ? gridError(sel, tl) : null);
+  const fmt = (ms: number) => `${ms > 0 ? '+' : ms < 0 ? '−' : ''}${Math.abs(Math.round(ms))} ms`;
   const setNum = (v: string, fn: (n: number) => void) => {
     const n = Number(v.replace(',', '.'));
     if (Number.isFinite(n)) fn(n);
@@ -373,6 +412,19 @@
   function onKey(e: KeyboardEvent) {
     const target = e.target as HTMLElement;
     if (target.closest('input, select, textarea')) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.shiftKey) backing.redo();
+      else backing.undo();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+      e.preventDefault();
+      e.stopPropagation();
+      backing.redo();
+      return;
+    }
     const c = backing.selectedClip;
     if (!c) return;
     if (e.key === 'Delete' || e.key === 'Backspace') {
@@ -396,6 +448,28 @@
     <button class="import" onclick={chooseFile} disabled={!backing.available}>+ Import audio…</button>
     <span class="hint">or drop a file anywhere</span>
     <input bind:this={fileInput} type="file" hidden accept={BACKING_EXTS.map((e) => `.${e}`).join(',')} onchange={onFileInput} />
+    <span class="sep"></span>
+    <span class="cap">Tool</span>
+    <div class="segmented" role="group" aria-label="Tool">
+      <button class:on={tool === 'move'} aria-pressed={tool === 'move'} onclick={() => (tool = 'move')} title="Drag clips to move them">Move</button>
+      <button
+        class:on={tool === 'mark'}
+        aria-pressed={tool === 'mark'}
+        onclick={() => (tool = tool === 'mark' ? 'move' : 'mark')}
+        title="Click a hit in a waveform: it jumps to the nearest beat line">Mark beat</button
+      >
+    </div>
+    <label class="cap"
+      >Snap
+      <select bind:value={snap} aria-label="Snap">
+        <option value="off">Off</option>
+        <option value="beat">Beat</option>
+        <option value="half">½ beat</option>
+        <option value="10ms">10 ms</option>
+      </select></label
+    >
+    <button class="ghost" onclick={() => backing.undo()} disabled={!backing.canUndo} title="Undo (Ctrl+Z)" aria-label="Undo clip change">↶</button>
+    <button class="ghost" onclick={() => backing.redo()} disabled={!backing.canRedo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo clip change">↷</button>
     <span class="sep"></span>
     <label class="zoom"
       >Zoom <input type="range" min="0" max="1" step="0.001" value={zoomPos} oninput={(e) => setZoom(Number(e.currentTarget.value))} aria-label="Zoom" /></label
@@ -469,8 +543,13 @@
               style:height="{lane.h - 8}px"
               style:--c={lane.color}
               aria-pressed={backing.selected === c.id}
+              class:marking={tool === 'mark'}
               aria-label="{c.name}, starts at {(c.offsetMs / 1000).toFixed(3)} s"
               onclick={() => backing.select(c.id)}
+              onpointerdown={(e) => onClipDown(e, c)}
+              onpointermove={(e) => onClipMove(e, c)}
+              onpointerup={onClipUp}
+              onpointercancel={onClipUp}
             >
               <span class="label">{c.name} · {formatDuration(playedLength(c))}{c.partial ? ' · partial' : ''}</span>
             </button>
@@ -486,6 +565,10 @@
     </div>
   </div>
 
+  {#if tapOpen && sel}
+    <TapAlong {app} {backing} clip={sel} onClose={() => (tapOpen = false)} />
+  {/if}
+
   {#if backing.importing && backing.list.length}
     <div class="overlay"><BackingImport {app} {backing} onChoose={chooseFile} /></div>
   {/if}
@@ -495,6 +578,7 @@
       {#if compact || app.smallScreen}
         <div class="tabs" role="tablist">
           <button role="tab" class:on={tab === 'align'} aria-selected={tab === 'align'} onclick={() => (tab = 'align')}>Alignment</button>
+          <button role="tab" class:on={tab === 'tempo'} aria-selected={tab === 'tempo'} onclick={() => (tab = 'tempo')}>Tempo</button>
           <button role="tab" class:on={tab === 'trim'} aria-selected={tab === 'trim'} onclick={() => (tab = 'trim')}>Trim, loop, level</button>
         </div>
       {/if}
@@ -511,13 +595,54 @@
               {/each}
             </div>
             <div class="row">
+              <button onclick={() => void backing.autoDetect(sel.id)} disabled={backing.detecting === sel.id} title="Find the first beat and the tempo, and put that beat on bar 1"
+                >{backing.detecting === sel.id ? 'Finding the beat…' : 'Auto-detect'}</button
+              >
+              <button class:on={tool === 'mark'} onclick={() => (tool = tool === 'mark' ? 'move' : 'mark')} title="Then click the first beat in the waveform">Mark first beat</button>
+              <button onclick={() => (tapOpen = true)} disabled={!tl}>Tap along</button>
               <button onclick={() => backing.update(sel.id, { offsetMs: 0 })} disabled={sel.offsetMs === 0}>Reset</button>
               <button class="ghost danger" onclick={() => void backing.remove(sel.id)}>Remove clip</button>
             </div>
+            {#if tool === 'mark'}<p class="small accent" role="status">Click a hit in the waveform: it goes on the nearest {snap === 'half' ? 'half beat' : 'beat'}.</p>{/if}
+            {#if grid}
+              <p class="small" class:bad={Math.abs(grid.firstMs) > 10 || (grid.lastMs !== null && Math.abs(grid.lastMs) > 10)}>
+                First beat <strong>{fmt(grid.firstMs)}</strong> from the grid{#if grid.lastMs !== null}
+                  · last beat <strong>{fmt(grid.lastMs)}</strong>{/if}.
+                {#if grid.lastMs !== null && Math.abs(grid.lastMs - grid.firstMs) > 20 && sel.fileBpm && tl?.bars[0]}
+                  Drift of {Math.round(Math.abs(grid.lastMs - grid.firstMs))} ms over the song: the file is {sel.fileBpm} BPM, the tab {Math.round(tl.bars[0].tempo * 10) / 10}.
+                  Stretching the audio to the tab comes in a later version.
+                {/if}
+              </p>
+            {/if}
             <p class="dim small">
               The file's first sample plays at {(sel.offsetMs / 1000).toFixed(3)} s. Arrow keys nudge 1 ms (Shift 10, Alt 100). {sel.codec.toUpperCase()}
               {(sel.sampleRate / 1000).toFixed(1)} kHz {sel.channels === 1 ? 'mono' : 'stereo'} · {formatDuration(sel.durationMs)} · {formatBytes(sel.bytes)}
             </p>
+          </div>
+        {/if}
+        {#if !(compact || app.smallScreen) || tab === 'tempo'}
+          <div class="panel">
+            <h3>Tempo</h3>
+            <div class="row">
+              <label for="bt-bpm">File tempo</label>
+              <input
+                id="bt-bpm"
+                type="number"
+                step="0.1"
+                min="20"
+                max="400"
+                value={sel.fileBpm ?? ''}
+                placeholder="?"
+                onchange={(e) => setNum(e.currentTarget.value, (n) => backing.update(sel.id, { fileBpm: n > 0 ? n : undefined }))}
+              />
+              <span class="dim">BPM</span>
+              <button class="nudge" disabled={!sel.fileBpm} onclick={() => sel.fileBpm && backing.update(sel.id, { fileBpm: sel.fileBpm / 2 })}>½×</button>
+              <button class="nudge" disabled={!sel.fileBpm} onclick={() => sel.fileBpm && backing.update(sel.id, { fileBpm: sel.fileBpm * 2 })}>2×</button>
+            </div>
+            <div class="mode on"><strong>Just offset</strong><span>Play the file as recorded. Drifts if its tempo differs from the tab's.</span></div>
+            <div class="mode off" aria-disabled="true">
+              <strong>Stretch audio to the tab <em>(later)</em></strong><span>Pitch stays, the file follows the tab's tempo and the speed slider.</span>
+            </div>
           </div>
         {/if}
         {#if !(compact || app.smallScreen) || tab === 'trim'}
@@ -621,6 +746,52 @@
     overflow: hidden;
     text-overflow: ellipsis;
     max-width: 260px;
+  }
+  .cap {
+    color: var(--text-dim);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .segmented {
+    display: flex;
+  }
+  .segmented button {
+    border-radius: 0;
+  }
+  .segmented button:first-child {
+    border-radius: 6px 0 0 6px;
+  }
+  .segmented button:last-child {
+    border-radius: 0 6px 6px 0;
+    margin-left: -1px;
+  }
+  .clip.marking {
+    cursor: crosshair;
+  }
+  .accent {
+    color: var(--accent);
+  }
+  .bad {
+    color: var(--danger);
+  }
+  .mode {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 10px;
+    display: flex;
+    flex-direction: column;
+    font-size: 12px;
+  }
+  .mode span {
+    color: var(--text-dim);
+  }
+  .mode.on {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+  }
+  .mode.off {
+    opacity: 0.6;
   }
   .chip.warn {
     color: var(--accent);
