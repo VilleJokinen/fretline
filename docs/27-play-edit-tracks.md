@@ -1,6 +1,6 @@
 # 27 — Play, Edit and Tracks
 
-Status: **M0 and M1 built** (modes, Edit track menu, Ctrl+1/2/3; caret per track, Ctrl+PageUp/PageDown, resume Edit with its undo, *Only this track*, *Track setup* button, removed-track fallback). M2 built: the Tracks view lists every song track with its mixer controls and all its takes, picks synth or take, and has a take inspector with its own undo. Heartbeat `mode` and Edit's own zoom/view moved to M4. Next: M3. Mock: the project's `play-edit-tracks-mock` page.
+Status: **M0 and M1 built** (modes, Edit track menu, Ctrl+1/2/3; caret per track, Ctrl+PageUp/PageDown, resume Edit with its undo, *Only this track*, *Track setup* button, removed-track fallback). M2 built: the Tracks view lists every song track with its mixer controls and all its takes, picks synth or take, and has a take inspector with its own undo. M3 built: the Record panel is gone. Shift+R (or the transport's ● button) records the armed track from Play or Tracks; outside Tracks a small strip shows the level and a Stop button. Tracks has ● arm buttons per track, a Record button and an *Input…* popover (device, meter, tuner, punch-in, latency calibration, WAV export); right-click on a take opens its menu. A lone take that doesn't play stays visible. Heartbeat `mode` and Edit's own zoom/view moved to M4. Next: M4. Mock: the project's `play-edit-tracks-mock` page.
 
 ## The ask (Ville, 2026-12-18)
 
