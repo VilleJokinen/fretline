@@ -86,6 +86,21 @@ function installFake() {
     async delete(song: string, file: string) {
       files.delete(`${song}/${file}`);
     },
+    async openWrite(song: string, file: string) {
+      const parts: Uint8Array[] = [];
+      return {
+        async write(b: Uint8Array) {
+          parts.push(b.slice());
+        },
+        async close() {
+          const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+          let at = 0;
+          for (const p of parts) out.set(p, (at += p.length) - p.length);
+          files.set(`${song}/${file}`, out);
+        },
+        async abort() {},
+      };
+    },
     async sizes() {
       return {};
     },
@@ -313,4 +328,45 @@ test('exports a Backing stem and includes it in the mix, placed at its offset', 
   expect(Math.abs(r.stem.at - 24_000)).toBeLessThan(5);
   expect(Math.abs(r.mix.at - 24_000)).toBeLessThan(5);
   expect(r.stem.len).toBe(r.mix.len);
+});
+
+test('shares a song with its backing audio and imports it back', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await openSong(page);
+  await page.getByRole('button', { name: 'Backing', exact: true }).click();
+  const view = page.getByRole('region', { name: 'Backing tracks' });
+  const audio = wav(2);
+  await importAudio(page, 'Loop.wav', audio);
+  await expect(view.getByRole('button', { name: /^Loop, starts at/ })).toBeVisible();
+  await view.getByRole('button', { name: '+100', exact: true }).click();
+  const firstId = (await evaluate(page, () => (window as any).fretline.current.id)) as string;
+  await page.keyboard.press('Escape');
+
+  await page.locator('.library li', { hasText: 'Backing E2E' }).first().hover();
+  await page.getByRole('button', { name: 'Share Backing E2E' }).first().click();
+  const dialog = page.getByRole('dialog', { name: /Share/ });
+  const box = dialog.getByRole('checkbox', { name: /Include backing audio/ });
+  await expect(box).toBeChecked();
+  await expect(dialog).toContainText('1 clip');
+  const download = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: 'Share', exact: true }).click();
+  const bundle = readFileSync(await (await download).path());
+  expect(bundle.includes('backing/clips.json')).toBe(true);
+  await expect(page.locator('.toast')).toContainText('and 1 backing track');
+
+  const chooser = page.waitForEvent('filechooser');
+  await page.locator('.library').getByRole('button', { name: 'Import' }).click();
+  await (await chooser).setFiles({ name: 'Backing E2E.fretline', mimeType: 'application/zip', buffer: bundle });
+  await expect.poll(() => evaluate(page, () => (window as any).fretline.current?.id)).not.toBe(firstId);
+  await expect
+    .poll(() => evaluate(page, () => (window as any).fretline.backing.list.map((c: any) => [c.name, c.offsetMs])))
+    .toEqual([['Loop', 100]]);
+  const sizes = await evaluate(page, () => {
+    const a = (window as any).fretline;
+    const f = (window as any).__fretlineTestBacking.files;
+    return [f.get(`${a.current.id}/${a.backing.list[0].file}`)?.length, a.backing.list[0].bytes];
+  });
+  expect(sizes).toEqual([audio.length, audio.length]);
+  expect(errors).toEqual([]);
 });

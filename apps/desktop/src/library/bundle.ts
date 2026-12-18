@@ -6,6 +6,8 @@
  *   song.json | source.<ext>  the song file exactly as stored in the library
  *   recordings/takes.json     (optional) the takes index, offsets included
  *   recordings/<take>.wav     (optional) the audio of every take in takes.json
+ *   backing/clips.json        (optional) backing tracks (docs/26): clips, offsets, levels
+ *   backing/<clip>.<ext>      (optional) each clip's audio as imported, and its .peaks
  *
  * Reading is defensive: only the names above are ever read, nothing is written
  * to disk by path, a path that tries to leave the folder rejects the bundle,
@@ -14,6 +16,7 @@
 import { formatOf } from './library.ts';
 import { parseTakes, isTakeFileName, serializeTakes, type TakesFile } from '../recording/takes.ts';
 import { bytesSource, readZip, writeZip, type ByteSource, type ZipInput } from './zip.ts';
+import { isClipFileName, isPeaksFileName, MAX_BACKING_BYTES, parseClips, serializeClips, type ClipsFile } from '../backing/clips.ts';
 
 export const BUNDLE_EXT = '.fretline';
 export const BUNDLE_FORMAT = 'fretline.bundle';
@@ -29,6 +32,10 @@ export const LIMITS = {
   total: 2048 * MiB,
   takes: 200,
   entries: 1000,
+  /** A backing clip's audio (docs/26), and its peaks cache. */
+  backingFile: MAX_BACKING_BYTES,
+  peaks: 16 * MiB,
+  clips: 100,
 };
 
 export interface BundleSong {
@@ -46,6 +53,13 @@ export interface BundleContent {
   takes: TakesFile | null;
   /** Take file name → WAV bytes, for every take in `takes`. */
   audio: Map<string, Uint8Array>;
+  /** Backing clips and their files (audio and peaks), when the bundle has some. */
+  backing?: { clips: ClipsFile; files: Map<string, Uint8Array> } | null;
+}
+
+/** Every file a song's backing clips use: audio and peaks, once each. */
+export function backingFiles(clips: ClipsFile): string[] {
+  return [...new Set(clips.clips.flatMap((c) => (c.peaks ? [c.file, c.peaks] : [c.file])))];
 }
 
 /** A file to import that is read in pieces (a `File`, or a path the OS opened). */
@@ -77,7 +91,7 @@ export function bundleFileName(title: string): string {
 }
 
 /** bundle.json's content. */
-export function bundleManifest(song: BundleSong, takeCount: number, now = new Date()) {
+export function bundleManifest(song: BundleSong, takeCount: number, now = new Date(), backingCount = 0) {
   return {
     format: BUNDLE_FORMAT,
     version: BUNDLE_VERSION,
@@ -89,6 +103,7 @@ export function bundleManifest(song: BundleSong, takeCount: number, now = new Da
       ...(song.tags?.length ? { tags: song.tags } : {}),
     },
     takes: takeCount,
+    ...(backingCount ? { backing: backingCount } : {}),
   };
 }
 
@@ -105,12 +120,20 @@ export function buildBundle(c: BundleContent, now = new Date()): Uint8Array {
   const files = c.takes ? takeFiles(c.takes) : [];
   for (const f of files) if (!c.audio.has(f)) throw new Error(`the audio of a take (${f}) is missing`);
   const entries: ZipInput[] = [
-    { name: 'bundle.json', data: enc.encode(manifestText(bundleManifest(c.song, files.length, now))) },
+    { name: 'bundle.json', data: enc.encode(manifestText(bundleManifest(c.song, files.length, now, c.backing?.clips.clips.length ?? 0))) },
     { name: fileName, data: c.song.bytes },
   ];
   if (c.takes && files.length) {
     entries.push({ name: 'recordings/takes.json', data: enc.encode(serializeTakes(c.takes)) });
     for (const f of files) entries.push({ name: `recordings/${f}`, data: c.audio.get(f)! });
+  }
+  if (c.backing?.clips.clips.length) {
+    entries.push({ name: 'backing/clips.json', data: enc.encode(serializeClips(c.backing.clips)) });
+    for (const f of backingFiles(c.backing.clips)) {
+      const data = c.backing.files.get(f);
+      if (data) entries.push({ name: `backing/${f}`, data });
+      else if (!isPeaksFileName(f)) throw new Error(`a backing track's file (${f}) is missing`);
+    }
   }
   return writeZip(entries, now);
 }
@@ -140,6 +163,15 @@ export interface OpenedBundle {
   files: string[];
   /** Read one take's WAV (checked). Only this one is held in memory; the caller drops it after use. */
   readAudio(file: string): Promise<Uint8Array>;
+  /** Backing clips (docs/26), null when there are none. Clips whose audio is missing are left out. */
+  backing: ClipsFile | null;
+  /** The backing files `backing` names (audio and the peaks that are there). */
+  backingFiles: string[];
+  /**
+   * Hand a take's (`recording`) or backing file's bytes to `onChunk` in pieces, checked at the
+   * end (see ZipEntry.stream). For files too big to read whole.
+   */
+  stream(kind: 'recording' | 'backing', file: string, onChunk: (bytes: Uint8Array) => Promise<void>): Promise<void>;
 }
 
 /**
@@ -189,11 +221,45 @@ export async function openBundle(input: Uint8Array | ByteSource): Promise<Opened
     tags: Array.isArray(meta.tags) ? meta.tags.filter((t): t is string => typeof t === 'string').slice(0, 50) : undefined,
   };
 
+  // Backing clips: only files clips.json names; a clip whose audio is missing is dropped, a
+  // missing peaks file is drawn again from the audio.
+  let backing: ClipsFile | null = null;
+  let backingNames: string[] = [];
+  const clipsEntry = byName.get('backing/clips.json');
+  if (clipsEntry) {
+    const parsed = parseClips(new TextDecoder().decode(await clipsEntry.read(4 * MiB)));
+    const clips = parsed.clips
+      .filter((c) => isClipFileName(c.file) && byName.has(`backing/${c.file}`))
+      .map((c) => (c.peaks && byName.has(`backing/${c.peaks}`) ? c : { ...c, peaks: '' }));
+    if (clips.length > LIMITS.clips) throw new Error(`too many backing tracks in the bundle (${clips.length})`);
+    if (clips.length) {
+      backing = { version: 1, clips };
+      backingNames = backingFiles(backing);
+    }
+  }
+  const stream = async (kind: 'recording' | 'backing', f: string, onChunk: (bytes: Uint8Array) => Promise<void>) => {
+    const ok = kind === 'recording' ? files.includes(f) : backingNames.includes(f);
+    const e = ok ? byName.get(`${kind === 'recording' ? 'recordings' : 'backing'}/${f}`) : undefined;
+    if (!e) throw new Error(`${f} is missing from the bundle`);
+    const limit = kind === 'recording' ? LIMITS.take : isPeaksFileName(f) ? LIMITS.peaks : LIMITS.backingFile;
+    await e.stream(limit, onChunk);
+  };
+
   // Takes: only files takes.json names are read; anything else in recordings/ is ignored.
   const index = byName.get('recordings/takes.json');
-  if (!index) return { song, takes: null, files: [], readAudio: () => Promise.reject(new Error('the bundle has no takes')) };
+  let files: string[] = [];
+  if (!index)
+    return {
+      song,
+      takes: null,
+      files,
+      readAudio: () => Promise.reject(new Error('the bundle has no takes')),
+      backing,
+      backingFiles: backingNames,
+      stream,
+    };
   const takes = parseTakes(new TextDecoder().decode(await index.read(4 * MiB)));
-  const files = takeFiles(takes);
+  files = takeFiles(takes);
   if (files.length > LIMITS.takes) throw new Error(`too many takes in the bundle (${files.length})`);
   for (const f of files)
     if (!isTakeFileName(f) || !byName.has(`recordings/${f}`)) throw new Error(`the audio of a take (${f}) is missing from the bundle`);
@@ -201,6 +267,9 @@ export async function openBundle(input: Uint8Array | ByteSource): Promise<Opened
     song,
     takes: files.length ? takes : null,
     files,
+    backing,
+    backingFiles: backingNames,
+    stream,
     async readAudio(f) {
       const e = files.includes(f) ? byName.get(`recordings/${f}`) : undefined;
       if (!e) throw new Error(`the audio of a take (${f}) is missing from the bundle`);
@@ -216,7 +285,27 @@ export async function readBundle(input: Uint8Array | ByteSource): Promise<Bundle
   const b = await openBundle(input);
   const audio = new Map<string, Uint8Array>();
   for (const f of b.files) audio.set(f, await b.readAudio(f));
-  return { song: b.song, takes: b.takes, audio };
+  let backing: BundleContent['backing'] = null;
+  if (b.backing) {
+    const files = new Map<string, Uint8Array>();
+    for (const f of b.backingFiles) {
+      const parts: Uint8Array[] = [];
+      await b.stream('backing', f, async (bytes) => void parts.push(bytes.slice()));
+      files.set(f, concat(parts));
+    }
+    backing = { clips: b.backing, files };
+  }
+  return { song: b.song, takes: b.takes, audio, backing };
+}
+
+function concat(parts: Uint8Array[]): Uint8Array {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return out;
 }
 
 /** File name for the import check and the library: the title with the song file's extension. */

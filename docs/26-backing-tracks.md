@@ -1,6 +1,6 @@
 # 26 — Backing tracks
 
-Status: **B0–B1 done** (decode route chosen, import and storage built); B2–B7 being built. Mock: the project's backing-track mock (2026-12-18).
+Status: **B0–B6 done** (decode, import and storage, playback, the Backing view, alignment, export, bundles); B7 (browser build) being built. Mock: the project's backing-track mock (2026-12-18).
 
 Import your own audio (a song, a stem, a loop), line it up with the tab, and play it with the tab, your takes and the metronome.
 

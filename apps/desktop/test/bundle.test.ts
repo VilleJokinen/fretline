@@ -12,6 +12,7 @@ import {
   type BundleContent,
 } from '../src/library/bundle.ts';
 import { crc32, readZip, writeZip } from '../src/library/zip.ts';
+import { addClip, clipFromImport, emptyClips } from '../src/backing/clips.ts';
 import { addTake, emptyTakes, keepTakes, setOffset, takeBytes, type Take } from '../src/recording/takes.ts';
 import { encodeWav } from '../src/recording/wav.ts';
 
@@ -222,5 +223,89 @@ describe('choosing takes', () => {
     const t = { ...T('X'), durationMs: 2000 };
     const wav = encodeWav({ sampleRate: 48000, channels: [new Float32Array(96000)] });
     expect(takeBytes(t)).toBe(wav.length);
+  });
+});
+
+describe('backing tracks in bundles', () => {
+  const imported = (id: string) => ({
+    id,
+    file: `${id}.mp3`,
+    peaks: `${id}.peaks`,
+    codec: 'mp3',
+    sampleRate: 44100,
+    channels: 2,
+    frames: 44100,
+    durationMs: 1000,
+    bytes: 3000,
+    partial: false,
+  });
+
+  function withBacking(): BundleContent {
+    let clips = addClip(emptyClips(), { ...clipFromImport(imported('01A'), 'Drums.mp3'), offsetMs: 120 });
+    clips = addClip(clips, clipFromImport(imported('01B'), 'Bass.mp3'));
+    const files = new Map<string, Uint8Array>([
+      ['01A.mp3', new Uint8Array(3000).fill(7)],
+      ['01A.peaks', enc('FLPK-a')],
+      ['01B.mp3', new Uint8Array(200_000).map((_, i) => i & 0xff)],
+      // 01B's peaks are left out: they are drawn again on import.
+    ]);
+    return { ...content(), backing: { clips, files } };
+  }
+
+  test('round-trips clips and their files, dropping a missing peaks name', async () => {
+    const c = withBacking();
+    const back = await readBundle(buildBundle(c));
+    expect(back.backing!.clips.clips.map((x) => [x.name, x.offsetMs, x.peaks])).toEqual([
+      ['Drums', 120, '01A.peaks'],
+      ['Bass', 0, ''],
+    ]);
+    expect([...back.backing!.files.keys()].sort()).toEqual(['01A.mp3', '01A.peaks', '01B.mp3']);
+    expect(back.backing!.files.get('01B.mp3')).toEqual(c.backing!.files.get('01B.mp3')!);
+    expect(back.audio.size).toBe(2);
+  });
+
+  test('refuses to build without a clip’s audio', () => {
+    const c = withBacking();
+    c.backing!.files.delete('01B.mp3');
+    expect(() => buildBundle(c)).toThrow('01B.mp3');
+  });
+
+  test('drops clips whose audio is not in the bundle and ignores unnamed files', async () => {
+    const clips = addClip(emptyClips(), clipFromImport(imported('01A'), 'A.mp3'));
+    const two = addClip(clips, clipFromImport(imported('01Z'), 'Z.mp3'));
+    const z = zip({
+      'bundle.json': manifest(),
+      'song.json': SONG,
+      'backing/clips.json': JSON.stringify(two),
+      'backing/01A.mp3': 'audio',
+      'backing/stray.mp3': 'x',
+    });
+    const b = await openBundle(z);
+    expect(b.backing!.clips.map((x) => x.id)).toEqual(['01A']);
+    expect(b.backingFiles).toEqual(['01A.mp3']);
+    await expect(b.stream('backing', 'stray.mp3', async () => {})).rejects.toThrow('missing');
+  });
+
+  test('streams a deflated file in pieces and checks it', async () => {
+    let seed = 1;
+    const big = new Uint8Array(300_000).map(() => (seed = (seed * 1103515245 + 12345) >>> 0) >>> 24);
+    const clips = addClip(emptyClips(), clipFromImport(imported('01A'), 'A.mp3'));
+    const z = zip(
+      { 'bundle.json': manifest(), 'song.json': SONG, 'backing/clips.json': JSON.stringify(clips), 'backing/01A.mp3': big },
+      true,
+    );
+    const b = await openBundle(z);
+    const parts: Uint8Array[] = [];
+    await b.stream('backing', '01A.mp3', async (p) => void parts.push(p.slice()));
+    expect(parts.length).toBeGreaterThan(1);
+    const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+    let at = 0;
+    for (const p of parts) out.set(p, (at += p.length) - p.length);
+    expect(out).toEqual(big);
+    // A flipped byte in the middle of the (incompressible, so large) audio fails the read.
+    const bad = z.slice();
+    const i = Math.floor(bad.length / 2);
+    bad[i] = bad[i]! ^ 0xff;
+    await expect((await openBundle(bad)).stream('backing', '01A.mp3', async () => {})).rejects.toThrow();
   });
 });

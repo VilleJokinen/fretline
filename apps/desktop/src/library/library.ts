@@ -84,6 +84,10 @@ export interface ShareRequest {
   manifest: string;
   takesJson: string | null;
   files: string[];
+  /** Backing clips.json (docs/26), or null to leave backing audio out. */
+  backingJson?: string | null;
+  /** Backing audio and peaks files clips.json names. */
+  backingFiles?: string[];
   /** `<title>.fretline`. */
   fileName: string;
   folder: string | null;
