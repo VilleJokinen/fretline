@@ -1,4 +1,5 @@
 import type { Activations, CrnnOutputs } from '@fretline/song-core';
+import type { ChunkSink } from '../library/zip.ts';
 
 /** What the recording UI needs from the platform (the Rust shell; see platform/tauri.ts TauriRecorder). */
 
@@ -46,6 +47,8 @@ export interface RecorderBackend {
   read(songId: string, file: string): Promise<Uint8Array | null>;
   write(songId: string, file: string, bytes: Uint8Array): Promise<void>;
   delete(songId: string, file: string): Promise<void>;
+  /** Write a recordings file in pieces (bundle import of big takes); absent: `write` whole. */
+  openWrite?(songId: string, file: string): Promise<ChunkSink>;
   /** Size in bytes of each file in the song's recordings folder, without reading them. */
   sizes?(songId: string): Promise<Record<string, number>>;
   /** Make the export subfolder inside `parent` (null = the default, Downloads/Fretline). */

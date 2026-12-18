@@ -2,6 +2,7 @@
  * What backing tracks need from the platform (docs/26): the desktop's Rust shell
  * (platform/tauri.ts TauriBacking) or the browser (B7).
  */
+import type { ChunkSink } from '../library/zip.ts';
 import { MAX_BACKING_BYTES, MAX_BACKING_MS, backingExt, formatBytes, formatDuration, type ImportedFile } from './clips.ts';
 
 /** A file to import: a path on disk (desktop file picker) or a File (dropped or picked in a browser). */
@@ -19,6 +20,8 @@ export interface BackingBackend {
   /** Write clips.json. */
   writeIndex(songId: string, text: string): Promise<void>;
   delete(songId: string, file: string): Promise<void>;
+  /** Write a backing file (audio or peaks) under its own name, in pieces: bundle import. */
+  openWrite(songId: string, file: string): Promise<ChunkSink>;
   /** Size in bytes of each file in the song's backing folder. */
   sizes(songId: string): Promise<Record<string, number>>;
   /**

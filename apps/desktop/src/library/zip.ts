@@ -17,10 +17,16 @@ const CRC_TABLE = (() => {
 })();
 
 export function crc32(bytes: Uint8Array): number {
-  let c = 0xffffffff;
-  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]!) & 0xff]! ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
+  return crc32Final(crc32Update(CRC_START, bytes));
 }
+
+/** Incremental CRC-32: start with CRC_START, update per chunk, then crc32Final. */
+export const CRC_START = 0xffffffff;
+export function crc32Update(c: number, bytes: Uint8Array): number {
+  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]!) & 0xff]! ^ (c >>> 8);
+  return c;
+}
+export const crc32Final = (c: number): number => (c ^ 0xffffffff) >>> 0;
 
 export interface ZipInput {
   name: string;
@@ -97,6 +103,33 @@ export interface ZipEntry {
   size: number;
   /** Read and check the entry (CRC and size). Rejects if it inflates past `limit` bytes. */
   read(limit: number): Promise<Uint8Array>;
+  /**
+   * Hand the entry's bytes to `onChunk` a piece at a time (at most `chunk` bytes read at once),
+   * so a big entry is never held whole. The CRC and size are checked at the end: on a mismatch
+   * it rejects after the last chunk, and the caller must throw away what it wrote.
+   */
+  stream(limit: number, onChunk: (bytes: Uint8Array) => Promise<void>, chunk?: number): Promise<void>;
+}
+
+/** A file being written a piece at a time; it appears under its name only after `close`. */
+export interface ChunkSink {
+  write(bytes: Uint8Array): Promise<void>;
+  close(): Promise<void>;
+  abort(): Promise<void>;
+}
+
+/** Run `produce`, sending each chunk to `sink`; close it at the end, abort it on an error. */
+export async function streamInto(
+  sink: ChunkSink,
+  produce: (onChunk: (bytes: Uint8Array) => Promise<void>) => Promise<void>,
+): Promise<void> {
+  try {
+    await produce((bytes) => sink.write(bytes));
+    await sink.close();
+  } catch (e) {
+    await sink.abort().catch(() => {});
+    throw e;
+  }
 }
 
 /** Random access to a zip's bytes, so a big bundle is never held in memory whole. */
@@ -184,6 +217,56 @@ export async function readZip(input: Uint8Array | ByteSource, maxEntries = 1000)
         const data = method === 0 ? raw : await inflate(raw, limit);
         if (data.length !== size || crc32(data) !== crc) throw new Error(`${name} is damaged`);
         return data;
+      },
+      async stream(limit, onChunk, chunk = 4 * 1024 * 1024) {
+        if (size > limit) throw new Error(`${name} is too large`);
+        const head = await src.read(local, local + 30);
+        const hv = new DataView(head.buffer, head.byteOffset, head.byteLength);
+        if (head.length < 30 || hv.getUint32(0, true) !== LOCAL) throw new Error('damaged zip file');
+        const dataStart = local + 30 + hv.getUint16(26, true) + hv.getUint16(28, true);
+        if (dataStart + csize > length) throw new Error('damaged zip file');
+        let c = CRC_START;
+        let n = 0;
+        const take = async (bytes: Uint8Array) => {
+          n += bytes.length;
+          if (n > limit) throw new Error(`${name} is too large`);
+          c = crc32Update(c, bytes);
+          await onChunk(bytes);
+        };
+        if (method === 0) {
+          for (let at = 0; at < csize; at += chunk) await take(await src.read(dataStart + at, dataStart + Math.min(csize, at + chunk)));
+        } else {
+          // Inflate as it is read: compressed pieces in, inflated pieces out.
+          const ds = new DecompressionStream('deflate-raw');
+          const writer = ds.writable.getWriter();
+          const reader = ds.readable.getReader();
+          const feed = (async () => {
+            for (let at = 0; at < csize; at += chunk)
+              await writer.write((await src.read(dataStart + at, dataStart + Math.min(csize, at + chunk))) as Uint8Array<ArrayBuffer>);
+            await writer.close();
+          })();
+          const damaged = () => new Error('damaged zip file (bad compressed data)');
+          feed.catch(() => {}); // Its failure shows up as a failed read below.
+          try {
+            for (;;) {
+              let r: Awaited<ReturnType<typeof reader.read>>;
+              try {
+                r = await reader.read();
+              } catch {
+                throw damaged();
+              }
+              if (r.done) break;
+              await take(r.value);
+            }
+            await feed.catch(() => {
+              throw damaged();
+            });
+          } catch (e) {
+            await reader.cancel().catch(() => {});
+            throw e;
+          }
+        }
+        if (n !== size || crc32Final(c) !== crc) throw new Error(`${name} is damaged`);
       },
     });
   }

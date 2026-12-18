@@ -35,6 +35,17 @@ import type { Activations, CrnnOutputs } from '@fretline/song-core';
 import { f32FromBytes } from '../recording/wav.ts';
 import { BackingImportError, type BackingBackend, type BackingSource } from '../backing/backend.ts';
 import type { ImportedFile } from '../backing/clips.ts';
+import type { ChunkSink } from '../library/zip.ts';
+
+/** Write a song's take or backing file in pieces through the Rust shell (upload.rs). */
+async function uploadSink(kind: 'recording' | 'backing', songId: string, file: string): Promise<ChunkSink> {
+  const token = await invoke<string>('upload_begin', { kind, id: songId, file });
+  return {
+    write: (bytes) => invoke('upload_chunk', bytes, { headers: { 'x-token': token } }),
+    close: () => invoke('upload_finish', { token }),
+    abort: () => invoke('upload_cancel', { token }),
+  };
+}
 
 export { isTauri };
 
@@ -124,6 +135,8 @@ export class TauriLibrary implements LibraryBackend {
       manifest: r.manifest,
       takesJson: r.takesJson,
       files: r.files,
+      backingJson: r.backingJson ?? null,
+      backingFiles: r.backingFiles ?? null,
       name: r.fileName,
       folder: r.folder,
     });
@@ -406,6 +419,10 @@ export class TauriRecorder implements RecorderBackend {
     return invoke('recording_delete', { id: songId, file });
   }
 
+  openWrite(songId: string, file: string): Promise<ChunkSink> {
+    return uploadSink('recording', songId, file);
+  }
+
   sizes(songId: string): Promise<Record<string, number>> {
     return invoke<Record<string, number>>('recording_sizes', { id: songId });
   }
@@ -480,6 +497,10 @@ export class TauriBacking implements BackingBackend {
       if (String(e).includes('not found')) return null;
       throw e;
     }
+  }
+
+  openWrite(songId: string, file: string): Promise<ChunkSink> {
+    return uploadSink('backing', songId, file);
   }
 
   writeIndex(songId: string, text: string): Promise<void> {

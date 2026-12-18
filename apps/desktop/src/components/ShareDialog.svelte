@@ -46,6 +46,14 @@
   {:else}
     <p class="sub none">This song has no recorded takes.</p>
   {/if}
+  {#if app.shareBacking}
+    {@const b = app.shareBacking}
+    <label class="check backing">
+      <input type="checkbox" bind:checked={app.shareWithBacking} />
+      <span class="tname">Include backing audio</span>
+      <span class="dim">{b.clips.clips.length === 1 ? '1 clip' : `${b.clips.clips.length} clips`} · {mb(b.bytes)}</span>
+    </label>
+  {/if}
   <div class="actions">
     <button onclick={() => (app.shareEntry = null)}>Cancel</button>
     <button class="primary" disabled={app.shareBusy} onclick={() => void app.shareSong()}>{app.shareBusy ? 'Saving…' : 'Share'}</button>
@@ -75,6 +83,9 @@
     font-size: 13px;
   }
   .none {
+    margin-top: 12px;
+  }
+  .check.backing {
     margin-top: 12px;
   }
   .pick {

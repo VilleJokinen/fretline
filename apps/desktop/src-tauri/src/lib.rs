@@ -20,6 +20,7 @@ mod stats;
 mod store;
 mod transcribe;
 mod updater;
+mod upload;
 
 use library::LibraryEntry;
 use notify_debouncer_mini::{
@@ -603,6 +604,8 @@ async fn share_bundle(
     manifest: String,
     takes_json: Option<String>,
     files: Vec<String>,
+    backing_json: Option<String>,
+    backing_files: Option<Vec<String>>,
     name: String,
     folder: Option<String>,
 ) -> Result<String, String> {
@@ -645,6 +648,32 @@ async fn share_bundle(
                 }
                 entries.push(share::Entry {
                     name: format!("recordings/{f}"),
+                    source: share::Source::File(path),
+                });
+            }
+        }
+        // Backing tracks (docs/26): clips.json and the files it names, audio and peaks.
+        let backing_files = backing_files.unwrap_or_default();
+        if let Some(index) = backing_json.filter(|_| !backing_files.is_empty()) {
+            entries.push(share::Entry {
+                name: format!("backing/{}", backing::INDEX),
+                source: share::Source::Bytes(index.into_bytes()),
+            });
+            let mut seen = std::collections::HashSet::new();
+            for f in backing_files {
+                if f == backing::INDEX || !seen.insert(f.clone()) {
+                    continue;
+                }
+                let path = backing::file_path(&root, &id, &f)?;
+                if !path.is_file() {
+                    // Peaks are redrawn from the audio on import; only audio must be there.
+                    if f.ends_with(".peaks") {
+                        continue;
+                    }
+                    return Err(format!("a backing track's file ({f}) is missing"));
+                }
+                entries.push(share::Entry {
+                    name: format!("backing/{f}"),
                     source: share::Source::File(path),
                 });
             }
@@ -991,6 +1020,42 @@ fn backing_stream_close(backing: BackingState, handle: u32) {
     backing.close(handle);
 }
 
+/// Start writing a take (`kind` = `recording`) or backing file (`backing`) of a song in chunks.
+#[tauri::command]
+fn upload_begin(
+    state: State<AppState>,
+    uploads: State<upload::Uploads>,
+    kind: String,
+    id: String,
+    file: String,
+) -> Result<String, String> {
+    uploads.begin(upload::destination(&state.root, &kind, &id, &file)?)
+}
+
+/// Body: the next bytes. Header `x-token`.
+#[tauri::command]
+fn upload_chunk(uploads: State<upload::Uploads>, request: Request) -> Result<(), String> {
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err("expected raw bytes".into());
+    };
+    let token = request
+        .headers()
+        .get("x-token")
+        .and_then(|v| v.to_str().ok())
+        .ok_or("missing x-token header")?;
+    uploads.chunk(token, bytes)
+}
+
+#[tauri::command]
+async fn upload_finish(app: tauri::AppHandle, token: String) -> Result<(), String> {
+    blocking(move || app.state::<upload::Uploads>().finish(&token)).await
+}
+
+#[tauri::command]
+fn upload_cancel(uploads: State<upload::Uploads>, token: String) {
+    uploads.cancel(&token);
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -1011,6 +1076,7 @@ pub fn run() {
         .manage(updater::Pending::default())
         .manage(recorder::Recorder::default())
         .manage(Arc::new(backing::Backing::default()))
+        .manage(upload::Uploads::default())
         .setup(|app| {
             if let Ok(cwd) = std::env::current_dir() {
                 app.state::<open_files::OpenFiles>()
@@ -1109,6 +1175,10 @@ pub fn run() {
             backing_open,
             backing_stream_read,
             backing_stream_close,
+            upload_begin,
+            upload_chunk,
+            upload_finish,
+            upload_cancel,
             updater::update_check,
             updater::update_install
         ])

@@ -69,9 +69,12 @@ import {
   openBundle,
   songFileName,
   takeFiles,
+  backingFiles as clipFiles,
+  type BundleContent,
   type NamedSource,
 } from './library/bundle.ts';
-import { blobSource, type ByteSource } from './library/zip.ts';
+import { blobSource, streamInto, type ByteSource } from './library/zip.ts';
+import { clipsBytes, parseClips, serializeClips, type ClipsFile } from './backing/clips.ts';
 import {
   BrowserLibrary,
   isNewSong,
@@ -1338,9 +1341,15 @@ export class App {
       try {
         if (isBundleName(file.name)) {
           // Read in pieces: a bundle with many takes is gigabytes.
-          const { entry, takes } = await this.importBundle('read' in file ? file : blobSource(file));
+          const { entry, takes, clips } = await this.importBundle('read' in file ? file : blobSource(file));
           last = entry;
-          done.push(takes ? `Imported ${entry.title} with ${takes === 1 ? '1 take' : `${takes} takes`}.` : `Imported ${entry.title}.`);
+          const what = [
+            takes ? (takes === 1 ? '1 take' : `${takes} takes`) : '',
+            clips ? (clips === 1 ? '1 backing track' : `${clips} backing tracks`) : '',
+          ]
+            .filter(Boolean)
+            .join(' and ');
+          done.push(what ? `Imported ${entry.title} with ${what}.` : `Imported ${entry.title}.`);
           continue;
         }
         const bytes = 'read' in file ? await file.read(0, file.size) : new Uint8Array(await file.arrayBuffer());
@@ -1377,7 +1386,7 @@ export class App {
    * some. The song goes through the same import check as a plain file. If the takes
    * can't be written, the half-imported song is removed again.
    */
-  private async importBundle(source: ByteSource): Promise<{ entry: SongEntry; takes: number }> {
+  private async importBundle(source: ByteSource): Promise<{ entry: SongEntry; takes: number; clips: number }> {
     const b = await openBundle(source);
     const name = importName(b.song);
     const check = await checkImport(name, b.song.bytes);
@@ -1389,21 +1398,35 @@ export class App {
       await this.library.rename(entry.id, b.song.title, b.song.artist);
       entry = { ...entry, title: b.song.title, artist: b.song.artist };
     }
-    if (!b.takes) return { entry, takes: 0 };
-    const backend = this.recorderBackend;
-    if (!backend) {
-      this.notify(`Imported ${entry.title}; its takes were left out (this build can't store recordings).`);
-      return { entry, takes: 0 };
-    }
+    const left: string[] = [];
+    let takes = 0;
+    let clips = 0;
     try {
-      // One take at a time, so memory holds the largest take, not the whole bundle.
-      for (const file of b.files) await backend.write(entry.id, file, await b.readAudio(file));
-      await backend.write(entry.id, 'takes.json', new TextEncoder().encode(serializeTakes(b.takes)));
+      const backend = this.recorderBackend;
+      if (b.takes && !backend) left.push('takes');
+      else if (b.takes && backend) {
+        for (const file of b.files) {
+          // In pieces where the platform can (desktop): only a chunk is ever in memory.
+          // Otherwise one take at a time, so memory holds the largest take.
+          if (backend.openWrite) await streamInto(await backend.openWrite(entry.id, file), (on) => b.stream('recording', file, on));
+          else await backend.write(entry.id, file, await b.readAudio(file));
+        }
+        await backend.write(entry.id, 'takes.json', new TextEncoder().encode(serializeTakes(b.takes)));
+        takes = b.files.length;
+      }
+      const bk = this.backing?.backend;
+      if (b.backing && !bk) left.push('backing tracks');
+      else if (b.backing && bk) {
+        for (const file of b.backingFiles) await streamInto(await bk.openWrite(entry.id, file), (on) => b.stream('backing', file, on));
+        await bk.writeIndex(entry.id, serializeClips(b.backing));
+        clips = b.backing.clips.length;
+      }
     } catch (e) {
       await this.library.remove(entry.id).catch(() => {});
-      throw new Error(`couldn't save its takes: ${(e as Error).message}`, { cause: e });
+      throw new Error(`couldn't save its takes or backing tracks: ${(e as Error).message}`, { cause: e });
     }
-    return { entry, takes: b.files.length };
+    if (left.length) this.notify(`Imported ${entry.title}; its ${left.join(' and ')} were left out (this build can't store them).`);
+    return { entry, takes, clips };
   }
 
   // ── Share (song bundles, docs/09#song-bundles) ────────────────────────
@@ -1415,6 +1438,10 @@ export class App {
   /** Take ids ticked in the dialog. By default the active take of each track. */
   shareChosen = $state<Set<string>>(new Set());
   shareBusy = $state(false);
+  /** The song's backing clips (docs/26), or null when it has none. */
+  shareBacking = $state<{ clips: ClipsFile; bytes: number } | null>(null);
+  /** Whether the bundle carries the backing audio. On by default. */
+  shareWithBacking = $state(true);
 
   /** Number and size of the ticked takes, for the dialog. */
   get shareSummary(): { count: number; bytes: number; total: number } {
@@ -1452,6 +1479,11 @@ export class App {
     this.shareEntry = entry;
     this.shareTakes = [];
     this.shareChosen = new Set();
+    this.shareBacking = null;
+    this.shareWithBacking = true;
+    void this.readBacking(entry.id).then((clips) => {
+      if (clips?.clips.length && this.shareEntry?.id === entry.id) this.shareBacking = { clips, bytes: clipsBytes(clips) };
+    });
     const takes = await this.readTakes(entry.id).catch(() => null);
     if (!takes || this.shareEntry?.id !== entry.id) return;
     const sizes = await this.recorderBackend?.sizes?.(entry.id).catch(() => null);
@@ -1485,6 +1517,11 @@ export class App {
     return out;
   }
 
+  private async readBacking(songId: string): Promise<ClipsFile | null> {
+    const bytes = await this.backing?.backend.read(songId, 'clips.json').catch(() => null);
+    return bytes ? parseClips(new TextDecoder().decode(bytes)) : null;
+  }
+
   private async readTakes(songId: string): Promise<TakesFile | null> {
     const bytes = await this.recorderBackend?.read(songId, 'takes.json');
     return bytes ? parseTakes(new TextDecoder().decode(bytes)) : null;
@@ -1507,6 +1544,10 @@ export class App {
       const meta = { fileName, title: entry.title, artist: entry.artist, tags: entry.tags };
       let takes = await this.readTakes(entry.id);
       takes = takes && this.shareChosen.size ? keepTakes(takes, this.shareChosen) : null;
+      // The open song's clip edits may be waiting for their debounced save.
+      if (this.current?.id === entry.id) await this.backing?.flushSave();
+      let clips = this.shareWithBacking ? await this.readBacking(entry.id) : null;
+      if (!clips?.clips.length) clips = null;
       let where: string;
       let count = 0;
       if (this.library.shareBundle) {
@@ -1515,9 +1556,11 @@ export class App {
         where = await this.library.shareBundle({
           id: entry.id,
           songName: songFileName(fileName),
-          manifest: manifestText(bundleManifest({ ...meta, bytes: new Uint8Array() }, files.length)),
+          manifest: manifestText(bundleManifest({ ...meta, bytes: new Uint8Array() }, files.length, new Date(), clips?.clips.length ?? 0)),
           takesJson: takes && files.length ? serializeTakes(takes) : null,
           files,
+          backingJson: clips ? serializeClips(clips) : null,
+          backingFiles: clips ? clipFiles(clips) : [],
           fileName: bundleFileName(entry.title),
           folder: this.settings.recording.exportFolder,
         });
@@ -1534,12 +1577,29 @@ export class App {
               if (wav) audio.set(t.file, wav);
               else takes = removeTake(takes, key, t.id).file;
             }
-        const bundle = buildBundle({ song: { ...meta, bytes }, takes: takes && audio.size ? takes : null, audio });
+        let backing: BundleContent['backing'] = null;
+        if (clips) {
+          const files = new Map<string, Uint8Array>();
+          const kept = [];
+          for (const c of clips.clips) {
+            const data = files.get(c.file) ?? (await this.backing!.backend.read(entry.id, c.file));
+            if (!data) continue; // audio gone: leave the clip out
+            files.set(c.file, data);
+            const peaks = c.peaks ? await this.backing!.backend.read(entry.id, c.peaks).catch(() => null) : null;
+            if (peaks) files.set(c.peaks, peaks);
+            kept.push(c);
+          }
+          if (kept.length) backing = { clips: { ...clips, clips: kept }, files };
+        }
+        const bundle = buildBundle({ song: { ...meta, bytes }, takes: takes && audio.size ? takes : null, audio, backing });
         where = await this.library.saveBundle!(bundleFileName(entry.title), bundle, this.settings.recording.exportFolder);
         count = audio.size;
       }
       this.shareEntry = null;
-      const what = count ? `with ${count === 1 ? '1 take' : `${count} takes`}` : 'without takes';
+      const n = clips?.clips.length ?? 0;
+      const what =
+        (count ? `with ${count === 1 ? '1 take' : `${count} takes`}` : 'without takes') +
+        (n ? ` and ${n === 1 ? '1 backing track' : `${n} backing tracks`}` : '');
       const backend = this.recorderBackend;
       this.notify(
         `Shared ${entry.title} ${what}: ${where}`,
