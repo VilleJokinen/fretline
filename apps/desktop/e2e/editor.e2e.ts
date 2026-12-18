@@ -1,5 +1,6 @@
 // Tab editor preview (ADR-0009): Edit mode, caret, keyboard entry, click to place, undo.
 import { expect, test, type Page } from '@playwright/test';
+import { editTrack, toPlay } from './modes.ts';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -20,7 +21,7 @@ async function importAndEdit(page: Page) {
   await (await chooser).setFiles({ name: 'edit.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
   await expect.poll(async () => await page.evaluate(() => (window as any).fretline.current?.title)).toBe('Editor E2E');
   await expect.poll(async () => page.evaluate(() => !!(window as any).fretline.score), { timeout: 15_000 }).toBe(true);
-  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await editTrack(page);
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.editing)).toBe(true);
   return errors;
 }
@@ -52,7 +53,7 @@ test('types frets, moves the caret, changes durations and undoes', async ({ page
   expect(errors).toEqual([]);
 });
 
-test('a click puts the caret on the beat and string under it; Esc leaves Edit mode', async ({ page }) => {
+test('a click puts the caret on the beat and string under it; Esc stays in Edit, the Play tab leaves', async ({ page }) => {
   await importAndEdit(page);
   const target = await page.evaluate(() => {
     const a = (window as any).fretline;
@@ -64,6 +65,8 @@ test('a click puts the caret on the beat and string under it; Esc leaves Edit mo
   await page.mouse.click(box.x + target.x + target.w / 2, box.y + target.y);
   expect(await caret(page)).toMatchObject({ bar: 0, beat: 3, string: 4 });
   await page.keyboard.press('Escape');
+  expect(await page.evaluate(() => (window as any).fretline.editing)).toBe(true);
+  await toPlay(page);
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.editing)).toBe(false);
   await expect(page.locator('.caret')).toBeHidden();
 });
@@ -88,12 +91,13 @@ test('edits are saved: after 1.5 s, and on leaving Edit mode', async ({ page }) 
 
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('5');
-  await page.keyboard.press('Escape');
+  await toPlay(page);
   await expect.poll(async () => fretOn(await stored(), 3)).toBe(5);
   expect((await stored()).meta.revision).toBe(rev0 + 2);
 
-  // Space in Edit mode plays from the caret's beat.
-  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  // Space in Edit mode plays from the caret's beat. E goes back to the track last edited.
+  await page.keyboard.press('e');
+  await expect.poll(async () => page.evaluate(() => (window as any).fretline.editing)).toBe(true);
   await page.keyboard.press('Control+ArrowRight');
   const tick = await page.evaluate(() => {
     const a = (window as any).fretline;
@@ -188,7 +192,7 @@ test('toolbar: buttons edit the beat under the caret, the status line follows', 
   expect(firstBeat(await editSong(page)).d).toBe(8);
   await expect(bar.getByText('Saved')).toBeVisible({ timeout: 5_000 });
 
-  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await toPlay(page);
   await expect(bar).toBeHidden();
   expect(errors).toEqual([]);
 });
@@ -232,7 +236,7 @@ test('history: undo Claude’s change from the toast, restore an older version f
 
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('7');
-  await page.keyboard.press('Escape');
+  await toPlay(page);
   await expect.poll(async () => fret(await stored())).toBe(7);
   expect((await stored()).meta).toMatchObject({ updatedBy: 'user', revision: 2 });
 
@@ -279,7 +283,7 @@ test('inspector sets beat properties; the status line lists warnings and jumps t
   await inspector.getByRole('button', { name: 'Downstroke' }).click();
   await inspector.getByLabel('Dynamic').selectOption('ff');
   expect(firstBeat(await editSong(page))).toMatchObject({ chord: 'E5', pick: 'down', dynamic: 'ff' });
-  // Esc closes the inspector before it leaves Edit mode.
+  // Esc closes the inspector; it never leaves Edit mode.
   await page.keyboard.press('Escape');
   await expect(inspector).toBeHidden();
   expect(await page.evaluate(() => (window as any).fretline.editing)).toBe(true);
@@ -382,7 +386,7 @@ test('the saved file is compact: beats split by an edit merge back into times', 
   await page.keyboard.press('0'); // ...back to the same note as its copy
   const first = (s: any) => s.sections[0].bars[0].tracks.gtr.beats[0];
   expect(first(await editSong(page)).times).toBeUndefined(); // the editor keeps working on single beats
-  await page.keyboard.press('Escape');
+  await toPlay(page);
   await expect.poll(async () => first(await stored()).times).toBe(2);
   expect(first(await stored()).notes).toEqual([{ s: 6, f: 0, tech: ['pm'] }]);
   expect(errors).toEqual([]);

@@ -167,7 +167,7 @@ test('imports a clip, lines it up, plays it, removes it with undo', async ({ pag
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await openSong(page);
-  await page.getByRole('button', { name: 'Backing', exact: true }).click();
+  await page.getByRole('tab', { name: 'Tracks', exact: true }).click();
   const view = page.getByRole('region', { name: 'Backing tracks' });
   await expect(view).toBeVisible();
   await expect(view.getByText('Add a backing track')).toBeVisible();
@@ -214,15 +214,17 @@ test('imports a clip, lines it up, plays it, removes it with undo', async ({ pag
     evaluate(page, () => [...(window as any).__fretlineTestBacking.files.keys()].filter((k: string) => k.endsWith('.wav')).length);
   await expect.poll(audioFiles, { timeout: 12_000 }).toBe(0);
 
-  // Esc goes back to the score.
+  // Esc stays in Tracks; the Play tab goes back to the score.
   await page.keyboard.press('Escape');
+  await expect(view).toBeVisible();
+  await page.getByRole('tab', { name: 'Play', exact: true }).click();
   await expect(view).toBeHidden();
   expect(errors).toEqual([]);
 });
 
 test('import errors: unsupported and unreadable files', async ({ page }) => {
   await openSong(page);
-  await page.getByRole('button', { name: 'Backing', exact: true }).click();
+  await page.getByRole('tab', { name: 'Tracks', exact: true }).click();
   const view = page.getByRole('region', { name: 'Backing tracks' });
   await importAudio(page, 'Intro-theme.wma', Buffer.from('nope'));
   await expect(view.getByRole('alertdialog')).toContainText("“Intro-theme.wma” can't be imported");
@@ -238,7 +240,7 @@ test('import errors: unsupported and unreadable files', async ({ page }) => {
 test('fits the 1024×640 minimum window', async ({ page }) => {
   await openSong(page);
   await page.setViewportSize({ width: 1024, height: 640 });
-  await page.getByRole('button', { name: 'Backing', exact: true }).click();
+  await page.getByRole('tab', { name: 'Tracks', exact: true }).click();
   const view = page.getByRole('region', { name: 'Backing tracks' });
   await importAudio(page, 'Backing.wav', wav(3));
   await expect(view.getByRole('button', { name: /^Backing, starts at/ })).toBeVisible();
@@ -255,7 +257,7 @@ test('fits the 1024×640 minimum window', async ({ page }) => {
 
 test('lines a clip up: auto-detect, undo, drag with snap, mark beat', async ({ page }) => {
   await openSong(page);
-  await page.getByRole('button', { name: 'Backing', exact: true }).click();
+  await page.getByRole('tab', { name: 'Tracks', exact: true }).click();
   const view = page.getByRole('region', { name: 'Backing tracks' });
   await importAudio(page, 'Clicks.wav', wav(6, 44100, 300));
   const clip = view.getByRole('button', { name: /^Clicks, starts at/ });
@@ -302,7 +304,7 @@ test('lines a clip up: auto-detect, undo, drag with snap, mark beat', async ({ p
 
 test('exports a Backing stem and includes it in the mix, placed at its offset', async ({ page }) => {
   await openSong(page);
-  await page.getByRole('button', { name: 'Backing', exact: true }).click();
+  await page.getByRole('tab', { name: 'Tracks', exact: true }).click();
   const view = page.getByRole('region', { name: 'Backing tracks' });
   await importAudio(page, 'Clicks.wav', wav(2));
   await expect(view.getByRole('button', { name: /^Clicks, starts at/ })).toBeVisible();
@@ -334,7 +336,7 @@ test('shares a song with its backing audio and imports it back', async ({ page }
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await openSong(page);
-  await page.getByRole('button', { name: 'Backing', exact: true }).click();
+  await page.getByRole('tab', { name: 'Tracks', exact: true }).click();
   const view = page.getByRole('region', { name: 'Backing tracks' });
   const audio = wav(2);
   await importAudio(page, 'Loop.wav', audio);
@@ -375,7 +377,7 @@ test('browser build: imports into IndexedDB with decodeAudioData and keeps it ac
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await openSong(page, false);
-  await page.getByRole('button', { name: 'Backing', exact: true }).click();
+  await page.getByRole('tab', { name: 'Tracks', exact: true }).click();
   const view = page.getByRole('region', { name: 'Backing tracks' });
   await importAudio(page, 'Web loop.wav', wav(3));
   await expect(view.getByRole('button', { name: /^Web loop, starts at/ })).toBeVisible();

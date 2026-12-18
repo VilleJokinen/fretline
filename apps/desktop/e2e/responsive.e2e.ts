@@ -71,7 +71,7 @@ const open = async (page: Page) => {
 
 test('shrinking to a phone while editing leaves Edit mode and says why', async ({ page }) => {
   await open(page);
-  await page.evaluate(() => (window as any).fretline.toggleEdit());
+  await page.evaluate(() => (window as any).fretline.setMode('edit', 0));
   await expect(page.locator('.edit-toolbar')).toBeVisible({ timeout: 15_000 });
   await page.setViewportSize({ width: 375, height: 812 });
   await expect(page.locator('.edit-toolbar')).toHaveCount(0);
@@ -162,7 +162,7 @@ for (const size of SIZES) {
 
       // The editor is a tablet and desktop feature; its toolbar has to fit there too.
       if (!phone) {
-        await page.evaluate(() => (window as any).fretline.toggleEdit());
+        await page.evaluate(() => (window as any).fretline.setMode('edit', 0));
         await expect(page.locator('.edit-toolbar')).toBeVisible({ timeout: 15_000 });
         await page.evaluate(() => ((window as any).fretline.toast = null));
         expect(await problems(page, size.touch)).toEqual([]);

@@ -488,7 +488,7 @@
     {/if}
     {#if silentBySpeed}<span class="chip warn" role="status">Backing is silent below 100 % speed</span>{/if}
     {#if storedIn && backing.list.length}<span class="chip" title="Where the files are stored">Stored in {storedIn}</span>{/if}
-    <button class="ghost" onclick={() => app.toggleBacking(false)} title="Back to the score (Esc)">Back to score</button>
+    <button class="ghost" onclick={() => app.setMode('play')} title="Back to the score (Ctrl+1)">Back to Play</button>
   </div>
 
   {#if backing.message}<p class="msg" role="status">{backing.message}</p>{/if}

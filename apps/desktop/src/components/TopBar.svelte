@@ -17,6 +17,39 @@
   const key = (a: Action) => bindingLabel(app.settings.shortcuts[a] ?? DEFAULT_SHORTCUTS[a]);
   const tip = (label: string, a: Action) => `${label} (${key(a)})`;
 
+  const PALETTE = ['#e69f00', '#2fbf8f', '#56b4e9', '#cc79a7', '#f0e442', '#d55e00', '#0072b2', '#9aa3ad'];
+  const KIND: Record<string, string> = { guitar: 'Guitar', bass: 'Bass', drums: 'Drums', keys: 'Keys' };
+  /** The tracks the Edit menu offers, with what kind they are. */
+  const items = $derived(
+    app.mixer.map((m) => {
+      const t = (app.editSong ?? app.songData)?.tracks[m.index];
+      const kind = t ? (KIND[t.kind] ?? t.kind) : m.isPercussion ? 'Drums' : '';
+      const strings = t && 'tuning' in t && Array.isArray(t.tuning) ? `${t.tuning.length} strings` : '';
+      return { index: m.index, name: t?.name ?? m.name, detail: [kind, strings].filter(Boolean).join(' · '), color: PALETTE[m.index % PALETTE.length]! };
+    }),
+  );
+  const editName = $derived((app.editSong ?? app.songData)?.tracks[app.editTrack]?.name ?? app.mixer[app.editTrack]?.name ?? '');
+  let dd = $state<HTMLDivElement>();
+  const menuPos = $derived.by(() => {
+    void app.editMenuOpen;
+    const r = dd?.getBoundingClientRect();
+    return r ? { top: r.bottom + 4, right: Math.max(8, window.innerWidth - r.right - 60) } : { top: 60, right: 8 };
+  });
+  function menuKey(e: KeyboardEvent) {
+    const items = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>('.mi')];
+    const i = items.indexOf(document.activeElement as HTMLButtonElement);
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      app.editMenuOpen = false;
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus();
+    }
+  }
+  $effect(() => {
+    if (app.editMenuOpen) queueMicrotask(() => document.querySelector<HTMLButtonElement>('.edit-menu .mi.sel, .edit-menu .mi')?.focus());
+  });
+
   const title = $derived(app.score?.title || app.current?.title || 'Fretline');
   const meta = $derived.by(() => {
     const parts: string[] = [];
@@ -59,40 +92,53 @@
       {#if askGrade || recording}<span class="badge" class:recording></span>{/if}
     </button>
   {:else}
-  <div class="cluster">
-    <span class="cap">View</span>
-    <div class="segmented" role="group" aria-label="Score view" title={tip('Switch view', 'cycleView')}>
-      <button class:on={app.view === 'page'} aria-pressed={app.view === 'page'} onclick={() => app.setView('page')}>Page</button>
-      <button class:on={app.view === 'horizontal'} aria-pressed={app.view === 'horizontal'} onclick={() => app.setView('horizontal')}>Strip</button>
-      <button class:on={app.view === 'highway'} aria-pressed={app.view === 'highway'} onclick={() => app.setView('highway')}>Highway</button>
+  {#if app.mode !== 'tracks'}
+    <div class="cluster">
+      <span class="cap">View</span>
+      <div class="segmented" role="group" aria-label="Score view" title={tip('Switch view', 'cycleView')}>
+        <button class:on={app.view === 'page'} aria-pressed={app.view === 'page'} onclick={() => app.setView('page')}>Page</button>
+        <button class:on={app.view === 'horizontal'} aria-pressed={app.view === 'horizontal'} onclick={() => app.setView('horizontal')}>Strip</button>
+        <button
+          class:on={app.view === 'highway'}
+          aria-pressed={app.view === 'highway'}
+          disabled={app.editing}
+          title={app.editing ? 'Highway is for playing: switch to Play' : undefined}
+          onclick={() => app.setView('highway')}>Highway</button
+        >
+      </div>
     </div>
-  </div>
+  {/if}
+  <button class="focus" onclick={() => app.togglePracticeMode()} title={tip('Practice mode: just the score and the controls', 'practiceMode')} aria-label="Practice mode">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
+    <span class="long">Practice</span>
+  </button>
   <div class="sep"></div>
   <div class="cluster">
-    <span class="cap">Work</span>
-    <div class="group" role="group" aria-label="Work on the song">
+    <span class="cap">Mode</span>
+    <div class="segmented modes" role="tablist" aria-label="Mode">
+      <button role="tab" class:on={app.mode === 'play'} aria-selected={app.mode === 'play'} onclick={() => app.setMode('play')} title={tip('Play', 'modePlay')}>Play</button>
       {#if app.settings.display.tabEditor}
-        <button
-          class="edit"
-          class:on={app.editing}
-          aria-pressed={app.editing}
-          disabled={!app.editing && !!app.editBlocker}
-          onclick={() => app.toggleEdit()}
-          title={app.editing ? tip('Leave Edit mode', 'editMode') : (app.editBlocker ?? (app.current?.source === 'builtin' ? 'Edit a copy of this example song (the example stays)' : app.current?.format !== 'json' ? 'Edit a copy of this song as a Fretline song (the original stays)' : tip('Edit this song (preview)', 'editMode')))}>Edit</button
-        >
+        <div class="dd" bind:this={dd}>
+          <button
+            role="tab"
+            class="edit"
+            class:on={app.editing}
+            aria-selected={app.editing}
+            aria-label={app.editing && editName ? `Edit: ${editName}` : 'Edit'}
+            aria-haspopup="menu"
+            aria-expanded={app.editMenuOpen}
+            disabled={!app.mixer.length}
+            onclick={() => (app.editMenuOpen = !app.editMenuOpen)}
+            title={app.editBlocker ?? tip('Edit: choose a track', 'modeEdit')}
+            >Edit{#if app.editing && editName}<span class="which">: {editName}</span>{/if}<span class="chev" aria-hidden="true">▾</span></button
+          >
+        </div>
       {/if}
       {#if app.backing}
-        <button
-          class:on={app.backingOpen}
-          aria-pressed={app.backingOpen}
-          onclick={() => app.toggleBacking()}
-          title={app.backingOpen ? 'Back to the score (Esc)' : 'Backing tracks: import your own audio and line it up with the tab'}>Backing</button
+        <button role="tab" class:on={app.mode === 'tracks'} aria-selected={app.mode === 'tracks'} onclick={() => app.setMode('tracks')} title={tip('Tracks: takes, backing audio and mixer', 'modeTracks')}
+          >Tracks</button
         >
       {/if}
-      <button class="focus" onclick={() => app.togglePracticeMode()} title={tip('Practice mode: just the score and the controls', 'practiceMode')} aria-label="Practice mode">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
-        <span class="long">Practice</span>
-      </button>
     </div>
   </div>
   <div class="sep"></div>
@@ -105,6 +151,41 @@
   </button>
   {/if}
 </header>
+
+{#if app.editMenuOpen}
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="menu-scrim" onpointerdown={() => (app.editMenuOpen = false)}></div>
+  <div class="edit-menu" role="menu" tabindex="-1" aria-label="Edit which track?" style:top="{menuPos.top}px" style:right="{menuPos.right}px" data-own-keys onkeydown={menuKey}>
+    <div class="mh">Edit which track?</div>
+    {#if app.editBlocker && !app.editing}
+      <p class="why">{app.editBlocker}</p>
+    {:else}
+      {#if app.current?.source === 'builtin' || (app.current && app.current.format !== 'json')}
+        <p class="why">You'll edit a copy; the original stays as it is.</p>
+      {/if}
+      {#each items as t (t.index)}
+        <button
+          role="menuitemradio"
+          aria-checked={app.editing && app.editTrack === t.index}
+          class="mi"
+          class:sel={app.editing && app.editTrack === t.index}
+          onclick={() => app.setMode('edit', t.index)}
+        >
+          <span class="sw" style:background={t.color}></span>
+          <span class="txt"><b>{t.name}</b><span class="k">{t.detail}</span></span>
+          {#if app.editing && app.editTrack === t.index}<span class="tick">editing</span>
+          {:else if !app.editing && app.lastEditedTrack === t.index}<span class="tick dim">last edited</span>{/if}
+        </button>
+      {/each}
+      {#if app.editing}
+        <hr />
+        <button role="menuitem" class="mi" onclick={() => ((app.editMenuOpen = false), (app.trackSetupOpen = true))}>
+          <span class="sw none"></span><span class="txt"><b>Track setup…</b><span class="k">Add, remove, rename, retune</span></span>
+        </button>
+      {/if}
+    {/if}
+  </div>
+{/if}
 
 <style>
   .topbar {
@@ -158,15 +239,118 @@
     color: var(--text-dim);
     white-space: nowrap;
   }
-  .group {
-    display: flex;
-    gap: 4px;
-  }
   .sep {
     flex: none;
     width: 1px;
     height: 28px;
     background: var(--border);
+  }
+  .modes button {
+    font-weight: 600;
+  }
+  .modes button.on {
+    box-shadow: inset 0 -2px var(--accent);
+  }
+  .dd {
+    display: flex;
+    border-left: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+  }
+  .modes .edit {
+    gap: 0;
+  }
+  .edit .which {
+    max-width: 120px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .chev {
+    font-size: 10px;
+    margin-left: 5px;
+    opacity: 0.8;
+  }
+  .menu-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 59;
+  }
+  .edit-menu {
+    position: fixed;
+    z-index: 60;
+    width: 290px;
+    max-height: calc(100vh - 80px);
+    overflow: auto;
+    padding: 6px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: 0 12px 32px rgb(0 0 0 / 40%);
+  }
+  .mh {
+    padding: 4px 8px 6px;
+    font-size: 11px;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+  }
+  .why {
+    margin: 2px 8px 6px;
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+  .mi {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    text-align: left;
+    background: none;
+    border: 0;
+    padding: 7px 8px;
+  }
+  .mi:hover {
+    background: var(--surface2);
+  }
+  .mi.sel {
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+  }
+  .mi .sw {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+  }
+  .mi .sw.none {
+    background: none;
+  }
+  .mi .txt {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+  }
+  .mi b {
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .mi .k {
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+  .tick {
+    font-size: 12px;
+    color: var(--accent);
+  }
+  .tick.dim {
+    color: var(--text-dim);
+  }
+  .edit-menu hr {
+    border: 0;
+    border-top: 1px solid var(--border);
+    margin: 6px 0;
   }
   .edit,
   .focus {
