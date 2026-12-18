@@ -1,0 +1,893 @@
+<script lang="ts">
+  /**
+   * The Backing tracks view (docs/26, B3): one timeline with the tab's tracks, active takes and
+   * imported audio clips, a beat grid over every lane, and an inspector for the selected clip.
+   */
+  import { onMount, untrack } from 'svelte';
+  import type { App, MixerTrack } from '../app.svelte.ts';
+  import type { BackingSession } from '../backing/session.svelte.ts';
+  import { BACKING_EXTS, clipSpan, formatBytes, formatDuration, GAIN_RANGE, playedLength, type Clip } from '../backing/clips.ts';
+  import { computePeaks, type Peaks } from '../backing/backend.ts';
+  import { fitZoom, gridLines, LEAD_MS, msToX, peakRange, xToMs, ZOOM_RANGE, type Scale } from '../backing/scale.ts';
+  import { msToTick } from '../player/timeline.ts';
+  import { TAKE_RATE, type Take } from '../recording/takes.ts';
+  import BackingImport from './BackingImport.svelte';
+
+  let { app, backing }: { app: App; backing: BackingSession } = $props();
+
+  const PALETTE = ['#e69f00', '#2fbf8f', '#56b4e9', '#cc79a7', '#f0e442', '#d55e00', '#0072b2', '#9aa3ad'];
+  const RULER_H = 46;
+  const TAB_H = 44;
+  const TAKE_H = 48;
+  const CLIP_H = 64;
+  const NUDGES = [-100, -10, -1, 1, 10, 100];
+
+  type Lane =
+    | { kind: 'tab'; key: string; track: MixerTrack; color: string; h: number }
+    | { kind: 'take'; key: string; track: MixerTrack; take: Take; color: string; h: number }
+    | { kind: 'clip'; key: string; clip: Clip; color: string; h: number };
+
+  const tl = $derived(app.timeline);
+  const totalMs = $derived(tl?.totalMs ?? 0);
+
+  const lanes = $derived.by((): Lane[] => {
+    const out: Lane[] = [];
+    for (const t of app.mixer) {
+      if (!t.shown) continue;
+      out.push({ kind: 'tab', key: `tab${t.index}`, track: t, color: PALETTE[t.index % PALETTE.length]!, h: TAB_H });
+    }
+    for (const t of app.mixer) {
+      const take = app.rec?.activeOf(t.index);
+      if (take && app.rec?.samplesOf(take.id))
+        out.push({ kind: 'take', key: `take${take.id}`, track: t, take, color: PALETTE[(t.index + 1) % PALETTE.length]!, h: TAKE_H });
+    }
+    backing.list.forEach((clip, i) => out.push({ kind: 'clip', key: `clip${clip.id}`, clip, color: PALETTE[(i + 2) % PALETTE.length]!, h: CLIP_H }));
+    return out;
+  });
+  const lanesH = $derived(lanes.reduce((s, l) => s + l.h, 0));
+  const laneTop = (i: number) => RULER_H + lanes.slice(0, i).reduce((s, l) => s + l.h, 0);
+
+  // ── Zoom and scroll ──────────────────────────────────────────────────
+  let scroller = $state<HTMLDivElement>();
+  let viewW = $state(800);
+  let scrollLeft = $state(0);
+  let pxPerMs = $state(0.05);
+  let fitted = false;
+  const scale: Scale = $derived({ pxPerMs });
+  const contentW = $derived(Math.max(viewW, msToX(scale, Math.max(totalMs, ...backing.list.map((c) => clipSpan(c, totalMs).endMs))) + 200));
+
+  function fit() {
+    pxPerMs = fitZoom(totalMs, viewW);
+    if (scroller) scroller.scrollLeft = 0;
+  }
+  $effect(() => {
+    if (!fitted && totalMs > 0 && viewW > 0) {
+      fitted = true;
+      untrack(fit);
+    }
+  });
+  // The zoom slider is logarithmic.
+  const zoomPos = $derived(Math.log(pxPerMs / ZOOM_RANGE[0]) / Math.log(ZOOM_RANGE[1] / ZOOM_RANGE[0]));
+  function setZoom(pos: number, anchorX = viewW / 2) {
+    const ms = xToMs(scale, scrollLeft + anchorX);
+    pxPerMs = ZOOM_RANGE[0] * Math.pow(ZOOM_RANGE[1] / ZOOM_RANGE[0], Math.min(1, Math.max(0, pos)));
+    queueMicrotask(() => {
+      if (scroller) scroller.scrollLeft = Math.max(0, msToX({ pxPerMs }, ms) - anchorX);
+    });
+  }
+  function onWheel(e: WheelEvent) {
+    if (!e.ctrlKey && !e.metaKey) return;
+    e.preventDefault();
+    const rect = scroller!.getBoundingClientRect();
+    setZoom(zoomPos - e.deltaY * 0.0015, e.clientX - rect.left);
+  }
+
+  // ── Drawing ──────────────────────────────────────────────────────────
+  let canvas = $state<HTMLCanvasElement>();
+  const css = (name: string, fallback: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+  const takePeaks = new WeakMap<Float32Array, Peaks>();
+  function peaksOfTake(id: string): Peaks | null {
+    const s = app.rec?.samplesOf(id);
+    if (!s) return null;
+    let p = takePeaks.get(s);
+    if (!p) takePeaks.set(s, (p = computePeaks([s])));
+    return p;
+  }
+  // Note onsets per track, cached per render (rebuilding walks the whole score).
+  let notesCache: { version: number; map: Map<number, number[]> } = { version: -1, map: new Map() };
+  function onsets(track: number): number[] {
+    if (notesCache.version !== app.renderVersion) notesCache = { version: app.renderVersion, map: new Map() };
+    let ms = notesCache.map.get(track);
+    if (!ms) {
+      ms = app.player?.noteTrack(track)?.beats.map((b) => b.ms) ?? [];
+      notesCache.map.set(track, ms);
+    }
+    return ms;
+  }
+
+  function drawWave(ctx: CanvasRenderingContext2D, p: Peaks, rate: number, color: string, top: number, h: number, x0: number, x1: number, fileMsAtX: (x: number) => number | null) {
+    const mid = top + h / 2;
+    const amp = h / 2 - 3;
+    ctx.fillStyle = color;
+    const msPerPx = 1 / pxPerMs;
+    for (let x = Math.max(0, Math.floor(x0)); x < Math.min(viewW, x1); x++) {
+      const f = fileMsAtX(x);
+      if (f === null) continue;
+      const r = peakRange(p, rate, f, f + msPerPx);
+      if (!r) continue;
+      const y0 = mid - r[1] * amp;
+      const y1 = mid - r[0] * amp;
+      ctx.fillRect(x, y0, 1, Math.max(1, y1 - y0));
+    }
+  }
+
+  function draw() {
+    const c = canvas;
+    const t = tl;
+    if (!c || !t) return;
+    const dpr = window.devicePixelRatio || 1;
+    const H = RULER_H + lanesH;
+    c.width = Math.round(viewW * dpr);
+    c.height = Math.round(H * dpr);
+    c.style.width = `${viewW}px`;
+    c.style.height = `${H}px`;
+    const ctx = c.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, viewW, H);
+    const X = (ms: number) => msToX(scale, ms) - scrollLeft;
+    const fromMs = xToMs(scale, scrollLeft);
+    const toMs = xToMs(scale, scrollLeft + viewW);
+    const text = css('--text', '#e9ecef');
+    const dim = css('--text-dim', '#9aa3ad');
+    const border = css('--border', '#2f343c');
+    const accent = css('--accent', '#e69f00');
+    const section = css('--section', '#56b4e9');
+    const danger = css('--danger', '#ef6b5b');
+    ctx.font = '11px system-ui, sans-serif';
+    ctx.textBaseline = 'middle';
+
+    // Before bar 1 and after the song end: shaded.
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    if (X(0) > 0) ctx.fillRect(0, RULER_H, X(0), lanesH);
+    if (X(totalMs) < viewW) ctx.fillRect(X(totalMs), RULER_H, viewW - X(totalMs), lanesH);
+
+    // Sections and the loop range in the ruler.
+    for (const s of t.sections) {
+      const a = t.bars[s.firstBar];
+      const b = t.bars[s.lastBar];
+      if (!a || !b || b.endMs < fromMs || a.startMs > toMs) continue;
+      ctx.fillStyle = `color-mix(in srgb, ${section} 22%, transparent)`;
+      ctx.fillRect(X(a.startMs) + 1, 2, X(b.endMs) - X(a.startMs) - 2, 16);
+      ctx.fillStyle = section;
+      ctx.fillText(s.occurrence > 1 ? `${s.name} (${s.occurrence})` : s.name, X(a.startMs) + 6, 10);
+    }
+    const loop = app.loop;
+    if (loop) {
+      const a = t.bars[loop.firstBar];
+      const b = t.bars[loop.lastBar];
+      if (a && b) {
+        ctx.fillStyle = loop.enabled ? `color-mix(in srgb, ${accent} 16%, transparent)` : 'rgba(255,255,255,0.04)';
+        ctx.fillRect(X(a.startMs), 18, X(b.endMs) - X(a.startMs), H - 18);
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = loop.enabled ? 2 : 1;
+        ctx.beginPath();
+        ctx.moveTo(X(a.startMs), 18);
+        ctx.lineTo(X(a.startMs), RULER_H);
+        ctx.moveTo(X(b.endMs), 18);
+        ctx.lineTo(X(b.endMs), RULER_H);
+        ctx.stroke();
+      }
+    }
+
+    // Grid over every lane; bar numbers in the ruler.
+    for (const g of gridLines(t, scale, fromMs, toMs)) {
+      const x = Math.round(X(g.ms)) + 0.5;
+      ctx.strokeStyle = g.bar ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.07)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x, g.bar ? 18 : RULER_H);
+      ctx.lineTo(x, H);
+      ctx.stroke();
+      if (g.bar && g.barIndex !== undefined) {
+        ctx.fillStyle = dim;
+        ctx.fillText(String(g.barIndex + 1), x + 3, 32);
+      }
+    }
+    ctx.strokeStyle = border;
+    ctx.beginPath();
+    ctx.moveTo(0, RULER_H - 0.5);
+    ctx.lineTo(viewW, RULER_H - 0.5);
+    ctx.stroke();
+
+    // Lanes.
+    let top = RULER_H;
+    for (const lane of lanes) {
+      const h = lane.h;
+      ctx.strokeStyle = border;
+      ctx.beginPath();
+      ctx.moveTo(0, top + h - 0.5);
+      ctx.lineTo(viewW, top + h - 0.5);
+      ctx.stroke();
+      if (lane.kind === 'tab') {
+        // One block per bar, a dot per note onset.
+        ctx.fillStyle = 'rgba(255,255,255,0.05)';
+        for (const bar of t.bars) {
+          if (bar.endMs < fromMs) continue;
+          if (bar.startMs > toMs) break;
+          ctx.fillRect(X(bar.startMs) + 1, top + 8, X(bar.endMs) - X(bar.startMs) - 2, h - 16);
+        }
+        ctx.fillStyle = lane.color;
+        const ons = onsets(lane.track.index);
+        let lastX = -10;
+        for (const ms of ons) {
+          if (ms < fromMs) continue;
+          if (ms > toMs) break;
+          const x = X(ms);
+          if (x - lastX < 2) continue;
+          lastX = x;
+          ctx.fillRect(x - 1, top + h / 2 - 1.5, 3, 3);
+        }
+      } else if (lane.kind === 'take') {
+        const take = lane.take;
+        const p = peaksOfTake(take.id);
+        const start = take.startMs + take.offsetMs;
+        const x0 = X(start);
+        const x1 = X(start + take.durationMs);
+        ctx.fillStyle = `color-mix(in srgb, ${lane.color} 12%, transparent)`;
+        ctx.fillRect(x0, top + 4, x1 - x0, h - 8);
+        if (p)
+          drawWave(ctx, p, TAKE_RATE, lane.color, top + 4, h - 8, x0, x1, (x) => {
+            const f = xToMs(scale, x + scrollLeft) - start;
+            return f >= 0 && f < take.durationMs ? f : null;
+          });
+        ctx.fillStyle = text;
+        ctx.fillText(`${take.name} · ${lane.track.name}`, Math.max(x0, 0) + 6, top + 12);
+      } else {
+        const clip = lane.clip;
+        const { startMs, endMs } = clipSpan(clip, totalMs);
+        const x0 = X(startMs);
+        const x1 = X(endMs);
+        const sel = backing.selected === clip.id;
+        ctx.fillStyle = `color-mix(in srgb, ${lane.color} ${sel ? 18 : 10}%, transparent)`;
+        ctx.fillRect(x0, top + 4, x1 - x0, h - 8);
+        const p = backing.peaksOf(clip.id);
+        const len = playedLength(clip);
+        if (p)
+          drawWave(ctx, p, clip.sampleRate, clip.mute ? dim : lane.color, top + 6, h - 12, x0, x1, (x) => {
+            const ms = xToMs(scale, x + scrollLeft);
+            if (ms < startMs || ms >= endMs || len <= 0) return null;
+            const into = ms - startMs;
+            return clip.trimInMs + (clip.repeat ? into % len : into);
+          });
+        // The part before bar 1 isn't played: red hatching.
+        if (startMs < 0 && x0 < X(0)) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(x0, top + 4, Math.min(X(0), x1) - x0, h - 8);
+          ctx.clip();
+          ctx.strokeStyle = `color-mix(in srgb, ${danger} 70%, transparent)`;
+          for (let x = x0 - h; x < Math.min(X(0), x1); x += 6) {
+            ctx.beginPath();
+            ctx.moveTo(x, top + h - 4);
+            ctx.lineTo(x + h, top + 4);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+        // Repeats: a faint line at each loop seam.
+        if (clip.repeat && len > 0)
+          for (let ms = startMs + len; ms < endMs; ms += len) {
+            if (ms < fromMs) continue;
+            if (ms > toMs) break;
+            ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+            ctx.setLineDash([2, 3]);
+            ctx.beginPath();
+            ctx.moveTo(X(ms) + 0.5, top + 4);
+            ctx.lineTo(X(ms) + 0.5, top + h - 4);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+        if (!(clip.id in backing.loading) && !p && !backing.isLoaded(clip.id)) {
+          ctx.fillStyle = dim;
+          ctx.fillText('No waveform', Math.max(x0, 0) + 8, top + h / 2);
+        }
+      }
+      top += h;
+    }
+
+    // Song end.
+    const xe = Math.round(X(totalMs)) + 0.5;
+    ctx.strokeStyle = dim;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(xe, 18);
+    ctx.lineTo(xe, H);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = dim;
+    ctx.fillText('song end', xe + 4, 40);
+  }
+
+  $effect(() => {
+    // Everything draw() reads.
+    void [canvas, tl, lanes, lanesH, pxPerMs, scrollLeft, viewW, app.loop, backing.version, backing.selected, backing.clips, backing.loading, app.renderVersion];
+    untrack(draw);
+  });
+
+  // ── Playhead ─────────────────────────────────────────────────────────
+  let playhead = $state<HTMLDivElement>();
+  onMount(() => {
+    let raf = 0;
+    const tick = () => {
+      raf = requestAnimationFrame(tick);
+      if (!playhead) return;
+      const ms = app.clock.now();
+      const x = msToX({ pxPerMs }, ms);
+      playhead.style.transform = `translateX(${x}px)`;
+      // Follow the playhead while playing, a page at a time.
+      if (app.playing && scroller && (x < scroller.scrollLeft || x > scroller.scrollLeft + viewW - 40)) scroller.scrollLeft = Math.max(0, x - 80);
+    };
+    tick();
+    return () => cancelAnimationFrame(raf);
+  });
+
+  function onRulerClick(e: MouseEvent) {
+    const t = tl;
+    if (!t || !scroller) return;
+    const rect = scroller.getBoundingClientRect();
+    const ms = Math.max(0, Math.min(totalMs, xToMs(scale, e.clientX - rect.left + scroller.scrollLeft)));
+    app.seekTick(msToTick(t, ms));
+  }
+
+  // ── Clip boxes ───────────────────────────────────────────────────────
+  function clipBox(c: Clip) {
+    const { startMs, endMs } = clipSpan(c, totalMs);
+    return { left: msToX(scale, startMs), width: Math.max(4, (endMs - startMs) * pxPerMs) };
+  }
+
+  // ── Inspector ────────────────────────────────────────────────────────
+  const sel = $derived(backing.selectedClip);
+  let compact = $state(false);
+  let tab = $state<'align' | 'trim'>('align');
+  const setNum = (v: string, fn: (n: number) => void) => {
+    const n = Number(v.replace(',', '.'));
+    if (Number.isFinite(n)) fn(n);
+  };
+  const panText = (p: number) => (Math.abs(p) < 0.025 ? 'C' : `${p < 0 ? 'L' : 'R'}${Math.round(Math.abs(p) * 100)}`);
+  const silentBySpeed = $derived(app.speed !== 1 && backing.list.length > 0);
+  const storedIn = $derived(app.current ? `${app.current.source === 'shared' ? 'shared' : 'library'}/${app.current.id}/backing` : '');
+
+  // ── Import ───────────────────────────────────────────────────────────
+  let fileInput = $state<HTMLInputElement>();
+  function chooseFile() {
+    if (backing.backend.pickFile) void backing.pickAndImport();
+    else fileInput?.click();
+  }
+  function onFileInput(e: Event) {
+    const f = (e.target as HTMLInputElement).files?.[0];
+    (e.target as HTMLInputElement).value = '';
+    if (f) void backing.importSource({ file: f, name: f.name });
+  }
+
+  function onKey(e: KeyboardEvent) {
+    const target = e.target as HTMLElement;
+    if (target.closest('input, select, textarea')) return;
+    const c = backing.selectedClip;
+    if (!c) return;
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      e.preventDefault();
+      e.stopPropagation();
+      void backing.remove(c.id);
+    } else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && target.closest('.bt')) {
+      e.preventDefault();
+      e.stopPropagation();
+      const step = e.shiftKey ? 10 : e.altKey ? 100 : 1;
+      backing.update(c.id, { offsetMs: c.offsetMs + (e.key === 'ArrowLeft' ? -step : step) });
+    }
+  }
+</script>
+
+<svelte:window onresize={() => (compact = window.innerHeight < 760)} />
+
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<section class="bt" class:compact={compact || app.smallScreen} aria-label="Backing tracks" onkeydown={onKey} {@attach () => void (compact = window.innerHeight < 760)}>
+  <div class="toolbar">
+    <button class="import" onclick={chooseFile} disabled={!backing.available}>+ Import audio…</button>
+    <span class="hint">or drop a file anywhere</span>
+    <input bind:this={fileInput} type="file" hidden accept={BACKING_EXTS.map((e) => `.${e}`).join(',')} onchange={onFileInput} />
+    <span class="sep"></span>
+    <label class="zoom"
+      >Zoom <input type="range" min="0" max="1" step="0.001" value={zoomPos} oninput={(e) => setZoom(Number(e.currentTarget.value))} aria-label="Zoom" /></label
+    >
+    <button onclick={fit}>Fit song</button>
+    <span class="grow"></span>
+    {#if silentBySpeed}<span class="chip warn" role="status">Backing is silent below 100 % speed</span>{/if}
+    {#if storedIn && backing.list.length}<span class="chip" title="Where the files are stored">Stored in {storedIn}</span>{/if}
+    <button class="ghost" onclick={() => app.toggleBacking(false)} title="Back to the score (Esc)">Back to score</button>
+  </div>
+
+  {#if backing.message}<p class="msg" role="status">{backing.message}</p>{/if}
+
+  <div class="body">
+    <div class="heads" style:height="{RULER_H + lanesH}px">
+      <div class="ruler-head" style:height="{RULER_H}px">
+        <strong>Tracks</strong>
+        {#if tl?.bars[0]}<span class="dim">Bars follow the tab at {Math.round(tl.bars[0].tempo * 10) / 10} BPM</span>{/if}
+      </div>
+      {#each lanes as lane (lane.key)}
+        <div class="head" class:sel={lane.kind === 'clip' && backing.selected === lane.clip.id} style:height="{lane.h}px">
+          {#if lane.kind === 'clip'}
+            {@const c = lane.clip}
+            <div class="row">
+              <button class="name ghost" onclick={() => backing.select(c.id)} title={c.name}><span class="dot" style:background={lane.color}></span>{c.name}</button>
+              <span class="tag">audio</span>
+              <button class="ms" class:on={c.mute} aria-pressed={c.mute} title="Mute" onclick={() => backing.update(c.id, { mute: !c.mute })}>M</button>
+              <button class="ms" class:on={c.solo} aria-pressed={c.solo} title="Solo (among the backing clips)" onclick={() => backing.update(c.id, { solo: !c.solo })}>S</button>
+            </div>
+            <div class="row">
+              <input type="range" min="0" max="1.5" step="0.01" value={c.volume} aria-label="{c.name} volume" oninput={(e) => backing.update(c.id, { volume: Number(e.currentTarget.value) })} />
+              <span class="num">{Math.round(c.volume * 100)}</span>
+              <input type="range" min="-1" max="1" step="0.05" value={c.pan} aria-label="{c.name} pan" class="pan" oninput={(e) => backing.update(c.id, { pan: Number(e.currentTarget.value) })} />
+              <span class="num">{panText(c.pan)}</span>
+            </div>
+            {#if c.id in backing.loading}<div class="loading" style:width="{(backing.loading[c.id] ?? 0) * 100}%"></div>{/if}
+          {:else}
+            {@const t = lane.track}
+            <div class="row">
+              <span class="name"><span class="dot" style:background={lane.color}></span>{lane.kind === 'take' ? `${lane.take.name} · ${t.name}` : t.name}</span>
+              <span class="tag">{lane.kind}</span>
+              <button class="ms" class:on={t.mute} aria-pressed={t.mute} title="Mute" onclick={() => app.toggleMute(t.index)}>M</button>
+              <button class="ms" class:on={t.solo} aria-pressed={t.solo} title="Solo" onclick={() => app.toggleSolo(t.index)}>S</button>
+            </div>
+            <div class="row">
+              <input type="range" min="0" max="1.5" step="0.01" value={t.volume} aria-label="{t.name} volume" oninput={(e) => app.updateTrack(t.index, { volume: Number(e.currentTarget.value) })} />
+              <span class="num">{Math.round(t.volume * 100)}</span>
+              <input type="range" min="-1" max="1" step="0.05" value={t.pan} aria-label="{t.name} pan" class="pan" oninput={(e) => app.updateTrack(t.index, { pan: Number(e.currentTarget.value) })} />
+              <span class="num">{panText(t.pan)}</span>
+            </div>
+          {/if}
+        </div>
+      {/each}
+    </div>
+
+    <div class="scroller" bind:this={scroller} bind:clientWidth={viewW} onscroll={() => (scrollLeft = scroller!.scrollLeft)} onwheel={onWheel}>
+      <div class="content" style:width="{contentW}px" style:height="{RULER_H + lanesH}px">
+        <canvas bind:this={canvas}></canvas>
+        <button class="ruler" style:width="{contentW}px" style:height="{RULER_H}px" onclick={onRulerClick} aria-label="Move the playhead" tabindex="-1"></button>
+        {#each lanes as lane, i (lane.key)}
+          {#if lane.kind === 'clip'}
+            {@const c = lane.clip}
+            {@const box = clipBox(c)}
+            <button
+              class="clip"
+              class:sel={backing.selected === c.id}
+              class:muted={c.mute}
+              style:left="{box.left}px"
+              style:width="{box.width}px"
+              style:top="{laneTop(i) + 4}px"
+              style:height="{lane.h - 8}px"
+              style:--c={lane.color}
+              aria-pressed={backing.selected === c.id}
+              aria-label="{c.name}, starts at {(c.offsetMs / 1000).toFixed(3)} s"
+              onclick={() => backing.select(c.id)}
+            >
+              <span class="label">{c.name} · {formatDuration(playedLength(c))}{c.partial ? ' · partial' : ''}</span>
+            </button>
+          {/if}
+        {/each}
+        <div class="playhead" bind:this={playhead} style:height="{RULER_H + lanesH}px"></div>
+      </div>
+      {#if !backing.list.length}
+        <div class="empty-wrap">
+          <BackingImport {app} {backing} onChoose={chooseFile} />
+        </div>
+      {/if}
+    </div>
+  </div>
+
+  {#if backing.importing && backing.list.length}
+    <div class="overlay"><BackingImport {app} {backing} onChoose={chooseFile} /></div>
+  {/if}
+
+  <div class="inspector">
+    {#if sel}
+      {#if compact || app.smallScreen}
+        <div class="tabs" role="tablist">
+          <button role="tab" class:on={tab === 'align'} aria-selected={tab === 'align'} onclick={() => (tab = 'align')}>Alignment</button>
+          <button role="tab" class:on={tab === 'trim'} aria-selected={tab === 'trim'} onclick={() => (tab = 'trim')}>Trim, loop, level</button>
+        </div>
+      {/if}
+      <div class="panels">
+        {#if !(compact || app.smallScreen) || tab === 'align'}
+          <div class="panel">
+            <h3>Alignment · <input class="clip-name" type="text" value={sel.name} aria-label="Clip name" onchange={(e) => backing.update(sel.id, { name: e.currentTarget.value })} /></h3>
+            <div class="row">
+              <label for="bt-offset">Offset</label>
+              <input id="bt-offset" type="number" step="1" value={Math.round(sel.offsetMs * 10) / 10} onchange={(e) => setNum(e.currentTarget.value, (n) => backing.update(sel.id, { offsetMs: n }))} />
+              <span>ms</span>
+              {#each NUDGES as d (d)}
+                <button class="nudge" onclick={() => backing.update(sel.id, { offsetMs: sel.offsetMs + d })}>{d > 0 ? `+${d}` : `−${-d}`}</button>
+              {/each}
+            </div>
+            <div class="row">
+              <button onclick={() => backing.update(sel.id, { offsetMs: 0 })} disabled={sel.offsetMs === 0}>Reset</button>
+              <button class="ghost danger" onclick={() => void backing.remove(sel.id)}>Remove clip</button>
+            </div>
+            <p class="dim small">
+              The file's first sample plays at {(sel.offsetMs / 1000).toFixed(3)} s. Arrow keys nudge 1 ms (Shift 10, Alt 100). {sel.codec.toUpperCase()}
+              {(sel.sampleRate / 1000).toFixed(1)} kHz {sel.channels === 1 ? 'mono' : 'stereo'} · {formatDuration(sel.durationMs)} · {formatBytes(sel.bytes)}
+            </p>
+          </div>
+        {/if}
+        {#if !(compact || app.smallScreen) || tab === 'trim'}
+          <div class="panel">
+            <h3>Trim, loop, level</h3>
+            <div class="row">
+              <label for="bt-in">Start at</label>
+              <input id="bt-in" type="number" step="0.01" min="0" value={(sel.trimInMs / 1000).toFixed(2)} onchange={(e) => setNum(e.currentTarget.value, (n) => backing.update(sel.id, { trimInMs: n * 1000 }))} />
+              <span>s</span>
+              <label for="bt-out">End at</label>
+              <input
+                id="bt-out"
+                type="number"
+                step="0.01"
+                min="0"
+                value={((sel.durationMs - sel.trimOutMs) / 1000).toFixed(2)}
+                onchange={(e) => setNum(e.currentTarget.value, (n) => backing.update(sel.id, { trimOutMs: sel.durationMs - n * 1000 }))}
+              />
+              <span>s</span>
+            </div>
+            <div class="row">
+              <label for="bt-fade">Fade</label>
+              <input id="bt-fade" type="number" step="10" min="0" value={sel.fadeMs} onchange={(e) => setNum(e.currentTarget.value, (n) => backing.update(sel.id, { fadeMs: n }))} />
+              <span>ms in/out</span>
+            </div>
+            <div class="row">
+              <label for="bt-gain">Gain</label>
+              <input id="bt-gain" type="range" min={GAIN_RANGE[0]} max={GAIN_RANGE[1]} step="0.5" value={sel.gainDb} oninput={(e) => backing.update(sel.id, { gainDb: Number(e.currentTarget.value) })} />
+              <span>{sel.gainDb > 0 ? '+' : ''}{sel.gainDb} dB</span>
+            </div>
+            <label class="check"><input type="checkbox" checked={sel.repeat} onchange={(e) => backing.update(sel.id, { repeat: e.currentTarget.checked })} /> Repeat file to fill the song</label>
+            <p class="dim small">The loop range on the ruler loops audio and tab together.</p>
+          </div>
+        {/if}
+      </div>
+    {:else if backing.list.length}
+      <p class="dim pick">Select a clip to line it up, trim it or set its level. Click the ruler to move the playhead.</p>
+    {/if}
+  </div>
+</section>
+
+<style>
+  .bt {
+    position: absolute;
+    inset: 0;
+    z-index: 8;
+    display: grid;
+    grid-template-rows: auto auto 1fr auto;
+    background: var(--bg);
+    min-height: 0;
+  }
+  .toolbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    flex-wrap: wrap;
+  }
+  .import {
+    background: var(--accent);
+    color: var(--accent-text);
+    border-color: var(--accent);
+    font-weight: 600;
+  }
+  .import:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--accent) 85%, white);
+  }
+  .hint,
+  .dim {
+    color: var(--text-dim);
+  }
+  .hint {
+    font-size: 12px;
+  }
+  .sep {
+    width: 1px;
+    height: 22px;
+    background: var(--border);
+  }
+  .grow {
+    flex: 1;
+  }
+  .zoom {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-dim);
+  }
+  .zoom input {
+    width: 110px;
+  }
+  .chip {
+    font-size: 11px;
+    color: var(--text-dim);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 2px 8px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 260px;
+  }
+  .chip.warn {
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+  .msg {
+    margin: 0;
+    padding: 6px 12px;
+    color: var(--danger);
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+  }
+  .body {
+    display: grid;
+    grid-template-columns: 220px 1fr;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    align-items: start;
+  }
+  .heads {
+    border-right: 1px solid var(--border);
+    background: var(--surface);
+    position: sticky;
+    left: 0;
+  }
+  .ruler-head {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 0 10px;
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+  }
+  .ruler-head .dim {
+    font-size: 11px;
+  }
+  .head {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    padding: 0 8px;
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+  }
+  .head.sel {
+    background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  }
+  .head .row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+  }
+  .head .name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: left;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+  }
+  .tag {
+    font-size: 10px;
+    color: var(--text-dim);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 0 6px;
+  }
+  .ms {
+    padding: 0 6px;
+    font-size: 11px;
+    min-width: 22px;
+  }
+  .head input[type='range'] {
+    width: 62px;
+    height: 14px;
+  }
+  .head .num {
+    font-size: 10px;
+    color: var(--text-dim);
+    width: 26px;
+  }
+  .loading {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 2px;
+    background: var(--accent);
+  }
+  .scroller {
+    position: relative;
+    overflow-x: auto;
+    overflow-y: hidden;
+    min-width: 0;
+  }
+  .content {
+    position: relative;
+  }
+  canvas {
+    position: sticky;
+    left: 0;
+    top: 0;
+    display: block;
+    pointer-events: none;
+  }
+  .ruler {
+    position: absolute;
+    left: 0;
+    top: 0;
+    background: none;
+    border: none;
+    border-radius: 0;
+    padding: 0;
+    cursor: text;
+  }
+  .ruler:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.03);
+  }
+  .clip {
+    position: absolute;
+    background: none;
+    border: 1px solid color-mix(in srgb, var(--c) 70%, transparent);
+    border-radius: 4px;
+    padding: 0;
+    text-align: left;
+    overflow: hidden;
+  }
+  .clip:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.04);
+  }
+  .clip.sel {
+    border: 2px solid var(--accent);
+  }
+  .clip.muted {
+    border-style: dashed;
+  }
+  .clip .label {
+    position: sticky;
+    left: 0;
+    display: inline-block;
+    margin: 2px 4px;
+    padding: 0 4px;
+    font-size: 11px;
+    background: rgba(0, 0, 0, 0.45);
+    border-radius: 3px;
+    white-space: nowrap;
+  }
+  .playhead {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 2px;
+    margin-left: -1px;
+    background: var(--accent);
+    pointer-events: none;
+  }
+  .empty-wrap {
+    position: absolute;
+    inset: 46px 0 0 0;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+  }
+  .empty-wrap > :global(*) {
+    pointer-events: auto;
+  }
+  .overlay {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    background: rgba(0, 0, 0, 0.45);
+    z-index: 6;
+  }
+  .inspector {
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+    min-height: 0;
+  }
+  .panels {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  }
+  .panel {
+    padding: 10px 14px;
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .panel:last-child {
+    border-right: none;
+  }
+  h3 {
+    margin: 0;
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .clip-name {
+    text-transform: none;
+    letter-spacing: 0;
+    font-size: 12px;
+    padding: 2px 6px;
+    min-width: 0;
+    flex: 1;
+    max-width: 260px;
+  }
+  .panel .row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .panel input[type='number'] {
+    width: 84px;
+    font-family: var(--mono);
+  }
+  .panel label {
+    color: var(--text-dim);
+  }
+  .nudge {
+    padding: 2px 7px;
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+  .check {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text) !important;
+  }
+  .small {
+    font-size: 12px;
+    margin: 0;
+  }
+  .danger {
+    color: var(--danger);
+  }
+  .pick {
+    margin: 0;
+    padding: 14px;
+  }
+  .tabs {
+    display: flex;
+    gap: 4px;
+    padding: 6px 12px 0;
+  }
+  .compact .panel {
+    padding: 8px 12px;
+    gap: 6px;
+  }
+</style>

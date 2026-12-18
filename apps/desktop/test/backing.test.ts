@@ -14,6 +14,8 @@ import {
   updateClip,
   type ImportedFile,
 } from '../src/backing/clips.ts';
+import { buildTimeline } from '../src/player/timeline.ts';
+import { fitZoom, gridLines, LEAD_MS, msToX, nearestBeat, peakRange, xToMs } from '../src/backing/scale.ts';
 import { BackingImportError, computePeaks, describeImportError, encodePeaks, parsePeaks } from '../src/backing/backend.ts';
 
 const imported = (over: Partial<ImportedFile> = {}): ImportedFile => ({
@@ -132,5 +134,48 @@ describe('peaks', () => {
     expect([...p.data]).toEqual([0, 0, -127, 0, -127, -127]);
     expect(parsePeaks(encodePeaks(p))).toEqual(p);
     expect(parsePeaks(new Uint8Array(10))).toBeNull();
+  });
+});
+
+describe('timeline scale', () => {
+  // 4 bars of 4/4 at 120 BPM: 2 s per bar.
+  const tl = buildTimeline(
+    [0, 1, 2, 3].map((i) => ({
+      masterBarIndex: i,
+      startTick: i * 3840,
+      endTick: (i + 1) * 3840,
+      tempo: 120,
+      tempoChanges: [],
+      section: null,
+      timeSignature: [4, 4] as [number, number],
+    })),
+  );
+
+  test('ms ↔ x round-trips, with a lead-in before bar 1', () => {
+    const s = { pxPerMs: 0.1 };
+    expect(msToX(s, 0)).toBe(LEAD_MS * 0.1);
+    expect(xToMs(s, msToX(s, 1234))).toBeCloseTo(1234);
+    expect(fitZoom(8000, 1124)).toBeCloseTo(1100 / 11000);
+  });
+
+  test('grid lines thin out when zoomed out', () => {
+    expect(gridLines(tl, { pxPerMs: 0.1 }, 0, 8000).length).toBe(16);
+    expect(gridLines(tl, { pxPerMs: 0.005 }, 0, 8000).every((g) => g.bar)).toBe(true);
+  });
+
+  test('nearest beat, half beat and bar, also before bar 1', () => {
+    expect(nearestBeat(tl, 740)).toBe(500);
+    expect(nearestBeat(tl, 740, 'half')).toBe(750);
+    expect(nearestBeat(tl, 1400, 'bar')).toBe(2000);
+    expect(nearestBeat(tl, -620)).toBe(-500);
+  });
+
+  test('peak range per pixel column', () => {
+    const p = { framesPerPeak: 100, data: new Int8Array([-10, 10, -127, 127, 0, 0]) };
+    // 1000 frames/s → 10 peaks per second → 100 ms per peak.
+    expect(peakRange(p, 1000, 0, 100)).toEqual([-10 / 127, 10 / 127]);
+    expect(peakRange(p, 1000, 50, 150)).toEqual([-1, 1]);
+    expect(peakRange(p, 1000, 400, 500)).toBeNull();
+    expect(peakRange(p, 1000, -200, -100)).toBeNull();
   });
 });

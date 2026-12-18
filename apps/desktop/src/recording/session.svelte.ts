@@ -411,6 +411,12 @@ export class RecordSession {
     this.apply();
   }
 
+  /** A loaded take's samples (mono, TAKE_RATE), for drawing its waveform. */
+  samplesOf(takeId: string): Float32Array | undefined {
+    void this.version;
+    return this.audio.get(takeId);
+  }
+
   /** Track indices whose synth part a take replaces right now. */
   get replaced(): Set<number> {
     void this.version;

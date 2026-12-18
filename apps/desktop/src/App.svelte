@@ -39,6 +39,8 @@
   import { untrack } from 'svelte';
   import { isPhone, NARROW_WIDTH, SMALL_SCREEN_EDIT } from './platform/screen.ts';
   import StageView from './components/StageView.svelte';
+  import BackingView from './components/BackingView.svelte';
+  import { backingExt } from './backing/clips.ts';
 
   let {
     store,
@@ -108,7 +110,16 @@
   function onDrop(e: DragEvent) {
     e.preventDefault();
     dragging = false;
-    if (e.dataTransfer?.files.length) void app.importFiles(e.dataTransfer.files);
+    const files = [...(e.dataTransfer?.files ?? [])];
+    // Audio goes to the open song's backing tracks (docs/26); everything else is a song import.
+    const audio = app.backing ? files.filter((f) => backingExt(f.name)) : [];
+    const songs = files.filter((f) => !audio.includes(f));
+    if (audio[0] && app.backing) {
+      app.toggleBacking(true);
+      void app.backing.importSource({ file: audio[0], name: audio[0].name });
+      if (audio.length > 1) app.notify('One audio file at a time: drop the others after this one.');
+    }
+    if (songs.length) void app.importFiles(songs);
   }
 </script>
 
@@ -203,6 +214,9 @@
     {#if app.statsOpen && !app.practiceMode}
       <StatsPanel {app} />
     {/if}
+    {#if app.backingOpen && app.backing && !app.practiceMode}
+      <BackingView {app} backing={app.backing} />
+    {/if}
   </main>
   {#if recShown && app.rec}
     <RecordPanel {app} rec={app.rec} />
@@ -213,7 +227,10 @@
 <ContextMenu menu={app.contextMenu} />
 
 {#if dragging}
-  <div class="drop">Drop Guitar Pro, MusicXML, alphaTex, Song JSON or .fretline files to import</div>
+  <div class="drop">
+    {#if app.backingOpen}Drop to import · MP3, WAV, FLAC, OGG or M4A · it opens here for alignment{:else}Drop Guitar Pro, MusicXML, alphaTex, Song JSON or
+      .fretline files to import{app.backing ? ', or audio for a backing track' : ''}{/if}
+  </div>
 {/if}
 {#if app.toast}
   <div class="toast" role="status">
