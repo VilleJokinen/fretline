@@ -4,6 +4,7 @@ import './app.css';
 import {
   beforeClose,
   isTauri,
+  TauriBacking,
   TauriLibrary,
   TauriRecorder,
   TauriRuntime,
@@ -27,6 +28,7 @@ async function boot() {
         onBeforeClose: beforeClose,
         soundFonts: new TauriSoundFonts(),
         recorder: new TauriRecorder(),
+        backing: new TauriBacking(),
       }
     : {
         stats: new BrowserStats(),
