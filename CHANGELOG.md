@@ -4,6 +4,10 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ## [Unreleased]
 
+### Removed
+
+- macOS and Linux desktop builds, for now. 0.11.0 is the last release with them. Use the browser version on those platforms.
+
 ## [0.12.0] - 2026-12-17
 
 Multi-select techniques, shared-song edit fixes, and a +N badge for shared participants.

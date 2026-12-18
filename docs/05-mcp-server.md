@@ -133,7 +133,7 @@ The server is **not** in the installer: compiled with Bun it carries a ~115 MB r
 | Asset | For | Size |
 |---|---|---|
 | `fretline.mcpb` | Claude Desktop: an MCP Bundle with the server as plain JS (`server/index.mjs`), run by Claude Desktop's built-in Node.js | ~0.5 MB |
-| `fretline-mcp-<os>-<arch>[.exe].gz` | Claude Code and other clients: the `bun build --compile` binary, gzipped; `<os>-<arch>` are Rust's `std::env::consts` names (`windows-x86_64`, `macos-aarch64`, `macos-x86_64`, `linux-x86_64`) | ~40–55 MB |
+| `fretline-mcp-<os>-<arch>[.exe].gz` | Claude Code and other clients: the `bun build --compile` binary, gzipped; `<os>-<arch>` are Rust's `std::env::consts` names. Only `windows-x86_64` is built since 0.11.0 | ~40–55 MB |
 | `SHA256SUMS` | the app checks every download against it before using it | |
 
 x64 binaries use Bun's `baseline` builds so CPUs without AVX2 can run them.
