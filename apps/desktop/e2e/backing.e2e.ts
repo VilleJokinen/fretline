@@ -6,8 +6,8 @@ import { join } from 'node:path';
 
 const FIXTURE = join(import.meta.dirname, '../../../packages/fixtures/valid/riff-drop-c-sharp.json');
 
-/** A 16-bit stereo WAV of `seconds` with a click every 0.5 s. */
-function wav(seconds: number, rate = 44100): Buffer {
+/** A 16-bit stereo WAV of `seconds` with a click every 0.5 s, the first after `leadMs` of silence. */
+function wav(seconds: number, rate = 44100, leadMs = 0): Buffer {
   const frames = Math.round(seconds * rate);
   const b = Buffer.alloc(44 + frames * 4);
   b.write('RIFF', 0);
@@ -23,8 +23,9 @@ function wav(seconds: number, rate = 44100): Buffer {
   b.write('data', 36);
   b.writeUInt32LE(frames * 4, 40);
   for (let i = 0; i < frames; i++) {
-    const t = (i % (rate / 2)) / rate;
-    const v = Math.round(Math.sin(2 * Math.PI * 220 * t) * Math.exp(-t * 20) * 20000);
+    const k = i - Math.round((leadMs * rate) / 1000);
+    const t = (k % (rate / 2)) / rate;
+    const v = k < 0 ? 0 : Math.round(Math.sin(2 * Math.PI * 220 * t) * Math.exp(-t * 20) * 20000);
     b.writeInt16LE(v, 44 + i * 4);
     b.writeInt16LE(v, 46 + i * 4);
   }
@@ -166,7 +167,7 @@ test('imports a clip, lines it up, plays it, removes it with undo', async ({ pag
   await clip.click();
   await page.keyboard.press('Delete');
   await expect(clip).toBeHidden();
-  await page.getByRole('button', { name: 'Undo' }).click();
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(clip).toBeVisible();
   await view.getByRole('button', { name: 'Remove clip' }).click();
   await expect(clip).toBeHidden();
@@ -211,4 +212,51 @@ test('fits the 1024×640 minimum window', async ({ page }) => {
   const insp = await view.locator('.inspector').boundingBox();
   expect(insp!.y + insp!.height).toBeLessThanOrEqual(box!.y + box!.height + 1);
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+});
+
+test('lines a clip up: auto-detect, undo, drag with snap, mark beat', async ({ page }) => {
+  await openSong(page);
+  await page.getByRole('button', { name: 'Backing', exact: true }).click();
+  const view = page.getByRole('region', { name: 'Backing tracks' });
+  await importAudio(page, 'Clicks.wav', wav(6, 44100, 300));
+  const clip = view.getByRole('button', { name: /^Clicks, starts at/ });
+  await expect(clip).toBeVisible();
+  await expect.poll(async () => evaluate(page, () => (window as any).fretline.backing.importing)).toBeNull();
+  const offset = () => evaluate(page, () => (window as any).fretline.backing.list[0].offsetMs as number);
+
+  // Auto-detect: the first click (300 ms into the file) goes on bar 1.
+  await view.getByRole('button', { name: 'Auto-detect' }).click();
+  await expect.poll(async () => Math.abs((await offset()) + 300)).toBeLessThan(10);
+  const clipState = await evaluate(page, () => (window as any).fretline.backing.list[0]);
+  expect(Math.abs(clipState.fileBpm - 120)).toBeLessThan(2);
+  await expect(view.getByText(/First beat/)).toBeVisible();
+
+  // Undo puts it back.
+  await view.getByRole('button', { name: 'Undo clip change' }).click();
+  expect(await offset()).toBe(0);
+  await view.getByRole('button', { name: 'Redo clip change' }).click();
+  expect(Math.abs((await offset()) + 300)).toBeLessThan(10);
+
+  // Drag with snap to beat: the first beat lands on a beat of the 140 BPM grid.
+  const box = (await clip.boundingBox())!;
+  await page.mouse.move(box.x + 40, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 90, box.y + box.height / 2, { steps: 5 });
+  await page.mouse.up();
+  const c = await evaluate(page, () => (window as any).fretline.backing.list[0]);
+  const beat = 60000 / 140;
+  const at = c.offsetMs + c.firstBeatMs;
+  expect(at).toBeGreaterThan(0);
+  expect(Math.abs(at / beat - Math.round(at / beat))).toBeLessThan(0.01);
+
+  // Mark beat: click the second click; it goes on the nearest beat.
+  await view.getByRole('button', { name: 'Mark first beat' }).click();
+  await expect(view.getByText(/Click a hit in the waveform/)).toBeVisible();
+  const pxPerMs = (await clip.boundingBox())!.width / c.durationMs;
+  const b2 = (await clip.boundingBox())!;
+  await page.mouse.click(b2.x + (800 + 15) * pxPerMs, b2.y + b2.height / 2);
+  await expect.poll(async () => evaluate(page, () => (window as any).fretline.backing.detecting)).toBeNull();
+  const m = await evaluate(page, () => (window as any).fretline.backing.list[0]);
+  const hit = m.offsetMs + 800;
+  expect(Math.abs(hit / beat - Math.round(hit / beat)) * beat).toBeLessThan(10);
 });

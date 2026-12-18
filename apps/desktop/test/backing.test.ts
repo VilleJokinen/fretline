@@ -16,6 +16,8 @@ import {
 } from '../src/backing/clips.ts';
 import { buildTimeline } from '../src/player/timeline.ts';
 import { fitZoom, gridLines, LEAD_MS, msToX, nearestBeat, peakRange, xToMs } from '../src/backing/scale.ts';
+import { estimateTempo, firstBeat, gridError, markBeatOffset, nearestOnset, snapOffset, tapAlign } from '../src/backing/align.ts';
+import { detectOnsets } from '../src/recording/onsets.ts';
 import { BackingImportError, computePeaks, describeImportError, encodePeaks, parsePeaks } from '../src/backing/backend.ts';
 
 const imported = (over: Partial<ImportedFile> = {}): ImportedFile => ({
@@ -177,5 +179,77 @@ describe('timeline scale', () => {
     expect(peakRange(p, 1000, 50, 150)).toEqual([-1, 1]);
     expect(peakRange(p, 1000, 400, 500)).toBeNull();
     expect(peakRange(p, 1000, -200, -100)).toBeNull();
+  });
+});
+
+describe('alignment', () => {
+  // 8 bars of 4/4 at 120 BPM: beats every 500 ms.
+  const tl = buildTimeline(
+    Array.from({ length: 8 }, (_, i) => ({
+      masterBarIndex: i,
+      startTick: i * 3840,
+      endTick: (i + 1) * 3840,
+      tempo: 120,
+      tempoChanges: [],
+      section: null,
+      timeSignature: [4, 4] as [number, number],
+    })),
+  );
+  const base = clipFromImport(imported({ durationMs: 30_000 }), 'a.wav');
+
+  /** Clicks (decaying 2 kHz bursts) every `everyMs` from `firstMs`, 44.1 kHz mono. */
+  function clicks(firstMs: number, everyMs: number, seconds: number, rate = 44100): Float32Array {
+    const x = new Float32Array(seconds * rate);
+    for (let t = firstMs; t < seconds * 1000; t += everyMs) {
+      const at = Math.round((t * rate) / 1000);
+      for (let j = 0; j < 800 && at + j < x.length; j++) x[at + j] = Math.sin((2 * Math.PI * 2000 * j) / rate) * Math.exp(-j / 150) * 0.8;
+    }
+    return x;
+  }
+
+  test('snap moves the marked first beat onto the grid', () => {
+    const c = { ...base, firstBeatMs: 730 };
+    expect(snapOffset(c, 0, 'beat', tl)).toBe(-230);
+    expect(snapOffset(c, 0, 'half', tl)).toBe(20);
+    expect(snapOffset(c, 13, 'off', tl)).toBe(13);
+    expect(snapOffset(c, 13, '10ms', tl)).toBe(10);
+    expect(snapOffset({ ...base, trimInMs: 120 }, 0, 'beat', tl)).toBe(-120);
+  });
+
+  test('mark beat puts the hit on the nearest beat', () => {
+    expect(markBeatOffset({ ...base, offsetMs: 100 }, 1230, tl)).toBe(100 + 1500 - 1330);
+  });
+
+  test('tap along: median miss and tempo', () => {
+    const j = [3, -4, 6, -2, 0, 5, -6, 1, 2];
+    const taps = j.map((e, i) => 1000 + i * 500 + 30 + e);
+    const r = tapAlign(taps, tl)!;
+    expect(r.shiftMs).toBeCloseTo(-31, 0);
+    expect(r.bpm).toBeCloseTo(120, 0);
+    expect(r.spreadMs).toBeLessThan(6);
+    expect(tapAlign(taps.slice(0, 5), tl)).toBeNull();
+  });
+
+  test('auto-detect finds the first beat within 10 ms and the tempo', () => {
+    const x = clicks(730, 612.2, 20); // 98 BPM
+    const onsets = detectOnsets(x, 44100);
+    const first = firstBeat(onsets)!;
+    expect(Math.abs(first - 730)).toBeLessThan(10);
+    const t = estimateTempo(onsets)!;
+    expect(t.bpm).toBeCloseTo(98, 0);
+    expect(t.confidence).toBeGreaterThan(0.8);
+    // Mark beat refines a click 40 ms off to the hit.
+    const hit = nearestOnset(onsets, 730 + 612.2 * 3 + 40, 120)!;
+    expect(Math.abs(hit.ms - (730 + 612.2 * 3))).toBeLessThan(10);
+  });
+
+  test('grid error at the start and the end of the song', () => {
+    // First beat on bar 1, file at 98 BPM against the tab's 120: it falls behind the grid.
+    const c = { ...base, offsetMs: -730, firstBeatMs: 730, fileBpm: 98 };
+    const g = gridError(c, tl)!;
+    expect(g.firstMs).toBe(0);
+    expect(g.lastMs).not.toBeNull();
+    expect(gridError({ ...c, fileBpm: 120 }, tl)!.lastMs).toBeCloseTo(0, 6);
+    expect(gridError(base, tl)).toBeNull();
   });
 });

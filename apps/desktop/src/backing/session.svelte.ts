@@ -26,6 +26,9 @@ import {
   type ClipsFile,
 } from './clips.ts';
 import { BackingPlayer, type ClipVoice } from './player.ts';
+import { estimateTempo, firstBeat, markBeatOffset, monoSlice, nearestOnset, type TapResult } from './align.ts';
+import { detectOnsets } from '../recording/onsets.ts';
+import { nearestBeat } from './scale.ts';
 
 const INDEX = 'clips.json';
 
@@ -50,6 +53,7 @@ interface DeletedClip {
   index: number;
 }
 
+const fmtMs = (ms: number) => `${ms >= 0 ? '+' : '−'}${Math.abs(Math.round(ms))} ms`;
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export class BackingSession {
@@ -75,6 +79,15 @@ export class BackingSession {
   private saveTimer = 0;
   private saveChain: Promise<void> = Promise.resolve();
   private readonly deleted = new Set<DeletedClip>();
+  private undoStack: ClipsFile[] = [];
+  private redoStack: ClipsFile[] = [];
+  private lastUndoKey = '';
+  private lastUndoAt = 0;
+  /** A clip whose beat is being found (Auto-detect, Mark beat), or null. */
+  detecting = $state<string | null>(null);
+  /** Undo/Redo can run (for the buttons). */
+  canUndo = $state(false);
+  canRedo = $state(false);
 
   constructor(
     private readonly app: App,
@@ -125,6 +138,9 @@ export class BackingSession {
       this.decoding.clear();
       this.decodeGens.clear();
       this.clips = emptyClips();
+      this.undoStack = [];
+      this.redoStack = [];
+      this.syncUndo();
       this.selected = null;
       this.message = '';
       this.loading = {};
@@ -313,13 +329,138 @@ export class BackingSession {
 
   // ── Editing ────────────────────────────────────────────────────────────
 
-  /** Change a clip and save (saving is debounced, so dragging doesn't write on every move). */
-  update(id: string, patch: ClipPatch): void {
+  /**
+   * Change a clip and save (saving is debounced, so dragging doesn't write on every move).
+   * Changes with the same `undoKey` within 1.5 s are one Undo step (a drag, a run of nudges).
+   */
+  update(id: string, patch: ClipPatch, undoKey: string | false = `${id}:${Object.keys(patch).sort().join()}`): void {
     const before = this.list.find((c) => c.id === id);
     if (!before) return;
+    if (undoKey !== false) this.record(undoKey);
     this.clips = updateClip(this.clips, id, patch);
     this.apply();
     this.scheduleSave();
+  }
+
+  /** Remember the clips as they are before a change, for Undo. */
+  record(key: string): void {
+    const now = Date.now();
+    if (key && key === this.lastUndoKey && now - this.lastUndoAt < 1500) {
+      this.lastUndoAt = now;
+      return;
+    }
+    this.lastUndoKey = key;
+    this.lastUndoAt = now;
+    this.undoStack.push(this.clips);
+    if (this.undoStack.length > 100) this.undoStack.shift();
+    this.redoStack = [];
+    this.syncUndo();
+  }
+
+  private syncUndo(): void {
+    this.canUndo = this.undoStack.length > 0;
+    this.canRedo = this.redoStack.length > 0;
+  }
+
+  /** Undo the last change to the clips' alignment, trims or levels (not imports or removals). */
+  undo(): void {
+    this.step(this.undoStack, this.redoStack);
+  }
+
+  redo(): void {
+    this.step(this.redoStack, this.undoStack);
+  }
+
+  private step(from: ClipsFile[], to: ClipsFile[]): void {
+    const prev = from.pop();
+    if (!prev) return;
+    // Only clips that still exist come back: Undo never resurrects a removed file.
+    const ids = new Set(this.list.map((c) => c.id));
+    to.push(this.clips);
+    this.clips = { ...prev, clips: prev.clips.filter((c) => ids.has(c.id)) };
+    this.lastUndoKey = '';
+    this.syncUndo();
+    this.apply();
+    this.scheduleSave();
+  }
+
+  // ── Alignment (B4) ─────────────────────────────────────────────────────
+
+  /** Onsets of a clip's audio between file ms `fromMs` and `toMs` (times in file ms). */
+  private onsetsOf(id: string, fromMs: number, toMs: number) {
+    const buf = this.buffers.get(id);
+    if (!buf) return null;
+    const x = monoSlice(buf, fromMs, toMs);
+    return detectOnsets(x, buf.sampleRate).map((o) => ({ ...o, ms: o.ms + Math.max(0, fromMs) }));
+  }
+
+  /** Wait for a clip's audio (decoding it if needed, e.g. while muted). */
+  private async audioOf(c: Clip): Promise<AudioBuffer | null> {
+    if (!this.buffers.has(c.id)) await this.ensureDecoded(c);
+    return this.buffers.get(c.id) ?? null;
+  }
+
+  /**
+   * Mark beat: the hit nearest to file ms `fileMs` goes on the nearest beat of the grid.
+   * Without decoded audio the clicked spot itself is used.
+   */
+  async markBeat(id: string, fileMs: number, step: 'beat' | 'half' | 'bar' = 'beat'): Promise<void> {
+    const c = this.list.find((x) => x.id === id);
+    const tl = this.app.timeline;
+    if (!c || !tl) return;
+    this.detecting = id;
+    try {
+      await this.audioOf(c);
+      const hit = nearestOnset(this.onsetsOf(id, fileMs - 250, fileMs + 250) ?? [], fileMs, 120);
+      const at = hit?.ms ?? fileMs;
+      const offsetMs = markBeatOffset(c, at, tl, step);
+      const firstBeatMs = c.firstBeatMs === undefined || at < c.firstBeatMs ? at : c.firstBeatMs;
+      this.update(id, { offsetMs, firstBeatMs }, `${id}:mark:${Date.now()}`);
+      this.app.notify(`Moved ${c.name} by ${fmtMs(offsetMs - c.offsetMs)} to put that hit on the beat`);
+    } finally {
+      this.detecting = null;
+    }
+  }
+
+  /**
+   * Auto-detect: find the file's first beat (and a tempo estimate) and put that beat on bar 1,
+   * or on the nearest bar line when the clip was already moved.
+   */
+  async autoDetect(id: string): Promise<void> {
+    const c = this.list.find((x) => x.id === id);
+    const tl = this.app.timeline;
+    if (!c || !tl?.bars.length) return;
+    this.detecting = id;
+    try {
+      const buf = await this.audioOf(c);
+      if (!buf) return void (this.message = `Couldn't load ${c.name} to analyse it.`);
+      // Let the "Finding the beat…" state paint before the analysis blocks the thread.
+      await new Promise((r) => setTimeout(r, 30));
+      const from = c.trimInMs;
+      const onsets = this.onsetsOf(id, from, Math.min(c.durationMs - c.trimOutMs, from + 90_000)) ?? [];
+      const beat = firstBeat(onsets);
+      if (beat === null) return this.app.notify(`No clear beat found in ${c.name}. Use Mark beat or Tap along instead.`);
+      const tempo = estimateTempo(onsets);
+      const target = c.offsetMs === 0 ? tl.bars[0]!.startMs : nearestBeat(tl, c.offsetMs + beat, 'bar');
+      const patch: ClipPatch = { offsetMs: target - beat, firstBeatMs: beat };
+      if (tempo && tempo.confidence >= 0.4) patch.fileBpm = Math.round(tempo.bpm * 10) / 10;
+      this.update(id, patch, `${id}:auto:${Date.now()}`);
+      this.app.notify(
+        `First beat at ${fmtMs(beat)} into the file${patch.fileBpm ? `, about ${patch.fileBpm} BPM` : ''}. Check it by ear; Mark beat or Tap along to fine-tune.`,
+      );
+    } finally {
+      this.detecting = null;
+    }
+  }
+
+  /** Apply a Tap along result. */
+  applyTaps(id: string, r: TapResult): void {
+    const c = this.list.find((x) => x.id === id);
+    if (!c) return;
+    const patch: ClipPatch = { offsetMs: c.offsetMs + r.shiftMs };
+    if (Number.isFinite(r.bpm)) patch.fileBpm = Math.round(r.bpm * 10) / 10;
+    this.update(id, patch, `${id}:tap:${Date.now()}`);
+    this.app.notify(`Moved ${c.name} by ${fmtMs(r.shiftMs)} from your taps (they agreed within ${Math.round(r.spreadMs)} ms)`);
   }
 
   select(id: string | null): void {
