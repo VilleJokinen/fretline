@@ -129,3 +129,40 @@ test('the mode tabs fit the 1024×640 minimum window', async ({ page }) => {
   const top = page.locator('.topbar');
   expect(await top.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
 });
+
+test('M1: Ctrl+PageDown cycles tracks, leaving and coming back keeps the caret and undo', async ({ page }) => {
+  const errors = await open(page);
+  await editTrack(page, 'Rhythm Guitar');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('7');
+  const onGtr = await app(page, (a) => ({ ...a.editCaret }));
+  await page.keyboard.press('Control+PageDown');
+  await expect.poll(() => app(page, (a) => a.editCaret.trackId)).toBe('bass');
+  await expect.poll(() => drawn(page)).toEqual([1]);
+  await toPlay(page);
+  await editTrack(page, 'Rhythm Guitar');
+  expect(await app(page, (a) => ({ ...a.editCaret }))).toEqual(onGtr);
+  expect(await app(page, (a) => a.editCanUndo)).toBe(true);
+  await page.keyboard.press('Control+PageUp'); // wraps from the first track to the last
+  await expect.poll(() => app(page, (a) => a.editCaret.trackId)).toBe('drums');
+  expect(errors).toEqual([]);
+});
+
+test('M1: Only this track solos the edited track while editing, and ends with Edit', async ({ page }) => {
+  const errors = await open(page);
+  await app(page, (a) => {
+    const p = a.player;
+    (window as any).__solo = {};
+    const orig = p.setSolo.bind(p);
+    p.setSolo = (i: number, on: boolean) => (((window as any).__solo[i] = on), orig(i, on));
+  });
+  await editTrack(page, 'Bass');
+  const toolbar = page.getByRole('toolbar', { name: 'Tab editor' });
+  await toolbar.getByLabel('Only this track').check();
+  await expect.poll(() => app(page, () => ({ ...(window as any).__solo }))).toEqual({ 0: false, 1: true, 2: false });
+  await page.keyboard.press('Control+PageDown');
+  await expect.poll(() => app(page, () => ({ ...(window as any).__solo }))).toEqual({ 0: false, 1: false, 2: true });
+  await toPlay(page);
+  await expect.poll(() => app(page, () => ({ ...(window as any).__solo }))).toEqual({ 0: false, 1: false, 2: false });
+  expect(errors).toEqual([]);
+});

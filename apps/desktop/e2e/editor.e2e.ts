@@ -395,8 +395,8 @@ test('the saved file is compact: beats split by an edit merge back into times', 
 test('tracks: add a bass and type on it, switch back, retune, remove; mixer follows', async ({ page }) => {
   const errors = await importAndEdit(page);
   const song = async () => await editSong(page);
-  await page.getByRole('toolbar', { name: 'Tab editor' }).getByRole('button', { name: 'Tracks' }).click();
-  const dlg = page.getByRole('dialog', { name: 'Tracks' });
+  await page.getByRole('toolbar', { name: 'Tab editor' }).getByRole('button', { name: 'Track setup' }).click();
+  const dlg = page.getByRole('dialog', { name: 'Track setup' });
   await dlg.getByRole('button', { name: 'Add bass' }).click();
   expect((await song()).tracks.map((t: any) => t.id)).toEqual(['gtr', 'bass', 'drums', 'bass-2']);
   expect((await caret(page)).trackId).toBe('bass-2');
@@ -408,8 +408,8 @@ test('tracks: add a bass and type on it, switch back, retune, remove; mixer foll
   await page.keyboard.press('3');
   expect((await song()).sections[0].bars[0].tracks['bass-2'].beats[0].notes).toEqual([{ s: 2, f: 3 }]);
 
-  await page.getByRole('toolbar', { name: 'Tab editor' }).getByRole('button', { name: 'Tracks' }).click();
-  await dlg.getByLabel('Edit Rhythm Guitar').check();
+  await editTrack(page, 'Rhythm Guitar');
+  await page.getByRole('toolbar', { name: 'Tab editor' }).getByRole('button', { name: 'Track setup' }).click();
   expect((await caret(page)).trackId).toBe('gtr');
   // Keep the frets: the tab stays the same, the tuning name follows.
   await dlg.getByLabel('Keep the frets').check();
@@ -495,10 +495,7 @@ test('drums: switch to the drum track, put hits on lanes with keys and clicks, a
     return e.beats ?? s.patterns[e.pattern].beats;
   };
   const toolbar = page.getByRole('toolbar', { name: 'Tab editor' });
-  await toolbar.getByRole('button', { name: 'Tracks' }).click();
-  const dlg = page.getByRole('dialog', { name: 'Tracks' });
-  await dlg.getByLabel('Edit Drums').check();
-  await dlg.getByRole('button', { name: 'Done' }).click();
+  await editTrack(page, 'Drums');
   expect(await caret(page)).toMatchObject({ trackId: 'drums', string: 11 }); // snare lane
   await expect(page.locator('.caret')).toBeVisible();
   await expect(toolbar.getByText('Snare', { exact: true })).toBeVisible();
@@ -561,8 +558,8 @@ const LANES = [
 test('keys: add a keys track, play notes on rows, transpose, click a staff position, undo', async ({ page }) => {
   const errors = await importAndEdit(page);
   const toolbar = page.getByRole('toolbar', { name: 'Tab editor' });
-  await toolbar.getByRole('button', { name: 'Tracks' }).click();
-  const dlg = page.getByRole('dialog', { name: 'Tracks' });
+  await toolbar.getByRole('button', { name: 'Track setup' }).click();
+  const dlg = page.getByRole('dialog', { name: 'Track setup' });
   await dlg.getByRole('button', { name: 'Add keys' }).click();
   await dlg.getByRole('button', { name: 'Done' }).click();
   const row = (midi: number) => 109 - midi;
@@ -627,8 +624,8 @@ test('song info: edit title, artist, description, tempo and time signature; undo
 test('tracks: custom tuning with per-string pitches', async ({ page }) => {
   const errors = await importAndEdit(page);
   const song = async () => await editSong(page);
-  await page.getByRole('toolbar', { name: 'Tab editor' }).getByRole('button', { name: 'Tracks' }).click();
-  const dlg = page.getByRole('dialog', { name: 'Tracks' });
+  await page.getByRole('toolbar', { name: 'Tab editor' }).getByRole('button', { name: 'Track setup' }).click();
+  const dlg = page.getByRole('dialog', { name: 'Track setup' });
   const gtr = (await song()).tracks[0];
   await dlg.getByLabel(`${gtr.name} tuning`).selectOption('__custom');
   await dlg.getByLabel(`${gtr.name} string 6`).fill('Q2');
