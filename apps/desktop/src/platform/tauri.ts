@@ -33,6 +33,8 @@ import type { SoundFontBackend, SoundFontFile } from '../player/soundfonts.ts';
 import type { GuitarModelStatus, InputDevice, InputLevel, OpenedInput, RecorderBackend, RecordingInfo } from '../recording/backend.ts';
 import type { Activations, CrnnOutputs } from '@fretline/song-core';
 import { f32FromBytes } from '../recording/wav.ts';
+import { BackingImportError, type BackingBackend, type BackingSource, type DecodedClip } from '../backing/backend.ts';
+import type { ImportedFile } from '../backing/clips.ts';
 
 export { isTauri };
 
@@ -428,5 +430,99 @@ export class TauriRecorder implements RecorderBackend {
 
   reveal(path: string): Promise<void> {
     return invoke('export_reveal', { path });
+  }
+}
+
+/** Backing tracks (docs/26): files are copied, decoded and checked in Rust; decoded audio comes back in chunks. */
+export class TauriBacking implements BackingBackend {
+  async pickFile(): Promise<{ path: string; name: string } | null> {
+    const path = await invoke<string | null>('backing_pick_file');
+    return path ? { path, name: path.split(/[\\/]/).pop() || path } : null;
+  }
+
+  async stage(songId: string, src: BackingSource, onProgress?: (fraction: number) => void): Promise<string> {
+    try {
+      if ('path' in src) return await invoke<string>('backing_import_path', { id: songId, path: src.path });
+      const token = await invoke<string>('backing_import_begin', { id: songId, name: src.name });
+      const CHUNK = 4 << 20;
+      try {
+        for (let at = 0; at < src.file.size; at += CHUNK) {
+          const bytes = new Uint8Array(await src.file.slice(at, at + CHUNK).arrayBuffer());
+          await invoke('backing_import_chunk', bytes, { headers: { 'x-token': token } });
+          onProgress?.(Math.min(1, (at + CHUNK) / src.file.size));
+        }
+      } catch (e) {
+        void invoke('backing_import_cancel', { token });
+        throw e;
+      }
+      return token;
+    } catch (e) {
+      throw BackingImportError.from(e);
+    }
+  }
+
+  async finish(token: string, keepPartial: boolean): Promise<ImportedFile> {
+    try {
+      return await invoke<ImportedFile>('backing_import_finish', { token, keepPartial });
+    } catch (e) {
+      throw BackingImportError.from(e);
+    }
+  }
+
+  cancel(token: string): Promise<void> {
+    return invoke('backing_import_cancel', { token });
+  }
+
+  async read(songId: string, file: string): Promise<Uint8Array | null> {
+    try {
+      return new Uint8Array(await invoke<ArrayBuffer>('backing_read', { id: songId, file }));
+    } catch (e) {
+      if (String(e).includes('not found')) return null;
+      throw e;
+    }
+  }
+
+  writeIndex(songId: string, text: string): Promise<void> {
+    return invoke('backing_write_index', new TextEncoder().encode(text), { headers: { 'x-song-id': songId } });
+  }
+
+  delete(songId: string, file: string): Promise<void> {
+    return invoke('backing_delete', { id: songId, file });
+  }
+
+  sizes(songId: string): Promise<Record<string, number>> {
+    return invoke<Record<string, number>>('backing_sizes', { id: songId });
+  }
+
+  async decode(songId: string, file: string, frames: number, onProgress?: (fraction: number) => void): Promise<DecodedClip> {
+    const { handle, sampleRate, channels } = await invoke<{ handle: number; sampleRate: number; channels: number }>('backing_open', {
+      id: songId,
+      file,
+    });
+    let cap = Math.max(1, Math.ceil(frames)) + 4096;
+    let out = Array.from({ length: channels }, () => new Float32Array(cap));
+    let at = 0;
+    try {
+      for (;;) {
+        const buf = await invoke<ArrayBuffer>('backing_stream_read', { handle, maxFrames: 1 << 20 });
+        const n = new DataView(buf).getUint32(0, true);
+        if (!n) break;
+        if (at + n > cap) {
+          cap = Math.max(cap * 2, at + n);
+          out = out.map((ch) => {
+            const grown = new Float32Array(cap);
+            grown.set(ch.subarray(0, at));
+            return grown;
+          });
+        }
+        const all = f32FromBytes(new Uint8Array(buf, 4));
+        for (let c = 0; c < channels; c++) out[c]!.set(all.subarray(c * n, (c + 1) * n), at);
+        at += n;
+        onProgress?.(frames ? Math.min(1, at / frames) : 0);
+      }
+    } finally {
+      void invoke('backing_stream_close', { handle });
+    }
+    return { sampleRate, channels: out.map((ch) => ch.subarray(0, at)) };
   }
 }

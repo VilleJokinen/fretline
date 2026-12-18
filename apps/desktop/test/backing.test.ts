@@ -1,0 +1,136 @@
+import { describe, expect, test } from 'bun:test';
+import {
+  addClip,
+  audibleClips,
+  backingExt,
+  clipFromImport,
+  clipGain,
+  clipSpan,
+  emptyClips,
+  fileTimeAt,
+  parseClips,
+  removeClip,
+  serializeClips,
+  updateClip,
+  type ImportedFile,
+} from '../src/backing/clips.ts';
+import { BackingImportError, computePeaks, describeImportError, encodePeaks, parsePeaks } from '../src/backing/backend.ts';
+
+const imported = (over: Partial<ImportedFile> = {}): ImportedFile => ({
+  id: '01JGA',
+  file: '01JGA.mp3',
+  peaks: '01JGA.peaks',
+  codec: 'mp3',
+  sampleRate: 44100,
+  channels: 2,
+  frames: 441000,
+  durationMs: 10_000,
+  bytes: 160_000,
+  partial: false,
+  ...over,
+});
+
+describe('clips.json', () => {
+  test('round-trips and names clips after their file', () => {
+    const c = clipFromImport(imported(), 'C:\\Music\\Blue Lines (backing).mp3', new Date('2026-12-18T10:00:00.123Z'));
+    expect(c.name).toBe('Blue Lines (backing)');
+    expect(c.addedAt).toBe('2026-12-18T10:00:00Z');
+    const f = addClip(emptyClips(), c);
+    expect(parseClips(serializeClips(f))).toEqual(f);
+  });
+
+  test('drops broken entries and clamps values', () => {
+    const f = parseClips(
+      JSON.stringify({
+        version: 1,
+        clips: [
+          { id: 'a', file: '../x.mp3', durationMs: 1, sampleRate: 1 },
+          { id: 'b', file: 'b.exe', durationMs: 1, sampleRate: 1 },
+          { id: 'c', file: 'c.wav', durationMs: 1000, sampleRate: 48000, volume: 9, pan: -3, gainDb: 99, trimInMs: 5000, channels: 6 },
+          { id: 'c', file: 'c2.wav', durationMs: 1000, sampleRate: 48000 },
+        ],
+      }),
+    );
+    expect(f.clips.map((c) => c.id)).toEqual(['c']);
+    const c = f.clips[0]!;
+    expect([c.volume, c.pan, c.gainDb, c.trimInMs, c.trimOutMs, c.channels]).toEqual([1.5, -1, 12, 1000, 0, 2]);
+    expect(parseClips('nope')).toEqual(emptyClips());
+    expect(parseClips(null)).toEqual(emptyClips());
+  });
+
+  test('update keeps trims inside the file', () => {
+    let f = addClip(emptyClips(), clipFromImport(imported(), 'a.mp3'));
+    f = updateClip(f, '01JGA', { trimInMs: 9_990, trimOutMs: 5_000, name: '  ' });
+    const c = f.clips[0]!;
+    expect(c.trimInMs).toBe(9_950);
+    expect(c.trimOutMs).toBe(0);
+    expect(c.name).toBe('a');
+    expect(removeClip(f, '01JGA').clips).toEqual([]);
+  });
+
+  test('mute and solo', () => {
+    const a = clipFromImport(imported({ id: 'a', file: 'a.mp3' }), 'a.mp3');
+    const b = clipFromImport(imported({ id: 'b', file: 'b.mp3' }), 'b.mp3');
+    expect(audibleClips([a, b]).map((c) => c.id)).toEqual(['a', 'b']);
+    expect(audibleClips([{ ...a, solo: true }, b]).map((c) => c.id)).toEqual(['a']);
+    expect(audibleClips([{ ...a, solo: true, mute: true }, b]).map((c) => c.id)).toEqual([]);
+    expect(clipGain({ ...a, gainDb: 6, volume: 0.5 })).toBeCloseTo(0.998, 2);
+  });
+
+  test('song time to file time, with offset, trims and repeat', () => {
+    const c = { ...clipFromImport(imported(), 'a.mp3'), offsetMs: -1000, trimInMs: 2000, trimOutMs: 3000 };
+    // Plays file 2000…7000 at song 1000…6000.
+    expect(clipSpan(c, 60_000)).toEqual({ startMs: 1000, endMs: 6000 });
+    expect(fileTimeAt(c, 999, 60_000)).toBeNull();
+    expect(fileTimeAt(c, 1000, 60_000)).toBe(2000);
+    expect(fileTimeAt(c, 5999, 60_000)).toBe(6999);
+    expect(fileTimeAt(c, 6000, 60_000)).toBeNull();
+    const r = { ...c, repeat: true };
+    expect(clipSpan(r, 60_000)).toEqual({ startMs: 1000, endMs: 60_000 });
+    expect(fileTimeAt(r, 6000, 60_000)).toBe(2000);
+    expect(fileTimeAt(r, 13_500, 60_000)).toBe(4500);
+    expect(fileTimeAt(r, 60_000, 60_000)).toBeNull();
+  });
+
+  test('extensions', () => {
+    expect(backingExt('a.MP3')).toBe('mp3');
+    expect(backingExt('a.m4a')).toBe('m4a');
+    expect(backingExt('a.wma')).toBeNull();
+    expect(backingExt('mp3')).toBeNull();
+  });
+});
+
+describe('import errors', () => {
+  test('parse the Rust JSON errors', () => {
+    const e = BackingImportError.from('{"code":"damaged","atMs":161000,"detail":"unexpected end of file"}');
+    expect(e.code).toBe('damaged');
+    expect(e.atMs).toBe(161000);
+    expect(describeImportError(e, 'track03.mp3')).toEqual({
+      title: "Couldn't read “track03.mp3”",
+      body: 'The file is damaged, or only partly downloaded. Nothing was added to the song. Decode error at 2:41 (unexpected end of file).',
+    });
+    expect(BackingImportError.from(new Error('disk full')).code).toBe('failed');
+  });
+
+  test('each error has a message', () => {
+    expect(
+      describeImportError(BackingImportError.from('{"code":"unsupported","detail":"WMA isn\'t supported"}'), 'Intro.wma').body,
+    ).toStartWith("WMA isn't supported. Fretline reads MP3");
+    expect(describeImportError(BackingImportError.from('{"code":"too-large","bytes":1503238553}'), 'Full concert.flac').body).toStartWith(
+      '1.4 GB. Backing tracks are limited to 200.0 MB and 15 minutes',
+    );
+    expect(describeImportError(BackingImportError.from('{"code":"too-long","ms":5640000}'), 'x.flac').body).toStartWith('94:00 min.');
+  });
+});
+
+describe('peaks', () => {
+  test('compute, encode and parse', () => {
+    const l = new Float32Array(600).map((_, i) => (i < 300 ? 0.5 : -1));
+    const r = new Float32Array(600).map((_, i) => (i < 300 ? -0.5 : -1));
+    const p = computePeaks([l, r], 256);
+    expect(p.data.length).toBe(6);
+    expect([...p.data]).toEqual([0, 0, -127, 0, -127, -127]);
+    expect(parsePeaks(encodePeaks(p))).toEqual(p);
+    expect(parsePeaks(new Uint8Array(10))).toBeNull();
+  });
+});

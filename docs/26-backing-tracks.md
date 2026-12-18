@@ -1,6 +1,6 @@
 # 26 — Backing tracks
 
-Status: **B0 done** (decode route chosen, below); B1–B7 being built. Mock: the project's backing-track mock (2026-12-18).
+Status: **B0–B1 done** (decode route chosen, import and storage built); B2–B7 being built. Mock: the project's backing-track mock (2026-12-18).
 
 Import your own audio (a song, a stem, a loop), line it up with the tab, and play it with the tab, your takes and the metronome.
 
@@ -21,7 +21,9 @@ library/<song id>/backing/          (shared/<id>/backing/ for a shared song)
 └─ 01JG….peaks        # waveform peaks cache
 ```
 
-Clip: `{ id, name, file, format, durationMs, frames, sampleRate, channels, offsetMs, trimInMs, trimOutMs, gainDb, fadeMs, repeat, mute, solo, volume, pan }`. It lives next to the song like `recordings/`, not in Song JSON, so the song file and its revisions are untouched.
+Import (B1, `src-tauri/src/backing.rs`): the file is copied in 1 MB chunks into the backing folder under a temp name (from a path for the file picker, or in 4 MB pieces from the webview for a dropped file), then decoded once to check it and write the peaks (min/max of the mono mix per 256 frames, i8). Only then does it get its clip id. Errors come back as JSON with a code: `unsupported` (extension, container or codec), `too-large` (bytes, checked before copying), `too-long` (from the header when it has one, else while decoding), `damaged` (where decoding stopped; the staged file stays so *Keep the first m:ss* can finish it with `keepPartial`). Temp files left by a crash are swept at start-up. The library watcher ignores the folder, and the folder moves to the trash and back with the song.
+
+Clip (`src/backing/clips.ts`): `{ id, name, file, peaks, codec, sampleRate, channels, frames, durationMs, bytes, addedAt, offsetMs, trimInMs, trimOutMs, gainDb, fadeMs, repeat, mute, solo, volume, pan }`. It lives next to the song like `recordings/`, not in Song JSON, so the song file and its revisions are untouched.
 
 ## Milestones
 

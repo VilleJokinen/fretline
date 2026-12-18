@@ -2,6 +2,7 @@
 //! debounced watcher on `library/` that tells the UI about outside changes
 //! (for example songs written by the MCP server).
 
+mod backing;
 mod crnn;
 mod flac;
 mod fsutil;
@@ -824,6 +825,172 @@ fn start_watcher(app: &tauri::AppHandle, root: PathBuf) -> Result<(), String> {
     Ok(())
 }
 
+// ── Backing tracks (docs/26) ─────────────────────────────────────────────
+
+type BackingState<'a> = State<'a, Arc<backing::Backing>>;
+
+#[tauri::command]
+async fn backing_read(
+    state: State<'_, AppState>,
+    id: String,
+    file: String,
+) -> Result<Response, String> {
+    let root = state.root.clone();
+    blocking(move || {
+        backing::read(&root, &id, &file)?
+            .map(Response::new)
+            .ok_or_else(|| "not found".to_string())
+    })
+    .await
+}
+
+/// Body: `clips.json` bytes. Header `x-song-id`.
+#[tauri::command]
+fn backing_write_index(state: State<AppState>, request: Request) -> Result<(), String> {
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err("expected raw bytes".into());
+    };
+    let id = request
+        .headers()
+        .get("x-song-id")
+        .and_then(|v| v.to_str().ok())
+        .ok_or("missing x-song-id header")?;
+    backing::write_index(&state.root, id, bytes)
+}
+
+#[tauri::command]
+fn backing_delete(state: State<AppState>, id: String, file: String) -> Result<(), String> {
+    backing::delete(&state.root, &id, &file)
+}
+
+#[tauri::command]
+async fn backing_sizes(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<std::collections::HashMap<String, u64>, String> {
+    let root = state.root.clone();
+    blocking(move || backing::sizes(&root, &id)).await
+}
+
+/// File picker for audio to import; `None` if cancelled.
+#[tauri::command]
+async fn backing_pick_file() -> Result<Option<String>, String> {
+    blocking(|| {
+        Ok(rfd::FileDialog::new()
+            .set_title("Import a backing track")
+            .add_filter(
+                "Audio",
+                &["mp3", "wav", "flac", "ogg", "oga", "m4a", "mp4", "aac"],
+            )
+            .pick_file()
+            .map(|p| p.display().to_string()))
+    })
+    .await
+}
+
+/// Copy a file on disk into the song's backing folder. Returns an import token.
+#[tauri::command]
+async fn backing_import_path(
+    state: State<'_, AppState>,
+    backing: BackingState<'_>,
+    id: String,
+    path: String,
+) -> Result<String, String> {
+    let (root, b) = (state.root.clone(), backing.inner().clone());
+    blocking(move || {
+        b.stage_path(&root, &id, Path::new(&path))
+            .map_err(|e| e.to_json())
+    })
+    .await
+}
+
+/// Start an import whose bytes come from the webview (a dropped file) in chunks.
+#[tauri::command]
+fn backing_import_begin(
+    state: State<AppState>,
+    backing: BackingState,
+    id: String,
+    name: String,
+) -> Result<String, String> {
+    backing
+        .begin(&state.root, &id, &name)
+        .map_err(|e| e.to_json())
+}
+
+/// Body: the next bytes of the file. Header `x-token`.
+#[tauri::command]
+fn backing_import_chunk(backing: BackingState, request: Request) -> Result<(), String> {
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err("expected raw bytes".into());
+    };
+    let token = request
+        .headers()
+        .get("x-token")
+        .and_then(|v| v.to_str().ok())
+        .ok_or("missing x-token header")?;
+    backing.chunk(token, bytes).map_err(|e| e.to_json())
+}
+
+/// Decode, check and keep a staged import. Errors are JSON (`backing::ImportError`).
+#[tauri::command]
+async fn backing_import_finish(
+    backing: BackingState<'_>,
+    token: String,
+    keep_partial: bool,
+) -> Result<backing::ImportedFile, String> {
+    let b = backing.inner().clone();
+    blocking(move || b.finish(&token, keep_partial).map_err(|e| e.to_json())).await
+}
+
+#[tauri::command]
+fn backing_import_cancel(backing: BackingState, token: String) {
+    backing.cancel(&token);
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct OpenedStream {
+    handle: u32,
+    sample_rate: u32,
+    channels: usize,
+}
+
+/// Open a clip file for decoding; read it with `backing_stream_read`.
+#[tauri::command]
+async fn backing_open(
+    state: State<'_, AppState>,
+    backing: BackingState<'_>,
+    id: String,
+    file: String,
+) -> Result<OpenedStream, String> {
+    let (root, b) = (state.root.clone(), backing.inner().clone());
+    blocking(move || {
+        let (handle, sample_rate, channels) = b.open(&root, &id, &file)?;
+        Ok(OpenedStream {
+            handle,
+            sample_rate,
+            channels,
+        })
+    })
+    .await
+}
+
+/// The next decoded chunk: u32 frames, then planar little-endian f32. 0 frames = the end.
+#[tauri::command]
+async fn backing_stream_read(
+    backing: BackingState<'_>,
+    handle: u32,
+    max_frames: usize,
+) -> Result<Response, String> {
+    let b = backing.inner().clone();
+    blocking(move || b.read(handle, max_frames).map(Response::new)).await
+}
+
+#[tauri::command]
+fn backing_stream_close(backing: BackingState, handle: u32) {
+    backing.close(handle);
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -843,6 +1010,7 @@ pub fn run() {
         .manage(open_files::OpenFiles::default())
         .manage(updater::Pending::default())
         .manage(recorder::Recorder::default())
+        .manage(Arc::new(backing::Backing::default()))
         .setup(|app| {
             if let Ok(cwd) = std::env::current_dir() {
                 app.state::<open_files::OpenFiles>()
@@ -850,7 +1018,8 @@ pub fn run() {
             }
             let root = paths::resolve_data_dir();
             paths::ensure_layout(&root)?;
-            fsutil::sweep_tmp(&root, 2);
+            // Depth 3 reaches library/<id>/backing/, where imports are staged.
+            fsutil::sweep_tmp(&root, 3);
             library::purge_trash(&root, runtime::now_ms());
             if let Err(e) = start_watcher(app.handle(), root.clone()) {
                 eprintln!("library watcher unavailable: {e}");
@@ -927,6 +1096,19 @@ pub fn run() {
             open_files_take,
             open_file_size,
             open_file_read,
+            backing_read,
+            backing_write_index,
+            backing_delete,
+            backing_sizes,
+            backing_pick_file,
+            backing_import_path,
+            backing_import_begin,
+            backing_import_chunk,
+            backing_import_finish,
+            backing_import_cancel,
+            backing_open,
+            backing_stream_read,
+            backing_stream_close,
             updater::update_check,
             updater::update_install
         ])
