@@ -112,7 +112,11 @@
       {#if take.offsetMs !== rec.defaultOffset}
         <button class="ghost" onclick={() => rec.useOffsetAsDefault(take)} title="New takes on this input start with this offset">Use for new takes</button>
       {/if}
-      <button class="ghost" disabled={!canUndo} onclick={onUndo} title="Undo the last take change made here (Ctrl+Z)">Undo</button>
+      {#if rec.alignUndo?.id === take.id && rec.status === 'idle'}
+        <button class="ghost" onclick={() => void rec.undoAlign()}>Undo Auto-align</button>
+      {:else}
+        <button class="ghost" disabled={!canUndo} onclick={onUndo} title="Undo the last take change made here (Ctrl+Z)">Undo</button>
+      {/if}
     </div>
   </div>
 

@@ -10,13 +10,20 @@
   import { computePeaks, type Peaks } from '../backing/backend.ts';
   import { fitZoom, gridLines, LEAD_MS, msToX, peakRange, xToMs, ZOOM_RANGE, type Scale } from '../backing/scale.ts';
   import { msToTick } from '../player/timeline.ts';
-  import { TAKE_RATE, type Take } from '../recording/takes.ts';
+  import { OFFSET_RANGE, TAKE_RATE, type Take } from '../recording/takes.ts';
+  import { contextMenu } from '../menus/trigger.ts';
+  import { takeMenu, type TakeMenuHost } from '../menus/recording.ts';
   import BackingImport from './BackingImport.svelte';
   import TapAlong from './TapAlong.svelte';
   import TakeInspector from './TakeInspector.svelte';
+  import RecordInput from './RecordInput.svelte';
   import { gridError, snapOffset, type SnapMode } from '../backing/align.ts';
 
   let { app, backing }: { app: App; backing: BackingSession } = $props();
+
+  let inputOpen = $state(false);
+  const recBusy = $derived(!!app.rec && app.rec.status !== 'idle');
+  const armedName = $derived(app.rec ? (app.mixer[app.rec.armed]?.name ?? null) : null);
 
   const PALETTE = ['#e69f00', '#2fbf8f', '#56b4e9', '#cc79a7', '#f0e442', '#d55e00', '#0072b2', '#9aa3ad'];
   const RULER_H = 46;
@@ -35,13 +42,15 @@
 
   const lanes = $derived.by((): Lane[] => {
     const out: Lane[] = [];
-    // Every song track (docs/27): its tab lane, then its takes, newest first (only the one playing unless expanded).
+    // Every song track (docs/27): its tab lane, then its takes, newest first.
     for (const t of app.mixer) {
       const color = PALETTE[t.index % PALETTE.length]!;
       out.push({ kind: 'tab', key: `tab${t.index}`, track: t, color, h: TAB_H });
       const active = app.rec?.activeOf(t.index) ?? null;
       const takes = [...(app.rec?.takesOf(t.index) ?? [])].reverse();
-      for (const take of expanded[t.index] ? takes : takes.filter((x) => x.id === active?.id))
+      // Collapsed: the take that plays (the newest when the synth plays) and the selected one, so none is out of reach.
+      const shown = new Set([active?.id ?? takes[0]?.id, selTake?.index === t.index ? selTake.id : undefined]);
+      for (const take of expanded[t.index] ? takes : takes.filter((x) => shown.has(x.id)))
         out.push({ kind: 'take', key: `take${take.id}`, track: t, take, active: take.id === active?.id, color, h: TAKE_H });
     }
     backing.list.forEach((clip, i) => out.push({ kind: 'clip', key: `clip${clip.id}`, clip, color: PALETTE[(i + 2) % PALETTE.length]!, h: CLIP_H }));
@@ -95,6 +104,53 @@
     remember(index, id ?? rec.activeOf(index)!.id, 'active');
     void rec.choose(index, id);
   }
+  // Right-click menu on a take (docs/23), the same commands as the inspector.
+  function takeHost(index: number): TakeMenuHost {
+    const rec = app.rec!;
+    const find = (id: string) => rec.takesOf(index).find((x) => x.id === id);
+    return {
+      busy: rec.status !== 'idle',
+      exporting: !!rec.exporting,
+      alignBlocker: rec.alignBlocker,
+      aligning: !!rec.aligning,
+      transcribeEnabled: rec.transcribeEnabled,
+      transcribeBlocker: rec.transcribeBlocker,
+      isDrums: !!app.mixer[index]?.isPercussion,
+      canReveal: rec.canReveal,
+      exportedTo: rec.exportedTo,
+      defaultOffset: rec.defaultOffset,
+      offsetRange: OFFSET_RANGE,
+      choose: (id) => chooseTake(index, id),
+      startRename: (id) => selectTake(index, id),
+      nudge: (id, ms) => {
+        remember(index, id, 'offsetMs');
+        void rec.nudge(index, id, ms);
+      },
+      autoAlign: (id) => {
+        remember(index, id, 'offsetMs');
+        void rec.autoAlign(index, id);
+      },
+      transcribe: (id) => void rec.transcribe(index, id),
+      useOffsetAsDefault: (id) => {
+        const t = find(id);
+        if (t) rec.useOffsetAsDefault(t);
+      },
+      exportTake: (id) => {
+        const t = find(id);
+        if (t) void rec.exportTake(index, t);
+      },
+      showExport: () => rec.showExport(),
+      remove: (id) => {
+        if (selTake?.id === id) selTake = null;
+        void rec.remove(index, id);
+      },
+    };
+  }
+  const takeCtx = (index: number, t: Take) => ({
+    state: app.contextMenu,
+    label: t.name,
+    items: () => takeMenu(takeHost(index), { id: t.id, name: t.name, offsetMs: t.offsetMs, active: app.rec?.activeOf(index)?.id === t.id }),
+  });
   const takeLength = (ms: number) => {
     const s = Math.round(ms / 1000);
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -551,9 +607,18 @@
     <span class="grow"></span>
     {#if app.rec}
       <button
+        class="record"
+        class:live={app.rec.status === 'recording'}
+        disabled={app.rec.status === 'starting' || app.rec.status === 'saving' || (!recBusy && !armedName)}
+        title={recBusy ? 'Stop recording (Shift+R)' : 'Record a take on the armed track (Shift+R)'}
+        onclick={() => void app.toggleRecording()}
+        >{app.rec.status === 'recording' ? '■ Stop' : `● Record${armedName ? ` ${armedName}` : ''}`}</button
+      >
+      <button class:on={inputOpen} aria-expanded={inputOpen} onclick={() => (inputOpen = !inputOpen)} title="Input device, level, tuner, latency and export settings">Input…</button>
+      <button
         onclick={() => void app.rec?.exportWav()}
         disabled={!!app.rec.exporting || !backing.list.length}
-        title="Write every track, the backing tracks and a mix as WAV files (Record panel settings)">{app.rec.exporting ?? 'Export mix incl. backing…'}</button
+        title="Write every track, the backing tracks and a mix as WAV files (format in Input…)">{app.rec.exporting ?? 'Export mix incl. backing…'}</button
       >
     {/if}
     {#if silentBySpeed}<span class="chip warn" role="status">Backing is silent below 100 % speed</span>{/if}
@@ -561,7 +626,9 @@
     <button class="ghost" onclick={() => app.setMode('play')} title="Back to the score (Ctrl+1)">Back to Play</button>
   </div>
 
+  {#if inputOpen && app.rec}<RecordInput {app} rec={app.rec} onClose={() => (inputOpen = false)} />{/if}
   {#if backing.message}<p class="msg" role="status">{backing.message}</p>{/if}
+  {#if app.rec?.message && !app.rec.message.startsWith('Export')}<p class="msg" role="status">{app.rec.message}</p>{/if}
   {#if app.rec?.message && app.rec.message.startsWith('Export')}
     <p class="msg ok" role="status">
       {app.rec.message}
@@ -595,7 +662,7 @@
           {:else if lane.kind === 'take'}
             {@const tk = lane.take}
             {@const t = lane.track}
-            <div class="row take-head" class:sel={selTake?.id === tk.id}>
+            <div class="row take-head" class:sel={selTake?.id === tk.id} use:contextMenu={takeCtx(t.index, tk)}>
               <input
                 type="radio"
                 name="plays-{t.index}"
@@ -614,6 +681,17 @@
             {@const n = app.rec?.takesOf(t.index).length ?? 0}
             {@const playing = app.rec?.activeOf(t.index)}
             <div class="row">
+              {#if app.rec?.recordable.includes(t.index)}
+                <button
+                  class="arm"
+                  class:on={app.rec.armed === t.index}
+                  aria-pressed={app.rec.armed === t.index}
+                  disabled={recBusy}
+                  aria-label="Arm {t.name} for recording"
+                  title="Record onto this track"
+                  onclick={() => app.rec && (app.rec.armed = t.index)}>●</button
+                >
+              {/if}
               <span class="name"><span class="dot" style:background={lane.color}></span>{t.name}</span>
               {#if app.rec}
                 <button
@@ -665,6 +743,7 @@
               style:height="{lane.h - 8}px"
               aria-pressed={selTake?.id === tk.id}
               aria-label="{tk.name}, {lane.track.name}"
+              use:contextMenu={takeCtx(lane.track.index, tk)}
               onclick={() => selectTake(lane.track.index, tk.id)}
             ></button>
           {:else if lane.kind === 'clip'}
@@ -841,6 +920,24 @@
     grid-template-rows: auto auto 1fr auto;
     background: var(--bg);
     min-height: 0;
+  }
+  .arm {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border-radius: 50%;
+    font-size: 11px;
+    line-height: 1;
+    color: var(--muted, #888);
+    flex: none;
+  }
+  .arm.on {
+    color: #e5484d;
+    border-color: #e5484d;
+  }
+  .record.live {
+    background: #e5484d;
+    color: #fff;
   }
   .toolbar {
     display: flex;

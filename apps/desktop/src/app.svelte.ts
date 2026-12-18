@@ -2684,16 +2684,12 @@ export class App {
         return this.toggleTrainer();
       case 'stats':
         this.statsOpen = !this.statsOpen;
-        if (this.statsOpen) void this.rec?.setOpen(false);
         return;
       case 'recordPanel':
-        return this.toggleRecordPanel();
+        // R: takes live in the Tracks mode (docs/27 M3); R again goes back to Play.
+        return this.setMode(this.mode === 'tracks' ? 'play' : 'tracks');
       case 'record':
-        if (!this.rec) return this.notify('Recording needs the desktop app.');
-        // Shift+R stops a recording even with the panel hidden.
-        if (!this.rec.open && this.rec.status === 'idle') void this.toggleRecordPanel();
-        else void this.rec.toggleRecord();
-        return;
+        return void this.toggleRecording();
       case 'help':
         this.helpOpen = !this.helpOpen;
         return;
@@ -2720,12 +2716,24 @@ export class App {
     }
   }
 
-  toggleRecordPanel(): void {
+  /**
+   * Shift+R and the Rec buttons (docs/27 M3): record the armed track, from Play (with the score in
+   * view) or from Tracks. The input opens for the take; outside Tracks it closes once the take is saved.
+   */
+  async toggleRecording(): Promise<void> {
     const rec = this.rec;
     if (!rec) return this.notify('Recording needs the desktop app.');
-    const open = !rec.open;
-    if (open) this.statsOpen = false;
-    void rec.setOpen(open);
+    if (rec.status === 'recording') {
+      await rec.finish();
+      if (this.mode !== 'tracks' && rec.message) this.notify(rec.message);
+      return;
+    }
+    if (rec.status !== 'idle') return;
+    if (this.editing) this.setMode('play');
+    await rec.setOpen(true);
+    await rec.start();
+    if (rec.status === 'idle' && rec.message) this.notify(rec.message);
+    if (this.mode !== 'tracks') await rec.setOpen(false);
   }
 
   // ── Edit mode (tab editor preview) ───────────────────────────────────────
@@ -2752,6 +2760,8 @@ export class App {
     if (m === this.mode) return;
     if (this.mode === 'edit') void this.exitEdit();
     if (m === 'tracks' && this.practiceMode) this.togglePracticeMode();
+    // The input is open in Tracks (level, tuner); a take being recorded keeps it until it is saved.
+    void this.rec?.setOpen(m === 'tracks');
     this.mode = m;
   }
 
@@ -2829,6 +2839,7 @@ export class App {
     this.editCaret = this.editor.caret;
     this.syncEditState();
     this.saveStatus = 'saved';
+    void this.rec?.setOpen(false);
     this.mode = 'edit';
     this.applyMixer();
     if (cur.source === 'shared') this.saving = null;
