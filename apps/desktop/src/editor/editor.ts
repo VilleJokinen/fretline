@@ -157,6 +157,9 @@ export class EditorSession {
     return clipboard !== null;
   }
 
+  /** Where the caret was on each other track, so switching back returns there (docs/27). */
+  private trackCarets = new Map<string, Caret>();
+
   constructor(song: Song, trackId: string, caret?: Partial<Caret>) {
     this.song = song;
     const string = startRow(song.tracks.find((t) => t.id === trackId)?.kind);
@@ -200,17 +203,19 @@ export class EditorSession {
    * history stays (shared songs undo by diff, see App.sharedUndo); the caret is the caller's.
    */
   adopt(song: Song, caret: Caret = this.caret, keepDigit = false): void {
+    const old = this.song;
     this.song = song;
-    this.caret = clampCaret(song, caret);
-    if (this.anchor) this.anchor = clampCaret(song, this.anchor);
+    this.caret = clampCaret(song, onTrackOf(old, song, caret));
+    if (this.anchor) this.anchor = this.anchor.trackId === this.caret.trackId ? clampCaret(song, this.anchor) : null;
     // After our own edit the caret didn't move, so a second digit can still join the first.
     if (!keepDigit || !this.digit || !sameCaret(this.digit.caret, this.caret)) this.digit = null;
   }
 
   /** Replace the song after an external change (e.g. Claude wrote it). Undo can't cross it. */
   replaceSong(song: Song): void {
+    const old = this.song;
     this.song = song;
-    this.caret = clampCaret(song, this.caret);
+    this.caret = clampCaret(song, onTrackOf(old, song, this.caret));
     this.anchor = null;
     this.history.clear();
     this.digit = null;
@@ -525,10 +530,14 @@ export class EditorSession {
         if (!t) throw new EditError(`No track "${cmd.trackId}".`);
         if (cmd.trackId === c.trackId) return NONE;
         this.history.seal();
-        // Rows mean different things per kind (strings, drum lanes, keys): keep the row only between fretted tracks.
+        this.trackCarets.set(c.trackId, c);
+        this.anchor = null;
+        const back = this.trackCarets.get(cmd.trackId);
+        // Back to where the caret was on that track; else the same bar, keeping the row only between
+        // fretted tracks (rows mean different things per kind: strings, drum lanes, keys).
         const fretted = (k?: string) => k === 'guitar' || k === 'bass';
         const string = fretted(t.kind) && fretted(this.kind) ? c.string : startRow(t.kind);
-        this.caret = clampCaret(s, { ...c, trackId: cmd.trackId, string });
+        this.caret = clampCaret(s, back ?? { ...c, trackId: cmd.trackId, string });
         return { ...NONE, caretMoved: true };
       }
       case 'timeSignature': {
@@ -687,3 +696,11 @@ const FLASH_REMOVED = new Set([
 
 const dropped = (n: number) =>
   n ? `Removed ${n} note${n === 1 ? '' : 's'} to make room. Ctrl+Z brings ${n === 1 ? 'it' : 'them'} back.` : undefined;
+
+/** `caret` on `song`; if its track is gone, the caret moves to the track now in its place (or the last one). */
+export function onTrackOf(old: Song, song: Song, caret: Caret): Caret {
+  if (song.tracks.some((t) => t.id === caret.trackId) || !song.tracks.length) return caret;
+  const was = old.tracks.findIndex((t) => t.id === caret.trackId);
+  const t = song.tracks[Math.min(Math.max(0, was), song.tracks.length - 1)]!;
+  return { trackId: t.id, bar: caret.bar, beat: 0, string: startRow(t.kind) };
+}

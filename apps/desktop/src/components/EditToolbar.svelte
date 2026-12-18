@@ -181,7 +181,10 @@
       onclick={() => (app.inspectorOpen = !app.inspectorOpen)}>Props</button
     >
     <button title="Song info: title, artist, description, tempo, time signature" onmousedown={keep} onclick={() => (app.songInfoOpen = true)}>Info</button>
-    <button title="Tracks: add, remove, tuning, capo, which track you edit" onmousedown={keep} onclick={() => (app.trackSetupOpen = true)}>Tracks</button>
+    <button title="Track setup: add, remove, rename, tuning, capo" onmousedown={keep} onclick={() => (app.trackSetupOpen = true)}>Track setup</button>
+    <label class="only" title="Hear only the track you are editing (off: the whole mix)"
+      ><input type="checkbox" checked={app.editOnlyTrack} onmousedown={keep} onchange={(e) => app.setEditOnlyTrack(e.currentTarget.checked)} /> Only this track</label
+    >
     {#if app.settings.display.harmonize}
       <button
         title="Harmonize: write a harmony line for the selected bars (experimental)"
@@ -379,5 +382,13 @@
     .group {
       flex-wrap: wrap;
     }
+  }
+  .only {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    color: var(--text-dim);
+    white-space: nowrap;
   }
 </style>

@@ -344,6 +344,32 @@ describe('editor session', () => {
     expect(ed.song).toEqual(song());
   });
 
+  test('switching tracks returns the caret to where it was on each track (docs/27)', () => {
+    const ed = new EditorSession(song(), 'gtr', { string: 6 });
+    ed.run({ kind: 'addTrack', trackKind: 'bass' });
+    ed.run({ kind: 'move', move: 'nextBar' });
+    ed.run({ kind: 'move', move: 'stringDown' });
+    const onBass = { ...ed.caret };
+    ed.run({ kind: 'editTrack', trackId: 'gtr' });
+    ed.run({ kind: 'move', move: 'stringDown' });
+    const onGtr = { ...ed.caret };
+    ed.run({ kind: 'editTrack', trackId: 'bass' });
+    expect(ed.caret).toEqual(onBass);
+    ed.run({ kind: 'editTrack', trackId: 'gtr' });
+    expect(ed.caret).toEqual(onGtr);
+  });
+
+  test('when the edited track disappears, the caret moves to the track in its place', () => {
+    const ed = new EditorSession(song(), 'gtr', { string: 6 });
+    ed.run({ kind: 'addTrack', trackKind: 'bass' });
+    const withoutBass = { ...ed.song, tracks: ed.song.tracks.filter((t) => t.id !== 'bass') };
+    ed.replaceSong(withoutBass);
+    expect(ed.caret).toMatchObject({ trackId: 'gtr', string: 1, beat: 0 });
+    ed.run({ kind: 'addTrack', trackKind: 'bass' });
+    ed.adopt({ ...ed.song, tracks: ed.song.tracks.filter((t) => t.id !== 'bass') });
+    expect(ed.caret.trackId).toBe('gtr');
+  });
+
   test('drums: add a drum track, type hits on lanes, accent, delete, undo', () => {
     const ed = new EditorSession(song(), 'gtr', { string: 6 });
     ed.run({ kind: 'addTrack', trackKind: 'drums' });
@@ -363,11 +389,11 @@ describe('editor session', () => {
     expect(ed.run({ kind: 'transpose', semitones: 1 }).message).toMatch(/no pitch/);
     ed.run({ kind: 'deleteNote' });
     expect(drumBeats()[0]).toEqual({ d: 4, drums: ['snare'], accent: true });
-    // Back to the guitar: the caret goes to string 1; back to drums: the snare lane.
+    // Back to the guitar: the caret goes to string 1; back to drums: where it was (the kick lane).
     ed.run({ kind: 'editTrack', trackId: 'gtr' });
     expect(ed.caret).toMatchObject({ trackId: 'gtr', string: 1 });
     ed.run({ kind: 'editTrack', trackId: 'drums' });
-    expect(ed.caret.string).toBe(laneOf('snare'));
+    expect(drumAt(ed.caret)).toBe('kick');
     for (let i = 0; i < 5; i++) ed.run({ kind: 'undo' });
     expect(ed.song).toEqual(song());
   });

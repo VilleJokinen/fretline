@@ -258,6 +258,10 @@ export class App {
   private flashTimer: ReturnType<typeof setTimeout> | undefined;
   editTrack = $state(0);
   private editor: EditorSession | null = null;
+  /** The editor left for Play or Tracks: coming back to the same song resumes it (caret, undo). */
+  private parkedEditor: { songId: string; ed: EditorSession } | null = null;
+  /** Edit plays only the edited track (the toolbar's "Only this track"); otherwise the whole mix. */
+  editOnlyTrack = $state(false);
   /** New song dialog (tab editor preview). */
   newSongOpen = $state(false);
   /** Enter Edit mode once the song being opened has loaded (a new song). */
@@ -1018,6 +1022,7 @@ export class App {
       this.loadError = `Song ${entry.title} is no longer in the library.`;
       return;
     }
+    if (this.parkedEditor?.songId !== entry.id) this.parkedEditor = null;
     this.current = entry;
     if (entry.source === 'shared') this.shared.connect(entry.id);
     else this.shared.disconnect();
@@ -2268,20 +2273,23 @@ export class App {
     if (!p) return;
     // A track whose take plays instead of the synth: the synth part is muted and the mixer drives the take.
     const replaced = this.rec?.replaced ?? new Set<number>();
-    const anySolo = this.mixer.some((t) => t.solo);
+    // Edit's "Only this track" solos the edited track for as long as Edit is open.
+    const only = this.editing && this.editOnlyTrack ? this.editTrack : -1;
+    const solo = (t: MixerTrack) => (only >= 0 ? t.index === only : t.solo);
+    const anySolo = only >= 0 || this.mixer.some((t) => t.solo);
     const gains = new Map<number, number>();
     let reload = false;
     for (const t of this.mixer) {
       const muted = t.mute || (this.myPartMuted && t.mine);
       p.setMute(t.index, muted || replaced.has(t.index));
-      p.setSolo(t.index, t.solo);
+      p.setSolo(t.index, solo(t));
       p.setVolume(t.index, t.volume);
       if (p.setPan(t.index, t.pan)) reload = true;
       p.setReverbSend(t.index, t.reverb);
-      gains.set(t.index, muted || (anySolo && !t.solo) ? 0 : t.volume);
+      gains.set(t.index, (muted && t.index !== only) || (anySolo && !solo(t)) ? 0 : t.volume);
     }
     this.rec?.applyGains(gains, this.settings.audio.masterVolume);
-    this.backing?.player.setMasterVolume(this.settings.audio.masterVolume);
+    this.backing?.player.setMasterVolume(only >= 0 ? 0 : this.settings.audio.masterVolume);
     this.rec?.applyMix(new Map(this.mixer.map((t) => [t.index, { pan: t.pan, reverb: t.reverb }])));
     if (reload) this.scheduleMidiReload();
   }
@@ -2575,6 +2583,10 @@ export class App {
       return;
     }
     if (this.editing) {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'PageUp' || e.key === 'PageDown')) {
+        e.preventDefault();
+        return this.stepEditTrack(e.key === 'PageUp' ? -1 : 1);
+      }
       const a = actionFor(this.keymap, e);
       if (a && EDIT_PASSTHROUGH.has(a)) {
         e.preventDefault();
@@ -2807,11 +2819,18 @@ export class App {
     this.editTrack = track;
     this.lastEdited.set(cur.id, this.trackKeyOf(track));
     const bar = this.timeline?.bars[this.bar]?.masterBarIndex ?? 0;
-    this.editor = new EditorSession(song, song.tracks[track]!.id, { bar });
+    const parked = this.parkedEditor;
+    this.parkedEditor = null;
+    if (parked && parked.songId === cur.id && parked.ed.song === song) {
+      // Back from Play or Tracks with the song unchanged: same caret per track, same undo.
+      this.editor = parked.ed;
+      this.editor.run({ kind: 'editTrack', trackId: song.tracks[track]!.id });
+    } else this.editor = new EditorSession(song, song.tracks[track]!.id, { bar });
     this.editCaret = this.editor.caret;
     this.syncEditState();
     this.saveStatus = 'saved';
     this.mode = 'edit';
+    this.applyMixer();
     if (cur.source === 'shared') this.saving = null;
     else if (this.library.saveSong) {
       const s = this.saving?.id === cur.id ? this.saving : null;
@@ -2829,11 +2848,38 @@ export class App {
     p.showTracks([track]);
   }
 
+  /** After someone else changed the song: the edited track's index, and a word if it was removed. */
+  private followEditedTrack(before: string): void {
+    const ed = this.editor;
+    if (!ed) return;
+    const track = ed.song.tracks.findIndex((t) => t.id === ed.caret.trackId);
+    if (track >= 0) this.editTrack = track;
+    if (ed.caret.trackId !== before) {
+      const name = ed.song.tracks[track]?.name ?? 'another track';
+      this.notify(`The track you were editing was removed. Now editing ${name}.`);
+      if (this.current) this.lastEdited.set(this.current.id, ed.caret.trackId);
+      this.applyMixer();
+    }
+  }
+
+  /** Edit: cycle the edited track (Ctrl+PageUp / Ctrl+PageDown). */
+  private stepEditTrack(dir: 1 | -1): void {
+    const n = this.editSong?.tracks.length ?? 0;
+    if (n > 1) this.enterEdit((this.editTrack + dir + n) % n);
+  }
+
+  /** Edit's "Only this track": hear the edited track alone, or the whole mix. */
+  setEditOnlyTrack(on: boolean): void {
+    this.editOnlyTrack = on;
+    this.applyMixer();
+  }
+
   /** Leave edit mode, saving any edits not saved yet. Play shows its own tracks again. */
   exitEdit(reshow = true): Promise<void> {
     const ed = this.editor;
     const wasEditing = this.editing;
     if (wasEditing) this.mode = 'play';
+    this.parkedEditor = reshow && ed && this.current ? { songId: this.current.id, ed } : null;
     this.editCaret = null;
     this.editSelection = null;
     this.editor = null;
@@ -2846,6 +2892,7 @@ export class App {
     this.harmonizeOpen = false;
     this.harmonizeStrip = null;
     if (ed && ed.song !== this.songData) this.songData = ed.song;
+    this.applyMixer();
     if (wasEditing && reshow) {
       const shown = this.mixer.filter((m) => m.shown).map((m) => m.index);
       this.player?.showTracks(shown.length ? shown : [0]);
@@ -2930,8 +2977,10 @@ export class App {
     const song = stored ? songOf(prepare('json', stored.data)) : undefined;
     if (!ed || !this.editing || this.current?.id !== entry.id || !song) return;
     if (this.unsavedEdits) return this.flushSave();
+    const trackBefore = ed.caret.trackId;
     ed.replaceSong(song);
     this.songData = song;
+    this.followEditedTrack(trackBefore);
     if (st) {
       st.base = song.meta.revision ?? 1;
       st.saved = song;
@@ -2996,6 +3045,7 @@ export class App {
       this.editTrack = track;
       if (this.current) this.lastEdited.set(this.current.id, ed.caret.trackId);
       if (out.changedFrom === null) p.showTracks([track]);
+      if (this.editOnlyTrack) this.applyMixer();
     }
     if (out.inspector) this.inspectorOpen = !this.inspectorOpen;
     this.bendPickerOpen = !!out.bendPicker && !this.bendPickerOpen;
@@ -3105,14 +3155,14 @@ export class App {
     if (this.editing && ed) {
       const caret = anchorOf(ed.song, ed.caret);
       const tracksBefore = ed.song.tracks;
+      const trackBefore = ed.caret.trackId;
       ed.adopt(song, (caret && caretAt(song, caret)) ?? ed.caret);
       if (song.tracks !== tracksBefore)
         this.remapTracks(
           tracksBefore.map((t) => t.id),
           song,
         );
-      const track = song.tracks.findIndex((t) => t.id === ed.caret.trackId);
-      if (track >= 0) this.editTrack = track;
+      this.followEditedTrack(trackBefore);
       this.editCaret = ed.caret;
       p.renderEdit(toAlphaTex(song).tex, [this.editTrack], 0);
       this.syncEditState();

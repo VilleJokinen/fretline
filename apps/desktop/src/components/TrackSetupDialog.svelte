@@ -76,20 +76,13 @@
 </script>
 
 <dialog bind:this={dialog} aria-labelledby="tracks-title" oncancel={() => (app.trackSetupOpen = false)}>
-  <h2 id="tracks-title">Tracks</h2>
+  <h2 id="tracks-title">Track setup</h2>
   <p class="sub">Changes apply right away; Ctrl+Z in the editor undoes them.</p>
   {#if song}
     <ul>
       {#each song.tracks as t, i (t.id)}
         <li>
-          <input
-            type="radio"
-            name="edit-track"
-            aria-label="Edit {t.name}"
-            title="Edit this track"
-            checked={t.id === editing}
-            onchange={() => app.runEdit({ kind: 'editTrack', trackId: t.id })}
-          />
+          <span class="dot" class:on={t.id === editing} title={t.id === editing ? 'The track you are editing' : undefined}></span>
           <input class="name" maxlength="40" aria-label="Track {i + 1} name" value={t.name} onchange={(e) => rename(t, e.currentTarget)} />
           <span class="kind">{t.kind}</span>
           {#if t.kind === 'bass'}
@@ -119,7 +112,7 @@
           {/if}
           <button
             aria-label="Remove {t.name}"
-            title={t.id === editing ? 'Switch to another track to remove this one' : 'Remove this track and its notes'}
+            title={t.id === editing ? 'You are editing this track: pick another one from the Edit menu to remove it' : 'Remove this track and its notes'}
             disabled={t.id === editing || song.tracks.length === 1}
             onclick={() => app.runEdit({ kind: 'removeTrack', trackId: t.id })}>Remove</button
           >
@@ -191,6 +184,15 @@
     list-style: none;
     margin: 14px 0 0;
     padding: 0;
+  }
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    justify-self: center;
+  }
+  .dot.on {
+    background: var(--accent);
   }
   li {
     display: grid;
