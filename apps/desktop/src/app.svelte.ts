@@ -240,10 +240,6 @@ export class App {
   get editing(): boolean {
     return this.mode === 'edit';
   }
-  /** The Tracks view (backing audio and takes, docs/26) is open instead of the score. */
-  get backingOpen(): boolean {
-    return this.mode === 'tracks';
-  }
   /** The track menu under the Edit tab. */
   editMenuOpen = $state(false);
   /** The track last edited per song (song id → track id or #index), for E and Ctrl+2. */
@@ -335,6 +331,9 @@ export class App {
   }
   /** The song's own zoom while the stage view shows another one; saved in its place. */
   private zoomOffStage: number | null = null;
+  /** Edit has its own zoom and Page/Strip (docs/27): Play's while editing, and Edit's from last time. */
+  private playLook: { zoom: number; view: ViewMode } | null = null;
+  private editLook: { zoom: number; view: ViewMode } | null = null;
   /** The zoom was changed by hand during practice mode, so the stage view stops fitting it. */
   stageZoomManual = $state(false);
   settingsOpen = $state(false);
@@ -359,7 +358,7 @@ export class App {
 
   // Practice (docs/08): mirrors of the recorder and trainer for the UI.
   statsOpen = $state(false);
-  /** The Tracks popover (mute, solo, volume, my part) above the dock. */
+  /** The Mix popover (mute, solo, volume, my part) above the dock. */
   tracksOpen = $state(false);
   /** Bumped after every stats write, so the stats panel re-reads. */
   statsVersion = $state(0);
@@ -854,6 +853,7 @@ export class App {
         : null,
       reverb: tl ? this.reverbAmount : null,
       editor: this.editorState(),
+      mode: this.mode,
     };
   }
 
@@ -2491,8 +2491,8 @@ export class App {
     clearTimeout(this.viewSaveTimer);
     this.viewSaveTimer = window.setTimeout(() => {
       const v: ViewState = {
-        zoom: this.zoomOffStage ?? this.zoom,
-        view: this.view,
+        zoom: this.playLook?.zoom ?? this.zoomOffStage ?? this.zoom,
+        view: this.playLook?.view ?? this.view,
         speed: this.speed,
         loop: this.loop ? { ...this.loop } : null,
         mute: this.mixer.filter((t) => t.mute).map((t) => t.index),
@@ -2577,7 +2577,7 @@ export class App {
       return;
     }
     // Esc never leaves a mode (docs/27): in Tracks it only closes the import card.
-    if (this.backingOpen && e.key === 'Escape') {
+    if (this.mode === 'tracks' && e.key === 'Escape') {
       e.preventDefault();
       if (this.backing?.importing) this.backing.closeImport();
       return;
@@ -2766,7 +2766,7 @@ export class App {
   }
 
   /** Backing tracks (docs/26) live in the Tracks mode. */
-  toggleBacking(open = !this.backingOpen): void {
+  toggleBacking(open = this.mode !== 'tracks'): void {
     this.setMode(open ? 'tracks' : 'play');
   }
 
@@ -2840,6 +2840,12 @@ export class App {
     this.syncEditState();
     this.saveStatus = 'saved';
     void this.rec?.setOpen(false);
+    // Edit's own look; the highway has no editor, so Edit starts on the page there.
+    this.playLook = { zoom: this.zoom, view: this.view };
+    const look = this.editLook ?? { zoom: this.zoom, view: this.view === 'highway' ? 'page' : this.view };
+    this.zoom = look.zoom;
+    this.view = look.view;
+    p.configure(look.view, look.zoom);
     this.mode = 'edit';
     this.applyMixer();
     if (cur.source === 'shared') this.saving = null;
@@ -2890,6 +2896,13 @@ export class App {
     const ed = this.editor;
     const wasEditing = this.editing;
     if (wasEditing) this.mode = 'play';
+    if (wasEditing && this.playLook) {
+      this.editLook = { zoom: this.zoom, view: this.view };
+      this.zoom = this.playLook.zoom;
+      this.view = this.playLook.view;
+      this.player?.configure(this.view, this.zoom);
+      this.playLook = null;
+    }
     this.parkedEditor = reshow && ed && this.current ? { songId: this.current.id, ed } : null;
     this.editCaret = null;
     this.editSelection = null;

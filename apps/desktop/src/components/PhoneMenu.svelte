@@ -81,7 +81,7 @@
 
     <div class="list">
       {#if app.mixer.length}
-        <button class="item" onclick={() => go(() => (app.tracksOpen = true))}><span>Tracks and mixer</span></button>
+        <button class="item" onclick={() => go(() => (app.tracksOpen = true))}><span>Mix</span></button>
       {/if}
       <button class="item" onclick={() => go(() => app.run('stats'))}><span>Practice stats</span></button>
       {#if app.rec}

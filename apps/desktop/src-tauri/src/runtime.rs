@@ -38,6 +38,7 @@ pub fn heartbeat(pid: u32, version: &str, now: u64, ui: &UiState) -> Value {
         "tracks",
         "reverb",
         "editor",
+        "mode",
     ] {
         if let Some(x) = ui.0.get(key) {
             obj.insert(key.into(), x.clone());
@@ -308,7 +309,9 @@ mod tests {
         ui.0.insert("openSongId".into(), json!("01JE8Q7Z3K5V9X2M4N6P8R0T1W"));
         ui.0.insert("playing".into(), json!(true));
         ui.0.insert("junk".into(), json!(1));
+        ui.0.insert("mode".into(), json!("edit"));
         let b = heartbeat(7, "0.1.0", 0, &ui);
+        assert_eq!(b["mode"], "edit");
         assert_eq!(b["pid"], 7);
         assert_eq!(b["playing"], true);
         assert_eq!(b["openSongId"], "01JE8Q7Z3K5V9X2M4N6P8R0T1W");
@@ -480,6 +483,7 @@ mod tests {
             "tracks",
             "reverb",
             "editor",
+            "mode",
         ] {
             ui.0.insert(key.into(), expected[key].clone());
         }

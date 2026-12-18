@@ -23,7 +23,11 @@ export interface Heartbeat {
   reverb?: number | null;
   /** Present while the tab editor is open (docs/09#heartbeat-runtimeappjson). */
   editor?: EditorState | null;
+  /** The app's open tab (docs/27); missing from apps before Play/Edit/Tracks. */
+  mode?: AppMode;
 }
+
+export type AppMode = 'play' | 'edit' | 'tracks';
 
 export interface PracticeState {
   speed: number;
@@ -68,6 +72,7 @@ export interface AppStatus {
   tracks?: TrackState[];
   reverb?: number;
   editor?: EditorState;
+  mode?: AppMode;
 }
 
 export async function readAppStatus(root: string, now = Date.now()): Promise<AppStatus> {
@@ -84,6 +89,7 @@ export async function readAppStatus(root: string, now = Date.now()): Promise<App
   if (typeof hb.reverb === 'number') s.reverb = hb.reverb;
   const ed = hb.editor;
   if (ed && typeof ed.songId === 'string' && typeof ed.dirty === 'boolean') s.editor = ed;
+  if (hb.mode === 'play' || hb.mode === 'edit' || hb.mode === 'tracks') s.mode = hb.mode;
   return s;
 }
 

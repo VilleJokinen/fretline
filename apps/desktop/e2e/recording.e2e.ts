@@ -525,10 +525,7 @@ test('right-click menus: take (rename, nudge, delete) and track (mute, solo)', a
 
   // Track rows in Play's mix popover.
   await toPlay(page);
-  await page
-    .getByRole('button', { name: /^Tracks/ })
-    .first()
-    .click();
+  await page.getByRole('button', { name: /^Mix/ }).first().click();
   await page.locator('.trk .name').first().click({ button: 'right' });
   await menu.getByRole('menuitemcheckbox', { name: /^Mute/ }).click();
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.mixer[0].mute)).toBe(true);

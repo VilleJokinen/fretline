@@ -52,5 +52,6 @@
       "string": 3
     },
     "selection": null
-  }
+  },
+  "mode": "edit"
 }

@@ -632,7 +632,7 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
       title: 'Get Fretline app status',
       description:
         'Tells whether the Fretline app is running, which song is open, where playback is, the practice state (speed, loop, metronome, trainer), ' +
-        "the mixer tracks (their index, mute, solo, volume, pan, reverb), the song's reverb and the sound settings. Use it to check before referring to what the user is playing or hearing, and to read the result of control_playback and set_mixer.",
+        "the mixer tracks (their index, mute, solo, volume, pan, reverb), the song's reverb, the sound settings and which tab is open (mode: play, edit or tracks). Use it to check before referring to what the user is playing or hearing, and to read the result of control_playback and set_mixer.",
       inputSchema: z.object({}),
       annotations: { readOnlyHint: true },
     },

@@ -309,8 +309,8 @@ test('command palette runs actions, loops sections and opens songs', async ({ pa
 
 test('the Tracks popover mutes a track and closes on Esc', async ({ page }) => {
   await openSong(page, 'Glass Harbor');
-  await page.getByRole('button', { name: /^Tracks/ }).click();
-  const pop = page.getByRole('group', { name: 'Tracks' });
+  await page.getByRole('button', { name: /^Mix/ }).click();
+  const pop = page.getByRole('group', { name: 'Mix' });
   await pop
     .getByRole('button', { name: /^Mute / })
     .first()
@@ -322,8 +322,8 @@ test('the Tracks popover mutes a track and closes on Esc', async ({ page }) => {
 
 test('the Tracks popover rows fit without horizontal scroll', async ({ page }) => {
   await openSong(page, 'Glass Harbor');
-  await page.getByRole('button', { name: /^Tracks/ }).click();
-  const grid = page.getByRole('group', { name: 'Tracks' }).locator('.grid');
+  await page.getByRole('button', { name: /^Mix/ }).click();
+  const grid = page.getByRole('group', { name: 'Mix' }).locator('.grid');
   const over = await grid.evaluate((el) => el.scrollWidth - el.clientWidth);
   expect(over).toBeLessThanOrEqual(0);
 });
@@ -331,8 +331,8 @@ test('the Tracks popover rows fit without horizontal scroll', async ({ page }) =
 test('the Tracks popover changes a sound and keeps it across reload', async ({ page }) => {
   const errors = watchErrors(page);
   await openSong(page, 'Glass Harbor');
-  await page.getByRole('button', { name: /^Tracks/ }).click();
-  const select = page.getByRole('group', { name: 'Tracks' }).getByRole('combobox').first();
+  await page.getByRole('button', { name: /^Mix/ }).click();
+  const select = page.getByRole('group', { name: 'Mix' }).getByRole('combobox').first();
   await select.selectOption('nylon_guitar');
   const program = () => page.evaluate(() => (window as any).fretline.mixer.find((t: any) => !t.isPercussion).program);
   await expect.poll(program).toBe(24);
@@ -355,8 +355,8 @@ test('the Tracks popover pans a track and sets reverb, while playing, and keeps 
   await expect.poll(() => page.evaluate(() => (window as any).fretline.soundFontReady), { timeout: 20_000 }).toBe(true);
   await page.keyboard.press('Space');
   await expect.poll(async () => (await state(page)).playing).toBe(true);
-  await page.getByRole('button', { name: /^Tracks/ }).click();
-  const pop = page.getByRole('group', { name: 'Tracks' });
+  await page.getByRole('button', { name: /^Mix/ }).click();
+  const pop = page.getByRole('group', { name: 'Mix' });
   await pop.getByRole('slider', { name: / pan$/ }).first().fill('-0.5');
   await pop.locator('input.rev').first().fill('0.25');
   await pop.getByRole('slider', { name: 'Song reverb' }).fill('0.4');

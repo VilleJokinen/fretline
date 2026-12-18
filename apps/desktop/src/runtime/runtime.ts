@@ -101,6 +101,8 @@ export interface RuntimeState {
   tracks: TrackReport[] | null;
   /** The open song's reverb 0–1 (its own, or the Settings default). */
   reverb: number | null;
+  /** Which top-bar tab is open (docs/27): Play, Edit (the tab editor) or Tracks (audio). */
+  mode: 'play' | 'edit' | 'tracks';
   /** The tab editor, while open: the MCP server refuses writes to a song with unsaved edits (E_EDITING). */
   editor: {
     songId: string;

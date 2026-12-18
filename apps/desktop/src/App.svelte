@@ -212,7 +212,7 @@
     {#if app.statsOpen && !app.practiceMode}
       <StatsPanel {app} />
     {/if}
-    {#if app.backingOpen && app.backing && !app.practiceMode}
+    {#if app.mode === 'tracks' && app.backing && !app.practiceMode}
       <BackingView {app} backing={app.backing} />
     {/if}
     {#if app.rec && app.rec.status !== 'idle' && app.mode !== 'tracks'}
@@ -226,7 +226,7 @@
 
 {#if dragging}
   <div class="drop">
-    {#if app.backingOpen}Drop to import · MP3, WAV, FLAC, OGG or M4A · it opens here for alignment{:else}Drop Guitar Pro, MusicXML, alphaTex, Song JSON or
+    {#if app.mode === 'tracks'}Drop to import · MP3, WAV, FLAC, OGG or M4A · it opens here for alignment{:else}Drop Guitar Pro, MusicXML, alphaTex, Song JSON or
       .fretline files to import{app.backing ? ', or audio for a backing track' : ''}{/if}
   </div>
 {/if}

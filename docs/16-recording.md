@@ -28,7 +28,7 @@ Recording needs the desktop app and a song in the library (Song JSON or import).
 
 ## Formats and storage
 
-- Takes: **WAV, 48 kHz, mono, 24-bit PCM**. Input at another rate is resampled to 48 kHz (windowed sinc). Stereo inputs are mixed to mono, or one channel is used (Record panel → Channel).
+- Takes: **WAV, 48 kHz, mono, 24-bit PCM**. Input at another rate is resampled to 48 kHz (windowed sinc). Stereo inputs are mixed to mono, or one channel is used (Tracks → Input… → Channel).
 - Stored per song, next to the song file, so they move to the trash and back with the song:
 
 ```
@@ -83,13 +83,13 @@ Takes play from `AudioBufferSourceNode`s on the player's own `AudioContext`, so 
 
 ### Speed
 
-Takes play only at 100 % speed. At other speeds the track's synth part plays instead and the Record panel says so: resampling would change the pitch, and time-stretching is future work. Recording always runs at 100 % (Record sets it and puts the old speed back after).
+Takes play only at 100 % speed. At other speeds the track's synth part plays instead and the take inspector says so: resampling would change the pitch, and time-stretching is future work. Recording always runs at 100 % (Record sets it and puts the old speed back after).
 
 ## Recording flow
 
 ```mermaid
 sequenceDiagram
-    participant UI as Record panel (Svelte)
+    participant UI as Tracks view (Svelte)
     participant R as Rust recorder (cpal)
     participant P as Player (alphaTab)
     UI->>R: input_open(device, channel)  (meter starts)
@@ -103,7 +103,7 @@ sequenceDiagram
     UI->>R: recording_write(song, take.wav), takes.json
 ```
 
-- The input stream opens when the Record panel opens, so the device is already running when Record is pressed, and the meter shows the level before you play. It closes when the panel closes.
+- The input stream opens when the Tracks tab opens, so the device is already running when Record is pressed, and the meter shows the level before you play. It closes when you leave Tracks (after a recording that is still running has been saved). Recording from Play opens it just for the take.
 - Samples are kept in memory while recording (mono f32: 11.5 MB per minute) and handed to the UI once. Five minutes is about 58 MB.
 - Audio before the playback start (minus 1 s of pre-roll margin) is dropped.
 - Input overruns (the drain thread fell behind) are counted. A take with overruns is kept but flagged, since its timing after the gap is wrong.
@@ -111,7 +111,7 @@ sequenceDiagram
 
 ## Export
 
-Export (Record panel → Export WAV, with "Each track" and "Mix" checkboxes) writes to `Downloads/Fretline/<song title> <date time>/` and shows the folder:
+Export (Tracks → Input… → Export WAV, with "Each track" and "Mix" checkboxes) writes to `Downloads/Fretline/<song title> <date time>/` and shows the folder:
 
 | File | Content |
 |---|---|
@@ -124,13 +124,14 @@ Export holds one stem at a time: each is rendered, written, added to the running
 
 All files are 48 kHz, start at song time 0 and have the same length (song length plus a 2 s tail), so they line up sample for sample when dropped into a DAW. Takes are placed with their offset. The synth stems use alphaSynth even when SpessaSynth is the playback engine, so the amp sim and reverb are not in the export.
 
-## Record panel
+## Recording controls
 
-Open it with **R** (or the Record button in the transport); **Shift+R** starts and stops a recording. The panel holds:
+Since docs/27 M3 there is no Record panel: takes live in the **Tracks** tab. **R** opens Tracks (R again goes back to Play); **Shift+R**, the ● button in the transport or Tracks' **Record** button starts and stops a recording of the armed track, from Play or Tracks. Recording from Play stays in Play and shows a small strip with the level and **Stop**. In Tracks:
 
+- **●** on a track row arms it for recording. **Input…** opens a popover with the rest:
 - **Input** device (system default or a named one) and **Channel** (mix to mono, left / input 1, right / input 2), with a level meter and a tuner ([15](15-audio-input-and-transcription.md#tuner-a1-built)). Stored in `settings.json` under `recording`.
-- **Track** to record (any track; for drums the tuner and Transcribe to tab are hidden) and **Record**.
-- **Takes** of that track: pick the active one or *Synth (no take)*, double-click to rename, delete (with an Undo toast; the audio file is removed when the toast goes away or the app closes), and the **offset** slider (−100…+100 ms on the slider, ±1 ms buttons, Shift for 5 ms; ±500 ms stored). *Use for new takes* keeps a take's offset as the starting offset for new takes on that input (`recording.offsets`, per device).
+- **Track** to record (any track; for drums the tuner and Transcribe to tab are hidden), punch-in, input latency (*Calibrate*) and WAV export.
+- **Takes** are lanes under their track (the one that plays, or all with *N takes ▸*). The radio or the track's *Synth* button picks what plays. Clicking a take opens its inspector: rename, delete (with an Undo toast; the audio file is removed when the toast goes away or the app closes), and the **offset** slider (−100…+100 ms on the slider, ±1 ms buttons, Shift for 5 ms; ±500 ms stored). *Use for new takes* keeps a take's offset as the starting offset for new takes on that input (`recording.offsets`, per device).
 
 ## Milestones
 
