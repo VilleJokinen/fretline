@@ -7,12 +7,6 @@ import { MAX_BACKING_BYTES, MAX_BACKING_MS, backingExt, formatBytes, formatDurat
 /** A file to import: a path on disk (desktop file picker) or a File (dropped or picked in a browser). */
 export type BackingSource = { path: string; name: string } | { file: Blob; name: string };
 
-/** Decoded audio of a clip: one Float32Array per channel (1 or 2) at the file's rate. */
-export interface DecodedClip {
-  sampleRate: number;
-  channels: Float32Array[];
-}
-
 export interface BackingBackend {
   /** Desktop file picker; absent where the browser's own input is used. */
   pickFile?(): Promise<{ path: string; name: string } | null>;
@@ -27,8 +21,11 @@ export interface BackingBackend {
   delete(songId: string, file: string): Promise<void>;
   /** Size in bytes of each file in the song's backing folder. */
   sizes(songId: string): Promise<Record<string, number>>;
-  /** Decode a stored clip file; `frames` (from clips.json) sizes the buffers up front. */
-  decode(songId: string, file: string, frames: number, onProgress?: (fraction: number) => void): Promise<DecodedClip>;
+  /**
+   * Decode a stored clip file into an AudioBuffer at the file's own rate (Web Audio resamples
+   * on playback). `frames` (from clips.json) sizes it up front, so audio is never held twice.
+   */
+  decode(songId: string, file: string, frames: number, onProgress?: (fraction: number) => void): Promise<AudioBuffer>;
 }
 
 export type ImportErrorCode = 'unsupported' | 'too-large' | 'too-long' | 'damaged' | 'failed';

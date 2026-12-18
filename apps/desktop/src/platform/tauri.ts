@@ -33,7 +33,7 @@ import type { SoundFontBackend, SoundFontFile } from '../player/soundfonts.ts';
 import type { GuitarModelStatus, InputDevice, InputLevel, OpenedInput, RecorderBackend, RecordingInfo } from '../recording/backend.ts';
 import type { Activations, CrnnOutputs } from '@fretline/song-core';
 import { f32FromBytes } from '../recording/wav.ts';
-import { BackingImportError, type BackingBackend, type BackingSource, type DecodedClip } from '../backing/backend.ts';
+import { BackingImportError, type BackingBackend, type BackingSource } from '../backing/backend.ts';
 import type { ImportedFile } from '../backing/clips.ts';
 
 export { isTauri };
@@ -494,35 +494,29 @@ export class TauriBacking implements BackingBackend {
     return invoke<Record<string, number>>('backing_sizes', { id: songId });
   }
 
-  async decode(songId: string, file: string, frames: number, onProgress?: (fraction: number) => void): Promise<DecodedClip> {
+  async decode(songId: string, file: string, frames: number, onProgress?: (fraction: number) => void): Promise<AudioBuffer> {
     const { handle, sampleRate, channels } = await invoke<{ handle: number; sampleRate: number; channels: number }>('backing_open', {
       id: songId,
       file,
     });
-    let cap = Math.max(1, Math.ceil(frames)) + 4096;
-    let out = Array.from({ length: channels }, () => new Float32Array(cap));
+    // Import decoded the same file with the same decoder, so `frames` is exact; extra frames are dropped.
+    const length = Math.max(1, Math.round(frames));
+    const out = new AudioBuffer({ length, sampleRate, numberOfChannels: channels });
     let at = 0;
     try {
-      for (;;) {
+      while (at < length) {
         const buf = await invoke<ArrayBuffer>('backing_stream_read', { handle, maxFrames: 1 << 20 });
         const n = new DataView(buf).getUint32(0, true);
         if (!n) break;
-        if (at + n > cap) {
-          cap = Math.max(cap * 2, at + n);
-          out = out.map((ch) => {
-            const grown = new Float32Array(cap);
-            grown.set(ch.subarray(0, at));
-            return grown;
-          });
-        }
         const all = f32FromBytes(new Uint8Array(buf, 4));
-        for (let c = 0; c < channels; c++) out[c]!.set(all.subarray(c * n, (c + 1) * n), at);
-        at += n;
-        onProgress?.(frames ? Math.min(1, at / frames) : 0);
+        const take = Math.min(n, length - at);
+        for (let c = 0; c < channels; c++) out.copyToChannel(all.subarray(c * n, c * n + take) as Float32Array<ArrayBuffer>, c, at);
+        at += take;
+        onProgress?.(at / length);
       }
     } finally {
       void invoke('backing_stream_close', { handle });
     }
-    return { sampleRate, channels: out.map((ch) => ch.subarray(0, at)) };
+    return out;
   }
 }

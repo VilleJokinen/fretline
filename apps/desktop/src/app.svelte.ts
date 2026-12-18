@@ -136,6 +136,8 @@ import { initialState, onPass, stepTiming, type Grade, type TrainerConfig, type 
 import { MemoryStats, StatsWriter, type StatsBackend } from './practice/stats.ts';
 import type { RecorderBackend } from './recording/backend.ts';
 import { RecordSession } from './recording/session.svelte.ts';
+import type { BackingBackend } from './backing/backend.ts';
+import { BackingSession } from './backing/session.svelte.ts';
 import { keepTakes, parseTakes, removeTake, serializeTakes, takeBytes, trackKey, type Take, type TakesFile } from './recording/takes.ts';
 
 /** The toast's button. `dismiss` runs when the toast goes away without it being pressed. */
@@ -355,6 +357,8 @@ export class App {
   player: AlphaTabPlayer | null = null;
   /** Recording takes (docs/16); desktop only. */
   readonly rec: RecordSession | null;
+  /** Backing tracks (docs/26): imported audio played with the song. */
+  readonly backing: BackingSession | null;
   /** Shared songs (docs/22): the library group, the live connection to the open one. */
   readonly shared: SharedSongs;
   /** A bandmate's change waiting for the next bar while playing (so playback doesn't stutter). */
@@ -397,8 +401,10 @@ export class App {
     private readonly onBeforeClose?: (fn: () => Promise<void>) => void,
     readonly soundFonts: SoundFontBackend = new MemorySoundFonts(),
     private readonly recorderBackend?: RecorderBackend,
+    backingBackend?: BackingBackend,
   ) {
     this.rec = recorderBackend ? new RecordSession(this, recorderBackend) : null;
+    this.backing = backingBackend ? new BackingSession(this, backingBackend) : null;
     this.shared = new SharedSongs(this, store);
     this.stats = new StatsWriter(statsBackend);
     this.recorder = new PracticeRecorder((id, events) => {
@@ -585,6 +591,10 @@ export class App {
         this.rec.player.setContext(p.audioContext);
         this.rec.player.setPlaying(playing);
       }
+      if (this.backing) {
+        this.backing.player.setContext(p.audioContext);
+        this.backing.player.setPlaying(playing);
+      }
       this.playing = playing;
       this.clock.setPlaying(playing);
       this.onPlayingChanged(playing);
@@ -597,6 +607,7 @@ export class App {
       const ms = tickToMs(this.timeline, tick);
       this.clock.sync(ms, isSeek);
       this.rec?.player.position(ms, isSeek, p.countingIn);
+      this.backing?.player.position(ms, isSeek, p.countingIn);
     });
     p.onLoaded.on((s) => this.onScoreLoaded(s));
     p.onRangeSelected.on((r) => this.onRangeSelected(r));
@@ -625,7 +636,14 @@ export class App {
       this.updateDaily();
     }, IDLE_CHECK_MS);
     // Closing within the 1.5 s autosave delay would lose the last edits: write them first.
-    const beforeClose = () => Promise.all([this.flushSave(), this.endPractice(), this.rec?.flushDeletes()]).then(() => {});
+    const beforeClose = () =>
+      Promise.all([
+        this.flushSave(),
+        this.endPractice(),
+        this.rec?.flushDeletes(),
+        this.backing?.flushSave(),
+        this.backing?.flushDeletes(),
+      ]).then(() => {});
     if (this.onBeforeClose) this.onBeforeClose(beforeClose);
     else window.addEventListener('pagehide', () => void beforeClose());
     await this.shared.load();
@@ -1066,6 +1084,7 @@ export class App {
         }
         this.mixer = [...this.mixer];
         this.rec?.apply();
+        this.backing?.apply();
         this.applyMixer();
         this.applyLoop();
       }
@@ -1110,6 +1129,7 @@ export class App {
     this.myPartMuted = view.myPartMuted ?? false;
     this.applyMixer();
     void this.rec?.songLoaded();
+    void this.backing?.songLoaded();
     if (shown.join() !== this.loadedTracks.join()) p.showTracks(shown);
     this.loop = view.loop && view.loop.lastBar < s.timeline.bars.length ? view.loop : null;
     this.applyLoop();
@@ -1700,7 +1720,10 @@ export class App {
     if (this.player) this.player.speed = this.speed;
     this.clock.setSpeed(this.speed);
     // Takes play only at 100 %: the synth fills in at other speeds.
-    if ((from === 1) !== (this.speed === 1)) this.rec?.apply();
+    if ((from === 1) !== (this.speed === 1)) {
+      this.rec?.apply();
+      this.backing?.apply();
+    }
     this.saveView();
     if (source === 'trainer') {
       this.recorder.speedChanged(from, this.speed, 'trainer');
@@ -2178,6 +2201,7 @@ export class App {
       gains.set(t.index, muted || (anySolo && !t.solo) ? 0 : t.volume);
     }
     this.rec?.applyGains(gains, this.settings.audio.masterVolume);
+    this.backing?.player.setMasterVolume(this.settings.audio.masterVolume);
     this.rec?.applyMix(new Map(this.mixer.map((t) => [t.index, { pan: t.pan, reverb: t.reverb }])));
     if (reload) this.scheduleMidiReload();
   }
