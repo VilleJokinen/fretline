@@ -1,6 +1,6 @@
 # 26 — Backing tracks
 
-Status: **B0–B6 done** (decode, import and storage, playback, the Backing view, alignment, export, bundles); B7 (browser build) being built. Mock: the project's backing-track mock (2026-12-18).
+Status: **B0–B7 done** (decode, import and storage, playback, the Backing view, alignment, export, bundles, browser build). Next: stretch / slowed practice (needs a time-stretcher). Mock: the project's backing-track mock (2026-12-18).
 
 Import your own audio (a song, a stem, a loop), line it up with the tab, and play it with the tab, your takes and the metronome.
 
@@ -59,6 +59,6 @@ Accuracy against the WAV original, found by cross-correlation: FLAC bit-exact; V
 ### Verdict
 
 - **Desktop decodes in Rust with symphonia** (MPL-2.0, already allowed by docs/25). Same result on every OS, M4A doesn't depend on the webview's codecs, the encoded file never crosses IPC, and import can validate (type, duration, damaged files) and draw peaks before anything reaches the webview. The webview pulls decoded audio in chunks of about 1 M frames (8 MB of planar float) from a decoder session in Rust and fills an `AudioBuffer` at the file's own rate; Web Audio resamples it on playback.
-- **The web build decodes with `decodeAudioData`** (B7).
+- **The web build decodes with `decodeAudioData`** (B7, `src/backing/webBacking.ts`). Files are stored whole as Blobs in IndexedDB (`fretline-backing`, keyed `<song id>/<file>`) with `clips.json` and the peaks (computed in the page, same format). Clips are decoded at 48 kHz on import and on playback, so `frames` always matches. Differences from the desktop: the encoded file is held whole while it decodes, which codecs work depends on the browser (Firefox and Safari differ on M4A/FLAC; an unreadable file gets the "can't be imported" card), a damaged file can't be partly kept, and the browser may evict site data (the app asks for persistent storage on first import). As with recorded takes, removing a song doesn't delete its backing files from IndexedDB yet.
 - **Memory rule:** only clips that can be heard are decoded. A muted clip, or one silenced by another clip's solo, drops its buffer; unmuting decodes it again (1–2 s for a long file, shown as "Loading…" on the lane). Two full-length clips stay under 700 MB. Mono or 16-bit buffers would halve that but Web Audio has no 16-bit buffers, so it isn't worth it now.
 - **alphaTab sync points (for v2), from the 1.9 API, not run:** alphaTab's backing-track mode (`PlayerMode.EnabledBackingTrack`) replaces the synth with one `HTMLAudioElement` and drives the cursor from that file's time through per-bar sync points. That doesn't fit Fretline: it plays one file only, silences the synth (and so the SpessaSynth engine and our mixer), and can't mix takes. Its `FlatSyncPoint` list (bar, occurrence, position, ms) is still a good shape for v2's tempo map, which would drive our own time-stretcher instead.

@@ -18,6 +18,9 @@ import { BrowserStats } from './practice/stats.ts';
 import { STARTUP_KEYS } from './settings/settings.ts';
 import type { RecorderBackend } from './recording/backend.ts';
 import type { BackingBackend } from './backing/backend.ts';
+import { WebBacking } from './backing/webBacking.ts';
+
+const webBacking = () => (typeof indexedDB !== 'undefined' && typeof OfflineAudioContext !== 'undefined' ? new WebBacking() : undefined);
 
 async function boot() {
   const props = isTauri()
@@ -38,8 +41,8 @@ async function boot() {
         recorder:
           (window as unknown as { __fretlineTestRecorder?: RecorderBackend }).__fretlineTestRecorder ??
           (canRecordInBrowser() ? new WebRecorder() : undefined),
-        // e2e tests inject a fake (e2e/backing.e2e.ts) until the browser build has its own (B7).
-        backing: (window as unknown as { __fretlineTestBacking?: BackingBackend }).__fretlineTestBacking,
+        // e2e tests inject a fake (e2e/backing.e2e.ts).
+        backing: (window as unknown as { __fretlineTestBacking?: BackingBackend }).__fretlineTestBacking ?? webBacking(),
       };
   mount(App, { target: document.getElementById('app')!, props });
 }
