@@ -87,7 +87,7 @@
       });
   });
   // On a wide window the Record panel is a column of its own, so the score narrows instead of being covered.
-  const recShown = $derived(!!app.rec?.open && !app.practiceMode);
+  const recShown = $derived(!!app.rec?.open && !app.practiceMode && !app.editing);
   const showLibrary = $derived(!app.practiceMode && (narrow ? peek : app.settings.display.showLibrary));
   function toggleLibrary() {
     if (narrow) peek = !peek;
@@ -115,7 +115,7 @@
     const audio = app.backing ? files.filter((f) => backingExt(f.name)) : [];
     const songs = files.filter((f) => !audio.includes(f));
     if (audio[0] && app.backing) {
-      app.toggleBacking(true);
+      app.setMode('tracks');
       void app.backing.importSource({ file: audio[0], name: audio[0].name });
       if (audio.length > 1) app.notify('One audio file at a time: drop the others after this one.');
     }

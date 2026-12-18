@@ -3,6 +3,7 @@
 // allows the origins in apps/sync/wrangler.jsonc, so run this against the Vite dev server:
 //   E2E_PORT=5173 FRETLINE_SYNC_URL=http://localhost:8787 bunx playwright test e2e/shared.e2e.ts
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import { editTrack, toPlay } from './modes.ts';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -50,13 +51,13 @@ test('make shared, join with the link, edit together, undo own change, copy', as
   await expect.poll(() => app(b, (x) => `${x.current?.title} ${x.shared.state}`), { timeout: 10_000 }).toBe('Shared E2E online');
   await expect.poll(() => app(b, (x) => x.shared.online.length)).toBe(2);
 
-  await a.getByRole('button', { name: 'Edit', exact: true }).click();
+  await editTrack(a);
   await a.keyboard.press('ArrowDown');
   await a.keyboard.press('1');
   await a.keyboard.press('2');
   await expect.poll(async () => (await beat(b, 0)).notes.find((n: any) => n.s === 2)?.f).toBe(12);
 
-  await b.getByRole('button', { name: 'Edit', exact: true }).click();
+  await editTrack(b);
   await b.keyboard.press('ArrowRight');
   await b.keyboard.press('ArrowDown');
   await b.keyboard.press('ArrowDown');
@@ -107,8 +108,8 @@ test('make shared, join with the link, edit together, undo own change, copy', as
   await expect.poll(() => app(b, (x) => x.rec.takesOf(0)[0]?.name)).toBe('Ville solo');
 
   // History: sessions by person; restoring the first version takes both notes away, for both.
-  await b.keyboard.press('Escape');
-  await a.keyboard.press('Escape');
+  await toPlay(b);
+  await toPlay(a);
   await app(a, (x) => x.openHistory());
   await expect(a.locator('dialog[open]').getByText('Bandmate')).toBeVisible();
   await a.getByRole('button', { name: 'Restore to how it was shared' }).click();

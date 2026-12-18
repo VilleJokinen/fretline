@@ -1,5 +1,6 @@
 // Scrolling regressions: horizontal view must be freely scrollable, and edits must not reset the view.
 import { expect, test, type Page } from '@playwright/test';
+import { editTrack } from './modes.ts';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -43,7 +44,7 @@ test('horizontal view: a scrolled position sticks while paused', async ({ page }
 for (const view of ['page', 'horizontal'] as const) {
   test(`${view} view: an edit keeps the scroll position`, async ({ page }) => {
     await load(page, view);
-    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await editTrack(page);
     await expect.poll(async () => page.evaluate(() => (window as any).fretline.editing)).toBe(true);
     const scroller = page.locator('.scroller');
     // Put the caret far into the song, then edit there.
@@ -81,7 +82,7 @@ for (const { view, playing, engine } of positionCases) {
       await expect.poll(async () => page.evaluate(() => (window as any).fretline.player.isReady), { timeout: 20_000 }).toBe(true);
       await page.evaluate(() => (window as any).fretline.seekBar(30));
       const start = await page.evaluate(() => (window as any).fretline.timeline.bars[30].startTick);
-      await page.getByRole('button', { name: 'Edit', exact: true }).click();
+      await editTrack(page);
       await expect.poll(async () => page.evaluate(() => (window as any).fretline.editing)).toBe(true);
       if (playing) {
         await page.keyboard.press('Space');

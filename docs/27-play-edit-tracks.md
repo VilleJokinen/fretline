@@ -1,6 +1,6 @@
 # 27 — Play, Edit and Tracks
 
-Status: **plan approved, building M0.** Mock: the project's `play-edit-tracks-mock` page.
+Status: **M0 built** (modes, Edit track menu, Ctrl+1/2/3, `e2e/modes.e2e.ts`). Next: M1. Mock: the project's `play-edit-tracks-mock` page.
 
 ## The ask (Ville, 2026-12-18)
 

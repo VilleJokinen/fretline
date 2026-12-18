@@ -1,0 +1,131 @@
+// Play, Edit and Tracks modes (docs/27). Edit shows only the track picked from its menu and never
+// changes which tracks Play shows: each test here failed in some way before the modes were split.
+import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { editTrack, toPlay } from './modes.ts';
+
+const FIXTURE = join(import.meta.dirname, '../../../packages/fixtures/valid/riff-drop-c-sharp.json'); // gtr, bass, drums
+
+const app = <T>(page: Page, fn: (a: any) => T) => page.evaluate(`(${fn.toString()})(window.fretline)`) as Promise<T>;
+const drawn = (page: Page) => app(page, (a) => [...a.player.renderedTracks].sort());
+const playShown = (page: Page) => app(page, (a) => a.mixer.filter((m: any) => m.shown).map((m: any) => m.index));
+
+async function open(page: Page) {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/');
+  await page.waitForFunction(() => !!(window as any).fretline);
+  await app(page, (a) => a.updateSettings((s: any) => (s.display.tabEditor = true)));
+  const song = JSON.parse(readFileSync(FIXTURE, 'utf8'));
+  song.meta.title = 'Modes E2E';
+  const chooser = page.waitForEvent('filechooser');
+  await page.locator('.library').getByRole('button', { name: 'Import' }).click();
+  await (await chooser).setFiles({ name: 'modes.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
+  await expect.poll(() => app(page, (a) => a.current?.title)).toBe('Modes E2E');
+  await expect.poll(() => app(page, (a) => !!a.score), { timeout: 15_000 }).toBe(true);
+  return errors;
+}
+
+test('the Edit menu lists every track; Edit draws only the chosen one and Play keeps its own tracks', async ({ page }) => {
+  const errors = await open(page);
+  await app(page, (a) => {
+    a.updateTrack(0, { shown: true });
+    a.updateTrack(1, { shown: true });
+  });
+  await expect.poll(() => drawn(page)).toEqual([0, 1]);
+
+  await page.getByRole('tab', { name: /^Edit/ }).click();
+  const items = page.getByRole('menuitemradio');
+  await expect(items).toHaveCount(3);
+  await expect(items.nth(1)).toContainText('Bass');
+  await items.nth(1).click();
+  await expect.poll(() => app(page, (a) => a.editing)).toBe(true);
+  expect(await app(page, (a) => a.editTrack)).toBe(1);
+  expect(await app(page, (a) => a.editCaret.trackId)).toBe('bass');
+  await expect.poll(() => drawn(page)).toEqual([1]);
+  await expect(page.getByRole('tab', { name: /^Edit: / })).toHaveAccessibleName(/Bass/);
+  // Play's own choice is untouched.
+  expect(await playShown(page)).toEqual([0, 1]);
+
+  await toPlay(page);
+  await expect.poll(() => app(page, (a) => a.editing)).toBe(false);
+  await expect.poll(() => drawn(page)).toEqual([0, 1]);
+  expect(errors).toEqual([]);
+});
+
+test('Show in score while editing changes Play only; the edited track stays drawn', async ({ page }) => {
+  const errors = await open(page);
+  await app(page, (a) => a.updateTrack(0, { shown: true }));
+  await editTrack(page, 'Bass');
+  await expect.poll(() => drawn(page)).toEqual([1]);
+  // Before docs/27 this re-drew Play's tracks over the editor and lost the caret's track.
+  await app(page, (a) => a.updateTrack(2, { shown: true }));
+  await page.waitForTimeout(200);
+  expect(await drawn(page)).toEqual([1]);
+  await expect(page.locator('.caret')).toBeVisible();
+  // Leaving Edit shows Play's tracks, including the change made meanwhile.
+  await toPlay(page);
+  expect(await playShown(page)).toContain(2);
+  await expect.poll(async () => (await drawn(page)).join()).toBe((await playShown(page)).join());
+  expect(errors).toEqual([]);
+});
+
+test('switching track from the menu while editing, and E coming back to it', async ({ page }) => {
+  const errors = await open(page);
+  await editTrack(page, 'Bass');
+  await page.getByRole('tab', { name: /^Edit/ }).click();
+  await expect(page.getByRole('menuitemradio', { name: /Bass/ })).toHaveAttribute('aria-checked', 'true');
+  await page.getByRole('menuitemradio').filter({ hasText: 'Drums' }).click();
+  await expect.poll(() => app(page, (a) => a.editCaret.trackId)).toBe('drums');
+  await expect.poll(() => drawn(page)).toEqual([2]);
+  await toPlay(page);
+  await page.keyboard.press('e');
+  await expect.poll(() => app(page, (a) => a.editing)).toBe(true);
+  expect(await app(page, (a) => a.editCaret.trackId)).toBe('drums');
+  expect(errors).toEqual([]);
+});
+
+test('Esc never leaves a mode; Ctrl+1/2/3 switch; practice mode goes back to Play', async ({ page }) => {
+  const errors = await open(page);
+  // Ctrl+2 with nothing edited yet opens the track menu.
+  await page.keyboard.press('Control+2');
+  await expect(page.getByRole('menu', { name: 'Edit which track?' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu', { name: 'Edit which track?' })).toBeHidden();
+  expect(await app(page, (a) => a.mode)).toBe('play');
+
+  await editTrack(page);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  expect(await app(page, (a) => a.mode)).toBe('edit');
+
+  await page.keyboard.press('Control+3');
+  await expect.poll(() => app(page, (a) => a.mode)).toBe('tracks');
+  await expect(page.getByRole('region', { name: 'Backing tracks' })).toBeVisible();
+  await expect(page.locator('.edit-toolbar')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  expect(await app(page, (a) => a.mode)).toBe('tracks');
+
+  await page.keyboard.press('Control+2');
+  await expect.poll(() => app(page, (a) => a.mode)).toBe('edit');
+  await app(page, (a) => a.togglePracticeMode());
+  await expect.poll(() => app(page, (a) => a.mode)).toBe('play');
+  expect(await app(page, (a) => a.practiceMode)).toBe(true);
+  await app(page, (a) => a.togglePracticeMode());
+
+  await page.keyboard.press('Control+1');
+  expect(await app(page, (a) => a.mode)).toBe('play');
+  expect(errors).toEqual([]);
+});
+
+test('the mode tabs fit the 1024×640 minimum window', async ({ page }) => {
+  await open(page);
+  await page.setViewportSize({ width: 1024, height: 640 });
+  for (const name of ['Play', 'Tracks']) await expect(page.getByRole('tab', { name, exact: true })).toBeInViewport();
+  await editTrack(page, 'Bass');
+  const tab = page.getByRole('tab', { name: /^Edit/ });
+  await expect(tab).toBeInViewport();
+  const top = page.locator('.topbar');
+  expect(await top.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+});

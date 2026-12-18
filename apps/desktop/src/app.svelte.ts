@@ -158,6 +158,9 @@ export interface ShareTrack {
   takes: { take: Take; bytes: number }[];
 }
 
+/** The three modes in the top bar (docs/27). */
+export type Mode = 'play' | 'edit' | 'tracks';
+
 export interface MixerTrack {
   index: number;
   name: string;
@@ -228,10 +231,25 @@ export class App {
   songData = $state.raw<Song | null>(null);
   /** Phone-sized screen (set by App.svelte): the editor is not available. */
   smallScreen = $state(false);
-  /** Edit mode (tab editor preview, ADR-0009): on, the caret, and the track being edited. */
-  editing = $state(false);
-  /** The Backing tracks view is open instead of the score (docs/26). */
-  backingOpen = $state(false);
+  /**
+   * Play, Edit or Tracks (docs/27). Each mode owns its state: Edit shows only the track it edits and
+   * never changes which tracks Play shows, so leaving it has nothing to restore.
+   */
+  mode = $state<Mode>('play');
+  /** Edit mode (tab editor, ADR-0009). */
+  get editing(): boolean {
+    return this.mode === 'edit';
+  }
+  /** The Tracks view (backing audio and takes, docs/26) is open instead of the score. */
+  get backingOpen(): boolean {
+    return this.mode === 'tracks';
+  }
+  /** The track menu under the Edit tab. */
+  editMenuOpen = $state(false);
+  /** The track last edited per song (song id → track id or #index), for E and Ctrl+2. */
+  private lastEdited = new Map<string, string>();
+  /** The track to edit once the song being opened has loaded (a copy made for editing). */
+  private editTrackWhenLoaded = 0;
   editCaret = $state.raw<Caret | null>(null);
   /** The selected range (Shift+arrows, Shift+click, Ctrl+A), or null. */
   editSelection = $state.raw<Range | null>(null);
@@ -240,7 +258,6 @@ export class App {
   private flashTimer: ReturnType<typeof setTimeout> | undefined;
   editTrack = $state(0);
   private editor: EditorSession | null = null;
-  private shownBeforeEdit: number[] | null = null;
   /** New song dialog (tab editor preview). */
   newSongOpen = $state(false);
   /** Enter Edit mode once the song being opened has loaded (a new song). */
@@ -1149,7 +1166,8 @@ export class App {
     }
     if (this.editWhenLoaded) {
       this.editWhenLoaded = false;
-      if (!this.editing) this.toggleEdit();
+      if (!this.editing) this.enterEdit(this.editTrackWhenLoaded);
+      this.editTrackWhenLoaded = 0;
     }
   }
 
@@ -2319,7 +2337,8 @@ export class App {
     Object.assign(t, patch);
     if ('shown' in patch) {
       if (!this.mixer.some((m) => m.shown)) t.shown = true;
-      this.player?.showTracks(this.mixer.filter((m) => m.shown).map((m) => m.index));
+      // Show in score is Play's: Edit keeps showing the track it edits.
+      if (!this.editing) this.player?.showTracks(this.mixer.filter((m) => m.shown).map((m) => m.index));
     }
     this.applyMixer();
     this.saveView();
@@ -2427,7 +2446,8 @@ export class App {
   }
 
   togglePracticeMode(): void {
-    if (!this.practiceMode) this.backingOpen = false;
+    // Practice mode is part of Play.
+    if (!this.practiceMode && this.mode !== 'play') this.setMode('play');
     this.practiceMode = !this.practiceMode;
     // Esc only stops in practice mode; F11 or the Exit button leaves it.
     void setFullscreen(this.practiceMode).catch(() => {});
@@ -2543,10 +2563,15 @@ export class App {
     // also when focus fell back to the page (the focused button went away, e.g. a resolved note).
     if (target?.closest('dialog[open], [data-own-keys]') || (typeof document !== 'undefined' && document.querySelector('dialog[open]')))
       return;
+    if (this.editMenuOpen && e.key === 'Escape') {
+      e.preventDefault();
+      this.editMenuOpen = false;
+      return;
+    }
+    // Esc never leaves a mode (docs/27): in Tracks it only closes the import card.
     if (this.backingOpen && e.key === 'Escape') {
       e.preventDefault();
       if (this.backing?.importing) this.backing.closeImport();
-      else this.backingOpen = false;
       return;
     }
     if (this.editing) {
@@ -2665,6 +2690,12 @@ export class App {
         return;
       case 'editMode':
         return this.toggleEdit();
+      case 'modePlay':
+        return this.setMode('play');
+      case 'modeEdit':
+        return this.editing ? undefined : this.enterEdit();
+      case 'modeTracks':
+        return this.setMode('tracks');
       case 'history':
         void this.openHistory();
         return;
@@ -2698,29 +2729,71 @@ export class App {
     return null; // an example song is copied on Edit
   }
 
-  /** Open or close the Backing tracks view; it and Edit mode are never open together. */
-  toggleBacking(open = !this.backingOpen): void {
-    if (open === this.backingOpen) return;
-    if (open && !this.backing) return;
-    if (open && this.editing) void this.exitEdit(true);
-    if (open && this.practiceMode) this.togglePracticeMode();
-    this.backingOpen = open;
+  /**
+   * Switch mode (docs/27). Edit takes the track to edit (an index); without one it goes back to
+   * the track last edited in this song, or opens the track menu.
+   */
+  setMode(m: Mode, track?: number): void {
+    this.editMenuOpen = false;
+    if (m === 'edit') return this.enterEdit(track);
+    if (m === 'tracks' && !this.backing) return;
+    if (m === this.mode) return;
+    if (this.mode === 'edit') void this.exitEdit();
+    if (m === 'tracks' && this.practiceMode) this.togglePracticeMode();
+    this.mode = m;
   }
 
+  /** Backing tracks (docs/26) live in the Tracks mode. */
+  toggleBacking(open = !this.backingOpen): void {
+    this.setMode(open ? 'tracks' : 'play');
+  }
+
+  /** E: leave Edit, or go into it (on the last edited track, else the track menu). */
   toggleEdit(): void {
-    if (this.backingOpen) this.backingOpen = false;
+    if (this.editing) return this.setMode('play');
+    this.enterEdit();
+  }
+
+  /** The key the last edited track of the open song is remembered by. */
+  private trackKeyOf(i: number): string {
+    return this.songData?.tracks[i]?.id ?? `#${i}`;
+  }
+
+  /** The track last edited in the open song, if it still exists. */
+  get lastEditedTrack(): number | null {
+    const id = this.current ? this.lastEdited.get(this.current.id) : undefined;
+    if (id === undefined) return null;
+    const i = this.mixer.findIndex((_, i) => this.trackKeyOf(i) === id);
+    return i >= 0 ? i : null;
+  }
+
+  /** Edit track `track` (index); without one, the last edited track or the track menu. */
+  enterEdit(track?: number): void {
+    this.editMenuOpen = false;
+    if (!this.settings.display.tabEditor) return;
+    if (track === undefined) {
+      const last = this.lastEditedTrack;
+      if (last === null) {
+        if (this.editBlocker) return this.notify(this.editBlocker);
+        this.editMenuOpen = true;
+        return;
+      }
+      track = last;
+    }
     if (this.editing) {
-      void this.exitEdit(true);
+      const id = this.editSong?.tracks[track]?.id;
+      if (id && track !== this.editTrack) this.runEdit({ kind: 'editTrack', trackId: id });
       return;
     }
-    if (!this.settings.display.tabEditor) return;
     const why = this.editBlocker;
     if (why) return this.notify(why);
     if (this.current && this.current.format !== 'json') {
+      this.editTrackWhenLoaded = track;
       void this.convertToEditable(this.current);
       return;
     }
     if (this.current?.source === 'builtin' && this.songData) {
+      this.editTrackWhenLoaded = track;
       void this.copyExampleToEdit(this.current.title, this.songData);
       return;
     }
@@ -2729,20 +2802,16 @@ export class App {
     const p = this.player;
     if (!p) return;
     if (this.playing) p.pause();
-    const editable = (i: number) => !!song.tracks[i];
-    const fretted = (i: number) => ['guitar', 'bass'].includes(song.tracks[i]?.kind ?? '');
-    const shown = this.mixer.filter((m) => m.shown).map((m) => m.index);
-    // Prefer a shown guitar or bass, then any shown track, then the first guitar or bass, then track 1.
-    const firstFretted = song.tracks.findIndex((_, i) => fretted(i));
-    const track = shown.find(fretted) ?? shown.find(editable) ?? (firstFretted >= 0 ? firstFretted : 0);
-    this.shownBeforeEdit = shown;
+    if (!song.tracks[track]) track = 0;
+    if (this.practiceMode) this.togglePracticeMode();
     this.editTrack = track;
+    this.lastEdited.set(cur.id, this.trackKeyOf(track));
     const bar = this.timeline?.bars[this.bar]?.masterBarIndex ?? 0;
     this.editor = new EditorSession(song, song.tracks[track]!.id, { bar });
     this.editCaret = this.editor.caret;
     this.syncEditState();
     this.saveStatus = 'saved';
-    this.editing = true;
+    this.mode = 'edit';
     if (cur.source === 'shared') this.saving = null;
     else if (this.library.saveSong) {
       const s = this.saving?.id === cur.id ? this.saving : null;
@@ -2757,13 +2826,14 @@ export class App {
         chain: s?.chain ?? Promise.resolve(),
       };
     }
-    if (shown.join() !== String(track)) p.showTracks([track]);
+    p.showTracks([track]);
   }
 
-  /** Leave edit mode, saving any edits not saved yet. */
-  exitEdit(restoreTracks: boolean): Promise<void> {
+  /** Leave edit mode, saving any edits not saved yet. Play shows its own tracks again. */
+  exitEdit(reshow = true): Promise<void> {
     const ed = this.editor;
-    this.editing = false;
+    const wasEditing = this.editing;
+    if (wasEditing) this.mode = 'play';
     this.editCaret = null;
     this.editSelection = null;
     this.editor = null;
@@ -2776,8 +2846,10 @@ export class App {
     this.harmonizeOpen = false;
     this.harmonizeStrip = null;
     if (ed && ed.song !== this.songData) this.songData = ed.song;
-    if (restoreTracks && this.shownBeforeEdit?.length) this.player?.showTracks(this.shownBeforeEdit);
-    this.shownBeforeEdit = null;
+    if (wasEditing && reshow) {
+      const shown = this.mixer.filter((m) => m.shown).map((m) => m.index);
+      this.player?.showTracks(shown.length ? shown : [0]);
+    }
     return this.flushSave();
   }
 
@@ -2922,19 +2994,16 @@ export class App {
     const track = ed.song.tracks.findIndex((t) => t.id === ed.caret.trackId);
     if (track >= 0 && track !== this.editTrack) {
       this.editTrack = track;
+      if (this.current) this.lastEdited.set(this.current.id, ed.caret.trackId);
       if (out.changedFrom === null) p.showTracks([track]);
     }
     if (out.inspector) this.inspectorOpen = !this.inspectorOpen;
     this.bendPickerOpen = !!out.bendPicker && !this.bendPickerOpen;
     if (out.loop) this.loopWritten(out.loop[0], out.loop[1]);
     if (out.ask) void this.askClaude();
-    // Esc closes an open popup before it leaves edit mode.
-    if (out.exit && (this.inspectorOpen || this.diagnosticsOpen)) {
-      this.inspectorOpen = this.diagnosticsOpen = false;
-      return;
-    }
+    // Esc closes an open popup; it never leaves Edit (docs/27: the Play tab or E does).
     if (out.exit) {
-      void this.exitEdit(true);
+      this.inspectorOpen = this.diagnosticsOpen = false;
       return;
     }
     if (out.removed?.length) {
@@ -3113,7 +3182,7 @@ export class App {
   /** The open shared song's connection changed. */
   sharedStateChanged(state: ConnectionState, why?: string): void {
     if (state === 'offline' && this.editing && this.current?.source === 'shared') {
-      void this.exitEdit(true);
+      void this.exitEdit();
       this.notify('Connection lost. Editing this shared song pauses until it’s back; you can still play it.');
     } else if (state === 'gone') this.notify(why ?? 'This song is no longer shared with you.');
   }
@@ -3182,8 +3251,6 @@ export class App {
             reverb: 1,
           };
     });
-    if (this.shownBeforeEdit)
-      this.shownBeforeEdit = this.shownBeforeEdit.map((i) => song.tracks.findIndex((t) => t.id === before[i])).filter((i) => i >= 0);
     this.player?.setPrograms(this.programOverrides);
   }
 
@@ -3405,6 +3472,9 @@ export class App {
 /** Player actions whose keys still work in Edit mode. */
 export const EDIT_PASSTHROUGH = new Set<Action>([
   'playPause',
+  'modePlay',
+  'modeEdit',
+  'modeTracks',
   'help',
   'palette',
   'editMode',
