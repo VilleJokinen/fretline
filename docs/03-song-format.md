@@ -256,7 +256,7 @@ Rules: no two notes in one beat on the same string; a `tie` note MUST match a so
 "bend": { "type": "custom", "points": [[0, 0], [30, 4], [60, 4]] }
 ```
 
-`points` are `[offset 0–60, value in quarter-tones]` (4 = whole step), matching alphaTab's bend model (verified in 1.9.0). Custom values range 0–12.
+`points` are `[offset 0–60, value in quarter-tones]` (4 = whole step), matching alphaTab's bend model (verified in 1.9.0). Custom values range 0–12. Every point plays: alphaTab 1.9.0 would merge a 3- or 4-point custom bend or whammy into a preset glide, so the converter pads curved ones to 5 points.
 
 ### Whammy (beat-level)
 

@@ -23,3 +23,37 @@ test('errors name the op', () => {
   expect(() => applyPatch({ a: 1 }, [{ op: 'test', path: '/a', value: 2 }])).toThrow(/test failed/);
   expect(() => applyPatch({ a: 1 }, [{ op: 'replace', path: 'a', value: 2 }])).toThrow(/JSON pointer/);
 });
+
+test('test compares objects by value, not key order', () => {
+  const doc = {
+    n: {
+      s: 3,
+      f: 17,
+      tech: ['slide', 'vibrato'],
+      bend: {
+        type: 'custom',
+        points: [
+          [0, 0],
+          [30, 4],
+        ],
+      },
+    },
+  };
+  const same = {
+    bend: {
+      points: [
+        [0, 0],
+        [30, 4],
+      ],
+      type: 'custom',
+    },
+    tech: ['slide', 'vibrato'],
+    f: 17,
+    s: 3,
+  };
+  expect(() => applyPatch(doc, [{ op: 'test', path: '/n', value: same }])).not.toThrow();
+  expect(() => applyPatch(doc, [{ op: 'test', path: '/n', value: { ...same, f: 16 } }])).toThrow(/test failed at \/n: it is/);
+  expect(() => applyPatch(doc, [{ op: 'test', path: '/n', value: { ...same, extra: 1 } }])).toThrow(/test failed/);
+  expect(() => applyPatch(doc, [{ op: 'test', path: '/n/tech', value: ['vibrato', 'slide'] }])).toThrow(/test failed/);
+  expect(() => applyPatch({ a: [1] }, [{ op: 'test', path: '/a', value: { 0: 1 } }])).toThrow(/test failed/);
+});
