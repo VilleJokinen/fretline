@@ -155,7 +155,7 @@ function note(n: Note): string {
 function bendPoints(b: Bend): number[] {
   switch (b.type) {
     case 'custom':
-      return b.points.flat();
+      return keepPoints(b.points).flat();
     case 'bendRelease': {
       const a = BEND_AMOUNTS[b.amount];
       return [0, 0, 20, a, 40, a, 60, 0];
@@ -169,10 +169,25 @@ function bendPoints(b: Bend): number[] {
   }
 }
 
+/**
+ * alphaTab 1.9.0 (Note.finish / Beat.finish) classifies a custom bend or whammy of 3 or 4 points
+ * as a preset and drops its middle points, so [[0,0],[30,4],[60,4]] plays as one glide over the
+ * whole note. It never touches 5 or more points, so a curve that isn't a straight line gets its
+ * last point repeated up to 5. The repeats are zero-length and play nothing.
+ */
+function keepPoints(points: [number, number][]): [number, number][] {
+  if (points.length < 3 || points.length > 4) return points;
+  const [o0, v0] = points[0]!;
+  const [o1, v1] = points.at(-1)!;
+  const straight = points.every(([o, v]) => o1 === o0 || Math.abs(v - (v0 + ((v1 - v0) * (o - o0)) / (o1 - o0))) < 1e-9);
+  if (straight) return points;
+  return [...points, ...Array<[number, number]>(5 - points.length).fill(points.at(-1)!)];
+}
+
 function whammyPoints(w: Whammy): number[] {
   switch (w.type) {
     case 'custom':
-      return w.points.flat();
+      return keepPoints(w.points).flat();
     case 'dive':
       return [0, 0, 60, w.amount];
     case 'dip':
