@@ -243,7 +243,10 @@ function cleanPoints(points: { offset: number; value: number }[], min: number, m
     const offset = Math.min(60, Math.max(0, Math.round(p.offset)));
     if (offset < last) continue;
     last = offset;
-    out.push([offset, Math.min(max, Math.max(min, Math.round(p.value)))]);
+    const value = Math.min(max, Math.max(min, Math.round(p.value)));
+    const prev = out.at(-1);
+    if (prev && prev[0] === offset && prev[1] === value) continue; // to-alphatex pads with repeats
+    out.push([offset, value]);
   }
   if (out.length > 16) out.length = 16;
   return out.length >= 2 ? out : null;

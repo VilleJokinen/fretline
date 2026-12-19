@@ -69,6 +69,20 @@ function remove(doc: unknown, path: string): unknown {
   return v;
 }
 
+/** RFC 6902 equality: same JSON value, object key order ignored. */
+function equal(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    return a.every((x, i) => equal(x, b[i]));
+  }
+  const ka = Object.keys(a).filter((k) => (a as Record<string, unknown>)[k] !== undefined);
+  const kb = Object.keys(b).filter((k) => (b as Record<string, unknown>)[k] !== undefined);
+  if (ka.length !== kb.length) return false;
+  return ka.every((k) => Object.hasOwn(b, k) && equal((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
+}
+
 export function applyPatch<T>(doc: T, ops: PatchOp[]): T {
   const out = structuredClone(doc);
   ops.forEach((op, i) => {
@@ -94,9 +108,14 @@ export function applyPatch<T>(doc: T, ops: PatchOp[]): T {
           if (op.from === undefined) throw new ToolError('E_PATCH', '"copy" needs "from".');
           add(out, op.path, structuredClone(get(out, op.from)));
           break;
-        case 'test':
-          if (JSON.stringify(get(out, op.path)) !== JSON.stringify(op.value)) throw new ToolError('E_PATCH', `test failed at ${op.path}.`);
+        case 'test': {
+          const actual = get(out, op.path);
+          if (!equal(actual, op.value)) {
+            const shown = JSON.stringify(actual);
+            throw new ToolError('E_PATCH', `test failed at ${op.path}: it is ${shown.length > 300 ? `${shown.slice(0, 300)}…` : shown}.`);
+          }
           break;
+        }
         default:
           throw new ToolError('E_PATCH', `Unknown op "${(op as { op: string }).op}".`);
       }

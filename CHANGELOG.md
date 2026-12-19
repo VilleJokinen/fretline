@@ -4,6 +4,11 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ## [Unreleased]
 
+### Fixed
+
+- Custom bends and whammy with 3 or 4 points play every point. A bend up then hold, like `[[0, 0], [30, 4], [60, 4]]`, used to glide across the whole note and sound flat.
+- MCP `patch_song`: a `test` op on an object no longer fails when only the key order differs from the song.
+
 ## [0.12.0] - 2026-12-17
 
 Multi-select techniques, shared-song edit fixes, and a +N badge for shared participants.
