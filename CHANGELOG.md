@@ -4,10 +4,33 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-19
+
+Backing tracks, and the player is now split into Play, Edit and Tracks modes.
+
+### Added
+
+- Backing tracks: import audio clips (decoded and stored with the song), play them in sync with the song, line them up with the tab in the Tracks mode, and get a Backing stem and a mix in WAV export. Works in the browser build too.
+- `.fretline` bundles carry the song's backing clips (audio byte for byte); a checkbox on Share leaves them out. Bundle import streams takes and clips to disk instead of reading each file whole.
+- Tracks mode lists every song track with its mixer controls, a Synth button and its takes. Selecting a take opens an inspector: play, rename, nudge offset, Auto-align, Use for new takes, Transcribe to tab (Experimental), Export, Delete. Ctrl+Z undoes take changes made there.
+- Record from Play or Tracks (Input popover), a Mix popover, a backing clip can be used as a take, and a take can be copied to the clips.
+- Edit mode: the caret is remembered per track, Ctrl+PageUp/PageDown cycle the edited track, leaving Edit and coming back keeps caret and undo, and Only this track solos the edited track while editing.
+- Ctrl+1/2/3 switch between Play, Edit and Tracks; E returns to the track last edited.
+
+### Changed
+
+- Edit is its own mode and shows only the track chosen from the Edit tab's menu, so it never changes which tracks Play shows. Esc no longer leaves a mode.
+- The toolbar's Tracks button is now Track setup, and the dialog no longer has an edit-track choice.
+
 ### Fixed
 
 - Custom bends and whammy with 3 or 4 points play every point. A bend up then hold, like `[[0, 0], [30, 4], [60, 4]]`, used to glide across the whole note and sound flat.
 - MCP `patch_song`: a `test` op on an object no longer fails when only the key order differs from the song.
+- Removing the track being edited moves the caret to the track in its place, with a toast, instead of throwing.
+
+### Notes
+
+- Reinstall the Fretline extension in Claude Desktop (Settings → Claude → Install in Claude Desktop) to get the `patch_song` fix.
 
 ## [0.12.0] - 2026-12-17
 
@@ -294,7 +317,10 @@ First public release.
 
 - Windows x64 only. Installers and binaries are not code-signed, so SmartScreen warns on first run.
 
-[Unreleased]: https://github.com/VilleJokinen/fretline/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/VilleJokinen/fretline/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/VilleJokinen/fretline/compare/v0.12.0...v0.13.0
+[0.12.0]: https://github.com/VilleJokinen/fretline/compare/v0.11.0...v0.12.0
+[0.11.0]: https://github.com/VilleJokinen/fretline/compare/v0.10.1...v0.11.0
 [0.9.0]: https://github.com/VilleJokinen/fretline/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/VilleJokinen/fretline/compare/v0.7.0...v0.8.0
 [0.5.0]: https://github.com/VilleJokinen/fretline/compare/v0.4.3...v0.5.0
