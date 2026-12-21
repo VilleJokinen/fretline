@@ -10,8 +10,10 @@ import { Takes, type Blobs } from './takes.ts';
 import { accountsFor, handleAccounts, type AccountsEnv } from './accounts/routes.ts';
 import { d1 } from './accounts/db.ts';
 import { gateRoomCall, RoomIndex, roomHooks } from './accounts/rooms.ts';
+import { Billing } from './billing/billing.ts';
+import { handleBilling, type BillingEnv } from './billing/routes.ts';
 
-export interface Env extends AccountsEnv {
+export interface Env extends AccountsEnv, BillingEnv {
   ROOMS: DurableObjectNamespace<RoomObject>;
   ALLOWED_ORIGINS?: string;
   JURISDICTION?: string;
@@ -91,6 +93,8 @@ export default {
         },
       );
     }
+    // Server-to-server (Polar): no CORS headers.
+    if (parts[0] === 'api' && parts[1] === 'billing') return handleBilling(req, parts, env);
     if (parts[0] !== 'api' || parts[1] !== 'rooms') return json({ error: 'Not found.' }, 404, h);
 
     const accounts = await accountsFor(env).catch(() => null);
@@ -143,6 +147,7 @@ export default {
   async scheduled(_c: ScheduledController, env: Env): Promise<void> {
     const accounts = await accountsFor(env).catch(() => null);
     await accounts?.purge();
+    if (env.ACCOUNTS) await new Billing(d1(env.ACCOUNTS)).purge();
   },
 } satisfies ExportedHandler<Env>;
 
