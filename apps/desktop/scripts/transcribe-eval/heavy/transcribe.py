@@ -1,10 +1,10 @@
 """Heavy transcription models for the offline comparison (heavy/README.md).
 
 Usage: python transcribe.py <model> <list.txt> <out-dir>
-  model:   ymt3-moe | ymt3-plus | crnn-gaps | crnn-fl, or a CRNN with -onnx (exported to ONNX and run
-           with onnxruntime, the way an app would), e.g. crnn-gaps-onnx, or -raw (no notes: the model's
-           four outputs, deframed, in <stem>.bin as u32 frames then onset, offset, frame and
-           velocity, frames x 88 f32 each, for the app's own decoding in song-core)
+  model:   ymt3-moe | ymt3-plus | crnn-gaps, or crnn-gaps-onnx (exported to ONNX and run with
+           onnxruntime, the way an app would), or crnn-gaps-raw (no notes: the model's four
+           outputs, deframed, in <stem>.bin as u32 frames then onset, offset, frame and velocity,
+           frames x 88 f32 each)
   list:    one WAV path per line
   out-dir: <wav stem>.json per file: {"notes": [[onset_s, offset_s, midi, program], ...],
            "audio_s": ..., "infer_s": ...}; files already there are skipped.
@@ -39,7 +39,7 @@ YMT3 = {
     # YMT3+: the plain T5 encoder variant (smaller, faster).
     "ymt3-plus": ("notask_all_cross_v6_xk2_amp0811_gm_ext_plus_nops_b72@model.ckpt", []),
 }
-CRNN = {"crnn-gaps": "guitar-gaps.pth", "crnn-fl": "guitar-fl.pth"}
+CRNN = {"crnn-gaps": "guitar-gaps.pth"}
 RAW_OUT = pathlib.Path(".")
 
 

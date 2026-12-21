@@ -31,8 +31,8 @@ import type { KeyValueStore } from '../settings/settings.ts';
 import type { TokenStore } from '../account/account.svelte.ts';
 import type { UpdateInfo, UpdateProgress } from '../runtime/updates.ts';
 import type { SoundFontBackend, SoundFontFile } from '../player/soundfonts.ts';
-import type { GuitarModelStatus, InputDevice, InputLevel, OpenedInput, RecorderBackend, RecordingInfo } from '../recording/backend.ts';
-import type { Activations, CrnnOutputs } from '@fretline/song-core';
+import type { InputDevice, InputLevel, OpenedInput, RecorderBackend, RecordingInfo } from '../recording/backend.ts';
+import type { Activations } from '@fretline/song-core';
 import { f32FromBytes } from '../recording/wav.ts';
 import { BackingImportError, type BackingBackend, type BackingSource } from '../backing/backend.ts';
 import type { ImportedFile } from '../backing/clips.ts';
@@ -372,41 +372,6 @@ export class TauriRecorder implements RecorderBackend {
     const all = f32FromBytes(new Uint8Array(buf, 4));
     const n = frames * 88;
     return { frames, note: all.subarray(0, n), onset: all.subarray(n, 2 * n) };
-  }
-
-  async crnn(audio: Float32Array): Promise<CrnnOutputs> {
-    const body = new Uint8Array(audio.buffer, audio.byteOffset, audio.byteLength);
-    const buf = await invoke<ArrayBuffer>('transcribe_crnn', body);
-    const frames = new DataView(buf).getUint32(0, true);
-    const all = f32FromBytes(new Uint8Array(buf, 4));
-    const n = frames * 88;
-    return {
-      model: 'crnn',
-      frames,
-      onset: all.subarray(0, n),
-      offset: all.subarray(n, 2 * n),
-      frame: all.subarray(2 * n, 3 * n),
-      velocity: all.subarray(3 * n, 4 * n),
-    };
-  }
-
-  guitarModelStatus(): Promise<GuitarModelStatus> {
-    return invoke<GuitarModelStatus>('transcribe_model_status');
-  }
-
-  async guitarModelDownload(onProgress: (fraction: number) => void): Promise<void> {
-    const stop = await listen<[number, number]>('transcribe-model:progress', (e) =>
-      onProgress(e.payload[1] ? e.payload[0] / e.payload[1] : 0),
-    );
-    try {
-      await invoke('transcribe_model_download');
-    } finally {
-      stop();
-    }
-  }
-
-  async guitarModelRemove(): Promise<void> {
-    await invoke('transcribe_model_remove');
   }
 
   onLevel(fn: (l: InputLevel) => void): Promise<() => void> {
