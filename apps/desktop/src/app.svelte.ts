@@ -52,6 +52,7 @@ import {
   EditError,
 } from '@fretline/song-core';
 import { SharedSongs } from './shared/shared.svelte.ts';
+import { Account, LocalTokens, MemoryTokens, type TokenStore } from './account/account.svelte.ts';
 import { parseInvite, type ConnectionState } from './shared/client.ts';
 import { EditorSession, songIsEmpty } from './editor/editor.ts';
 import { harmonize, refinePrompt, type HarmonizeRequest } from './editor/harmonize.ts';
@@ -386,6 +387,8 @@ export class App {
   readonly backing: BackingSession | null;
   /** Shared songs (docs/22): the library group, the live connection to the open one. */
   readonly shared: SharedSongs;
+  /** Optional account (docs/28): nothing needs it yet. */
+  readonly account: Account;
   /** A bandmate's change waiting for the next bar while playing (so playback doesn't stutter). */
   private remotePending: Song | null = null;
   private remoteTimer: ReturnType<typeof setTimeout> | null = null;
@@ -427,10 +430,16 @@ export class App {
     readonly soundFonts: SoundFontBackend = new MemorySoundFonts(),
     private readonly recorderBackend?: RecorderBackend,
     backingBackend?: BackingBackend,
+    tokens: TokenStore = typeof localStorage !== 'undefined' ? new LocalTokens() : new MemoryTokens(),
   ) {
     this.rec = recorderBackend ? new RecordSession(this, recorderBackend) : null;
     this.backing = backingBackend ? new BackingSession(this, backingBackend) : null;
     this.shared = new SharedSongs(this, store);
+    this.account = new Account(store, tokens, {
+      server: () => this.settings.sharing.server,
+      deviceLabel: runtime ? 'Windows app' : 'Browser',
+      dev: !!import.meta.env?.DEV,
+    });
     this.stats = new StatsWriter(statsBackend);
     this.recorder = new PracticeRecorder((id, events) => {
       this.stats.write(id, events);
@@ -672,6 +681,7 @@ export class App {
     if (this.onBeforeClose) this.onBeforeClose(beforeClose);
     else window.addEventListener('pagehide', () => void beforeClose());
     await this.shared.load();
+    void this.account.load().catch((e) => console.error('loading the account failed', e));
     await this.refreshLibrary();
     // The browser build opened from an invite link: offer to join.
     if (typeof location !== 'undefined' && parseInvite(location.hash)) {

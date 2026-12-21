@@ -1,0 +1,211 @@
+// The app's account store (docs/28 §10) against the real account server code, in process.
+
+import { Database } from 'bun:sqlite';
+import { beforeAll, describe, expect, test } from 'bun:test';
+import { plugin } from 'bun';
+import { compileModule } from 'svelte/compiler';
+import { Accounts } from '../../sync/src/accounts/accounts.ts';
+import { importSigner, newKeyPair } from '../../sync/src/accounts/cert.ts';
+import type { Db } from '../../sync/src/accounts/db.ts';
+import { DevMailer } from '../../sync/src/accounts/mail.ts';
+import { handleAccounts } from '../../sync/src/accounts/routes.ts';
+import { httpAccountApi } from '../src/account/api.ts';
+import { peekCert, verifyCert } from '../src/account/cert.ts';
+import { MemoryStore } from '../src/settings/settings.ts';
+
+plugin({
+  name: 'svelte-rune-modules',
+  setup(build) {
+    build.onLoad({ filter: /\.svelte\.ts$/ }, async ({ path }) => {
+      const js = new Bun.Transpiler({ loader: 'ts' }).transformSync(await Bun.file(path).text());
+      return { contents: compileModule(js, { filename: path, generate: 'client' }).js.code, loader: 'js' };
+    });
+  },
+});
+
+let mod: typeof import('../src/account/account.svelte.ts');
+beforeAll(async () => {
+  mod = await import('../src/account/account.svelte.ts');
+});
+
+function sqlite(): Db {
+  const db = new Database(':memory:');
+  return {
+    all: async (q, ...b) => db.query(q).all(...b) as never,
+    run: async (q, ...b) => ({ changes: db.query(q).run(...b).changes }),
+    batch: async (stmts) => db.transaction(() => stmts.forEach(([q, ...b]) => db.query(q).run(...b)))(),
+  };
+}
+
+const SERVER = 'http://localhost:8787';
+
+async function setup() {
+  const keys = await newKeyPair();
+  const mailer = new DevMailer();
+  let now = 1_800_000_000_000;
+  const accounts = new Accounts({ db: sqlite(), mailer, signer: await importSigner('dev', keys.privateKey), ipSalt: 's', now: () => now });
+  let online = true;
+  const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s });
+  const fetcher = async (url: string, init: RequestInit) => {
+    if (!online) throw new TypeError('offline');
+    const req = new Request(url, init);
+    return handleAccounts(req, new URL(url).pathname.split('/').filter(Boolean), async () => accounts, json);
+  };
+  const store = new MemoryStore();
+  const tokens = new mod.MemoryTokens();
+  const make = (dev = true) =>
+    new mod.Account(store, tokens, {
+      server: () => SERVER,
+      deviceLabel: 'Test app',
+      dev,
+      api: (base) => httpAccountApi(base, fetcher),
+      now: () => now,
+    });
+  const code = () => /^\s+(\d{6})$/m.exec(mailer.sent.at(-1)!.text)![1]!;
+  const signIn = async (a: InstanceType<typeof mod.Account>, email = 'ville@example.com') => {
+    await a.sendCode(email);
+    expect(a.step).toBe('code');
+    expect(await a.verify(code())).toBe(true);
+  };
+  return {
+    accounts,
+    keys,
+    store,
+    tokens,
+    make,
+    code,
+    signIn,
+    mailer,
+    setOnline: (v: boolean) => (online = v),
+    tick: (ms: number) => (now += ms),
+  };
+}
+
+describe('account store', () => {
+  test('signed out by default; no server means no sign-in', async () => {
+    const store = new MemoryStore();
+    const a = new mod.Account(store, new mod.MemoryTokens(), { server: () => '', deviceLabel: 'x' });
+    await a.load();
+    expect(a.status).toBe('signedOut');
+    expect(a.pro).toBe(false);
+    expect(a.hasServer).toBe(false);
+  });
+
+  test('sign in, Pro from the certificate, and it survives a restart offline', async () => {
+    const t = await setup();
+    const a = t.make();
+    await t.signIn(a);
+    expect(a.status).toBe('signedIn');
+    expect(a.email).toBe('ville@example.com');
+    expect(a.pro).toBe(false);
+    expect(await t.tokens.get('session')).toBeTruthy();
+
+    const me = await t.accounts.auth(await t.tokens.get('session'));
+    await t.accounts.setEntitlements(me.account.id, { pro: true, bandsUntil: null });
+    await a.refresh(true);
+    expect(a.pro).toBe(true);
+
+    // A year later, offline, on a fresh start: Pro still on.
+    t.setOnline(false);
+    t.tick(365 * 24 * 3600_000);
+    const b = t.make();
+    await b.load();
+    expect(b.status).toBe('signedIn');
+    expect(b.pro).toBe(true);
+  });
+
+  test('a release build trusts no server key: signed in, but no Pro until the real key ships', async () => {
+    const t = await setup();
+    const a = t.make(false);
+    await t.signIn(a);
+    const me = await t.accounts.auth(await t.tokens.get('session'));
+    await t.accounts.setEntitlements(me.account.id, { pro: true, bandsUntil: null });
+    await a.refresh(true);
+    expect(a.status).toBe('signedIn');
+    expect(a.pro).toBe(false);
+    // With the key in the trusted list it checks out.
+    const saved = t.store.get('account') as { cert: string };
+    expect(await verifyCert(saved.cert, { dev: t.keys.publicKey })).not.toBeNull();
+  });
+
+  test('a refund reaches the app at the next online refresh', async () => {
+    const t = await setup();
+    const a = t.make();
+    await t.signIn(a);
+    const me = await t.accounts.auth(await t.tokens.get('session'));
+    await t.accounts.setEntitlements(me.account.id, { pro: true, bandsUntil: null });
+    await a.refresh(true);
+    expect(a.pro).toBe(true);
+    await t.accounts.setEntitlements(me.account.id, { pro: false, bandsUntil: null });
+    // Not due yet: no refresh on start.
+    const b = t.make();
+    await b.load();
+    expect(b.pro).toBe(true);
+    t.tick(8 * 24 * 3600_000);
+    const c = t.make();
+    await c.load();
+    await c.refresh(false);
+    expect(c.pro).toBe(false);
+    expect(peekCert((t.store.get('account') as { cert: string }).cert)!.pro).toBe(false);
+  });
+
+  test('a wrong code shows the server’s message and keeps the form', async () => {
+    const t = await setup();
+    const a = t.make();
+    await a.sendCode('ville@example.com');
+    const wrong = t.code() === '000000' ? '111111' : '000000';
+    expect(await a.verify(wrong)).toBe(false);
+    expect(a.error).toMatch(/4 tries left/);
+    expect(a.step).toBe('code');
+    expect(a.status).toBe('signedOut');
+  });
+
+  test('offline sign-out clears the device at once and revokes later', async () => {
+    const t = await setup();
+    const a = t.make();
+    await t.signIn(a);
+    const token = (await t.tokens.get('session'))!;
+    t.setOnline(false);
+    await a.signOut();
+    expect(a.status).toBe('signedOut');
+    expect(await t.tokens.get('session')).toBeNull();
+    expect(t.store.get('account')).toBeNull();
+    expect(await t.accounts.session(token)).not.toBeNull();
+    t.setOnline(true);
+    await t.make().load();
+    await Bun.sleep(0);
+    expect(await t.accounts.session(token)).toBeNull();
+    expect(await t.tokens.get('revoke')).toBeNull();
+  });
+
+  test('signed out elsewhere: the next refresh signs this device out', async () => {
+    const t = await setup();
+    const a = t.make();
+    await t.signIn(a);
+    const other = t.make();
+    await t.signIn(other);
+    // Both instances share storage here; sign out everywhere from a third session's view.
+    const me = await t.accounts.auth(await t.tokens.get('session'));
+    await t.accounts.signOut(me, true);
+    await a.refresh(true);
+    expect(a.status).toBe('signedOut');
+    expect(a.notice).toMatch(/signed out/);
+  });
+
+  test('download my data and delete the account', async () => {
+    const t = await setup();
+    const a = t.make();
+    await t.signIn(a);
+    const text = await a.exportData();
+    expect(JSON.parse(text!).account.email).toBe('ville@example.com');
+    expect(text).not.toContain((await t.tokens.get('session'))!);
+    await a.startDelete();
+    expect(a.deleting).toBe(true);
+    expect(t.mailer.sent.at(-1)!.subject).toMatch(/deleting/);
+    expect(await a.confirmDelete(t.code())).toBe(true);
+    expect(a.status).toBe('signedOut');
+    expect(a.notice).toMatch(/songs are still here/);
+    // Signing in again makes a new account.
+    await t.signIn(t.make(), 'ville@example.com');
+  });
+});

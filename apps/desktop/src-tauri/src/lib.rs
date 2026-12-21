@@ -2,6 +2,7 @@
 //! debounced watcher on `library/` that tells the UI about outside changes
 //! (for example songs written by the MCP server).
 
+mod account;
 mod backing;
 mod crnn;
 mod flac;
@@ -540,6 +541,22 @@ fn export_dir(title: String, stamp: String, parent: Option<String>) -> Result<St
         set.insert(dir.clone());
     }
     Ok(dir.display().to_string())
+}
+
+#[tauri::command]
+async fn account_secret_get(name: String) -> Result<Option<String>, String> {
+    blocking(move || account::secret_get(&name)).await
+}
+
+#[tauri::command]
+async fn account_secret_set(name: String, value: Option<String>) -> Result<(), String> {
+    blocking(move || account::secret_set(&name, value.as_deref())).await
+}
+
+/// Save the account's data export (GDPR) in the default export folder.
+#[tauri::command]
+async fn account_export_save(text: String) -> Result<String, String> {
+    blocking(move || account::save_export(&default_export_parent()?, &text)).await
 }
 
 /// The default export folder, shown in Settings.
@@ -1105,6 +1122,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             data_dir,
+            account_secret_get,
+            account_secret_set,
+            account_export_save,
             library_list,
             library_entry,
             library_read,

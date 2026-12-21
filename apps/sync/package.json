@@ -5,7 +5,7 @@
   "license": "GPL-3.0-or-later",
   "type": "module",
   "scripts": {
-    "dev": "bunx wrangler@4.173.1 dev --var JURISDICTION:none",
+    "dev": "bunx wrangler@4.173.1 dev --var JURISDICTION:none --var DEV:1 --var MAIL_TRANSPORT:dev",
     "deploy": "bunx wrangler@4.173.1 deploy",
     "check": "tsc -p . --noEmit"
   },

@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  export type SettingsSection = 'general' | 'audio' | 'practice' | 'claude' | 'sharing' | 'shortcuts' | 'updates';
+  export type SettingsSection = 'general' | 'audio' | 'practice' | 'claude' | 'account' | 'sharing' | 'shortcuts' | 'updates';
   /** The dialog reopens on the section used last (for this run of the app). */
   let lastSection: SettingsSection = 'general';
 </script>
@@ -48,6 +48,7 @@
     audio: 'M11 5 6 9H3v6h3l5 4V5zM16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12',
     practice: 'M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
     claude: 'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6',
+    account: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0',
     sharing: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 19a6 6 0 0 1 12 0M16 6a3 3 0 0 1 0 5M18 14a5 5 0 0 1 3 5',
     shortcuts: 'M3 7h18v10H3zM7 11h1M11 11h1M15 11h1M8 14h8',
     updates: 'M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5',
@@ -57,16 +58,30 @@
     audio: 'Audio',
     practice: 'Practice',
     claude: 'Claude',
+    account: 'Account',
     sharing: 'Sharing',
     shortcuts: 'Shortcuts',
     updates: 'Updates',
   };
   const sections = $derived(
-    (['general', 'audio', 'practice', 'claude', 'sharing', 'shortcuts', 'updates'] as const).filter(
+    (['general', 'audio', 'practice', 'claude', 'account', 'sharing', 'shortcuts', 'updates'] as const).filter(
       (s) => (s !== 'updates' || app.updater) && (s !== 'claude' || app.claude),
     ),
   );
   let section = $state<SettingsSection>(lastSection);
+  // Account forms (docs/28 §10).
+  const account = $derived(app.account);
+  let accountEmail = $state('');
+  let accountCode = $state('');
+  let deleteCode = $state('');
+  const fmtDate = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  const plan = $derived.by(() => {
+    const bands = account.bandsUntil && account.bandsUntil > Date.now() ? `Bands until ${fmtDate(account.bandsUntil)}` : '';
+    return [account.pro ? 'Pro' : '', bands].filter(Boolean).join(' · ') || 'Free';
+  });
+  $effect(() => {
+    if (current === 'account' && account.status === 'signedIn') void account.refresh(true);
+  });
   const current = $derived(sections.includes(section) ? section : 'general');
   function go(s: SettingsSection) {
     if (s !== 'audio') closeCalibration();
@@ -718,6 +733,96 @@
             </p>
           </details>
         {/if}
+      {:else if current === 'account'}
+        {#if account.status === 'signedIn'}
+          <h4>Signed in</h4>
+          <div class="row">
+            <span class="text">
+              <span class="lbl">{account.email}</span>
+              <span class="sub">Plan: {plan}</span>
+            </span>
+            <button onclick={() => void account.signOut()} disabled={account.busy}>Sign out</button>
+          </div>
+          {#if account.sessions.length}
+            <h4>Signed-in devices</h4>
+            {#each account.sessions as s (s.id)}
+              <div class="row">
+                <span class="text">
+                  <span class="lbl">{s.label}{s.current ? ' (this one)' : ''}</span>
+                  <span class="sub">Signed in {fmtDate(s.created)} · last used {fmtDate(s.lastUsed)}</span>
+                </span>
+              </div>
+            {/each}
+          {/if}
+          <div class="actions">
+            <button onclick={() => void account.signOut(true)} disabled={account.busy}>Sign out everywhere</button>
+            <button onclick={() => void account.downloadData()} disabled={account.busy}>Download my data</button>
+          </div>
+          <h4>Delete account</h4>
+          {#if account.deleting}
+            <p class="sub">
+              Enter the code we mailed you to delete your account and everything the server keeps about it. Your songs on this device stay, and so does
+              everything that works without an account.
+            </p>
+            <form
+              class="inline"
+              onsubmit={async (e) => {
+                e.preventDefault();
+                if (await account.confirmDelete(deleteCode)) deleteCode = '';
+              }}
+            >
+              <input type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="6-digit code" aria-label="Delete code" bind:value={deleteCode} />
+              <button class="danger" type="submit" disabled={account.busy || deleteCode.trim().length < 6}>Delete my account</button>
+              <button type="button" onclick={() => account.cancelDelete()}>Cancel</button>
+            </form>
+          {:else}
+            <div class="row">
+              <span class="sub">Deletes your account and what the server keeps about it. Songs on this device stay.</span>
+              <button onclick={() => void account.startDelete()} disabled={account.busy}>Delete account…</button>
+            </div>
+          {/if}
+        {:else}
+          <p class="sub">Optional. An account is only needed for Pro and Bands. Everything else works without one.</p>
+          {#if !account.hasServer}
+            <p class="sub">
+              Accounts need a server. Set one under <button class="link" onclick={() => go('sharing')}>Sharing</button>.
+            </p>
+          {:else if account.step === 'email'}
+            <form
+              class="inline"
+              onsubmit={(e) => {
+                e.preventDefault();
+                void account.sendCode(accountEmail);
+              }}
+            >
+              <input type="email" autocomplete="email" placeholder="you@example.com" aria-label="Email" bind:value={accountEmail} />
+              <button class="primary" type="submit" disabled={account.busy || !accountEmail.trim()}>Send code</button>
+            </form>
+            <p class="sub">We mail you a 6-digit code. No password.</p>
+          {:else}
+            <form
+              class="inline"
+              onsubmit={async (e) => {
+                e.preventDefault();
+                if (await account.verify(accountCode)) accountCode = '';
+              }}
+            >
+              <input type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="6-digit code" aria-label="Sign-in code" bind:value={accountCode} />
+              <button class="primary" type="submit" disabled={account.busy || accountCode.trim().length < 6}>Sign in</button>
+            </form>
+            <div class="actions">
+              <button onclick={() => void account.sendCode(account.pendingEmail)} disabled={account.busy}>Send a new code</button>
+              <button onclick={() => account.cancelCode()}>Use another address</button>
+            </div>
+          {/if}
+        {/if}
+        {#if account.error}<p class="warn" role="alert">{account.error}</p>{/if}
+        {#if account.notice}<p class="ok" role="status">{account.notice}</p>{/if}
+        <h4>Privacy</h4>
+        <p class="sub">
+          The server keeps your email address, what you own and the devices you signed in on, in the EU. Sign-in mail is sent through Resend. Download your
+          data or delete your account here at any time.
+        </p>
       {:else if current === 'sharing'}
         <h4>You</h4>
         <label class="row">
@@ -1140,6 +1245,26 @@
   }
   .inline input[type='search'] {
     flex: 1;
+  }
+  .inline input[type='email'] {
+    flex: 1;
+  }
+  .inline input[inputmode='numeric'] {
+    width: 9em;
+    letter-spacing: 0.15em;
+  }
+  .danger {
+    color: var(--danger);
+    border-color: var(--danger);
+  }
+  .link {
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--accent);
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
   }
   .calibrate {
     flex-direction: row;

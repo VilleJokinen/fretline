@@ -7,6 +7,7 @@
   import type { SoundFontBackend } from './player/soundfonts.ts';
   import type { RecorderBackend } from './recording/backend.ts';
   import type { BackingBackend } from './backing/backend.ts';
+  import type { TokenStore } from './account/account.svelte.ts';
   import RecordStrip from './components/RecordStrip.svelte';
   import Library from './components/Library.svelte';
   import Highway from './components/Highway.svelte';
@@ -51,6 +52,7 @@
     soundFonts,
     recorder,
     backing,
+    tokens,
   }: {
     store?: KeyValueStore;
     library?: LibraryBackend;
@@ -60,10 +62,11 @@
     soundFonts?: SoundFontBackend;
     recorder?: RecorderBackend;
     backing?: BackingBackend;
+    tokens?: TokenStore;
   } = $props();
 
   // svelte-ignore state_referenced_locally
-  const app = new App(store, library, runtime, stats, onBeforeClose, soundFonts, recorder, backing);
+  const app = new App(store, library, runtime, stats, onBeforeClose, soundFonts, recorder, backing, tokens);
   (window as unknown as { fretline: App }).fretline = app;
 
   let dragging = $state(false);

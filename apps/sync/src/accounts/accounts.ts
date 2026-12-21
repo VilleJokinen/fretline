@@ -1,0 +1,383 @@
+// Accounts (docs/28): sign-in by an emailed 6-digit code, long-lived sessions, signed entitlement
+// certificates, export and delete. Pure logic over the async `Db` seam, so tests run it on
+// bun:sqlite. Tokens and codes are stored only as SHA-256 hashes and never logged.
+
+import { CERT_REFRESH_MS, signCert, type Signer } from './cert.ts';
+import { SCHEMA, type Db, type DbRow, type Stmt } from './db.ts';
+import { codeMail, MailError, type Mailer } from './mail.ts';
+
+export class AccountError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export type Purpose = 'signin' | 'delete';
+
+export const ACCOUNT_LIMITS = {
+  codeMs: 10 * 60_000,
+  codeTries: 5,
+  /** A session not used for this long is gone. No absolute limit. */
+  sessionIdleMs: 180 * 24 * 3600_000,
+  /** `last_used` is written at most this often. */
+  touchMs: 24 * 3600_000,
+  sessionsPerAccount: 20,
+  mailPerEmail15m: 3,
+  mailPerEmailDay: 10,
+  mailPerIpHour: 10,
+  verifyPerIpHour: 30,
+  /** Default whole-server cap; Resend's free plan stops at 100 a day. */
+  mailPerDay: 90,
+} as const;
+
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+const DAY = 24 * HOUR;
+
+export interface AccountInfo {
+  id: string;
+  email: string;
+  created: number;
+  pro: boolean;
+  bandsUntil: number | null;
+}
+
+export interface SessionInfo {
+  id: string;
+  label: string;
+  created: number;
+  lastUsed: number;
+  current: boolean;
+}
+
+export interface Me {
+  account: AccountInfo;
+  /** Hash of the caller's session token. */
+  session: string;
+}
+
+export async function sha256(text: string): Promise<string> {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(d)].map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+
+function randomToken(): string {
+  const b = new Uint8Array(32);
+  crypto.getRandomValues(b);
+  return btoa(String.fromCharCode(...b))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+}
+
+const B32 = 'abcdefghijklmnopqrstuvwxyz234567';
+function randomId(): string {
+  const b = new Uint8Array(16);
+  crypto.getRandomValues(b);
+  return [...b].map((x) => B32[x & 31]).join('');
+}
+
+/** Six digits, uniform. */
+function randomCode(): string {
+  const b = new Uint32Array(1);
+  for (;;) {
+    crypto.getRandomValues(b);
+    if (b[0]! < 4_294_000_000) return String(b[0]! % 1_000_000).padStart(6, '0');
+  }
+}
+
+function sameText(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+
+const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,63}$/;
+
+export function normalEmail(v: unknown): string {
+  const e = typeof v === 'string' ? v.trim().toLowerCase() : '';
+  if (e.length > 254 || !EMAIL.test(e)) throw new AccountError(400, 'That doesn’t look like an email address.');
+  return e;
+}
+
+function label(v: unknown): string {
+  const s = typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, 60) : '';
+  return s || 'Unknown device';
+}
+
+const toInfo = (r: DbRow): AccountInfo => ({
+  id: r.id as string,
+  email: r.email as string,
+  created: r.created as number,
+  pro: r.pro === 1,
+  bandsUntil: (r.bands_until as number | null) ?? null,
+});
+
+export interface AccountsOptions {
+  db: Db;
+  mailer: Mailer | null;
+  signer: Signer;
+  /** Salt for hashing IP addresses in the rate counters. */
+  ipSalt: string;
+  appName?: string;
+  mailPerDay?: number;
+  now?: () => number;
+}
+
+export class Accounts {
+  private readonly db: Db;
+  private readonly now: () => number;
+  private ready: Promise<void> | null = null;
+
+  constructor(private readonly o: AccountsOptions) {
+    this.db = o.db;
+    this.now = o.now ?? (() => Date.now());
+  }
+
+  private schema(): Promise<void> {
+    this.ready ??= this.db.batch(SCHEMA.map((q): Stmt => [q])).catch((e) => {
+      this.ready = null;
+      throw e;
+    });
+    return this.ready;
+  }
+
+  // ── Rate counters ────────────────────────────────────────────────────────────────────────
+
+  private async over(k: string, windowMs: number, max: number): Promise<Stmt | null> {
+    const win = Math.floor(this.now() / windowMs) * windowMs;
+    const r = await this.db.all('SELECT n FROM rate WHERE k = ? AND win = ?', k, win);
+    if (((r[0]?.n as number | undefined) ?? 0) >= max) return null;
+    return ['INSERT INTO rate (k, win, n) VALUES (?, ?, 1) ON CONFLICT (k, win) DO UPDATE SET n = n + 1', k, win];
+  }
+
+  /** Checks every limit, then counts against all of them, or throws 429. */
+  private async limit(checks: [k: string, windowMs: number, max: number, message: string][]): Promise<void> {
+    const bumps: Stmt[] = [];
+    for (const [k, w, max, message] of checks) {
+      const s = await this.over(k, w, max);
+      if (!s) throw new AccountError(429, message);
+      bumps.push(s);
+    }
+    await this.db.batch(bumps);
+  }
+
+  private ipKey(ip: string): Promise<string> {
+    return sha256(`${this.o.ipSalt}:${ip}`);
+  }
+
+  // ── Sign-in ──────────────────────────────────────────────────────────────────────────────
+
+  /** Mail a code. Answers the same whether or not an account exists. */
+  async start(emailIn: unknown, purposeIn: unknown, ip: string, me: Me | null): Promise<void> {
+    await this.schema();
+    const email = normalEmail(emailIn);
+    const purpose: Purpose = purposeIn === 'delete' ? 'delete' : 'signin';
+    if (purpose === 'delete' && me?.account.email !== email) throw new AccountError(403, 'Sign in to delete this account.');
+    if (!this.o.mailer) throw new AccountError(503, 'This server can’t send sign-in mail.');
+    const e = await sha256(`email:${email}`);
+    const i = await this.ipKey(ip);
+    await this.limit([
+      [`mail15:${e}`, 15 * MIN, ACCOUNT_LIMITS.mailPerEmail15m, 'Too many codes asked for. Try again in a few minutes.'],
+      [`mailday:${e}`, DAY, ACCOUNT_LIMITS.mailPerEmailDay, 'Too many codes asked for today. Try again tomorrow.'],
+      [`mailip:${i}`, HOUR, ACCOUNT_LIMITS.mailPerIpHour, 'Too many codes asked for. Try again in an hour.'],
+      ['mailall', DAY, this.o.mailPerDay ?? ACCOUNT_LIMITS.mailPerDay, 'The server can’t send more codes today. Try again tomorrow.'],
+    ]);
+    const code = randomCode();
+    await this.db.run(
+      'INSERT INTO codes (email, hash, purpose, expires, tries) VALUES (?, ?, ?, ?, 0) ON CONFLICT (email) DO UPDATE SET hash = excluded.hash, purpose = excluded.purpose, expires = excluded.expires, tries = 0',
+      email,
+      await sha256(`${email}:${code}`),
+      purpose,
+      this.now() + ACCOUNT_LIMITS.codeMs,
+    );
+    try {
+      await this.o.mailer.send(codeMail(this.o.appName ?? 'Fretline', email, code, purpose));
+    } catch (err) {
+      await this.db.run('DELETE FROM codes WHERE email = ?', email);
+      if (err instanceof MailError) console.log(`account mail failed: ${err.message}`);
+      else console.log('account mail failed');
+      throw new AccountError(502, 'Couldn’t send the mail. Try again later.');
+    }
+  }
+
+  /** Check a code and use it up. Throws with tries left on a wrong code. */
+  private async useCode(email: string, codeIn: unknown, purpose: Purpose, ip: string): Promise<void> {
+    await this.limit([[`verifyip:${await this.ipKey(ip)}`, HOUR, ACCOUNT_LIMITS.verifyPerIpHour, 'Too many tries. Try again in an hour.']]);
+    const code = typeof codeIn === 'string' ? codeIn.replace(/\s+/g, '') : '';
+    const row = (await this.db.all('SELECT hash, purpose, expires, tries FROM codes WHERE email = ?', email))[0];
+    if (!row || row.purpose !== purpose) throw new AccountError(400, 'No code is waiting for this address. Send a new one.');
+    if ((row.expires as number) < this.now()) {
+      await this.db.run('DELETE FROM codes WHERE email = ?', email);
+      throw new AccountError(400, 'That code has expired. Send a new one.');
+    }
+    if (/^\d{6}$/.test(code) && sameText(await sha256(`${email}:${code}`), row.hash as string)) {
+      await this.db.run('DELETE FROM codes WHERE email = ?', email);
+      return;
+    }
+    const tries = (row.tries as number) + 1;
+    const left = ACCOUNT_LIMITS.codeTries - tries;
+    if (left <= 0) {
+      await this.db.run('DELETE FROM codes WHERE email = ?', email);
+      throw new AccountError(400, 'That code is wrong, and it can’t be used any more. Send a new one.');
+    }
+    await this.db.run('UPDATE codes SET tries = ? WHERE email = ?', tries, email);
+    throw new AccountError(400, `That code is wrong. ${left} ${left === 1 ? 'try' : 'tries'} left.`);
+  }
+
+  /** Sign in (or up) with a code: a new session and a certificate. */
+  async verify(
+    emailIn: unknown,
+    code: unknown,
+    device: unknown,
+    ip: string,
+  ): Promise<{ token: string; account: AccountInfo; cert: string }> {
+    await this.schema();
+    const email = normalEmail(emailIn);
+    await this.useCode(email, code, 'signin', ip);
+    const now = this.now();
+    await this.db.run('INSERT INTO accounts (id, email, created) VALUES (?, ?, ?) ON CONFLICT (email) DO NOTHING', randomId(), email, now);
+    const row = (await this.db.all('SELECT * FROM accounts WHERE email = ?', email))[0]!;
+    const token = randomToken();
+    const dev = (device ?? {}) as Record<string, unknown>;
+    await this.db.run(
+      'INSERT INTO sessions (hash, account, label, created, last_used) VALUES (?, ?, ?, ?, ?)',
+      await sha256(token),
+      row.id as string,
+      label(dev.label),
+      now,
+      now,
+    );
+    // Keep the newest sessions only.
+    await this.db.run(
+      'DELETE FROM sessions WHERE account = ? AND hash NOT IN (SELECT hash FROM sessions WHERE account = ? ORDER BY last_used DESC, created DESC LIMIT ?)',
+      row.id as string,
+      row.id as string,
+      ACCOUNT_LIMITS.sessionsPerAccount,
+    );
+    return { token, account: toInfo(row), cert: await this.cert(row) };
+  }
+
+  // ── Sessions ─────────────────────────────────────────────────────────────────────────────
+
+  /** The account behind a bearer token, or null. */
+  async session(token: unknown): Promise<Me | null> {
+    if (typeof token !== 'string' || token.length < 20 || token.length > 200) return null;
+    await this.schema();
+    const h = await sha256(token);
+    const now = this.now();
+    const r = (
+      await this.db.all('SELECT a.*, s.last_used AS s_used FROM sessions s JOIN accounts a ON a.id = s.account WHERE s.hash = ?', h)
+    )[0];
+    if (!r) return null;
+    if ((r.s_used as number) + ACCOUNT_LIMITS.sessionIdleMs < now) {
+      await this.db.run('DELETE FROM sessions WHERE hash = ?', h);
+      return null;
+    }
+    if ((r.s_used as number) + ACCOUNT_LIMITS.touchMs < now) await this.db.run('UPDATE sessions SET last_used = ? WHERE hash = ?', now, h);
+    return { account: toInfo(r), session: h };
+  }
+
+  async auth(token: unknown): Promise<Me> {
+    const me = await this.session(token);
+    if (!me) throw new AccountError(401, 'Signed out. Sign in again.');
+    return me;
+  }
+
+  async signOut(me: Me, all: boolean): Promise<void> {
+    if (all) await this.db.run('DELETE FROM sessions WHERE account = ?', me.account.id);
+    else await this.db.run('DELETE FROM sessions WHERE hash = ?', me.session);
+  }
+
+  async sessions(me: Me): Promise<SessionInfo[]> {
+    const rows = await this.db.all(
+      'SELECT hash, label, created, last_used FROM sessions WHERE account = ? ORDER BY last_used DESC',
+      me.account.id,
+    );
+    return rows.map((r) => ({
+      id: (r.hash as string).slice(0, 12),
+      label: r.label as string,
+      created: r.created as number,
+      lastUsed: r.last_used as number,
+      current: r.hash === me.session,
+    }));
+  }
+
+  // ── Entitlements ─────────────────────────────────────────────────────────────────────────
+
+  /** The public half of the signing key, for apps to check certificates. */
+  publicKey(): { kid: string; publicKey: string } {
+    return { kid: this.o.signer.kid, publicKey: this.o.signer.publicKey };
+  }
+
+  private async cert(r: DbRow): Promise<string> {
+    const iat = this.now();
+    return signCert(this.o.signer, {
+      v: 1,
+      kid: this.o.signer.kid,
+      sub: r.id as string,
+      email: r.email as string,
+      pro: r.pro === 1,
+      bandsUntil: (r.bands_until as number | null) ?? null,
+      ver: r.ent_version as number,
+      iat,
+      refreshAfter: iat + CERT_REFRESH_MS,
+    });
+  }
+
+  async freshCert(me: Me): Promise<string> {
+    const r = (await this.db.all('SELECT * FROM accounts WHERE id = ?', me.account.id))[0];
+    if (!r) throw new AccountError(401, 'Signed out. Sign in again.');
+    return this.cert(r);
+  }
+
+  /** Set what an account owns (E3's webhook, or Ville by hand). */
+  async setEntitlements(accountId: string, ent: { pro: boolean; bandsUntil: number | null }): Promise<void> {
+    await this.schema();
+    await this.db.run(
+      'UPDATE accounts SET pro = ?, bands_until = ?, ent_version = ent_version + 1 WHERE id = ?',
+      ent.pro ? 1 : 0,
+      ent.bandsUntil,
+      accountId,
+    );
+  }
+
+  // ── GDPR ─────────────────────────────────────────────────────────────────────────────────
+
+  async exportData(me: Me): Promise<Record<string, unknown>> {
+    const purchases = await this.db.all('SELECT id, product, status, period_end, updated FROM purchases WHERE account = ?', me.account.id);
+    return {
+      exported: new Date(this.now()).toISOString(),
+      account: me.account,
+      sessions: (await this.sessions(me)).map(({ label, created, lastUsed }) => ({ label, created, lastUsed })),
+      purchases: purchases.map((p) => ({ id: p.id, product: p.product, status: p.status, periodEnd: p.period_end, updated: p.updated })),
+    };
+  }
+
+  /** Delete the account after checking a fresh delete code. */
+  async deleteAccount(me: Me, code: unknown, ip: string): Promise<void> {
+    await this.useCode(me.account.email, code, 'delete', ip);
+    const id = me.account.id;
+    await this.db.batch([
+      ['UPDATE purchases SET account = NULL WHERE account = ?', id],
+      ['DELETE FROM sessions WHERE account = ?', id],
+      ['DELETE FROM codes WHERE email = ?', me.account.email],
+      ['DELETE FROM accounts WHERE id = ?', id],
+    ]);
+  }
+
+  /** Daily clean-up: dead codes, old counters, idle sessions. */
+  async purge(): Promise<void> {
+    await this.schema();
+    const now = this.now();
+    await this.db.batch([
+      ['DELETE FROM codes WHERE expires < ?', now],
+      ['DELETE FROM rate WHERE win < ?', now - 2 * DAY],
+      ['DELETE FROM sessions WHERE last_used < ?', now - ACCOUNT_LIMITS.sessionIdleMs],
+    ]);
+  }
+}

@@ -28,6 +28,7 @@ import {
   type RuntimeState,
 } from '../runtime/runtime.ts';
 import type { KeyValueStore } from '../settings/settings.ts';
+import type { TokenStore } from '../account/account.svelte.ts';
 import type { UpdateInfo, UpdateProgress } from '../runtime/updates.ts';
 import type { SoundFontBackend, SoundFontFile } from '../player/soundfonts.ts';
 import type { GuitarModelStatus, InputDevice, InputLevel, OpenedInput, RecorderBackend, RecordingInfo } from '../recording/backend.ts';
@@ -165,6 +166,20 @@ export class TauriStore implements KeyValueStore {
   set(key: string, value: unknown): void {
     this.cache.set(key, value);
     invoke('kv_set', { key, value }).catch((e) => console.error(`saving ${key} failed`, e));
+  }
+}
+
+/** The account's session token, in Windows Credential Manager (account.rs, docs/28 §5). */
+export class TauriTokens implements TokenStore {
+  async get(name: 'session' | 'revoke'): Promise<string | null> {
+    return (await invoke<string | null>('account_secret_get', { name })) ?? null;
+  }
+  async set(name: 'session' | 'revoke', value: string | null): Promise<void> {
+    await invoke('account_secret_set', { name, value });
+  }
+  /** The data export goes to a JSON file in Downloads/Fretline. */
+  saveExport(text: string): Promise<string> {
+    return invoke<string>('account_export_save', { text });
   }
 }
 

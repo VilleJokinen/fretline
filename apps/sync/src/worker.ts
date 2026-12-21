@@ -6,8 +6,9 @@ import { Hub, type Conn, type ConnState } from './hub.ts';
 import { checkProfile, Room, RoomError, type Sql, type SqlValue } from './room.ts';
 import { Notes } from './notes.ts';
 import { Takes, type Blobs } from './takes.ts';
+import { accountsFor, handleAccounts, type AccountsEnv } from './accounts/routes.ts';
 
-export interface Env {
+export interface Env extends AccountsEnv {
   ROOMS: DurableObjectNamespace<RoomObject>;
   ALLOWED_ORIGINS?: string;
   JURISDICTION?: string;
@@ -56,6 +57,14 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: h });
     const url = new URL(req.url);
     const parts = url.pathname.split('/').filter(Boolean);
+    if (parts[0] === 'api' && (parts[1] === 'auth' || parts[1] === 'account')) {
+      return handleAccounts(
+        req,
+        parts,
+        () => accountsFor(env),
+        (b, s = 200) => json(b, s, { ...h, 'Cache-Control': 'no-store' }),
+      );
+    }
     if (parts[0] !== 'api' || parts[1] !== 'rooms') return json({ error: 'Not found.' }, 404, h);
 
     let id: DurableObjectId;
@@ -80,6 +89,12 @@ export default {
     const out = new Response(res.body, res);
     for (const [k, v] of Object.entries(h)) out.headers.set(k, v);
     return out;
+  },
+
+  /** Daily clean-up of the accounts database (docs/28 §7). */
+  async scheduled(_c: ScheduledController, env: Env): Promise<void> {
+    const accounts = await accountsFor(env).catch(() => null);
+    await accounts?.purge();
   },
 } satisfies ExportedHandler<Env>;
 

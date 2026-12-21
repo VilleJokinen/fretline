@@ -11,6 +11,7 @@ import {
   TauriSoundFonts,
   TauriStats,
   TauriStore,
+  TauriTokens,
 } from './platform/tauri.ts';
 import { canRecordInBrowser, WebRecorder } from './recording/webRecorder.ts';
 import { BrowserSoundFonts } from './player/soundfonts.ts';
@@ -33,6 +34,7 @@ async function boot() {
         soundFonts: new TauriSoundFonts(),
         recorder: new TauriRecorder(),
         backing: new TauriBacking(),
+        tokens: new TauriTokens(),
       }
     : {
         stats: new BrowserStats(),
