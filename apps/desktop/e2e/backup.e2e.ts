@@ -12,7 +12,7 @@ async function importSong(page: Page, title: string) {
   const song = JSON.parse(readFileSync(FIXTURE, 'utf8'));
   song.meta.title = title;
   const chooser = page.waitForEvent('filechooser');
-  await page.locator('.library').getByRole('button', { name: 'Import' }).click();
+  await page.locator('.library').getByRole('button', { name: 'Import', exact: true }).click();
   await (await chooser).setFiles({ name: `${title}.json`, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
   await expect.poll(() => app(page, 'a.current?.title')).toBe(title);
 }
