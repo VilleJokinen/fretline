@@ -79,7 +79,7 @@ export async function handleBackup(
         const headers = new Headers(res.headers);
         headers.set('Content-Type', 'audio/wav');
         headers.set('Content-Length', String(t.bytes));
-        return new Response(t.body as BodyInit, { status: 200, headers });
+        return new Response(t.body instanceof Uint8Array ? new Uint8Array(t.body) : t.body, { status: 200, headers });
       }
       case 'DELETE takes/:a/:b':
         await backups.deleteTake(me, a, b);
