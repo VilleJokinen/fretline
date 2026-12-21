@@ -1,0 +1,123 @@
+# 29 — Crash reports and Report a problem (design)
+
+Status: **design, waiting for Ville's choices** (section 7). Nothing is built yet.
+
+## In one paragraph
+
+The app keeps a small local crash log and a log of recent lines, both scrubbed of personal data when they are written. Settings → Help → **Report a problem** turns them, plus the app version, OS, build and audio setup, into a short plain-text report that the user reads in full before anything leaves the machine. Two buttons: **Copy** and **Email support** (a prefilled mail to one placeholder address). Nothing is uploaded automatically. Automatic upload comes later, off by default and asked once; section 6 compares a hosted service with an endpoint on our own Worker and recommends the Worker.
+
+## Goals and non-goals
+
+- MUST: capture Rust panics, JS errors and unhandled promise rejections, in the desktop and browser builds.
+- MUST: the user sees, word for word, everything that would be sent. GDPR: songs and recordings are personal data, and so are names in paths and email addresses.
+- MUST: scrubbing is code with tests, not a promise. Logs on disk are already scrubbed, so a log file the user attaches by hand is safe too.
+- MUST: work offline and without an account.
+- MUST: support address in exactly one constant, clearly a placeholder until the domain exists.
+- Non-goal now: any upload, any third-party SDK, any outside account.
+- Non-goal: native crash dumps (a driver crashing inside the process). See *Limits*.
+
+## 1. What is captured
+
+| What | Desktop (Tauri) | Browser build |
+| --- | --- | --- |
+| Rust panics | `std::panic::set_hook`, chained to the default hook. Writes message, `file:line`, thread name and a short backtrace to `logs/crash.log` before the process aborts (release builds use `panic = "abort"`, and the hook still runs first). | — |
+| JS errors | `window` `error` and `unhandledrejection` listeners: message, stack (first 20 frames), source `file:line`. Sent to Rust (`diag_log`) so they land in the same files. | Same listeners; kept in `localStorage` (`fretline.diag`, last 50 entries). |
+| Recent log lines | In-memory ring of the last 200 lines, also appended to `logs/app.log` (rotated 2 × 1 MB, as `mcp.log` is). Today's `eprintln!` calls go through it. `console.error`/`console.warn` from the UI are copied into it. | In-memory ring of the last 200 lines (`console.error`/`warn` and our own log calls); the errors are also in `localStorage`. |
+| Audio | cpal host (WASAPI today), the input device's name, sample rate, channels, sample format, buffer size, ring overruns since open, the last stream error. Output: `AudioContext` sample rate, `baseLatency`, `outputLatency`. | `AudioContext` values, the input track's `getSettings()` (sample rate, channels, echo cancellation, noise suppression, auto gain), whether the constraint ladder fell back (docs/16), device label only if permission was given. |
+| App | Version, build (`desktop` / `web`), Tauri and WebView2 version, commit if known. | Version, build `web`, browser name and version (from the user agent). |
+| OS | OS, version/build number, architecture. | Platform from the user agent. |
+| Settings that matter for support | Latency offset, chosen input channel, SoundFont pack installed or not, signed in yes/no (never who). | Same where they exist. |
+
+Each crash entry carries a timestamp and the app version. `crash.log` keeps the last 20 entries (rolled when written). On the next start the app notices a crash newer than the last one it showed and offers a one-line toast: *Fretline closed unexpectedly. Report a problem…* (optional, section 7 Q4).
+
+## 2. What is never captured
+
+- Song content: no song JSON, notes, lyrics, titles or artists. Log lines name songs by id (ULID), never by title. Error messages that wrap song data must not include it (rule for code review; the scrubber cannot know a title).
+- Recordings and backing audio: no samples, no file names of takes or clips (they are ids too).
+- File paths that contain a user name.
+- Account session token, entitlement certificate, room keys, invite tokens, invite links.
+- Email addresses, the user's or anyone's.
+- IP addresses, machine name, Windows user name, hardware serials.
+
+## 3. How scrubbing works
+
+One function per language, `scrub(text) → text`, run **when a line is written** (to the ring, `app.log`, `crash.log`, `localStorage`) and **again when the report is built** (cheap, and catches anything that slipped in). Rules, in order:
+
+1. **Known secrets by value.** At start the app registers the values it holds that must never appear: session token, room keys, invite tokens, the signed-in email. Any occurrence becomes `<token>` / `<email>`. Exact, no guessing.
+2. **Invite links and token-looking query parameters.** `?…&i=…`, `token=`, `key=`, `code=`, `Authorization: Bearer …` → value replaced with `<token>`.
+3. **Long opaque strings.** Runs of 24+ base64url characters or 32+ hex characters → `<token>`. ULIDs (26 Crockford base32, our song/take ids) are kept: they are random and not personal, and support needs them.
+4. **Email addresses.** `local@domain.tld` → `<email>`.
+5. **Paths.** The home directory (and the data directory) as the OS reports them → `~` / `<data>`. Then generic patterns for anything left: `C:\Users\<name>\`, `/Users/<name>/`, `/home/<name>/` → `<user>` in place of the name. Both slash styles, any case of the drive letter, and the `\\?\` prefix.
+
+Tests: one shared JSON file of cases (input → expected) read by both `cargo test` and `bun test`, so the Rust and TS scrubbers can't drift. Cases cover each rule, a token inside a URL inside a stack trace, a Windows path with spaces, an email in an error message, and "leaves ULIDs, versions and `file:line` alone".
+
+The report screen shows the scrubbed text in a read-only box. What the user sees is exactly what Copy copies and what Email puts in the mail.
+
+### Audio device names
+
+Device names can carry a person's name ("Ville's AirPods"). The scrubber cannot tell, so the name stays in the report, the user sees it, and can edit it out (the box is editable for exactly this; the report is what is in the box when they press a button).
+
+## 4. The report
+
+Plain text, about 40–80 lines, meant to be read:
+
+```
+Fretline problem report
+App: 0.14.0 desktop (Windows 11 26300, x64, WebView2 131)
+Time: 2026-12-21 14:02 UTC
+
+What happened (written by you):
+…
+
+Audio:
+  input: Focusrite USB (WASAPI), 48000 Hz, 2 ch, f32, buffer 480, overruns 0
+  output: 48000 Hz, base latency 10 ms, output latency 42 ms
+  latency offset: 35 ms, input channel: 1
+
+Last crash (2026-12-21 13:58): panicked at src/recorder.rs:212: …
+
+Recent errors (newest first, max 10):
+…
+
+Recent log (last 40 lines):
+…
+```
+
+## 5. Where it goes now
+
+- **Settings → Help** is a new section (small change to the section list in `SettingsDialog.svelte`; the screen itself is its own component). It holds *Report a problem*, the version, and where the logs live (desktop: *Open logs folder*).
+- **Report a problem**: a text field "What happened?", the generated report below it (editable), and two buttons:
+  - **Copy** puts the whole report on the clipboard.
+  - **Email support** copies too, then opens `mailto:` with a subject (`Problem report — Fretline 0.14.0`) and a body made of the user's description and the report. `mailto:` URLs over ~2 000 characters break on some Windows mail handlers, so when the report is longer the body holds the description plus *"The full report is on your clipboard: paste it here."* Desktop opens the link with the shell opener; the browser build sets `location.href`.
+- **Support address**: one constant, `SUPPORT_EMAIL` in `apps/desktop/src/support/address.ts`, set to `support@example.invalid` (the `.invalid` TLD can never deliver) with a `TODO(domain)` comment. While it is the placeholder, the Email button still works (so the flow can be tested) and the dialog shows a dev-only note. Changing one line ships the real address.
+
+## 6. Later: opt-in automatic upload (not built now)
+
+Off by default. Asked once, after the first crash the user sees (not at first run): *"Send crash reports automatically? They contain the same scrubbed text you can see in Report a problem."* Yes / No, changeable in Settings → Help. Nothing is sent without that yes.
+
+| | Hosted (Sentry) | Endpoint on our Worker (`apps/sync`) |
+| --- | --- | --- |
+| Cost | Free Developer plan: one user, ~5 000 errors/month | Inside the Workers plan we already use; a few KB per report in D1 or R2 |
+| EU hosting | Yes, Germany region on every plan, chosen when the org is created and fixed after. US company, no EU contracting entity: needs a DPA and a line in the privacy policy as a processor | Same Cloudflare account and EU jurisdiction choice as accounts (docs/28); no new processor |
+| Tauri support | Rust SDK plus a community Tauri 2 plugin (`tauri-plugin-sentry`, labelled experimental); minidumps through a second crash-reporter process | Nothing to add: the app POSTs the report text it already builds |
+| What gets sent | SDK events: breadcrumbs, device context, IP by default. We must configure it down and still trust the SDK to match the preview | Exactly the text the user previewed. The "you see everything" rule stays true by construction |
+| Native crashes (driver faults) | Yes, with minidumps | No, panics and JS errors only |
+| Grouping, alerts, dashboards | Built in | None at first: a list in a small admin view or a daily mail. Group by first stack line later if needed |
+| New account / sign-up | Yes | No |
+| Effort | Medium (SDK, config, scrub hooks, privacy text) | Small (one route, rate limit, size cap, delete after 90 days) |
+
+**Recommendation: the Worker endpoint.** At the app's size the volume is small, the strongest privacy promise ("what you see is what is sent") holds without trusting a third-party SDK, and there is no new processor to list or account to open. The real gap is native driver crashes; if support mail shows those are common, add Sentry's minidump path then, behind the same opt-in.
+
+## Limits
+
+- A native crash inside an audio driver (access violation in the WASAPI/ASIO code) kills the process without running the panic hook. The report can still show the last log lines (written before the crash) and the audio setup. Covering these needs a minidump writer in a second process (section 6).
+- `panic = "abort"` means a panic in a background thread ends the app; the hook writes the entry synchronously first.
+- The browser build loses the in-memory ring on reload; only the errors kept in `localStorage` survive.
+
+## 7. Choices for Ville
+
+1. **Upload, later:** Worker endpoint (recommended) or Sentry?
+2. **Placeholder address:** `support@example.invalid` in one constant (recommended), or hide the Email button until the real address exists?
+3. **Editable report box** so a user can remove a device name before sending (recommended), or read-only?
+4. **After a crash:** one-line toast on next start offering *Report a problem* (recommended), or only the Help screen?
+5. **Log file on desktop:** `logs/app.log` 2 × 1 MB plus `logs/crash.log` last 20 entries (recommended), or memory only?
