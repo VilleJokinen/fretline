@@ -23,12 +23,15 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Changed
 
+- The six test songs (All Techniques, Minimal, Tuplets and Dots and the other technique sheets) are no longer listed; Settings → General → Developer → Show test songs brings them back.
+- A new user starting in a narrow window (under 1100 px) sees the song list over the demo, instead of no list at all.
 - A new library opens the Glass Harbor demo instead of a technique sheet, and lists the playable demos before the technique sheets.
 - The desktop welcome dialog starts with opening a demo or importing a file; better sounds and connecting Claude follow, both marked optional.
 - Loop and Trainer pressed with no bars selected now say to click a section at the bottom.
 
 ### Fixed
 
+- The Loop button keeps its width when a part is selected, so the speed and Trainer buttons no longer jump sideways.
 - The score no longer gains a sideways scrollbar when it grows taller than the view at startup.
 - Settings → Help → Report a problem: builds a short report (app version, system, audio setup, recent errors, last crash) that you read and can edit, then Copy or Email support. Nothing is sent automatically. The support address is still a placeholder.
 - Crash capture: Rust panics go to `logs/crash.log`, and JS errors, unhandled rejections and console warnings to `logs/app.log` (the browser build keeps recent errors in the browser). Emails, tokens and user names in paths are removed before anything is written. After a crash, the next start offers to report it.

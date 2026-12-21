@@ -106,8 +106,16 @@ describe('sort and settings', () => {
 
   test('library settings merge', async () => {
     const { mergeSettings } = await import('../src/settings/settings.ts');
-    expect(mergeSettings(undefined).library).toEqual({ sort: 'newest', showExamples: true });
-    expect(mergeSettings({ library: { sort: 'title', showExamples: false } }).library).toEqual({ sort: 'title', showExamples: false });
-    expect(mergeSettings({ library: { sort: 'size', showExamples: 'no' } }).library).toEqual({ sort: 'newest', showExamples: true });
+    expect(mergeSettings(undefined).library).toEqual({ sort: 'newest', showExamples: true, showTestSongs: false });
+    expect(mergeSettings({ library: { sort: 'title', showExamples: false, showTestSongs: true } }).library).toEqual({
+      sort: 'title',
+      showExamples: false,
+      showTestSongs: true,
+    });
+    expect(mergeSettings({ library: { sort: 'size', showExamples: 'no' } }).library).toEqual({
+      sort: 'newest',
+      showExamples: true,
+      showTestSongs: false,
+    });
   });
 });

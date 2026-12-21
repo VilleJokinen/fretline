@@ -440,6 +440,13 @@
           (v) => app.updateSettings((s) => (s.display.practiceHint = v)),
           'Shows how to loop a part and slow it down above the score, until you have done it once or press Got it.',
         )}
+        <h4>Developer</h4>
+        {@render toggle(
+          'Show test songs',
+          app.settings.library.showTestSongs,
+          (v) => app.updateSettings((s) => (s.library.showTestSongs = v)),
+          'Lists the technique sheets the app is tested with (All Techniques, Minimal, Tuplets and Dots, …) among the demo songs.',
+        )}
       {:else if current === 'audio'}
         <h4>Sounds</h4>
         <div class="sounds" role="radiogroup" aria-label="Sounds">
