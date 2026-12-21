@@ -3,10 +3,13 @@
 
 import { DurableObject } from 'cloudflare:workers';
 import { Hub, type Conn, type ConnState } from './hub.ts';
-import { checkProfile, Room, RoomError, type Sql, type SqlValue } from './room.ts';
+import { Room, type Sql, type SqlValue } from './room.ts';
+import { RoomApi } from './room-api.ts';
 import { Notes } from './notes.ts';
 import { Takes, type Blobs } from './takes.ts';
 import { accountsFor, handleAccounts, type AccountsEnv } from './accounts/routes.ts';
+import { d1 } from './accounts/db.ts';
+import { gateRoomCall, RoomIndex, roomHooks } from './accounts/rooms.ts';
 
 export interface Env extends AccountsEnv {
   ROOMS: DurableObjectNamespace<RoomObject>;
@@ -33,8 +36,6 @@ function r2(bucket: R2Bucket): Blobs {
   };
 }
 
-const MAX_BODY = 30_000_000;
-
 function cors(env: Env, req: Request): Record<string, string> {
   const origin = req.headers.get('Origin');
   const allowed = (env.ALLOWED_ORIGINS ?? '').split(',').map((s) => s.trim());
@@ -48,6 +49,23 @@ function cors(env: Env, req: Request): Record<string, string> {
   };
 }
 
+/** Headers the Worker sets for rooms; a client's own are dropped. */
+const TRUSTED = ['X-Room', 'X-Account', 'X-Accounts-On', 'X-Room-Writable'];
+
+/** Ask a room to act for an account (sign out everywhere, account deleted). */
+async function internal(env: Env, room: string, what: string, account: string): Promise<Record<string, unknown>> {
+  let id: DurableObjectId;
+  try {
+    id = env.ROOMS.idFromString(room);
+  } catch {
+    return {};
+  }
+  const res = await env.ROOMS.get(id).fetch(
+    new Request(`https://room/internal/${what}`, { method: 'POST', headers: { 'X-Account': account } }),
+  );
+  return (await res.json().catch(() => ({}))) as Record<string, unknown>;
+}
+
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } });
 
@@ -58,19 +76,28 @@ export default {
     const url = new URL(req.url);
     const parts = url.pathname.split('/').filter(Boolean);
     if (parts[0] === 'api' && (parts[1] === 'auth' || parts[1] === 'account')) {
+      const reply = (b: unknown, s = 200) => json(b, s, { ...h, 'Cache-Control': 'no-store' });
+      const index = env.ACCOUNTS ? new RoomIndex(d1(env.ACCOUNTS)) : null;
       return handleAccounts(
         req,
         parts,
         () => accountsFor(env),
-        (b, s = 200) => json(b, s, { ...h, 'Cache-Control': 'no-store' }),
+        reply,
+        index ? () => roomHooks(index, (room, what, account) => internal(env, room, what, account)) : undefined,
+        async (route, accounts) => {
+          if (route !== 'GET account/rooms' || !index) return null;
+          const me = await accounts.auth(req.headers.get('Authorization')?.replace(/^Bearer /, ''));
+          return reply({ rooms: await index.roomsOf(me.account.id) });
+        },
       );
     }
     if (parts[0] !== 'api' || parts[1] !== 'rooms') return json({ error: 'Not found.' }, 404, h);
 
+    const accounts = await accountsFor(env).catch(() => null);
     let id: DurableObjectId;
     if (parts.length === 2) {
       if (req.method !== 'POST') return json({ error: 'Method not allowed.' }, 405, h);
-      if (env.CREATE_TOKEN && req.headers.get('Authorization') !== `Bearer ${env.CREATE_TOKEN}`)
+      if (!accounts && env.CREATE_TOKEN && req.headers.get('Authorization') !== `Bearer ${env.CREATE_TOKEN}`)
         return json({ error: 'This server needs a sharing code to share songs.' }, 403, h);
       const ns =
         env.JURISDICTION && env.JURISDICTION !== 'none' ? env.ROOMS.jurisdiction(env.JURISDICTION as DurableObjectJurisdiction) : env.ROOMS;
@@ -82,9 +109,30 @@ export default {
         return json({ error: 'No such room.' }, 404, h);
       }
     }
-    const fwd = new Request(req.url, req);
-    fwd.headers.set('X-Room', id.toString());
-    const res = await env.ROOMS.get(id).fetch(fwd);
+    const send = (extra: Record<string, string>) => {
+      const fwd = new Request(req.url, req);
+      // Only the Worker vouches for these (docs/29): never pass on a client's own.
+      for (const k of TRUSTED) fwd.headers.delete(k);
+      fwd.headers.set('X-Room', id.toString());
+      for (const [k, v] of Object.entries(extra)) fwd.headers.set(k, v);
+      return env.ROOMS.get(id).fetch(fwd);
+    };
+    const res = accounts
+      ? await gateRoomCall(
+          {
+            room: id.toString(),
+            what: parts.length === 2 ? '' : (parts[3] ?? ''),
+            sub: parts[4],
+            method: req.method,
+            create: parts.length === 2,
+            session: req.headers.get('Authorization')?.replace(/^Bearer /, '') ?? null,
+            ip: req.headers.get('CF-Connecting-IP') ?? 'local',
+          },
+          accounts,
+          new RoomIndex(d1(env.ACCOUNTS!)),
+          send,
+        )
+      : await send({});
     if (res.status === 101) return res;
     const out = new Response(res.body, res);
     for (const [k, v] of Object.entries(h)) out.headers.set(k, v);
@@ -104,6 +152,7 @@ export class RoomObject extends DurableObject<Env> {
   private readonly hub: Hub;
   private readonly takes: Takes;
   private readonly notes: Notes;
+  private readonly api: RoomApi;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -120,6 +169,18 @@ export class RoomObject extends DurableObject<Env> {
       undefined,
       env.TAKES ? (song) => this.takes.list(song) : null,
       this.notes,
+    );
+    this.api = new RoomApi(
+      this.room,
+      this.hub,
+      this.takes,
+      this.notes,
+      () => ctx.storage.deleteAll(),
+      () => {
+        const pair = new WebSocketPair();
+        ctx.acceptWebSocket(pair[1]);
+        return new Response(null, { status: 101, webSocket: pair[0] });
+      },
     );
   }
 
@@ -161,133 +222,7 @@ export class RoomObject extends DurableObject<Env> {
   }
 
   override async fetch(req: Request): Promise<Response> {
-    const url = new URL(req.url);
-    const parts = url.pathname.split('/').filter(Boolean); // api rooms <room> ...
-    const roomId = req.headers.get('X-Room')!;
-    try {
-      if (parts.length === 2) return await this.create(req, roomId);
-      if (!this.room.exists) return json({ error: 'No such room.' }, 404);
-      const what = parts[3];
-      if (what === 'ws' && req.method === 'GET') {
-        if (req.headers.get('Upgrade') !== 'websocket') return json({ error: 'Expected a WebSocket.' }, 426);
-        const pair = new WebSocketPair();
-        this.ctx.acceptWebSocket(pair[1]);
-        return new Response(null, { status: 101, webSocket: pair[0] });
-      }
-      if (what === 'takes' && parts[4] && parts[5]) return await this.take(req, parts[4], parts[5]);
-      const body = await this.body(req);
-      if (what === 'join' && req.method === 'POST') {
-        const r = await this.room.join(body.invite, checkProfile(body.profile));
-        return json({ room: roomId, key: r.key, member: r.member, songs: this.room.songs() });
-      }
-      const me = await this.room.auth(body.key);
-      if (what === undefined && req.method === 'DELETE') {
-        this.room.deleteAll(me);
-        await this.takes.removeSong(null);
-        this.hub.closeAll();
-        await this.ctx.storage.deleteAll();
-        return json({ ok: true });
-      }
-      if (what === 'invites' && req.method === 'POST') return json(await this.room.invite(me, body));
-      if (what === 'songs' && req.method === 'POST') {
-        this.room.addSong(me, body.id, body.keys);
-        this.hub.songChanged(String(body.id));
-        return json({ ok: true });
-      }
-      if (what === 'songs' && req.method === 'DELETE' && parts[4]) {
-        this.room.removeSong(me, parts[4]);
-        await this.takes.removeSong(parts[4]);
-        this.notes.removeSong(parts[4]);
-        this.hub.songChanged(parts[4], true);
-        return json({ ok: true });
-      }
-      if (what === 'members' && req.method === 'DELETE' && parts[4]) {
-        this.room.removeMember(me, parts[4]);
-        this.hub.kick(parts[4]);
-        return json({ ok: true });
-      }
-      if (what === 'history' && req.method === 'POST' && parts[4]) {
-        if (parts[5] === undefined) return json({ sessions: this.room.history(parts[4]), members: this.room.members() });
-        return json({ keys: this.room.keysAt(parts[4], Number(parts[5])) });
-      }
-      if (what === 'members' && req.method === 'POST') return json({ members: this.room.members() });
-      if (what === 'me' && req.method === 'POST')
-        return json({ member: this.room.rename(me, checkProfile({ ...(body.profile as object), id: me.id })) });
-      return json({ error: 'Not found.' }, 404);
-    } catch (e) {
-      if (e instanceof RoomError) return json({ error: e.message }, e.status);
-      throw e;
-    }
-  }
-
-  /** Takes: PUT uploads (meta in the X-Take header), GET downloads, POST renames or nudges, DELETE. */
-  private async take(req: Request, song: string, id: string): Promise<Response> {
-    if (this.room.seqOf(song) === null) return json({ error: 'No such song.' }, 404);
-    const bearer = req.headers.get('Authorization')?.replace(/^Bearer /, '');
-    if (req.method === 'PUT' || req.method === 'GET') {
-      const me = await this.room.auth(bearer);
-      if (req.method === 'GET') {
-        const a = await this.takes.audio(song, id);
-        return new Response(a.body, {
-          headers: {
-            'Content-Type': 'audio/wav',
-            'Content-Length': String(a.bytes),
-            'Cache-Control': 'private, max-age=31536000, immutable',
-          },
-        });
-      }
-      const metaText = req.headers.get('X-Take') ?? '';
-      if (metaText.length > 4000) throw new RoomError(400, 'Bad take.');
-      let meta: unknown;
-      try {
-        meta = JSON.parse(metaText);
-      } catch {
-        throw new RoomError(400, 'Bad take.');
-      }
-      if (!req.body) throw new RoomError(400, 'No audio.');
-      const info = await this.takes.add(me, song, id, meta, req.body, Number(req.headers.get('Content-Length')));
-      this.hub.takesChanged(song);
-      return json(info);
-    }
-    const body = await this.body(req);
-    const me = await this.room.auth(body.key);
-    if (req.method === 'POST') {
-      const info = this.takes.update(me, song, id, body);
-      this.hub.takesChanged(song);
-      return json(info);
-    }
-    if (req.method === 'DELETE') {
-      await this.takes.remove(me, song, id);
-      this.hub.takesChanged(song);
-      return json({ ok: true });
-    }
-    return json({ error: 'Method not allowed.' }, 405);
-  }
-
-  private async body(req: Request): Promise<Record<string, unknown>> {
-    const len = Number(req.headers.get('Content-Length') ?? 0);
-    if (len > MAX_BODY) throw new RoomError(413, 'Too large.');
-    const text = await req.text();
-    if (text.length > MAX_BODY) throw new RoomError(413, 'Too large.');
-    try {
-      const v = text ? JSON.parse(text) : {};
-      return v && typeof v === 'object' ? (v as Record<string, unknown>) : {};
-    } catch {
-      throw new RoomError(400, 'Not JSON.');
-    }
-  }
-
-  private async create(req: Request, roomId: string): Promise<Response> {
-    const body = await this.body(req);
-    const profile = checkProfile(body.profile);
-    const key = await this.room.create(profile);
-    const me = (await this.room.member(key))!;
-    if (body.song && typeof body.song === 'object') {
-      const s = body.song as { id?: unknown; keys?: unknown };
-      this.room.addSong(me, s.id, s.keys);
-    }
-    const invite = await this.room.invite(me, {});
-    return json({ room: roomId, key, member: me, invite });
+    return this.api.handle(req);
   }
 
   override async webSocketMessage(ws: WebSocket, msg: string | ArrayBuffer): Promise<void> {

@@ -73,11 +73,19 @@ async function body(req: Request): Promise<Record<string, unknown>> {
 const bearer = (req: Request) => req.headers.get('Authorization')?.replace(/^Bearer /, '') ?? null;
 
 /** `parts` is the path split on "/": api, auth|account, ... */
+/** What the rooms do when an account signs out everywhere or is deleted (docs/29). */
+export interface AccountRoomHooks {
+  signedOutEverywhere(accountId: string): Promise<void>;
+  deleting(accountId: string): Promise<void>;
+}
+
 export async function handleAccounts(
   req: Request,
   parts: string[],
   getAccounts: () => Promise<Accounts | null>,
   json: Json,
+  hooks?: (accounts: Accounts) => AccountRoomHooks,
+  extra?: (route: string, accounts: Accounts) => Promise<Response | null>,
 ): Promise<Response> {
   try {
     const accounts = await getAccounts();
@@ -99,7 +107,9 @@ export async function handleAccounts(
       }
       case 'POST auth/signout': {
         const b = await body(req);
-        await accounts.signOut(await accounts.auth(bearer(req)), b.all === true);
+        const me = await accounts.auth(bearer(req));
+        await accounts.signOut(me, b.all === true);
+        if (b.all === true) await hooks?.(accounts).signedOutEverywhere(me.account.id);
         return json({ ok: true });
       }
       case 'GET account': {
@@ -115,10 +125,12 @@ export async function handleAccounts(
       case 'DELETE account': {
         const me = await accounts.auth(bearer(req));
         const b = await body(req);
-        await accounts.deleteAccount(me, b.code, ip);
+        await accounts.deleteAccount(me, b.code, ip, () => hooks?.(accounts).deleting(me.account.id) ?? Promise.resolve());
         return json({ ok: true });
       }
     }
+    const more = await extra?.(route, accounts);
+    if (more) return more;
     return json({ error: 'Not found.' }, 404);
   } catch (e) {
     if (e instanceof AccountError) return json({ error: e.message }, e.status);

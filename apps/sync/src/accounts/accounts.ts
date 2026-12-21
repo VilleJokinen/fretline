@@ -155,8 +155,19 @@ export class Accounts {
     return ['INSERT INTO rate (k, win, n) VALUES (?, ?, 1) ON CONFLICT (k, win) DO UPDATE SET n = n + 1', k, win];
   }
 
+  /** Whether a counter has reached `max` in its current window (without counting). */
+  async atLimit(k: string, windowMs: number, max: number): Promise<boolean> {
+    return (await this.over(k, windowMs, max)) === null;
+  }
+
+  /** Count one against a counter without checking it (e.g. a failed attempt). */
+  async bump(k: string, windowMs: number): Promise<void> {
+    const s = await this.over(k, windowMs, Number.MAX_SAFE_INTEGER);
+    if (s) await this.db.batch([s]);
+  }
+
   /** Checks every limit, then counts against all of them, or throws 429. */
-  private async limit(checks: [k: string, windowMs: number, max: number, message: string][]): Promise<void> {
+  async limit(checks: [k: string, windowMs: number, max: number, message: string][]): Promise<void> {
     const bumps: Stmt[] = [];
     for (const [k, w, max, message] of checks) {
       const s = await this.over(k, w, max);
@@ -166,7 +177,7 @@ export class Accounts {
     await this.db.batch(bumps);
   }
 
-  private ipKey(ip: string): Promise<string> {
+  ipKey(ip: string): Promise<string> {
     return sha256(`${this.o.ipSalt}:${ip}`);
   }
 
@@ -359,8 +370,10 @@ export class Accounts {
   }
 
   /** Delete the account after checking a fresh delete code. */
-  async deleteAccount(me: Me, code: unknown, ip: string): Promise<void> {
+  async deleteAccount(me: Me, code: unknown, ip: string, before?: () => Promise<void>): Promise<void> {
     await this.useCode(me.account.email, code, 'delete', ip);
+    // Rooms first (docs/29 §6): ownership passes on, or the room goes, while the account still exists.
+    await before?.();
     const id = me.account.id;
     await this.db.batch([
       ['UPDATE purchases SET account = NULL WHERE account = ?', id],

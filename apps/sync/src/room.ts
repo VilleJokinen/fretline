@@ -45,6 +45,9 @@ export const LIMITS = {
   logBytes: 300_000_000,
 } as const;
 
+/** Why a room refuses edits when its owner has no Bands (docs/29 §7). */
+export const READ_ONLY = 'This band’s room is read-only: its owner needs Bands to edit again. You can still play and copy its songs.';
+
 /** A pause longer than this ends an editing session in the history. */
 export const SESSION_GAP_MS = 10 * 60_000;
 
@@ -121,6 +124,38 @@ export class Room {
     private readonly now: () => number = () => Date.now(),
   ) {
     for (const q of SCHEMA) sql.exec(q);
+    // docs/29: members are tied to accounts. Rooms made before that get the column here.
+    if (!sql.exec('PRAGMA table_info(members)').some((c) => c.name === 'account')) sql.exec('ALTER TABLE members ADD COLUMN account TEXT');
+  }
+
+  /** False when the owner's Bands has lapsed (set by the Worker on every call; docs/29 §7). */
+  get writable(): boolean {
+    return this.sql.exec("SELECT v FROM meta WHERE k = 'writable'")[0]?.v !== '0';
+  }
+
+  set writable(v: boolean) {
+    if (v === this.writable) return;
+    this.sql.exec("INSERT INTO meta (k, v) VALUES ('writable', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v", v ? '1' : '0');
+  }
+
+  private mustWrite(): void {
+    if (!this.writable) throw new RoomError(403, READ_ONLY);
+  }
+
+  /** The account a member is tied to, if any. Never sent to clients. */
+  accountOf(memberId: string): string | null {
+    return (this.sql.exec('SELECT account FROM members WHERE id = ?', memberId)[0]?.account as string | null | undefined) ?? null;
+  }
+
+  private memberByAccount(account: string): Member | null {
+    const r = this.sql.exec('SELECT * FROM members WHERE account = ?', account)[0];
+    return r ? toMember(r) : null;
+  }
+
+  private async addDevice(member: string): Promise<string> {
+    const key = newToken();
+    this.sql.exec('INSERT INTO devices (hash, member, created) VALUES (?, ?, ?)', await hash(key), member, this.now());
+    return key;
   }
 
   get exists(): boolean {
@@ -130,7 +165,7 @@ export class Room {
   // ── Members, devices, invites ────────────────────────────────────────────────────────────
 
   /** Make the room with its owner; returns the owner's device key. */
-  async create(profile: ProfileIn): Promise<string> {
+  async create(profile: ProfileIn, account: string | null = null): Promise<string> {
     if (this.exists) throw new RoomError(409, 'Room exists.');
     const key = newToken();
     const h = await hash(key);
@@ -138,12 +173,13 @@ export class Room {
       this.sql.exec("INSERT INTO meta (k, v) VALUES ('created', ?)", String(this.now()));
       this.sql.exec("INSERT INTO meta (k, v) VALUES ('protocol', ?)", String(LIVE_PROTOCOL));
       this.sql.exec(
-        'INSERT INTO members (id, name, color, role, joined) VALUES (?, ?, ?, ?, ?)',
+        'INSERT INTO members (id, name, color, role, joined, account) VALUES (?, ?, ?, ?, ?, ?)',
         profile.id,
         profile.name,
         profile.color,
         'owner',
         this.now(),
+        account,
       );
       this.sql.exec('INSERT INTO devices (hash, member, created) VALUES (?, ?, ?)', h, profile.id, this.now());
     });
@@ -173,6 +209,7 @@ export class Room {
     opts: { role?: unknown; uses?: unknown; days?: unknown } = {},
   ): Promise<{ token: string; expires: number; uses: number; role: Role }> {
     if (by.role === 'viewer') throw new RoomError(403, 'Viewers cannot invite.');
+    this.mustWrite();
     const role: Role = opts.role === 'viewer' ? 'viewer' : 'editor';
     const clamp = (v: unknown, d: number, max: number) => (typeof v === 'number' && Number.isInteger(v) && v >= 1 ? Math.min(v, max) : d);
     const uses = clamp(opts.uses, LIMITS.inviteUses.default, LIMITS.inviteUses.max);
@@ -193,8 +230,29 @@ export class Room {
     return { token, expires, uses, role };
   }
 
-  /** Join with an invite: a new device key for this profile (a new member, or a known one on a new device). */
-  async join(token: unknown, profile: ProfileIn): Promise<{ key: string; member: Member }> {
+  /** Open invites (owner only): an id to revoke each by, never the token itself. */
+  invites(by: Member): { id: string; role: Role; uses: number; expires: number }[] {
+    if (by.role !== 'owner') throw new RoomError(403, 'Only the owner sees the invites.');
+    this.sql.exec('DELETE FROM invites WHERE expires < ? OR uses <= 0', this.now());
+    return this.sql.exec('SELECT hash, role, uses, expires FROM invites ORDER BY expires').map((r) => ({
+      id: (r.hash as string).slice(0, 16),
+      role: r.role as Role,
+      uses: Number(r.uses),
+      expires: Number(r.expires),
+    }));
+  }
+
+  revokeInvite(by: Member, id: string): void {
+    if (by.role !== 'owner') throw new RoomError(403, 'Only the owner can revoke invites.');
+    if (!/^[0-9a-f]{16}$/.test(id)) throw new RoomError(400, 'Bad invite id.');
+    this.sql.exec('DELETE FROM invites WHERE substr(hash, 1, 16) = ?', id);
+  }
+
+  /**
+   * Join with an invite: a new device key. With an account (docs/29), an account that is already
+   * a member gets a new device for that member; otherwise the profile becomes a new member.
+   */
+  async join(token: unknown, profile: ProfileIn, account: string | null = null): Promise<{ key: string; member: Member }> {
     if (typeof token !== 'string' || token.length > 100) throw new RoomError(400, 'Bad invite.');
     const h = await hash(token);
     const key = newToken();
@@ -203,25 +261,100 @@ export class Room {
       const inv = this.sql.exec('SELECT * FROM invites WHERE hash = ?', h)[0];
       if (!inv || Number(inv.expires) < this.now() || Number(inv.uses) <= 0)
         throw new RoomError(403, 'This invite has expired or been used up.');
+      let id = profile.id;
+      const mine = account ? this.memberByAccount(account) : null;
       const known = this.sql.exec('SELECT * FROM members WHERE id = ?', profile.id)[0];
-      if (known) {
-        this.sql.exec('UPDATE members SET name = ?, color = ? WHERE id = ?', profile.name, profile.color, profile.id);
+      if (mine) {
+        id = mine.id;
+      } else if (known) {
+        if (account && known.account && known.account !== account)
+          throw new RoomError(409, 'This device is already in the room as someone else.');
+        this.sql.exec(
+          'UPDATE members SET name = ?, color = ?, account = COALESCE(account, ?) WHERE id = ?',
+          profile.name,
+          profile.color,
+          account,
+          profile.id,
+        );
       } else {
+        this.mustWrite();
         const n = Number(this.sql.exec('SELECT COUNT(*) AS n FROM members')[0]!.n);
         if (n >= LIMITS.members) throw new RoomError(403, 'This room is full.');
         this.sql.exec(
-          'INSERT INTO members (id, name, color, role, joined) VALUES (?, ?, ?, ?, ?)',
+          'INSERT INTO members (id, name, color, role, joined, account) VALUES (?, ?, ?, ?, ?, ?)',
           profile.id,
           profile.name,
           profile.color,
           inv.role as string,
           this.now(),
+          account,
         );
       }
       this.sql.exec('UPDATE invites SET uses = uses - 1 WHERE hash = ?', h);
-      this.sql.exec('INSERT INTO devices (hash, member, created) VALUES (?, ?, ?)', kh, profile.id, this.now());
-      return { key, member: toMember(this.sql.exec('SELECT * FROM members WHERE id = ?', profile.id)[0]!) };
+      this.sql.exec('INSERT INTO devices (hash, member, created) VALUES (?, ?, ?)', kh, id, this.now());
+      return { key, member: toMember(this.sql.exec('SELECT * FROM members WHERE id = ?', id)[0]!) };
     });
+  }
+
+  /** Tie a member who joined before accounts to the signed-in account (docs/29 §4). */
+  link(by: Member, account: string): Member {
+    const current = this.accountOf(by.id);
+    if (current === account) return by;
+    if (current) throw new RoomError(409, 'You are in this room with another account.');
+    if (this.memberByAccount(account)) throw new RoomError(409, 'Your account is already in this room on another device.');
+    this.sql.exec('UPDATE members SET account = ? WHERE id = ?', account, by.id);
+    return by;
+  }
+
+  /** A new device key for the account's member (signed in on a new device; docs/29 §5). */
+  async deviceFor(account: string): Promise<{ key: string; member: Member }> {
+    const m = this.memberByAccount(account);
+    if (!m) throw new RoomError(404, 'You are not in this room.');
+    return { key: await this.addDevice(m.id), member: m };
+  }
+
+  /** The owner hands the room to another member; the old owner becomes an editor. */
+  transfer(by: Member, to: unknown, needAccount: boolean): Member[] {
+    if (by.role !== 'owner') throw new RoomError(403, 'Only the owner can hand the room over.');
+    const target = typeof to === 'string' ? this.members().find((m) => m.id === to) : undefined;
+    if (!target || target.id === by.id) throw new RoomError(400, 'Choose another member.');
+    if (needAccount && !this.accountOf(target.id)) throw new RoomError(400, 'They need to sign in to an account first.');
+    this.sql.tx(() => {
+      this.sql.exec("UPDATE members SET role = 'editor' WHERE id = ?", by.id);
+      this.sql.exec("UPDATE members SET role = 'owner' WHERE id = ?", target.id);
+    });
+    return this.members();
+  }
+
+  /** Sign out everywhere: the account's devices lose this room. */
+  revokeAccount(account: string): void {
+    const m = this.memberByAccount(account);
+    if (m) this.sql.exec('DELETE FROM devices WHERE member = ?', m.id);
+  }
+
+  /**
+   * The account was deleted (docs/29 §6). Its member leaves; an owner's room passes to the
+   * longest-standing member with an account, editors before viewers. `empty`: nobody to take
+   * it over, so the caller deletes the room.
+   */
+  accountDeleted(account: string): { member: string | null; owner: string | null; empty: boolean } {
+    const m = this.memberByAccount(account);
+    if (!m) return { member: null, owner: null, empty: false };
+    let owner: string | null = null;
+    if (m.role === 'owner') {
+      const next = this.sql.exec(
+        "SELECT id FROM members WHERE id != ? AND account IS NOT NULL ORDER BY CASE role WHEN 'editor' THEN 0 ELSE 1 END, joined, id LIMIT 1",
+        m.id,
+      )[0];
+      if (!next) return { member: m.id, owner: null, empty: true };
+      owner = next.id as string;
+    }
+    this.sql.tx(() => {
+      if (owner) this.sql.exec("UPDATE members SET role = 'owner' WHERE id = ?", owner);
+      this.sql.exec('DELETE FROM devices WHERE member = ?', m.id);
+      this.sql.exec('DELETE FROM members WHERE id = ?', m.id);
+    });
+    return { member: m.id, owner, empty: false };
   }
 
   /** Remove a member (the owner removes anyone else; anyone removes themselves). Their keys stop working. */
@@ -240,9 +373,9 @@ export class Room {
     return { ...by, name: profile.name, color: profile.color };
   }
 
-  /** Delete everything (owner only). */
-  deleteAll(by: Member): void {
-    if (by.role !== 'owner') throw new RoomError(403, 'Only the owner can delete this.');
+  /** Delete everything (the owner; null when the Worker deletes a room nobody can take over). */
+  deleteAll(by: Member | null): void {
+    if (by && by.role !== 'owner') throw new RoomError(403, 'Only the owner can delete this.');
     this.sql.tx(() => {
       for (const t of ['meta', 'members', 'devices', 'invites', 'songs', 'state', 'log']) this.sql.exec(`DELETE FROM ${t}`);
     });
@@ -257,6 +390,7 @@ export class Room {
   /** Add a song with its first keys (seq 0). */
   addSong(by: Member, id: unknown, keys: unknown): void {
     if (by.role === 'viewer') throw new RoomError(403, 'Viewers cannot add songs.');
+    this.mustWrite();
     if (typeof id !== 'string' || !SONG_ID.test(id)) throw new RoomError(400, 'Bad song id.');
     if (!keys || typeof keys !== 'object' || Array.isArray(keys)) throw new RoomError(400, 'Bad song keys.');
     const entries = Object.entries(keys as Record<string, Json>);
@@ -316,7 +450,7 @@ export class Room {
 
   /** Whether a client speaking `protocol` may edit (an older or newer one may only watch). */
   canEdit(m: Member, protocol: number): boolean {
-    return m.role !== 'viewer' && protocol === LIVE_PROTOCOL;
+    return m.role !== 'viewer' && protocol === LIVE_PROTOCOL && this.writable;
   }
 
   /**
@@ -331,7 +465,8 @@ export class Room {
     if (!id) return reject('Bad batch id.');
     // A client resends what it hadn't seen confirmed after a reconnect: never order a batch twice.
     if (this.sql.exec('SELECT 1 FROM log WHERE song = ? AND id = ?', song, id).length) return reject('Already applied.');
-    if (!this.canEdit(by, protocol)) return reject(by.role === 'viewer' ? 'Viewers cannot edit.' : 'Update Fretline to edit this song.');
+    if (!this.canEdit(by, protocol))
+      return reject(by.role === 'viewer' ? 'Viewers cannot edit.' : !this.writable ? READ_ONLY : 'Update Fretline to edit this song.');
     if (!Array.isArray(b.ops) || b.ops.length === 0 || b.ops.length > LIMITS.batchOps) return reject('Bad batch size.');
     const ops = b.ops as Op[];
     const text = JSON.stringify(ops);

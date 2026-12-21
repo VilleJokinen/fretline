@@ -92,7 +92,16 @@ export type ClientMsg =
   | { t: 'ping' };
 
 export type ServerMsg =
-  | { t: 'welcome'; you: Member; members: Member[]; online: string[]; songs: { id: string; seq: number }[]; canEdit: boolean }
+  | {
+      t: 'welcome';
+      you: Member;
+      members: Member[];
+      online: string[];
+      songs: { id: string; seq: number }[];
+      canEdit: boolean;
+      /** The room's owner has no Bands: nobody edits until they renew (docs/29 §7). */
+      readOnly?: boolean;
+    }
   /** All keys of a song at `seq`; batches after it follow. */
   | { t: 'snapshot'; song: string; seq: number; keys: Record<string, Json> }
   | { t: 'batch'; song: string; b: Sequenced }
