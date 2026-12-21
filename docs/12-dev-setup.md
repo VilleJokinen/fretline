@@ -113,7 +113,7 @@ Point the dev MCP server at the same folder in Claude Desktop's config (`env.FRE
 1. `server` (ubuntu): fails unless the tag matches `tauri.conf.json` → `version`; runs the tests and `bun run release:mcp`; creates a **draft** release with generated notes and the MCP assets (`fretline.mcpb`, `fretline-mcp-*.gz`, `SHA256SUMS`).
 2. `app-windows`: fails unless the updater signing secrets are set, builds with `tauri.updater.conf.json` so the installers get a `.sig`, and uploads the MSI and NSIS setup to the draft. macOS and Linux jobs were removed after 0.13.0 ([02](02-architecture.md#platform-targets)); get them back from the `v0.13.0` tag if those builds return.
 3. `manifest`: downloads the `.sig` files from the draft and writes `latest.json` (`apps/desktop/scripts/updater-manifest.ts`, notes from the draft's generated notes), then uploads it.
-4. `publish`: marks the release published and latest once all jobs pass. The app finds the server by its own version, so a version must not be reused.
+4. `publish`: marks the release published and latest once all jobs pass, and copies it to R2 when the secrets are set ([R2 mirror](#r2-mirror)). The app finds the server by its own version, so a version must not be reused.
 
 To release: bump the version in `tauri.conf.json` (and `Cargo.toml`, `package.json` files), merge, then `git tag vX.Y.Z && git push origin vX.Y.Z`.
 
@@ -159,6 +159,34 @@ Moving off GitHub, in order:
    Make sure `<primary>/latest.json` answers before the release: the updater moves on to GitHub when a host is down or answers an error, but not when it answers 200 with something that isn't `latest.json` (a parked-domain page, say). That error ends the check.
 3. Wait until most installs run that release (or later) before the repo goes private: a private repo's release files answer 404 without a login, so copies older than step 2 stop finding updates. To keep even those working, rename the private repo and create an empty public repo under the old name that holds only releases with `latest.json` (its installer URLs already point at the own host).
 4. Drop the GitHub entry only in a later release, once nothing reads it.
+
+### R2 mirror
+
+With four repository secrets set, the release workflows also copy every release to a Cloudflare R2 bucket, in the layout [Download hosts](#download-hosts) expects. Without them those steps are skipped and nothing else changes. No job runs on its own: the copy is a step in workflows that already run.
+
+| Secret | Value |
+|---|---|
+| `R2_ACCOUNT_ID` | Cloudflare account ID (R2 overview page). The S3 endpoint is `https://<id>.r2.cloudflarestorage.com`. |
+| `R2_ACCESS_KEY_ID` | Access key of an R2 API token with **Object Read & Write** on this bucket only |
+| `R2_SECRET_ACCESS_KEY` | Its secret |
+| `R2_BUCKET` | Bucket name |
+
+Bucket layout:
+
+```
+latest.json                                  the updater's, no-cache; replaced only once a release is live on GitHub
+releases/v0.14.0/Fretline_0.14.0_x64-setup.exe   every file of the GitHub release, immutable
+releases/v0.14.0/latest.json ...
+releases/soundfont-generaluser-gs-2.0.3/GeneralUser-GS-2.0.3.sf2
+```
+
+What copies what (all through `.github/scripts/r2-mirror.sh <tag> files|latest|all`, which downloads the GitHub release's files and uploads them with the AWS CLI on the runner):
+
+- `release.yml` → `publish`: the release's files, then publishes the GitHub release, then `latest.json`, so the updater never sees a version whose installers aren't there yet. `server` fails at the start when `downloads.json` sets `primary` but a secret is missing, since that release's `latest.json` would point at files that never arrive.
+- `sound-pack.yml`: its pre-release's files.
+- `r2-mirror.yml` (run by hand, input `tag`, optional `latest`): copies an existing release, to fill a new bucket or retry a failed copy.
+
+Setting up the bucket: create it in Cloudflare → R2, connect the custom domain that will be `primary` (Settings → Custom Domains; public access through `r2.dev` can stay off), create the API token, add the secrets, then run **Copy a release to R2** for the sound pack tag and the newest `v*` tag (with `latest` ticked). Check `https://<domain>/latest.json` and one installer URL in a browser before setting `primary`.
 
 ## Web version on GitHub Pages
 
