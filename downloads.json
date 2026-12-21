@@ -1,0 +1,5 @@
+{
+  "_doc": "Every download address the app and the release scripts use (docs/12-dev-setup.md#download-hosts). primary: base URL of Fretline's own download host (Cloudflare R2), no trailing slash, or null. While null, everything comes from GitHub Releases. When set, the app tries primary first and GitHub second, and new latest.json files point at primary.",
+  "primary": null,
+  "github": "VilleJokinen/fretline"
+}

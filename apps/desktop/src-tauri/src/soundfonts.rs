@@ -1,5 +1,5 @@
 //! SoundFonts in `<data dir>/soundfonts/` (docs/06#soundfonts): the optional
-//! "better sounds" pack downloaded from a GitHub release, plus files the user adds.
+//! "better sounds" pack downloaded from a release (hosts in downloads.json), plus files the user adds.
 
 use crate::fsutil::atomic_write;
 use crate::mcp::{agent, sha256_hex};
@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 /// lives on a Fretline release that is a pre-release (the updater only reads
 /// `releases/latest`) under a tag the release workflow ignores (it builds `v*`).
 pub const PACK_FILE: &str = "GeneralUser-GS-2.0.3.sf2";
-pub const PACK_URL: &str = "https://github.com/VilleJokinen/fretline/releases/download/soundfont-generaluser-gs-2.0.3/GeneralUser-GS-2.0.3.sf2";
+pub const PACK_TAG: &str = "soundfont-generaluser-gs-2.0.3";
 pub const PACK_SHA256: &str = "9575028c7a1f589f5770fccc8cff2734566af40cd26ed836944e9a5152688cfe";
 pub const PACK_BYTES: u64 = 32_319_396;
 
@@ -133,8 +133,11 @@ pub fn download(
     import(root, file, &bytes)
 }
 
-pub fn download_pack(root: &Path, progress: impl FnMut(u64, u64)) -> Result<String, String> {
-    download(root, PACK_URL, PACK_FILE, PACK_SHA256, PACK_BYTES, progress)
+pub fn download_pack(root: &Path, mut progress: impl FnMut(u64, u64)) -> Result<String, String> {
+    let urls = crate::downloads::asset_urls(PACK_TAG, PACK_FILE);
+    crate::downloads::first_ok(&urls, |url| {
+        download(root, url, PACK_FILE, PACK_SHA256, PACK_BYTES, &mut progress)
+    })
 }
 
 #[cfg(test)]

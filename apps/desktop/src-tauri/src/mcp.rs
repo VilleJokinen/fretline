@@ -1,6 +1,6 @@
 //! The Fretline MCP server is not in the installer (it carries a ~100 MB Bun runtime).
-//! Settings → Claude fetches it from the GitHub release that matches the app version
-//! (docs/05#installing):
+//! Settings → Claude fetches it from the release that matches the app version, on the hosts in
+//! downloads.json (docs/05#installing):
 //! - `fretline.mcpb`: Claude Desktop extension, opened so Claude Desktop shows its install dialog.
 //! - `fretline-mcp-<os>-<arch>[.exe].gz`: standalone server for Claude Code, unpacked into
 //!   `<local app data>/mcp/`, where Claude's config keeps pointing across updates.
@@ -14,16 +14,7 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-pub const REPO: &str = "VilleJokinen/fretline";
 const MAX_DOWNLOAD: u64 = 200 * 1024 * 1024;
-
-pub fn release_url(version: &str) -> String {
-    format!("https://github.com/{REPO}/releases/tag/v{version}")
-}
-
-fn download_base() -> String {
-    format!("https://github.com/{REPO}/releases/download")
-}
 
 fn asset_url(base: &str, version: &str, asset: &str) -> String {
     format!("{base}/v{version}/{asset}")
@@ -128,13 +119,20 @@ fn get(agent: &ureq::Agent, url: &str) -> Result<Vec<u8>, String> {
         .map_err(|e| format!("download failed ({url}): {e}"))
 }
 
+/// Download a release asset from the first host that has it, checked against that host's SHA256SUMS.
+fn fetch_release_asset(version: &str, asset: &str) -> Result<Vec<u8>, String> {
+    crate::downloads::first_ok(&crate::downloads::release_bases(), |base| {
+        fetch_verified(base, version, asset)
+    })
+}
+
 /// Download a release asset and check it against the release's SHA256SUMS.
 fn fetch_verified(base: &str, version: &str, asset: &str) -> Result<Vec<u8>, String> {
     let agent = agent();
     let sums = get(&agent, &asset_url(base, version, "SHA256SUMS")).map_err(|e| {
         if e.starts_with("not found") {
             format!(
-                "There is no Fretline v{version} release with the MCP server on GitHub. \
+                "There is no Fretline v{version} release with the MCP server online. \
                  Development builds have none: build it with `bun run build:mcp`."
             )
         } else {
@@ -198,7 +196,7 @@ pub fn install_from_gz(dir: &Path, gz: &[u8], version: &str) -> io::Result<PathB
 
 /// Download and install the standalone server for this platform.
 pub fn install_server(dir: &Path, version: &str) -> Result<PathBuf, String> {
-    let gz = fetch_verified(&download_base(), version, &server_asset())?;
+    let gz = fetch_release_asset(version, &server_asset())?;
     install_from_gz(dir, &gz, version).map_err(|e| format!("Could not install the server: {e}"))
 }
 
@@ -307,7 +305,7 @@ pub fn extension_path(fallback_dir: &Path) -> PathBuf {
 /// Opening can fail without any error reaching us (for example Claude Desktop drops the file
 /// while it starts up), so the UI always offers the saved file for a manual install too.
 pub fn open_extension(fallback_dir: &Path, version: &str) -> Result<ExtensionResult, String> {
-    let bytes = fetch_verified(&download_base(), version, "fretline.mcpb")?;
+    let bytes = fetch_release_asset(version, "fretline.mcpb")?;
     let path = extension_path(fallback_dir);
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(|e| e.to_string())?;

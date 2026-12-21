@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex};
 use tract_onnx::prelude::*;
 
 pub const MODEL_FILE: &str = "guitar-fl-b7bec65.onnx";
-pub const MODEL_URL: &str = "https://github.com/VilleJokinen/fretline/releases/download/transcribe-model-guitar-fl-b7bec65/guitar-fl-b7bec65.onnx";
+pub const MODEL_TAG: &str = "transcribe-model-guitar-fl-b7bec65";
 /// Must match SHA256 in transcribe-model.yml.
 pub const MODEL_SHA256: &str = "bb03679acd301b92960af0f7b675e91315ec5ed35ac1a78e95b3ede0584f1fe6";
 pub const MODEL_BYTES: u64 = 98_685_025;
@@ -127,8 +127,11 @@ pub fn download_to(
     fs::rename(&part, target).map_err(|e| format!("can't store the model: {e}"))
 }
 
-pub fn download(root: &Path, progress: impl FnMut(u64, u64)) -> Result<(), String> {
-    download_to(&path(root), MODEL_URL, MODEL_SHA256, MODEL_BYTES, progress)
+pub fn download(root: &Path, mut progress: impl FnMut(u64, u64)) -> Result<(), String> {
+    let urls = crate::downloads::asset_urls(MODEL_TAG, MODEL_FILE);
+    crate::downloads::first_ok(&urls, |url| {
+        download_to(&path(root), url, MODEL_SHA256, MODEL_BYTES, &mut progress)
+    })
 }
 
 pub fn remove(root: &Path) -> Result<(), String> {
