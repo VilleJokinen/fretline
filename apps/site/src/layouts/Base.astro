@@ -1,0 +1,213 @@
+---
+import '../styles/global.css';
+import Logo from '../components/Logo.astro';
+import { COPYRIGHT_HOLDER, LEGAL_PAGES, NAV, PRODUCT_NAME, SUPPORT_EMAIL } from '../site.config.ts';
+
+interface Props {
+  /** Page title; the product name is appended. Omit on the home page. */
+  title?: string;
+  description: string;
+}
+const { title, description } = Astro.props;
+const fullTitle = title ? `${title} · ${PRODUCT_NAME}` : `${PRODUCT_NAME}: write, record and practise songs with your band`;
+const path = Astro.url.pathname;
+const canonical = new URL(path, Astro.site).href;
+const isCurrent = (href: string) => (href === '/' ? path === '/' : path.startsWith(href));
+const year = new Date().getFullYear();
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta name="theme-color" content="#121417" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#fbfbfa" media="(prefers-color-scheme: light)" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={PRODUCT_NAME} />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={new URL('/screenshots/play.png', Astro.site).href} />
+  </head>
+  <body>
+    <a class="skip" href="#main">
+      Skip to content
+    </a>
+    <header class="site-header">
+      <div class="wrap bar">
+        <a class="brand" href="/" aria-label={`${PRODUCT_NAME} home`}>
+          <Logo />
+          <span>{PRODUCT_NAME}</span>
+        </a>
+        <nav aria-label="Main">
+          <ul>
+            {NAV.filter((n) => n.href !== '/').map((n) => (
+              <li>
+                <a href={n.href} aria-current={isCurrent(n.href) ? 'page' : undefined}>
+                  {n.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </div>
+    </header>
+    <main id="main">
+      <slot />
+    </main>
+    <footer class="site-footer">
+      <div class="wrap cols">
+        <div>
+          <a class="brand" href="/">
+            <Logo size={22} />
+            <span>{PRODUCT_NAME}</span>
+          </a>
+          <p class="dim">Tabs, takes and practice for bands.</p>
+        </div>
+        <nav aria-label="Product">
+          <h2>Product</h2>
+          <ul>
+            {NAV.map((n) => (
+              <li>
+                <a href={n.href}>{n.label}</a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <nav aria-label="Legal">
+          <h2>Legal</h2>
+          <ul>
+            {LEGAL_PAGES.map((p) => (
+              <li>
+                <a href={`/legal/${p.slug}/`}>{p.title}</a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <div>
+          <h2>Support</h2>
+          <p>
+            <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>
+          </p>
+        </div>
+      </div>
+      <p class="wrap dim copyright">
+        © {year} {COPYRIGHT_HOLDER}
+      </p>
+    </footer>
+  </body>
+</html>
+
+<style>
+  .site-header {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border);
+  }
+  .bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    min-height: 3.75rem;
+    flex-wrap: wrap;
+  }
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    color: var(--text);
+    font-weight: 700;
+    font-size: 1.1rem;
+    text-decoration: none;
+    min-height: 44px;
+  }
+  .site-header nav ul {
+    display: flex;
+    gap: 0.25rem;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    flex-wrap: wrap;
+  }
+  .site-header nav a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 0.7rem;
+    border-radius: 6px;
+    color: var(--text-dim);
+    text-decoration: none;
+    font-weight: 500;
+  }
+  .site-header nav a:hover {
+    color: var(--text);
+    background: var(--surface2);
+  }
+  .site-header nav a[aria-current='page'] {
+    color: var(--text);
+    box-shadow: inset 0 -2px 0 var(--accent);
+    border-radius: 0;
+  }
+  @media (max-width: 34rem) {
+    .bar {
+      padding-block: 0.25rem;
+    }
+    .site-header {
+      position: static;
+    }
+    .site-header nav {
+      width: 100%;
+      margin-inline: -0.5rem;
+    }
+    .site-header nav a {
+      padding: 0 0.5rem;
+    }
+  }
+
+  .site-footer {
+    margin-top: 5rem;
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+    padding-block: 2.5rem 1.5rem;
+    font-size: 0.95rem;
+  }
+  .cols {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+    gap: 2rem;
+  }
+  .site-footer h2 {
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-dim);
+    margin: 0.6rem 0 0.5rem;
+  }
+  .site-footer ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .site-footer li a {
+    display: inline-block;
+    padding: 0.3rem 0;
+    color: var(--text);
+    text-decoration: none;
+  }
+  .site-footer li a:hover {
+    text-decoration: underline;
+  }
+  .copyright {
+    margin-top: 2rem;
+    font-size: 0.85rem;
+  }
+</style>

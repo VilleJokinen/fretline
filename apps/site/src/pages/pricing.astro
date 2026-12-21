@@ -1,0 +1,198 @@
+---
+import Base from '../layouts/Base.astro';
+import { LAUNCH_OFFER, LINKS, PLANS, PRICES, PRODUCT_NAME, price } from '../site.config.ts';
+
+const proNow = LAUNCH_OFFER ? PRICES.proLaunch : PRICES.pro;
+const buy: Record<string, string> = { pro: LINKS.buyPro, bands: LINKS.buyBands };
+---
+
+<Base title="Pricing" description={`${PRODUCT_NAME} pricing: free to start, Pro is a one-time purchase, Bands covers the whole band.`}>
+  <div class="wrap">
+    <header class="head">
+      <h1>Pricing</h1>
+      <p class="lead">Start free. Pay once for Pro, or get Bands when you want to work on songs together.</p>
+    </header>
+
+    <ul class="plans">
+      {PLANS.map((plan) => (
+        <li class:list={['card', 'plan', plan.id]} aria-labelledby={`plan-${plan.id}`}>
+          <h2 id={`plan-${plan.id}`}>{plan.name}</h2>
+          <p class="price">
+            {plan.id === 'free' && (
+              <>
+                <span class="amount">{price(0)}</span> <span class="per">forever</span>
+              </>
+            )}
+            {plan.id === 'pro' && (
+              <>
+                {LAUNCH_OFFER && (
+                  <del class="was">
+                    <span class="visually-hidden">Normally </span>
+                    {price(PRICES.pro)}
+                  </del>
+                )}{' '}
+                <span class="amount">{price(proNow)}</span> <span class="per">once</span>
+                {LAUNCH_OFFER && <span class="badge">Launch price</span>}
+              </>
+            )}
+            {plan.id === 'bands' && (
+              <>
+                <span class="amount">{price(PRICES.bandsYearly)}</span> <span class="per">a year</span>
+                <span class="alt">or {price(PRICES.bandsMonthly)} a month</span>
+              </>
+            )}
+          </p>
+          <p class="blurb">{plan.blurb}</p>
+          <ul class="features">
+            {plan.features.map((f) => (
+              <li>{f}</li>
+            ))}
+          </ul>
+          <div class="buy">
+            {plan.id === 'free' ? (
+              <a class="btn" href="/download/">
+                Download free
+              </a>
+            ) : buy[plan.id] ? (
+              <a class:list={['btn', { primary: plan.id === 'pro' }]} href={buy[plan.id]}>
+                Get {plan.name}
+              </a>
+            ) : (
+              <span class="btn" aria-disabled="true">
+                Coming soon
+              </span>
+            )}
+          </div>
+        </li>
+      ))}
+    </ul>
+
+    <section class="promise card" aria-labelledby="promise">
+      <h2 id="promise">Your songs are never locked behind a plan</h2>
+      <p>
+        Every song you write, import or record stays yours on every plan. If a payment lapses, a subscription ends or our servers go away,
+        you can still open, play, edit and export all of your songs. Only the paid features switch off.
+      </p>
+    </section>
+
+    <section class="faq narrow" aria-labelledby="questions">
+      <h2 id="questions">Questions</h2>
+      <h3>Do I need an account?</h3>
+      <p>Not for Free. Pro and Bands need a free account, signed in with a code sent to your email. No password to remember.</p>
+      <h3>Does Pro work offline?</h3>
+      <p>Yes. After you sign in once, Pro keeps working without a network connection.</p>
+      <h3>Who needs to pay for Bands?</h3>
+      <p>
+        One person. A Bands subscription covers everyone in the band. Pay {price(PRICES.bandsYearly)} a year, or{' '}
+        {price(PRICES.bandsMonthly)} a month if you’d rather not commit.
+      </p>
+      <h3>Can I get a refund?</h3>
+      <p>
+        See the <a href="/legal/refunds/">refund policy</a>.
+      </p>
+    </section>
+  </div>
+</Base>
+
+<style>
+  .head {
+    padding-top: clamp(2rem, 5vw, 3.5rem);
+  }
+  .plans {
+    list-style: none;
+    margin: 2rem 0 0;
+    padding: 0;
+    display: grid;
+    gap: 1.25rem;
+    grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+    align-items: stretch;
+  }
+  .plan {
+    display: flex;
+    flex-direction: column;
+  }
+  .plan h2 {
+    margin: 0;
+    font-size: 1.4rem;
+  }
+  .plan.pro {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+  .price {
+    margin: 0.75rem 0 0.25rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.4rem;
+  }
+  .amount {
+    font-size: 2.4rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .per,
+  .alt,
+  .was {
+    color: var(--text-dim);
+  }
+  .alt {
+    flex-basis: 100%;
+    font-size: 0.95rem;
+  }
+  .badge {
+    font-size: 0.78rem;
+    font-weight: 600;
+    background: color-mix(in srgb, var(--accent) 20%, transparent);
+    color: var(--text);
+    border: 1px solid var(--accent);
+    border-radius: 999px;
+    padding: 0.1rem 0.55rem;
+  }
+  .blurb {
+    margin: 0.25rem 0 1rem;
+    color: var(--text-dim);
+  }
+  .features {
+    margin: 0 0 1.5rem;
+    padding: 0;
+    list-style: none;
+    flex: 1;
+  }
+  .features li {
+    padding: 0.35rem 0 0.35rem 1.6rem;
+    position: relative;
+  }
+  .features li::before {
+    content: '';
+    position: absolute;
+    left: 0.2rem;
+    top: 0.75rem;
+    width: 0.7rem;
+    height: 0.38rem;
+    border-left: 2px solid var(--good);
+    border-bottom: 2px solid var(--good);
+    transform: rotate(-45deg);
+  }
+  .buy .btn {
+    width: 100%;
+  }
+  .promise {
+    margin-top: 2rem;
+    border-left: 4px solid var(--good);
+  }
+  .promise h2 {
+    margin-top: 0;
+  }
+  .promise p {
+    margin-bottom: 0;
+    max-width: 50rem;
+  }
+  .faq {
+    margin-top: 1rem;
+    margin-inline: 0;
+  }
+  .small {
+    font-size: 0.9rem;
+  }
+</style>
