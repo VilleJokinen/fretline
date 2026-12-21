@@ -9,4 +9,6 @@ packages/fixtures/golden/
 **/src-tauri/gen
 .dev-home
 apps/desktop/public/ort
+apps/desktop/public/licenses
+licenses/cargo.json
 .wrangler/

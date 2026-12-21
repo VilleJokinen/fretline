@@ -12,6 +12,9 @@ playwright-report/
 apps/desktop/public/font/
 apps/desktop/public/soundfont/
 apps/desktop/public/ort/
+# Written by the Vite build (licenses/notices.ts)
+apps/desktop/public/licenses/
+apps/desktop/src-tauri/notices/
 packages/mcp-server/eval/out/
 apps/desktop/scripts/transcribe-eval/.cache/
 .wrangler/

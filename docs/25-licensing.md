@@ -61,7 +61,7 @@ Nothing copyleft except alphaTab (weak, file-level). Nothing non-commercial.
 | MIT | 122 | |
 | Unicode-3.0 | 18 | ICU data, permissive |
 | ISC, Apache-2.0, BSD-3-Clause, Zlib, BSL-1.0 | ~19 | Permissive |
-| MPL-2.0 | 5 | `cssparser`, `cssparser-macros`, `selectors`, `dtoa-short` (Tauri's HTML tooling), `option-ext` (via `dirs`). Unmodified, so only notice + source location |
+| MPL-2.0 | 5 | `cssparser`, `cssparser-macros`, `selectors`, `dtoa-short` (Tauri's HTML tooling), `option-ext` (via `dirs`). Unmodified, so only notice + source location. Since then the 12 `symphonia` crates (audio decoding, MPL-2.0) were added; same obligations |
 | CDLA-Permissive-2.0 | 2 | `webpki-roots`, `webpki-root-certs` (Mozilla CA list as data). Permissive |
 | CC0-1.0 | 1 | `notify` |
 | Apache-2.0 OR LGPL-2.1-or-later OR MIT | 2 | `r-efi`; choose MIT |
@@ -122,9 +122,9 @@ Recommended order: A and B together. They need no relicensing, keep the open-sou
 
 ## Compliance checklist (do before charging)
 
-1. Generate a third-party notices file at build time (e.g. `cargo about` for Rust, a script over `bun.lock` for JS), including the Basic Pitch `NOTICE`, the alphaTab MPL notice with a source link, SpessaSynth and MCP SDK Apache texts, OFL, SONiVOX licence. Ship it in the installer and show it in an About > Licences screen.
+1. **Done (Unreleased, see `licenses/README.md`).** Generate a third-party notices file at build time (e.g. `cargo about` for Rust, a script over `bun.lock` for JS), including the Basic Pitch `NOTICE`, the alphaTab MPL notice with a source link, SpessaSynth and MCP SDK Apache texts, OFL, SONiVOX licence. Ship it in the installer and show it in an About > Licences screen.
 2. Put the GPL text and "source: https://github.com/VilleJokinen/fretline/tree/vX.Y.Z" in the installer and the About screen.
-3. Add a copyright line for Ville to `README.md` and the About screen.
+3. **Done.** Add a copyright line for Ville to `README.md` and the About screen.
 4. Decide on guitar-fl for paid builds (permission or remove).
 5. Keep the alphaTab mark visible; re-check alphaTab's licence on every upgrade.
 6. Trademark search for "Fretline".

@@ -2,6 +2,8 @@
 //   fretline.mcpb                    Claude Desktop extension: the server as plain JS, run by Claude Desktop's own Node
 //   fretline-mcp-<os>-<arch>[.exe].gz  standalone binaries (Bun runtime included, so ~100 MB unpacked) for Claude Code
 //                                      and other clients; the app's Settings → Claude downloads and unpacks the right one
+//   THIRD_PARTY_NOTICES.txt          licences of the bundled packages and the Bun runtime (licenses/notices.ts);
+//                                    also inside the .mcpb
 //   SHA256SUMS                       checked by the app before it installs a downloaded binary
 //
 // Usage: bun scripts/release.ts [version]   (default: the app version in tauri.conf.json)
@@ -12,6 +14,7 @@ import { createHash } from 'node:crypto';
 import { copyFile, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { gzipSync } from 'node:zlib';
 import { join } from 'node:path';
+import { writeNotices } from '../../../licenses/notices.ts';
 
 const root = join(import.meta.dir, '..');
 const desktop = join(root, '../../apps/desktop/src-tauri');
@@ -28,12 +31,17 @@ const BINARIES: [target: string, name: string][] = [['bun-windows-x64-baseline',
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
 
+// ── Third-party notices ──────────────────────────────────────────────────
+writeNotices('mcp', join(root, 'dist/notices'));
+await copyFile(join(root, 'dist/notices/THIRD_PARTY_NOTICES.txt'), join(out, 'THIRD_PARTY_NOTICES.txt'));
+
 // ── .mcpb ────────────────────────────────────────────────────────────────
 const stage = join(root, 'dist/mcpb');
 await rm(stage, { recursive: true, force: true });
 await mkdir(join(stage, 'server'), { recursive: true });
 await $`bun build ${entry} --target=node --minify --outfile ${join(stage, 'server/index.mjs')}`.cwd(root).quiet();
 await copyFile(join(desktop, 'icons/128x128.png'), join(stage, 'icon.png'));
+await copyFile(join(out, 'THIRD_PARTY_NOTICES.txt'), join(stage, 'THIRD_PARTY_NOTICES.txt'));
 const manifest = {
   manifest_version: '0.3',
   name: 'fretline',
