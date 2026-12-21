@@ -175,6 +175,7 @@ Bucket layout:
 
 ```
 latest.json                                  the updater's, no-cache; replaced only once a release is live on GitHub
+latest/windows-x64-setup.exe                 newest NSIS setup, 5 min cache: the website's download button
 releases/v0.14.0/Fretline_0.14.0_x64-setup.exe   every file of the GitHub release, immutable
 releases/v0.14.0/latest.json ...
 releases/soundfont-generaluser-gs-2.0.3/GeneralUser-GS-2.0.3.sf2
