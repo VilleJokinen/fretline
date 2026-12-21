@@ -1,8 +1,8 @@
 # Heavy transcription models
 
 An offline comparison of the shipped note model (Basic Pitch, with and without the app's Normal
-filters) against two heavier ones that could come as an optional download: the Riley/GAPS guitar
-CRNNs and YourMT3+. Results and the recommendation are in
+filters) against two heavier ones that could come as an optional download: the GAPS guitar
+CRNN and YourMT3+. Results and the recommendation are in
 [docs/19](../../../../../docs/19-transcription-pipeline.md#heavy-models-measured). Nothing here is
 shipped; the weights are downloaded from their authors, not committed.
 
@@ -37,11 +37,9 @@ Models:
 |---|---|
 | `bp-raw` | Basic Pitch (`nmp.onnx`), raw decoding |
 | `bp-normal` | Basic Pitch with the app's Normal filters: what Transcribe to tab does today |
-| `crnn-fl` | Riley et al. (ICASSP 2024) high-resolution guitar CRNN, MAESTRO pre-training, FrançoisLeduc fine-tune |
-| `crnn-gaps` | The same architecture trained on GAPS (Riley et al., ISMIR 2024) |
+| `crnn-gaps` | Riley et al.'s high-resolution guitar CRNN trained on GAPS (ISMIR 2024) |
 | `ymt3-moe` | YourMT3+ YPTF.MoE+Multi (noPS), the paper's best and the demo's default |
 | `ymt3-plus` | YourMT3+ YMT3+ (T5 encoder) |
-| `crnn-fl-app` (`-app-strict`, `-app-loose`, `-app-raw`) | The CRNN's raw outputs through the app's own decoding and `CRNN_PRESETS` (song-core `transcribe/crnn.ts`), as Transcribe to tab runs it; `-app-raw`: decoding only |
 | `<model>-onnx` | A CRNN exported to ONNX and run with onnxruntime (same notes as PyTorch) |
 | `<model>+echo` | Heavy-model notes through the app's delay-echo filter only (the other filters read Basic Pitch activations) |
 
@@ -52,4 +50,9 @@ instrument it names.
 Caveats: the synthetic scenes are Karplus–Strong strings, not a guitar; GuitarSet is clean
 acoustic guitar. Neither is Ville's playing through the G2X Four. Basic Pitch and YourMT3+ were
 trained on part of GuitarSet (their splits aren't reproducible), and `crnn-gaps` may have been
-too; only `crnn-fl` is certainly zero-shot on it.
+too.
+
+`crnn-fl` (the same architecture fine-tuned on François Leduc's transcriptions after MAESTRO
+pre-training) was compared here and shipped for a while as an optional download. It was removed
+from the app and from this comparison because its training data only allows non-commercial use
+(docs/25). Its measured results stay in docs/19 for the record.

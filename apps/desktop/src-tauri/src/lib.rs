@@ -4,12 +4,12 @@
 
 mod account;
 mod backing;
-mod crnn;
 mod diag;
 mod flac;
 mod fsutil;
 mod library;
 mod mcp;
+mod old_model;
 mod open_files;
 mod paths;
 mod pitch;
@@ -449,62 +449,6 @@ async fn transcribe_activations(request: Request<'_>) -> Result<Response, String
     blocking(move || {
         let (frames, note, onset) = transcribe::activations(&audio)?;
         Ok(Response::new(transcribe::encode(frames, &note, &onset)))
-    })
-    .await
-}
-
-/// The optional guitar note model (docs/19): downloaded or not, and a partial download's size.
-#[tauri::command]
-fn transcribe_model_status(state: State<AppState>) -> crnn::Status {
-    crnn::status(&state.root)
-}
-
-/// Download the guitar model (~99 MB), resuming a partial download. Emits
-/// `transcribe-model:progress` with `[loaded, total]` bytes, at most every 1 %.
-#[tauri::command]
-async fn transcribe_model_download(
-    app: tauri::AppHandle,
-    state: State<'_, AppState>,
-) -> Result<(), String> {
-    let root = state.root.clone();
-    blocking(move || {
-        let mut last = 0u64;
-        crnn::download(&root, |loaded, total| {
-            let step = (total / 100).max(1);
-            if loaded / step != last / step || loaded == total {
-                last = loaded;
-                let _ = app.emit("transcribe-model:progress", [loaded, total]);
-            }
-        })
-    })
-    .await
-}
-
-#[tauri::command]
-async fn transcribe_model_remove(state: State<'_, AppState>) -> Result<(), String> {
-    let root = state.root.clone();
-    blocking(move || crnn::remove(&root)).await
-}
-
-/// The guitar model's outputs for a take. Body: mono 16 kHz little-endian f32. Response:
-/// u32 frames, then onset, offset, frame and velocity (frames × 88 f32 each).
-#[tauri::command]
-async fn transcribe_crnn(
-    state: State<'_, AppState>,
-    request: Request<'_>,
-) -> Result<Response, String> {
-    let InvokeBody::Raw(bytes) = request.body() else {
-        return Err("expected raw samples".into());
-    };
-    let audio: Vec<f32> = bytes
-        .chunks_exact(4)
-        .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
-        .collect();
-    let model = crnn::path(&state.root);
-    blocking(move || {
-        let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
-        let (frames, mats) = crnn::outputs(&model, &audio, threads)?;
-        Ok(Response::new(crnn::encode(frames, &mats)))
     })
     .await
 }
@@ -1107,6 +1051,7 @@ pub fn run() {
             // Depth 3 reaches library/<id>/backing/, where imports are staged.
             fsutil::sweep_tmp(&root, 3);
             library::purge_trash(&root, runtime::now_ms());
+            old_model::remove_leftovers(&root);
             if let Err(e) = start_watcher(app.handle(), root.clone()) {
                 diag::log("warn", &format!("library watcher unavailable: {e}"));
             }
@@ -1171,10 +1116,6 @@ pub fn run() {
             recording_write,
             recording_delete,
             transcribe_activations,
-            transcribe_model_status,
-            transcribe_model_download,
-            transcribe_model_remove,
-            transcribe_crnn,
             export_dir,
             export_default_folder,
             export_pick_folder,

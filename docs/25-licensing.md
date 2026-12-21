@@ -6,14 +6,14 @@ Status: research (2026-12-16). Docs only, no code. **This is not legal advice.**
 
 - **Yes, you can sell Fretline today, as GPL software.** Nothing Fretline ships forbids commercial distribution. Every runtime dependency is permissive (MIT, Apache-2.0, BSD, ISC, Zlib) or weak copyleft (MPL-2.0, LGPL inside Bun), and all of them are GPLv3-compatible. What the GPL does not let you do is stop buyers from sharing the binary or the source: you sell convenience (signed installers, updates, support, hosted sync), not exclusivity.
 - **You can also sell it under a proprietary licence (or dual-license it), because you hold the copyright alone.** All 183 PRs and every commit on `main` are yours; nobody outside has contributed code, and no third-party GPL code is copied in. No dependency would stop a closed version either. Versions already published under GPL stay GPL forever, so anyone may fork them.
-- **One item is a real problem for any paid version: the optional guitar-fl transcription model** (Settings > General > Experimental). Its weights are tagged MIT, but it was trained on MAESTRO (CC BY-NC-SA 4.0) and on François Leduc's commercially sold transcriptions, and the app's own Settings text says that data "only allows non-commercial use". Get written permission from the authors or leave it out of paid builds.
+- **One item was a real problem for any paid version: the optional guitar-fl transcription model** (Settings > General > Experimental). Its weights are tagged MIT, but it was trained on MAESTRO (CC BY-NC-SA 4.0) and on François Leduc's commercially sold transcriptions, and the app's own Settings text said that data "only allows non-commercial use". **Resolved (Unreleased): removed from the app** (docs/19, "Removed"); Basic Pitch is the only transcription model.
 - **Compliance gaps exist today, even for free releases:** the installer ships no third-party notices file and no GPL text or source pointer, and the Basic Pitch `NOTICE` (Apache-2.0 §4(d)) is compiled into the binary without its notice. Fix these before charging money, since paid releases attract more scrutiny.
 
 ### Must replace or ask permission for
 
 | Item | Why | Action |
 |---|---|---|
-| guitar-fl model (optional download, our GitHub release `transcribe-model-guitar-fl-b7bec65`) | Trained on non-commercial data; paid distribution is commercial use | Ask Xavier Riley / QMUL (C4DM) for written OK, or ship paid builds with Basic Pitch only |
+| ~~guitar-fl model (optional download, our GitHub release `transcribe-model-guitar-fl-b7bec65`)~~ | Trained on non-commercial data; paid distribution is commercial use | **Done: removed from the app.** Delete the GitHub pre-release by hand so the file is no longer distributed |
 | alphaTab attribution mark | Must stay visible in rendered scores (with more than 10 bars or 2 tracks) | Never hide or crop "♪ alphaTab.net"; ask the maintainers for an alternative credit if wanted. No paid removal exists |
 | "Fretline" name | No trademark clearance done | Search EUIPO/TMview and USPTO before spending on branding; "Fretlight" (LED guitars) is a known, similar mark |
 
@@ -88,7 +88,7 @@ Notable ones by name: Tauri and its plugins (Apache-2.0/MIT), `tract-onnx` (Apac
 | Model | How it ships | Licence | Training data | Selling? |
 |---|---|---|---|---|
 | Basic Pitch (`nmp.onnx`, Spotify) | Compiled into the desktop binary (`include_bytes!`) and served to the web build | Apache-2.0, `LICENSE` + `NOTICE` in `src-tauri/models/basic-pitch/` | Spotify's own mix of public datasets | Yes. Spotify licenses the weights under Apache-2.0 without restriction. Must ship the `NOTICE` text with the app (gap today) |
-| guitar-fl CRNN (Riley, Edwards, Dixon 2024) | Optional ~99 MB download from our GitHub release, ONNX exported by us, run with `tract` | Model card says MIT | Pre-trained on MAESTRO (CC BY-NC-SA 4.0), fine-tuned on François Leduc's commercially sold transcriptions (see `apps/desktop/scripts/guitar-model/NOTICE.md`) | **Not without permission.** Whether training-data licences bind model weights is unsettled law, but our own notice and Settings text already state the data is non-commercial. Putting it in a paid product contradicts what we tell users. Ask the authors (email via QMUL C4DM) or drop it from paid builds |
+| guitar-fl CRNN (Riley, Edwards, Dixon 2024) | **Removed (Unreleased).** Was an optional ~99 MB download from our GitHub release, ONNX exported by us, run with `tract` | Model card says MIT | Pre-trained on MAESTRO (CC BY-NC-SA 4.0), fine-tuned on François Leduc's commercially sold transcriptions | Not without permission, so it was dropped rather than asked for. The app deletes a downloaded copy on its next start |
 | YourMT3+, guitar-gaps | Eval scripts only, never shipped | YourMT3 code GPL-3.0, HF space Apache-2.0 | Various | Not shipped, no issue |
 | onnxruntime-web | Web build only | MIT | – | Yes |
 | tract | Desktop | Apache-2.0 / MIT | – | Yes |
@@ -113,19 +113,19 @@ Notable ones by name: Tauri and its plugins (Apache-2.0/MIT), `tract-onnx` (Apac
 
 | Option | How it works | Blocked by | Effort |
 |---|---|---|---|
-| **A. Sell GPL builds** | Paid signed installers / auto-updates / support, or pay-what-you-want; source stays public. Ardour and Krita work this way | guitar-fl (drop or get permission); notices gap; buyers may redistribute for free | Small: notices file + About screen |
+| **A. Sell GPL builds** | Paid signed installers / auto-updates / support, or pay-what-you-want; source stays public. Ardour and Krita work this way | ~~guitar-fl~~ (removed); notices gap; buyers may redistribute for free | Small: notices file + About screen |
 | **B. Charge for the service, not the app** | App stays free GPL; paid tier for sync/shared projects (hosted by you) | Nothing licensing-wise | Product work, not legal |
 | **C. Dual-license (GPL + commercial)** | Same code; companies that want to embed it without GPL buy a commercial licence | Needs every copyright holder's consent: currently only you, but future outside PRs need a CLA. AI-code copyright question weakens what you're selling | CLA + licence text from a lawyer |
-| **D. Switch future versions to proprietary** | New versions closed; existing GPL releases remain forkable | Same as C; guitar-fl; LGPL relink question for the Bun-compiled MCP binary; the fork risk is real since everything to date is public | Biggest change; hardest to undo socially |
+| **D. Switch future versions to proprietary** | New versions closed; existing GPL releases remain forkable | Same as C; LGPL relink question for the Bun-compiled MCP binary; the fork risk is real since everything to date is public | Biggest change; hardest to undo socially |
 
-Recommended order: A and B together. They need no relicensing, keep the open-source reputation, and only require fixing notices and deciding about guitar-fl. Keep C or D possible by adding a CLA (or DCO plus a relicensing clause) before accepting the first outside contribution.
+Recommended order: A and B together. They need no relicensing, keep the open-source reputation, and only require fixing notices (guitar-fl is already removed). Keep C or D possible by adding a CLA (or DCO plus a relicensing clause) before accepting the first outside contribution.
 
 ## Compliance checklist (do before charging)
 
 1. **Done (Unreleased, see `licenses/README.md`).** Generate a third-party notices file at build time (e.g. `cargo about` for Rust, a script over `bun.lock` for JS), including the Basic Pitch `NOTICE`, the alphaTab MPL notice with a source link, SpessaSynth and MCP SDK Apache texts, OFL, SONiVOX licence. Ship it in the installer and show it in an About > Licences screen.
 2. Put the GPL text and "source: https://github.com/VilleJokinen/fretline/tree/vX.Y.Z" in the installer and the About screen.
 3. **Done.** Add a copyright line for Ville to `README.md` and the About screen.
-4. Decide on guitar-fl for paid builds (permission or remove).
+4. **Done (Unreleased).** Decide on guitar-fl for paid builds: removed from the app. Delete the `transcribe-model-guitar-fl-b7bec65` pre-release on GitHub by hand.
 5. Keep the alphaTab mark visible; re-check alphaTab's licence on every upgrade.
 6. Trademark search for "Fretline".
 7. Add a CLA/DCO note to `CONTRIBUTING.md` if C or D might ever happen.
@@ -134,7 +134,7 @@ Recommended order: A and B together. They need no relicensing, keep the open-sou
 
 - That selling GPL builds with a public-repo source link meets GPLv3 §6 in your jurisdiction (Finland/EU) and on your chosen store.
 - How much of Fretline is protected by copyright given AI-written code under your direction, and how that affects a commercial or dual licence.
-- Whether a model trained on CC BY-NC-SA / non-commercial data (guitar-fl) can be distributed in a paid product, and whether the authors' permission is enough.
+- Whether a model trained on CC BY-NC-SA / non-commercial data can be distributed in a paid product, and whether the authors' permission is enough (moot for guitar-fl, which was removed; relevant to any future model).
 - Whether the SONiVOX and GeneralUser GS sample provenance is acceptable for a commercial product.
 - LGPL obligations for the Bun-compiled MCP binary in a non-GPL build.
 - Trademark clearance for "Fretline" and correct wording for Claude / Guitar Pro compatibility claims.

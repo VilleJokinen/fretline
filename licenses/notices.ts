@@ -153,11 +153,7 @@ const EXTRAS: Extra[] = [
 
 /** Optional downloads: not part of the build, listed so users know what they get. */
 const OPTIONAL: Record<Flavour, string[]> = {
-  desktop: [
-    'GeneralUser GS SoundFont (Settings → Audio, optional download): GeneralUser GS License v2.0, shipped with its licence file.',
-    'guitar-fl note model (Settings → General → Experimental, optional download): MIT weights trained on non-commercial data; ' +
-      'see the NOTICE below.',
-  ],
+  desktop: ['GeneralUser GS SoundFont (Settings → Audio, optional download): GeneralUser GS License v2.0, shipped with its licence file.'],
   web: ['GeneralUser GS SoundFont (Settings → Audio, optional download): GeneralUser GS License v2.0, served with its licence file.'],
   mcp: [],
 };
@@ -256,19 +252,6 @@ export function collect(flavour: Flavour): Notices {
       ...e.component,
       texts: e.texts.map((f) => texts.add(readText(f))),
       notices: (e.notices ?? []).map((f) => texts.add(readText(f))),
-    });
-  }
-
-  if (flavour === 'desktop') {
-    components.push({
-      name: 'guitar-fl note model (optional download)',
-      kind: 'model',
-      license: 'MIT',
-      chosen: 'MIT',
-      url: 'https://huggingface.co/xavriley/midi-transcription-models',
-      note: 'Not included in the installer: downloaded only if you turn it on in Settings → General → Experimental.',
-      texts: [],
-      notices: [texts.add(readText('apps/desktop/scripts/guitar-model/NOTICE.md'))],
     });
   }
 

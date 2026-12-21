@@ -19,8 +19,8 @@ HERE = pathlib.Path(__file__).resolve().parent
 HOME = pathlib.Path(os.environ.get("HEAVY_HOME", HERE.parent / ".cache/heavy"))
 GUITARSET = pathlib.Path(os.environ.get("GUITARSET", HERE.parent / ".cache/guitarset"))
 
-# Riley et al. guitar CRNNs (MIT per the model card): guitar-fl (ICASSP 2024, FrançoisLeduc) and
-# guitar-gaps (ISMIR 2024, GAPS).
+# Riley et al.'s guitar CRNN trained on GAPS (ISMIR 2024; MIT per the model card). Their guitar-fl
+# model is no longer compared: Fretline dropped it because its training data is non-commercial.
 CRNN_REPO, CRNN_REV = "xavriley/midi-transcription-models", "b7bec65a2b860aca72856b0feef58b5df407b777"
 # YourMT3+ (Chang et al., MLSP 2024): the Hugging Face demo space holds the code and checkpoints.
 YMT3_SPACE, YMT3_REV = "mimbres/YourMT3", "5e66c1ea173a8186e0d20432b841d3180cc015b5"
@@ -33,7 +33,7 @@ GUITARSET_URL = "https://zenodo.org/api/records/3371780/files/{}/content"
 
 
 def main() -> None:
-    for f in ["guitar-fl.pth", "guitar-gaps.pth"]:
+    for f in ["guitar-gaps.pth"]:
         print(hf_hub_download(CRNN_REPO, f, revision=CRNN_REV, local_dir=HOME / "crnn"))
     snapshot_download(
         YMT3_SPACE,
