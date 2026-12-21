@@ -62,9 +62,7 @@ describe('npm packages', () => {
         component: c.name,
         allowed: true,
       });
-      // Only the optional guitar-fl download is listed with a notice and no licence text.
-      if (!c.name.startsWith('guitar-fl'))
-        expect({ component: c.name, texts: c.texts.length > 0 }).toEqual({ component: c.name, texts: true });
+      expect({ component: c.name, texts: c.texts.length > 0 }).toEqual({ component: c.name, texts: true });
     }
   });
 
@@ -105,7 +103,7 @@ describe('the notices files', () => {
       expect(text).toContain('Apache License\n                           Version 2.0, January 2004');
     }
     expect(desktop).toMatch(/symphonia [\d.]+: MPL-2.0\n.*\n {2}Source code: https:\/\/crates.io\/crates\/symphonia\//);
-    expect(desktop).toContain('guitar-fl');
+    expect(desktop).not.toContain('guitar-fl');
     expect(web).not.toContain('tauri-runtime');
     expect(mcp).toMatch(/@modelcontextprotocol\/server [\d.]+: Apache-2.0/);
     expect(mcp).toContain('Bun itself is MIT-licensed.');

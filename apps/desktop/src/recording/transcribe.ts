@@ -29,12 +29,6 @@ import {
   bendOf,
   type Bend,
   type Activations,
-  CRNN_PRESETS,
-  CRNN_RATE,
-  decodeCrnn,
-  isCrnn,
-  type CrnnOutputs,
-  type CrnnPreset,
   type DraftBar,
   type DraftNote,
   type DraftResult,
@@ -70,8 +64,6 @@ export interface TranscribeTakeInput {
   description?: string;
   /** Runs Basic Pitch on mono audio at BP_RATE. */
   activations: (audio: Float32Array) => Promise<Activations>;
-  /** Runs the optional guitar CRNN on mono audio at CRNN_RATE; when set, it is used instead. */
-  crnn?: (audio: Float32Array) => Promise<CrnnOutputs>;
 }
 
 export interface TranscribeTakeResult extends DraftResult {
@@ -109,16 +101,15 @@ export interface FindNotesInput {
   /** The take's audio, mono. */
   samples: Float32Array;
   rate: number;
-  /** Model output: Basic Pitch's activations (take at BP_RATE) or the optional CRNN's (at CRNN_RATE). */
-  act: Activations | CrnnOutputs;
+  /** Model output: Basic Pitch's activations (take at BP_RATE). */
+  act: Activations;
   /** Pitch range kept, MIDI. */
   minMidi: number;
   maxMidi: number;
   /**
-   * Decoding and filters (default: the Normal sensitivity for the model). Null: raw decoding only.
-   * Must be a `CrnnPreset` for CRNN output, a `SensitivityPreset` for Basic Pitch's.
+   * Decoding and filters (default: the Normal sensitivity). Null: raw decoding only.
    */
-  preset?: SensitivityPreset | CrnnPreset | null;
+  preset?: SensitivityPreset | null;
   /**
    * The tab the take was played against, ms from the take's first sample. Found notes that match
    * one (same pitch, close in time) pass every filter and keep the tab's string; the others must
@@ -147,42 +138,28 @@ export interface FoundNotes {
 /** Notes in a take, ms from its first sample, with starts moved onto the take's own onsets. */
 export function findNotes(i: FindNotesInput): FoundNotes {
   const act = i.act;
-  const crnn = isCrnn(act);
-  const preset = i.preset === undefined ? (crnn ? CRNN_PRESETS.normal : PRESETS.normal) : i.preset;
+  const preset = i.preset === undefined ? PRESETS.normal : i.preset;
   const guide = preset && i.guide?.length ? [...i.guide].sort((a, b) => a.ms - b.ms) : null;
   const range = { minMidi: i.minMidi, maxMidi: i.maxMidi };
   const onsets = detectOnsets(i.samples, i.rate).map((o) => o.ms);
-  let snapped: NoteEvent[];
-  let minOnset: number;
-  let minMs: number;
-  if (crnn) {
-    // The CRNN regresses note starts to well under a frame (10 ms): no snapping to onsets.
-    const decode = { ...(preset as CrnnPreset | null)?.crnn };
-    minOnset = (decode.onsetThreshold ?? 0.3) + UNGUIDED_ONSET;
-    minMs = decode.minNoteMs ?? 0;
-    if (guide) decode.onsetThreshold = Math.max(0.1, (decode.onsetThreshold ?? 0.3) - 0.1);
-    snapped = decodeCrnn(act, { ...decode, ...range }).filter((n) => n.endMs - n.startMs >= (decode.minNoteMs ?? 0));
-  } else {
-    const bp = preset as SensitivityPreset | null;
-    // With a guide, decode loosely: notes the tab confirms may be weak, the rest are checked below.
-    const decode = guide ? { ...bp!.decode, ...GUIDED_DECODE } : bp?.decode;
-    minOnset = (bp?.decode.onsetThreshold ?? 0.5) + UNGUIDED_ONSET;
-    minMs = bp?.decode.minNoteMs ?? 58;
-    const raw = decodeNotes(act, { ...decode, ...range });
-    let k = 0;
-    snapped = raw.map((n) => {
-      while (k + 1 < onsets.length && onsets[k + 1]! <= n.startMs) k++;
-      let start = n.startMs;
-      let best = SNAP_MS;
-      for (const o of [onsets[k], onsets[k + 1]]) {
-        if (o !== undefined && Math.abs(o - n.startMs) < best) {
-          best = Math.abs(o - n.startMs);
-          start = o;
-        }
+  // With a guide, decode loosely: notes the tab confirms may be weak, the rest are checked below.
+  const decode = guide ? { ...preset!.decode, ...GUIDED_DECODE } : preset?.decode;
+  const minOnset = (preset?.decode.onsetThreshold ?? 0.5) + UNGUIDED_ONSET;
+  const minMs = preset?.decode.minNoteMs ?? 58;
+  const raw = decodeNotes(act, { ...decode, ...range });
+  let k = 0;
+  const snapped: NoteEvent[] = raw.map((n) => {
+    while (k + 1 < onsets.length && onsets[k + 1]! <= n.startMs) k++;
+    let start = n.startMs;
+    let best = SNAP_MS;
+    for (const o of [onsets[k], onsets[k + 1]]) {
+      if (o !== undefined && Math.abs(o - n.startMs) < best) {
+        best = Math.abs(o - n.startMs);
+        start = o;
       }
-      return { ...n, startMs: start, endMs: Math.max(start + 1, n.endMs) };
-    });
-  }
+    }
+    return { ...n, startMs: start, endMs: Math.max(start + 1, n.endMs) };
+  });
   if (!preset) return { notes: snapped, removed: null };
   const levels = takeLevels(i.samples, i.rate);
   let leveled: LeveledNote[] = snapped.map((n) => ({ ...n, levelDb: attackDb(levels, n.startMs), decayDb: decayDb(levels, n.startMs) }));
@@ -277,7 +254,7 @@ function guideMs(i: TranscribeTakeInput, shift = i.shift ?? 0): GuideNote[] | un
 
 function takeNotes(
   i: TranscribeTakeInput,
-  act: Activations | CrnnOutputs,
+  act: Activations,
   sensitivity: Sensitivity,
   opts: { blind?: boolean; below?: number } = {},
 ): FoundNotes {
@@ -291,7 +268,7 @@ function takeNotes(
     act,
     minMidi: Math.min(...midis) - (opts.below ?? 0),
     maxMidi: Math.max(...midis) + frets,
-    preset: isCrnn(act) ? CRNN_PRESETS[sensitivity] : PRESETS[sensitivity],
+    preset: PRESETS[sensitivity],
     guide: opts.blind ? undefined : guideMs(i),
   });
 }
@@ -301,27 +278,24 @@ function takeNotes(
  * the take's notes found blind, a 5th below the track's range included, against the unshifted tab.
  * Null without a guide, or when the take matches the tab as tuned.
  */
-export function checkShift(i: TranscribeTakeInput, act: Activations | CrnnOutputs): ShiftCheck | null {
+export function checkShift(i: TranscribeTakeInput, act: Activations): ShiftCheck | null {
   if (!i.guide?.length) return null;
   const found = takeNotes({ ...i, shift: 0 }, act, 'normal', { blind: true, below: 7 }).notes;
   return guideShift(found, guideMs(i, 0)!);
 }
 
-/** Run the model on a take (resampled to its rate): the guitar CRNN when given, else Basic Pitch. */
-export function takeActivations(
-  i: Pick<TranscribeTakeInput, 'samples' | 'rate' | 'activations' | 'crnn'>,
-): Promise<Activations | CrnnOutputs> {
-  if (i.crnn) return i.crnn(i.rate === CRNN_RATE ? i.samples : resample(i.samples, i.rate, CRNN_RATE));
+/** Run Basic Pitch on a take (resampled to its rate). */
+export function takeActivations(i: Pick<TranscribeTakeInput, 'samples' | 'rate' | 'activations'>): Promise<Activations> {
   return i.activations(i.rate === BP_RATE ? i.samples : resample(i.samples, i.rate, BP_RATE));
 }
 
 /** How many notes each sensitivity finds, for the preview before a draft is made. */
-export function sensitivityCounts(i: TranscribeTakeInput, act: Activations | CrnnOutputs): Record<Sensitivity, number> {
+export function sensitivityCounts(i: TranscribeTakeInput, act: Activations): Record<Sensitivity, number> {
   return Object.fromEntries(SENSITIVITIES.map((s) => [s, takeNotes(i, act, s).notes.length])) as Record<Sensitivity, number>;
 }
 
 /** Transcribe a take to a draft song. `act`: the model's output if it already ran. */
-export async function transcribeTake(i: TranscribeTakeInput, act?: Activations | CrnnOutputs): Promise<TranscribeTakeResult> {
+export async function transcribeTake(i: TranscribeTakeInput, act?: Activations): Promise<TranscribeTakeResult> {
   act ??= await takeActivations(i);
   const { notes: raw, removed } = takeNotes(i, act, i.sensitivity ?? 'normal');
   const tick = (ms: number) => msToTick(i.timeline, i.startMs + ms);

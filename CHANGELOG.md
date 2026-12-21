@@ -28,6 +28,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 ### Removed
 
 - macOS and Linux desktop builds, for now. 0.13.0 is the last release with them. Use the browser version on those platforms.
+- The optional guitar note model (guitar-fl) for Transcribe to tab, and its option in Settings > General > Experimental. Its training data only allows non-commercial use. Transcription uses the built-in Basic Pitch model again; a downloaded copy of the guitar model is deleted when the app next starts.
 
 ## [0.13.0] - 2026-12-19
 
