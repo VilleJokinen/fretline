@@ -112,7 +112,10 @@ pub fn sync_mcp_server(app: &AppHandle, dir: PathBuf, version: String) {
         Ok(_) => {
             let _ = app.emit("mcp:updated", &version);
         }
-        Err(e) => eprintln!("MCP server update to {version} failed: {e}"),
+        Err(e) => crate::diag::log(
+            "warn",
+            &format!("MCP server update to {version} failed: {e}"),
+        ),
     });
 }
 

@@ -1,6 +1,8 @@
 # 29 — Crash reports and Report a problem (design)
 
-Status: **design, waiting for Ville's choices** (section 7). Nothing is built yet.
+Status: **local capture and Report a problem built** (Ville took the recommended answer to all five questions in section 7, 2026-12-21). Automatic upload (section 6) is not built.
+
+Code: `src-tauri/src/diag.rs` (logs, panic hook, Rust scrubber, `diag_*` commands), `src/support/` (`scrub.ts`, `diagnostics.ts`, `address.ts`), `src/components/HelpSection.svelte`. Shared scrubber cases: `apps/desktop/test/scrub-cases.json`.
 
 ## In one paragraph
 
@@ -22,7 +24,7 @@ The app keeps a small local crash log and a log of recent lines, both scrubbed o
 | --- | --- | --- |
 | Rust panics | `std::panic::set_hook`, chained to the default hook. Writes message, `file:line`, thread name and a short backtrace to `logs/crash.log` before the process aborts (release builds use `panic = "abort"`, and the hook still runs first). | — |
 | JS errors | `window` `error` and `unhandledrejection` listeners: message, stack (first 20 frames), source `file:line`. Sent to Rust (`diag_log`) so they land in the same files. | Same listeners; kept in `localStorage` (`fretline.diag`, last 50 entries). |
-| Recent log lines | In-memory ring of the last 200 lines, also appended to `logs/app.log` (rotated 2 × 1 MB, as `mcp.log` is). Today's `eprintln!` calls go through it. `console.error`/`console.warn` from the UI are copied into it. | In-memory ring of the last 200 lines (`console.error`/`warn` and our own log calls); the errors are also in `localStorage`. |
+| Recent log lines | `logs/app.log` (rotated 2 × 1 MB, as `mcp.log` is); the report reads its last 200 lines, so lines from before a crash survive the restart. Today's `eprintln!` calls go through it. `console.error`/`console.warn` from the UI are copied into it (at most 60 lines a minute). | In-memory ring of the last 200 lines (`console.error`/`warn` and our own log calls); the errors are also in `localStorage`. |
 | Audio | cpal host (WASAPI today), the input device's name, sample rate, channels, sample format, buffer size, ring overruns since open, the last stream error. Output: `AudioContext` sample rate, `baseLatency`, `outputLatency`. | `AudioContext` values, the input track's `getSettings()` (sample rate, channels, echo cancellation, noise suppression, auto gain), whether the constraint ladder fell back (docs/16), device label only if permission was given. |
 | App | Version, build (`desktop` / `web`), Tauri and WebView2 version, commit if known. | Version, build `web`, browser name and version (from the user agent). |
 | OS | OS, version/build number, architecture. | Platform from the user agent. |
@@ -43,7 +45,7 @@ Each crash entry carries a timestamp and the app version. `crash.log` keeps the 
 
 One function per language, `scrub(text) → text`, run **when a line is written** (to the ring, `app.log`, `crash.log`, `localStorage`) and **again when the report is built** (cheap, and catches anything that slipped in). Rules, in order:
 
-1. **Known secrets by value.** At start the app registers the values it holds that must never appear: session token, room keys, invite tokens, the signed-in email. Any occurrence becomes `<token>` / `<email>`. Exact, no guessing.
+1. **Known secrets by value** (UI only). `registerSecret()` takes values the app holds that must never appear; the report registers the signed-in email. Any occurrence becomes `<token>` / `<email>`. Tokens and room keys are long random strings, so rule 3 catches them on both sides without registering.
 2. **Invite links and token-looking query parameters.** `?…&i=…`, `token=`, `key=`, `code=`, `Authorization: Bearer …` → value replaced with `<token>`.
 3. **Long opaque strings.** Runs of 24+ base64url characters or 32+ hex characters → `<token>`. ULIDs (26 Crockford base32, our song/take ids) are kept: they are random and not personal, and support needs them.
 4. **Email addresses.** `local@domain.tld` → `<email>`.

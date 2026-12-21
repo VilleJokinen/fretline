@@ -5,6 +5,7 @@ import {
   beforeClose,
   isTauri,
   TauriBacking,
+  TauriDiagnostics,
   TauriLibrary,
   TauriRecorder,
   TauriRuntime,
@@ -20,10 +21,14 @@ import { STARTUP_KEYS } from './settings/settings.ts';
 import type { RecorderBackend } from './recording/backend.ts';
 import type { BackingBackend } from './backing/backend.ts';
 import { WebBacking } from './backing/webBacking.ts';
+import { installCapture, setDiagnosticsBackend } from './support/diagnostics.ts';
 
 const webBacking = () => (typeof indexedDB !== 'undefined' && typeof OfflineAudioContext !== 'undefined' ? new WebBacking() : undefined);
 
 async function boot() {
+  // Before anything else, so startup errors are caught too (docs/29).
+  if (isTauri()) setDiagnosticsBackend(new TauriDiagnostics());
+  installCapture();
   const props = isTauri()
     ? {
         store: await TauriStore.create([...STARTUP_KEYS]),

@@ -37,6 +37,7 @@ import { f32FromBytes } from '../recording/wav.ts';
 import { BackingImportError, type BackingBackend, type BackingSource } from '../backing/backend.ts';
 import type { ImportedFile } from '../backing/clips.ts';
 import type { ChunkSink } from '../library/zip.ts';
+import type { DesktopSnapshot, DiagnosticsBackend, LogLevel } from '../support/diagnostics.ts';
 
 /** Write a song's take or backing file in pieces through the Rust shell (upload.rs). */
 async function uploadSink(kind: 'recording' | 'backing', songId: string, file: string): Promise<ChunkSink> {
@@ -554,5 +555,22 @@ export class TauriBacking implements BackingBackend {
       void invoke('backing_stream_close', { handle });
     }
     return out;
+  }
+}
+
+/** Logs, crash log and the mail opener for Report a problem (diag.rs, docs/29). */
+export class TauriDiagnostics implements DiagnosticsBackend {
+  log(level: LogLevel, message: string): void {
+    // Never console.error here: that would come straight back as another log line.
+    invoke('diag_log', { level, message }).catch(() => {});
+  }
+  read(): Promise<DesktopSnapshot> {
+    return invoke<DesktopSnapshot>('diag_read');
+  }
+  revealLogs(): Promise<void> {
+    return invoke('diag_reveal_logs');
+  }
+  openMail(url: string): Promise<void> {
+    return invoke('diag_open_mail', { url });
   }
 }

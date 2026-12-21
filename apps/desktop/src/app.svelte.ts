@@ -142,6 +142,7 @@ import { MemoryStats, StatsWriter, type StatsBackend } from './practice/stats.ts
 import type { RecorderBackend } from './recording/backend.ts';
 import { RecordSession } from './recording/session.svelte.ts';
 import type { BackingBackend } from './backing/backend.ts';
+import { newCrashSinceLastRun } from './support/diagnostics.ts';
 import { BackingSession } from './backing/session.svelte.ts';
 import { keepTakes, parseTakes, removeTake, serializeTakes, takeBytes, trackKey, type Take, type TakesFile } from './recording/takes.ts';
 
@@ -340,7 +341,7 @@ export class App {
   stageZoomManual = $state(false);
   settingsOpen = $state(false);
   /** A Settings page to show the next time Settings opens (e.g. from a toast's button). */
-  settingsPage = $state<'claude' | 'account' | null>(null);
+  settingsPage = $state<'claude' | 'account' | 'help' | null>(null);
   /** First-run setup dialog (Claude Desktop + better sounds); shown once on the desktop app. */
   welcomeOpen = $state(false);
   helpOpen = $state(false);
@@ -727,6 +728,7 @@ export class App {
       this.store.set('welcomeDone', true);
     }
     if (this.runtime) void this.warnOutdatedClaude();
+    void this.offerCrashReport();
     if (this.runtime) {
       const rt = this.runtime;
       $effect.root(() => {
@@ -2534,6 +2536,20 @@ export class App {
       if (this.songReverb !== null) v.reverb = this.songReverb;
       this.store.set(`view.${id}`, v);
     }, 250);
+  }
+
+  /**
+   * After a Rust panic (desktop), offer Report a problem once on the next start (docs/29).
+   */
+  private async offerCrashReport(): Promise<void> {
+    if (!(await newCrashSinceLastRun())) return;
+    this.notify('Fretline closed unexpectedly last time.', {
+      label: 'Report a problem',
+      run: () => {
+        this.settingsPage = 'help';
+        this.settingsOpen = true;
+      },
+    });
   }
 
   /**

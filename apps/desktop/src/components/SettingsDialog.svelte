@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  export type SettingsSection = 'general' | 'audio' | 'practice' | 'claude' | 'account' | 'sharing' | 'shortcuts' | 'updates' | 'about';
+  export type SettingsSection = 'general' | 'audio' | 'practice' | 'claude' | 'account' | 'sharing' | 'shortcuts' | 'updates' | 'help' | 'about';
   /** The dialog reopens on the section used last (for this run of the app). */
   let lastSection: SettingsSection = 'general';
 </script>
@@ -18,6 +18,7 @@
   } from '../runtime/connect.ts';
   import AboutSection from './AboutSection.svelte';
   import ExtensionHelp from './ExtensionHelp.svelte';
+  import HelpSection from './HelpSection.svelte';
   import type { App } from '../app.svelte.ts';
   import type { AdvanceRule, OnBad, OnTarget } from '../practice/speedTrainer.ts';
   import { DAILY_MINUTES_RANGE, LATENCY_RANGE, TRAINER_N_RANGE, TRAINER_PERCENT_RANGE, TRAINER_STEP_RANGE, type ExportFormat, type TrainerSettings } from '../settings/settings.ts';
@@ -53,6 +54,7 @@
     sharing: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 19a6 6 0 0 1 12 0M16 6a3 3 0 0 1 0 5M18 14a5 5 0 0 1 3 5',
     shortcuts: 'M3 7h18v10H3zM7 11h1M11 11h1M15 11h1M8 14h8',
     updates: 'M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5',
+    help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17h.01',
     about: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v6M12 7.5v.5',
   };
   const NAMES: Record<SettingsSection, string> = {
@@ -64,10 +66,11 @@
     sharing: 'Sharing',
     shortcuts: 'Shortcuts',
     updates: 'Updates',
+    help: 'Help',
     about: 'About',
   };
   const sections = $derived(
-    (['general', 'audio', 'practice', 'claude', 'account', 'sharing', 'shortcuts', 'updates', 'about'] as const).filter(
+    (['general', 'audio', 'practice', 'claude', 'account', 'sharing', 'shortcuts', 'updates', 'help', 'about'] as const).filter(
       (s) => (s !== 'updates' || app.updater) && (s !== 'claude' || app.claude),
     ),
   );
@@ -938,6 +941,8 @@
           Updates come from Fretline's GitHub releases and are installed only if they carry the release signature. A downloaded Claude server
           (MCP) is updated with the app; the Claude Desktop extension is not, so install it again from the new version.
         </p>
+      {:else if current === 'help'}
+        <HelpSection {app} />
       {:else if current === 'about'}
         <AboutSection />
       {/if}
