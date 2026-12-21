@@ -228,4 +228,6 @@ Details in the [roadmap](docs/10-roadmap.md) and the [changelog](CHANGELOG.md).
 
 ## License
 
-[GPL-3.0-or-later](LICENSE). The bundled Basic Pitch model (`apps/desktop/src-tauri/models/basic-pitch/`) is © 2022 Spotify AB under the Apache License 2.0; its license and notice are next to it.
+Copyright © 2026 Ville Jokinen. [GPL-3.0-or-later](LICENSE).
+
+Third-party components keep their own licences. Every build lists them with their full licence texts and notices in `THIRD_PARTY_NOTICES.txt` (next to the installed app, served with the web build, and in the MCP server release), also shown in Settings → About. The bundled Basic Pitch model (`apps/desktop/src-tauri/models/basic-pitch/`) is © 2022 Spotify AB under the Apache License 2.0. See [`licenses/`](licenses/) for how the file is built and checked.

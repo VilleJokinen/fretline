@@ -1,6 +1,8 @@
 import { alphaTab } from '@coderline/alphatab-vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { createRequire } from 'node:module';
+import { execSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { cp, mkdir, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
@@ -64,8 +66,57 @@ function ortAssets(): Plugin {
   };
 }
 
+/**
+ * Third-party notices (licenses/notices.ts, docs/25-licensing.md): written to public/licenses/ for
+ * Settings → About → Licences and, in Tauri builds, to src-tauri/notices/ for the installer. Runs in
+ * a Bun subprocess because the generator uses Bun APIs. The build fails if the bundle holds an npm
+ * package the notices don't cover.
+ */
+function thirdPartyNotices(): Plugin {
+  let publicDir = '';
+  let covered = new Set<string>();
+  return {
+    name: 'fretline-third-party-notices',
+    configResolved(config) {
+      publicDir = config.publicDir;
+    },
+    buildStart() {
+      const desktop = Boolean(process.env.TAURI_ENV_PLATFORM);
+      const out = join(publicDir, 'licenses');
+      // Through a shell: on Windows `bun` may be a .cmd shim, which only a shell runs.
+      execSync(`bun "${join(import.meta.dirname, '../../licenses/notices.ts')}" ${desktop ? 'desktop' : 'web'} "${out}"`, {
+        stdio: 'inherit',
+      });
+      if (desktop) {
+        const resources = join(import.meta.dirname, 'src-tauri/notices');
+        mkdirSync(resources, { recursive: true });
+        copyFileSync(join(out, 'THIRD_PARTY_NOTICES.txt'), join(resources, 'THIRD_PARTY_NOTICES.txt'));
+      }
+      const notices = JSON.parse(readFileSync(join(out, 'notices.json'), 'utf8')) as { components: { kind: string; name: string }[] };
+      covered = new Set(notices.components.filter((c) => c.kind === 'npm').map((c) => c.name));
+    },
+    generateBundle(_options, bundle) {
+      const missing = new Set<string>();
+      for (const chunk of Object.values(bundle)) {
+        if (chunk.type !== 'chunk') continue;
+        for (const id of chunk.moduleIds ?? Object.keys(chunk.modules)) {
+          const m = /node_modules[\\/]((?:@[^\\/]+[\\/])?[^\\/]+)[\\/](?!.*node_modules)/.exec(id);
+          const name = m?.[1]?.replace('\\', '/');
+          if (name && !name.startsWith('@fretline/') && !covered.has(name)) missing.add(name);
+        }
+      }
+      if (missing.size) {
+        this.error(
+          `The bundle holds npm packages missing from the third-party notices: ${[...missing].join(', ')}. ` +
+            "Add them to a workspace's dependencies, or to BUNDLED_DEV in licenses/inventory.ts.",
+        );
+      }
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [svelte(), alphaTab({ assetOutputDir: false }), alphaTabAssets(), ortAssets()],
+  plugins: [svelte(), alphaTab({ assetOutputDir: false }), alphaTabAssets(), ortAssets(), thirdPartyNotices()],
   // Tauri expects a fixed port and doesn't want the screen cleared.
   clearScreen: false,
   server: { port: Number(process.env.PORT) || 5181, strictPort: true, fs: { allow: ['../..'] } },

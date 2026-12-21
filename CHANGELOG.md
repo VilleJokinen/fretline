@@ -4,6 +4,13 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ## [Unreleased]
 
+### Added
+
+- Settings → About: version, copyright and licence, and a searchable list of every third-party component in the build with its licence text and notices.
+- `THIRD_PARTY_NOTICES.txt` with the licence texts and notices of everything Fretline ships (npm packages, Rust crates, the Basic Pitch model and its NOTICE, alphaTab with its source link, the Bravura font, the SONiVOX SoundFont, TinySoundFont and SFZero, and the Bun runtime in the MCP server binary). Generated at build time, installed next to the app, served with the web build, and attached to the MCP server release and the `.mcpb`.
+- `bun test` fails when a shipped dependency is missing from the notices or uses a licence outside the allowlist; `bun run notices:cargo` refreshes the Rust list after a `Cargo.lock` change.
+- Copyright line in the README and the About screen.
+
 ### Removed
 
 - macOS and Linux desktop builds, for now. 0.13.0 is the last release with them. Use the browser version on those platforms.
