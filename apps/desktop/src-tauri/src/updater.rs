@@ -1,6 +1,6 @@
 //! In-app updates (docs/12#releases): the Tauri updater reads `latest.json` from the newest
-//! release, trying the hosts in downloads.json in order (docs/12-dev-setup.md#download-hosts), and only installs installers signed with the key whose public half is in
-//! tauri.conf.json. The UI asks; nothing installs without a click.
+//! release, trying the hosts in downloads.json in order (docs/12-dev-setup.md#download-hosts),
+//! and only installs installers signed with the key whose public half is in tauri.conf.json. The UI asks; nothing installs without a click.
 //!
 //! After an update the standalone MCP server is still the old version: `sync_mcp_server`
 //! replaces it at startup with the one from the new version's release.

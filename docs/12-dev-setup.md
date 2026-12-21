@@ -156,6 +156,7 @@ Moving off GitHub, in order:
 
 1. Buy the domain, create the R2 bucket with a custom domain, and fill it with the existing tags' files (at least the latest release and the sound pack).
 2. Set `primary` (for example `https://downloads.example.com`), update the updater endpoints in `tauri.conf.json`, and release. That release goes to both hosts.
+   Make sure `<primary>/latest.json` answers before the release: the updater moves on to GitHub when a host is down or answers an error, but not when it answers 200 with something that isn't `latest.json` (a parked-domain page, say). That error ends the check.
 3. Wait until most installs run that release (or later) before the repo goes private: a private repo's release files answer 404 without a login, so copies older than step 2 stop finding updates. To keep even those working, rename the private repo and create an empty public repo under the old name that holds only releases with `latest.json` (its installer URLs already point at the own host).
 4. Drop the GitHub entry only in a later release, once nothing reads it.
 
