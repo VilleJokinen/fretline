@@ -1,6 +1,6 @@
 # 29 — Band rooms on accounts (D3 design)
 
-Status: design for review (2026-12-21). Builds on [docs/28](28-accounts.md) (accounts, built) and [docs/22](22-shared-projects.md) (shared songs, built). Section 9 lists the choices Ville needs to make before the build starts.
+Status: built (2026-12-21) with the recommended answer to every choice in section 9. Builds on [docs/28](28-accounts.md) (accounts) and [docs/22](22-shared-projects.md) (shared songs). Server: `apps/sync/src/accounts/rooms.ts` (index, gate, account hooks), `room.ts` and `room-api.ts`; app: `apps/desktop/src/shared/`. Tests: `apps/sync/test/rooms-accounts.test.ts`, `apps/desktop/test/shared-accounts.test.ts`.
 
 ## In one paragraph
 
@@ -128,3 +128,11 @@ Over a limit: `429` with a plain message. Rooms keep their existing limits (32 m
 - `SharedSong.me` for "you" in a room.
 
 **Docs**: the sync README API table, docs/22's security and privacy notes, and docs/28 section 6 (which this replaces).
+
+**As built, where it differs from the plan above**
+
+- Join: when signed out, the Join dialog offers "Sign in…", which opens Settings → Account and comes back to the Join dialog with the link still in it, rather than a sign-in form inside the dialog.
+- Listing open invites is `POST /api/rooms/:room/invites/list` (the device key goes in the body, like the members list).
+- After signing in (and from "Get my shared songs" in Settings → Account) the app ties this device's existing rooms to the account and gets a key for each of the account's rooms it doesn't have yet.
+- When the server shuts a device out, a signed-in app first asks for a new key (so signing out everywhere doesn't cost anyone their songs); only when the account is no longer a member does the last copy become a personal song, titled "… (from shared)". A signed-out app whose key was revoked keeps the song and asks the user to sign in.
+- MCP edits need no change: they go through the app's open shared song as before, stamped with this device's member id.
