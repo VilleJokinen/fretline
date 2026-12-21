@@ -758,6 +758,9 @@
             {/each}
           {/if}
           <div class="actions">
+            <button onclick={() => void app.shared.fromAccount().then((n) => n || app.notify('No shared songs to add.'))} disabled={account.busy}>
+              Get my shared songs
+            </button>
             <button onclick={() => void account.signOut(true)} disabled={account.busy}>Sign out everywhere</button>
             <button onclick={() => void account.downloadData()} disabled={account.busy}>Download my data</button>
           </div>

@@ -27,10 +27,18 @@ import type { App } from '../app.svelte.ts';
 import type { SongEntry } from '../library/library.ts';
 import type { KeyValueStore } from '../settings/settings.ts';
 import {
+  accountRooms,
+  deviceShared,
   historyOf,
+  inviteIdOf,
   keysAt,
+  linkShared,
+  listInvites,
   removeMember,
   renameMe,
+  revokeInvite,
+  transferRoom,
+  type OpenInvite,
   type HistorySession,
   createShared,
   joinShared,
@@ -77,6 +85,12 @@ export class SharedSongs {
   pendingLink = $state('');
   busy = $state(false);
   error = $state<string | null>(null);
+  /** What would fix the last error: signing in, or Bands (docs/29). */
+  errorNeeds = $state<'signIn' | 'bands' | null>(null);
+  /** The open song's room has open invites (owner only, Members dialog). */
+  invites = $state.raw<OpenInvite[] | null>(null);
+  /** The open song's room is read-only: its owner's Bands has ended. */
+  readOnly = $state(false);
   /** The open song's editing sessions (History dialog), newest first, with names. */
   sessions = $state.raw<(HistorySession & { name: string; color: string })[]>([]);
   private cacheTimer: ReturnType<typeof setTimeout> | null = null;
@@ -128,11 +142,16 @@ export class SharedSongs {
     const out: { member: Member; caret: Caret }[] = [];
     for (const [id, at] of Object.entries(this.carets)) {
       const member = this.members.find((m) => m.id === id);
-      if (!member || id === this.app.settings.profile.id) continue;
+      if (!member || id === this.myId) continue;
       const caret = caretAt(song, at);
       if (caret) out.push({ member, caret });
     }
     return out;
+  }
+
+  /** This device's member id in the open room (another device of the same account keeps its first id). */
+  get myId(): string {
+    return this.conn?.shared.me ?? this.app.settings.profile.id;
   }
 
   async load(): Promise<void> {
@@ -204,9 +223,11 @@ export class SharedSongs {
       state: (st, why) => {
         if (this.conn?.shared.id !== id) return;
         this.state = st;
+        this.readOnly = !!this.conn?.readOnly;
         if (st !== 'online') this.carets = {};
         if (st === 'online') this.sentAt = null;
-        app.sharedStateChanged(st, why);
+        if (st === 'gone') void this.lostAccess(id, why);
+        else app.sharedStateChanged(st, why);
       },
       members: (members, online) => {
         const fresh = online.some((m) => !this.online.includes(m));
@@ -214,8 +235,9 @@ export class SharedSongs {
         this.online = online;
         // Someone came online: they haven't seen our caret yet.
         if (fresh && this.sentAt && this.sentAt !== 'null') this.sendPresence(app.editCaret, true);
-        const me = members.find((m) => m.id === app.settings.profile.id);
-        if (me && me.role !== s.role) this.update(id, { role: me.role });
+        this.readOnly = !!this.conn?.readOnly;
+        const me = members.find((m) => m.id === (s.me ?? app.settings.profile.id));
+        if (me && me.role !== s.role) for (const x of this.list) if (x.room === s.room) this.update(x.id, { role: me.role });
       },
       presence: (member, at) => {
         const { [member]: _old, ...rest } = this.carets;
@@ -244,6 +266,8 @@ export class SharedSongs {
     this.takes = null;
     this.notes = [];
     this.notesOpen = false;
+    this.invites = null;
+    this.readOnly = false;
   }
 
   // ── Notes on bars (docs/22#notes) ─────────────────────────────────────
@@ -261,7 +285,7 @@ export class SharedSongs {
   /** A member's name and colour, also for someone who has left. */
   who(id: string): { name: string; color: string } {
     const m = this.members.find((x) => x.id === id);
-    if (id === this.app.settings.profile.id) return { name: 'You', color: m?.color ?? this.app.settings.profile.color };
+    if (id === this.myId) return { name: 'You', color: m?.color ?? this.app.settings.profile.color };
     return m ? { name: m.name || 'Bandmate', color: m.color } : { name: 'Someone who left', color: 'var(--border)' };
   }
 
@@ -323,7 +347,9 @@ export class SharedSongs {
     if (!this.conn.canEdit)
       return this.conn.you?.role === 'viewer'
         ? 'You can listen to this shared song but not edit it.'
-        : 'Update Fretline to edit this shared song.';
+        : this.conn.readOnly
+          ? 'This band’s room is read-only until its owner renews Bands. You can still play it or make a copy.'
+          : 'Update Fretline to edit this shared song.';
     return null;
   }
 
@@ -346,13 +372,14 @@ export class SharedSongs {
    */
   async makeShared(entry: SongEntry, song: Song): Promise<void> {
     this.busy = true;
-    this.error = null;
+    this.fail(null);
     try {
       const { shared, link } = await createShared(
         this.app.settings.sharing.server,
         this.app.settings.profile,
         song,
         this.app.settings.sharing.createToken || undefined,
+        await this.app.account.session(),
       );
       this.add([shared]);
       this.store.set(cacheKey(shared.id), JSON.stringify(compact(song)));
@@ -360,8 +387,10 @@ export class SharedSongs {
       this.link = link;
       this.shareOpen = true;
     } catch (e) {
-      this.error = e instanceof ShareError ? e.message : `Couldn’t share the song: ${String(e)}`;
-      this.app.notify(this.error);
+      this.fail(e, 'Couldn’t share the song');
+      // The Share dialog explains what's needed and offers the way there.
+      if (this.errorNeeds) this.shareOpen = true;
+      else this.app.notify(this.error!);
     } finally {
       this.busy = false;
     }
@@ -377,6 +406,7 @@ export class SharedSongs {
     this.shareOpen = true;
     try {
       this.link = await newInvite(s);
+      if (this.conn?.shared.room === s.room) await this.loadInvites();
     } catch (e) {
       this.error = e instanceof ShareError ? e.message : String(e);
     } finally {
@@ -392,9 +422,9 @@ export class SharedSongs {
       return false;
     }
     this.busy = true;
-    this.error = null;
+    this.fail(null);
     try {
-      const records = await joinShared(inv, this.app.settings.profile);
+      const records = await joinShared(inv, this.app.settings.profile, await this.app.account.session());
       if (!records.length) throw new ShareError('There’s nothing shared in this link any more.');
       this.add(records);
       await this.app.refreshLibrary();
@@ -403,7 +433,7 @@ export class SharedSongs {
       this.joinOpen = false;
       return true;
     } catch (e) {
-      this.error = e instanceof ShareError ? e.message : `Couldn’t join: ${String(e)}`;
+      this.fail(e, 'Couldn’t join');
       return false;
     } finally {
       this.busy = false;
@@ -411,14 +441,137 @@ export class SharedSongs {
   }
 
   /** Put a copy of a shared song in the personal library (editable offline, never merged back). */
-  async copy(id: string): Promise<void> {
+  async copy(id: string, suffix = '(copy)'): Promise<boolean> {
     const text = this.conn?.shared.id === id && this.conn.doc ? JSON.stringify(compact(this.conn.doc.song)) : await this.cached(id);
     const song = text ? validate(text).song : undefined;
-    if (!song) return this.app.notify('There’s no copy of this song on this device yet. Open it while online first.');
+    if (!song) {
+      this.app.notify('There’s no copy of this song on this device yet. Open it while online first.');
+      return false;
+    }
     const { id: _id, revision: _r, updatedBy: _u, editedBy: _e, ...meta } = song.meta;
-    const stripped = { ...song, meta: { ...meta, title: `${song.meta.title} (copy)`.slice(0, 120), author: 'user' as const } };
+    const stripped = { ...song, meta: { ...meta, title: `${song.meta.title} ${suffix}`.slice(0, 120), author: 'user' as const } };
     const clean = { ...stripped, sections: stripped.sections.map((s) => ({ ...s, bars: s.bars.map(({ id: _b, ...bar }) => bar) })) };
     await this.app.addSong(clean, 'Couldn’t copy the song');
+    return true;
+  }
+
+  private fail(e: unknown, what = ''): void {
+    if (e === null) {
+      this.error = null;
+      this.errorNeeds = null;
+      return;
+    }
+    this.error = e instanceof ShareError ? e.message : `${what}: ${String(e)}`;
+    this.errorNeeds = e instanceof ShareError ? (e.status === 401 ? 'signIn' : e.status === 402 ? 'bands' : null) : null;
+  }
+
+  // ── Accounts (docs/29) ────────────────────────────────────────────────
+
+  /**
+   * After signing in: tie this device's rooms to the account, and get a key for every room the
+   * account is in that this device doesn't know yet. Returns how many songs were added.
+   */
+  async fromAccount(): Promise<number> {
+    const session = await this.app.account.session();
+    if (!session) return 0;
+    const profile = this.app.settings.profile;
+    const rooms = new Map(this.list.filter((s) => s.server === session.server).map((s) => [s.room, s]));
+    for (const s of rooms.values()) await linkShared(s, session).catch(() => {}); // someone else's account, or already tied
+    let added = 0;
+    try {
+      for (const r of await accountRooms(session)) {
+        if (rooms.has(r.room)) continue;
+        const records = await deviceShared(session, r.room, profile).catch(() => [] as SharedSong[]);
+        added += records.length;
+        this.add(records);
+      }
+    } catch (e) {
+      this.app.notify(e instanceof ShareError ? e.message : String(e));
+      return added;
+    }
+    // Signed in from the Join dialog: back to it, with the link still there.
+    if (this.pendingLink) this.joinOpen = true;
+    if (added) {
+      await this.app.refreshLibrary();
+      this.app.notify(added === 1 ? 'Got 1 shared song from your account.' : `Got ${added} shared songs from your account.`);
+    }
+    return added;
+  }
+
+  /**
+   * The server shut this device out of a song. Signed in, it asks for a new key first (signed
+   * out everywhere, or a key from before accounts). When it really is gone (removed, or the
+   * room was deleted), the last copy here becomes a personal song (docs/29 §6).
+   */
+  private async lostAccess(id: string, why?: string): Promise<void> {
+    const s = this.byId(id);
+    if (!s) return;
+    const session = await this.app.account.session();
+    if (session?.server === s.server) {
+      try {
+        const records = await deviceShared(session, s.room, this.app.settings.profile);
+        if (records.some((r) => r.id === id)) {
+          this.add(records);
+          if (this.conn?.shared.id === id) {
+            this.disconnect();
+            this.connect(id);
+          }
+          return;
+        }
+      } catch (e) {
+        // 404: no longer a member (or no such room); anything else, leave it as it is.
+        if (!(e instanceof ShareError && e.status === 404)) return this.app.sharedStateChanged('gone', why);
+      }
+    } else if (why && /^Unknown device/.test(why)) {
+      // Signed out: it may only need a sign-in, so keep it.
+      return this.app.sharedStateChanged('gone', 'This device lost its key for this song. Sign in to get back in.');
+    }
+    const kept = await this.copy(id, '(from shared)');
+    this.forget(id);
+    this.app.notify(
+      kept
+        ? `“${s.title}” is no longer shared with you. Your last copy is in your songs.`
+        : (why ?? 'This song is no longer shared with you.'),
+    );
+  }
+
+  /** The open room's open invites (owner only). */
+  async loadInvites(): Promise<void> {
+    const s = this.conn?.shared;
+    if (!s || s.role !== 'owner') return void (this.invites = null);
+    try {
+      this.invites = await listInvites(s);
+    } catch (e) {
+      this.invites = null;
+      this.app.notify(e instanceof ShareError ? e.message : String(e));
+    }
+  }
+
+  async revokeInvite(inviteId: string): Promise<void> {
+    const s = this.conn?.shared;
+    if (!s) return;
+    try {
+      this.invites = await revokeInvite(s, inviteId);
+      // The link on show no longer works: don't leave it there to copy.
+      if (this.link && (await inviteIdOf(this.link)) === inviteId) this.link = null;
+    } catch (e) {
+      this.app.notify(e instanceof ShareError ? e.message : String(e));
+    }
+  }
+
+  /** The owner hands the room (all its songs) to another member, and becomes an editor. */
+  async transfer(memberId: string): Promise<boolean> {
+    const s = this.conn?.shared;
+    if (!s) return false;
+    try {
+      this.members = await transferRoom(s, memberId);
+      for (const x of this.list) if (x.room === s.room) this.update(x.id, { role: 'editor' });
+      this.invites = null;
+      return true;
+    } catch (e) {
+      this.app.notify(e instanceof ShareError ? e.message : String(e));
+      return false;
+    }
   }
 
   /** Leave a shared song (the owner deletes it for everyone). Removes it from this device. */

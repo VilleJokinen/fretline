@@ -2,7 +2,7 @@
 // paid features will check; it comes from a signed certificate, so it works offline.
 
 import type { KeyValueStore } from '../settings/settings.ts';
-import { serverUrl } from '../shared/client.ts';
+import { serverUrl, type Session } from '../shared/client.ts';
 import { AccountApiError, httpAccountApi, type AccountApi, type SessionInfo } from './api.ts';
 import { peekCert, TRUSTED_KEYS, verifyCert, type CertPayload } from './cert.ts';
 
@@ -64,6 +64,8 @@ export interface AccountOptions {
   dev?: boolean;
   api?: (base: string) => AccountApi;
   now?: () => number;
+  /** After signing in on this device (fetches the account's shared songs; docs/29 §5). */
+  signedIn?: () => void;
 }
 
 export class Account {
@@ -207,6 +209,7 @@ export class Account {
       this.step = 'email';
       this.pendingEmail = '';
       void this.refresh(true);
+      this.o.signedIn?.();
       return true;
     } catch (e) {
       this.fail(e);
@@ -219,6 +222,13 @@ export class Account {
   cancelCode(): void {
     this.step = 'email';
     this.error = this.notice = '';
+  }
+
+  /** The session to send to the sync server, when signed in. */
+  async session(): Promise<Session | null> {
+    if (this.status !== 'signedIn' || !this.saved) return null;
+    const token = await this.tokens.get('session').catch(() => null);
+    return token ? { server: this.saved.server, token } : null;
   }
 
   private async clearLocal(): Promise<void> {

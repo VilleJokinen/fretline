@@ -1,124 +1,10 @@
-// Band rooms on accounts (docs/29): the Worker's gate, the D1 index and the rooms, all on
-// bun:sqlite. `call` does what worker.ts does: strip trusted headers, gate, forward.
+// Band rooms on accounts (docs/29), against the in-process server in rooms-world.ts.
 
-import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
-import { keysToObject, shareKeys } from '@fretline/song-core/live';
-import { Accounts } from '../src/accounts/accounts.ts';
-import { importSigner, newKeyPair } from '../src/accounts/cert.ts';
-import type { Db } from '../src/accounts/db.ts';
-import { DevMailer } from '../src/accounts/mail.ts';
-import { gateRoomCall, ROOM_LIMITS, RoomIndex, roomHooks } from '../src/accounts/rooms.ts';
+import { ROOM_LIMITS, roomHooks } from '../src/accounts/rooms.ts';
 import { Hub, type Conn } from '../src/hub.ts';
 import { Notes } from '../src/notes.ts';
-import { RoomApi } from '../src/room-api.ts';
-import { Room, type Sql } from '../src/room.ts';
-import { Takes } from '../src/takes.ts';
-import { baseSong } from '../../../packages/song-core/test/helpers.ts';
-
-const DAY = 24 * 3600_000;
-
-function db(): Db {
-  const d = new Database(':memory:');
-  return {
-    all: async (q, ...b) => d.query(q).all(...b) as never,
-    run: async (q, ...b) => ({ changes: d.query(q).run(...b).changes }),
-    batch: async (stmts) => d.transaction(() => stmts.forEach(([q, ...b]) => d.query(q).run(...b)))(),
-  };
-}
-
-function roomSql(): Sql {
-  const d = new Database(':memory:');
-  return { exec: (q, ...b) => d.query(q).all(...b) as never, tx: (fn) => d.transaction(fn)() };
-}
-
-const TRUSTED = ['X-Room', 'X-Account', 'X-Accounts-On', 'X-Room-Writable'];
-const profile = (n: string) => ({ id: n.padEnd(16, '0'), name: n, color: '#4c9be8' });
-const songKeys = () => keysToObject(shareKeys(baseSong()));
-
-async function world() {
-  let now = 1_800_000_000_000;
-  const clock = () => now;
-  const store = db();
-  const mailer = new DevMailer();
-  const accounts = new Accounts({
-    db: store,
-    mailer,
-    signer: await importSigner('t', (await newKeyPair()).privateKey),
-    ipSalt: 's',
-    now: clock,
-  });
-  const index = new RoomIndex(store, clock);
-  const rooms = new Map<string, { room: Room; api: RoomApi; conns: Conn[] }>();
-  let n = 0;
-  const roomFor = (id: string) => {
-    let r = rooms.get(id);
-    if (!r) {
-      const sql = roomSql();
-      const room = new Room(sql, clock);
-      const notes = new Notes(sql);
-      const conns: Conn[] = [];
-      const hub = new Hub(room, () => conns, clock, null, notes);
-      r = { room, api: new RoomApi(room, hub, new Takes(sql, id, null), notes, async () => {}), conns };
-      rooms.set(id, r);
-    }
-    return r;
-  };
-  const internal = async (room: string, what: string, account: string) =>
-    (await (
-      await roomFor(room).api.handle(new Request(`https://room/internal/${what}`, { method: 'POST', headers: { 'X-Account': account } }))
-    ).json()) as Record<string, unknown>;
-  /** One HTTP call to /api/rooms[...], as the Worker handles it. */
-  const call = async (
-    method: string,
-    path: string,
-    body?: unknown,
-    opts: { session?: string; ip?: string; headers?: Record<string, string> } = {},
-  ) => {
-    const parts = path.split('/').filter(Boolean);
-    const create = parts.length === 2;
-    const id = create ? String(++n).padStart(64, '0') : parts[2]!;
-    const req = new Request(`http://x${path}`, {
-      method,
-      headers: { ...(opts.session ? { Authorization: `Bearer ${opts.session}` } : {}), ...(opts.headers ?? {}) },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    const send = async (extra: Record<string, string>) => {
-      const fwd = new Request(req.url, { method, headers: req.headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-      for (const k of TRUSTED) fwd.headers.delete(k);
-      fwd.headers.set('X-Room', id);
-      for (const [k, v] of Object.entries(extra)) fwd.headers.set(k, v);
-      return roomFor(id).api.handle(fwd);
-    };
-    const res = await gateRoomCall(
-      {
-        room: id,
-        what: create ? '' : (parts[3] ?? ''),
-        sub: parts[4],
-        method,
-        create,
-        session: opts.session ?? null,
-        ip: opts.ip ?? '1.2.3.4',
-      },
-      accounts,
-      index,
-      send,
-    );
-    return { status: res.status, body: (await res.json().catch(() => ({}))) as Record<string, any> };
-  };
-  const code = () => /^\s+(\d{6})$/m.exec(mailer.sent.at(-1)!.text)![1]!;
-  const signIn = async (email: string) => {
-    await accounts.start(email, 'signin', email, null);
-    const r = await accounts.verify(email, code(), {}, email);
-    return { token: r.token, id: r.account.id };
-  };
-  const giveBands = (id: string, days = 365) => accounts.setEntitlements(id, { pro: false, bandsUntil: now + days * DAY });
-  const share = async (session: string, who = 'ville') =>
-    call('POST', '/api/rooms', { profile: profile(who), song: { id: 'song1', keys: songKeys() } }, { session });
-  const join = (room: string, invite: string, session: string | undefined, who: string, ip?: string) =>
-    call('POST', `/api/rooms/${room}/join`, { invite, profile: profile(who) }, { session, ...(ip ? { ip } : {}) });
-  return { accounts, index, rooms, roomFor, internal, call, signIn, giveBands, share, join, tick: (ms: number) => (now += ms), now: clock };
-}
+import { DAY, profile, roomSql, songKeys, world } from './rooms-world.ts';
 
 /** A room owned by a Bands account, with Mikko (free account) joined. */
 async function band() {
@@ -243,11 +129,11 @@ describe('new device', () => {
 describe('invites', () => {
   test('the owner lists and revokes them; a revoked link no longer works', async () => {
     const b = await band();
-    const list = await b.call('GET', `/api/rooms/${b.room}/invites`, { key: b.villeKey });
+    const list = await b.call('POST', `/api/rooms/${b.room}/invites/list`, { key: b.villeKey });
     expect(list.status).toBe(200);
     expect(list.body.invites).toHaveLength(1);
     expect(JSON.stringify(list.body)).not.toContain(b.invite);
-    expect((await b.call('GET', `/api/rooms/${b.room}/invites`, { key: b.mikkoKey })).status).toBe(403);
+    expect((await b.call('POST', `/api/rooms/${b.room}/invites/list`, { key: b.mikkoKey })).status).toBe(403);
     const id = list.body.invites[0].id;
     const after = await b.call('DELETE', `/api/rooms/${b.room}/invites/${id}`, { key: b.villeKey });
     expect(after.body.invites).toEqual([]);

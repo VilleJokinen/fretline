@@ -40,6 +40,24 @@ export interface SharedSong {
   artist?: string;
   role: Member['role'];
   addedAt: number;
+  /** This device's member id in the room, when it differs from the profile id (another device of the same account). */
+  me?: string;
+}
+
+/** The signed-in account's session, for calls that need one (docs/29). */
+export interface Session {
+  server: string;
+  token: string;
+}
+
+/** Errors the sync server gives: the status lets the app tell "needs Bands" from other failures. */
+export class ShareError extends Error {
+  constructor(
+    message: string,
+    readonly status = 0,
+  ) {
+    super(message);
+  }
 }
 
 export interface Invite {
@@ -47,8 +65,6 @@ export interface Invite {
   room: string;
   token: string;
 }
-
-export class ShareError extends Error {}
 
 /** Normalise a server address typed by the user: https, no trailing slash. */
 export function serverUrl(input: string): string {
@@ -97,9 +113,15 @@ async function call<T>(url: string, method: string, body: unknown, headers: Reco
     throw new ShareError('Can’t reach the sync server. Check your connection and the server address.');
   }
   const json = (await res.json().catch(() => ({}))) as { error?: string };
-  if (!res.ok) throw new ShareError(json.error ?? `The sync server said ${res.status}.`);
+  if (!res.ok) throw new ShareError(json.error ?? `The sync server said ${res.status}.`, res.status);
   return json as T;
 }
+
+const bearer = (token: string | undefined): Record<string, string> => (token ? { Authorization: `Bearer ${token}` } : {});
+
+/** The session token to send to `server`, if the account lives there. */
+const sessionFor = (server: string, session: Session | null | undefined) =>
+  session && session.server === server ? session.token : undefined;
 
 const sharedId = (room: string, song: string) => `shared-${room.slice(0, 16)}-${song}`;
 
@@ -109,6 +131,7 @@ export async function createShared(
   profile: Profile,
   song: Song,
   createToken?: string,
+  session?: Session | null,
 ): Promise<{ shared: SharedSong; link: string }> {
   const base = serverUrl(server);
   const songId = randomId(12);
@@ -116,7 +139,8 @@ export async function createShared(
     `${base}/api/rooms`,
     'POST',
     { profile, song: { id: songId, keys: keysToObject(shareKeys(song)) } },
-    createToken ? { Authorization: `Bearer ${createToken}` } : {},
+    // With accounts the session is the credential; old servers still take a sharing code.
+    bearer(sessionFor(base, session) ?? createToken),
   );
   const shared: SharedSong = {
     id: sharedId(r.room, songId),
@@ -128,6 +152,7 @@ export async function createShared(
     ...(song.meta.artist ? { artist: song.meta.artist } : {}),
     role: r.member.role,
     addedAt: Date.now(),
+    ...(r.member.id !== profile.id ? { me: r.member.id } : {}),
   };
   return { shared, link: inviteLink({ server: base, room: r.room, token: r.invite.token }) };
 }
@@ -138,24 +163,81 @@ export async function newInvite(s: SharedSong): Promise<string> {
   return inviteLink({ server: s.server, room: s.room, token: r.token });
 }
 
-/** Join with an invite: one record per song in the room. */
-export async function joinShared(inv: Invite, profile: Profile): Promise<SharedSong[]> {
-  const r = await call<{ room: string; key: string; member: Member; songs: { id: string }[] }>(
-    `${inv.server}/api/rooms/${inv.room}/join`,
-    'POST',
-    { invite: inv.token, profile },
-  );
-  return r.songs.map((s) => ({
+type RoomEntry = { room: string; key: string; member: Member; songs: { id: string }[]; readOnly?: boolean };
+
+const recordsOf = (server: string, r: RoomEntry, profile: Profile): SharedSong[] =>
+  r.songs.map((s) => ({
     id: sharedId(r.room, s.id),
-    server: inv.server,
+    server,
     room: r.room,
     song: s.id,
     key: r.key,
     title: 'Shared song',
     role: r.member.role,
     addedAt: Date.now(),
+    ...(r.member.id !== profile.id ? { me: r.member.id } : {}),
   }));
+
+/** Join with an invite: one record per song in the room. */
+export async function joinShared(inv: Invite, profile: Profile, session?: Session | null): Promise<SharedSong[]> {
+  const r = await call<RoomEntry>(
+    `${inv.server}/api/rooms/${inv.room}/join`,
+    'POST',
+    { invite: inv.token, profile },
+    bearer(sessionFor(inv.server, session)),
+  );
+  return recordsOf(inv.server, r, profile);
 }
+
+/** The rooms the signed-in account is in (docs/29 §5). */
+export async function accountRooms(session: Session): Promise<{ room: string; member: string; role: Member['role'] }[]> {
+  return (
+    await call<{ rooms: { room: string; member: string; role: Member['role'] }[] }>(
+      `${session.server}/api/account/rooms`,
+      'GET',
+      undefined,
+      bearer(session.token),
+    )
+  ).rooms;
+}
+
+/** A key for this device in one of the account's rooms (signed in on a new device). */
+export async function deviceShared(session: Session, room: string, profile: Profile): Promise<SharedSong[]> {
+  const r = await call<RoomEntry>(`${session.server}/api/rooms/${room}/device`, 'POST', {}, bearer(session.token));
+  return recordsOf(session.server, r, profile);
+}
+
+/** Tie this device's member (from before accounts) to the signed-in account. */
+export const linkShared = (s: SharedSong, session: Session) =>
+  call<{ member: Member }>(`${s.server}/api/rooms/${s.room}/link`, 'POST', { key: s.key }, bearer(sessionFor(s.server, session)));
+
+export interface OpenInvite {
+  id: string;
+  role: Member['role'];
+  uses: number;
+  expires: number;
+}
+
+/** The id the server lists an invite link under (the start of its token's SHA-256), to tell which one is shown. */
+export async function inviteIdOf(link: string): Promise<string | null> {
+  const inv = parseInvite(link);
+  if (!inv) return null;
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(inv.token));
+  return [...new Uint8Array(d)]
+    .map((x) => x.toString(16).padStart(2, '0'))
+    .join('')
+    .slice(0, 16);
+}
+
+export const listInvites = async (s: SharedSong) =>
+  (await call<{ invites: OpenInvite[] }>(`${s.server}/api/rooms/${s.room}/invites/list`, 'POST', { key: s.key })).invites;
+
+export const revokeInvite = async (s: SharedSong, id: string) =>
+  (await call<{ invites: OpenInvite[] }>(`${s.server}/api/rooms/${s.room}/invites/${id}`, 'DELETE', { key: s.key })).invites;
+
+/** Hand the room to another member; this device becomes an editor. */
+export const transferRoom = async (s: SharedSong, member: string) =>
+  (await call<{ members: Member[] }>(`${s.server}/api/rooms/${s.room}/owner`, 'POST', { key: s.key, member })).members;
 
 // ── Takes (docs/22#takes) ──────────────────────────────────────────────
 
@@ -230,7 +312,7 @@ export const renameMe = (s: SharedSong, profile: Profile) => call<{ member: Memb
 /** Leave a shared song (the owner deletes it for everyone instead). */
 export async function leaveShared(s: SharedSong, profile: Profile): Promise<void> {
   if (s.role === 'owner') await call(`${s.server}/api/rooms/${s.room}`, 'DELETE', { key: s.key });
-  else await call(`${s.server}/api/rooms/${s.room}/members/${profile.id}`, 'DELETE', { key: s.key });
+  else await call(`${s.server}/api/rooms/${s.room}/members/${s.me ?? profile.id}`, 'DELETE', { key: s.key });
 }
 
 export type ConnectionState = 'connecting' | 'online' | 'offline' | 'gone';
@@ -254,6 +336,8 @@ export class SharedConnection {
   state: ConnectionState = 'connecting';
   doc: LiveDoc | null = null;
   canEdit = false;
+  /** The room's owner has no Bands: nobody edits (docs/29 §7). */
+  readOnly = false;
   you: Member | null = null;
   private ws: WebSocket | null = null;
   private retry = 0;
@@ -330,6 +414,7 @@ export class SharedConnection {
         this.retry = 0;
         this.you = m.you;
         this.canEdit = m.canEdit;
+        this.readOnly = !!m.readOnly;
         this.hooks.members(m.members, m.online);
         if (!m.songs.some((s) => s.id === this.shared.song)) {
           this.setState('gone', 'This song is no longer shared.');

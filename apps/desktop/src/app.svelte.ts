@@ -339,7 +339,7 @@ export class App {
   stageZoomManual = $state(false);
   settingsOpen = $state(false);
   /** A Settings page to show the next time Settings opens (e.g. from a toast's button). */
-  settingsPage = $state<'claude' | null>(null);
+  settingsPage = $state<'claude' | 'account' | null>(null);
   /** First-run setup dialog (Claude Desktop + better sounds); shown once on the desktop app. */
   welcomeOpen = $state(false);
   helpOpen = $state(false);
@@ -439,6 +439,7 @@ export class App {
       server: () => this.settings.sharing.server,
       deviceLabel: runtime ? 'Windows app' : 'Browser',
       dev: !!import.meta.env?.DEV,
+      signedIn: () => void this.shared.fromAccount(),
     });
     this.stats = new StatsWriter(statsBackend);
     this.recorder = new PracticeRecorder((id, events) => {

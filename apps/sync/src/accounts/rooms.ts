@@ -216,7 +216,7 @@ export async function gateRoomCall(
         ]);
       } else if (call.what === 'link' && call.method === 'POST') {
         await needMe('Sign in first.');
-      } else if (call.what === 'invites' && call.method === 'POST') {
+      } else if (call.what === 'invites' && call.method === 'POST' && !call.sub) {
         await accounts.limit([[`invites:${call.room}`, DAY, ROOM_LIMITS.invitesPerRoomDay, 'Too many invites today. Try again tomorrow.']]);
       }
     }

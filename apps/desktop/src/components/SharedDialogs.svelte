@@ -7,12 +7,19 @@
   let text = $state('');
   let copied = $state(false);
   let removing = $state<string | null>(null);
-  const me = $derived(app.shared.members.find((m) => m.id === app.settings.profile.id));
+  let handing = $state<string | null>(null);
+  const me = $derived(app.shared.members.find((m) => m.id === app.shared.myId));
+  const fmtDay = (t: number) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+
+  $effect(() => {
+    if (app.shared.shareOpen && me?.role === 'owner') void app.shared.loadInvites();
+  });
 
   $effect(() => {
     if (app.shared.shareOpen && !shareDlg.open) {
       copied = false;
       removing = null;
+      handing = null;
       shareDlg.showModal();
     }
     if (!app.shared.shareOpen && shareDlg.open) shareDlg.close();
@@ -21,6 +28,7 @@
     if (app.shared.joinOpen && !joinDlg.open) {
       text = app.shared.pendingLink;
       app.shared.error = null;
+      app.shared.errorNeeds = null;
       joinDlg.showModal();
     }
     if (!app.shared.joinOpen && joinDlg.open) joinDlg.close();
@@ -30,11 +38,20 @@
     app.shared.shareOpen = false;
     app.shared.link = null;
     app.shared.error = null;
+    app.shared.errorNeeds = null;
   }
   function closeJoin() {
     app.shared.joinOpen = false;
     app.shared.pendingLink = '';
     app.shared.error = null;
+    app.shared.errorNeeds = null;
+  }
+  /** Settings → Account, keeping a pasted invite link for after signing in. */
+  function toAccount(keepLink: string | null) {
+    if (keepLink !== null) app.shared.pendingLink = keepLink;
+    app.shared.shareOpen = app.shared.joinOpen = false;
+    app.settingsPage = 'account';
+    app.settingsOpen = true;
   }
   async function copy() {
     if (!app.shared.link) return;
@@ -48,20 +65,36 @@
 </script>
 
 <dialog bind:this={shareDlg} aria-labelledby="sl-title" oncancel={closeShare}>
-  <h2 id="sl-title">Share link</h2>
-  <p class="sub">Anyone with this link can edit the song while online.</p>
-  <div class="field">
-    <input type="text" readonly aria-label="Invite link" value={app.shared.link ?? ''} placeholder={app.shared.busy ? 'Making a link…' : ''} onfocus={(e) => e.currentTarget.select()} />
-    <button disabled={!app.shared.link} onclick={copy}>{copied ? 'Copied' : 'Copy'}</button>
-  </div>
-  {#if app.shared.error}<p class="err" role="alert">{app.shared.error}</p>{/if}
+  <h2 id="sl-title">{app.shared.errorNeeds ? 'Share with your band' : 'Share link'}</h2>
+  {#if app.shared.errorNeeds === 'signIn'}
+    <p class="sub">Sharing songs with your band needs an account with Bands. Sign in first.</p>
+  {:else if app.shared.errorNeeds === 'bands'}
+    <p class="sub">
+      Sharing songs with your band needs Bands. Your bandmates only need a free account to join. Bands isn’t on sale yet, so there’s nothing to
+      buy here for now.
+    </p>
+  {:else}
+    <p class="sub">Anyone with this link can join while it lasts (they sign in to a free account first) and edit the song while online.</p>
+    {#if app.shared.readOnly}
+      <p class="note">This band’s room is read-only until its owner renews Bands. Everyone can still play and copy its songs.</p>
+    {/if}
+    <div class="field">
+      <input type="text" readonly aria-label="Invite link" value={app.shared.link ?? ''} placeholder={app.shared.busy ? 'Making a link…' : ''} onfocus={(e) => e.currentTarget.select()} />
+      {#if app.shared.link || app.shared.busy || !app.shared.conn}
+        <button disabled={!app.shared.link} onclick={copy}>{copied ? 'Copied' : 'Copy'}</button>
+      {:else}
+        <button onclick={() => ((copied = false), void app.shared.invite(app.shared.conn!.shared.id))}>New link</button>
+      {/if}
+    </div>
+    {#if app.shared.error}<p class="err" role="alert">{app.shared.error}</p>{/if}
+  {/if}
   {#if app.shared.members.length}
     <h3>People</h3>
     <ul class="people">
       {#each app.shared.members as m (m.id)}
         <li class:off={!app.shared.online.includes(m.id)}>
           <span class="dot" style:background={m.color}></span>
-          <span class="name">{m.name}{m.id === app.settings.profile.id ? ' (you)' : ''}</span>
+          <span class="name">{m.name}{m.id === me?.id ? ' (you)' : ''}</span>
           <span class="role">{m.role}</span>
           {#if me?.role === 'owner' && m.id !== me.id}
             <span class="rm">
@@ -69,17 +102,44 @@
                 <span class="ask">Remove {m.name}?</span>
                 <button onclick={() => ((removing = null), void app.shared.removeMember(m.id))}>Yes</button>
                 <button onclick={() => (removing = null)}>No</button>
+              {:else if handing === m.id}
+                <span class="ask">Make {m.name} the owner?</span>
+                <button onclick={() => ((handing = null), void app.shared.transfer(m.id))}>Yes</button>
+                <button onclick={() => (handing = null)}>No</button>
               {:else}
-                <button aria-label="Remove {m.name}" onclick={() => (removing = m.id)}>Remove</button>
+                <button aria-label="Make {m.name} the owner" onclick={() => ((handing = m.id), (removing = null))}>Make owner</button>
+                <button aria-label="Remove {m.name}" onclick={() => ((removing = m.id), (handing = null))}>Remove</button>
               {/if}
             </span>
           {/if}
         </li>
       {/each}
     </ul>
-    <p class="note">Removing someone stops their access at once; their copy on their device stays.</p>
+    <p class="note">
+      Removing someone stops their access at once; their app keeps its last copy as a personal song. A new owner needs an account, and needs Bands
+      for the band to keep editing.
+    </p>
   {/if}
-  <div class="actions"><button class="primary" onclick={closeShare}>Close</button></div>
+  {#if me?.role === 'owner' && app.shared.invites?.length}
+    <h3>Open invite links</h3>
+    <ul class="people">
+      {#each app.shared.invites as inv (inv.id)}
+        <li>
+          <span class="name">{inv.role === 'viewer' ? 'Listen-only link' : 'Link'}</span>
+          <span class="role">{inv.uses} {inv.uses === 1 ? 'use' : 'uses'} left · until {fmtDay(inv.expires)}</span>
+          <span class="rm"><button onclick={() => void app.shared.revokeInvite(inv.id)}>Revoke</button></span>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+  <div class="actions">
+    {#if app.shared.errorNeeds === 'signIn'}
+      <button onclick={closeShare}>Close</button>
+      <button class="primary" onclick={() => toAccount(null)}>Sign in…</button>
+    {:else}
+      <button class="primary" onclick={closeShare}>Close</button>
+    {/if}
+  </div>
 </dialog>
 
 <dialog bind:this={joinDlg} aria-labelledby="sj-title" oncancel={closeJoin}>
@@ -88,8 +148,14 @@
     <p class="sub">Paste the invite link you were sent.</p>
     <input type="text" bind:value={text} placeholder="https://…" aria-label="Invite link" />
     {#if app.shared.error}<p class="err" role="alert">{app.shared.error}</p>{/if}
+    {#if app.shared.errorNeeds === 'signIn'}
+      <p class="sub">Joining a band needs a free account, so you get back in from any device by signing in.</p>
+    {/if}
     <div class="actions">
       <button type="button" onclick={closeJoin}>Cancel</button>
+      {#if app.shared.errorNeeds === 'signIn'}
+        <button type="button" onclick={() => toAccount(text)}>Sign in…</button>
+      {/if}
       <button class="primary" type="submit" disabled={app.shared.busy || !text.trim()}>{app.shared.busy ? 'Joining…' : 'Join'}</button>
     </div>
   </form>

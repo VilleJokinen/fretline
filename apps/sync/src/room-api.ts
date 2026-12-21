@@ -73,8 +73,9 @@ export class RoomApi {
         await this.clear();
         return json({ ok: true });
       }
-      if (what === 'invites' && req.method === 'POST') return json(await this.room.invite(me, body));
-      if (what === 'invites' && req.method === 'GET') return json({ invites: this.room.invites(me) });
+      // Listing is a POST like members: the device key goes in the body.
+      if (what === 'invites' && req.method === 'POST' && parts[4] === 'list') return json({ invites: this.room.invites(me) });
+      if (what === 'invites' && req.method === 'POST' && !parts[4]) return json(await this.room.invite(me, body));
       if (what === 'invites' && req.method === 'DELETE' && parts[4]) {
         this.room.revokeInvite(me, parts[4]);
         return json({ invites: this.room.invites(me) });
@@ -151,7 +152,8 @@ export class RoomApi {
       const me = await this.room.auth(bearer);
       if (req.method === 'GET') {
         const a = await this.takes.audio(song, id);
-        return new Response(a.body, {
+        // (The cast: DOM and Workers typings disagree on Uint8Array bodies; desktop tests typecheck this file too.)
+        return new Response(a.body as unknown as ReadableStream, {
           headers: {
             'Content-Type': 'audio/wav',
             'Content-Length': String(a.bytes),

@@ -8,7 +8,7 @@
   const sh = $derived(app.shared);
   const song = $derived(app.songData);
   const barCount = $derived(song ? writtenBars(song).length : 0);
-  const me = $derived(app.settings.profile.id);
+  const me = $derived(app.shared.myId);
   const owner = $derived(sh.members.find((m) => m.id === me)?.role === 'owner');
   const online = $derived(sh.state === 'online');
 
