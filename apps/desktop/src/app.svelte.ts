@@ -83,6 +83,7 @@ import {
   prepare,
   searchLibrary,
   sortEntries,
+  STARTER_DEMO_ID,
   tagCounts,
   toggleTagInQuery,
   type LibraryBackend,
@@ -556,6 +557,12 @@ export class App {
     this.store.set('welcomeDone', true);
   }
 
+  /** Open the starter demo, even when the examples are hidden from the list. */
+  async openStarterDemo(): Promise<void> {
+    const demo = this.entries.find((e) => e.id === STARTER_DEMO_ID) ?? this.entries.find((e) => e.source === 'builtin');
+    if (demo) await this.open(demo);
+  }
+
   /** Download the better-sounds pack and switch to it. */
   async downloadSoundPack(): Promise<void> {
     const dl = this.soundFonts.downloadPack?.bind(this.soundFonts);
@@ -698,7 +705,13 @@ export class App {
     await this.playerReady;
     // Skip the startup song if the user picked one while the player was loading.
     const last = this.store.get('lastSong');
-    const entry = this.entries.find((e) => e.id === last) ?? this.listed[0] ?? this.entries[0];
+    // First run: the starter demo rather than whichever example sorts first (a technique sheet).
+    const entry =
+      this.entries.find((e) => e.id === last) ??
+      this.listed.find((e) => e.source !== 'builtin') ??
+      this.listed.find((e) => e.id === STARTER_DEMO_ID) ??
+      this.listed[0] ??
+      this.entries[0];
     if (entry && this.openSeq === opensBefore) await this.open(entry);
     if (this.runtime && !this.store.get('welcomeDone')) this.welcomeOpen = true;
     else if (!this.runtime && this.soundFonts.downloadPack && !this.store.get('welcomeDone')) {
@@ -1867,7 +1880,7 @@ export class App {
       return;
     }
     // Looping never starts on its own: a range has to be selected first.
-    this.notify('Select bars first: drag in the tab or on the progress bar, then turn on Loop.');
+    this.notify('Pick bars to loop first: click a section at the bottom, or drag across bars in the tab.');
   }
 
   /**
@@ -2112,7 +2125,8 @@ export class App {
     }
     if (!this.timeline) return;
     // The trainer steps the speed per loop pass; it doesn't turn looping on by itself.
-    if (!this.loop?.enabled) return this.notify('The speed trainer works on a loop: select bars and turn on Loop first.');
+    if (!this.loop?.enabled)
+      return this.notify('The speed trainer runs on a loop: pick bars (click a section at the bottom), then turn on Loop.');
     const cfg = trainerConfig(this.settings.practice.trainer, this.settings.practice.grading, this.songPractice);
     this.trainerCfg = cfg;
     this.trainer = initialState(cfg);

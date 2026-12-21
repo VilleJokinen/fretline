@@ -51,7 +51,7 @@ export function songRowMenu(h: LibraryMenuHost, e: SongEntry): MenuItem[] {
   }
   if (e.source === 'builtin') {
     if (h.copyDemo) items.push({ kind: 'action', label: 'Make a copy to edit', run: () => void h.copyDemo!(e) });
-    items.push({ kind: 'separator' }, { kind: 'action', label: 'Hide example songs', run: () => h.setShowExamples(false) });
+    items.push({ kind: 'separator' }, { kind: 'action', label: 'Hide demo songs', run: () => h.setShowExamples(false) });
     return items;
   }
   items.push({ kind: 'action', label: 'Rename…', run: () => h.startRename(e) });
@@ -76,7 +76,7 @@ export function libraryBackgroundMenu(h: LibraryMenuHost): MenuItem[] {
       label: 'Sort by',
       items: LIBRARY_SORTS.map((s): MenuItem => ({ kind: 'check', label: SORT_LABELS[s], checked: h.sort === s, run: () => h.setSort(s) })),
     },
-    { kind: 'check', label: 'Show example songs', checked: h.showExamples, run: () => h.setShowExamples(!h.showExamples) },
+    { kind: 'check', label: 'Show demo songs', checked: h.showExamples, run: () => h.setShowExamples(!h.showExamples) },
   );
   return items;
 }

@@ -66,6 +66,8 @@ export interface Settings {
     editorHearNotes: boolean;
     /** The "Start writing" key hint over an empty song in Edit mode; Hide turns it off. */
     editorHint: boolean;
+    /** The first-run hint over the score in Play mode (how to loop a part and slow it down); Got it turns it off. */
+    practiceHint: boolean;
     /** Fretboard panel under the score (F). */
     fretboard: boolean;
     /** Fretboard drawn as the player sees it: lowest string on top. */
@@ -179,6 +181,7 @@ export const DEFAULT_SETTINGS: Settings = {
     tabEditor: true,
     editorHearNotes: true,
     editorHint: true,
+    practiceHint: true,
     fretboard: false,
     fretboardFlip: false,
     transcription: false,
@@ -283,6 +286,7 @@ export function mergeSettings(stored: unknown): Settings {
       tabEditor: pick(display.tabEditor, isBool, d.display.tabEditor),
       editorHearNotes: pick(display.editorHearNotes, isBool, d.display.editorHearNotes),
       editorHint: pick(display.editorHint, isBool, d.display.editorHint),
+      practiceHint: pick(display.practiceHint, isBool, d.display.practiceHint),
       fretboard: pick(display.fretboard, isBool, d.display.fretboard),
       fretboardFlip: pick(display.fretboardFlip, isBool, d.display.fretboardFlip),
       transcription: pick(display.transcription, isBool, d.display.transcription),

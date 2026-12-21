@@ -10,6 +10,18 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - `THIRD_PARTY_NOTICES.txt` with the licence texts and notices of everything Fretline ships (npm packages, Rust crates, the Basic Pitch model and its NOTICE, alphaTab with its source link, the Bravura font, the SONiVOX SoundFont, TinySoundFont and SFZero, and the Bun runtime in the MCP server binary). Generated at build time, installed next to the app, served with the web build, and attached to the MCP server release and the `.mcpb`.
 - `bun test` fails when a shipped dependency is missing from the notices or uses a licence outside the allowlist; `bun run notices:cargo` refreshes the Rust list after a `Cargo.lock` change.
 - Copyright line in the README and the About screen.
+- First-run tips in Play mode: how to loop a part and slow it down, one step at a time. They go away for good once you have looped a part at another speed, or with Got it (Settings → General → Loop and speed tips brings them back).
+- The library shows Open a demo song and Import a file while you have no songs of your own, and lists the demos under a Demo songs heading of their own, with Hide.
+
+### Changed
+
+- A new library opens the Glass Harbor demo instead of a technique sheet, and lists the playable demos before the technique sheets.
+- The desktop welcome dialog starts with opening a demo or importing a file; better sounds and connecting Claude follow, both marked optional.
+- Loop and Trainer pressed with no bars selected now say to click a section at the bottom.
+
+### Fixed
+
+- The score no longer gains a sideways scrollbar when it grows taller than the view at startup.
 
 ### Removed
 

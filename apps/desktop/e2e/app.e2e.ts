@@ -41,7 +41,7 @@ async function openSong(page: Page, title: string) {
 
 async function importFile(page: Page, name: string, contents: string) {
   const chooser = page.waitForEvent('filechooser');
-  await library(page).getByRole('button', { name: 'Import' }).click();
+  await library(page).getByRole('button', { name: 'Import', exact: true }).click();
   await (await chooser).setFiles({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(contents) });
 }
 
@@ -107,7 +107,7 @@ test('loop needs a selected range first, then toggles', async ({ page }) => {
   const loop = page.getByTitle(/^Toggle loop/);
   await loop.click();
   // Nothing selected: looping doesn't start, a hint says what to do.
-  await expect(page.getByText(/Select bars first/)).toBeVisible();
+  await expect(page.getByText(/Pick bars to loop first/)).toBeVisible();
   expect(await page.evaluate(() => (window as any).fretline.loop)).toBeNull();
   await page
     .getByRole('group', { name: /^Sections/ })
@@ -480,7 +480,7 @@ test.describe('context menus', () => {
     await library(page)
       .locator('ul')
       .click({ button: 'right', position: { x: 4, y: 2 } });
-    await menu(page).getByRole('menuitemcheckbox', { name: 'Show example songs' }).click();
+    await menu(page).getByRole('menuitemcheckbox', { name: 'Show demo songs' }).click();
     await expect(library(page).locator('.title')).toHaveCount(0);
   });
 

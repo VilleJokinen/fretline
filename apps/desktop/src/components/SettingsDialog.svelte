@@ -449,8 +449,14 @@
           </p>
         {/if}
         <h4>Library</h4>
-        {@render toggle('Show the example songs', app.settings.library.showExamples, (v) =>
+        {@render toggle('Show the demo songs', app.settings.library.showExamples, (v) =>
           app.updateSettings((s) => (s.library.showExamples = v)),
+        )}
+        {@render toggle(
+          'Loop and speed tips',
+          app.settings.display.practiceHint,
+          (v) => app.updateSettings((s) => (s.display.practiceHint = v)),
+          'Shows how to loop a part and slow it down above the score, until you have done it once or press Got it.',
         )}
       {:else if current === 'audio'}
         <h4>Sounds</h4>

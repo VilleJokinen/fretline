@@ -10,7 +10,7 @@ async function load(page: Page) {
   const song = JSON.parse(readFileSync(FIXTURE, 'utf8'));
   song.meta.title = 'Fretboard E2E';
   const chooser = page.waitForEvent('filechooser');
-  await page.locator('.library').getByRole('button', { name: 'Import' }).click();
+  await page.locator('.library').getByRole('button', { name: 'Import', exact: true }).click();
   await (await chooser).setFiles({ name: 's.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.current?.title)).toBe('Fretboard E2E');
   await expect.poll(async () => page.evaluate(() => !!(window as any).fretline.score), { timeout: 15_000 }).toBe(true);

@@ -179,16 +179,29 @@ export function fuzzyScore(query: string, text: string): number {
   return score;
 }
 
+/** The demo a new library opens with and the library's "Open a demo song" opens: short, with sections to loop. */
+export const STARTER_DEMO_ID = 'builtin:claude-m0-three-section-song';
+
+/**
+ * Order among the bundled examples: the starter demo, then the playable demos by difficulty,
+ * then the technique sheets (test fixtures with no difficulty). Other songs rank 0.
+ */
+export function demoRank(e: SongEntry): number {
+  if (e.source !== 'builtin') return 0;
+  if (e.id === STARTER_DEMO_ID) return 1;
+  return e.difficulty ? 1 + e.difficulty : 10;
+}
+
 /**
  * Order the list. Ties (and songs with no practice or difficulty) fall back to
- * newest first; the bundled examples (addedAt 0) end up last.
+ * newest first; the bundled examples (addedAt 0) end up last, playable demos before technique sheets.
  */
 export function sortEntries(
   entries: SongEntry[],
   sort: 'newest' | 'practiced' | 'title' | 'difficulty',
   lastPracticed: Record<string, number> = {},
 ): SongEntry[] {
-  const newest = (a: SongEntry, b: SongEntry) => b.addedAt - a.addedAt;
+  const newest = (a: SongEntry, b: SongEntry) => b.addedAt - a.addedAt || demoRank(a) - demoRank(b);
   const by: Record<typeof sort, (a: SongEntry, b: SongEntry) => number> = {
     newest,
     practiced: (a, b) => (lastPracticed[b.id] ?? 0) - (lastPracticed[a.id] ?? 0) || newest(a, b),

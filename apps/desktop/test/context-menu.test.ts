@@ -110,11 +110,11 @@ describe('library menus', () => {
 
   test('demos offer a copy (when the editor is on) and hiding examples, never rename or remove', () => {
     const demo = entry({ source: 'builtin' });
-    expect(labels(songRowMenu(host(), demo))).toEqual(['Open', 'Hide example songs']);
+    expect(labels(songRowMenu(host(), demo))).toEqual(['Open', 'Hide demo songs']);
     const h = host({ copyDemo: () => {} });
     const items = songRowMenu(h, demo);
-    expect(labels(items)).toEqual(['Open', 'Make a copy to edit', 'Hide example songs']);
-    run(items, 'Hide example songs');
+    expect(labels(items)).toEqual(['Open', 'Make a copy to edit', 'Hide demo songs']);
+    run(items, 'Hide demo songs');
     expect(h.calls).toEqual(['examples false']);
   });
 
@@ -129,10 +129,10 @@ describe('library menus', () => {
   test('background menu: import, optional new song, sort radios, example toggle', () => {
     const h = host({ sort: 'title', newSong: () => {} });
     const items = libraryBackgroundMenu(h);
-    expect(labels(items)).toEqual(['Import…', 'New song', 'Sort by', 'Show example songs']);
+    expect(labels(items)).toEqual(['Import…', 'New song', 'Sort by', 'Show demo songs']);
     const sort = items.find((i) => i.kind === 'submenu');
     expect(sort?.kind === 'submenu' && sort.items.map((i) => i.kind === 'check' && i.checked)).toEqual([false, false, true, false]);
-    run(items, 'Show example songs');
+    run(items, 'Show demo songs');
     expect(h.calls).toEqual(['examples false']);
     expect(labels(libraryBackgroundMenu(host()))).not.toContain('New song');
   });
