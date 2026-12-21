@@ -22,7 +22,7 @@ async function load(page: Page, view: 'page' | 'horizontal', engine = false) {
   const bars = sec.bars;
   while (sec.bars.length < 60) sec.bars.push(structuredClone(bars[sec.bars.length % bars.length]));
   const chooser = page.waitForEvent('filechooser');
-  await page.locator('.library').getByRole('button', { name: 'Import' }).click();
+  await page.locator('.library').getByRole('button', { name: 'Import', exact: true }).click();
   await (await chooser).setFiles({ name: 's.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.current?.title)).toBe('Scroll E2E');
   await expect.poll(async () => page.evaluate(() => !!(window as any).fretline.score), { timeout: 15_000 }).toBe(true);

@@ -375,6 +375,8 @@
   .scroller {
     position: relative;
     overflow: auto;
+    /* A score that grows taller than the view mustn't get narrower and gain a sideways scrollbar. */
+    scrollbar-gutter: stable;
     height: 100%;
     flex: 1 1 auto;
     min-height: 0;

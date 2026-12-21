@@ -33,15 +33,38 @@
 
 <dialog bind:this={dialog} aria-labelledby="welcome-title" oncancel={() => app.finishWelcome()}>
   <h2 id="welcome-title">Welcome to Fretline</h2>
-  <p class="sub">Two optional steps. You can do them later in Settings.</p>
+  <p class="sub">Open a song, loop the hard part and slow it down until it's tight.</p>
 
   <section>
-    <h3>1. Connect Claude Desktop</h3>
+    <h3>Start playing</h3>
+    <p class="sub">Try a demo song, or import your own tabs: Guitar Pro, MusicXML or alphaTex. You can also drop files on the window.</p>
+    <div class="row">
+      <button class="primary" onclick={() => (app.finishWelcome(), void app.openStarterDemo())}>Open a demo song</button>
+      <button onclick={() => (app.finishWelcome(), app.pickFile())}>Import a file</button>
+    </div>
+  </section>
+
+  {#if canDownload || hasPack}
+    <section>
+      <h3>Better sounds <span class="opt">optional</span></h3>
+      <p class="sub">Fuller guitars, basses and drums (GeneralUser GS, {PACK.sizeMb} MB download). The built-in sounds are small and thin.</p>
+      {#if hasPack}
+        <p class="ok">● Installed</p>
+      {:else}
+        <button onclick={() => void app.downloadSoundPack()} disabled={app.packProgress !== null}>
+          {app.packProgress !== null ? `Downloading… ${Math.round(app.packProgress * 100)} %` : `Download better sounds (${PACK.sizeMb} MB)`}
+        </button>
+      {/if}
+    </section>
+  {/if}
+
+  <section>
+    <h3>Write songs with Claude <span class="opt">optional</span></h3>
     <p class="sub">
-      Lets Claude write songs straight into Fretline. Needs <a href="https://claude.ai/download" target="_blank" rel="noreferrer">Claude Desktop</a>
+      Fretline works fully without it. If you use Claude, it can write and edit songs straight into your library. Needs <a href="https://claude.ai/download" target="_blank" rel="noreferrer">Claude Desktop</a>
       installed, started and signed in first. Fretline downloads a small extension and Claude Desktop asks you to confirm it.
     </p>
-    <button class="primary" onclick={connectClaude} disabled={claudeState === 'busy'}>
+    <button onclick={connectClaude} disabled={claudeState === 'busy'}>
       {claudeState === 'busy' ? 'Downloading…' : claudeState === 'opened' ? 'Open again' : 'Install in Claude Desktop'}
     </button>
     {#if extension && app.claude}
@@ -51,22 +74,8 @@
     <p class="sub">Using Claude Code instead? Settings → Claude.</p>
   </section>
 
-  {#if canDownload || hasPack}
-    <section>
-      <h3>2. Better sounds</h3>
-      <p class="sub">Fuller guitars, basses and drums (GeneralUser GS, {PACK.sizeMb} MB download). The built-in sounds are small and thin.</p>
-      {#if hasPack}
-        <p class="ok">● Installed</p>
-      {:else}
-        <button class="primary" onclick={() => void app.downloadSoundPack()} disabled={app.packProgress !== null}>
-          {app.packProgress !== null ? `Downloading… ${Math.round(app.packProgress * 100)} %` : `Download better sounds (${PACK.sizeMb} MB)`}
-        </button>
-      {/if}
-    </section>
-  {/if}
-
   <div class="actions">
-    <button onclick={() => app.finishWelcome()}>{claudeState === 'opened' || hasPack ? 'Done' : 'Skip for now'}</button>
+    <button onclick={() => app.finishWelcome()}>Close</button>
   </div>
 </dialog>
 
@@ -116,6 +125,19 @@
   }
   a {
     color: var(--accent);
+  }
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .opt {
+    margin-left: 6px;
+    font-size: 11px;
+    font-weight: 400;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-dim);
   }
   .actions {
     margin-top: 18px;

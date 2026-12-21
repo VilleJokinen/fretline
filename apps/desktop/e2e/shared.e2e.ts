@@ -35,7 +35,7 @@ test('make shared, join with the link, edit together, undo own change, copy', as
   const song = JSON.parse(readFileSync(FIXTURE, 'utf8'));
   song.meta.title = 'Shared E2E';
   const chooser = a.waitForEvent('filechooser');
-  await a.locator('.library').getByRole('button', { name: 'Import' }).click();
+  await a.locator('.library').getByRole('button', { name: 'Import', exact: true }).click();
   await (await chooser).setFiles({ name: 's.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
   await expect.poll(() => app(a, (x) => x.current?.title)).toBe('Shared E2E');
   await a.getByRole('button', { name: 'Make Shared E2E shared' }).click({ force: true });

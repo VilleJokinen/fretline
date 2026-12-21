@@ -27,7 +27,7 @@ test('records a take from the browser microphone and the tuner reads the pitch',
   const song = JSON.parse(readFileSync(FIXTURE, 'utf8'));
   song.meta.title = 'Web recording E2E';
   const chooser = page.waitForEvent('filechooser');
-  await page.locator('.library').getByRole('button', { name: 'Import' }).click();
+  await page.locator('.library').getByRole('button', { name: 'Import', exact: true }).click();
   await (await chooser).setFiles({ name: 'rec.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
   await expect
     .poll(async () => page.evaluate(() => !!(window as any).fretline.score && (window as any).fretline.soundFontReady), { timeout: 20_000 })

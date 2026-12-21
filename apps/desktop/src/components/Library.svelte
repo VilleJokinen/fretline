@@ -71,7 +71,10 @@
   const rowMenu = (e: SongEntry) => ({ state: app.contextMenu, label: e.title, items: () => songRowMenu(buildHost(), e) });
   const listMenu = $derived({ state: app.contextMenu, label: 'Library', items: () => libraryBackgroundMenu(buildHost()) });
 
-  const personal = $derived(app.filtered.filter((e) => e.source !== 'shared'));
+  // Your own songs first, then the bundled demos under a heading of their own.
+  const own = $derived(app.filtered.filter((e) => e.source !== 'shared' && e.source !== 'builtin'));
+  const demos = $derived(app.filtered.filter((e) => e.source === 'builtin'));
+  const personal = $derived([...own, ...demos]);
   const sharedRows = $derived(app.filtered.filter((e) => e.source === 'shared'));
   /** Shared row asking "Leave?" before it does. */
   let leaving = $state<string | null>(null);
@@ -247,7 +250,25 @@
       {#if !app.query}<li class="hint small">Songs you share or join show up here.</li>{/if}
     {/each}
     <li class="group"><span>Your songs</span></li>
+    {#if !own.length && !app.query}
+      <li class="empty start">
+        <span>Nothing here yet. Try a demo, or bring your own tabs: Guitar Pro, MusicXML or alphaTex.</span>
+        <span class="start-actions">
+          <button class="primary" onclick={() => void app.openStarterDemo()}>Open a demo song</button>
+          <button onclick={() => app.pickFile()}>Import a file</button>
+        </span>
+        <span class="small-hint">Or drop files anywhere on the window.</span>
+      </li>
+    {/if}
     {#each personal as e (e.id)}
+      {#if e.id === demos[0]?.id}
+        <li class="group">
+          <span>Demo songs</span>
+          <button class="ghost" onclick={() => app.updateSettings((s) => (s.library.showExamples = false))} title="Hide the demo songs (Settings → Library brings them back)"
+            >Hide</button
+          >
+        </li>
+      {/if}
       <li class:active={app.current?.id === e.id} use:contextMenu={rowMenu(e)}>
         {#if editing === e.id}
           <form class="rename" onsubmit={(ev) => (ev.preventDefault(), finishRename(e, true))}>
@@ -267,7 +288,7 @@
               >{#if app.isNew(e)}<span class="new" title="New from Claude, not opened yet">new</span>{/if}{e.title}</span
             >
             <span class="meta"
-              ><span title={sourceTitle(e)}>{sourceLabel(e)}</span>{e.artist && e.artist.toLowerCase() !== sourceLabel(e).toLowerCase() ? ` · ${e.artist}` : ''}{#if app.lastPracticed[e.id]}{@const at = app.lastPracticed[e.id]!}<span
+              ><span title={sourceTitle(e)}>{sourceLabel(e)}</span>{e.artist && e.source !== 'builtin' && e.artist.toLowerCase() !== sourceLabel(e).toLowerCase() ? ` · ${e.artist}` : ''}{#if app.lastPracticed[e.id]}{@const at = app.lastPracticed[e.id]!}<span
                   title="Last practiced {new Date(at).toLocaleString()}">{` · ${practicedLabel(at)}`}</span
                 >{/if}</span
             >
@@ -289,12 +310,13 @@
         {/if}
       </li>
     {:else}
-      <li class="empty">
-        {app.query ? 'No matches.' : 'No songs yet. Import a file or drop one here.'}
-        {#if !app.settings.library.showExamples && !app.query}
-          <button class="link" onclick={() => app.updateSettings((s) => (s.library.showExamples = true))}>Show the example songs</button>
-        {/if}
-      </li>
+      {#if app.query}
+        <li class="empty">No matches.</li>
+      {:else if !app.settings.library.showExamples}
+        <li class="empty">
+          <button class="link" onclick={() => app.updateSettings((s) => (s.library.showExamples = true))}>Show the demo songs</button>
+        </li>
+      {/if}
     {/each}
   </ul>
   {#if app.daily}
@@ -620,6 +642,26 @@
   .hint {
     padding: 16px 8px;
     color: var(--text-dim);
+  }
+  .start {
+    flex-direction: column;
+    gap: 10px;
+    padding: 10px 8px 14px;
+    font-size: 13px;
+  }
+  .start-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .start .primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-text);
+    font-weight: 600;
+  }
+  .small-hint {
+    font-size: 12px;
   }
   /* No hover on touch: the row's actions are always there, beside the title. */
   @media (hover: none) {

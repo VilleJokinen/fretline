@@ -145,7 +145,7 @@ async function openSong(page: Page, fake = true) {
   const song = JSON.parse(readFileSync(FIXTURE, 'utf8'));
   song.meta.title = 'Backing E2E';
   const chooser = page.waitForEvent('filechooser');
-  await page.locator('.library').getByRole('button', { name: 'Import' }).click();
+  await page.locator('.library').getByRole('button', { name: 'Import', exact: true }).click();
   await (await chooser).setFiles({ name: 'bt.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
   await expect.poll(async () => evaluate(page, () => (window as any).fretline.current?.title)).toBe('Backing E2E');
   await expect
@@ -359,7 +359,7 @@ test('shares a song with its backing audio and imports it back', async ({ page }
   await expect(page.locator('.toast')).toContainText('and 1 backing track');
 
   const chooser = page.waitForEvent('filechooser');
-  await page.locator('.library').getByRole('button', { name: 'Import' }).click();
+  await page.locator('.library').getByRole('button', { name: 'Import', exact: true }).click();
   await (await chooser).setFiles({ name: 'Backing E2E.fretline', mimeType: 'application/zip', buffer: bundle });
   await expect.poll(() => evaluate(page, () => (window as any).fretline.current?.id)).not.toBe(firstId);
   await expect

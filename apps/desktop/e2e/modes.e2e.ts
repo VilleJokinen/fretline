@@ -20,7 +20,7 @@ async function open(page: Page) {
   const song = JSON.parse(readFileSync(FIXTURE, 'utf8'));
   song.meta.title = 'Modes E2E';
   const chooser = page.waitForEvent('filechooser');
-  await page.locator('.library').getByRole('button', { name: 'Import' }).click();
+  await page.locator('.library').getByRole('button', { name: 'Import', exact: true }).click();
   await (await chooser).setFiles({ name: 'modes.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
   await expect.poll(() => app(page, (a) => a.current?.title)).toBe('Modes E2E');
   await expect.poll(() => app(page, (a) => !!a.score), { timeout: 15_000 }).toBe(true);

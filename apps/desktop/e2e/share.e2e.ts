@@ -55,7 +55,7 @@ async function songWithTake(page: Page) {
   const song = JSON.parse(readFileSync(FIXTURE, 'utf8'));
   song.meta.title = 'Share E2E';
   const chooser = page.waitForEvent('filechooser');
-  await page.locator('.library').getByRole('button', { name: 'Import' }).click();
+  await page.locator('.library').getByRole('button', { name: 'Import', exact: true }).click();
   await (await chooser).setFiles({ name: 'share.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
   await expect.poll(() => app(page, 'a.current?.title')).toBe('Share E2E');
   await expect.poll(() => app(page, '!!a.score && a.soundFontReady'), { timeout: 20_000 }).toBe(true);
@@ -111,7 +111,7 @@ test('shares a song with its take and imports it back as a new song', async ({ p
   await expect(page.locator('.toast')).toContainText('Shared Share E2E with 1 take');
 
   const chooser = page.waitForEvent('filechooser');
-  await page.locator('.library').getByRole('button', { name: 'Import' }).click();
+  await page.locator('.library').getByRole('button', { name: 'Import', exact: true }).click();
   await (await chooser).setFiles({ name: 'Share E2E.fretline', mimeType: 'application/zip', buffer: bundle });
   await expect.poll(() => app(page, 'a.current?.id')).not.toBe(firstId);
   await expect(page.locator('.toast')).toContainText('Imported Share E2E with 1 take');
@@ -135,7 +135,7 @@ test('shares without takes when the box is unchecked; rejects a damaged bundle',
   await expect(page.locator('.toast')).toContainText('without takes');
 
   const chooser = page.waitForEvent('filechooser');
-  await page.locator('.library').getByRole('button', { name: 'Import' }).click();
+  await page.locator('.library').getByRole('button', { name: 'Import', exact: true }).click();
   await (await chooser).setFiles({ name: 'broken.fretline', mimeType: 'application/zip', buffer: bundle.subarray(0, bundle.length - 40) });
   await expect(page.locator('.toast')).toContainText("Can't import broken.fretline");
 });

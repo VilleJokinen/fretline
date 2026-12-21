@@ -16,6 +16,7 @@
   import EditToolbar from './components/EditToolbar.svelte';
   import EditInspector from './components/EditInspector.svelte';
   import EditHint from './components/EditHint.svelte';
+  import PracticeHint from './components/PracticeHint.svelte';
   import TrackSetupDialog from './components/TrackSetupDialog.svelte';
   import SongInfoDialog from './components/SongInfoDialog.svelte';
   import HarmonizeDialog from './components/HarmonizeDialog.svelte';
@@ -75,6 +76,8 @@
   let width = $state(window.innerWidth);
   let height = $state(window.innerHeight);
   let peek = $state(false);
+  /** The loop-and-speed hint stays up, saying "That's it", after the user has done what it showed (until Got it or another song). */
+  let hintLinger = $state(false);
   let menuOpen = $state(false);
   const narrow = $derived(width < NARROW_WIDTH);
   const phone = $derived(isPhone(width, height));
@@ -99,6 +102,7 @@
   $effect(() => {
     void app.current;
     peek = false;
+    hintLinger = false;
   });
 
   // Our own menus call preventDefault first. Elsewhere in the packaged desktop app the webview's
@@ -198,6 +202,15 @@
       <EditToolbar {app} />
       {#if app.editEmpty && app.settings.display.editorHint}<EditHint {app} />{/if}
       {#if app.inspectorOpen}<EditInspector {app} />{/if}
+    {:else if app.mode === 'play' && app.score && !app.loadError && !app.practiceMode && !phone && (app.settings.display.practiceHint || hintLinger)}
+      <PracticeHint
+        {app}
+        onDone={() => {
+          hintLinger = true;
+          app.updateSettings((s) => (s.display.practiceHint = false));
+        }}
+        onClose={() => (hintLinger = false)}
+      />
     {/if}
     <div class="stage">
       {#if app.practiceMode}<StageView {app} />{/if}
