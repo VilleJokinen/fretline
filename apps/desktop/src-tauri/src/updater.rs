@@ -71,6 +71,9 @@ pub async fn update_install(app: AppHandle, pending: State<'_, Pending>) -> Resu
         .map_err(|e| e.to_string())?
         .take()
         .ok_or("No update to install; check again.")?;
+    if let Some(msg) = unsupported_install() {
+        return Err(msg.into());
+    }
     let mut downloaded = 0u64;
     let progress = app.clone();
     update
@@ -87,8 +90,12 @@ pub async fn update_install(app: AppHandle, pending: State<'_, Pending>) -> Resu
 }
 
 /// Linux updates in place only as an AppImage (`APPIMAGE` is set by its launcher). A `.deb` or
-/// distro package is updated by installing the new package.
+/// distro package is updated by installing the new package. The Microsoft Store updates its
+/// MSIX package itself (docs/adr/0012).
 fn unsupported_install() -> Option<&'static str> {
+    if crate::paths::package_family_name().is_some() {
+        return Some("This copy is updated by the Microsoft Store.");
+    }
     (cfg!(target_os = "linux") && std::env::var_os("APPIMAGE").is_none()).then_some(
         "This install can't update itself. Download the new version from the GitHub releases page.",
     )

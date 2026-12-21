@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // fretline-mcp: local stdio MCP server (docs/05). stdout is the protocol channel; logs go to logs/mcp.log.
 
-import { resolveDataDir } from '@fretline/song-core/data-dir';
+import { resolveServerDataDir } from '@fretline/song-core/data-dir';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -10,7 +10,7 @@ import { Library } from './library.ts';
 import { fileLogger } from './log.ts';
 import { createServer, SERVER_VERSION } from './server.ts';
 
-const root = resolveDataDir();
+const root = resolveServerDataDir();
 for (const dir of ['library', 'stats', 'runtime/commands', 'trash', 'logs']) await mkdir(join(root, dir), { recursive: true });
 const log = fileLogger(root);
 const lib = new Library(root);

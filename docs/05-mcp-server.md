@@ -193,6 +193,7 @@ Both the app and the server MUST resolve the same directory:
    - Windows: `%APPDATA%\fi.villejokinen.fretline`
    - macOS: `~/Library/Application Support/fi.villejokinen.fretline`
    - Linux: `$XDG_DATA_HOME/fi.villejokinen.fretline` (default `~/.local/share/…`)
+3. Microsoft Store (MSIX) build on Windows: the app uses `%LOCALAPPDATA%\Packages\<family>\LocalCache\Roaming\fi.villejokinen.fretline`, since Windows hides a packaged app's new AppData files from other processes. Without `FRETLINE_HOME`, the server checks those folders too and uses whichever install was used most recently ([33](33-microsoft-store.md), [ADR-0012](adr/0012-msix-for-the-microsoft-store.md)).
 
 `song-core` exports `resolveDataDir()` so the logic exists exactly once. Tauri's `app_data_dir()` must be checked to return the same path in an integration test.
 

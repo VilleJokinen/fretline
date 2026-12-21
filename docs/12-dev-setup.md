@@ -70,6 +70,7 @@ bun run typecheck                   # tsc --noEmit across workspaces
 bun run build:mcp                   # standalone binary → packages/mcp-server/dist/fretline-mcp(.exe)
 bun run release:mcp [version]       # MCP release assets → packages/mcp-server/dist/release (docs/05#installing)
 bun run build                       # tauri build: frontend + installers in src-tauri/target/release/bundle
+bun run package:msix                # Microsoft Store MSIX → src-tauri/target/msix ([33](33-microsoft-store.md)); --test for a signed sideload build
 bun run bench                       # perf benchmarks
 ```
 
@@ -117,7 +118,7 @@ Point the dev MCP server at the same folder in Claude Desktop's config (`env.FRE
 
 To release: bump the version in `tauri.conf.json` (and `Cargo.toml`, `package.json` files), merge, then `git tag vX.Y.Z && git push origin vX.Y.Z`.
 
-Not done yet: code signing (unsigned builds and server binaries trigger SmartScreen warnings; say so in the release notes).
+Not done yet: code signing (unsigned builds and server binaries trigger SmartScreen warnings; say so in the release notes). The Microsoft Store build is signed by the Store; it is built and uploaded by hand, not by this workflow ([33](33-microsoft-store.md)).
 
 ### Updates
 

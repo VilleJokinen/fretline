@@ -286,7 +286,12 @@ struct McpInfo {
     clients: Vec<mcp::McpClient>,
 }
 
+/// `<local app data>/mcp`. In the MSIX build that is the package's real folder, since Claude Code
+/// runs the server from outside the package and can't see redirected files (docs/adr/0012).
 fn mcp_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    if let Some(cache) = paths::package_cache_dir() {
+        return Ok(cache.join("Local").join(paths::IDENTIFIER).join("mcp"));
+    }
     app.path()
         .app_local_data_dir()
         .map(|d| d.join("mcp"))
@@ -1022,6 +1027,14 @@ fn upload_cancel(uploads: State<upload::Uploads>, token: String) {
 pub fn run() {
     // First, so a panic anywhere after this lands in logs/crash.log (docs/30).
     diag::init(&paths::resolve_data_dir());
+    // The Store (MSIX) build keeps its WebView2 profile in the package's own folder. Otherwise,
+    // next to an MSI/NSIS install, it would share that install's existing profile (Windows only
+    // redirects new files), and with it local storage. WebView2 reads this before the window opens
+    // and adds `EBWebView` itself, so the profile lands where Windows would redirect it anyway.
+    if let Some(cache) = paths::package_cache_dir() {
+        let dir = cache.join("Local").join(paths::IDENTIFIER);
+        std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", dir);
+    }
     tauri::Builder::default()
         // First: a second launch (double-clicking a .fretline while Fretline runs) hands its
         // arguments to this instance and exits, instead of opening a second window on the library.
