@@ -65,6 +65,14 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - Crash capture: Rust panics go to `logs/crash.log`, and JS errors, unhandled rejections and console warnings to `logs/app.log` (the browser build keeps recent errors in the browser). Emails, tokens and user names in paths are removed before anything is written. After a crash, the next start offers to report it.
 - Browser version: an Ogg backing clip the browser can't decode (Safari) says so instead of calling the file damaged, and a browser without raw-deflate decompression gets an update-your-browser message for compressed zip files.
 
+### Changed
+
+- Takes in shared songs upload as FLAC instead of WAV, in the desktop app and the browser build: lossless, and about two thirds of the size and upload time or less. They are still kept as WAV on each device, and takes shared as WAV by older versions keep playing ([ADR-0015](docs/adr/0015-flac-for-shared-takes.md)).
+
+### Fixed
+
+- FLAC export could write files far larger than the WAV for loud 24-bit stems; it now uses the app's own encoder instead of `flacenc`.
+
 ### Removed
 
 - macOS and Linux desktop builds, for now. 0.13.0 is the last release with them. Use the browser version on those platforms.

@@ -105,6 +105,10 @@ export interface RecorderBackend {
   read(songId: string, file: string): Promise<Uint8Array | null>;
   write(songId: string, file: string, bytes: Uint8Array): Promise<void>;
   delete(songId: string, file: string): Promise<void>;
+  /** A take's audio as FLAC for the sync server (ADR-0015), null if missing; absent: encoded in TypeScript. */
+  readTakeFlac?(songId: string, file: string): Promise<Uint8Array | null>;
+  /** Store a take that came from the sync server as FLAC, decoded to WAV; absent: decoded in TypeScript. */
+  writeTakeFlac?(songId: string, file: string, flac: Uint8Array): Promise<void>;
   /** Write a recordings file in pieces (bundle import of big takes); absent: `write` whole. */
   openWrite?(songId: string, file: string): Promise<ChunkSink>;
   /** Size in bytes of each file in the song's recordings folder, without reading them. */
