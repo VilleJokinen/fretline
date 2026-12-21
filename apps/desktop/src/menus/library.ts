@@ -29,6 +29,8 @@ export interface LibraryMenuHost {
   copyShared(e: SongEntry): void | Promise<unknown>;
   askLeave(e: SongEntry): void;
   pickFile(): void;
+  /** Browser build: back up every song to one file (Settings → Backup). */
+  backup?: () => void;
   /** Present only when the song editor is enabled. */
   newSong?: () => void;
   sort: LibrarySort;
@@ -69,6 +71,7 @@ export function songRowMenu(h: LibraryMenuHost, e: SongEntry): MenuItem[] {
 export function libraryBackgroundMenu(h: LibraryMenuHost): MenuItem[] {
   const items: MenuItem[] = [{ kind: 'action', label: 'Import…', shortcut: undefined, run: () => h.pickFile() }];
   if (h.newSong) items.push({ kind: 'action', label: 'New song', run: () => h.newSong!() });
+  if (h.backup) items.push({ kind: 'action', label: 'Back up all songs…', run: () => h.backup!() });
   items.push(
     { kind: 'separator' },
     {
