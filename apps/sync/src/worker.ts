@@ -3,13 +3,16 @@
 
 import { DurableObject } from 'cloudflare:workers';
 import { Hub, type Conn, type ConnState } from './hub.ts';
-import { Room, type Sql, type SqlValue } from './room.ts';
+import { Room, RoomError, type Sql, type SqlValue } from './room.ts';
 import { RoomApi } from './room-api.ts';
 import { Notes } from './notes.ts';
 import { Takes, type Blobs } from './takes.ts';
 import { accountsFor, accountsForRooms, handleAccounts, type AccountsEnv } from './accounts/routes.ts';
 import { d1 } from './accounts/db.ts';
-import { gateRoomCall, RoomIndex, roomHooks } from './accounts/rooms.ts';
+import { gateRoomCall, indexRestored, RoomIndex, roomHooks } from './accounts/rooms.ts';
+import { accountsBackupKey, dumpAccounts } from './accounts/backup.ts';
+import { fingerprint, writeSnapshot, type BackupStore } from './backup.ts';
+import { configFrom, type SyncVars } from './config.ts';
 import { Billing } from './billing/billing.ts';
 import { handleBilling, type BillingEnv } from './billing/routes.ts';
 import { Backups } from './backup/backup.ts';
@@ -19,15 +22,92 @@ import { health } from './ops/health.ts';
 import { logged } from './ops/log.ts';
 import { withSecurityHeaders } from './ops/headers.ts';
 
-export interface Env extends AccountsEnv, BillingEnv {
+export interface Env extends AccountsEnv, BillingEnv, SyncVars {
   ROOMS: DurableObjectNamespace<RoomObject>;
   ALLOWED_ORIGINS?: string;
   JURISDICTION?: string;
   CREATE_TOKEN?: string;
-  /** Support tools (src/admin/admin.ts): at least 32 random characters. Unset: no admin routes. */
+  /** Support tools (src/admin/admin.ts, at least 32 characters) and the operator's /admin/ backup calls. Unset: neither answers. */
   ADMIN_TOKEN?: string;
   /** Takes' audio (R2). Without it the server keeps no takes. */
   TAKES?: R2Bucket;
+  /** Daily snapshots of rooms and the accounts database (R2). Without it nothing is copied out. */
+  BACKUPS?: R2Bucket;
+}
+
+function backups(bucket: R2Bucket): BackupStore {
+  return {
+    put: async (key, text) => {
+      await bucket.put(key, text, { httpMetadata: { contentType: key.endsWith('.json') ? 'application/json' : 'text/plain' } });
+    },
+    get: async (key) => (await bucket.get(key))?.text() ?? null,
+    list: async (prefix) => {
+      const keys: string[] = [];
+      let cursor: string | undefined;
+      do {
+        const page = await bucket.list({ prefix, ...(cursor ? { cursor } : {}) });
+        keys.push(...page.objects.map((o) => o.key));
+        cursor = page.truncated ? page.cursor : undefined;
+      } while (cursor);
+      return keys.sort();
+    },
+  };
+}
+
+/** Compare tokens without leaking how much matched. */
+async function sameToken(a: string, b: string): Promise<boolean> {
+  const enc = new TextEncoder();
+  const [x, y] = await Promise.all([crypto.subtle.digest('SHA-256', enc.encode(a)), crypto.subtle.digest('SHA-256', enc.encode(b))]);
+  const p = new Uint8Array(x);
+  const q = new Uint8Array(y);
+  let d = 0;
+  for (let i = 0; i < p.length; i++) d |= p[i]! ^ q[i]!;
+  return d === 0;
+}
+
+/**
+ * The operator's calls (README.md, "Backups and restore"): export, import, snapshot and restore a
+ * room, rewind it in time, back up the accounts database. Bearer ADMIN_TOKEN; never for the app.
+ */
+async function admin(req: Request, env: Env, parts: string[]): Promise<Response> {
+  const bearer = req.headers.get('Authorization')?.replace(/^Bearer /, '') ?? '';
+  if (!env.ADMIN_TOKEN || !(await sameToken(bearer, env.ADMIN_TOKEN))) return json({ error: 'Not found.' }, 404);
+  const index = env.ACCOUNTS ? new RoomIndex(d1(env.ACCOUNTS)) : null;
+  if (parts[1] === 'accounts' && parts[2] === 'backup' && req.method === 'POST') {
+    if (!env.ACCOUNTS || !env.BACKUPS) return json({ error: 'Needs the ACCOUNTS database and the BACKUPS bucket.' }, 501);
+    const key = accountsBackupKey(Date.now());
+    await env.BACKUPS.put(key, await dumpAccounts(d1(env.ACCOUNTS), Date.now()));
+    return json({ ok: true, key });
+  }
+  if (parts[1] !== 'rooms') return json({ error: 'Not found.' }, 404);
+  // POST /admin/rooms/import: restore a backup into a new room.
+  const fresh = parts[2] === 'import' && parts.length === 3;
+  let id: DurableObjectId;
+  if (fresh) {
+    const ns =
+      env.JURISDICTION && env.JURISDICTION !== 'none' ? env.ROOMS.jurisdiction(env.JURISDICTION as DurableObjectJurisdiction) : env.ROOMS;
+    id = ns.newUniqueId();
+  } else {
+    try {
+      id = env.ROOMS.idFromString(parts[2] ?? '');
+    } catch {
+      return json({ error: 'No such room.' }, 404);
+    }
+  }
+  const what = fresh ? 'import' : (parts[3] ?? '');
+  const url = new URL(req.url);
+  const fwd = new Request(`https://room/internal/admin/${what}${url.search}`, {
+    method: req.method,
+    headers: { 'X-Room': id.toString(), 'Content-Type': req.headers.get('Content-Type') ?? 'application/json' },
+    ...(req.method === 'GET' ? {} : { body: req.body }),
+  });
+  const res = await env.ROOMS.get(id).fetch(fwd);
+  if (!res.ok || !(what === 'import' || what === 'restore') || !index) return res;
+  const body = (await res.json()) as Parameters<typeof indexRestored>[2];
+  const room = id.toString();
+  const bytes = res.headers.get('X-Room-Bytes');
+  await indexRestored(index, room, body, bytes === null ? null : Number(bytes));
+  return json({ ...body, room });
 }
 
 function r2(bucket: R2Bucket): Blobs {
@@ -43,6 +123,7 @@ function r2(bucket: R2Bucket): Blobs {
     delete: async (keys) => {
       if (keys.length) await bucket.delete(keys);
     },
+    exists: async (key) => (await bucket.head(key)) !== null,
   };
 }
 
@@ -60,7 +141,7 @@ function cors(env: Env, req: Request): Record<string, string> {
 }
 
 /** Headers the Worker sets for rooms; a client's own are dropped. */
-const TRUSTED = ['X-Room', 'X-Account', 'X-Accounts-On', 'X-Room-Writable'];
+const TRUSTED = ['X-Room', 'X-Account', 'X-Accounts-On', 'X-Room-Writable', 'X-Takes-Quota', 'X-Takes-Room-Max'];
 
 /** Ask a room to act for an account (sign out everywhere, account deleted). */
 async function internal(env: Env, room: string, what: string, account: string): Promise<Record<string, unknown>> {
@@ -89,6 +170,7 @@ const app = {
       const r = await health(env);
       return json(r.body, r.status, { ...h, 'Cache-Control': 'no-store' });
     }
+    if (parts[0] === 'admin') return admin(req, env, parts);
     if (parts[0] === 'api' && (parts[1] === 'auth' || parts[1] === 'account')) {
       const reply = (b: unknown, s = 200) => json(b, s, { ...h, 'Cache-Control': 'no-store' });
       const index = env.ACCOUNTS ? new RoomIndex(d1(env.ACCOUNTS)) : null;
@@ -175,10 +257,12 @@ const app = {
             create: parts.length === 2,
             session: req.headers.get('Authorization')?.replace(/^Bearer /, '') ?? null,
             ip: req.headers.get('CF-Connecting-IP') ?? 'local',
+            version: parts[3] === 'history' && parts[5] !== undefined,
           },
           accounts,
           new RoomIndex(d1(env.ACCOUNTS!)),
           send,
+          configFrom(env),
         )
       : await send({});
     if (res.status === 101) return res;
@@ -187,12 +271,14 @@ const app = {
     return out;
   },
 
-  /** Daily clean-up of the accounts database (docs/28 §7). */
-  async scheduled(_c: ScheduledController, env: Env): Promise<void> {
+  /** Daily clean-up of the accounts database (docs/28 §7), then its backup to R2 (D5). */
+  async scheduled(c: ScheduledController, env: Env): Promise<void> {
     const accounts = await accountsFor(env).catch(() => null);
     await accounts?.purge();
     if (env.ACCOUNTS) await new Billing(d1(env.ACCOUNTS)).purge();
     if (env.ACCOUNTS) await new Backups(d1(env.ACCOUNTS), env.TAKES ? r2(env.TAKES) : null).purge();
+    if (env.ACCOUNTS && env.BACKUPS)
+      await env.BACKUPS.put(accountsBackupKey(c.scheduledTime), await dumpAccounts(d1(env.ACCOUNTS), c.scheduledTime));
   },
 } satisfies ExportedHandler<Env>;
 
@@ -200,6 +286,9 @@ export default {
   fetch: async (req: Request, env: Env) => withSecurityHeaders(await logged(req, () => app.fetch(req, env))),
   scheduled: (c: ScheduledController, env: Env) => app.scheduled(c, env),
 } satisfies ExportedHandler<Env>;
+
+const HOUR = 3_600_000;
+const UPKEEP_MS = 24 * HOUR;
 
 /** One room: its SQLite storage, its connections. */
 export class RoomObject extends DurableObject<Env> {
@@ -209,14 +298,26 @@ export class RoomObject extends DurableObject<Env> {
   private readonly notes: Notes;
   private readonly api: RoomApi;
 
+  private readonly sql: Sql;
+  private armed = false;
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     const sql: Sql = {
       exec: (q, ...b) => ctx.storage.sql.exec(q, ...b).toArray() as Record<string, SqlValue>[],
       tx: (fn) => ctx.storage.transactionSync(fn),
     };
-    this.room = new Room(sql);
-    this.takes = new Takes(sql, ctx.id.toString(), env.TAKES ? r2(env.TAKES) : null);
+    this.sql = sql;
+    const config = configFrom(env);
+    this.room = new Room(sql, undefined, { members: config.membersPerRoom, historyMs: config.historyMs });
+    const room = this.room;
+    this.takes = new Takes(
+      sql,
+      () => room.blobRoom ?? ctx.id.toString(),
+      env.TAKES ? r2(env.TAKES) : null,
+      undefined,
+      config.takesQuotaBytes,
+    );
     this.notes = new Notes(sql);
     this.hub = new Hub(
       this.room,
@@ -230,13 +331,69 @@ export class RoomObject extends DurableObject<Env> {
       this.hub,
       this.takes,
       this.notes,
-      () => ctx.storage.deleteAll(),
+      async () => {
+        await ctx.storage.deleteAlarm();
+        await ctx.storage.deleteAll();
+        this.armed = false;
+      },
       () => {
         const pair = new WebSocketPair();
         ctx.acceptWebSocket(pair[1]);
         return new Response(null, { status: 101, webSocket: pair[0] });
       },
+      {
+        sql,
+        store: env.BACKUPS ? backups(env.BACKUPS) : null,
+        rewind: async (at) => {
+          // Cloudflare's point-in-time recovery: the room restarts as it was at `at`.
+          let bookmark: string;
+          try {
+            bookmark = await ctx.storage.getBookmarkForTime(at);
+          } catch {
+            throw new RoomError(501, 'Point-in-time recovery isn’t available on this server (wrangler dev has none).');
+          }
+          await ctx.storage.onNextSessionRestoreBookmark(bookmark);
+          this.hub.reconnectAll();
+          setTimeout(() => ctx.abort('rewound'), 0);
+          return bookmark;
+        },
+        upkeep: () => this.upkeep(),
+      },
     );
+  }
+
+  /** Keep one alarm set while the room exists: it runs the daily upkeep. */
+  private async arm(): Promise<void> {
+    if (this.armed) return;
+    this.armed = true;
+    if (!this.room.exists) return void (this.armed = false);
+    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + UPKEEP_MS + Math.random() * HOUR);
+  }
+
+  /**
+   * Daily (D5): prune history past its window, then snapshot the room to R2 when it changed, or
+   * a week after the last snapshot even when it didn't, so a live room always has a recent one.
+   */
+  private async upkeep(): Promise<Record<string, unknown>> {
+    const pruned = this.room.prune();
+    let snapshot: string | null = null;
+    if (this.env.BACKUPS && this.room.exists) {
+      const fp = fingerprint(this.sql);
+      const last = this.sql.exec("SELECT v FROM meta WHERE k = 'backup'")[0]?.v as string | undefined;
+      const [lastAt, lastFp] = last ? [Number(last.split(' ')[0]), last.slice(last.indexOf(' ') + 1)] : [0, ''];
+      if (fp !== lastFp || Date.now() - lastAt > 7 * UPKEEP_MS) {
+        snapshot = await writeSnapshot(this.sql, this.ctx.id.toString(), Date.now(), backups(this.env.BACKUPS));
+        // Written after the snapshot, so it doesn't count as a change itself.
+        this.sql.exec("INSERT OR REPLACE INTO meta (k, v) VALUES ('backup', ?)", `${Date.now()} ${fingerprint(this.sql)}`);
+      }
+    }
+    return { pruned, snapshot };
+  }
+
+  override async alarm(): Promise<void> {
+    if (!this.room.exists) return;
+    await this.upkeep();
+    await this.ctx.storage.setAlarm(Date.now() + UPKEEP_MS);
   }
 
   private readonly conns = new WeakMap<WebSocket, Conn>();
@@ -277,11 +434,14 @@ export class RoomObject extends DurableObject<Env> {
   }
 
   override async fetch(req: Request): Promise<Response> {
-    return this.api.handle(req);
+    const res = await this.api.handle(req);
+    await this.arm();
+    return res;
   }
 
   override async webSocketMessage(ws: WebSocket, msg: string | ArrayBuffer): Promise<void> {
     await this.hub.message(this.conn(ws), msg);
+    await this.arm();
   }
 
   override async webSocketClose(ws: WebSocket): Promise<void> {

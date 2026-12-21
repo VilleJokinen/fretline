@@ -23,6 +23,9 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - Browser version: a warning above the library, until dismissed, that clearing browsing data deletes the songs, a reminder to back up when songs have gone two weeks without a backup (at most every two weeks), and in Safari a note about its 7-day storage rule and Add to Dock.
 - Browser version: installable as an app (web app manifest) and opens offline (service worker caching the app files).
 - Browser version: Settings → Claude explains that connecting Claude needs the desktop app, and the Recording popover says browser recording has more delay and no driver choice.
+- Sync server quotas: a band's recordings share one quota (10 GB by default) across every song its owner shares, with a clear message when it is full; at most 16 people per shared song and 100 shared songs per account by default, all set in `wrangler.jsonc`. Take uploads and opening old versions are rate limited per song. The Share link dialog shows how much of the band's quota is used.
+- Sync server upkeep: each song's edit history keeps 90 days (and always its latest 2000 edits) and is pruned daily; rooms snapshot themselves to an R2 backup bucket daily when they changed, and the accounts database is dumped there as SQL every night. An operator API (`/admin/`, behind `ADMIN_TOKEN`), `scripts/room-backup.ts` and a restore runbook in the sync README export, restore and check rooms.
+- The account data export lists each shared song you are in, with what you recorded, the notes you wrote and how many edits you made.
 
 ### Changed
 
