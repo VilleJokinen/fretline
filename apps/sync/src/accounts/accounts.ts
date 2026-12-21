@@ -126,6 +126,8 @@ export interface AccountsOptions {
   appName?: string;
   mailPerDay?: number;
   now?: () => number;
+  /** After a sign-in, before the certificate is made (billing claims purchases made with the email). */
+  onSignIn?: (accountId: string, email: string) => Promise<void>;
 }
 
 export class Accounts {
@@ -252,7 +254,11 @@ export class Accounts {
     await this.useCode(email, code, 'signin', ip);
     const now = this.now();
     await this.db.run('INSERT INTO accounts (id, email, created) VALUES (?, ?, ?) ON CONFLICT (email) DO NOTHING', randomId(), email, now);
-    const row = (await this.db.all('SELECT * FROM accounts WHERE email = ?', email))[0]!;
+    let row = (await this.db.all('SELECT * FROM accounts WHERE email = ?', email))[0]!;
+    if (this.o.onSignIn) {
+      await this.o.onSignIn(row.id as string, email);
+      row = (await this.db.all('SELECT * FROM accounts WHERE id = ?', row.id as string))[0]!;
+    }
     const token = randomToken();
     const dev = (device ?? {}) as Record<string, unknown>;
     await this.db.run(

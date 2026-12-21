@@ -6,6 +6,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Added
 
+- Sync server: Pro and Bands bought through Polar unlock on the account. A signed Polar webhook sets the entitlements (purchase, renewal, cancellation, past due with a 7-day grace, revocation, refunds), finds the account by the checkout's account id or the email, and a purchase made before signing up is picked up at the first sign-in.
 - Settings → About: version, copyright and licence, and a searchable list of every third-party component in the build with its licence text and notices.
 - `THIRD_PARTY_NOTICES.txt` with the licence texts and notices of everything Fretline ships (npm packages, Rust crates, the Basic Pitch model and its NOTICE, alphaTab with its source link, the Bravura font, the SONiVOX SoundFont, TinySoundFont and SFZero, and the Bun runtime in the MCP server binary). Generated at build time, installed next to the app, served with the web build, and attached to the MCP server release and the `.mcpb`.
 - `bun test` fails when a shipped dependency is missing from the notices or uses a licence outside the allowlist; `bun run notices:cargo` refreshes the Rust list after a `Cargo.lock` change.

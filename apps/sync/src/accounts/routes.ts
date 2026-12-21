@@ -5,6 +5,7 @@ import { AccountError, Accounts, sha256 } from './accounts.ts';
 import { importSigner, newKeyPair, type Signer } from './cert.ts';
 import { d1, type D1Like } from './db.ts';
 import { DevMailer, ResendMailer, type Mailer } from './mail.ts';
+import { Billing } from '../billing/billing.ts';
 
 export interface AccountsEnv {
   /** The accounts database (D1). Without it the server has no accounts. */
@@ -48,8 +49,10 @@ function mailer(env: AccountsEnv): Mailer | null {
 export async function accountsFor(env: AccountsEnv): Promise<Accounts | null> {
   if (!env.ACCOUNTS) return null;
   const s = await signer(env);
+  const db = d1(env.ACCOUNTS);
   return new Accounts({
-    db: d1(env.ACCOUNTS),
+    db,
+    onSignIn: async (id, email) => void (await new Billing(db).claim(id, email)),
     mailer: mailer(env),
     signer: s,
     // The signing key doubles as the IP salt, so there is no second secret to keep.

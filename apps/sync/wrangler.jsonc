@@ -29,6 +29,8 @@
   },
   // Secrets for accounts: ENTITLEMENT_KEY (make one with `bun scripts/entitlement-key.ts`) and
   // RESEND_API_KEY. Without them accounts answer 503 and the rest of the server works as before.
+  // POLAR_WEBHOOK_SECRET (secret): the Polar webhook endpoint's whsec_… secret (README, Payments).
+  // POLAR_PRODUCTS (var, optional): "<product id>=pro,<product id>=bands"; product metadata works too.
   // CREATE_TOKEN (secret, optional): when set, making a song shared needs it. Set with
   //   bunx wrangler@4.173.1 secret put CREATE_TOKEN
 }

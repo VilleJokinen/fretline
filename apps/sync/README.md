@@ -27,6 +27,7 @@ Nothing is deployed by CI. It needs your Cloudflare account:
 5. Accounts (docs/28), optional; skip this step and the rest works as before:
    - `bunx wrangler@4.173.1 d1 create fretline-accounts --jurisdiction eu`, and put the printed id in `wrangler.jsonc` (`database_id`).
    - `bun scripts/entitlement-key.ts`; put the private key in the Worker with `bunx wrangler@4.173.1 secret put ENTITLEMENT_KEY`, and the public key in `TRUSTED_KEYS` in `apps/desktop/src/account/cert.ts` (as `"prod-1": "<key>"`) for the next app release.
+   - Payments: see [Payments (Polar)](#payments-polar) below.
    - Make a free Resend account, verify a sending domain (DNS records), make an API key: `bunx wrangler@4.173.1 secret put RESEND_API_KEY`. Set `MAIL_FROM` in `wrangler.jsonc`, e.g. `"Fretline <signin@mail.example.com>"`.
 6. `bun run deploy`. Wrangler prints the address, e.g. `https://fretline-sync.<you>.workers.dev`. Put it in Fretline's Settings → Sharing → Server (L3), or give it a custom domain in the Cloudflare dashboard (Workers → fretline-sync → Domains), e.g. `sync.villejokinen.fi`.
 7. If the web build moves, update `ALLOWED_ORIGINS` in `wrangler.jsonc` and deploy again.
@@ -84,6 +85,41 @@ Codes are 6 digits, last 10 minutes and allow 5 tries. Mail is limited per addre
 ### Rooms with accounts
 
 When the server has accounts, the Worker checks the session before a room sees a call and passes on only what it vouched for (`X-Account`, `X-Accounts-On`, `X-Room-Writable`; a client's own copies are dropped). A room is read-only when its owner's Bands ended more than 7 days ago, or, for a room made before accounts that no Bands owner has claimed, 90 days after accounts went live. Read-only rooms refuse edits, notes, takes, invites and new members, and `welcome` says `readOnly: true`; playing, copying, leaving, removing and handing over still work. Signing out everywhere revokes the account's room keys, and deleting the account passes each room it owns to the longest-standing member with an account (editors first), or deletes the room. Details: [docs/29](../../docs/29-band-rooms.md).
+
+## Payments (Polar)
+
+Polar is the merchant of record: it runs checkout, invoices, VAT and refunds, and tells this server what was bought with a webhook. Code: `src/billing/`. Pro is a one-time product, Bands a subscription (yearly and monthly are two products, both Bands).
+
+| Call | Auth | Returns |
+|---|---|---|
+| `POST /api/billing/polar` | Standard Webhooks signature (`webhook-id`, `webhook-timestamp`, `webhook-signature`) with `POLAR_WEBHOOK_SECRET` | `202 { ok, outcome }`; `403` bad signature or timestamp more than 5 minutes off; `400` not an event; `503` no secret set; `500` server error (Polar retries) |
+
+What each event does:
+
+| Event | Effect |
+|---|---|
+| `order.paid` (Pro, `billing_reason: purchase`) | Pro on |
+| `order.refunded` with `status: refunded`, or `refund.created`/`.updated` with `status: succeeded` and `revoke_benefits: true` | Pro off, for good (a manual grant can give it back). A partial refund keeps Pro |
+| `subscription.active`, `.updated` (renewals), `.uncanceled` | Bands until `current_period_end` |
+| `subscription.canceled` | Bands stays until the period end |
+| `subscription.past_due` | Bands keeps the old period end; rooms stay editable 7 days past it while Polar retries the card |
+| `subscription.revoked` | Bands ends now (the 7-day room grace still applies) |
+| Orders for subscriptions, other products, other events | Acknowledged and ignored |
+
+Each delivery is handled once (by `webhook-id`, kept 30 days). Updates older than the stored one (by `modified_at`) are ignored, so retries and out-of-order deliveries are safe. `pro` and `bands_until` are always recomputed from the account's rows in `purchases`, which also hold manual grants.
+
+Which account: the checkout's `external_customer_id` (the app passes the account id; Polar stores it as the customer's `external_id`), else `account_id` in the checkout's `metadata` or `customer_metadata`, else an account already tied to the same Polar customer, else an account with the customer's email. A purchase with no account yet keeps the email until that address signs in; the sign-in claims it and the first certificate already has Pro. After an account is deleted its purchases keep their Polar ids without an account; give Pro back by hand if the person signs up again.
+
+### Setting it up in Polar (Ville, once)
+
+1. In Polar (sandbox first: sandbox.polar.sh), make the products: **Pro** (one-time, €29), **Bands yearly** (€36/year) and **Bands monthly** (€4/month). On each, add the metadata `entitlement` = `pro` or `bands`. That is enough for the server to tell them apart; alternatively list the ids in `POLAR_PRODUCTS` in `wrangler.jsonc` (`"<pro id>=pro,<bands yearly id>=bands,<bands monthly id>=bands"`), which wins over the metadata.
+2. Settings → Webhooks → Add endpoint: URL `https://<server>/api/billing/polar`, format **Raw**, and the events `order.paid`, `order.updated`, `order.refunded`, `refund.created`, `refund.updated`, `subscription.created`, `subscription.active`, `subscription.updated`, `subscription.canceled`, `subscription.uncanceled`, `subscription.past_due`, `subscription.revoked`.
+3. Copy the secret it shows (`whsec_…`; shown once) and `bunx wrangler@4.173.1 secret put POLAR_WEBHOOK_SECRET`. Paste it exactly as shown; both of Polar's key formats are accepted.
+4. Checkout (the app side, not built here): create the checkout with `external_customer_id: <account id>` so the purchase finds its account without relying on the email.
+5. Test: buy Pro in the sandbox with a test card, check Polar's delivery log shows `202` with `outcome: linked`, and that Settings → Account shows Pro after a refresh. Refund it in Polar and check Pro goes away on the next certificate refresh (at most 7 days, or at once from the account screen).
+6. If the endpoint was down: Polar retries 10 times over a few hours, then disables the endpoint after 10 failed events in a row and mails the org. Re-enable it under Settings → Webhooks and press Redeliver on the failed events; duplicates are harmless.
+
+Optionally restrict the route to Polar's IPs with a Cloudflare WAF rule (the list is in Polar's docs, Webhooks → Delivery). The signature check is what actually protects it.
 
 ## WebSocket
 
