@@ -1,0 +1,66 @@
+---
+import Base from '../../layouts/Base.astro';
+import { loadLegal } from '../../lib/content.ts';
+import { REPO_ROOT } from '../../lib/repo.ts';
+import { LEGAL_PAGES, PRODUCT_NAME, SUPPORT_EMAIL, WORKING_NAME } from '../../site.config.ts';
+
+export function getStaticPaths() {
+  return LEGAL_PAGES.map((page) => ({ params: { slug: page.slug }, props: { page } }));
+}
+
+const { page } = Astro.props;
+const html = loadLegal(REPO_ROOT, page.files, WORKING_NAME, PRODUCT_NAME);
+---
+
+<Base title={page.title} description={`${PRODUCT_NAME} ${page.title}.`}>
+  <article class="narrow doc">
+    <h1>{page.title}</h1>
+    {html ? (
+      <div class="prose" set:html={html} />
+    ) : (
+      <div class="card soon">
+        <p>
+          <strong>Coming soon.</strong> This page is being written and will be here before {PRODUCT_NAME} goes on sale.
+        </p>
+        <p class="dim">
+          Questions in the meantime? Email <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
+        </p>
+      </div>
+    )}
+    <nav class="others" aria-label="Other legal pages">
+      <ul>
+        {LEGAL_PAGES.filter((p) => p.slug !== page.slug).map((p) => (
+          <li>
+            <a href={`/legal/${p.slug}/`}>{p.title}</a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  </article>
+</Base>
+
+<style>
+  .doc {
+    padding-top: clamp(2rem, 5vw, 3.5rem);
+  }
+  .soon p:last-child {
+    margin-bottom: 0;
+  }
+  .others {
+    margin-top: 3rem;
+    border-top: 1px solid var(--border);
+    padding-top: 1rem;
+  }
+  .others ul {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.5rem;
+  }
+  .others a {
+    display: inline-block;
+    padding: 0.4rem 0;
+  }
+</style>

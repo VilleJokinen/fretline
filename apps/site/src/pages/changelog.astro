@@ -1,0 +1,111 @@
+---
+import Base from '../layouts/Base.astro';
+import { loadChangelog } from '../lib/content.ts';
+import { REPO_ROOT } from '../lib/repo.ts';
+import { PRODUCT_NAME, WORKING_NAME } from '../site.config.ts';
+
+const releases = loadChangelog(REPO_ROOT, WORKING_NAME, PRODUCT_NAME);
+const fmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+---
+
+<Base title="Changelog" description={`What's new in each version of ${PRODUCT_NAME}.`}>
+  <div class="wrap layout">
+    <header class="head">
+      <h1>Changelog</h1>
+      <p class="lead">What changed in each version. The app updates itself; the browser version is always the latest.</p>
+    </header>
+    <nav class="versions" aria-label="Versions">
+      <ul>
+        {releases.map((r) => (
+          <li>
+            <a href={`#${r.id}`}>{r.version}</a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+    <div class="releases">
+      {releases.map((r) => (
+        <section class="release" aria-labelledby={r.id}>
+          <h2 id={r.id}>
+            {r.version}
+            {r.date && <time datetime={r.date}>{fmt.format(new Date(`${r.date}T00:00:00Z`))}</time>}
+          </h2>
+          <div class="prose" set:html={r.html} />
+        </section>
+      ))}
+    </div>
+  </div>
+</Base>
+
+<style>
+  .layout {
+    display: grid;
+    gap: 0 3rem;
+    padding-top: clamp(2rem, 5vw, 3.5rem);
+    grid-template-columns: minmax(0, 1fr);
+  }
+  @media (min-width: 60rem) {
+    .layout {
+      grid-template-columns: minmax(0, 1fr) 10rem;
+    }
+    .head {
+      grid-column: 1 / -1;
+    }
+    .versions {
+      grid-column: 2;
+      grid-row: 2;
+      position: sticky;
+      top: 5rem;
+      align-self: start;
+      max-height: calc(100vh - 6rem);
+      overflow-y: auto;
+    }
+    .releases {
+      grid-row: 2;
+    }
+  }
+  .versions ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.75rem;
+  }
+  @media (min-width: 60rem) {
+    .versions ul {
+      flex-direction: column;
+    }
+  }
+  .versions a {
+    display: inline-block;
+    padding: 0.3rem 0;
+    font-family: var(--mono);
+    font-size: 0.92rem;
+    color: var(--text-dim);
+    text-decoration: none;
+  }
+  .versions a:hover {
+    color: var(--accent);
+  }
+  .release {
+    border-top: 1px solid var(--border);
+    margin-top: 2rem;
+  }
+  .release h2 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.75rem;
+    font-family: var(--mono);
+  }
+  time {
+    font-family: system-ui, sans-serif;
+    font-size: 1rem;
+    font-weight: 400;
+    color: var(--text-dim);
+  }
+  .release .prose > :global(p:first-child) {
+    font-size: 1.05rem;
+  }
+</style>

@@ -1,0 +1,16 @@
+# Product website
+
+Static site for Cloudflare Pages, built with Astro ([ADR-0013](../../docs/adr/0013-astro-for-the-product-site.md)).
+
+```sh
+bun run site:dev          # http://localhost:4321
+bun run site:build        # writes apps/site/dist/
+bun run site:preview      # serves dist/
+```
+
+- **Names, links and prices:** `src/site.config.ts` only. The product name, domain, support email, download and checkout URLs and the Mac waiting-list endpoint are placeholders there.
+- **Changelog:** generated from the repository's `CHANGELOG.md` at build time (released versions only).
+- **Legal pages:** rendered from `legal/*.md` at the repository root; file names are in `LEGAL_PAGES`. A missing file shows "coming soon".
+- **Screenshots:** `public/screenshots/`, taken from the browser build. Start it with `bun run dev:web`, then run `bun run site:screenshots` (set `APP_URL` for another address).
+
+Cloudflare Pages settings: build command `bun install && bun run site:build`, output directory `apps/site/dist`.

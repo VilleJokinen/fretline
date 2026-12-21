@@ -1,0 +1,26 @@
+---
+import Base from '../../layouts/Base.astro';
+import { LEGAL_PAGES, PRODUCT_NAME } from '../../site.config.ts';
+---
+
+<Base title="Legal" description={`${PRODUCT_NAME} terms, privacy, refunds and licence.`}>
+  <div class="narrow doc">
+    <h1>Legal</h1>
+    <ul>
+      {LEGAL_PAGES.map((p) => (
+        <li>
+          <a href={`/legal/${p.slug}/`}>{p.title}</a>
+        </li>
+      ))}
+    </ul>
+  </div>
+</Base>
+
+<style>
+  .doc {
+    padding-top: clamp(2rem, 5vw, 3.5rem);
+  }
+  li {
+    margin: 0.5rem 0;
+  }
+</style>
