@@ -26,7 +26,7 @@ import { installCapture, setDiagnosticsBackend } from './support/diagnostics.ts'
 const webBacking = () => (typeof indexedDB !== 'undefined' && typeof OfflineAudioContext !== 'undefined' ? new WebBacking() : undefined);
 
 async function boot() {
-  // Before anything else, so startup errors are caught too (docs/29).
+  // Before anything else, so startup errors are caught too (docs/30).
   if (isTauri()) setDiagnosticsBackend(new TauriDiagnostics());
   installCapture();
   const props = isTauri()

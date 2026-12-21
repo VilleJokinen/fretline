@@ -1,5 +1,5 @@
 /**
- * Crash capture and the Report a problem text (docs/29). JS errors, unhandled rejections and
+ * Crash capture and the Report a problem text (docs/30). JS errors, unhandled rejections and
  * console.error/warn are scrubbed and kept: on desktop in `logs/app.log` through the Rust shell
  * (which also keeps Rust panics in `logs/crash.log`), in the browser in memory plus the last 50
  * errors in localStorage. Nothing here sends anything anywhere: the user copies or mails the report.

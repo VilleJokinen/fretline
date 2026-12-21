@@ -1,5 +1,5 @@
 /**
- * Removes personal data from diagnostics text before it is stored or shown (docs/29 §3).
+ * Removes personal data from diagnostics text before it is stored or shown (docs/30 §3).
  * The Rust shell has the same rules (src-tauri/src/diag.rs); test/scrub-cases.json is run
  * against both, so keep them in step.
  */

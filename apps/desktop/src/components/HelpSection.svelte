@@ -1,4 +1,4 @@
-<!-- Settings → Help: Report a problem (docs/29). Nothing is sent from here: the user reads the report,
+<!-- Settings → Help: Report a problem (docs/30). Nothing is sent from here: the user reads the report,
      edits it if they like, and copies or mails it themselves. -->
 <script lang="ts">
   import type { App } from '../app.svelte.ts';

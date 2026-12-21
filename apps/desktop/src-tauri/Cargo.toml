@@ -28,7 +28,7 @@ tauri-plugin-single-instance = "2"
 cpal = "0.18"
 rtrb = "0.4"
 rfd = "0.15"
-# Scrubbing diagnostics (docs/29); already in the tree through other crates.
+# Scrubbing diagnostics (docs/30); already in the tree through other crates.
 regex = "1"
 # The account session token in Windows Credential Manager (docs/28).
 keyring = { version = "3", features = ["windows-native"] }

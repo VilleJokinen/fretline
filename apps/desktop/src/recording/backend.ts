@@ -16,7 +16,7 @@ export interface OpenedInput {
   name: string;
   sampleRate: number;
   channels: number;
-  /** Sample format (desktop), e.g. `f32`. For Report a problem (docs/29). */
+  /** Sample format (desktop), e.g. `f32`. For Report a problem (docs/30). */
   format?: string;
   /** What the browser actually gave us (getUserMedia settings), for Report a problem. */
   details?: string;

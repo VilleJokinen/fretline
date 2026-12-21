@@ -1,5 +1,5 @@
 /**
- * Where Report a problem mails go (docs/29 §5).
+ * Where Report a problem mails go (docs/30 §5).
  *
  * TODO(domain): PLACEHOLDER. The product name and domain aren't final, so this is an address that
  * can never deliver (`.invalid` is reserved, RFC 2606). Replace it with the real support address

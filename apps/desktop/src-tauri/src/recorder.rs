@@ -50,7 +50,7 @@ pub struct OpenedInput {
     pub name: String,
     pub sample_rate: u32,
     pub channels: u16,
-    /// The device's sample format, e.g. `f32` or `i16` (Report a problem, docs/29).
+    /// The device's sample format, e.g. `f32` or `i16` (Report a problem, docs/30).
     pub format: String,
 }
 

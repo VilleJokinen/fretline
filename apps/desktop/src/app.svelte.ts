@@ -2539,7 +2539,7 @@ export class App {
   }
 
   /**
-   * After a Rust panic (desktop), offer Report a problem once on the next start (docs/29).
+   * After a Rust panic (desktop), offer Report a problem once on the next start (docs/30).
    */
   private async offerCrashReport(): Promise<void> {
     if (!(await newCrashSinceLastRun())) return;

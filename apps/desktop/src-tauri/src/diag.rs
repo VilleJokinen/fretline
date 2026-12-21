@@ -1,4 +1,4 @@
-//! Diagnostics for Report a problem (docs/29): `logs/app.log` (rotated 2 × 1 MB), `logs/crash.log`
+//! Diagnostics for Report a problem (docs/30): `logs/app.log` (rotated 2 × 1 MB), `logs/crash.log`
 //! (the last 20 Rust panics) and the scrubber that keeps personal data out of both. Everything is
 //! scrubbed when written. The UI's scrubber (src/support/scrub.ts) has the same rules; both run
 //! test/scrub-cases.json.
@@ -228,7 +228,7 @@ fn is_ulid(s: &str) -> bool {
             .all(|b| b.is_ascii_digit() || (b.is_ascii_uppercase() && !b"ILOU".contains(&b)))
 }
 
-/// Remove emails, tokens and user names in paths (docs/29 §3).
+/// Remove emails, tokens and user names in paths (docs/30 §3).
 pub fn scrub(text: &str) -> String {
     let mut out = text.to_string();
     for (re, to) in rules() {

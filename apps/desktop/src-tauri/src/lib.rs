@@ -1076,7 +1076,7 @@ fn upload_cancel(uploads: State<upload::Uploads>, token: String) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // First, so a panic anywhere after this lands in logs/crash.log (docs/29).
+    // First, so a panic anywhere after this lands in logs/crash.log (docs/30).
     diag::init(&paths::resolve_data_dir());
     tauri::Builder::default()
         // First: a second launch (double-clicking a .fretline while Fretline runs) hands its

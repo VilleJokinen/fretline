@@ -34,8 +34,8 @@ Everything lives in one data directory (resolution rules in [05](05-mcp-server.m
 ├─ trash/
 │  └─ 01JE8Q…/                 # deleted songs (deleted.json = when), purged after 30 days by the app and the MCP server
 ├─ logs/
-│  ├─ app.log                 # app log, scrubbed (docs/29); app.1.log is the previous MB
-│  ├─ crash.log               # last 20 Rust panics, scrubbed (docs/29)
+│  ├─ app.log                 # app log, scrubbed (docs/30); app.1.log is the previous MB
+│  ├─ crash.log               # last 20 Rust panics, scrubbed (docs/30)
 │  └─ mcp.log
 └─ settings.json
 ```

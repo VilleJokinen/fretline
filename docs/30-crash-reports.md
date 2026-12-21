@@ -1,4 +1,4 @@
-# 29 — Crash reports and Report a problem (design)
+# 30 — Crash reports and Report a problem (design)
 
 Status: **local capture and Report a problem built** (Ville took the recommended answer to all five questions in section 7, 2026-12-21). Automatic upload (section 6) is not built.
 

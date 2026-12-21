@@ -558,7 +558,7 @@ export class TauriBacking implements BackingBackend {
   }
 }
 
-/** Logs, crash log and the mail opener for Report a problem (diag.rs, docs/29). */
+/** Logs, crash log and the mail opener for Report a problem (diag.rs, docs/30). */
 export class TauriDiagnostics implements DiagnosticsBackend {
   log(level: LogLevel, message: string): void {
     // Never console.error here: that would come straight back as another log line.
