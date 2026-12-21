@@ -1,47 +1,77 @@
 // Validator performance targets (docs/04-validation.md#performance-target).
-// The targets are a contract for the reference PC only. Wall-clock time on any other machine says little,
-// so the budget is scaled by where the test runs:
-//   PERF_STRICT=1  the doc 04 target as written (run this on the reference PC before a release)
-//   CI set         3× (shared runners are slower and noisier)
-//   otherwise      1.25× (dev machines vary; the 2000-bar case sits at 75–90 ms on the dev laptop,
-//                  so the exact 100 ms limit fails on anything ~15 % slower)
-// The medians are logged so drift stays visible before it trips a budget.
+// The targets are wall-clock times on the reference PC. On any other machine, or on a busy one, a fixed
+// millisecond budget fails for reasons that have nothing to do with the code (the 2000-bar case takes
+// 75–90 ms on the dev laptop and 145–215 ms in a 4-core container, same commit). So the long-song budget
+// here is relative: it is timed right after a calibration workload (JSON.parse of the same long
+// song), so load and CPU speed hit both alike, and the ratio may be at most 3× the one in
+// bench/baseline.json. That still fails on an algorithmic slowdown; the fine-grained gate (> 20 %
+// against the PR base, same runner) is `bench/perf-gate.ts`, CI job `perf`.
+//   PERF_STRICT=1  also asserts the doc 04 targets in milliseconds (run on the reference PC before a release)
+// The medians are logged so drift stays visible.
 
 import { describe, expect, test } from 'bun:test';
+import baseline from '../../../bench/baseline.json';
 import { generateLongSong } from '../../fixtures/scripts/generate-long.ts';
 import { validate } from '../src/validate.ts';
 import { loadFixtures } from './helpers.ts';
 
-const slack = process.env.PERF_STRICT ? 1 : process.env.CI ? 3 : 1.25;
+/** How far over the stored ratio a metric may go before this test fails. The perf job is the tight check. */
+const ALLOWANCE = 3;
+const strict = !!process.env.PERF_STRICT;
 
-function median(fn: () => void, runs: number): number {
-  const times: number[] = [];
+const long = generateLongSong();
+const longJson = JSON.stringify(long);
+const calibrate = () => JSON.parse(longJson);
+
+/** Median ms per call over `runs` samples of `batch` calls, after a warm-up and a full GC. */
+function median(fn: () => unknown, batch: number, runs: number): number {
+  for (let i = 0; i < 5; i++) fn();
+  Bun.gc(true);
+  const t: number[] = [];
   for (let i = 0; i < runs; i++) {
-    const t = performance.now();
-    fn();
-    times.push(performance.now() - t);
+    const a = performance.now();
+    for (let j = 0; j < batch; j++) fn();
+    t.push((performance.now() - a) / batch);
   }
-  return times.sort((a, b) => a - b)[Math.floor(runs / 2)]!;
+  return t.sort((x, y) => x - y)[runs >> 1]!;
+}
+
+/** The metric and the calibration back to back, so both see the same machine speed and load. */
+function measure(fn: () => unknown, batch: number, runs: number): { ms: number; cal: number } {
+  return { ms: median(fn, batch, runs), cal: median(calibrate, 1, 15) };
+}
+
+/** Best ratio of up to three measurements: a burst of load during one doesn't fail the test. */
+function ratioCheck(name: keyof typeof baseline.ratios, fn: () => unknown, batch: number, runs: number, targetMs: number) {
+  const limit = baseline.ratios[name] * ALLOWANCE;
+  let best = { ms: Infinity, cal: 1, ratio: Infinity };
+  for (let attempt = 0; attempt < 3 && best.ratio > limit; attempt++) {
+    const m = measure(fn, batch, runs);
+    if (m.ms / m.cal < best.ratio) best = { ...m, ratio: m.ms / m.cal };
+  }
+  console.info(
+    `perf: ${name} median ${best.ms.toFixed(2)} ms, ${best.ratio.toFixed(3)}× calibration ` +
+      `(baseline ${baseline.ratios[name].toFixed(3)}, limit ${limit.toFixed(3)}; doc 04 target ${targetMs} ms)`,
+  );
+  expect(best.ratio).toBeLessThan(limit);
+  if (strict) expect(best.ms).toBeLessThan(targetMs);
 }
 
 describe('performance', () => {
+  // Small enough that the doc 04 target itself has ~10× headroom on a slow, overloaded machine (0.4 ms
+  // with six busy loops on four cores), so it stays absolute. A ratio to the long-song calibration is
+  // noisy at this size (0.025–0.05 against a 0.02 baseline), so it is left to the perf job.
   test('doc 03 example validates in < 5 ms', () => {
     const json = JSON.stringify(loadFixtures('valid').find((f) => f.name === 'riff-drop-c-sharp')!.json);
-    for (let i = 0; i < 20; i++) validate(json); // warm up
-    const ms = median(() => validate(json), 50);
-    console.info(`perf: doc 03 example median ${ms.toFixed(2)} ms (budget ${5 * slack} ms)`);
-    expect(ms).toBeLessThan(5 * slack);
+    const ms = median(() => validate(json), 100, 15);
+    console.info(`perf: validate:example median ${ms.toFixed(2)} ms (doc 04 target 5 ms)`);
+    expect(ms).toBeLessThan(5);
   });
 
   test('2000-bar, 8-track worst case validates in < 100 ms', () => {
-    const song = generateLongSong();
-    const r = validate(song);
+    const r = validate(long);
     expect(r.ok).toBe(true);
     expect(r.expanded!.bars.length).toBe(2000);
-    for (let i = 0; i < 5; i++) validate(song);
-    Bun.gc(true);
-    const ms = median(() => validate(song), 15);
-    console.info(`perf: 2000-bar worst case median ${ms.toFixed(1)} ms (budget ${100 * slack} ms)`);
-    expect(ms).toBeLessThan(100 * slack);
-  }, 30_000); // ~21 validations of the long song: over bun's 5 s default on a slow shared runner
+    ratioCheck('validate:2000-bars', () => validate(long), 1, 11, 100);
+  }, 60_000); // up to 3 × 16 validations of the long song plus calibration: generous for a busy runner
 });
