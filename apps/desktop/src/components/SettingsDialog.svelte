@@ -1,5 +1,16 @@
 <script lang="ts" module>
-  export type SettingsSection = 'general' | 'audio' | 'practice' | 'claude' | 'account' | 'sharing' | 'shortcuts' | 'updates' | 'help' | 'about';
+  export type SettingsSection =
+    | 'general'
+    | 'audio'
+    | 'practice'
+    | 'backup'
+    | 'claude'
+    | 'account'
+    | 'sharing'
+    | 'shortcuts'
+    | 'updates'
+    | 'help'
+    | 'about';
   /** The dialog reopens on the section used last (for this run of the app). */
   let lastSection: SettingsSection = 'general';
 </script>
@@ -17,6 +28,7 @@
     type ExtensionResult,
   } from '../runtime/connect.ts';
   import AboutSection from './AboutSection.svelte';
+  import BackupSection from './BackupSection.svelte';
   import ExtensionHelp from './ExtensionHelp.svelte';
   import HelpSection from './HelpSection.svelte';
   import type { App } from '../app.svelte.ts';
@@ -49,6 +61,7 @@
     general: 'M4 6h16M4 12h16M4 18h10',
     audio: 'M11 5 6 9H3v6h3l5 4V5zM16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12',
     practice: 'M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
+    backup: 'M12 3v12M7 10l5 5 5-5M4 17v3h16v-3',
     claude: 'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6',
     account: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0',
     sharing: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 19a6 6 0 0 1 12 0M16 6a3 3 0 0 1 0 5M18 14a5 5 0 0 1 3 5',
@@ -61,6 +74,7 @@
     general: 'General',
     audio: 'Audio',
     practice: 'Practice',
+    backup: 'Backup',
     claude: 'Claude',
     account: 'Account',
     sharing: 'Sharing',
@@ -70,8 +84,9 @@
     about: 'About',
   };
   const sections = $derived(
-    (['general', 'audio', 'practice', 'claude', 'account', 'sharing', 'shortcuts', 'updates', 'help', 'about'] as const).filter(
-      (s) => (s !== 'updates' || app.updater) && (s !== 'claude' || app.claude),
+    (['general', 'audio', 'practice', 'backup', 'claude', 'account', 'sharing', 'shortcuts', 'updates', 'help', 'about'] as const).filter(
+      // Claude stays listed in the browser build, to say why it can't connect there.
+      (s) => (s !== 'updates' || app.updater) && (s !== 'backup' || app.backup),
     ),
   );
   let section = $state<SettingsSection>(lastSection);
@@ -660,6 +675,17 @@
             <option value="stop">stop</option>
           </select>.
         </div>
+      {:else if current === 'backup' && app.backup}
+        <BackupSection backup={app.backup} />
+      {:else if current === 'claude' && !app.claude}
+        <p class="sub">Claude can write songs straight into your Fretline library, read them back and drive playback.</p>
+        <p class="warn-note">
+          <strong>Not in the browser version.</strong> Claude talks to Fretline through a small server (MCP) running on your computer, and a web
+          page can't start one or be reached by it. Connecting Claude needs the Fretline desktop app for Windows.
+        </p>
+        <p class="sub">
+          Songs Claude wrote elsewhere still open here: export them as .fretline or Song JSON files and import them into the library.
+        </p>
       {:else if current === 'claude'}
         <p class="sub">Let Claude write songs straight into your library. Pick the app you use.</p>
         {#if connect}
@@ -1093,6 +1119,14 @@
     margin: 0;
     font-size: 12px;
     color: var(--danger);
+  }
+  .warn-note {
+    margin: 0;
+    font-size: 13px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface2);
   }
   .ok {
     font-size: 12px;

@@ -54,4 +54,14 @@ async function boot() {
   mount(App, { target: document.getElementById('app')!, props });
 }
 
+/**
+ * Browser build: the offline shell (public/sw.js, docs/32-browser-version.md), so the app opens
+ * without a connection and can be installed as an app. Not in dev, where it would serve stale modules.
+ */
+function registerOfflineShell() {
+  if (isTauri() || !import.meta.env.PROD || !('serviceWorker' in navigator)) return;
+  navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch((e) => console.warn('offline shell not registered', e));
+}
+
 void boot();
+registerOfflineShell();
