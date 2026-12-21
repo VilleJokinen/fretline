@@ -100,8 +100,18 @@ pub fn take_commands(root: &Path, now: u64) -> Vec<Value> {
             {
                 out.push(c)
             }
-            Some(c) if fresh => eprintln!("ignoring unknown runtime command {stem}: {c}"),
-            _ => eprintln!("dropping stale or unreadable runtime command {stem}"),
+            // The command itself may carry song content, so only its type is logged.
+            Some(c) if fresh => crate::diag::log(
+                "warn",
+                &format!(
+                    "ignoring unknown runtime command {stem}: {}",
+                    c.get("cmd").and_then(Value::as_str).unwrap_or("?")
+                ),
+            ),
+            _ => crate::diag::log(
+                "warn",
+                &format!("dropping stale or unreadable runtime command {stem}"),
+            ),
         }
     }
     out
@@ -247,7 +257,10 @@ pub fn write_shared(root: &Path, id: &str, text: &str) -> std::io::Result<()> {
     if text.len() > SHARED_MAX_BYTES {
         return Err(std::io::Error::other("shared song too large"));
     }
-    atomic_write(&shared_dir(root).join(format!("{id}.json")), text.as_bytes())
+    atomic_write(
+        &shared_dir(root).join(format!("{id}.json")),
+        text.as_bytes(),
+    )
 }
 
 /// Delete every `runtime/shared/*.json`; errors and a missing folder are ignored.

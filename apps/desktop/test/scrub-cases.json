@@ -1,0 +1,54 @@
+[
+  { "name": "email in an error", "in": "sign-in failed for ville.j+test@example.com: 401", "out": "sign-in failed for <email>: 401" },
+  {
+    "name": "bearer header",
+    "in": "request Authorization: Bearer abc.DEF-123_xyz~ failed",
+    "out": "request Authorization: Bearer <token> failed"
+  },
+  {
+    "name": "invite link",
+    "in": "opening https://fretline.app/join?s=https%3A%2F%2Fsync.example&r=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef&i=Qx7_kP2mZ9vLw3rT8yHn4bJc",
+    "out": "opening https://fretline.app/join?s=https%3A%2F%2Fsync.example&r=<token>&i=<token>"
+  },
+  { "name": "token query parameter", "in": "GET /api/room?token=short1&x=1", "out": "GET /api/room?token=<token>&x=1" },
+  { "name": "json token field", "in": "body {\"token\":\"s3cr3t\",\"ok\":true}", "out": "body {\"token\":\"<token>\",\"ok\":true}" },
+  { "name": "json key field with spaces", "in": "{ \"key\" : \"k-1\" }", "out": "{ \"key\" : \"<token>\" }" },
+  { "name": "long opaque string", "in": "session 9f8e7d6c5b4a39281706f5e4d3c2b1a0 expired", "out": "session <token> expired" },
+  {
+    "name": "base64url token in a stack line",
+    "in": "at fetch (https://x/y?z=1) eyJhbGciOiJIUzI1NiJ9AbCdEf123",
+    "out": "at fetch (https://x/y?z=1) <token>"
+  },
+  { "name": "keeps ULIDs", "in": "song 01JFQ8Z4V7M2N3P5R6S8T9W0XY not found", "out": "song 01JFQ8Z4V7M2N3P5R6S8T9W0XY not found" },
+  {
+    "name": "keeps long words without digits",
+    "in": "tauri_plugin_single_instance::init failed",
+    "out": "tauri_plugin_single_instance::init failed"
+  },
+  {
+    "name": "keeps versions and file:line",
+    "in": "panicked at src/recorder.rs:212:9 in 0.13.0",
+    "out": "panicked at src/recorder.rs:212:9 in 0.13.0"
+  },
+  {
+    "name": "windows path",
+    "in": "can't read C:\\Users\\ville\\AppData\\Roaming\\fi.villejokinen.fretline\\library\\x.json",
+    "out": "can't read C:\\Users\\<user>\\AppData\\Roaming\\fi.villejokinen.fretline\\library\\x.json"
+  },
+  {
+    "name": "windows path with a space in the user name",
+    "in": "open c:\\users\\Ville Jokinen\\Music\\take.wav: denied",
+    "out": "open c:\\users\\<user>\\Music\\take.wav: denied"
+  },
+  { "name": "windows path ending at the user folder", "in": "home is C:\\Users\\ville", "out": "home is C:\\Users\\<user>" },
+  {
+    "name": "escaped windows path in JSON",
+    "in": "{\"dir\":\"C:\\\\Users\\\\ville\\\\Docs\"}",
+    "out": "{\"dir\":\"C:\\\\Users\\\\<user>\\\\Docs\"}"
+  },
+  { "name": "verbatim prefix", "in": "\\\\?\\C:\\Users\\ville\\x", "out": "\\\\?\\C:\\Users\\<user>\\x" },
+  { "name": "forward slash windows path", "in": "file:///C:/Users/ville/x.gp5", "out": "file:///C:/Users/<user>/x.gp5" },
+  { "name": "macOS path", "in": "/Users/ville/Library/Application Support/x", "out": "/Users/<user>/Library/Application Support/x" },
+  { "name": "linux path", "in": "open /home/ville/.local/share/x failed", "out": "open /home/<user>/.local/share/x failed" },
+  { "name": "plain text untouched", "in": "AudioContext was not allowed to start", "out": "AudioContext was not allowed to start" }
+]

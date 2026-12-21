@@ -1516,15 +1516,13 @@
    "name": "libm",
    "version": "0.2.11",
    "license": "MIT AND (MIT OR Apache-2.0)",
-   "chosen": "MIT AND MIT",
+   "chosen": "MIT",
    "repository": "https://github.com/rust-lang/libm",
    "authors": "Jorge Aparicio <jorge@japaric.io>",
    "standardText": [
-    "MIT",
     "MIT"
    ],
    "texts": [
-    45,
     45
    ],
    "notices": []

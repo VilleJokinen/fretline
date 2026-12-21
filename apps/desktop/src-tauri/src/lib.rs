@@ -5,6 +5,7 @@
 mod account;
 mod backing;
 mod crnn;
+mod diag;
 mod flac;
 mod fsutil;
 mod library;
@@ -810,7 +811,7 @@ fn start_runtime(app: &tauri::AppHandle, root: PathBuf, ui: Arc<Mutex<runtime::U
                     .ok();
                 if let Some(b) = beat {
                     if let Err(e) = runtime::write_heartbeat(&root, &b) {
-                        eprintln!("heartbeat write failed: {e}");
+                        diag::log("warn", &format!("heartbeat write failed: {e}"));
                     }
                 }
             }
@@ -1075,6 +1076,8 @@ fn upload_cancel(uploads: State<upload::Uploads>, token: String) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // First, so a panic anywhere after this lands in logs/crash.log (docs/30).
+    diag::init(&paths::resolve_data_dir());
     tauri::Builder::default()
         // First: a second launch (double-clicking a .fretline while Fretline runs) hands its
         // arguments to this instance and exits, instead of opening a second window on the library.
@@ -1105,7 +1108,7 @@ pub fn run() {
             fsutil::sweep_tmp(&root, 3);
             library::purge_trash(&root, runtime::now_ms());
             if let Err(e) = start_watcher(app.handle(), root.clone()) {
-                eprintln!("library watcher unavailable: {e}");
+                diag::log("warn", &format!("library watcher unavailable: {e}"));
             }
             let ui = Arc::new(Mutex::new(runtime::UiState::default()));
             start_runtime(app.handle(), root.clone(), ui.clone());
@@ -1199,6 +1202,10 @@ pub fn run() {
             upload_chunk,
             upload_finish,
             upload_cancel,
+            diag::diag_log,
+            diag::diag_read,
+            diag::diag_reveal_logs,
+            diag::diag_open_mail,
             updater::update_check,
             updater::update_install
         ])

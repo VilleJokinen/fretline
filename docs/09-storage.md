@@ -34,7 +34,8 @@ Everything lives in one data directory (resolution rules in [05](05-mcp-server.m
 ├─ trash/
 │  └─ 01JE8Q…/                 # deleted songs (deleted.json = when), purged after 30 days by the app and the MCP server
 ├─ logs/
-│  ├─ app.log
+│  ├─ app.log                 # app log, scrubbed (docs/30); app.1.log is the previous MB
+│  ├─ crash.log               # last 20 Rust panics, scrubbed (docs/30)
 │  └─ mcp.log
 └─ settings.json
 ```
@@ -65,7 +66,7 @@ The one exception is `stats/*.jsonl`: it is append-only with a single writer (th
 | `runtime/commands/` | MCP server | app (deletes after handling) |
 | `runtime/shared/` | app | MCP server |
 | `runtime/mcp/` | MCP server | app (Settings → Claude) |
-| `settings.json`, `soundfonts/`, `logs/app.log` | app | app |
+| `settings.json`, `soundfonts/`, `logs/app.log`, `logs/crash.log` | app | app (Report a problem) |
 | `logs/mcp.log` | MCP server | user |
 
 Single-writer-per-file wherever possible. The one shared case (`song.json`) is guarded by `revision` ([05](05-mcp-server.md#concurrency)).

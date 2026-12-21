@@ -50,6 +50,8 @@ pub struct OpenedInput {
     pub name: String,
     pub sample_rate: u32,
     pub channels: u16,
+    /// The device's sample format, e.g. `f32` or `i16` (Report a problem, docs/30).
+    pub format: String,
 }
 
 /// What a recording run captured, without the samples (fetched separately as raw bytes).
@@ -405,6 +407,7 @@ fn build(device: Option<&str>, pick: ChannelPick, on_error: ErrorSink) -> Result
         name,
         sample_rate: supported.sample_rate(),
         channels: supported.channels(),
+        format: supported.sample_format().to_string(),
     };
     let (prod, cons) = rtrb::RingBuffer::<f32>::new(RING);
     let (stamp_prod, stamp_cons) = rtrb::RingBuffer::<[f64; 2]>::new(STAMP_RING);

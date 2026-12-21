@@ -131,8 +131,18 @@ export class WebRecorder implements RecorderBackend {
     this.recent = new Float32Array(historyLen(ctx.sampleRate));
     this.frames = 0;
     this.levelTimer = window.setInterval(() => this.emitLevel(), LEVEL_MS);
-    const label = stream.getAudioTracks()[0]?.label || 'Microphone';
-    return { id: fellBack ? 'default' : (device ?? 'default'), name: label, sampleRate: ctx.sampleRate, channels: 2 };
+    const track = stream.getAudioTracks()[0];
+    const label = track?.label || 'Microphone';
+    const s = track?.getSettings?.() ?? {};
+    const onOff = (v: unknown) => (v === undefined ? '?' : v ? 'on' : 'off');
+    const details = [
+      `track ${s.sampleRate ?? '?'} Hz ${s.channelCount ?? '?'} ch`,
+      `echo cancellation ${onOff(s.echoCancellation)}`,
+      `noise suppression ${onOff(s.noiseSuppression)}`,
+      `auto gain ${onOff(s.autoGainControl)}`,
+      ...(fellBack ? ['saved device missing, used default'] : []),
+    ].join(', ');
+    return { id: fellBack ? 'default' : (device ?? 'default'), name: label, sampleRate: ctx.sampleRate, channels: 2, details };
   }
 
   async close(): Promise<void> {
