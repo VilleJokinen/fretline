@@ -2,14 +2,21 @@
 import Base from '../../layouts/Base.astro';
 import { loadLegal } from '../../lib/content.ts';
 import { REPO_ROOT } from '../../lib/repo.ts';
-import { LEGAL_PAGES, PRODUCT_NAME, SUPPORT_EMAIL, WORKING_NAME } from '../../site.config.ts';
+import { LEGAL_PAGES, PRODUCT_NAME, SITE_URL, SUPPORT_EMAIL, WORKING_NAME } from '../../site.config.ts';
 
 export function getStaticPaths() {
   return LEGAL_PAGES.map((page) => ({ params: { slug: page.slug }, props: { page } }));
 }
 
 const { page } = Astro.props;
-const html = loadLegal(REPO_ROOT, page.files, WORKING_NAME, PRODUCT_NAME);
+// Links between the documents (`eula.md`) point at their pages here.
+const links = Object.fromEntries(LEGAL_PAGES.flatMap((p) => p.files.map((f) => [f, `/legal/${p.slug}/`])));
+const html = loadLegal(REPO_ROOT, page.files, {
+  workingName: WORKING_NAME,
+  productName: PRODUCT_NAME,
+  values: { PRODUCT_NAME, SUPPORT_EMAIL, DOMAIN: new URL(SITE_URL).host },
+  links,
+});
 ---
 
 <Base title={page.title} description={`${PRODUCT_NAME} ${page.title}.`}>

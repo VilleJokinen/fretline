@@ -12,3 +12,4 @@ apps/desktop/public/ort
 apps/desktop/public/licenses
 licenses/cargo.json
 .wrangler/
+.astro/

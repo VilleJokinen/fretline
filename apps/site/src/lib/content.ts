@@ -91,19 +91,41 @@ export function loadChangelog(root: string, workingName: string, productName: st
   return parseChangelog(rename(readFileSync(join(root, 'CHANGELOG.md'), 'utf8'), workingName, productName));
 }
 
+export interface LegalOptions {
+  /** The app's working name and the product name that replaces it (whole words). */
+  workingName: string;
+  productName: string;
+  /** `{{KEY}}` placeholders to fill. Others stay as they are, so unfinished drafts show it. */
+  values?: Record<string, string>;
+  /** Relative links to rewrite, e.g. `eula.md` → `/legal/eula/`. */
+  links?: Record<string, string>;
+}
+
+/** Fills `{{KEY}}` placeholders that have a value. */
+export function fillPlaceholders(text: string, values: Record<string, string>): string {
+  return text.replace(/\{\{([A-Z0-9_]+)\}\}/g, (m, key: string) => values[key] ?? m);
+}
+
 /**
  * The first of `candidates` that exists in `<root>/legal/`, matched case-insensitively, rendered to
- * HTML; null when the folder or every file is missing. The document's own top-level heading is
- * dropped, since the page shows the title.
+ * HTML; null when the folder or every file is missing. The document's first top-level heading is
+ * dropped wherever it is (a draft banner may come before it), since the page shows the title.
  */
-export function loadLegal(root: string, candidates: readonly string[], workingName: string, productName: string): string | null {
+export function loadLegal(root: string, candidates: readonly string[], opts: LegalOptions): string | null {
   const dir = join(root, 'legal');
   if (!existsSync(dir)) return null;
   const files = readdirSync(dir);
   for (const want of candidates) {
     const hit = files.find((f) => f.toLowerCase() === want.toLowerCase());
     if (!hit) continue;
-    const md = rename(readFileSync(join(dir, hit), 'utf8'), workingName, productName).replace(/^\s*# .*\n/, '');
+    let md = readFileSync(join(dir, hit), 'utf8').replace(/^# .*(\r?\n|$)/m, '');
+    md = rename(fillPlaceholders(md, opts.values ?? {}), opts.workingName, opts.productName);
+    for (const [from, to] of Object.entries(opts.links ?? {})) {
+      md = md.replace(
+        new RegExp(`\\]\\(${from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(#[^)]*)?\\)`, 'g'),
+        (_m, hash?: string) => `](${to}${hash ?? ''})`,
+      );
+    }
     return renderMarkdown(md);
   }
   return null;

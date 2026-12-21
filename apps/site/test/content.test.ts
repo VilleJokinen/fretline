@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { findRepoRoot, loadChangelog, loadLegal, parseChangelog, rename, renderMarkdown } from '../src/lib/content.ts';
+import { fillPlaceholders, findRepoRoot, loadChangelog, loadLegal, parseChangelog, rename, renderMarkdown } from '../src/lib/content.ts';
 import { LEGAL_PAGES, PLANS, PRICES, PRODUCT_NAME, WORKING_NAME } from '../src/site.config.ts';
 
 const SITE = join(import.meta.dirname, '..');
@@ -72,6 +72,12 @@ describe('rename', () => {
   });
 });
 
+describe('placeholders', () => {
+  test('fills known keys and leaves the rest', () => {
+    expect(fillPlaceholders('{{A}} {{B}} {a}', { A: 'x' })).toBe('x {{B}} {a}');
+  });
+});
+
 describe('markdown', () => {
   test('numbers repeated heading ids', () => {
     const html = renderMarkdown('## A\n\n## A\n');
@@ -84,17 +90,36 @@ describe('legal', () => {
   const root = mkdtempSync(join(tmpdir(), 'site-legal-'));
 
   test('null when the folder is missing', () => {
-    expect(loadLegal(root, ['terms.md'], WORKING_NAME, PRODUCT_NAME)).toBeNull();
+    expect(loadLegal(root, ['terms.md'], { workingName: WORKING_NAME, productName: PRODUCT_NAME })).toBeNull();
   });
 
   test('first existing candidate wins, case-insensitively; the top heading is dropped', () => {
     mkdirSync(join(root, 'legal'));
     writeFileSync(join(root, 'legal', 'Privacy-Policy.md'), '# Privacy Policy\n\n## Who we are\n\nFretline is made by us.\n');
-    const html = loadLegal(root, ['privacy.md', 'privacy-policy.md'], WORKING_NAME, 'Product')!;
+    const html = loadLegal(root, ['privacy.md', 'privacy-policy.md'], { workingName: WORKING_NAME, productName: 'Product' })!;
     expect(html).not.toContain('<h1');
     expect(html).toContain('<h2 id="who-we-are">Who we are</h2>');
     expect(html).toContain('Product is made by us.');
-    expect(loadLegal(root, ['terms.md'], WORKING_NAME, PRODUCT_NAME)).toBeNull();
+    expect(loadLegal(root, ['terms.md'], { workingName: WORKING_NAME, productName: PRODUCT_NAME })).toBeNull();
+  });
+
+  test('drops the first top-level heading after a banner, fills known placeholders and rewrites links', () => {
+    writeFileSync(
+      join(root, 'legal', 'terms.md'),
+      '> **Draft.**\n\n# {{PRODUCT_NAME}} Terms\n\nContact {{SUPPORT_EMAIL}} by {{EFFECTIVE_DATE}}. See the [EULA](eula.md) and [privacy](privacy.md#rights).\n',
+    );
+    const html = loadLegal(root, ['terms.md'], {
+      workingName: WORKING_NAME,
+      productName: 'Product',
+      values: { PRODUCT_NAME: 'Product', SUPPORT_EMAIL: 'help@example.com' },
+      links: { 'eula.md': '/legal/eula/', 'privacy.md': '/legal/privacy/' },
+    })!;
+    expect(html).toContain('<blockquote>');
+    expect(html).not.toContain('<h1');
+    expect(html).toContain('help@example.com');
+    expect(html).toContain('{{EFFECTIVE_DATE}}');
+    expect(html).toContain('href="/legal/eula/"');
+    expect(html).toContain('href="/legal/privacy/#rights"');
   });
 
   test('every legal page has a unique slug and at least one file name', () => {

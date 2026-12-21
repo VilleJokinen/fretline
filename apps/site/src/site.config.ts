@@ -54,20 +54,22 @@ export interface Plan {
 }
 
 /**
- * What each plan includes. DRAFT: confirm the Free / Pro split before launch.
- * Songs are never locked behind a plan: keep that promise in every version of this list.
+ * What each plan includes. DRAFT: confirm before launch.
+ * Songs are never locked behind a plan, and loop and speed are never paywalled: keep both promises
+ * in every version of this list.
  */
 export const PLANS: Plan[] = [
   {
     id: 'free',
     name: 'Free',
-    blurb: 'The whole app for one player. No account, no time limit.',
+    blurb: 'Write, play and practise. No account, no time limit.',
     features: [
-      'Write and edit tabs for guitar, bass, drums and keys',
+      'Tab editor for guitar, bass, drums and keys',
       'Import Guitar Pro, MusicXML and alphaTex files',
-      'Playback with a mixer, solo and mute per track',
-      'Loop any bars and slow them down',
-      'Record takes on your own computer',
+      'Player with a mixer, solo and mute per track',
+      'Loop any bars, slow them down, and count in',
+      'Speed trainer: it raises the tempo after each run of good passes',
+      'Optional Claude connection: Claude writes and edits songs with you',
       'Windows app and the browser version',
     ],
   },
@@ -77,21 +79,22 @@ export const PLANS: Plan[] = [
     blurb: 'Pay once, keep it. Works offline after one sign-in.',
     features: [
       'Everything in Free',
-      'Speed trainer: it raises the tempo after each run of good passes',
-      'Practice stats: time, tempo and progress per song',
-      'Optional Claude connection for writing and reviewing songs',
-      'Updates to Pro features at no extra cost',
+      'Record takes from your audio interface',
+      'Export tracks and takes as WAV',
+      'Transcribe a take to tab',
+      'Practice history and stats: time, clean tempo and progress per section',
+      'Exercises built from your practice stats',
     ],
   },
   {
     id: 'bands',
     name: 'Bands',
-    blurb: 'One subscription covers the whole band.',
+    blurb: 'One payment covers the whole band.',
     features: [
-      'Everything in Pro, for every member',
+      'Hosted shared songs for your band',
       'Edit the same song live with your bandmates',
-      'Shared recorded takes everyone can hear and mix',
-      'Invite-only band spaces, hosted in the EU',
+      'Shared recorded takes everyone can hear',
+      'Invite bandmates with a link',
     ],
   },
 ];
