@@ -304,7 +304,7 @@ export class RecordSession {
   /** Who may rename, move or delete a shared take: whoever recorded it, or the song's owner. */
   private mayChange(t: Take): boolean {
     if (!t.shared) return true;
-    return t.by === this.app.settings.profile.id || this.sharedSong()?.role === 'owner';
+    return t.by === (this.sharedSong()?.me ?? this.app.settings.profile.id) || this.sharedSong()?.role === 'owner';
   }
 
   private refuse(t: Take): void {

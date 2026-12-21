@@ -177,7 +177,7 @@ What the sync server (`apps/sync`) accepts from the internet, and how it is boun
 - **What they can send.** Every op is checked against the key grammar and value schemas (`validOp`); batches, songs, logs, takes and rooms have size caps (README limits); presence is cut down to its known fields; names are trimmed to 40 characters and colours must be `#rrggbb`. Messages over 5 MB and more than about 40 a second per connection are refused. Take uploads must state their length, which R2 enforces; take and song ids are checked before they become storage keys.
 - **Who can change what.** Viewers can't edit, add takes or invite; only a take's recorder or the owner changes it; only the owner removes others or deletes the room.
 - **Browsers.** CORS allows only the web build's and the desktop app's origins.
-- **Open points.** Anyone who finds the server's address can create rooms unless `CREATE_TOKEN` is set: set it when deploying. There is no per-IP limit on room creation (Cloudflare's own rate limiting rules can add one). Logs are never pruned, so a room's storage grows with editing up to the caps.
+- **Open points.** Without accounts, anyone who finds the server's address can create rooms unless `CREATE_TOKEN` is set: set it when deploying. With accounts, making a room needs Bands and joining needs a signed-in account ([docs/29](29-band-rooms.md)). There is no per-IP limit on room creation (Cloudflare's own rate limiting rules can add one). Logs are never pruned, so a room's storage grows with editing up to the caps.
 
 ## Risks
 

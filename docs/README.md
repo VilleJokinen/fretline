@@ -29,6 +29,7 @@
 | 26 | [Backing tracks](26-backing-tracks.md) | Importing your own audio and lining it up with the tab: model, milestones B0–B7, decode route (B0 spike results) |
 | 27 | [Play, Edit and Tracks](27-play-edit-tracks.md) | Plan: separate Play / Edit / Tracks modes, Edit track dropdown, takes and backing audio in one Tracks view (not built) |
 | 28 | [Accounts (design)](28-accounts.md) | Optional email-code accounts for Pro and Bands: data model, D1 in the sync Worker, mail provider, offline signed entitlement, replacing CREATE_TOKEN, security and GDPR |
+| 29 | [Band rooms on accounts (D3 design)](29-band-rooms.md) | Rooms need Bands, members are accounts: invites, new devices, old rooms' grace period, remove and transfer, read-only when Bands lapses, rate limits |
 | – | [Setup guide](setup-guide.md) | Step-by-step: Claude Desktop, MCP extension, better sounds |
 | — | [ADRs](adr/) | Architecture decision records |
 

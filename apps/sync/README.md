@@ -23,7 +23,7 @@ Nothing is deployed by CI. It needs your Cloudflare account:
 1. Create a free Cloudflare account, if you don't have one. The Workers free plan includes SQLite Durable Objects.
 2. `cd apps/sync && bunx wrangler@4.173.1 login`
 3. Create the bucket for shared takes: `bunx wrangler@4.173.1 r2 bucket create fretline-takes --jurisdiction eu`. R2 is free up to 10 GB.
-4. Recommended, to stop strangers from creating rooms on your server: `bunx wrangler@4.173.1 secret put CREATE_TOKEN` and enter a long random string. Fretline then asks for it the first time someone makes a song shared. Joining with an invite never needs it.
+4. Only without accounts (step 5), to stop strangers from creating rooms on your server: `bunx wrangler@4.173.1 secret put CREATE_TOKEN` and enter a long random string. Fretline then asks for it the first time someone makes a song shared. Joining with an invite never needs it. With accounts it is ignored: making a room needs Bands instead ([docs/29](../../docs/29-band-rooms.md)).
 5. Accounts (docs/28), optional; skip this step and the rest works as before:
    - `bunx wrangler@4.173.1 d1 create fretline-accounts --jurisdiction eu`, and put the printed id in `wrangler.jsonc` (`database_id`).
    - `bun scripts/entitlement-key.ts`; put the private key in the Worker with `bunx wrangler@4.173.1 secret put ENTITLEMENT_KEY`, and the public key in `TRUSTED_KEYS` in `apps/desktop/src/account/cert.ts` (as `"prod-1": "<key>"`) for the next app release.
@@ -39,9 +39,14 @@ All bodies are JSON. `key` is a device key, returned when a room is created or j
 
 | Call | Body | Returns |
 |---|---|---|
-| `POST /api/rooms` (header `Authorization: Bearer <CREATE_TOKEN>` if set) | `{ profile, song?: { id, keys } }` | `{ room, key, member, invite }` |
-| `POST /api/rooms/:room/join` | `{ invite, profile }` | `{ room, key, member, songs }` |
+| `POST /api/rooms` (with accounts: session with Bands, else `402`; without: header `Authorization: Bearer <CREATE_TOKEN>` if set) | `{ profile, song?: { id, keys } }` | `{ room, key, member, invite }` |
+| `POST /api/rooms/:room/join` (with accounts: session) | `{ invite, profile }` | `{ room, key, member, songs, readOnly }` |
+| `POST /api/rooms/:room/device` (session) | | a new key for the account's member: `{ room, key, member, songs, readOnly }` |
+| `POST /api/rooms/:room/link` (session) | `{ key }` | ties a member from before accounts to the account: `{ member }` |
+| `POST /api/rooms/:room/owner` | `{ key, member }` (owner; with accounts the new owner needs one) | `{ members }` |
 | `POST /api/rooms/:room/invites` | `{ key, role?, uses?, days? }` | `{ token, expires, uses, role }` |
+| `POST /api/rooms/:room/invites/list` | `{ key }` (owner) | `{ invites: [{ id, role, uses, expires }] }` |
+| `DELETE /api/rooms/:room/invites/:id` | `{ key }` (owner) | `{ invites }` |
 | `POST /api/rooms/:room/songs` | `{ key, id, keys }` | `{ ok }` |
 | `DELETE /api/rooms/:room/songs/:song` | `{ key }` | `{ ok }` |
 | `DELETE /api/rooms/:room/members/:id` | `{ key }` (the owner removes anyone; anyone removes themselves) | `{ ok }` |
@@ -71,9 +76,14 @@ Optional accounts for Pro and Bands ([docs/28](../../docs/28-accounts.md)). `ses
 | `GET /api/account` (session) | | `{ account, sessions }` |
 | `POST /api/account/cert` (session) | | `{ cert }` |
 | `GET /api/account/export` (session) | | everything kept about the account (GDPR) |
+| `GET /api/account/rooms` (session) | | `{ rooms: [{ room, member, role }] }`: the rooms the account is in |
 | `DELETE /api/account` (session) | `{ code }` (a delete code) | `{ ok }` |
 
 Codes are 6 digits, last 10 minutes and allow 5 tries. Mail is limited per address (3 per 15 minutes, 10 a day), per IP (10 an hour) and for the whole server (`MAIL_PER_DAY`, 90). Sessions end after 180 days unused. A daily cron removes expired codes, old counters and idle sessions.
+
+### Rooms with accounts
+
+When the server has accounts, the Worker checks the session before a room sees a call and passes on only what it vouched for (`X-Account`, `X-Accounts-On`, `X-Room-Writable`; a client's own copies are dropped). A room is read-only when its owner's Bands ended more than 7 days ago, or, for a room made before accounts that no Bands owner has claimed, 90 days after accounts went live. Read-only rooms refuse edits, notes, takes, invites and new members, and `welcome` says `readOnly: true`; playing, copying, leaving, removing and handing over still work. Signing out everywhere revokes the account's room keys, and deleting the account passes each room it owns to the longest-standing member with an account (editors first), or deletes the room. Details: [docs/29](../../docs/29-band-rooms.md).
 
 ## WebSocket
 

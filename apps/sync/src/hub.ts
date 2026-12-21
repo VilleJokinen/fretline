@@ -4,7 +4,7 @@
 
 import type { ClientMsg, Member, Presence, ServerMsg, TakeInfo } from '@fretline/song-core/live';
 import type { Notes } from './notes.ts';
-import { RoomError, type Room } from './room.ts';
+import { READ_ONLY, RoomError, type Room } from './room.ts';
 
 export interface ConnState {
   member: string;
@@ -81,6 +81,11 @@ export class Hub {
     return [...new Set(this.conns().flatMap((c) => (c.state ? [c.state.member] : [])))].sort();
   }
 
+  /** Members changed over HTTP (join, transfer): tell everyone connected. */
+  membersChanged(): void {
+    this.broadcastMembers();
+  }
+
   private broadcastMembers(): void {
     const msg: ServerMsg = { t: 'members', members: this.room.members(), online: this.online() };
     for (const c of this.conns()) if (c.state) c.send(msg);
@@ -141,6 +146,7 @@ export class Hub {
         online: this.online(),
         songs,
         canEdit: this.room.canEdit(m, protocol),
+        ...(this.room.writable ? {} : { readOnly: true }),
       });
       for (const id of subs) this.catchUp(conn, id, Number(have[id]) || 0);
       this.broadcastMembers();
@@ -185,6 +191,7 @@ export class Hub {
         if (typeof msg.song !== 'string' || !conn.state.subs.includes(msg.song) || !this.notes) return;
         const id = msg.t === 'note' ? String(msg.note?.id ?? '') : String(msg.id);
         try {
+          if (msg.t === 'note' && !this.room.writable) throw new RoomError(403, READ_ONLY);
           if (msg.t === 'note') this.notes.write(m, msg.song, msg.note);
           else this.notes.remove(m, msg.song, id);
         } catch (e) {
@@ -204,11 +211,15 @@ export class Hub {
     this.broadcastMembers();
   }
 
-  /** Disconnect a removed member's devices and tell the others. */
-  kick(memberId: string): void {
+  /** Disconnect a removed member's devices (or a signed-out account's) and tell the others. */
+  kick(memberId: string, removed = true): void {
     for (const c of this.conns())
       if (c.state?.member === memberId) {
-        c.send({ t: 'error', code: 'gone', message: 'You were removed from this room.' });
+        c.send({
+          t: 'error',
+          code: removed ? 'gone' : 'auth',
+          message: removed ? 'You were removed from this room.' : 'Signed out everywhere: sign in again to keep editing.',
+        });
         c.close(4003, 'removed');
         c.state = null;
       }

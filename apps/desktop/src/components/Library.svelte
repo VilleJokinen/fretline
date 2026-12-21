@@ -212,7 +212,7 @@
             <span class="meta">{e.artist ?? 'Shared'}</span>
           </span>
           {#if open && app.shared.state}
-            {@const myId = app.settings.profile.id}
+            {@const myId = app.shared.myId}
             {@const shown = app.shared.members.filter((m) => m.id === myId || app.shared.online.includes(m.id))}
             {@const hidden = app.shared.members.length - shown.length}
             <span class="members" aria-label="{app.shared.online.length} online{hidden ? `, ${hidden} more offline` : ''}">

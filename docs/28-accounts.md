@@ -209,6 +209,8 @@ The account API lives on the same server as shared songs. While the default serv
 
 ## 6. Replacing `CREATE_TOKEN` and the room bearer check
 
+Superseded by [docs/29](29-band-rooms.md), the D3 design; kept here for the record.
+
 Designed here, changed in D3. Nothing in D1 changes how rooms work today.
 
 **Today.** `worker.ts` lets anyone create a room, or only holders of one shared `CREATE_TOKEN` if it is set. Inside a room, `room.ts` checks a per-device key (`Room.auth(key)`) on every call and WebSocket `hello`; invites give new devices keys.
