@@ -6,6 +6,8 @@ Status: plan, 2026-12-11. Adapted from an external technical report Ville commis
 
 **Measured since (2026-12-11, [below](#heavy-models-measured)):** Riley et al.'s guitar CRNN (`guitar-fl`) beats the shipped Basic Pitch path by 14 points of note F1 on real clean guitar (GuitarSet, 93.1 vs. 79.2) and on the same audio through heavy drive (74.4 vs. 60.8), exports to ONNX with identical notes, runs under the app's tract, and its weights are MIT-labelled on the author's Hugging Face. It is the one worth an optional ~99 MB download. YourMT3+ is no better and can't be exported as is.
 
+**Removed (2026-12-21, [below](#removed-2026-12-21)):** `guitar-fl` shipped as an optional download from 0.8.0 to 0.13.0 and has been taken out again, because its training data only allows non-commercial use and Fretline is to be sold (docs/25). Basic Pitch is the only note model. The measurements below stay for the record.
+
 ## How to read the evidence
 
 The report labels its claims, and this doc keeps the labels:
@@ -217,9 +219,9 @@ Cost:
 
 The real-take eval still decides how much of this holds for Ville's playing: his 8 songs, clean and on his usual patch, added as a set to `heavy/models.ts` once they're shared. GuitarSet + tanh is not a G2X Four.
 
-### Built (2026-12-11)
+### Built (2026-12-11, since removed)
 
-Ville chose to build it. **Settings > General > Experimental**, with Transcribe to tab on, offers the note model: Basic Pitch (built in) or the guitar model, downloaded on request.
+Ville chose to build it. Everything in this section was removed again on 2026-12-21; see [Removed](#removed-2026-12-21). **Settings > General > Experimental**, with Transcribe to tab on, offers the note model: Basic Pitch (built in) or the guitar model, downloaded on request.
 
 - **Hosting:** the manual **Guitar model** workflow (`.github/workflows/transcribe-model.yml`) fetches `guitar-fl.pth` from the author's Hugging Face at a pinned revision, converts it with `apps/desktop/scripts/guitar-model/export.py` (pinned versions make the ONNX byte-identical), checks its SHA-256 against `crnn.rs`, and publishes it with a NOTICE (licence, training data) to the `transcribe-model-guitar-fl-b7bec65` pre-release, like the sound pack.
 - **Download:** `src-tauri/src/crnn.rs` stores it in `<data dir>/models/` (98.7 MB), resumes an interrupted download from its `.part` file with an HTTP range request, and keeps it only if the SHA-256 matches.
@@ -227,6 +229,14 @@ Ville chose to build it. **Settings > General > Experimental**, with Transcribe 
 - **Decoding:** `song-core/transcribe/crnn.ts`, a port of the reference's regression post-processing; it gives the same notes as the Python reference on every eval file. Notes skip Basic Pitch's onset snapping (the CRNN regresses starts to under 10 ms) and get their own presets (`CRNN_PRESETS`): no level, overtone or retrigger filters (each cost F1), and an echo filter that accepts a 1 dB drop but asks a delay to explain a fifth of the take's notes. The tab guide works as with Basic Pitch.
 - **Measured with the app's own path** (`heavy/models.ts`, `crnn-fl-app`): synthetic 95.1 (Basic Pitch + Normal 86.9), GuitarSet 93.1 (79.1), GuitarSet + drive 74.4 (60.6), GuitarSet solos + delay 71.3 (70.9). Strict trades recall for precision as with Basic Pitch (delay 74.3, drive 74.9, GuitarSet 93.6).
 - **Web build:** not offered (98 MB in a browser, and no native threads).
+
+### Removed (2026-12-21)
+
+`guitar-fl` was pre-trained on MAESTRO (CC BY-NC-SA 4.0) and fine-tuned on François Leduc's commercially sold transcriptions, and the app's own Settings text said that data only allows non-commercial use. Rather than ask the authors for permission, Ville chose to leave it out (docs/25). Removed with it: the Settings option, the download and runtime (`crnn.rs`), the decoding and presets (`song-core/transcribe/crnn.ts`), the export script and the **Guitar model** workflow, the `crnn-fl` entries of `heavy/` and its entry in the third-party notices. tract stays for Basic Pitch.
+
+On its next start the desktop app deletes a downloaded model (and a partial download) from `<data dir>/models/`, and the folder if that leaves it empty. A saved `recording.transcribeModel` setting is ignored, so transcription runs on Basic Pitch without an error. The `transcribe-model-guitar-fl-b7bec65` pre-release on GitHub still hosts the ONNX file until it is deleted by hand.
+
+A better note model is still the biggest gain on the table. A replacement must have weights and training data that allow commercial use; `guitar-gaps` (GAPS) needs the same check before it could be considered.
 
 ## Realistic ceiling
 

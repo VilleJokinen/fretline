@@ -145,7 +145,6 @@ Every address the app downloads from is built from `downloads.json` at the repo 
 | Installers named in `latest.json` | `<tag>/<file>` | updater |
 | MCP server, `.mcpb`, `SHA256SUMS` | `v<version>/<file>` | Settings → Claude (`mcp.rs`) |
 | Sound pack | `soundfont-generaluser-gs-2.0.3/GeneralUser-GS-2.0.3.sf2` | Settings → Sounds (`soundfonts.rs`), `pages.yml` |
-| Guitar note model | `transcribe-model-guitar-fl-b7bec65/guitar-fl-b7bec65.onnx` | transcription (`crnn.rs`) |
 
 The base for `<tag>/<file>` is `https://github.com/<github>/releases/download` on GitHub and `<primary>/releases` on the own host, so a GitHub release maps one to one onto a folder in the bucket. While `primary` is `null` nothing changes: GitHub is the only host. Once it is set:
 
@@ -155,7 +154,7 @@ The base for `<tag>/<file>` is `https://github.com/<github>/releases/download` o
 
 Moving off GitHub, in order:
 
-1. Buy the domain, create the R2 bucket with a custom domain, and fill it with the existing tags' files (at least the latest release, the sound pack and the model).
+1. Buy the domain, create the R2 bucket with a custom domain, and fill it with the existing tags' files (at least the latest release and the sound pack).
 2. Set `primary` (for example `https://downloads.example.com`), update the updater endpoints in `tauri.conf.json`, and release. That release goes to both hosts.
 3. Wait until most installs run that release (or later) before the repo goes private: a private repo's release files answer 404 without a login, so copies older than step 2 stop finding updates. To keep even those working, rename the private repo and create an empty public repo under the old name that holds only releases with `latest.json` (its installer URLs already point at the own host).
 4. Drop the GitHub entry only in a later release, once nothing reads it.

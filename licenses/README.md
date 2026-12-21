@@ -14,7 +14,7 @@ You can also run `bun licenses/notices.ts <desktop|web|mcp> <out-dir>`.
 
 - **npm**: the production dependencies (`dependencies`, `optionalDependencies`) of `apps/desktop` (desktop and web) or `packages/mcp-server`, walked through `bun.lock`, plus the dev dependencies whose code is compiled into the bundle (`BUNDLED_DEV` in `inventory.ts`: the Svelte runtime). `@types/*` never ship. The Vite build fails if the bundle holds a package that is not listed.
 - **Rust**: crates reachable from `fretline` through normal dependencies on `x86_64-pc-windows-msvc`. Build-script, test and other-platform crates are listed as excluded. Kept in `cargo.json` so the check runs without cargo.
-- **Assets, models, runtimes**: listed by hand in `EXTRAS` in `notices.ts` (Basic Pitch, Bravura, SONiVOX, TinySoundFont, SFZero, the Bun runtime). The optional guitar-fl download is listed with its NOTICE.
+- **Assets, models, runtimes**: listed by hand in `EXTRAS` in `notices.ts` (Basic Pitch, Bravura, SONiVOX, TinySoundFont, SFZero, the Bun runtime).
 
 ## The check
 

@@ -15,7 +15,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Changed
 
-- Every download address (updates, MCP server, sound pack, guitar note model) now comes from one file, `downloads.json`. Downloads still come from GitHub Releases; once an own download host is set there, the app tries it first and falls back to GitHub.
+- Every download address (updates, MCP server, sound pack) now comes from one file, `downloads.json`. Downloads still come from GitHub Releases; once an own download host is set there, the app tries it first and falls back to GitHub.
 - A new library opens the Glass Harbor demo instead of a technique sheet, and lists the playable demos before the technique sheets.
 - The desktop welcome dialog starts with opening a demo or importing a file; better sounds and connecting Claude follow, both marked optional.
 - Loop and Trainer pressed with no bars selected now say to click a section at the bottom.
@@ -29,6 +29,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 ### Removed
 
 - macOS and Linux desktop builds, for now. 0.13.0 is the last release with them. Use the browser version on those platforms.
+- The optional guitar note model (guitar-fl) for Transcribe to tab, and its option in Settings > General > Experimental. Its training data only allows non-commercial use. Transcription uses the built-in Basic Pitch model again; a downloaded copy of the guitar model is deleted when the app next starts.
 
 ## [0.13.0] - 2026-12-19
 

@@ -5,7 +5,7 @@
 import { describeInputError } from './webInput.ts';
 import type { App } from '../app.svelte.ts';
 import { tickToMs } from '../player/timeline.ts';
-import type { GuitarModelStatus, InputDevice, InputLevel, OpenedInput, RecorderBackend } from './backend.ts';
+import type { InputDevice, InputLevel, OpenedInput, RecorderBackend } from './backend.ts';
 import {
   analyzeCalibration,
   CLICK_COUNT,
@@ -20,7 +20,7 @@ import {
 import { autoAlign as alignOnsets } from './autoAlign.ts';
 import { TunerSmoother, tuningMidis } from './tuner.ts';
 import { checkShift, sensitivityCounts, takeActivations, transcribeTake, type TranscribeTakeInput } from './transcribe.ts';
-import { pitchName, type Activations, type CrnnOutputs, type Sensitivity } from '@fretline/song-core';
+import { pitchName, type Activations, type Sensitivity } from '@fretline/song-core';
 import { alignTake, exportStamp, fit, MixAccumulator, stemFileName, type Stem } from './mix.ts';
 import { addReverbOffline } from '../player/reverb.ts';
 import { peak, placeRecording } from './place.ts';
@@ -710,53 +710,7 @@ export class RecordSession {
     useShift: boolean;
   } | null>(null);
   /** The model's output for `transcription`, and the input it was made with. */
-  private transcribeRun: { input: TranscribeTakeInput; act: Activations | CrnnOutputs } | null = null;
-
-  /** The downloadable guitar model (docs/19): null until checked or where it can't run. */
-  guitarModel = $state<GuitarModelStatus | null>(null);
-  /** Download progress 0..1 while downloading. */
-  guitarModelProgress = $state<number | null>(null);
-
-  /** Whether transcription runs on the guitar model: chosen in Settings and downloaded. */
-  get usesGuitarModel(): boolean {
-    return this.app.settings.recording.transcribeModel === 'guitar' && !!this.guitarModel?.installed && !!this.backend.crnn;
-  }
-
-  async refreshGuitarModel(): Promise<void> {
-    if (!this.backend.guitarModelStatus) return;
-    try {
-      this.guitarModel = await this.backend.guitarModelStatus();
-    } catch {
-      this.guitarModel = null;
-    }
-  }
-
-  /** Download the guitar model, then use it. */
-  async downloadGuitarModel(): Promise<void> {
-    const dl = this.backend.guitarModelDownload?.bind(this.backend);
-    if (!dl || this.guitarModelProgress !== null) return;
-    this.guitarModelProgress = 0;
-    try {
-      await dl((f) => (this.guitarModelProgress = f));
-      this.app.updateSettings((s) => (s.recording.transcribeModel = 'guitar'));
-      this.app.notify('The guitar model is installed and used for Transcribe to tab.');
-    } catch (e) {
-      this.app.notify(`Couldn't download the guitar model: ${(e as Error).message}`);
-    } finally {
-      this.guitarModelProgress = null;
-      await this.refreshGuitarModel();
-    }
-  }
-
-  async removeGuitarModel(): Promise<void> {
-    try {
-      await this.backend.guitarModelRemove?.();
-      this.app.updateSettings((s) => (s.recording.transcribeModel = 'basic-pitch'));
-    } catch (e) {
-      this.app.notify(`Couldn't remove the guitar model: ${(e as Error).message}`);
-    }
-    await this.refreshGuitarModel();
-  }
+  private transcribeRun: { input: TranscribeTakeInput; act: Activations } | null = null;
 
   /** Inputs for transcribing a take of track `index` with the current settings. */
   private transcribeInput(index: number, take: Take, samples: Float32Array, shift = 0): TranscribeTakeInput {
@@ -779,7 +733,6 @@ export class RecordSession {
         `Rough draft transcribed from ${take.name} of ${track} in "${song}". Automatic transcription gets notes wrong, ` +
         'especially chords and distorted sound: check it against the recording and fix it in the editor.',
       activations: this.backend.activations!.bind(this.backend),
-      crnn: this.usesGuitarModel ? this.backend.crnn!.bind(this.backend) : undefined,
     };
   }
 
@@ -799,9 +752,7 @@ export class RecordSession {
     }
     this.transcribing = take.id;
     this.transcription = null;
-    this.message = this.usesGuitarModel
-      ? `Transcribing ${take.name} with the guitar model… (10–30 s per minute of audio)`
-      : `Transcribing ${take.name}… (about 5 s per minute of audio)`;
+    this.message = `Transcribing ${take.name}… (about 5 s per minute of audio)`;
     try {
       let samples = this.audio.get(take.id);
       if (!samples) {
