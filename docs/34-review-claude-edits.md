@@ -1,6 +1,8 @@
-# 31 — Review Claude's edits to shared songs (plan)
+# 34 — Review Claude's edits to shared songs (plan)
 
-Status: **design, waiting for Ville's choices.** Item D6 of the selling plan: "review Claude's edits first" before co-op is sold.
+Status: **built** (2026-12-21) with the recommended choices below, which Ville approved. Item D6 of the selling plan: "review Claude's edits first" before co-op is sold.
+
+As built: `song-core/src/live/draft.ts` (`draftEdit`, `draftChanges`, `draftOverlap`, `barRanges`), `apps/desktop/src/shared/drafts.svelte.ts` (the store), `DraftStrip.svelte` and the outline layer in `ScoreView.svelte`, the draft path in `applySharedEdit`, and `packages/mcp-server` (`get_song` with `live`, drafted outcomes). One difference from the plan: changed bars are outlined in a fixed Claude purple, not a member colour, and on the *Current* view the same bars are found by bar id (bars Claude added aren't there).
 
 ## Why
 
@@ -82,7 +84,7 @@ The MCP server keeps one code path: it queues `sharedEdit` and waits for the out
 
 **Unchanged.** Claude's edits to your own songs land in `song.json` as now; you see them at once, the editor's undo and `history/` take them back, and nobody else is affected. (A "review every Claude edit" for personal songs could reuse the same Review mode later; not asked for.)
 
-## Choices for Ville
+## Choices (approved by Ville, 2026-12-21)
 
 1. **Who reviews.** *(recommended)* **You**, the person whose Claude made the edit; your bandmates see the change only when you accept. The alternative, **any bandmate** sees the pending draft and can accept it, needs a new kind of message on the sync server: not possible in this change (another session owns `apps/sync`), possible later on top of this design.
 2. **Setting scope and default.** *(recommended)* **Personal setting, on by default.** Alternatives: off by default (opt-in), or per song (needs the server).

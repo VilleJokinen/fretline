@@ -27,7 +27,7 @@ export interface SongSummary {
   format: string;
   revision?: number;
   /** A shared song (docs/22), open in Fretline: edits go to everyone in it, only while it's editable. */
-  shared?: { editable: boolean };
+  shared?: { editable: boolean; draft?: boolean };
 }
 
 /** A note pinned to a bar of a shared song (docs/22#notes), as the app lists it for Claude. */
@@ -43,8 +43,30 @@ export interface SharedNote {
   resolved?: true;
 }
 
+/** Claude's pending draft of a shared song, waiting for the user's review (docs/34). */
+export interface SharedDraftInfo {
+  pending: true;
+  /** Written bars (1-based) the draft changes. */
+  bars: number[];
+  removedBars: number;
+  /** Other changes: "tempo 120 → 132", "new track: Keys", … */
+  other: string[];
+  /** How many of Claude's edits are in it. */
+  edits: number;
+}
+
 export type StoredSong =
-  | { id: string; kind: 'json'; revision: number; song: Song; notes?: SharedNote[] }
+  | {
+      id: string;
+      kind: 'json';
+      revision: number;
+      song: Song;
+      notes?: SharedNote[];
+      /** Shared songs: the song is Claude's pending draft, not yet the band's (docs/34). */
+      draft?: SharedDraftInfo;
+      /** Shared songs: what became of Claude's last draft. */
+      lastDraft?: { outcome: 'accepted' | 'discarded'; at: string };
+    }
   | { id: string; kind: 'import'; format: string; meta: Record<string, unknown> };
 
 export interface LibraryOptions {
@@ -60,6 +82,8 @@ export interface SharedEditOutcome {
   ok: boolean;
   message: string;
   at?: string;
+  /** The edit became (part of) a draft for the user to review, not a change for the band (docs/34). */
+  drafted?: boolean;
 }
 
 function formatOf(file: string): string | undefined {
@@ -86,7 +110,28 @@ interface SharedFile {
   notes?: SharedNote[];
   /** Outcomes of Claude's latest edits, newest last (apps since 0.11.1; absent before). */
   claudeEdits?: SharedEditOutcome[];
+  /** Claude's pending draft (apps with review, docs/34). */
+  draft?: { rev: number; song: Song; bars?: number[]; removedBars?: number; other?: string[]; edits?: number };
+  lastDraft?: { outcome: 'accepted' | 'discarded'; at: string };
   updatedAt?: string;
+}
+
+/**
+ * Revisions of a shared song as handed to Claude: `seq + 1` for the band's song, and
+ * `DRAFT_REV * draftRev + seq + 1` for Claude's pending draft, so the two never collide.
+ */
+const DRAFT_REV = 1_000_000;
+const liveRevision = (f: SharedFile): number => f.seq + 1;
+const draftRevision = (f: SharedFile): number | undefined => (f.draft ? DRAFT_REV * f.draft.rev + f.seq + 1 : undefined);
+
+function draftInfo(d: NonNullable<SharedFile['draft']>): SharedDraftInfo {
+  return {
+    pending: true,
+    bars: Array.isArray(d.bars) ? d.bars : [],
+    removedBars: typeof d.removedBars === 'number' ? d.removedBars : 0,
+    other: Array.isArray(d.other) ? d.other : [],
+    edits: typeof d.edits === 'number' ? d.edits : 1,
+  };
 }
 
 const revisionOf = (song: { meta?: { revision?: unknown } }): number =>
@@ -134,8 +179,8 @@ export class Library {
       updatedAt: f.updatedAt ?? this.now().toISOString(),
       kind: 'json',
       format: 'json',
-      revision: f.seq + 1,
-      shared: { editable: f.editable },
+      revision: draftRevision(f) ?? liveRevision(f),
+      shared: { editable: f.editable, ...(f.draft ? { draft: true } : {}) },
     };
     if (typeof meta.artist === 'string') s.artist = meta.artist;
     return s;
@@ -180,7 +225,11 @@ export class Library {
     return [...sharedAll, ...all].filter((s): s is SongSummary => !!s).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }
 
-  async get(id: string): Promise<StoredSong> {
+  /**
+   * A song. For a shared song with a pending draft of Claude's (docs/34) this is the draft, so
+   * Claude's next edit builds on it; `live` gives the band's song instead.
+   */
+  async get(id: string, opts: { live?: boolean } = {}): Promise<StoredSong> {
     if (isSharedId(id)) {
       const f = await this.sharedFile(id);
       if (!f)
@@ -189,12 +238,22 @@ export class Library {
           `Shared song ${id} isn't open in Fretline. Claude can only read and edit the shared song that is open.`,
           { hint: 'Ask the user to open it in Fretline (Library → Shared songs) and stay online, then call get_song again.' },
         );
-      const revision = f.seq + 1;
+      const draft = !opts.live && f.draft?.song ? f.draft : undefined;
+      const revision = draft ? draftRevision(f)! : liveRevision(f);
+      const song = draft ? draft.song : f.song;
       const seen = this.sharedSeen.get(id) ?? new Map<number, Song>();
-      seen.set(revision, f.song);
+      seen.set(revision, song);
       while (seen.size > 20) seen.delete(seen.keys().next().value!);
       this.sharedSeen.set(id, seen);
-      return { id, kind: 'json', revision, song: f.song, notes: Array.isArray(f.notes) ? f.notes : [] };
+      return {
+        id,
+        kind: 'json',
+        revision,
+        song,
+        notes: Array.isArray(f.notes) ? f.notes : [],
+        ...(f.draft ? { draft: draftInfo(f.draft) } : {}),
+        ...(!f.draft && f.lastDraft ? { lastDraft: f.lastDraft } : {}),
+      };
     }
     const dir = songDir(this.root, id);
     const found = await this.songFile(dir);
@@ -248,7 +307,7 @@ export class Library {
     id: string,
     baseRevision: number,
     song: Song,
-  ): Promise<{ id: string; revision: number; song: Song; outcome?: SharedEditOutcome }> {
+  ): Promise<{ id: string; revision: number; song: Song; outcome?: SharedEditOutcome; draft?: SharedDraftInfo }> {
     const f = await this.sharedFile(id);
     if (!f) throw new ToolError('E_NOT_FOUND', `Shared song ${id} isn't open in Fretline.`);
     if (!f.editable)
@@ -256,7 +315,9 @@ export class Library {
         'E_EDITING',
         'This shared song can’t be edited right now: Fretline is offline or the user can only listen to it.',
       );
-    const base = this.sharedSeen.get(id)?.get(baseRevision) ?? (f.seq + 1 === baseRevision ? f.song : undefined);
+    const base =
+      this.sharedSeen.get(id)?.get(baseRevision) ??
+      (draftRevision(f) === baseRevision ? f.draft!.song : liveRevision(f) === baseRevision ? f.song : undefined);
     if (!base)
       throw new ToolError(
         'E_CONFLICT',
@@ -277,7 +338,15 @@ export class Library {
     const outcome = await this.sharedOutcome(id, editId);
     if (outcome && !outcome.ok) throw new ToolError('E_INVALID', outcome.message, { editId });
     const after = await this.sharedFile(id);
-    return { id, revision: after ? after.seq + 1 : baseRevision, song, ...(outcome ? { outcome } : {}) };
+    if (outcome?.drafted && after?.draft) {
+      // The draft as it is now is what Claude's next edit starts from.
+      const revision = draftRevision(after)!;
+      const seen = this.sharedSeen.get(id) ?? new Map<number, Song>();
+      seen.set(revision, after.draft.song);
+      this.sharedSeen.set(id, seen);
+      return { id, revision, song: after.draft.song, outcome, draft: draftInfo(after.draft) };
+    }
+    return { id, revision: after ? liveRevision(after) : baseRevision, song, ...(outcome ? { outcome } : {}) };
   }
 
   /** The app's outcome for edit `editId`, once it's in the shared file (undefined after the wait). */
@@ -322,7 +391,7 @@ export class Library {
     id: string,
     baseRevision: number,
     song: Song,
-  ): Promise<{ id: string; revision: number; song: Song; outcome?: SharedEditOutcome }> {
+  ): Promise<{ id: string; revision: number; song: Song; outcome?: SharedEditOutcome; draft?: SharedDraftInfo }> {
     if (isSharedId(id)) return this.updateShared(id, baseRevision, song);
     const current = await this.getJson(id);
     checkRevision(current.revision, baseRevision);
