@@ -45,14 +45,14 @@ export const PRO_FEATURES: Readonly<Record<ProFeature, ProFeatureInfo>> = {
 export const FREE_FEATURES =
   'Playing, importing, looping, the speed trainer, count-in, the tab editor and the Claude connection stay free.';
 
-/** Whether `feature` is locked: only when gating is on and the account doesn't own Pro. */
+/** Whether Pro features are locked: only when gating is on and the account doesn't own Pro. */
 export function proLocked(gating: boolean, pro: boolean): boolean {
   return gating && !pro;
 }
 
 /**
- * What the app tells the MCP server (`runtime/plan.json`), so the stats tools can show the same
- * prompt. The server treats a missing file as not gated: nothing changes for older apps.
+ * What the app tells the MCP server in the heartbeat (`plan` in `runtime/app.json`), so the stats
+ * tool can show the same prompt. The server treats a missing `plan` as not gated.
  */
 export interface PlanFile {
   gated: boolean;
