@@ -31,6 +31,7 @@
 | 28 | [Accounts (design)](28-accounts.md) | Optional email-code accounts for Pro and Bands: data model, D1 in the sync Worker, mail provider, offline signed entitlement, replacing CREATE_TOKEN, security and GDPR |
 | 29 | [Band rooms on accounts (D3 design)](29-band-rooms.md) | Rooms need Bands, members are accounts: invites, new devices, old rooms' grace period, remove and transfer, read-only when Bands lapses, rate limits |
 | 32 | [The browser version](32-browser-version.md) | Where browser songs live, backups and restore, persistent storage, what the browser can't do, install/offline, Safari audit and Mac test checklist |
+| 31 | [Pro features](31-pro.md) | Which features need Pro, the launch switch, the upgrade prompt, never locking out songs or takes |
 | – | [Setup guide](setup-guide.md) | Step-by-step: Claude Desktop, MCP extension, better sounds |
 | — | [ADRs](adr/) | Architecture decision records |
 
