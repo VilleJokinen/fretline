@@ -100,16 +100,12 @@ Download from the [latest release](https://github.com/VilleJokinen/fretline/rele
 | Platform | File |
 |---|---|
 | Windows 10/11 x64 | `Fretline_<version>_x64-setup.exe` (or the `.msi`) |
-| macOS 11+, Apple Silicon and Intel | `Fretline_<version>_universal.dmg` |
-| Linux x86_64 | `Fretline_<version>_amd64.AppImage` (`chmod +x`, then run) or `Fretline_<version>_amd64.deb` |
 
-Nothing is code-signed yet:
+On macOS, Linux, tablets and phones, use the [browser version](https://fretline.villejokinen.fi/). Songs are stored in that browser, and Claude can't connect to it. Releases up to 0.13.0 also have macOS and Linux desktop builds; newer ones are Windows only for now.
 
-- **Windows:** SmartScreen shows "Windows protected your PC". Click **More info → Run anyway**.
-- **macOS:** Gatekeeper says the app can't be opened. Open the dmg, drag Fretline to Applications, then right-click it → **Open** → **Open** (once). On macOS 15 and later: try to open it, then **System Settings → Privacy & Security → Open Anyway**. Or run `xattr -dr com.apple.quarantine /Applications/Fretline.app`.
-- **Linux:** needs WebKitGTK 4.1 (Ubuntu 22.04+, Debian 12+, Fedora 38+). The AppImage updates itself; the `.deb` does not, so install the next `.deb` by hand.
+The installers are not code-signed yet, so SmartScreen shows "Windows protected your PC". Click **More info → Run anyway**.
 
-Every release also ships a `SHA256SUMS` file if you want to verify the MCP server downloads. Audio latency and rendering speed are only tuned and tested on Windows; macOS and Linux are built and unit-tested in CI but have had little hands-on testing.
+Every release also ships a `SHA256SUMS` file if you want to verify the MCP server downloads.
 
 ## Connect Claude
 
@@ -216,7 +212,7 @@ Start at [docs/README.md](docs/README.md).
 
 ## Status
 
-Version 0.6.1: early, but used for real practice. Windows is the main platform. macOS and Linux builds are made and tested in CI, but they have had little hands-on use.
+Version 0.6.1: early, but used for real practice. The desktop app is Windows only for now; other platforms use the browser version.
 
 | Milestone | State |
 |---|---|

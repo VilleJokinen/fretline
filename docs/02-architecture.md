@@ -160,7 +160,8 @@ Rule: **nothing on the WebView main thread may take > 8 ms** during playback. Lo
 ## Platform targets
 
 - **Primary:** Windows 11 x64 (WebView2).
-- **Secondary:** Linux (WebKitGTK) and macOS (WKWebView). Should build in CI. Audio latency and rendering performance are only guaranteed on the primary target.
+- **Browser build:** macOS, Linux, tablets and phones. No MCP server and no file-backed library.
+- **Paused:** Linux (WebKitGTK) and macOS (WKWebView) desktop builds. Shipped from 0.2.0 to 0.13.0; neither CI nor releases build them now. The platform code stays in the source but is untested.
 
 ## Technology choices (summary)
 

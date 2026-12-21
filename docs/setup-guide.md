@@ -1,6 +1,6 @@
 # Setup guide: Claude Desktop and better sounds
 
-Takes about 10 minutes. Written for Windows; differences for macOS and Linux are noted where they exist.
+Takes about 10 minutes. Written for Windows, the only platform with a desktop app for now.
 
 ## 1. Install Fretline
 
@@ -8,14 +8,14 @@ Takes about 10 minutes. Written for Windows; differences for macOS and Linux are
 2. Windows says "Windows protected your PC" because the app is not code-signed yet. Click **More info**, then **Run anyway**.
 3. Start Fretline. On first launch a **Welcome** window offers both steps below (Claude Desktop extension and better sounds) as buttons; you can use those, or follow sections 3 and 4 by hand later. The built-in example songs play right away.
 
-macOS and Linux: see [Install in the README](../README.md#install) for the Gatekeeper and AppImage steps.
+On macOS or Linux, use the [browser version](../README.md#install). It can't connect to Claude, so the rest of this guide doesn't apply.
 
 ## 2. Install Claude Desktop
 
-1. Download Claude Desktop from <https://claude.ai/download> and install it (Windows and macOS only; there is no Linux build).
+1. Download Claude Desktop from <https://claude.ai/download> and install it.
 2. Open it and sign in.
 
-On Linux, or if you use Claude Code, skip to [Claude Code](#claude-code-instead-of-claude-desktop).
+If you use Claude Code, skip to [Claude Code](#claude-code-instead-of-claude-desktop).
 
 ## 3. Connect Fretline to Claude Desktop
 
