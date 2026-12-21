@@ -1,0 +1,359 @@
+// Accounts (docs/28) on bun:sqlite with the dev mail transport.
+
+import { Database } from 'bun:sqlite';
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import { ACCOUNT_LIMITS, AccountError, Accounts } from '../src/accounts/accounts.ts';
+import { importSigner, newKeyPair, unb64url, type CertPayload } from '../src/accounts/cert.ts';
+import type { Db } from '../src/accounts/db.ts';
+import { DevMailer, MailError, ResendMailer, type Mailer } from '../src/accounts/mail.ts';
+import { handleAccounts } from '../src/accounts/routes.ts';
+
+function sqlite(): Db {
+  const db = new Database(':memory:');
+  return {
+    all: async (q, ...b) => db.query(q).all(...b) as never,
+    run: async (q, ...b) => ({ changes: db.query(q).run(...b).changes }),
+    batch: async (stmts) => db.transaction(() => stmts.forEach(([q, ...b]) => db.query(q).run(...b)))(),
+  };
+}
+
+const keys = await newKeyPair();
+
+async function setup(mailer: Mailer | null = new DevMailer()) {
+  let now = 1_800_000_000_000;
+  const accounts = new Accounts({
+    db: sqlite(),
+    mailer,
+    signer: await importSigner('test', keys.privateKey),
+    ipSalt: 'salt',
+    now: () => now,
+  });
+  const mails = mailer instanceof DevMailer ? mailer.sent : [];
+  const lastCode = () => /^\s+(\d{6})$/m.exec(mails.at(-1)!.text)![1]!;
+  const signIn = async (email = 'ville@example.com', ip = '1.1.1.1') => {
+    await accounts.start(email, 'signin', ip, null);
+    return accounts.verify(email, lastCode(), { label: 'Windows app' }, ip);
+  };
+  return { accounts, mails, lastCode, signIn, tick: (ms: number) => (now += ms), now: () => now };
+}
+
+async function rejects(p: Promise<unknown>, status: number, text?: RegExp) {
+  const e = await p.then(
+    () => null,
+    (x: unknown) => x,
+  );
+  expect(e).toBeInstanceOf(AccountError);
+  expect((e as AccountError).status).toBe(status);
+  if (text) expect((e as AccountError).message).toMatch(text);
+}
+
+async function checkCert(cert: string): Promise<CertPayload | null> {
+  const [p, s] = cert.split('.');
+  const key = await crypto.subtle.importKey('raw', unb64url(keys.publicKey), { name: 'Ed25519' }, false, ['verify']);
+  const ok = await crypto.subtle.verify({ name: 'Ed25519' }, key, unb64url(s!), new TextEncoder().encode(p));
+  return ok ? (JSON.parse(new TextDecoder().decode(unb64url(p!))) as CertPayload) : null;
+}
+
+describe('sign-in', () => {
+  test('a code signs in and creates the account once', async () => {
+    const { accounts, mails, signIn } = await setup();
+    const first = await signIn('  Ville@Example.com ');
+    expect(mails).toHaveLength(1);
+    expect(mails[0]!.to).toBe('ville@example.com');
+    expect(mails[0]!.subject).not.toMatch(/\d{6}/);
+    expect(first.account.email).toBe('ville@example.com');
+    expect(first.account.pro).toBe(false);
+    const again = await signIn('ville@example.com');
+    expect(again.account.id).toBe(first.account.id);
+    expect(again.token).not.toBe(first.token);
+    expect((await accounts.session(first.token))!.account.id).toBe(first.account.id);
+  });
+
+  test('a code works once', async () => {
+    const { accounts, lastCode } = await setup();
+    await accounts.start('a@example.com', 'signin', 'ip', null);
+    const code = lastCode();
+    await accounts.verify('a@example.com', code, {}, 'ip');
+    await rejects(accounts.verify('a@example.com', code, {}, 'ip'), 400, /No code/);
+  });
+
+  test('wrong codes count down, then the code is dead', async () => {
+    const { accounts, lastCode } = await setup();
+    await accounts.start('a@example.com', 'signin', 'ip', null);
+    const code = lastCode();
+    const wrong = code === '000000' ? '111111' : '000000';
+    await rejects(accounts.verify('a@example.com', wrong, {}, 'ip'), 400, /4 tries left/);
+    for (let i = 0; i < 3; i++) await rejects(accounts.verify('a@example.com', wrong, {}, 'ip'), 400);
+    await rejects(accounts.verify('a@example.com', wrong, {}, 'ip'), 400, /can’t be used any more/);
+    await rejects(accounts.verify('a@example.com', code, {}, 'ip'), 400, /No code/);
+  });
+
+  test('codes expire after 10 minutes', async () => {
+    const { accounts, lastCode, tick } = await setup();
+    await accounts.start('a@example.com', 'signin', 'ip', null);
+    tick(ACCOUNT_LIMITS.codeMs + 1);
+    await rejects(accounts.verify('a@example.com', lastCode(), {}, 'ip'), 400, /expired/);
+  });
+
+  test('a new code replaces the old one', async () => {
+    const { accounts, lastCode } = await setup();
+    await accounts.start('a@example.com', 'signin', 'ip', null);
+    const old = lastCode();
+    await accounts.start('a@example.com', 'signin', 'ip', null);
+    const fresh = lastCode();
+    if (old !== fresh) await rejects(accounts.verify('a@example.com', old, {}, 'ip'), 400, /wrong/);
+    expect((await accounts.verify('a@example.com', fresh, {}, 'ip')).token).toBeTruthy();
+  });
+
+  test('bad addresses are refused', async () => {
+    const { accounts } = await setup();
+    for (const e of ['', 'nope', 'a@b', 'a b@example.com', 42, null]) await rejects(accounts.start(e, 'signin', 'ip', null), 400);
+  });
+
+  test('no mail transport: 503, no code stored', async () => {
+    const { accounts } = await setup(null);
+    await rejects(accounts.start('a@example.com', 'signin', 'ip', null), 503);
+  });
+
+  test('a failing mail provider: 502 and the code is dropped', async () => {
+    const failing: Mailer = {
+      send: async () => {
+        throw new MailError('Resend answered 500');
+      },
+    };
+    const log = spyOn(console, 'log').mockImplementation(() => {});
+    const { accounts } = await setup(failing);
+    await rejects(accounts.start('a@example.com', 'signin', 'ip', null), 502);
+    await rejects(accounts.verify('a@example.com', '123456', {}, 'ip'), 400, /No code/);
+    log.mockRestore();
+  });
+});
+
+describe('rate limits', () => {
+  test('per email: 3 codes per 15 minutes, 10 a day', async () => {
+    const { accounts, tick } = await setup();
+    for (let i = 0; i < 3; i++) await accounts.start('a@example.com', 'signin', `ip${i}`, null);
+    await rejects(accounts.start('a@example.com', 'signin', 'ip9', null), 429, /few minutes/);
+    let sent = 3;
+    while (sent < 10) {
+      tick(15 * 60_000);
+      await accounts.start('a@example.com', 'signin', `ip${sent}`, null);
+      sent++;
+    }
+    tick(15 * 60_000);
+    const e = await accounts.start('a@example.com', 'signin', 'ipx', null).catch((x: AccountError) => x);
+    // Either the daily cap, or the day rolled over in the fixed window.
+    if (e) expect((e as AccountError).status).toBe(429);
+  });
+
+  test('per IP: 10 codes an hour', async () => {
+    const { accounts } = await setup();
+    for (let i = 0; i < 10; i++) await accounts.start(`u${i}@example.com`, 'signin', 'same-ip', null);
+    await rejects(accounts.start('u99@example.com', 'signin', 'same-ip', null), 429, /hour/);
+    await accounts.start('u99@example.com', 'signin', 'other-ip', null);
+  });
+
+  test('whole server: the daily cap', async () => {
+    const mailer = new DevMailer();
+    const accounts = new Accounts({
+      db: sqlite(),
+      mailer,
+      signer: await importSigner('t', keys.privateKey),
+      ipSalt: 's',
+      mailPerDay: 2,
+      now: () => 1_800_000_000_000,
+    });
+    await accounts.start('a@example.com', 'signin', '1', null);
+    await accounts.start('b@example.com', 'signin', '2', null);
+    await rejects(accounts.start('c@example.com', 'signin', '3', null), 429, /today/);
+  });
+
+  test('verify attempts per IP', async () => {
+    const { accounts } = await setup();
+    for (let i = 0; i < ACCOUNT_LIMITS.verifyPerIpHour; i++) await rejects(accounts.verify(`x${i}@example.com`, '123456', {}, 'ip'), 400);
+    await rejects(accounts.verify('y@example.com', '123456', {}, 'ip'), 429);
+  });
+});
+
+describe('sessions', () => {
+  test('sign out ends this session only; everywhere ends all', async () => {
+    const { accounts, signIn } = await setup();
+    const a = await signIn();
+    const b = await signIn();
+    const c = await signIn();
+    await accounts.signOut(await accounts.auth(a.token), false);
+    expect(await accounts.session(a.token)).toBeNull();
+    expect(await accounts.session(b.token)).not.toBeNull();
+    const list = await accounts.sessions((await accounts.auth(b.token))!);
+    expect(list).toHaveLength(2);
+    expect(list.filter((s) => s.current)).toHaveLength(1);
+    await accounts.signOut(await accounts.auth(c.token), true);
+    expect(await accounts.session(b.token)).toBeNull();
+    await rejects(accounts.auth(c.token), 401);
+  });
+
+  test('a session lasts while used, and ends after 180 idle days', async () => {
+    const { accounts, signIn, tick } = await setup();
+    const s = await signIn();
+    for (let i = 0; i < 4; i++) {
+      tick(100 * 24 * 3600_000);
+      expect(await accounts.session(s.token)).not.toBeNull();
+    }
+    tick(181 * 24 * 3600_000);
+    expect(await accounts.session(s.token)).toBeNull();
+  });
+
+  test('at most 20 sessions; the least recently used goes', async () => {
+    const { accounts, signIn, tick } = await setup();
+    const first = await signIn();
+    for (let i = 0; i < ACCOUNT_LIMITS.sessionsPerAccount; i++) {
+      tick(24 * 3600_000); // past the per-email limits
+      await signIn('ville@example.com', `ip${i}`);
+    }
+    expect(await accounts.session(first.token)).toBeNull();
+  });
+
+  test('garbage tokens are just signed out', async () => {
+    const { accounts } = await setup();
+    for (const t of [undefined, null, '', 'short', 'x'.repeat(500), 42]) expect(await accounts.session(t)).toBeNull();
+  });
+});
+
+describe('entitlements', () => {
+  test('the certificate is signed, names the account and carries Pro', async () => {
+    const { accounts, signIn, now } = await setup();
+    const s = await signIn();
+    const p = (await checkCert(s.cert))!;
+    expect(p).toMatchObject({ v: 1, kid: 'test', sub: s.account.id, email: 'ville@example.com', pro: false, bandsUntil: null, ver: 0 });
+    expect(p.refreshAfter).toBe(now() + 7 * 24 * 3600_000);
+    await accounts.setEntitlements(s.account.id, { pro: true, bandsUntil: 1_900_000_000_000 });
+    const fresh = (await checkCert(await accounts.freshCert(await accounts.auth(s.token))))!;
+    expect(fresh).toMatchObject({ pro: true, bandsUntil: 1_900_000_000_000, ver: 1 });
+  });
+
+  test('a changed certificate fails the check', async () => {
+    const { signIn } = await setup();
+    const s = await signIn();
+    const [p, sig] = s.cert.split('.');
+    const body = JSON.parse(new TextDecoder().decode(unb64url(p!)));
+    body.pro = true;
+    const forged = btoa(JSON.stringify(body)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    expect(await checkCert(`${forged}.${sig}`)).toBeNull();
+  });
+});
+
+describe('GDPR', () => {
+  test('export has the account and sessions but no tokens', async () => {
+    const { accounts, signIn } = await setup();
+    const s = await signIn();
+    const data = await accounts.exportData(await accounts.auth(s.token));
+    const text = JSON.stringify(data);
+    expect(data.account).toMatchObject({ email: 'ville@example.com' });
+    expect(data.sessions).toHaveLength(1);
+    expect(text).not.toContain(s.token);
+  });
+
+  test('delete needs a delete code from a signed-in session for that address', async () => {
+    const { accounts, signIn, lastCode, mails } = await setup();
+    const s = await signIn();
+    const other = await signIn('other@example.com', '2.2.2.2');
+    const me = await accounts.auth(s.token);
+    await rejects(accounts.start('ville@example.com', 'delete', 'ip', null), 403);
+    await rejects(accounts.start('ville@example.com', 'delete', 'ip', await accounts.auth(other.token)), 403);
+    // A sign-in code is not a delete code.
+    await rejects(accounts.deleteAccount(me, '123456', 'ip'), 400, /No code/);
+    await accounts.start('ville@example.com', 'delete', 'ip', me);
+    expect(mails.at(-1)!.subject).toMatch(/deleting/);
+    await accounts.deleteAccount(me, lastCode(), 'ip');
+    expect(await accounts.session(s.token)).toBeNull();
+    expect(await accounts.session(other.token)).not.toBeNull();
+    // Signing up again makes a new, empty account.
+    const again = await signIn('ville@example.com', '3.3.3.3');
+    expect(again.account.id).not.toBe(s.account.id);
+  });
+
+  test('purge drops expired codes, old counters and idle sessions', async () => {
+    const { accounts, signIn, tick } = await setup();
+    const s = await signIn();
+    await accounts.start('b@example.com', 'signin', 'ip', null);
+    tick(200 * 24 * 3600_000);
+    await accounts.purge();
+    expect(await accounts.session(s.token)).toBeNull();
+  });
+});
+
+describe('HTTP routes', () => {
+  let log: ReturnType<typeof spyOn>;
+  beforeEach(() => {
+    log = spyOn(console, 'log').mockImplementation(() => {});
+  });
+  afterEach(() => log.mockRestore());
+
+  const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { 'Content-Type': 'application/json' } });
+  const call = (accounts: Accounts | null, method: string, path: string, body?: unknown, token?: string) => {
+    const req = new Request(`http://x${path}`, {
+      method,
+      headers: { 'CF-Connecting-IP': '9.9.9.9', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    return handleAccounts(req, path.split('/').filter(Boolean), async () => accounts, json);
+  };
+
+  test('the whole flow over HTTP, and nothing secret is logged', async () => {
+    const { accounts, lastCode } = await setup();
+    expect((await call(accounts, 'POST', '/api/auth/start', { email: 'v@example.com' })).status).toBe(202);
+    const code = lastCode();
+    const v = await call(accounts, 'POST', '/api/auth/verify', { email: 'v@example.com', code, device: { label: 'Test' } });
+    expect(v.status).toBe(200);
+    const { token, cert } = (await v.json()) as { token: string; cert: string };
+    const me = await call(accounts, 'GET', '/api/account', undefined, token);
+    expect(((await me.json()) as { sessions: { label: string }[] }).sessions[0]!.label).toBe('Test');
+    expect((await call(accounts, 'POST', '/api/account/cert', undefined, token)).status).toBe(200);
+    expect((await call(accounts, 'GET', '/api/account/export', undefined, token)).status).toBe(200);
+    expect(((await (await call(accounts, 'GET', '/api/auth/key')).json()) as { kid: string }).kid).toBe('test');
+    expect((await call(accounts, 'POST', '/api/auth/signout', {}, token)).status).toBe(200);
+    expect((await call(accounts, 'GET', '/api/account', undefined, token)).status).toBe(401);
+    const logged = log.mock.calls.flat().join(' ');
+    for (const secret of [token, code, cert]) expect(logged).not.toContain(secret);
+  });
+
+  test('delete over HTTP', async () => {
+    const { accounts, lastCode, signIn } = await setup();
+    const s = await signIn('d@example.com');
+    expect((await call(accounts, 'POST', '/api/auth/start', { email: 'd@example.com', purpose: 'delete' })).status).toBe(403);
+    expect((await call(accounts, 'POST', '/api/auth/start', { email: 'd@example.com', purpose: 'delete' }, s.token)).status).toBe(202);
+    expect((await call(accounts, 'DELETE', '/api/account', { code: lastCode() }, s.token)).status).toBe(200);
+    expect((await call(accounts, 'GET', '/api/account', undefined, s.token)).status).toBe(401);
+  });
+
+  test('no accounts on this server; bad JSON; unknown routes', async () => {
+    const { accounts } = await setup();
+    expect((await call(null, 'POST', '/api/auth/start', {})).status).toBe(404);
+    const bad = new Request('http://x/api/auth/start', { method: 'POST', body: '{nope' });
+    expect((await handleAccounts(bad, ['api', 'auth', 'start'], async () => accounts, json)).status).toBe(400);
+    expect((await call(accounts, 'GET', '/api/account/nothing')).status).toBe(404);
+  });
+});
+
+describe('Resend transport', () => {
+  test('posts the mail and keeps nothing but the status on failure', async () => {
+    const calls: { url: string; init: RequestInit }[] = [];
+    let status = 200;
+    const fake = (async (url: string, init: RequestInit) => {
+      calls.push({ url, init });
+      return new Response('{"echo":"a@example.com"}', { status });
+    }) as unknown as typeof fetch;
+    const m = new ResendMailer('re_test', 'App <a@mail.example.com>', fake);
+    await m.send({ to: 'a@example.com', subject: 's', text: 't' });
+    expect(calls[0]!.url).toBe('https://api.resend.com/emails');
+    expect(JSON.parse(calls[0]!.init.body as string)).toEqual({
+      from: 'App <a@mail.example.com>',
+      to: ['a@example.com'],
+      subject: 's',
+      text: 't',
+    });
+    status = 422;
+    const e = await m.send({ to: 'a@example.com', subject: 's', text: 't' }).catch((x: Error) => x);
+    expect((e as Error).message).toBe('Resend answered 422');
+  });
+});

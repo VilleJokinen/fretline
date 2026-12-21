@@ -1,0 +1,128 @@
+// HTTP routes for accounts (docs/28 §9): /api/auth/* and /api/account*. Bodies and headers are
+// never logged: they carry codes and tokens.
+
+import { AccountError, Accounts, sha256 } from './accounts.ts';
+import { importSigner, newKeyPair, type Signer } from './cert.ts';
+import { d1, type D1Like } from './db.ts';
+import { DevMailer, ResendMailer, type Mailer } from './mail.ts';
+
+export interface AccountsEnv {
+  /** The accounts database (D1). Without it the server has no accounts. */
+  ACCOUNTS?: D1Like;
+  /** 'resend' or 'dev'. Unset: sign-in mail is refused (503). */
+  MAIL_TRANSPORT?: string;
+  RESEND_API_KEY?: string;
+  /** Sender, e.g. "Fretline <signin@mail.example.com>". */
+  MAIL_FROM?: string;
+  /** Ed25519 private key, PKCS#8 base64url (secret). */
+  ENTITLEMENT_KEY?: string;
+  ENTITLEMENT_KID?: string;
+  /** "1" only under `wrangler dev`: allows the dev mail transport and a throwaway signing key. */
+  DEV?: string;
+  APP_NAME?: string;
+  MAIL_PER_DAY?: string;
+}
+
+type Json = (body: unknown, status?: number) => Response;
+
+let cached: { key: string; signer: Promise<Signer> } | null = null;
+let devMailer: DevMailer | null = null;
+
+async function signer(env: AccountsEnv): Promise<Signer> {
+  const kid = env.ENTITLEMENT_KID || (env.ENTITLEMENT_KEY ? 'prod-1' : 'dev');
+  const key = env.ENTITLEMENT_KEY ?? (env.DEV === '1' ? 'dev' : '');
+  if (!key) throw new AccountError(503, 'This server has no signing key for accounts.');
+  if (cached?.key !== `${kid}:${key}`) {
+    const pkcs8 = key === 'dev' ? newKeyPair().then((p) => p.privateKey) : Promise.resolve(key);
+    cached = { key: `${kid}:${key}`, signer: pkcs8.then((k) => importSigner(kid, k)) };
+  }
+  return cached.signer;
+}
+
+function mailer(env: AccountsEnv): Mailer | null {
+  if (env.MAIL_TRANSPORT === 'resend' && env.RESEND_API_KEY && env.MAIL_FROM) return new ResendMailer(env.RESEND_API_KEY, env.MAIL_FROM);
+  if (env.MAIL_TRANSPORT === 'dev' && env.DEV === '1') return (devMailer ??= new DevMailer(true));
+  return null;
+}
+
+export async function accountsFor(env: AccountsEnv): Promise<Accounts | null> {
+  if (!env.ACCOUNTS) return null;
+  const s = await signer(env);
+  return new Accounts({
+    db: d1(env.ACCOUNTS),
+    mailer: mailer(env),
+    signer: s,
+    // The signing key doubles as the IP salt, so there is no second secret to keep.
+    ipSalt: await sha256(`ip:${env.ENTITLEMENT_KEY ?? s.publicKey}`),
+    appName: env.APP_NAME || 'Fretline',
+    mailPerDay: Number(env.MAIL_PER_DAY) || undefined,
+  });
+}
+
+async function body(req: Request): Promise<Record<string, unknown>> {
+  const text = await req.text();
+  if (text.length > 10_000) throw new AccountError(413, 'Too large.');
+  try {
+    const v = text ? JSON.parse(text) : {};
+    return v && typeof v === 'object' ? (v as Record<string, unknown>) : {};
+  } catch {
+    throw new AccountError(400, 'Not JSON.');
+  }
+}
+
+const bearer = (req: Request) => req.headers.get('Authorization')?.replace(/^Bearer /, '') ?? null;
+
+/** `parts` is the path split on "/": api, auth|account, ... */
+export async function handleAccounts(
+  req: Request,
+  parts: string[],
+  getAccounts: () => Promise<Accounts | null>,
+  json: Json,
+): Promise<Response> {
+  try {
+    const accounts = await getAccounts();
+    if (!accounts) return json({ error: 'This server has no accounts.' }, 404);
+    const ip = req.headers.get('CF-Connecting-IP') ?? 'local';
+    const route = `${req.method} ${parts.slice(1).join('/')}`;
+    switch (route) {
+      case 'GET auth/key':
+        return json(accounts.publicKey());
+      case 'POST auth/start': {
+        const b = await body(req);
+        const me = b.purpose === 'delete' ? await accounts.session(bearer(req)) : null;
+        await accounts.start(b.email, b.purpose, ip, me);
+        return json({ ok: true }, 202);
+      }
+      case 'POST auth/verify': {
+        const b = await body(req);
+        return json(await accounts.verify(b.email, b.code, b.device, ip));
+      }
+      case 'POST auth/signout': {
+        const b = await body(req);
+        await accounts.signOut(await accounts.auth(bearer(req)), b.all === true);
+        return json({ ok: true });
+      }
+      case 'GET account': {
+        const me = await accounts.auth(bearer(req));
+        return json({ account: me.account, sessions: await accounts.sessions(me) });
+      }
+      case 'POST account/cert':
+        return json({ cert: await accounts.freshCert(await accounts.auth(bearer(req))) });
+      case 'GET account/export': {
+        const me = await accounts.auth(bearer(req));
+        return json(await accounts.exportData(me));
+      }
+      case 'DELETE account': {
+        const me = await accounts.auth(bearer(req));
+        const b = await body(req);
+        await accounts.deleteAccount(me, b.code, ip);
+        return json({ ok: true });
+      }
+    }
+    return json({ error: 'Not found.' }, 404);
+  } catch (e) {
+    if (e instanceof AccountError) return json({ error: e.message }, e.status);
+    console.log('account route failed');
+    return json({ error: 'Something went wrong on the server.' }, 500);
+  }
+}

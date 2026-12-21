@@ -1,0 +1,349 @@
+// The signed-in state (docs/28 §5, §10). Optional: nothing in the app needs it yet. `pro` is what
+// paid features will check; it comes from a signed certificate, so it works offline.
+
+import type { KeyValueStore } from '../settings/settings.ts';
+import { serverUrl } from '../shared/client.ts';
+import { AccountApiError, httpAccountApi, type AccountApi, type SessionInfo } from './api.ts';
+import { peekCert, TRUSTED_KEYS, verifyCert, type CertPayload } from './cert.ts';
+
+/** Where the session token is kept: Windows Credential Manager on desktop, localStorage in the browser. */
+export interface TokenStore {
+  get(name: 'session' | 'revoke'): Promise<string | null>;
+  set(name: 'session' | 'revoke', value: string | null): Promise<void>;
+  /** Desktop: save the data export as a file and return its path. Browsers download it instead. */
+  saveExport?(text: string): Promise<string>;
+}
+
+export class LocalTokens implements TokenStore {
+  constructor(private readonly storage: Storage = localStorage) {}
+  async get(name: 'session' | 'revoke'): Promise<string | null> {
+    return this.storage.getItem(`fretline.account.${name}`);
+  }
+  async set(name: 'session' | 'revoke', value: string | null): Promise<void> {
+    if (value === null) this.storage.removeItem(`fretline.account.${name}`);
+    else this.storage.setItem(`fretline.account.${name}`, value);
+  }
+}
+
+export class MemoryTokens implements TokenStore {
+  readonly data = new Map<string, string>();
+  async get(name: string): Promise<string | null> {
+    return this.data.get(name) ?? null;
+  }
+  async set(name: string, value: string | null): Promise<void> {
+    if (value === null) this.data.delete(name);
+    else this.data.set(name, value);
+  }
+}
+
+/** Kept in the settings store under `account` (not secret). */
+interface Saved {
+  server: string;
+  accountId: string;
+  email: string;
+  cert: string;
+  /** Dev builds only: the dev server's public key. */
+  devKey?: { kid: string; publicKey: string };
+}
+
+const KEY = 'account';
+
+function readSaved(v: unknown): Saved | null {
+  const r = v as Partial<Saved> | null | undefined;
+  if (!r || typeof r.server !== 'string' || typeof r.accountId !== 'string' || typeof r.email !== 'string' || typeof r.cert !== 'string')
+    return null;
+  return r as Saved;
+}
+
+export interface AccountOptions {
+  /** The server address from Settings → Sharing (used when signed out). */
+  server: () => string;
+  /** Shown in the account's device list. */
+  deviceLabel: string;
+  /** Trust the server's own signing key (dev builds against a local server). */
+  dev?: boolean;
+  api?: (base: string) => AccountApi;
+  now?: () => number;
+}
+
+export class Account {
+  status = $state<'signedOut' | 'signedIn'>('signedOut');
+  email = $state('');
+  /** The checked certificate; null when there is none or it can't be checked. */
+  cert = $state<CertPayload | null>(null);
+  sessions = $state<SessionInfo[]>([]);
+
+  // Sign-in and delete forms.
+  step = $state<'email' | 'code'>('email');
+  pendingEmail = $state('');
+  deleting = $state(false);
+  busy = $state(false);
+  error = $state('');
+  notice = $state('');
+
+  private saved: Saved | null = null;
+  private readonly api: (base: string) => AccountApi;
+  private readonly now: () => number;
+
+  constructor(
+    private readonly store: KeyValueStore,
+    private readonly tokens: TokenStore,
+    private readonly o: AccountOptions,
+  ) {
+    this.api = o.api ?? ((base) => httpAccountApi(base));
+    this.now = o.now ?? (() => Date.now());
+  }
+
+  /** Owns Pro, by a certificate signed for this account. */
+  get pro(): boolean {
+    return !!this.cert?.pro && this.cert.sub === this.saved?.accountId;
+  }
+
+  get bandsUntil(): number | null {
+    return this.cert?.sub === this.saved?.accountId ? (this.cert?.bandsUntil ?? null) : null;
+  }
+
+  /** The server the account lives on, or the one sign-in would use. Throws if none is set. */
+  serverAddress(): string {
+    return this.saved?.server ?? serverUrl(this.o.server());
+  }
+
+  get hasServer(): boolean {
+    try {
+      this.serverAddress();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private trusted(): Record<string, string> {
+    const d = this.o.dev ? this.saved?.devKey : undefined;
+    return d ? { ...TRUSTED_KEYS, [d.kid]: d.publicKey } : { ...TRUSTED_KEYS };
+  }
+
+  private async setCert(cert: string): Promise<void> {
+    if (this.saved) {
+      this.saved = { ...this.saved, cert };
+      this.store.set(KEY, this.saved);
+    }
+    this.cert = await verifyCert(cert, this.trusted());
+  }
+
+  private fail(e: unknown): void {
+    this.error = e instanceof Error ? e.message : 'Something went wrong.';
+  }
+
+  /** Read the saved state; then refresh from the server in the background when due. */
+  async load(): Promise<void> {
+    await this.store.load?.(KEY);
+    this.saved = readSaved(this.store.get(KEY));
+    const token = await this.tokens.get('session').catch(() => null);
+    if (this.saved && token) {
+      this.status = 'signedIn';
+      this.email = this.saved.email;
+      this.cert = await verifyCert(this.saved.cert, this.trusted());
+      void this.refresh(false);
+    } else if (this.saved || token) {
+      await this.clearLocal();
+    }
+    void this.retryRevoke();
+  }
+
+  /** Fetch a fresh certificate (when due, or `force`) and the device list. Offline changes nothing. */
+  async refresh(force = true): Promise<void> {
+    const token = await this.tokens.get('session').catch(() => null);
+    if (!this.saved || !token) return;
+    const due = force || !this.cert || this.now() >= (peekCert(this.saved.cert)?.refreshAfter ?? 0);
+    const api = this.api(this.saved.server);
+    try {
+      if (this.o.dev && (!this.saved.devKey || !this.cert)) await this.fetchDevKey(api);
+      if (due) await this.setCert(await api.cert(token));
+      if (force) this.sessions = (await api.me(token)).sessions;
+    } catch (e) {
+      if (e instanceof AccountApiError && e.status === 401) {
+        await this.clearLocal();
+        this.notice = 'You were signed out. Sign in again to use Pro.';
+      }
+    }
+  }
+
+  private async fetchDevKey(api: AccountApi): Promise<void> {
+    if (!this.saved) return;
+    this.saved = { ...this.saved, devKey: await api.key() };
+    this.store.set(KEY, this.saved);
+  }
+
+  async sendCode(emailIn: string): Promise<void> {
+    const email = emailIn.trim().toLowerCase();
+    this.error = this.notice = '';
+    this.busy = true;
+    try {
+      await this.api(this.serverAddress()).start(email, 'signin');
+      this.pendingEmail = email;
+      this.step = 'code';
+      this.notice = `We sent a code to ${email}.`;
+    } catch (e) {
+      this.fail(e);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  async verify(code: string): Promise<boolean> {
+    this.error = this.notice = '';
+    this.busy = true;
+    try {
+      const server = this.serverAddress();
+      const api = this.api(server);
+      const r = await api.verify(this.pendingEmail, code.replace(/\s+/g, ''), this.o.deviceLabel);
+      await this.tokens.set('session', r.token);
+      this.saved = { server, accountId: r.account.id, email: r.account.email, cert: r.cert };
+      this.store.set(KEY, this.saved);
+      if (this.o.dev) await this.fetchDevKey(api).catch(() => {});
+      await this.setCert(r.cert);
+      this.email = r.account.email;
+      this.status = 'signedIn';
+      this.step = 'email';
+      this.pendingEmail = '';
+      void this.refresh(true);
+      return true;
+    } catch (e) {
+      this.fail(e);
+      return false;
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  cancelCode(): void {
+    this.step = 'email';
+    this.error = this.notice = '';
+  }
+
+  private async clearLocal(): Promise<void> {
+    this.saved = null;
+    this.store.set(KEY, null);
+    await this.tokens.set('session', null).catch(() => {});
+    this.status = 'signedOut';
+    this.email = '';
+    this.cert = null;
+    this.sessions = [];
+    this.deleting = false;
+  }
+
+  /** Sign out here (or everywhere). Local state goes at once; an offline revoke is retried later. */
+  async signOut(all = false): Promise<void> {
+    this.error = this.notice = '';
+    const token = await this.tokens.get('session').catch(() => null);
+    const server = this.saved?.server;
+    if (all && token && server) {
+      this.busy = true;
+      try {
+        await this.api(server).signOut(token, true);
+      } catch (e) {
+        if (!(e instanceof AccountApiError && e.status === 401)) {
+          this.fail(e);
+          return;
+        }
+      } finally {
+        this.busy = false;
+      }
+      await this.clearLocal();
+      return;
+    }
+    await this.clearLocal();
+    if (token && server) {
+      try {
+        await this.api(server).signOut(token, false);
+      } catch (e) {
+        if (e instanceof AccountApiError && e.status === 0) await this.tokens.set('revoke', `${server} ${token}`).catch(() => {});
+      }
+    }
+  }
+
+  private async retryRevoke(): Promise<void> {
+    const pending = await this.tokens.get('revoke').catch(() => null);
+    if (!pending) return;
+    const [server, token] = pending.split(' ');
+    try {
+      await this.api(server!).signOut(token!, false);
+    } catch (e) {
+      if (e instanceof AccountApiError && e.status === 0) return;
+    }
+    await this.tokens.set('revoke', null).catch(() => {});
+  }
+
+  /** Everything the server keeps about the account, as JSON text. */
+  async exportData(): Promise<string | null> {
+    this.error = '';
+    const token = await this.tokens.get('session').catch(() => null);
+    if (!this.saved || !token) return null;
+    try {
+      return JSON.stringify(await this.api(this.saved.server).exportData(token), null, 2);
+    } catch (e) {
+      this.fail(e);
+      return null;
+    }
+  }
+
+  /** Save the export: a file in Downloads on desktop, a download in the browser. */
+  async downloadData(): Promise<void> {
+    this.notice = '';
+    const text = await this.exportData();
+    if (text === null) return;
+    try {
+      if (this.tokens.saveExport) {
+        this.notice = `Saved to ${await this.tokens.saveExport(text)}.`;
+        return;
+      }
+      const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+      const a = Object.assign(document.createElement('a'), { href: url, download: 'account-data.json' });
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (e) {
+      this.fail(e);
+    }
+  }
+
+  async startDelete(): Promise<void> {
+    this.error = this.notice = '';
+    const token = await this.tokens.get('session').catch(() => null);
+    if (!this.saved || !token) return;
+    this.busy = true;
+    try {
+      await this.api(this.saved.server).start(this.saved.email, 'delete', token);
+      this.deleting = true;
+      this.notice = `We sent a code to ${this.saved.email}.`;
+    } catch (e) {
+      this.fail(e);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  async confirmDelete(code: string): Promise<boolean> {
+    this.error = this.notice = '';
+    const token = await this.tokens.get('session').catch(() => null);
+    if (!this.saved || !token) return false;
+    this.busy = true;
+    try {
+      await this.api(this.saved.server).deleteAccount(token, code.replace(/\s+/g, ''));
+      await this.clearLocal();
+      this.notice = 'Your account is deleted. Your songs are still here.';
+      return true;
+    } catch (e) {
+      this.fail(e);
+      return false;
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  cancelDelete(): void {
+    this.deleting = false;
+    this.error = this.notice = '';
+  }
+}

@@ -12,7 +12,9 @@ bun run dev                                   # wrangler dev on http://127.0.0.1
 bun ../../apps/sync/test/smoke.ts http://127.0.0.1:8787   # from apps/sync: two members, live edits, reconnect
 ```
 
-Unit tests (`bun test apps/sync`) run the room logic on bun:sqlite and need no server.
+Unit tests (`bun test apps/sync`) run the room and account logic on bun:sqlite and need no server.
+
+`bun run dev` also turns on accounts with a local D1 database and the dev mail transport: sign-in codes are printed in the terminal instead of mailed, and certificates are signed with a throwaway key.
 
 ## Deploy (Ville, once)
 
@@ -22,8 +24,12 @@ Nothing is deployed by CI. It needs your Cloudflare account:
 2. `cd apps/sync && bunx wrangler@4.173.1 login`
 3. Create the bucket for shared takes: `bunx wrangler@4.173.1 r2 bucket create fretline-takes --jurisdiction eu`. R2 is free up to 10 GB.
 4. Recommended, to stop strangers from creating rooms on your server: `bunx wrangler@4.173.1 secret put CREATE_TOKEN` and enter a long random string. Fretline then asks for it the first time someone makes a song shared. Joining with an invite never needs it.
-5. `bun run deploy`. Wrangler prints the address, e.g. `https://fretline-sync.<you>.workers.dev`. Put it in Fretline's Settings → Sharing → Server (L3), or give it a custom domain in the Cloudflare dashboard (Workers → fretline-sync → Domains), e.g. `sync.villejokinen.fi`.
-6. If the web build moves, update `ALLOWED_ORIGINS` in `wrangler.jsonc` and deploy again.
+5. Accounts (docs/28), optional; skip this step and the rest works as before:
+   - `bunx wrangler@4.173.1 d1 create fretline-accounts --jurisdiction eu`, and put the printed id in `wrangler.jsonc` (`database_id`).
+   - `bun scripts/entitlement-key.ts`; put the private key in the Worker with `bunx wrangler@4.173.1 secret put ENTITLEMENT_KEY`, and the public key in `TRUSTED_KEYS` in `apps/desktop/src/account/cert.ts` (as `"prod-1": "<key>"`) for the next app release.
+   - Make a free Resend account, verify a sending domain (DNS records), make an API key: `bunx wrangler@4.173.1 secret put RESEND_API_KEY`. Set `MAIL_FROM` in `wrangler.jsonc`, e.g. `"Fretline <signin@mail.example.com>"`.
+6. `bun run deploy`. Wrangler prints the address, e.g. `https://fretline-sync.<you>.workers.dev`. Put it in Fretline's Settings → Sharing → Server (L3), or give it a custom domain in the Cloudflare dashboard (Workers → fretline-sync → Domains), e.g. `sync.villejokinen.fi`.
+7. If the web build moves, update `ALLOWED_ORIGINS` in `wrangler.jsonc` and deploy again.
 
 Rooms are created in the EU jurisdiction (`JURISDICTION` in `wrangler.jsonc`). Changing the song format's live protocol (`LIVE_PROTOCOL` in song-core) needs a deploy at the same time as the app release.
 
@@ -51,6 +57,23 @@ All bodies are JSON. `key` is a device key, returned when a room is created or j
 | `DELETE /api/rooms/:room/takes/:song/:take` | `{ key }` (whoever recorded it, or the owner) | `{ ok }` |
 
 `profile` is `{ id, name, color }` from settings.json. Invites default to 7 days and 10 uses (at most 30 days and 50 uses). Roles: owner, editor (the default) and viewer.
+
+## Accounts API
+
+Optional accounts for Pro and Bands ([docs/28](../../docs/28-accounts.md)). `session` is `Authorization: Bearer <session token>`. Without the `ACCOUNTS` database these answer 404; without a signing key or mail transport, 503.
+
+| Call | Body | Returns |
+|---|---|---|
+| `GET /api/auth/key` | | `{ kid, publicKey }`: the certificate signing key |
+| `POST /api/auth/start` | `{ email, purpose?: 'signin' \| 'delete' }` (`delete` needs the account's session) | `202 { ok }`, or `429` |
+| `POST /api/auth/verify` | `{ email, code, device: { label } }` | `{ token, account, cert }` |
+| `POST /api/auth/signout` (session) | `{ all?: boolean }` | `{ ok }` |
+| `GET /api/account` (session) | | `{ account, sessions }` |
+| `POST /api/account/cert` (session) | | `{ cert }` |
+| `GET /api/account/export` (session) | | everything kept about the account (GDPR) |
+| `DELETE /api/account` (session) | `{ code }` (a delete code) | `{ ok }` |
+
+Codes are 6 digits, last 10 minutes and allow 5 tries. Mail is limited per address (3 per 15 minutes, 10 a day), per IP (10 an hour) and for the whole server (`MAIL_PER_DAY`, 90). Sessions end after 180 days unused. A daily cron removes expired codes, old counters and idle sessions.
 
 ## WebSocket
 

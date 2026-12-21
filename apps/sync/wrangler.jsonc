@@ -10,6 +10,11 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomObject"] }],
   // Takes' audio (docs/22#takes). Create once: bunx wrangler@4.173.1 r2 bucket create fretline-takes --jurisdiction eu
   "r2_buckets": [{ "binding": "TAKES", "bucket_name": "fretline-takes", "jurisdiction": "eu" }],
+  // Accounts (docs/28). Create once: bunx wrangler@4.173.1 d1 create fretline-accounts --jurisdiction eu
+  // and put the printed id here. `wrangler dev` uses a local copy and needs no id.
+  "d1_databases": [{ "binding": "ACCOUNTS", "database_name": "fretline-accounts", "database_id": "00000000-0000-0000-0000-000000000000" }],
+  // Daily clean-up of expired sign-in codes, rate counters and idle sessions.
+  "triggers": { "crons": ["17 3 * * *"] },
   "vars": {
     // Origins allowed to call the API from a browser: the web build, the desktop app (tauri.localhost in
     // release builds, localhost:5181 under `tauri dev`) and the web dev server. Comma-separated.
@@ -17,7 +22,13 @@
     // Rooms are created in the EU (GDPR, docs/22#privacy). "none" lets Cloudflare choose (local dev:
     // workerd has no jurisdictions).
     "JURISDICTION": "eu",
+    // Sign-in mail: "resend" (needs the RESEND_API_KEY secret and MAIL_FROM) or "dev" (wrangler dev only).
+    "MAIL_TRANSPORT": "resend",
+    "MAIL_FROM": "",
+    "MAIL_PER_DAY": "90",
   },
+  // Secrets for accounts: ENTITLEMENT_KEY (make one with `bun scripts/entitlement-key.ts`) and
+  // RESEND_API_KEY. Without them accounts answer 503 and the rest of the server works as before.
   // CREATE_TOKEN (secret, optional): when set, making a song shared needs it. Set with
   //   bunx wrangler@4.173.1 secret put CREATE_TOKEN
 }
