@@ -80,12 +80,15 @@ Single-writer-per-file wherever possible. The one shared case (`song.json`) is g
   "reverb": 0.2,
   "editor": { "songId": "01JE8Q…", "revision": 7, "dirty": true,
               "caret": { "trackId": "gtr", "bar": 2, "beat": 1, "string": 3 }, "selection": null },
-  "mode": "edit" }
+  "mode": "edit",
+  "plan": { "gated": false, "pro": false } }
 ```
 
 `practice` and `tracks` are `null` until a song is open. `practice.loop` bars are 1-based in played order; `trainer` is `{ speed }` while the speed trainer runs. `tracks` is the mixer; `index` is what the `mixer` command takes (`percussion: true` marks drum tracks).
 
 `mode` is the open top-bar tab: `play`, `edit` or `tracks` (docs/27; missing from older apps). `editor` is present only while the tab editor is open (otherwise `null`). `dirty` is true from the first unsaved edit until the autosave lands; while it is true the MCP server refuses writes to that song with `E_EDITING`. `bar` is the written bar index, `beat` the beat index in it, `string` 1 = highest. `selection` is `{ trackId, from: { bar, beat }, to: { bar, beat } }` (same indices, both ends inclusive) while beats are selected, else `null`; `get_selection` resolves it against the saved song.
+
+`plan` says whether Pro features are locked (docs/31): the MCP server's `get_practice_stats` answers with an upgrade note when `gated` is true and `pro` is false. It is read even from a stale heartbeat; a missing `plan` means not gated.
 
 Written every 2 s while running. Considered **stale** after 6 s. Deleted on clean exit.
 
