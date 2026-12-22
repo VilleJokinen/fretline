@@ -1,6 +1,6 @@
 # 37 — Renaming the product
 
-How the app gets its new name without anybody losing songs, settings or sign-ins. **Status: prepared, not done.** The display name is one setting, the identifiers below stay as they are, and the installer step that replaces an old copy is written but not fully tested ([Installed copies](#installed-copies-windows)). Still open: the name itself and the rest of the [decisions](#decisions-for-the-owner).
+How the app gets its new name without anybody losing songs, settings or sign-ins. **Status: prepared, not done.** The display name is one setting, the identifiers below stay as they are, and the installer step that replaces an old copy is built and tested on clean Windows runners ([Installed copies](#installed-copies-windows)). Still open: the name itself and the rest of the [decisions](#decisions-for-the-owner).
 
 Facts about the installers were read from the Tauri 2.13.0 bundler's templates (`installer.nsi`, `main.wxs`) and the plugins in `Cargo.lock`. A test installs renamed installers over published releases on clean GitHub runners ([results](#what-the-installer-test-showed)).
 
@@ -111,7 +111,7 @@ A new identifier makes sense only for a separate product that starts empty. If t
 
 ## Installed copies (Windows)
 
-Without extra work a rename breaks here. The hook below handles it for the normal installer; the MSI still leaves dead shortcuts.
+Without extra work a rename breaks here. Both installers handle it now, and nothing in them has to be edited in the rename release.
 
 **NSIS (the normal install).** Everything the installer uses to recognise an earlier version contains `productName`: the folder `%LOCALAPPDATA%\Fretline`, the uninstall entry `…\Uninstall\Fretline` and the key `Software\villejokinen\Fretline`. A renamed update arrives through the updater, finds none of them and would install a second app next to the old one, on the same library. Two dangers would follow:
 
@@ -131,7 +131,7 @@ It runs before the new file association is written, because the old uninstaller 
 
 Never remove the hook from a later release (people skip versions), and never change the old name in it. If the app is renamed a second time, the hook has to look for both earlier names.
 
-**MSI.** Tauri makes the upgrade code from `productName`. Today's value is written down in `bundle.windows.wix.upgradeCode`, so Windows replaces the old version by itself. **Not solved yet:** the old Start menu and desktop shortcuts stay behind, dead, the new app gets no desktop shortcut, and `C:\Program Files\Fretline` keeps an uninstall shortcut.
+**MSI.** Tauri makes the upgrade code from `productName`. Today's value is written down in `bundle.windows.wix.upgradeCode`, so Windows replaces the old version by itself. It would still leave dead shortcuts: during an upgrade the old MSI keeps its shortcuts for the new one to overwrite, and under another name nothing does. `src-tauri/windows/old-name.wxs` removes them and the old folder, if empty, and keeps the desktop shortcut only for people who had one. It checks the name at install time and does nothing while that is Fretline. The rules for the hook hold for this file too.
 
 **Not covered: a renamed `-setup.exe` started by hand on a computer with the old MSI install.** Removing an MSI needs administrator rights, which this installer doesn't ask for, so both copies stay. The updater never does this: an MSI install gets MSI updates.
 
@@ -203,12 +203,23 @@ The installers came out as `Testname_0.13.0_x64-setup.exe` and `.msi`. They conf
 
 ## What the installer test showed
 
-First run, 2026-12-22, not complete:
+Run on 2026-12-23 on clean GitHub Windows runners, with installers built as "Fretline" and "Testname", version 0.99.0. All cases passed:
 
-- **MSI, same name:** passed.
-- **MSI, renamed:** one entry in Apps, `.fretline` opens the new app, the library is untouched. Dead shortcuts stay behind (see above).
-- **NSIS, all six cases:** no result yet. The test stopped before the update because it looked for the wrong file name.
-- **Upgrade code against the published MSIs:** no result yet. The test read empty values.
+| Case | Installed first | Then |
+|---|---|---|
+| `same-name` | v0.13.0 | An ordinary update. The uninstaller didn't run |
+| `rename` | v0.13.0 | The renamed update, with the updater's arguments; one more update; uninstall; install again |
+| `custom-folder` | v0.13.0 in a folder with a space, holding a file of the user's | The renamed update. Only the user's file stayed there |
+| `app-running` | v0.13.0, open | The renamed update. The old app was closed and the new one started |
+| `uninstaller-fails` | v0.13.0 with a broken, then a missing uninstaller | The renamed update installed next to a whole old copy. With the uninstaller back, the next update removed it |
+| `two-versions-back` | v0.11.0 | The renamed installer, silently |
+| `msi-same-name` | v0.13.0 MSI | An ordinary MSI update |
+| `msi-rename` | v0.13.0 MSI | The renamed MSI |
+| `msi-custom-folder` | v0.13.0 MSI in another folder, desktop shortcut removed | The renamed MSI |
+
+Each case checked the entries in Apps, that no shortcut is dead, that the desktop shortcut is there only if it was before, that `.fretline` opens the installed app, and that a song, a take and other files in both data folders are unchanged byte for byte. The renamed cases also checked that the old folder is gone. The MSIs of v0.13.0 and v0.11.0 carry the upgrade code written down in `tauri.conf.json`.
+
+Not shown by this test: the updater's own download and signature check, the installer's windows when started by hand, sign-in, Claude, and taskbar pins. Those are in the [test list](#4-test-on-an-installed-copy).
 
 ## Decisions for the owner
 
