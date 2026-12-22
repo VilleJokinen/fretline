@@ -50,12 +50,13 @@
   const open = $derived(sh.notes.filter((n) => !n.resolved).sort(byBar));
   const resolved = $derived(sh.notes.filter((n) => n.resolved).sort(byBar));
 
-  const fmt = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  // Made on first use: creating a date formatter costs tens of ms, and the dialog is mounted at startup.
+  let fmt: Intl.DateTimeFormat | undefined;
   function when(t: number): string {
     const min = Math.round((Date.now() - t) / 60_000);
     if (min < 1) return 'just now';
     if (min < 60) return `${min} min ago`;
-    return fmt.format(t);
+    return (fmt ??= new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })).format(t);
   }
 
   function add(e: SubmitEvent) {
