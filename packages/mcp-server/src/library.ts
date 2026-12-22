@@ -9,6 +9,7 @@ import { ToolError } from './errors.ts';
 import { atomicWrite, exists, isTmp, readJson } from './fs.ts';
 import { inside, songDir, ULID_RE } from './paths.ts';
 import { HEARTBEAT_STALE_MS } from './runtime.ts';
+import { PRODUCT_NAME } from './product.ts';
 
 const HISTORY_KEEP = 20;
 const TRASH_DAYS = 30;
@@ -182,12 +183,12 @@ export class Library {
     return new ToolError(
       'E_NOT_FOUND',
       gone
-        ? `Fretline stopped responding at ${gone} (closed or crashed), so shared song ${id} isn't open. ${what}`
-        : `Shared song ${id} isn't open in Fretline. ${what}`,
+        ? `${PRODUCT_NAME} stopped responding at ${gone} (closed or crashed), so shared song ${id} isn't open. ${what}`
+        : `Shared song ${id} isn't open in ${PRODUCT_NAME}. ${what}`,
       {
         hint: gone
-          ? 'Ask the user to restart Fretline and open the song (Library → Shared songs), then call get_song again.'
-          : 'Ask the user to open it in Fretline (Library → Shared songs) and stay online, then call get_song again.',
+          ? `Ask the user to restart ${PRODUCT_NAME} and open the song (Library → Shared songs), then call get_song again.`
+          : `Ask the user to open it in ${PRODUCT_NAME} (Library → Shared songs) and stay online, then call get_song again.`,
       },
     );
   }
@@ -297,7 +298,7 @@ export class Library {
     const s = await this.get(id);
     if (s.kind !== 'json') {
       throw new ToolError('E_NOT_JSON', `Song ${id} is an imported ${s.format} file, not Song JSON, so it can't be edited.`, {
-        hint: 'Ask the user to open it in Fretline and choose Edit: that makes an editable copy, "<title> (editable)", with its own id (list_songs). Or write a new song with create_song.',
+        hint: `Ask the user to open it in ${PRODUCT_NAME} and choose Edit: that makes an editable copy, "<title> (editable)", with its own id (list_songs). Or write a new song with create_song.`,
       });
     }
     return s;
@@ -347,7 +348,7 @@ export class Library {
     if (!f.editable)
       throw new ToolError(
         'E_EDITING',
-        'This shared song can’t be edited right now: Fretline is offline or the user can only listen to it.',
+        `This shared song can’t be edited right now: ${PRODUCT_NAME} is offline or the user can only listen to it.`,
       );
     const base =
       this.sharedSeen.get(id)?.get(baseRevision) ??
@@ -411,7 +412,8 @@ export class Library {
   async sharedNote(id: string, note: { bar: number; track?: string; text: string } | { resolve: string }): Promise<void> {
     const f = await this.sharedFile(id);
     if (!f) throw await this.sharedNotOpen(id, 'Notes go only to the shared song that is open; nothing was sent.');
-    if (!f.editable) throw new ToolError('E_EDITING', 'Fretline is offline from this shared song right now, so notes can’t be sent.');
+    if (!f.editable)
+      throw new ToolError('E_EDITING', `${PRODUCT_NAME} is offline from this shared song right now, so notes can’t be sent.`);
     if ('resolve' in note) {
       if (!f.notes?.some((n) => n.id === note.resolve))
         throw new ToolError('E_NOT_FOUND', `No note ${note.resolve} in this song. Call get_song for its notes.`);
@@ -473,7 +475,7 @@ export class Library {
   /** Move to trash/ (recoverable for 30 days). */
   async delete(id: string): Promise<{ id: string; title: string }> {
     if (isSharedId(id))
-      throw new ToolError('E_INVALID', 'Shared songs are left or deleted in Fretline (Library → Shared songs), not by Claude.');
+      throw new ToolError('E_INVALID', `Shared songs are left or deleted in ${PRODUCT_NAME} (Library → Shared songs), not by Claude.`);
     const dir = songDir(this.root, id);
     const s = await this.summary(id);
     if (!s) throw notFound(id);
