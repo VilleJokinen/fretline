@@ -79,6 +79,17 @@ With `fast-check`:
 - play / pause (Space) / stop, speed, zoom, loop toggle, looping a section at 50 %;
 - settings dialog (theme persists across reload; every section fits the dialog at the 1024×640 minimum window with nothing spilling sideways) and the stats panel;
 - tablet and phone layouts (`responsive.e2e.ts`): at widths from 320 to 1440 px no control is clipped or off screen, and touch targets are at least 44 px.
+- co-op editing with accounts (`coop.e2e.ts`, docs/28, docs/29), one browser context per account or device: sign-in with an emailed code, making a band room (refused without Bands), an invited account joining, live edits converging, a removed member keeping a personal copy, handing the room over, read-only once the owner's Bands has lapsed (and editable again after renewing), and sign out everywhere ending a second device's access;
+- shared songs (`shared.e2e.ts`, docs/22): carets, undo of your own change only, shared takes, history restore, notes on bars, copies.
+
+The last two need the local sync server. `playwright.config.ts` starts it (`e2e/sync-server.ts`: `wrangler dev` with accounts, the dev mail transport and a throwaway local D1 database) in CI, and locally with `E2E_SYNC=1`:
+
+```sh
+cd apps/desktop
+E2E_SYNC=1 bunx playwright test e2e/coop.e2e.ts e2e/shared.e2e.ts
+```
+
+The tests read sign-in codes from the server's log and set Bands (and clear the mail rate limits) in its local database with `wrangler d1 execute --local` (`e2e/sync.ts`). Each run uses new email addresses.
 
 The app exposes itself as `window.fretline`, which the tests read for state instead of scraping the score.
 

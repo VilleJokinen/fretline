@@ -79,9 +79,9 @@ test('the highway follows playback', async ({ page }) => {
   await page.getByRole('button', { name: 'Highway', exact: true }).click();
   await page.keyboard.press('Space');
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.playing)).toBe(true);
-  await page.waitForTimeout(800);
-  const ms = await page.evaluate(() => (window as any).fretline.clock.now());
-  expect(ms).toBeGreaterThan(300);
+  // The clock moves on. Polled rather than read after a fixed wait: starting the audio can take
+  // half a second on a busy CI runner (250–280 ms of playback after 800 ms there).
+  await expect.poll(() => page.evaluate(() => (window as any).fretline.clock.now()), { timeout: 10_000 }).toBeGreaterThan(300);
   await page.keyboard.press('Space');
 });
 

@@ -192,11 +192,11 @@ Limits: 50,000 ops and 4 MB per batch, 24 MB of keys per song, 200 songs and 32 
 
 ## Testing the app against a local server
 
-With `bun run dev:sync` running and the app's Vite dev server on port 5173 (an allowed origin):
+The app's e2e tests start their own server (`apps/desktop/e2e/sync-server.ts`, a throwaway database each run) in CI, and locally with `E2E_SYNC=1`:
 
 ```sh
 cd apps/desktop
-E2E_PORT=5173 FRETLINE_SYNC_URL=http://localhost:8787 bunx playwright test e2e/shared.e2e.ts
+E2E_SYNC=1 bunx playwright test e2e/coop.e2e.ts e2e/shared.e2e.ts
 ```
 
-It makes a song shared in one browser, joins with the link in another, edits in both, undoes and makes a copy. Without `FRETLINE_SYNC_URL` the test is skipped (CI has no sync server).
+`coop.e2e.ts` covers accounts and band rooms (sign-in, Bands, invites, removal, handover, read-only, sign out everywhere); `shared.e2e.ts` covers editing together, takes, history, notes and copies. See docs/11-testing.md#e2e.
