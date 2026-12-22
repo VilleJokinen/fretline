@@ -95,21 +95,38 @@ export function clockOffset(samples: readonly ClockSample[]): { offset: number; 
   return { offset: (best.before + best.after) / 2 - best.remote, rttMs: best.after - best.before };
 }
 
+/** First index in sorted `xs` whose value is ≥ `x`. */
+function lowerBound(xs: number[], x: number): number {
+  let lo = 0;
+  let hi = xs.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (xs[mid]! < x) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
 /**
  * The run's song-time → context-time anchor: `ctxMs ≈ anchor + songMs / speed`. Feed it the
  * position events of one continuous run (no seeks, no count-in); the median is robust to
  * the jitter of individual events.
  */
 export class AnchorEstimator {
+  /** In arrival order, for dropping the oldest. */
   private readonly diffs: number[] = [];
-  private sorted: number[] | null = null;
+  /** The same values kept sorted as they arrive: position events come every few ms while playing, and
+   * sorting a copy for each median (the anchor is read on every event) cost a noticeable share of the
+   * main thread on long runs. */
+  private readonly sorted: number[] = [];
   constructor(readonly speed = 1) {}
 
   add(songMs: number, ctxMs: number): void {
-    this.diffs.push(ctxMs - songMs / this.speed);
+    const d = ctxMs - songMs / this.speed;
+    this.diffs.push(d);
+    this.sorted.splice(lowerBound(this.sorted, d), 0, d);
     // Bounded memory on long runs: keep the most recent 4000 (about 40 s of events).
-    if (this.diffs.length > 4000) this.diffs.splice(0, this.diffs.length - 4000);
-    this.sorted = null;
+    if (this.diffs.length > 4000) this.sorted.splice(lowerBound(this.sorted, this.diffs.shift()!), 1);
   }
 
   get count(): number {
@@ -118,9 +135,8 @@ export class AnchorEstimator {
 
   /** NaN until the first sample. */
   get anchor(): number {
-    if (!this.diffs.length) return NaN;
-    this.sorted ??= [...this.diffs].sort((a, b) => a - b);
     const s = this.sorted;
+    if (!s.length) return NaN;
     const m = s.length >> 1;
     return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
   }
