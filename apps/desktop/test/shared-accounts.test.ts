@@ -4,10 +4,12 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { plugin } from 'bun';
 import { compileModule } from 'svelte/compiler';
+import { LIVE_PROTOCOL } from '@fretline/song-core/live';
 import { baseSong } from '../../../packages/song-core/test/helpers.ts';
 import { DAY, world } from '../../sync/test/rooms-world.ts';
 import {
   accountRooms,
+  addToRoom,
   createShared,
   deviceShared,
   joinShared,
@@ -190,6 +192,82 @@ describe('shared-songs store', () => {
     expect(store.list).toHaveLength(1);
     expect(store.list[0]!.key).not.toBe(b.joined.key);
     expect(f.added).toEqual([]);
+  });
+
+  /** Two bands (two songs and one) in Mikko's list, all seen; Ville then edits one song of the first. Counts the calls. */
+  async function markers() {
+    const b = await band();
+    const other = await createShared(SERVER, profile('ville'), baseSong(), undefined, b.ville);
+    const [solo] = await joinShared(parseInvite(other.link)!, profile('mikko'), b.mikko);
+    const second = await addToRoom(b.shared, baseSong());
+    const f = fakeApp(() => b.mikko);
+    const store = new mod.SharedSongs(f.app as never, new MemoryStore());
+    const mine = (r: SharedSong): SharedSong => ({ ...r, key: b.joined.key, role: 'editor', seen: 0, latest: 0 });
+    store['list'] = [mine(b.joined), mine(second), { ...solo!, seen: 0, latest: 0 }];
+    const room = w.roomFor(b.shared.room).room;
+    const ville = room.members().find((m) => m.role === 'owner')!;
+    const edit = (id: string, agent?: 'claude') =>
+      room.order(ville, LIVE_PROTOCOL, second.song, { id, ops: [{ k: 'meta/title', v: id }], author: { agent } });
+    edit('one');
+    const calls: string[] = [];
+    const pass = globalThis.fetch;
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      calls.push(url.split(/\/rooms\/[^/]+\//)[1]!.replace(/^history\/.*/, 'history'));
+      return pass(url, init);
+    }) as typeof fetch;
+    const seen = () => store.list.map((x) => [store.isChanged(x), x.changedBy, x.changedAt]);
+    return { ...b, store, second, solo: solo!, room, edit, calls, seen };
+  }
+
+  test('changed markers: one call per band, however many songs', async () => {
+    const m = await markers();
+    await m.store.checkChanges(true);
+    expect(m.calls).toEqual(['songs/list', 'songs/list']);
+    const changed = [true, 'ville', w.now()];
+    expect(m.seen()).toEqual([[false, undefined, undefined], changed, [false, undefined, undefined]]);
+    // At most every 2 minutes unless asked for.
+    await m.store.checkChanges();
+    expect(m.calls).toHaveLength(2);
+    m.edit('two', 'claude');
+    await m.store.checkChanges(true);
+    expect(m.store.list[1]).toMatchObject({ seen: 0, latest: 2, changedBy: 'Claude (for ville)' });
+    // The song open here needs no asking, nor does a band with nothing else in it.
+    m.calls.length = 0;
+    m.store.conn = { shared: { id: m.solo.id } } as never;
+    await m.store.checkChanges(true);
+    expect(m.calls).toEqual(['songs/list']);
+    // One band gone (or unreachable) doesn't stop the others.
+    m.room.deleteAll(null);
+    m.store.conn = null;
+    m.calls.length = 0;
+    await m.store.checkChanges(true);
+    expect(m.calls).toEqual(['songs/list', 'songs/list']);
+    expect(m.store.list).toHaveLength(3);
+  });
+
+  test('changed markers on a server without the songs list: each song’s history, the same result', async () => {
+    const m = await markers();
+    const pass = globalThis.fetch;
+    // What a server from before the songs list answers: it takes the call for "add a song" and finds none.
+    for (const [status, error] of [
+      [400, 'Bad song id.'],
+      [403, 'Viewers cannot add songs.'],
+    ] as const) {
+      globalThis.fetch = (async (url: string, init?: RequestInit) => {
+        const res = await pass(url, init);
+        return url.endsWith('/songs/list') ? Response.json({ error }, { status }) : res;
+      }) as typeof fetch;
+      m.calls.length = 0;
+      m.edit(`edit ${status}`);
+      await m.store.checkChanges(true);
+      expect(m.calls).toEqual(['songs/list', 'history', 'history', 'songs/list', 'history']);
+      expect(m.seen()).toEqual([
+        [false, undefined, undefined],
+        [true, 'ville', w.now()],
+        [false, undefined, undefined],
+      ]);
+      expect(m.store.list[1]!.latest).toBe(m.room.seqOf(m.second.song)!);
+    }
   });
 
   test('read-only rooms say why editing is off', async () => {

@@ -190,6 +190,7 @@ All bodies are JSON. `key` is a device key, returned when a room is created or j
 | `POST /api/rooms/:room/invites/list` | `{ key }` (owner) | `{ invites: [{ id, role, uses, expires }] }` |
 | `DELETE /api/rooms/:room/invites/:id` | `{ key }` (owner) | `{ invites }` |
 | `POST /api/rooms/:room/songs` | `{ key, id, keys }` | `{ ok }` |
+| `POST /api/rooms/:room/songs/list` | `{ key }` | `{ songs, members }`: every song with its newest version (`{ id, seq, user?, agent?, at? }`); `user`, `agent` and `at` say who made it and when, and are missing while nobody has edited the song since it was shared. Reads one log row per song, so it is the cheap way to see what changed |
 | `DELETE /api/rooms/:room/songs/:song` | `{ key }` | `{ ok }` |
 | `DELETE /api/rooms/:room/members/:id` | `{ key }` (the owner removes anyone; anyone removes themselves) | `{ ok }` |
 | `POST /api/rooms/:room/history/:song` | `{ key }` | `{ sessions, members }`: editing sessions, newest first (`{ user, agent?, from, to, start, end, batches }`) |

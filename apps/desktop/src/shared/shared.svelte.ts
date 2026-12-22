@@ -34,6 +34,7 @@ import {
   addToRoom,
   deviceShared,
   sibling,
+  songHeads,
   historyOf,
   inviteIdOf,
   keysAt,
@@ -347,37 +348,68 @@ export class SharedSongs {
 
   /**
    * Who changed the songs not open here, and whether they changed since this device showed them
-   * (the library's marker). From each song's editing sessions; at most every 2 minutes.
+   * (the library's marker). One call per room, or one per song on an older server; at most every
+   * 2 minutes.
    */
   async checkChanges(force = false): Promise<void> {
     if (!force && Date.now() - this.checkedAt < 120_000) return;
     this.checkedAt = Date.now();
-    let changed = false;
+    const rooms = new Map<string, SharedSong[]>();
     for (const x of this.list) {
       if (x.id === this.conn?.shared.id) continue;
+      const k = `${x.server} ${x.room} ${x.key}`;
+      rooms.set(k, [...(rooms.get(k) ?? []), x]);
+    }
+    let changed = false;
+    for (const records of rooms.values()) {
       try {
-        const { sessions, members } = await historyOf(x);
-        const last = sessions[0];
-        if (!last) continue;
-        const m = members.find((y) => y.id === last.user);
-        const mine = last.user === (x.me ?? this.app.settings.profile.id);
-        const name = mine ? 'You' : (m?.name ?? 'Someone who left');
-        const patch: Partial<SharedSong> = {
-          latest: Math.max(last.to, x.latest ?? 0),
-          changedBy: last.agent === 'claude' ? `Claude (for ${name})` : name,
-          changedAt: last.end,
-        };
-        // A record from before this was tracked: what is there now counts as seen.
-        if (x.seen === undefined && x.latest === undefined) patch.seen = patch.latest!;
-        if (patch.latest !== x.latest || patch.changedBy !== x.changedBy || patch.changedAt !== x.changedAt) {
-          this.update(x.id, patch);
-          changed = true;
-        }
+        const r = await songHeads(records[0]!);
+        if (!r) changed = (await this.checkBySong(records)) || changed;
+        else
+          for (const x of records) {
+            const h = r.songs.find((y) => y.id === x.song);
+            if (h?.user !== undefined && h.at !== undefined)
+              changed = this.changedTo(x.id, { seq: h.seq, user: h.user, agent: h.agent, at: h.at }, r.members) || changed;
+          }
       } catch {
-        /* offline, or no longer in it: the marker stays as it was */
+        /* offline, or no longer in it: the markers stay as they were */
       }
     }
     if (changed) await this.app.refreshLibrary();
+  }
+
+  /** The same from a server without the songs list: the newest editing session of each song. */
+  private async checkBySong(records: SharedSong[]): Promise<boolean> {
+    let changed = false;
+    for (const x of records) {
+      try {
+        const { sessions, members } = await historyOf(x);
+        const last = sessions[0];
+        if (last) changed = this.changedTo(x.id, { seq: last.to, user: last.user, agent: last.agent, at: last.end }, members) || changed;
+      } catch {
+        /* this one's marker stays as it was */
+      }
+    }
+    return changed;
+  }
+
+  /** Note a song's newest version and who made it. False when that was known already. */
+  private changedTo(id: string, last: { seq: number; user: string; agent?: 'claude'; at: number }, members: Member[]): boolean {
+    // As it is now: it may have been opened, or removed, while the server answered.
+    const x = this.byId(id);
+    if (!x || id === this.conn?.shared.id) return false;
+    const mine = last.user === (x.me ?? this.app.settings.profile.id);
+    const name = mine ? 'You' : (members.find((m) => m.id === last.user)?.name ?? 'Someone who left');
+    const patch: Partial<SharedSong> = {
+      latest: Math.max(last.seq, x.latest ?? 0),
+      changedBy: last.agent === 'claude' ? `Claude (for ${name})` : name,
+      changedAt: last.at,
+    };
+    // A record from before this was tracked: what is there now counts as seen.
+    if (x.seen === undefined && x.latest === undefined) patch.seen = patch.latest!;
+    if (patch.latest === x.latest && patch.changedBy === x.changedBy && patch.changedAt === x.changedAt) return false;
+    this.update(id, patch);
+    return true;
   }
 
   /** The live song when `id` is the connected one (newer than the cache). */
