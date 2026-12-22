@@ -54,6 +54,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 ### Fixed
 
 - Shared songs: when the app had to catch up with the room (it noticed it had missed an edit), it kept showing "online" until the old connection finished closing, about 10 seconds. Meanwhile your edits waited unsent, bandmates saw you as offline, and their carets didn't reach you. It now goes offline at once and reconnects, as after a dropped connection.
+- Sync server with accounts: shared takes downloaded from the server came back corrupted (binary audio was read as text on its way through the room gate). They now pass through untouched, without holding the whole file in memory.
 - Recording: a dropout (the input falling behind or a driver discontinuity) no longer shifts the rest of a take early; the lost time is filled with silence. Interfaces that only offer 24-bit samples or no default format open, devices without a usable default format are listed, an input whose id changed (another USB port) is found again by its name with its latency offset, and a take that finished after the song was switched no longer replaces that song's other takes.
 - Changing a track's sound while the song plays no longer stops playback: it keeps playing from the same place with the new sound.
 - Import (Guitar Pro, MusicXML): a part played again after a repeat or jump back keeps its own time signature and tempo. Before, it took them from the part played before it, so some files with a repeat over a time signature change would not import, and a part after a tempo change inside a repeat played at the wrong tempo.
@@ -68,6 +69,14 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - Settings → Help → Report a problem: builds a short report (app version, system, audio setup, recent errors, last crash) that you read and can edit, then Copy or Email support. Nothing is sent automatically. The support address is still a placeholder.
 - Crash capture: Rust panics go to `logs/crash.log`, and JS errors, unhandled rejections and console warnings to `logs/app.log` (the browser build keeps recent errors in the browser). Emails, tokens and user names in paths are removed before anything is written. After a crash, the next start offers to report it.
 - Browser version: an Ogg backing clip the browser can't decode (Safari) says so instead of calling the file damaged, and a browser without raw-deflate decompression gets an update-your-browser message for compressed zip files.
+
+### Changed
+
+- Takes in shared songs upload as FLAC instead of WAV, in the desktop app and the browser build: lossless, and about two thirds of the size and upload time or less. They are still kept as WAV on each device, and takes shared as WAV by older versions keep playing ([ADR-0015](docs/adr/0015-flac-for-shared-takes.md)).
+
+### Fixed
+
+- FLAC export could write files far larger than the WAV for loud 24-bit stems; it now uses the app's own encoder instead of `flacenc`.
 
 ### Removed
 

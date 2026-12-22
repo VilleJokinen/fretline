@@ -52,9 +52,9 @@ The click path includes the output latency, which a real take also has to wait f
 
 **Status.** FLAC is built (Settings → General → Exports → Export format, default WAV). MP3 is not, see below.
 
-**Scope.** The export dialog gets a format choice for stems and the mix. WAV stays the default and the only format used for takes inside the library.
+**Scope.** The export dialog gets a format choice for stems and the mix. WAV stays the default and the only format used for takes inside the library. (Shared takes travel to the sync server as FLAC and are stored as WAV again on arrival, [ADR-0015](adr/0015-flac-for-shared-takes.md).)
 
-**FLAC.** Lossless, so it replaces WAV where size matters. Encode in Rust with a pure-Rust encoder (`flacenc`, Apache-2.0, fits GPL-3.0). The webview sends the stem as it does now (24-bit PCM through the existing write command); `export_write` sees a `.flac` file name and encodes those WAV bytes in Rust (`src-tauri/src/flac.rs`), so there is no new command. Memory stays one stem at a time. **No tags:** `flacenc` 0.5 cannot write Vorbis comments; the track name is in the file name. Adding tags means a small metadata-block writer of our own.
+**FLAC.** Lossless, so it replaces WAV where size matters. Encode in Rust with our own small encoder (fixed predictors and Rice codes, about `flac -1`; [ADR-0015](adr/0015-flac-for-shared-takes.md) says why `flacenc` was dropped). The webview sends the stem as it does now (24-bit PCM through the existing write command); `export_write` sees a `.flac` file name and encodes those WAV bytes in Rust (`src-tauri/src/flac.rs`), so there is no new command. Memory stays one stem at a time. **No tags:** the encoder writes no Vorbis comments; the track name is in the file name. Adding tags means a small metadata-block writer of our own.
 
 **MP3.** Needs an encoder, and the choice is the real decision:
 
