@@ -1,5 +1,16 @@
 import { describe, expect, test } from 'bun:test';
-import { analyzeCalibration, clickOffsetsMs, clickSamples, findClick, needsConfirm, summarize } from '../src/recording/calibrate.ts';
+import {
+  analyzeCalibration as analyze,
+  calibrationProblem,
+  CLICK_COUNT,
+  clickOffsetsMs,
+  clickSamples,
+  findClick,
+  needsConfirm,
+  summarize,
+} from '../src/recording/calibrate.ts';
+
+const analyzeCalibration = (...a: Parameters<typeof analyze>) => analyze(...a).result;
 
 const RATE = 48000;
 
@@ -47,7 +58,7 @@ describe('calibration', () => {
     expect(Math.abs(r.latencyMs - 14.3)).toBeLessThan(0.4);
     expect(r.offsetMs).toBe(-r.latencyMs);
     expect(r.spreadMs).toBeLessThan(0.3);
-    expect(r.used).toBe(8);
+    expect(r.used).toBe(CLICK_COUNT);
     expect(r.noisy).toBe(false);
   });
 
@@ -64,14 +75,14 @@ describe('calibration', () => {
   });
 
   test('median ignores a click found at a wrong place', () => {
-    const lat = [10, 10, 10, 10, 10, 10, 10, 10].map((v, k) => (k === 3 ? 90 : v));
+    const lat = Array.from({ length: CLICK_COUNT }, (_, k) => (k === 3 ? 90 : 10));
     const r = analyzeCalibration(raw(synth({ lenMs: 7000, firstMs: 550, latencyMs: lat })), mapping, scheduledAt(1500))!;
     expect(r.latencyMs).toBeCloseTo(10, 0);
-    expect(r.used).toBe(7);
+    expect(r.used).toBe(CLICK_COUNT - 1);
   });
 
   test('jittery clicks report a large spread and are flagged noisy', () => {
-    const lat = [10, 14, 7, 13, 8, 15, 6, 12];
+    const lat = [10, 14, 7, 13, 8, 15, 6, 12, 9, 13];
     const r = analyzeCalibration(raw(synth({ lenMs: 7000, firstMs: 550, latencyMs: lat })), mapping, scheduledAt(1500))!;
     expect(r.spreadMs).toBeGreaterThan(2);
     expect(r.noisy).toBe(true);
@@ -79,7 +90,7 @@ describe('calibration', () => {
 
   test('silence or too few clicks gives no result', () => {
     expect(analyzeCalibration(raw(new Float32Array(RATE * 7)), mapping, scheduledAt(1500))).toBeNull();
-    const few = synth({ lenMs: 7000, firstMs: 550, latencyMs: 10, skip: [0, 1, 2, 3] });
+    const few = synth({ lenMs: 7000, firstMs: 550, latencyMs: 10, skip: [0, 1, 2, 3, 4, 5] });
     expect(analyzeCalibration(raw(few), mapping, scheduledAt(1500))).toBeNull();
     // Noise only.
     expect(
@@ -104,6 +115,36 @@ describe('calibration', () => {
     expect(r.used).toBe(5);
     expect(r.latencyMs).toBe(10);
     expect(summarize([hit(10), hit(10), hit(10), hit(10), null, null, null, null])).toBeNull();
+  });
+
+  test('latencies up to 400 ms (Bluetooth, badly reported output) are found', () => {
+    for (const lat of [250, 390]) {
+      const r = analyzeCalibration(raw(synth({ lenMs: 7500, firstMs: 550, latencyMs: lat, noise: 0.02 })), mapping, scheduledAt(1500))!;
+      expect(Math.abs(r.latencyMs - lat)).toBeLessThan(0.5);
+    }
+  });
+
+  test('a latency past the window never locks onto the previous click', () => {
+    // 480 ms late: with an even 500 ms beat the previous click would sit 20 ms early in every window.
+    // The uneven gaps leave nothing consistent to find.
+    expect(analyzeCalibration(raw(synth({ lenMs: 7500, firstMs: 550, latencyMs: 480 })), mapping, scheduledAt(1500))).toBeNull();
+  });
+
+  test('the click gaps are uneven and never shorter than the search window', () => {
+    const o = clickOffsetsMs();
+    expect(o).toHaveLength(CLICK_COUNT);
+    const gaps = o.slice(1).map((t, k) => t - o[k]!);
+    expect(new Set(gaps).size).toBe(gaps.length);
+    expect(Math.min(...gaps)).toBeGreaterThan(420);
+  });
+
+  test('each failure says what to try', () => {
+    expect(calibrationProblem({ result: null, found: 0, total: 10 }, true)).toContain('heard nothing');
+    expect(calibrationProblem({ result: null, found: 0, total: 10 }, false)).toContain('No clicks reached the input');
+    expect(calibrationProblem({ result: null, found: 3, total: 10 }, false)).toContain('Only 3 of 10 clicks');
+    expect(calibrationProblem({ result: null, found: 8, total: 10 }, false)).toContain('different delays');
+    const few = analyze(raw(synth({ lenMs: 7000, firstMs: 550, latencyMs: 10, skip: [0, 1, 2, 3, 4, 5, 6] })), mapping, scheduledAt(1500));
+    expect(few).toMatchObject({ result: null, found: 3, total: CLICK_COUNT });
   });
 
   test('replacement asks only when far from the stored offset', () => {
