@@ -1,7 +1,7 @@
 // Cloud backup of personal songs (and optionally their takes) for signed-in Pro or Bands
 // accounts. The list lives in D1, the bytes in R2 under `backup/<account>/…`, so deleting an
-// account is one prefix. Writing needs Pro or Bands (with the 7-day grace); reading never does:
-// a lapsed plan must not lock anyone out of their own songs.
+// account is one prefix. Writing needs Pro or Bands (with the 7-day grace); reading and deleting
+// never do: a lapsed plan must not lock anyone out of their own songs, or keep them here.
 //
 // Conflicts: every song carries the SHA-256 of its bytes. A write names the hash it was based on
 // (`base`); if the stored song has changed since, the write is refused with 409 and the stored
@@ -268,6 +268,19 @@ export class Backups {
     await this.db.run('UPDATE backup_songs SET deleted = ? WHERE account = ? AND id = ? AND deleted IS NULL', this.now(), account, id);
   }
 
+  /** Mark every song deleted, as `deleteSong` does for one. Allowed without a plan. */
+  async deleteSongs(me: Me): Promise<void> {
+    await this.schema();
+    const account = me.account.id;
+    const takes = await this.db.all('SELECT song, id FROM backup_takes WHERE account = ?', account);
+    for (let i = 0; i < takes.length; i += 1000)
+      await this.store().delete(takes.slice(i, i + 1000).map((t) => takeKey(account, t.song as string, t.id as string)));
+    await this.db.batch([
+      ['DELETE FROM backup_takes WHERE account = ?', account],
+      ['UPDATE backup_songs SET deleted = ? WHERE account = ? AND deleted IS NULL', this.now(), account],
+    ]);
+  }
+
   private async dropTakes(account: string, song: string): Promise<void> {
     const takes = await this.db.all('SELECT id FROM backup_takes WHERE account = ? AND song = ?', account, song);
     if (!takes.length) return;
@@ -360,7 +373,7 @@ export class Backups {
       takes,
       note:
         'Song contents are base64 (`data`). Take recordings are listed without their audio.' +
-        (left ? ` ${left} songs are too many to include here: restore them in the app (Settings → Account → Restore) or ask support.` : ''),
+        (left ? ` ${left} songs are too many to include here: restore them in the app (Settings → Account → Cloud backup) or ask support.` : ''),
     };
   }
 
@@ -383,19 +396,21 @@ export class Backups {
     ]);
   }
 
-  /** Daily: songs deleted more than 30 days ago. */
+  /** Daily: songs deleted more than 30 days ago. In rounds: one account can delete thousands at once. */
   async purge(): Promise<void> {
     await this.schema();
     if (!this.blobs) return;
-    const old = await this.db.all(
-      'SELECT account, id FROM backup_songs WHERE deleted IS NOT NULL AND deleted < ? LIMIT 1000',
-      this.now() - BACKUP_LIMITS.deletedKeepMs,
-    );
-    if (!old.length) return;
-    await this.blobs.delete(old.map((r) => songKey(r.account as string, r.id as string)));
-    await this.db.batch(
-      old.map((r): Stmt => ['DELETE FROM backup_songs WHERE account = ? AND id = ?', r.account as string, r.id as string]),
-    );
+    for (let round = 0; round < 10; round++) {
+      const old = await this.db.all(
+        'SELECT account, id FROM backup_songs WHERE deleted IS NOT NULL AND deleted < ? LIMIT 1000',
+        this.now() - BACKUP_LIMITS.deletedKeepMs,
+      );
+      if (!old.length) return;
+      await this.blobs.delete(old.map((r) => songKey(r.account as string, r.id as string)));
+      await this.db.batch(
+        old.map((r): Stmt => ['DELETE FROM backup_songs WHERE account = ? AND id = ?', r.account as string, r.id as string]),
+      );
+    }
   }
 }
 

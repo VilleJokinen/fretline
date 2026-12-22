@@ -2,6 +2,7 @@
 // song contents are never logged.
 //
 //   GET    /api/backup                         → { songs, takes, used, quota, canWrite }
+//   DELETE /api/backup                         → { ok }: every song, as DELETE of each
 //   PUT    /api/backup/songs/:id               { title, artist?, format, fileName, base, data (base64) } → { song }
 //   GET    /api/backup/songs/:id               → { song, data (base64) }
 //   DELETE /api/backup/songs/:id               → { ok }
@@ -44,6 +45,9 @@ export async function handleBackup(
     switch (route) {
       case 'GET ':
         return json(await backups.list(me));
+      case 'DELETE ':
+        await backups.deleteSongs(me);
+        return json({ ok: true });
       case 'PUT songs/:a': {
         const body = await jsonBody(req);
         if (typeof body.data !== 'string') throw new BackupError(400, 'No song data.');
