@@ -1039,13 +1039,19 @@ export class AlphaTabPlayer {
     clearTimeout(this.fillTimer);
     if (!this.builder.missing) return;
     const step = () => {
-      if (this.builder.missing > 1) {
-        this.builder.fill(1);
-        this.fillTimer = setTimeout(step);
-      } else void this.score;
+      if (this.fillOne()) this.fillTimer = setTimeout(step);
     };
     this.fillTimer = setTimeout(step, FILL_AFTER_MS);
   }
+
+  /** Complete one track that isn't shown; false when none was missing. */
+  private fillOne(): boolean {
+    if (!this.builder.missing) return false;
+    if (this.builder.missing > 1) this.builder.fill(1);
+    else void this.score;
+    return true;
+  }
+
   /** When the last auditioned beat stops sounding (performance.now()): loading MIDI would cut it off. */
   private auditionEndsAt = 0;
 
@@ -1056,10 +1062,16 @@ export class AlphaTabPlayer {
     // whose bars changed, gets it at once.
     const pause = this.midiCostMs > LONG_MIDI_MS && !this.barsChanged ? MIDI_AFTER_TYPING_MS : 0;
     const wait = Math.min(2000, Math.max(this.midiAfterMs, pause, this.auditionEndsAt - performance.now()));
-    this.midiTimer = setTimeout(() => {
+    // The MIDI needs every track: complete them first, each in a task of its own.
+    const step = () => {
+      if (this.fillOne()) {
+        this.midiTimer = setTimeout(step);
+        return;
+      }
       this.midiTimer = undefined;
       this.flushMidi();
-    }, wait);
+    };
+    this.midiTimer = setTimeout(step, wait);
   }
 
   /** Bring the MIDI and the timeline up to date with the last edit now, for a command that goes by bars or ticks. */
