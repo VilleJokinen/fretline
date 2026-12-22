@@ -15,6 +15,7 @@ import { crc32, readZip, writeZip } from '../src/library/zip.ts';
 import { addClip, clipFromImport, emptyClips } from '../src/backing/clips.ts';
 import { addTake, emptyTakes, keepTakes, setOffset, takeBytes, type Take } from '../src/recording/takes.ts';
 import { encodeWav } from '../src/recording/wav.ts';
+import { PRODUCT_NAME } from '../../../product-name.ts';
 
 const enc = (s: string) => new TextEncoder().encode(s);
 const SONG = readFileSync(new URL('../../../packages/fixtures/valid/riff-drop-c-sharp.json', import.meta.url));
@@ -187,8 +188,8 @@ describe('song bundles', () => {
 
   test('rejects non-bundles and newer bundles', async () => {
     await expect(readBundle(zip({ 'song.json': SONG }))).rejects.toThrow('bundle.json is missing');
-    await expect(readBundle(zip({ 'bundle.json': '{"format":"other"}', 'song.json': SONG }))).rejects.toThrow('not a Fretline');
-    await expect(readBundle(zip({ 'bundle.json': manifest({ version: 2 }), 'song.json': SONG }))).rejects.toThrow('newer Fretline');
+    await expect(readBundle(zip({ 'bundle.json': '{"format":"other"}', 'song.json': SONG }))).rejects.toThrow(`not a ${PRODUCT_NAME}`);
+    await expect(readBundle(zip({ 'bundle.json': manifest({ version: 2 }), 'song.json': SONG }))).rejects.toThrow(`newer ${PRODUCT_NAME}`);
     await expect(readBundle(zip({ 'bundle.json': manifest() }))).rejects.toThrow('no song file');
     await expect(readBundle(zip({ 'bundle.json': manifest(), 'song.json': SONG, 'source.gp5': 'x' }))).rejects.toThrow('more than one');
   });

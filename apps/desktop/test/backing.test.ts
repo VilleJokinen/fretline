@@ -20,6 +20,7 @@ import { estimateTempo, firstBeat, gridError, markBeatOffset, nearestOnset, snap
 import { detectOnsets } from '../src/recording/onsets.ts';
 import { scheduleFromStart } from '../src/backing/export.ts';
 import { BackingImportError, computePeaks, describeImportError, encodePeaks, parsePeaks } from '../src/backing/backend.ts';
+import { PRODUCT_NAME } from '../../../product-name.ts';
 
 const imported = (over: Partial<ImportedFile> = {}): ImportedFile => ({
   id: '01JGA',
@@ -120,7 +121,7 @@ describe('import errors', () => {
   test('each error has a message', () => {
     expect(
       describeImportError(BackingImportError.from('{"code":"unsupported","detail":"WMA isn\'t supported"}'), 'Intro.wma').body,
-    ).toStartWith("WMA isn't supported. Fretline reads MP3");
+    ).toStartWith(`WMA isn't supported. ${PRODUCT_NAME} reads MP3`);
     expect(describeImportError(BackingImportError.from('{"code":"too-large","bytes":1503238553}'), 'Full concert.flac').body).toStartWith(
       '1.4 GB. Backing tracks are limited to 200.0 MB and 15 minutes',
     );

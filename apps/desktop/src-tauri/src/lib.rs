@@ -570,13 +570,13 @@ fn export_dirs() -> &'static Mutex<std::collections::HashSet<PathBuf>> {
     DIRS.get_or_init(Default::default)
 }
 
-/// Where exports go when the user hasn't picked a folder: `Downloads/Fretline`
+/// Where exports go when the user hasn't picked a folder: `Downloads/<product name>`
 /// (under the home folder if there is no Downloads).
 fn default_export_parent() -> Result<PathBuf, String> {
     let base = dirs::download_dir()
         .or_else(dirs::home_dir)
         .ok_or("no Downloads folder")?;
-    Ok(base.join("Fretline"))
+    Ok(base.join(paths::PRODUCT_NAME))
 }
 
 /// Make `<parent>/<title> <stamp>`. `parent` is the folder chosen in Settings, or the default.
@@ -1307,7 +1307,7 @@ pub fn run() {
             updater::update_install
         ])
         .build(tauri::generate_context!())
-        .expect("error while building Fretline")
+        .expect(concat!("error while building ", env!("PRODUCT_NAME")))
         .run(|app, event| {
             // macOS hands opened files to the running app as URLs, at launch too.
             #[cfg(target_os = "macos")]

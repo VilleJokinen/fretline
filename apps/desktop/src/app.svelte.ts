@@ -157,6 +157,7 @@ import type { BackingBackend } from './backing/backend.ts';
 import { newCrashSinceLastRun } from './support/diagnostics.ts';
 import { BackingSession } from './backing/session.svelte.ts';
 import { keepTakes, parseTakes, removeTake, serializeTakes, takeBytes, trackKey, type Take, type TakesFile } from './recording/takes.ts';
+import { PRODUCT_NAME } from './product.ts';
 
 /** The toast's button. `dismiss` runs when the toast goes away without it being pressed. */
 export interface ToastAction {
@@ -896,7 +897,7 @@ export class App {
     try {
       const info = await up.checkForUpdate();
       if (shouldOffer(info, this.settings.updates.skipVersion, manual)) this.update = info;
-      else if (manual) this.notify(info ? 'Update skipped.' : 'Fretline is up to date.');
+      else if (manual) this.notify(info ? 'Update skipped.' : `${PRODUCT_NAME} is up to date.`);
     } catch (e) {
       console.error(e);
       if (manual) this.updateError = String(e);
@@ -1428,7 +1429,7 @@ export class App {
       if (await this.shared.loadHistory()) this.historyOpen = true;
       return;
     }
-    if (!cur || !this.canShowHistory) return this.notify('Only your library’s Fretline songs (Song JSON) keep a history.');
+    if (!cur || !this.canShowHistory) return this.notify(`Only your library’s ${PRODUCT_NAME} songs (Song JSON) keep a history.`);
     await this.flushSave();
     this.revisions = await this.library.history!(cur.id);
     this.historyOpen = true;
@@ -2078,7 +2079,7 @@ export class App {
     const cur = this.current;
     if (!ed || !cur) return;
     if (!this.claude) {
-      this.notify('Ask Claude needs the desktop app (Claude reads the selection through Fretline’s MCP server).');
+      this.notify(`Ask Claude needs the desktop app (Claude reads the selection through ${PRODUCT_NAME}’s MCP server).`);
       return;
     }
     const r = this.editSelection;
@@ -2092,7 +2093,7 @@ export class App {
     const track = ed.song.tracks.find((t) => t.id === r.trackId)?.name ?? r.trackId;
     const span = r.from.bar === r.to.bar ? where(r.from.bar) : `${where(r.from.bar)} to ${where(r.to.bar)}`;
     const prompt =
-      `In Fretline, I've selected ${span} on the ${track} track of "${ed.song.meta.title}" in the tab editor. ` +
+      `In ${PRODUCT_NAME}, I've selected ${span} on the ${track} track of "${ed.song.meta.title}" in the tab editor. ` +
       'Read it with get_selection, then: ';
     try {
       await navigator.clipboard.writeText(prompt);
@@ -2140,7 +2141,8 @@ export class App {
     if (ed.song === before) return false;
     this.harmonizeStrip = { song: ed.song, text: out.message };
     if (refine) {
-      if (!this.claude) this.notify('Refine with Claude needs the desktop app (Claude reads the song through Fretline’s MCP server).');
+      if (!this.claude)
+        this.notify(`Refine with Claude needs the desktop app (Claude reads the song through ${PRODUCT_NAME}’s MCP server).`);
       else {
         await this.flushSave();
         try {
@@ -2732,7 +2734,7 @@ export class App {
    */
   private async offerCrashReport(): Promise<void> {
     if (!(await newCrashSinceLastRun())) return;
-    this.notify('Fretline closed unexpectedly last time.', {
+    this.notify(`${PRODUCT_NAME} closed unexpectedly last time.`, {
       label: 'Report a problem',
       run: () => this.openHelp(),
     });
@@ -2981,7 +2983,7 @@ export class App {
       return this.songData ? this.shared.blocker : 'This shared song hasn’t loaded yet.';
     }
     if (cur && cur.format !== 'json' && cur.source !== 'builtin' && this.library.saveSong) return null; // converted on Edit
-    if (!cur || !this.songData) return 'Only Fretline songs (Song JSON) can be edited.';
+    if (!cur || !this.songData) return `Only ${PRODUCT_NAME} songs (Song JSON) can be edited.`;
     if (cur.source === 'builtin' && !this.library.saveSong) return 'The example songs can’t be edited.';
     return null; // an example song is copied on Edit
   }
@@ -3553,7 +3555,7 @@ export class App {
       const what = describeChanges(r.changes);
       report(
         true,
-        `Drafted for review: ${what}. Nothing was sent to the band yet; ${who} accepts or discards the draft in Fretline.`,
+        `Drafted for review: ${what}. Nothing was sent to the band yet; ${who} accepts or discards the draft in ${PRODUCT_NAME}.`,
         true,
       );
       if (this.drafts.viewing(c.songId)) void this.showReviewSong();

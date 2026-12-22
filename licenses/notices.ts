@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { licenseFiles, normalise, resolve } from './files.ts';
 import { type Flavour, loadCargo, npmLicense, packageDir, ROOT, shippedNpm, standardText, TEXTS, TextTable } from './inventory.ts';
 import { choices } from './spdx.ts';
+import { PRODUCT_NAME } from '../product-name.ts';
 
 export const COPYRIGHT = 'Copyright © 2026 Ville Jokinen';
 export const REPO = 'https://github.com/VilleJokinen/fretline';
@@ -39,9 +40,9 @@ export interface Notices {
 }
 
 const DESCRIPTION: Record<Flavour, string> = {
-  desktop: 'the Fretline desktop app for Windows',
-  web: 'the Fretline web app',
-  mcp: 'the Fretline MCP server (the standalone fretline-mcp binary and the fretline.mcpb Claude Desktop extension)',
+  desktop: `the ${PRODUCT_NAME} desktop app for Windows`,
+  web: `the ${PRODUCT_NAME} web app`,
+  mcp: `the ${PRODUCT_NAME} MCP server (the standalone fretline-mcp binary and the fretline.mcpb Claude Desktop extension)`,
 };
 
 /** Notes for npm packages, keyed by name. `{version}` is filled in. */
@@ -143,7 +144,7 @@ const EXTRAS: Extra[] = [
       note:
         'Compiled into the standalone fretline-mcp binary (not the .mcpb extension, which runs on Node). ' +
         'Statically links JavaScriptCore/WebKit (LGPL-2) and the libraries listed in its licence below. ' +
-        "To relink it with a modified JavaScriptCore, build Bun from source as its licence describes, then run Fretline's " +
+        `To relink it with a modified JavaScriptCore, build Bun from source as its licence describes, then run ${PRODUCT_NAME}'s ` +
         'packages/mcp-server build with it.',
     },
     texts: ['@texts/bun-LICENSE.md', '@texts/LGPL-2.1.txt'],
@@ -259,7 +260,7 @@ export function collect(flavour: Flavour): Notices {
   const version = appVersion();
   return {
     flavour,
-    app: { name: 'Fretline', version, copyright: COPYRIGHT, license: 'GPL-3.0-or-later', source: `${REPO}/tree/v${version}` },
+    app: { name: PRODUCT_NAME, version, copyright: COPYRIGHT, license: 'GPL-3.0-or-later', source: `${REPO}/tree/v${version}` },
     components,
     texts: texts.list,
   };

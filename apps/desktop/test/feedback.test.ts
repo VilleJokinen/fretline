@@ -1,12 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import { feedbackMail, feedbackReady, feedbackText } from '../src/support/feedback.ts';
+import { PRODUCT_NAME } from '../../../product-name.ts';
 
 const f = { doing: 'Writing a chorus', like: 'A louder click', reply: '' };
 
 describe('Send feedback', () => {
   test('holds the answers, the version and the build, and nothing else', () => {
     expect(feedbackText(f, 'web', '0.14.0')).toBe(
-      "Fretline feedback\nApp: 0.14.0 web\n\nWhat I was doing:\nWriting a chorus\n\nWhat I'd like:\nA louder click",
+      `${PRODUCT_NAME} feedback\nApp: 0.14.0 web\n\nWhat I was doing:\nWriting a chorus\n\nWhat I'd like:\nA louder click`,
     );
   });
 
@@ -30,7 +31,7 @@ describe('Send feedback', () => {
   test('the mail holds the same text; a long one asks for a paste', () => {
     const text = feedbackText(f, 'web', '0.14.0');
     const link = feedbackMail('a@b.invalid', text, '0.14.0');
-    expect(link).toStartWith('mailto:a@b.invalid?subject=Feedback%3A%20Fretline%200.14.0&body=');
+    expect(link).toStartWith(`mailto:a@b.invalid?subject=${encodeURIComponent(`Feedback: ${PRODUCT_NAME} 0.14.0`)}&body=`);
     expect(decodeURIComponent(link.split('body=')[1]!)).toBe(text);
     expect(decodeURIComponent(feedbackMail('a@b.invalid', 'x'.repeat(5000)).split('body=')[1]!)).toContain('paste it here');
   });

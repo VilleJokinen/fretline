@@ -4,6 +4,7 @@
  * it clips, is too quiet or too noisy, and what to change.
  */
 import type { InputChannel } from '../settings/settings.ts';
+import { PRODUCT_NAME } from '../product.ts';
 
 /** One level report (recorder:level): peak and RMS of the take's channel, and each input's peak. */
 export interface LevelSample {
@@ -81,7 +82,7 @@ export function judgeInputTest(quiet: LevelSample[], play: LevelSample[], channe
     return {
       ...base,
       verdict: 'silent',
-      title: 'Nothing reaches Fretline.',
+      title: `Nothing reaches ${PRODUCT_NAME}.`,
       detail:
         'Check that the guitar is plugged into the interface and its input gain is up, that this is the right input device, and that Windows lets desktop apps use the microphone (Settings → Privacy & security → Microphone).',
     };

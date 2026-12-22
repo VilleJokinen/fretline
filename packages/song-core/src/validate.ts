@@ -19,6 +19,7 @@ import {
 } from './timing.ts';
 import { firstAscendingString, KEYS_RANGE, parsePitch, STRING_COUNTS } from './tuning.ts';
 import { parseKey } from './harmony/key.ts';
+import { PRODUCT_NAME } from './product.ts';
 
 export interface ValidationResult {
   /** True when there are no errors. Warnings don't block. */
@@ -72,11 +73,11 @@ export function validate(input: unknown): ValidationResult {
     bag.add(
       'E002',
       '/version',
-      newer ? `Format version ${v} is newer than this Fretline supports.` : `"version" must be ${SUPPORTED_VERSION}.`,
+      newer ? `Format version ${v} is newer than this ${PRODUCT_NAME} supports.` : `"version" must be ${SUPPORTED_VERSION}.`,
       {
         expected: SUPPORTED_VERSION,
         actual: String(v),
-        hint: newer ? 'Update Fretline.' : undefined,
+        hint: newer ? `Update ${PRODUCT_NAME}.` : undefined,
       },
     );
   }
@@ -746,9 +747,14 @@ function checkWarnings(song: Song, expanded: Expanded, bag: DiagnosticBag) {
   // W113: a key the harmony analysis can't read.
   const checkKey = (key: string | undefined, path: string) => {
     if (key !== undefined && !parseKey(key))
-      bag.add('W113', path, `Key "${key}" isn't a key Fretline can read, so harmony tools will infer the key from the notes instead.`, {
-        hint: 'Write a tonic and a mode: "Am", "F#", "Bb major", "C# minor", "E dorian", "A harmonic minor".',
-      });
+      bag.add(
+        'W113',
+        path,
+        `Key "${key}" isn't a key ${PRODUCT_NAME} can read, so harmony tools will infer the key from the notes instead.`,
+        {
+          hint: 'Write a tonic and a mode: "Am", "F#", "Bb major", "C# minor", "E dorian", "A harmonic minor".',
+        },
+      );
   };
   checkKey(song.key, '/key');
   song.sections.forEach((s, i) => checkKey(s.key, ptr('sections', i, 'key')));

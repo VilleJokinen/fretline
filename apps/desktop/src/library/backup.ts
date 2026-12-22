@@ -11,6 +11,7 @@
  */
 import { BUNDLE_EXT, bundleFileName, LIMITS } from './bundle.ts';
 import { readZip, writeZip, type ByteSource, type ZipInput } from './zip.ts';
+import { PRODUCT_NAME } from '../product.ts';
 
 export const BACKUP_EXT = '.fretline-backup';
 export const BACKUP_FORMAT = 'fretline.backup';
@@ -39,7 +40,7 @@ export interface BackupListing {
 /** `Fretline backup 2026-12-21.fretline-backup` (local date). */
 export function backupFileName(now = new Date()): string {
   const d = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  return `Fretline backup ${d}${BACKUP_EXT}`;
+  return `${PRODUCT_NAME} backup ${d}${BACKUP_EXT}`;
 }
 
 /** Build a backup in memory. Throws past 4 GB (the zip writer has no zip64). */
@@ -76,16 +77,16 @@ export async function openBackup(input: Uint8Array | ByteSource): Promise<Opened
   const byName = new Map(entries.map((e) => [e.name, e]));
   if (byName.size !== entries.length) throw new Error('the backup has duplicate files');
   const manifestEntry = byName.get('backup.json');
-  if (!manifestEntry) throw new Error('not a Fretline backup (backup.json is missing)');
+  if (!manifestEntry) throw new Error(`not a ${PRODUCT_NAME} backup (backup.json is missing)`);
   let manifest: unknown;
   try {
     manifest = JSON.parse(new TextDecoder().decode(await manifestEntry.read(16 * 1024 * 1024)));
   } catch (e) {
     throw new Error(e instanceof SyntaxError ? 'backup.json is not valid JSON' : (e as Error).message, { cause: e });
   }
-  if (!isObj(manifest) || manifest.format !== BACKUP_FORMAT) throw new Error('not a Fretline backup');
+  if (!isObj(manifest) || manifest.format !== BACKUP_FORMAT) throw new Error(`not a ${PRODUCT_NAME} backup`);
   if (typeof manifest.version !== 'number' || manifest.version > BACKUP_VERSION)
-    throw new Error('the backup was made by a newer Fretline; update the app to restore it');
+    throw new Error(`the backup was made by a newer ${PRODUCT_NAME}; update the app to restore it`);
   const listed = Array.isArray(manifest.songs) ? manifest.songs.filter(isObj) : [];
   const meta = new Map(listed.filter((s) => typeof s.file === 'string').map((s) => [s.file as string, s]));
   const count = (x: unknown) => (typeof x === 'number' && Number.isInteger(x) && x >= 0 ? x : 0);

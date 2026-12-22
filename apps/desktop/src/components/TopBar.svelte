@@ -2,6 +2,7 @@
   import type { App } from '../app.svelte.ts';
   import BandButton from './BandButton.svelte';
   import { bindingLabel, DEFAULT_SHORTCUTS, type Action } from '../shortcuts/shortcuts.ts';
+  import { PRODUCT_NAME } from '../product.ts';
 
   let {
     app,
@@ -51,7 +52,7 @@
     if (app.editMenuOpen) queueMicrotask(() => document.querySelector<HTMLButtonElement>('.edit-menu .mi.sel, .edit-menu .mi')?.focus());
   });
 
-  const title = $derived(app.score?.title || app.current?.title || 'Fretline');
+  const title = $derived(app.score?.title || app.current?.title || PRODUCT_NAME);
   const meta = $derived.by(() => {
     const parts: string[] = [];
     const artist = app.score?.artist || app.current?.artist;

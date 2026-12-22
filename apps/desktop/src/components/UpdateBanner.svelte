@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { App } from '../app.svelte.ts';
   import { notesSummary, progressLabel } from '../runtime/updates.ts';
+  import { PRODUCT_NAME } from '../product.ts';
 
   let { app }: { app: App } = $props();
   const info = $derived(app.update);
@@ -10,7 +11,7 @@
 
 {#if info}
   <div class="update" role="alert">
-    <strong>Fretline {info.version} is available</strong>
+    <strong>{PRODUCT_NAME} {info.version} is available</strong>
     <span class="dim">You have {info.currentVersion}.</span>
     {#if notes.length}
       <ul>
@@ -21,7 +22,7 @@
     {/if}
     {#if installing}
       <p class="dim">
-        {app.updateProgress ? `Downloading… ${progressLabel(app.updateProgress)}` : 'Starting download…'} Fretline restarts when it's done.
+        {app.updateProgress ? `Downloading… ${progressLabel(app.updateProgress)}` : 'Starting download…'} {PRODUCT_NAME} restarts when it's done.
       </p>
     {:else}
       {#if app.updateError}

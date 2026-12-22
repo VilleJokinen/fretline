@@ -4,6 +4,7 @@
  */
 import type { ChunkSink } from '../library/zip.ts';
 import { MAX_BACKING_BYTES, MAX_BACKING_MS, backingExt, formatBytes, formatDuration, type ImportedFile } from './clips.ts';
+import { PRODUCT_NAME } from '../product.ts';
 
 /** A file to import: a path on disk (desktop file picker) or a File (dropped or picked in a browser). */
 export type BackingSource = { path: string; name: string } | { file: Blob; name: string };
@@ -68,7 +69,7 @@ export function describeImportError(e: BackingImportError, fileName: string): { 
     case 'unsupported':
       return {
         title: `“${fileName}” can't be imported`,
-        body: `${ext && !backingExt(fileName) ? `${ext} isn't supported. ` : e.detail ? `${capital(e.detail)}. ` : ''}Fretline reads MP3, WAV, FLAC, OGG (Vorbis) and M4A (AAC). Convert it with any audio converter, or re-export it from your player, then import it again. DRM-protected files (some store downloads) can't be read either.`,
+        body: `${ext && !backingExt(fileName) ? `${ext} isn't supported. ` : e.detail ? `${capital(e.detail)}. ` : ''}${PRODUCT_NAME} reads MP3, WAV, FLAC, OGG (Vorbis) and M4A (AAC). Convert it with any audio converter, or re-export it from your player, then import it again. DRM-protected files (some store downloads) can't be read either.`,
       };
     case 'too-large':
     case 'too-long': {

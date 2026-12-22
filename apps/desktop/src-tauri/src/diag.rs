@@ -3,6 +3,7 @@
 //! scrubbed when written. The UI's scrubber (src/support/scrub.ts) has the same rules; both run
 //! test/scrub-cases.json.
 
+use crate::paths::PRODUCT_NAME;
 use regex::{Captures, Regex};
 use serde::Serialize;
 use std::fs::{self, OpenOptions};
@@ -30,7 +31,7 @@ pub fn init(root: &Path) {
         record_panic(info);
         prev(info);
     }));
-    log("info", &format!("Fretline {VERSION} started"));
+    log("info", &format!("{PRODUCT_NAME} {VERSION} started"));
 }
 
 /// One scrubbed line to stderr and `logs/app.log`. Never fails: logging must not break anything.
@@ -117,7 +118,7 @@ fn write_crash(dir: &Path, at_ms: u64, text: &str) {
         .iter()
         .map(|c| {
             format!(
-                "{} {} Fretline {}\n{}",
+                "{} {} {PRODUCT_NAME} {}\n{}",
                 c.at_ms,
                 iso_time(c.at_ms),
                 c.version,

@@ -3,6 +3,7 @@
   // the browser has promised to keep them, and backing the library up to one file and back.
   import { lastBackupLabel, BACKUP_EXT, isStandalone, safariMayPurge } from '../library/backup.ts';
   import type { BackupSession } from '../library/backupSession.svelte.ts';
+  import { PRODUCT_NAME } from '../product.ts';
 
   let { backup }: { backup: BackupSession } = $props();
   let picker = $state<HTMLInputElement>();
@@ -38,7 +39,7 @@
 {#if safari}
   <p class="warn-box" data-testid="safari-purge">
     <strong>Safari:</strong> Safari deletes a website's stored data when you use Safari for 7 days without opening that site. To keep your
-    songs, add Fretline to the Dock (File → Add to Dock, macOS Sonoma or later) and open it from there, or back up often.
+    songs, add {PRODUCT_NAME} to the Dock (File → Add to Dock, macOS Sonoma or later) and open it from there, or back up often.
   </p>
 {/if}
 
@@ -78,11 +79,11 @@
     <span class="text">
       <span class="lbl">Keep songs when space runs low</span>
       {#if st.persisted}
-        <span class="ok">● On: the browser won't clear Fretline's data by itself. Clearing browsing data still deletes it.</span>
+        <span class="ok">● On: the browser won't clear {PRODUCT_NAME}'s data by itself. Clearing browsing data still deletes it.</span>
       {:else if asked}
         <span class="sub">The browser said no for now. Browsers decide this themselves, often allowing it once a site is bookmarked, installed as an app or used regularly. Back up to be safe.</span>
       {:else}
-        <span class="sub">Off: when the disk is nearly full, the browser may clear Fretline's data without asking.</span>
+        <span class="sub">Off: when the disk is nearly full, the browser may clear {PRODUCT_NAME}'s data without asking.</span>
       {/if}
     </span>
     {#if !st.persisted}

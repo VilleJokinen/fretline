@@ -25,6 +25,7 @@ import { writeZip } from '../src/library/zip.ts';
 import { addTake, emptyTakes, serializeTakes, type Take } from '../src/recording/takes.ts';
 import { encodeWav } from '../src/recording/wav.ts';
 import { MemoryStore } from '../src/settings/settings.ts';
+import { PRODUCT_NAME } from '../../../product-name.ts';
 
 // The session and the app are rune modules: compile them the way Vite does.
 plugin({
@@ -90,9 +91,9 @@ describe('backup file', () => {
   });
 
   test('rejects files that are not backups, or from a newer version', async () => {
-    await expect(openBackup(bundle('x'))).rejects.toThrow('not a Fretline backup');
+    await expect(openBackup(bundle('x'))).rejects.toThrow(`not a ${PRODUCT_NAME} backup`);
     const newer = writeZip([{ name: 'backup.json', data: enc(JSON.stringify({ format: 'fretline.backup', version: 99 })) }]);
-    await expect(openBackup(newer)).rejects.toThrow('newer Fretline');
+    await expect(openBackup(newer)).rejects.toThrow(`newer ${PRODUCT_NAME}`);
     const empty = writeZip([{ name: 'backup.json', data: enc(JSON.stringify({ format: 'fretline.backup', version: 1, songs: [] })) }]);
     await expect(openBackup(empty)).rejects.toThrow('no songs');
     const broken = writeZip([{ name: 'backup.json', data: enc('{') }]);
@@ -114,7 +115,7 @@ describe('backup file', () => {
   });
 
   test('file name and extension', () => {
-    expect(backupFileName(new Date(2026, 0, 5))).toBe('Fretline backup 2026-01-05.fretline-backup');
+    expect(backupFileName(new Date(2026, 0, 5))).toBe(`${PRODUCT_NAME} backup 2026-01-05.fretline-backup`);
     expect(isBackupName('My Backup.FRETLINE-BACKUP')).toBe(true);
     expect(isBackupName('song.fretline')).toBe(false);
     expect(BACKUP_EXT).toBe('.fretline-backup');
@@ -345,7 +346,7 @@ describe('backing up the library', () => {
     await a.session.backupAll();
     expect(a.messages.at(-1)).toBe('There are no songs of your own to back up yet.');
     await a.session.restore(new Blob([bundle('x') as Uint8Array<ArrayBuffer>]));
-    expect(a.messages.at(-1)).toBe("Couldn't restore the backup: not a Fretline backup (backup.json is missing)");
+    expect(a.messages.at(-1)).toBe(`Couldn't restore the backup: not a ${PRODUCT_NAME} backup (backup.json is missing)`);
   });
 });
 

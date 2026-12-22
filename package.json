@@ -38,6 +38,7 @@
     "package:msix": "cd apps/desktop && bun scripts/package-msix.ts",
     "release:mcp": "cd packages/mcp-server && bun run release",
     "plugin:build": "bun plugin/build.ts",
+    "rename": "bun apps/desktop/scripts/rename.ts",
     "notices:cargo": "bun licenses/update-cargo.ts"
   },
   "devDependencies": {

@@ -8,6 +8,7 @@ import { anonymizeDeviceName } from './inputReport.ts';
 import { version as APP_VERSION } from '../../package.json';
 import type { OpenedInput } from '../recording/backend.ts';
 import { scrub } from './scrub.ts';
+import { PRODUCT_NAME } from '../product.ts';
 
 export { APP_VERSION };
 
@@ -187,7 +188,7 @@ const MAX_CRASH_LINES = 25;
 /** The report text. Everything is scrubbed again here, the user's own description included. */
 export function buildReport(r: ReportInput): string {
   const out = [
-    'Fretline problem report',
+    `${PRODUCT_NAME} problem report`,
     `App: ${r.version} ${r.build} (${r.os}, ${r.browser})`,
     `Time: ${r.now.toISOString().slice(0, 16).replace('T', ' ')} UTC`,
     '',
@@ -291,7 +292,7 @@ export async function collectReport(ctx: ReportContext, description: string): Pr
 /** `mailto:` that fits Windows mail handlers (~2 000 characters); longer reports ask for a paste. */
 export function mailtoLink(to: string, report: string, description: string, version = APP_VERSION, limit = 1900): string {
   const short = `${scrub(description.trim()) || '(describe the problem here)'}\n\nThe full report is on your clipboard: paste it here.`;
-  return mailto(to, `Problem report: Fretline ${version}`, report, short, limit);
+  return mailto(to, `Problem report: ${PRODUCT_NAME} ${version}`, report, short, limit);
 }
 
 /** A `mailto:` link with `body`, or with `short` when the link would be longer than `limit`. */

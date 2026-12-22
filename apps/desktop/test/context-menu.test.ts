@@ -94,7 +94,7 @@ const run = (items: MenuItem[], label: string) => {
 };
 
 describe('library menus', () => {
-  test('an imported Fretline song gets rename, share, make shared and remove', () => {
+  test(`an imported ${PRODUCT_NAME} song gets rename, share, make shared and remove`, () => {
     const h = host({ openShare: () => {}, showHistory: () => {} });
     const items = songRowMenu(h, entry({ id: 'a' }));
     expect(labels(items)).toEqual(['Open', 'Rename…', 'History…', 'Share as .fretline…', 'Make shared', 'Remove from library']);
@@ -283,6 +283,7 @@ describe('edit menus (CM4)', () => {
 });
 
 import { synthRowMenu, takeMenu, trackMenu, type TakeMenuHost, type TrackMenuHost } from '../src/menus/recording.ts';
+import { PRODUCT_NAME } from '../../../product-name.ts';
 
 function takeHost(over: Partial<TakeMenuHost> = {}): TakeMenuHost & { calls: string[] } {
   const calls: string[] = [];

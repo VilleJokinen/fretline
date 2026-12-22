@@ -3,6 +3,7 @@
   import { PACK } from '../player/soundfonts.ts';
   import type { ExtensionResult } from '../runtime/connect.ts';
   import ExtensionHelp from './ExtensionHelp.svelte';
+  import { PRODUCT_NAME } from '../product.ts';
 
   let { app }: { app: App } = $props();
   let dialog: HTMLDialogElement;
@@ -32,7 +33,7 @@
 </script>
 
 <dialog bind:this={dialog} aria-labelledby="welcome-title" oncancel={() => app.finishWelcome()}>
-  <h2 id="welcome-title">Welcome to Fretline</h2>
+  <h2 id="welcome-title">Welcome to {PRODUCT_NAME}</h2>
   <p class="sub">Open a song, loop the hard part and slow it down until it's tight.</p>
 
   <section>
@@ -61,8 +62,8 @@
   <section>
     <h3>Write songs with Claude <span class="opt">optional</span></h3>
     <p class="sub">
-      Fretline works fully without it. If you use Claude, it can write and edit songs straight into your library. Needs <a href="https://claude.ai/download" target="_blank" rel="noreferrer">Claude Desktop</a>
-      installed, started and signed in first. Fretline downloads a small extension and Claude Desktop asks you to confirm it.
+      {PRODUCT_NAME} works fully without it. If you use Claude, it can write and edit songs straight into your library. Needs <a href="https://claude.ai/download" target="_blank" rel="noreferrer">Claude Desktop</a>
+      installed, started and signed in first. {PRODUCT_NAME} downloads a small extension and Claude Desktop asks you to confirm it.
     </p>
     <button onclick={connectClaude} disabled={claudeState === 'busy'}>
       {claudeState === 'busy' ? 'Downloading…' : claudeState === 'opened' ? 'Open again' : 'Install in Claude Desktop'}

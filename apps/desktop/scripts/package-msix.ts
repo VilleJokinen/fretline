@@ -116,6 +116,7 @@ const fill: Record<string, string> = {
   NAME: id.name,
   PUBLISHER: id.publisher,
   PUBLISHER_DISPLAY_NAME: id.publisherDisplayName,
+  PRODUCT_NAME: conf.productName,
   DISPLAY_NAME: test ? `${conf.productName} (test)` : conf.productName,
   VERSION: version,
 };

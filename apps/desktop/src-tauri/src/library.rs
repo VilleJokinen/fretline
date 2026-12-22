@@ -2,7 +2,7 @@
 //! `song.json` (Song JSON) or `source.<ext>` plus `meta.json` (imports).
 
 use crate::fsutil::{atomic_write, is_tmp};
-use crate::paths::{is_valid_id, song_dir};
+use crate::paths::{is_valid_id, song_dir, PRODUCT_NAME};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -375,7 +375,9 @@ pub fn set_instrument(root: &Path, id: &str, track: usize, instrument: &str) -> 
     let dir = song_dir(root, id).ok_or("invalid song id")?;
     let (_, format) = song_file(&dir).ok_or("song not found")?;
     if format != "json" {
-        return Err("only Fretline songs (song.json) store a sound".into());
+        return Err(format!(
+            "only {PRODUCT_NAME} songs (song.json) store a sound"
+        ));
     }
     let ok_name = !instrument.is_empty()
         && instrument.len() <= 40
@@ -423,14 +425,16 @@ pub fn save_song(
     let dir = song_dir(root, id).ok_or("invalid song id")?;
     let (_, format) = song_file(&dir).ok_or("song not found")?;
     if format != "json" {
-        return Err("only Fretline songs (song.json) can be edited".into());
+        return Err(format!(
+            "only {PRODUCT_NAME} songs (song.json) can be edited"
+        ));
     }
     let mut song: Value = serde_json::from_str(json).map_err(|_| "not valid JSON")?;
     if song.get("format").and_then(Value::as_str) != Some("fretline.song")
         || song.get("meta").and_then(Value::as_object).is_none()
         || song.get("tracks").and_then(Value::as_array).is_none()
     {
-        return Err("not a Fretline song".into());
+        return Err(format!("not a {PRODUCT_NAME} song"));
     }
     let path = dir.join("song.json");
     let raw = fs::read(&path).map_err(|e| e.to_string())?;
