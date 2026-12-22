@@ -22,6 +22,8 @@ interface Impl {
   toAlphaTex(song: unknown): unknown;
   /** The playback clock's anchor (apps/desktop/src/recording/timing.ts): read on every position event while playing. */
   AnchorEstimator: new (speed?: number) => { add(songMs: number, ctxMs: number): void; readonly anchor: number };
+  /** Opening a stored song (apps/desktop/src/library/library.ts); going back to one is cached. */
+  prepare(format: 'json', data: string): unknown;
 }
 
 async function load(root: string): Promise<Impl> {
@@ -30,6 +32,7 @@ async function load(root: string): Promise<Impl> {
     validate: (await import(`${dir}/validate.ts`)).validate,
     toAlphaTex: (await import(`${dir}/to-alphatex.ts`)).toAlphaTex,
     AnchorEstimator: (await import(resolve(root, 'apps/desktop/src/recording/timing.ts'))).AnchorEstimator,
+    prepare: (await import(resolve(root, 'apps/desktop/src/library/library.ts'))).prepare,
   };
 }
 
@@ -63,6 +66,8 @@ const metrics: Metric[] = [
       return x;
     },
   },
+  // Going back to a song opened a moment ago (the same stored text).
+  { name: 'reopen:2000-bars', batch: 1, runs: 7, fn: (i) => () => i.prepare('json', longJson) },
 ];
 
 function median(fn: () => unknown, batch: number, runs: number): number {

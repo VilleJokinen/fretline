@@ -109,14 +109,33 @@ export function formatOf(fileName: string): SongFormat | null {
   return null;
 }
 
+/**
+ * The last songs prepared, by their JSON text: going back to a song skips validating and converting
+ * it again (about a third of opening a long song). A hit is cloned, so no caller shares an object.
+ */
+const prepared: { text: string; src: LoadedSource }[] = [];
+const PREPARED_KEEP = 3;
+
 /** Turn stored song data into something the player can load. */
 export function prepare(format: SongFormat, data: string | Uint8Array): LoadedSource {
   const text = () => (typeof data === 'string' ? data : new TextDecoder().decode(data));
   if (format === 'atex') return { kind: 'tex', tex: text(), diagnostics: [] };
   if (format === 'json') {
-    const result = validate(text());
-    if (!result.ok || !result.song) return { kind: 'invalid', diagnostics: result.diagnostics };
-    return { kind: 'tex', tex: toAlphaTex(result.song).tex, song: result.song, diagnostics: result.diagnostics };
+    const json = text();
+    const i = prepared.findIndex((p) => p.text === json);
+    if (i >= 0) {
+      const [hit] = prepared.splice(i, 1);
+      prepared.unshift(hit!);
+      return structuredClone(hit!.src);
+    }
+    const result = validate(json);
+    const src: LoadedSource =
+      !result.ok || !result.song
+        ? { kind: 'invalid', diagnostics: result.diagnostics }
+        : { kind: 'tex', tex: toAlphaTex(result.song).tex, song: result.song, diagnostics: result.diagnostics };
+    prepared.unshift({ text: json, src: structuredClone(src) });
+    prepared.length = Math.min(prepared.length, PREPARED_KEEP);
+    return src;
   }
   return { kind: 'bytes', bytes: typeof data === 'string' ? new TextEncoder().encode(data) : data };
 }

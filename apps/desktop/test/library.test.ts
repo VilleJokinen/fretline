@@ -56,6 +56,23 @@ describe('prepare', () => {
     if (r.kind === 'invalid') expect(r.diagnostics.some((d) => d.code === 'E010')).toBe(true);
   });
 
+  test('preparing the same song again gives an equal copy, never a shared object', () => {
+    const text = read('valid/minimal.json');
+    const a = prepare('json', text);
+    const b = prepare('json', text);
+    expect(b).toEqual(a);
+    if (a.kind !== 'tex' || b.kind !== 'tex') throw new Error('expected tex');
+    expect(b.song).not.toBe(a.song);
+    a.song!.meta.title = 'changed by a caller';
+    const c = prepare('json', text);
+    expect(c.kind === 'tex' && c.song?.meta.title).not.toBe('changed by a caller');
+    // Another song still gets its own result.
+    const other = JSON.parse(text);
+    other.meta.title = 'Other';
+    const d = prepare('json', JSON.stringify(other));
+    expect(d.kind === 'tex' && d.song?.meta.title).toBe('Other');
+  });
+
   test('unparseable JSON is invalid, not a crash', () => {
     expect(prepare('json', '{ nope').kind).toBe('invalid');
   });
