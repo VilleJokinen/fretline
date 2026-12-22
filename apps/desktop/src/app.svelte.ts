@@ -355,6 +355,8 @@ export class App {
   settingsOpen = $state(false);
   /** A Settings page to show the next time Settings opens (e.g. from a toast's button). */
   settingsPage = $state<'claude' | 'account' | 'help' | 'backup' | null>(null);
+  /** The form on Settings → Help to start in the next time it shows. */
+  helpPart = $state<'feedback' | null>(null);
   /** First-run setup dialog (Claude Desktop + better sounds); shown once on the desktop app. */
   welcomeOpen = $state(false);
   helpOpen = $state(false);
@@ -2698,6 +2700,13 @@ export class App {
     }, 250);
   }
 
+  /** Settings → Help: Report a problem, or the feedback form (docs/30). */
+  openHelp(part: 'feedback' | null = null): void {
+    this.helpPart = part;
+    this.settingsPage = 'help';
+    this.settingsOpen = true;
+  }
+
   /**
    * After a Rust panic (desktop), offer Report a problem once on the next start (docs/30).
    */
@@ -2705,10 +2714,7 @@ export class App {
     if (!(await newCrashSinceLastRun())) return;
     this.notify('Fretline closed unexpectedly last time.', {
       label: 'Report a problem',
-      run: () => {
-        this.settingsPage = 'help';
-        this.settingsOpen = true;
-      },
+      run: () => this.openHelp(),
     });
   }
 

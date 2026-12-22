@@ -1,4 +1,4 @@
-<!-- Settings → Help: Report a problem (docs/30). Nothing is sent from here: the user reads the report,
+<!-- Settings → Help: Report a problem and Send feedback (docs/30). Nothing is sent from here: the user reads the report,
      edits it if they like, and copies or mails it themselves. -->
 <script lang="ts">
   import type { App } from '../app.svelte.ts';
@@ -7,6 +7,8 @@
   import { APP_VERSION, collectReport, diagnosticsBackend, errorText, mailtoLink } from '../support/diagnostics.ts';
   import { inputReportLines } from '../support/inputReport.ts';
   import { registerSecret } from '../support/scrub.ts';
+  import { copyText, mailText, type SendStatus } from '../support/send.ts';
+  import FeedbackForm from './FeedbackForm.svelte';
 
   let { app }: { app: App } = $props();
 
@@ -14,7 +16,7 @@
   let description = $state('');
   let report = $state('');
   let busy = $state(false);
-  let status = $state<{ text: string; bad?: boolean } | null>(null);
+  let status = $state<SendStatus | null>(null);
 
   async function prepare() {
     busy = true;
@@ -41,28 +43,12 @@
     }
   }
 
-  async function copy(): Promise<boolean> {
-    try {
-      await navigator.clipboard.writeText(report);
-      status = { text: 'Copied the report.' };
-      return true;
-    } catch {
-      status = { text: "Couldn't copy. Select the report and press Ctrl+C.", bad: true };
-      return false;
-    }
+  async function copy() {
+    status = await copyText(report, 'report');
   }
 
   async function email() {
-    if (!SUPPORT_EMAIL) return;
-    await copy();
-    const url = mailtoLink(SUPPORT_EMAIL, report, description);
-    try {
-      if (desktop) await desktop.openMail(url);
-      else location.href = url;
-      status = { text: `Opened a mail to ${SUPPORT_EMAIL}. The report is also on your clipboard.` };
-    } catch (e) {
-      status = { text: `Couldn't open a mail program (${errorText(e).split('\n')[0]}). Paste the copied report into a mail to ${SUPPORT_EMAIL}.`, bad: true };
-    }
+    if (SUPPORT_EMAIL) status = await mailText(report, 'report', mailtoLink(SUPPORT_EMAIL, report, description));
   }
 
   async function revealLogs() {
@@ -102,6 +88,8 @@
   {/if}
 {/if}
 {#if status}<p class={status.bad ? 'warn' : 'ok'} role="status">{status.text}</p>{/if}
+
+<FeedbackForm {app} />
 
 <h4>Logs</h4>
 {#if desktop}

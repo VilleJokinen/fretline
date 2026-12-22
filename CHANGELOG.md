@@ -6,6 +6,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Added
 
+- Send feedback: a short form in Settings → Help, also in the command palette (Ctrl+K). What you were doing, what you'd like, and an address for a reply if you want one. You see exactly what is sent, and copy it or open a mail with it; nothing is sent on its own.
 - The support address is set in one file (`support-address.ts`) for the app, the site and the Claude plugin. Until it is set, Report a problem offers Copy only and says support by email isn't set up yet, instead of opening a mail to an address that can't receive it.
 - Export any song as a standard file: Guitar Pro, MIDI, alphaTex or its own file. Right-click a song in the library and choose Export…, or press Ctrl+Shift+E. It works for your own songs, imported files, demos and shared songs, on your own device, with no account, plan or connection. The dialog says what each format can't hold, and Settings → About says what you can count on.
 - Help page: exporting your songs, with a table of what each format keeps (`docs/help/exporting-songs.md`).

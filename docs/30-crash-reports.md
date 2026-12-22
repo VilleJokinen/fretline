@@ -1,8 +1,8 @@
-# 30 — Crash reports and Report a problem (design)
+# 30 — Crash reports, Report a problem and Send feedback (design)
 
 Status: **local capture and Report a problem built** (Ville took the recommended answer to all five questions in section 7, 2026-12-21). Automatic upload (section 6) is not built.
 
-Code: `src-tauri/src/diag.rs` (logs, panic hook, Rust scrubber, `diag_*` commands), `src/support/` (`scrub.ts`, `diagnostics.ts`, `address.ts`), `src/components/HelpSection.svelte`. Shared scrubber cases: `apps/desktop/test/scrub-cases.json`.
+Code: `src-tauri/src/diag.rs` (logs, panic hook, Rust scrubber, `diag_*` commands), `src/support/` (`scrub.ts`, `diagnostics.ts`, `feedback.ts`, `send.ts`, `address.ts`), `src/components/HelpSection.svelte`, `src/components/FeedbackForm.svelte`. Shared scrubber cases: `apps/desktop/test/scrub-cases.json`.
 
 ## In one paragraph
 
@@ -109,6 +109,8 @@ Recent log (last 40 lines):
 - **Report a problem**: a text field "What happened?", the generated report below it (editable), and two buttons:
   - **Copy** puts the whole report on the clipboard.
   - **Email support** copies too, then opens `mailto:` with a subject (`Problem report — Fretline 0.14.0`) and a body made of the user's description and the report. `mailto:` URLs over ~2 000 characters break on some Windows mail handlers, so when the report is longer the body holds the description plus *"The full report is on your clipboard: paste it here."* Desktop opens the link with the shell opener; the browser build sets `location.href`.
+- **Send feedback** (built), below Report a problem and as *Send feedback…* in the command palette (Ctrl+K). Two questions, *What were you doing?* and *What would you like?*, and an optional reply address. As soon as something is typed, a read-only box shows the whole text: the answers, the reply address if given, and the app version and build (`desktop` or `web`). No logs, audio setup or operating system. **Copy feedback** and **Email feedback** work like the report's buttons (`support/send.ts`). The answers are scrubbed like a report, so a pasted invite link loses its token; the reply address is kept. It works offline and without an account.
+  - There is no server endpoint for it. A mail from the user's own mailbox already shows them what leaves, needs no storage, rate limits or deletion on our side, and gives a way to answer. The cost is that someone without a mail program has to paste the text somewhere.
 - **Support address**: set in one file, `support-address.ts` at the repository root. The app, the site (footer, help, press, legal pages, launch post) and the Claude plugin read it from there. It is a placeholder today, and `SUPPORT_EMAIL` is `null` while it is: the app hides **Email support** and says to copy the report instead, the site says support by email isn't set up yet, and unfinished drafts keep showing `{{SUPPORT_EMAIL}}`.
 
 ### Setting the support address

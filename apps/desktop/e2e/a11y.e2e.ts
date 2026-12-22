@@ -115,6 +115,7 @@ for (const theme of ['dark', 'light'] as const) {
     await check('Shortcuts', 'window.fretline.helpOpen = true');
     await check('Command palette', 'window.fretline.paletteOpen = true');
     await check('Upgrade prompt', "window.fretline.upgradeFor = 'recording'");
+    await check('Send feedback', "window.fretline.openHelp('feedback')");
     // The library row menu (right-click).
     await page
       .locator('.library li', { hasText: 'A11y E2E' })
