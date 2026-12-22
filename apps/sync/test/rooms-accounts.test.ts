@@ -83,6 +83,26 @@ describe('joining', () => {
     expect(b.roomFor(b.room).room.members()).toHaveLength(2);
   });
 
+  test('a stranger with an invite can’t take over a member who has no account yet', async () => {
+    const w = await world();
+    // A room made before accounts: its owner is tied to no account.
+    const id = 'f'.repeat(64);
+    const r = w.roomFor(id).room;
+    const ownerKey = await r.create(profile('old'), null);
+    const inv = await r.invite((await r.member(ownerKey))!, { role: 'viewer' });
+    const x = await w.signIn('x@example.com');
+    const res = await w.join(id, inv.token, x.token, 'old');
+    expect(res.status).toBe(409);
+    expect(res.body.key).toBeUndefined();
+    expect(r.accountOf(profile('old').id)).toBeNull();
+    expect(await w.index.roomsOf(x.id)).toEqual([]);
+    // The real owner still links from their own device.
+    const o = await w.signIn('old@example.com');
+    const link = await w.call('POST', `/api/rooms/${id}/link`, { key: ownerKey }, { session: o.token });
+    expect(link.status).toBe(200);
+    expect(r.accountOf(profile('old').id)).toBe(o.id);
+  });
+
   test('bad invites count against the IP', async () => {
     const b = await band();
     const c = await b.signIn('c@example.com');
