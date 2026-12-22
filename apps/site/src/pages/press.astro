@@ -1,0 +1,217 @@
+---
+import Doc from '../layouts/Doc.astro';
+import Logo from '../components/Logo.astro';
+import { LAUNCH_OFFER, LINKS, PRESS, PRICES, PRODUCT_NAME, SITE_URL, SUPPORT_EMAIL, price } from '../site.config.ts';
+
+const toc = [
+  { id: 'about', label: 'About' },
+  { id: 'facts', label: 'Fact sheet' },
+  { id: 'features', label: 'Features' },
+  { id: 'screenshots', label: 'Screenshots' },
+  { id: 'logo', label: 'Logo' },
+  { id: 'contact', label: 'Contact' },
+];
+const shots = [
+  { file: 'play.png', title: 'Play', alt: 'A song playing: tab score, section bar and transport.' },
+  { file: 'practice.png', title: 'Practice mode', alt: 'Practice mode: large bar and speed readouts over a looped verse at 70 %.' },
+  { file: 'edit.png', title: 'Edit', alt: 'Edit mode: a guitar tab with the note palette and a caret on bar 4.' },
+  { file: 'takes.png', title: 'Takes', alt: 'Tracks mode: guitar, bass and drums with a recorded guitar take.' },
+];
+const host = SITE_URL.replace(/^https?:\/\//, '');
+const proNow = LAUNCH_OFFER ? PRICES.proLaunch : PRICES.pro;
+---
+
+<Doc
+  title="Press kit"
+  description={`${PRODUCT_NAME} press kit: description, fact sheet, screenshots and logo.`}
+  toc={toc}
+  ogImage="/og/press.png"
+>
+  <h1>Press kit</h1>
+  <p class="lead">Everything for a review, a store listing or a mention. Use it freely; no need to ask.</p>
+
+  <h2 id="about">About</h2>
+  <h3>One line</h3>
+  <blockquote>
+    <p>
+      {PRODUCT_NAME}: {PRESS.oneLiner}
+    </p>
+  </blockquote>
+  <h3>Short (for listings)</h3>
+  <blockquote>
+    <p>
+      {PRODUCT_NAME} is {PRESS.short.charAt(0).toLowerCase() + PRESS.short.slice(1)}
+    </p>
+  </blockquote>
+  <h3>Long</h3>
+  <blockquote>
+    <p>
+      {PRODUCT_NAME} is a tab editor and practice player built for bands. Everyone in the band opens the same song and edits it together,
+      live, from the Windows app or a browser. Each player records their own part straight into the song through their audio interface, and
+      the takes play back in place with the rest of the band.
+    </p>
+    <p>
+      For practice, {PRODUCT_NAME} loops any section, slows it down and runs a speed trainer that raises the tempo as the passes get clean.
+      Practice stats show the clean tempo per section and which bars still trip you up. It reads Guitar Pro, MusicXML and alphaTex files,
+      and can optionally connect to Claude to write songs and exercises.
+    </p>
+    <p>
+      {PRODUCT_NAME} is free to use. Pro ({price(proNow)} once) adds recording, export and stats; Bands ({price(PRICES.bandsYearly)} a year
+      for the whole band) adds shared songs and takes.
+    </p>
+  </blockquote>
+
+  <h2 id="facts">Fact sheet</h2>
+  <table>
+    <tbody>
+      <tr>
+        <th scope="row">Product</th>
+        <td>{PRODUCT_NAME}</td>
+      </tr>
+      <tr>
+        <th scope="row">Made by</th>
+        <td>{PRESS.maker}</td>
+      </tr>
+      <tr>
+        <th scope="row">Platforms</th>
+        <td>Windows 10 and 11; browser version for macOS, Linux and ChromeOS</td>
+      </tr>
+      <tr>
+        <th scope="row">Price</th>
+        <td>
+          Free to use. Pro {price(proNow)} once{LAUNCH_OFFER && ` (launch price, then ${price(PRICES.pro)})`}. Bands{' '}
+          {price(PRICES.bandsYearly)} a year or {price(PRICES.bandsMonthly)} a month, for the whole band.
+        </td>
+      </tr>
+      <tr>
+        <th scope="row">Instruments</th>
+        <td>Guitar, bass, drums and keys</td>
+      </tr>
+      <tr>
+        <th scope="row">Imports</th>
+        <td>Guitar Pro (.gp, .gpx, .gp5, .gp4, .gp3), MusicXML, alphaTex</td>
+      </tr>
+      <tr>
+        <th scope="row">Website</th>
+        <td>
+          <a href={SITE_URL}>{host}</a>
+        </td>
+      </tr>
+      <tr>
+        <th scope="row">Browser version</th>
+        <td>
+          <a href={LINKS.webApp}>{LINKS.webApp.replace(/^https?:\/\//, '')}</a>
+        </td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2 id="features">Features</h2>
+  <ul>
+    <li>
+      <strong>Co-op editing:</strong> bandmates edit the same song at once and see each other's changes as they happen.
+    </li>
+    <li>
+      <strong>Recorded takes:</strong> record each part through an audio interface; takes replace the synth part in playback.
+    </li>
+    <li>
+      <strong>Loop and speed trainer:</strong> loop a section, slow it down, and let the tempo climb as you play it clean.
+    </li>
+    <li>
+      <strong>Practice stats:</strong> minutes, clean tempo per section, the bars that trip you up, a daily goal.
+    </li>
+    <li>
+      <strong>Tab editor:</strong> keyboard-first, for guitar, bass, drums and keys.
+    </li>
+    <li>
+      <strong>Optional Claude connection:</strong> Claude Desktop can write songs and exercises into the app.
+    </li>
+  </ul>
+
+  <h2 id="screenshots">Screenshots</h2>
+  <p>1440 × 900 PNG. Click to open the full size.</p>
+  <ul class="shots">
+    {shots.map((s) => (
+      <li>
+        <a href={`/screenshots/${s.file}`} download>
+          <img src={`/screenshots/${s.file}`} alt={s.alt} width="1440" height="900" loading="lazy" decoding="async" />
+        </a>
+        <span>{s.title}</span>
+      </li>
+    ))}
+  </ul>
+
+  <h2 id="logo">Logo</h2>
+  <p class="note">The final logo comes with the final name. Until then, use the app icon:</p>
+  <div class="logos">
+    <div class="tile dark">
+      <Logo size={96} />
+    </div>
+    <div class="tile light">
+      <Logo size={96} />
+    </div>
+  </div>
+  <p>
+    <a href="/favicon.svg" download>
+      Download the icon (SVG)
+    </a>
+  </p>
+
+  <h2 id="contact">Contact</h2>
+  <p>
+    Press and partnerships: <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
+  </p>
+</Doc>
+
+<style>
+  blockquote p + p {
+    margin-top: 0.75rem;
+  }
+  .shots {
+    list-style: none;
+    padding: 0;
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  }
+  .shots li {
+    margin: 0;
+  }
+  .shots img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+  .shots span {
+    display: block;
+    font-size: 0.9rem;
+    color: var(--text-dim);
+    margin-top: 0.35rem;
+  }
+  .logos {
+    display: flex;
+    gap: 1rem;
+    flex-wrap: wrap;
+  }
+  .tile {
+    padding: 1.5rem;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+  }
+  .tile.dark {
+    background: #121417;
+  }
+  .tile.light {
+    background: #fbfbfa;
+  }
+  .note {
+    color: var(--text-dim);
+  }
+  th[scope='row'] {
+    white-space: nowrap;
+    text-align: left;
+    padding-right: 1.5rem;
+  }
+</style>

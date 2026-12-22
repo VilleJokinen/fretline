@@ -11,6 +11,7 @@ Status: built behind `PRO_GATING_ENABLED = false` (`apps/desktop/src/account/pro
 | WAV export of the mix and stems | Claude connection (MCP), except the stats tool |
 | Practice history and stats (the stats panel) | Daily goal and streak in the library |
 | Exercises from practice stats (`get_practice_stats`, the `from_practice_stats` prompt) | Playing, exporting and deleting existing takes |
+| Cloud backup of personal songs (`account/backup.svelte.ts`; the server checks Pro or Bands, separately from the launch switch) | |
 
 Pro is read from the account's signed entitlement certificate (docs/28 §5): `app.account.pro`. It works offline.
 
@@ -38,5 +39,6 @@ Pro is read from the account's signed entitlement certificate (docs/28 §5): `ap
 ## Launch checklist
 
 1. Put the production public key in `TRUSTED_KEYS` (`account/cert.ts`).
-2. Set `PRO_GATING_ENABLED = true`.
-3. Set `CHECKOUT_URL` to the real store and check that Pro, Bands and Manage pages accept `?customer_external_id=`.
+2. Set `DEFAULT_SYNC_SERVER` (`apps/desktop/src/shared/client.ts`) to the hosted server. While it is empty, signing in needs a server address typed in Settings → Sharing, so a buyer would hit a dead end.
+3. Set `PRO_GATING_ENABLED = true`.
+4. Set `CHECKOUT_URL` to the real store and check that Pro, Bands and Manage pages accept `?customer_external_id=`.

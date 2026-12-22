@@ -1,0 +1,150 @@
+---
+import Doc from '../../layouts/Doc.astro';
+import { PRODUCT_NAME } from '../../site.config.ts';
+
+const toc = [
+  { id: 'what', label: 'What you need' },
+  { id: 'routing', label: 'Connect it' },
+  { id: 'monitoring', label: 'Hear yourself' },
+  { id: 'input', label: 'Choose the input' },
+  { id: 'level', label: 'Set the level' },
+  { id: 'timing', label: 'Get the timing right' },
+  { id: 'multifx', label: 'Multi-effects units' },
+  { id: 'browser', label: 'In the browser' },
+  { id: 'trouble', label: 'Troubleshooting' },
+];
+---
+
+<Doc
+  title="Audio interface tips"
+  description={`How to connect an audio interface or multi-effects unit to ${PRODUCT_NAME}, hear yourself without delay, set levels and get takes in time.`}
+  toc={toc}
+  crumbs={[{ href: '/help/', label: 'Help' }]}
+  ogImage="/og/guide.png"
+>
+  <h1>Audio interface tips</h1>
+  <p class="lead">Ten minutes of setup once, and every take after that lands on the beat.</p>
+
+  <h2 id="what">What you need</h2>
+  <ul>
+    <li>
+      <strong>An audio interface</strong> with an instrument (Hi-Z) input, or a multi-effects unit or amp modeller with USB audio. Any
+      device Windows lists as a recording device works; no special drivers are needed.
+    </li>
+    <li>
+      <strong>Headphones</strong> plugged into the interface, not into the computer.
+    </li>
+    <li>
+      A laptop's built-in microphone works for a quick idea, but it picks up the room and your playback. Use an interface for takes you want
+      to keep.
+    </li>
+  </ul>
+
+  <h2 id="routing">Connect it</h2>
+  <ol>
+    <li>Plug the interface in by USB and switch it on before you start {PRODUCT_NAME}.</li>
+    <li>
+      In Windows, open <strong>Settings → System → Sound</strong> and set the interface as both the <strong>output</strong> and the{' '}
+      <strong>input</strong> device. Then the song and your guitar reach the same headphones.
+    </li>
+    <li>Guitar into the instrument input (often marked Hi-Z or with a guitar icon). Turn the interface's gain down to start.</li>
+  </ol>
+
+  <h2 id="monitoring">Hear yourself</h2>
+  <p>
+    {PRODUCT_NAME} doesn't play your input back to you: sending audio through the computer and back always adds a delay you can feel. Use
+    the interface's <strong>direct monitoring</strong> instead (a switch or knob, sometimes called <em>Mix</em> or <em>Input/Playback</em>).
+    You hear your guitar with no delay, mixed with the song.
+  </p>
+  <p>
+    If the song is too loud against your guitar, lower the app's volume or the track volumes in the mixer, not the interface's headphone
+    level.
+  </p>
+
+  <h2 id="input">Choose the input</h2>
+  <ol>
+    <li>
+      Open a song from your library and press <kbd>R</kbd> for <strong>Tracks</strong>.
+    </li>
+    <li>
+      Press <strong>●</strong> on the track you'll record. Open <strong>Input…</strong>.
+    </li>
+    <li>
+      <strong>Input:</strong> your interface. <strong>Channel:</strong> the input your guitar is plugged into: <em>Left / input 1</em> or{' '}
+      <em>Right / input 2</em>. The mono mix halves the level of a guitar that is on one side only.
+    </li>
+    <li>Play: the meter moves. The tuner in the same popover is a good moment to tune up.</li>
+  </ol>
+
+  <h2 id="level">Set the level</h2>
+  <ul>
+    <li>Play the loudest part of the song, hard. The meter's peak should stay well out of the red: around two thirds of the way up.</li>
+    <li>
+      Set the level with the interface's <strong>gain knob</strong>, not with Windows' input volume.
+    </li>
+    <li>Too quiet is easy to fix later; clipping (the red end of the meter) can't be undone. When in doubt, go a little lower.</li>
+    <li>High-gain sounds are fine: the take records what the interface sends.</li>
+  </ul>
+
+  <h2 id="timing">Get the timing right</h2>
+  <p>
+    Every interface and driver adds a few milliseconds between your pick hitting the string and the computer hearing it. Correct it once and
+    forget it:
+  </p>
+  <ol>
+    <li>
+      In <strong>Input…</strong>, use <strong>Calibrate</strong> to measure the input latency of your setup.
+    </li>
+    <li>Record a short take on a part with clear, single notes. Turn on the count-in so you start in time.</li>
+    <li>
+      Play it back. Still a little late or early? Click the take and move its <strong>offset</strong> (1 ms steps, 5 ms with{' '}
+      <kbd>Shift</kbd>), or press <strong>Auto-align</strong> to let the app line it up with the tab.
+    </li>
+    <li>
+      Press <strong>Use for new takes</strong>: every later take on that interface starts with the same offset.
+    </li>
+  </ol>
+  <p>Takes are recorded at full speed. Slowing down is for practice; record at 100 %.</p>
+
+  <h2 id="multifx">Multi-effects units</h2>
+  <ul>
+    <li>
+      Units such as the Zoom G-series, Boss GT/GX, Line 6 POD or Valeton GP send their processed sound over USB. Choose the unit as the
+      input and you record the sound you hear.
+    </li>
+    <li>
+      Many send stereo. Pick <em>Left / input 1</em> if the right channel is the same or a dry copy; the mono mix is fine when both sides
+      carry the same sound.
+    </li>
+    <li>Turn off the unit's own USB playback-to-headphones loop if you hear the song twice or with an echo.</li>
+  </ul>
+
+  <h2 id="browser">In the browser</h2>
+  <ul>
+    <li>The browser asks for microphone access the first time: allow it and choose your interface in the browser's own prompt.</li>
+    <li>Browser audio adds more delay than the Windows app, so expect a bigger offset nudge.</li>
+  </ul>
+
+  <h2 id="trouble">Troubleshooting</h2>
+  <h3>The meter doesn't move</h3>
+  <p>
+    Check the channel (input 1 or 2), the interface's gain, and that the guitar's volume knob is up. Some interfaces need their input set to{' '}
+    <em>instrument</em> rather than <em>line</em>.
+  </p>
+  <h3>The input won't open</h3>
+  <p>
+    Close other audio apps (DAWs, video calls, other recording apps). Some drivers let only one app use the input at a time. Unplug the
+    interface, plug it back in and reopen <strong>Input…</strong>.
+  </p>
+  <h3>Crackles or gaps in a take</h3>
+  <p>
+    Close heavy apps, plug the interface straight into the computer (not a hub) and use a power plan that doesn't sleep USB devices. A take
+    with dropped audio is marked so you know to record it again.
+  </p>
+  <h3>The take is in time at the start and drifts later</h3>
+  <p>That points at a dropout, not latency. Record again with fewer apps open.</p>
+  <h3>Still stuck?</h3>
+  <p>
+    Use <strong>Settings → Help → Report a problem</strong>: it builds a report with your audio setup that you can read before you send it.
+  </p>
+</Doc>

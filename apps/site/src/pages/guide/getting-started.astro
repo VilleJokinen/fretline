@@ -1,0 +1,238 @@
+---
+import Doc from '../../layouts/Doc.astro';
+import Shot from '../../components/Shot.astro';
+import { LINKS, PRODUCT_NAME } from '../../site.config.ts';
+
+const toc = [
+  { id: 'install', label: '1. Install or open it' },
+  { id: 'play', label: '2. Play a song' },
+  { id: 'practise', label: '3. Loop and slow down' },
+  { id: 'trainer', label: '4. Speed trainer and grading' },
+  { id: 'write', label: '5. Write your own' },
+  { id: 'record', label: '6. Record a take' },
+  { id: 'band', label: '7. Bring in your band' },
+  { id: 'keys', label: 'Keys worth learning' },
+];
+---
+
+<Doc
+  title="Getting started"
+  description={`Your first half hour with ${PRODUCT_NAME}: play a song, loop and slow down the hard part, write tab, record a take and share a song with your band.`}
+  toc={toc}
+  crumbs={[{ href: '/help/', label: 'Help' }]}
+  ogImage="/og/guide.png"
+>
+  <h1>Getting started</h1>
+  <p class="lead">Half an hour from download to your first recorded take. Every step works without an account.</p>
+
+  <h2 id="install">1. Install or open it</h2>
+  <ul>
+    <li>
+      <strong>Windows 10 or 11:</strong> <a href="/download/">download the installer</a> and run it. Windows may warn about a new app the
+      first time; choose <em>More info → Run anyway</em>.
+    </li>
+    <li>
+      <strong>Mac, Linux or a Chromebook:</strong> <a href={LINKS.webApp}>open the browser version</a>. It is the same app, with{' '}
+      <a href="/help/#browser">a few limits</a>.
+    </li>
+  </ul>
+  <p>The first start shows a short welcome: open a demo song or import a file. Better sounds and the Claude connection are optional.</p>
+
+  <h2 id="play">2. Play a song</h2>
+  <ol>
+    <li>
+      In the library on the left, open <strong>Glass Harbor</strong> (a short demo in E minor) or any song of your own.
+    </li>
+    <li>
+      Press <kbd>Space</kbd> to play and again to pause. <strong>Stop</strong> returns to where you started.
+    </li>
+    <li>
+      Have a Guitar Pro, MusicXML or alphaTex file? Press <strong>Import</strong> in the library, or drop the file onto the window.
+    </li>
+    <li>
+      <strong>Tracks</strong> in the bottom bar has the mixer: mute, solo and volume per track. Press <kbd>P</kbd> to mute your own part and
+      play it yourself.
+    </li>
+  </ol>
+  <Shot src="/screenshots/play.png" alt="A song playing: the tab score with the section bar and transport at the bottom." />
+
+  <h2 id="practise">3. Loop and slow down</h2>
+  <ol>
+    <li>
+      Click a section name (Intro, Verse, Chorus…) in the bar under the score to loop it. Drag across bars to loop any range. <kbd>L</kbd>{' '}
+      turns the loop on and off.
+    </li>
+    <li>
+      Slow down with <strong>−</strong> or <kbd>↓</kbd>, speed up with <strong>+</strong> or <kbd>↑</kbd>: 5 % a step, 1 % with{' '}
+      <kbd>Shift</kbd>.
+    </li>
+    <li>
+      Turn on the <strong>count-in</strong> (<kbd>C</kbd>) so every pass starts on time, and the <strong>metronome</strong> if you want a
+      click.
+    </li>
+    <li>
+      Press <kbd>F11</kbd> for practice mode: big bar and speed readouts, nothing else on screen.
+    </li>
+  </ol>
+  <Shot src="/screenshots/practice.png" alt="Practice mode: large bar and speed readouts over the looped verse at 70 %." />
+
+  <h2 id="trainer">4. Speed trainer and grading</h2>
+  <p>The trainer starts the loop slow and raises the speed as you get it right.</p>
+  <ol>
+    <li>
+      Loop a section, then press <strong>Trainer</strong> (<kbd>T</kbd>). The speed drops to the start speed.
+    </li>
+    <li>
+      After each pass, press <kbd>G</kbd> if it was clean and <kbd>B</kbd> if it wasn't. After two good passes the speed goes up 5 %. A bad
+      pass holds it.
+    </li>
+    <li>
+      Change the start and target speed, the step and the rule in <strong>Settings → Practice</strong>. Songs can bring their own range.
+    </li>
+    <li>
+      <strong>Practice stats</strong> (<kbd>S</kbd>) show your minutes, the clean tempo per section and the bars that still trip you up.
+    </li>
+  </ol>
+
+  <h2 id="write">5. Write your own</h2>
+  <ol>
+    <li>
+      In the library, press <strong>+</strong> (New song, <kbd>Ctrl</kbd>+<kbd>N</kbd>), or right-click a demo and{' '}
+      <strong>Make a copy to edit</strong> (demos themselves are read-only).
+    </li>
+    <li>
+      Switch to <strong>Edit</strong> (top right, or <kbd>Ctrl</kbd>+<kbd>2</kbd>) and pick the track to edit.
+    </li>
+    <li>
+      Click where the note goes and type the fret number. Arrow keys move the caret between beats and strings. Pick the note length in the
+      toolbar first.
+    </li>
+    <li>
+      <strong>Info</strong> in the edit toolbar sets the title, artist, tempo and time signature.
+    </li>
+    <li>
+      Everything saves by itself. <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes.
+    </li>
+  </ol>
+  <Shot src="/screenshots/edit.png" alt="Edit mode: a guitar tab with the note palette above it and a caret on bar 4." />
+
+  <h2 id="record">6. Record a take</h2>
+  <p>
+    Recording needs a song in your library (not a demo) and, for the best sound, an audio interface. Read the{' '}
+    <a href="/guide/audio-interface/">audio interface guide</a> once before your first take.
+  </p>
+  <ol>
+    <li>
+      Press <kbd>R</kbd> to open <strong>Tracks</strong>. Press <strong>●</strong> on the track you want to record to arm it.
+    </li>
+    <li>
+      Open <strong>Input…</strong>, choose your interface and the channel your guitar is on, and play: the meter should move.
+    </li>
+    <li>
+      Press <kbd>Shift</kbd>+<kbd>R</kbd> (or <strong>Record</strong>). The song plays with a count-in; play along. Press it again to stop.
+    </li>
+    <li>
+      The take appears under its track and replaces the synth part. If it sounds late, open it and nudge the offset or press{' '}
+      <strong>Auto-align</strong>.
+    </li>
+  </ol>
+  <Shot src="/screenshots/takes.png" alt="Tracks: guitar, bass and drums, with a recorded guitar take lined up under its bars." />
+
+  <h2 id="band">7. Bring in your band</h2>
+  <ul>
+    <li>
+      <strong>Send a copy:</strong> right-click a song → <strong>Share as .fretline…</strong>, choose which takes to include, and send the
+      file. Anyone can import it. Free.
+    </li>
+    <li>
+      <strong>Work in the same song:</strong> with <a href="/pricing/">Bands</a>, right-click a song → <strong>Make shared</strong>, then{' '}
+      <strong>Copy invite link</strong> and send it to your bandmates. They press <strong>Join…</strong> in their library (or open the link
+      in a browser), sign in with a free account, and you edit together, live.
+    </li>
+  </ul>
+
+  <h2 id="keys">Keys worth learning</h2>
+  <table>
+    <thead>
+      <tr>
+        <th scope="col">Key</th>
+        <th scope="col">Does</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>
+          <kbd>Space</kbd>
+        </td>
+        <td>Play / pause</td>
+      </tr>
+      <tr>
+        <td>
+          <kbd>L</kbd>{' '}
+        </td>
+        <td>Loop on / off</td>
+      </tr>
+      <tr>
+        <td>
+          <kbd>↑</kbd> <kbd>↓</kbd>
+        </td>
+        <td>Faster / slower</td>
+      </tr>
+      <tr>
+        <td>
+          <kbd>T</kbd>
+        </td>
+        <td>Speed trainer</td>
+      </tr>
+      <tr>
+        <td>
+          <kbd>G</kbd> <kbd>B</kbd>
+        </td>
+        <td>Grade the last pass good / bad</td>
+      </tr>
+      <tr>
+        <td>
+          <kbd>C</kbd>
+        </td>
+        <td>Count-in</td>
+      </tr>
+      <tr>
+        <td>
+          <kbd>P</kbd>
+        </td>
+        <td>Mute my part</td>
+      </tr>
+      <tr>
+        <td>
+          <kbd>S</kbd>
+        </td>
+        <td>Practice stats</td>
+      </tr>
+      <tr>
+        <td>
+          <kbd>R</kbd>, <kbd>Shift</kbd>+<kbd>R</kbd>
+        </td>
+        <td>Tracks, record</td>
+      </tr>
+      <tr>
+        <td>
+          <kbd>Ctrl</kbd>+<kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd>
+        </td>
+        <td>Play / Edit / Tracks</td>
+      </tr>
+      <tr>
+        <td>
+          <kbd>F11</kbd>
+        </td>
+        <td>Practice mode</td>
+      </tr>
+      <tr>
+        <td>
+          <kbd>Ctrl</kbd>+<kbd>K</kbd>
+        </td>
+        <td>Search songs, sections and commands</td>
+      </tr>
+    </tbody>
+  </table>
+  <p>Every key can be changed in Settings.</p>
+</Doc>

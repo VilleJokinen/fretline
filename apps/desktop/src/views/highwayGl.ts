@@ -250,7 +250,7 @@ export class HighwayRenderer {
   private noteCount = 0;
   private lineCount = 0;
   private strings = 6;
-  private colors: HighwayColors = { bg: '#121417', lane: '#1a1d22', line: '#3a4049', accent: '#b36b00' };
+  private colors: HighwayColors = { bg: '#121417', lane: '#1a1d22', line: '#3a4049', accent: '#8f5600' };
   private readonly text: [number, number, number] = [1, 1, 1];
 
   constructor(readonly canvas: HTMLCanvasElement) {

@@ -1,12 +1,16 @@
 ---
-import Base from '../layouts/Base.astro';
-import { LAUNCH_OFFER, LINKS, PLANS, PRICES, PRODUCT_NAME, price } from '../site.config.ts';
+import Base from '../../layouts/Base.astro';
+import { LAUNCH_OFFER, LINKS, PLANS, PRICES, PRODUCT_NAME, price } from '../../site.config.ts';
 
 const proNow = LAUNCH_OFFER ? PRICES.proLaunch : PRICES.pro;
 const buy: Record<string, string> = { pro: LINKS.buyPro, bands: LINKS.buyBands };
 ---
 
-<Base title="Pricing" description={`${PRODUCT_NAME} pricing: free to start, Pro is a one-time purchase, Bands covers the whole band.`}>
+<Base
+  title="Pricing"
+  ogImage="/og/pricing.png"
+  description={`${PRODUCT_NAME} pricing: free to start, Pro is a one-time purchase, Bands covers the whole band.`}
+>
   <div class="wrap">
     <header class="head">
       <h1>Pricing</h1>
@@ -67,6 +71,9 @@ const buy: Record<string, string> = { pro: LINKS.buyPro, bands: LINKS.buyBands }
       ))}
     </ul>
 
+    <p class="compare">
+      <a href="/pricing/compare/">Compare every feature, plan by plan →</a>
+    </p>
     <section class="promise card" aria-labelledby="promise">
       <h2 id="promise">Your songs are never locked behind a plan</h2>
       <p>
@@ -95,6 +102,10 @@ const buy: Record<string, string> = { pro: LINKS.buyPro, bands: LINKS.buyBands }
 </Base>
 
 <style>
+  .compare {
+    margin-top: 1.5rem;
+    text-align: center;
+  }
   .head {
     padding-top: clamp(2rem, 5vw, 3.5rem);
   }

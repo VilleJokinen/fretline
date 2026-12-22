@@ -206,3 +206,14 @@ describe('shared-songs store', () => {
     expect(e.message).toMatch(/read-only/);
   });
 });
+
+describe('the default sync server', () => {
+  test('an empty address uses the default; none set until launch', async () => {
+    const { DEFAULT_SYNC_SERVER, serverUrl } = await import('../src/shared/client.ts');
+    expect(DEFAULT_SYNC_SERVER).toBe('');
+    expect(() => serverUrl('')).toThrow('Set the sync server address');
+    expect(serverUrl('', 'https://sync.example.com/')).toBe('https://sync.example.com');
+    expect(serverUrl('my.server', 'https://sync.example.com')).toBe('https://my.server');
+    expect(() => serverUrl('', 'http://plain.example.com')).toThrow('https://');
+  });
+});

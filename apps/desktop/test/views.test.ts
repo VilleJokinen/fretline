@@ -210,6 +210,15 @@ describe('highway geometry', () => {
 
 describe('string colours in the tab', () => {
   for (const theme of ['dark', 'light'] as const) {
+    test(`${theme} theme: accent text and buttons read at 4.5:1 (WCAG AA)`, () => {
+      const t = THEMES[theme];
+      for (const bg of [t.bg, t.surface, t.surface2]) {
+        expect(contrastRatio(t.accent, bg)).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(t.text, bg)).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(t.textDim, bg)).toBeGreaterThanOrEqual(4.5);
+      }
+      expect(contrastRatio(t.accentText, t.accent)).toBeGreaterThanOrEqual(4.5);
+    });
     test(`${theme} theme: every string reads at ${TAB_COLOR_CONTRAST}:1 against the score background`, () => {
       for (let s = 1; s <= 7; s++)
         expect(contrastRatio(tabStringColor(s, theme), THEMES[theme].bg)).toBeGreaterThanOrEqual(TAB_COLOR_CONTRAST);

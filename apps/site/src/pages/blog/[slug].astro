@@ -1,0 +1,37 @@
+---
+import Doc from '../../layouts/Doc.astro';
+import { formatDate, posts } from '../../lib/posts.ts';
+import type { Post } from '../../lib/content.ts';
+
+export function getStaticPaths() {
+  return posts().map((post) => ({ params: { slug: post.slug }, props: { post } }));
+}
+
+const { post } = Astro.props as { post: Post };
+---
+
+<Doc
+  title={post.title}
+  description={post.description}
+  crumbs={[{ href: '/blog/', label: 'Blog' }]}
+  ogImage="/og/blog.png"
+  noindex={post.draft}
+>
+  {post.draft && (
+    <p class="draft-note" role="note">
+      Draft: not listed or indexed in a normal build.
+    </p>
+  )}
+  <h1>{post.title}</h1>
+  <p class="dim">{post.draft ? 'Draft' : <time datetime={post.date}>{formatDate(post.date)}</time>}</p>
+  <Fragment set:html={post.html} />
+</Doc>
+
+<style>
+  .draft-note {
+    border: 1px dashed var(--accent);
+    color: var(--accent);
+    padding: 0.5rem 0.75rem;
+    border-radius: 6px;
+  }
+</style>

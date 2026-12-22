@@ -1,6 +1,7 @@
 // Accessibility pass (M5): axe-core on the main surfaces, in both themes, plus keyboard and motion checks.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { editTrack } from './modes.ts';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -55,6 +56,76 @@ for (const theme of ['dark', 'light'] as const) {
   });
 }
 
+// Every main screen and dialog (Play, Edit, Tracks, Settings sections, dialogs), in both themes.
+for (const theme of ['dark', 'light'] as const) {
+  test(`${theme}: Edit and Tracks modes, stats panel`, async ({ page }) => {
+    await load(page);
+    await page.evaluate((t) => {
+      const a = (window as any).fretline;
+      a.setTheme(t);
+      a.updateSettings((s: any) => (s.display.tabEditor = true));
+    }, theme);
+    await page.getByRole('tab', { name: /^Edit/ }).click();
+    await expect(page.getByRole('menuitemradio').first()).toBeVisible();
+    expect(await audit(page), 'Edit menu').toEqual([]);
+    await page.keyboard.press('Escape');
+    await editTrack(page);
+    await expect.poll(() => page.evaluate(() => (window as any).fretline.editing)).toBe(true);
+    expect(await audit(page), 'Edit').toEqual([]);
+    await page.getByRole('tab', { name: 'Tracks', exact: true }).click();
+    await expect.poll(() => page.evaluate(() => (window as any).fretline.mode)).toBe('tracks');
+    expect(await audit(page), 'Tracks').toEqual([]);
+    await page.getByRole('tab', { name: 'Play', exact: true }).click();
+    await page.evaluate(() => ((window as any).fretline.statsOpen = true));
+    await expect(page.getByRole('complementary', { name: 'Practice stats' })).toBeVisible();
+    expect(await audit(page), 'Stats').toEqual([]);
+  });
+
+  test(`${theme}: every settings section`, async ({ page }) => {
+    await load(page);
+    await page.evaluate((t) => (window as any).fretline.setTheme(t), theme);
+    await page.getByRole('button', { name: 'Settings' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    const tabs = dialog.locator('nav button');
+    const n = await tabs.count();
+    expect(n).toBeGreaterThan(4);
+    const bad: string[] = [];
+    for (let i = 0; i < n; i++) {
+      await tabs.nth(i).click();
+      const name = (await tabs.nth(i).textContent())!.trim();
+      for (const v of await audit(page)) bad.push(`${name}: ${v}`);
+    }
+    expect(bad).toEqual([]);
+  });
+
+  test(`${theme}: dialogs`, async ({ page }) => {
+    await load(page);
+    await page.evaluate((t) => (window as any).fretline.setTheme(t), theme);
+    const bad: string[] = [];
+    const check = async (name: string, open: string, close = 'Escape') => {
+      await page.evaluate(open);
+      await expect(page.locator('dialog[open], [role="dialog"]:visible').first(), name).toBeVisible();
+      for (const v of await audit(page)) bad.push(`${name}: ${v}`);
+      await page.keyboard.press(close);
+    };
+    await check('New song', 'window.fretline.updateSettings((s) => (s.display.tabEditor = true)); window.fretline.newSongOpen = true');
+    await check('Song info', 'window.fretline.songInfoOpen = true');
+    await check('Shortcuts', 'window.fretline.helpOpen = true');
+    await check('Command palette', 'window.fretline.paletteOpen = true');
+    await check('Upgrade prompt', "window.fretline.upgradeFor = 'recording'");
+    // The library row menu (right-click).
+    await page
+      .locator('.library li', { hasText: 'A11y E2E' })
+      .locator('.row')
+      .click({ button: 'right', position: { x: 12, y: 8 } });
+    await expect(page.getByRole('menu')).toBeVisible();
+    for (const v of await audit(page)) bad.push(`Library menu: ${v}`);
+    await page.keyboard.press('Escape');
+    expect(bad).toEqual([]);
+  });
+}
+
 test('keyboard: the first Tab stop skips to the score, and Tab order follows the screen', async ({ page }) => {
   await page.goto('/');
   await page.keyboard.press('Tab');
@@ -70,6 +141,16 @@ test('keyboard: the first Tab stop skips to the score, and Tab order follows the
   });
   expect(order[0]).toBeLessThan(order[1]!);
   expect(order[1]).toBeLessThan(order[2]!);
+});
+
+test('keyboard: the score is a focusable region, and Tab moves on from it', async ({ page }) => {
+  await load(page);
+  const score = page.getByRole('region', { name: 'Score' });
+  await score.focus();
+  await expect(score).toBeFocused();
+  await page.keyboard.press('Tab');
+  // Not trapped: Tab moves on (to the zoom control over the score, then the transport).
+  expect(await score.evaluate((el) => el.contains(document.activeElement))).toBe(false);
 });
 
 test('keyboard: a dialog takes focus and gives it back on Escape', async ({ page }) => {
