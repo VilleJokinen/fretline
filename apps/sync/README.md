@@ -12,6 +12,16 @@ bun run dev                                   # wrangler dev on http://127.0.0.1
 bun ../../apps/sync/test/smoke.ts http://127.0.0.1:8787   # from apps/sync: two members, live edits, reconnect
 ```
 
+Against a deployed server (staging after every deploy, then production), with the environment's `ADMIN_TOKEN`:
+
+```sh
+cd apps/sync
+export FRETLINE_ADMIN_TOKEN=…                                   # from your password manager
+bun run smoke https://fretline-sync-staging.<you>.workers.dev you@example.com
+```
+
+It signs in two new accounts (`you+smoke-<time>-a@…` and `-b@…`; it asks for each mailed code), grants the first Bands for a day, makes a room, joins it with the second, edits live both ways, uploads and downloads a take, then deletes the room and both accounts, also when a step fails, and checks nothing is left. Exit code 0 when every step passed.
+
 Unit tests (`bun test apps/sync`) run the room and account logic on bun:sqlite and need no server.
 
 `bun run dev` also turns on accounts with a local D1 database and the dev mail transport: sign-in codes are printed in the terminal instead of mailed, and certificates are signed with a throwaway key.
