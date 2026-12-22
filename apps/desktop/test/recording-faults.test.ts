@@ -52,7 +52,7 @@ describe('fault messages', () => {
   });
 
   test('every kind says what to do', () => {
-    expect(describeFault('deviceLost', '', 'Line 6 G2X')).toContain('“Line 6 G2X” was disconnected');
+    expect(describeFault('deviceLost', '', 'Zoom G2X Four')).toContain('“Zoom G2X Four” was disconnected');
     expect(describeFault('busy', '', null)).toContain('exclusive control');
     expect(describeFault('permission', '', null)).toContain('Let desktop apps access your microphone');
     expect(describeFault('stalled', '', null)).toContain('Bluetooth');
@@ -62,7 +62,7 @@ describe('fault messages', () => {
   test('a Bluetooth call-mode mic and a missing channel are flagged', () => {
     const bt: OpenedInput = { id: 'x', name: 'Headset (WH-1000XM4 Hands-Free AG Audio)', sampleRate: 16_000, channels: 1, channel: 0 };
     expect(inputWarnings(bt, 'mix')[0]).toContain('Bluetooth headset');
-    const mono: OpenedInput = { id: 'y', name: 'Line 6 G2X', sampleRate: 48_000, channels: 1, channel: 0 };
+    const mono: OpenedInput = { id: 'y', name: 'Zoom G2X Four', sampleRate: 48_000, channels: 1, channel: 0 };
     expect(inputWarnings(mono, 2)).toEqual(['This input has one channel, so that one is recorded.']);
     expect(inputWarnings(mono, 1)).toEqual([]);
     expect(inputWarnings({ ...mono, channels: 2, channel: 1 }, 2)).toEqual([]);
@@ -72,16 +72,16 @@ describe('fault messages', () => {
 
 describe('finding the saved input again', () => {
   test('Windows numbering is ignored', () => {
-    expect(normalizeDeviceName('Microphone (2- Line 6 G2X)')).toBe(normalizeDeviceName('Microphone (Line 6 G2X)'));
-    expect(normalizeDeviceName('Line 6 G2X (2)')).toBe('line 6 g2x');
+    expect(normalizeDeviceName('Microphone (2- Zoom G2X Four)')).toBe(normalizeDeviceName('Microphone (Zoom G2X Four)'));
+    expect(normalizeDeviceName('Zoom G2X Four (2)')).toBe('zoom g2x four');
     expect(normalizeDeviceName('3- Focusrite USB')).toBe('focusrite usb');
   });
 
   test('by id, then by name, never by an ambiguous name', () => {
-    const list = [dev('a', 'Microphone (Realtek Audio)', true), dev('b', 'Microphone (3- Line 6 G2X)')];
+    const list = [dev('a', 'Microphone (Realtek Audio)', true), dev('b', 'Microphone (3- Zoom G2X Four)')];
     expect(resolveDevice({ id: null, name: null }, list)).toEqual({ id: null, how: 'default' });
     expect(resolveDevice({ id: 'b', name: 'whatever' }, list)).toEqual({ id: 'b', how: 'id' });
-    expect(resolveDevice({ id: 'old', name: 'Microphone (2- Line 6 G2X)' }, list)).toEqual({ id: 'b', how: 'name' });
+    expect(resolveDevice({ id: 'old', name: 'Microphone (2- Zoom G2X Four)' }, list)).toEqual({ id: 'b', how: 'name' });
     expect(resolveDevice({ id: 'old', name: 'Zoom' }, list)).toEqual({ id: null, how: 'missing' });
     const twins = [dev('a', 'USB Audio'), dev('b', 'USB Audio (2)')];
     expect(resolveDevice({ id: 'old', name: 'USB Audio' }, twins).how).toBe('missing');
@@ -195,7 +195,7 @@ function setup(opts: { devices?: InputDevice[]; failOpen?: string } = {}) {
   const spools = new Map<string, { meta: string | null; buf: ArrayBuffer }>();
   const opened: (string | null)[] = [];
   let faultFn: ((f: InputFault) => void) | null = null;
-  let devices = opts.devices ?? [dev('in:1', 'Line 6 G2X', true)];
+  let devices = opts.devices ?? [dev('in:1', 'Zoom G2X Four', true)];
   let failOpen = opts.failOpen;
   const backend = {
     inputs: async () => devices,
@@ -234,7 +234,13 @@ function setup(opts: { devices?: InputDevice[]; failOpen?: string } = {}) {
     spoolDiscard: async (id: string) => void spools.delete(id),
   };
   const settings = {
-    recording: { device: null as string | null, deviceName: null as string | null, channel: 'mix', offsets: {} as Record<string, number> },
+    recording: {
+      device: null as string | null,
+      deviceName: null as string | null,
+      channel: 'mix',
+      offsets: {} as Record<string, number>,
+      calibrations: {} as Record<string, unknown>,
+    },
   };
   const app = {
     current: { id: 'song', source: 'imported' },
@@ -283,7 +289,7 @@ function spool(songId: string, takeId: string, mapping = true): { meta: string; 
     createdAt: '2026-12-22T10:00:00.000Z',
     offsetMs: -10,
     keepFromMs: 0,
-    device: 'Line 6 G2X',
+    device: 'Zoom G2X Four',
     // Recorder ms 500 is song ms 0.
     ...(mapping ? { mapping: { clockOffset: 0, ctxAnchor: 0, outputMap: 500 } } : {}),
   };
@@ -364,25 +370,28 @@ describe('recovering takes', () => {
 
 describe('the input fails', () => {
   test('the saved device is found by name after its id changed, and keeps its offset', async () => {
-    const t = setup({ devices: [dev('in:new', 'Microphone (3- Line 6 G2X)'), dev('in:rt', 'Realtek', true)] });
+    const t = setup({ devices: [dev('in:new', 'Microphone (3- Zoom G2X Four)'), dev('in:rt', 'Realtek', true)] });
     t.settings.recording.device = 'in:old';
-    t.settings.recording.deviceName = 'Microphone (2- Line 6 G2X)';
+    t.settings.recording.deviceName = 'Microphone (2- Zoom G2X Four)';
     t.settings.recording.offsets = { 'in:old': -14 };
+    const cal = { offsetMs: -14, spreadMs: 0.2, used: 10, total: 10, at: '2026-12-20T10:00:00.000Z' };
+    t.settings.recording.calibrations = { 'in:old': cal };
     await t.rec.setOpen(true);
     expect(t.opened).toEqual(['in:new']);
     expect(t.settings.recording.device).toBe('in:new');
     expect(t.settings.recording.offsets['in:new']).toBe(-14);
-    expect(t.rec.input?.name).toBe('Microphone (3- Line 6 G2X)');
+    expect(t.settings.recording.calibrations['in:new']).toEqual(cal);
+    expect(t.rec.input?.name).toBe('Microphone (3- Zoom G2X Four)');
     await t.rec.setOpen(false);
   });
 
   test('a missing saved device opens the default and says so', async () => {
     const t = setup({ devices: [dev('in:rt', 'Realtek', true)] });
     t.settings.recording.device = 'in:g2x';
-    t.settings.recording.deviceName = 'Line 6 G2X';
+    t.settings.recording.deviceName = 'Zoom G2X Four';
     await t.rec.setOpen(true);
     expect(t.opened).toEqual([null]);
-    expect(t.rec.message).toContain('“Line 6 G2X” isn’t connected');
+    expect(t.rec.message).toContain('“Zoom G2X Four” isn’t connected');
     expect(t.rec.reconnecting).toBe(true);
     await t.rec.setOpen(false);
     expect(t.rec.reconnecting).toBe(false);
@@ -399,9 +408,9 @@ describe('the input fails', () => {
     expect(t.rec.input).toBeNull();
     t.setFailOpen(undefined);
     await Bun.sleep(2400);
-    expect(t.rec.input?.name).toBe('Line 6 G2X');
+    expect(t.rec.input?.name).toBe('Zoom G2X Four');
     expect(t.rec.reconnecting).toBe(false);
-    expect(t.rec.message).toBe('Reconnected to Line 6 G2X.');
+    expect(t.rec.message).toBe('Reconnected to Zoom G2X Four.');
     await t.rec.setOpen(false);
   }, 10_000);
 
@@ -432,7 +441,7 @@ describe('the input fails', () => {
       restore: { speed: 1 },
       punch: null,
       unsub: [],
-      device: 'Line 6 G2X',
+      device: 'Zoom G2X Four',
       takeId: 'TR',
       metaAt: 0,
       lost: null,
@@ -443,7 +452,7 @@ describe('the input fails', () => {
     t.fault({ kind: 'deviceLost', message: 'gone', atMs: 0 });
     await Bun.sleep(50);
     expect(t.rec.status as string).toBe('idle');
-    expect(t.rec.message).toContain('“Line 6 G2X” was disconnected, so the recording stopped there.');
+    expect(t.rec.message).toContain('“Zoom G2X Four” was disconnected, so the recording stopped there.');
     expect(t.rec.message).toContain('Take 1 saved');
     const saved = parseTakes(new TextDecoder().decode(t.files.get('song/takes.json'))).tracks['#0']!;
     expect(saved.takes[0]!.id).toBe('TR');

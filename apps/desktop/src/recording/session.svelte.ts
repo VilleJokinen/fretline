@@ -6,15 +6,17 @@ import { describeInputError } from './webInput.ts';
 import type { App } from '../app.svelte.ts';
 import { tickToMs } from '../player/timeline.ts';
 import type { InputDevice, InputFault, InputLevel, OpenedInput, RecorderBackend, RecordingInfo } from './backend.ts';
+import type { InputReport } from '../support/inputReport.ts';
 import { describeFault, inputWarnings, isFatal, parseRecorderError, resolveDevice } from './faults.ts';
 import { fillGaps, findGaps } from './gaps.ts';
 import { CLIP, judgeInputTest, PLAY_MS, QUIET_MS, recordedInput, type LevelSample, type TestResult } from './inputTest.ts';
-import type { InputChannel } from '../settings/settings.ts';
+import type { CalibrationRecord, InputChannel } from '../settings/settings.ts';
 import { parseSpoolMeta, unpackSpool, type SpoolMeta } from './spool.ts';
 import {
   analyzeCalibration,
+  calibrationProblem,
   CLICK_COUNT,
-  CLICK_GAP_MS,
+  CLICK_SPAN_MS,
   CLICK_LEAD_MS,
   CLICK_TAIL_MS,
   clickOffsetsMs,
@@ -255,6 +257,11 @@ export class RecordSession {
     return this.input?.id ?? this.app.settings.recording.device ?? 'default';
   }
 
+  /** The calibration that set the current input's offset, if any. */
+  get storedCalibration(): CalibrationRecord | null {
+    return this.app.settings.recording.calibrations[this.deviceKey] ?? null;
+  }
+
   /** Offset new takes on the current input start with. */
   get defaultOffset(): number {
     return this.app.settings.recording.offsets[this.deviceKey] ?? 0;
@@ -310,6 +317,34 @@ export class RecordSession {
   /** Problems with the open input that don't stop it: a Bluetooth call-mode mic, a missing channel. */
   get inputNotes(): string[] {
     return inputWarnings(this.input, this.app.settings.recording.channel);
+  }
+
+  /** The recording-input part of Report a problem (support/inputReport.ts). Never throws. */
+  async reportInfo(): Promise<InputReport> {
+    const b = this.backend;
+    const safe = <T>(p: Promise<T> | undefined, or: T): Promise<T> => (p ? p.catch(() => or) : Promise.resolve(or));
+    const [devices, listed, faults, spools, nowMs] = await Promise.all([
+      safe(b.inputReport?.(), null),
+      b.inputReport ? Promise.resolve([]) : safe(b.inputs(), [] as InputDevice[]),
+      safe(b.faults?.(), [] as InputFault[]),
+      safe(b.spools?.(), []),
+      safe(b.clockNow(), 0).then((n) => n || null),
+    ]);
+    const r = this.app.settings.recording;
+    return {
+      devices,
+      listed,
+      input: this.input,
+      inputError: this.inputError,
+      channel: r.channel,
+      savedDevice: !!r.device,
+      fellBack: this.fellBack,
+      offsetMs: this.defaultOffset,
+      calibration: this.storedCalibration,
+      faults,
+      spools: spools.filter((s) => s.id !== this.run?.takeId).length,
+      nowMs,
+    };
   }
 
   // ── When the input fails (docs/16#when-the-input-fails) ──────────────
@@ -417,6 +452,8 @@ export class RecordSession {
       s.recording.device = newId;
       const offsets = s.recording.offsets;
       if (offsets[oldId] !== undefined && offsets[newId] === undefined) s.recording.offsets = { ...offsets, [newId]: offsets[oldId]! };
+      const cals = s.recording.calibrations;
+      if (cals[oldId] && !cals[newId]) s.recording.calibrations = { ...cals, [newId]: cals[oldId]! };
     });
   }
 
@@ -1148,7 +1185,7 @@ export class RecordSession {
     const device = this.deviceKey;
     this.calibrating = true;
     this.pendingCalibration = null;
-    this.message = 'Calibrating: playing 8 clicks…';
+    this.message = `Calibrating: playing ${CLICK_COUNT} clicks… keep quiet.`;
     let began = false;
     const hostMinusCtx: number[] = [];
     const outputSamples: { contextTime: number; performanceTime: number }[] = [];
@@ -1178,7 +1215,17 @@ export class RecordSession {
         src.connect(ctx.destination);
         src.start(ms / 1000);
       }
-      await new Promise((r) => setTimeout(r, CLICK_LEAD_MS + (CLICK_COUNT - 1) * CLICK_GAP_MS + CLICK_TAIL_MS));
+      // Count the clicks as they are heard, so the wait reads as progress.
+      const progress = scheduled.map((ms, k) =>
+        setTimeout(
+          () => {
+            if (this.calibrating) this.message = `Calibrating: click ${k + 1} of ${CLICK_COUNT}… keep quiet.`;
+          },
+          Math.max(0, ms - ctx.currentTime * 1000),
+        ),
+      );
+      await new Promise((r) => setTimeout(r, CLICK_LEAD_MS + CLICK_SPAN_MS + CLICK_TAIL_MS));
+      progress.forEach(clearTimeout);
       clearInterval(timer);
       sample();
       const { info, samples } = await this.backend.end();
@@ -1186,12 +1233,10 @@ export class RecordSession {
       const fallback = median(hostMinusCtx) + (app.player?.outputLatencyMs ?? 0);
       const mapping = { clockOffset: clock.offset, ctxAnchor: 0, outputMap: outputMap(outputSamples, fallback) };
       const { raw } = rawRecording(info, samples);
-      const result = analyzeCalibration(raw, mapping, scheduled);
+      const run = analyzeCalibration(raw, mapping, scheduled);
+      const result = run.result;
       if (!result) {
-        const silent = peak(raw.samples) < SILENT_PEAK;
-        this.message = silent
-          ? 'The input heard nothing. Check the input and channel, and that Windows lets desktop apps use the microphone.'
-          : "Couldn't find the clicks in the input. Connect the output to the input (a cable, or headphones next to the pickup), turn the volume up and try again.";
+        this.message = calibrationProblem(run, peak(raw.samples) < SILENT_PEAK);
         return;
       }
       const found = { ...result, device };
@@ -1217,6 +1262,10 @@ export class RecordSession {
     if (!c) return;
     this.app.updateSettings((s) => {
       s.recording.offsets = { ...s.recording.offsets, [c.device]: c.offsetMs };
+      s.recording.calibrations = {
+        ...s.recording.calibrations,
+        [c.device]: { offsetMs: c.offsetMs, spreadMs: c.spreadMs, used: c.used, total: c.total, at: new Date().toISOString() },
+      };
     });
     this.pendingCalibration = null;
     const spread = `spread ${c.spreadMs.toFixed(1)} ms over ${c.used} of ${c.total} clicks`;

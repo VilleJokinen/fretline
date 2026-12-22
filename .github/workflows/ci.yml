@@ -80,3 +80,6 @@ jobs:
           git worktree add ../base "$BASE_SHA"
           (cd ../base && bun install --frozen-lockfile)
           bun bench/perf-gate.ts --against ../base
+      # Deterministic: bytes, not timings (startup JavaScript within budget, alphaTab bundled once).
+      - name: Bundle budget
+        run: bun run bench:bundle
