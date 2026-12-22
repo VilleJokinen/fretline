@@ -226,6 +226,10 @@ const SHARED_MIDI_DELAY_MS = 1500;
 /** Editor commands after which the beat under the caret is played (Settings → Hear notes as you type them). */
 const HEAR_AFTER = new Set<EditCommand['kind']>(['digit', 'dead', 'fretAt', 'transpose', 'moveString']);
 
+/** The same tracks in the same order: the mixer and the score agree on which is which. */
+const sameTracks = (song: Song, tracks: Song['tracks']): boolean =>
+  song.tracks.length === tracks.length && song.tracks.every((t, i) => t.id === tracks[i]!.id);
+
 export class App {
   settings = $state<Settings>(mergeSettings(undefined));
   /** Replaced wholesale on every refresh, never mutated: no deep proxy needed. */
@@ -436,11 +440,13 @@ export class App {
   private remotePending: Song | null = null;
   private remoteTimer: ReturnType<typeof setTimeout> | null = null;
   private remoteAt = 0;
-  /** Paces the drawing of bandmates' edits, which arrive faster than a long song can be drawn. */
+  /** Paces the drawing of edits to a shared song, which arrive faster than a long song can be drawn. */
   private readonly remoteDraw = new RemoteDraw(
     () => this.drawShared(),
     () => (this.playing ? REMOTE_WHILE_PLAYING_MS : 0),
   );
+  /** The beat of an own edit to play once it is drawn (track, bar, beat). */
+  private hearWhenDrawn: readonly [number, number, number] | null = null;
   /** Outcomes of Claude's latest shared-song edits, for the shared song file (newest last). */
   claudeEdits = $state<{ id: string; ok: boolean; message: string; at: string; drafted?: true }[]>([]);
   timeline = $state.raw<Timeline | null>(null);
@@ -1133,6 +1139,7 @@ export class App {
     else this.shared.disconnect();
     this.remotePending = null;
     this.remoteDraw.cancel();
+    this.hearWhenDrawn = null;
     this.loadError = null;
     this.diagnostics = [];
     this.score = null;
@@ -3286,12 +3293,21 @@ export class App {
       clearTimeout(this.flashTimer);
       this.flashTimer = setTimeout(() => (this.editFlash = []), 600);
     }
+    let drawn = true;
     if (out.changedFrom !== null) {
-      p.renderEdit(toAlphaTex(ed.song).tex, [this.editTrack], this.remoteDraw.take(out.changedFrom), shared ? SHARED_MIDI_DELAY_MS : 0);
-      if (!shared) this.scheduleSave(ed.song);
+      if (shared) drawn = this.drawOwn(out.changedFrom, !sameTracks(ed.song, tracksBefore));
+      else {
+        p.renderEdit(toAlphaTex(ed.song).tex, [this.editTrack], out.changedFrom);
+        this.scheduleSave(ed.song);
+      }
     }
     const hear = (cmd.kind === 'move' && cmd.hear) || (HEAR_AFTER.has(cmd.kind) && out.changedFrom !== null);
-    if (hear && out.caretMoved && this.settings.display.editorHearNotes) p.auditionBeat(this.editTrack, ed.caret.bar, ed.caret.beat);
+    if (hear && out.caretMoved && this.settings.display.editorHearNotes) {
+      const at = [this.editTrack, ed.caret.bar, ed.caret.beat] as const;
+      // The player's score doesn't have the note until it is drawn.
+      this.hearWhenDrawn = drawn ? null : at;
+      if (drawn) p.auditionBeat(...at);
+    }
     if (out.caretMoved) this.editCaret = ed.caret;
     this.syncEditState();
     if (out.message) this.notify(out.message);
@@ -3343,7 +3359,7 @@ export class App {
     else ed.history.retarget(live);
     this.songData = live;
     this.editCaret = ed.caret;
-    p.renderEdit(toAlphaTex(live).tex, [this.editTrack], this.remoteDraw.take(0), SHARED_MIDI_DELAY_MS);
+    this.drawOwn(0);
     this.syncEditState();
     if (!ops.length) this.notify(kind === 'undo' ? 'Nothing to undo there: a bandmate has changed it since.' : 'Nothing to redo there.');
   }
@@ -3395,7 +3411,7 @@ export class App {
       this.followEditedTrack(trackBefore);
       this.editCaret = ed.caret;
       // Tracks were added, removed or moved: the mixer and the score must agree on which is which.
-      if (song.tracks.map((t) => t.id).join() !== tracksBefore.map((t) => t.id).join()) paced = false;
+      if (!sameTracks(song, tracksBefore)) paced = false;
       if (paced) this.remoteDraw.request();
       else this.drawShared();
       this.syncEditState();
@@ -3417,6 +3433,20 @@ export class App {
     if (!song || this.current?.source !== 'shared') return this.remoteDraw.cancel();
     const shown = this.editing ? [this.editTrack] : this.mixer.filter((m) => m.shown).map((m) => m.index);
     this.player?.renderEdit(toAlphaTex(song).tex, shown.length ? shown : [0], this.remoteDraw.take(0), SHARED_MIDI_DELAY_MS);
+    const hear = this.hearWhenDrawn;
+    this.hearWhenDrawn = null;
+    if (hear && this.editing) this.player?.auditionBeat(...hear);
+  }
+
+  /** Draw the user's own edit to a shared song: now, or (false) with the next drawing when one is under way, unless it `must` be now. */
+  private drawOwn(changedFrom: number, must = false): boolean {
+    const song = this.songData;
+    if (!song || (this.remoteDraw.busy && !must)) {
+      this.remoteDraw.request(true);
+      return false;
+    }
+    this.player?.renderEdit(toAlphaTex(song).tex, [this.editTrack], this.remoteDraw.take(changedFrom), SHARED_MIDI_DELAY_MS);
+    return true;
   }
 
   /**

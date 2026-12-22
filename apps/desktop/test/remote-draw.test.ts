@@ -105,3 +105,22 @@ test('a drawing that never reports back does not stop the next ones for good', (
   advance(20_000);
   expect(drawn).toHaveLength(2);
 });
+
+test('own edits made during a drawing share the next one, which follows without a pause', () => {
+  const { r, draw, drawn, advance } = setup(100);
+  draw(5);
+  expect(r.busy).toBe(true);
+  advance(10);
+  r.request();
+  r.request(true);
+  advance(10);
+  r.request(true);
+  advance(1000);
+  expect(drawn.map((d) => d.at)).toEqual([0, 100]);
+  // Bandmates' edits wait for the pause again after it.
+  r.request();
+  advance(0);
+  r.request();
+  advance(150);
+  expect(drawn.map((d) => d.at)).toEqual([0, 100, 1020]);
+});

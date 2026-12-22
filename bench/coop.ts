@@ -570,11 +570,11 @@ if (applied.length) rows.push(["edit → in a bandmate's song (not drawn), media
 rows.push(["server's own work on an edit, median / p95 ms", `${pick(server, 0.5).toFixed(2)} / ${pick(server, 0.95).toFixed(2)}`]);
 rows.push(['share the song, ms', shareMs.toFixed(0)]);
 rows.push(['join in the app: open → song drawn, ms', joinMs.toFixed(0)]);
-rows.push(['join, no drawing, ms', lateJoinMs.toFixed(0)]);
-rows.push([`catch up ${behind} edits, no drawing, ms`, catchUpMs.toFixed(0)]);
+if (lateJoinMs) rows.push(['join, no drawing, ms', lateJoinMs.toFixed(0)]);
+if (lateJoinMs) rows.push([`catch up ${behind} edits, no drawing, ms`, catchUpMs.toFixed(0)]);
 if (sizes.batch.length) rows.push(['one edit sent, median / largest bytes', `${pick(sizes.batch, 0.5)} / ${Math.max(...sizes.batch)}`]);
 if (sizes.presence.length) rows.push(['one caret sent, median bytes', String(pick(sizes.presence, 0.5))]);
-rows.push(['snapshot on joining, KB', (sizes.snapshot / 1024).toFixed(0)]);
+if (lateJoinMs) rows.push(['snapshot on joining, KB', (sizes.snapshot / 1024).toFixed(0)]);
 rows.push(['same song everywhere / valid', `${same} / ${valid}`]);
 console.log(
   `\nco-op, ${EDITORS} editors (${BROWSERS} in a browser), ${BARS} bars × ${start.tracks.length} tracks, ${SECS} s a phase${CPU ? `, CPU ${CPU}× slower` : ''}`,

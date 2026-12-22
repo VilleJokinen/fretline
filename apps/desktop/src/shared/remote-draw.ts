@@ -4,7 +4,8 @@
 // about eight edits a second. Drawn one by one they queue up and the screen falls further and
 // further behind, so at most one drawing for bandmates is under way at a time and the next one
 // shows everything that arrived meanwhile. Between two there is a pause as long as the last one
-// took, which leaves the editor half the time for the user's own typing. The song itself is
+// took, which leaves the editor half the time for the user's own typing. The user's own edits have no
+// pause, but on a slow computer they too share a drawing instead of queueing. The song itself is
 // always up to date; only the drawing waits.
 
 /** Give up waiting for a drawing to finish after this long (one that failed never reports back). */
@@ -25,6 +26,8 @@ const real: Clock = {
 export class RemoteDraw {
   /** Something changed since the last drawing asked for. */
   private waiting = false;
+  /** One of the user's own edits is waiting: no pause before the next drawing. */
+  private own = false;
   private timer: unknown = null;
   /** When the drawing under way was asked for; null when none is. */
   private started: number | null = null;
@@ -41,9 +44,15 @@ export class RemoteDraw {
     private readonly clock: Clock = real,
   ) {}
 
-  /** A bandmate changed the song. */
-  request(): void {
+  /** A drawing is under way: another one now would only queue behind it. */
+  get busy(): boolean {
+    return this.started !== null;
+  }
+
+  /** The song changed. `own`: by the user, who sees it as soon as the drawing under way is done. */
+  request(own = false): void {
     this.waiting = true;
+    this.own ||= own;
     this.schedule();
   }
 
@@ -69,7 +78,7 @@ export class RemoteDraw {
 
   /** Forget what is waiting: another song opened. */
   cancel(): void {
-    this.waiting = false;
+    this.waiting = this.own = false;
     if (this.timer !== null) this.clock.clear(this.timer);
     this.timer = null;
   }
@@ -79,7 +88,7 @@ export class RemoteDraw {
     if (this.timer !== null) this.clock.clear(this.timer);
     this.timer = null;
     const now = this.clock.now();
-    const wait = this.started !== null ? this.started + STUCK_MS - now : this.notBefore - now;
+    const wait = this.started !== null ? this.started + STUCK_MS - now : this.own ? 0 : this.notBefore - now;
     if (wait > 0) this.timer = this.clock.set(() => this.run(), wait);
     else this.run();
   }
