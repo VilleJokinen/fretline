@@ -316,6 +316,48 @@ test('renames a song, sorts by title and hides the demos', async ({ page }) => {
   await expect(library(page).locator('.tools select')).toHaveValue('title');
 });
 
+test('renaming the open song sticks through later edits', async ({ page }) => {
+  const song = JSON.parse(readFileSync(join(FIXTURES, 'valid/minimal.json'), 'utf8'));
+  song.meta.title = 'Before';
+  await importFile(page, 'open.json', JSON.stringify(song));
+  await expect.poll(async () => (await state(page)).title).toBe('Before');
+  const rename = async (from: string, to: string) => {
+    const r = row(page, from);
+    await r.hover();
+    await r.getByTitle(/^Rename/).click();
+    await library(page).locator('.rename input').fill(to);
+    await library(page).locator('.rename input').press('Enter');
+    await expect(row(page, to)).toBeVisible();
+  };
+  const storedMeta = () =>
+    page.evaluate(async () => {
+      const app = (window as any).fretline;
+      const f = await app.library.read(app.current.id);
+      return JSON.parse(new TextDecoder().decode(f.data)).meta;
+    });
+  const edit = (info: object) =>
+    page.evaluate(async (info) => {
+      const app = (window as any).fretline;
+      app.runEdit({ kind: 'songInfo', info });
+      await app.flushSave();
+    }, info);
+  const conflict = page.getByText('was changed outside the editor');
+
+  // Renamed in Play, then edited: the edit session starts from the renamed song.
+  await rename('Before', 'In Play');
+  await page.evaluate(() => (window as any).fretline.enterEdit(0));
+  await edit({ description: 'one' });
+  expect(await storedMeta()).toMatchObject({ title: 'In Play', description: 'one' });
+
+  // Renamed while editing: the editor has the new title too.
+  await rename('In Play', 'In Edit');
+  await edit({ description: 'two' });
+  expect(await storedMeta()).toMatchObject({ title: 'In Edit', description: 'two' });
+  await expect(conflict).toBeHidden();
+  await page.reload();
+  await expect(row(page, 'In Edit')).toBeVisible();
+});
+
 test('command palette runs actions, loops sections and opens songs', async ({ page }) => {
   await openSong(page, 'Minimal');
   const palette = page.getByRole('dialog', { name: 'Command palette' });
