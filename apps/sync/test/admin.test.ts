@@ -30,6 +30,7 @@ beforeEach(async () => {
     put: async (k, b) => void blobs.set(k, b as Uint8Array),
     get: async (k) => (blobs.has(k) ? { body: blobs.get(k)!, bytes: blobs.get(k)!.length } : null),
     delete: async (ks) => ks.forEach((k) => blobs.delete(k)),
+    exists: async (k) => blobs.has(k),
   };
   const backups = new Backups(db, store);
   accounts = new Accounts({

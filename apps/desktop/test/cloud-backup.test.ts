@@ -93,6 +93,7 @@ async function world() {
       void blobs.set(k, b instanceof Uint8Array ? b : new Uint8Array(await new Response(b).arrayBuffer())),
     get: async (k: string) => (blobs.has(k) ? { body: blobs.get(k)!, bytes: blobs.get(k)!.length } : null),
     delete: async (ks: string[]) => ks.forEach((k) => blobs.delete(k)),
+    exists: async (k: string) => blobs.has(k),
   };
   const accounts = new Accounts({ db, mailer, signer: await importSigner('dev', (await newKeyPair()).privateKey), ipSalt: 's' });
   const backups = new Backups(db, store);
