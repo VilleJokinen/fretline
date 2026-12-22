@@ -14,12 +14,15 @@ import { Billing } from './billing/billing.ts';
 import { handleBilling, type BillingEnv } from './billing/routes.ts';
 import { Backups } from './backup/backup.ts';
 import { handleBackup } from './backup/routes.ts';
+import { handleAdmin } from './admin/admin.ts';
 
 export interface Env extends AccountsEnv, BillingEnv {
   ROOMS: DurableObjectNamespace<RoomObject>;
   ALLOWED_ORIGINS?: string;
   JURISDICTION?: string;
   CREATE_TOKEN?: string;
+  /** Support tools (src/admin/admin.ts): at least 32 random characters. Unset: no admin routes. */
+  ADMIN_TOKEN?: string;
   /** Takes' audio (R2). Without it the server keeps no takes. */
   TAKES?: R2Bucket;
 }
@@ -101,6 +104,29 @@ export default {
       const backups = env.ACCOUNTS ? new Backups(d1(env.ACCOUNTS), blobs) : null;
       if (!backups) return reply({ error: 'This server has no accounts.' }, 404);
       return handleBackup(req, parts, await accountsFor(env, blobs).catch(() => null), backups, reply);
+    }
+    // Support tools: no CORS headers, so no web page can call them.
+    if (parts[0] === 'api' && parts[1] === 'admin') {
+      const reply = (b: unknown, s = 200) => json(b, s, { 'Cache-Control': 'no-store' });
+      const blobs = env.TAKES ? r2(env.TAKES) : null;
+      const accounts = env.ACCOUNTS && env.ADMIN_TOKEN ? await accountsFor(env, blobs).catch(() => null) : null;
+      if (!accounts || !env.ACCOUNTS) return handleAdmin(req, parts, null, reply);
+      const db = d1(env.ACCOUNTS);
+      const index = new RoomIndex(db);
+      return handleAdmin(
+        req,
+        parts,
+        {
+          token: env.ADMIN_TOKEN,
+          db,
+          accounts,
+          billing: new Billing(db),
+          backups: new Backups(db, blobs),
+          index,
+          deletingRooms: (id) => roomHooks(index, (room, what, account) => internal(env, room, what, account)).deleting(id),
+        },
+        reply,
+      );
     }
     // Server-to-server (Polar): no CORS headers.
     if (parts[0] === 'api' && parts[1] === 'billing') return handleBilling(req, parts, env);
