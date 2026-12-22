@@ -84,6 +84,8 @@ export class SharedSongs {
   link = $state<string | null>(null);
   shareOpen = $state(false);
   joinOpen = $state(false);
+  /** The song the Start a band dialog is about to share (it explains, signs in, then shares). */
+  startEntry = $state.raw<SongEntry | null>(null);
   /** An invite link the app was opened with (browser build), shown in the Join dialog. */
   pendingLink = $state('');
   busy = $state(false);
@@ -388,15 +390,40 @@ export class SharedSongs {
       this.store.set(cacheKey(shared.id), JSON.stringify(compact(song)));
       await this.app.moveToShared(entry, shared.id);
       this.link = link;
+      this.startEntry = null;
       this.shareOpen = true;
     } catch (e) {
       this.fail(e, 'Couldn’t share the song');
-      // The Share dialog explains what's needed and offers the way there.
-      if (this.errorNeeds) this.shareOpen = true;
-      else this.app.notify(this.error!);
+      // The Start a band dialog shows the error and what's needed (sign in, Bands) where it was asked.
+      if (!this.startEntry) {
+        if (this.errorNeeds) this.shareOpen = true;
+        else this.app.notify(this.error!);
+      }
     } finally {
       this.busy = false;
     }
+  }
+
+  /** Open the Start a band dialog for a song in the library: it explains sharing before anything is sent. */
+  start(entry: SongEntry): void {
+    this.fail(null);
+    this.startEntry = entry;
+    // A purchase made since the certificate was last fetched shows at once.
+    if (this.app.account.status === 'signedIn') void this.app.account.refresh(true);
+  }
+
+  /** Share the Start a band dialog's song. The open song may have unsaved edits: take what's on screen. */
+  async shareStarted(): Promise<void> {
+    const e = this.startEntry;
+    if (!e) return;
+    const open = this.app.current?.id === e.id && this.app.songData;
+    const stored = open ? null : await this.app.library.read(e.id);
+    const song = open ? this.app.songData! : stored && typeof stored.data === 'string' ? validate(stored.data).song : undefined;
+    if (!song) {
+      this.error = 'Only Fretline songs (Song JSON) can be shared. Open it and save it as a Fretline song first.';
+      return;
+    }
+    await this.makeShared(e, song);
   }
 
   /** A fresh invite link for a shared song, shown in the Share dialog. */
@@ -408,7 +435,7 @@ export class SharedSongs {
     this.link = null;
     this.shareOpen = true;
     try {
-      this.link = await newInvite(s);
+      this.link = await newInvite(s, this.app.settings.profile.name);
       if (this.conn?.shared.room === s.room) await this.loadInvites();
     } catch (e) {
       this.error = e instanceof ShareError ? e.message : String(e);

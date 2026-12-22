@@ -65,6 +65,9 @@ export interface Invite {
   server: string;
   room: string;
   token: string;
+  /** Who sent it and what it shares, for the Join dialog. Only in the link, never sent to the server. */
+  from?: string;
+  title?: string;
 }
 
 /**
@@ -87,14 +90,23 @@ export function serverUrl(input: string, fallback = DEFAULT_SYNC_SERVER): string
 }
 
 // The web build's root: GitHub Pages has no fallback for other paths, and the app reads the invite from the fragment.
-const WEB_JOIN = 'https://fretline.villejokinen.fi/';
+// A dev server makes links to itself, so a bandmate's browser can open them locally.
+const here = (globalThis as { location?: { origin: string; protocol: string } }).location;
+const WEB_JOIN = import.meta.env?.DEV && here && /^https?:$/.test(here.protocol) ? `${here.origin}/` : 'https://fretline.villejokinen.fi/';
+
+const clip = (s: string | undefined, n: number) => (s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 
 /**
  * An invite link. Everything is in the fragment (#…), which browsers never send to a web
- * server, so the invite token only reaches the sync server.
+ * server, so the invite token only reaches the sync server. The sender's name and the song's
+ * title ride along for the bandmate's Join dialog; the server never sees them.
  */
 export function inviteLink(inv: Invite): string {
   const p = new URLSearchParams({ s: inv.server, r: inv.room, i: inv.token });
+  const from = clip(inv.from, 40);
+  const title = clip(inv.title, 80);
+  if (from) p.set('n', from);
+  if (title) p.set('t', title);
   return `${WEB_JOIN}#${p.toString()}`;
 }
 
@@ -108,7 +120,9 @@ export function parseInvite(text: string): Invite | null {
   const token = p.get('i');
   if (!server || !room || !token || !/^[0-9a-f]{64}$/.test(room) || !/^[A-Za-z0-9_-]{20,100}$/.test(token)) return null;
   try {
-    return { server: serverUrl(server), room, token };
+    const from = clip(p.get('n') ?? '', 40);
+    const title = clip(p.get('t') ?? '', 80);
+    return { server: serverUrl(server), room, token, ...(from ? { from } : {}), ...(title ? { title } : {}) };
   } catch {
     return null;
   }
@@ -172,13 +186,13 @@ export async function createShared(
     addedAt: Date.now(),
     ...(r.member.id !== profile.id ? { me: r.member.id } : {}),
   };
-  return { shared, link: inviteLink({ server: base, room: r.room, token: r.invite.token }) };
+  return { shared, link: inviteLink({ server: base, room: r.room, token: r.invite.token, from: profile.name, title: song.meta.title }) };
 }
 
 /** A new invite link for a shared song. */
-export async function newInvite(s: SharedSong): Promise<string> {
+export async function newInvite(s: SharedSong, from?: string): Promise<string> {
   const r = await call<{ token: string }>(`${s.server}/api/rooms/${s.room}/invites`, 'POST', { key: s.key });
-  return inviteLink({ server: s.server, room: s.room, token: r.token });
+  return inviteLink({ server: s.server, room: s.room, token: r.token, from, title: s.title });
 }
 
 type RoomEntry = { room: string; key: string; member: Member; songs: { id: string }[]; readOnly?: boolean };
