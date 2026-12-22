@@ -109,7 +109,7 @@ export interface CompareRow {
 
 /**
  * The detailed comparison, grouped. DRAFT, like PLANS: keep the two in step, and keep the promises (loop and speed in
- * Free, songs never locked). Open question: whether Bands includes Pro for the member who pays; until that is decided
+ * Free, songs never locked). Source for what is Pro: docs/31-pro.md. Open question: whether Bands includes Pro for the member who pays; until that is decided
  * the Bands column says "With Pro" for Pro features. Bandmates join shared songs with a free account.
  */
 export const COMPARISON: { group: string; rows: CompareRow[] }[] = [
@@ -131,6 +131,7 @@ export const COMPARISON: { group: string; rows: CompareRow[] }[] = [
       { feature: 'Slow down and speed up', free: true, pro: true, bands: true },
       { feature: 'Count-in and metronome', free: true, pro: true, bands: true },
       { feature: 'Speed trainer', free: true, pro: true, bands: true },
+      { feature: 'Daily practice goal and streak', free: true, pro: true, bands: true },
       { feature: 'Practice history and stats per section', free: false, pro: true, bands: 'With Pro' },
       { feature: 'Exercises built from your practice stats', free: false, pro: true, bands: 'With Pro' },
     ],
@@ -150,6 +151,7 @@ export const COMPARISON: { group: string; rows: CompareRow[] }[] = [
       { feature: 'Join a bandmate’s shared song', free: 'Free account', pro: true, bands: true },
       { feature: 'Make songs shared and invite your band', free: false, pro: false, bands: true },
       { feature: 'Edit the same song live with your bandmates', free: 'In shared songs', pro: 'In shared songs', bands: true },
+      { feature: 'Hear bandmates’ takes in a shared song', free: true, pro: true, bands: true },
       { feature: 'Shared recorded takes everyone can hear', free: false, pro: false, bands: true },
       { feature: 'Version history of shared songs', free: false, pro: false, bands: true },
     ],
