@@ -99,6 +99,84 @@ export const PLANS: Plan[] = [
   },
 ];
 
+/** One row of the detailed plan comparison (/pricing/compare/). `true` = included, a string = included with a note. */
+export interface CompareRow {
+  feature: string;
+  free: boolean | string;
+  pro: boolean | string;
+  bands: boolean | string;
+}
+
+/**
+ * The detailed comparison, grouped. DRAFT, like PLANS: keep the two in step, and keep the promises (loop and speed in
+ * Free, songs never locked). Source for what is Pro: docs/31-pro.md. Open question: whether Bands includes Pro for the member who pays; until that is decided
+ * the Bands column says "With Pro" for Pro features. Bandmates join shared songs with a free account.
+ */
+export const COMPARISON: { group: string; rows: CompareRow[] }[] = [
+  {
+    group: 'Write',
+    rows: [
+      { feature: 'Tab editor: guitar, bass, drums and keys', free: true, pro: true, bands: true },
+      { feature: 'Import Guitar Pro, MusicXML and alphaTex', free: true, pro: true, bands: true },
+      { feature: 'Unlimited songs in your own library', free: true, pro: true, bands: true },
+      { feature: 'Share a song as a .fretline file', free: true, pro: true, bands: true },
+      { feature: 'Optional Claude connection (Windows app)', free: true, pro: true, bands: true },
+    ],
+  },
+  {
+    group: 'Play and practise',
+    rows: [
+      { feature: 'Player with mixer, solo and mute', free: true, pro: true, bands: true },
+      { feature: 'Loop any bars or a whole section', free: true, pro: true, bands: true },
+      { feature: 'Slow down and speed up', free: true, pro: true, bands: true },
+      { feature: 'Count-in and metronome', free: true, pro: true, bands: true },
+      { feature: 'Speed trainer', free: true, pro: true, bands: true },
+      { feature: 'Daily practice goal and streak', free: true, pro: true, bands: true },
+      { feature: 'Practice history and stats per section', free: false, pro: true, bands: 'With Pro' },
+      { feature: 'Exercises built from your practice stats', free: false, pro: true, bands: 'With Pro' },
+    ],
+  },
+  {
+    group: 'Record',
+    rows: [
+      { feature: 'Record takes from your audio interface', free: false, pro: true, bands: 'With Pro' },
+      { feature: 'Several takes per track, punch-in', free: false, pro: true, bands: 'With Pro' },
+      { feature: 'Export tracks and takes as WAV', free: false, pro: true, bands: 'With Pro' },
+      { feature: 'Transcribe a take to tab (experimental)', free: false, pro: true, bands: 'With Pro' },
+    ],
+  },
+  {
+    group: 'Together',
+    rows: [
+      { feature: 'Join a bandmate’s shared song', free: 'Free account', pro: true, bands: true },
+      { feature: 'Make songs shared and invite your band', free: false, pro: false, bands: true },
+      { feature: 'Edit the same song live with your bandmates', free: 'In shared songs', pro: 'In shared songs', bands: true },
+      { feature: 'Hear bandmates’ takes in a shared song', free: true, pro: true, bands: true },
+      { feature: 'Share your takes with the band', free: false, pro: false, bands: true },
+      { feature: 'Version history of shared songs', free: false, pro: false, bands: true },
+    ],
+  },
+  {
+    group: 'Account',
+    rows: [
+      { feature: 'Account needed', free: 'No', pro: 'Free account, sign in once', bands: 'Free account' },
+      { feature: 'Works offline', free: true, pro: 'After one sign-in', bands: 'Your own songs; shared songs need a connection' },
+      { feature: 'Windows app and browser version', free: true, pro: true, bands: true },
+    ],
+  },
+];
+
+/** Press kit (/press/): the short texts journalists and stores copy. Uses PRODUCT_NAME at render time. */
+export const PRESS = {
+  oneLiner: 'Tabs, takes and practice for bands.',
+  short:
+    'A tab editor and practice player your whole band works in at once: write the song together, record your part, practise it until it’s tight.',
+  maker: COPYRIGHT_HOLDER,
+} as const;
+
+/** Show draft blog posts. Always on in `astro dev`; set SHOW_DRAFTS=1 to include them in a build for a preview. */
+export const SHOW_DRAFTS = process.env.SHOW_DRAFTS === '1';
+
 export const NAV = [
   { href: '/', label: 'Home' },
   { href: '/pricing/', label: 'Pricing' },

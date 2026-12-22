@@ -1,0 +1,52 @@
+import { describe, expect, test } from 'bun:test';
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { loadPosts, parseFrontMatter } from '../src/lib/content.ts';
+import { COMPARISON } from '../src/site.config.ts';
+import { CARDS } from '../scripts/og-images.ts';
+
+const SITE = join(import.meta.dirname, '..');
+
+describe('blog posts', () => {
+  test('front matter is split from the body', () => {
+    const { data, body } = parseFrontMatter("---\ntitle: 'A: b'\ndraft: true\n---\n\nHello\n");
+    expect(data).toEqual({ title: 'A: b', draft: 'true' });
+    expect(body.trim()).toBe('Hello');
+    expect(parseFrontMatter('No front matter').data).toEqual({});
+  });
+
+  test('drafts stay out of a normal build, placeholders are filled, newest first', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'site-posts-'));
+    writeFileSync(join(dir, 'old.md'), '---\ntitle: Old\ndate: 2026-01-01\n---\n# Old\n\nBody of {{PRODUCT}}.\n');
+    writeFileSync(join(dir, 'new.md'), '---\ntitle: New {{PRODUCT}}\ndate: 2026-12-01\n---\nNew.\n');
+    writeFileSync(join(dir, 'wip.md'), '---\ntitle: Wip\ndraft: true\n---\nWip.\n');
+    const live = loadPosts(dir, { PRODUCT: 'Thing' }, false);
+    expect(live.map((p) => p.slug)).toEqual(['new', 'old']);
+    expect(live[0]!.title).toBe('New Thing');
+    expect(live[1]!.html).toContain('Body of Thing.');
+    expect(live[1]!.html).not.toContain('<h1'); // the page shows the title itself
+    expect(loadPosts(dir, {}, true).map((p) => p.slug)).toEqual(['wip', 'new', 'old']);
+  });
+
+  test('the launch post is a draft until launch day', () => {
+    const posts = loadPosts(join(SITE, 'src/blog'), {}, true);
+    expect(posts.find((p) => p.slug === 'launch')?.draft).toBe(true);
+  });
+});
+
+describe('plan comparison', () => {
+  const rows = COMPARISON.flatMap((g) => g.rows);
+  test('loops, slowing down and the speed trainer stay free', () => {
+    for (const f of ['Loop any bars or a whole section', 'Slow down and speed up', 'Speed trainer']) {
+      expect(rows.find((r) => r.feature === f)?.free).toBe(true);
+    }
+  });
+  test('no feature is listed twice', () => {
+    expect(new Set(rows.map((r) => r.feature)).size).toBe(rows.length);
+  });
+});
+
+test('every Open Graph image is generated', () => {
+  for (const c of CARDS) expect(existsSync(join(SITE, 'public/og', `${c.file}.png`))).toBe(true);
+});

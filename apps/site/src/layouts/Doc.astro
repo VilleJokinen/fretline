@@ -1,0 +1,98 @@
+---
+// A long-form page with an "On this page" list beside it: help, guides, press kit, blog posts.
+import Base from './Base.astro';
+
+interface Props {
+  title: string;
+  description: string;
+  /** Sections for the side list; ids must match the h2 ids in the page. */
+  toc?: { id: string; label: string }[];
+  /** Breadcrumb above the heading, e.g. [{ href: '/help/', label: 'Help' }]. */
+  crumbs?: { href: string; label: string }[];
+  ogImage?: string;
+  noindex?: boolean;
+}
+const { title, description, toc = [], crumbs = [], ogImage, noindex } = Astro.props;
+---
+
+<Base title={title} description={description} ogImage={ogImage} noindex={noindex}>
+  <div class:list={['wrap', 'layout', { 'no-toc': toc.length === 0 }]}>
+    {toc.length > 0 && (
+      <aside class="toc" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul>
+          {toc.map((t) => (
+            <li>
+              <a href={`#${t.id}`}>{t.label}</a>
+            </li>
+          ))}
+        </ul>
+      </aside>
+    )}
+    <article class="prose doc">
+      {crumbs.length > 0 && (
+        <p class="crumbs">
+          {crumbs.map((c) => (
+            <>
+              <a href={c.href}>{c.label}</a> ›{' '}
+            </>
+          ))}
+          <span aria-current="page">{title}</span>
+        </p>
+      )}
+      <slot />
+    </article>
+  </div>
+</Base>
+
+<style>
+  .layout {
+    display: grid;
+    gap: 2rem;
+    padding-top: clamp(2rem, 5vw, 3.5rem);
+  }
+  @media (min-width: 60rem) {
+    .layout:not(.no-toc) {
+      grid-template-columns: 14rem minmax(0, 1fr);
+      gap: 3rem;
+    }
+    .toc {
+      position: sticky;
+      top: 5rem;
+      align-self: start;
+    }
+  }
+  .no-toc .doc {
+    max-width: 46rem;
+  }
+  .toc h2 {
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-dim);
+    margin: 0.5rem 0;
+  }
+  .toc ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .toc a {
+    display: block;
+    padding: 0.35rem 0;
+    color: var(--text);
+    text-decoration: none;
+  }
+  .toc a:hover {
+    color: var(--accent);
+  }
+  .crumbs {
+    font-size: 0.9rem;
+    color: var(--text-dim);
+    margin: 0 0 0.5rem;
+  }
+  .doc :global(h2) {
+    padding-top: 1rem;
+    border-top: 1px solid var(--border);
+  }
+</style>

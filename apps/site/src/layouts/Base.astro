@@ -7,8 +7,12 @@ interface Props {
   /** Page title; the product name is appended. Omit on the home page. */
   title?: string;
   description: string;
+  /** Open Graph image, a path under public/ (scripts/og-images.ts). */
+  ogImage?: string;
+  /** Keep the page out of search results (drafts). */
+  noindex?: boolean;
 }
-const { title, description } = Astro.props;
+const { title, description, ogImage = '/og/default.png', noindex = false } = Astro.props;
 const fullTitle = title ? `${title} · ${PRODUCT_NAME}` : `${PRODUCT_NAME}: write, record and practise songs with your band`;
 const path = Astro.url.pathname;
 const canonical = new URL(path, Astro.site).href;
@@ -32,7 +36,12 @@ const year = new Date().getFullYear();
     <meta property="og:title" content={fullTitle} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />
-    <meta property="og:image" content={new URL('/screenshots/play.png', Astro.site).href} />
+    <meta property="og:image" content={new URL(ogImage, Astro.site).href} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={title ?? PRODUCT_NAME} />
+    <meta name="twitter:card" content="summary_large_image" />
+    {noindex && <meta name="robots" content="noindex" />}
   </head>
   <body>
     <a class="skip" href="#main">
@@ -72,7 +81,7 @@ const year = new Date().getFullYear();
         <nav aria-label="Product">
           <h2>Product</h2>
           <ul>
-            {NAV.map((n) => (
+            {[...NAV, { href: '/pricing/compare/', label: 'Compare plans' }, { href: '/press/', label: 'Press kit' }].map((n) => (
               <li>
                 <a href={n.href}>{n.label}</a>
               </li>
