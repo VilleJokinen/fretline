@@ -28,7 +28,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - The six test songs (All Techniques, Minimal, Tuplets and Dots and the other technique sheets) are no longer listed; Settings → General → Developer → Show test songs brings them back.
 - A new user starting in a narrow window (under 1100 px) sees the song list over the demo, instead of no list at all.
 - Settings → Account without a server says sign-in isn't available yet, instead of sending you to Sharing. One constant sets the hosted server for launch, and then an empty Sync server address uses it.
-- Clearer errors when the sync server doesn't explain one: a wrong address or old server (404) says to check Settings → Sharing, an outage (5xx) says to try again later and that songs and Pro are safe, and too many tries says to wait. They replace "The server said 502."
+- Clearer errors when the sync server doesn't explain one: a wrong address or old server (404) says to check Settings → Sharing, an outage (5xx) says to try again later and that songs and Pro are safe, and too many tries says to wait. They replace "The server said 502." In a browser that can't record, Record says why instead of pointing to the desktop app.
 - A new library opens the Glass Harbor demo instead of a technique sheet, and lists the playable demos before the technique sheets.
 - The desktop welcome dialog starts with opening a demo or importing a file; better sounds and connecting Claude follow, both marked optional.
 - Loop and Trainer pressed with no bars selected now say to click a section at the bottom.
