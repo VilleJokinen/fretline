@@ -441,6 +441,14 @@ export interface KeyValueStore {
   load?(key: string): Promise<void>;
 }
 
+/** Copies of shared songs for offline: the server has them, so they give way when storage is full. */
+const CACHE_PREFIX = 'shared.cache.';
+
+/**
+ * localStorage holds about 5 MB. When it is full, a value that doesn't fit is logged and left out,
+ * never thrown: the callers are in the middle of opening a song or connecting to a band. Before
+ * giving up on anything else (settings, the keys to shared songs) the offline copies of shared songs go.
+ */
 export class LocalStore implements KeyValueStore {
   constructor(
     private readonly prefix = 'fretline.',
@@ -455,7 +463,30 @@ export class LocalStore implements KeyValueStore {
     }
   }
   set(key: string, value: unknown): void {
-    this.storage.setItem(this.prefix + key, JSON.stringify(value));
+    const text = JSON.stringify(value);
+    try {
+      this.storage.setItem(this.prefix + key, text);
+      return;
+    } catch {
+      if (key.startsWith(CACHE_PREFIX)) {
+        // An old copy is better than none, and it is still there.
+        console.warn(`no room to store ${key}`);
+        return;
+      }
+    }
+    const caches = Array.from({ length: this.storage.length }, (_, i) => this.storage.key(i)).filter(
+      (k): k is string => !!k?.startsWith(this.prefix + CACHE_PREFIX),
+    );
+    for (const k of caches) {
+      this.storage.removeItem(k);
+      try {
+        this.storage.setItem(this.prefix + key, text);
+        return;
+      } catch {
+        /* still too little: drop the next one */
+      }
+    }
+    console.error(`saving ${key} failed: the browser's storage is full`);
   }
 }
 
