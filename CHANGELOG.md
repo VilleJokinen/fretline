@@ -79,6 +79,9 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Fixed
 
+- Hints inside empty text boxes and the record dots in Tracks are easier to see, in both themes. Radio buttons and tick boxes use the app's colour.
+- Joining a band on a phone: the message after joining says what a phone can do (play, leave a note) instead of pointing at buttons it doesn't have. The band's notes are in the phone's ⋮ menu, and the invitation says that editing needs a tablet or a computer.
+- Text boxes for emails, keys and notes have the same background and readable text as the others, in both themes.
 - When the sounds can't be downloaded, the app says so and has a Try again button. It used to say "Loading sounds…" for good.
 - Exporting an imported Guitar Pro file now offers the file itself first. MIDI used to be preselected, which loses the tab.
 - Clearer messages when a file can't be imported, the microphone is refused, a demo is recorded over, or a window can't be opened: each says what to do next.

@@ -2,6 +2,7 @@
   import type { App } from '../app.svelte.ts';
   import { parseInvite } from '../shared/client.ts';
   import SignInForm from './SignInForm.svelte';
+  import { SMALL_SCREEN_EDIT } from '../platform/screen.ts';
   import { PRODUCT_NAME } from '../product.ts';
 
   let { app }: { app: App } = $props();
@@ -188,8 +189,13 @@
   </h2>
   {#if fromLink}
     <p class="sub">
-      It's a song your band edits together: change the tab live, hear everyone's takes and practise your part. Joining is free, and it works right
-      here in your browser.
+      {#if app.smallScreen}
+        It's a song your band works on together: play it, hear everyone's takes and leave notes on bars. {SMALL_SCREEN_EDIT} Joining is free, and it
+        works right here in your browser.
+      {:else}
+        It's a song your band edits together: change the tab live, hear everyone's takes and practise your part. Joining is free, and it works right
+        here in your browser.
+      {/if}
     </p>
   {:else}
     <p class="sub">Paste the invite link you were sent.</p>

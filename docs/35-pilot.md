@@ -27,7 +27,7 @@ To add another song later, use **Make shared** on it and choose your band.
 
 ### 4. Write together
 
-Press **Ctrl+2** (Edit), pick a track, click where the note goes and type the fret. Bandmates see it as you type. The **Band** button at the top shows who is here and what changed lately, and right-clicking a bar lets you leave a note on it. **Ctrl+Z** undoes your own changes, not your bandmates'.
+Press **Ctrl+2** (Edit), pick a track, click where the note goes and type the fret. Bandmates see it as you type. The **Band** button at the top shows who is here and what changed lately, and right-clicking a bar lets you leave a note on it. **Ctrl+Z** undoes your own changes, not your bandmates'. A phone plays the song and takes notes (**⋮ → Notes from the band**); editing needs a tablet or a computer.
 
 ### 5. Record and share a take
 

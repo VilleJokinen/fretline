@@ -58,6 +58,7 @@ import {
   type ConnectionState,
   type SharedSong,
 } from './client.ts';
+import { SMALL_SCREEN_EDIT } from '../platform/screen.ts';
 import { PRODUCT_NAME } from '../product.ts';
 
 const INDEX = 'shared';
@@ -773,10 +774,18 @@ export class SharedSongs {
       this.joinOpen = false;
       // What now: whose band this is, and where editing and notes are.
       const songs = records.length > 1 ? ` (${records.length} songs, all in Shared songs)` : '';
-      this.app.notify(
-        `You’re in ${inv.from ? `${inv.from}’s band` : 'the band'}${songs}. Press Edit to change the tab together, or ✎ Note to pin a note to a bar.`,
-        { label: 'Who’s here', run: () => (this.bandOpen = true) },
-      );
+      const band = `You’re in ${inv.from ? `${inv.from}’s band` : 'the band'}${songs}.`;
+      // A phone plays and takes notes; it has no Edit mode and no Band button.
+      if (this.app.smallScreen)
+        this.app.notify(`${band} Press play to hear the song, or leave a note on a bar. ${SMALL_SCREEN_EDIT}`, {
+          label: 'Add a note',
+          run: () => this.app.noteHere(),
+        });
+      else
+        this.app.notify(`${band} Press Edit to change the tab together, or ✎ Note to pin a note to a bar.`, {
+          label: 'Who’s here',
+          run: () => (this.bandOpen = true),
+        });
       // The band's other songs: their titles, so the library lists them by name.
       void this.fillTitles(records.slice(1)).then(() => this.app.refreshLibrary());
       return true;
