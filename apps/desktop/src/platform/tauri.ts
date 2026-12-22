@@ -27,7 +27,7 @@ import {
   type RuntimeBridge,
   type RuntimeState,
 } from '../runtime/runtime.ts';
-import type { KeyValueStore } from '../settings/settings.ts';
+import type { InputChannel, KeyValueStore } from '../settings/settings.ts';
 import type { TokenStore } from '../account/account.svelte.ts';
 import type { UpdateInfo, UpdateProgress } from '../runtime/updates.ts';
 import type { SoundFontBackend, SoundFontFile } from '../player/soundfonts.ts';
@@ -347,8 +347,8 @@ export class TauriRecorder implements RecorderBackend {
     return invoke<InputDevice[]>('audio_inputs');
   }
 
-  open(device: string | null, channel: 'mix' | 'left' | 'right'): Promise<OpenedInput> {
-    return invoke<OpenedInput>('input_open', { device, channel });
+  open(device: string | null, channel: InputChannel): Promise<OpenedInput> {
+    return invoke<OpenedInput>('input_open', { device, channel: String(channel) });
   }
 
   close(): Promise<void> {

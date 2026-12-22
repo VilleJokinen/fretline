@@ -113,7 +113,16 @@ export interface Settings {
 }
 
 export type ExportFormat = 'wav' | 'flac';
-export type InputChannel = 'mix' | 'left' | 'right';
+/** Which input a take records: all mixed, or one input numbered from 1 ("Input 2"). */
+export type InputChannel = 'mix' | number;
+
+/** A saved channel: 'left' and 'right' from before inputs were numbered are inputs 1 and 2. */
+export function parseInputChannel(x: unknown): InputChannel | undefined {
+  if (x === 'mix') return 'mix';
+  if (x === 'left') return 1;
+  if (x === 'right') return 2;
+  return typeof x === 'number' && Number.isInteger(x) && x >= 1 && x <= 256 ? x : undefined;
+}
 
 export interface ViewState {
   zoom?: number;
@@ -328,7 +337,7 @@ export function mergeSettings(stored: unknown): Settings {
     recording: {
       device: pick(recording.device, (x) => typeof x === 'string' && x.length > 0 && x.length <= 300, d.recording.device),
       deviceName: pick(recording.deviceName, (x) => typeof x === 'string' && x.length > 0 && x.length <= 300, d.recording.deviceName),
-      channel: pick(recording.channel, oneOf('mix', 'left', 'right'), d.recording.channel),
+      channel: parseInputChannel(recording.channel) ?? d.recording.channel,
       offsets,
       exportFolder: pick(
         recording.exportFolder,
