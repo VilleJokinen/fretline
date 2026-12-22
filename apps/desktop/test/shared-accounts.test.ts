@@ -176,7 +176,7 @@ describe('shared-songs store', () => {
     await store['lostAccess'](b.joined.id, 'You were removed from this room.');
     expect(store.list).toEqual([]);
     expect(f.added).toEqual([{ title: `${baseSong().meta.title} (from shared)` }]);
-    expect(f.notices.at(-1)).toMatch(/no longer shared/);
+    expect(f.notices.at(-1)).toMatch(/no longer in the band for “Shared song”.*Your last copy is open/);
   });
 
   test('signed out everywhere: a signed-in device gets a new key instead of a copy', async () => {
