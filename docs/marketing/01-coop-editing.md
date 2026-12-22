@@ -27,7 +27,7 @@ Two people on one screen: **you** in the desktop app on the left half, **the ban
 | 0:12–0:14 | Both | Desktop: **Ctrl+2** (Edit), pick **Guitar** when asked which track. Browser: **Ctrl+2**, pick **Guitar** too. | | |
 | 0:14–0:25 | Browser (right) is the focus, desktop visible | Bandmate clicks the first beat of the **Chorus** (bar 7), low E string, and types the chorus riff: `0` → `0` → `3` → `5` (→ after each fret, or as the editor needs). **On the left, the notes appear in the desktop window as he types**, with his coloured caret. | **See every change as it happens.** | "He writes the chorus, and I see it land as he types." |
 | 0:25–0:33 | Desktop (left) is the focus | You click bar 8, A string, type a short answer phrase (3–4 notes). The bandmate's window shows your caret in your colour. | **Both of you, at once.** | "I answer in the next bar. No sending files back and forth." |
-| 0:33–0:38 | Both | Desktop: **Ctrl+1** (Play), click **Chorus** in the section bar, **Space**. Both windows play the new chorus (only the desktop's audio is recorded). | **Everyone has the latest version.** | "And it's already the latest version, for both of us." |
+| 0:33–0:38 | Both | Desktop: **Ctrl+1** (Play), click **Chorus (1)** in the section bar, **Space**. Both windows play the new chorus (only the desktop's audio is recorded). | **Everyone has the latest version.** | "And it's already the latest version, for both of us." |
 | 0:38–0:45 | End card | | *{{PRODUCT}} · Write the song together.* | |
 
 ## Check before recording

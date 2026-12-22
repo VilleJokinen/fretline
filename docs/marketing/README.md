@@ -38,7 +38,7 @@ CLIP 3  PRACTISE UNTIL IT'S TIGHT (35 s)
 ┌──────────────┬──────────────┬──────────────┬──────────────┬──────────────┐
 │ 0–4 s        │ 4–9 s        │ 9–26 s       │ 26–30 s      │ 30–35 s      │
 │ Chorus at    │ Click Chorus │ Trainer on:  │ Stats panel: │ End card     │
-│ full speed:  │ → loop; T    │ 76 % → 100 % │ clean BPM    │ "Practise it │
+│ full speed:  │ (1) → loop; T│ 76 % → 100 % │ clean BPM    │ "Practise it │
 │ "too fast"   │ trainer      │ pass by pass │ went up      │ until it's   │
 │              │              │ G G G        │              │ tight"       │
 └──────────────┴──────────────┴──────────────┴──────────────┴──────────────┘

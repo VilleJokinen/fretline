@@ -19,7 +19,7 @@ Desktop app or browser version (both have loops, the trainer and grading; the br
 | Time | Screen | Action (exact) | Caption | Voice-over (optional) |
 |---|---|---|---|---|
 | 0:00–0:04 | Play mode, chorus visible | **Space**: the song plays at 100 %. Stop after 2 bars of the chorus (**Space**). | **The chorus is too fast?** | "The chorus is too fast for me." |
-| 0:04–0:09 | Section bar at the bottom | Click **Chorus** in the section bar: the loop button reads *Chorus · bars 7–10*. Press **T**: **Trainer → 100 %** lights up and the speed drops to **76 %**. | **Loop it. Start slow.** | "Loop it, and let the trainer start slow." |
+| 0:04–0:09 | Section bar at the bottom | Click **Chorus (1)** in the section bar (the song plays the chorus twice, so the bar numbers each pass): the loop button reads *Chorus (1) · bars 7–10*. Press **T**: **Trainer → 100 %** lights up and the speed drops to **76 %**. | **Loop it. Start slow.** | "Loop it, and let the trainer start slow." |
 | 0:09–0:26 | Whole window, speed readout and the pass counter in shot | **Space**. After each pass the counter says *Grade?*: press **G** (good). Every 2 good passes the speed steps up: 76 → 81 → 86 → 91 → 96 → 100 %. **Edit:** keep the first pass and the last at real time; speed up the passes between (4×) with the speed readout in a zoomed inset so each step is seen. | **Grade each pass: G good, B bad.** then **It speeds up as you get it right.** | "Good pass, good pass, and it speeds up. Miss one and it waits." |
 | (optional, in 0:09–0:26) | Same | Once, press **B** (bad) at a step: the speed holds. Shows the trainer is fair. | **Miss one? It waits.** | |
 | 0:26–0:30 | Stats panel | Press **S** (Practice stats). The Chorus row shows the clean BPM up from the off-camera session, and today's minutes. | **See it getting tight.** | "And I can see it getting there." |
@@ -27,7 +27,7 @@ Desktop app or browser version (both have loops, the trainer and grading; the br
 
 ## Check before recording
 
-- [ ] The loop name and bar numbers on the loop button match the captions (Glass Harbor's chorus is bars 7–10).
+- [ ] The loop name and bar numbers on the loop button match the captions (Glass Harbor's first chorus is bars 7–10, labelled *Chorus (1)*).
 - [ ] The trainer's start and target read 76 % and 100 % (the copy's `startTempo` 90 and `targetTempo` 118 at 118 BPM). If the copy lost them, set them in Settings → Practice.
 - [ ] First-run tips ("loop a part", "slow it down") are gone or wanted: they cover the transport. Dismiss them with Got it before recording, or keep one in shot at 0:04 as a deliberate hint.
 - [ ] Keys are shown on screen (G, B, T, S, Space).
