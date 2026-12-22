@@ -20,6 +20,8 @@ const ROUNDS = 5;
 interface Impl {
   validate(input: unknown): { song?: unknown };
   toAlphaTex(song: unknown): unknown;
+  /** The playback clock's anchor (apps/desktop/src/recording/timing.ts): read on every position event while playing. */
+  AnchorEstimator: new (speed?: number) => { add(songMs: number, ctxMs: number): void; readonly anchor: number };
 }
 
 async function load(root: string): Promise<Impl> {
@@ -27,6 +29,7 @@ async function load(root: string): Promise<Impl> {
   return {
     validate: (await import(`${dir}/validate.ts`)).validate,
     toAlphaTex: (await import(`${dir}/to-alphatex.ts`)).toAlphaTex,
+    AnchorEstimator: (await import(resolve(root, 'apps/desktop/src/recording/timing.ts'))).AnchorEstimator,
   };
 }
 
@@ -45,6 +48,21 @@ const metrics: Metric[] = [
   { name: 'validate:example', batch: 100, runs: 15, fn: (i) => () => i.validate(example) },
   { name: 'validate:2000-bars', batch: 1, runs: 11, fn: (i) => () => i.validate(long) },
   { name: 'toAlphaTex:2000-bars', batch: 1, runs: 11, fn: (i, s) => () => i.toAlphaTex(s) },
+  // 15 s of playback position events (every ~5 ms), the anchor read after each, as backing and take players do.
+  {
+    name: 'anchor:3000-events',
+    batch: 1,
+    runs: 7,
+    fn: (i) => () => {
+      const a = new i.AnchorEstimator(1);
+      let x = 0;
+      for (let k = 0; k < 3000; k++) {
+        a.add(k * 5, 1000 + k * 5 + ((k * 7919) % 13) / 4);
+        x += a.anchor;
+      }
+      return x;
+    },
+  },
 ];
 
 function median(fn: () => unknown, batch: number, runs: number): number {
@@ -102,6 +120,10 @@ for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
   failing = [];
   results.forEach((ms, i) => {
     const name = metrics[i]!.name;
+    if (!against && stored.ratios[name] === undefined) {
+      console.log(`${name.padEnd(24)} ${(ms[0]! / cal).toFixed(3)} (not in bench/baseline.json yet: run bun run bench:update)`);
+      return;
+    }
     const ratio = against ? ms[0]! / ms[1]! : ms[0]! / cal / stored.ratios[name]!;
     const detail = against
       ? `${ms[0]!.toFixed(3)} ms vs base ${ms[1]!.toFixed(3)} ms`

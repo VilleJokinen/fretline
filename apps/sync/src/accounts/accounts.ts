@@ -136,7 +136,7 @@ export interface AccountsOptions {
   db: Db;
   mailer: Mailer | null;
   signer: Signer;
-  /** Salt for hashing IP addresses in the rate counters. */
+  /** Salt for hashing IP and email addresses in the rate counters. */
   ipSalt: string;
   appName?: string;
   mailPerDay?: number;
@@ -217,7 +217,8 @@ export class Accounts {
     const purpose: Purpose = purposeIn === 'delete' ? 'delete' : 'signin';
     if (purpose === 'delete' && me?.account.email !== email) throw new AccountError(403, 'Sign in to delete this account.');
     if (!this.o.mailer) throw new AccountError(503, 'This server can’t send sign-in mail.');
-    const e = await sha256(`email:${email}`);
+    // Salted, like IP keys: a bare SHA-256 of an address is easy to reverse by guessing addresses.
+    const e = await sha256(`${this.o.ipSalt}:email:${email}`);
     const i = await this.ipKey(ip);
     await this.limit([
       // The caller's own limit first, so a refused caller doesn't use up the address's codes.

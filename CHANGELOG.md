@@ -38,7 +38,9 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - Faster startup: the first song shows up to 20 % sooner. The reverb's room is only computed once reverb is turned up, and the history and notes dialogs no longer set up a date formatter at startup.
 - Releases and the sound pack are also copied to a Cloudflare R2 bucket when its secrets are set; **Copy a release to R2** copies an existing one by hand.
 - Every download address (updates, MCP server, sound pack) now comes from one file, `downloads.json`. Downloads still come from GitHub Releases; once an own download host is set there, the app tries it first and falls back to GitHub.
+- Smoother playback on slower computers: keeping backing tracks and takes in time with the song no longer re-sorts its timing samples on every position update (it used up to a tenth of the main thread during long runs).
 - The six test songs (All Techniques, Minimal, Tuplets and Dots and the other technique sheets) are no longer listed; Settings → General → Developer → Show test songs brings them back.
+- The browser version starts faster, by about half a second on a slow laptop and connection: Settings, track setup, song info, harmonize, history, notes, the stats panel, Tracks mode, the practice stage and the edit inspector now load when first opened.
 - A new user starting in a narrow window (under 1100 px) sees the song list over the demo, instead of no list at all.
 - Settings → Account without a server says sign-in isn't available yet, instead of sending you to Sharing. One constant sets the hosted server for launch, and then an empty Sync server address uses it.
 - Clearer errors when the sync server doesn't explain one: a wrong address or old server (404) says to check Settings → Sharing, an outage (5xx) says to try again later and that songs and Pro are safe, and too many tries says to wait. They replace "The server said 502." In a browser that can't record, Record says why instead of pointing to the desktop app.
@@ -47,10 +49,12 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - A new library opens the Glass Harbor demo instead of a technique sheet, and lists the playable demos before the technique sheets.
 - The desktop welcome dialog starts with opening a demo or importing a file; better sounds and connecting Claude follow, both marked optional.
 - Loop and Trainer pressed with no bars selected now say to click a section at the bottom.
+- Typing in the tab editor is faster on long songs (about half the delay on a 300-bar song): while the song is stopped, the playback data is rebuilt after the edit is on screen instead of before.
 
 ### Fixed
 
 - Shared songs: when the app had to catch up with the room (it noticed it had missed an edit), it kept showing "online" until the old connection finished closing, about 10 seconds. Meanwhile your edits waited unsent, bandmates saw you as offline, and their carets didn't reach you. It now goes offline at once and reconnects, as after a dropped connection.
+- Sync server with accounts: shared takes downloaded from the server came back corrupted (binary audio was read as text on its way through the room gate). They now pass through untouched, without holding the whole file in memory.
 - Recording: a dropout (the input falling behind or a driver discontinuity) no longer shifts the rest of a take early; the lost time is filled with silence. Interfaces that only offer 24-bit samples or no default format open, devices without a usable default format are listed, an input whose id changed (another USB port) is found again by its name with its latency offset, and a take that finished after the song was switched no longer replaces that song's other takes.
 - Changing a track's sound while the song plays no longer stops playback: it keeps playing from the same place with the new sound.
 - Import (Guitar Pro, MusicXML): a part played again after a repeat or jump back keeps its own time signature and tempo. Before, it took them from the part played before it, so some files with a repeat over a time signature change would not import, and a part after a tempo change inside a repeat played at the wrong tempo.
@@ -65,6 +69,14 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - Settings → Help → Report a problem: builds a short report (app version, system, audio setup, recent errors, last crash) that you read and can edit, then Copy or Email support. Nothing is sent automatically. The support address is still a placeholder.
 - Crash capture: Rust panics go to `logs/crash.log`, and JS errors, unhandled rejections and console warnings to `logs/app.log` (the browser build keeps recent errors in the browser). Emails, tokens and user names in paths are removed before anything is written. After a crash, the next start offers to report it.
 - Browser version: an Ogg backing clip the browser can't decode (Safari) says so instead of calling the file damaged, and a browser without raw-deflate decompression gets an update-your-browser message for compressed zip files.
+
+### Changed
+
+- Takes in shared songs upload as FLAC instead of WAV, in the desktop app and the browser build: lossless, and about two thirds of the size and upload time or less. They are still kept as WAV on each device, and takes shared as WAV by older versions keep playing ([ADR-0015](docs/adr/0015-flac-for-shared-takes.md)).
+
+### Fixed
+
+- FLAC export could write files far larger than the WAV for loud 24-bit stems; it now uses the app's own encoder instead of `flacenc`.
 
 ### Removed
 

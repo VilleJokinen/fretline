@@ -132,12 +132,7 @@ test('a take shared by Ville shows up for the bandmate', async () => {
   await expect.poll(() => app(b, (x) => x.rec.takesOf(0)[0]?.name)).toBe('Ville solo');
 });
 
-// Fails since band rooms on accounts (docs/29): with accounts on, apps/sync/src/accounts/rooms.ts reads
-// every room response with `res.text()` and sends that text on, so a take's WAV arrives with its
-// non-UTF-8 bytes replaced (96044 bytes in, 96048 out, sample rate mangled) and the bandmate's app
-// can't decode it ("WAV file has no fmt or data chunk"). Remove test.fail when that is fixed.
 test('the bandmate can play the shared take', async () => {
-  test.fail(true, 'take downloads are corrupted by the accounts proxy in apps/sync (see comment)');
   await app(b, (x) => x.rec.choose(0, 'e2etake'));
   await expect.poll(() => app(b, (x) => x.rec.replaced.has(0))).toBe(true);
 });
