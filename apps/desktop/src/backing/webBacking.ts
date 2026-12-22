@@ -87,6 +87,9 @@ export class WebBacking implements BackingBackend {
     try {
       buf = await decodeBlob(s.file);
     } catch (e) {
+      // Safari has no Ogg Vorbis decoder and reports it as a damaged file: say what is really wrong.
+      if (s.ext === 'ogg' || s.ext === 'oga')
+        throw new BackingImportError('unsupported', "this browser can't decode Ogg audio; convert it to MP3, M4A, FLAC or WAV");
       throw new BackingImportError(
         e instanceof DOMException && e.name === 'EncodingError' ? 'damaged' : 'unsupported',
         e instanceof Error ? e.message.replace(/\.$/, '') : '',

@@ -237,7 +237,7 @@ export async function readZip(input: Uint8Array | ByteSource, maxEntries = 1000)
           for (let at = 0; at < csize; at += chunk) await take(await src.read(dataStart + at, dataStart + Math.min(csize, at + chunk)));
         } else {
           // Inflate as it is read: compressed pieces in, inflated pieces out.
-          const ds = new DecompressionStream('deflate-raw');
+          const ds = inflater();
           const writer = ds.writable.getWriter();
           const reader = ds.readable.getReader();
           const feed = (async () => {
@@ -273,9 +273,18 @@ export async function readZip(input: Uint8Array | ByteSource, maxEntries = 1000)
   return out;
 }
 
+/** A raw-deflate decompressor, or a message saying the browser is too old for one (Safari before 16.4). */
+function inflater(): DecompressionStream {
+  try {
+    return new DecompressionStream('deflate-raw');
+  } catch {
+    throw new Error("this browser can't unpack compressed files; update it (Safari 16.4, Chrome 103 or Firefox 113 and later can)");
+  }
+}
+
 /** Inflate raw deflate data, stopping once it grows past `limit` (a zip bomb). */
 async function inflate(data: Uint8Array, limit: number): Promise<Uint8Array> {
-  const reader = new Blob([data as Uint8Array<ArrayBuffer>]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+  const reader = new Blob([data as Uint8Array<ArrayBuffer>]).stream().pipeThrough(inflater()).getReader();
   const parts: Uint8Array[] = [];
   let n = 0;
   for (;;) {

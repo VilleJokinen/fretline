@@ -110,7 +110,7 @@ interface Saved {
   last: number | null;
 }
 
-const KEY = 'backup';
+const KEY = 'cloudBackup';
 const DELAY_MS = 15_000;
 const GRACE_MS = 7 * 24 * 3600_000;
 

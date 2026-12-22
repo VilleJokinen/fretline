@@ -52,6 +52,8 @@ import {
   EditError,
 } from '@fretline/song-core';
 import { SharedSongs } from './shared/shared.svelte.ts';
+import { BackupSession } from './library/backupSession.svelte.ts';
+import { isBackupName } from './library/backup.ts';
 import { Account, LocalTokens, MemoryTokens, type TokenStore } from './account/account.svelte.ts';
 import { CloudBackup } from './account/backup.svelte.ts';
 import { parseInvite, type ConnectionState } from './shared/client.ts';
@@ -75,7 +77,7 @@ import {
   type BundleContent,
   type NamedSource,
 } from './library/bundle.ts';
-import { blobSource, streamInto, type ByteSource } from './library/zip.ts';
+import { blobSource, bytesSource, streamInto, type ByteSource } from './library/zip.ts';
 import { clipsBytes, parseClips, serializeClips, type ClipsFile } from './backing/clips.ts';
 import {
   BrowserLibrary,
@@ -342,7 +344,7 @@ export class App {
   stageZoomManual = $state(false);
   settingsOpen = $state(false);
   /** A Settings page to show the next time Settings opens (e.g. from a toast's button). */
-  settingsPage = $state<'claude' | 'account' | 'help' | null>(null);
+  settingsPage = $state<'claude' | 'account' | 'help' | 'backup' | null>(null);
   /** First-run setup dialog (Claude Desktop + better sounds); shown once on the desktop app. */
   welcomeOpen = $state(false);
   helpOpen = $state(false);
@@ -393,7 +395,9 @@ export class App {
   /** Optional account (docs/28): nothing needs it yet. */
   readonly account: Account;
   /** Cloud backup of your own songs (Pro or Bands). */
-  readonly backup: CloudBackup;
+  readonly cloudBackup: CloudBackup;
+  /** Browser build only: backups and storage safety (docs/32-browser-version.md). Null in the desktop app. */
+  readonly backup: BackupSession | null;
   /** A bandmate's change waiting for the next bar while playing (so playback doesn't stutter). */
   private remotePending: Song | null = null;
   private remoteTimer: ReturnType<typeof setTimeout> | null = null;
@@ -440,16 +444,17 @@ export class App {
     this.rec = recorderBackend ? new RecordSession(this, recorderBackend) : null;
     this.backing = backingBackend ? new BackingSession(this, backingBackend) : null;
     this.shared = new SharedSongs(this, store);
+    this.backup = runtime ? null : new BackupSession(this, store);
     this.account = new Account(store, tokens, {
       server: () => this.settings.sharing.server,
       deviceLabel: runtime ? 'Windows app' : 'Browser',
       dev: !!import.meta.env?.DEV,
       signedIn: () => {
         void this.shared.fromAccount();
-        void this.backup.load();
+        void this.cloudBackup.load();
       },
     });
-    this.backup = new CloudBackup({ library, account: this.account, store, refresh: () => this.refreshLibrary() });
+    this.cloudBackup = new CloudBackup({ library, account: this.account, store, refresh: () => this.refreshLibrary() });
     this.stats = new StatsWriter(statsBackend);
     this.recorder = new PracticeRecorder((id, events) => {
       this.stats.write(id, events);
@@ -671,7 +676,7 @@ export class App {
       return old && sameEntry(old, e) ? old : e;
     });
     // A shared song's title comes from the server: keep the open one's up to date.
-    this.backup.schedule();
+    this.cloudBackup.schedule();
     const cur = this.current;
     if (cur?.source === 'shared') {
       const now = this.entries.find((e) => e.id === cur.id);
@@ -700,7 +705,7 @@ export class App {
     await this.shared.load();
     void this.account
       .load()
-      .then(() => this.backup.load())
+      .then(() => this.cloudBackup.load())
       .catch((e) => console.error('loading the account failed', e));
     await this.refreshLibrary();
     // The browser build opened from an invite link: offer to join.
@@ -738,6 +743,7 @@ export class App {
       }
       this.store.set('welcomeDone', true);
     }
+    void this.backup?.start().catch((e) => console.error('checking backups failed', e));
     if (this.runtime) void this.warnOutdatedClaude();
     void this.offerCrashReport();
     if (this.runtime) {
@@ -808,6 +814,11 @@ export class App {
   }
 
   // ── Updates ────────────────────────────────────────────────────────────
+
+  /** The browser build (no desktop shell): no Claude connection, no audio driver choice, songs in browser storage. */
+  get inBrowser(): boolean {
+    return !this.runtime;
+  }
 
   /** Null in the browser build. */
   get updater(): UpdateBridge | null {
@@ -1300,6 +1311,7 @@ export class App {
   private ownWrites = new Map<string, number>();
   private markOwnWrite(id: string): void {
     this.ownWrites.set(id, performance.now());
+    this.backup?.noteChange();
   }
 
   private async onLibraryChanged(ids: string[]): Promise<void> {
@@ -1343,7 +1355,7 @@ export class App {
   }
 
   async openHistory(): Promise<void> {
-    this.backup.schedule();
+    this.cloudBackup.schedule();
     const cur = this.current;
     if (cur?.source === 'shared') {
       if (!this.canShowHistory) return this.notify('A shared song’s history needs a connection.');
@@ -1400,6 +1412,11 @@ export class App {
     const done: string[] = [];
     for (const file of list) {
       try {
+        // A whole-library backup (browser build): restore it instead.
+        if (isBackupName(file.name) && this.backup && file instanceof Blob) {
+          await this.backup.restore(file);
+          continue;
+        }
         if (isBundleName(file.name)) {
           // Read in pieces: a bundle with many takes is gigabytes.
           const { entry, takes, clips } = await this.importBundle('read' in file ? file : blobSource(file));
@@ -1626,35 +1643,9 @@ export class App {
           folder: this.settings.recording.exportFolder,
         });
       } else {
-        const read = await this.library.read(entry.id);
-        if (!read) throw new Error('it is no longer in the library');
-        const bytes = typeof read.data === 'string' ? new TextEncoder().encode(read.data) : read.data;
-        const audio = new Map<string, Uint8Array>();
-        if (takes)
-          for (const [key, track] of Object.entries(takes.tracks))
-            for (const t of track.takes) {
-              const wav = audio.get(t.file) ?? (await this.recorderBackend!.read(entry.id, t.file));
-              // A take whose audio is gone can't be shared; leave it out rather than fail.
-              if (wav) audio.set(t.file, wav);
-              else takes = removeTake(takes, key, t.id).file;
-            }
-        let backing: BundleContent['backing'] = null;
-        if (clips) {
-          const files = new Map<string, Uint8Array>();
-          const kept = [];
-          for (const c of clips.clips) {
-            const data = files.get(c.file) ?? (await this.backing!.backend.read(entry.id, c.file));
-            if (!data) continue; // audio gone: leave the clip out
-            files.set(c.file, data);
-            const peaks = c.peaks ? await this.backing!.backend.read(entry.id, c.peaks).catch(() => null) : null;
-            if (peaks) files.set(c.peaks, peaks);
-            kept.push(c);
-          }
-          if (kept.length) backing = { clips: { ...clips, clips: kept }, files };
-        }
-        const bundle = buildBundle({ song: { ...meta, bytes }, takes: takes && audio.size ? takes : null, audio, backing });
-        where = await this.library.saveBundle!(bundleFileName(entry.title), bundle, this.settings.recording.exportFolder);
-        count = audio.size;
+        const built = await this.bundleInMemory(entry, takes, clips);
+        where = await this.library.saveBundle!(bundleFileName(entry.title), built.bytes, this.settings.recording.exportFolder);
+        count = built.takes;
       }
       this.shareEntry = null;
       const n = clips?.clips.length ?? 0;
@@ -1672,6 +1663,62 @@ export class App {
     } finally {
       this.shareBusy = false;
     }
+  }
+
+  /**
+   * A song bundle built in memory (browser build): the song with `takes` and `clips`. A take or
+   * clip whose audio is gone is left out rather than failing the bundle.
+   */
+  private async bundleInMemory(
+    entry: SongEntry,
+    takes: TakesFile | null,
+    clips: ClipsFile | null,
+  ): Promise<{ bytes: Uint8Array; takes: number; backing: number }> {
+    const fallback = { json: 'song.json', atex: 'source.atex', gp: 'source.gp', musicxml: 'source.musicxml' }[entry.format];
+    const meta = { fileName: entry.fileName ?? fallback, title: entry.title, artist: entry.artist, tags: entry.tags };
+    const read = await this.library.read(entry.id);
+    if (!read) throw new Error('it is no longer in the library');
+    const bytes = typeof read.data === 'string' ? new TextEncoder().encode(read.data) : read.data;
+    const audio = new Map<string, Uint8Array>();
+    if (takes && this.recorderBackend)
+      for (const [key, track] of Object.entries(takes.tracks))
+        for (const t of track.takes) {
+          const wav = audio.get(t.file) ?? (await this.recorderBackend.read(entry.id, t.file));
+          if (wav) audio.set(t.file, wav);
+          else takes = removeTake(takes, key, t.id).file;
+        }
+    let backing: BundleContent['backing'] = null;
+    if (clips && this.backing) {
+      const files = new Map<string, Uint8Array>();
+      const kept = [];
+      for (const c of clips.clips) {
+        const data = files.get(c.file) ?? (await this.backing.backend.read(entry.id, c.file));
+        if (!data) continue;
+        files.set(c.file, data);
+        const peaks = c.peaks ? await this.backing.backend.read(entry.id, c.peaks).catch(() => null) : null;
+        if (peaks) files.set(c.peaks, peaks);
+        kept.push(c);
+      }
+      if (kept.length) backing = { clips: { ...clips, clips: kept }, files };
+    }
+    const out = buildBundle({ song: { ...meta, bytes }, takes: takes && audio.size ? takes : null, audio, backing });
+    return { bytes: out, takes: audio.size, backing: backing?.clips.clips.length ?? 0 };
+  }
+
+  /** Backup (library/backupSession.svelte.ts): a song as a bundle, with all its takes and backing tracks when `withAudio`. */
+  async backupBundle(entry: SongEntry, withAudio: boolean): Promise<{ bytes: Uint8Array; takes: number; backing: number }> {
+    if (this.current?.id === entry.id) {
+      await this.flushSave();
+      await this.backing?.flushSave();
+    }
+    const takes = withAudio ? await this.readTakes(entry.id).catch(() => null) : null;
+    const clips = withAudio ? await this.readBacking(entry.id).catch(() => null) : null;
+    return this.bundleInMemory(entry, takes, clips?.clips.length ? clips : null);
+  }
+
+  /** Restore one song bundle from a backup as a new library song. */
+  async restoreBundle(bytes: Uint8Array): Promise<{ entry: SongEntry; takes: number; clips: number }> {
+    return this.importBundle(bytesSource(bytes));
   }
 
   /** Rename a library song (any format; bundled examples are read-only). */
@@ -1751,7 +1798,7 @@ export class App {
       const input = document.createElement('input');
       input.type = 'file';
       input.multiple = true;
-      input.accept = '.gp,.gp3,.gp4,.gp5,.gpx,.musicxml,.xml,.mxl,.atex,.json,.fretline';
+      input.accept = '.gp,.gp3,.gp4,.gp5,.gpx,.musicxml,.xml,.mxl,.atex,.json,.fretline' + (this.backup ? ',.fretline-backup' : '');
       input.onchange = () => input.files && void this.importFiles(input.files);
       this.fileInput = input;
     }
@@ -3015,7 +3062,7 @@ export class App {
       this.markOwnWrite(st.id);
       st.squash = true;
       st.saved = song;
-      this.backup.schedule();
+      this.cloudBackup.schedule();
       if (st.pending === song) st.pending = null;
       if (this.saving === st) this.saveStatus = st.pending ? 'pending' : 'saved';
     } catch (e) {
