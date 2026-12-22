@@ -121,5 +121,8 @@ export default defineConfig({
   clearScreen: false,
   server: { port: Number(process.env.PORT) || 5181, strictPort: true, fs: { allow: ['../..'] } },
   envPrefix: ['VITE_', 'TAURI_ENV_'],
+  // song-core (score import) and the app resolve alphaTab to two installs of the same version (Bun
+  // keys installs by peer set): without this the import path loads a second 1.2 MB copy.
+  resolve: { dedupe: ['@coderline/alphatab'] },
   build: { target: 'es2022', chunkSizeWarningLimit: 2000 },
 });
