@@ -195,7 +195,10 @@ export class AlphaTabPlayer {
       if (this.stringColors) this.paintStrings(score);
     });
     api.renderStarted.on(() => this.onRenderStarted.emit());
-    api.postRenderFinished.on(() => this.onRendered.emit());
+    api.postRenderFinished.on(() => {
+      this.scheduleMidi();
+      this.onRendered.emit();
+    });
     api.error.on((e) => this.onError.emit(e));
     api.soundFontLoaded.on(() => {
       if (!this.useSpessa) this.onSoundFontLoaded.emit();
@@ -358,7 +361,8 @@ export class AlphaTabPlayer {
 
   /** The bar at a tick: one count-in bar's beats and their length in seconds at the current speed. */
   private countInAt(tick: number): { beats: number; beatSeconds: number } | null {
-    const mb = this.api.tickCache?.masterBars.find((b) => tick >= b.start && tick < b.end) ?? this.api.tickCache?.masterBars[0];
+    const cache = this.tickCache;
+    const mb = cache?.masterBars.find((b) => tick >= b.start && tick < b.end) ?? cache?.masterBars[0];
     if (!mb) return null;
     const quarterSeconds = 60 / Math.max(1, mb.tempo);
     const beatSeconds = (quarterSeconds * 4) / mb.masterBar.timeSignatureDenominator / Math.max(0.01, this.api.playbackSpeed);
@@ -468,6 +472,10 @@ export class AlphaTabPlayer {
   }
 
   private reset(tracks: number[]): void {
+    // Another song: it gets its own MIDI.
+    this.midiPending = null;
+    clearTimeout(this.midiTimer);
+    this.midiTimer = undefined;
     this.renderedTracks = new Set(tracks);
     this.beatHint = null;
     this.timeline = null;
@@ -536,6 +544,7 @@ export class AlphaTabPlayer {
   private restoreAt = 0;
 
   play(): void {
+    this.flushMidi();
     // A one-time beat (auditionBeat) may still be sounding: AlphaSynth refuses play() until it ends.
     // Pausing first lets play() drop it and go back to the song (a no-op when it already ended).
     if (this.auditioned) {
@@ -567,6 +576,7 @@ export class AlphaTabPlayer {
     this.api.pause();
   }
   stop(): void {
+    this.flushMidi();
     this.countInFrom = null;
     this.api.stop();
   }
@@ -575,6 +585,7 @@ export class AlphaTabPlayer {
     return this.api.isReadyForPlayback;
   }
   seekTick(tick: number): void {
+    this.flushMidi();
     this.restoreTick = null;
     this.api.tickPosition = Math.max(0, Math.round(tick));
   }
@@ -583,6 +594,16 @@ export class AlphaTabPlayer {
     return this.countInFrom !== null;
   }
   get tickPosition(): number {
+    return this.position;
+  }
+
+  /**
+   * The song position. Right after a MIDI reload the synth worker still reports the reload's reset to
+   * tick 0 until the restore lands (and alphaTab's own tickPosition follows it): the restore target is
+   * the position then, so an edit in that moment keeps the right place.
+   */
+  private get position(): number {
+    if (this.restoreTick !== null && performance.now() - this.restoreAt <= RESTORE_TIMEOUT_MS) return this.restoreTick;
     return this.api.tickPosition;
   }
   set speed(value: number) {
@@ -723,7 +744,8 @@ export class AlphaTabPlayer {
    */
   reloadMidi(): void {
     if (!this.api.score) return;
-    const tick = this.api.tickPosition;
+    this.flushMidi();
+    const tick = this.position;
     const wasPlaying = this.api.playerState === alphaTab.synth.PlayerState.Playing && this.countInFrom === null;
     this.countInFrom = null;
     this.restoreTick = tick > 0 ? tick : null;
@@ -829,7 +851,9 @@ export class AlphaTabPlayer {
 
   /** Beat cursor position at a (played) tick, interpolated towards the next beat. */
   cursorAt(tick: number): CursorPos | null {
-    const cache = this.api.tickCache;
+    // Every frame: never forces a deferred MIDI. Until it's made, the cache from before the edit
+    // still places the cursor on the score as drawn before the edit.
+    const cache = this.midiPending ? this.midiPending.cache : this.api.tickCache;
     const bounds = this.api.boundsLookup;
     if (!cache || !bounds) return null;
     const found = cache.findBeat(this.renderedTracks, tick, this.beatHint);
@@ -871,6 +895,7 @@ export class AlphaTabPlayer {
   ): Promise<[Float32Array, Float32Array]> {
     const score = this.api.score;
     if (!score) throw new Error('no song loaded');
+    this.flushMidi();
     const opts = new alphaTab.synth.AudioExportOptions();
     opts.sampleRate = sampleRate;
     opts.masterVolume = 1;
@@ -930,14 +955,38 @@ export class AlphaTabPlayer {
     const score = imp.readScore();
     this.renderedTracks = new Set(tracks);
     this.beatHint = null;
+    const wasPlaying = this.api.playerState === alphaTab.synth.PlayerState.Playing && this.countInFrom === null;
+    const hints = { firstChangedMasterBar: Math.max(0, firstChangedBar), reuseViewport: true };
+    if (!wasPlaying && !this.engine) {
+      // Stopped: regenerating the whole song's MIDI (about half of an edit's cost on a long song) waits
+      // until the edit is on screen. alphaTab would do it synchronously in renderScore, where it also
+      // holds up the render worker's results. Typing fast regenerates once, for the last edit.
+      if (!this.midiPending) {
+        this.midiPending = { tick: this.position, cache: this.api.tickCache };
+      }
+      // A new score can report the player back at the start before its MIDI exists: hold the position.
+      const tick = this.midiPending.tick;
+      this.restoreTick = tick > 0 ? tick : null;
+      this.restoreAt = performance.now();
+      clearTimeout(this.midiTimer);
+      this.midiTimer = undefined;
+      const api = this.api as { loadMidiForScore(): void };
+      api.loadMidiForScore = () => {};
+      try {
+        this.api.renderScore(score, tracks, hints);
+      } finally {
+        delete (api as Partial<typeof api>).loadMidiForScore;
+      }
+      return;
+    }
+    this.flushMidi();
     // A new score object makes alphaTab regenerate the MIDI, and AlphaSynth.loadMidiFile stops the
     // player and seeks it to tick 0. Keep the song position, and keep playing if it was.
-    const tick = this.api.tickPosition;
-    const wasPlaying = this.api.playerState === alphaTab.synth.PlayerState.Playing && this.countInFrom === null;
+    const tick = this.position;
     this.countInFrom = null;
     this.restoreTick = tick > 0 ? tick : null;
     this.restoreAt = performance.now();
-    this.api.renderScore(score, tracks, { firstChangedMasterBar: Math.max(0, firstChangedBar), reuseViewport: true });
+    this.api.renderScore(score, tracks, hints);
     if (this.restoreTick === null && !wasPlaying) return;
     // The MIDI was regenerated synchronously above; an edit may have made the song shorter.
     const end = this.api.tickCache?.masterBars.at(-1)?.end ?? tick;
@@ -948,6 +997,46 @@ export class AlphaTabPlayer {
       this.engine?.prepareCountIn(null);
       this.api.play();
     }
+  }
+
+  /** An edit whose MIDI isn't generated yet: where the player was, and the tick cache from before it. */
+  private midiPending: { tick: number; cache: alphaTab.midi.MidiTickLookup | null } | null = null;
+  private midiTimer: ReturnType<typeof setTimeout> | undefined;
+  /** When the last auditioned beat stops sounding (performance.now()): loading MIDI would cut it off. */
+  private auditionEndsAt = 0;
+
+  /** After an edit has rendered: generate its MIDI once nothing else is waiting, or the audition has played. */
+  private scheduleMidi(): void {
+    if (!this.midiPending || this.midiTimer !== undefined) return;
+    const wait = Math.min(2000, Math.max(0, this.auditionEndsAt - performance.now()));
+    this.midiTimer = setTimeout(() => {
+      this.midiTimer = undefined;
+      this.flushMidi();
+    }, wait);
+  }
+
+  /** Generate the MIDI an edit deferred (see {@link renderEdit}), now. Anything that needs it calls this first. */
+  private flushMidi(): void {
+    const pending = this.midiPending;
+    if (!pending) return;
+    this.midiPending = null;
+    clearTimeout(this.midiTimer);
+    this.midiTimer = undefined;
+    if (!this.api.score) return;
+    // AlphaSynth.loadMidiFile seeks to tick 0: put the position back. An edit may have made the song shorter.
+    this.restoreTick = pending.tick > 0 ? pending.tick : null;
+    this.restoreAt = performance.now();
+    this.api.loadMidiForScore();
+    const end = this.api.tickCache?.masterBars.at(-1)?.end ?? pending.tick;
+    const target = Math.min(pending.tick, Math.max(0, end - 1));
+    if (this.restoreTick !== null) this.restoreTick = target;
+    this.api.tickPosition = target;
+  }
+
+  /** The tick cache, with any deferred MIDI generated first. */
+  private get tickCache(): alphaTab.midi.MidiTickLookup | null {
+    this.flushMidi();
+    return this.api.tickCache;
   }
 
   /**
@@ -961,6 +1050,8 @@ export class AlphaTabPlayer {
     if (!beat || beat.isRest) return false;
     this.api.playBeat(beat);
     this.auditioned = true;
+    const tempo = this.api.score?.tempo ?? 120;
+    this.auditionEndsAt = performance.now() + (beat.playbackDuration / 960) * (60_000 / Math.max(1, tempo)) + 250;
     return true;
   }
   private auditioned = false;
@@ -1014,7 +1105,7 @@ export class AlphaTabPlayer {
 
   /** Playback tick where a beat starts (its first pass, when the bar repeats), for playing from the caret. */
   beatTick(trackIndex: number, masterBar: number, beatIndex: number): number | null {
-    const cache = this.api.tickCache;
+    const cache = this.tickCache;
     const beat = this.api.score?.tracks[trackIndex]?.staves[0]?.bars[masterBar]?.voices[0]?.beats[beatIndex];
     return cache && beat ? cache.getBeatStart(beat) : null;
   }
@@ -1026,7 +1117,7 @@ export class AlphaTabPlayer {
    */
   noteStartTicks(trackIndex: number): number[] {
     const track = this.api.score?.tracks[trackIndex];
-    const cache = this.api.tickCache;
+    const cache = this.tickCache;
     if (!track || !cache) return [];
     const perBar = new Map<number, number[]>();
     const starts = (barIndex: number): number[] => {
@@ -1056,7 +1147,7 @@ export class AlphaTabPlayer {
    */
   trackNotes(trackIndex: number): { tick: number; midi: number; s: number }[] {
     const track = this.api.score?.tracks[trackIndex];
-    const cache = this.api.tickCache;
+    const cache = this.tickCache;
     if (!track || !cache) return [];
     const out: { tick: number; midi: number; s: number }[] = [];
     for (const mb of cache.masterBars)

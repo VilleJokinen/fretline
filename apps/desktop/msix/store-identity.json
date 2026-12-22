@@ -1,0 +1,6 @@
+{
+  "//": "PLACEHOLDERS. Copy the three values from Partner Center > the app > Product identity (docs/29-microsoft-store.md). The package script refuses a Store build while any value starts with TODO.",
+  "name": "TODO.PackageIdentityName",
+  "publisher": "CN=TODO-PublisherId",
+  "publisherDisplayName": "TODO publisher display name"
+}

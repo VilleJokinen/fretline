@@ -20,6 +20,8 @@ const ROUNDS = 5;
 interface Impl {
   validate(input: unknown): { song?: unknown };
   toAlphaTex(song: unknown): unknown;
+  /** The playback clock's anchor (apps/desktop/src/recording/timing.ts): read on every position event while playing. */
+  AnchorEstimator: new (speed?: number) => { add(songMs: number, ctxMs: number): void; readonly anchor: number };
   /** Opening a stored song (apps/desktop/src/library/library.ts); going back to one is cached. */
   prepare(format: 'json', data: string): unknown;
 }
@@ -29,6 +31,7 @@ async function load(root: string): Promise<Impl> {
   return {
     validate: (await import(`${dir}/validate.ts`)).validate,
     toAlphaTex: (await import(`${dir}/to-alphatex.ts`)).toAlphaTex,
+    AnchorEstimator: (await import(resolve(root, 'apps/desktop/src/recording/timing.ts'))).AnchorEstimator,
     prepare: (await import(resolve(root, 'apps/desktop/src/library/library.ts'))).prepare,
   };
 }
@@ -48,6 +51,21 @@ const metrics: Metric[] = [
   { name: 'validate:example', batch: 100, runs: 15, fn: (i) => () => i.validate(example) },
   { name: 'validate:2000-bars', batch: 1, runs: 11, fn: (i) => () => i.validate(long) },
   { name: 'toAlphaTex:2000-bars', batch: 1, runs: 11, fn: (i, s) => () => i.toAlphaTex(s) },
+  // 15 s of playback position events (every ~5 ms), the anchor read after each, as backing and take players do.
+  {
+    name: 'anchor:3000-events',
+    batch: 1,
+    runs: 7,
+    fn: (i) => () => {
+      const a = new i.AnchorEstimator(1);
+      let x = 0;
+      for (let k = 0; k < 3000; k++) {
+        a.add(k * 5, 1000 + k * 5 + ((k * 7919) % 13) / 4);
+        x += a.anchor;
+      }
+      return x;
+    },
+  },
   // Going back to a song opened a moment ago (the same stored text).
   { name: 'reopen:2000-bars', batch: 1, runs: 7, fn: (i) => () => i.prepare('json', longJson) },
 ];

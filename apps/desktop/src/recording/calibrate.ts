@@ -11,16 +11,26 @@ import { placeRecording, type RawRecording } from './place.ts';
 import { TAKE_RATE } from './takes.ts';
 import { median, type RunMapping } from './timing.ts';
 
-export const CLICK_COUNT = 8;
-export const CLICK_GAP_MS = 500;
+/**
+ * Gaps between the clicks. Uneven on purpose: with a steady 500 ms beat, a latency near a whole
+ * beat would find the previous click and look right. Uneven gaps make a wrong match disagree
+ * from click to click, so it is dropped as an outlier instead.
+ */
+export const CLICK_GAPS_MS = [470, 530, 490, 560, 450, 520, 480, 540, 500] as const;
+export const CLICK_COUNT = CLICK_GAPS_MS.length + 1;
+/** Length of the click train from the first click to the last. */
+export const CLICK_SPAN_MS = CLICK_GAPS_MS.reduce((a, b) => a + b, 0);
 /** Silence before the first click, for the stream to settle. */
 export const CLICK_LEAD_MS = 600;
 /** Silence after the last click, for it to reach the input. */
 export const CLICK_TAIL_MS = 700;
 export const CLICK_FREQ = 1000;
 export const CLICK_MS = 5;
-/** Latencies searched around each click: −20 … +200 ms. */
-const SEARCH_MS: [number, number] = [-20, 200];
+/**
+ * Latencies searched around each click: −20 … +400 ms. Up to 400 covers Bluetooth and badly
+ * reported output paths; the shortest gap (450 ms) keeps the next click out of the window.
+ */
+export const SEARCH_MS: [number, number] = [-20, 400];
 /** A click counts when its correlation peak is this many times the typical level in its window. */
 const MIN_PROMINENCE = 6;
 /** Clicks further than this from the median latency are dropped as outliers. */
@@ -53,9 +63,11 @@ export function clickSamples(rate: number, gain = 0.7): Float32Array {
   return out;
 }
 
-/** Scheduled click times relative to the first one: 0, 500, 1000 … ms. */
+/** Scheduled click times relative to the first one: 0, 470, 1000 … ms. */
 export function clickOffsetsMs(): number[] {
-  return Array.from({ length: CLICK_COUNT }, (_, k) => k * CLICK_GAP_MS);
+  const out = [0];
+  for (const g of CLICK_GAPS_MS) out.push(out[out.length - 1]! + g);
+  return out;
 }
 
 export interface ClickHit {
@@ -144,15 +156,33 @@ export function summarize(hits: readonly (ClickHit | null)[]): CalibrationResult
   };
 }
 
+export interface CalibrationRun {
+  result: CalibrationResult | null;
+  /** Clicks found at all (before outliers are dropped). */
+  found: number;
+  total: number;
+}
+
 /**
  * Analyse a recording made while the clicks played. `mapping.ctxAnchor` is 0: the clock the
  * recording is placed on is the AudioContext's heard time, so `scheduledHeardMs` are the
  * clicks' context times in ms.
  */
-export function analyzeCalibration(raw: RawRecording, mapping: RunMapping, scheduledHeardMs: readonly number[]): CalibrationResult | null {
+export function analyzeCalibration(raw: RawRecording, mapping: RunMapping, scheduledHeardMs: readonly number[]): CalibrationRun {
   const placed = placeRecording(raw, { ...mapping, ctxAnchor: 0 }, -Infinity);
   const hits = scheduledHeardMs.map((t) => findClick(placed.samples, TAKE_RATE, placed.startMs, t));
-  return summarize(hits);
+  return { result: summarize(hits), found: hits.filter(Boolean).length, total: hits.length };
+}
+
+/** Why a calibration found no answer, and what to try. `silent`: the input's peak was near zero. */
+export function calibrationProblem(run: CalibrationRun, silent: boolean): string {
+  if (silent)
+    return 'The input heard nothing. Check the input and channel (Test your input helps), and that Windows lets desktop apps use the microphone.';
+  if (run.found === 0)
+    return 'No clicks reached the input. Connect the interface’s output to its input with a cable (or hold the headphones against the pickup with the guitar’s volume up), turn the output up, and try again.';
+  if (run.found < MIN_CLICKS)
+    return `Only ${run.found} of ${run.total} clicks were heard clearly. Turn the output up or use a cable instead of headphones, keep quiet while it runs, and try again.`;
+  return `The clicks came back at different delays each time (${run.found} found), so there is no single answer. Use a cable from the output to the input, mute the strings, and try again.`;
 }
 
 /** Whether a new calibration should ask before replacing the stored offset. */

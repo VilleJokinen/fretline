@@ -1,7 +1,7 @@
 {
   "headroom": 1.1,
   "budget": {
-    "entry (gzip KB)": 291,
+    "entry (gzip KB)": 247,
     "player + alphaTab (gzip KB)": 323
   }
 }

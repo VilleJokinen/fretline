@@ -3,12 +3,13 @@
 // member who recorded it (or the owner) renames, nudges or deletes it.
 
 import type { Member, TakeInfo } from '@fretline/song-core/live';
+import { sizeText } from './config.ts';
 import { RoomError, type Row, type Sql } from './room.ts';
 
 export const TAKE_LIMITS = {
   /** One take's audio (a 10-minute mono 48 kHz WAV is about 58 MB; the Workers free plan takes 100 MB bodies). */
   takeBytes: 90_000_000,
-  /** All takes of a room. */
+  /** All takes of a room, by default (TAKES_QUOTA_GB). With accounts the band's quota covers all its rooms. */
   roomBytes: 10_000_000_000,
   takesPerSong: 500,
 } as const;
@@ -18,6 +19,8 @@ export interface Blobs {
   put(key: string, body: ReadableStream | Uint8Array, bytes: number): Promise<void>;
   get(key: string): Promise<{ body: ReadableStream | Uint8Array; bytes: number } | null>;
   delete(keys: string[]): Promise<void>;
+  /** Whether the audio is there (a restored room checks its takes). */
+  exists(key: string): Promise<boolean>;
 }
 
 const TAKE_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -50,14 +53,33 @@ export function checkTakeMeta(raw: unknown): Pick<TakeInfo, 'track' | 'name' | '
   return out;
 }
 
+/** The band's quota as the Worker passes it for one upload (docs/29: a band is its owner's rooms). */
+export interface BandQuota {
+  /** The band's quota in bytes. */
+  quota: number;
+  /** Bytes this room may hold in all: the quota less what the band's other rooms hold. */
+  roomMax: number;
+}
+
+/** What the app shows when a band is out of room for recordings. */
+export const quotaMessage = (quota: number) =>
+  `Your band has used its ${sizeText(quota)} for recordings. Delete some old takes to share new ones.`;
+
 export class Takes {
   constructor(
     private readonly sql: Sql,
-    private readonly room: string,
+    /** The room whose R2 prefix holds the audio (a restored room keeps its old one). */
+    private readonly room: string | (() => string),
     private readonly blobs: Blobs | null,
     private readonly now: () => number = () => Date.now(),
+    /** This room's own limit (TAKES_QUOTA_GB), used alone when the room has no band owner. */
+    readonly quota: number = TAKE_LIMITS.roomBytes,
   ) {
     sql.exec(TAKES_SCHEMA);
+  }
+
+  private prefix(): string {
+    return typeof this.room === 'string' ? this.room : this.room();
   }
 
   private store(): Blobs {
@@ -75,6 +97,19 @@ export class Takes {
     return Number(this.sql.exec('SELECT COALESCE(SUM(bytes), 0) AS n FROM takes')[0]!.n);
   }
 
+  /** How many takes the room keeps, and their bytes. */
+  usage(): { count: number; bytes: number } {
+    const r = this.sql.exec('SELECT COUNT(*) AS n, COALESCE(SUM(bytes), 0) AS b FROM takes')[0]!;
+    return { count: Number(r.n), bytes: Number(r.b) };
+  }
+
+  /** Takes a member recorded, for their GDPR export. */
+  by(member: string): (TakeInfo & { song: string })[] {
+    return this.sql
+      .exec('SELECT song, info FROM takes WHERE by = ? ORDER BY at, id', member)
+      .map((r: Row) => ({ song: r.song as string, ...(JSON.parse(r.info as string) as TakeInfo) }));
+  }
+
   private row(song: string, id: string): TakeInfo {
     const r = this.sql.exec('SELECT info FROM takes WHERE song = ? AND id = ?', song, id)[0];
     if (!r) throw new RoomError(404, 'No such take.');
@@ -87,7 +122,15 @@ export class Takes {
   }
 
   /** Store a new take's audio and list it. `songExists` guards against uploads to removed songs. */
-  async add(by: Member, song: string, id: string, metaRaw: unknown, body: ReadableStream | Uint8Array, bytes: number): Promise<TakeInfo> {
+  async add(
+    by: Member,
+    song: string,
+    id: string,
+    metaRaw: unknown,
+    body: ReadableStream | Uint8Array,
+    bytes: number,
+    band: BandQuota | null = null,
+  ): Promise<TakeInfo> {
     if (by.role === 'viewer') throw new RoomError(403, 'Viewers can’t add takes.');
     if (!TAKE_ID.test(id)) throw new RoomError(400, 'Bad take id.');
     if (!Number.isInteger(bytes) || bytes <= 44) throw new RoomError(411, 'The take’s size is needed.');
@@ -97,9 +140,10 @@ export class Takes {
       throw new RoomError(409, 'That take is already shared.');
     const count = Number(this.sql.exec('SELECT COUNT(*) AS n FROM takes WHERE song = ?', song)[0]!.n);
     if (count >= TAKE_LIMITS.takesPerSong) throw new RoomError(429, 'This song has too many takes. Delete some old ones first.');
-    if (this.usedBytes() + bytes > TAKE_LIMITS.roomBytes)
-      throw new RoomError(507, 'The shared takes are full (10 GB). Delete some old ones first.');
-    await this.store().put(blobKey(this.room, song, id), body, bytes);
+    // A band's quota (its owner's, from the Worker) replaces the room's own.
+    const max = band ? band.roomMax : this.quota;
+    if (this.usedBytes() + bytes > max) throw new RoomError(507, quotaMessage(band ? band.quota : this.quota));
+    await this.store().put(blobKey(this.prefix(), song, id), body, bytes);
     const info: TakeInfo = { id, by: by.id, bytes, at: this.now(), ...meta };
     this.sql.exec(
       'INSERT INTO takes (song, id, by, bytes, at, info) VALUES (?, ?, ?, ?, ?, ?)',
@@ -115,7 +159,7 @@ export class Takes {
 
   async audio(song: string, id: string) {
     this.row(song, id);
-    const got = await this.store().get(blobKey(this.room, song, id));
+    const got = await this.store().get(blobKey(this.prefix(), song, id));
     if (!got) throw new RoomError(404, 'The take’s audio is missing.');
     return got;
   }
@@ -135,7 +179,22 @@ export class Takes {
     const t = this.row(song, id);
     this.mayChange(by, t);
     this.sql.exec('DELETE FROM takes WHERE song = ? AND id = ?', song, id);
-    await this.blobs?.delete([blobKey(this.room, song, id)]);
+    await this.blobs?.delete([blobKey(this.prefix(), song, id)]);
+  }
+
+  /**
+   * After a restore: unlist takes whose audio is gone (deleted after the backup, or kept in
+   * another server's R2). Returns them. Without a blob store nothing is checked.
+   */
+  async dropMissing(): Promise<{ song: string; id: string; name: string }[]> {
+    if (!this.blobs) return [];
+    const gone: { song: string; id: string; name: string }[] = [];
+    for (const r of this.sql.exec('SELECT song, id, info FROM takes')) {
+      if (await this.blobs.exists(blobKey(this.prefix(), r.song as string, r.id as string))) continue;
+      this.sql.exec('DELETE FROM takes WHERE song = ? AND id = ?', r.song as string, r.id as string);
+      gone.push({ song: r.song as string, id: r.id as string, name: (JSON.parse(r.info as string) as TakeInfo).name });
+    }
+    return gone;
   }
 
   /** A song left the room (or the room was deleted): its takes go too. */
@@ -143,7 +202,7 @@ export class Takes {
     const rows = song ? this.sql.exec('SELECT song, id FROM takes WHERE song = ?', song) : this.sql.exec('SELECT song, id FROM takes');
     if (song) this.sql.exec('DELETE FROM takes WHERE song = ?', song);
     else this.sql.exec('DELETE FROM takes');
-    const keys = rows.map((r) => blobKey(this.room, r.song as string, r.id as string));
+    const keys = rows.map((r) => blobKey(this.prefix(), r.song as string, r.id as string));
     for (let i = 0; i < keys.length; i += 1000) await this.blobs?.delete(keys.slice(i, i + 1000));
   }
 }

@@ -65,6 +65,19 @@ export interface InputLevel {
   channels?: number[];
 }
 
+/** What an input device offers (desktop; Report a problem). */
+export interface DeviceReport {
+  name: string;
+  isDefault: boolean;
+  /** e.g. "48000 Hz, 2 ch, f32", or "none (why)". */
+  default: string;
+  /** Buffer sizes the driver allows, in frames. */
+  buffer: [number, number] | null;
+  formats: { channels: number; minRate: number; maxRate: number; format: string }[];
+  /** Format ranges not listed. */
+  more: number;
+}
+
 export interface RecorderBackend {
   /** What this platform can do; absent means everything (the desktop app). */
   caps?: { flac: boolean; folderPicker: boolean; reveal: boolean };
@@ -87,6 +100,8 @@ export interface RecorderBackend {
   spoolDiscard?(id: string): Promise<void>;
   /** The newest input faults, oldest first (Report a problem). */
   faults?(): Promise<InputFault[]>;
+  /** Every input device with its formats (Report a problem). */
+  inputReport?(): Promise<DeviceReport[]>;
   read(songId: string, file: string): Promise<Uint8Array | null>;
   write(songId: string, file: string, bytes: Uint8Array): Promise<void>;
   delete(songId: string, file: string): Promise<void>;

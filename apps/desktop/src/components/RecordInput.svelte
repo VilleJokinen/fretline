@@ -220,13 +220,15 @@
           class="calibrate"
           disabled={!!rec.calibrateBlocker}
           onclick={() => void rec.calibrate()}
-          title={rec.calibrateBlocker ?? 'Play 8 clicks and measure how late this input hears them'}
+          title={rec.calibrateBlocker ?? 'Play 10 clicks and measure how late this input hears them'}
         >{rec.calibrating ? 'Calibrating…' : 'Calibrate'}</button>
         <span class="dim small">
           {#if rec.calibration && rec.calibration.device === rec.deviceKey}
-            Measured {fmt(rec.calibration.offsetMs)}, spread {rec.calibration.spreadMs.toFixed(1)} ms
+            Measured {fmt(rec.calibration.offsetMs)}, spread {rec.calibration.spreadMs.toFixed(1)} ms ({rec.calibration.used} of {rec.calibration.total} clicks)
+          {:else if rec.storedCalibration && rec.storedCalibration.offsetMs === rec.defaultOffset}
+            New takes start at {fmt(rec.defaultOffset)}, calibrated {new Date(rec.storedCalibration.at).toLocaleDateString()}
           {:else}
-            New takes start at {fmt(rec.defaultOffset)}
+            New takes start at {fmt(rec.defaultOffset)}{rec.storedCalibration ? '' : ' (not calibrated)'}
           {/if}
         </span>
       </div>
@@ -236,10 +238,17 @@
           <button class="link small" onclick={() => rec.dismissCalibration()}>Keep {fmt(rec.defaultOffset)}</button>
         </div>
       {/if}
-      <p class="hint small">
-        Needs the output to reach the input: a cable from the interface's output to its input, or headphones next to the pickup. Sets the
-        starting offset for new takes; each take's offset slider still overrides it.
-      </p>
+      <details class="hint small">
+        <summary>How to calibrate</summary>
+        <ol>
+          <li>Play Fretline through the same interface you record with (it's the Windows output device), at a normal volume.</li>
+          <li>Connect the interface's output to its input with a cable. No cable: hold the headphones against the guitar's pickup, guitar volume up.</li>
+          <li>Press Calibrate and keep quiet for 6 seconds while 10 clicks play.</li>
+          <li>Run it twice: the two results should agree within 1 ms. A spread over 2 ms means the path is noisy; a cable fixes that.</li>
+        </ol>
+        It sets the starting offset for new takes on this input; each take's offset slider still overrides it. Calibrate again after changing
+        the interface's buffer size or sample rate.
+      </details>
       {#if app.inBrowser}
         <p class="hint small" data-testid="browser-recording-note">
           In the browser, recording goes through the browser's own audio path: expect more delay than the desktop app (calibrate, and the

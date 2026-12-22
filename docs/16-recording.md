@@ -141,7 +141,7 @@ Audio interfaces fail in many ways, and most support mail will be about them. Th
 | Input and output at different rates | Normal | Takes are resampled to 48 kHz from the fitted input rate; playback runs on the WebView's clock. Nothing to fix. |
 | Mono interface, or many inputs | `channels` 1 or 8+ | The channel can be any input (`"3"` is input 3, `left`/`right` kept for old settings). A channel the device doesn't have falls back (mono: its one channel; else the mix) and the popover says so. |
 | Bluetooth headset mic | Name like "Hands-Free" at ≤ 16 kHz | Warns that it switches the headphones to call quality. If the profile switch drops the stream, it is a `stalled` or `deviceLost` fault as above. |
-| Device id changed between runs (another USB port, Windows renumbering: "Microphone (2- Line 6 G2X)") | Saved id not in the list | Finds it by name, ignoring Windows' numbering, unless two devices match; adopts the new id and copies its latency offset. Not found: opens the default, says so, and switches back when the saved one is plugged in. |
+| Device id changed between runs (another USB port, Windows renumbering: "Microphone (2- Zoom G2X Four)") | Saved id not in the list | Finds it by name, ignoring Windows' numbering, unless two devices match; adopts the new id and copies its latency offset. Not found: opens the default, says so, and switches back when the saved one is plugged in. |
 
 The last 12 faults are kept for Report a problem ([30](30-crash-reports.md)) and written to `app.log`.
 
@@ -195,6 +195,8 @@ Since docs/27 M3 there is no Record panel: takes live in the **Tracks** tab. **R
 | R4 | Export WAV: per track and mix | Exported files line up sample-exactly in Reaper |
 
 ### Must be verified on the reference PC (cloud CI has no audio devices)
+
+When these pass, mark the G2X Four as **Works** in [help/audio-interfaces.md](help/audio-interfaces.md). Add a row there for every interface a user reports through Report a problem.
 
 - The G2X Four shows up as an input in WASAPI shared mode and records 5 minutes with no overruns.
 - Input latency: record a click (metronome into the interface, or tap the strings on the click) and check the offset needed. Expected 5–25 ms; it should be the same within ±2 ms across 5 takes. Larger spread means the timing chain above has jitter somewhere.

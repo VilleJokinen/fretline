@@ -187,6 +187,90 @@ describe('shared songs (docs/22)', () => {
     expect(saved.revision).toBe(5);
   });
 
+  test('a pending draft (docs/34) is what get reads, with its own revision; live reads the band’s song', async () => {
+    const l = lib();
+    const band = put(l.root, 4, 'Band song');
+    const draftSong = fixture('valid/minimal.json');
+    draftSong.meta.title = 'Draft';
+    const file = join(l.root, 'runtime', 'shared', `${ID}.json`);
+    writeFileSync(
+      file,
+      JSON.stringify({
+        v: 1,
+        id: ID,
+        seq: 4,
+        editable: true,
+        song: band,
+        draft: { rev: 2, song: draftSong, bars: [3, 4], other: [], edits: 2 },
+      }),
+    );
+    const d = await l.get(ID);
+    expect(d.kind === 'json' && [d.song.meta.title, d.revision, d.draft]).toEqual([
+      'Draft',
+      2_000_005,
+      { pending: true, bars: [3, 4], removedBars: 0, other: [], edits: 2 },
+    ]);
+    const live = await l.get(ID, { live: true });
+    expect(live.kind === 'json' && [live.song.meta.title, live.revision]).toEqual(['Band song', 5]);
+    expect((await l.list())[0]!.shared).toEqual({ editable: true, draft: true });
+    // An edit from the draft's revision has the draft as its base, even after a restart (no memory).
+    const fresh = new Library(l.root);
+    const next = fixture('valid/minimal.json');
+    next.meta.title = 'Draft 2';
+    await fresh.update(ID, 2_000_005, next);
+    const dir = join(l.root, 'runtime', 'commands');
+    const cmd = JSON.parse(readFileSync(join(dir, readdirSync(dir)[0]!), 'utf8'));
+    expect(cmd.base.meta.title).toBe('Draft');
+  });
+
+  test('a drafted edit returns the draft’s revision and what it changes', async () => {
+    const l = lib({ sharedEditWaitMs: 3000 });
+    const band = put(l.root, 4, 'Band song');
+    const file = join(l.root, 'runtime', 'shared', `${ID}.json`);
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), claudeEdits: [] }));
+    await l.get(ID);
+    const dir = join(l.root, 'runtime', 'commands');
+    const app = new Promise<void>((done) => {
+      const t = setInterval(() => {
+        const [cmdFile] = existsSync(dir) ? readdirSync(dir).filter((n) => n.endsWith('.json')) : [];
+        if (!cmdFile) return;
+        const cmd = JSON.parse(readFileSync(join(dir, String(cmdFile)), 'utf8'));
+        rmSync(join(dir, String(cmdFile)));
+        writeFileSync(
+          file,
+          JSON.stringify({
+            v: 1,
+            id: ID,
+            seq: 4,
+            editable: true,
+            song: band,
+            draft: { rev: 1, song: cmd.song, bars: [2], other: [], edits: 1 },
+            claudeEdits: [{ id: cmd.editId, ok: true, drafted: true, message: 'Drafted for review: bar 2 changed.' }],
+          }),
+        );
+        clearInterval(t);
+        done();
+      }, 20);
+    });
+    const next = fixture('valid/minimal.json');
+    next.meta.title = 'Claude';
+    const [saved] = await Promise.all([l.update(ID, 5, next), app]);
+    expect(saved.revision).toBe(1_000_005);
+    expect(saved.outcome?.drafted).toBe(true);
+    expect(saved.draft).toEqual({ pending: true, bars: [2], removedBars: 0, other: [], edits: 1 });
+    // The band's song is unchanged; the last draft's fate shows once it is gone.
+    writeFileSync(
+      file,
+      JSON.stringify({ v: 1, id: ID, seq: 4, editable: true, song: band, lastDraft: { outcome: 'discarded', at: '2026-12-21T10:00:00Z' } }),
+    );
+    const after = await l.get(ID);
+    expect(after.kind === 'json' && [after.song.meta.title, after.revision, after.lastDraft?.outcome]).toEqual([
+      'Band song',
+      5,
+      'discarded',
+    ]);
+  });
+
   test('notes come with the song; add_note becomes a sharedNote command; resolving needs a known note', async () => {
     const l = lib();
     const notes = [{ id: 'n1', bar: 2, text: 'Slower', by: 'Mikko' }];
