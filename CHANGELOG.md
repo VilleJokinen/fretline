@@ -26,6 +26,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Changed
 
+- Making a Guitar Pro or MusicXML song editable is faster in the browser version: it no longer downloads a second copy of the score engine (300 KB).
 - Faster startup: the first song shows up to 20 % sooner. The reverb's room is only computed once reverb is turned up, and the history and notes dialogs no longer set up a date formatter at startup.
 - Releases and the sound pack are also copied to a Cloudflare R2 bucket when its secrets are set; **Copy a release to R2** copies an existing one by hand.
 - Every download address (updates, MCP server, sound pack) now comes from one file, `downloads.json`. Downloads still come from GitHub Releases; once an own download host is set there, the app tries it first and falls back to GitHub.
