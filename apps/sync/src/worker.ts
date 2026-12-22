@@ -213,6 +213,7 @@ const app = {
           backups: new Backups(db, blobs),
           index,
           deletingRooms: (id) => roomHooks(index, (room, what, account) => internal(env, room, what, account)).deleting(id),
+          exportRooms: (id) => roomHooks(index, (room, what, account) => internal(env, room, what, account)).exportData(id),
         },
         reply,
       );
