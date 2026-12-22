@@ -224,7 +224,12 @@ test('add a song to the band: new and changed in the library', async () => {
   await app(a, (x) => x.open(x.entries.find((e: any) => e.title === 'Shared E2E (copy)')));
   await expect.poll(() => app(a, (x) => `${x.current?.title} ${x.shared.state}`)).toBe('Shared E2E (copy) online');
   await expect(row(a, 'Shared E2E (copy)').locator('.badge')).toHaveCount(0);
+  // The song Ville was just in, edits and all, isn't "changed": Ville has seen every version of it.
+  await app(a, (x) => x.shared.checkChanges(true));
+  await expect(row(a, 'Shared E2E').getByRole('img', { name: 'Changed' })).toHaveCount(0);
   await app(a, (x) => x.open(x.entries.find((e: any) => e.title === 'Shared E2E')));
+  await app(a, (x) => x.shared.checkChanges(true));
+  await expect(row(a, 'Shared E2E (copy)').getByRole('img', { name: 'Changed' })).toHaveCount(0);
   await expect.poll(() => app(a, (x) => `${x.current?.title} ${x.shared.state}`)).toBe('Shared E2E online');
   await editTrack(b);
   await b.keyboard.press('ArrowDown');

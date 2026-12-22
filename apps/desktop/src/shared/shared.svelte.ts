@@ -458,6 +458,13 @@ export class SharedSongs {
   }
 
   disconnect(): void {
+    // Everything up to here was on screen, our own edits too (the server's ack moves seq on without a
+    // new song): leaving the song marks it seen, so it doesn't show as changed by us.
+    const c = this.conn;
+    if (c?.doc && this.byId(c.shared.id)) {
+      this.seenAt(c.shared.id, c.doc.seq);
+      this.save();
+    }
     this.conn?.close();
     this.conn = null;
     this.state = null;
