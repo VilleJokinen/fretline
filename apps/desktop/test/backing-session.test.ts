@@ -65,3 +65,27 @@ test('clips that could not be read are not replaced by an import', async () => {
   await s.importSource({ name: 'New.mp3' } as never);
   expect(names()).toEqual(['Old', 'New']);
 });
+
+test('a clip that can’t be decoded is tried once, not without end', async () => {
+  let tries = 0;
+  const backend = {
+    read: async (_song: string, name: string) =>
+      name === 'clips.json'
+        ? new TextEncoder().encode(serializeClips({ version: 1, clips: [clipFromImport(file('bad') as never, 'Bad.mp3')] }))
+        : null,
+    decode: async () => {
+      // Past a few tries it hangs, so a loop fails the test instead of never ending.
+      if (++tries > 5) return new Promise(() => {});
+      throw new Error('damaged');
+    },
+  };
+  const app = { current: { id: 'song', source: 'imported' }, timeline: { totalMs: 1000 }, score: {}, speed: 1, notify() {} };
+  const s = new BackingSession(app as never, backend as never);
+  await s.songLoaded();
+  await new Promise((r) => setTimeout(r, 20));
+  expect(tries).toBe(1);
+  expect(s.message).toContain("Couldn't load Bad");
+  // An export asks again.
+  await s.exportVoices();
+  expect(tries).toBe(2);
+});

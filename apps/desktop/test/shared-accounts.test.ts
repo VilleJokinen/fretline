@@ -134,7 +134,7 @@ function fakeApp(session: () => Session | null, p = profile('mikko')) {
     entries: [],
     notify: (m: string) => void notices.push(m),
     refreshLibrary: async () => {},
-    addSong: async (song: { meta: { title: string } }) => void added.push({ title: song.meta.title }),
+    addSong: async (song: { meta: { title: string } }) => added.push({ title: song.meta.title }) > 0,
     sharedForgotten: async () => {},
     sharedStateChanged: (_s: string, why?: string) => void (why && notices.push(why)),
   };
@@ -192,6 +192,97 @@ describe('shared-songs store', () => {
     expect(store.list).toHaveLength(1);
     expect(store.list[0]!.key).not.toBe(b.joined.key);
     expect(f.added).toEqual([]);
+  });
+
+  /** Mikko's store with the band's two songs, both cached here. */
+  async function twoSongs(who: 'ville' | 'mikko' = 'mikko') {
+    const b = await band();
+    const second = await addToRoom(b.shared, baseSong());
+    const f = fakeApp(() => b[who], profile(who));
+    const mem = new MemoryStore();
+    const store = new mod.SharedSongs(f.app as never, mem);
+    const base = who === 'ville' ? b.shared : b.joined;
+    store['list'] = [
+      { ...base, title: 'One' },
+      { ...second, key: base.key, role: base.role, title: 'Two' },
+    ];
+    for (const x of store.list) mem.set(`shared.cache.${x.id}`, JSON.stringify(baseSong()));
+    return { ...b, ...f, second, store, mem, room: w.roomFor(b.shared.room).room };
+  }
+
+  test('the last copy stays here when the library can’t take it', async () => {
+    const t = await twoSongs();
+    (t.app as { addSong: unknown }).addSong = async () => false;
+    await w.call('DELETE', `/api/rooms/${t.shared.room}/members/${profile('mikko').id}`, { key: t.shared.key });
+    await t.store['lostAccess'](t.joined.id, 'You were removed from this room.');
+    expect(t.store.list).toHaveLength(2);
+    expect(await t.store.cached(t.joined.id)).not.toBeNull();
+    expect(t.notices.at(-1)).toMatch(/couldn’t be saved/);
+  });
+
+  test('a song a bandmate takes out of the band leaves a copy', async () => {
+    const t = await twoSongs();
+    await t.store['roomSongChanged'](t.joined, t.second.song, true);
+    expect(t.store.list.map((x) => x.title)).toEqual(['One']);
+    expect(t.added).toHaveLength(1);
+    expect(t.notices).toEqual(['“Two” was removed from the band. Your last copy is in Your songs.']);
+  });
+
+  test('the owner removes one song, not the band; the last one takes the room with it', async () => {
+    const t = await twoSongs('ville');
+    // One this device hasn't heard of counts too.
+    const third = await addToRoom(t.shared, baseSong());
+    await t.store.leave(t.shared.id);
+    expect(new Set(t.room.songs().map((s) => s.id))).toEqual(new Set([t.second.song, third.song]));
+    await t.store.leave(t.second.id);
+    expect(t.room.songs()).toHaveLength(1);
+    expect(t.store.list).toEqual([]);
+    t.store['list'] = [third];
+    await t.store.leave(third.id);
+    expect(t.room.exists).toBe(false);
+    expect(t.notices).toEqual([]);
+  });
+
+  test('leaving a band takes all its songs from this device', async () => {
+    const t = await twoSongs();
+    await t.store.leave(t.second.id);
+    expect(t.room.members()).toHaveLength(1);
+    expect(t.store.list).toEqual([]);
+    expect(t.notices).toEqual([]);
+  });
+
+  test('a new key keeps the songs’ titles and markers', async () => {
+    const t = await twoSongs();
+    t.store['update'](t.joined.id, { seen: 3, latest: 3 });
+    await t.store['lostAccess'](t.joined.id, 'Signed out everywhere: sign in again to keep editing.');
+    expect(t.store.list.map((x) => x.title)).toEqual(['One', 'Two']);
+    expect(t.store.list[0]).toMatchObject({ seen: 3 });
+    expect(t.store.list[0]!.key).not.toBe(t.joined.key);
+  });
+
+  test('a library song that isn’t open can be shared (the library gives bytes)', async () => {
+    const ville = await sessionOf('ville@example.com');
+    await w.giveBands(ville.id);
+    const f = fakeApp(() => ville, profile('ville'));
+    const entry = { id: 'mine', title: 'Mine', format: 'json' };
+    const moved: string[] = [];
+    Object.assign(f.app, {
+      library: { read: async () => ({ entry, data: new TextEncoder().encode(JSON.stringify(baseSong())) }) },
+      moveToShared: async (e: { id: string }) => void moved.push(e.id),
+    });
+    const store = new mod.SharedSongs(f.app as never, new MemoryStore());
+    store.startEntry = entry as never;
+    await store.shareStarted();
+    expect(store.error).toBeNull();
+    expect(moved).toEqual(['mine']);
+  });
+
+  test('leaving a song keeps the newest version here, own edits included', async () => {
+    const t = await twoSongs();
+    const song = { ...baseSong(), meta: { ...baseSong().meta, title: 'Edited' } };
+    t.store.conn = { shared: t.joined, doc: { seq: 4, song }, close() {} } as never;
+    t.store.disconnect();
+    expect(JSON.parse((await t.store.cached(t.joined.id))!).meta.title).toBe('Edited');
   });
 
   /** Two bands (two songs and one) in Mikko's list, all seen; Ville then edits one song of the first. Counts the calls. */
