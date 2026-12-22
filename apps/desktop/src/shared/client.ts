@@ -223,8 +223,7 @@ const recordsOf = (server: string, r: RoomEntry, profile: Profile): SharedSong[]
  * Add a song to a band (room) this device is already in: the band's bandmates get it without a new
  * invite, and the room's owner's Bands covers it (docs/29). Returns its record.
  */
-export async function addToRoom(base: SharedSong, song: Song): Promise<SharedSong> {
-  const songId = randomId(12);
+export async function addToRoom(base: SharedSong, song: Song, songId = randomId(12)): Promise<SharedSong> {
   await call<{ ok: true }>(`${base.server}/api/rooms/${base.room}/songs`, 'POST', {
     key: base.key,
     id: songId,

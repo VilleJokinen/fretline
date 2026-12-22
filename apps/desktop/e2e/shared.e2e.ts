@@ -243,4 +243,18 @@ test('add a song to the band: new and changed in the library', async () => {
     .toMatch(/^Bandmate changed it · (just now|\d+ min ago)$/);
   await expect(row(a, 'Shared E2E (copy)').getByRole('img', { name: 'Changed' })).toBeVisible();
   await shot(a, 'library-changed');
+
+  // Ville adds another song to his own band while in it: he's told it's in, the bandmate that it's new.
+  const third = JSON.parse(readFileSync(FIXTURE, 'utf8'));
+  third.meta.title = 'Third E2E';
+  const chooser = a.waitForEvent('filechooser');
+  await a.locator('.library').getByRole('button', { name: 'Import', exact: true }).click();
+  await (await chooser).setFiles({ name: 't.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(third)) });
+  await expect.poll(() => app(a, (x) => x.current?.title)).toBe('Third E2E');
+  await a.getByRole('button', { name: 'Make Third E2E shared' }).click({ force: true });
+  await a.getByRole('dialog', { name: 'Share “Third E2E” with your band' }).getByRole('button', { name: 'Add to your band' }).click();
+  await expect(a.getByText('“Third E2E” is in your band now. Bandmates see it in Shared songs.')).toBeVisible();
+  await expect(b.getByText('New in your band: “Third E2E”.')).toBeVisible();
+  await a.waitForTimeout(500);
+  await expect(a.getByText('New in your band: “Third E2E”.')).toHaveCount(0);
 });

@@ -317,7 +317,8 @@ export class SharedSongs {
       }
       return;
     }
-    if (known) return;
+    // Our own song, added from this device: its record is on the way (addToBand), with no news to tell.
+    if (known || this.ownAdds.has(song)) return;
     const rec = sibling(base, song, 0);
     this.add([rec]);
     await this.fillTitles([rec]);
@@ -341,6 +342,8 @@ export class SharedSongs {
   }
 
   private checkedAt = 0;
+  /** Songs this device is adding to a band right now: the room's "song added" for them is ours. */
+  private readonly ownAdds = new Set<string>();
 
   /**
    * Who changed the songs not open here, and whether they changed since this device showed them
@@ -660,7 +663,9 @@ export class SharedSongs {
     this.busy = true;
     this.fail(null);
     try {
-      const rec = await addToRoom(band.base, song);
+      const songId = randomId(12);
+      this.ownAdds.add(songId);
+      const rec = await addToRoom(band.base, song, songId);
       this.add([rec]);
       this.store.set(cacheKey(rec.id), JSON.stringify(compact(song)));
       await this.app.moveToShared(entry, rec.id);
