@@ -6,6 +6,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Added
 
+- Help pages for users (`docs/help`): audio interfaces tried with Fretline and how to choose the input, and a recording troubleshooting guide that explains every input, level, dropout, calibration and recovery message.
 - Report a problem includes the recording input: every input device with its formats and buffer sizes, the format and channel in use, the calibration, and the input's last problems. Owner names in Bluetooth and phone device names are replaced with `<name>`.
 - Recording: pick any input of the interface (Input 1 … Input N), see each input's level and click one to record from it, a level meter with peak hold, dB readout and a CLIP light that stays lit until cleared, and Test your input: a 7-second check that says whether the signal arrives, which input the guitar is on, and whether it clips, is too quiet or too noisy.
 - Sync server: `staging` and `production` environments in `wrangler.jsonc`, each with its own Worker, rooms, D1 database and R2 buckets in the EU, and a cron trigger. The README lists every secret, what it is for and how to make it; `.dev.vars.example` is the template for local secrets. Deploy with `bun run deploy:staging` or `deploy:production`.
