@@ -31,6 +31,7 @@
     if (app.editing)
       EDIT_PALETTE.forEach((r, i) => {
         if (r.run.kind === 'dialog' && r.run.dialog === 'harmonize' && !app.settings.display.harmonize) return;
+        if (r.run.kind === 'dialog' && r.run.dialog === 'note' && app.current?.source !== 'shared') return;
         out.push({ kind: 'edit', id: i, label: r.label, hint: r.keys || undefined });
       });
     tl?.sections.forEach((s, i) => out.push({ kind: 'section', id: i, label: `Loop ${sectionLabel(tl, i)}`, hint: `bar ${s.firstBar + 1}` }));

@@ -73,6 +73,7 @@ test('make shared and join with the link', async ({ browser }) => {
   await b.getByRole('textbox').last().fill(link);
   await b.getByRole('button', { name: 'Join', exact: true }).click();
   await expect.poll(() => app(b, (x) => `${x.current?.title} ${x.shared.state}`), { timeout: 10_000 }).toBe('Shared E2E online');
+  await expect(b.getByText(/^You’re in Ville’s band\. Press Edit to change the tab together/)).toBeVisible();
   await expect.poll(() => app(b, (x) => x.shared.online.length)).toBe(2);
 });
 
@@ -257,4 +258,35 @@ test('add a song to the band: new and changed in the library', async () => {
   await expect(b.getByText('New in your band: “Third E2E”.')).toBeVisible();
   await a.waitForTimeout(500);
   await expect(a.getByText('New in your band: “Third E2E”.')).toHaveCount(0);
+});
+
+test('notes are easy to find: Note on this bar…, the Notes button, and the band is told', async () => {
+  for (const p of [a, b]) {
+    await app(p, (x) => x.open(x.entries.find((e: any) => e.title === 'Shared E2E')));
+    await expect.poll(() => app(p, (x) => `${x.current?.title} ${x.shared.state}`)).toBe('Shared E2E online');
+  }
+  // A Notes button sits beside the band in the top bar, in Play mode too.
+  await expect(a.getByRole('button', { name: 'Notes on bars', exact: true })).toBeVisible();
+
+  // The bandmate right-clicks (here: the menu key) in Edit mode: Note on this bar… opens the dialog ready to type.
+  await editTrack(b);
+  await b.keyboard.press('ContextMenu');
+  await expect(b.getByRole('menuitem', { name: /^Note on this bar…/ })).toBeVisible();
+  await shot(b, 'note-menu');
+  await b.getByRole('menuitem', { name: /^Note on this bar…/ }).click();
+  const dlg = b.locator('dialog[open]');
+  await expect(dlg.getByLabel('New note')).toBeFocused();
+  await b.keyboard.type('New chorus riff here');
+  await dlg.getByRole('button', { name: 'Add note' }).click();
+  await expect(dlg.getByText('New chorus riff here')).toBeVisible();
+  await b.keyboard.press('Escape');
+  await toPlay(b);
+
+  // Ville is told who wrote it and where, and Show opens it.
+  await expect(a.getByText('Bandmate left a note on bar 1: “New chorus riff here”')).toBeVisible();
+  await expect(a.getByRole('button', { name: 'Notes on bars: 1 open' })).toBeVisible();
+  await shot(a, 'note-toast');
+  await a.getByRole('button', { name: 'Show', exact: true }).click();
+  await expect(a.locator('dialog[open]').getByText('New chorus riff here')).toBeVisible();
+  await a.keyboard.press('Escape');
 });

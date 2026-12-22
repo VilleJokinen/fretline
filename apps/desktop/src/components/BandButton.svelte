@@ -62,6 +62,12 @@
     </span>
     <span class="lbl">{label}</span>
   </button>
+  <button
+    class="ghost chip notes"
+    aria-label={sh.openNotes.length ? `Notes on bars: ${sh.openNotes.length} open` : 'Notes on bars'}
+    title="Notes pinned to bars, for the band"
+    onclick={() => app.noteHere()}>✎ {sh.openNotes.length ? sh.openNotes.length : 'Note'}</button
+  >
   {#if sh.bandOpen}
     <div
       class="pop"
@@ -132,6 +138,11 @@
   .bandbox {
     position: relative;
     flex: none;
+    display: flex;
+    gap: 4px;
+  }
+  .notes {
+    padding: 3px 8px;
   }
   .chip {
     display: flex;
