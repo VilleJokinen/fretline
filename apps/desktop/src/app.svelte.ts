@@ -485,7 +485,7 @@ export class App {
     private readonly onBeforeClose?: (fn: () => Promise<void>) => void,
     readonly soundFonts: SoundFontBackend = new MemorySoundFonts(),
     private readonly recorderBackend?: RecorderBackend,
-    backingBackend?: BackingBackend,
+    private readonly backingBackend?: BackingBackend,
     tokens: TokenStore = typeof localStorage !== 'undefined' ? new LocalTokens() : new MemoryTokens(),
   ) {
     this.rec = recorderBackend ? new RecordSession(this, recorderBackend) : null;
@@ -751,6 +751,7 @@ export class App {
         this.rec?.status === 'recording' ? this.rec.finish() : undefined,
         this.backing?.flushSave(),
         this.backing?.flushDeletes(),
+        this.shared.flushCache(),
       ]).then(() => {});
     if (this.onBeforeClose) this.onBeforeClose(beforeClose);
     else {
@@ -1378,7 +1379,11 @@ export class App {
   }
 
   /** Add a Song JSON to the library and open it in the editor. False (and a message) on failure. */
-  async addSong(song: Song, failure = 'Couldn’t add the song'): Promise<boolean> {
+  async addSong(
+    song: Song,
+    failure = 'Couldn’t add the song',
+    { audioFrom, open = true }: { audioFrom?: string; open?: boolean } = {},
+  ): Promise<boolean> {
     const slug =
       song.meta.title
         .toLowerCase()
@@ -1387,7 +1392,10 @@ export class App {
     try {
       const entry = await this.library.add(`${slug}.json`, new TextEncoder().encode(JSON.stringify(song, null, 2) + '\n'));
       this.markOwnWrite(entry.id);
+      const lost = audioFrom ? await this.copyAudio(audioFrom, entry.id) : null;
+      if (lost) this.notify(`${song.meta.title} was copied without all its takes and backing tracks: ${lost}`);
       await this.refreshLibrary();
+      if (!open) return true;
       this.editWhenLoaded = true;
       await this.open(entry);
       return true;
@@ -3843,28 +3851,67 @@ export class App {
   async moveToShared(entry: SongEntry, sharedId: string): Promise<void> {
     if (this.editing) await this.exitEdit(false);
     if (this.saving) await this.flushSave();
-    await this.copyTakes(entry.id, sharedId);
-    await this.library.remove(entry.id);
-    if (this.saving?.id === entry.id) this.dropUnsaved();
+    await this.backing?.flushSave();
+    // The song is shared by now: from here on nothing may fail the share, or be lost with the library copy.
+    const kept = await this.copyAudio(entry.id, sharedId);
+    try {
+      if (kept) throw new Error(kept);
+      await this.library.remove(entry.id);
+      if (this.saving?.id === entry.id) this.dropUnsaved();
+    } catch (e) {
+      this.notify(`${entry.title} is shared. Your own copy stays in Your songs too: ${(e as Error).message}`);
+    }
     await this.refreshLibrary();
     const shared = this.entries.find((e) => e.id === sharedId);
     if (shared) await this.open(shared);
   }
 
-  /** A song's takes go with it when it becomes shared (they upload once it's open). */
-  private async copyTakes(from: string, to: string): Promise<void> {
-    const backend = this.recorderBackend;
-    const index = await backend?.read(from, 'takes.json').catch(() => null);
-    if (!backend || !index) return;
-    const file = parseTakes(new TextDecoder().decode(index));
+  /**
+   * A song's takes and backing tracks go with it when it becomes shared (the takes upload once it's
+   * open) and when a shared song is copied to the library. What went wrong, or null.
+   */
+  private async copyAudio(from: string, to: string): Promise<string | null> {
     try {
-      for (const t of Object.values(file.tracks).flatMap((tt) => tt.takes)) {
-        const wav = await backend.read(from, t.file);
-        if (wav) await backend.write(to, t.file, wav);
+      const rec = this.recorderBackend;
+      const index = await rec?.read(from, 'takes.json');
+      if (rec && index) {
+        const takes = parseTakes(new TextDecoder().decode(index));
+        for (const [key, tt] of Object.entries(takes.tracks)) {
+          const here: Take[] = [];
+          for (const t of tt.takes) {
+            // A bandmate's take that was never played here has no audio on this device.
+            const audio = await rec.read(from, t.file);
+            if (!audio) continue;
+            await rec.write(to, t.file, audio);
+            const { by: _by, shared: _shared, ...own } = t;
+            here.push(own);
+          }
+          takes.tracks[key] = { active: here.some((t) => t.id === tt.active) ? tt.active : null, takes: here };
+        }
+        await rec.write(to, 'takes.json', new TextEncoder().encode(serializeTakes(takes)));
       }
-      await backend.write(to, 'takes.json', index);
+      const backing = this.backingBackend;
+      const list = await backing?.read(from, 'clips.json');
+      if (backing && list) {
+        const clips = parseClips(new TextDecoder().decode(list));
+        for (const file of clips.clips.flatMap((c) => [c.file, c.peaks]).filter(Boolean)) {
+          const bytes = await backing.read(from, file);
+          if (!bytes) continue;
+          const out = await backing.openWrite(to, file);
+          try {
+            for (let at = 0; at < bytes.length; at += AUDIO_CHUNK) await out.write(bytes.subarray(at, at + AUDIO_CHUNK));
+            await out.close();
+          } catch (e) {
+            await out.abort();
+            throw e;
+          }
+        }
+        await backing.writeIndex(to, serializeClips(clips));
+      }
+      return null;
     } catch (e) {
-      this.notify(`The song’s takes didn’t come along: ${String(e)}. They’re still in the song in the trash.`);
+      console.error('copying takes and backing tracks failed', e);
+      return e instanceof Error ? e.message : String(e);
     }
   }
 
@@ -4199,6 +4246,9 @@ function sharedNote(song: Song, sectionId: string, beatPath: string, trackId: st
   const plays = (song.arrangement ?? song.sections.map((s) => s.id)).filter((id) => id === sectionId).length * (section?.repeat ?? 1);
   return plays > 1 && section ? `Section “${section.name}” plays ${plays} times. Edits change every time it plays.` : null;
 }
+
+/** Bytes of a backing track copied at a time. */
+const AUDIO_CHUNK = 4 << 20;
 
 /** Where the browser build keeps edits a closing tab had no time to save. */
 const UNSAVED_KEY = 'unsaved';

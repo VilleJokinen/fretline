@@ -280,7 +280,10 @@
         </button>
         <span class="actions">
           {#if leaving === e.id}
-            <span class="ask">Leave?</span>
+            {@const size = app.shared.roomSize(e.id)}
+            <span class="ask"
+              >{#if rec?.role === 'owner'}Delete for everyone?{:else if size > 1}Leave the band ({size} songs)?{:else}Leave?{/if}</span
+            >
             <button class="ghost" onclick={() => ((leaving = null), void app.shared.leave(e.id))}>Yes</button>
             <button class="ghost" onclick={() => (leaving = null)}>No</button>
           {:else}
@@ -291,7 +294,7 @@
             {/if}
             <button class="ghost" title="Invite link" aria-label="Share link for {e.title}" onclick={() => void app.shared.invite(e.id)}>⇪</button>
             <button class="ghost" title="Make a copy in your library" aria-label="Make a copy of {e.title}" onclick={() => void app.shared.copy(e.id)}>⧉</button>
-            <button class="ghost" title="Leave this shared song" aria-label="Leave {e.title}" onclick={() => (leaving = e.id)}>×</button>
+            <button class="ghost" title={rec?.role === 'owner' ? 'Delete this shared song for everyone' : 'Leave this shared song'} aria-label="Leave {e.title}" onclick={() => (leaving = e.id)}>×</button>
           {/if}
         </span>
       </li>

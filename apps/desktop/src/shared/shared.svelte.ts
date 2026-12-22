@@ -35,6 +35,7 @@ import {
   deviceShared,
   sibling,
   songHeads,
+  UNTITLED,
   historyOf,
   inviteIdOf,
   keysAt,
@@ -144,6 +145,7 @@ export class SharedSongs {
   /** The open song's editing sessions (History dialog), newest first, with names. */
   sessions = $state.raw<(HistorySession & { name: string; color: string })[]>([]);
   private cacheTimer: ReturnType<typeof setTimeout> | null = null;
+  private cacheNext: { id: string; song: Song } | null = null;
   private sentAt: string | null = null;
 
   constructor(
@@ -268,11 +270,21 @@ export class SharedSongs {
       this.update(id, { title: song.meta.title, artist: song.meta.artist });
       void this.app.refreshLibrary();
     }
+    if (this.cacheNext && this.cacheNext.id !== id) this.flushCache();
     if (this.cacheTimer) clearTimeout(this.cacheTimer);
-    this.cacheTimer = setTimeout(() => {
-      this.store.set(cacheKey(id), JSON.stringify(compact(song)));
-      this.save();
-    }, CACHE_DELAY_MS);
+    this.cacheNext = { id, song };
+    this.cacheTimer = setTimeout(() => this.flushCache(), CACHE_DELAY_MS);
+  }
+
+  /** Write the offline copy that is waiting (the app closes, the song is left, or the connection dropped). */
+  flushCache(): void {
+    const next = this.cacheNext;
+    this.cacheNext = null;
+    if (this.cacheTimer) clearTimeout(this.cacheTimer);
+    this.cacheTimer = null;
+    if (!next || !this.byId(next.id)) return;
+    this.store.set(cacheKey(next.id), JSON.stringify(compact(next.song)));
+    this.save();
   }
 
   // ── The band's other songs, and what changed (library) ──────────────────
@@ -313,10 +325,12 @@ export class SharedSongs {
   private async roomSongChanged(base: SharedSong, song: string, removed: boolean): Promise<void> {
     const known = this.list.find((x) => x.room === base.room && x.song === song);
     if (removed) {
-      if (known) {
-        this.forget(known.id);
-        this.app.notify(`“${known.title}” was removed from the band.`);
-      }
+      if (!known || this.leaving.has(known.id)) return;
+      const kept = await this.copy(known.id, '(from shared)', false);
+      // The copy here is the last one: when it can't be kept as a song, it stays where it is.
+      if (kept === false) return;
+      this.forget(known.id);
+      this.app.notify(`“${known.title}” was removed from the band.${kept ? ' Your last copy is in Your songs.' : ''}`);
       return;
     }
     // Our own song, added from this device: its record is on the way (addToBand), with no news to tell.
@@ -326,7 +340,7 @@ export class SharedSongs {
     await this.fillTitles([rec]);
     await this.app.refreshLibrary();
     const title = this.byId(rec.id)?.title;
-    this.app.notify(title && title !== 'Shared song' ? `New in your band: “${title}”.` : 'A new song was added to your band.');
+    this.app.notify(title && title !== UNTITLED ? `New in your band: “${title}”.` : 'A new song was added to your band.');
   }
 
   /** Titles (and a copy to show offline) for songs this device hasn't opened: their newest keys. */
@@ -447,6 +461,12 @@ export class SharedSongs {
         this.unsent = st === 'offline' ? (this.conn?.doc?.pending.length ?? 0) : 0;
         this.why = st === 'gone' ? (why ?? null) : null;
         if (st !== 'online') this.carets = {};
+        // With the edits still waiting to be sent: the copy on this device may be all that is left of them.
+        const live = this.conn?.doc;
+        if ((st === 'offline' || st === 'gone') && live) {
+          this.writeCache(id, live.song);
+          this.flushCache();
+        }
         if (st === 'online') this.sentAt = null;
         if (st === 'gone') void this.lostAccess(id, why);
         else app.sharedStateChanged(st, why);
@@ -503,7 +523,8 @@ export class SharedSongs {
     const c = this.conn;
     if (c?.doc && this.byId(c.shared.id)) {
       this.seenAt(c.shared.id, c.doc.seq);
-      this.save();
+      this.writeCache(c.shared.id, c.doc.song);
+      this.flushCache();
     }
     this.conn?.close();
     this.conn = null;
@@ -635,7 +656,12 @@ export class SharedSongs {
 
   private add(records: SharedSong[]): void {
     const known = new Set(this.list.map((s) => s.id));
-    this.list = [...this.list.map((s) => records.find((r) => r.id === s.id) ?? s), ...records.filter((r) => !known.has(r.id))];
+    // A known song gets its new key and role; its title (new records have none yet) and markers stay.
+    const merged = this.list.map((s) => {
+      const r = records.find((x) => x.id === s.id);
+      return r ? { ...s, ...r, title: r.title === UNTITLED ? s.title : r.title, addedAt: s.addedAt } : s;
+    });
+    this.list = [...merged, ...records.filter((r) => !known.has(r.id))];
     this.save();
   }
 
@@ -688,7 +714,8 @@ export class SharedSongs {
     if (!e) return;
     const open = this.app.current?.id === e.id && this.app.songData;
     const stored = open ? null : await this.app.library.read(e.id);
-    const song = open ? this.app.songData! : stored && typeof stored.data === 'string' ? validate(stored.data).song : undefined;
+    const text = stored?.entry.format === 'json' && (typeof stored.data === 'string' ? stored.data : new TextDecoder().decode(stored.data));
+    const song = open ? this.app.songData! : text ? validate(text).song : undefined;
     if (!song) {
       this.error = `Only ${PRODUCT_NAME} songs (Song JSON) can be shared. Open it and save it as a ${PRODUCT_NAME} song first.`;
       return;
@@ -788,19 +815,22 @@ export class SharedSongs {
     }
   }
 
-  /** Put a copy of a shared song in the personal library (editable offline, never merged back). */
-  async copy(id: string, suffix = '(copy)'): Promise<boolean> {
+  /**
+   * Put a copy of a shared song in the personal library (editable offline, never merged back), with
+   * the takes and backing tracks on this device. Null when there is nothing here to copy, false when
+   * the library couldn't take it.
+   */
+  async copy(id: string, suffix = '(copy)', open = true): Promise<boolean | null> {
     const text = this.conn?.shared.id === id && this.conn.doc ? JSON.stringify(compact(this.conn.doc.song)) : await this.cached(id);
     const song = text ? validate(text).song : undefined;
     if (!song) {
-      this.app.notify('There’s no copy of this song on this device yet. Open it while online first.');
-      return false;
+      if (open) this.app.notify('There’s no copy of this song on this device yet. Open it while online first.');
+      return null;
     }
     const { id: _id, revision: _r, updatedBy: _u, editedBy: _e, ...meta } = song.meta;
     const stripped = { ...song, meta: { ...meta, title: `${song.meta.title} ${suffix}`.slice(0, 120), author: 'user' as const } };
     const clean = { ...stripped, sections: stripped.sections.map((s) => ({ ...s, bars: s.bars.map(({ id: _b, ...bar }) => bar) })) };
-    await this.app.addSong(clean, 'Couldn’t copy the song');
-    return true;
+    return this.app.addSong(clean, 'Couldn’t copy the song', { audioFrom: id, open });
   }
 
   private fail(e: unknown, what = ''): void {
@@ -854,7 +884,7 @@ export class SharedSongs {
    */
   private async lostAccess(id: string, why?: string): Promise<void> {
     const s = this.byId(id);
-    if (!s) return;
+    if (!s || this.leaving.has(id)) return;
     const session = await this.app.account.session();
     if (session?.server === s.server) {
       try {
@@ -876,6 +906,9 @@ export class SharedSongs {
       return this.gone('This device lost its key for this song. Sign in to get back in.');
     }
     const kept = await this.copy(id, '(from shared)');
+    // Not saved (a full disk, say): the last copy stays in Shared songs, to copy when there is room.
+    if (kept === false)
+      return this.gone('You’re no longer in this band. Your last copy couldn’t be saved to Your songs yet: make a copy to keep it.');
     this.forget(id);
     this.app.notify(
       kept
@@ -941,20 +974,37 @@ export class SharedSongs {
     }
   }
 
-  /** Leave a shared song (the owner deletes it for everyone). Removes it from this device. */
+  /** Songs being left from this device: the server's "gone" for them is no news. */
+  private readonly leaving = new Set<string>();
+
+  /** Songs of the same band on this device. */
+  roomSize(id: string): number {
+    const room = this.byId(id)?.room;
+    return this.list.filter((x) => x.room === room).length;
+  }
+
+  /**
+   * Leave the band of a shared song: its songs go from this device. The owner deletes just this song,
+   * for everyone, and the band's room with its last one.
+   */
   async leave(id: string): Promise<void> {
     const s = this.byId(id);
     if (!s) return;
+    const owner = s.role === 'owner';
+    const gone = owner ? [id] : this.list.filter((x) => x.room === s.room).map((x) => x.id);
+    for (const x of gone) this.leaving.add(x);
     try {
-      await leaveShared(s, this.app.settings.profile);
+      // A bandmate may have added songs this device hasn't heard of: the server knows.
+      const others = owner && ((await songHeads(s))?.songs.some((x) => x.id !== s.song) ?? this.roomSize(id) > 1);
+      await leaveShared(s, this.app.settings.profile, others);
+      for (const x of gone) this.forget(x);
     } catch (e) {
       // Already gone on the server (deleted, or we were removed): forget it here anyway.
-      if (!(e instanceof ShareError) || !/No such room|Unknown device/.test(e.message)) {
-        this.app.notify(e instanceof ShareError ? e.message : String(e));
-        return;
-      }
+      if (e instanceof ShareError && /No such room|Unknown device/.test(e.message)) for (const x of gone) this.forget(x);
+      else this.app.notify(e instanceof ShareError ? e.message : String(e));
+    } finally {
+      for (const x of gone) this.leaving.delete(x);
     }
-    this.forget(id);
   }
 
   /** Remove a shared song from this device only. */
