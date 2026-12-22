@@ -272,6 +272,16 @@ describe('error words', () => {
     }
   });
 
+  test('a server that never answers times out as unreachable', async () => {
+    const { httpAccountApi } = await import('../src/account/api.ts');
+    const hang = (_url: string, init: RequestInit) =>
+      new Promise<Response>((_, reject) =>
+        init.signal?.addEventListener('abort', () => reject(new DOMException('timeout', 'TimeoutError'))),
+      );
+    const api = httpAccountApi('https://slow.example', hang, 50);
+    await expect(api.start('a@b.c', 'signin')).rejects.toMatchObject({ status: 0 });
+  });
+
   test('a server without accounts answers 404 in plain words', async () => {
     const { httpAccountApi } = await import('../src/account/api.ts');
     const api = httpAccountApi('https://old.example', async () => new Response('Not found', { status: 404 }));

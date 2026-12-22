@@ -48,7 +48,7 @@ export function statusMessage(status: number): string {
 
 export type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
 
-export function httpAccountApi(base: string, fetcher: Fetcher = (url, init) => fetch(url, init)): AccountApi {
+export function httpAccountApi(base: string, fetcher: Fetcher = (url, init) => fetch(url, init), timeoutMs = 20_000): AccountApi {
   async function call<T>(method: string, path: string, body?: unknown, token?: string): Promise<T> {
     let res: Response;
     try {
@@ -59,6 +59,8 @@ export function httpAccountApi(base: string, fetcher: Fetcher = (url, init) => f
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        // A hung server mustn't leave Send code or Restore purchase busy for good.
+        signal: AbortSignal.timeout(timeoutMs),
       });
     } catch {
       throw new AccountApiError('Can’t reach the server. Check your connection.', 0);
