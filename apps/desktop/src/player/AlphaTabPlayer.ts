@@ -594,6 +594,16 @@ export class AlphaTabPlayer {
     return this.countInFrom !== null;
   }
   get tickPosition(): number {
+    return this.position;
+  }
+
+  /**
+   * The song position. Right after a MIDI reload the synth worker still reports the reload's reset to
+   * tick 0 until the restore lands (and alphaTab's own tickPosition follows it): the restore target is
+   * the position then, so an edit in that moment keeps the right place.
+   */
+  private get position(): number {
+    if (this.restoreTick !== null && performance.now() - this.restoreAt <= RESTORE_TIMEOUT_MS) return this.restoreTick;
     return this.api.tickPosition;
   }
   set speed(value: number) {
@@ -735,7 +745,7 @@ export class AlphaTabPlayer {
   reloadMidi(): void {
     if (!this.api.score) return;
     this.flushMidi();
-    const tick = this.api.tickPosition;
+    const tick = this.position;
     const wasPlaying = this.api.playerState === alphaTab.synth.PlayerState.Playing && this.countInFrom === null;
     this.countInFrom = null;
     this.restoreTick = tick > 0 ? tick : null;
@@ -952,8 +962,12 @@ export class AlphaTabPlayer {
       // until the edit is on screen. alphaTab would do it synchronously in renderScore, where it also
       // holds up the render worker's results. Typing fast regenerates once, for the last edit.
       if (!this.midiPending) {
-        this.midiPending = { tick: this.api.tickPosition, cache: this.api.tickCache };
+        this.midiPending = { tick: this.position, cache: this.api.tickCache };
       }
+      // A new score can report the player back at the start before its MIDI exists: hold the position.
+      const tick = this.midiPending.tick;
+      this.restoreTick = tick > 0 ? tick : null;
+      this.restoreAt = performance.now();
       clearTimeout(this.midiTimer);
       this.midiTimer = undefined;
       const api = this.api as { loadMidiForScore(): void };
@@ -968,7 +982,7 @@ export class AlphaTabPlayer {
     this.flushMidi();
     // A new score object makes alphaTab regenerate the MIDI, and AlphaSynth.loadMidiFile stops the
     // player and seeks it to tick 0. Keep the song position, and keep playing if it was.
-    const tick = this.api.tickPosition;
+    const tick = this.position;
     this.countInFrom = null;
     this.restoreTick = tick > 0 ? tick : null;
     this.restoreAt = performance.now();
