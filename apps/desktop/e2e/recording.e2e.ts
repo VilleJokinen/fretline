@@ -554,6 +554,31 @@ test('right-click menus: take (rename, nudge, delete) and track (mute, solo)', a
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.mixer[0].mute)).toBe(true);
 });
 
+test('Record right after a take records again, even when the player reports the stop late', async ({ page }) => {
+  await importSong(page);
+  const rec = <T>(fn: string) => page.evaluate(`(r => ${fn})(window.fretline.rec)`) as Promise<T>;
+  // A slow player (a busy machine): "stopped" arrives 300 ms after playback was stopped. Until then
+  // the app still thinks it is playing, which made Record pause instead of play and lose the take.
+  await page.evaluate(() => {
+    const s = (window as any).fretline.player.onState;
+    const emit = s.emit.bind(s);
+    s.emit = (e: { playing: boolean }) => (e.playing ? emit(e) : setTimeout(() => emit(e), 300));
+  });
+  await page.keyboard.press('r');
+  for (let i = 1; i <= 2; i++) {
+    await page.keyboard.press('Shift+R');
+    await expect.poll(() => rec('r.status')).toBe('recording');
+    // Playback starts with the run (it used to stay paused, or stop the run at once).
+    await expect.poll(() => page.evaluate(() => (window as any).fretline.playing), { timeout: 2000 }).toBe(true);
+    await page.waitForTimeout(600);
+    await page.keyboard.press('Shift+R');
+    await expect.poll(() => rec('r.status'), { timeout: 10_000 }).toBe('idle');
+    expect(await rec('r.message')).toContain(`Take ${i} saved`);
+  }
+  // Both takes are as long as the run: about 0.6 s.
+  for (const ms of await rec<number[]>('r.takesOf(r.armed).map(t => t.durationMs)')) expect(ms).toBeLessThan(3000);
+});
+
 test('Tracks view (docs/27 M2): every take of a track, pick which plays, nudge, undo', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
