@@ -326,6 +326,8 @@ export class App {
   /** Output latency reported by the audio device, added to the manual offset. */
   autoLatencyMs = $state(0);
   soundFontProgress = $state(0);
+  /** The sounds couldn't be downloaded: nothing can play until {@link retrySounds} works. */
+  soundFontFailed = $state(false);
   /** SoundFonts in the data dir (the downloaded pack and the user's own). */
   soundFontFiles = $state.raw<SoundFontFile[]>([]);
   /** Download progress of the better-sounds pack (0..1), null when not downloading. */
@@ -611,6 +613,7 @@ export class App {
       if (this.playing) p.pause();
       this.soundFontProgress = 0;
       this.soundFontReady = false;
+      this.soundFontFailed = false;
       p.loadSoundFont(bytes);
     }
     this.updateSettings((s) => (s.audio.soundFont = name));
@@ -628,6 +631,11 @@ export class App {
     if (demo) await this.open(demo);
   }
 
+  /** Load the sounds again after a failed download. */
+  retrySounds(): void {
+    void this.setSoundFont(this.settings.audio.soundFont);
+  }
+
   /** Download the better-sounds pack and switch to it. */
   async downloadSoundPack(): Promise<void> {
     const dl = this.soundFonts.downloadPack?.bind(this.soundFonts);
@@ -639,7 +647,9 @@ export class App {
       await this.setSoundFont(name);
       this.notify(`${PACK.label.replace(/ \(.*/, '')} is installed.`);
     } catch (e) {
-      this.notify(`Couldn't download the sound pack: ${(e as Error).message}`);
+      // What fetch throws offline says nothing useful ("Failed to fetch", "Load failed").
+      const why = e instanceof TypeError ? 'Check your connection.' : `${(e as Error).message}.`;
+      this.notify(`Couldn't download the better sounds. ${why}`, { label: 'Try again', run: () => void this.downloadSoundPack() });
     } finally {
       this.packProgress = null;
     }
@@ -678,8 +688,12 @@ export class App {
     p.setMetronome(this.settings.practice.metronome, this.settings.audio.metronomeVolume);
 
     p.onSoundFontProgress.on((v) => (this.soundFontProgress = v));
-    p.onReady.on(() => (this.soundFontReady = true));
-    p.onSoundFontLoaded.on(() => (this.soundFontReady = true));
+    const soundsIn = () => {
+      this.soundFontReady = true;
+      this.soundFontFailed = false;
+    };
+    p.onReady.on(soundsIn);
+    p.onSoundFontLoaded.on(soundsIn);
     // Device latency can change (e.g. switching outputs); re-read it while playing.
     p.onState.on(() => (this.autoLatencyMs = p.outputLatencyMs));
     p.onRenderStarted.on(() => (this.rendering = true));
@@ -690,6 +704,12 @@ export class App {
     });
     p.onError.on((e) => {
       console.error(e);
+      // Only sounds are downloaded by the player (songs are handed over as data), so a failed
+      // download is never the song's fault: alphaTab's error carries the request, fetch throws a TypeError.
+      if ('xhr' in e || (e instanceof TypeError && /fetch|load failed/i.test(e.message))) {
+        this.soundFontFailed = true;
+        return;
+      }
       this.loadError = e.message;
       this.rendering = false;
       this.remoteDraw.finished();
@@ -1372,7 +1392,7 @@ export class App {
     const copy = structuredClone($state.snapshot(song)) as Song;
     const { revision: _r, updatedBy: _u, editedBy: _e, ...meta } = copy.meta as Song['meta'] & Record<string, unknown>;
     copy.meta = { ...meta, title: `${title} (copy)`.slice(0, 120) } as Song['meta'];
-    if (await this.addSong(copy, `Couldn’t copy ${title}`)) this.notify(`Editing a copy of ${title}; the example stays as it was.`);
+    if (await this.addSong(copy, `Couldn’t copy ${title}`)) this.notify(`Editing a copy of ${title}; the demo stays as it was.`);
   }
 
   /** Create a blank Song JSON song from the New song dialog, open it and start editing. */
@@ -1993,6 +2013,8 @@ export class App {
     const p = this.player;
     if (!p || !this.score) return;
     // The Play button waits for the sounds; Space would otherwise show "playing" in silence.
+    if (this.soundFontFailed)
+      return this.notify('The sounds couldn’t be loaded. Check your connection.', { label: 'Try again', run: () => this.retrySounds() });
     if (!this.soundFontReady) return this.notify('The sounds are still loading. Try again in a moment.');
     if (this.playing) {
       p.pause();

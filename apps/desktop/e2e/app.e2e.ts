@@ -413,7 +413,8 @@ test('Send feedback opens from the palette and shows exactly what is copied', as
   for (const part of ['Writing a chorus', 'A louder click', 'Reply to: bass@band.test']) expect(text).toContain(part);
   await dialog.getByRole('button', { name: 'Copy feedback' }).click();
   await expect(dialog.getByRole('status')).toHaveText('Copied the feedback.');
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(text);
+  // The Windows clipboard gives line ends back as \r\n.
+  expect((await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, '\n')).toBe(text);
   // No mail button, and no address, while the support address is the placeholder.
   if (SUPPORT_EMAIL === null) {
     await expect(dialog.getByRole('button', { name: 'Email feedback' })).toHaveCount(0);
