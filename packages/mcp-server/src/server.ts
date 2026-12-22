@@ -27,6 +27,6 @@ export function createServer(ctx: ServerContext): McpServer {
   };
   registerTools(server, ctx);
   registerResources(server, ctx);
-  registerPrompts(server);
+  registerPrompts(server, ctx.lib);
   return server;
 }
