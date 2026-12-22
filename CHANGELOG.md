@@ -44,6 +44,8 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - Tab editor: an edit that changes nothing (typing the same fret again, Transpose by 0, setting a value to what it already was) no longer adds a step that Ctrl+Z seems to skip, re-renders the score, saves a new revision or sends an edit to the band room.
 - Accessibility: the light theme's accent (buttons, links, selected items) is darker, so its text reaches 4.5:1 contrast. The score and the Tracks timeline can be reached and scrolled with the keyboard.
 - Restore purchase no longer says "No purchase found" when the purchase is there but this version of the app can't check its signature; it says to update the app.
+- MusicXML imports: titles, artists and track names keep ordinary spaces (they came in as no-break spaces, so searching the library for the title didn't find the song).
+- Import notes read correctly for one item ("1 bar … was padded", not "were").
 - The score no longer gains a sideways scrollbar when it grows taller than the view at startup.
 - Settings → Help → Report a problem: builds a short report (app version, system, audio setup, recent errors, last crash) that you read and can edit, then Copy or Email support. Nothing is sent automatically. The support address is still a placeholder.
 - Crash capture: Rust panics go to `logs/crash.log`, and JS errors, unhandled rejections and console warnings to `logs/app.log` (the browser build keeps recent errors in the browser). Emails, tokens and user names in paths are removed before anything is written. After a crash, the next start offers to report it.
