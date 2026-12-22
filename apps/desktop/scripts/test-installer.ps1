@@ -59,7 +59,7 @@ function Get-Published([int]$back, [string]$suffix) {
 }
 
 function Get-Built([string]$name, [string]$suffix) {
-  $file = Get-ChildItem $Installers -Recurse -Filter "${name}_${NewVersion}_*$suffix" | Select-Object -First 1
+  $file = Get-ChildItem $Installers -Recurse -Filter "${name}_${NewVersion}*$suffix" | Select-Object -First 1
   if (-not $file) { throw "No built $name installer ($suffix)" }
   $file.FullName
 }
@@ -90,7 +90,8 @@ function Get-MsiProperty([string]$file, [string]$name) {
   $db = $msi.OpenDatabase((Resolve-Path $file).Path, 0)
   $view = $db.OpenView("SELECT Value FROM Property WHERE Property = '$name'")
   $view.Execute()
-  $view.Fetch().StringData(1)
+  $record = $view.Fetch()
+  $record.GetType().InvokeMember('StringData', 'GetProperty', $null, $record, @(1))
 }
 
 # --- the library ---
@@ -301,7 +302,7 @@ switch ($Case) {
     $built = Get-Built $name '.msi'
     Step 'Compare the upgrade codes'
     $codes = $published, (Get-Published 2 '.msi'), $built | ForEach-Object { Get-MsiProperty $_ 'UpgradeCode' }
-    Check "one upgrade code in all: $($codes[0])" (@($codes | Sort-Object -Unique).Count -eq 1) ($codes -join ', ')
+    Check "one upgrade code in all: $($codes[0])" ("$($codes[0])" -match '^\{[0-9A-F-]{36}\}$' -and @($codes | Sort-Object -Unique).Count -eq 1) ($codes -join ', ')
     Step 'Install the published release'
     Invoke-Msi $published
     Check-Entries $Old
