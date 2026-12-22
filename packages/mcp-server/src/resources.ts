@@ -8,6 +8,7 @@ import minimal from '../../fixtures/valid/minimal.json' with { type: 'json' };
 import riff from '../../fixtures/valid/riff-drop-c-sharp.json' with { type: 'json' };
 import type { ServerContext } from './context.ts';
 import { authoringGuideText, formatSpecText } from './spec.ts';
+import { PRODUCT_NAME } from './product.ts';
 
 export const EXAMPLES: Record<string, unknown> = {
   minimal,
@@ -22,7 +23,7 @@ export function registerResources(server: McpServer, { lib }: ServerContext) {
   server.registerResource(
     'song-format',
     'fretline://spec/song-v1',
-    { title: 'Fretline Song JSON v1 spec', mimeType: 'text/markdown' },
+    { title: `${PRODUCT_NAME} Song JSON v1 spec`, mimeType: 'text/markdown' },
     async (uri) => ({
       contents: [{ uri: uri.href, mimeType: 'text/markdown', text: formatSpecText }],
     }),

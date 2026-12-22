@@ -16,6 +16,7 @@ import { $ } from 'bun';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { writeNotices } from '../licenses/notices.ts';
+import { PUBLIC_NAME } from '../product-name.ts';
 import { SUPPORT_EMAIL } from '../support-address.ts';
 import { connect, tempRoot } from '../packages/mcp-server/test/helpers.ts';
 
@@ -142,7 +143,9 @@ async function smokeTest(bundle: string): Promise<string | undefined> {
   }
 }
 
-export async function buildPlugin(product: Product, out?: string): Promise<Report> {
+export async function buildPlugin(filled: Product, out?: string): Promise<Report> {
+  // Once the app has its final name, an old product.json can't name another one.
+  const product: Product = { ...filled, PRODUCT_NAME: PUBLIC_NAME ?? filled.PRODUCT_NAME };
   const report: Report = { out: out ?? join(HERE, 'dist', product.PRODUCT_SLUG), blockers: [], held: [], warnings: [] };
   const dest = report.out;
   const version = (JSON.parse(readFileSync(join(ROOT, 'packages/mcp-server/package.json'), 'utf8')) as { version: string }).version;
