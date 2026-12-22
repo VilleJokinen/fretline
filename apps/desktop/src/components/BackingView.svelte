@@ -749,7 +749,8 @@
       {/each}
     </div>
 
-    <div class="scroller" bind:this={scroller} bind:clientWidth={viewW} onscroll={() => (scrollLeft = scroller!.scrollLeft)} onwheel={onWheel}>
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+    <div class="scroller" role="region" aria-label="Timeline" tabindex="0" bind:this={scroller} bind:clientWidth={viewW} onscroll={() => (scrollLeft = scroller!.scrollLeft)} onwheel={onWheel}>
       <div class="content" style:width="{contentW}px" style:height="{RULER_H + lanesH}px">
         <canvas bind:this={canvas}></canvas>
         <button class="ruler" style:width="{contentW}px" style:height="{RULER_H}px" onclick={onRulerClick} aria-label="Move the playhead" tabindex="-1"></button>
