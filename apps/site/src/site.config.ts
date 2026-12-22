@@ -152,7 +152,7 @@ export const COMPARISON: { group: string; rows: CompareRow[] }[] = [
       { feature: 'Make songs shared and invite your band', free: false, pro: false, bands: true },
       { feature: 'Edit the same song live with your bandmates', free: 'In shared songs', pro: 'In shared songs', bands: true },
       { feature: 'Hear bandmates’ takes in a shared song', free: true, pro: true, bands: true },
-      { feature: 'Shared recorded takes everyone can hear', free: false, pro: false, bands: true },
+      { feature: 'Share your takes with the band', free: false, pro: false, bands: true },
       { feature: 'Version history of shared songs', free: false, pro: false, bands: true },
     ],
   },
