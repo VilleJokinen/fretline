@@ -384,6 +384,30 @@ const roomUrl = (s: SharedSong, ...rest: (string | number)[]) => [`${s.server}/a
 export const historyOf = (s: SharedSong) =>
   call<{ sessions: HistorySession[]; members: Member[] }>(roomUrl(s, 'history', s.song), 'POST', { key: s.key });
 
+/** A song's newest version, who made it and when (no `user` while nobody has edited it since it was shared). */
+export interface SongHead {
+  id: string;
+  seq: number;
+  user?: string;
+  agent?: 'claude';
+  at?: number;
+}
+
+/**
+ * Every song of a room with its newest version and last editor, in one call. Null from a server
+ * older than this call: there the path means "add a song", which it refuses for having none
+ * (400; 403 for a viewer or a read-only room), and the caller asks for each song's history.
+ */
+export async function songHeads(s: SharedSong): Promise<{ songs: SongHead[]; members: Member[] } | null> {
+  try {
+    const r = await call<{ songs: SongHead[]; members: Member[] }>(roomUrl(s, 'songs', 'list'), 'POST', { key: s.key });
+    return Array.isArray(r.songs) && Array.isArray(r.members) ? r : null;
+  } catch (e) {
+    if (e instanceof ShareError && [400, 403, 405].includes(e.status)) return null;
+    throw e;
+  }
+}
+
 export const keysAt = (s: SharedSong, seq: number) =>
   call<{ keys: Record<string, Json> }>(roomUrl(s, 'history', s.song, seq), 'POST', { key: s.key });
 

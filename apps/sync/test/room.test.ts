@@ -279,3 +279,36 @@ describe('history', () => {
     expect(s.room.keysAt('song1', 2)['meta/artist']).toBeUndefined();
   });
 });
+
+describe('songs list', () => {
+  test('each song’s newest version, who made it and when; still there after pruning', async () => {
+    const s = await setup();
+    const { token } = await s.room.invite(s.owner);
+    const { member: band } = await s.room.join(token, profile('band'));
+    const edit = (by: typeof band, song: string, id: string, agent?: 'claude') =>
+      expect(s.room.order(by, LIVE_PROTOCOL, song, { id, ops: [{ k: 'meta/title', v: id }], author: { agent } }).ok).toBe(true);
+    s.tick(1000);
+    s.room.addSong(s.owner, 'song2', keysToObject(s.keys));
+    s.room.addSong(s.owner, 'song3', keysToObject(s.keys));
+    edit(s.owner, 'song1', 'a');
+    s.tick(5000);
+    edit(band, 'song1', 'b');
+    s.tick(5000);
+    edit(band, 'song2', 'c', 'claude');
+    const heads = [
+      { id: 'song1', seq: 2, user: band.id, at: 1_006_000 },
+      { id: 'song2', seq: 1, user: band.id, agent: 'claude' as const, at: 1_011_000 },
+      { id: 'song3', seq: 0 },
+    ];
+    expect(s.room.songHeads()).toEqual(heads);
+    // It says what the newest editing session of each song says.
+    for (const h of heads.slice(0, 2)) {
+      const last = s.room.history(h.id)[0]!;
+      expect({ id: h.id, seq: last.to, user: last.user, ...(last.agent ? { agent: last.agent } : {}), at: last.end } as object).toEqual(h);
+    }
+    // Upkeep keeps every song's latest batches, so the last editor stays known however old the edit.
+    s.tick(1000 * 86_400_000);
+    s.room.prune();
+    expect(s.room.songHeads()).toEqual(heads);
+  });
+});
