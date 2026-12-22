@@ -43,6 +43,14 @@ export interface SharedSong {
   addedAt: number;
   /** This device's member id in the room, when it differs from the profile id (another device of the same account). */
   me?: string;
+  /** The last version (seq) of the song this device showed, and the newest it knows of: newer means changed. */
+  seen?: number;
+  latest?: number;
+  /** Who changed it last and when (from the history), for "Mikko changed it · 5 min ago". */
+  changedBy?: string;
+  changedAt?: number;
+  /** The band (room) as last seen: its owner, for the library's group heading. */
+  band?: { owner: string; color: string; members: number };
 }
 
 /** The signed-in account's session, for calls that need one (docs/29). */
@@ -195,7 +203,7 @@ export async function newInvite(s: SharedSong, from?: string): Promise<string> {
   return inviteLink({ server: s.server, room: s.room, token: r.token, from, title: s.title });
 }
 
-type RoomEntry = { room: string; key: string; member: Member; songs: { id: string }[]; readOnly?: boolean };
+type RoomEntry = { room: string; key: string; member: Member; songs: { id: string; seq?: number }[]; readOnly?: boolean };
 
 const recordsOf = (server: string, r: RoomEntry, profile: Profile): SharedSong[] =>
   r.songs.map((s) => ({
@@ -208,7 +216,38 @@ const recordsOf = (server: string, r: RoomEntry, profile: Profile): SharedSong[]
     role: r.member.role,
     addedAt: Date.now(),
     ...(r.member.id !== profile.id ? { me: r.member.id } : {}),
+    ...(typeof s.seq === 'number' ? { latest: s.seq } : {}),
   }));
+
+/**
+ * Add a song to a band (room) this device is already in: the band's bandmates get it without a new
+ * invite, and the room's owner's Bands covers it (docs/29). Returns its record.
+ */
+export async function addToRoom(base: SharedSong, song: Song): Promise<SharedSong> {
+  const songId = randomId(12);
+  await call<{ ok: true }>(`${base.server}/api/rooms/${base.room}/songs`, 'POST', {
+    key: base.key,
+    id: songId,
+    keys: keysToObject(shareKeys(song)),
+  });
+  const { seen: _s, latest: _l, changedBy: _b, changedAt: _a, artist: _r, ...rest } = base;
+  return {
+    ...rest,
+    id: sharedId(base.room, songId),
+    song: songId,
+    title: song.meta.title,
+    ...(song.meta.artist ? { artist: song.meta.artist } : {}),
+    addedAt: Date.now(),
+    seen: 0,
+    latest: 0,
+  };
+}
+
+/** Another song of a room this device has a key for: a record for it, same key and role. */
+export function sibling(base: SharedSong, song: string, seq: number): SharedSong {
+  const { seen: _s, changedBy: _b, changedAt: _a, artist: _r, ...rest } = base;
+  return { ...rest, id: sharedId(base.room, song), song, title: 'Shared song', addedAt: Date.now(), latest: seq };
+}
 
 /** Join with an invite: one record per song in the room. */
 export async function joinShared(inv: Invite, profile: Profile, session?: Session | null): Promise<SharedSong[]> {
@@ -373,6 +412,10 @@ export interface ConnectionHooks {
   takes?(takes: TakeInfo[]): void;
   /** The song's notes as the server lists them (docs/22#notes). */
   notes?(notes: NoteInfo[]): void;
+  /** Every song of the room with its newest version (on connecting). */
+  roomSongs?(songs: { id: string; seq: number }[]): void;
+  /** A song was added to the room, or another one was removed. */
+  roomSong?(id: string, removed: boolean): void;
 }
 
 /** A live connection to one shared song. */
@@ -486,6 +529,7 @@ export class SharedConnection {
         this.canEdit = m.canEdit;
         this.readOnly = !!m.readOnly;
         this.hooks.members(m.members, m.online);
+        this.hooks.roomSongs?.(m.songs);
         if (!m.songs.some((s) => s.id === this.shared.song)) {
           this.setState('gone', 'This song is no longer shared.');
           this.close();
@@ -546,7 +590,7 @@ export class SharedConnection {
         if (m.id === this.shared.song && m.removed) {
           this.setState('gone', 'This song is no longer shared.');
           this.close();
-        }
+        } else if (m.id !== this.shared.song) this.hooks.roomSong?.(m.id, !!m.removed);
         return;
       case 'error':
         if (m.code === 'auth' || m.code === 'gone') {

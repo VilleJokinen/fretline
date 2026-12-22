@@ -23,10 +23,16 @@
     signedIn && (shared.errorNeeds === 'bands' || (account.cert !== null && !hasBands(account.bandsUntil))),
   );
   let name = $state('');
+  /** Which band the song goes to: one this device is already in (by room), or '' for a new one. */
+  let band = $state('');
+  const bands = $derived(shared.bands);
+  const into = $derived(bands.find((b) => b.room === band) ?? null);
 
   $effect(() => {
     if (entry && !dlg.open) {
       name = app.settings.profile.name;
+      // Most first bands are one band: the song goes with the others unless asked otherwise.
+      band = bands[0]?.room ?? '';
       dlg.showModal();
     }
     if (!entry && dlg.open) dlg.close();
@@ -46,6 +52,7 @@
     if (n && n !== app.settings.profile.name) app.updateSettings((s) => (s.profile.name = n));
   }
   async function share() {
+    if (into) return void (await shared.shareStarted(into.room));
     saveName();
     await shared.shareStarted();
   }
@@ -73,6 +80,24 @@
     The song moves to Shared songs. Editing it needs a connection; you can always make a personal copy to work on offline.
   </p>
 
+  {#if bands.length}
+    <fieldset class="choose">
+      <legend class="step-title">Share it with</legend>
+      {#each bands as b (b.room)}
+        <label>
+          <input type="radio" name="sb-band" value={b.room} bind:group={band} />
+          {b.name}
+          <span class="sub">· {b.songs} {b.songs === 1 ? 'song' : 'songs'}, same invite link, nothing to set up</span>
+        </label>
+      {/each}
+      <label>
+        <input type="radio" name="sb-band" value="" bind:group={band} />
+        A new band <span class="sub">· its own invite link and bandmates</span>
+      </label>
+    </fieldset>
+  {/if}
+
+  {#if !into}
   <ol class="steps">
     <li class:done={!!name.trim()}>
       <label>
@@ -113,13 +138,20 @@
       {/if}
     </li>
   </ol>
+  {/if}
 
   {#if shared.error && !shared.errorNeeds}<p class="err" role="alert">{shared.error}</p>{/if}
   <div class="actions">
     <button onclick={close}>Cancel</button>
-    <button class="primary" disabled={!signedIn || needsBands || shared.busy} onclick={() => void share()}>
-      {shared.busy ? 'Sharing…' : 'Share and get invite link'}
-    </button>
+    {#if into}
+      <button class="primary" disabled={shared.busy} onclick={() => void share()}>
+        {shared.busy ? 'Adding…' : into.name === 'Your band' ? 'Add to your band' : `Add to ${into.name}`}
+      </button>
+    {:else}
+      <button class="primary" disabled={!signedIn || needsBands || shared.busy} onclick={() => void share()}>
+        {shared.busy ? 'Sharing…' : 'Share and get invite link'}
+      </button>
+    {/if}
   </div>
 </dialog>
 
@@ -190,8 +222,22 @@
     font-weight: 600;
     margin-bottom: 4px;
   }
-  label input {
+  label input[type='text'] {
     width: 100%;
+  }
+  .choose {
+    margin: 14px 0 0;
+    padding: 0;
+    border: 0;
+    display: grid;
+    gap: 6px;
+    font-size: 13px;
+  }
+  .choose label {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    flex-wrap: wrap;
   }
   .bands p {
     margin: 0 0 6px;
