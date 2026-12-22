@@ -3,6 +3,7 @@
  * a guitarist can act on, and how to find the saved input again when its id or name changed.
  */
 import type { InputDevice, InputFault, InputFaultKind, OpenedInput } from './backend.ts';
+import type { InputChannel } from '../settings/settings.ts';
 
 const KINDS: readonly InputFaultKind[] = [
   'deviceLost',
@@ -91,7 +92,7 @@ export function resolveDevice(
 }
 
 /** Warnings about an input that opens but will record badly. */
-export function inputWarnings(input: OpenedInput | null, asked: 'mix' | 'left' | 'right' | number): string[] {
+export function inputWarnings(input: OpenedInput | null, asked: InputChannel): string[] {
   if (!input) return [];
   const out: string[] = [];
   if (/hands-?free|headset|\bAG Audio\b|bluetooth/i.test(input.name) && input.sampleRate > 0 && input.sampleRate <= 16_000)
@@ -102,7 +103,7 @@ export function inputWarnings(input: OpenedInput | null, asked: 'mix' | 'left' |
     out.push(
       `The input runs at ${input.sampleRate / 1000} kHz, which loses the top of the guitar's sound. Set it to 48 kHz in Windows Sound settings if it allows.`,
     );
-  const wanted = asked === 'left' ? 0 : asked === 'right' ? 1 : typeof asked === 'number' ? asked : null;
+  const wanted = asked === 'mix' ? null : asked - 1;
   if (wanted !== null && input.channel !== undefined && input.channel !== wanted && input.channels > 0)
     out.push(
       input.channels === 1

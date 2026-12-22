@@ -24,7 +24,7 @@
       report = await collectReport(
         {
           latencyOffsetMs: app.settings.audio.latencyOffsetMs,
-          inputChannel: app.settings.recording.channel,
+          inputChannel: String(app.settings.recording.channel),
           input: app.rec?.input ?? null,
           inputError: app.rec?.inputError ?? null,
           soundPack: app.soundFontFiles.some((f) => f.name === PACK.file),
