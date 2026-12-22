@@ -81,9 +81,10 @@ With `fast-check`:
 - tablet and phone layouts (`responsive.e2e.ts`): at widths from 320 to 1440 px no control is clipped or off screen, and touch targets are at least 44 px.
 - accessibility (`a11y.e2e.ts`): axe-core (WCAG 2.1 A and AA) in both themes on Play, Edit (and its track menu), Tracks, the stats panel, every Settings section, the New song, Song info, Shortcuts, command palette and Pro upgrade dialogs and the library row menu; plus keyboard checks (skip link, Tab order, dialogs return focus, the score is a focusable region). Theme contrast is also unit-tested (`views.test.ts`).
 - co-op editing with accounts (`coop.e2e.ts`, docs/28, docs/29), one browser context per account or device: sign-in with an emailed code, making a band room (refused without Bands), an invited account joining, live edits converging, a removed member keeping a personal copy, handing the room over, read-only once the owner's Bands has lapsed (and editable again after renewing), and sign out everywhere ending a second device's access;
+- buying the plan (`plans.e2e.ts`, docs/31): Get Pro opens the checkout with the account id, Restore purchase finds nothing, then picks up a purchase recorded on the server, and the Pro gate (switched on in the test) opens;
 - shared songs (`shared.e2e.ts`, docs/22): carets, undo of your own change only, shared takes, history restore, notes on bars, copies.
 
-The last two need the local sync server. `playwright.config.ts` starts it (`e2e/sync-server.ts`: `wrangler dev` with accounts, the dev mail transport and a throwaway local D1 database) in CI, and locally with `E2E_SYNC=1`:
+The last three need the local sync server. `playwright.config.ts` starts it (`e2e/sync-server.ts`: `wrangler dev` with accounts, the dev mail transport and a throwaway local D1 database) in CI, and locally with `E2E_SYNC=1`:
 
 ```sh
 cd apps/desktop
