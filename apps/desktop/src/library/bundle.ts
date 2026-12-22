@@ -81,13 +81,16 @@ export function takeFiles(takes: TakesFile): string[] {
 }
 
 /** `<title>.fretline` with characters file systems reject replaced. */
-export function bundleFileName(title: string): string {
+export const bundleFileName = (title: string): string => titleFileName(title, BUNDLE_EXT);
+
+/** `<title><ext>` with characters file systems reject replaced. */
+export function titleFileName(title: string, ext: string): string {
   const base = title
     .replace(/[\p{Cc}<>:"/\\|?*]/gu, '_')
     .slice(0, 80)
     .trim()
     .replace(/[. ]+$/, '');
-  return `${base && !/^\.+$/.test(base) ? base : 'Untitled'}${BUNDLE_EXT}`;
+  return `${base && !/^\.+$/.test(base) ? base : 'Untitled'}${ext}`;
 }
 
 /** bundle.json's content. */

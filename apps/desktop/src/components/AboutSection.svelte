@@ -5,6 +5,7 @@
 
 <script lang="ts">
   import { isTauri } from '@tauri-apps/api/core';
+  import { EXPORT_PROMISE } from '../library/exportSong.ts';
 
   // Settings → About: copyright, licence, and the third-party licences of this build
   // (public/licenses/notices.json, written by licenses/notices.ts during the Vite build).
@@ -71,6 +72,9 @@
   Scores are drawn by <a href="https://alphatab.net" target="_blank" rel="noreferrer">alphaTab</a> and played with
   <a href="https://github.com/spessasus/spessasynth_lib" target="_blank" rel="noreferrer">SpessaSynth</a>.
 </p>
+
+<h4>Your songs are yours</h4>
+<p class="sub">{EXPORT_PROMISE} Right-click a song in the library and choose Export.</p>
 
 <h4>Licences</h4>
 <p class="sub">

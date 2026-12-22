@@ -5,6 +5,7 @@ User-facing help, written so the website can publish these files as they are. Ev
 | Page | For |
 |---|---|
 | [Audio interfaces](audio-interfaces.md) | Which interfaces have been tried, what to pick in Fretline, and how to report yours |
+| [Exporting your songs](exporting-songs.md) | Which files a song can be saved as, and what each one keeps |
 | [Recording troubleshooting](recording-troubleshooting.md) | Every recording message Fretline shows, what it means, and what to do |
 
 ## Rules for these pages

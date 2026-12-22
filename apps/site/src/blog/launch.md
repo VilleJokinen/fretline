@@ -30,10 +30,10 @@ Loops, slowing down and the speed trainer are free, and they always will be.
 ## What it costs
 
 - **Free:** the editor, the player, loops, slowing down and the speed trainer. No account, no time limit.
-- **Pro, {{PRO_PRICE}} once:** recording, WAV export, practice stats and exercises built from them. Pay once and keep it.
+- **Pro, {{PRO_PRICE}} once:** recording, WAV export of the mix, practice stats and exercises built from them. Pay once and keep it.
 - **Bands, {{BANDS_PRICE}} a year:** shared songs and takes for the whole band. One person pays.
 
-Your songs are never locked behind a plan. If you stop paying, you can still open, play, edit and export everything.
+Your songs are never locked behind a plan. If you stop paying, you can still open, play and edit your own songs, and export every song as a Guitar Pro or MIDI file, without an account or our servers.
 
 ## And Claude?
 

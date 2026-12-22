@@ -35,9 +35,10 @@
 | 32 | [The browser version](32-browser-version.md) | Where browser songs live, backups and restore, persistent storage, what the browser can't do, install/offline, Safari audit and Mac test checklist |
 | 33 | [Microsoft Store (MSIX)](33-microsoft-store.md) | Building the MSIX package, sideload testing, how the packaged app differs, test results, Partner Center submission steps |
 | 34 | [Review Claude's edits](34-review-claude-edits.md) | Claude's edits to a shared song as a local draft you accept or discard before the band gets it |
+| 35 | [The pilot](35-pilot.md) | Guide for the first bands using shared songs (start, invite, record, feedback, what isn't finished), and reading the weekly counts |
 | 36 | [Incidents](36-incidents.md) | What to do when the sync server fails, data is lost or a secret leaks; personal data breaches and the 72-hour notice; templates |
 | – | [Setup guide](setup-guide.md) | Step-by-step: Claude Desktop, MCP extension, better sounds |
-| – | [Help pages](help/) | For users, ready for the website: audio interfaces tried so far, recording troubleshooting |
+| – | [Help pages](help/) | For users, ready for the website: audio interfaces tried so far, exporting songs, recording troubleshooting |
 | — | [ADRs](adr/) | Architecture decision records |
 
 ## Conventions

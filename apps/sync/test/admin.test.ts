@@ -86,6 +86,17 @@ describe('auth', () => {
   });
 });
 
+describe('counts', () => {
+  test('returns the totals; the token is needed like everywhere else', async () => {
+    const totals = { weeks: [], failed: 0, partial: false };
+    const asked: unknown[] = [];
+    const withCounts: AdminDeps = { ...deps, counts: async (w) => (asked.push(w), totals) };
+    expect(await call('counts', { weeks: 4 }, { deps: withCounts })).toEqual({ status: 200, body: totals });
+    expect((await call('counts', {}, { deps: withCounts, token: null })).status).toBe(404);
+    expect(asked).toEqual([4]);
+  });
+});
+
 describe('support', () => {
   test('lookup shows the account, purchases, sessions, rooms and backup use', async () => {
     const { account } = await signIn();

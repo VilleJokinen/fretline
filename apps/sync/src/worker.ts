@@ -18,6 +18,7 @@ import { handleBilling, type BillingEnv } from './billing/routes.ts';
 import { Backups } from './backup/backup.ts';
 import { handleBackup } from './backup/routes.ts';
 import { handleAdmin } from './admin/admin.ts';
+import { countWeeks, roomWeeks, weeksToCount, type RoomWeek } from './counts.ts';
 import { health } from './ops/health.ts';
 import { logged } from './ops/log.ts';
 import { withSecurityHeaders } from './ops/headers.ts';
@@ -214,6 +215,12 @@ const app = {
           index,
           deletingRooms: (id) => roomHooks(index, (room, what, account) => internal(env, room, what, account)).deleting(id),
           exportRooms: (id) => roomHooks(index, (room, what, account) => internal(env, room, what, account)).exportData(id),
+          counts: (weeks) =>
+            countWeeks(
+              db,
+              async (room, from, n) => env.ROOMS.get(env.ROOMS.idFromString(room)).weekCounts(from, n),
+              weeksToCount(weeks, configFrom(env).historyMs),
+            ),
         },
         reply,
       );
@@ -438,6 +445,11 @@ export class RoomObject extends DurableObject<Env> {
     const res = await this.api.handle(req);
     await this.arm();
     return res;
+  }
+
+  /** Weekly numbers for the operator's totals (counts.ts), called by the Worker's admin route only. */
+  async weekCounts(from: number, weeks: number): Promise<RoomWeek[]> {
+    return this.room.exists ? roomWeeks(this.sql, from, weeks) : [];
   }
 
   override async webSocketMessage(ws: WebSocket, msg: string | ArrayBuffer): Promise<void> {

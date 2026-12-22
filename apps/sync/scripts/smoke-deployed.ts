@@ -10,6 +10,7 @@
 // tools; both accounts are deleted at the end, also when a step fails. Exit code 0 when every step
 // passed, 1 when one failed (cleanup still runs), 2 on misuse.
 
+import type { Counts } from '../src/counts.ts';
 import { setFret } from '@fretline/song-core';
 import { LIVE_PROTOCOL, LiveDoc, keysToObject, newProfile, shareKeys, type ServerMsg } from '@fretline/song-core/live';
 import { baseSong } from '../../../packages/song-core/test/helpers.ts';
@@ -195,6 +196,13 @@ export async function smoke(serverUrl: string, baseEmail: string, adminToken: st
       const back = new Uint8Array(await got.arrayBuffer());
       const differs = back.length === audio.length ? back.findIndex((v, i) => v !== audio[i]) : 0;
       if (differs >= 0) throw new Error(`downloaded ${back.length} bytes, uploaded ${audio.length}; first difference at byte ${differs}`);
+    });
+    await step('the weekly counts see it (admin)', async () => {
+      const c = (await call('POST', '/api/admin/counts', { weeks: 2 }, adminToken)) as unknown as Counts;
+      // Over two weeks, so a test that crosses Monday midnight still adds up.
+      const sum = (k: 'bands' | 'songsEditedTogether' | 'takesShared') => c.weeks.reduce((n, w) => n + w[k], 0);
+      if (!(sum('bands') >= 1 && sum('songsEditedTogether') >= 1 && sum('takesShared') >= 1))
+        throw new Error(`totals too low: ${JSON.stringify(c)}`);
     });
     await step('delete the take', async () => {
       await call('DELETE', `/api/rooms/${room.id}/takes/s1/smoke1`, { key: joined.key });

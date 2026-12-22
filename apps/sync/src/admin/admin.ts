@@ -9,6 +9,7 @@
 //   POST /api/admin/revoke  { email, product }                        → { changed, account }
 //   POST /api/admin/export  { email }                                → the same JSON as the account's own export
 //   POST /api/admin/delete  { email, confirm }                        → { ok } (`confirm` must repeat the email)
+//   POST /api/admin/counts  { weeks? }                               → { weeks, failed, partial }: totals only (counts.ts)
 //
 // `scripts/admin.ts` calls these from a terminal.
 
@@ -17,6 +18,7 @@ import type { Db } from '../accounts/db.ts';
 import type { RoomIndex } from '../accounts/rooms.ts';
 import type { Backups } from '../backup/backup.ts';
 import type { Billing } from '../billing/billing.ts';
+import type { Counts } from '../counts.ts';
 
 export const ADMIN_TOKEN_MIN = 32;
 
@@ -31,6 +33,8 @@ export interface AdminDeps {
   deletingRooms: (accountId: string) => Promise<void>;
   /** Each room's data about the account (the same hook as a user's own export). */
   exportRooms?: (accountId: string) => Promise<Record<string, unknown>>;
+  /** Weekly totals over every room. */
+  counts?: (weeks: unknown) => Promise<Counts>;
 }
 
 type Json = (body: unknown, status?: number) => Response;
@@ -122,6 +126,11 @@ export async function handleAdmin(req: Request, parts: string[], deps: AdminDeps
           throw new AccountError(400, 'Repeat the email in confirm to delete.');
         await accounts.removeAccount(me, () => deps.deletingRooms(me.account.id));
         out = { ok: true };
+        break;
+      }
+      case 'counts': {
+        if (!deps.counts) return json({ error: 'Not found.' }, 404);
+        out = await deps.counts(b.weeks);
         break;
       }
       default:

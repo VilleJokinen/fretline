@@ -45,6 +45,7 @@ Claude (Desktop / Code) ──MCP──▶ fretline-mcp ──files──▶ Fre
 **Library**
 
 - Search, tags, sort, rename, and removal with Undo (removed songs are kept in the trash for 30 days).
+- **Export** (right-click a song, or `Ctrl+Shift+E`) saves any song, shared ones and demos too, as Guitar Pro, MIDI, alphaTex or its own file. No account, plan or server needed ([formats](docs/03-song-format.md#exported-formats)).
 - **Share** (⇪ in the library) saves a song as one `.fretline` file, optionally with your recorded takes, into the export folder. Double-click a `.fretline` (or import it) to add it as a new song. Fretline runs as a single instance, so opening a file focuses the open window.
 - Claude's new songs show a "new" badge until you open them. A song that Claude edits while it's open reloads in place.
 

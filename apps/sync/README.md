@@ -303,6 +303,7 @@ bun scripts/admin.ts https://sync.example.com grant  someone@example.com bands 3
 bun scripts/admin.ts https://sync.example.com revoke someone@example.com pro       # or bands
 bun scripts/admin.ts https://sync.example.com export someone@example.com > export.json
 bun scripts/admin.ts https://sync.example.com delete someone@example.com           # asks you to type the email again
+bun scripts/admin.ts https://sync.example.com counts 4                             # weekly totals, default 8 weeks
 ```
 
 | Call (all `POST /api/admin/…`, `Authorization: Bearer <ADMIN_TOKEN>`) | Body | Returns |
@@ -312,6 +313,7 @@ bun scripts/admin.ts https://sync.example.com delete someone@example.com        
 | `revoke` | `{ email, product }` | `{ changed, account }`: Pro purchases become refunded and stay so (a new `grant` gives Pro back); Bands ends now with no grace |
 | `export` | `{ email }` | the account's own export (`GET /api/account/export`) |
 | `delete` | `{ email, confirm }` (`confirm` repeats the email) | `{ ok }`: the same as the user deleting their account (rooms passed on or deleted, backup deleted, purchases kept without the account) |
+| `counts` | `{ weeks? }` | `{ weeks: [{ week, bands, rooms, songsEditedTogether, takesShared }], failed, partial }`: totals over all rooms, worked out on request and not stored. What each number means: [docs/35](../../docs/35-pilot.md#part-2-reading-the-counts) |
 
 Notes:
 
@@ -390,6 +392,21 @@ Pick the case that fits, from the top: the first ones undo least. Keep the `ADMI
 
 A take's audio or a cloud backup deleted from R2 has no copy on the server. The original is usually still in the app of whoever recorded it or owns the song.
 
+**Checking a backup in a fresh local server** (do this after changing the dump format, and now and then):
+
+```sh
+cd apps/sync
+bun run dev                                            # server A on :8787, ADMIN_TOKEN dev-admin
+bunx wrangler@4.173.1 dev --port 8788 --inspector-port 9230 --persist-to .wrangler/restore-check \
+  --var JURISDICTION:none --var DEV:1 --var MAIL_TRANSPORT:dev --var ADMIN_TOKEN:dev-admin   # server B, empty
+FRETLINE_ADMIN_TOKEN=dev-admin bun scripts/room-backup.ts copy --from http://127.0.0.1:8787 --room <room> \
+  --to http://127.0.0.1:8788 --key <a device key of that room> --out room.ndjson
+```
+
+`copy` exports the room, imports it into a new room on B, exports that again and compares every row, then connects to B as the member whose device key you gave and checks each song arrives exactly as it was. It exits 1 on any difference. `export` and `import` do the halves on their own.
+
+**Last drill (2026-12-21, wrangler 4.173.1, local):** a room on A with two signed-in accounts, 12 live edits from both, a take and a note. `copy` to an empty B: 36 rows, all matching, in 116 ms; over WebSocket with the bandmate's old device key the song matched key for key (14 keys). On B after restoring the accounts dump (13 rows) into its D1: history (2 sessions) and an old version opened, the room was editable (not read-only, owner's Bands came back with the accounts), a reconnect from the old sequence got only the new edit, and a new edit was ordered as 13. The take was listed with its audio missing (B has its own R2); `copy` now unlists such takes and says so. On A: a snapshot restore with `replace` brought back a deleted take's listing (its audio was gone, now unlisted on restore); the nightly cron wrote the accounts dump; `rewind` answered that wrangler dev has no point-in-time recovery; a wrong admin token got 404.
+
 ### Taking one song out of a room
 
 For a content report that you have decided on ([Incidents](../../docs/36-incidents.md#content-report)). The owner of the room can do it in the app; this is for when they don't. `lookup` in the [support tools](#admin-support-tools) lists an account's rooms. Edits made between the export and the import are lost, so do it in one go.
@@ -418,21 +435,6 @@ bunx wrangler@4.173.1 d1 execute fretline-accounts-production --env production -
 ```
 
 This does not cancel the room keys of the devices that were signed in: have them press Sign out everywhere once they are back in, or [sign everyone out](#signing-everyone-out-of-a-room) of their rooms. Every account at once: `DELETE FROM sessions`.
-
-**Checking a backup in a fresh local server** (do this after changing the dump format, and now and then):
-
-```sh
-cd apps/sync
-bun run dev                                            # server A on :8787, ADMIN_TOKEN dev-admin
-bunx wrangler@4.173.1 dev --port 8788 --inspector-port 9230 --persist-to .wrangler/restore-check \
-  --var JURISDICTION:none --var DEV:1 --var MAIL_TRANSPORT:dev --var ADMIN_TOKEN:dev-admin   # server B, empty
-FRETLINE_ADMIN_TOKEN=dev-admin bun scripts/room-backup.ts copy --from http://127.0.0.1:8787 --room <room> \
-  --to http://127.0.0.1:8788 --key <a device key of that room> --out room.ndjson
-```
-
-`copy` exports the room, imports it into a new room on B, exports that again and compares every row, then connects to B as the member whose device key you gave and checks each song arrives exactly as it was. It exits 1 on any difference. `export` and `import` do the halves on their own.
-
-**Last drill (2026-12-21, wrangler 4.173.1, local):** a room on A with two signed-in accounts, 12 live edits from both, a take and a note. `copy` to an empty B: 36 rows, all matching, in 116 ms; over WebSocket with the bandmate's old device key the song matched key for key (14 keys). On B after restoring the accounts dump (13 rows) into its D1: history (2 sessions) and an old version opened, the room was editable (not read-only, owner's Bands came back with the accounts), a reconnect from the old sequence got only the new edit, and a new edit was ordered as 13. The take was listed with its audio missing (B has its own R2); `copy` now unlists such takes and says so. On A: a snapshot restore with `replace` brought back a deleted take's listing (its audio was gone, now unlisted on restore); the nightly cron wrote the accounts dump; `rewind` answered that wrangler dev has no point-in-time recovery; a wrong admin token got 404.
 
 ## Testing the app against a local server
 
