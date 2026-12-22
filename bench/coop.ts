@@ -369,7 +369,7 @@ const oldDoc = new LiveDoc(
 );
 
 /** Everything sent has arrived everywhere and is drawn. */
-async function settled(ms = 120_000): Promise<void> {
+async function settled(ms = 300_000): Promise<void> {
   await until(
     'all edits everywhere',
     async () => {

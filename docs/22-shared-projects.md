@@ -186,7 +186,7 @@ What the sync server (`apps/sync`) accepts from the internet, and how it is boun
 ## Risks
 
 - **Repair rules decide how merges feel.** Overlapping beats and Insert-mode shifts are where concurrent edits can produce odd bars. Mitigation: fuzz test in L1, flashes in the author's colour so it's visible, history to restore.
-@@RISK@@
+- **Re-render cost.** Drawing a long song costs far more than receiving an edit to it. Five people editing a long song at once is measured with `bench/coop.ts` (results in [perf-baseline.md](perf-baseline.md)); drawing every edit one by one fell further and further behind, which is why it is [paced](#remote-edits).
 - **The server is a new kind of code** for this repo: it accepts input from the internet. Validate every op (size, key shape, role), use the bundle-import limits for takes, rate-limit per device, security review before anyone outside the band uses it.
 - **Version skew.** Server and clients must run the same repair rules; old clients are view-only until updated.
 - **Storage growth** from takes, since every take is shared: FLAC, the per-project cap, and a takes list showing each person's usage so the band can delete old ones.
