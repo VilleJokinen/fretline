@@ -20,6 +20,8 @@ const ROUNDS = 5;
 interface Impl {
   validate(input: unknown): { song?: unknown };
   toAlphaTex(song: unknown): unknown;
+  /** Opening a stored song (apps/desktop/src/library/library.ts); going back to one is cached. */
+  prepare(format: 'json', data: string): unknown;
 }
 
 async function load(root: string): Promise<Impl> {
@@ -27,6 +29,7 @@ async function load(root: string): Promise<Impl> {
   return {
     validate: (await import(`${dir}/validate.ts`)).validate,
     toAlphaTex: (await import(`${dir}/to-alphatex.ts`)).toAlphaTex,
+    prepare: (await import(resolve(root, 'apps/desktop/src/library/library.ts'))).prepare,
   };
 }
 
@@ -45,6 +48,8 @@ const metrics: Metric[] = [
   { name: 'validate:example', batch: 100, runs: 15, fn: (i) => () => i.validate(example) },
   { name: 'validate:2000-bars', batch: 1, runs: 11, fn: (i) => () => i.validate(long) },
   { name: 'toAlphaTex:2000-bars', batch: 1, runs: 11, fn: (i, s) => () => i.toAlphaTex(s) },
+  // Going back to a song opened a moment ago (the same stored text).
+  { name: 'reopen:2000-bars', batch: 1, runs: 7, fn: (i) => () => i.prepare('json', longJson) },
 ];
 
 function median(fn: () => unknown, batch: number, runs: number): number {
@@ -102,6 +107,10 @@ for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
   failing = [];
   results.forEach((ms, i) => {
     const name = metrics[i]!.name;
+    if (!against && stored.ratios[name] === undefined) {
+      console.log(`${name.padEnd(24)} ${(ms[0]! / cal).toFixed(3)} (not in bench/baseline.json yet: run bun run bench:update)`);
+      return;
+    }
     const ratio = against ? ms[0]! / ms[1]! : ms[0]! / cal / stored.ratios[name]!;
     const detail = against
       ? `${ms[0]!.toFixed(3)} ms vs base ${ms[1]!.toFixed(3)} ms`
