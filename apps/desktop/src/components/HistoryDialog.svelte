@@ -9,7 +9,8 @@
     if (!app.historyOpen && dialog.open) dialog.close();
   });
 
-  const fmt = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  // Made on first use: creating a date formatter costs tens of ms, and the dialog is mounted at startup.
+  let fmt: Intl.DateTimeFormat | undefined;
   function when(iso: string | undefined): string {
     if (!iso) return '';
     const t = Date.parse(iso);
@@ -17,7 +18,7 @@
     const min = Math.round((Date.now() - t) / 60_000);
     if (min < 1) return 'just now';
     if (min < 60) return `${min} min ago`;
-    return fmt.format(t);
+    return (fmt ??= new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })).format(t);
   }
   const who = (by: string | undefined) => (by === 'claude' ? 'Claude' : by === 'user' ? 'You' : '');
 </script>
