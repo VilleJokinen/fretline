@@ -275,6 +275,99 @@ pub fn level(samples: &[f32]) -> Level {
     }
 }
 
+/// One supported input format range, for Report a problem (docs/30).
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct FormatRange {
+    pub channels: u16,
+    pub min_rate: u32,
+    pub max_rate: u32,
+    pub format: String,
+}
+
+/// What an input device offers, for Report a problem (docs/30). No ids: on Windows they hold GUIDs
+/// that say nothing to support but are unique to the machine.
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceReport {
+    pub name: String,
+    pub is_default: bool,
+    /// The default format, e.g. `48000 Hz, 2 ch, f32`, or why there is none.
+    pub default: String,
+    /// The buffer sizes the driver allows (frames), when it says.
+    pub buffer: Option<(u32, u32)>,
+    pub formats: Vec<FormatRange>,
+    /// More ranges than are listed.
+    pub more: usize,
+}
+
+/// Most format ranges listed per device: WASAPI shared mode gives one or two, ASIO and ALSA many.
+const REPORT_FORMATS: usize = 12;
+
+/// Merge ranges that differ only in rate into one line each, newest first as the driver lists them.
+fn merge_ranges(ranges: Vec<FormatRange>) -> Vec<FormatRange> {
+    let mut out: Vec<FormatRange> = Vec::new();
+    for r in ranges {
+        if let Some(m) = out.iter_mut().find(|m| m.channels == r.channels && m.format == r.format) {
+            m.min_rate = m.min_rate.min(r.min_rate);
+            m.max_rate = m.max_rate.max(r.max_rate);
+        } else {
+            out.push(r);
+        }
+    }
+    out
+}
+
+/// Every input device with its formats (Report a problem).
+pub fn report_inputs() -> Result<Vec<DeviceReport>, String> {
+    let host = cpal::default_host();
+    let default_id = host
+        .default_input_device()
+        .and_then(|d| d.id().ok())
+        .map(|id| id.to_string());
+    let devices = host.input_devices().map_err(|e| e.to_string())?;
+    let mut out = Vec::new();
+    for d in devices {
+        let id = d.id().ok().map(|id| id.to_string());
+        let name = d
+            .description()
+            .map(|x| x.name().to_string())
+            .unwrap_or_else(|_| "(no name)".into());
+        let (default, buffer) = match d.default_input_config() {
+            Ok(c) => (
+                format!("{} Hz, {} ch, {}", c.sample_rate(), c.channels(), c.sample_format()),
+                match c.buffer_size() {
+                    cpal::SupportedBufferSize::Range { min, max } => Some((*min, *max)),
+                    cpal::SupportedBufferSize::Unknown => None,
+                },
+            ),
+            Err(e) => (format!("none ({e})"), None),
+        };
+        let ranges = match d.supported_input_configs() {
+            Ok(it) => merge_ranges(
+                it.map(|r| FormatRange {
+                    channels: r.channels(),
+                    min_rate: r.min_sample_rate(),
+                    max_rate: r.max_sample_rate(),
+                    format: r.sample_format().to_string(),
+                })
+                .collect(),
+            ),
+            Err(_) => Vec::new(),
+        };
+        let more = ranges.len().saturating_sub(REPORT_FORMATS);
+        out.push(DeviceReport {
+            is_default: id.is_some() && id == default_id,
+            name,
+            default,
+            buffer,
+            formats: ranges.into_iter().take(REPORT_FORMATS).collect(),
+            more,
+        });
+    }
+    Ok(out)
+}
+
 pub fn list_inputs() -> Result<Vec<InputDevice>, String> {
     let host = cpal::default_host();
     let default_id = host
@@ -1158,6 +1251,31 @@ mod tests {
         assert_eq!(c[1], cand(16_000, 1, SampleFormat::F32));
         assert!(candidates(None, &[range(48_000, 48_000, 2, SampleFormat::DsdU8)]).is_empty());
         assert!(candidates(None, &[range(48_000, 48_000, 0, SampleFormat::F32)]).is_empty());
+    }
+
+    #[test]
+    fn report_ranges_merge_by_channels_and_format() {
+        let r = |channels, min_rate, max_rate, format: &str| FormatRange {
+            channels,
+            min_rate,
+            max_rate,
+            format: format.into(),
+        };
+        let merged = merge_ranges(vec![
+            r(2, 44_100, 44_100, "i24"),
+            r(2, 48_000, 48_000, "i24"),
+            r(1, 48_000, 48_000, "i24"),
+            r(2, 96_000, 96_000, "i24"),
+            r(2, 48_000, 48_000, "f32"),
+        ]);
+        assert_eq!(
+            merged,
+            vec![
+                r(2, 44_100, 96_000, "i24"),
+                r(1, 48_000, 48_000, "i24"),
+                r(2, 48_000, 48_000, "f32")
+            ]
+        );
     }
 
     #[test]
