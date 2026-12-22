@@ -52,7 +52,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Fretline $GITHUB_REF_NAME" --generate-notes \
+          name="$(jq -r .productName apps/desktop/src-tauri/tauri.conf.json)"
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$name $GITHUB_REF_NAME" --generate-notes \
             packages/mcp-server/dist/release/*
 
   # Builds with tauri.updater.conf.json, so every installer has a .sig, and

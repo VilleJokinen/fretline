@@ -4,6 +4,12 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+/// The product's display name, from product-name.ts by way of tauri.conf.json (build.rs). For text
+/// people read, never for a path or key that existing data depends on (docs/37-renaming.md).
+pub const PRODUCT_NAME: &str = env!("PRODUCT_NAME");
+
+/// Names the data folder, the WebView2 profile and the single-instance lock, so it stays whatever
+/// the product is called (docs/37-renaming.md).
 pub const IDENTIFIER: &str = "fi.villejokinen.fretline";
 
 /// `FRETLINE_HOME` if set and non-empty, else `<OS data dir>/fi.villejokinen.fretline`.

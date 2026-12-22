@@ -6,6 +6,7 @@
   import { diagnosticsBackend } from '../support/diagnostics.ts';
   import { FEEDBACK_MAX, feedbackMail, feedbackReady, feedbackText } from '../support/feedback.ts';
   import { copyText, mailText, type SendStatus } from '../support/send.ts';
+  import { PRODUCT_NAME } from '../product.ts';
 
   let { app }: { app: App } = $props();
 
@@ -60,7 +61,7 @@
     {/if}
   </div>
   {#if !SUPPORT_EMAIL}
-    <p class="sub">Support by email isn't set up yet. Press Copy feedback, and send it to the person who gave you Fretline.</p>
+    <p class="sub">Support by email isn't set up yet. Press Copy feedback, and send it to the person who gave you {PRODUCT_NAME}.</p>
   {/if}
 {/if}
 {#if status}<p class={status.bad ? 'warn' : 'ok'} role="status">{status.text}</p>{/if}

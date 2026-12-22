@@ -4,6 +4,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { PRODUCT_NAME } from '../../../product-name.ts';
 
 const FIXTURE = join(import.meta.dirname, '../../../packages/fixtures/valid/riff-drop-c-sharp.json');
 const app = (page: Page, fn: string) => page.evaluate(`(() => { const a = window.fretline; return ${fn}; })()`);
@@ -41,7 +42,7 @@ test('warns once, backs every song up to one file and restores it into an empty 
   const download = page.waitForEvent('download');
   await dialog.getByRole('button', { name: 'Back up all songs' }).click();
   const d = await download;
-  expect(d.suggestedFilename()).toMatch(/^Fretline backup \d{4}-\d\d-\d\d\.fretline-backup$/);
+  expect(d.suggestedFilename()).toMatch(new RegExp(`^${PRODUCT_NAME} backup \\d{4}-\\d\\d-\\d\\d\\.fretline-backup$`));
   await expect(page.locator('.toast')).toContainText('Backed up 2 songs');
   await expect(dialog).toContainText('Last backup: today');
   await expect(notice).toBeHidden();

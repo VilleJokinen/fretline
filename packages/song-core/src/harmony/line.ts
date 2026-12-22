@@ -27,6 +27,7 @@ import { parsePitch } from '../tuning.ts';
 import { validate } from '../validate.ts';
 import { analyzeChords, type ChordSpan } from './chords.ts';
 import { analyzeKeys, keyName, parseKey, scaleOf, type Key } from './key.ts';
+import { PRODUCT_NAME } from '../product.ts';
 
 // ── Options and result ──────────────────────────────────────────────────────────────────────
 
@@ -99,7 +100,7 @@ export function scaleStep(midi: number, steps: number, scale: number[]): number 
 export function voiceSteps(v: HarmonyVoice): number | null {
   if (v.semitones !== undefined) return null;
   const n = v.interval ?? 3;
-  if (!Number.isInteger(n) || n < 1 || n > 15) throw new EditError(`Interval ${n} isn't one Fretline can harmonize (1–15).`);
+  if (!Number.isInteger(n) || n < 1 || n > 15) throw new EditError(`Interval ${n} isn't one ${PRODUCT_NAME} can harmonize (1–15).`);
   return (v.direction === 'below' ? -1 : 1) * (n - 1);
 }
 
@@ -373,7 +374,7 @@ export function harmonizeLine(song: Song, opts: HarmonizeOptions): HarmonizeResu
     const override = typeof opts.key === 'string' ? opts.key : opts.key?.[sec.sectionId];
     if (override !== undefined) {
       const k = parseKey(override);
-      if (!k) throw new EditError(`"${override}" isn't a key Fretline can read (write it like Am, F#, E dorian).`);
+      if (!k) throw new EditError(`"${override}" isn't a key ${PRODUCT_NAME} can read (write it like Am, F#, E dorian).`);
       keyFor.set(sec.sectionId, { key: k, source: 'option' });
     } else if (sec.key) keyFor.set(sec.sectionId, { key: sec.key, source: sec.source === 'none' ? 'inferred' : sec.source });
   }

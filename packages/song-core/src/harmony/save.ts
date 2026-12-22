@@ -7,6 +7,7 @@ import { beatsAt, writtenBars } from '../edit/locate.ts';
 import { EditError } from '../edit/types.ts';
 import type { Song } from '../schema.ts';
 import { parseKey } from './key.ts';
+import { PRODUCT_NAME } from '../product.ts';
 
 export interface HarmonyAnnotations {
   /** The track whose beats carry the chord labels (the melody the harmony follows). */
@@ -43,7 +44,7 @@ export function saveHarmonyAnnotations(song: Song, a: HarmonyAnnotations): Song 
   if (keys.length) {
     for (const [id, k] of keys) {
       if (!out.sections.some((s) => s.id === id)) throw new EditError(`There is no section "${id}".`);
-      if (!parseKey(k)) throw new EditError(`"${k}" isn't a key Fretline can read (write it like Am, F#, E dorian).`);
+      if (!parseKey(k)) throw new EditError(`"${k}" isn't a key ${PRODUCT_NAME} can read (write it like Am, F#, E dorian).`);
     }
     out = { ...out, sections: out.sections.map((s) => (a.keys![s.id] !== undefined ? { ...s, key: a.keys![s.id]! } : s)) };
   }

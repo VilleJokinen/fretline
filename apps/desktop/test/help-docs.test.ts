@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
+import { PRODUCT_NAME } from '../../../product-name.ts';
 
 /**
  * docs/help quotes the app's recording messages so users can search for what they see
@@ -16,7 +17,8 @@ const source = norm(
     'components/RecordInput.svelte',
   ]
     .map((f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8'))
-    .join('\n'),
+    .join('\n')
+    .replace(/\$?\{PRODUCT_NAME\}/g, PRODUCT_NAME),
 );
 const page = norm(readFileSync(new URL('../../../docs/help/recording-troubleshooting.md', import.meta.url), 'utf8'));
 

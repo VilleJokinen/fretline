@@ -4,6 +4,8 @@
 
 use std::path::Path;
 
+/// The service name of the saved sign-in. Not the display name: with another one, everybody would be
+/// signed out (docs/37-renaming.md).
 const SERVICE: &str = "Fretline account";
 
 fn entry(name: &str) -> Result<keyring::Entry, String> {

@@ -6,6 +6,7 @@
 import { beforeEach, describe, expect, mock, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { PRODUCT_NAME } from '../../../product-name.ts';
 
 const FIXTURES = join(import.meta.dir, '../../../packages/fixtures');
 const MINIMAL = readFileSync(join(FIXTURES, 'valid/minimal.json'), 'utf8');
@@ -246,8 +247,8 @@ describe('BrowserLibrary', () => {
   test('only Song JSON can be saved; other formats have no history', async () => {
     const lib = new BrowserLibrary();
     const g = await lib.add('b.gp5', new Uint8Array([1]));
-    await expect(lib.saveSong(g.id, songJson('x', 1), 1, false)).rejects.toThrow('only Fretline songs can be edited');
-    await expect(lib.saveSong('NOPE', songJson('x', 1), 1, false)).rejects.toThrow('only Fretline songs can be edited');
+    await expect(lib.saveSong(g.id, songJson('x', 1), 1, false)).rejects.toThrow(`only ${PRODUCT_NAME} songs can be edited`);
+    await expect(lib.saveSong('NOPE', songJson('x', 1), 1, false)).rejects.toThrow(`only ${PRODUCT_NAME} songs can be edited`);
     expect(await lib.history(g.id)).toEqual([]);
   });
 

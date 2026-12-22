@@ -6,6 +6,7 @@
   import { CLIP } from '../recording/inputTest.ts';
   import { untrack } from 'svelte';
   import { bindingLabel, DEFAULT_SHORTCUTS, type Action } from '../shortcuts/shortcuts.ts';
+  import { PRODUCT_NAME } from '../product.ts';
 
   let { app, rec, onClose }: { app: App; rec: RecordSession; onClose: () => void } = $props();
 
@@ -241,7 +242,7 @@
       <details class="hint small">
         <summary>How to calibrate</summary>
         <ol>
-          <li>Play Fretline through the same interface you record with (it's the Windows output device), at a normal volume.</li>
+          <li>Play {PRODUCT_NAME} through the same interface you record with (it's the Windows output device), at a normal volume.</li>
           <li>Connect the interface's output to its input with a cable. No cable: hold the headphones against the guitar's pickup, guitar volume up.</li>
           <li>Press Calibrate and keep quiet for 6 seconds while 10 clicks play.</li>
           <li>Run it twice: the two results should agree within 1 ms. A spread over 2 ms means the path is noisy; a cable fixes that.</li>
@@ -267,7 +268,7 @@
           class="export"
           disabled={!!rec.exporting || busy || (!rec.exportTracks && !rec.exportMix)}
           onclick={() => void rec.exportWav()}
-          title="48 kHz 24-bit WAVs that start at the song's start, to Downloads/Fretline">Export</button
+          title="48 kHz 24-bit WAVs that start at the song's start, to Downloads/{PRODUCT_NAME}">Export</button
         >
       </div>
       {#if rec.exporting}<p class="small dim" role="status">{rec.exporting}</p>{/if}

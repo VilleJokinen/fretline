@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { PRODUCT_NAME } from '../../../product-name.ts';
 import { SUPPORT_EMAIL } from '../../../support-address.ts';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -406,7 +407,7 @@ test('Send feedback opens from the palette and shows exactly what is copied', as
   await dialog.getByLabel('Email for a reply (optional)').fill('bass@band.test');
 
   const text = await dialog.getByLabel('This is all that is sent').inputValue();
-  expect(text).toMatch(/^Fretline feedback\nApp: \S+ web\n/);
+  expect(text).toMatch(new RegExp(`^${PRODUCT_NAME} feedback\\nApp: \\S+ web\\n`));
   for (const part of ['Writing a chorus', 'A louder click', 'Reply to: bass@band.test']) expect(text).toContain(part);
   await dialog.getByRole('button', { name: 'Copy feedback' }).click();
   await expect(dialog.getByRole('status')).toHaveText('Copied the feedback.');

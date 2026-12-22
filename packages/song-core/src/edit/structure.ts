@@ -11,6 +11,7 @@ import { clampCaret, writtenBars } from './locate.ts';
 import { explode, fitToBar, repair, sounding } from './rhythm.ts';
 import { getIn, setIn, updateIn } from './tree.ts';
 import { EditError, type Caret, type EditResult } from './types.ts';
+import { PRODUCT_NAME } from '../product.ts';
 
 export interface StructureResult extends EditResult {
   /** Beats with notes that were removed (a deleted bar, or beats cut off by a shorter meter). */
@@ -197,7 +198,7 @@ export function setTimeSignature(song: Song, caret: Caret, ts: TimeSignature | n
   if (ts) {
     const [n, d] = ts;
     if (!Number.isInteger(n) || n < 1 || n > 32 || !(TIME_SIGNATURE_DENOMINATORS as readonly number[]).includes(d))
-      throw new EditError(`${n}/${d} isn't a time signature Fretline can write.`);
+      throw new EditError(`${n}/${d} isn't a time signature ${PRODUCT_NAME} can write.`);
   }
   const prev = caret.bar > 0 ? writtenBars(song)[caret.bar - 1]!.timeSignature : song.timeSignature;
   const same = (x: TimeSignature, y: TimeSignature) => x[0] === y[0] && x[1] === y[1];
@@ -216,7 +217,7 @@ export function setTimeSignature(song: Song, caret: Caret, ts: TimeSignature | n
 function checkMeter(ts: TimeSignature): void {
   const [n, d] = ts;
   if (!Number.isInteger(n) || n < 1 || n > 32 || !(TIME_SIGNATURE_DENOMINATORS as readonly number[]).includes(d))
-    throw new EditError(`${n}/${d} isn't a time signature Fretline can write.`);
+    throw new EditError(`${n}/${d} isn't a time signature ${PRODUCT_NAME} can write.`);
 }
 
 /** Set the song's starting tempo (bars with their own tempo keep it). */

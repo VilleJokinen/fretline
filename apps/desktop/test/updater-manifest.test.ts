@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PRODUCT_NAME } from '../../../product-name.ts';
 import { buildManifest, findInstallers } from '../scripts/updater-manifest.ts';
 
 const github = { primary: null, github: 'VilleJokinen/fretline' };
@@ -15,26 +16,26 @@ async function sigDir(files: Record<string, string>): Promise<string> {
 
 test('latest.json lists each signed installer and falls back to NSIS', async () => {
   const dir = await sigDir({
-    'Fretline_0.2.0_x64-setup.exe.sig': 'NSIS-SIG\n',
-    'Fretline_0.2.0_x64_en-US.msi.sig': 'MSI-SIG',
-    'Fretline_0.2.0_universal.app.tar.gz.sig': 'MAC-SIG',
-    'Fretline_0.2.0_amd64.AppImage.sig': 'LINUX-SIG',
+    [`${PRODUCT_NAME}_0.2.0_x64-setup.exe.sig`]: 'NSIS-SIG\n',
+    [`${PRODUCT_NAME}_0.2.0_x64_en-US.msi.sig`]: 'MSI-SIG',
+    [`${PRODUCT_NAME}_0.2.0_universal.app.tar.gz.sig`]: 'MAC-SIG',
+    [`${PRODUCT_NAME}_0.2.0_amd64.AppImage.sig`]: 'LINUX-SIG',
     // Signatures of another version, and the .deb (no in-place update), are ignored.
-    'Fretline_0.1.0_x64_en-US.msi.sig': 'old',
-    'Fretline_0.2.0_amd64.deb': 'deb',
+    [`${PRODUCT_NAME}_0.1.0_x64_en-US.msi.sig`]: 'old',
+    [`${PRODUCT_NAME}_0.2.0_amd64.deb`]: 'deb',
   });
   try {
     const m = buildManifest('0.2.0', await findInstallers(dir, '0.2.0'), '  notes  ', new Date('2026-12-04T15:00:00.123Z'), github);
-    const nsis = { url: `${base}Fretline_0.2.0_x64-setup.exe`, signature: 'NSIS-SIG' };
-    const mac = { url: `${base}Fretline_0.2.0_universal.app.tar.gz`, signature: 'MAC-SIG' };
-    const linux = { url: `${base}Fretline_0.2.0_amd64.AppImage`, signature: 'LINUX-SIG' };
+    const nsis = { url: `${base}${PRODUCT_NAME}_0.2.0_x64-setup.exe`, signature: 'NSIS-SIG' };
+    const mac = { url: `${base}${PRODUCT_NAME}_0.2.0_universal.app.tar.gz`, signature: 'MAC-SIG' };
+    const linux = { url: `${base}${PRODUCT_NAME}_0.2.0_amd64.AppImage`, signature: 'LINUX-SIG' };
     expect(m).toEqual({
       version: '0.2.0',
       notes: 'notes',
       pub_date: '2026-12-04T15:00:00Z',
       platforms: {
         'windows-x86_64-nsis': nsis,
-        'windows-x86_64-msi': { url: `${base}Fretline_0.2.0_x64_en-US.msi`, signature: 'MSI-SIG' },
+        'windows-x86_64-msi': { url: `${base}${PRODUCT_NAME}_0.2.0_x64_en-US.msi`, signature: 'MSI-SIG' },
         'darwin-aarch64': mac,
         'darwin-x86_64': mac,
         'linux-x86_64-appimage': linux,
@@ -49,7 +50,7 @@ test('latest.json lists each signed installer and falls back to NSIS', async () 
 });
 
 test('a release can lack a platform, but not Windows', async () => {
-  const dir = await sigDir({ 'Fretline_0.2.0_x64-setup.exe.sig': 'S' });
+  const dir = await sigDir({ [`${PRODUCT_NAME}_0.2.0_x64-setup.exe.sig`]: 'S' });
   try {
     const m = buildManifest('0.2.0', await findInstallers(dir, '0.2.0'), undefined, new Date());
     expect(Object.keys(m.platforms).sort()).toEqual(['windows-x86_64', 'windows-x86_64-nsis']);
@@ -63,19 +64,19 @@ test('with an own download host, latest.json points at it', () => {
   const own = { primary: 'https://dl.example.com', github: 'VilleJokinen/fretline' };
   const m = buildManifest(
     '0.2.0',
-    [{ target: 'windows-x86_64-nsis', file: 'Fretline_0.2.0_x64-setup.exe', signature: 'S' }],
+    [{ target: 'windows-x86_64-nsis', file: `${PRODUCT_NAME}_0.2.0_x64-setup.exe`, signature: 'S' }],
     undefined,
     new Date(),
     own,
   );
-  expect(m.platforms['windows-x86_64']!.url).toBe('https://dl.example.com/releases/v0.2.0/Fretline_0.2.0_x64-setup.exe');
+  expect(m.platforms['windows-x86_64']!.url).toBe(`https://dl.example.com/releases/v0.2.0/${PRODUCT_NAME}_0.2.0_x64-setup.exe`);
 });
 
 test('an MSI-only release falls back to the MSI', async () => {
-  const dir = await sigDir({ 'Fretline_0.2.0_x64_en-US.msi.sig': 'MSI-SIG' });
+  const dir = await sigDir({ [`${PRODUCT_NAME}_0.2.0_x64_en-US.msi.sig`]: 'MSI-SIG' });
   try {
     const m = buildManifest('0.2.0', await findInstallers(dir, '0.2.0'), undefined, new Date());
-    expect(m.platforms['windows-x86_64']).toEqual({ url: `${base}Fretline_0.2.0_x64_en-US.msi`, signature: 'MSI-SIG' });
+    expect(m.platforms['windows-x86_64']).toEqual({ url: `${base}${PRODUCT_NAME}_0.2.0_x64_en-US.msi`, signature: 'MSI-SIG' });
     expect(m).not.toHaveProperty('notes');
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -83,7 +84,7 @@ test('an MSI-only release falls back to the MSI', async () => {
 });
 
 test('two signatures for one target are refused, not guessed between', async () => {
-  const dir = await sigDir({ 'Fretline_0.2.0_x64-setup.exe.sig': 'A', 'Fretline-beta_0.2.0_x64-setup.exe.sig': 'B' });
+  const dir = await sigDir({ [`${PRODUCT_NAME}_0.2.0_x64-setup.exe.sig`]: 'A', [`${PRODUCT_NAME}-beta_0.2.0_x64-setup.exe.sig`]: 'B' });
   try {
     await expect(findInstallers(dir, '0.2.0')).rejects.toThrow('more than one _0.2.0_x64-setup.exe');
   } finally {
@@ -92,7 +93,7 @@ test('two signatures for one target are refused, not guessed between', async () 
 });
 
 test('a version that ends like another one is not mixed up with it', async () => {
-  const dir = await sigDir({ 'Fretline_10.2.0_x64-setup.exe.sig': 'TEN', 'Fretline_0.2.0_x64-setup.exe.sig': 'ZERO' });
+  const dir = await sigDir({ [`${PRODUCT_NAME}_10.2.0_x64-setup.exe.sig`]: 'TEN', [`${PRODUCT_NAME}_0.2.0_x64-setup.exe.sig`]: 'ZERO' });
   try {
     expect((await findInstallers(dir, '0.2.0')).map((i) => i.signature)).toEqual(['ZERO']);
     expect((await findInstallers(dir, '10.2.0')).map((i) => i.signature)).toEqual(['TEN']);
@@ -102,7 +103,7 @@ test('a version that ends like another one is not mixed up with it', async () =>
 });
 
 test('the command the release workflow runs writes latest.json', async () => {
-  const dir = await sigDir({ 'Fretline_0.2.0_x64-setup.exe.sig': 'NSIS-SIG', 'notes.md': '## What changed\n\n- things\n' });
+  const dir = await sigDir({ [`${PRODUCT_NAME}_0.2.0_x64-setup.exe.sig`]: 'NSIS-SIG', 'notes.md': '## What changed\n\n- things\n' });
   const script = join(import.meta.dir, '../scripts/updater-manifest.ts');
   try {
     const out = join(dir, 'latest.json');

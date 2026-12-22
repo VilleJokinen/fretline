@@ -9,6 +9,7 @@
   import { registerSecret } from '../support/scrub.ts';
   import { copyText, mailText, type SendStatus } from '../support/send.ts';
   import FeedbackForm from './FeedbackForm.svelte';
+  import { PRODUCT_NAME } from '../product.ts';
 
   let { app }: { app: App } = $props();
 
@@ -84,7 +85,7 @@
     {#if SUPPORT_EMAIL}<button onclick={email}>Email support</button>{/if}
   </div>
   {#if !SUPPORT_EMAIL}
-    <p class="sub">Support by email isn't set up yet. Press Copy, and send the report to the person who gave you Fretline.</p>
+    <p class="sub">Support by email isn't set up yet. Press Copy, and send the report to the person who gave you {PRODUCT_NAME}.</p>
   {/if}
 {/if}
 {#if status}<p class={status.bad ? 'warn' : 'ok'} role="status">{status.text}</p>{/if}
@@ -94,13 +95,13 @@
 <h4>Logs</h4>
 {#if desktop}
   <div class="row">
-    <span class="sub">Fretline keeps a log of errors and crashes on this computer, in the <code>logs</code> folder of its library folder.</span>
+    <span class="sub">{PRODUCT_NAME} keeps a log of errors and crashes on this computer, in the <code>logs</code> folder of its library folder.</span>
     <button onclick={revealLogs}>Open logs folder</button>
   </div>
 {:else}
   <p class="sub">Errors are kept in this browser only, for this report.</p>
 {/if}
-<p class="sub">Fretline {APP_VERSION}</p>
+<p class="sub">{PRODUCT_NAME} {APP_VERSION}</p>
 
 <style>
   h4 {

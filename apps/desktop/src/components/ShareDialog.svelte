@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { App } from '../app.svelte.ts';
+  import { PRODUCT_NAME } from '../product.ts';
 
   let { app }: { app: App } = $props();
   let dialog: HTMLDialogElement;
@@ -17,7 +18,7 @@
 <dialog bind:this={dialog} aria-labelledby="share-title" oncancel={() => (app.shareEntry = null)}>
   <h2 id="share-title">Share {app.shareEntry?.title}</h2>
   <p class="sub">
-    Saves one <code>.fretline</code> file to your export folder. Anyone with Fretline can import it like any other song file.
+    Saves one <code>.fretline</code> file to your export folder. Anyone with {PRODUCT_NAME} can import it like any other song file.
     {#if app.library.saveExport}
       For other programs,
       <button

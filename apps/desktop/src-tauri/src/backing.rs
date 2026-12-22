@@ -4,7 +4,7 @@
 //! formats the same way, and the webview pulls decoded audio in chunks.
 
 use crate::fsutil::atomic_write;
-use crate::paths::song_dir;
+use crate::paths::{song_dir, PRODUCT_NAME};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::fs::{self, File};
@@ -285,7 +285,7 @@ impl Stream {
         };
         let probed = symphonia::default::get_probe()
             .format(&hint, mss, &opts, &MetadataOptions::default())
-            .map_err(|_| unsupported("not an audio file Fretline can read"))?;
+            .map_err(|_| unsupported(&format!("not an audio file {PRODUCT_NAME} can read")))?;
         let format = probed.format;
         let track = format
             .tracks()
