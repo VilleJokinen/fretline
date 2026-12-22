@@ -6,7 +6,8 @@ import { ACCOUNT_LIMITS, AccountError, Accounts } from '../src/accounts/accounts
 import { importSigner, newKeyPair, unb64url, type CertPayload } from '../src/accounts/cert.ts';
 import type { Db } from '../src/accounts/db.ts';
 import { DevMailer, MailError, ResendMailer, type Mailer } from '../src/accounts/mail.ts';
-import { handleAccounts } from '../src/accounts/routes.ts';
+import { accountsForRooms, handleAccounts } from '../src/accounts/routes.ts';
+import { fakeD1 } from './d1-shim.ts';
 
 function sqlite(): Db {
   const db = new Database(':memory:');
@@ -355,5 +356,19 @@ describe('Resend transport', () => {
     status = 422;
     const e = await m.send({ to: 'a@example.com', subject: 's', text: 't' }).catch((x: Error) => x);
     expect((e as Error).message).toBe('Resend answered 422');
+  });
+});
+
+describe('a server whose accounts can’t load', () => {
+  test('room calls are refused instead of running without accounts', async () => {
+    const log = spyOn(console, 'log').mockImplementation(() => {});
+    // The database is bound but the signing key secret is missing (and this is no dev server).
+    expect(await accountsForRooms({ ACCOUNTS: fakeD1() })).toBe('unavailable');
+    expect(await accountsForRooms({ ACCOUNTS: fakeD1(), DEV: '0' })).toBe('unavailable');
+    log.mockRestore();
+    // No accounts database at all: the server has no accounts, as before.
+    expect(await accountsForRooms({})).toBeNull();
+    const ok = await accountsForRooms({ ACCOUNTS: fakeD1(), ENTITLEMENT_KEY: keys.privateKey });
+    expect(ok).toBeInstanceOf(Accounts);
   });
 });
