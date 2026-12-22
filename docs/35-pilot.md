@@ -11,7 +11,7 @@ Thanks for trying this. You write and practise songs together: everyone in the b
 - **Windows 10 or 11:** run the installer you were sent. Windows may warn about a new app: choose **More info → Run anyway**.
 - **Mac, Linux, or nothing to install:** open the browser version from the link you were sent, in a recent Chrome, Edge, Firefox or Safari. It is the same app with [a few limits](32-browser-version.md#what-the-browser-version-cant-do).
 
-Look around with a demo song first: **Space** plays, and clicking a section name (Intro, Verse…) loops it. This needs no account.
+Look around with a demo song first: **Space** plays; click a section name (Intro, Verse…) and press **Loop** to repeat it, and **−** slows it down. This needs no account.
 
 ### 2. Start the band (one person)
 

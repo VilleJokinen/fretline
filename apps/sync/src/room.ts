@@ -7,6 +7,8 @@
 // client flattens the same keys with the same song-core and so shows the same song.
 
 import {
+  BATCH_LIMITS,
+  BATCH_TOO_BIG,
   LIVE_PROTOCOL,
   validOp,
   type Json,
@@ -29,9 +31,9 @@ export interface Sql {
 
 export const LIMITS = {
   /** Ops in one batch (a large paste or a whole-song rewrite by Claude). */
-  batchOps: 50_000,
+  batchOps: BATCH_LIMITS.ops,
   /** Bytes of one batch's ops as JSON. */
-  batchBytes: 4_000_000,
+  batchBytes: BATCH_LIMITS.json,
   /**
    * UTF-8 bytes of one batch's row in the edit log: its ops and what they replace. Cloudflare stores
    * at most 8 MB in a row (https://developers.cloudflare.com/durable-objects/platform/limits/, read
@@ -553,10 +555,11 @@ export class Room {
       return reject(
         by.role === 'viewer' ? 'Viewers cannot edit.' : !this.writable ? READ_ONLY : `Update ${PRODUCT_NAME} to edit this song.`,
       );
-    if (!Array.isArray(b.ops) || b.ops.length === 0 || b.ops.length > LIMITS.batchOps) return reject('Bad batch size.');
+    if (!Array.isArray(b.ops) || b.ops.length === 0) return reject('Bad batch size.');
+    if (b.ops.length > LIMITS.batchOps) return reject(BATCH_TOO_BIG);
     const ops = b.ops as Op[];
     const text = JSON.stringify(ops);
-    if (text.length > LIMITS.batchBytes) return reject('Batch too large.');
+    if (text.length > LIMITS.batchBytes) return reject(BATCH_TOO_BIG);
     for (const op of ops) {
       if (!op || typeof op !== 'object' || typeof op.k !== 'string' || Object.keys(op).some((x) => x !== 'k' && x !== 'v') || !validOp(op))
         return reject('Bad op.');
@@ -583,8 +586,7 @@ export class Room {
       const prevText = JSON.stringify([...prev]);
       const authorText = JSON.stringify(author);
       // `prev` can be far larger than the ops: deleting a bar is one short op per note it held.
-      if ([song, id, authorText, text, prevText].reduce((n, s) => n + utf8Bytes(s), 0) > LIMITS.logRowBytes)
-        return reject('It changes too much at once. Make the change in smaller parts, a few sections or one track at a time.');
+      if ([song, id, authorText, text, prevText].reduce((n, s) => n + utf8Bytes(s), 0) > LIMITS.logRowBytes) return reject(BATCH_TOO_BIG);
       const logBytes = Number(row.logBytes) + text.length + prevText.length;
       if (logBytes > LIMITS.logBytes) return reject('This song’s history is full. Make a copy and share that instead.');
       for (const op of ops) {

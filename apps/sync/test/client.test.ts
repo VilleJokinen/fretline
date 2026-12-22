@@ -2,8 +2,8 @@
 
 import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
-import { insertBar, setFret, validate } from '@fretline/song-core';
-import { keysToObject, shareKeys, type ServerMsg } from '@fretline/song-core/live';
+import { insertBar, setFret, validate, type Op } from '@fretline/song-core';
+import { BATCH_LIMITS, BATCH_TOO_BIG, keysToObject, shareKeys, type ServerMsg } from '@fretline/song-core/live';
 import { SharedConnection, type ConnectionState, type SharedSong } from '../../desktop/src/shared/client.ts';
 import { Hub, type Conn } from '../src/hub.ts';
 import { Room, type Sql } from '../src/room.ts';
@@ -90,6 +90,7 @@ async function setup() {
     };
     const states: ConnectionState[] = [];
     const seen: number[] = [];
+    const notices: string[] = [];
     let socket: FakeSocket | null = null;
     const c = new SharedConnection(
       shared,
@@ -99,11 +100,11 @@ async function setup() {
         state: (s) => states.push(s),
         members: () => {},
         presence: () => {},
-        notice: () => {},
+        notice: (m) => notices.push(m),
       },
       () => (socket = new FakeSocket(hub)) as unknown as WebSocket,
     );
-    return { c, states, seen, socket: () => socket! };
+    return { c, states, seen, notices, socket: () => socket! };
   };
   return { room, ownerKey, bandKey, client };
 }
@@ -181,6 +182,30 @@ describe('SharedConnection with the sync server', () => {
     expect(song.sections[0].bars).toHaveLength(7);
     expect(validate(song).diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
     for (const { c } of five) c.close();
+  });
+
+  test('a change over the size limit is refused before it is sent, and nothing is left to send again', async () => {
+    const { room, ownerKey, client } = await setup();
+    const a = client(ownerKey, 'ville');
+    await until(() => a.c.editable);
+    const before = JSON.stringify(a.c.doc!.song);
+    let sent = 0;
+    const send = a.socket().send.bind(a.socket());
+    a.socket().send = (s) => (sent++, send(s));
+    const beats = (n: number, text: string): Op[] => Array.from({ length: n }, (_, i) => ({ k: `beat/x${i}/gtr/0`, v: { d: 4, text } }));
+    // Too long, then too many. Without the check the first is over the server's message limit.
+    expect(JSON.stringify(beats(25_000, 'x'.repeat(200))).length).toBeGreaterThan(5_000_000);
+    expect(a.c.ops(beats(25_000, 'x'.repeat(200)))).toBe('tooBig');
+    expect(a.c.ops(beats(BATCH_LIMITS.ops + 1, 'x'))).toBe('tooBig');
+    expect(sent).toBe(0);
+    expect(a.notices).toEqual(Array(2).fill(`An edit didn’t go through: ${BATCH_TOO_BIG}`));
+    expect(a.c.doc!.pending).toEqual([]);
+    expect(JSON.stringify(a.c.doc!.song)).toBe(before);
+    // The next edit works as usual.
+    a.c.edit(fret(a.c, 0, 9));
+    await until(() => room.seqOf('song1') === 1 && a.c.doc!.pending.length === 0);
+    expect(fretAt(a.c, 0)).toBe(9);
+    a.c.close();
   });
 
   test('a bad key ends in gone', async () => {

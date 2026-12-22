@@ -1,8 +1,9 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import type { App } from '../app.svelte.ts';
 
   /** onDone: the user looped a part at another speed (the hint is turned off for good, but stays up to say so). */
-  let { app, onDone, onClose }: { app: App; onDone: () => void; onClose: () => void } = $props();
+  let { app, phone, onDone, onClose }: { app: App; phone: boolean; onDone: () => void; onClose: () => void } = $props();
   const keep = (e: MouseEvent) => e.preventDefault();
 
   // One step at a time, following what the user has done so far.
@@ -11,7 +12,8 @@
 
   // Looped a part at another speed once: the hint has done its job, for good.
   $effect(() => {
-    if (step === 'done') onDone();
+    // Untracked: onDone reads and writes the settings, which would run this again without end.
+    if (step === 'done') untrack(onDone);
   });
   const hide = () => {
     app.updateSettings((s) => (s.display.practiceHint = false));
@@ -20,19 +22,27 @@
 </script>
 
 <!-- First run in Play mode: how to loop a part and slow it down. Goes away once done, or with Got it. -->
-<div class="practice-hint" role="note" aria-label="How to practise a part">
+<div class="practice-hint" class:phone role="note" aria-label="How to practise a part">
   {#if step === 'pick'}
-    <span><b>Practise a part:</b> click a section at the bottom{section ? ` (like ${section.name})` : ''}, or drag across bars in the tab.</span>
+    <span
+      ><b>Practise a part:</b>
+      {phone ? 'tap' : 'click'} a section at the bottom{section ? ` (like ${section.name})` : ''}{phone ? '.' : ', or drag across bars in the tab.'}</span
+    >
   {:else if step === 'loop'}
-    <span><b>Now loop it:</b> press <b>Loop</b> (<kbd>L</kbd>), then <kbd>Space</kbd> to play.</span>
+    <!-- Already playing: Space would pause it. -->
+    <span
+      ><b>Now loop it:</b> press <b>Loop</b>{#if !phone}{' '}(<kbd>L</kbd>){/if}{#if app.playing}. It repeats until you turn Loop off.{:else if phone}, then
+        play.{:else}, then <kbd>Space</kbd> to play.{/if}</span
+    >
   {:else if step === 'speed'}
     <span
-      ><b>Slow it down:</b> <b>−</b> and <b>+</b> set the speed, or <b>Trainer</b> (<kbd>T</kbd>) starts slow and speeds up each time round.</span
+      ><b>Slow it down:</b> <b>−</b> and <b>+</b> set the speed, or
+      {#if phone}<b>Speed trainer</b> in the ⋮ menu{:else}<b>Trainer</b> (<kbd>T</kbd>){/if} starts slow and speeds up each time round.</span
     >
   {:else}
     <span><b>That's it.</b> The loop plays at {Math.round(app.speed * 100)} %. Settings → General brings these tips back.</span>
   {/if}
-  {#if step === 'pick' || step === 'speed'}<span class="dim"><kbd>Space</kbd> plays and pauses</span>{/if}
+  {#if !phone && (step === 'pick' || step === 'speed')}<span class="dim"><kbd>Space</kbd> plays and pauses</span>{/if}
   <button class="ghost hide" onmousedown={keep} onclick={hide} title="Don't show this again">Got it</button>
 </div>
 
@@ -64,5 +74,12 @@
   }
   .hide {
     margin-left: auto;
+  }
+  /* Phone: one text and the button beside it, so the hint stays low. */
+  .phone {
+    flex-wrap: nowrap;
+  }
+  .phone .hide {
+    flex: none;
   }
 </style>
