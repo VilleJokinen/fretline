@@ -67,7 +67,7 @@ Found by reading the code. The policy describes the intended behaviour; each ite
 7. **Purchases are not built yet.** The `purchases` table exists but nothing writes it until the Polar webhook (E3). The policy describes the E3 design; check it against what E3 stores (for example, whether the Polar customer email is stored as well as the order id).
 8. **Contacting GitHub was not in any privacy note.** docs/22 says "the server is contacted only for shared songs and nothing else is sent", but the desktop app checks GitHub for updates at startup (on by default, `settings.updates.checkAtStartup`) and downloads the sound pack, transcription model and MCP component from GitHub Releases, and the browser version is hosted on GitHub Pages. The policy now lists GitHub. If the repository goes private, these downloads and the update endpoint must move anyway (to Cloudflare, say), and the policy should then name that host instead.
 9. **Cloudflare request logs.** The policy says the server does not log request contents or tokens. That holds for the code (`console.log` writes only fixed messages). It also needs Workers Logs / Logpush left off or configured to drop headers and bodies, which is a dashboard setting, not code (docs/28 §7).
-10. **Durable Object backups.** The policy says rooms have a 30-day recovery window like D1. Durable Objects with SQLite storage do have 30-day point-in-time recovery, but R2 objects (recordings) are deleted at once unless bucket versioning is on. Confirm and adjust the backups row.
+10. **Cloud backup copies the app leaves behind.** Songs that disappear from the library all at once, or after Pro or Bands has ended, are not deleted from the cloud backup, and the app doesn't list those copies: the user would have to restore them and delete them again, with an active plan. The policy says so and offers deletion on request. A list with a Delete button in Settings → Account would be better.
 11. **Display names are not "settings only".** The profile name and colour are copied to every room the user joins and stay there until changed or the member leaves. The policy says so; just note that renaming in Settings reaches a room only when the app sends `POST /me`, so check that it does this for every room, not only the open one.
 
 ## Open questions for the lawyer
@@ -111,3 +111,9 @@ Found by reading the code. The policy describes the intended behaviour; each ite
 
 18. **Address.** May the controller's address be a business address or PO box rather than a home address, for the privacy policy, the withdrawal form and the DSA contact?
 19. **Renewal reminders.** Does Finnish or other EU law require a reminder before a yearly renewal, and does Polar send one?
+
+**Cloud backup**
+
+20. **Backup without a switch.** Signing in with Pro or Bands starts the cloud backup of the user's own songs, and there is no setting to turn it off. Is contract (art. 6(1)(b)) the right basis when the user didn't ask for it separately, and is telling them in the policy and in Settings enough, or must the app ask first or offer a switch (art. 25, data protection by default)?
+21. **Backups after the plan ends.** The copies are kept for as long as the account exists, also after Pro is refunded or Bands ends, so that people can still restore their songs. Is that compatible with storage limitation (art. 5(1)(e)), or should they be deleted some time after the plan ends, with a warning?
+22. **Backup in the terms.** `terms.md` covers accounts and Bands but doesn't describe the cloud backup, which also comes with Pro. Should it, for example that it is a convenience and not a guarantee?
