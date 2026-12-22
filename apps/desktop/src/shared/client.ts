@@ -112,6 +112,15 @@ export function parseInvite(text: string): Invite | null {
   }
 }
 
+/** Words for an error the sync server didn't explain: a proxy, an outage or the wrong address. */
+export function syncStatusMessage(status: number): string {
+  if (status === 404 || status === 405)
+    return 'The sync server doesn’t know this. Check its address in Settings → Sharing, or update the server.';
+  if (status === 429) return 'Too many requests to the sync server. Wait a minute and try again.';
+  if (status >= 500) return `The sync server has a problem right now (${status}). Your songs are safe here; try again in a few minutes.`;
+  return `The sync server refused the request (${status}).`;
+}
+
 async function call<T>(url: string, method: string, body: unknown, headers: Record<string, string> = {}): Promise<T> {
   let res: Response;
   try {
@@ -120,7 +129,7 @@ async function call<T>(url: string, method: string, body: unknown, headers: Reco
     throw new ShareError('Can’t reach the sync server. Check your connection and the server address.');
   }
   const json = (await res.json().catch(() => ({}))) as { error?: string };
-  if (!res.ok) throw new ShareError(json.error ?? `The sync server said ${res.status}.`, res.status);
+  if (!res.ok) throw new ShareError(json.error ?? syncStatusMessage(res.status), res.status);
   return json as T;
 }
 
@@ -268,7 +277,7 @@ export async function uploadTake(
     throw new ShareError('Can’t reach the sync server to share the take.');
   }
   const json = (await res.json().catch(() => ({}))) as TakeInfo & { error?: string };
-  if (!res.ok) throw new ShareError(json.error ?? `The sync server said ${res.status}.`);
+  if (!res.ok) throw new ShareError(json.error ?? syncStatusMessage(res.status), res.status);
   return json;
 }
 
@@ -282,7 +291,7 @@ export async function downloadTake(s: SharedSong, id: string): Promise<Uint8Arra
   }
   if (!res.ok) {
     const json = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new ShareError(json.error ?? `The sync server said ${res.status}.`);
+    throw new ShareError(json.error ?? syncStatusMessage(res.status), res.status);
   }
   return new Uint8Array(await res.arrayBuffer());
 }
