@@ -11,6 +11,6 @@ bun run site:preview      # serves dist/
 - **Names, links and prices:** `src/site.config.ts` only. The product name, domain, support email, download and checkout URLs and the Mac waiting-list endpoint are placeholders there.
 - **Changelog:** generated from the repository's `CHANGELOG.md` at build time (released versions only).
 - **Legal pages:** rendered from `legal/*.md` at the repository root; file names are in `LEGAL_PAGES`. A missing file shows "coming soon".
-- **Screenshots:** `public/screenshots/`, taken from the browser build. Start it with `bun run dev:web`, then run `bun run site:screenshots` (set `APP_URL` for another address).
+- **Screenshots:** `public/screenshots/`, taken from the browser build. Start it with `bun run dev:web`, then run `bun run site:screenshots` (set `APP_URL` for another address). It also writes WebP copies at full and half width, which pages serve before the PNGs; after replacing a PNG by hand, run `bun run site:webp`.
 
 Cloudflare Pages settings: build command `bun install && bun run site:build`, output directory `apps/site/dist`.
