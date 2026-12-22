@@ -654,6 +654,8 @@ export function scoreToSong(score: alphaTab.model.Score, options: ImportOptions 
   // Sections in the order they are first played.
   const firstOrder = [...new Set(sequence)];
   const sectionOf = new Map<number, Section>();
+  // What each bar should play at, for the carry-over check below.
+  const meant = new Map<Section['bars'][number], { ts: Song['timeSignature']; tempo: number }>();
   let prevTempo = song.tempo;
   let prevTs = song.timeSignature;
   for (const si of firstOrder) {
@@ -688,6 +690,7 @@ export function scoreToSong(score: alphaTab.model.Score, options: ImportOptions 
         if (ctx.staff.bars[idx]?.voices.slice(1).some((v) => !v.isEmpty)) losses.add('{n} bar{s} {have} a second voice that is left out');
       }
       if (Object.keys(tracks).length) bar.tracks = tracks;
+      meant.set(bar, { ts, tempo });
       section.bars.push(bar);
     }
     sectionOf.set(si, section);
@@ -713,6 +716,7 @@ export function scoreToSong(score: alphaTab.model.Score, options: ImportOptions 
   // The arrangement is only needed when it differs from the sections in order.
   if (arrangement.length === song.sections.length && arrangement.every((id, i) => id === song.sections[i]!.id)) delete song.arrangement;
   else song.arrangement = arrangement;
+  writeCarriedOver(song, meant);
 
   // Repair what the validator would refuse, then check.
   let result = validate(song);
@@ -737,6 +741,36 @@ export function scoreToSong(score: alphaTab.model.Score, options: ImportOptions 
     throw new ImportError(`the converted song is not valid: ${first?.message ?? 'unknown error'}`, result);
   }
   return { song, warnings: losses.lines() };
+}
+
+/**
+ * A bar without its own time signature takes the one before it in written order, and a bar
+ * without its own tempo takes the one before it in played order. Sections are written in the
+ * order they are first played, so a part played again after another one (a repeat or jump back)
+ * would keep where that other part ended. Write the time signature or tempo out on each bar where
+ * that differs from what the file has there.
+ */
+function writeCarriedOver(song: Song, meant: Map<Section['bars'][number], { ts: Song['timeSignature']; tempo: number }>): void {
+  const byId = new Map(song.sections.map((s) => [s.id, s]));
+  const entries = (song.arrangement ?? song.sections.map((s) => s.id)).map((id) => byId.get(id)!);
+  let ts = song.timeSignature;
+  for (const section of entries) {
+    for (const bar of section.bars) {
+      const want = meant.get(bar)!.ts;
+      if (bar.timeSignature) ts = bar.timeSignature;
+      else if (ts[0] !== want[0] || ts[1] !== want[1]) ts = bar.timeSignature = want;
+    }
+  }
+  let tempo = song.tempo;
+  for (const section of entries) {
+    for (let pass = 0; pass < (section.repeat ?? 1); pass++) {
+      for (const bar of section.bars) {
+        const want = meant.get(bar)!.tempo;
+        if (bar.tempo !== undefined) tempo = bar.tempo;
+        else if (tempo !== want) tempo = bar.tempo = want;
+      }
+    }
+  }
 }
 
 function getPath(root: unknown, ptr: string): unknown {
