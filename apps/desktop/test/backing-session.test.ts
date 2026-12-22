@@ -50,7 +50,7 @@ test('clips that could not be read are not replaced by an import', async () => {
     finish: async () => file('new'),
     cancel: async () => {},
     delete: async () => {},
-    decode: async () => new Promise(() => {}),
+    decode: async () => ({ numberOfChannels: 1, getChannelData: () => new Float32Array(480) }),
   };
   const app = { current: { id: 'song', source: 'imported' }, timeline: { totalMs: 1000 }, score: {}, speed: 1, notify() {} };
   const s = new BackingSession(app as never, backend as never);
