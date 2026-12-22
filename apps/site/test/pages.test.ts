@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadPosts, parseFrontMatter } from '../src/lib/content.ts';
 import { COMPARISON } from '../src/site.config.ts';
 import { CARDS } from '../scripts/og-images.ts';
+import { SHOTS_DIR, WEBP_WIDTHS, webpName } from '../scripts/webp.ts';
 
 const SITE = join(import.meta.dirname, '..');
 
@@ -61,5 +62,20 @@ describe('sitemap routes', () => {
     expect(routeFromFile('/pages/blog/[slug].astro')).toBeNull();
     expect(routeFromFile('/pages/404.astro')).toBeNull();
     expect(routeFromFile('/pages/sitemap.xml.ts')).toBeNull();
+  });
+});
+
+describe('screenshots', () => {
+  test('every screenshot has its WebP copies (bun run site:webp)', () => {
+    const pngs = readdirSync(SHOTS_DIR).filter((f) => f.endsWith('.png'));
+    expect(pngs.length).toBeGreaterThan(0);
+    for (const png of pngs) {
+      for (const w of WEBP_WIDTHS) {
+        const file = join(SHOTS_DIR, webpName(png, w));
+        expect(existsSync(file)).toBe(true);
+        const head = readFileSync(file).subarray(0, 12).toString('latin1');
+        expect(head.startsWith('RIFF') && head.endsWith('WEBP')).toBe(true);
+      }
+    }
   });
 });

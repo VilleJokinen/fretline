@@ -10,7 +10,8 @@
     "preview": "bun --bun astro preview",
     "check": "bun --bun astro check",
     "screenshots": "bun scripts/screenshots.ts",
-    "og": "bun scripts/og-images.ts"
+    "og": "bun scripts/og-images.ts",
+    "webp": "bun scripts/webp.ts"
   },
   "dependencies": {
     "astro": "7.5.2",
