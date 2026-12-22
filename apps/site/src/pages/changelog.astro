@@ -5,6 +5,8 @@ import { REPO_ROOT } from '../lib/repo.ts';
 import { PRODUCT_NAME, WORKING_NAME } from '../site.config.ts';
 
 const releases = loadChangelog(REPO_ROOT, WORKING_NAME, PRODUCT_NAME);
+// The newest releases are shown whole; older ones show their summary line, with the changes folded away.
+const OPEN_RELEASES = 3;
 const fmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 ---
 
@@ -24,18 +26,45 @@ const fmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', ye
       </ul>
     </nav>
     <div class="releases">
-      {releases.map((r) => (
+      {releases.map((r, i) => (
         <section class="release" aria-labelledby={r.id}>
           <h2 id={r.id}>
             {r.version}
             {r.date && <time datetime={r.date}>{fmt.format(new Date(`${r.date}T00:00:00Z`))}</time>}
           </h2>
-          <div class="prose" set:html={r.html} />
+          {i < OPEN_RELEASES || !r.rest ? (
+            <div class="prose" set:html={r.html} />
+          ) : (
+            <>
+              {r.lead && <div class="prose" set:html={r.lead} />}
+              <details>
+                <summary>
+                  {r.items === 1 ? '1 change' : `${r.items} changes`} in {r.version}
+                </summary>
+                <div class="prose" set:html={r.rest} />
+              </details>
+            </>
+          )}
         </section>
       ))}
     </div>
   </div>
 </Base>
+
+<script>
+  // A link to a heading inside a folded release (#v0-9-0-fixed) opens it first.
+  function openTarget() {
+    const id = decodeURIComponent(location.hash.slice(1));
+    const el = id ? document.getElementById(id) : null;
+    const details = el?.closest('details');
+    if (details && !details.open) {
+      details.open = true;
+      el!.scrollIntoView();
+    }
+  }
+  openTarget();
+  window.addEventListener('hashchange', openTarget);
+</script>
 
 <style>
   .layout {
@@ -104,6 +133,21 @@ const fmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', ye
     font-size: 1rem;
     font-weight: 400;
     color: var(--text-dim);
+  }
+  details {
+    margin: 0.5rem 0 1rem;
+  }
+  summary {
+    cursor: pointer;
+    color: var(--text-dim);
+    padding: 0.25rem 0;
+    width: fit-content;
+  }
+  summary:hover {
+    color: var(--accent);
+  }
+  details[open] summary {
+    margin-bottom: 0.5rem;
   }
   .release .prose > :global(p:first-child) {
     font-size: 1.05rem;

@@ -54,6 +54,16 @@ Summary line.
     expect(b!.html).not.toContain('example.com');
   });
 
+  test('splits the summary line from the change groups', () => {
+    const [a, b] = parseChangelog(md);
+    expect(a!.lead.trim()).toBe('<p>Summary line.</p>');
+    expect(a!.rest).toContain('<h3 id="v1-2-0-fixed">Fixed</h3>');
+    expect(a!.rest).not.toContain('Summary line');
+    expect(a!.items).toBe(2);
+    expect(b!.lead).toBe('');
+    expect(b!.items).toBe(1);
+  });
+
   test('the real CHANGELOG.md parses and the working name is replaced', () => {
     const releases = loadChangelog(findRepoRoot(SITE), WORKING_NAME, 'Renamed');
     expect(releases.length).toBeGreaterThan(5);
