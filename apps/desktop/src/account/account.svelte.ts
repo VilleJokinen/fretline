@@ -12,6 +12,8 @@ export interface TokenStore {
   set(name: 'session' | 'revoke', value: string | null): Promise<void>;
   /** Desktop: save the data export as a file and return its path. Browsers download it instead. */
   saveExport?(text: string): Promise<string>;
+  /** Desktop: open an https page (checkout, manage plan) in the default browser. Browsers open a tab. */
+  openPage?(url: string): Promise<void>;
 }
 
 export class LocalTokens implements TokenStore {
@@ -79,6 +81,8 @@ export class Account {
   step = $state<'email' | 'code'>('email');
   pendingEmail = $state('');
   deleting = $state(false);
+  /** A checkout or plan page was opened; the window's next focus refreshes the plan. */
+  awaitingPurchase = $state(false);
   busy = $state(false);
   error = $state('');
   notice = $state('');
@@ -99,6 +103,42 @@ export class Account {
   /** Owns Pro, by a certificate signed for this account. */
   get pro(): boolean {
     return !!this.cert?.pro && this.cert.sub === this.saved?.accountId;
+  }
+
+  /** The signed-in account's id (for checkout links), or null. */
+  get accountId(): string | null {
+    return this.status === 'signedIn' ? (this.saved?.accountId ?? null) : null;
+  }
+
+  /**
+   * Restore purchase: fetch a fresh certificate now and say what it holds. For after a checkout,
+   * a purchase on another device, or a refund.
+   */
+  async restore(): Promise<void> {
+    this.error = this.notice = '';
+    if (this.status !== 'signedIn') return;
+    this.busy = true;
+    try {
+      const token = await this.tokens.get('session').catch(() => null);
+      if (!this.saved || !token) return;
+      const api = this.api(this.saved.server);
+      if (this.o.dev && (!this.saved.devKey || !this.cert)) await this.fetchDevKey(api);
+      await this.setCert(await api.cert(token));
+      const bands = this.bandsUntil !== null && this.bandsUntil > this.now();
+      this.notice =
+        this.pro || bands
+          ? `Up to date: ${[this.pro ? 'Pro' : '', bands ? 'Bands' : ''].filter(Boolean).join(' and ')} on this account.`
+          : `No purchase found for ${this.email}. If you bought with another address, sign in with that one.`;
+    } catch (e) {
+      if (e instanceof AccountApiError && e.status === 401) {
+        await this.clearLocal();
+        this.notice = 'You were signed out. Sign in again to restore your purchase.';
+      } else if (e instanceof AccountApiError && e.status === 0)
+        this.error = "Can't reach the server. Pro keeps working offline; try again when you're online.";
+      else this.fail(e);
+    } finally {
+      this.busy = false;
+    }
   }
 
   get bandsUntil(): number | null {
@@ -282,6 +322,30 @@ export class Account {
       if (e instanceof AccountApiError && e.status === 0) return;
     }
     await this.tokens.set('revoke', null).catch(() => {});
+  }
+
+  /** Open a checkout or plan page (docs/31): the default browser on desktop, a new tab in the browser build. */
+  async openPage(url: string): Promise<void> {
+    this.error = '';
+    this.awaitingPurchase = true;
+    try {
+      if (this.tokens.openPage) await this.tokens.openPage(url);
+      else {
+        // Not the 'noopener' feature: with it, window.open always returns null and success can't be told.
+        const w = window.open(url, '_blank');
+        if (!w) throw new Error(`Couldn't open a new tab. Open ${url} yourself.`);
+        w.opener = null;
+      }
+    } catch (e) {
+      this.fail(e);
+    }
+  }
+
+  /** Back in the app after a checkout page was opened: fetch the new certificate once. */
+  async backFromCheckout(): Promise<void> {
+    if (!this.awaitingPurchase || this.status !== 'signedIn') return;
+    this.awaitingPurchase = false;
+    await this.restore();
   }
 
   /** Everything the server keeps about the account, as JSON text. */

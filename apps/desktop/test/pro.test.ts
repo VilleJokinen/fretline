@@ -118,3 +118,14 @@ for (const gating of [false, true]) {
     });
   });
 }
+
+describe('checkout links', () => {
+  test('one base, the plan and the account id', async () => {
+    const { checkoutUrl, manageUrl, CHECKOUT_URL } = await import('../src/account/checkout.ts');
+    expect(CHECKOUT_URL).toBe('https://example.com/checkout/');
+    expect(checkoutUrl('pro', 'abc123')).toBe('https://example.com/checkout/pro?customer_external_id=abc123');
+    expect(checkoutUrl('bands', 'abc123')).toBe('https://example.com/checkout/bands?customer_external_id=abc123');
+    expect(manageUrl('a b')).toBe('https://example.com/checkout/manage?customer_external_id=a+b');
+    expect(checkoutUrl('pro', 'x', 'https://shop.test/buy/')).toBe('https://shop.test/buy/pro?customer_external_id=x');
+  });
+});

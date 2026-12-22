@@ -128,6 +128,55 @@ describe('account store', () => {
     expect(await verifyCert(saved.cert, { dev: t.keys.publicKey })).not.toBeNull();
   });
 
+  test('Restore purchase fetches the certificate now and says what it found', async () => {
+    const t = await setup();
+    const a = t.make();
+    await t.signIn(a);
+    const me = await t.accounts.auth(await t.tokens.get('session'));
+    expect(a.accountId).toBe(me.account.id);
+    await a.restore();
+    expect(a.pro).toBe(false);
+    expect(a.notice).toContain('No purchase found for ville@example.com');
+
+    await t.accounts.setEntitlements(me.account.id, { pro: true, bandsUntil: null });
+    await a.restore();
+    expect(a.pro).toBe(true);
+    expect(a.notice).toBe('Up to date: Pro on this account.');
+
+    t.setOnline(false);
+    await a.restore();
+    expect(a.pro).toBe(true);
+    expect(a.error).toContain("Can't reach the server");
+    expect(a.busy).toBe(false);
+  });
+
+  test('coming back from a checkout page refreshes the plan once', async () => {
+    const t = await setup();
+    const a = t.make();
+    await t.signIn(a);
+    const opened: string[] = [];
+    Object.assign(t.tokens, { openPage: async (url: string) => void opened.push(url) });
+    await a.openPage('https://example.com/checkout/pro?account=x');
+    expect(opened).toEqual(['https://example.com/checkout/pro?account=x']);
+    expect(a.awaitingPurchase).toBe(true);
+    const me = await t.accounts.auth(await t.tokens.get('session'));
+    await t.accounts.setEntitlements(me.account.id, { pro: true, bandsUntil: null });
+    await a.backFromCheckout();
+    expect(a.pro).toBe(true);
+    expect(a.awaitingPurchase).toBe(false);
+    a.notice = '';
+    await a.backFromCheckout(); // a later focus does nothing
+    expect(a.notice).toBe('');
+  });
+
+  test('no account id while signed out', async () => {
+    const a = new mod.Account(new MemoryStore(), new mod.MemoryTokens(), { server: () => SERVER, deviceLabel: 'x' });
+    await a.load();
+    expect(a.accountId).toBeNull();
+    await a.restore();
+    expect(a.notice).toBe('');
+  });
+
   test('a refund reaches the app at the next online refresh', async () => {
     const t = await setup();
     const a = t.make();
