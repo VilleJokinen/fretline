@@ -83,6 +83,7 @@ import { clipsBytes, parseClips, serializeClips, type ClipsFile } from './backin
 import {
   BrowserLibrary,
   isNewSong,
+  isTestSong,
   markOpened,
   prepare,
   searchLibrary,
@@ -225,7 +226,9 @@ export class App {
   /** Entries the list shows: without the bundled examples if hidden, in the chosen order. */
   readonly listed = $derived(
     sortEntries(
-      this.settings.library.showExamples ? this.entries : this.entries.filter((e) => e.source !== 'builtin'),
+      this.entries.filter((e) =>
+        e.source !== 'builtin' ? true : this.settings.library.showExamples && (this.settings.library.showTestSongs || !isTestSong(e)),
+      ),
       this.settings.library.sort,
       this.lastPracticed,
     ),

@@ -72,7 +72,7 @@ With `fast-check`:
 
 ### Browser build (Playwright)
 
-`apps/desktop/e2e/*.e2e.ts`, run with `bun run test:e2e` (first time: `bunx playwright install chromium`). Playwright builds the app and serves it with `vite preview`; the browser build uses the bundled fixtures as its library and IndexedDB for imports. It covers:
+`apps/desktop/e2e/*.e2e.ts`, run with `bun run test:e2e` (first time: `bunx playwright install chromium`). Playwright builds the app and serves it with `vite preview`; the browser build uses the bundled fixtures as its library and IndexedDB for imports. It is built with `VITE_TEST_SONGS=1`, which lists the technique-sheet test songs (fixtures with no difficulty); release builds hide them unless Settings → General → Developer → Show test songs is on. It covers:
 
 - every bundled example renders with no page or console errors;
 - library search, import (valid; invalid and unsupported files refused with a message), persistence across reload, removal;

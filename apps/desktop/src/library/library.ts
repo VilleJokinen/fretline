@@ -182,6 +182,11 @@ export function fuzzyScore(query: string, text: string): number {
 /** The demo a new library opens with and the library's "Open a demo song" opens: short, with sections to loop. */
 export const STARTER_DEMO_ID = 'builtin:claude-m0-three-section-song';
 
+/** A bundled test song: a technique sheet (test fixture, no difficulty), hidden unless the developer setting is on. */
+export function isTestSong(e: SongEntry): boolean {
+  return e.source === 'builtin' && !e.difficulty;
+}
+
 /**
  * Order among the bundled examples: the starter demo, then the playable demos by difficulty,
  * then the technique sheets (test fixtures with no difficulty). Other songs rank 0.
