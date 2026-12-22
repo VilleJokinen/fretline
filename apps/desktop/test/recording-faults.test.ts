@@ -234,7 +234,13 @@ function setup(opts: { devices?: InputDevice[]; failOpen?: string } = {}) {
     spoolDiscard: async (id: string) => void spools.delete(id),
   };
   const settings = {
-    recording: { device: null as string | null, deviceName: null as string | null, channel: 'mix', offsets: {} as Record<string, number> },
+    recording: {
+      device: null as string | null,
+      deviceName: null as string | null,
+      channel: 'mix',
+      offsets: {} as Record<string, number>,
+      calibrations: {} as Record<string, unknown>,
+    },
   };
   const app = {
     current: { id: 'song', source: 'imported' },
@@ -368,10 +374,13 @@ describe('the input fails', () => {
     t.settings.recording.device = 'in:old';
     t.settings.recording.deviceName = 'Microphone (2- Line 6 G2X)';
     t.settings.recording.offsets = { 'in:old': -14 };
+    const cal = { offsetMs: -14, spreadMs: 0.2, used: 10, total: 10, at: '2026-12-20T10:00:00.000Z' };
+    t.settings.recording.calibrations = { 'in:old': cal };
     await t.rec.setOpen(true);
     expect(t.opened).toEqual(['in:new']);
     expect(t.settings.recording.device).toBe('in:new');
     expect(t.settings.recording.offsets['in:new']).toBe(-14);
+    expect(t.settings.recording.calibrations['in:new']).toEqual(cal);
     expect(t.rec.input?.name).toBe('Microphone (3- Line 6 G2X)');
     await t.rec.setOpen(false);
   });
