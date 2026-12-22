@@ -1,4 +1,25 @@
-// Fretline sync server (docs/22). Deploy: see README.md. Nothing here is deployed by CI.
+// Fretline sync server (docs/22). Nothing here is deployed by CI. Runbook: README.md, "Deploy".
+//
+// Three setups:
+// - top level: local development only (`bun run dev`, the e2e tests). Its D1 id is a placeholder,
+//   so a plain `wrangler deploy` without `--env` fails instead of deploying something half set up.
+// - env.staging: for trying a deploy, the smoke test and dev builds of the app.
+// - env.production: what release builds talk to.
+// Each environment is its own Worker, so it has its own Durable Object namespace (rooms), its own
+// D1 database, its own R2 buckets and its own secrets. Nothing is shared between them.
+//
+// `bun scripts/setup.ts <staging|production>` creates the D1 databases and R2 buckets, prints the ids
+// to paste below and checks the secrets. Secrets are never in this file:
+//
+// | Secret               | What it is for                                    | How to make it                                  |
+// |----------------------|---------------------------------------------------|-------------------------------------------------|
+// | ENTITLEMENT_KEY      | Signs Pro/Bands certificates (Ed25519, docs/28)   | `bun scripts/entitlement-key.ts`; one per env   |
+// | RESEND_API_KEY       | Sends sign-in codes by mail                       | Resend dashboard → API Keys, "Sending access"   |
+// | POLAR_WEBHOOK_SECRET | Checks that a purchase webhook came from Polar    | Polar → Settings → Webhooks, the `whsec_…` shown |
+// | ADMIN_TOKEN          | Support tools under /api/admin (32+ characters)   | `bun scripts/admin.ts token`                    |
+//
+// Set one with `bunx wrangler@4.173.1 secret put <NAME> --env <staging|production>`. Rotating each:
+// README.md, "Rotating secrets". CREATE_TOKEN (optional) only matters on a server without accounts.
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "fretline-sync",
@@ -8,11 +29,17 @@
     "bindings": [{ "name": "ROOMS", "class_name": "RoomObject" }],
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomObject"] }],
-  // Takes' audio (docs/22#takes). Create once: bunx wrangler@4.173.1 r2 bucket create fretline-takes --jurisdiction eu
+  // Takes' audio (docs/22#takes) and cloud backups of personal songs.
   "r2_buckets": [{ "binding": "TAKES", "bucket_name": "fretline-takes", "jurisdiction": "eu" }],
-  // Accounts (docs/28). Create once: bunx wrangler@4.173.1 d1 create fretline-accounts --jurisdiction eu
-  // and put the printed id here. `wrangler dev` uses a local copy and needs no id.
-  "d1_databases": [{ "binding": "ACCOUNTS", "database_name": "fretline-accounts", "database_id": "00000000-0000-0000-0000-000000000000" }],
+  // Accounts (docs/28). `wrangler dev` uses a local copy and needs no id. Schema: migrations/.
+  "d1_databases": [
+    {
+      "binding": "ACCOUNTS",
+      "database_name": "fretline-accounts",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations",
+    },
+  ],
   // Daily clean-up of expired sign-in codes, rate counters and idle sessions.
   "triggers": { "crons": ["17 3 * * *"] },
   "vars": {
@@ -27,11 +54,81 @@
     "MAIL_FROM": "",
     "MAIL_PER_DAY": "90",
   },
-  // Secrets for accounts: ENTITLEMENT_KEY (make one with `bun scripts/entitlement-key.ts`) and
-  // RESEND_API_KEY. Without them accounts answer 503 and the rest of the server works as before.
-  // ADMIN_TOKEN (secret, optional): support tools (README, Admin); make one with `bun scripts/admin.ts token`.
-  // POLAR_WEBHOOK_SECRET (secret): the Polar webhook endpoint's whsec_… secret (README, Payments).
   // POLAR_PRODUCTS (var, optional): "<product id>=pro,<product id>=bands"; product metadata works too.
-  // CREATE_TOKEN (secret, optional): when set, making a song shared needs it. Set with
-  //   bunx wrangler@4.173.1 secret put CREATE_TOKEN
+  // CREATE_TOKEN (secret, optional): when set, making a song shared needs it (servers without accounts).
+
+  "env": {
+    "staging": {
+      "name": "fretline-sync-staging",
+      "workers_dev": true,
+      "observability": { "enabled": true },
+      "durable_objects": {
+        "bindings": [{ "name": "ROOMS", "class_name": "RoomObject" }],
+      },
+      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomObject"] }],
+      "r2_buckets": [
+        { "binding": "TAKES", "bucket_name": "fretline-takes-staging", "jurisdiction": "eu" },
+        // Server backups (rooms and the accounts database), used once the backup job lands.
+        { "binding": "BACKUPS", "bucket_name": "fretline-backups-staging", "jurisdiction": "eu" },
+      ],
+      "d1_databases": [
+        {
+          "binding": "ACCOUNTS",
+          "database_name": "fretline-accounts-staging",
+          // Paste the id `bun scripts/setup.ts staging --apply` prints.
+          "database_id": "00000000-0000-0000-0000-000000000000",
+          "jurisdiction": "eu",
+          "migrations_dir": "migrations",
+        },
+      ],
+      "triggers": { "crons": ["17 3 * * *"] },
+      "vars": {
+        "ALLOWED_ORIGINS": "https://fretline.villejokinen.fi,http://localhost:5173,http://localhost:5181,http://tauri.localhost,tauri://localhost",
+        "JURISDICTION": "eu",
+        "MAIL_TRANSPORT": "resend",
+        // e.g. "Placeholder staging <signin@mail.example.com>"; the domain must be verified in Resend.
+        "MAIL_FROM": "",
+        "MAIL_PER_DAY": "30",
+        // Its own signing key: release builds trust only production's.
+        "ENTITLEMENT_KID": "staging-1",
+      },
+      "secrets": { "required": ["ENTITLEMENT_KEY", "RESEND_API_KEY", "POLAR_WEBHOOK_SECRET", "ADMIN_TOKEN"] },
+    },
+    "production": {
+      "name": "fretline-sync-production",
+      "workers_dev": true,
+      "observability": { "enabled": true },
+      "durable_objects": {
+        "bindings": [{ "name": "ROOMS", "class_name": "RoomObject" }],
+      },
+      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomObject"] }],
+      "r2_buckets": [
+        { "binding": "TAKES", "bucket_name": "fretline-takes-production", "jurisdiction": "eu" },
+        { "binding": "BACKUPS", "bucket_name": "fretline-backups-production", "jurisdiction": "eu" },
+      ],
+      "d1_databases": [
+        {
+          "binding": "ACCOUNTS",
+          "database_name": "fretline-accounts-production",
+          // Paste the id `bun scripts/setup.ts production --apply` prints.
+          "database_id": "00000000-0000-0000-0000-000000000000",
+          "jurisdiction": "eu",
+          "migrations_dir": "migrations",
+        },
+      ],
+      "triggers": { "crons": ["17 3 * * *"] },
+      "vars": {
+        // No localhost origins: dev builds use staging.
+        "ALLOWED_ORIGINS": "https://fretline.villejokinen.fi,http://tauri.localhost,tauri://localhost",
+        "JURISDICTION": "eu",
+        "MAIL_TRANSPORT": "resend",
+        // e.g. "Placeholder <signin@mail.example.com>"; the domain must be verified in Resend.
+        "MAIL_FROM": "",
+        "MAIL_PER_DAY": "90",
+        // The public key goes in the app's TRUSTED_KEYS under this id (apps/desktop/src/account/cert.ts).
+        "ENTITLEMENT_KID": "prod-1",
+      },
+      "secrets": { "required": ["ENTITLEMENT_KEY", "RESEND_API_KEY", "POLAR_WEBHOOK_SECRET", "ADMIN_TOKEN"] },
+    },
+  },
 }
