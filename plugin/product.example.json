@@ -6,7 +6,6 @@
   "DOWNLOAD_URL": "https://example.com/download",
   "PLUGIN_REPO": "owner/product-name-claude",
   "SUPPORT_URL": "https://example.com/support",
-  "SUPPORT_EMAIL": "support@example.com",
   "PRIVACY_URL": "https://example.com/privacy",
   "LICENSE": "GPL-3.0-or-later"
 }

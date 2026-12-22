@@ -18,7 +18,8 @@ export const POST_VALUES: Record<string, string> = {
   PRODUCT: PRODUCT_NAME,
   SITE_URL,
   WEB_APP: LINKS.webApp,
-  SUPPORT_EMAIL,
+  // Not set yet: the post shows {{SUPPORT_EMAIL}}, so an unfinished draft is easy to spot.
+  ...(SUPPORT_EMAIL ? { SUPPORT_EMAIL } : {}),
   AUTHOR: COPYRIGHT_HOLDER,
   PRO_PRICE: price(LAUNCH_OFFER ? PRICES.proLaunch : PRICES.pro),
   BANDS_PRICE: price(PRICES.bandsYearly),

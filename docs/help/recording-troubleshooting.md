@@ -112,4 +112,4 @@ Saving failed (for example a full disk). Free some space and reopen the Tracks p
 
 ## Still stuck?
 
-**Settings → Help → Report a problem.** Describe what you did and what happened, press **Prepare report**, read it, and press **Email support**. The *Recording input* part lists your inputs, their formats, the one in use and the last problems the input had. Nothing is sent until you send it.
+**Settings → Help → Report a problem.** Describe what you did and what happened, press **Prepare report**, read it, and press **Email support** (or **Copy**, while support by email isn't set up). The *Recording input* part lists your inputs, their formats, the one in use and the last problems the input had. Nothing is sent until you send it.

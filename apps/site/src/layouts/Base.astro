@@ -107,9 +107,7 @@ const year = new Date().getFullYear();
         </nav>
         <div>
           <h2>Support</h2>
-          <p>
-            <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>
-          </p>
+          <p>{SUPPORT_EMAIL ? <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> : 'Support by email isn’t set up yet.'}</p>
         </div>
       </div>
       <p class="wrap dim copyright">

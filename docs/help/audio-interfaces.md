@@ -51,4 +51,4 @@ Whether it works or not, a report helps the next person with the same interface:
 
 1. Record a short take, run **Test your input** and **Calibrate** once.
 2. Open **Settings → Help → Report a problem**, write the interface's name and how it went, and press **Prepare report**.
-3. The report includes a *Recording input* section: your inputs, the formats they support, the one Fretline chose, the calibration, and any recent input problems. Names in Bluetooth device names are replaced with `<name>`. Read it, then press **Email support**.
+3. The report includes a *Recording input* section: your inputs, the formats they support, the one Fretline chose, the calibration, and any recent input problems. Names in Bluetooth device names are replaced with `<name>`. Read it, then press **Email support** (or **Copy**, while support by email isn't set up).
