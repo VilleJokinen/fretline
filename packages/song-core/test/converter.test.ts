@@ -94,6 +94,14 @@ describe('toAlphaTex → alphaTab', () => {
     expect(notes.length).toBe(16);
   });
 
+  test('a NUL in a text doesn’t keep the song from opening', () => {
+    const song = structuredClone(fixture('all-techniques')) as { meta: { title: string }; tracks: { name: string }[] };
+    song.meta.title = 'A\0B';
+    song.tracks[0]!.name = '\0Lead';
+    const { score } = convert(song);
+    expect([score.title, score.tracks[0]!.name]).toEqual(['AB', 'Lead']);
+  });
+
   test('quotes and backslashes in names are escaped', () => {
     const s = baseSong();
     s.meta.title = 'He said "go" \\ now';

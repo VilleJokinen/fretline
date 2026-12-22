@@ -200,4 +200,6 @@ const str = (s: string): string =>
   `"${s
     .replace(/\\/g, '\\\\')
     .replace(/"/g, '\\"')
-    .replace(/[\r\n]+/g, ' ')}"`;
+    .replace(/[\r\n]+/g, ' ')
+    // alphaTex ends at a NUL: one in a pasted text would keep the whole song from opening.
+    .replaceAll('\0', '')}"`;
