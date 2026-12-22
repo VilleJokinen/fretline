@@ -433,6 +433,19 @@ export class TauriRecorder implements RecorderBackend {
     return invoke('recording_write', bytes, { headers: { 'x-song-id': songId, 'x-file': file } });
   }
 
+  async readTakeFlac(songId: string, file: string): Promise<Uint8Array | null> {
+    try {
+      return new Uint8Array(await invoke<ArrayBuffer>('recording_read_flac', { id: songId, file }));
+    } catch (e) {
+      if (String(e) === 'not found') return null;
+      throw e instanceof Error ? e : new Error(String(e));
+    }
+  }
+
+  writeTakeFlac(songId: string, file: string, flac: Uint8Array): Promise<void> {
+    return invoke('recording_write_flac', flac, { headers: { 'x-song-id': songId, 'x-file': file } });
+  }
+
   delete(songId: string, file: string): Promise<void> {
     return invoke('recording_delete', { id: songId, file });
   }

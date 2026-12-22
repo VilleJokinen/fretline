@@ -6,6 +6,7 @@
 // only) and the connection retries; edits the server hadn't confirmed are sent again then, and
 // the server skips any it already had.
 
+import { isFlac } from '../recording/flac.ts';
 import {
   LIVE_PROTOCOL,
   LiveDoc,
@@ -259,19 +260,21 @@ export const transferRoom = async (s: SharedSong, member: string) =>
 
 const takeUrl = (s: SharedSong, take: string) => `${s.server}/api/rooms/${s.room}/takes/${s.song}/${take}`;
 
-/** Upload a take's WAV with its details. */
+/** Upload a take's audio (FLAC, or WAV from a take the encoder can't read) with its details. */
 export async function uploadTake(
   s: SharedSong,
   id: string,
   meta: Pick<TakeInfo, 'track' | 'name' | 'startMs' | 'offsetMs' | 'durationMs' | 'punch'>,
-  wav: Uint8Array,
+  audio: Uint8Array,
 ): Promise<TakeInfo> {
+  // The server stores the bytes as they come; readers tell FLAC from WAV by the first bytes.
+  const type = isFlac(audio) ? 'audio/flac' : 'audio/wav';
   let res: Response;
   try {
     res = await fetch(takeUrl(s, id), {
       method: 'PUT',
-      headers: { Authorization: `Bearer ${s.key}`, 'X-Take': JSON.stringify(meta), 'Content-Type': 'audio/wav' },
-      body: wav as BodyInit,
+      headers: { Authorization: `Bearer ${s.key}`, 'X-Take': JSON.stringify(meta), 'Content-Type': type },
+      body: audio as BodyInit,
     });
   } catch {
     throw new ShareError('Can’t reach the sync server to share the take.');
@@ -281,7 +284,7 @@ export async function uploadTake(
   return json;
 }
 
-/** A take's WAV from the server. */
+/** A take's audio from the server: FLAC, or WAV for takes shared by older versions. */
 export async function downloadTake(s: SharedSong, id: string): Promise<Uint8Array> {
   let res: Response;
   try {

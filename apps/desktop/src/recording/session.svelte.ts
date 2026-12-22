@@ -5,6 +5,8 @@
 import { describeInputError } from './webInput.ts';
 import type { App } from '../app.svelte.ts';
 import { tickToMs } from '../player/timeline.ts';
+import { isFlac } from './flac.ts';
+import { storeTake, takeForUpload } from './takeCodec.ts';
 import type { InputDevice, InputFault, InputLevel, OpenedInput, RecorderBackend, RecordingInfo } from './backend.ts';
 import type { InputReport } from '../support/inputReport.ts';
 import { describeFault, inputWarnings, isFatal, parseRecorderError, resolveDevice } from './faults.ts';
@@ -589,7 +591,7 @@ export class RecordSession {
     if (this.uploading.has(take.id)) return;
     this.uploading.add(take.id);
     try {
-      const bytes = await this.backend.read(songId, take.file);
+      const bytes = await takeForUpload(this.backend, songId, take.file);
       if (!bytes) return;
       const key = Object.entries(this.takes.tracks).find(([, tt]) => tt.takes.some((t) => t.id === take.id))?.[0];
       if (!key) return;
@@ -643,8 +645,7 @@ export class RecordSession {
         if (shared) {
           // A bandmate's take: fetch it once, then it plays from this device.
           this.message = `Fetching ${t.name}…`;
-          bytes = await downloadTake(shared, t.id);
-          await this.backend.write(id, t.file, bytes);
+          bytes = await storeTake(this.backend, id, t.file, await downloadTake(shared, t.id));
           if (this.message === `Fetching ${t.name}…`) this.message = '';
         }
         if (seq !== this.loadSeq || id !== this.songId) return;
@@ -652,6 +653,8 @@ export class RecordSession {
           this.message = `${t.name}'s audio file is missing.`;
           continue;
         }
+        // A FLAC take an older version stored as it came from the server: keep it as WAV from now on.
+        if (isFlac(bytes)) bytes = await storeTake(this.backend, id, t.file, bytes);
         const wav = decodeWav(bytes);
         this.audio.set(t.id, wav.channels[0]!);
       } catch (e) {
