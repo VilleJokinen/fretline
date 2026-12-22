@@ -1,7 +1,7 @@
 // Band rooms on accounts (docs/29), against the in-process server in rooms-world.ts.
 
 import { describe, expect, test } from 'bun:test';
-import { ROOM_LIMITS, roomHooks } from '../src/accounts/rooms.ts';
+import { gateRoomCall, ROOM_LIMITS, roomHooks } from '../src/accounts/rooms.ts';
 import { Hub, type Conn } from '../src/hub.ts';
 import { Notes } from '../src/notes.ts';
 import { DAY, profile, roomSql, songKeys, world } from './rooms-world.ts';
@@ -328,5 +328,21 @@ describe('account-wide', () => {
     await room.join((await room.invite(owner, { role: 'viewer' })).token, profile('viewer'), v.id);
     await roomHooks(b.index, b.internal).deleting(b.ville.id);
     expect(room.members().find((m) => m.role === 'owner')!.id).toBe(profile('mikko').id);
+  });
+});
+
+describe('the gate passes answers through', () => {
+  test('a take’s audio comes back byte for byte, with its headers', async () => {
+    const b = await band();
+    const audio = new Uint8Array(70_000).map((_, i) => (i * 31) & 0xff);
+    const res = await gateRoomCall(
+      { room: b.room, what: 'takes', sub: 'song1', method: 'GET', create: false, session: null, ip: '1.2.3.4' },
+      b.accounts,
+      b.index,
+      async () => new Response(audio, { headers: { 'Content-Type': 'audio/wav', 'Content-Length': String(audio.length) } }),
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Content-Length')).toBe(String(audio.length));
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(audio);
   });
 });
