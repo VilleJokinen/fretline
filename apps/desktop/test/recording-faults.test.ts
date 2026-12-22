@@ -366,6 +366,30 @@ describe('recovering takes', () => {
     expect(await t.rec.recoverSpools()).toBeNull();
     expect(t.spools.size).toBe(1);
   });
+
+  test('takes that could not be read are not replaced by an empty list', async () => {
+    const t = setup();
+    const old = { id: 'A', name: 'Take 1', file: 'A.wav', createdAt: '2026-01-01T00:00:00Z', startMs: 0, offsetMs: 0, durationMs: 1000 };
+    t.files.set('song/takes.json', new TextEncoder().encode(serializeTakes(addTake(emptyTakes(), 'track-0', old))));
+    const read = t.rec['backend'].read;
+    let broken = true;
+    t.rec['backend'].read = async (song: string, file: string) => {
+      if (broken && file === 'takes.json') throw new Error('the file is in use');
+      return read(song, file);
+    };
+    await t.rec.songLoaded();
+    const names = () =>
+      Object.values(parseTakes(new TextDecoder().decode(t.files.get('song/takes.json')!)).tracks).flatMap((x) =>
+        x.takes.map((y) => y.name),
+      );
+    expect(await t.rec.addTakeFrom(0, new Float32Array(480).fill(0.1), 0, 'New')).toBeNull();
+    expect(names()).toEqual(['Take 1']);
+    expect(t.rec.message).toContain('not saved');
+    // Readable again: the new take joins the old one.
+    broken = false;
+    expect(await t.rec.addTakeFrom(0, new Float32Array(480).fill(0.1), 0, 'New')).not.toBeNull();
+    expect(names().sort()).toEqual(['New', 'Take 1']);
+  });
 });
 
 describe('the input fails', () => {

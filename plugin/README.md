@@ -11,7 +11,7 @@ Everything the Claude directory listing needs, kept here until the main reposito
 | [`SCREENSHOTS.md`](SCREENSHOTS.md) | The screenshots and short clips to make for the listing and the website |
 | [`INSTALL.md`](INSTALL.md) | Install and update steps for users, per Claude app |
 
-The product name is a placeholder everywhere on purpose: the real one goes in `product.json`, which is not committed.
+The product name is a placeholder everywhere on purpose. It comes from `product-name.ts` at the repository root once the final name is set there ([docs/37](../docs/37-renaming.md)); until then, from `product.json`, which is not committed.
 
 ## Build
 

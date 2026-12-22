@@ -17,6 +17,7 @@
 import { dumpRoom, listSnapshots, readSnapshot, restoreRoom, writeSnapshot, type BackupStore } from './backup.ts';
 import type { Hub } from './hub.ts';
 import type { Notes } from './notes.ts';
+import type { Member } from '@fretline/song-core/live';
 import { checkProfile, READ_ONLY, Room, RoomError, type Sql } from './room.ts';
 import type { BandQuota, Takes } from './takes.ts';
 
@@ -84,6 +85,7 @@ export class RoomApi {
     const writable = req.headers.get('X-Room-Writable');
     try {
       if (parts[0] === 'internal' && parts[1] === 'admin') return await this.adminCall(req, parts[2], roomId);
+      if (parts[0] === 'internal' && parts[1] === 'support') return await this.support(req, parts[2]);
       if (parts[0] === 'internal') return await this.internal(parts[1], account);
       if (parts.length === 2) {
         if (writable !== null) this.room.writable = writable !== '0';
@@ -139,10 +141,7 @@ export class RoomApi {
         return json({ ok: true });
       }
       if (what === 'songs' && req.method === 'DELETE' && parts[4]) {
-        this.room.removeSong(me, parts[4]);
-        await this.takes.removeSong(parts[4]);
-        this.notes.removeSong(parts[4]);
-        this.hub.songChanged(parts[4], true);
+        await this.removeSong(me, parts[4]);
         return this.withBytes(json({ ok: true }));
       }
       if (what === 'usage' && req.method === 'POST') return this.withBytes(json(this.usage(bandQuota(req))));
@@ -163,6 +162,39 @@ export class RoomApi {
       if (e instanceof RoomError) return json({ error: e.message }, e.status);
       throw e;
     }
+  }
+
+  /** Take a song out with its takes (audio too) and notes, and tell the members who are connected. */
+  private async removeSong(by: Member | null, song: string): Promise<void> {
+    this.room.removeSong(by, song);
+    await this.takes.removeSong(song);
+    this.notes.removeSong(song);
+    this.hub.songChanged(song, true);
+  }
+
+  /** Support tools about one room (admin/admin.ts, which has checked ADMIN_TOKEN). */
+  private async support(req: Request, what: string | undefined): Promise<Response> {
+    if (!this.room.exists) return json({ error: 'No such room.' }, 404);
+    const songs = () =>
+      this.room.songTitles().map((s) => {
+        const takes = this.takes.list(s.id);
+        return { ...s, takes: takes.length, bytes: takes.reduce((n, t) => n + t.bytes, 0) };
+      });
+    if (what === 'about') return json({ songs: songs(), ...this.room.access() });
+    if (what === 'signout') {
+      const had = this.room.access();
+      this.room.signOutAll();
+      for (const m of this.room.members()) this.hub.kick(m.id, false);
+      return json(had);
+    }
+    if (what === 'remove-song') {
+      const { song } = await this.body(req);
+      const removed = songs().find((s) => s.id === song);
+      if (!removed) return json({ error: 'No such song in this room.' }, 404);
+      await this.removeSong(null, removed.id);
+      return json({ removed, used: this.takes.usedBytes() });
+    }
+    return json({ error: 'Not found.' }, 404);
   }
 
   private async clear(): Promise<void> {

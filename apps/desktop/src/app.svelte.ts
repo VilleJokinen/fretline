@@ -755,12 +755,23 @@ export class App {
         this.backing?.flushDeletes(),
       ]).then(() => {});
     if (this.onBeforeClose) this.onBeforeClose(beforeClose);
-    else window.addEventListener('pagehide', () => void beforeClose());
+    else {
+      // A closing tab doesn't wait for the save: keep the edits in localStorage until the next start.
+      window.addEventListener('beforeunload', (e) => {
+        // Nothing can be kept (storage is full, or a take is being recorded): the browser asks first.
+        if (!this.stashUnsaved() || (this.rec && this.rec.status !== 'idle')) e.preventDefault();
+      });
+      window.addEventListener('pagehide', () => {
+        this.stashUnsaved();
+        void beforeClose();
+      });
+    }
     await Promise.all([this.shared.load(), this.drafts.load()]);
     void this.account
       .load()
       .then(() => this.cloudBackup.load())
       .catch((e) => console.error('loading the account failed', e));
+    await this.recoverUnsaved();
     await this.refreshLibrary();
     // The browser build opened from an invite link: offer to join.
     if (typeof location !== 'undefined' && parseInvite(location.hash)) {
@@ -1122,6 +1133,11 @@ export class App {
     await this.playerReady;
     const p = this.player;
     if (!p || seq !== this.openSeq) return;
+    if (this.unsavedEdits) {
+      await this.flushSave();
+      if (seq !== this.openSeq) return;
+      if (this.unsavedEdits) return this.keepUnsaved(entry);
+    }
     if (this.editing) await this.exitEdit(false);
     if (this.saving) await this.flushSave();
     if (seq !== this.openSeq) return;
@@ -1209,6 +1225,25 @@ export class App {
     } else if (!p.loadBytes(src.bytes, (this.loadedTracks = view.shown?.length ? view.shown : [0]))) {
       this.loadError = 'alphaTab could not read this file.';
     }
+  }
+
+  /** The open song has edits that can't be saved: another song would drop them, so it opens only if the user says so. */
+  private keepUnsaved(next: SongEntry): void {
+    this.pendingCommand = null;
+    this.editWhenLoaded = false;
+    this.notify(`${this.current?.title ?? 'This song'} has edits that couldn’t be saved, so it stays open.`, {
+      label: `Open ${next.title} anyway`,
+      run: () => {
+        this.dropUnsaved();
+        void this.open(next);
+      },
+    });
+  }
+
+  /** Forget the edits waiting to be saved (their song is gone, or the user gave them up). */
+  private dropUnsaved(): void {
+    if (this.saving?.timer) clearTimeout(this.saving.timer);
+    this.saving = null;
   }
 
   private onScoreLoaded(s: LoadedScore): void {
@@ -1846,7 +1881,7 @@ export class App {
       this.markOwnWrite(entry.id);
       await this.library.rename(entry.id, t, stored ? stored.entry.artist : entry.artist);
       this.markOwnWrite(entry.id);
-      if (open() && !this.editing) await this.adoptStoredMeta(entry.id);
+      if (open() && !this.editing) await this.adoptStored(entry.id);
     } catch (e) {
       this.notify(`Couldn't rename ${entry.title}: ${(e as Error).message}`);
       return;
@@ -1855,12 +1890,17 @@ export class App {
     await this.refreshLibrary();
   }
 
-  /** The open song's title and revision changed on disk, not its notes: the next edit session starts from them. */
-  private async adoptStoredMeta(id: string): Promise<void> {
+  /**
+   * The open song's details (title, tags, a track's sound) and revision changed on disk, not its
+   * notes: the next edit session starts from them, or its first save would put the old ones back.
+   */
+  private async adoptStored(id: string): Promise<void> {
     const stored = await this.library.read(id);
     const song = stored?.entry.format === 'json' ? songOf(prepare('json', stored.data)) : undefined;
     if (!song || !this.songData || this.editing || this.current?.id !== id) return;
-    this.songData = { ...this.songData, meta: song.meta };
+    const sound = new Map(song.tracks.map((t) => [t.id, t.instrument]));
+    const tracks = this.songData.tracks.map((t) => (sound.has(t.id) ? { ...t, instrument: sound.get(t.id) } : t)) as Song['tracks'];
+    this.songData = { ...this.songData, meta: song.meta, tracks };
     if (this.saving?.id === id) this.saving.base = song.meta.revision ?? 1;
   }
 
@@ -1869,6 +1909,7 @@ export class App {
     if (entry.source !== 'imported' || entry.format !== 'json' || !this.library.saveSong) return;
     if (this.editing && this.current?.id === entry.id) return this.notify('Leave Edit mode before changing this song’s tags.');
     try {
+      if (this.current?.id === entry.id) await this.flushSave();
       const stored = await this.library.read(entry.id);
       if (!stored) throw new Error('the song is gone');
       const text = typeof stored.data === 'string' ? stored.data : new TextDecoder().decode(stored.data);
@@ -1880,6 +1921,7 @@ export class App {
       const base = typeof song.meta.revision === 'number' && song.meta.revision >= 1 ? song.meta.revision : 1;
       this.markOwnWrite(entry.id);
       await this.library.saveSong(entry.id, JSON.stringify(song, null, 2) + '\n', base, true);
+      if (this.current?.id === entry.id) await this.adoptStored(entry.id);
     } catch (e) {
       this.notify(`Couldn't change tags on ${entry.title}: ${(e as Error).message}`);
       return;
@@ -1892,6 +1934,8 @@ export class App {
   }
 
   async removeSong(entry: SongEntry): Promise<void> {
+    // Undo should bring back the last edits too.
+    if (this.saving?.id === entry.id) await this.flushSave();
     this.markOwnWrite(entry.id);
     let undo: (() => Promise<void>) | undefined;
     try {
@@ -1900,6 +1944,7 @@ export class App {
       this.notify(`Couldn't remove ${entry.title}: ${(e as Error).message}`);
       return;
     }
+    if (this.saving?.id === entry.id) this.dropUnsaved();
     await this.refreshLibrary();
     // Don't leave a deleted song on screen.
     const wasOpen = this.current?.id === entry.id;
@@ -2596,12 +2641,19 @@ export class App {
     t.program = program;
     p.setPrograms({ [t.index]: program });
     this.applyMixer();
-    if (typeof tone === 'string' && this.canStoreTone()) {
+    const track = this.editing ? this.editSong?.tracks[t.index] : undefined;
+    if (typeof tone === 'string' && this.canStoreTone() && track) {
+      // The editor holds its own copy of the song: change it there, or its next save puts the old sound back.
+      delete this.programOverrides[t.index];
+      this.runEdit({ kind: 'trackProps', trackId: track.id, props: { instrument: tone } });
+    } else if (typeof tone === 'string' && this.canStoreTone()) {
       delete this.programOverrides[t.index];
       this.markOwnWrite(cur.id);
       try {
+        await this.flushSave();
         await this.library.setInstrument!(cur.id, t.index, tone);
         this.markOwnWrite(cur.id);
+        await this.adoptStored(cur.id);
       } catch (e) {
         this.notify(`Couldn't save the sound in ${cur.title}: ${(e as Error).message}`);
       }
@@ -3087,7 +3139,6 @@ export class App {
     } else this.editor = new EditorSession(song, song.tracks[track]!.id, { bar });
     this.editCaret = this.editor.caret;
     this.syncEditState();
-    this.saveStatus = 'saved';
     void this.rec?.setOpen(false);
     // Edit's own look; the highway has no editor, so Edit starts on the page there.
     this.playLook = { zoom: this.zoom, view: this.view };
@@ -3097,9 +3148,12 @@ export class App {
     p.configure(look.view, look.zoom);
     this.mode = 'edit';
     this.applyMixer();
+    const s = this.saving?.id === cur.id ? this.saving : null;
     if (cur.source === 'shared') this.saving = null;
+    // Edits of the last session that aren't saved (a save is running, or it failed) stay waiting.
+    else if (s && this.unsavedEdits) this.scheduleSave(song);
     else if (this.library.saveSong) {
-      const s = this.saving?.id === cur.id ? this.saving : null;
+      this.saveStatus = 'saved';
       // A new edit session: its first save puts the song as it is now in history/.
       this.saving = {
         id: cur.id,
@@ -3189,7 +3243,7 @@ export class App {
     if (!st) return Promise.resolve();
     if (st.timer) clearTimeout(st.timer);
     st.timer = null;
-    st.chain = st.chain.then(() => this.writeSave(st));
+    st.chain = st.chain.then(async () => void (await this.writeSave(st)));
     return st.chain;
   }
 
@@ -3199,9 +3253,9 @@ export class App {
     return !!st && st.pending !== null && st.pending !== st.saved;
   }
 
-  private async writeSave(st: SaveState, retried = false): Promise<void> {
+  private async writeSave(st: SaveState, retried = false): Promise<boolean> {
     const song = st.pending;
-    if (!song || song === st.saved || !this.library.saveSong) return;
+    if (!song || song === st.saved || !this.library.saveSong) return true;
     // Edits split repeated beats (`times`) apart; the file gets them merged again (compact).
     const json = JSON.stringify({ ...compact(song), meta: withUserEdit(song.meta, st.base) });
     try {
@@ -3214,23 +3268,76 @@ export class App {
       this.cloudBackup.schedule();
       if (st.pending === song) st.pending = null;
       if (this.saving === st) this.saveStatus = st.pending ? 'pending' : 'saved';
+      this.unstash(st.id);
+      return true;
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       if (!msg.startsWith('E_CONFLICT') || retried) {
         this.saveStatus = 'failed';
         this.notify(`Couldn’t save your edits: ${msg}`);
-        return;
+        return false;
       }
       // Someone else (usually Claude) saved the song meanwhile. Keep what the user typed:
       // save on top of their version, which then goes to the song's history like any revision.
       const disk = await this.storedRevision(st.id);
-      if (disk === null) return this.notify('Couldn’t save your edits: the song is no longer in the library.');
+      if (disk === null) {
+        this.saveStatus = 'failed';
+        this.notify('Couldn’t save your edits: the song is no longer in the library.');
+        return false;
+      }
       st.base = disk;
       st.squash = false;
-      await this.writeSave(st, true);
+      if (!(await this.writeSave(st, true))) return false;
       this.notify(
         'This song was changed outside the editor while you edited. Your edits were saved; the other version is in the song’s history.',
       );
+      return true;
+    }
+  }
+
+  // ── Edits the tab closed on (browser build) ──────────────────────────────
+
+  private stashed(): Unsaved[] {
+    const v = this.store.get(UNSAVED_KEY);
+    return Array.isArray(v) ? (v as Unsaved[]).filter((u) => typeof u?.id === 'string' && typeof u.json === 'string') : [];
+  }
+
+  /** Keep the edits not saved yet for the next start. False when there are some and they don't fit. */
+  private stashUnsaved(): boolean {
+    const st = this.saving;
+    if (!st?.pending || !this.unsavedEdits) return true;
+    const json = JSON.stringify({ ...compact(st.pending), meta: withUserEdit(st.pending.meta, st.base) });
+    this.store.set(UNSAVED_KEY, [...this.stashed().filter((u) => u.id !== st.id), { id: st.id, base: st.base, squash: st.squash, json }]);
+    return this.stashed().some((u) => u.id === st.id && u.json === json);
+  }
+
+  private unstash(id: string): void {
+    const all = this.stashed();
+    if (all.some((u) => u.id === id))
+      this.store.set(
+        UNSAVED_KEY,
+        all.filter((u) => u.id !== id),
+      );
+  }
+
+  /** At startup: save the edits the tab was closed on, unless the closing tab managed to. */
+  private async recoverUnsaved(): Promise<void> {
+    for (const u of this.stashed()) {
+      try {
+        const stored = await this.library.read(u.id);
+        const now = stored?.entry.format === 'json' ? songOf(prepare('json', stored.data)) : undefined;
+        const mine = songOf(prepare('json', u.json));
+        if (now && mine && this.library.saveSong) {
+          const text = (s: Song) => JSON.stringify({ ...s, meta: { ...s.meta, revision: 0, updatedAt: '' } });
+          const base = now.meta.revision ?? 1;
+          // Saved by someone else since: that version goes to the history, as when editing (writeSave).
+          if (text(now) !== text(mine)) await this.library.saveSong(u.id, u.json, base, u.squash && base === u.base);
+        }
+        this.unstash(u.id);
+      } catch (e) {
+        console.error('saving the last edits failed', e);
+        this.notify(`The last edits before the tab closed couldn’t be saved: ${(e as Error).message}`);
+      }
     }
   }
 
@@ -3748,6 +3855,7 @@ export class App {
     if (this.saving) await this.flushSave();
     await this.copyTakes(entry.id, sharedId);
     await this.library.remove(entry.id);
+    if (this.saving?.id === entry.id) this.dropUnsaved();
     await this.refreshLibrary();
     const shared = this.entries.find((e) => e.id === sharedId);
     if (shared) await this.open(shared);
@@ -4100,6 +4208,17 @@ function sharedNote(song: Song, sectionId: string, beatPath: string, trackId: st
   const section = song.sections.find((s) => s.id === sectionId);
   const plays = (song.arrangement ?? song.sections.map((s) => s.id)).filter((id) => id === sectionId).length * (section?.repeat ?? 1);
   return plays > 1 && section ? `Section “${section.name}” plays ${plays} times. Edits change every time it plays.` : null;
+}
+
+/** Where the browser build keeps edits a closing tab had no time to save. */
+const UNSAVED_KEY = 'unsaved';
+
+/** A song's edits kept there: what `saveSong` takes. */
+interface Unsaved {
+  id: string;
+  base: number;
+  squash: boolean;
+  json: string;
 }
 
 /** Autosave bookkeeping for one song's edits. */

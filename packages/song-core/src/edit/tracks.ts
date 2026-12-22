@@ -18,7 +18,7 @@ export interface TrackResult {
 }
 
 /** Fields `setTrackProps` changes; undefined removes an optional one. */
-export type TrackProps = Partial<Pick<Track, 'name' | 'capo' | 'frets' | 'role'>>;
+export type TrackProps = Partial<Pick<Track, 'name' | 'capo' | 'frets' | 'role' | 'instrument'>>;
 
 function finish(song: Song, trackId: string, dropped: number): TrackResult {
   song = repair(song);

@@ -157,9 +157,13 @@ export class BackingSession {
       const bytes = await this.backend.read(id, INDEX);
       if (seq !== this.loadSeq) return;
       this.clips = parseClips(bytes ? new TextDecoder().decode(bytes) : null);
+      this.unread = false;
     } catch (e) {
+      if (seq !== this.loadSeq) return;
       console.error('reading clips failed', e);
       this.clips = emptyClips();
+      this.unread = true;
+      this.message = `Couldn’t read this song’s backing tracks: ${errText(e)}`;
     }
     await Promise.all(this.list.map((c) => this.loadPeaks(id, c)));
     if (seq !== this.loadSeq) return;
@@ -299,6 +303,17 @@ export class BackingSession {
     }
     this.pending = null;
     if (songId !== this.songId) return;
+    if (this.unread) {
+      // The song's other clips are still unknown: try them again, or this one would replace them all.
+      try {
+        const bytes = await this.backend.read(songId, INDEX);
+        if (songId !== this.songId) return;
+        this.clips = parseClips(bytes ? new TextDecoder().decode(bytes) : null);
+        this.unread = false;
+      } catch (e) {
+        return this.failed(BackingImportError.from(e), p.name, null);
+      }
+    }
     const clip = clipFromImport(file, p.name);
     if (p.offsetMs !== undefined) clip.offsetMs = p.offsetMs;
     this.clips = addClip(this.clips, clip);
@@ -562,11 +577,14 @@ export class BackingSession {
     return this.save();
   }
 
+  /** The open song's clips.json is there but couldn't be read: saving the empty list would lose its clips. */
+  private unread = false;
+
   private save(): Promise<void> {
     clearTimeout(this.saveTimer);
     this.saveTimer = 0;
     const songId = this.songId;
-    if (!songId) return Promise.resolve();
+    if (!songId || this.unread) return Promise.resolve();
     const text = serializeClips(this.clips);
     this.saveChain = this.saveChain.then(() =>
       this.backend.writeIndex(songId, text).catch((e) => {

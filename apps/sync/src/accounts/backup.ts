@@ -5,6 +5,7 @@
 
 import { SCHEMA, type Db, type DbValue } from './db.ts';
 import { ROOM_SCHEMA } from './rooms.ts';
+import { PRODUCT_NAME } from '../../../../product-name.ts';
 
 export const BACKED_UP = ['accounts', 'sessions', 'purchases', 'rooms', 'room_members', 'server_meta', 'quotas'] as const;
 
@@ -21,7 +22,7 @@ function literal(v: DbValue): string {
 
 /** The tables, as `CREATE TABLE IF NOT EXISTS` and `INSERT` statements, one per line. */
 export async function dumpAccounts(db: Db, now: number): Promise<string> {
-  const out = [`-- Fretline accounts backup, ${new Date(now).toISOString()}`];
+  const out = [`-- ${PRODUCT_NAME} accounts backup, ${new Date(now).toISOString()}`];
   for (const q of [...SCHEMA, ...ROOM_SCHEMA]) {
     await db.run(q);
     out.push(`${q.replace(/\s+/g, ' ').trim()};`);

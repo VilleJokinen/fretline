@@ -11,13 +11,13 @@ import { accountsFor, accountsForRooms, handleAccounts, type AccountsEnv } from 
 import { d1 } from './accounts/db.ts';
 import { gateRoomCall, indexRestored, RoomIndex, roomHooks } from './accounts/rooms.ts';
 import { accountsBackupKey, dumpAccounts } from './accounts/backup.ts';
-import { fingerprint, writeSnapshot, type BackupStore } from './backup.ts';
+import { snapshotIfDue, type BackupStore } from './backup.ts';
 import { configFrom, type SyncVars } from './config.ts';
 import { Billing } from './billing/billing.ts';
 import { handleBilling, type BillingEnv } from './billing/routes.ts';
 import { Backups } from './backup/backup.ts';
 import { handleBackup } from './backup/routes.ts';
-import { handleAdmin } from './admin/admin.ts';
+import { handleAdmin, type RoomAnswer } from './admin/admin.ts';
 import { countWeeks, roomWeeks, weeksToCount, type RoomWeek } from './counts.ts';
 import { health } from './ops/health.ts';
 import { logged } from './ops/log.ts';
@@ -158,6 +158,20 @@ async function internal(env: Env, room: string, what: string, account: string): 
   return (await res.json().catch(() => ({}))) as Record<string, unknown>;
 }
 
+/** A support call to one room (admin.ts has checked ADMIN_TOKEN). */
+async function support(env: Env, room: string, what: string, body: Record<string, unknown>): Promise<RoomAnswer | null> {
+  let id: DurableObjectId;
+  try {
+    id = env.ROOMS.idFromString(room);
+  } catch {
+    return null;
+  }
+  const res = await env.ROOMS.get(id).fetch(
+    new Request(`https://room/internal/support/${what}`, { method: 'POST', body: JSON.stringify(body) }),
+  );
+  return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+}
+
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } });
 
@@ -214,6 +228,8 @@ const app = {
           backups: new Backups(db, blobs),
           index,
           deletingRooms: (id) => roomHooks(index, (room, what, account) => internal(env, room, what, account)).deleting(id),
+          signOutRooms: (id) => roomHooks(index, (room, what, account) => internal(env, room, what, account)).signedOutEverywhere(id),
+          room: (room, what, body) => support(env, room, what, body),
           exportRooms: (id) => roomHooks(index, (room, what, account) => internal(env, room, what, account)).exportData(id),
           counts: (weeks) =>
             countWeeks(
@@ -384,17 +400,10 @@ export class RoomObject extends DurableObject<Env> {
    */
   private async upkeep(): Promise<Record<string, unknown>> {
     const pruned = this.room.prune();
-    let snapshot: string | null = null;
-    if (this.env.BACKUPS && this.room.exists) {
-      const fp = fingerprint(this.sql);
-      const last = this.sql.exec("SELECT v FROM meta WHERE k = 'backup'")[0]?.v as string | undefined;
-      const [lastAt, lastFp] = last ? [Number(last.split(' ')[0]), last.slice(last.indexOf(' ') + 1)] : [0, ''];
-      if (fp !== lastFp || Date.now() - lastAt > 7 * UPKEEP_MS) {
-        snapshot = await writeSnapshot(this.sql, this.ctx.id.toString(), Date.now(), backups(this.env.BACKUPS));
-        // Written after the snapshot, so it doesn't count as a change itself.
-        this.sql.exec("INSERT OR REPLACE INTO meta (k, v) VALUES ('backup', ?)", `${Date.now()} ${fingerprint(this.sql)}`);
-      }
-    }
+    const snapshot =
+      this.env.BACKUPS && this.room.exists
+        ? await snapshotIfDue(this.sql, this.ctx.id.toString(), Date.now(), backups(this.env.BACKUPS))
+        : null;
     return { pruned, snapshot };
   }
 

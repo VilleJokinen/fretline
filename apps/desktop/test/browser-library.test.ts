@@ -17,44 +17,66 @@ mock.module('../src/library/builtins.ts', () => ({
 }));
 const { BrowserLibrary } = await import('../src/library/library.ts');
 
-/** Just enough of IndexedDB for library.ts: one database, keyPath stores, async callbacks. */
+/**
+ * Just enough of IndexedDB for library.ts: one database, keyPath stores, async callbacks, and
+ * transactions that run one after another and are undone by abort() (or `fullOnCommit`).
+ */
 function fakeIndexedDB() {
   const stores = new Map<string, Map<string, unknown>>();
   const clone = <T>(v: T): T => structuredClone(v);
-  const request = <T>(run: () => T) => {
-    const req: { result?: T; error?: unknown; onsuccess?: () => void; onerror?: () => void } = {};
-    queueMicrotask(() => {
-      try {
-        req.result = run();
-        req.onsuccess?.();
-      } catch (e) {
-        req.error = e;
-        req.onerror?.();
-      }
-    });
-    return req;
-  };
+  /** The browser runs out of space only when a transaction commits. */
+  const full = { onCommit: false };
+  let queue = Promise.resolve();
   const db = {
     createObjectStore(name: string) {
       stores.set(name, new Map());
     },
     transaction(name: string) {
       const data = stores.get(name)!;
-      const tx: { oncomplete?: () => void; objectStore: (n: string) => unknown } = {
+      let aborted = false;
+      const ran: (() => void)[] = [];
+      const inTx = <T>(run: () => T) => {
+        const req: { result?: T; error?: unknown; onsuccess?: () => void; onerror?: () => void } = {};
+        ran.push(() => {
+          req.result = run();
+          req.onsuccess?.();
+        });
+        return req;
+      };
+      const tx = {
+        error: null as { name: string } | null,
+        oncomplete: undefined as (() => void) | undefined,
+        onabort: undefined as (() => void) | undefined,
+        abort: () => void (aborted = true),
         objectStore: () => ({
-          getAll: () => request(() => [...data.values()].map(clone)),
-          get: (id: string) => request(() => (data.has(id) ? clone(data.get(id)) : undefined)),
-          put: (v: { id: string }) => request(() => void data.set(v.id, clone(v))),
-          delete: (id: string) => request(() => void data.delete(id)),
+          getAll: () => inTx(() => [...data.values()].map(clone)),
+          get: (id: string) => inTx(() => (data.has(id) ? clone(data.get(id)) : undefined)),
+          put: (v: { id: string }) => inTx(() => void data.set(v.id, clone(v))),
+          delete: (id: string) => inTx(() => void data.delete(id)),
         }),
       };
-      setTimeout(() => tx.oncomplete?.(), 0);
+      queue = queue.then(async () => {
+        const before = new Map(data);
+        for (let r = ran.shift(); r && !aborted; r = ran.shift()) {
+          await Promise.resolve();
+          r();
+        }
+        if (full.onCommit && [...data].some(([k, v]) => before.get(k) !== v)) {
+          tx.error = { name: 'QuotaExceededError' };
+          aborted = true;
+        }
+        if (!aborted) return tx.oncomplete?.();
+        data.clear();
+        for (const [k, v] of before) data.set(k, v);
+        tx.onabort?.();
+      });
       return tx;
     },
     close() {},
   };
   return {
     stores,
+    full,
     open() {
       const req: { result: typeof db; onupgradeneeded?: () => void; onsuccess?: () => void; onerror?: () => void } = { result: db };
       queueMicrotask(() => {
@@ -242,6 +264,28 @@ describe('BrowserLibrary', () => {
     expect(h[0]).toMatchObject({ revision: 26, current: true });
     expect(h.at(-1)!.revision).toBe(6);
     await expect(lib.readRevision(e.id, 5)).rejects.toThrow('revision 5 is no longer in the history');
+  });
+
+  test('a write the browser undoes at commit (no space left) is an error, and the old song stays', async () => {
+    const lib = new BrowserLibrary();
+    const e = await lib.add('s.json', bytes(songJson('Kept', 1)));
+    idb.full.onCommit = true;
+    await expect(lib.saveSong(e.id, songJson('Lost', 1), 1, false)).rejects.toThrow(/no room left/);
+    await expect(lib.add('t.json', bytes(songJson('New', 1)))).rejects.toThrow(/no room left/);
+    expect(titleOf((await lib.read(e.id))!.data)).toBe('Kept');
+    expect((await lib.list()).filter((x) => x.source === 'imported')).toHaveLength(1);
+  });
+
+  test('two tabs saving the same song at once: one of them gets E_CONFLICT', async () => {
+    const [a, b] = [new BrowserLibrary(), new BrowserLibrary()];
+    const e = await a.add('s.json', bytes(songJson('Both', 1)));
+    const r = await Promise.allSettled([
+      a.saveSong(e.id, songJson('Tab A', 1), 1, false),
+      b.saveSong(e.id, songJson('Tab B', 1), 1, false),
+    ]);
+    expect(r.map((x) => x.status)).toEqual(['fulfilled', 'rejected']);
+    expect(String((r[1] as PromiseRejectedResult).reason)).toContain('E_CONFLICT');
+    expect(titleOf((await a.read(e.id))!.data)).toBe('Tab A');
   });
 
   test('only Song JSON can be saved; other formats have no history', async () => {

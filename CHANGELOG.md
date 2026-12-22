@@ -6,6 +6,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Added
 
+- Sync server: `bun scripts/admin.ts` can sign an account out everywhere (`signout`), sign everyone out of a room (`signout-room`) and take one song out of a room with its takes' audio (`remove-song`). Each says what it will do and needs `--yes` to do it. The incident runbook uses them.
 - Incident runbook (`docs/36-incidents.md`): what to do first when the sync server is down, a deploy goes wrong, data is lost, a secret leaks, an account is taken over, personal data leaks, content is reported, the payment webhook fails or a hosting limit is hit, with message templates. The server README gains taking the server offline, taking one song out of a room (`scripts/room-edit.ts`) and signing an account or a whole room out.
 - Sync server: `bun scripts/admin.ts <server> counts` shows weekly totals: active bands and rooms, songs edited by two or more people, and takes shared. Worked out on request from what rooms already keep, with no names, emails or titles; the app sends nothing for it. Guide for the first bands and how to read the counts: `docs/35-pilot.md`.
 - Send feedback: a short form in Settings → Help, also in the command palette (Ctrl+K). What you were doing, what you'd like, and an address for a reply if you want one. You see exactly what is sent, and copy it or open a mail with it; nothing is sent on its own.
@@ -82,11 +83,16 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - The section bar says what a click does: it picks the part. The button beside Play then reads Loop Chorus (or whichever part) until looping is on. With a part picked but Loop off, Trainer says to turn on Loop.
 - On a phone, Open a demo song (or tapping the song that is already open) closes the song list, so the tab is no longer left covered. Buttons in messages no longer spill over the edge.
 - Pressing Space before the sounds have loaded says so, instead of showing the song as playing in silence. Longer messages stay up long enough to read.
+- Your edits are harder to lose. When a song can't be saved (a full disk, or a browser out of space), the app says so and keeps your edits: opening another song asks first instead of dropping them, and they are saved once there is room. In the browser, edits made just before the tab closes are saved the next time you open it, two tabs editing one song keep both versions, and closing a tab while a take records asks first.
+- Tags or a sound changed on the open song no longer go back to the old ones with the next edit.
+- When a song's list of takes or backing tracks can't be read, a new take or import no longer replaces the list, which lost the ones already there.
+- In the browser with its storage full, songs open and bands connect as before.
 - Shared songs: a change too big for the server to store, such as deleting most of a very long song at once, is now refused with a message that says to make it in smaller parts. Before, it looked done on your screen but never reached the band.
 - Shared songs: with several bandmates typing in a long song, the tab no longer falls further and further behind. Edits that arrive while the score is being drawn are shown together in the next drawing, so with five people in a 300-bar song an edit is on screen in about half a second (it could take 20 seconds).
 - Shared songs: a very long song (about 1000 bars with 8 tracks) opens for bandmates, instead of "This song does not pass validation."
 - Converting a Guitar Pro file for editing: right-hand taps are no longer lost, piano, string and pad tracks come in as keys instead of guitar tab, and keys tracks keep their chord names.
 - A marker on a bar where the first track is silent shows in the tab.
+- Sync server: a room that didn't change is copied to the backups weekly, as intended, not every day. Handing a room over or a rename of the same length now counts as a change.
 - Browser version: renaming a Fretline song renames the song itself, as the desktop app does, so exports, backups and shared copies carry the new title. The rename is a revision in the song's history.
 - Renaming the open song no longer gets undone by the next edit in the tab editor.
 - Sync server: deleting a room, or an account that owns one (Settings → Account → Delete account, or the admin tools), failed with "Something went wrong" since the daily upkeep alarm (D5); and a call to a room that was just deleted answered the same instead of saying the room is gone.

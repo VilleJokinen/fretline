@@ -1,6 +1,7 @@
 // Support tools (POST /api/admin/*), for Ville only: look up an account by email, see what it owns
-// and which rooms it is in, grant or take away Pro and Bands, and run a GDPR export or delete for
-// someone who asks by mail. Protected by the ADMIN_TOKEN secret (at least 32 characters, compared
+// and which rooms it is in, grant or take away Pro and Bands, run a GDPR export or delete for
+// someone who asks by mail, and what an incident needs (docs/36): sign an account out everywhere,
+// sign everyone out of a room, take one song out of a room. Protected by the ADMIN_TOKEN secret (at least 32 characters, compared
 // in constant time); without it every admin call answers 404, as if the routes did not exist.
 // Emails travel only in POST bodies (never URLs), and logs carry the action alone.
 //
@@ -9,6 +10,10 @@
 //   POST /api/admin/revoke  { email, product }                        → { changed, account }
 //   POST /api/admin/export  { email }                                → the same JSON as the account's own export
 //   POST /api/admin/delete  { email, confirm }                        → { ok } (`confirm` must repeat the email)
+//   POST /api/admin/signout { email }                                → { sessions, rooms }: how many it was signed out of
+//   POST /api/admin/room    { room }                                 → { songs, members, guests, devices, invites }
+//   POST /api/admin/signout-room { room, confirm }                    → { members, guests, devices, invites } (`confirm` repeats the room)
+//   POST /api/admin/remove-song  { room, song, confirm }              → { removed, used } (`confirm` repeats the song id)
 //   POST /api/admin/counts  { weeks? }                               → { weeks, failed, partial }: totals only (counts.ts)
 //
 // `scripts/admin.ts` calls these from a terminal.
@@ -33,8 +38,19 @@ export interface AdminDeps {
   deletingRooms: (accountId: string) => Promise<void>;
   /** Each room's data about the account (the same hook as a user's own export). */
   exportRooms?: (accountId: string) => Promise<Record<string, unknown>>;
+  /** What signing out everywhere does to rooms (the same hook as a user's own). */
+  signOutRooms?: (accountId: string) => Promise<void>;
+  /** Ask one room (RoomApi's /internal/support/ calls); null when there is no such room id. */
+  room?: (room: string, what: RoomAsk, body: Record<string, unknown>) => Promise<RoomAnswer | null>;
   /** Weekly totals over every room. */
   counts?: (weeks: unknown) => Promise<Counts>;
+}
+
+export type RoomAsk = 'about' | 'signout' | 'remove-song';
+
+export interface RoomAnswer {
+  status: number;
+  body: Record<string, unknown>;
 }
 
 type Json = (body: unknown, status?: number) => Response;
@@ -65,6 +81,18 @@ async function find(accounts: Accounts, email: unknown): Promise<Me> {
   const me = await accounts.byEmail(email);
   if (!me) throw new AccountError(404, 'No account with that email.');
   return me;
+}
+
+async function askRoom(
+  deps: AdminDeps,
+  room: unknown,
+  what: RoomAsk,
+  body: Record<string, unknown> = {},
+): Promise<Record<string, unknown>> {
+  const r = typeof room === 'string' && room ? await deps.room?.(room, what, body) : null;
+  if (!r) throw new AccountError(404, 'No such room.');
+  if (r.status !== 200) throw new AccountError(r.status, String(r.body.error ?? 'The room did not answer.'));
+  return r.body;
 }
 
 export async function handleAdmin(req: Request, parts: string[], deps: AdminDeps | null, json: Json): Promise<Response> {
@@ -126,6 +154,34 @@ export async function handleAdmin(req: Request, parts: string[], deps: AdminDeps
           throw new AccountError(400, 'Repeat the email in confirm to delete.');
         await accounts.removeAccount(me, () => deps.deletingRooms(me.account.id));
         out = { ok: true };
+        break;
+      }
+      case 'signout': {
+        const me = await find(accounts, b.email);
+        const n = await db.all('SELECT COUNT(*) AS n FROM sessions WHERE account = ?', me.account.id);
+        const rooms = await index.roomsOf(me.account.id);
+        // Sessions first: a device that still has one asks its rooms for a new key.
+        await accounts.signOut(me, true);
+        await deps.signOutRooms?.(me.account.id);
+        out = { sessions: Number(n[0]!.n), rooms: rooms.length };
+        break;
+      }
+      case 'room': {
+        out = await askRoom(deps, b.room, 'about');
+        break;
+      }
+      case 'signout-room': {
+        if (typeof b.room !== 'string' || b.confirm !== b.room)
+          throw new AccountError(400, 'Repeat the room in confirm to sign everyone out.');
+        out = await askRoom(deps, b.room, 'signout');
+        break;
+      }
+      case 'remove-song': {
+        if (typeof b.song !== 'string' || !b.song || b.confirm !== b.song)
+          throw new AccountError(400, 'Repeat the song id in confirm to remove it.');
+        const r = await askRoom(deps, b.room, 'remove-song', { song: b.song });
+        await index.setBytes(b.room as string, Number(r.used));
+        out = r;
         break;
       }
       case 'counts': {

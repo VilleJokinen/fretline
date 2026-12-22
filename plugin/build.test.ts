@@ -1,6 +1,7 @@
 import { afterAll, expect, test } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { PUBLIC_NAME } from '../product-name.ts';
 import { tempRoot } from '../packages/mcp-server/test/helpers.ts';
 import { buildPlugin, slugProblems, type Product } from './build.ts';
 
@@ -34,7 +35,7 @@ test('builds a complete plugin folder from the placeholders', async () => {
 
   const manifest = JSON.parse(readFileSync(join(out, '.claude-plugin/plugin.json'), 'utf8'));
   expect(manifest.name).toBe('product-name');
-  expect(manifest.displayName).toBe('Product Name');
+  expect(manifest.displayName).toBe(PUBLIC_NAME ?? 'Product Name');
   expect(manifest.version).toMatch(/^\d+\.\d+\.\d+/);
   expect(manifest.privacyPolicyUrl).toBe('https://example.com/privacy');
 

@@ -29,7 +29,6 @@ export const DOCUMENTS = [
   'docs/README.md',
   'docs/03-song-format.md',
   'docs/13-authoring-guide.md',
-  'docs/33-microsoft-store.md',
   'docs/35-pilot.md',
   'docs/setup-guide.md',
   ...readdirSync(join(ROOT, 'docs/help'))
