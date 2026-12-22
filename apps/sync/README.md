@@ -44,6 +44,19 @@ The backups bucket of each environment needs a lifecycle rule so old copies (and
 
 For local development none are needed. To try one locally, copy `.dev.vars.example` to `.dev.vars` (ignored by git) and uncomment the line.
 
+### Database migrations
+
+The accounts database's schema is in `migrations/`, numbered `0001_…sql`, `0002_…sql`, and applied by Wrangler, which records what it applied in the database's `d1_migrations` table:
+
+```sh
+bun run migrate:staging       # bunx wrangler@4.173.1 d1 migrations apply fretline-accounts-staging --env staging --remote
+bun run migrate:production
+```
+
+Apply them before deploying code that needs them. `bunx wrangler@4.173.1 d1 migrations list <database> --env <env> --remote` shows what is still unapplied. The Worker also runs its own `CREATE … IF NOT EXISTS` statements on first use, and the migrations use `IF NOT EXISTS` too, so the order of the first deploy and the first migration doesn't matter.
+
+A schema change in `src/` needs a new numbered file (never edit an applied one): `bunx wrangler@4.173.1 d1 migrations create fretline-accounts <name>` makes the next one. `test/migrations.test.ts` fails when the migrations and the code's `CREATE` statements don't give the same tables, columns, indexes and foreign keys. A column added to an existing table needs `ALTER TABLE … ADD COLUMN` in both. Durable Object storage (rooms) is not in D1 and migrates itself.
+
 ## HTTP API
 
 All bodies are JSON. `key` is a device key, returned when a room is created or joined. Keep it secret: it is the device's login to the room.

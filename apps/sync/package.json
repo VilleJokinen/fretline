@@ -8,6 +8,8 @@
     "dev": "bunx wrangler@4.173.1 dev --var JURISDICTION:none --var DEV:1 --var MAIL_TRANSPORT:dev --var ADMIN_TOKEN:dev-admin",
     "deploy:staging": "bunx wrangler@4.173.1 deploy --env staging",
     "deploy:production": "bunx wrangler@4.173.1 deploy --env production",
+    "migrate:staging": "bunx wrangler@4.173.1 d1 migrations apply fretline-accounts-staging --env staging --remote",
+    "migrate:production": "bunx wrangler@4.173.1 d1 migrations apply fretline-accounts-production --env production --remote",
     "check": "tsc -p . --noEmit"
   },
   "dependencies": {
