@@ -1,0 +1,45 @@
+---
+import Doc from '../../layouts/Doc.astro';
+import { formatDate, posts } from '../../lib/posts.ts';
+import { PRODUCT_NAME } from '../../site.config.ts';
+
+const list = posts();
+---
+
+<Doc title="Blog" description={`News and release notes from the people who make ${PRODUCT_NAME}.`} ogImage="/og/blog.png">
+  <h1>Blog</h1>
+  {list.length === 0 && (
+    <p class="lead">
+      Nothing here yet. The <a href="/changelog/">changelog</a> lists every release.
+    </p>
+  )}
+  <ul class="posts">
+    {list.map((p) => (
+      <li>
+        <h2>
+          <a href={`/blog/${p.slug}/`}>{p.title}</a>
+        </h2>
+        <p class="dim">{p.draft ? <strong class="draft">Draft</strong> : <time datetime={p.date}>{formatDate(p.date)}</time>}</p>
+        {p.description && <p>{p.description}</p>}
+      </li>
+    ))}
+  </ul>
+</Doc>
+
+<style>
+  .posts {
+    list-style: none;
+    padding: 0;
+  }
+  .posts li {
+    margin: 0 0 2rem;
+  }
+  .posts h2 {
+    border-top: 0;
+    padding-top: 0;
+    margin-bottom: 0.25rem;
+  }
+  .draft {
+    color: var(--accent);
+  }
+</style>

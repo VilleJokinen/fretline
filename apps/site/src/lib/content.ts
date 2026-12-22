@@ -130,3 +130,50 @@ export function loadLegal(root: string, candidates: readonly string[], opts: Leg
   }
   return null;
 }
+
+export interface Post {
+  slug: string;
+  title: string;
+  /** "2026-12-22", or '' for an undated draft. */
+  date: string;
+  description: string;
+  draft: boolean;
+  html: string;
+}
+
+/** Splits `---`-fenced `key: value` front matter (one line per key, optional quotes) from the body. */
+export function parseFrontMatter(md: string): { data: Record<string, string>; body: string } {
+  const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(md);
+  if (!m) return { data: {}, body: md };
+  const data: Record<string, string> = {};
+  for (const line of m[1]!.split(/\r?\n/)) {
+    const kv = /^([A-Za-z][\w-]*):\s*(.*)$/.exec(line);
+    if (kv) data[kv[1]!] = kv[2]!.replace(/^(['"])(.*)\1$/, '$2');
+  }
+  return { data, body: md.slice(m[0].length) };
+}
+
+/**
+ * Blog posts from `<dir>/*.md`, newest first. `{{KEY}}` placeholders are filled from `values` (title and
+ * description too). Drafts are left out unless `includeDrafts`.
+ */
+export function loadPosts(dir: string, values: Record<string, string>, includeDrafts: boolean): Post[] {
+  if (!existsSync(dir)) return [];
+  const posts: Post[] = [];
+  for (const file of readdirSync(dir).filter((f) => f.endsWith('.md'))) {
+    const { data, body } = parseFrontMatter(fillPlaceholders(readFileSync(join(dir, file), 'utf8'), values));
+    const draft = data.draft === 'true';
+    if (draft && !includeDrafts) continue;
+    const slug = file.slice(0, -'.md'.length);
+    if (!data.title) throw new Error(`blog post ${file} has no title`);
+    posts.push({
+      slug,
+      title: data.title,
+      date: data.date ?? '',
+      description: data.description ?? '',
+      draft,
+      html: renderMarkdown(body.replace(/^# .*(\r?\n|$)/m, '')),
+    });
+  }
+  return posts.sort((a, b) => (b.date || '9999').localeCompare(a.date || '9999'));
+}
