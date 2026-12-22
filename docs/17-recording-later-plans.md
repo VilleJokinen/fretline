@@ -12,7 +12,17 @@ Suggested order: calibration first (it makes every later take start closer to ri
 
 ## Automatic latency calibration
 
-**Status: built** (Tracks → Input… → Input latency → Calibrate; `src/recording/calibrate.ts`). Not yet verified on the reference PC: see the checklist in the PR. Differences from the plan below: the click is a 5 ms Hann-windowed 1 kHz burst correlated in phase and quadrature (so it does not depend on the click's phase), 8 clicks 500 ms apart; clicks with a weak peak or more than 5 ms from the median are dropped (at least 5 must remain); a result differing more than 3 ms from the stored offset asks *Use* / *Keep* instead of replacing it; the manual slider and *Use for new takes* are unchanged.
+**Status: built** (Tracks → Input… → Input latency → Calibrate; `src/recording/calibrate.ts`). Not yet verified on the reference PC: see the checklist in the PR. Differences from the plan below: the click is a 5 ms Hann-windowed 1 kHz burst correlated in phase and quadrature (so it does not depend on the click's phase), 10 clicks at uneven gaps of 450–560 ms; clicks with a weak peak or more than 5 ms from the median are dropped (at least 5 must remain); a result differing more than 3 ms from the stored offset asks *Use* / *Keep* instead of replacing it; the manual slider and *Use for new takes* are unchanged.
+
+Hardening (2026-12-22):
+
+- **Uneven gaps.** With a steady 500 ms beat, a latency near a whole beat finds the *previous* click in every window and reads as a confident, wrong ~0 ms. With uneven gaps a wrong match lands at a different delay for each click, the outlier rule drops it, and the result is "no single answer" instead of a wrong offset.
+- **Wider search, −20…+400 ms** (was +200): Bluetooth and outputs whose latency WebView2 under-reports. The shortest gap (450 ms) keeps the next click out of each window.
+- **Failures say which case it is** (`calibrationProblem`): input silent; no clicks found (no path from output to input); only k of 10 found (too quiet, use a cable); found but inconsistent (noisy path).
+- **Progress**: "click 3 of 10… keep quiet" while it runs.
+- **Remembered per input** (`settings.recording.calibrations`: offset, spread, clicks used, date), shown as "calibrated <date>" or "(not calibrated)" and moved along when the input's id changes. Report a problem can include it.
+- **How to calibrate** steps in the popover: same interface for output and input, a cable or headphones on the pickup, keep quiet, run twice and expect agreement within 1 ms.
+- The e2e test's fake recorder measures on the app's own clock mapping (#228), so it is exact and repeatable in CI.
 
 **Problem.** The per-take offset exists because no API reports the full input latency (converter, driver buffering, USB). Today the user nudges it by ear for the first take on a device; the app remembers it per input device (`recording.offsets`).
 
