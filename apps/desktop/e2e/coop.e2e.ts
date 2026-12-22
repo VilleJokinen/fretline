@@ -6,7 +6,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { editTrack, toPlay } from './modes.ts';
-import { app, device, openSettings, signIn } from './accounts.ts';
+import { app, device, openSettings, shareSong, signIn } from './accounts.ts';
 import { setBands, SYNC_E2E } from './sync.ts';
 
 test.skip(!SYNC_E2E, 'needs the local sync server: E2E_SYNC=1');
@@ -75,14 +75,17 @@ test('making a band room needs Bands; with Bands the song goes shared', async ()
   await (await chooser).setFiles({ name: 'coop.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
   await expect.poll(() => app(owner, (a) => a.current?.title)).toBe(TITLE);
 
-  await owner.getByRole('button', { name: `Make ${TITLE} shared` }).click({ force: true });
+  // This build can't check the dev server's certificate, so the server's 402 is what shows the Bands step.
+  await shareSong(owner, TITLE);
   const dialog = owner.locator('dialog[open]');
   await expect(dialog.getByText('Sharing songs with your band needs Bands.')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Share and get invite link' })).toBeDisabled();
   await owner.keyboard.press('Escape');
   expect(await app(owner, (a) => a.current?.source)).not.toBe('shared');
 
+  // Bought meanwhile: opening the dialog again fetches the account's plan, and sharing works.
   setBands(mail('ville'), Date.now() + 30 * DAY);
-  await owner.getByRole('button', { name: `Make ${TITLE} shared` }).click({ force: true });
+  await shareSong(owner, TITLE);
   await expect.poll(() => app(owner, (a) => `${a.current?.source} ${a.shared.state}`), { timeout: 15_000 }).toBe('shared online');
   await expect.poll(() => app(owner, (a) => a.shared.link)).toBeTruthy();
   expect(await role(owner)).toBe('owner');
@@ -95,7 +98,7 @@ test('an invited account joins', async () => {
   expect(await role(band)).toBe('editor');
   // The owner sees them in People.
   await owner.getByRole('button', { name: `Share link for ${TITLE}` }).click({ force: true });
-  await expect(owner.locator('dialog[open]').getByText('Bandmate')).toBeVisible();
+  await expect(owner.locator('dialog[open]').getByText('Bandmate', { exact: true })).toBeVisible();
   await owner.keyboard.press('Escape');
 });
 

@@ -6,6 +6,8 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Added
 
+- Start a band: Make shared opens a dialog that says what sharing does (live editing, shared takes and notes, nothing to install for bandmates), then takes you through your name, signing in (right there, with the emailed code) and Bands with its price (€36 a year or €4 a month, for the whole band), before anything is sent. The empty Shared songs group offers Share a song and Join with a link.
+- Invite your band: the invite dialog explains what bandmates do with the link, and copies a ready-made message for the group chat, opens an email, or uses the system share sheet. Links carry your name and the song's title (in the part after #, never sent to the server), so a bandmate who opens one sees “Ville invited you to …”, can give their name and signs in inside the Join dialog, in the browser without installing anything.
 - `plugin/`: the Claude directory plugin for the Claude connection, ready to become its own public repository: manifest, README with tools, prompts, privacy policy and troubleshooting, install guide, screenshot list and submission notes. `bun run plugin:build` fills in the product name and URLs, bundles the server, and checks the result against the directory's rules.
 - Help pages for users (`docs/help`): audio interfaces tried with Fretline and how to choose the input, and a recording troubleshooting guide that explains every input, level, dropout, calibration and recovery message.
 - Report a problem includes the recording input: every input device with its formats and buffer sizes, the format and channel in use, the calibration, and the input's last problems. Owner names in Bluetooth and phone device names are replaced with `<name>`.

@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { validate } from '@fretline/song-core';
   import type { App } from '../app.svelte.ts';
   import BackupNotice from './BackupNotice.svelte';
   import { parseQuery, practicedLabel, type SongEntry } from '../library/library.ts';
@@ -86,13 +85,8 @@
   let leaving = $state<string | null>(null);
   const dotLabel = { online: 'Online', connecting: 'Connecting', offline: 'Offline', gone: 'No longer shared' } as const;
 
-  async function makeShared(e: SongEntry) {
-    // The open song may have edits that aren't saved yet: take what's on screen.
-    const open = app.current?.id === e.id && app.songData;
-    const stored = open ? null : await app.library.read(e.id);
-    const song = open ? app.songData! : stored && typeof stored.data === 'string' ? validate(stored.data).song : undefined;
-    if (!song) return app.notify('Only Fretline songs (Song JSON) can be shared.');
-    await app.shared.makeShared(e, song);
+  function makeShared(e: SongEntry) {
+    app.shared.start(e);
   }
 
   // Built-in songs are test fixtures and demos shipped with the app, whatever their meta.author says.
@@ -269,7 +263,16 @@
         </span>
       </li>
     {:else}
-      {#if !app.query}<li class="hint small">Songs you share or join show up here.</li>{/if}
+      {#if !app.query}
+        {@const pick = own.find((x) => x.id === app.current?.id && x.format === 'json') ?? own.find((x) => x.format === 'json')}
+        <li class="empty start band-start">
+          <span>Write and practise songs with your band: everyone edits the same tab live and hears each other's takes.</span>
+          <span class="start-actions">
+            {#if pick}<button onclick={() => app.shared.start(pick)} title="Share “{pick.title}” with your band">Share a song…</button>{/if}
+            <button onclick={() => (app.shared.joinOpen = true)}>Join with a link…</button>
+          </span>
+        </li>
+      {/if}
     {/each}
     <li class="group"><span>Your songs</span></li>
     {#if !own.length && !app.query}
