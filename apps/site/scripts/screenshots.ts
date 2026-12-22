@@ -84,7 +84,8 @@ await page.keyboard.press('Escape'); // welcome dialog, if any
 await page.locator('.library li', { hasText: 'Glass Harbor' }).locator('.row').click();
 await page.getByRole('heading', { name: 'Glass Harbor' }).waitFor();
 await ready(page);
-await page.getByRole('button', { name: /^Loop Verse \(1\)/ }).click();
+await page.getByRole('button', { name: /^(Pick|Loop) Verse \(1\)/ }).click();
+if (!(await page.evaluate(() => (window as any).fretline.loop?.enabled))) await page.keyboard.press('l');
 for (let i = 0; i < 6; i++) await page.getByRole('button', { name: 'Slower' }).click();
 await shot(page, 'play');
 

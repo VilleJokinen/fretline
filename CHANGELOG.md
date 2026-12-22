@@ -78,6 +78,10 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Fixed
 
+- First-run tips: they show on phones too, in words that fit a touch screen, and no longer say to press Space while the song is already playing (which paused it). Turning on Trainer or changing speed from the tips no longer makes the app stutter.
+- The section bar says what a click does: it picks the part. The button beside Play then reads Loop Chorus (or whichever part) until looping is on. With a part picked but Loop off, Trainer says to turn on Loop.
+- On a phone, Open a demo song (or tapping the song that is already open) closes the song list, so the tab is no longer left covered. Buttons in messages no longer spill over the edge.
+- Pressing Space before the sounds have loaded says so, instead of showing the song as playing in silence. Longer messages stay up long enough to read.
 - Shared songs: a change too big for the server to store, such as deleting most of a very long song at once, is now refused with a message that says to make it in smaller parts. Before, it looked done on your screen but never reached the band.
 - Shared songs: with several bandmates typing in a long song, the tab no longer falls further and further behind. Edits that arrive while the score is being drawn are shown together in the next drawing, so with five people in a 300-bar song an edit is on screen in about half a second (it could take 20 seconds).
 - Shared songs: a very long song (about 1000 bars with 8 tracks) opens for bandmates, instead of "This song does not pass validation."

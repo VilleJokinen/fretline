@@ -27,7 +27,7 @@
   });
 
   const tl = $derived(app.score ? app.timeline : null);
-  // The loop button names what it loops: a section, or a bar range.
+  // The loop button names what it loops: a section, or a bar range. Off, it says "Loop" first: what a press does.
   const loopName = $derived.by(() => {
     const l = app.loop;
     if (!l || !tl) return null;
@@ -81,7 +81,7 @@
     <div class="group inner">
     <button class="loop" class:on={app.loop?.enabled} aria-pressed={!!app.loop?.enabled} onclick={() => app.toggleLoop()} title={tip('Toggle loop', 'loopToggle')} disabled={!app.score}>
       <svg class="line" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2l4 4-4 4" /><path d="M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4" /><path d="M21 13v1a4 4 0 0 1-4 4H3" /></svg>
-      <span class="clip name">{loopName?.name ?? 'Loop'}{#if loopName?.bars}<span class="long">{` · ${loopName.bars}`}</span>{/if}</span>
+      <span class="clip name">{#if loopName && app.loop?.enabled}{loopName.name}{#if loopName.bars}<span class="long">{` · ${loopName.bars}`}</span>{/if}{:else}Loop{#if loopName}<span class="picked">{` ${loopName.name.replace(/^Bar/, 'bar')}`}</span>{/if}{/if}</span>
     </button>
 
     <div class="group speed" role="group" aria-label="Speed" title="Speed (↑/↓ ±5 %, Shift ±1 %)">
@@ -297,6 +297,8 @@
     display: none;
   }
   .play {
+    display: grid;
+    place-items: center;
     width: 44px;
     height: 36px;
     background: var(--accent);
@@ -452,6 +454,9 @@
     justify-content: center;
     width: auto;
     min-width: 44px;
+  }
+  :global(.app.phone) .picked {
+    display: none;
   }
   :global(.app.phone) .clip {
     max-width: 100%;

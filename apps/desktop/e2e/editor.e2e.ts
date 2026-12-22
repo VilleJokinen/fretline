@@ -369,7 +369,7 @@ test('sections: rename, repeat, add, move and remove from the inspector; Ctrl+Z 
   await page.keyboard.press('Control+z');
   expect(await ids()).toEqual(['riff', 'section', 'end']);
   // The section bar under the score follows the new structure.
-  await expect(page.getByRole('group', { name: /^Sections: click to loop/ }).getByText('Section', { exact: true })).toBeVisible();
+  await expect(page.getByRole('group', { name: /^Sections: click/ }).getByText('Section', { exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
