@@ -383,6 +383,8 @@ export class SharedConnection {
   /** The room's owner has no Bands: nobody edits (docs/29 §7). */
   readOnly = false;
   you: Member | null = null;
+  /** When the next try to reconnect is due (ms since 1970), while offline. */
+  retryAt: number | null = null;
   private ws: WebSocket | null = null;
   private retry = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -412,6 +414,7 @@ export class SharedConnection {
 
   private connect(): void {
     if (this.closed) return;
+    this.retryAt = null;
     this.setState('connecting');
     const url = `${this.shared.server.replace(/^http/, 'ws')}/api/rooms/${this.shared.room}/ws`;
     let ws: WebSocket;
@@ -454,9 +457,19 @@ export class SharedConnection {
   private dropped(): void {
     this.ws = null;
     if (this.closed || this.state === 'gone') return;
-    this.setState('offline');
     const wait = Math.min(30_000, 1000 * 2 ** this.retry++);
+    this.retryAt = Date.now() + wait;
     this.timer = setTimeout(() => this.connect(), wait);
+    this.setState('offline');
+  }
+
+  /** Try again at once (the network is back, or the user asked), instead of waiting out the backoff. */
+  reconnectNow(): void {
+    if (this.closed || this.state !== 'offline') return;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.retry = 0;
+    this.connect();
   }
 
   private send(m: ClientMsg): boolean {

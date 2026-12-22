@@ -18,6 +18,8 @@ const TITLE = 'Coop E2E';
 /** Unique per run, so a reused server or a retry never meets yesterday's accounts. */
 const run = Date.now().toString(36);
 const mail = (who: string) => `${who}-${run}@example.test`;
+const shot = (p: Page, name: string) =>
+  process.env.SCREENSHOTS ? p.screenshot({ path: join(process.env.SCREENSHOTS, `${name}.png`) }) : Promise.resolve();
 
 const fretAt = (p: Page, beat: number, string: number) =>
   app(p, (a) => a.songData?.sections[0].bars[0].tracks.gtr.beats).then((b: any) => b?.[beat]?.notes.find((n: any) => n.s === string)?.f);
@@ -138,6 +140,8 @@ test('a removed member keeps their last copy as a personal song', async () => {
     })
     .toBe(true);
   expect(await app(guest, (a) => a.shared.list.length)).toBe(0);
+  // They are told what happened and where their copy is.
+  await expect(guest.getByText(`You’re no longer in the band for “${TITLE}”`, { exact: false })).toBeVisible();
   // Their copy has the band's edits.
   await app(guest, async (a) => a.open(a.listed.find((e: any) => e.title.endsWith('(from shared)'))));
   await expect.poll(() => fretAt(guest, 0, 2)).toBe(7);
@@ -171,6 +175,15 @@ test('the room is read-only once the owner’s Bands has lapsed', async () => {
     expect(await app(p, (a) => a.shared.editable)).toBe(false);
     expect(await app(p, (a) => a.shared.blocker)).toContain('read-only until its owner renews Bands');
   }
+  // The banner says so in words, with the next step: the owner renews, the others can copy.
+  const ownerBanner = band.locator('.shared-banner');
+  await expect(ownerBanner).toContainText('Your Bands has ended');
+  await expect(ownerBanner.getByRole('button', { name: 'Renew Bands' })).toBeVisible();
+  const memberBanner = owner.locator('.shared-banner');
+  await expect(memberBanner).toContainText('Editing is paused: the band’s subscription has ended.');
+  await expect(memberBanner).toContainText('Bandmate can renew it.');
+  await expect(memberBanner.getByRole('button', { name: 'Renew Bands' })).toHaveCount(0);
+  await shot(owner, 'banner-read-only-member');
   // Playing and copying still work.
   await band.getByRole('button', { name: `Make a copy of ${TITLE}` }).click({ force: true });
   await expect.poll(() => app(band, (a) => a.listed.some((e: any) => e.title === 'Coop E2E (copy)'))).toBe(true);
@@ -181,6 +194,33 @@ test('the room is read-only once the owner’s Bands has lapsed', async () => {
   await expect
     .poll(() => app(band, (a) => `${a.shared.state} ${a.shared.readOnly} ${a.shared.editable}`), { timeout: 15_000 })
     .toBe('online false true');
+  await expect(band.locator('.shared-banner')).toHaveCount(0);
+});
+
+test('offline: the banner says what still works, and it reconnects when the network is back', async () => {
+  await band.context().setOffline(true);
+  await band.evaluate(() => (window as any).fretline.shared.conn.ws?.close());
+  await expect.poll(() => app(band, (a) => a.shared.state), { timeout: 15_000 }).toBe('offline');
+  const banner = band.locator('.shared-banner');
+  await expect(banner).toContainText('This computer is offline.');
+  await expect(banner).toContainText('You can still play and practise this song');
+  await expect(banner).toContainText(/Trying again in \d+ s/);
+  await expect(banner.getByRole('button', { name: 'Try now' })).toBeVisible();
+  await shot(band, 'banner-offline');
+  // The network comes back: it reconnects at once, without waiting out the backoff.
+  await band.context().setOffline(false);
+  await expect.poll(() => app(band, (a) => a.shared.state), { timeout: 5_000 }).toBe('online');
+  await expect(banner).toHaveCount(0);
+});
+
+test('the band’s recordings are full: the banner says new takes stay here, and where to make room', async () => {
+  // Filling 10 GB in a test is out of reach: a take upload answered 507 sets this.
+  await app(band, (a) => (a.shared.quotaFull = true));
+  const banner = band.locator('.shared-banner');
+  await expect(banner).toContainText('Your band’s recordings are full.');
+  await expect(banner.getByRole('button', { name: 'Open Tracks' })).toBeVisible();
+  await shot(band, 'banner-quota');
+  await app(band, (a) => (a.shared.quotaFull = false));
 });
 
 test('sign out everywhere ends every device’s access', async ({ browser }) => {

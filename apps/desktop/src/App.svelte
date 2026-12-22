@@ -21,6 +21,7 @@
   import UpgradeDialog from './components/UpgradeDialog.svelte';
   import ShareDialog from './components/ShareDialog.svelte';
   import SharedDialogs from './components/SharedDialogs.svelte';
+  import SharedBanner from './components/SharedBanner.svelte';
   import ShortcutHelp from './components/ShortcutHelp.svelte';
   import CommandPalette from './components/CommandPalette.svelte';
   import TopBar from './components/TopBar.svelte';
@@ -202,6 +203,9 @@
     {/if}
     {#if app.openDraft && !app.practiceMode}
       <DraftStrip {app} />
+    {/if}
+    {#if app.current?.source === 'shared' && app.shared.state && !app.practiceMode}
+      <SharedBanner {app} />
     {/if}
     {#if app.editing}
       <EditToolbar {app} />
