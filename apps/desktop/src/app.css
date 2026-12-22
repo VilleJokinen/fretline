@@ -65,7 +65,13 @@ textarea {
   border-radius: 6px;
   padding: 5px 8px;
 }
-input[type='range'] {
+::placeholder {
+  color: var(--text-dim);
+  opacity: 1;
+}
+input[type='range'],
+input[type='radio'],
+input[type='checkbox'] {
   accent-color: var(--accent);
 }
 :focus-visible {
