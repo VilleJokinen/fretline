@@ -29,6 +29,7 @@ import {
   queueMixer,
   queueOpen,
   queuePlayback,
+  proLocked,
   readAppStatus,
   readAudioStatus,
   SOUND_PACK_FILE,
@@ -619,6 +620,11 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
     },
     async (args) =>
       guard(log, 'get_practice_stats', async () => {
+        if (await proLocked(root))
+          return ok(
+            'Practice stats are part of Pro in the app. Tell the user they can get Pro in the app under Settings → Account; their practice is still being saved.',
+            { songs: [], pro: false },
+          );
         const songs = await practiceStats(lib, args);
         return ok(songs.length ? `Stats for ${songs.length} song${songs.length === 1 ? '' : 's'}.` : 'No practice recorded yet.', {
           songs,

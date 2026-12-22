@@ -746,6 +746,7 @@ export class RecordSession {
     const id = this.songId;
     const take = trackTakes(this.takes, this.keyOf(index)).takes.find((t) => t.id === takeId);
     const blocker = this.transcribeBlocker;
+    if (!blocker && !this.app.requirePro('transcription')) return;
     if (!id || !take || blocker) {
       if (blocker) this.message = blocker;
       return;
@@ -1053,6 +1054,7 @@ export class RecordSession {
 
   async start(): Promise<void> {
     const app = this.app;
+    if (this.status === 'idle' && !app.requirePro('recording')) return;
     const p = app.player;
     const tl = app.timeline;
     const songId = this.songId;
@@ -1248,6 +1250,7 @@ export class RecordSession {
    */
   async exportWav(): Promise<void> {
     const app = this.app;
+    if (!this.exporting && !app.requirePro('wavExport')) return;
     const p = app.player;
     const tl = app.timeline;
     if (!p || !tl || this.exporting || this.status !== 'idle' || (!this.exportTracks && !this.exportMix)) return;

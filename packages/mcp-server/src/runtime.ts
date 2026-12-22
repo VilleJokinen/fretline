@@ -25,6 +25,8 @@ export interface Heartbeat {
   editor?: EditorState | null;
   /** The app's open tab (docs/27); missing from apps before Play/Edit/Tracks. */
   mode?: AppMode;
+  /** Whether the app locks Pro features (docs/31); missing from apps before Pro. */
+  plan?: { gated?: boolean; pro?: boolean };
 }
 
 export type AppMode = 'play' | 'edit' | 'tracks';
@@ -91,6 +93,15 @@ export async function readAppStatus(root: string, now = Date.now()): Promise<App
   if (ed && typeof ed.songId === 'string' && typeof ed.dirty === 'boolean') s.editor = ed;
   if (hb.mode === 'play' || hb.mode === 'edit' || hb.mode === 'tracks') s.mode = hb.mode;
   return s;
+}
+
+/**
+ * True when the app last said Pro features are locked (docs/31). Read even from a stale heartbeat:
+ * the plan doesn't change when the app closes. No heartbeat, or an app from before Pro: not locked.
+ */
+export async function proLocked(root: string): Promise<boolean> {
+  const hb = await readJson<Heartbeat>(join(root, 'runtime', 'app.json'));
+  return hb?.plan?.gated === true && hb.plan.pro !== true;
 }
 
 /** Which MCP server version a Claude app runs: the app warns in Settings → Claude when it lags (docs/09). */
