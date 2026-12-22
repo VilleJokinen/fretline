@@ -63,9 +63,9 @@ describe('fault messages', () => {
     const bt: OpenedInput = { id: 'x', name: 'Headset (WH-1000XM4 Hands-Free AG Audio)', sampleRate: 16_000, channels: 1, channel: 0 };
     expect(inputWarnings(bt, 'mix')[0]).toContain('Bluetooth headset');
     const mono: OpenedInput = { id: 'y', name: 'Line 6 G2X', sampleRate: 48_000, channels: 1, channel: 0 };
-    expect(inputWarnings(mono, 'right')).toEqual(['This input has one channel, so that one is recorded.']);
-    expect(inputWarnings(mono, 'left')).toEqual([]);
-    expect(inputWarnings({ ...mono, channels: 2, channel: 1 }, 'right')).toEqual([]);
+    expect(inputWarnings(mono, 2)).toEqual(['This input has one channel, so that one is recorded.']);
+    expect(inputWarnings(mono, 1)).toEqual([]);
+    expect(inputWarnings({ ...mono, channels: 2, channel: 1 }, 2)).toEqual([]);
     expect(inputWarnings(null, 'mix')).toEqual([]);
   });
 });

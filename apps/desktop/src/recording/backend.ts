@@ -1,5 +1,6 @@
 import type { Activations } from '@fretline/song-core';
 import type { ChunkSink } from '../library/zip.ts';
+import type { InputChannel } from '../settings/settings.ts';
 
 /** What the recording UI needs from the platform (the Rust shell; see platform/tauri.ts TauriRecorder). */
 
@@ -60,13 +61,16 @@ export interface InputLevel {
   rms: number;
   /** Tuner reading of the newest input (YIN in the recorder), null when there's no clear pitch. */
   pitch?: { hz: number; clarity: number } | null;
+  /** Peak of each of the device's inputs before the channel pick (desktop; first 16). */
+  channels?: number[];
 }
 
 export interface RecorderBackend {
   /** What this platform can do; absent means everything (the desktop app). */
   caps?: { flac: boolean; folderPicker: boolean; reveal: boolean };
   inputs(): Promise<InputDevice[]>;
-  open(device: string | null, channel: 'mix' | 'left' | 'right'): Promise<OpenedInput>;
+  /** Open an input; `channel` is 'mix' or an input number from 1. */
+  open(device: string | null, channel: InputChannel): Promise<OpenedInput>;
   close(): Promise<void>;
   clockNow(): Promise<number>;
   /** Start keeping samples; with `spoolId` the backend also writes them to disk as they arrive. */
