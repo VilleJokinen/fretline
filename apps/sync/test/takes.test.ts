@@ -25,6 +25,9 @@ class MemBlobs implements Blobs {
   async delete(keys: string[]) {
     for (const k of keys) this.data.delete(k);
   }
+  async exists(key: string) {
+    return this.data.has(key);
+  }
 }
 
 const profile = (n: string) => ({ id: n.padEnd(16, '0'), name: n, color: '#4c9be8' });
@@ -78,7 +81,7 @@ describe('takes', () => {
     await takes.add(band, 'song1', 't1', meta, wav(), 1000);
     await expect(takes.add(band, 'song1', 't1', meta, wav(), 1000)).rejects.toThrow('already');
     sql.exec('UPDATE takes SET bytes = ?', TAKE_LIMITS.roomBytes);
-    await expect(takes.add(band, 'song1', 't2', meta, wav(), 1000)).rejects.toThrow('full');
+    await expect(takes.add(band, 'song1', 't2', meta, wav(), 1000)).rejects.toThrow('Your band has used its 10 GB for recordings');
   });
 
   test('removing a song deletes its takes and audio', async () => {

@@ -235,6 +235,14 @@ export class Hub {
     }
   }
 
+  /** The room was restored from a backup: everyone reconnects and catches up from it. */
+  reconnectAll(): void {
+    for (const c of this.conns()) {
+      c.close(1012, 'restored');
+      c.state = null;
+    }
+  }
+
   /** A song was added or removed over HTTP: tell everyone. */
   songChanged(id: string, removed = false): void {
     for (const c of this.conns()) if (c.state) c.send(removed ? { t: 'song', id, removed } : { t: 'song', id });

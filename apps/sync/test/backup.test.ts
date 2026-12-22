@@ -21,6 +21,7 @@ function memBlobs(): Blobs & { map: Map<string, Uint8Array> } {
     put: async (k, body) => void map.set(k, body instanceof Uint8Array ? body : new Uint8Array(await new Response(body).arrayBuffer())),
     get: async (k) => (map.has(k) ? { body: map.get(k)!, bytes: map.get(k)!.length } : null),
     delete: async (ks) => ks.forEach((k) => map.delete(k)),
+    exists: async (k) => map.has(k),
   };
 }
 

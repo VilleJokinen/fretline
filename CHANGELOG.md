@@ -6,6 +6,8 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Added
 
+- Help pages for users (`docs/help`): audio interfaces tried with Fretline and how to choose the input, and a recording troubleshooting guide that explains every input, level, dropout, calibration and recovery message.
+- Report a problem includes the recording input: every input device with its formats and buffer sizes, the format and channel in use, the calibration, and the input's last problems. Owner names in Bluetooth and phone device names are replaced with `<name>`.
 - Recording: pick any input of the interface (Input 1 … Input N), see each input's level and click one to record from it, a level meter with peak hold, dB readout and a CLIP light that stays lit until cleared, and Test your input: a 7-second check that says whether the signal arrives, which input the guitar is on, and whether it clips, is too quiet or too noisy.
 - Sync server: `staging` and `production` environments in `wrangler.jsonc`, each with its own Worker, rooms, D1 database and R2 buckets in the EU, and a cron trigger. The README lists every secret, what it is for and how to make it; `.dev.vars.example` is the template for local secrets. Deploy with `bun run deploy:staging` or `deploy:production`.
 - Recording survives a failing input. A take is written to disk while it records; after a crash, a failed save or a song change mid-take it comes back as a recovered take. Unplugging the interface mid-take stops and saves the take up to there. The Input popover says what happened (unplugged, used exclusively by another app, Windows microphone privacy, no audio arriving, a Bluetooth headset in call mode) and reconnects by itself when the device is back or the default device changes.
@@ -23,6 +25,9 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - Browser version: a warning above the library, until dismissed, that clearing browsing data deletes the songs, a reminder to back up when songs have gone two weeks without a backup (at most every two weeks), and in Safari a note about its 7-day storage rule and Add to Dock.
 - Browser version: installable as an app (web app manifest) and opens offline (service worker caching the app files).
 - Browser version: Settings → Claude explains that connecting Claude needs the desktop app, and the Recording popover says browser recording has more delay and no driver choice.
+- Sync server quotas: a band's recordings share one quota (10 GB by default) across every song its owner shares, with a clear message when it is full; at most 16 people per shared song and 100 shared songs per account by default, all set in `wrangler.jsonc`. Take uploads and opening old versions are rate limited per song. The Share link dialog shows how much of the band's quota is used.
+- Sync server upkeep: each song's edit history keeps 90 days (and always its latest 2000 edits) and is pruned daily; rooms snapshot themselves to an R2 backup bucket daily when they changed, and the accounts database is dumped there as SQL every night. An operator API (`/admin/`, behind `ADMIN_TOKEN`), `scripts/room-backup.ts` and a restore runbook in the sync README export, restore and check rooms.
+- The account data export lists each shared song you are in, with what you recorded, the notes you wrote and how many edits you made.
 
 ### Changed
 
