@@ -64,6 +64,10 @@ All bodies are JSON. `key` is a device key, returned when a room is created or j
 
 `profile` is `{ id, name, color }` from settings.json. Invites default to 7 days and 10 uses (at most 30 days and 50 uses). Roles: owner, editor (the default) and viewer.
 
+## Health
+
+`GET /api/health` → `200 { ok: true, time, db }`, or `503 { ok: false, … }` when the accounts database doesn't answer within 3 seconds. `db` is `ok`, `fail`, or `off` (no accounts). Nothing else about the server is shown. Point an uptime monitor at it (for example a free Better Stack or UptimeRobot check every few minutes, alerting on any status other than 200).
+
 ## Accounts API
 
 Optional accounts for Pro and Bands ([docs/28](../../docs/28-accounts.md)). `session` is `Authorization: Bearer <session token>`. Without the `ACCOUNTS` database these answer 404; without a signing key or mail transport, 503.
