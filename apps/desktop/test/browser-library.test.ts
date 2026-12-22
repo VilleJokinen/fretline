@@ -1,0 +1,223 @@
+/**
+ * BrowserLibrary (the browser build's library: bundled examples plus imports in IndexedDB),
+ * against a small in-memory IndexedDB. Covers import, list order, rename, remove with undo
+ * (the browser build has no trash folder), saves with revisions, conflicts and history.
+ */
+import { beforeEach, describe, expect, mock, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const FIXTURES = join(import.meta.dir, '../../../packages/fixtures');
+const MINIMAL = readFileSync(join(FIXTURES, 'valid/minimal.json'), 'utf8');
+
+// builtins.ts uses Vite's import.meta.glob; stand in one example song.
+mock.module('../src/library/builtins.ts', () => ({
+  BUILTIN_FILES: { '../../../../packages/fixtures/valid/minimal.json': MINIMAL },
+}));
+const { BrowserLibrary } = await import('../src/library/library.ts');
+
+/** Just enough of IndexedDB for library.ts: one database, keyPath stores, async callbacks. */
+function fakeIndexedDB() {
+  const stores = new Map<string, Map<string, unknown>>();
+  const clone = <T>(v: T): T => structuredClone(v);
+  const request = <T>(run: () => T) => {
+    const req: { result?: T; error?: unknown; onsuccess?: () => void; onerror?: () => void } = {};
+    queueMicrotask(() => {
+      try {
+        req.result = run();
+        req.onsuccess?.();
+      } catch (e) {
+        req.error = e;
+        req.onerror?.();
+      }
+    });
+    return req;
+  };
+  const db = {
+    createObjectStore(name: string) {
+      stores.set(name, new Map());
+    },
+    transaction(name: string) {
+      const data = stores.get(name)!;
+      const tx: { oncomplete?: () => void; objectStore: (n: string) => unknown } = {
+        objectStore: () => ({
+          getAll: () => request(() => [...data.values()].map(clone)),
+          get: (id: string) => request(() => (data.has(id) ? clone(data.get(id)) : undefined)),
+          put: (v: { id: string }) => request(() => void data.set(v.id, clone(v))),
+          delete: (id: string) => request(() => void data.delete(id)),
+        }),
+      };
+      setTimeout(() => tx.oncomplete?.(), 0);
+      return tx;
+    },
+    close() {},
+  };
+  return {
+    stores,
+    open() {
+      const req: { result: typeof db; onupgradeneeded?: () => void; onsuccess?: () => void; onerror?: () => void } = { result: db };
+      queueMicrotask(() => {
+        if (!stores.size) req.onupgradeneeded?.();
+        req.onsuccess?.();
+      });
+      return req;
+    },
+  };
+}
+
+let idb: ReturnType<typeof fakeIndexedDB>;
+beforeEach(() => {
+  idb = fakeIndexedDB();
+  (globalThis as { indexedDB?: unknown }).indexedDB = idb;
+});
+
+const bytes = (s: string) => new TextEncoder().encode(s);
+const songJson = (title: string, revision?: number) => {
+  const s = JSON.parse(MINIMAL);
+  s.meta.title = title;
+  if (revision === undefined) delete s.meta.revision;
+  else s.meta.revision = revision;
+  return JSON.stringify(s);
+};
+const titleOf = (data: string | Uint8Array) => JSON.parse(typeof data === 'string' ? data : new TextDecoder().decode(data)).meta.title;
+
+describe('BrowserLibrary', () => {
+  test('lists imports newest first, then the bundled examples', async () => {
+    const lib = new BrowserLibrary();
+    const a = await lib.add('first.json', bytes(songJson('First')));
+    await Bun.sleep(2);
+    const b = await lib.add('riff.gp5', new Uint8Array([1, 2, 3]));
+    const list = await lib.list();
+    expect(list.map((e) => e.id)).toEqual([b.id, a.id, 'builtin:minimal']);
+    expect(list[0]).toMatchObject({ title: 'riff', format: 'gp', source: 'imported', author: 'import', fileName: 'riff.gp5' });
+    expect(list[1]).toMatchObject({ title: 'First', format: 'json', fileName: 'first.json' });
+    expect(list[2]).toMatchObject({ source: 'builtin' });
+  });
+
+  test('refuses an unsupported file type and stores nothing', async () => {
+    const lib = new BrowserLibrary();
+    await expect(lib.add('notes.txt', bytes('hello'))).rejects.toThrow('Unsupported file type: notes.txt');
+    await Bun.sleep(1);
+    expect(idb.stores.get('files')?.size ?? 0).toBe(0);
+  });
+
+  test('reads imports as bytes and examples as text; unknown ids are null', async () => {
+    const lib = new BrowserLibrary();
+    const e = await lib.add('a.json', bytes(songJson('Readable')));
+    const r = await lib.read(e.id);
+    expect(r?.data).toBeInstanceOf(Uint8Array);
+    expect(titleOf(r!.data)).toBe('Readable');
+    const b = await lib.read('builtin:minimal');
+    expect(typeof b?.data).toBe('string');
+    expect(await lib.read('NOPE')).toBeNull();
+  });
+
+  test('rename shows the new title for JSON and binary imports alike', async () => {
+    const lib = new BrowserLibrary();
+    const j = await lib.add('a.json', bytes(songJson('Old JSON')));
+    const g = await lib.add('b.gp5', new Uint8Array([1]));
+    await lib.rename(j.id, 'New JSON', 'Someone');
+    await lib.rename(g.id, 'New GP', 'Band');
+    const list = await lib.list();
+    expect(list.find((e) => e.id === j.id)).toMatchObject({ title: 'New JSON' });
+    expect(list.find((e) => e.id === g.id)).toMatchObject({ title: 'New GP', artist: 'Band' });
+    // Unknown ids and unchanged names are no-ops, not errors.
+    await lib.rename('NOPE', 'x');
+    await lib.rename(g.id, 'New GP', 'Band');
+  });
+
+  // Known bug, left to the browser storage work (not changed here): renaming a Song JSON song only
+  // stores the new title next to the file. The desktop app writes it into the song (meta.title, as a
+  // revision). So in the browser the song keeps its old title inside (Song info, exports, shared
+  // copies), and renaming it to its file's name ("riff" for riff.json) shows the old title again.
+  // test.failing: this starts failing once the bug is fixed; then make it a plain test.
+  test.failing('renaming a Song JSON song renames the song itself, like the desktop app', async () => {
+    const lib = new BrowserLibrary();
+    const e = await lib.add('riff.json', bytes(songJson('Riff Song')));
+    await lib.rename(e.id, 'riff');
+    expect((await lib.list()).find((x) => x.id === e.id)?.title).toBe('riff');
+    expect(titleOf((await lib.read(e.id))!.data)).toBe('riff');
+  });
+
+  test('remove takes the song out and the undo puts the same file back', async () => {
+    const lib = new BrowserLibrary();
+    const e = await lib.add('keep.json', bytes(songJson('Keep Me')));
+    const undo = await lib.remove(e.id);
+    expect(undo).toBeFunction();
+    expect(await lib.read(e.id)).toBeNull();
+    expect((await lib.list()).some((x) => x.id === e.id)).toBe(false);
+    await undo!();
+    const back = await lib.read(e.id);
+    expect(titleOf(back!.data)).toBe('Keep Me');
+    expect(back!.entry).toMatchObject({ id: e.id, addedAt: e.addedAt, fileName: 'keep.json' });
+  });
+
+  test('examples and unknown ids are not removable', async () => {
+    const lib = new BrowserLibrary();
+    expect(await lib.remove('builtin:minimal')).toBeUndefined();
+    expect(await lib.remove('NOPE')).toBeUndefined();
+    expect((await lib.list()).map((e) => e.id)).toEqual(['builtin:minimal']);
+  });
+
+  test('saveSong bumps the revision and keeps the old version in the history', async () => {
+    const lib = new BrowserLibrary();
+    const e = await lib.add('s.json', bytes(songJson('Saved')));
+    expect(await lib.saveSong(e.id, songJson('Saved v2', 1), 1, false)).toBe(2);
+    const stored = JSON.parse(new TextDecoder().decode((await lib.read(e.id))!.data as Uint8Array));
+    expect(stored.meta).toMatchObject({ title: 'Saved v2', revision: 2 });
+    expect(Date.parse(stored.meta.updatedAt)).toBeGreaterThan(Date.now() - 60_000);
+    const h = await lib.history(e.id);
+    expect(h.map((r) => [r.revision, r.current])).toEqual([
+      [2, true],
+      [1, false],
+    ]);
+    expect(titleOf(await lib.readRevision(e.id, 1))).toBe('Saved');
+  });
+
+  test('later saves of one edit session squash into the same history entry', async () => {
+    const lib = new BrowserLibrary();
+    const e = await lib.add('s.json', bytes(songJson('Squash')));
+    await lib.saveSong(e.id, songJson('Squash a', 1), 1, false);
+    await lib.saveSong(e.id, songJson('Squash b', 2), 2, true);
+    expect(await lib.saveSong(e.id, songJson('Squash c', 3), 3, true)).toBe(4);
+    expect((await lib.history(e.id)).map((r) => r.revision)).toEqual([4, 1]);
+  });
+
+  test('a save based on an old revision is refused with E_CONFLICT and changes nothing', async () => {
+    const lib = new BrowserLibrary();
+    const e = await lib.add('s.json', bytes(songJson('Conflict')));
+    await lib.saveSong(e.id, songJson('Mine', 1), 1, false);
+    await expect(lib.saveSong(e.id, songJson('Theirs', 1), 1, false)).rejects.toThrow(/^E_CONFLICT: song is at revision 2/);
+    await Bun.sleep(1);
+    expect(titleOf((await lib.read(e.id))!.data)).toBe('Mine');
+  });
+
+  test('history keeps the last 20 versions', async () => {
+    const lib = new BrowserLibrary();
+    const e = await lib.add('s.json', bytes(songJson('Long')));
+    for (let r = 1; r <= 25; r++) await lib.saveSong(e.id, songJson(`Long ${r}`, r), r, false);
+    const h = await lib.history(e.id);
+    expect(h).toHaveLength(21);
+    expect(h[0]).toMatchObject({ revision: 26, current: true });
+    expect(h.at(-1)!.revision).toBe(6);
+    await expect(lib.readRevision(e.id, 5)).rejects.toThrow('revision 5 is no longer in the history');
+  });
+
+  test('only Song JSON can be saved; other formats have no history', async () => {
+    const lib = new BrowserLibrary();
+    const g = await lib.add('b.gp5', new Uint8Array([1]));
+    await expect(lib.saveSong(g.id, songJson('x', 1), 1, false)).rejects.toThrow('only Fretline songs can be edited');
+    await expect(lib.saveSong('NOPE', songJson('x', 1), 1, false)).rejects.toThrow('only Fretline songs can be edited');
+    expect(await lib.history(g.id)).toEqual([]);
+  });
+
+  test('a removed and restored song keeps its history', async () => {
+    const lib = new BrowserLibrary();
+    const e = await lib.add('s.json', bytes(songJson('Hist')));
+    await lib.saveSong(e.id, songJson('Hist 2', 1), 1, false);
+    const undo = await lib.remove(e.id);
+    expect(await lib.history(e.id)).toEqual([]);
+    await undo!();
+    expect((await lib.history(e.id)).map((r) => r.revision)).toEqual([2, 1]);
+  });
+});
