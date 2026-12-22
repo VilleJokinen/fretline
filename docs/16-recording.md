@@ -196,6 +196,8 @@ Since docs/27 M3 there is no Record panel: takes live in the **Tracks** tab. **R
 
 ### Must be verified on the reference PC (cloud CI has no audio devices)
 
+When these pass, mark the G2X Four as **Works** in [help/audio-interfaces.md](help/audio-interfaces.md). Add a row there for every interface a user reports through Report a problem.
+
 - The G2X Four shows up as an input in WASAPI shared mode and records 5 minutes with no overruns.
 - Input latency: record a click (metronome into the interface, or tap the strings on the click) and check the offset needed. Expected 5–25 ms; it should be the same within ±2 ms across 5 takes. Larger spread means the timing chain above has jitter somewhere.
 - Takes stay in time over a 5-minute song (no drift), with the G2X as both input and output.
