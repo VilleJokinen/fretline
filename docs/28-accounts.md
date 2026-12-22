@@ -265,7 +265,7 @@ Codes are compared in constant time. A code and its hash are deleted on use.
 - CORS: the existing `ALLOWED_ORIGINS` list applies to the new routes too.
 - Email addresses are normalised (trim, lowercase) but not otherwise rewritten.
 - `start` takes the same time whether the account exists or not.
-- Admin access is Ville's Cloudflare login only; there is no admin API.
+- Admin access: Ville's Cloudflare login, and the support tools behind the `ADMIN_TOKEN` secret (lookup, grant, revoke, GDPR export and delete; `apps/sync/README.md`, Admin).
 
 ## 8. GDPR
 

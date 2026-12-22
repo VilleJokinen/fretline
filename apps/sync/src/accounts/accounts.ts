@@ -383,6 +383,18 @@ export class Accounts {
   /** Delete the account after checking a fresh delete code. */
   async deleteAccount(me: Me, code: unknown, ip: string, before?: () => Promise<void>): Promise<void> {
     await this.useCode(me.account.email, code, 'delete', ip);
+    await this.removeAccount(me, before);
+  }
+
+  /** The account for an address, as if signed in (support tools only; no session). */
+  async byEmail(emailIn: unknown): Promise<Me | null> {
+    await this.schema();
+    const r = (await this.db.all('SELECT * FROM accounts WHERE email = ?', normalEmail(emailIn)))[0];
+    return r ? { account: toInfo(r), session: '' } : null;
+  }
+
+  /** Delete an account and everything kept for it (after a delete code, or by support). */
+  async removeAccount(me: Me, before?: () => Promise<void>): Promise<void> {
     // Rooms first (docs/29 §6): ownership passes on, or the room goes, while the account still exists.
     await before?.();
     const id = me.account.id;
