@@ -38,6 +38,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Fixed
 
+- Changing a track's sound while the song plays no longer stops playback: it keeps playing from the same place with the new sound.
 - The Loop button keeps its width when a part is selected, so the speed and Trainer buttons no longer jump sideways.
 - Recording: pressing Record right after stopping a take could pause playback instead of starting it, then throw the new take away ("playback stopped too soon") or record it without the song playing. It happened when the player was slow to report the stop, as on a busy computer.
 - Tab editor: an edit that changes nothing (typing the same fret again, Transpose by 0, setting a value to what it already was) no longer adds a step that Ctrl+Z seems to skip, re-renders the score, saves a new revision or sends an edit to the band room.
