@@ -37,8 +37,8 @@ describe('tool list', () => {
     const { tools } = await s.client.listTools();
     expect(tools.map((t) => t.name).sort()).toMatchSnapshot();
     for (const t of tools) expect(t.description!.length).toBeLessThanOrEqual(600);
-    // Loose song input: the tool list must stay small (docs/14 Q5). Raised from 17,000 for add_note (shared songs' notes), then for analyze_harmony and harmonize, then for critique_song's track and set_mixer pan/reverb, then for drafts of shared-song edits (docs/34).
-    expect(JSON.stringify(tools).length).toBeLessThan(21_300);
+    // Loose song input: the tool list must stay small (docs/14 Q5). Raised from 17,000 for add_note (shared songs' notes), then for analyze_harmony and harmonize, then for critique_song's track and set_mixer pan/reverb, then for drafts of shared-song edits (docs/34). Lowered to 21,100 after shortening the shared id and baseRevision descriptions.
+    expect(JSON.stringify(tools).length).toBeLessThan(21_100);
   });
 });
 
@@ -368,6 +368,8 @@ describe('reading', () => {
     const locked = await s.call('get_practice_stats', { id: data.id });
     expect(locked.data).toEqual({ songs: [], pro: false });
     expect(locked.text).toContain('Pro');
+    // A plain fact, not a sales line for Claude to repeat (Claude directory policy: no promotion in tool output).
+    expect(locked.text).not.toMatch(/Tell the user|Settings → Account|get Pro/);
     hb({ gated: true, pro: true });
     expect((await s.call('get_practice_stats', { id: data.id })).data.songs.length).toBe(1);
     hb({ gated: false, pro: false });
