@@ -295,6 +295,9 @@ export async function gateRoomCall(
   if (res.status === 101) return res;
   const bytes = res.headers.get('X-Room-Bytes');
   if (bytes !== null && !call.create && Number.isFinite(Number(bytes))) await index.setBytes(call.room, Number(bytes));
+  // A take's audio (and anything else not JSON) passes through untouched: reading it as text would
+  // corrupt the bytes and hold the whole file in memory. Only JSON answers update the index.
+  if (!res.headers.get('Content-Type')?.includes('application/json')) return res;
   const text = await res.text();
   const out = () => new Response(text, { status: res.status, headers: res.headers });
   if (call.what === 'join' && res.status === 403 && !call.create) {
