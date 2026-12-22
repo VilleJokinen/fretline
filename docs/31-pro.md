@@ -27,8 +27,16 @@ Pro is read from the account's signed entitlement certificate (docs/28 §5): `ap
 - `App.requirePro(feature)` returns true or opens the prompt. It guards `toggleRecording`, `RecordSession.start`, `RecordSession.transcribe` and `RecordSession.exportWav`. The stats panel shows a Pro card instead of the numbers.
 - The heartbeat (`runtime/app.json`) carries `plan: { gated, pro }`. The MCP server reads it, even when stale, and `get_practice_stats` answers with an upgrade note when `gated && !pro`. No heartbeat, or one from an older app: not gated.
 
+## Buying and managing (Settings → Account)
+
+- Signed in: a **Plan** block with **Get Pro** (hidden once owned), **Get Bands** (hidden while Bands is active), **Manage subscription** (once Pro or Bands was bought) and **Restore purchase**.
+- The links come from one constant, `CHECKOUT_URL` in `apps/desktop/src/account/checkout.ts` (placeholder `https://example.com/checkout/`): `<base>pro`, `<base>bands` and `<base>manage`, each with `?customer_external_id=<account id>` (`ACCOUNT_PARAM`). That is how the Polar webhook finds the account (apps/sync/src/billing/polar.ts).
+- Desktop opens them in the default browser (`account_open_page`, https only); the browser build opens a tab.
+- When the window gets focus again after a page was opened, the app fetches a fresh certificate once. **Restore purchase** does the same on demand and says what it found ("Up to date: Pro on this account." or "No purchase found for <email>…"). Offline it says so; Pro keeps working.
+- Signed out: the account section says to sign in first, because a purchase belongs to an account. The upgrade prompt's button goes to checkout when signed in, else to sign-in.
+
 ## Launch checklist
 
 1. Put the production public key in `TRUSTED_KEYS` (`account/cert.ts`).
 2. Set `PRO_GATING_ENABLED = true`.
-3. Check the upgrade prompt's checkout link (Settings → Account).
+3. Set `CHECKOUT_URL` to the real store and check that Pro, Bands and Manage pages accept `?customer_external_id=`.

@@ -504,6 +504,12 @@ async fn account_export_save(text: String) -> Result<String, String> {
     blocking(move || account::save_export(&default_export_parent()?, &text)).await
 }
 
+/// Open a checkout or plan page (https only) in the default browser (docs/31).
+#[tauri::command]
+fn account_open_page(url: String) -> Result<(), String> {
+    account::open_page(&url)
+}
+
 /// The default export folder, shown in Settings.
 #[tauri::command]
 fn export_default_folder() -> Result<String, String> {
@@ -1073,6 +1079,7 @@ pub fn run() {
             account_secret_get,
             account_secret_set,
             account_export_save,
+            account_open_page,
             library_list,
             library_entry,
             library_read,

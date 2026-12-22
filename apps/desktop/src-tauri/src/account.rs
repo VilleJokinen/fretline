@@ -47,6 +47,34 @@ pub fn save_export(dir: &Path, text: &str) -> Result<String, String> {
     Ok(path.display().to_string())
 }
 
+/// Only plain `https://` pages (checkout, manage plan) may be opened from the account screen.
+fn check_page_url(url: &str) -> Result<(), String> {
+    let ok = url.starts_with("https://")
+        && url.len() < 2048
+        && !url
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || c == '"');
+    if ok {
+        Ok(())
+    } else {
+        Err("not an https link".into())
+    }
+}
+
+/// Open a checkout or plan page in the default browser.
+pub fn open_page(url: &str) -> Result<(), String> {
+    check_page_url(url)?;
+    #[cfg(windows)]
+    let cmd = std::process::Command::new("rundll32")
+        .args(["url.dll,FileProtocolHandler", url])
+        .spawn();
+    #[cfg(target_os = "macos")]
+    let cmd = std::process::Command::new("open").arg(url).spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let cmd = std::process::Command::new("xdg-open").arg(url).spawn();
+    cmd.map(|_| ()).map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -68,5 +96,14 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&a).unwrap(), "{\"a\":1}");
         assert!(b.ends_with("account-data-2.json"));
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn only_https_pages() {
+        assert!(check_page_url("https://example.com/checkout/pro?account=abc").is_ok());
+        assert!(check_page_url("http://example.com/").is_err());
+        assert!(check_page_url("file:///C:/Windows/system32/calc.exe").is_err());
+        assert!(check_page_url("https://example.com/a b").is_err());
+        assert!(check_page_url("https://example.com/\"x").is_err());
     }
 }

@@ -141,6 +141,7 @@
   bind:innerWidth={width}
   bind:innerHeight={height}
   onkeydown={(e) => app.handleKey(e)}
+  onfocus={() => void app.account.backFromCheckout()}
   oncontextmenu={onContextMenu}
   ondragover={(e) => {
     e.preventDefault();
