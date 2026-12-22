@@ -8,6 +8,8 @@ import { tickToMs } from '../player/timeline.ts';
 import type { InputDevice, InputFault, InputLevel, OpenedInput, RecorderBackend, RecordingInfo } from './backend.ts';
 import { describeFault, inputWarnings, isFatal, parseRecorderError, resolveDevice } from './faults.ts';
 import { fillGaps, findGaps } from './gaps.ts';
+import { CLIP, judgeInputTest, PLAY_MS, QUIET_MS, recordedInput, type LevelSample, type TestResult } from './inputTest.ts';
+import type { InputChannel } from '../settings/settings.ts';
 import { parseSpoolMeta, unpackSpool, type SpoolMeta } from './spool.ts';
 import {
   analyzeCalibration,
@@ -167,6 +169,12 @@ export class RecordSession {
   private fellBack = false;
   private recovering = false;
   level = $state.raw<InputLevel>({ peak: 0, rms: 0 });
+  /** The input reached full scale since the clip light was last cleared. */
+  clipped = $state(false);
+  /** "Test your input" in progress or its result (docs/16#test-your-input). */
+  inputTest = $state.raw<{ step: 'quiet' | 'play'; endsAt: number } | { step: 'done'; result: TestResult } | null>(null);
+  private testSamples: { quiet: LevelSample[]; play: LevelSample[] } | null = null;
+  private testTimer: ReturnType<typeof setTimeout> | null = null;
   /** Steadied tuner pitch in Hz, null when nothing is ringing (see tuner.ts). */
   tunerHz = $state<number | null>(null);
   /** The tuner shows a held reading: the note has stopped. */
@@ -270,6 +278,7 @@ export class RecordSession {
       void this.recoverSpools().then((m) => m && (this.message = m));
     } else {
       this.stopReconnect();
+      this.cancelTest();
       for (const u of this.unlisten.splice(0)) u();
       this.input = null;
       this.level = { peak: 0, rms: 0 };
@@ -281,6 +290,12 @@ export class RecordSession {
 
   private onLevel(l: InputLevel): void {
     this.level = l;
+    // The take's input clipped (for the mix: any input, which distorts the mix too).
+    const picked = this.input ? recordedInput(this.app.settings.recording.channel, this.input.channels) : null;
+    const ch = l.channels;
+    if (l.peak >= CLIP || (ch && (picked === null ? ch.some((p) => p >= CLIP) : (ch[picked - 1] ?? 0) >= CLIP))) this.clipped = true;
+    const t = this.inputTest;
+    if (this.testSamples && t && t.step !== 'done') this.testSamples[t.step].push({ peak: l.peak, rms: l.rms, channels: l.channels });
     const now = performance.now();
     this.tunerHz = this.smoother.push(l.pitch, now);
     this.tunerStale = this.smoother.stale(now);
@@ -403,6 +418,44 @@ export class RecordSession {
       const offsets = s.recording.offsets;
       if (offsets[oldId] !== undefined && offsets[newId] === undefined) s.recording.offsets = { ...offsets, [newId]: offsets[oldId]! };
     });
+  }
+
+  // ── Test your input (docs/16#test-your-input) ───────────────────────
+
+  /** Two seconds of silence, five of playing, then a verdict with what to change. */
+  testInput(): void {
+    if (!this.input || this.status !== 'idle' || this.calibrating) return;
+    this.cancelTest();
+    this.clipped = false;
+    this.testSamples = { quiet: [], play: [] };
+    this.inputTest = { step: 'quiet', endsAt: performance.now() + QUIET_MS };
+    this.testTimer = setTimeout(() => {
+      this.inputTest = { step: 'play', endsAt: performance.now() + PLAY_MS };
+      this.testTimer = setTimeout(() => this.finishTest(), PLAY_MS);
+    }, QUIET_MS);
+  }
+
+  private finishTest(): void {
+    const s = this.testSamples;
+    this.testTimer = null;
+    this.testSamples = null;
+    if (!s || !this.input) return void (this.inputTest = null);
+    const result = judgeInputTest(s.quiet, s.play, this.app.settings.recording.channel, this.input.channels);
+    this.inputTest = { step: 'done', result };
+  }
+
+  cancelTest(): void {
+    if (this.testTimer) clearTimeout(this.testTimer);
+    this.testTimer = null;
+    this.testSamples = null;
+    this.inputTest = null;
+  }
+
+  /** Record from another input of the open device (from the test's suggestion or the per-input meters). */
+  async setChannel(channel: InputChannel): Promise<void> {
+    this.cancelTest();
+    this.clipped = false;
+    await this.setDevice(this.app.settings.recording.device, channel);
   }
 
   async setDevice(device: string | null, channel = this.app.settings.recording.channel): Promise<void> {
