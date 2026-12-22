@@ -113,7 +113,7 @@
   }
   function manage() {
     const id = account.accountId;
-    if (id) void account.openPage(manageUrl(id));
+    if (id) void account.openPage(manageUrl(id), false);
   }
   const current = $derived(sections.includes(section) ? section : 'general');
   function go(s: SettingsSection) {
