@@ -1,5 +1,6 @@
 ---
-// A screenshot of the app in a window-like frame. Files live in public/screenshots/ (scripts/screenshots.ts).
+// A screenshot of the app in a window-like frame. Files live in public/screenshots/ (scripts/screenshots.ts);
+// browsers that read WebP get the smaller copies from scripts/webp.ts, phones the half-width one.
 interface Props {
   src: string;
   alt: string;
@@ -7,19 +8,24 @@ interface Props {
   eager?: boolean;
 }
 const { src, alt, caption, eager = false } = Astro.props;
+const base = src.replace(/\.png$/, '');
+const webp = src.endsWith('.png') ? `${base}-720.webp 720w, ${base}.webp 1440w` : undefined;
 ---
 
 <figure class="shot">
   <div class="frame">
-    <img
-      src={src}
-      alt={alt}
-      width="1440"
-      height="900"
-      loading={eager ? 'eager' : 'lazy'}
-      decoding="async"
-      fetchpriority={eager ? 'high' : 'auto'}
-    />
+    <picture>
+      {webp && <source type="image/webp" srcset={webp} sizes="(max-width: 45rem) 100vw, 1100px" />}
+      <img
+        src={src}
+        alt={alt}
+        width="1440"
+        height="900"
+        loading={eager ? 'eager' : 'lazy'}
+        decoding="async"
+        fetchpriority={eager ? 'high' : 'auto'}
+      />
+    </picture>
   </div>
   {caption && <figcaption class="dim">{caption}</figcaption>}
 </figure>

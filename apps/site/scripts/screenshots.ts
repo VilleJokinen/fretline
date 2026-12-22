@@ -5,7 +5,7 @@
  *   bun run dev:web                       # serves the app on http://localhost:5181
  *   bun run site:screenshots              # or: APP_URL=http://localhost:4173 bun run site:screenshots
  *
- * Writes apps/site/public/screenshots/{play,practice,takes,edit}.png. A fresh browser profile is used, so
+ * Writes apps/site/public/screenshots/{play,practice,takes,edit}.png, plus WebP copies (webp.ts). A fresh browser profile is used, so
  * nothing in your own library is touched. The app's working name is swapped for PRODUCT_NAME in the
  * page before each shot.
  */
@@ -13,6 +13,7 @@ import { chromium, type Page } from 'playwright';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PRODUCT_NAME, WORKING_NAME } from '../src/site.config.ts';
+import { writeWebp } from './webp.ts';
 
 const APP_URL = process.env.APP_URL ?? 'http://localhost:5181/';
 const OUT = join(import.meta.dirname, '../public/screenshots');
@@ -127,3 +128,4 @@ await page.keyboard.press('ArrowRight');
 await shot(page, 'edit');
 
 await browser.close();
+await writeWebp(OUT);

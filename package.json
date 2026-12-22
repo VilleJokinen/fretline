@@ -14,6 +14,7 @@
     "site:build": "cd apps/site && bun run build",
     "site:preview": "cd apps/site && bun run preview",
     "site:screenshots": "cd apps/site && bun run screenshots",
+    "site:webp": "cd apps/site && bun run webp",
     "site:og": "cd apps/site && bun run og",
     "build:web": "cd apps/desktop && bun run build",
     "test": "bun test",
