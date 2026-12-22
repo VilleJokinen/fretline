@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
+import { PRODUCT_NAME } from '../../../product-name.ts';
 import {
   buildReport,
   describeOs,
@@ -89,7 +90,7 @@ describe('user agent and OS', () => {
 describe('mailtoLink', () => {
   test('short reports go in the body', () => {
     const l = mailtoLink('support@example.invalid', 'report text', 'desc', '0.14.0');
-    expect(l).toStartWith('mailto:support@example.invalid?subject=Problem%20report%3A%20Fretline%200.14.0&body=');
+    expect(l).toStartWith(`mailto:support@example.invalid?subject=${encodeURIComponent(`Problem report: ${PRODUCT_NAME} 0.14.0`)}&body=`);
     expect(decodeURIComponent(l.split('body=')[1]!)).toBe('report text');
   });
   test('long reports ask for a paste', () => {

@@ -61,6 +61,7 @@ import { deleteTake, downloadTake, ShareError, updateTake, uploadTake, type Shar
 import { AnchorEstimator, clockOffset, median, outputMap, type ClockSample, type RunMapping } from './timing.ts';
 import { detectOnsets } from './onsets.ts';
 import { decodeWav, encodeWav, f32FromBytes } from './wav.ts';
+import { PRODUCT_NAME } from '../product.ts';
 
 const INDEX = 'takes.json';
 /** Audio kept before the playback start, so a nudge earlier still has something to play. */
@@ -432,7 +433,7 @@ export class RecordSession {
       this.input = await this.backend.open(want, r.channel);
       this.fellBack = missing || (!!r.device && this.input.id !== this.app.settings.recording.device);
       if (this.fellBack) {
-        this.message = `${r.deviceName ? `“${r.deviceName}”` : 'The saved input'} isn’t connected, so ${this.input.name} is open. Fretline switches back when it is plugged in.`;
+        this.message = `${r.deviceName ? `“${r.deviceName}”` : 'The saved input'} isn’t connected, so ${this.input.name} is open. ${PRODUCT_NAME} switches back when it is plugged in.`;
         this.scheduleReconnect(3000);
       }
       // Browsers only show device names once permission is granted, so list again now.
@@ -1522,7 +1523,7 @@ export class RecordSession {
       this.message = `${run.lost ? `${run.lost} ` : ''}The take was not saved: ${errText(e)}${
         saved || !this.backend.spools
           ? ''
-          : ' Its audio is kept on disk, and Fretline adds it back as a recovered take when you open Tracks or restart.'
+          : ` Its audio is kept on disk, and ${PRODUCT_NAME} adds it back as a recovered take when you open Tracks or restart.`
       }`;
     } finally {
       if (saved) void this.backend.spoolDiscard?.(run.takeId).catch(() => {});
@@ -1673,7 +1674,7 @@ export class RecordSession {
       if (!tracks.length && !backing.length) throw new Error('every track is muted');
       const soundFont = await app.soundFontBytes();
       const dir = await this.backend.exportDir(
-        app.current?.title || 'Fretline song',
+        app.current?.title || `${PRODUCT_NAME} song`,
         exportStamp(),
         this.app.settings.recording.exportFolder,
       );
@@ -1760,7 +1761,11 @@ export class RecordSession {
         audio = decodeWav(bytes).channels[0]!;
       }
       const frames = Math.round(((tl.totalMs + EXPORT_TAIL_MS) * TAKE_RATE) / 1000);
-      const dir = await this.backend.exportDir(app.current?.title || 'Fretline song', exportStamp(), app.settings.recording.exportFolder);
+      const dir = await this.backend.exportDir(
+        app.current?.title || `${PRODUCT_NAME} song`,
+        exportStamp(),
+        app.settings.recording.exportFolder,
+      );
       const ext = this.canFlac ? app.settings.recording.exportFormat : 'wav';
       const channel = alignTake(audio, take.startMs + take.offsetMs, frames, TAKE_RATE);
       await this.backend.exportWrite(dir, stemFileName(index, take.name, ext), encodeWav({ sampleRate: TAKE_RATE, channels: [channel] }));

@@ -1,15 +1,19 @@
 /**
  * Everything that changes when the product is named, priced or hosted lives here.
  * Pages read these values; nothing else in the site hard-codes a name, domain, email,
- * URL or price. Rename the product by changing PRODUCT_NAME and rebuilding. The support address is the
- * exception: the app needs it too, so it is set in support-address.ts at the repository root.
+ * URL or price. The name and the support address are the exceptions: the app needs them too, so they
+ * are set in product-name.ts and support-address.ts at the repository root.
  */
+import { PUBLIC_NAME } from '../../../product-name.ts';
 
-/** Placeholder until the name is final. Also replaces the app's working name in the rendered changelog. */
-export const PRODUCT_NAME = 'Product';
+/**
+ * The product's name: a placeholder until the app has its final one (product-name.ts), then that. Also
+ * replaces the app's working name in the rendered changelog.
+ */
+export const PRODUCT_NAME: string = PUBLIC_NAME ?? 'Product';
 
-/** The app's current working name, as it appears in CHANGELOG.md. Swapped for PRODUCT_NAME on the site. */
-export const WORKING_NAME = 'Fretline';
+/** The app's working name, as it appears in CHANGELOG.md. Swapped for PRODUCT_NAME on the site. */
+export { WORKING_NAME } from '../../../product-name.ts';
 
 /** Canonical origin of the site, without a trailing slash. */
 export const SITE_URL = 'https://example.com';

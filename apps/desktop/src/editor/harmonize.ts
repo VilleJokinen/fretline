@@ -14,6 +14,7 @@ import {
   type Range,
   type Song,
 } from '@fretline/song-core';
+import { PRODUCT_NAME } from '../product.ts';
 
 export interface HarmonizeRequest {
   /** The melody track. */
@@ -102,7 +103,7 @@ export function refinePrompt(song: Song, o: HarmonizeOutcome, req: HarmonizeRequ
   const span = o.fromBar === o.toBar ? where(o.fromBar) : `${where(o.fromBar)} to ${where(o.toBar)}`;
   const src = song.tracks.find((t) => t.id === req.source)?.name ?? req.source;
   return (
-    `In Fretline, "${song.meta.title}" now has a harmony line on the "${o.trackName}" track for the "${src}" track, ${span}: ` +
+    `In ${PRODUCT_NAME}, "${song.meta.title}" now has a harmony line on the "${o.trackName}" track for the "${src}" track, ${span}: ` +
     `${describeVoice(req.voice)}, written by the app's own rules. Refine it. Read the melody and the harmony with get_selection ` +
     `and analyze_harmony (when the song has a key or chords, trust them), keep it playable on the guitar, and change only the ` +
     `"${o.trackName}" track with patch_song. Use other intervals where they sound better (4ths and 5ths on strong beats, ` +

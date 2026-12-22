@@ -9,6 +9,7 @@
 
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { PRODUCT_NAME } from '../../../product-name.ts';
 import { assetUrls, checkConfig, DOWNLOADS } from './downloads.ts';
 
 export interface Installer {
@@ -59,13 +60,16 @@ export function buildManifest(version: string, installers: Installer[], notes: s
   return manifest;
 }
 
+/** What installer names start with: Tauri uses productName, and GitHub turns spaces in asset names into dots. */
+const PREFIXES = [PRODUCT_NAME, PRODUCT_NAME.replaceAll(' ', '.')];
+
 /** One installer per updater target for `version`, from the `<installer>.sig` files in `dir`. */
 export async function findInstallers(dir: string, version: string): Promise<Installer[]> {
   const sigs = (await readdir(dir)).filter((n) => n.endsWith('.sig'));
   const out: Installer[] = [];
   for (const { suffix, targets } of ASSETS) {
     const s = suffix(version);
-    const found = sigs.filter((n) => n.startsWith('Fretline') && n.slice(0, -'.sig'.length).endsWith(s));
+    const found = sigs.filter((n) => PREFIXES.some((p) => n.startsWith(p)) && n.slice(0, -'.sig'.length).endsWith(s));
     if (found.length > 1) throw new Error(`more than one ${s} for ${version}: ${found.join(', ')}`);
     const sig = found[0];
     if (!sig) continue;

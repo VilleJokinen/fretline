@@ -17,6 +17,7 @@ import { formatOf } from './library.ts';
 import { parseTakes, isTakeFileName, serializeTakes, type TakesFile } from '../recording/takes.ts';
 import { bytesSource, readZip, writeZip, type ByteSource, type ZipInput } from './zip.ts';
 import { isClipFileName, isPeaksFileName, MAX_BACKING_BYTES, parseClips, serializeClips, type ClipsFile } from '../backing/clips.ts';
+import { PRODUCT_NAME } from '../product.ts';
 
 export const BUNDLE_EXT = '.fretline';
 export const BUNDLE_FORMAT = 'fretline.bundle';
@@ -195,16 +196,16 @@ export async function openBundle(input: Uint8Array | ByteSource): Promise<Opened
   if (byName.size !== entries.length) throw new Error('the bundle has duplicate files');
 
   const manifestEntry = byName.get('bundle.json');
-  if (!manifestEntry) throw new Error('not a Fretline song bundle (bundle.json is missing)');
+  if (!manifestEntry) throw new Error(`not a ${PRODUCT_NAME} song bundle (bundle.json is missing)`);
   let manifest: unknown;
   try {
     manifest = JSON.parse(new TextDecoder().decode(await manifestEntry.read(MiB)));
   } catch (e) {
     throw new Error(e instanceof SyntaxError ? 'bundle.json is not valid JSON' : (e as Error).message, { cause: e });
   }
-  if (!isObj(manifest) || manifest.format !== BUNDLE_FORMAT) throw new Error('not a Fretline song bundle');
+  if (!isObj(manifest) || manifest.format !== BUNDLE_FORMAT) throw new Error(`not a ${PRODUCT_NAME} song bundle`);
   if (typeof manifest.version !== 'number' || manifest.version > BUNDLE_VERSION)
-    throw new Error('the bundle was made by a newer Fretline; update the app to import it');
+    throw new Error(`the bundle was made by a newer ${PRODUCT_NAME}; update the app to import it`);
   const meta = isObj(manifest.song) ? manifest.song : {};
 
   // The song: exactly one song.json or source.<known ext> at the top level.

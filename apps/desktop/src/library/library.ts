@@ -4,6 +4,7 @@
  * `LibraryBackend` with one that reads `<data dir>/library/` and watches it.
  */
 import { toAlphaTex, validate, type Diagnostic, type Song } from '@fretline/song-core';
+import { PRODUCT_NAME } from '../product.ts';
 
 export type SongFormat = 'json' | 'atex' | 'gp' | 'musicxml';
 export type Author = 'claude' | 'user' | 'import';
@@ -521,7 +522,7 @@ export class BrowserLibrary implements LibraryBackend {
   /** Like the desktop app: the first save of an edit session keeps the old version in the song's history. */
   async saveSong(id: string, json: string, baseRevision: number, squash: boolean): Promise<number> {
     const f = await idb<StoredFile | undefined>('readonly', (s) => s.get(id));
-    if (!f || f.format !== 'json') throw new Error('only Fretline songs can be edited');
+    if (!f || f.format !== 'json') throw new Error(`only ${PRODUCT_NAME} songs can be edited`);
     const old = (JSON.parse(new TextDecoder().decode(f.bytes)) as { meta?: { revision?: unknown; title?: unknown } }).meta;
     const stored = typeof old?.revision === 'number' && old.revision >= 1 ? old.revision : 1;
     if (stored !== baseRevision) throw new Error(`E_CONFLICT: song is at revision ${stored}, the edit is based on ${baseRevision}`);

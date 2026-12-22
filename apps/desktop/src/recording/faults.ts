@@ -4,6 +4,7 @@
  */
 import type { InputDevice, InputFault, InputFaultKind, OpenedInput } from './backend.ts';
 import type { InputChannel } from '../settings/settings.ts';
+import { PRODUCT_NAME } from '../product.ts';
 
 const KINDS: readonly InputFaultKind[] = [
   'deviceLost',
@@ -45,13 +46,13 @@ export function describeFault(kind: InputFaultKind, message: string, device?: st
   const its = device ? `“${device}”` : 'the input';
   switch (kind) {
     case 'deviceLost':
-      return `${it} was disconnected or switched off. Plug it back in: Fretline reconnects by itself.`;
+      return `${it} was disconnected or switched off. Plug it back in: ${PRODUCT_NAME} reconnects by itself.`;
     case 'busy':
-      return `Another app is using ${its} exclusively (a DAW, a call, a game). Close it, or in Windows Sound settings → the device → Advanced, turn off “Allow applications to take exclusive control”. Fretline keeps trying.`;
+      return `Another app is using ${its} exclusively (a DAW, a call, a game). Close it, or in Windows Sound settings → the device → Advanced, turn off “Allow applications to take exclusive control”. ${PRODUCT_NAME} keeps trying.`;
     case 'invalidated':
       return `Windows reset ${its} (the default device changed, or its format was changed in Sound settings). Reconnecting…`;
     case 'stalled':
-      return `${it} stopped sending audio. Check the cable and the USB hub; a Bluetooth headset may have switched to call mode. Fretline reconnects when it can.`;
+      return `${it} stopped sending audio. Check the cable and the USB hub; a Bluetooth headset may have switched to call mode. ${PRODUCT_NAME} reconnects when it can.`;
     case 'permission':
       return 'Windows blocks microphone access for desktop apps. Turn on Settings → Privacy & security → Microphone → “Let desktop apps access your microphone”, then reopen the panel.';
     case 'resumed':

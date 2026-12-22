@@ -4,6 +4,7 @@
  */
 import { APP_VERSION, mailto } from './diagnostics.ts';
 import { scrub } from './scrub.ts';
+import { PRODUCT_NAME } from '../product.ts';
 
 export interface Feedback {
   /** What they were doing. */
@@ -28,7 +29,7 @@ export function feedbackReady(f: Feedback): boolean {
 export function feedbackText(f: Feedback, build: 'desktop' | 'web', version = APP_VERSION): string {
   const reply = f.reply.replace(/\s+/g, ' ').trim();
   return [
-    'Fretline feedback',
+    `${PRODUCT_NAME} feedback`,
     `App: ${version} ${build}`,
     '',
     'What I was doing:',
@@ -42,5 +43,5 @@ export function feedbackText(f: Feedback, build: 'desktop' | 'web', version = AP
 
 /** A mail with the text in it, or, when it is too long for a mail link, with a line asking to paste it. */
 export function feedbackMail(to: string, text: string, version = APP_VERSION): string {
-  return mailto(to, `Feedback: Fretline ${version}`, text, 'My feedback is on the clipboard: paste it here.');
+  return mailto(to, `Feedback: ${PRODUCT_NAME} ${version}`, text, 'My feedback is on the clipboard: paste it here.');
 }

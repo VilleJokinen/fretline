@@ -6,6 +6,7 @@
 <script lang="ts">
   import { isTauri } from '@tauri-apps/api/core';
   import { EXPORT_PROMISE } from '../library/exportSong.ts';
+  import { PRODUCT_NAME } from '../product.ts';
 
   // Settings → About: copyright, licence, and the third-party licences of this build
   // (public/licenses/notices.json, written by licenses/notices.ts during the Vite build).
@@ -59,9 +60,9 @@
   const groups = $derived(KINDS.map(([kind, name]) => ({ name, items: shown.filter((c) => c.kind === kind) })).filter((g) => g.items.length));
 </script>
 
-<h4>Fretline</h4>
+<h4>{PRODUCT_NAME}</h4>
 <p class="lead">
-  <span class="strong">Fretline {notices?.app.version ?? ''}</span><br />
+  <span class="strong">{PRODUCT_NAME} {notices?.app.version ?? ''}</span><br />
   {COPYRIGHT}
 </p>
 <p class="sub">
@@ -78,9 +79,9 @@
 
 <h4>Licences</h4>
 <p class="sub">
-  Fretline includes the open-source components below. Select one to read its licence.
+  {PRODUCT_NAME} includes the open-source components below. Select one to read its licence.
   {#if isTauri()}
-    The same texts are in THIRD_PARTY_NOTICES.txt in the folder Fretline is installed in.
+    The same texts are in THIRD_PARTY_NOTICES.txt in the folder {PRODUCT_NAME} is installed in.
   {:else}
     The same texts are in <a href="{BASE}licenses/THIRD_PARTY_NOTICES.txt" target="_blank" rel="noreferrer">THIRD_PARTY_NOTICES.txt</a>.
   {/if}

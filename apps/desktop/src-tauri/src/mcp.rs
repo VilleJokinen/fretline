@@ -7,6 +7,7 @@
 //!
 //! Every download is checked against the release's `SHA256SUMS` before it is used.
 
+use crate::paths::PRODUCT_NAME;
 use flate2::read::GzDecoder;
 use sha2::{Digest, Sha256};
 use std::fs;
@@ -102,7 +103,11 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
 pub(crate) fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(600)))
-        .user_agent(concat!("Fretline/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!(
+            env!("PRODUCT_NAME"),
+            "/",
+            env!("CARGO_PKG_VERSION")
+        ))
         .build()
         .into()
 }
@@ -132,7 +137,7 @@ fn fetch_verified(base: &str, version: &str, asset: &str) -> Result<Vec<u8>, Str
     let sums = get(&agent, &asset_url(base, version, "SHA256SUMS")).map_err(|e| {
         if e.starts_with("not found") {
             format!(
-                "There is no Fretline v{version} release with the MCP server online. \
+                "There is no {PRODUCT_NAME} v{version} release with the MCP server online. \
                  Development builds have none: build it with `bun run build:mcp`."
             )
         } else {
@@ -544,7 +549,10 @@ mod tests {
         let absent = fetch_verified(&base, "1.2.3", "absent.gz").unwrap_err();
         assert!(absent.contains("no absent.gz"), "{absent}");
         let missing = fetch_verified(&base, "9.9.9", "fretline.mcpb").unwrap_err();
-        assert!(missing.contains("no Fretline v9.9.9 release"), "{missing}");
+        assert!(
+            missing.contains(&format!("no {PRODUCT_NAME} v9.9.9 release")),
+            "{missing}"
+        );
     }
 
     #[test]

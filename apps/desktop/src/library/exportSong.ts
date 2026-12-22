@@ -6,6 +6,7 @@
 import { compact, stripBarIds, toAlphaTex, validate } from '@fretline/song-core';
 import { titleFileName } from './bundle.ts';
 import type { SongEntry, SongFormat } from './library.ts';
+import { PRODUCT_NAME } from '../product.ts';
 
 export type ExportKind = 'gp' | 'midi' | 'atex' | 'original';
 
@@ -68,7 +69,7 @@ export function exportOptions(entry: Pick<SongEntry, 'format' | 'fileName'>): Ex
     label: own ? 'Song JSON' : 'Original file',
     ext,
     about: own
-      ? 'Everything in the song, as Fretline stores it. The format is documented and plain text.'
+      ? `Everything in the song, as ${PRODUCT_NAME} stores it. The format is documented and plain text.`
       : 'The file you imported, unchanged.',
   });
   return out;

@@ -3,6 +3,7 @@
   import type { App } from '../app.svelte.ts';
   import { SMALL_SCREEN_EDIT } from '../platform/screen.ts';
   import type { ViewMode } from '../settings/settings.ts';
+  import { PRODUCT_NAME } from '../product.ts';
 
   let { app, open = $bindable() }: { app: App; open: boolean } = $props();
 
@@ -25,7 +26,7 @@
     ['highway', 'Highway'],
   ];
   const grading = $derived(!!app.loop?.enabled && app.recordsStats && app.settings.practice.grading);
-  const title = $derived(app.score?.title || app.current?.title || 'Fretline');
+  const title = $derived(app.score?.title || app.current?.title || PRODUCT_NAME);
 
   /** Close the sheet first, so whatever opens next isn't behind it. */
   function go(fn: () => void) {

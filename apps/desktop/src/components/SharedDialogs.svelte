@@ -2,6 +2,7 @@
   import type { App } from '../app.svelte.ts';
   import { parseInvite } from '../shared/client.ts';
   import SignInForm from './SignInForm.svelte';
+  import { PRODUCT_NAME } from '../product.ts';
 
   let { app }: { app: App } = $props();
   let shareDlg: HTMLDialogElement;
@@ -70,7 +71,7 @@
   /** What to paste in the band's group chat. */
   const message = (link: string) => {
     const title = app.shared.conn?.shared.title ?? parseInvite(link)?.title;
-    return `Join ${title ? `“${title}”` : 'our song'} on Fretline, so we can edit the tab together and share takes: ${link}\nOpen it in a browser (nothing to install) and sign in with your email. It's free.`;
+    return `Join ${title ? `“${title}”` : 'our song'} on ${PRODUCT_NAME}, so we can edit the tab together and share takes: ${link}\nOpen it in a browser (nothing to install) and sign in with your email. It's free.`;
   };
   async function copy(what: 'link' | 'message') {
     const link = app.shared.link;
@@ -87,7 +88,7 @@
     if (link) void navigator.share({ title: 'Join my band', text: message(link) }).catch(() => {});
   }
   const mailto = (link: string) =>
-    `mailto:?subject=${encodeURIComponent('Join my band on Fretline')}&body=${encodeURIComponent(message(link))}`;
+    `mailto:?subject=${encodeURIComponent(`Join my band on ${PRODUCT_NAME}`)}&body=${encodeURIComponent(message(link))}`;
 </script>
 
 <dialog bind:this={shareDlg} aria-labelledby="sl-title" oncancel={closeShare}>

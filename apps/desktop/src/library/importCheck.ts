@@ -6,6 +6,7 @@
  */
 import { validate } from '@fretline/song-core';
 import { formatOf } from './library.ts';
+import { PRODUCT_NAME } from '../product.ts';
 
 export type ImportCheck = { ok: true; title?: string; artist?: string } | { ok: false; reason: string };
 
@@ -34,6 +35,6 @@ export async function checkImport(name: string, bytes: Uint8Array): Promise<Impo
     return { ok: true, title: info.title || undefined, artist: info.artist || undefined };
   } catch (e) {
     console.warn(`Import check failed for ${name}:`, e);
-    return { ok: false, reason: `not ${KIND[format]} Fretline can read (damaged, or a version alphaTab doesn't support)` };
+    return { ok: false, reason: `not ${KIND[format]} ${PRODUCT_NAME} can read (damaged, or a version alphaTab doesn't support)` };
   }
 }

@@ -58,6 +58,7 @@ import {
   type ConnectionState,
   type SharedSong,
 } from './client.ts';
+import { PRODUCT_NAME } from '../product.ts';
 
 const INDEX = 'shared';
 const cacheKey = (id: string) => `shared.cache.${id}`;
@@ -623,7 +624,7 @@ export class SharedSongs {
         ? 'You can listen to this shared song but not edit it.'
         : this.conn.readOnly
           ? 'This band’s room is read-only until its owner renews Bands. You can still play it or make a copy.'
-          : 'Update Fretline to edit this shared song.';
+          : `Update ${PRODUCT_NAME} to edit this shared song.`;
     return null;
   }
 
@@ -689,7 +690,7 @@ export class SharedSongs {
     const stored = open ? null : await this.app.library.read(e.id);
     const song = open ? this.app.songData! : stored && typeof stored.data === 'string' ? validate(stored.data).song : undefined;
     if (!song) {
-      this.error = 'Only Fretline songs (Song JSON) can be shared. Open it and save it as a Fretline song first.';
+      this.error = `Only ${PRODUCT_NAME} songs (Song JSON) can be shared. Open it and save it as a ${PRODUCT_NAME} song first.`;
       return;
     }
     if (room) await this.addToBand(e, song, room);
@@ -757,7 +758,7 @@ export class SharedSongs {
   async join(text: string): Promise<boolean> {
     const inv = parseInvite(text);
     if (!inv) {
-      this.error = 'That isn’t a Fretline invite link.';
+      this.error = `That isn’t a ${PRODUCT_NAME} invite link.`;
       return false;
     }
     this.busy = true;

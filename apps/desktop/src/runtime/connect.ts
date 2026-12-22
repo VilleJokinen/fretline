@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from '../product.ts';
 /** Settings → Claude: install state and config snippets for the MCP server (docs/05#installing). */
 
 export interface ConnectInfo {
@@ -58,7 +59,7 @@ export const MANUAL_INSTALL =
 export function extensionAdvice(r: ExtensionResult): { tone: 'ok' | 'warn'; text: string } {
   const hint =
     r.claude === 'notFound'
-      ? ' Fretline could not find Claude Desktop: if you have not installed it, get it from claude.ai/download, start it and sign in, then click Install again.'
+      ? ` ${PRODUCT_NAME} could not find Claude Desktop: if you have not installed it, get it from claude.ai/download, start it and sign in, then click Install again.`
       : r.claude === 'neverStarted'
         ? ' Claude Desktop looks like it has not been started yet: start it and sign in, then click Install again.'
         : '';
@@ -120,5 +121,5 @@ export function outdatedClients(info: ConnectInfo): McpClient[] {
 
 export function outdatedAdvice(c: McpClient, appVersion: string): string {
   const fix = c.client === 'claude-code' ? 'Update server' : 'Install in Claude Desktop';
-  return `${clientLabel(c.client)} uses Fretline’s Claude connection ${c.server}, older than this app (${appVersion}), so Claude misses newer features. Click ${fix} in Settings → Claude, then restart ${clientLabel(c.client)}.`;
+  return `${clientLabel(c.client)} uses ${PRODUCT_NAME}’s Claude connection ${c.server}, older than this app (${appVersion}), so Claude misses newer features. Click ${fix} in Settings → Claude, then restart ${clientLabel(c.client)}.`;
 }

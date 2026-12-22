@@ -38,6 +38,7 @@
   import { DAILY_MINUTES_RANGE, LATENCY_RANGE, TRAINER_N_RANGE, TRAINER_PERCENT_RANGE, TRAINER_STEP_RANGE, type ExportFormat, type TrainerSettings } from '../settings/settings.ts';
   import { BUILTIN_SOUNDFONT, PACK, soundFontLabel } from '../player/soundfonts.ts';
   import { ACTION_GROUPS, ACTION_LABELS, ACTIONS, bindingLabel, bindingOf, DEFAULT_SHORTCUTS, type Action } from '../shortcuts/shortcuts.ts';
+  import { PRODUCT_NAME } from '../product.ts';
 
   let { app }: { app: App } = $props();
   let dialog: HTMLDialogElement;
@@ -310,7 +311,7 @@
       </button>
     {/each}
     <div class="grow"></div>
-    {#if connect}<span class="version">Fretline {connect.appVersion}</span>{/if}
+    {#if connect}<span class="version">{PRODUCT_NAME} {connect.appVersion}</span>{/if}
   </nav>
 
   <div class="main">
@@ -360,7 +361,7 @@
             <span class="text">
               <span class="lbl">Export folder</span>
               <span class="sub" title={folder ?? rec.defaultExportFolder ?? ''}>
-                {folder ?? rec.defaultExportFolder ?? 'Downloads\\Fretline'}{folder ? '' : ' (default)'}
+                {folder ?? rec.defaultExportFolder ?? `Downloads\\${PRODUCT_NAME}`}{folder ? '' : ' (default)'}
               </span>
             </span>
             <span class="actions">
@@ -404,7 +405,7 @@
           'Tab editor',
           app.settings.display.tabEditor,
           (v) => app.updateSettings((s) => (s.display.tabEditor = v)),
-          'Adds an Edit button (E) and New song for Fretline songs. Edits save automatically.',
+          `Adds an Edit button (E) and New song for ${PRODUCT_NAME} songs. Edits save automatically.`,
         )}
         {@render toggle(
           'Hear notes as you type them',
@@ -535,7 +536,7 @@
           'New audio engine (SpessaSynth)',
           app.settings.audio.experimentalEngine,
           (v) => app.updateSettings((s) => (s.audio.experimentalEngine = v)),
-          'Per-track effects, such as the amp sim below. Restart Fretline to switch.',
+          `Per-track effects, such as the amp sim below. Restart ${PRODUCT_NAME} to switch.`,
         )}
         {#if app.settings.audio.experimentalEngine}
           {@render toggle(
@@ -650,10 +651,10 @@
       {:else if current === 'backup' && app.backup}
         <BackupSection backup={app.backup} />
       {:else if current === 'claude' && !app.claude}
-        <p class="sub">Claude can write songs straight into your Fretline library, read them back and drive playback.</p>
+        <p class="sub">Claude can write songs straight into your {PRODUCT_NAME} library, read them back and drive playback.</p>
         <p class="warn-note">
-          <strong>Not in the browser version.</strong> Claude talks to Fretline through a small server (MCP) running on your computer, and a web
-          page can't start one or be reached by it. Connecting Claude needs the Fretline desktop app for Windows.
+          <strong>Not in the browser version.</strong> Claude talks to {PRODUCT_NAME} through a small server (MCP) running on your computer, and a web
+          page can't start one or be reached by it. Connecting Claude needs the {PRODUCT_NAME} desktop app for Windows.
         </p>
         <p class="sub">
           Songs Claude wrote elsewhere still open here: export them as .fretline or Song JSON files and import them into the library.
@@ -667,7 +668,7 @@
           <div class="card app">
             <div class="text">
               <span class="lbl strong">Claude Desktop</span>
-              <span class="sub">Installs the Fretline extension (under 1 MB). Claude Desktop asks you to confirm and runs it with its own Node.js.</span>
+              <span class="sub">Installs the {PRODUCT_NAME} extension (under 1 MB). Claude Desktop asks you to confirm and runs it with its own Node.js.</span>
             </div>
             <button class="primary" onclick={() => claudeAction('extension')} disabled={busy !== null}>
               {busy === 'extension' ? 'Downloading…' : 'Install in Claude Desktop'}
@@ -744,7 +745,7 @@
               <p class="sub">Download the server above to get a manual config for Claude Desktop.</p>
             {/if}
             <p class="sub">
-              Library folder: <code>{connect.dataDir}</code>. Downloads come from the Fretline v{connect.appVersion} release on GitHub and are
+              Library folder: <code>{connect.dataDir}</code>. Downloads come from the {PRODUCT_NAME} v{connect.appVersion} release on GitHub and are
               checked against its checksums.
             </p>
           </details>
@@ -990,7 +991,7 @@
       {:else if current === 'updates' && app.updater}
         <div class="card app">
           <div class="text">
-            <span class="lbl strong">Fretline {connect?.appVersion ?? ''}</span>
+            <span class="lbl strong">{PRODUCT_NAME} {connect?.appVersion ?? ''}</span>
             {#if app.updateError && !app.update}
               <span class="warn">{app.updateError}</span>
             {/if}
@@ -1003,7 +1004,7 @@
           app.updateSettings((s) => (s.updates.checkAtStartup = v)),
         )}
         <p class="sub">
-          Updates come from Fretline's GitHub releases and are installed only if they carry the release signature. A downloaded Claude server
+          Updates come from {PRODUCT_NAME}'s GitHub releases and are installed only if they carry the release signature. A downloaded Claude server
           (MCP) is updated with the app; the Claude Desktop extension is not, so install it again from the new version.
         </p>
       {:else if current === 'help'}
