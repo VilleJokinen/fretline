@@ -3,6 +3,7 @@
 
 import {
   analyzeHarmony,
+  barRanges,
   EditError,
   guessMelodyTrack,
   hasNotesIn,
@@ -18,7 +19,7 @@ import * as z from 'zod/v4';
 import type { ServerContext } from './context.ts';
 import { ToolError } from './errors.ts';
 import { applyPatch, type PatchOp } from './patch.ts';
-import { isSharedId } from './library.ts';
+import { isSharedId, type SharedDraftInfo } from './library.ts';
 import { diagnosticsText, fail, guard, ok } from './result.ts';
 import { critiqueBrief } from './critique.ts';
 import { reviewSong } from './review.ts';
@@ -87,6 +88,18 @@ function invalid(c: Checked) {
   });
 }
 
+/** One sentence for the edit tools (docs/34). */
+const SHARED_REVIEW = 'Shared songs may draft it for review (status "drafted").';
+
+/** "bars 5–8 changed; tempo 120 → 132" for a draft. */
+function draftSummary(d: SharedDraftInfo): string {
+  const parts: string[] = [];
+  if (d.bars.length) parts.push(`${d.bars.length === 1 ? 'bar' : 'bars'} ${barRanges(d.bars)} changed`);
+  if (d.removedBars) parts.push(`${d.removedBars} ${d.removedBars === 1 ? 'bar' : 'bars'} removed`);
+  parts.push(...d.other);
+  return parts.join('; ') || 'no visible change';
+}
+
 export function registerTools(server: McpServer, ctx: ServerContext) {
   const { lib, log, root } = ctx;
 
@@ -146,17 +159,27 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
       title: 'Get a song',
       description:
         'Returns a song with its revision. Call it before update_song, patch_song or upsert_section and pass the revision as baseRevision. ' +
-        'Imported files (Guitar Pro, MusicXML, alphaTex) return metadata only.',
-      inputSchema: z.object({ id }),
+        'Imported files (Guitar Pro, MusicXML, alphaTex) return metadata only. A shared song returns your pending draft, if any.',
+      inputSchema: z.object({
+        id,
+        live: z.boolean().optional().describe('Shared: the band’s song, not your draft.'),
+      }),
       annotations: { readOnlyHint: true },
     },
-    async ({ id }) =>
+    async ({ id, live }) =>
       guard(log, 'get_song', async () => {
-        const s = await lib.get(id);
+        const s = await lib.get(id, { live: live === true });
         if (s.kind === 'import') return ok(`Imported ${s.format} file; only metadata is available.`, { ...s });
         const open = s.notes?.filter((n) => !n.resolved).length;
         const notes = s.notes ? ` Shared song with ${open} open note${open === 1 ? '' : 's'} on bars (in notes; add_note writes one).` : '';
-        return ok(`"${s.song.meta?.title}", revision ${s.revision}.${notes}`, { ...s });
+        const draft = s.draft
+          ? live
+            ? ` This is the band’s song; your draft (${draftSummary(s.draft)}) still waits for the user’s review.`
+            : ` This is your draft (${draftSummary(s.draft)}), waiting for the user to accept or discard it in Fretline; the band doesn’t have it yet. Edits build on it.`
+          : s.lastDraft
+            ? ` Your last draft was ${s.lastDraft.outcome} by the user.`
+            : '';
+        return ok(`"${s.song.meta?.title}", revision ${s.revision}.${draft}${notes}`, { ...s });
       }),
   );
 
@@ -325,6 +348,22 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
     if (!c.ok || !c.song) return invalid(c);
     await notWhileEditing(songId);
     const saved = await lib.update(songId, base, c.song);
+    if (isSharedId(songId) && saved.outcome?.drafted) {
+      log.info(`${tool} ${songId} → drafted for review`);
+      return ok(
+        `Drafted, waiting for review: ${saved.outcome.message} Don't tell the user the band has it; they accept or discard the draft in Fretline. ` +
+          `To keep working on the draft, use revision ${saved.revision} (get_song returns the draft) (${counts(c.diagnostics)}).${warningNote(c.diagnostics)}`,
+        {
+          id: songId,
+          shared: true,
+          status: 'drafted',
+          revision: saved.revision,
+          ...(saved.draft ? { draft: saved.draft } : {}),
+          outcome: saved.outcome,
+          diagnostics: c.diagnostics,
+        },
+      );
+    }
     if (isSharedId(songId)) {
       log.info(`${tool} ${songId} → sent to the shared song`);
       const outcome = saved.outcome;
@@ -334,7 +373,7 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
       return ok(
         `${what} (${counts(c.diagnostics)}). Edits bandmates made meanwhile are kept. Call get_song for the new revision before changing it again; ` +
           `for big changes, send one section or a few bars per call.${warningNote(c.diagnostics)}`,
-        { id: songId, shared: true, ...(outcome ? { outcome } : {}), diagnostics: c.diagnostics },
+        { id: songId, shared: true, status: 'applied', ...(outcome ? { outcome } : {}), diagnostics: c.diagnostics },
       );
     }
     log.info(`${tool} ${songId} → revision ${saved.revision}`);
@@ -352,7 +391,8 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
       description:
         'Replaces a whole song with a new version. Use it for large rewrites; prefer patch_song for small edits and upsert_section for one section. ' +
         'Pass baseRevision from get_song; E_CONFLICT means the song changed, so call get_song and re-apply. ' +
-        'E_EDITING means the user has unsaved edits in the app: wait a few seconds, call get_song and re-apply.',
+        'E_EDITING means the user has unsaved edits in the app: wait a few seconds, call get_song and re-apply. ' +
+        SHARED_REVIEW,
       inputSchema: z.object({ id, baseRevision, song: songInput }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     },
@@ -365,7 +405,8 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
       title: 'Add or replace a section',
       description:
         'Adds a section to a song, or replaces the section with the same id. Use it to write long songs in chunks after create_song(open: false). ' +
-        'Pass arrangement to set the play order. The whole song is validated after the change. Every bar of every track must add up to the time signature.',
+        'Pass arrangement to set the play order. The whole song is validated after the change. Every bar of every track must add up to the time signature. ' +
+        SHARED_REVIEW,
       inputSchema: z.object({
         id,
         baseRevision,
@@ -393,7 +434,8 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
       title: 'Patch a song',
       description:
         'Applies RFC 6902 JSON Patch operations to a song: tempo, a fret, a technique, a tag. Use it for small edits instead of resending the song. ' +
-        'Paths are JSON pointers like /tempo or /sections/0/bars/2/tracks/gtr/beats/1/notes/0/f. The result is validated before saving.',
+        'Paths are JSON pointers like /tempo or /sections/0/bars/2/tracks/gtr/beats/1/notes/0/f. The result is validated before saving. ' +
+        SHARED_REVIEW,
       inputSchema: z.object({
         id,
         baseRevision,
@@ -527,13 +569,17 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
           const c = check(r.song);
           if (!c.ok || !c.song) return invalid(c);
           const saved = await lib.update(a.id, a.baseRevision, c.song);
-          log.info(`harmonize ${a.id} → revision ${saved.revision}`);
+          log.info(`harmonize ${a.id} → ${saved.outcome?.drafted ? 'drafted for review' : `revision ${saved.revision}`}`);
           const warn = r.warnings.length
             ? `\nHarmony warnings (clashes and dropped notes; fix with patch_song if you disagree):\n${diagnosticsText(r.warnings)}`
             : '';
-          return ok(`${harmonizeText(c.song, r, fromBar, toBar)} Saved revision ${saved.revision}.${warn}`, {
+          const where = saved.outcome?.drafted
+            ? `Drafted, waiting for review (revision ${saved.revision}): the user accepts or discards it in Fretline; the band doesn't have it yet.`
+            : `Saved revision ${saved.revision}.`;
+          return ok(`${harmonizeText(c.song, r, fromBar, toBar)} ${where}${warn}`, {
             id: a.id,
             revision: saved.revision,
+            ...(saved.outcome?.drafted ? { status: 'drafted', ...(saved.draft ? { draft: saved.draft } : {}) } : {}),
             tracks: r.tracks,
             created: r.created,
             keys: r.keys,

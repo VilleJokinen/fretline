@@ -90,7 +90,8 @@ export interface Settings {
   /** Shared songs server (docs/22). `server`: base URL, '' = the default. `createToken`: only if the server asks for one. */
   sharing: { server: string; createToken: string };
   /** Read by the MCP server's get_format_spec (docs/09#settings-settingsjson). */
-  claude: { defaultTuning: string };
+  /** reviewSharedEdits: Claude's edits to a shared song wait as a draft for review (docs/34). */
+  claude: { defaultTuning: string; reviewSharedEdits: boolean };
   /** In-app updates (desktop only). `skipVersion`: don't offer that version at startup. */
   updates: { checkAtStartup: boolean; skipVersion: string | null };
   /** Recording takes (docs/16). `device`: cpal input id, null = system default. */
@@ -223,7 +224,7 @@ export const DEFAULT_SETTINGS: Settings = {
   // Placeholder: mergeSettings makes the real id (random) the first time.
   profile: { id: '', name: '', color: PROFILE_COLORS[0] },
   sharing: { server: '', createToken: '' },
-  claude: { defaultTuning: 'Standard E' },
+  claude: { defaultTuning: 'Standard E', reviewSharedEdits: true },
   updates: { checkAtStartup: true, skipVersion: null },
   recording: {
     device: null,
@@ -355,6 +356,7 @@ export function mergeSettings(stored: unknown): Settings {
     },
     claude: {
       defaultTuning: pick(claude.defaultTuning, (x) => typeof x === 'string' && x.length > 0 && x.length <= 60, d.claude.defaultTuning),
+      reviewSharedEdits: pick(claude.reviewSharedEdits, isBool, d.claude.reviewSharedEdits),
     },
     updates: {
       checkAtStartup: pick(updates.checkAtStartup, isBool, d.updates.checkAtStartup),
