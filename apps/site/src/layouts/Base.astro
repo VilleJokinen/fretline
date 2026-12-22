@@ -11,8 +11,10 @@ interface Props {
   ogImage?: string;
   /** Keep the page out of search results (drafts). */
   noindex?: boolean;
+  /** Structured data (schema.org) for search engines, written as JSON-LD. */
+  jsonLd?: Record<string, unknown>;
 }
-const { title, description, ogImage = '/og/default.png', noindex = false } = Astro.props;
+const { title, description, ogImage = '/og/default.png', noindex = false, jsonLd } = Astro.props;
 const fullTitle = title ? `${title} · ${PRODUCT_NAME}` : `${PRODUCT_NAME}: write, record and practise songs with your band`;
 const path = Astro.url.pathname;
 const canonical = new URL(path, Astro.site).href;
@@ -42,6 +44,8 @@ const year = new Date().getFullYear();
     <meta property="og:image:alt" content={title ?? PRODUCT_NAME} />
     <meta name="twitter:card" content="summary_large_image" />
     {noindex && <meta name="robots" content="noindex" />}
+    <link rel="sitemap" href="/sitemap.xml" />
+    {jsonLd && <script type="application/ld+json" set:html={JSON.stringify(jsonLd).replace(/</g, '\\u003c')} />}
   </head>
   <body>
     <a class="skip" href="#main">
