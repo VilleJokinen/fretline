@@ -71,6 +71,7 @@ jobs:
           - two-versions-back
           - msi-same-name
           - msi-rename
+          - msi-custom-folder
     name: ${{ matrix.case }}
     steps:
       - uses: actions/checkout@v4

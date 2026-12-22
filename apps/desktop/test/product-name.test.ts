@@ -23,6 +23,14 @@ describe('Windows installers replace a copy under the old name', () => {
     expect(windows.wix.upgradeCode).toBe(uuid);
   });
 
+  test('the MSI removes the shortcuts of the first name, and only under another one', () => {
+    expect(windows.wix.componentGroupRefs).toEqual(['OldName']);
+    const wxs = windows.wix.fragmentPaths.map((f: string) => read(`apps/desktop/src-tauri/${f}`)).join('');
+    expect(wxs.match(/<Component /g)).toHaveLength(1);
+    expect(wxs).toContain('<Condition><![CDATA[WIX_UPGRADE_DETECTED AND ProductName ~<> "Fretline"]]></Condition>');
+    expect(wxs).toContain('<![CDATA[OLDNAMEDESKTOPSHORTCUT AND ProductName ~<> "Fretline"]]>');
+  });
+
   test('the NSIS hook looks for the first name, and only under another one', () => {
     const hook = read(`apps/desktop/src-tauri/${windows.nsis.installerHooks}`);
     expect(hook).toContain('!define OLD_PRODUCT_NAME "Fretline"');

@@ -25,7 +25,8 @@ $UninstallKeys = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
   'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
   'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall'
 $StartMenu = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs"
-$Desktop = [Environment]::GetFolderPath('Desktop')
+# Not $Desktop: names ignore case, and a function sees its caller's $desktop parameter
+$DesktopFolder = [Environment]::GetFolderPath('Desktop')
 
 $script:failures = 0
 function Check([string]$what, [bool]$ok, $detail = '') {
@@ -77,10 +78,10 @@ function Invoke-Installer([string]$file, [string]$arguments) {
 $Update = '/P /UPDATE'
 $UpdateAndRestart = '/P /R /UPDATE /ARGS'
 
-function Invoke-Msi([string]$file) {
+function Invoke-Msi([string]$file, [string]$properties = '') {
   $log = Join-Path $env:RUNNER_TEMP 'msi.log'
   Write-Host "Installing $(Split-Path $file -Leaf)"
-  $p = Start-Process msiexec -ArgumentList "/i `"$file`" /qn /norestart /l*v `"$log`"" -PassThru -Wait
+  $p = Start-Process msiexec -ArgumentList "/i `"$file`" /qn /norestart /l*v `"$log`" $properties" -PassThru -Wait
   if ($p.ExitCode -ne 0) { Get-Content $log -Tail 60; throw "msiexec ended with $($p.ExitCode)" }
 }
 
@@ -89,7 +90,7 @@ function Get-MsiProperty([string]$file, [string]$name) {
   $msi = New-Object -ComObject WindowsInstaller.Installer
   $db = $msi.OpenDatabase((Resolve-Path $file).Path, 0)
   $view = $db.OpenView("SELECT Value FROM Property WHERE Property = '$name'")
-  $view.Execute()
+  $null = $view.Execute()
   $record = $view.Fetch()
   $record.GetType().InvokeMember('StringData', 'GetProperty', $null, $record, @(1))
 }
@@ -129,7 +130,7 @@ function Get-Entries {
 
 function Get-Shortcuts {
   $shell = New-Object -ComObject WScript.Shell
-  $dirs = $StartMenu, "$env:ProgramData\Microsoft\Windows\Start Menu\Programs", $Desktop, "$env:PUBLIC\Desktop"
+  $dirs = $StartMenu, "$env:ProgramData\Microsoft\Windows\Start Menu\Programs", $DesktopFolder, "$env:PUBLIC\Desktop"
   Get-ChildItem $dirs -Recurse -Filter *.lnk -ErrorAction SilentlyContinue | ForEach-Object {
     $target = $shell.CreateShortcut($_.FullName).TargetPath
     if ($_.BaseName -in $Old, $New -or $target -like "*\$Exe") {
@@ -146,11 +147,11 @@ function Check-Entries([string[]]$names) {
 function Check-Shortcuts([string]$name, [bool]$desktop) {
   $all = @(Get-Shortcuts)
   $dead = @($all | Where-Object { -not $_.Target -or -not (Test-Path $_.Target) })
-  Check 'no dead shortcuts' ($dead.Count -eq 0) ($dead | Out-String)
+  Check 'no dead shortcuts' ($dead.Count -eq 0) ($dead | Format-List | Out-String)
   $start = @($all | Where-Object { $_.Name -eq $name -and $_.Path -like '*\Start Menu\*' })
-  Check "$name is in the Start menu once" ($start.Count -eq 1) ($all | Out-String)
+  Check "$name is in the Start menu once" ($start.Count -eq 1) ($all | Format-List | Out-String)
   $onDesktop = @($all | Where-Object { $_.Name -eq $name -and $_.Path -notlike '*\Start Menu\*' })
-  Check "$name on the desktop: $desktop" (($onDesktop.Count -eq 1) -eq $desktop) ($all | Out-String)
+  Check "$name on the desktop: $desktop" (($onDesktop.Count -eq 1) -eq $desktop) ($all | Format-List | Out-String)
 }
 
 # HKEY_CLASSES_ROOT is what Explorer uses: the user's and the computer's entries together.
@@ -201,7 +202,7 @@ switch ($Case) {
     Install-Old
     $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$Old"
     Set-ItemProperty $key 'InstallerTest' 'still here'
-    Remove-Item "$Desktop\$Old.lnk"
+    Remove-Item "$DesktopFolder\$Old.lnk"
     $shortcut = (Get-Item "$StartMenu\$Old.lnk").CreationTimeUtc
     Step 'Update to a build with the same name'
     Invoke-Installer (Get-Built $Old '_x64-setup.exe') $UpdateAndRestart
@@ -224,7 +225,7 @@ switch ($Case) {
     Check-Installed $New $NewFolder $true
 
     Step 'The next update after the rename'
-    Remove-Item "$Desktop\$New.lnk"
+    Remove-Item "$DesktopFolder\$New.lnk"
     Invoke-Installer (Get-Built $New '_x64-setup.exe') $Update
     Check-Entries $New
     Check-Installed $New $NewFolder $false
@@ -243,7 +244,7 @@ switch ($Case) {
     $folder = 'C:\Music Apps\My Player'
     Install-Old 0 "/S /D=$folder" $folder
     Set-Content "$folder\notes.txt" 'mine'
-    Remove-Item "$Desktop\$Old.lnk"
+    Remove-Item "$DesktopFolder\$Old.lnk"
     Step 'Update to the renamed build'
     Invoke-Installer (Get-Built $New '_x64-setup.exe') $Update
     Check-Entries $New
@@ -313,6 +314,22 @@ switch ($Case) {
     Check-Entries $name
     if ($name -ne $Old) { Check-Gone "$env:ProgramFiles\$Old" }
     Check-Installed $name $folder $true
+  }
+
+  # The desktop shortcut was removed, and so must stay away
+  'msi-custom-folder' {
+    $folder = 'C:\Music Apps\My Player'
+    Step 'Install the published release'
+    Invoke-Msi (Get-Published 0 '.msi') "INSTALLDIR=`"$folder`""
+    Check 'the old app is installed' (Test-Path "$folder\$Exe") $folder
+    Check-Entries $Old
+    Remove-Item "$env:PUBLIC\Desktop\$Old.lnk"
+    New-Library
+    Step "Update to $New"
+    Invoke-Msi (Get-Built $New '.msi')
+    Check-Entries $New
+    Check-Gone $folder
+    Check-Installed $New "$env:ProgramFiles\$New" $false
   }
 
   default { throw "Unknown case $Case" }
