@@ -54,6 +54,12 @@
 
   {#if !app.recordsStats}
     <p class="hint">Stats are kept for songs in your library. The built-in demo songs aren't tracked.</p>
+  {:else if app.proFeaturesLocked}
+    <p class="hint">
+      Practice history and stats are part of Pro. Your practice is still saved on this computer, so it is all here when you get
+      Pro.
+    </p>
+    <button class="primary" onclick={() => app.requirePro('stats')}>See Pro</button>
   {:else}
     <section class="now">
       <div><span class="label">This session</span><strong>{app.passCount}</strong> passes</div>
@@ -164,6 +170,12 @@
 </aside>
 
 <style>
+  .primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-text);
+    font-weight: 600;
+  }
   .stats {
     position: absolute;
     top: 0;

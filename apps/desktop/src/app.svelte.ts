@@ -56,6 +56,7 @@ import { BackupSession } from './library/backupSession.svelte.ts';
 import { isBackupName } from './library/backup.ts';
 import { Account, LocalTokens, MemoryTokens, type TokenStore } from './account/account.svelte.ts';
 import { CloudBackup } from './account/backup.svelte.ts';
+import { planFile, PRO_GATING_ENABLED, proLocked, type ProFeature } from './account/pro.ts';
 import { parseInvite, type ConnectionState } from './shared/client.ts';
 import { EditorSession, songIsEmpty } from './editor/editor.ts';
 import { harmonize, refinePrompt, type HarmonizeRequest } from './editor/harmonize.ts';
@@ -392,12 +393,28 @@ export class App {
   readonly backing: BackingSession | null;
   /** Shared songs (docs/22): the library group, the live connection to the open one. */
   readonly shared: SharedSongs;
-  /** Optional account (docs/28): nothing needs it yet. */
+  /** Optional account (docs/28). Its signed Pro entitlement unlocks the Pro features (docs/31). */
   readonly account: Account;
   /** Cloud backup of your own songs (Pro or Bands). */
   readonly cloudBackup: CloudBackup;
   /** Browser build only: backups and storage safety (docs/32-browser-version.md). Null in the desktop app. */
   readonly backup: BackupSession | null;
+  /** The Pro launch switch (docs/31). A field, not the constant, so tests can turn it on and off. */
+  proGating = $state(PRO_GATING_ENABLED);
+  /** The locked feature whose upgrade prompt is open. */
+  upgradeFor = $state<ProFeature | null>(null);
+
+  /** True when Pro features are locked for this user: gating is on and the account has no Pro. */
+  get proFeaturesLocked(): boolean {
+    return proLocked(this.proGating, this.account.pro);
+  }
+
+  /** True if `feature` may run now; otherwise opens the upgrade prompt and returns false. */
+  requirePro(feature: ProFeature): boolean {
+    if (!this.proFeaturesLocked) return true;
+    this.upgradeFor = feature;
+    return false;
+  }
   /** A bandmate's change waiting for the next bar while playing (so playback doesn't stutter). */
   private remotePending: Song | null = null;
   private remoteTimer: ReturnType<typeof setTimeout> | null = null;
@@ -902,6 +919,7 @@ export class App {
       reverb: tl ? this.reverbAmount : null,
       editor: this.editorState(),
       mode: this.mode,
+      plan: planFile(this.proGating, this.account.pro),
     };
   }
 
@@ -2829,6 +2847,7 @@ export class App {
       return;
     }
     if (rec.status !== 'idle') return;
+    if (!this.requirePro('recording')) return;
     if (this.editing) this.setMode('play');
     await rec.setOpen(true);
     await rec.start();

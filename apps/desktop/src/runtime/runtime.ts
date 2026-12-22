@@ -112,6 +112,8 @@ export interface RuntimeState {
     /** The selected beats, written bar and rendered beat indices (0-based), both ends inclusive. */
     selection: { trackId: string; from: { bar: number; beat: number }; to: { bar: number; beat: number } } | null;
   } | null;
+  /** Whether Pro features are locked (docs/31), so the MCP server's stats tool matches the app. */
+  plan: { gated: boolean; pro: boolean };
 }
 
 export interface RuntimeBridge extends ClaudeBridge, UpdateBridge {

@@ -339,6 +339,22 @@ describe('reading', () => {
       cleanBpm: 105,
       progress: 0.75,
     });
+
+    // Pro gating (docs/31): the app's heartbeat says whether stats are locked.
+    const hb = (plan?: object) =>
+      writeFileSync(join(root, 'runtime', 'app.json'), JSON.stringify({ updatedAt: new Date(0).toISOString(), ...(plan ? { plan } : {}) }));
+    mkdirSync(join(root, 'runtime'), { recursive: true });
+    hb({ gated: true, pro: false });
+    const locked = await s.call('get_practice_stats', { id: data.id });
+    expect(locked.data).toEqual({ songs: [], pro: false });
+    expect(locked.text).toContain('Pro');
+    hb({ gated: true, pro: true });
+    expect((await s.call('get_practice_stats', { id: data.id })).data.songs.length).toBe(1);
+    hb({ gated: false, pro: false });
+    expect((await s.call('get_practice_stats', { id: data.id })).data.songs.length).toBe(1);
+    hb();
+    expect((await s.call('get_practice_stats', { id: data.id })).data.songs.length).toBe(1);
+    rmSync(join(root, 'runtime', 'app.json'));
   });
 });
 
