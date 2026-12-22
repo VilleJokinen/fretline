@@ -920,20 +920,26 @@
             onchange={(e) => app.updateSettings((s) => (s.sharing.server = e.currentTarget.value.trim()))}
           />
         </label>
-        <label class="row">
-          <span class="lbl">Create token</span>
-          <input
-            type="password"
-            autocomplete="off"
-            placeholder="Optional"
-            value={app.settings.sharing.createToken}
-            onchange={(e) => app.updateSettings((s) => (s.sharing.createToken = e.currentTarget.value))}
-          />
-        </label>
         <p class="sub">
-          {#if DEFAULT_SYNC_SERVER}Leave it empty to use the hosted server, or enter your own.{:else}The address of your sync server.{/if} The token is only
-          needed if the server asks for one when you make a song shared.
+          {#if DEFAULT_SYNC_SERVER}Leave it empty to use the hosted server, or enter your own.{:else}The address of your sync server.{/if}
         </p>
+        <!-- A server with accounts ignores the create token (docs/29 §2): hide it once signed in there. -->
+        {#if account.status !== 'signedIn' || app.settings.sharing.createToken}
+          <details class="own-server" open={!!app.settings.sharing.createToken}>
+            <summary>Own server without accounts</summary>
+            <label class="row">
+              <span class="lbl">Create token</span>
+              <input
+                type="password"
+                autocomplete="off"
+                placeholder="Optional"
+                value={app.settings.sharing.createToken}
+                onchange={(e) => app.updateSettings((s) => (s.sharing.createToken = e.currentTarget.value))}
+              />
+            </label>
+            <p class="sub">Only for a self-hosted server with no accounts that asks for a token when you make a song shared.</p>
+          </details>
+        {/if}
         <h4>Privacy</h4>
         <p class="sub">
           Shared songs, their takes and edit history are kept on the sync server you set above, in the EU, until the song’s owner deletes it. Your name and
