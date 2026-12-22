@@ -78,6 +78,8 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Fixed
 
+- Shared songs: with several bandmates typing in a long song, the tab no longer falls further and further behind. Edits that arrive while the score is being drawn are shown together in the next drawing, so with five people in a 300-bar song an edit is on screen in about half a second (it could take 20 seconds).
+- Shared songs: a very long song (about 1000 bars with 8 tracks) opens for bandmates, instead of "This song does not pass validation."
 - Converting a Guitar Pro file for editing: right-hand taps are no longer lost, piano, string and pad tracks come in as keys instead of guitar tab, and keys tracks keep their chord names.
 - A marker on a bar where the first track is silent shows in the tab.
 - Browser version: renaming a Fretline song renames the song itself, as the desktop app does, so exports, backups and shared copies carry the new title. The rename is a revision in the song's history.
