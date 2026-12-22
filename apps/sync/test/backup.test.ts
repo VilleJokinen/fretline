@@ -179,6 +179,16 @@ describe('GDPR', () => {
     const exp = (await accounts.exportData(me)) as { backup: { songs: { id: string; data: string }[]; takes: unknown[] } };
     expect(exp.backup.songs[0]!.data).toBe(b64(enc('{"song":1}')));
     expect(exp.backup.takes).toHaveLength(1);
+    // Past the inline cap, songs are listed without contents.
+    const cap = (BACKUP_LIMITS as { exportInlineBytes: number }).exportInlineBytes;
+    (BACKUP_LIMITS as { exportInlineBytes: number }).exportInlineBytes = 0;
+    const capped = (await new Backups(db, blobs, () => now).exportData(me.account.id)) as {
+      songs: { data: string | null }[];
+      note: string;
+    };
+    (BACKUP_LIMITS as { exportInlineBytes: number }).exportInlineBytes = cap;
+    expect(capped.songs[0]!.data).toBeNull();
+    expect(capped.note).toMatch(/1 songs are too many/);
     await accounts.start('ville@example.com', 'delete', 'ip', me);
     const code = /^\s+(\d{6})$/m.exec(mailer.sent.at(-1)!.text)![1]!;
     await accounts.deleteAccount(me, code, 'ip');

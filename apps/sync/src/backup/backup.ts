@@ -24,6 +24,8 @@ export const BACKUP_LIMITS = {
   /** Everything an account keeps: songs, takes, and deleted songs until they are purged. */
   quotaPro: 500_000_000,
   quotaBands: 5_000_000_000,
+  /** Song contents included in one account export (the rest are listed). */
+  exportInlineBytes: 40_000_000,
   /** A deleted song can be restored this long, then it is purged. */
   deletedKeepMs: 30 * DAY,
 } as const;
@@ -340,16 +342,25 @@ export class Backups {
     await this.schema();
     const songs = (await this.db.all('SELECT * FROM backup_songs WHERE account = ? ORDER BY id', accountId)).map(toSong);
     const out: Record<string, unknown>[] = [];
+    // A Worker has 128 MB of memory: past this, songs are listed without their contents.
+    let inline = 0;
+    let left = 0;
     for (const s of songs) {
-      const blob = this.blobs ? await this.blobs.get(songKey(accountId, s.id)) : null;
-      const data = blob ? await readAll(blob.body) : null;
+      let data: Uint8Array | null = null;
+      if (inline + s.bytes <= BACKUP_LIMITS.exportInlineBytes) {
+        const blob = this.blobs ? await this.blobs.get(songKey(accountId, s.id)) : null;
+        data = blob ? await readAll(blob.body) : null;
+        if (data) inline += data.length;
+      } else left++;
       out.push({ ...s, data: data ? b64(data) : null });
     }
     const takes = (await this.db.all('SELECT * FROM backup_takes WHERE account = ? ORDER BY song, id', accountId)).map(toTake);
     return {
       songs: out,
       takes,
-      note: 'Song contents are base64. Take recordings are listed; restore them in the app (Settings → Account → Restore) to get the audio.',
+      note:
+        'Song contents are base64 (`data`). Take recordings are listed without their audio.' +
+        (left ? ` ${left} songs are too many to include here: restore them in the app (Settings → Account → Restore) or ask support.` : ''),
     };
   }
 
