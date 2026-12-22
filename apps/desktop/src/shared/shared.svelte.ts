@@ -26,6 +26,7 @@ import {
 import type { App } from '../app.svelte.ts';
 import type { SongEntry } from '../library/library.ts';
 import type { KeyValueStore } from '../settings/settings.ts';
+import { latestEvery } from './throttle.ts';
 import {
   accountRooms,
   deviceShared,
@@ -99,7 +100,6 @@ export class SharedSongs {
   sessions = $state.raw<(HistorySession & { name: string; color: string })[]>([]);
   private cacheTimer: ReturnType<typeof setTimeout> | null = null;
   private sentAt: string | null = null;
-  private presenceTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private readonly app: App,
@@ -119,15 +119,14 @@ export class SharedSongs {
       });
     });
     // Tell bandmates where our caret is (Edit mode in the open shared song), at most every 100 ms.
+    // The caret is read when the window closes, so a move made inside the window is never lost.
+    const ownCaret = () => (app.editing && app.current?.source === 'shared' && this.state === 'online' ? app.editCaret : null);
+    const presence = latestEvery(PRESENCE_MS, () => this.sendPresence(ownCaret()));
     $effect.root(() => {
       $effect(() => {
-        const caret = app.editing && app.current?.source === 'shared' && this.state === 'online' ? app.editCaret : null;
+        void ownCaret();
         void app.songData;
-        if (this.presenceTimer) return;
-        this.presenceTimer = setTimeout(() => {
-          this.presenceTimer = null;
-          this.sendPresence(caret);
-        }, PRESENCE_MS);
+        presence.poke();
       });
     });
   }
