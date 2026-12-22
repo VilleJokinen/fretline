@@ -189,7 +189,10 @@ describe('three users converge', () => {
           }),
           { numRuns: Number(process.env.LIVE_RUNS ?? runs), seed: Number(process.env.LIVE_SEED ?? 2212) },
         );
-      });
+        // 40 random scenarios with LiveDoc.verify on (a full flatten and diff beside every patch): 0.3–1.4 s
+        // each on a 4-core container, so bun's 5 s default fails on a slow or busy runner. The work is fixed
+        // by the seed; the timeout only has to catch a hang. Speed is bench/perf-gate.ts's job.
+      }, 60_000);
     }
   }
 });
