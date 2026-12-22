@@ -27,6 +27,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - Every download address (updates, MCP server, sound pack) now comes from one file, `downloads.json`. Downloads still come from GitHub Releases; once an own download host is set there, the app tries it first and falls back to GitHub.
 - The six test songs (All Techniques, Minimal, Tuplets and Dots and the other technique sheets) are no longer listed; Settings → General → Developer → Show test songs brings them back.
 - A new user starting in a narrow window (under 1100 px) sees the song list over the demo, instead of no list at all.
+- Settings → Account without a server says sign-in isn't available yet, instead of sending you to Sharing. One constant sets the hosted server for launch, and then an empty Sync server address uses it.
 - A new library opens the Glass Harbor demo instead of a technique sheet, and lists the playable demos before the technique sheets.
 - The desktop welcome dialog starts with opening a demo or importing a file; better sounds and connecting Claude follow, both marked optional.
 - Loop and Trainer pressed with no bars selected now say to click a section at the bottom.

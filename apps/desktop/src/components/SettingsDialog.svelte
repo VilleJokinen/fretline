@@ -33,6 +33,7 @@
   import HelpSection from './HelpSection.svelte';
   import type { App } from '../app.svelte.ts';
   import { checkoutUrl, manageUrl, type Plan } from '../account/checkout.ts';
+  import { DEFAULT_SYNC_SERVER } from '../shared/client.ts';
   import type { AdvanceRule, OnBad, OnTarget } from '../practice/speedTrainer.ts';
   import { DAILY_MINUTES_RANGE, LATENCY_RANGE, TRAINER_N_RANGE, TRAINER_PERCENT_RANGE, TRAINER_STEP_RANGE, type ExportFormat, type TrainerSettings } from '../settings/settings.ts';
   import { BUILTIN_SOUNDFONT, PACK, soundFontLabel } from '../player/soundfonts.ts';
@@ -841,7 +842,8 @@
           </p>
           {#if !account.hasServer}
             <p class="sub">
-              Accounts need a server. Set one under <button class="link" onclick={() => go('sharing')}>Sharing</button>.
+              Sign-in isn't available in this version yet. If you run your own sync server, enter its address under
+              <button class="link" onclick={() => go('sharing')}>Sharing</button>.
             </p>
           {:else if account.step === 'email'}
             <form
@@ -913,7 +915,7 @@
           <span class="lbl">Sync server</span>
           <input
             type="text"
-            placeholder="https://sync.example.com"
+            placeholder={DEFAULT_SYNC_SERVER || 'https://sync.example.com'}
             value={app.settings.sharing.server}
             onchange={(e) => app.updateSettings((s) => (s.sharing.server = e.currentTarget.value.trim()))}
           />
@@ -928,7 +930,10 @@
             onchange={(e) => app.updateSettings((s) => (s.sharing.createToken = e.currentTarget.value))}
           />
         </label>
-        <p class="sub">The address of your sync server. The token is only needed if the server asks for one when you make a song shared.</p>
+        <p class="sub">
+          {#if DEFAULT_SYNC_SERVER}Leave it empty to use the hosted server, or enter your own.{:else}The address of your sync server.{/if} The token is only
+          needed if the server asks for one when you make a song shared.
+        </p>
         <h4>Privacy</h4>
         <p class="sub">
           Shared songs, their takes and edit history are kept on the sync server you set above, in the EU, until the song’s owner deletes it. Your name and

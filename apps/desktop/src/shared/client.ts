@@ -67,8 +67,15 @@ export interface Invite {
 }
 
 /** Normalise a server address typed by the user: https, no trailing slash. */
-export function serverUrl(input: string): string {
-  let s = input.trim().replace(/\/+$/, '');
+/**
+ * The hosted sync server (accounts, Pro, Bands, shared songs), used while Settings → Sharing →
+ * Sync server is empty. Empty until launch: then sign-in and sharing need an address typed in,
+ * as today. Set it with the other launch addresses (docs/31 launch checklist).
+ */
+export const DEFAULT_SYNC_SERVER = '';
+
+export function serverUrl(input: string, fallback = DEFAULT_SYNC_SERVER): string {
+  let s = (input.trim() || fallback.trim()).replace(/\/+$/, '');
   if (!s) throw new ShareError('Set the sync server address in Settings → Sharing first.');
   if (!/^https?:\/\//i.test(s)) s = `https://${s}`;
   const u = new URL(s);
