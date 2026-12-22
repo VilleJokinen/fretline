@@ -61,6 +61,23 @@ Summary line.
     expect(releases.some((r) => r.html.includes('Renamed'))).toBe(true);
     expect(releases.some((r) => r.html.includes(WORKING_NAME))).toBe(false);
   });
+
+  // Merges resolve CHANGELOG conflicts by keeping both sides; these catch what that can leave behind and
+  // what would break the site's changelog page (duplicate anchors, versions out of order).
+  test('the real CHANGELOG.md has one Unreleased section, no conflict markers and versions newest first', () => {
+    const md = readFileSync(join(findRepoRoot(SITE), 'CHANGELOG.md'), 'utf8');
+    expect(md.match(/^## \[Unreleased\]/gm)?.length).toBe(1);
+    expect(md).not.toMatch(/^(<{7}|={7}|>{7})( |$)/m);
+    const releases = parseChangelog(md);
+    const ids = releases.map((r) => r.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    const key = (v: string) => v.split(/[.-]/).slice(0, 3).map(Number);
+    for (let i = 1; i < releases.length; i++) {
+      const [a, b] = [key(releases[i - 1]!.version), key(releases[i]!.version)];
+      const cmp = a[0]! - b[0]! || a[1]! - b[1]! || a[2]! - b[2]!;
+      expect(cmp, `${releases[i - 1]!.version} before ${releases[i]!.version}`).toBeGreaterThan(0);
+    }
+  });
 });
 
 describe('rename', () => {
