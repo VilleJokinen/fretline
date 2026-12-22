@@ -7,6 +7,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 ### Added
 
 - Sync server: `staging` and `production` environments in `wrangler.jsonc`, each with its own Worker, rooms, D1 database and R2 buckets in the EU, and a cron trigger. The README lists every secret, what it is for and how to make it; `.dev.vars.example` is the template for local secrets. Deploy with `bun run deploy:staging` or `deploy:production`.
+- Recording survives a failing input. A take is written to disk while it records; after a crash, a failed save or a song change mid-take it comes back as a recovered take. Unplugging the interface mid-take stops and saves the take up to there. The Input popover says what happened (unplugged, used exclusively by another app, Windows microphone privacy, no audio arriving, a Bluetooth headset in call mode) and reconnects by itself when the device is back or the default device changes.
 - Cloud backup with Pro or Bands: your own songs are backed up to the sync server when they change, and come back on a new computer or after the browser's storage was cleared. Settings → Account shows the last backup and has Back up now and Restore. A song changed on two devices keeps both versions. The backup is in Download my data and is deleted with the account.
 - Sync server: Pro and Bands bought through Polar unlock on the account. A signed Polar webhook sets the entitlements (purchase, renewal, cancellation, past due with a 7-day grace, revocation, refunds), finds the account by the checkout's account id or the email, and a purchase made before signing up is picked up at the first sign-in.
 - Settings → Account → Plan: Get Pro, Get Bands, Manage subscription and Restore purchase. Checkout opens in your browser, and the plan updates when you come back to the app. The store address is still a placeholder.
@@ -38,6 +39,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Fixed
 
+- Recording: a dropout (the input falling behind or a driver discontinuity) no longer shifts the rest of a take early; the lost time is filled with silence. Interfaces that only offer 24-bit samples or no default format open, devices without a usable default format are listed, an input whose id changed (another USB port) is found again by its name with its latency offset, and a take that finished after the song was switched no longer replaces that song's other takes.
 - Changing a track's sound while the song plays no longer stops playback: it keeps playing from the same place with the new sound.
 - The Loop button keeps its width when a part is selected, so the speed and Trainer buttons no longer jump sideways.
 - Recording: pressing Record right after stopping a take could pause playback instead of starting it, then throw the new take away ("playback stopped too soon") or record it without the song playing. It happened when the player was slow to report the stop, as on a busy computer.

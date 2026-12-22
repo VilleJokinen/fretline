@@ -717,6 +717,8 @@ export class App {
         this.flushSave(),
         this.endPractice(),
         this.rec?.flushDeletes(),
+        // A take in progress is saved, not dropped, when the window closes.
+        this.rec?.status === 'recording' ? this.rec.finish() : undefined,
         this.backing?.flushSave(),
         this.backing?.flushDeletes(),
       ]).then(() => {});
@@ -766,6 +768,8 @@ export class App {
     void this.backup?.start().catch((e) => console.error('checking backups failed', e));
     if (this.runtime) void this.warnOutdatedClaude();
     void this.offerCrashReport();
+    // Takes that a crash or a failed save left on disk go back to their songs.
+    void this.rec?.recoverSpools().then((m) => m && this.notify(m));
     if (this.runtime) {
       const rt = this.runtime;
       $effect.root(() => {
