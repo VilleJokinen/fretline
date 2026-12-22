@@ -485,9 +485,10 @@ export class SharedConnection {
 
   /**
    * Leave this socket and connect again, as after a drop. Closing a WebSocket waits for the server
-   * to answer the close; the sync server doesn't, so the browser gives up after about 10 s.
-   * Meanwhile the old socket sends nothing and the server already counts us as gone, so waiting for
-   * its onclose would leave us "online" with edits queued unsent and without bandmates' carets.
+   * to answer the close; without an answer (a dead network, say) the browser gives up after about
+   * 10 s. Meanwhile the old socket sends nothing and the server may already count us as gone, so
+   * waiting for its onclose would leave us "online" with edits queued unsent and without
+   * bandmates' carets.
    */
   private restart(): void {
     const ws = this.ws;
