@@ -38,6 +38,7 @@ import {
 import { SERVER_VERSION } from './version.ts';
 import { formatSpec, SPEC_SECTIONS, userDefaults } from './spec.ts';
 import { practiceStats } from './stats.ts';
+import { LARGE_SONG_CHARS, songOutline, songSection } from './outline.ts';
 import { parseSelection, resolveSelection, selectionText } from './selection.ts';
 
 // The full Song schema is ~9.5 KB of JSON Schema and would be repeated in several tools on every turn,
@@ -99,6 +100,22 @@ const PATCH_HINT =
   'Paths index the song as get_song returns it, every index from 0: /sections/<i>/bars/<j>/tracks/<trackId>/beats/<k>/notes/<n>/f ' +
   '(bars count within their section; a track entry with "pattern" has no beats: patch /patterns/<id>/beats, which changes every bar using it). Append with "-", ' +
   'e.g. { "op": "add", "path": "/tracks/-", "value": { … } }. get_selection gives the path of each selected bar. Call get_song and retry.';
+
+/** get_app_status when the app is closed: what to tell the user, and what still works. */
+function notRunning(lastSeen: string | undefined, now: Date): string {
+  const ago = lastSeen ? Math.max(0, Math.round((now.getTime() - Date.parse(lastSeen)) / 60_000)) : undefined;
+  // A clean exit removes the heartbeat; a stale one means the app crashed or froze (or the computer slept).
+  const state =
+    ago === undefined
+      ? 'Fretline is not running.'
+      : `Fretline stopped responding ${ago < 1 ? 'less than a minute' : ago < 120 ? `${ago} min` : `${Math.round(ago / 60)} h`} ago: it may have crashed or frozen, so ask the user to restart it if they want it.`;
+  return (
+    `${state} Library tools still work: list_songs, get_song, create_song and the edit tools read and save songs on disk, ` +
+    'and the app shows them when it starts. open_song, control_playback and set_sound wait up to 10 minutes for the app. ' +
+    'Shared songs, set_mixer and get_selection need it running. If the user wants to hear or practice a song, ask them to start Fretline, ' +
+    'then call get_app_status again.'
+  );
+}
 
 /** fromBar/toBar (1-based written bars) must fall inside the song. */
 function barsInRange(n: number, fromBar?: number, toBar?: number) {
@@ -170,14 +187,16 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
       title: 'Get a song',
       description:
         'Returns a song with its revision. Call it before update_song, patch_song or upsert_section and pass the revision as baseRevision. ' +
-        'Imported files (Guitar Pro, MusicXML, alphaTex) return metadata only. A shared song returns your pending draft, if any.',
+        'Imported files (Guitar Pro, MusicXML, alphaTex) return metadata only. A shared song returns your pending draft, if any. A large song returns an outline.',
       inputSchema: z.object({
         id,
         live: z.boolean().optional().describe('Shared: the band’s song, not your draft.'),
+        section: z.string().optional().describe('Only this section (by id).'),
+        full: z.boolean().optional().describe('Whole song even if large.'),
       }),
       annotations: { readOnlyHint: true },
     },
-    async ({ id, live }) =>
+    async ({ id, live, section, full }) =>
       guard(log, 'get_song', async () => {
         const s = await lib.get(id, { live: live === true });
         if (s.kind === 'import') return ok(`Imported ${s.format} file; only metadata is available.`, { ...s });
@@ -190,7 +209,27 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
           : s.lastDraft
             ? ` Your last draft was ${s.lastDraft.outcome} by the user.`
             : '';
-        return ok(`"${s.song.meta?.title}", revision ${s.revision}.${draft}${notes}`, { ...s });
+        const { song, ...rest } = s;
+        const title = `"${song.meta?.title}", revision ${s.revision}`;
+        if (section) {
+          const part = songSection(song, section);
+          return ok(
+            `Section "${section}" (index ${part.sectionIndex}) of ${title}.${draft}${notes} Patch paths into it start /sections/${part.sectionIndex}/; ` +
+              'upsert_section replaces it whole.',
+            { ...rest, ...part },
+          );
+        }
+        const chars = JSON.stringify(song).length;
+        if (!full && chars > LARGE_SONG_CHARS) {
+          const outline = songOutline(song);
+          return ok(
+            `${title}, is large (${chars} characters of JSON, ${outline.sections.length} sections), so this is its outline without the bars.${draft}${notes} ` +
+              'Read the sections you need with get_song and section, one per call, and edit with upsert_section or patch_song (/sections/<index>/…). ' +
+              'Pass full: true only if you need everything at once; the client may cut a result this long.',
+            { ...rest, large: true, chars, outline },
+          );
+        }
+        return ok(`${title}.${draft}${notes}`, { ...s });
       }),
   );
 
@@ -379,6 +418,14 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
     if (isSharedId(songId)) {
       log.info(`${tool} ${songId} → sent to the shared song`);
       const outcome = saved.outcome;
+      if (saved.unconfirmed) {
+        // The app reports outcomes but this edit's didn't come: it may be busy, offline or closing.
+        return ok(
+          `Sent, but Fretline hasn't confirmed it yet (${counts(c.diagnostics)}). Call get_song in a few seconds: if your change is there it landed; ` +
+            `if not, re-apply it to that revision. Don't resend blindly, or it may apply twice.${warningNote(c.diagnostics)}`,
+          { id: songId, shared: true, status: 'unconfirmed', editId: saved.editId, diagnostics: c.diagnostics },
+        );
+      }
       const what = outcome
         ? `Fretline applied it: ${outcome.message}`
         : 'Sent to the shared song in Fretline; everyone in it sees the change in a moment.';
@@ -728,7 +775,7 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
             'Tell the user to update it: Fretline Settings → Claude → Install in Claude Desktop (Claude Code: Update server), then restart Claude.'
           : '';
         return ok(
-          `${s.running ? `Running${s.openSongId ? `, song ${s.openSongId} open` : ''}.${editing}` : 'Fretline is not running.'} ${sound}${update}`,
+          `${s.running ? `Running${s.openSongId ? `, song ${s.openSongId} open` : ''}.${editing}` : notRunning(s.lastSeen, ctx.now())} ${sound}${update}`,
           {
             ...s,
             serverVersion: SERVER_VERSION,

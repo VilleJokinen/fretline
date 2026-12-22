@@ -8,6 +8,7 @@ import { ulid } from 'ulid';
 import { ToolError } from './errors.ts';
 import { atomicWrite, exists, isTmp, readJson } from './fs.ts';
 import { inside, songDir, ULID_RE } from './paths.ts';
+import { HEARTBEAT_STALE_MS } from './runtime.ts';
 
 const HISTORY_KEEP = 20;
 const TRASH_DAYS = 30;
@@ -164,8 +165,36 @@ export class Library {
     return undefined;
   }
 
+  /**
+   * When the app last wrote its heartbeat, if that was too long ago: Fretline was closed or crashed,
+   * and what it left in runtime/shared is no longer open. Undefined while it runs (or never ran).
+   */
+  private async appGoneSince(): Promise<string | undefined> {
+    const hb = await readJson<{ updatedAt?: unknown }>(join(this.root, 'runtime', 'app.json'));
+    const at = typeof hb?.updatedAt === 'string' ? Date.parse(hb.updatedAt) : NaN;
+    if (!Number.isFinite(at) || this.now().getTime() - at <= HEARTBEAT_STALE_MS) return undefined;
+    return hb!.updatedAt as string;
+  }
+
+  /** E_NOT_FOUND for a shared song that isn't open, saying why when it's because Fretline isn't running. */
+  private async sharedNotOpen(id: string, what: string): Promise<ToolError> {
+    const gone = await this.appGoneSince();
+    return new ToolError(
+      'E_NOT_FOUND',
+      gone
+        ? `Fretline stopped responding at ${gone} (closed or crashed), so shared song ${id} isn't open. ${what}`
+        : `Shared song ${id} isn't open in Fretline. ${what}`,
+      {
+        hint: gone
+          ? 'Ask the user to restart Fretline and open the song (Library → Shared songs), then call get_song again.'
+          : 'Ask the user to open it in Fretline (Library → Shared songs) and stay online, then call get_song again.',
+      },
+    );
+  }
+
   private async sharedFile(id: string): Promise<SharedFile | undefined> {
     if (!isSharedId(id)) return undefined;
+    if (await this.appGoneSince()) return undefined;
     const f = await readJson<SharedFile>(inside(this.root, 'runtime', 'shared', `${id}.json`));
     return f && f.v === 1 && f.id === id && f.song && typeof f.seq === 'number' ? f : undefined;
   }
@@ -217,7 +246,9 @@ export class Library {
   async list(): Promise<SongSummary[]> {
     const ids = (await readdir(join(this.root, 'library')).catch(() => [] as string[])).filter((n) => ULID_RE.test(n));
     const all = await Promise.all(ids.map((id) => this.summary(id).catch(() => undefined)));
-    const shared = (await readdir(join(this.root, 'runtime', 'shared')).catch(() => [] as string[]))
+    // Files a closed or crashed app left behind are not open songs.
+    const gone = await this.appGoneSince();
+    const shared = (gone ? [] : await readdir(join(this.root, 'runtime', 'shared')).catch(() => [] as string[]))
       .filter((n) => n.endsWith('.json'))
       .map((n) => n.slice(0, -5))
       .filter(isSharedId);
@@ -232,12 +263,7 @@ export class Library {
   async get(id: string, opts: { live?: boolean } = {}): Promise<StoredSong> {
     if (isSharedId(id)) {
       const f = await this.sharedFile(id);
-      if (!f)
-        throw new ToolError(
-          'E_NOT_FOUND',
-          `Shared song ${id} isn't open in Fretline. Claude can only read and edit the shared song that is open.`,
-          { hint: 'Ask the user to open it in Fretline (Library → Shared songs) and stay online, then call get_song again.' },
-        );
+      if (!f) throw await this.sharedNotOpen(id, 'Claude can only read and edit the shared song that is open.');
       const draft = !opts.live && f.draft?.song ? f.draft : undefined;
       const revision = draft ? draftRevision(f)! : liveRevision(f);
       const song = draft ? draft.song : f.song;
@@ -307,9 +333,17 @@ export class Library {
     id: string,
     baseRevision: number,
     song: Song,
-  ): Promise<{ id: string; revision: number; song: Song; outcome?: SharedEditOutcome; draft?: SharedDraftInfo }> {
+  ): Promise<{
+    id: string;
+    revision: number;
+    song: Song;
+    outcome?: SharedEditOutcome;
+    draft?: SharedDraftInfo;
+    unconfirmed?: true;
+    editId?: string;
+  }> {
     const f = await this.sharedFile(id);
-    if (!f) throw new ToolError('E_NOT_FOUND', `Shared song ${id} isn't open in Fretline.`);
+    if (!f) throw await this.sharedNotOpen(id, 'Claude can only edit the shared song that is open; nothing was sent.');
     if (!f.editable)
       throw new ToolError(
         'E_EDITING',
@@ -321,7 +355,11 @@ export class Library {
     if (!base)
       throw new ToolError(
         'E_CONFLICT',
-        `Revision ${baseRevision} of this shared song isn't known here. Call get_song and re-apply your change.`,
+        `Revision ${baseRevision} of this shared song isn't one this server handed out (it is now ${draftRevision(f) ?? liveRevision(f)}). Nothing was sent.`,
+        {
+          revision: draftRevision(f) ?? liveRevision(f),
+          hint: 'Call get_song for the current song and re-apply only your change to it; bandmates may have changed it meanwhile.',
+        },
       );
     this.takeWriteSlot();
     const now = this.now();
@@ -346,7 +384,12 @@ export class Library {
       this.sharedSeen.set(id, seen);
       return { id, revision, song: after.draft.song, outcome, draft: draftInfo(after.draft) };
     }
-    return { id, revision: after ? liveRevision(after) : baseRevision, song, ...(outcome ? { outcome } : {}) };
+    return {
+      id,
+      revision: after ? liveRevision(after) : baseRevision,
+      song,
+      ...(outcome ? { outcome } : { unconfirmed: true as const, editId }),
+    };
   }
 
   /** The app's outcome for edit `editId`, once it's in the shared file (undefined after the wait). */
@@ -367,7 +410,7 @@ export class Library {
    */
   async sharedNote(id: string, note: { bar: number; track?: string; text: string } | { resolve: string }): Promise<void> {
     const f = await this.sharedFile(id);
-    if (!f) throw new ToolError('E_NOT_FOUND', `Shared song ${id} isn't open in Fretline. Notes go only to the shared song that is open.`);
+    if (!f) throw await this.sharedNotOpen(id, 'Notes go only to the shared song that is open; nothing was sent.');
     if (!f.editable) throw new ToolError('E_EDITING', 'Fretline is offline from this shared song right now, so notes can’t be sent.');
     if ('resolve' in note) {
       if (!f.notes?.some((n) => n.id === note.resolve))
@@ -391,10 +434,18 @@ export class Library {
     id: string,
     baseRevision: number,
     song: Song,
-  ): Promise<{ id: string; revision: number; song: Song; outcome?: SharedEditOutcome; draft?: SharedDraftInfo }> {
+  ): Promise<{
+    id: string;
+    revision: number;
+    song: Song;
+    outcome?: SharedEditOutcome;
+    draft?: SharedDraftInfo;
+    unconfirmed?: true;
+    editId?: string;
+  }> {
     if (isSharedId(id)) return this.updateShared(id, baseRevision, song);
     const current = await this.getJson(id);
-    checkRevision(current.revision, baseRevision);
+    checkRevision(current.revision, baseRevision, current.song.meta);
     this.takeWriteSlot();
     const dir = songDir(this.root, id);
     const revision = current.revision + 1;
@@ -451,12 +502,23 @@ export class Library {
   }
 }
 
-export function checkRevision(current: number, base: number) {
-  if (current !== base) {
-    throw new ToolError('E_CONFLICT', `Song changed since revision ${base} (now ${current}). Call get_song and re-apply your change.`, {
+export function checkRevision(current: number, base: number, meta?: { updatedBy?: unknown; updatedAt?: unknown }) {
+  if (current === base) return;
+  const by = meta?.updatedBy === 'user' ? 'the user' : meta?.updatedBy === 'claude' ? 'an earlier MCP call' : undefined;
+  const at = typeof meta?.updatedAt === 'string' ? meta.updatedAt : undefined;
+  throw new ToolError(
+    'E_CONFLICT',
+    `Song changed since revision ${base} (now ${current}${by ? `, saved by ${by}` : ''}${at ? ` at ${at}` : ''}). Nothing was saved.`,
+    {
       revision: current,
-    });
-  }
+      ...(by ? { updatedBy: meta!.updatedBy } : {}),
+      ...(at ? { updatedAt: at } : {}),
+      hint:
+        base > current
+          ? `Revision ${base} never existed; use the revision get_song returns.`
+          : "Call get_song for the current song and re-apply only your change to it, keeping what changed meanwhile. Don't resend your old copy with the new revision: that would undo those changes.",
+    },
+  );
 }
 
 const notFound = (id: string) => new ToolError('E_NOT_FOUND', `No song with id ${id}.`, { hint: 'Call list_songs to find the id.' });

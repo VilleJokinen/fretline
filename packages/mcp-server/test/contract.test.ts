@@ -45,7 +45,7 @@ test('readAppStatus understands the shared heartbeat', async () => {
     editor: hb.editor,
     mode: 'edit',
   });
-  expect(await readAppStatus(t.root, at + 60_000)).toEqual({ running: false });
+  expect(await readAppStatus(t.root, at + 60_000)).toEqual({ running: false, lastSeen: new Date(at).toISOString() });
 });
 
 test('queueAudio writes exactly the shared audio-command shape', async () => {

@@ -20,8 +20,8 @@ export function tempRoot(): { root: string; cleanup: () => void } {
   return { root, cleanup: () => rmSync(root, { recursive: true, force: true }) };
 }
 
-export async function connect(root: string, now: () => Date = () => new Date()) {
-  const lib = new Library(root, { now });
+export async function connect(root: string, now: () => Date = () => new Date(), options: { sharedEditWaitMs?: number } = {}) {
+  const lib = new Library(root, { now, ...options });
   const server = createServer({ root, lib, log: nullLogger, now });
   const [a, b] = InMemoryTransport.createLinkedPair();
   await server.connect(b);
