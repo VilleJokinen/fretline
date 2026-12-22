@@ -201,3 +201,60 @@ test('make a copy', async () => {
   await b.getByRole('button', { name: 'Make a copy of Shared E2E' }).click({ force: true });
   await expect.poll(() => app(b, (x) => x.listed.some((e: any) => e.source === 'imported' && e.title === 'Shared E2E (copy)'))).toBe(true);
 });
+
+test('add a song to the band: new and changed in the library', async () => {
+  // The bandmate shares their copy: it goes into Ville's band with no new invite link or sign-up.
+  await b.getByRole('button', { name: 'Make Shared E2E (copy) shared' }).click({ force: true });
+  const dlg = b.getByRole('dialog', { name: 'Share “Shared E2E (copy)” with your band' });
+  await expect(dlg.getByRole('radio', { name: /Ville’s band/ })).toBeChecked();
+  await expect(dlg.getByText('Account', { exact: true })).toHaveCount(0);
+  await shot(b, 'add-to-band');
+  await dlg.getByRole('button', { name: 'Add to Ville’s band' }).click();
+  await expect(dlg).toHaveCount(0);
+  await expect.poll(() => app(b, (x) => `${x.current?.title} ${x.current?.source}`)).toBe('Shared E2E (copy) shared');
+
+  // Ville is told and sees it in Shared songs, marked new.
+  await expect(a.getByText('New in your band: “Shared E2E (copy)”.')).toBeVisible();
+  const row = (p: Page, title: string) =>
+    p.locator('.library li').filter({ has: p.locator('.title', { hasText: new RegExp(`^(new)?${title.replace(/[()]/g, '\\$&')}$`) }) });
+  await expect(row(a, 'Shared E2E (copy)').locator('.badge')).toHaveText('new');
+  await shot(a, 'library-new');
+
+  // Opened once, it's seen. Back on the first song, the bandmate changes the copy: Ville's library says who.
+  await app(a, (x) => x.open(x.entries.find((e: any) => e.title === 'Shared E2E (copy)')));
+  await expect.poll(() => app(a, (x) => `${x.current?.title} ${x.shared.state}`)).toBe('Shared E2E (copy) online');
+  await expect(row(a, 'Shared E2E (copy)').locator('.badge')).toHaveCount(0);
+  // The song Ville was just in, edits and all, isn't "changed": Ville has seen every version of it.
+  await app(a, (x) => x.shared.checkChanges(true));
+  await expect(row(a, 'Shared E2E').getByRole('img', { name: 'Changed' })).toHaveCount(0);
+  await app(a, (x) => x.open(x.entries.find((e: any) => e.title === 'Shared E2E')));
+  await app(a, (x) => x.shared.checkChanges(true));
+  await expect(row(a, 'Shared E2E (copy)').getByRole('img', { name: 'Changed' })).toHaveCount(0);
+  await expect.poll(() => app(a, (x) => `${x.current?.title} ${x.shared.state}`)).toBe('Shared E2E online');
+  await editTrack(b);
+  await b.keyboard.press('ArrowDown');
+  await b.keyboard.press('7');
+  await toPlay(b);
+  await expect
+    .poll(async () => {
+      await app(a, (x) => x.shared.checkChanges(true));
+      return row(a, 'Shared E2E (copy)').locator('.meta').textContent();
+    })
+    .toMatch(/^Bandmate changed it · (just now|\d+ min ago)$/);
+  await expect(row(a, 'Shared E2E (copy)').getByRole('img', { name: 'Changed' })).toBeVisible();
+  await shot(a, 'library-changed');
+
+  // Ville adds another song to his own band while in it: he's told it's in, the bandmate that it's new.
+  const third = JSON.parse(readFileSync(FIXTURE, 'utf8'));
+  third.meta.title = 'Third E2E';
+  const chooser = a.waitForEvent('filechooser');
+  await a.locator('.library').getByRole('button', { name: 'Import', exact: true }).click();
+  await (await chooser).setFiles({ name: 't.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(third)) });
+  await expect.poll(() => app(a, (x) => x.current?.title)).toBe('Third E2E');
+  await a.getByRole('button', { name: 'Make Third E2E shared' }).click({ force: true });
+  await a.getByRole('dialog', { name: 'Share “Third E2E” with your band' }).getByRole('button', { name: 'Add to your band' }).click();
+  await expect(a.getByText('“Third E2E” is in your band now. Bandmates see it in Shared songs.')).toBeVisible();
+  await expect(b.getByText('New in your band: “Third E2E”.')).toBeVisible();
+  await a.waitForTimeout(500);
+  await expect(a.getByText('New in your band: “Third E2E”.')).toHaveCount(0);
+});
