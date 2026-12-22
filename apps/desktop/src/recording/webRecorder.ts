@@ -10,6 +10,7 @@
 import type { InputDevice, InputFault, InputLevel, OpenedInput, RecorderBackend, RecordingInfo } from './backend.ts';
 import type { Activations } from '@fretline/song-core';
 import { openStream } from './webInput.ts';
+import type { InputChannel } from '../settings/settings.ts';
 import { detectPitch, historyLen } from './yin.ts';
 
 const WORKLET = `
@@ -24,8 +25,10 @@ class Capture extends AudioWorkletProcessor {
     const ch = inputs[0];
     if (!ch || !ch.length) return true;
     const l = ch[0], r = ch[1] || ch[0];
+    // 'mix', or the input number from 1 (the browser gives at most two).
+    const one = this.channel === 1 ? l : this.channel === 2 ? r : null;
     for (let i = 0; i < l.length; i++) {
-      this.buf[this.n++] = this.channel === 'left' ? l[i] : this.channel === 'right' ? r[i] : (l[i] + r[i]) / 2;
+      this.buf[this.n++] = one ? one[i] : (l[i] + r[i]) / 2;
       if (this.n === this.buf.length) {
         this.port.postMessage(this.buf);
         this.buf = new Float32Array(1024);
@@ -99,7 +102,7 @@ export class WebRecorder implements RecorderBackend {
     }));
   }
 
-  async open(device: string | null, channel: 'mix' | 'left' | 'right'): Promise<OpenedInput> {
+  async open(device: string | null, channel: InputChannel): Promise<OpenedInput> {
     await this.close();
     // Everything that colours the signal is off (this is a guitar, not a voice call); a missing saved
     // device falls back to the default input.

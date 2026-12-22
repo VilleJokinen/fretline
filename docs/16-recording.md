@@ -156,12 +156,32 @@ The callback only counts frames it actually hands on, so a dropped buffer shows 
 - **Not saved: recovered.** A crash, a failed save, a power cut (up to the last 3 s), the window closing mid-take, or opening another song mid-take leaves the spool. When the app starts and when Tracks opens, each spool is placed with its saved mapping, gaps filled, and added to its own song as "Take N (recovered)", not made active (it may be cut short). A take id already in `takes.json` (the crash came after the save) is just dropped. A spool without a mapping (less than ~2 s of playback) goes after a minute; one whose song can't be read stays up to 14 days.
 - Closing the window while recording finishes and saves the take before the app quits.
 
+## Test your input
+
+A short check in the Input popover, for the first recording on a new interface and for support ("run Test your input and tell me what it says"). `recording/inputTest.ts`.
+
+1. **Don't play** (2 s): the noise floor (median RMS) and the quiet peaks.
+2. **Play hard** (5 s): the loudest peak, and each input's peak.
+
+The first finding that applies is shown, with what to do:
+
+| Verdict | When | Says |
+|---|---|---|
+| Nothing arrives | Peak under −50 dBFS on every input | Check cable, gain, device, Windows microphone privacy |
+| Other input | Another input is the loud one: the recorded one is silent or quieter, or the take mixes all inputs and one carries the guitar 12+ dB above the rest | "Your guitar is on input 2", with **Use input 2** |
+| Clipping | Any peak ≥ −0.2 dBFS | Turn the interface gain down; clipping can't be fixed later |
+| Too quiet | Loudest peak under −24 dBFS | Turn the gain up until the hardest playing peaks around −12…−6 dB |
+| Noisy | Noise over −55 dBFS RMS and peaks less than 30 dB above it | Amp/pedal noise, hum, mute strings, noise gate |
+| Good | Otherwise | Peak and noise in dB |
+
 ## Recording controls
 
 Since docs/27 M3 there is no Record panel: takes live in the **Tracks** tab. **R** opens Tracks (R again goes back to Play); **Shift+R**, the ● button in the transport or Tracks' **Record** button starts and stops a recording of the armed track, from Play or Tracks. Recording from Play stays in Play and shows a small strip with the level and **Stop**. In Tracks:
 
 - **●** on a track row arms it for recording. **Input…** opens a popover with the rest:
-- **Input** device (system default or a named one) and **Channel** (mix to mono, left / input 1, right / input 2), with a level meter and a tuner ([15](15-audio-input-and-transcription.md#tuner-a1-built)). Stored in `settings.json` under `recording`.
+- **Input** device (system default or a named one) and **Channel**: *All inputs mixed* or *Input 1* … *Input N* for every input the device has ("Input 1 (left)" on a 2-in interface), with a level meter and a tuner ([15](15-audio-input-and-transcription.md#tuner-a1-built)). Stored in `settings.json` under `recording` (`channel` is `"mix"` or the input number; `"left"`/`"right"` from older versions read as 1 and 2). The browser build offers inputs 1 and 2.
+- **Level meter**: the recorded channel's peak in dBFS over −60…0 dB, with ticks at −12 and −6 dB, a peak-hold line and readout (1.5 s), and a **CLIP** light that latches when the recorded input reaches −0.2 dBFS (with *All inputs mixed*: any input) until clicked. Under it, on a device with 2–16 inputs, a small meter per input (peaks before the channel pick, from the recorder's `channels` in `recorder:level`); clicking one records from that input.
+- **Test your input** (see below).
 - **Track** to record (any track; for drums the tuner and Transcribe to tab are hidden), punch-in, input latency (*Calibrate*) and WAV export.
 - **Takes** are lanes under their track (the one that plays, or all with *N takes ▸*). The radio or the track's *Synth* button picks what plays. Clicking a take opens its inspector: rename, delete (with an Undo toast; the audio file is removed when the toast goes away or the app closes), and the **offset** slider (−100…+100 ms on the slider, ±1 ms buttons, Shift for 5 ms; ±500 ms stored). *Use for new takes* keeps a take's offset as the starting offset for new takes on that input (`recording.offsets`, per device).
 

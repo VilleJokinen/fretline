@@ -92,6 +92,27 @@ describe('members and invites', () => {
     await expect(room.join(late.token, profile('c'))).rejects.toThrow(/expired/);
   });
 
+  test('an invite never hands over an existing member, the owner least of all', async () => {
+    const { room, owner, ownerKey } = await setup();
+    const inv = await room.invite(owner, { role: 'viewer' });
+    const viewer = await room.join(inv.token, profile('v'));
+    // Profile ids are visible to every member: joining with the owner's id must not make an owner.
+    await expect(room.join(inv.token, { ...profile('x'), id: owner.id })).rejects.toThrow(/already has this profile/);
+    await expect(room.join(inv.token, { ...profile('x'), id: viewer.member.id })).rejects.toThrow(/already has this profile/);
+    expect(
+      room
+        .members()
+        .map((m) => [m.id, m.role, m.name])
+        .sort(),
+    ).toEqual(
+      [
+        [owner.id, 'owner', 'ville'],
+        [viewer.member.id, 'viewer', 'v'],
+      ].sort(),
+    );
+    expect((await room.member(ownerKey))?.role).toBe('owner');
+  });
+
   test('removing a member revokes their keys; viewers cannot invite', async () => {
     const { room, owner } = await setup();
     const inv = await room.invite(owner, { role: 'viewer' });
