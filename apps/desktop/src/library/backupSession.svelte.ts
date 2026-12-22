@@ -169,12 +169,14 @@ export class BackupSession {
     const failed: string[] = [];
     try {
       const backup = await openBackup(blobSource(file));
-      const have = new Set<string>();
+      // The same song can be here more than once, with other takes.
+      const have = new Map<string, Set<string>[]>();
+      const note = (key: string, audio: Iterable<string>) => have.set(key, [...(have.get(key) ?? []), new Set(audio)]);
       for (const e of this.ownSongs) {
         const r = await this.app.library.read(e.id).catch(() => null);
         if (!r) continue;
         const bytes = typeof r.data === 'string' ? new TextEncoder().encode(r.data) : r.data;
-        have.add(songKey(e.title, bytes));
+        note(songKey(e.title, bytes), await this.app.audioFiles(e.id));
       }
       for (const [i, s] of backup.songs.entries()) {
         this.progress = `Song ${i + 1} of ${backup.songs.length}`;
@@ -182,12 +184,14 @@ export class BackupSession {
           const bytes = await s.read();
           const opened = await openBundle(bytesSource(bytes));
           const key = songKey(opened.song.title, opened.song.bytes);
-          if (have.has(key)) {
+          // Its takes and backing tracks too: a copy without them must not cost the user theirs.
+          const audio = [...opened.files, ...(opened.backing?.clips.map((c) => c.file) ?? [])];
+          if (have.get(key)?.some((files) => audio.every((f) => files.has(f)))) {
             skipped++;
             continue;
           }
           await this.app.restoreBundle(bytes);
-          have.add(key);
+          note(key, audio);
           added++;
         } catch (e) {
           failed.push(`${s.title} (${(e as Error).message})`);

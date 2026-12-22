@@ -1881,6 +1881,13 @@ export class App {
     return this.bundleInMemory(entry, takes, clips?.clips.length ? clips : null);
   }
 
+  /** The files of a song's takes and backing tracks. */
+  async audioFiles(songId: string): Promise<string[]> {
+    const takes = await this.readTakes(songId).catch(() => null);
+    const clips = await this.readBacking(songId);
+    return [...(takes ? takeFiles(takes) : []), ...(clips?.clips.map((c) => c.file) ?? [])];
+  }
+
   /** Restore one song bundle from a backup as a new library song. */
   async restoreBundle(bytes: Uint8Array): Promise<{ entry: SongEntry; takes: number; clips: number }> {
     return this.importBundle(bytesSource(bytes));
