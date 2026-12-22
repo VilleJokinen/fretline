@@ -53,7 +53,7 @@ export class ImportError extends Error {
   }
 }
 
-/** Counts a kind of loss; the total is reported once. */
+/** Counts a kind of loss; the total is reported once. `{n}` is the count; `{s}`, `{were}` and `{have}` agree with it. */
 class Losses {
   private readonly counts = new Map<string, number>();
   private readonly order: string[] = [];
@@ -64,10 +64,21 @@ class Losses {
   lines(): string[] {
     return this.order.map((k) => {
       const n = this.counts.get(k)!;
-      return k.replace('{n}', String(n)).replace('{s}', n === 1 ? '' : 's');
+      return k
+        .replace('{n}', String(n))
+        .replace('{s}', n === 1 ? '' : 's')
+        .replace('{were}', n === 1 ? 'was' : 'were')
+        .replace('{have}', n === 1 ? 'has' : 'have');
     });
   }
 }
+
+/**
+ * Text from the score as plain text. alphaTab's MusicXML importer writes every space in titles,
+ * artists and part names as a no-break space (U+00A0) and tabs as two; Song JSON keeps ordinary
+ * spaces, so a title can be searched and matched as typed.
+ */
+const plain = (s: string | undefined | null): string => (s ?? '').replace(/[\u00a0\u2007\u202f]/g, ' ').trim();
 
 const slug = (s: string, max: number): string => {
   const base = s
@@ -212,7 +223,7 @@ function fitBar(beats: DraftBeat[], want: number, anacrusis: boolean, losses: Lo
   }
   let total = beats.reduce((n, b) => n + b.units, 0);
   if (total === want) return beats;
-  losses.add('{n} bar{s} with the wrong length were padded or cut to fit');
+  losses.add('{n} bar{s} with the wrong length {were} padded or cut to fit');
   if (total < want) {
     const pad = restBeats(want - total);
     const padded = anacrusis ? [...pad, ...beats] : [...beats, ...pad];
@@ -366,7 +377,7 @@ function beatOf(b: alphaTab.model.Beat, ctx: TrackCtx, losses: Losses): DraftBea
     return null;
   }
   if (rawD === null) {
-    losses.add('{n} beat{s} shorter than a 64th or longer than a whole note were cut to fit the bar');
+    losses.add('{n} beat{s} shorter than a 64th or longer than a whole note {were} cut to fit the bar');
     return null;
   }
   const out: Beat = { d: rawD };
@@ -388,13 +399,13 @@ function beatOf(b: alphaTab.model.Beat, ctx: TrackCtx, losses: Losses): DraftBea
     for (const n of notes) {
       const s = count - n.string + 1;
       if (s < 1 || s > count || seen.has(s)) {
-        losses.add('{n} note{s} that did not fit a string were left out');
+        losses.add('{n} note{s} that did not fit a string {were} left out');
         continue;
       }
       seen.add(s);
       const note: Note = { s, f: n.isDead ? 'x' : Math.max(0, n.fret) };
       if (typeof note.f === 'number' && note.f > (ctx.track.frets ?? 24)) {
-        losses.add('{n} note{s} above the last fret were left out');
+        losses.add('{n} note{s} above the last fret {were} left out');
         continue;
       }
       if (n.isTieDestination && n.tieOrigin) {
@@ -417,7 +428,7 @@ function beatOf(b: alphaTab.model.Beat, ctx: TrackCtx, losses: Losses): DraftBea
       const midi = ctx.articulations[n.percussionArticulation]?.outputMidiNumber;
       const piece = midi === undefined ? undefined : DRUM_BY_MIDI[midi];
       if (!piece) {
-        losses.add('{n} drum hit{s} on instruments Song JSON has no name for were left out');
+        losses.add('{n} drum hit{s} on instruments Song JSON has no name for {were} left out');
         continue;
       }
       if (!pieces.includes(piece)) pieces.push(piece);
@@ -430,7 +441,7 @@ function beatOf(b: alphaTab.model.Beat, ctx: TrackCtx, losses: Losses): DraftBea
     for (const n of notes) {
       const midi = n.realValue;
       if (midi < KEYS_RANGE.min || midi > KEYS_RANGE.max) {
-        losses.add('{n} key{s} outside the keyboard range were left out');
+        losses.add('{n} key{s} outside the keyboard range {were} left out');
         continue;
       }
       if (!pitches.includes(midi)) pitches.push(midi);
@@ -456,9 +467,9 @@ function beatOf(b: alphaTab.model.Beat, ctx: TrackCtx, losses: Losses): DraftBea
     out.dynamic = DYNAMICS[dy];
     ctx.dynamic = dy;
   }
-  const chord = b.chord?.name?.trim();
+  const chord = plain(b.chord?.name);
   if (chord && chord.length <= 24 && !out.rest && (ctx.kind === 'guitar' || ctx.kind === 'bass')) out.chord = chord;
-  const text = b.text?.trim();
+  const text = plain(b.text);
   if (text) out.text = text.slice(0, 200);
   return { beat: out, units: beatUnits(out) };
 }
@@ -509,7 +520,7 @@ export function scoreToSong(score: alphaTab.model.Score, options: ImportOptions 
       continue;
     }
     if (t.staves.length > 1) extraStaves++;
-    const name = (t.name || t.shortName || '').trim().slice(0, 40) || (kind === 'drums' ? 'Drums' : `Track ${trackCtx.length + 1}`);
+    const name = (plain(t.name) || plain(t.shortName)).slice(0, 40) || (kind === 'drums' ? 'Drums' : `Track ${trackCtx.length + 1}`);
     const track: Track = {
       id: uniqueId(
         name,
@@ -534,7 +545,7 @@ export function scoreToSong(score: alphaTab.model.Score, options: ImportOptions 
   }
   if (skipped)
     losses.add(`${skipped} track{s} left out (a string count Song JSON doesn't support, or more than ${LIMITS.maxTracks} tracks)`);
-  if (extraStaves) losses.add('{n} track{s} have more than one staff; only the first is imported', extraStaves);
+  if (extraStaves) losses.add('{n} track{s} {have} more than one staff; only the first is imported', extraStaves);
   if (!trackCtx.length)
     throw new ImportError('none of the tracks can be imported (Song JSON needs guitar with 6–8 strings, bass with 4–6, keys or drums)');
 
@@ -580,7 +591,7 @@ export function scoreToSong(score: alphaTab.model.Score, options: ImportOptions 
     while (last < end && playedSet.has(last + 1)) last++;
     for (let a = start; a <= last;) {
       const b = Math.min(last, a + Math.min(LIMITS.maxSections, hasSections ? 64 : chunk) - 1);
-      const text = score.masterBars[a]!.section?.text?.trim();
+      const text = plain(score.masterBars[a]!.section?.text);
       const name = text || (a === start && segments.length === 0 ? (hasSections ? 'Intro' : 'Part 1') : `Part ${++partNo + 1}`);
       segmentAt.set(a, segments.length);
       segments.push({ first: a, last: b, name: name.slice(0, 40) });
@@ -620,7 +631,7 @@ export function scoreToSong(score: alphaTab.model.Score, options: ImportOptions 
   const tsOf = (idx: number): Song['timeSignature'] => {
     const mb = score.masterBars[idx]!;
     const d = (TIME_SIGNATURE_DENOMINATORS as readonly number[]).includes(mb.timeSignatureDenominator) ? mb.timeSignatureDenominator : 4;
-    if (d !== mb.timeSignatureDenominator) losses.add('{n} bar{s} with an unsupported time signature were written in 4/4 style');
+    if (d !== mb.timeSignatureDenominator) losses.add('{n} bar{s} with an unsupported time signature {were} written in 4/4 style');
     return [Math.min(32, Math.max(1, mb.timeSignatureNumerator)), d as Song['timeSignature'][1]];
   };
 
@@ -628,7 +639,7 @@ export function scoreToSong(score: alphaTab.model.Score, options: ImportOptions 
     format: 'fretline.song',
     version: 1,
     meta: {
-      title: (score.title || options.title || 'Imported song').trim().slice(0, 120) || 'Imported song',
+      title: (plain(score.title) || plain(options.title) || 'Imported song').slice(0, 120),
       author: 'import',
     },
     tempo: tempoAt(0),
@@ -637,12 +648,14 @@ export function scoreToSong(score: alphaTab.model.Score, options: ImportOptions 
     sections: [],
     arrangement: [],
   };
-  const artist = score.artist?.trim();
+  const artist = plain(score.artist);
   if (artist) song.meta.artist = artist.slice(0, 120);
 
   // Sections in the order they are first played.
   const firstOrder = [...new Set(sequence)];
   const sectionOf = new Map<number, Section>();
+  // What each bar should play at, for the carry-over check below.
+  const meant = new Map<Section['bars'][number], { ts: Song['timeSignature']; tempo: number }>();
   let prevTempo = song.tempo;
   let prevTs = song.timeSignature;
   for (const si of firstOrder) {
@@ -674,9 +687,10 @@ export function scoreToSong(score: alphaTab.model.Score, options: ImportOptions 
       for (const ctx of trackCtx) {
         const beats = barBeats(ctx.staff.bars[idx], ctx, want, mb.isAnacrusis, losses);
         if (beats) tracks[ctx.track.id] = { beats };
-        if (ctx.staff.bars[idx]?.voices.slice(1).some((v) => !v.isEmpty)) losses.add('{n} bar{s} have a second voice that is left out');
+        if (ctx.staff.bars[idx]?.voices.slice(1).some((v) => !v.isEmpty)) losses.add('{n} bar{s} {have} a second voice that is left out');
       }
       if (Object.keys(tracks).length) bar.tracks = tracks;
+      meant.set(bar, { ts, tempo });
       section.bars.push(bar);
     }
     sectionOf.set(si, section);
@@ -702,6 +716,7 @@ export function scoreToSong(score: alphaTab.model.Score, options: ImportOptions 
   // The arrangement is only needed when it differs from the sections in order.
   if (arrangement.length === song.sections.length && arrangement.every((id, i) => id === song.sections[i]!.id)) delete song.arrangement;
   else song.arrangement = arrangement;
+  writeCarriedOver(song, meant);
 
   // Repair what the validator would refuse, then check.
   let result = validate(song);
@@ -713,7 +728,7 @@ export function scoreToSong(score: alphaTab.model.Score, options: ImportOptions 
         const note = getPath(song, d.path) as Note | undefined;
         if (note?.tie) {
           delete note.tie;
-          losses.add('{n} tie{s} that start a part or follow a jump were written as new notes');
+          losses.add('{n} tie{s} at the start of a part or after a jump {were} written as new notes');
           fixed = true;
         }
       }
@@ -726,6 +741,36 @@ export function scoreToSong(score: alphaTab.model.Score, options: ImportOptions 
     throw new ImportError(`the converted song is not valid: ${first?.message ?? 'unknown error'}`, result);
   }
   return { song, warnings: losses.lines() };
+}
+
+/**
+ * A bar without its own time signature takes the one before it in written order, and a bar
+ * without its own tempo takes the one before it in played order. Sections are written in the
+ * order they are first played, so a part played again after another one (a repeat or jump back)
+ * would keep where that other part ended. Write the time signature or tempo out on each bar where
+ * that differs from what the file has there.
+ */
+function writeCarriedOver(song: Song, meant: Map<Section['bars'][number], { ts: Song['timeSignature']; tempo: number }>): void {
+  const byId = new Map(song.sections.map((s) => [s.id, s]));
+  const entries = (song.arrangement ?? song.sections.map((s) => s.id)).map((id) => byId.get(id)!);
+  let ts = song.timeSignature;
+  for (const section of entries) {
+    for (const bar of section.bars) {
+      const want = meant.get(bar)!.ts;
+      if (bar.timeSignature) ts = bar.timeSignature;
+      else if (ts[0] !== want[0] || ts[1] !== want[1]) ts = bar.timeSignature = want;
+    }
+  }
+  let tempo = song.tempo;
+  for (const section of entries) {
+    for (let pass = 0; pass < (section.repeat ?? 1); pass++) {
+      for (const bar of section.bars) {
+        const want = meant.get(bar)!.tempo;
+        if (bar.tempo !== undefined) tempo = bar.tempo;
+        else if (tempo !== want) tempo = bar.tempo = want;
+      }
+    }
+  }
 }
 
 function getPath(root: unknown, ptr: string): unknown {

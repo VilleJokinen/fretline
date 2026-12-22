@@ -6,6 +6,9 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Added
 
+- Recording: pick any input of the interface (Input 1 … Input N), see each input's level and click one to record from it, a level meter with peak hold, dB readout and a CLIP light that stays lit until cleared, and Test your input: a 7-second check that says whether the signal arrives, which input the guitar is on, and whether it clips, is too quiet or too noisy.
+- Sync server: `staging` and `production` environments in `wrangler.jsonc`, each with its own Worker, rooms, D1 database and R2 buckets in the EU, and a cron trigger. The README lists every secret, what it is for and how to make it; `.dev.vars.example` is the template for local secrets. Deploy with `bun run deploy:staging` or `deploy:production`.
+- Recording survives a failing input. A take is written to disk while it records; after a crash, a failed save or a song change mid-take it comes back as a recovered take. Unplugging the interface mid-take stops and saves the take up to there. The Input popover says what happened (unplugged, used exclusively by another app, Windows microphone privacy, no audio arriving, a Bluetooth headset in call mode) and reconnects by itself when the device is back or the default device changes.
 - Cloud backup with Pro or Bands: your own songs are backed up to the sync server when they change, and come back on a new computer or after the browser's storage was cleared. Settings → Account shows the last backup and has Back up now and Restore. A song changed on two devices keeps both versions. The backup is in Download my data and is deleted with the account.
 - Sync server: Pro and Bands bought through Polar unlock on the account. A signed Polar webhook sets the entitlements (purchase, renewal, cancellation, past due with a 7-day grace, revocation, refunds), finds the account by the checkout's account id or the email, and a purchase made before signing up is picked up at the first sign-in.
 - Settings → Account → Plan: Get Pro, Get Bands, Manage subscription and Restore purchase. Checkout opens in your browser, and the plan updates when you come back to the app. The store address is still a placeholder.
@@ -37,11 +40,16 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Fixed
 
+- Recording: a dropout (the input falling behind or a driver discontinuity) no longer shifts the rest of a take early; the lost time is filled with silence. Interfaces that only offer 24-bit samples or no default format open, devices without a usable default format are listed, an input whose id changed (another USB port) is found again by its name with its latency offset, and a take that finished after the song was switched no longer replaces that song's other takes.
+- Changing a track's sound while the song plays no longer stops playback: it keeps playing from the same place with the new sound.
+- Import (Guitar Pro, MusicXML): a part played again after a repeat or jump back keeps its own time signature and tempo. Before, it took them from the part played before it, so some files with a repeat over a time signature change would not import, and a part after a tempo change inside a repeat played at the wrong tempo.
 - The Loop button keeps its width when a part is selected, so the speed and Trainer buttons no longer jump sideways.
 - Recording: pressing Record right after stopping a take could pause playback instead of starting it, then throw the new take away ("playback stopped too soon") or record it without the song playing. It happened when the player was slow to report the stop, as on a busy computer.
 - Tab editor: an edit that changes nothing (typing the same fret again, Transpose by 0, setting a value to what it already was) no longer adds a step that Ctrl+Z seems to skip, re-renders the score, saves a new revision or sends an edit to the band room.
 - Accessibility: the light theme's accent (buttons, links, selected items) is darker, so its text reaches 4.5:1 contrast. The score and the Tracks timeline can be reached and scrolled with the keyboard.
 - Restore purchase no longer says "No purchase found" when the purchase is there but this version of the app can't check its signature; it says to update the app.
+- MusicXML imports: titles, artists and track names keep ordinary spaces (they came in as no-break spaces, so searching the library for the title didn't find the song).
+- Import notes read correctly for one item ("1 bar … was padded", not "were").
 - The score no longer gains a sideways scrollbar when it grows taller than the view at startup.
 - Settings → Help → Report a problem: builds a short report (app version, system, audio setup, recent errors, last crash) that you read and can edit, then Copy or Email support. Nothing is sent automatically. The support address is still a placeholder.
 - Crash capture: Rust panics go to `logs/crash.log`, and JS errors, unhandled rejections and console warnings to `logs/app.log` (the browser build keeps recent errors in the browser). Emails, tokens and user names in paths are removed before anything is written. After a crash, the next start offers to report it.

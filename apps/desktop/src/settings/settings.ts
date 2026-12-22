@@ -96,6 +96,8 @@ export interface Settings {
   /** Recording takes (docs/16). `device`: cpal input id, null = system default. */
   recording: {
     device: string | null;
+    /** The device's name when it was picked, to find it again if its id changes (docs/16). */
+    deviceName: string | null;
     channel: InputChannel;
     /** Input device id (or "default") → offset (ms) new takes start with. */
     offsets: Record<string, number>;
@@ -111,7 +113,16 @@ export interface Settings {
 }
 
 export type ExportFormat = 'wav' | 'flac';
-export type InputChannel = 'mix' | 'left' | 'right';
+/** Which input a take records: all mixed, or one input numbered from 1 ("Input 2"). */
+export type InputChannel = 'mix' | number;
+
+/** A saved channel: 'left' and 'right' from before inputs were numbered are inputs 1 and 2. */
+export function parseInputChannel(x: unknown): InputChannel | undefined {
+  if (x === 'mix') return 'mix';
+  if (x === 'left') return 1;
+  if (x === 'right') return 2;
+  return typeof x === 'number' && Number.isInteger(x) && x >= 1 && x <= 256 ? x : undefined;
+}
 
 export interface ViewState {
   zoom?: number;
@@ -205,6 +216,7 @@ export const DEFAULT_SETTINGS: Settings = {
   updates: { checkAtStartup: true, skipVersion: null },
   recording: {
     device: null,
+    deviceName: null,
     channel: 'mix',
     offsets: {},
     exportFolder: null,
@@ -324,7 +336,8 @@ export function mergeSettings(stored: unknown): Settings {
     },
     recording: {
       device: pick(recording.device, (x) => typeof x === 'string' && x.length > 0 && x.length <= 300, d.recording.device),
-      channel: pick(recording.channel, oneOf('mix', 'left', 'right'), d.recording.channel),
+      deviceName: pick(recording.deviceName, (x) => typeof x === 'string' && x.length > 0 && x.length <= 300, d.recording.deviceName),
+      channel: parseInputChannel(recording.channel) ?? d.recording.channel,
       offsets,
       exportFolder: pick(
         recording.exportFolder,
