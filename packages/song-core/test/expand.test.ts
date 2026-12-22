@@ -47,7 +47,8 @@ describe('expand', () => {
     s.sections[0].bars.push({ tempo: 90, timeSignature: [3, 4], tracks: { gtr: { beats: [{ d: 2, dots: 1, notes: [{ s: 6, f: 0 }] }] } } });
     const bars = expand(parse(s)).bars;
     expect(bars.map((b) => b.timeSignature.join('/'))).toEqual(['4/4', '3/4', '4/4', '3/4']);
-    expect(bars.map((b) => b.tempo)).toEqual([120, 90, 90, 90]);
+    // The song's first bar starts at the song's tempo again on the repeat, as playback does.
+    expect(bars.map((b) => b.tempo)).toEqual([120, 90, 120, 90]);
     expect(bars.map((b) => b.timeSignatureChanged)).toEqual([true, true, true, true]);
   });
 

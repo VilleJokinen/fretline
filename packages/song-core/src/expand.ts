@@ -6,7 +6,9 @@
 // - played (unrollRepeats): repeats are unrolled too. This is the real timeline.
 //
 // A bar's time signature is fixed by its position in written order (the latest explicit
-// `timeSignature` before it), as in the rendered score. Tempo follows played order.
+// `timeSignature` before it), as in the rendered score. Tempo follows played order, except that
+// the song's first bar always starts at the song's tempo (or its own), also when a repeat comes
+// back to it: playback (alphaTab) puts the song's tempo on its first bar.
 
 import type { Beat, Song } from './schema.ts';
 import { barUnits, beatUnits, type TimeSignature, unitsToSeconds } from './timing.ts';
@@ -179,6 +181,7 @@ export function expand(song: Song, options: ExpandOptions = {}): Expanded {
         const bar = section.bars[w.sectionBar]!;
         const barPath = ptr('sections', w.sectionIdx, 'bars', w.sectionBar);
         if (bar.tempo !== undefined) tempo = bar.tempo;
+        else if (w === written[0]) tempo = song.tempo;
         const units = barUnits(w.ts);
         const tracks: Record<string, ExpandedTrackBar> = {};
         for (const [tid, entry] of Object.entries(bar.tracks ?? {})) {
