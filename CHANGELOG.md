@@ -46,6 +46,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - A new library opens the Glass Harbor demo instead of a technique sheet, and lists the playable demos before the technique sheets.
 - The desktop welcome dialog starts with opening a demo or importing a file; better sounds and connecting Claude follow, both marked optional.
 - Loop and Trainer pressed with no bars selected now say to click a section at the bottom.
+- Typing in the tab editor is faster on long songs (about half the delay on a 300-bar song): while the song is stopped, the playback data is rebuilt after the edit is on screen instead of before.
 
 ### Fixed
 
