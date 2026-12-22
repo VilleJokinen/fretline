@@ -6,6 +6,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Added
 
+- Help pages for users (`docs/help`): audio interfaces tried with Fretline and how to choose the input, and a recording troubleshooting guide that explains every input, level, dropout, calibration and recovery message.
 - Report a problem includes the recording input: every input device with its formats and buffer sizes, the format and channel in use, the calibration, and the input's last problems. Owner names in Bluetooth and phone device names are replaced with `<name>`.
 - Claude connection: new prompts. "Write a song in the style of one of mine" (`write_like`) reads a library song's tuning, groove, sound and form and writes a new original song in that style. "Arrange a part for a bandmate" (`arrange_for_bandmate`) writes a part for their instrument and level into a shared song and leaves them a note on it. "Exercise from my weakest bars" (`from_practice_stats`) now reads the bars your practice stats flag, works out what makes them hard and builds a three-step exercise from them, and says so when stats are empty or need Pro. Song arguments complete from the library.
 - Recording: pick any input of the interface (Input 1 … Input N), see each input's level and click one to record from it, a level meter with peak hold, dB readout and a CLIP light that stays lit until cleared, and Test your input: a 7-second check that says whether the signal arrives, which input the guitar is on, and whether it clips, is too quiet or too noisy.
