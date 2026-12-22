@@ -1,0 +1,87 @@
+name: Installer test
+
+# Installs published releases on clean Windows runners, updates them with installers built from this
+# commit, and checks what is left (docs/37-renaming.md#installed-copies-windows). Runs when the
+# installer hook changes, or by hand: do that before a release that changes the product name.
+# Not a required check. Uploads nothing to a release and signs nothing.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - apps/desktop/src-tauri/windows/**
+      - apps/desktop/scripts/test-installer.ps1
+      - .github/workflows/installer-test.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installer-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        # The name of the published releases, and any other name
+        name: [Fretline, Testname]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+      - run: bun install --frozen-lockfile
+      # Only what the installers read. The texts inside the app don't matter here.
+      - name: Set the name, and a version newer than every release
+        shell: bash
+        env:
+          NAME: ${{ matrix.name }}
+        run: |
+          conf=apps/desktop/src-tauri/tauri.conf.json
+          jq --arg n "$NAME" '.productName = $n | .version = "0.99.0" | .app.windows[0].title = $n
+            | .bundle.fileAssociations[0].name = $n + " song"
+            | .bundle.fileAssociations[0].description = $n + " song bundle"' "$conf" > conf.tmp
+          mv conf.tmp "$conf"
+      - run: bun run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installers-${{ matrix.name }}
+          path: |
+            apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
+            apps/desktop/src-tauri/target/release/bundle/msi/*.msi
+          retention-days: 1
+
+  test:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        case:
+          - same-name
+          - rename
+          - custom-folder
+          - app-running
+          - uninstaller-fails
+          - two-versions-back
+          - msi-same-name
+          - msi-rename
+    name: ${{ matrix.case }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: installers-*
+          path: installers
+          merge-multiple: true
+      - name: Install, update and check
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CASE: ${{ matrix.case }}
+        run: ./apps/desktop/scripts/test-installer.ps1 -Case $env:CASE -Installers installers
