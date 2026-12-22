@@ -150,6 +150,18 @@ describe('account store', () => {
     expect(a.busy).toBe(false);
   });
 
+  test('Restore purchase with a certificate this build can’t check says so, not “no purchase”', async () => {
+    const t = await setup();
+    const a = t.make(false); // a release build: the dev server's key isn't trusted
+    await t.signIn(a);
+    const me = await t.accounts.auth(await t.tokens.get('session'));
+    await t.accounts.setEntitlements(me.account.id, { pro: true, bandsUntil: null });
+    await a.restore();
+    expect(a.pro).toBe(false);
+    expect(a.notice).toBe('');
+    expect(a.error).toContain('can’t check it. Update the app');
+  });
+
   test('coming back from a checkout page refreshes the plan once', async () => {
     const t = await setup();
     const a = t.make();
