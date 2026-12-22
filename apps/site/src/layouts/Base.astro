@@ -46,6 +46,8 @@ const year = new Date().getFullYear();
     <meta name="twitter:card" content="summary_large_image" />
     {noindex && <meta name="robots" content="noindex" />}
     <link rel="sitemap" href="/sitemap.xml" />
+    <link rel="alternate" type="application/atom+xml" title={`${PRODUCT_NAME} changelog`} href="/changelog.xml" />
+    <link rel="alternate" type="application/atom+xml" title={`${PRODUCT_NAME} blog`} href="/blog/feed.xml" />
     {jsonLd && <script type="application/ld+json" set:html={JSON.stringify(jsonLd).replace(/</g, '\\u003c')} />}
   </head>
   <body>
