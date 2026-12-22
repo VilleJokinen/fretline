@@ -17,6 +17,7 @@ import { handleBackup } from './backup/routes.ts';
 import { handleAdmin } from './admin/admin.ts';
 import { health } from './ops/health.ts';
 import { logged } from './ops/log.ts';
+import { withSecurityHeaders } from './ops/headers.ts';
 
 export interface Env extends AccountsEnv, BillingEnv {
   ROOMS: DurableObjectNamespace<RoomObject>;
@@ -194,7 +195,7 @@ const app = {
 } satisfies ExportedHandler<Env>;
 
 export default {
-  fetch: (req: Request, env: Env) => logged(req, () => app.fetch(req, env)),
+  fetch: async (req: Request, env: Env) => withSecurityHeaders(await logged(req, () => app.fetch(req, env))),
   scheduled: (c: ScheduledController, env: Env) => app.scheduled(c, env),
 } satisfies ExportedHandler<Env>;
 
