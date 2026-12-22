@@ -64,6 +64,10 @@ All bodies are JSON. `key` is a device key, returned when a room is created or j
 
 `profile` is `{ id, name, color }` from settings.json. Invites default to 7 days and 10 uses (at most 30 days and 50 uses). Roles: owner, editor (the default) and viewer.
 
+## Health
+
+`GET /api/health` → `200 { ok: true, time, db }`, or `503 { ok: false, … }` when the accounts database doesn't answer within 3 seconds. `db` is `ok`, `fail`, or `off` (no accounts). Nothing else about the server is shown. Point an uptime monitor at it (for example a free Better Stack or UptimeRobot check every few minutes, alerting on any status other than 200).
+
 ## Accounts API
 
 Optional accounts for Pro and Bands ([docs/28](../../docs/28-accounts.md)). `session` is `Authorization: Bearer <session token>`. Without the `ACCOUNTS` database these answer 404; without a signing key or mail transport, 503.
@@ -138,6 +142,37 @@ Which account: the checkout's `external_customer_id` (the app passes the account
 6. If the endpoint was down: Polar retries 10 times over a few hours, then disables the endpoint after 10 failed events in a row and mails the org. Re-enable it under Settings → Webhooks and press Redeliver on the failed events; duplicates are harmless.
 
 Optionally restrict the route to Polar's IPs with a Cloudflare WAF rule (the list is in Polar's docs, Webhooks → Delivery). The signature check is what actually protects it.
+
+## Admin (support tools)
+
+For support mail: look up an account, see what it owns and which rooms it is in, grant or take away Pro and Bands (manual refunds, goodwill, a lost receipt), and run a GDPR export or delete for someone who asks by mail. Code: `src/admin/admin.ts`; script: `scripts/admin.ts`.
+
+Set up once: `bun scripts/admin.ts token` prints a random token; `bunx wrangler@4.173.1 secret put ADMIN_TOKEN` and paste it. Keep it in a password manager. Without the secret (or with one under 32 characters) every `/api/admin/*` call answers `404`, as does a wrong token, so the routes can't be probed. The routes send no CORS headers, so no web page can call them.
+
+```sh
+export FRETLINE_ADMIN_TOKEN=…   # from the password manager; not on the command line, so not in shell history
+bun scripts/admin.ts https://sync.example.com lookup someone@example.com
+bun scripts/admin.ts https://sync.example.com grant  someone@example.com pro
+bun scripts/admin.ts https://sync.example.com grant  someone@example.com bands 365   # days, default 365
+bun scripts/admin.ts https://sync.example.com revoke someone@example.com pro       # or bands
+bun scripts/admin.ts https://sync.example.com export someone@example.com > export.json
+bun scripts/admin.ts https://sync.example.com delete someone@example.com           # asks you to type the email again
+```
+
+| Call (all `POST /api/admin/…`, `Authorization: Bearer <ADMIN_TOKEN>`) | Body | Returns |
+|---|---|---|
+| `lookup` | `{ email }` | `{ account, purchases, sessions, rooms, backup }` (backup: counts and bytes, no contents) |
+| `grant` | `{ email, product: 'pro' \| 'bands', days? }` | `{ purchase, account }`: a `manual:…` purchase, kept by every recompute |
+| `revoke` | `{ email, product }` | `{ changed, account }`: Pro purchases become refunded and stay so (a new `grant` gives Pro back); Bands ends now with no grace |
+| `export` | `{ email }` | the account's own export (`GET /api/account/export`) |
+| `delete` | `{ email, confirm }` (`confirm` repeats the email) | `{ ok }`: the same as the user deleting their account (rooms passed on or deleted, backup deleted, purchases kept without the account) |
+
+Notes:
+
+- Refund a Polar purchase in Polar first; its webhook takes Pro away by itself. Use `revoke` when it didn't (endpoint down) or for a refund made outside Polar. Revoking Bands doesn't cancel the subscription: cancel it in Polar, or the next renewal gives Bands back.
+- Someone who deleted their account and signs up again doesn't get a past Pro back automatically: check the Polar receipt and `grant` it.
+- Change of email (docs/28 §8, support only): not in the tool. `bunx wrangler@4.173.1 d1 execute fretline-accounts --remote --command "UPDATE accounts SET email = '<new>' WHERE email = '<old>'"`, after checking the new address isn't already an account.
+- Logs say `admin <action>` and nothing else.
 
 ## WebSocket
 
