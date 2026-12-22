@@ -6,6 +6,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Added
 
+- Sync server: `bun scripts/admin.ts` can sign an account out everywhere (`signout`), sign everyone out of a room (`signout-room`) and take one song out of a room with its takes' audio (`remove-song`). Each says what it will do and needs `--yes` to do it. The incident runbook uses them.
 - Incident runbook (`docs/36-incidents.md`): what to do first when the sync server is down, a deploy goes wrong, data is lost, a secret leaks, an account is taken over, personal data leaks, content is reported, the payment webhook fails or a hosting limit is hit, with message templates. The server README gains taking the server offline, taking one song out of a room (`scripts/room-edit.ts`) and signing an account or a whole room out.
 - Sync server: `bun scripts/admin.ts <server> counts` shows weekly totals: active bands and rooms, songs edited by two or more people, and takes shared. Worked out on request from what rooms already keep, with no names, emails or titles; the app sends nothing for it. Guide for the first bands and how to read the counts: `docs/35-pilot.md`.
 - Send feedback: a short form in Settings → Help, also in the command palette (Ctrl+K). What you were doing, what you'd like, and an address for a reply if you want one. You see exactly what is sent, and copy it or open a mail with it; nothing is sent on its own.
@@ -83,6 +84,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - Shared songs: a very long song (about 1000 bars with 8 tracks) opens for bandmates, instead of "This song does not pass validation."
 - Converting a Guitar Pro file for editing: right-hand taps are no longer lost, piano, string and pad tracks come in as keys instead of guitar tab, and keys tracks keep their chord names.
 - A marker on a bar where the first track is silent shows in the tab.
+- Sync server: a room that didn't change is copied to the backups weekly, as intended, not every day. Handing a room over or a rename of the same length now counts as a change.
 - Browser version: renaming a Fretline song renames the song itself, as the desktop app does, so exports, backups and shared copies carry the new title. The rename is a revision in the song's history.
 - Renaming the open song no longer gets undone by the next edit in the tab editor.
 - Sync server: deleting a room, or an account that owns one (Settings → Account → Delete account, or the admin tools), failed with "Something went wrong" since the daily upkeep alarm (D5); and a call to a room that was just deleted answered the same instead of saying the room is gone.

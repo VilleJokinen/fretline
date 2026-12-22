@@ -18,6 +18,7 @@ import {
   type Sequenced,
   type ServerMsg,
 } from '@fretline/song-core/live';
+import { PRODUCT_NAME } from '../../../product-name.ts';
 
 export type SqlValue = string | number | null;
 export type Row = Record<string, SqlValue>;
@@ -379,6 +380,19 @@ export class Room {
     if (m) this.sql.exec('DELETE FROM devices WHERE member = ?', m.id);
   }
 
+  /** Who can get in: members, those of them without an account, device keys and invites. */
+  access(): { members: number; guests: number; devices: number; invites: number } {
+    const n = (q: string) => Number(this.sql.exec(`SELECT COUNT(*) AS n FROM ${q}`)[0]!.n);
+    return { members: n('members'), guests: n('members WHERE account IS NULL'), devices: n('devices'), invites: n('invites') };
+  }
+
+  /** Every device key and invite stops working. Members, songs and takes stay. */
+  signOutAll(): void {
+    this.sql.tx(() => {
+      for (const t of ['devices', 'invites']) this.sql.exec(`DELETE FROM ${t}`);
+    });
+  }
+
   /**
    * The account was deleted (docs/29 §6). Its member leaves; an owner's room passes to the
    * longest-standing member with an account, editors before viewers. `empty`: nobody to take
@@ -434,6 +448,12 @@ export class Room {
     return this.sql.exec('SELECT id, seq FROM songs ORDER BY created, id').map((r) => ({ id: r.id as string, seq: Number(r.seq) }));
   }
 
+  songTitles(): { id: string; title: string }[] {
+    return this.sql
+      .exec("SELECT s.id, t.v FROM songs s LEFT JOIN state t ON t.song = s.id AND t.k = 'meta/title' ORDER BY s.created, s.id")
+      .map((r) => ({ id: r.id as string, title: typeof r.v === 'string' ? String(JSON.parse(r.v)) : '' }));
+  }
+
   /** Each song's newest version with its author and time: one log row per song, however long the history. */
   songHeads(): SongHead[] {
     return this.sql
@@ -468,8 +488,9 @@ export class Room {
     });
   }
 
-  removeSong(by: Member, id: string): void {
-    if (by.role === 'viewer') throw new RoomError(403, 'Viewers cannot remove songs.');
+  /** `by` null: the operator, on a report (docs/36). */
+  removeSong(by: Member | null, id: string): void {
+    if (by?.role === 'viewer') throw new RoomError(403, 'Viewers cannot remove songs.');
     this.sql.tx(() => {
       for (const t of ['state', 'log']) this.sql.exec(`DELETE FROM ${t} WHERE song = ?`, id);
       this.sql.exec('DELETE FROM songs WHERE id = ?', id);
@@ -531,7 +552,9 @@ export class Room {
     // A client resends what it hadn't seen confirmed after a reconnect: never order a batch twice.
     if (this.sql.exec('SELECT 1 FROM log WHERE song = ? AND id = ?', song, id).length) return reject('Already applied.');
     if (!this.canEdit(by, protocol))
-      return reject(by.role === 'viewer' ? 'Viewers cannot edit.' : !this.writable ? READ_ONLY : 'Update Fretline to edit this song.');
+      return reject(
+        by.role === 'viewer' ? 'Viewers cannot edit.' : !this.writable ? READ_ONLY : `Update ${PRODUCT_NAME} to edit this song.`,
+      );
     if (!Array.isArray(b.ops) || b.ops.length === 0) return reject('Bad batch size.');
     if (b.ops.length > LIMITS.batchOps) return reject(BATCH_TOO_BIG);
     const ops = b.ops as Op[];

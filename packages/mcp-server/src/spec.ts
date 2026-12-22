@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import format from '../../../docs/03-song-format.md' with { type: 'text' };
 import guide from '../../../docs/13-authoring-guide.md' with { type: 'text' };
 import { readJson } from './fs.ts';
+import { PRODUCT_NAME } from './product.ts';
 
 export const SPEC_SECTIONS = ['all', 'beats', 'techniques', 'drums', 'examples'] as const;
 export type SpecSection = (typeof SPEC_SECTIONS)[number];
@@ -79,7 +80,7 @@ function header(d: UserDefaults): string {
   const bassName = BASS_FOR_GUITAR[d.tuningName];
   const bass = bassName ? BASS_TUNINGS[bassName] : undefined;
   return [
-    '# Fretline Song JSON v1: format spec',
+    `# ${PRODUCT_NAME} Song JSON v1: format spec`,
     '',
     `User's default guitar tuning: **${d.tuningName}** \`${JSON.stringify(d.tuning)}\` (string 1 = highest).` +
       (bass ? ` Matching bass: \`${JSON.stringify(bass)}\`.` : ''),

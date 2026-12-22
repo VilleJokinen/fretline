@@ -5,6 +5,7 @@
 import { CERT_REFRESH_MS, signCert, type Signer } from './cert.ts';
 import { SCHEMA, type Db, type DbRow, type Stmt } from './db.ts';
 import { codeMail, MailError, type Mailer } from './mail.ts';
+import { PRODUCT_NAME } from '../../../../product-name.ts';
 
 export class AccountError extends Error {
   constructor(
@@ -236,7 +237,7 @@ export class Accounts {
       this.now() + ACCOUNT_LIMITS.codeMs,
     );
     try {
-      await this.o.mailer.send(codeMail(this.o.appName ?? 'Fretline', email, code, purpose));
+      await this.o.mailer.send(codeMail(this.o.appName ?? PRODUCT_NAME, email, code, purpose));
     } catch (err) {
       await this.db.run('DELETE FROM codes WHERE email = ?', email);
       if (err instanceof MailError) console.log(`account mail failed: ${err.message}`);

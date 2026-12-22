@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { connect, fixture, tempRoot } from './helpers.ts';
+import { PRODUCT_NAME } from '../../../product-name.ts';
 
 let root: string;
 let cleanup: () => void;
@@ -57,7 +58,9 @@ test('a drafted edit tells Claude what to say: ready to review, not with the ban
   const [r] = await Promise.all([s.call('update_song', { id: ID, baseRevision: base, song: next }), app(true)]);
   expect(r.data).toMatchObject({ status: 'drafted', draft: { bars: [2, 3] } });
   expect(r.text).toStartWith('Drafted, waiting for review');
-  expect(r.text).toContain('The band doesn’t have it yet: tell the user it’s ready to review in Fretline, in the strip above the score');
+  expect(r.text).toContain(
+    `The band doesn’t have it yet: tell the user it’s ready to review in ${PRODUCT_NAME}, in the strip above the score`,
+  );
   expect(r.text).toContain('Accept sends it to the band, Discard drops it');
   expect(r.text).toContain(`use revision ${r.data.revision}`);
 });
@@ -77,7 +80,7 @@ test('harmonize on a shared song says sent or drafted, never "saved"', async () 
     app(true),
   ]);
   expect(drafted.data).toMatchObject({ status: 'drafted', draft: { pending: true } });
-  expect(drafted.text).toContain('ready to review in Fretline');
+  expect(drafted.text).toContain(`ready to review in ${PRODUCT_NAME}`);
 });
 
 test('get_song says what became of the last draft', async () => {
