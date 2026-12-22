@@ -64,6 +64,12 @@ export interface Release {
   id: string;
   /** Rendered HTML of everything under the heading. */
   html: string;
+  /** Rendered HTML of the text before the first `###` group (the release's one-line summary); may be ''. */
+  lead: string;
+  /** Rendered HTML of the `###` groups (Added, Changed, Fixed…); may be ''. */
+  rest: string;
+  /** Number of list items in `rest`. */
+  items: number;
 }
 
 /**
@@ -82,7 +88,19 @@ export function parseChangelog(md: string): Release[] {
     const id = `v${version.replace(/[^0-9a-z]+/gi, '-')}`;
     // Drop link-reference definitions ("[0.13.0]: https://…") that close the file.
     const body = (nl === -1 ? '' : part.slice(nl + 1)).replace(/^\[[^\]]+\]:\s*\S+.*$/gm, '').trim();
-    releases.push({ version, date: m[2] ?? '', id, html: renderMarkdown(body, `${id}-`) });
+    const split = body.search(/^### /m);
+    const lead = split === -1 ? body : body.slice(0, split).trim();
+    const rest = split === -1 ? '' : body.slice(split);
+    const restHtml = rest ? renderMarkdown(rest, `${id}-`) : '';
+    releases.push({
+      version,
+      date: m[2] ?? '',
+      id,
+      html: renderMarkdown(body, `${id}-`),
+      lead: lead ? renderMarkdown(lead, `${id}-`) : '',
+      rest: restHtml,
+      items: (restHtml.match(/<li>/g) ?? []).length,
+    });
   }
   return releases;
 }
