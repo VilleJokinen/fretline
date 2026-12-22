@@ -250,7 +250,8 @@ export class Room {
 
   /**
    * Join with an invite: a new device key. With an account (docs/29), an account that is already
-   * a member gets a new device for that member; otherwise the profile becomes a new member.
+   * a member gets a new device for that member; otherwise the profile becomes a new member. A
+   * profile id already in the room is refused: ids are visible to every member.
    */
   async join(token: unknown, profile: ProfileIn, account: string | null = null): Promise<{ key: string; member: Member }> {
     if (typeof token !== 'string' || token.length > 100) throw new RoomError(400, 'Bad invite.');
@@ -267,15 +268,10 @@ export class Room {
       if (mine) {
         id = mine.id;
       } else if (known) {
-        if (account && known.account && known.account !== account)
-          throw new RoomError(409, 'This device is already in the room as someone else.');
-        this.sql.exec(
-          'UPDATE members SET name = ?, color = ?, account = COALESCE(account, ?) WHERE id = ?',
-          profile.name,
-          profile.color,
-          account,
-          profile.id,
-        );
+        // Every member sees every profile id, so an id proves nothing: an invite never hands over
+        // an existing member (it would give that member's role, the owner's included). The same
+        // person on another device signs in (`mine` above) or uses their old device's key.
+        throw new RoomError(409, 'Someone in this room already has this profile. Open the room on the device you joined with, or sign in.');
       } else {
         this.mustWrite();
         const n = Number(this.sql.exec('SELECT COUNT(*) AS n FROM members')[0]!.n);
