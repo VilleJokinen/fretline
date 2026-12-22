@@ -1,4 +1,4 @@
-// Builds the alphaTab score of a song that is being edited (docs/06#editing).
+// Builds the alphaTab score of a song that is being edited (docs/07#tab-editor-preview).
 //
 // Parsing a very long song takes longer than typing a note may, and most edits touch one track. Nothing in alphaTab's
 // model links one track's notes to another's: a track is parsed, tied and timed on its own, from its text and what
@@ -8,6 +8,9 @@
 // order or setup) or anything looks off, the whole song is parsed. score-builder.test.ts compares the result with a fully
 // parsed score, object by object, over random edits.
 //
+// None of this is a promise alphaTab makes, so it was checked against one version of it ({@link CHECKED_ALPHATAB}), and
+// whatever isn't as expected ends in what alphaTab does by itself: the whole song parsed and the whole score sent.
+//
 // The tracks on screen are never changed after a score is handed out, but for their `score` link: the render worker's
 // results for an earlier score are still matched with that score's own tracks.
 
@@ -16,6 +19,9 @@ import { soloTex, texParts, wholeTex, type TexParts } from '@fretline/song-core'
 
 type Score = alphaTab.model.Score;
 type Track = alphaTab.model.Track;
+
+/** The alphaTab version whose model and renderer this was checked against; a test fails on any other. */
+export const CHECKED_ALPHATAB = '1.9.0';
 
 function parse(tex: string, settings: alphaTab.Settings): Score {
   const importer = new alphaTab.importer.AlphaTexImporter();
@@ -50,6 +56,8 @@ export class ScoreBuilder {
   private last: Built | null = null;
   /** Tracks parsed since the last {@link build} began: for tests. */
   parsed = 0;
+  /** Whether the last {@link build} left every bar's meter, tempo, section and repeat signs as they were. */
+  sameBars = false;
 
   /** The next edit starts from this score, which alphaTab made of `tex`. */
   seed(tex: string, score: Score | null, settings: alphaTab.Settings): void {
@@ -64,10 +72,17 @@ export class ScoreBuilder {
    */
   build(tex: string, settings: alphaTab.Settings, shown?: readonly number[]): Score {
     this.parsed = 0;
+    this.sameBars = false;
     const last = this.last;
     this.last = null;
     const parts = texParts(tex);
-    const updated = parts && last && this.update(last, parts, settings, shown);
+    let updated: Score | null = null;
+    try {
+      if (parts && last) updated = this.update(last, parts, settings, shown);
+    } catch (e) {
+      console.warn('score not updated in place, parsing the whole song', e);
+      this.last = null;
+    }
     if (updated) return updated;
     const score = parse(tex, settings);
     this.parsed = score.tracks.length;
@@ -140,13 +155,19 @@ export class ScoreBuilder {
     for (const [i, track] of fresh) this.put(next, i, track);
     for (const i of changed) if (!fresh.has(i)) next.pending.add(i);
     this.last = next;
+    this.sameBars = sameBars;
     return score;
   }
 
   /** Parse one track with nothing else, or null when that isn't the track it should be. */
   private solo(built: Built, i: number): Score | null {
     const tex = soloTex(built.parts, i);
-    const solo = tex === null ? null : parse(tex, built.settings);
+    let solo: Score | null = null;
+    try {
+      if (tex !== null) solo = parse(tex, built.settings);
+    } catch (e) {
+      console.warn('track not parsed alone, parsing the whole song', e);
+    }
     this.parsed++;
     if (solo?.tracks.length !== 1 || solo.masterBars.length !== built.parts.master.length) return null;
     const { staves } = solo.tracks[0]!;
@@ -245,4 +266,19 @@ export function onlyTracks(score: Score, indexes: readonly number[]): Score {
   const out = Object.assign(new alphaTab.model.Score(), score);
   out.tracks = score.tracks.map((t, i) => (shown.has(i) ? t : blankTrack(t, i)));
   return out;
+}
+
+/** Have alphaTab's renderer send its worker {@link onlyTracks}. Anything unexpected goes through as alphaTab gave it. */
+export function sendOnlyDrawn(renderer: alphaTab.rendering.IScoreRenderer): void {
+  if (typeof renderer?.renderScore !== 'function') return;
+  const renderScore = renderer.renderScore.bind(renderer);
+  renderer.renderScore = (score, tracks, hints) => {
+    let sent = score;
+    try {
+      if (score && tracks?.length && tracks.every((i) => score.tracks[i]?.index === i)) sent = onlyTracks(score, tracks);
+    } catch (e) {
+      console.warn('sending the whole score to the renderer', e);
+    }
+    renderScore(sent, tracks, hints);
+  };
 }

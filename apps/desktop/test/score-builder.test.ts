@@ -1,5 +1,6 @@
 // The score an edit updates must be the score a full parse makes (src/player/scoreBuilder.ts).
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import * as alphaTab from '@coderline/alphatab';
 import {
   addSection,
@@ -42,7 +43,7 @@ import {
 } from '@fretline/song-core';
 import { generateLongSong } from '../../../packages/fixtures/scripts/generate-long.ts';
 import { loadFixtures } from '../../../packages/song-core/test/helpers.ts';
-import { onlyTracks, ScoreBuilder } from '../src/player/scoreBuilder.ts';
+import { CHECKED_ALPHATAB, onlyTracks, ScoreBuilder, sendOnlyDrawn } from '../src/player/scoreBuilder.ts';
 
 type Score = alphaTab.model.Score;
 const settings = new alphaTab.Settings();
@@ -351,5 +352,84 @@ describe('onlyTracks', () => {
     expect(score.tracks[0]!.staves[0]!.bars.length).toBeGreaterThan(0);
     const pickup = parse('\\ac 3.3.4 | 3.3.4 4.3.4 5.3.4 6.3.4 \\track "b" 3.3.4 | 3.3.1');
     expect(onlyTracks(pickup, [0])).toBe(pickup);
+  });
+});
+
+describe('when alphaTab is not as expected', () => {
+  const song = band();
+  const tex = toAlphaTex(song).tex;
+  const next = toAlphaTex(setFret(song, { trackId: 'gtr2', bar: 3, beat: 2, string: 1 }, 19).song).tex;
+
+  test('the installed alphaTab is the one scoreBuilder.ts was checked against', () => {
+    // It failed? alphaTab was updated. scoreBuilder.ts relies on how its model and renderer work, not on its public API:
+    // tracks share nothing but the bars, chord ids end in the track's index, and the renderer sends the worker the score
+    // renderScore is given and draws only the listed tracks. The tests above cover all of it with the new version. Look at its
+    // changes to the model, the alphaTex importer and the renderer too, try a long song in Edit mode, then set CHECKED_ALPHATAB.
+    const main = new URL(import.meta.resolve('@coderline/alphatab'));
+    const { version } = JSON.parse(readFileSync(new URL('../package.json', main), 'utf8')) as { version: string };
+    expect(version).toBe(CHECKED_ALPHATAB);
+  });
+
+  /** Edits a note while `readScore` first goes through `change`; the result must be the full parse. */
+  function broken(change: (score: Score) => Score) {
+    const builder = new ScoreBuilder();
+    builder.seed(tex, parse(tex), settings);
+    const fresh = parse(next);
+    const { readScore } = alphaTab.importer.AlphaTexImporter.prototype;
+    const warn = spyOn(console, 'warn').mockImplementation(() => {});
+    let first = true;
+    const read = spyOn(alphaTab.importer.AlphaTexImporter.prototype, 'readScore').mockImplementation(function (
+      this: alphaTab.importer.AlphaTexImporter,
+    ) {
+      const score = readScore.call(this);
+      if (!first) return score;
+      first = false;
+      return change(score);
+    });
+    try {
+      const score = builder.build(next, settings, [1]);
+      expect(builder.missing).toBe(0);
+      expect(difference(score, fresh)).toBeNull();
+    } finally {
+      read.mockRestore();
+      warn.mockRestore();
+    }
+  }
+
+  test('a track that can’t be parsed alone: the whole song is', () =>
+    broken(() => {
+      throw new Error('no');
+    }));
+  test('a track with a bar too few: the whole song is parsed', () =>
+    broken((score) => {
+      score.tracks[0]!.staves[0]!.bars.pop();
+      return score;
+    }));
+  test('a model without what the builder reads: the whole song is parsed', () =>
+    broken((score) => {
+      score.tracks[0]!.staves[0]!.bars[0]!.voices = undefined!;
+      return score;
+    }));
+
+  test('a renderer without renderScore is left alone, and tracks out of place are sent whole', () => {
+    const none = {} as alphaTab.rendering.IScoreRenderer;
+    sendOnlyDrawn(none);
+    expect(none).toEqual({} as typeof none);
+
+    const got: (Score | null)[] = [];
+    const renderer = { renderScore: (s: Score | null) => void got.push(s) } as unknown as alphaTab.rendering.IScoreRenderer;
+    sendOnlyDrawn(renderer);
+    const score = parse(tex);
+    renderer.renderScore(score, [1]);
+    expect(got.at(-1)!.tracks[0]!.staves[0]!.bars).toHaveLength(0);
+    renderer.renderScore(score, [99]);
+    expect(got.at(-1)).toBe(score);
+    renderer.renderScore(score, null);
+    expect(got.at(-1)).toBe(score);
+    score.tracks[1]!.index = 4;
+    renderer.renderScore(score, [1]);
+    expect(got.at(-1)).toBe(score);
+    renderer.renderScore(null, null);
+    expect(got.at(-1)).toBeNull();
   });
 });

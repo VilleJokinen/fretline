@@ -9,7 +9,7 @@ import { THEMES } from '../theme/theme.ts';
 import { AMP_VOICES, type AmpVoice } from './amp.ts';
 import { remapMutedNotes } from './mutedNotes.ts';
 import { reverbFor } from './reverb.ts';
-import { onlyTracks, ScoreBuilder } from './scoreBuilder.ts';
+import { ScoreBuilder, sendOnlyDrawn } from './scoreBuilder.ts';
 // Type-only: the engine (and SpessaSynth) is imported on demand, so inspectFile stays importable without it.
 import type { SpessaEngine, EngineTrack } from './spessaEngine.ts';
 import { tabStringColor } from '../views/stringColors.ts';
@@ -189,9 +189,7 @@ export class AlphaTabPlayer {
     });
 
     const api = this.api;
-    const renderer = api.renderer;
-    const renderScore = renderer.renderScore.bind(renderer);
-    renderer.renderScore = (score, tracks, hints) => renderScore(score && tracks ? onlyTracks(score, tracks) : score, tracks, hints);
+    sendOnlyDrawn(api.renderer);
     api.playerReady.on(() => {
       this.attachEngine();
       this.applyReverb();
@@ -960,9 +958,9 @@ export class AlphaTabPlayer {
   // ── Editing (ADR-0009) ─────────────────────────────────────────────────
 
   /**
-   * Re-render after an edit: build the score ourselves ({@link ScoreBuilder} parses only the tracks that changed) and hand alphaTab the new score
-   * with RenderHints, so only bars from `firstChangedBar` on are laid out again and the viewport
-   * isn't cleared. alphaTab regenerates the MIDI itself for a new score object. While stopped, the MIDI
+   * Re-render after an edit: build the score ourselves ({@link ScoreBuilder} parses only the tracks that
+   * changed) and hand alphaTab the new score with RenderHints, so only bars from `firstChangedBar` on are
+   * laid out again and the viewport isn't cleared. alphaTab regenerates the MIDI itself for a new score object. While stopped, the MIDI
    * waits until `midiAfterMs` after the score is drawn, unless something needs it sooner.
    */
   renderEdit(tex: string, tracks: number[], firstChangedBar: number, midiAfterMs = 0): void {
@@ -974,6 +972,7 @@ export class AlphaTabPlayer {
     const later = !wasPlaying && !this.engine;
     const score = this.builder.build(tex, this.api.settings, later ? tracks : undefined);
     if (later) {
+      this.barsChanged = !this.builder.sameBars || (this.midiPending !== null && this.barsChanged);
       // Stopped: regenerating the whole song's MIDI (about half of an edit's cost on a long song) waits
       // until the edit is on screen. alphaTab would do it synchronously in renderScore, where it also
       // holds up the render worker's results. Typing fast regenerates once, for the last edit.
@@ -1019,6 +1018,8 @@ export class AlphaTabPlayer {
   private midiPending: { tick: number; cache: alphaTab.midi.MidiTickLookup | null } | null = null;
   private midiTimer: ReturnType<typeof setTimeout> | undefined;
   private midiAfterMs = 0;
+  /** The bars themselves changed since the MIDI was made: the timeline and the bar list are out of date until it is. */
+  private barsChanged = false;
   /** How long making the MIDI took the last time. */
   private midiCostMs = 0;
   private readonly builder = new ScoreBuilder();
@@ -1051,13 +1052,22 @@ export class AlphaTabPlayer {
   /** After an edit has rendered: generate its MIDI once nothing else is waiting, or the audition has played. */
   private scheduleMidi(): void {
     if (!this.midiPending || this.midiTimer !== undefined) return;
-    // On a long song this blocks for longer than the edit itself: only once the typing pauses. A short one gets it at once.
-    const pause = this.midiCostMs > LONG_MIDI_MS ? MIDI_AFTER_TYPING_MS : 0;
+    // On a long song this blocks for longer than the edit itself: only once the typing pauses. A short song, or one
+    // whose bars changed, gets it at once.
+    const pause = this.midiCostMs > LONG_MIDI_MS && !this.barsChanged ? MIDI_AFTER_TYPING_MS : 0;
     const wait = Math.min(2000, Math.max(this.midiAfterMs, pause, this.auditionEndsAt - performance.now()));
     this.midiTimer = setTimeout(() => {
       this.midiTimer = undefined;
       this.flushMidi();
     }, wait);
+  }
+
+  /** Bring the MIDI and the timeline up to date with the last edit now, for a command that goes by bars or ticks. */
+  settle(): void {
+    if (!this.midiPending) return;
+    this.flushMidi();
+    // The timeline comes from the tick cache, which is there already; midiLoaded follows once the synth has the MIDI.
+    this.emitLoaded();
   }
 
   /** Generate the MIDI an edit deferred (see {@link renderEdit}), now. Anything that needs it calls this first. */

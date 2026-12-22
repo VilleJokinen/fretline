@@ -2021,6 +2021,7 @@ export class App {
     if (this.playing) {
       p.pause();
     } else {
+      p.settle();
       const c = this.editing ? this.editCaret : null;
       const from = c ? p.beatTick(this.editTrack, c.bar, c.beat) : null;
       if (from !== null) p.seekTick(from);
@@ -2040,6 +2041,12 @@ export class App {
     }
   }
 
+  /** The timeline for a command that goes to a place in the song: right after an edit, its MIDI has to be made first. */
+  private settledTimeline(): Timeline | null {
+    this.player?.settle();
+    return this.timeline;
+  }
+
   seekTick(tick: number): void {
     const p = this.player;
     const tl = this.timeline;
@@ -2052,14 +2059,14 @@ export class App {
   }
 
   seekBar(index: number): void {
-    const tl = this.timeline;
+    const tl = this.settledTimeline();
     if (!tl || !tl.bars.length) return;
     const bar = tl.bars[clamp(index, [0, tl.bars.length - 1])]!;
     this.seekTick(bar.startTick);
   }
 
   stepBar(delta: number): void {
-    const tl = this.timeline;
+    const tl = this.settledTimeline();
     if (!tl) return;
     const ms = this.clock.now();
     const i = barIndexAtTick(tl, msToTick(tl, ms));
@@ -2069,7 +2076,7 @@ export class App {
   }
 
   stepSection(delta: number): void {
-    const tl = this.timeline;
+    const tl = this.settledTimeline();
     if (!tl || !tl.sections.length) return this.stepBar(delta);
     const ms = this.clock.now();
     const bar = tl.bars[barIndexAtTick(tl, msToTick(tl, ms))]!;
@@ -2125,7 +2132,7 @@ export class App {
    * (`enable`, e.g. Claude's open command with loop); otherwise it keeps its current state.
    */
   loopSection(sectionIndex: number, enable = false): void {
-    const s = this.timeline?.sections[sectionIndex];
+    const s = this.settledTimeline()?.sections[sectionIndex];
     if (!s) return;
     // A repeated section ("Riff ×4") loops one pass: same music, quicker restart.
     this.setLoop(s.firstBar, s.firstBar + s.repeatBars - 1, enable || !!this.loop?.enabled);
@@ -3244,6 +3251,8 @@ export class App {
     this.harmonizeOpen = false;
     this.harmonizeStrip = null;
     if (ed && ed.song !== this.songData) this.songData = ed.song;
+    // A click in Play goes by the player's own ticks.
+    this.player?.settle();
     this.applyMixer();
     if (wasEditing && reshow) {
       const shown = this.mixer.filter((m) => m.shown).map((m) => m.index);
@@ -3749,7 +3758,7 @@ export class App {
 
   /** Seek to the first play of written bar `index` (0-based). */
   private seekWritten(index: number): void {
-    const i = this.timeline?.bars.findIndex((b) => b.masterBarIndex === index) ?? -1;
+    const i = this.settledTimeline()?.bars.findIndex((b) => b.masterBarIndex === index) ?? -1;
     if (i >= 0) this.seekBar(i);
   }
 

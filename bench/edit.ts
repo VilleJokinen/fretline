@@ -29,7 +29,6 @@ if (!existsSync(join(DIST, 'index.html'))) throw new Error(`No build at ${DIST};
 const PARTS: Record<string, string> = {
   toAlphaTex: 'song to alphaTex',
   readScore: 'parse alphaTex',
-  updateScore: 'update the score',
   _postBinaryScore: 'encode for the worker',
   _handleWorkerMessage: 'bounds and results from the worker',
   loadMidiForScore: 'MIDI',
