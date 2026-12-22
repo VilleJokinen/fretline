@@ -1,0 +1,12 @@
+{
+  "name": "{{PRODUCT_SLUG}}",
+  "description": "The {{PRODUCT_NAME}} plugin for Claude: guitar tabs, backing tracks and practice exercises in your {{PRODUCT_NAME}} library.",
+  "owner": { "name": "{{PUBLISHER}}", "url": "{{WEBSITE}}" },
+  "plugins": [
+    {
+      "name": "{{PRODUCT_SLUG}}",
+      "source": "./",
+      "description": "Write, edit and critique guitar tabs, backing tracks and practice exercises in your {{PRODUCT_NAME}} library."
+    }
+  ]
+}

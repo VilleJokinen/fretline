@@ -171,6 +171,10 @@ claude mcp add fretline -- "C:\Users\<you>\AppData\Local\fi.villejokinen.fretlin
 
 The path stays the same across updates. After the app updates itself ([12](12-dev-setup.md#updates)), it replaces an installed server from another version with its own version's at startup, in the background; if that fails, Settings offers **Update server**. A copy Claude still has running is renamed to `fretline-mcp.exe.old` and replaced, and Claude picks up the new one when it next starts the server. The Claude Desktop extension is not updated this way: install it again from Settings. The binaries are unsigned, so Windows SmartScreen or antivirus may flag them until they are signed. On macOS and Linux the file is made executable (`0755`) after unpacking; downloads by the app are not quarantined, so Gatekeeper does not block them.
 
+### Claude directory plugin
+
+The Claude directory lists local servers only inside a plugin, installed from a public GitHub repository. [`plugin/`](../plugin/README.md) holds that plugin as a template with placeholder product names; `bun run plugin:build` turns it into the repository's contents, with the server as one unminified Node file (`node ${CLAUDE_PLUGIN_ROOT}/server/index.mjs`). The build checks what the directory checks. A plugin's local server runs in Claude Code and in Cowork on the user's computer, not in Claude Desktop's chat, so the `.mcpb` above stays the way in for Claude Desktop. What could block approval: [`plugin/SUBMISSION.md`](../plugin/SUBMISSION.md).
+
 ### Development
 
 ```bash
