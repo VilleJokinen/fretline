@@ -294,7 +294,10 @@
         <button class="row" ondblclick={() => e.source === 'imported' && startRename(e)} onclick={() => app.open(e)} aria-current={app.current?.id === e.id ? 'true' : undefined}>
           <span class="text">
             <span class="title"
-              >{#if app.isNew(e)}<span class="new" title="New from Claude, not opened yet">new</span>{/if}{e.title}</span
+              >{#if app.isNew(e)}<span class="new" title="New from Claude, not opened yet">new</span>{/if}{#if e.source === 'shared' && app.drafts.get(e.id)}<span
+                  class="new"
+                  title="Claude’s draft waits for your review">draft</span
+                >{/if}{e.title}</span
             >
             <span class="meta"
               ><span title={sourceTitle(e)}>{sourceLabel(e)}</span>{e.artist && e.source !== 'builtin' && e.artist.toLowerCase() !== sourceLabel(e).toLowerCase() ? ` · ${e.artist}` : ''}{#if app.lastPracticed[e.id]}{@const at = app.lastPracticed[e.id]!}<span
