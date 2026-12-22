@@ -1,0 +1,36 @@
+name: Copy a release to R2
+
+# Run by hand to copy an existing GitHub release (an app release or the sound pack)
+# to the R2 download bucket: once per tag when the bucket is first filled, or to retry a failed copy
+# (docs/12-dev-setup.md#r2-mirror). New releases are copied by their own workflows.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, e.g. v0.14.0 or soundfont-generaluser-gs-2.0.3
+        required: true
+      latest:
+        description: Also make its latest.json the one the updater reads (only for the newest app release)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Copy
+        run: |
+          if [ -z "$R2_BUCKET" ]; then echo "::error::Add the R2_* repository secrets first (docs/12-dev-setup.md#r2-mirror)"; exit 1; fi
+          .github/scripts/r2-mirror.sh "$TAG" ${{ inputs.latest && 'all' || 'files' }}
