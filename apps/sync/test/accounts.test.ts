@@ -258,6 +258,21 @@ describe('rate limits', () => {
     await rejects(accounts.start('c@example.com', 'signin', '3', null), 429, /today/);
   });
 
+  test('rate counters keep no reversible trace of addresses', async () => {
+    const db = sqlite();
+    const accounts = new Accounts({ db, mailer: new DevMailer(), signer: await importSigner('t', keys.privateKey), ipSalt: 'salt' });
+    await accounts.start('someone@example.com', 'signin', '203.0.113.7', null);
+    const keysStored = (await db.all('SELECT k FROM rate')).map((r) => r.k as string).join(' ');
+    const bare = async (t: string) =>
+      [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))]
+        .map((x) => x.toString(16).padStart(2, '0'))
+        .join('');
+    expect(keysStored).not.toContain('someone');
+    expect(keysStored).not.toContain('203.0.113.7');
+    expect(keysStored).not.toContain(await bare('email:someone@example.com'));
+    expect(keysStored).not.toContain(await bare('someone@example.com'));
+  });
+
   test('verify attempts per IP', async () => {
     const { accounts } = await setup();
     for (let i = 0; i < ACCOUNT_LIMITS.verifyPerIpHour; i++) await rejects(accounts.verify(`x${i}@example.com`, '123456', {}, 'ip'), 400);

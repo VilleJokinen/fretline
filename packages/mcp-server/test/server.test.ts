@@ -37,8 +37,8 @@ describe('tool list', () => {
     const { tools } = await s.client.listTools();
     expect(tools.map((t) => t.name).sort()).toMatchSnapshot();
     for (const t of tools) expect(t.description!.length).toBeLessThanOrEqual(600);
-    // Loose song input: the tool list must stay small (docs/14 Q5). Raised from 17,000 for add_note (shared songs' notes), then for analyze_harmony and harmonize, then for critique_song's track and set_mixer pan/reverb.
-    expect(JSON.stringify(tools).length).toBeLessThan(21_000);
+    // Loose song input: the tool list must stay small (docs/14 Q5). Raised from 17,000 for add_note (shared songs' notes), then for analyze_harmony and harmonize, then for critique_song's track and set_mixer pan/reverb, then for drafts of shared-song edits (docs/34).
+    expect(JSON.stringify(tools).length).toBeLessThan(21_300);
   });
 });
 
@@ -288,6 +288,26 @@ describe('reading', () => {
     const r = await s.call('get_song', { id: 'shared-5f0e655b' });
     expect(r.data.code).toBe('E_NOT_FOUND');
     expect(JSON.stringify(r.data)).toContain('Shared songs');
+  });
+
+  test('get_song of a shared song with a pending draft says it is a draft (docs/34)', async () => {
+    const id = 'shared-0123456789abcdef-Draft_test01';
+    const band = fixture('valid/minimal.json');
+    const draft = { ...band, meta: { ...band.meta, title: 'Draft' } };
+    mkdirSync(join(root, 'runtime', 'shared'), { recursive: true });
+    const file = join(root, 'runtime', 'shared', `${id}.json`);
+    writeFileSync(
+      file,
+      JSON.stringify({ v: 1, id, seq: 2, editable: true, song: band, draft: { rev: 1, song: draft, bars: [1], other: [], edits: 1 } }),
+    );
+    const r = await s.call('get_song', { id });
+    expect(r.data.revision).toBe(1_000_003);
+    expect(r.data.draft.pending).toBe(true);
+    expect(r.text).toContain('This is your draft (bar 1 changed)');
+    const live = await s.call('get_song', { id, live: true });
+    expect(live.data.revision).toBe(3);
+    expect(live.text).toContain('still waits for the user’s review');
+    rmSync(file);
   });
 
   test('compareVersions and clientFileName', () => {
