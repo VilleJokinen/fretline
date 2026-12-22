@@ -28,7 +28,7 @@ import type { App } from '../app.svelte.ts';
 import type { SongEntry } from '../library/library.ts';
 import type { KeyValueStore } from '../settings/settings.ts';
 import { latestEvery } from './throttle.ts';
-import { activityOf, placeOf, type ActivityItem } from './activity.ts';
+import { activityOf, distinctColors, placeOf, type ActivityItem } from './activity.ts';
 import {
   accountRooms,
   deviceShared,
@@ -276,7 +276,7 @@ export class SharedSongs {
       },
       members: (members, online) => {
         const fresh = online.some((m) => !this.online.includes(m));
-        this.members = members;
+        this.members = distinctColors(members);
         this.online = online;
         // Someone came online: they haven't seen our caret yet.
         if (fresh && this.sentAt && this.sentAt !== 'null') this.sendPresence(app.editCaret, true);
@@ -720,7 +720,7 @@ export class SharedSongs {
       const { sessions, members } = await historyOf(s);
       const byId = new Map(members.map((m) => [m.id, m]));
       this.sessions = sessions.map((x) => {
-        const m = byId.get(x.user);
+        const m = this.members.find((y) => y.id === x.user) ?? byId.get(x.user);
         return { ...x, name: m?.name ?? 'Someone who left', color: m?.color ?? '#888888' };
       });
     } catch {

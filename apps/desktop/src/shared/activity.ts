@@ -1,7 +1,7 @@
 // Band activity for the open shared song (docs/22): who changed it, recorded a take or wrote a note
 // lately, newest first, from what the app already has (editing sessions from the server's history,
 // the takes and notes lists). Also where a bandmate is working, in words.
-import { writtenBars, writtenIndexesOf, type NoteInfo, type Song, type TakeInfo } from '@fretline/song-core';
+import { PROFILE_COLORS, writtenBars, writtenIndexesOf, type NoteInfo, type Song, type TakeInfo } from '@fretline/song-core';
 import type { HistorySession } from './client.ts';
 
 export interface Who {
@@ -86,4 +86,25 @@ export function placeOf(song: Song, bar: number): string {
   const b = writtenBars(song)[bar];
   if (!b) return `bar ${bar + 1}`;
   return b.sectionName ? `${b.sectionName}, bar ${bar + 1}` : `bar ${bar + 1}`;
+}
+
+/**
+ * Colours come from each member's id, so two bandmates can share one. Here everyone keeps theirs
+ * unless someone earlier in the list has it; then they get the first colour nobody uses, so carets,
+ * selections and avatars never look alike in a band of up to eight.
+ */
+export function distinctColors<T extends { color: string }>(members: T[]): T[] {
+  const own = new Set(members.map((m) => m.color.toLowerCase()));
+  const taken = new Set<string>();
+  return members.map((m) => {
+    const c = m.color.toLowerCase();
+    if (!taken.has(c)) {
+      taken.add(c);
+      return m;
+    }
+    const free = PROFILE_COLORS.find((x) => !taken.has(x) && !own.has(x)) ?? PROFILE_COLORS.find((x) => !taken.has(x));
+    if (!free) return m;
+    taken.add(free);
+    return { ...m, color: free };
+  });
 }

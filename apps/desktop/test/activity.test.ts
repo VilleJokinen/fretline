@@ -1,6 +1,6 @@
 // The band's recent activity in a shared song (BandButton): edits, takes and notes, newest first.
 import { describe, expect, test } from 'bun:test';
-import { ago, activityOf } from '../src/shared/activity.ts';
+import { ago, activityOf, distinctColors } from '../src/shared/activity.ts';
 import type { NoteInfo, TakeInfo } from '@fretline/song-core';
 
 const who = (id: string) => ({ name: id === 'me' ? 'You' : id === 'mikko' ? 'Mikko' : 'Someone who left', color: '#123456' });
@@ -42,4 +42,25 @@ test('ago', () => {
   expect(ago(now - 5 * 60_000, now)).toBe('5 min ago');
   expect(ago(now - 3 * 3_600_000, now)).toBe('3 h ago');
   expect(ago(now - 30 * 3_600_000, now)).toBe('yesterday');
+});
+
+describe('distinctColors', () => {
+  test('a bandmate whose colour is taken gets one nobody uses; the first keeps theirs', () => {
+    const out = distinctColors([
+      { id: 'a', color: '#e8a33d' },
+      { id: 'b', color: '#E8A33D' },
+      { id: 'c', color: '#4c9be8' },
+    ]);
+    expect(out[0]!.color).toBe('#e8a33d');
+    expect(out[2]!.color).toBe('#4c9be8');
+    expect(['#e8a33d', '#4c9be8']).not.toContain(out[1]!.color);
+    expect(new Set(out.map((m) => m.color.toLowerCase())).size).toBe(3);
+  });
+  test('nothing changes when the colours already differ', () => {
+    const list = [
+      { id: 'a', color: '#e8a33d' },
+      { id: 'b', color: '#4c9be8' },
+    ];
+    expect(distinctColors(list)).toEqual(list);
+  });
 });
