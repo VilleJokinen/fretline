@@ -7,7 +7,7 @@ import { Room, type Sql, type SqlValue } from './room.ts';
 import { RoomApi } from './room-api.ts';
 import { Notes } from './notes.ts';
 import { Takes, type Blobs } from './takes.ts';
-import { accountsFor, handleAccounts, type AccountsEnv } from './accounts/routes.ts';
+import { accountsFor, accountsForRooms, handleAccounts, type AccountsEnv } from './accounts/routes.ts';
 import { d1 } from './accounts/db.ts';
 import { gateRoomCall, RoomIndex, roomHooks } from './accounts/rooms.ts';
 import { Billing } from './billing/billing.ts';
@@ -17,6 +17,7 @@ import { handleBackup } from './backup/routes.ts';
 import { handleAdmin } from './admin/admin.ts';
 import { health } from './ops/health.ts';
 import { logged } from './ops/log.ts';
+import { withSecurityHeaders } from './ops/headers.ts';
 
 export interface Env extends AccountsEnv, BillingEnv {
   ROOMS: DurableObjectNamespace<RoomObject>;
@@ -138,7 +139,9 @@ const app = {
     if (parts[0] === 'api' && parts[1] === 'billing') return handleBilling(req, parts, env);
     if (parts[0] !== 'api' || parts[1] !== 'rooms') return json({ error: 'Not found.' }, 404, h);
 
-    const accounts = await accountsFor(env).catch(() => null);
+    const accounts = await accountsForRooms(env);
+    // Fail closed: never fall back to the open rules of a server without accounts.
+    if (accounts === 'unavailable') return json({ error: 'The server can’t check accounts right now. Try again later.' }, 503, h);
     let id: DurableObjectId;
     if (parts.length === 2) {
       if (req.method !== 'POST') return json({ error: 'Method not allowed.' }, 405, h);
@@ -194,7 +197,7 @@ const app = {
 } satisfies ExportedHandler<Env>;
 
 export default {
-  fetch: (req: Request, env: Env) => logged(req, () => app.fetch(req, env)),
+  fetch: async (req: Request, env: Env) => withSecurityHeaders(await logged(req, () => app.fetch(req, env))),
   scheduled: (c: ScheduledController, env: Env) => app.scheduled(c, env),
 } satisfies ExportedHandler<Env>;
 

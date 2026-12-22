@@ -67,6 +67,22 @@ export async function accountsFor(env: AccountsEnv, blobs: Blobs | null = null):
   });
 }
 
+/**
+ * The accounts for a room call. Null only when the server has no accounts database at all. With
+ * one that can't be loaded (no signing key: a missing secret), room calls must be refused rather
+ * than run under the open rules of a server without accounts (anyone sharing, joining without an
+ * account, no Bands check).
+ */
+export async function accountsForRooms(env: AccountsEnv): Promise<Accounts | null | 'unavailable'> {
+  if (!env.ACCOUNTS) return null;
+  try {
+    return (await accountsFor(env)) ?? 'unavailable';
+  } catch {
+    console.log('accounts unavailable for rooms');
+    return 'unavailable';
+  }
+}
+
 async function body(req: Request): Promise<Record<string, unknown>> {
   const text = await req.text();
   if (text.length > 10_000) throw new AccountError(413, 'Too large.');
