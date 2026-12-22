@@ -198,9 +198,30 @@ test('presence: who is here, their selection, and what changed lately', async ()
   await expect.poll(() => b.locator('.band-sel').count()).toBe(0);
 });
 
+/** The open song's recordings on this device, once the open song is of `source`. */
+const audioOf = (p: Page, source: string) =>
+  p.evaluate((source) => {
+    const x = (window as any).fretline;
+    if (x.current?.source !== source) return x.current?.source;
+    return {
+      takes: x.rec.takesOf(0).map((t: any) => t.name),
+      plays: x.rec.replaced.has(0),
+      clips: x.backing.list.filter((c: any) => x.backing.isLoaded(c.id)).map((c: any) => c.name),
+    };
+  }, source);
+
 test('make a copy', async () => {
   await b.getByRole('button', { name: 'Make a copy of Shared E2E' }).click({ force: true });
   await expect.poll(() => app(b, (x) => x.listed.some((e: any) => e.source === 'imported' && e.title === 'Shared E2E (copy)'))).toBe(true);
+  // With the take this device had played, now the bandmate's own to rename.
+  await expect.poll(() => audioOf(b, 'imported')).toEqual({ takes: ['Ville solo'], plays: true, clips: [] });
+  await app(b, (x) => x.rec.rename(0, 'e2etake', 'My solo'));
+  // A backing track, to go along when the copy is shared.
+  await b.evaluate(async () => {
+    const x = (window as any).fretline;
+    await x.backing.importSource({ name: 'Drums.wav', file: new File([await x.rec.takeWav('e2etake')], 'Drums.wav') });
+  });
+  await expect.poll(() => audioOf(b, 'imported')).toEqual({ takes: ['My solo'], plays: true, clips: ['Drums'] });
 });
 
 test('add a song to the band: new and changed in the library', async () => {
@@ -213,6 +234,7 @@ test('add a song to the band: new and changed in the library', async () => {
   await dlg.getByRole('button', { name: 'Add to Ville’s band' }).click();
   await expect(dlg).toHaveCount(0);
   await expect.poll(() => app(b, (x) => `${x.current?.title} ${x.current?.source}`)).toBe('Shared E2E (copy) shared');
+  await expect.poll(() => audioOf(b, 'shared')).toEqual({ takes: ['My solo'], plays: true, clips: ['Drums'] });
 
   // Ville is told and sees it in Shared songs, marked new.
   await expect(a.getByText('New in your band: “Shared E2E (copy)”.')).toBeVisible();

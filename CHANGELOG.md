@@ -79,6 +79,10 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Fixed
 
+- Shared songs: when the owner removes one song, only that song goes for the band, not every song in it, and the question says so. Leaving a band takes all its songs from your list at once.
+- Shared songs: a copy you make, and the copy you keep when you leave the band or a song is taken out of it, has your last edits, and the takes and backing tracks on your computer. A song you share takes its backing tracks along, and your own copy stays if they or the takes can't be copied.
+- Share a song you don't have open: it no longer says that only its own songs can be shared.
+- A backing track that can't be decoded is tried once, instead of again and again while the song is open.
 - Your edits are harder to lose. When a song can't be saved (a full disk, or a browser out of space), the app says so and keeps your edits: opening another song asks first instead of dropping them, and they are saved once there is room. In the browser, edits made just before the tab closes are saved the next time you open it, two tabs editing one song keep both versions, and closing a tab while a take records asks first.
 - Tags or a sound changed on the open song no longer go back to the old ones with the next edit.
 - When a song's list of takes or backing tracks can't be read, a new take or import no longer replaces the list, which lost the ones already there.

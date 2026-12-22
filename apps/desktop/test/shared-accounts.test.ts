@@ -233,7 +233,7 @@ describe('shared-songs store', () => {
     // One this device hasn't heard of counts too.
     const third = await addToRoom(t.shared, baseSong());
     await t.store.leave(t.shared.id);
-    expect(t.room.songs().map((s) => s.id)).toEqual([t.second.song, third.song]);
+    expect(new Set(t.room.songs().map((s) => s.id))).toEqual(new Set([t.second.song, third.song]));
     await t.store.leave(t.second.id);
     expect(t.room.songs()).toHaveLength(1);
     expect(t.store.list).toEqual([]);
