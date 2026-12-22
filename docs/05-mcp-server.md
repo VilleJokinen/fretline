@@ -49,14 +49,14 @@ All tools return `structuredContent` (JSON) plus a short text summary in `conten
 |---|---|---|---|
 | `get_format_spec` | `{ section?: "all" \| "beats" \| "techniques" \| "drums" \| "examples" }` | Condensed spec text (authoring guide + tables) | read-only |
 | `list_songs` | `{ query?, tag?, author?, limit? = 50 }` | `[{id, title, tags, difficulty, author, updatedAt, kind: "json" \| "import"}]` | read-only |
-| `get_song` | `{ id, live? }` | `{ id, revision, song }` (JSON songs) or `{ id, meta }` (imports). A shared song with Claude's draft waiting for review returns the draft as `song` with `draft: { pending, bars, removedBars, other, edits }`; `live: true` returns the band's song. After a draft is gone, `lastDraft: { outcome: "accepted" \| "discarded", at }` ([34](34-review-claude-edits.md)) | read-only |
+| `get_song` | `{ id, live?, section?, full? }` | `{ id, revision, song }` (JSON songs) or `{ id, meta }` (imports). A song over 60,000 characters of JSON returns an outline instead, and `section` returns one section ([large songs](#large-songs)). A shared song with Claude's draft waiting for review returns the draft as `song` with `draft: { pending, bars, removedBars, other, edits }`; `live: true` returns the band's song. After a draft is gone, `lastDraft: { outcome: "accepted" \| "discarded", at }` ([34](34-review-claude-edits.md)) | read-only |
 | `validate_song` | `{ song }` | `{ ok, diagnostics[] }` | read-only |
 | `review_song` | `{ song? , id? }` (a draft or a saved song) | Text: a rhythm grid per bar and track, the guitar's top line and bass notes by name, facts per section and flags (`kick-lock`, `bass-chords`, `static-top`, `repetition`, `chorus-lift`, `transitions`, `subdivision`, `ending`); structured `{ flags[], diagnostics[] }`. The flags come from the song-quality eval's judge findings (`packages/mcp-server/eval`) | read-only |
 | `critique_song` | `{ id, request?, track? }` | A producer's brief: the song as text tab and rhythm grids, with instructions to name the three changes that would most improve it as music and apply them. `create_song` points to it. With `track` (a part Claude added to an existing song, `add_part`), the critique is about how that part fits the band and only that track changes. Saves nothing | read-only |
 | `get_practice_stats` | `{ id?, since?: ISO date, limit? }` | Aggregates per song and section ([08](08-practice-features.md#stats-model)); no songs and a plain note that stats need Pro when the app locks Pro features (no sales wording: the directory policy rejects promotion in tool output) ([31](31-pro.md)) | read-only |
 | `get_selection` | `{}` | `{ songId, revision, dirty, selection: { trackId, trackName, bars: [{ bar, section, sectionBar, path, firstBeat, lastBeat, beats, tab }] } \| null }`: the tab editor's selection from the heartbeat, resolved against the saved song (`path` is the bar's JSON pointer for `patch_song`) | read-only |
 | `analyze_harmony` | `{ id, fromBar?, toBar? }` (1-based written bars) | Key and scale per section (the song's own, else inferred, with a confidence), chords per bar (labels first, else inferred; `?` marks unsure ones) and the melody-track guess: `{ song, sections, chords, melodyTrack }`. Saves nothing. [21](21-harmony-writing.md) | read-only |
-| `get_app_status` | `{}` | `{ running, version, openSongId?, position?, audio: { reverb, soundFont, installed[], betterSoundsInstalled } }` from the heartbeat, `settings.json` and `soundfonts/` | read-only |
+| `get_app_status` | `{}` | `{ running, lastSeen?, version, openSongId?, position?, audio: { reverb, soundFont, installed[], betterSoundsInstalled } }` from the heartbeat, `settings.json` and `soundfonts/` | read-only |
 
 ### Writing
 
@@ -86,17 +86,36 @@ open_song(id)
 
 This keeps every tool call small enough to generate reliably, and errors stay local to the section being written.
 
+### Large songs
+
+Claude Code cuts a tool result at about 25,000 tokens by default, and a long song converted from Guitar Pro can be several times that. So `get_song` of a song whose compact JSON is over 60,000 characters (about 15,000 tokens; `LARGE_SONG_CHARS` in `src/outline.ts`) returns no `song`. It returns `large: true`, `chars` and an `outline`: the song without its bars, `patterns` as a list of ids, and `sections: [{ index, id, name, bars, chars }]`. The text says to read one section at a time:
+
+- `get_song { id, section }` returns `{ sectionIndex, section, patterns }`. `patterns` holds only the patterns that section's bars use, and patch paths start at `/sections/<sectionIndex>/`.
+- `upsert_section` replaces that section whole.
+- `full: true` returns the whole song anyway.
+
+The partial results have no `song` key on purpose, so a part can't be sent back to `update_song` as if it were the whole song.
+
 ### Concurrency
 
 Every JSON song has an integer `revision` (starts at 1, +1 per write) stored in `library/<id>/song.json` → `meta.revision`. For a shared song the revision is `seq + 1` for the band's song and `1 000 000 × draftRev + seq + 1` for Claude's pending draft ([34](34-review-claude-edits.md)), so an edit always knows which one it was made from.
 
-With review on (Settings → Claude, the default), `update_song`, `patch_song`, `upsert_section` and `harmonize` on a shared song return `status: "drafted"`, the draft's revision and `draft: { bars, … }`, and their text starts with "Drafted, waiting for review": the edit is in a draft the user accepts or discards in Fretline, not with the band. Without review they return `status: "applied"`.
+With review on (Settings → Claude, the default), `update_song`, `patch_song`, `upsert_section` and `harmonize` on a shared song return `status: "drafted"`, the draft's revision and `draft: { bars, … }`, and their text starts with "Drafted, waiting for review": the edit is in a draft the user accepts or discards in Fretline, not with the band. Without review they return `status: "applied"`. Apps that report what they did with each edit (`claudeEdits`) get 6 s to report it. If no report comes, the result is `status: "unconfirmed"` with the `editId`, and the text asks Claude to check with `get_song` before re-applying, so the edit is not sent twice.
 
 Writes need `baseRevision`; a mismatch returns:
 
 ```json
-{ "code": "E_CONFLICT", "message": "Song changed since revision 3 (now 4). Call get_song and re-apply your change." }
+{
+  "code": "E_CONFLICT",
+  "message": "Song changed since revision 3 (now 4, saved by the user at 2026-12-22T10:00:00.000Z). Nothing was saved.",
+  "revision": 4,
+  "updatedBy": "user",
+  "updatedAt": "2026-12-22T10:00:00.000Z",
+  "hint": "Call get_song for the current song and re-apply only your change to it, keeping what changed meanwhile. Don't resend your old copy with the new revision: that would undo those changes."
+}
 ```
+
+`updatedBy` is `user` (saved in the app) or `claude` (an earlier MCP call). A `baseRevision` above the current one gets a hint that it never existed. For a shared song, a revision this server never handed out (after a restart, or more than 20 reads ago) is `E_CONFLICT` with the current `revision`.
 
 ## Resources
 
@@ -223,12 +242,14 @@ The server runs with the user's permissions and receives model-generated input, 
 |---|---|
 | Validation errors | `isError: true`, `structuredContent.diagnostics` |
 | Unknown id | `isError: true`, `E_NOT_FOUND` with a hint to call `list_songs` |
-| Revision conflict | `E_CONFLICT` |
+| Revision conflict | `E_CONFLICT` with the current `revision`, who saved it and when, and a hint to re-apply only Claude's change ([concurrency](#concurrency)) |
 | Bad JSON Patch path or op | `E_PATCH` naming the op and the bad step, with a hint on how song paths are built and an example op |
 | `fromBar` / `toBar` past the end of the song | `E_INVALID` with the song's number of written bars |
 | Editing an imported file (Guitar Pro, MusicXML, alphaTex) | `E_NOT_JSON`, with a hint: the user picks Edit in Fretline to make an editable copy, or Claude writes a new song |
 | `harmonize` onto an existing track that has notes in the range, without `overwrite` | `E_EXISTS`; retry with `overwrite: true`, or `target: "new"` |
 | User has unsaved edits to the song in the tab editor (heartbeat `editor.dirty`) | `E_EDITING` on `update_song`, `upsert_section`, `patch_song`, `delete_song`; retry after `get_song` once the autosave (1.5 s) lands |
 | App not running on `open_song` | Success, `appRunning: false`, text: "Saved. Open Fretline to play it." |
+| App not running, `get_app_status` | `running: false`. The text says what still works without the app (library tools; `open_song`, `control_playback` and `set_sound` wait 10 minutes) and what needs it (shared songs, `set_mixer`, `get_selection`), and asks Claude to have the user start it. A clean exit removes the heartbeat, so a stale one means the app crashed or froze: `lastSeen` and the text ("stopped responding 5 min ago") say so |
+| Shared song after the app crashed (stale heartbeat, `runtime/shared/` left behind) | Not listed; `get_song`, the edit tools and `add_note` return `E_NOT_FOUND` saying Fretline stopped responding, with a hint to restart it. No command is queued |
 | Disk / IO failure | `isError: true`, `E_IO` with the OS message; logged |
 | Unexpected exception | `isError: true`, `E_INTERNAL`, stack to log only |
