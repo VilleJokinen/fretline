@@ -123,13 +123,42 @@ Not done yet: code signing (unsigned builds and server binaries trigger SmartScr
 
 Installed apps update themselves with the [Tauri updater](https://v2.tauri.app/plugin/updater/):
 
-- About 4 s after startup (Settings → Updates → "Check for updates at startup", on by default) the Rust shell fetches `https://github.com/VilleJokinen/fretline/releases/latest/download/latest.json`. A newer version shows a banner with the release's change lines: **Update and restart**, **Later**, or **Skip this version** (stored as `updates.skipVersion`; Settings → **Check now** still offers it).
+- About 4 s after startup (Settings → Updates → "Check for updates at startup", on by default) the Rust shell fetches `latest.json` from the hosts in `downloads.json`, in order ([Download hosts](#download-hosts)); today that is only `https://github.com/VilleJokinen/fretline/releases/latest/download/latest.json`. A newer version shows a banner with the release's change lines: **Update and restart**, **Later**, or **Skip this version** (stored as `updates.skipVersion`; Settings → **Check now** still offers it).
 - **Update and restart** ends the practice session (stats are flushed), downloads the update for the way the app was installed, checks its signature against `plugins.updater.pubkey` in `tauri.conf.json`, and installs it: on Windows the MSI or NSIS installer in passive mode (`windows-x86_64-msi` or `-nsis`, falling back to `windows-x86_64` = NSIS). The app then restarts. macOS and Linux installs stay on 0.13.0: newer releases have nothing for them.
 - At the next start the app replaces an installed standalone MCP server from another version with its own ([05](05-mcp-server.md#claude-code)).
 - Debug builds never check or install updates.
 - `0.1.0` has no updater: users of it install the next version by hand once.
 
 The signing key pair was made with `tauri signer generate`. The public key is in `tauri.conf.json`; the private key and its password are kept offline by the maintainer and stored as the repository secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Losing the private key means installed apps can't verify any later update: they would have to reinstall by hand once a new key ships. Never commit it.
+
+### Download hosts
+
+Every address the app downloads from is built from `downloads.json` at the repo root, read by the Rust shell (`src-tauri/src/downloads.rs`, compiled in) and by the scripts (`apps/desktop/scripts/downloads.ts`):
+
+```json
+{ "primary": null, "github": "VilleJokinen/fretline" }
+```
+
+| What | Path below a host's base | Used by |
+|---|---|---|
+| `latest.json` | GitHub: `releases/latest/download/latest.json`; own host: `latest.json` | updater (`updater.rs`) |
+| Installers named in `latest.json` | `<tag>/<file>` | updater |
+| MCP server, `.mcpb`, `SHA256SUMS` | `v<version>/<file>` | Settings → Claude (`mcp.rs`) |
+| Sound pack | `soundfont-generaluser-gs-2.0.3/GeneralUser-GS-2.0.3.sf2` | Settings → Sounds (`soundfonts.rs`), `pages.yml` |
+
+The base for `<tag>/<file>` is `https://github.com/<github>/releases/download` on GitHub and `<primary>/releases` on the own host, so a GitHub release maps one to one onto a folder in the bucket. While `primary` is `null` nothing changes: GitHub is the only host. Once it is set:
+
+- the app tries the own host first and GitHub second, for every download and for `latest.json`. Every file is checked against a SHA-256 the app already knows (or the release's `SHA256SUMS`, or the updater signature), so the fallback never trusts a host more.
+- `updater-manifest.ts` writes installer URLs on the own host into `latest.json`, including the copy uploaded to GitHub. Older installed apps still read GitHub's `latest.json`, get sent to the own host for the installer, and after updating read the own host first.
+- `tauri.conf.json` → `plugins.updater.endpoints` must list the same URLs (the app sets them at runtime; `test/downloads.test.ts` fails when the two differ). Print them with `bun apps/desktop/scripts/downloads.ts latest`.
+
+Moving off GitHub, in order:
+
+1. Buy the domain, create the R2 bucket with a custom domain, and fill it with the existing tags' files (at least the latest release and the sound pack).
+2. Set `primary` (for example `https://downloads.example.com`), update the updater endpoints in `tauri.conf.json`, and release. That release goes to both hosts.
+   Make sure `<primary>/latest.json` answers before the release: the updater moves on to GitHub when a host is down or answers an error, but not when it answers 200 with something that isn't `latest.json` (a parked-domain page, say). That error ends the check.
+3. Wait until most installs run that release (or later) before the repo goes private: a private repo's release files answer 404 without a login, so copies older than step 2 stop finding updates. To keep even those working, rename the private repo and create an empty public repo under the old name that holds only releases with `latest.json` (its installer URLs already point at the own host).
+4. Drop the GitHub entry only in a later release, once nothing reads it.
 
 ## Web version on GitHub Pages
 

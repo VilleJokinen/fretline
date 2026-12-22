@@ -5,6 +5,7 @@
 mod account;
 mod backing;
 mod diag;
+mod downloads;
 mod flac;
 mod fsutil;
 mod library;
@@ -300,7 +301,7 @@ fn mcp_info(app: tauri::AppHandle, state: State<AppState>) -> Result<McpInfo, St
     Ok(McpInfo {
         server_path: dir.join(mcp::server_file_name()).display().to_string(),
         installed_version: mcp::installed_version(&dir),
-        release_url: mcp::release_url(&version),
+        release_url: downloads::release_page(&version),
         app_version: version,
         data_dir: state.root.display().to_string(),
         fretline_home: std::env::var("FRETLINE_HOME")
