@@ -258,3 +258,33 @@ describe('account store', () => {
     await t.signIn(t.make(), 'ville@example.com');
   });
 });
+
+describe('error words', () => {
+  test('unexplained server errors say what to do', async () => {
+    const { statusMessage } = await import('../src/account/api.ts');
+    const { syncStatusMessage } = await import('../src/shared/client.ts');
+    for (const f of [statusMessage, syncStatusMessage]) {
+      expect(f(404)).toContain('Settings → Sharing');
+      expect(f(429)).toContain('Wait');
+      expect(f(502)).toContain('(502)');
+      expect(f(502).toLowerCase()).toContain('try again');
+      expect(f(403)).toContain('(403)');
+    }
+  });
+
+  test('a server that never answers times out as unreachable', async () => {
+    const { httpAccountApi } = await import('../src/account/api.ts');
+    const hang = (_url: string, init: RequestInit) =>
+      new Promise<Response>((_, reject) =>
+        init.signal?.addEventListener('abort', () => reject(new DOMException('timeout', 'TimeoutError'))),
+      );
+    const api = httpAccountApi('https://slow.example', hang, 50);
+    await expect(api.start('a@b.c', 'signin')).rejects.toMatchObject({ status: 0 });
+  });
+
+  test('a server without accounts answers 404 in plain words', async () => {
+    const { httpAccountApi } = await import('../src/account/api.ts');
+    const api = httpAccountApi('https://old.example', async () => new Response('Not found', { status: 404 }));
+    await expect(api.start('a@b.c', 'signin')).rejects.toThrow('doesn’t offer accounts');
+  });
+});

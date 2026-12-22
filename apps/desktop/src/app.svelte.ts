@@ -2843,7 +2843,11 @@ export class App {
    */
   async toggleRecording(): Promise<void> {
     const rec = this.rec;
-    if (!rec) return this.notify('Recording needs the desktop app.');
+    // Only the browser build can lack a recorder: no microphone access (not https) or no AudioWorklet.
+    if (!rec)
+      return this.notify(
+        'This browser can’t record here. Recording needs microphone access, which browsers give only to https pages, and a recent Chrome, Edge, Firefox or Safari.',
+      );
     if (rec.status === 'recording') {
       await rec.finish();
       if (this.mode !== 'tracks' && rec.message) this.notify(rec.message);
