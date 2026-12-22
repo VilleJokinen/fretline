@@ -337,7 +337,18 @@
 
 <svelte:window onkeydown={onMenuKey} />
 
-<div class="scroller" class:horizontal={app.view !== 'page'} class:editing={app.editing} class:centred={app.practiceMode} bind:this={scroller}>
+<!-- Focusable so the keyboard can reach and scroll the score (WCAG 2.1.1); the app's keys still work in it. -->
+<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+<div
+  class="scroller"
+  class:horizontal={app.view !== 'page'}
+  class:editing={app.editing}
+  class:centred={app.practiceMode}
+  bind:this={scroller}
+  role="region"
+  aria-label="Score"
+  tabindex="0"
+>
   <!-- svelte-ignore a11y_no_static_element_interactions (the keyboard moves the caret directly) -->
   <div
     class="stage"

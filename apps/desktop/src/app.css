@@ -87,3 +87,7 @@ input[type='range'] {
     min-height: 44px;
   }
 }
+/* Focusable scroll regions (score, timeline): draw the ring inside, where it isn't clipped. */
+.scroller:focus-visible {
+  outline-offset: -2px;
+}
