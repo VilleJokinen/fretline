@@ -1,6 +1,7 @@
 // Blog posts for the pages: src/blog/*.md with the site's values filled in (content.ts loadPosts).
 import { join } from 'node:path';
-import { findRepoRoot, loadPosts, type Post } from './content.ts';
+import { loadPosts, type Post } from './content.ts';
+import { REPO_ROOT } from './repo.ts';
 import {
   COPYRIGHT_HOLDER,
   LAUNCH_OFFER,
@@ -26,7 +27,7 @@ export const POST_VALUES: Record<string, string> = {
 /** Drafts show in `astro dev` and in builds with SHOW_DRAFTS=1, never in a normal build. */
 export function posts(): Post[] {
   // From the repo root, not import.meta.dirname: the build bundles this file elsewhere.
-  return loadPosts(join(findRepoRoot(), 'apps/site/src/blog'), POST_VALUES, import.meta.env.DEV || SHOW_DRAFTS);
+  return loadPosts(join(REPO_ROOT, 'apps/site/src/blog'), POST_VALUES, import.meta.env.DEV || SHOW_DRAFTS);
 }
 
 export function formatDate(date: string): string {
