@@ -86,6 +86,24 @@ Codes are 6 digits, last 10 minutes and allow 5 tries. Mail is limited per addre
 
 When the server has accounts, the Worker checks the session before a room sees a call and passes on only what it vouched for (`X-Account`, `X-Accounts-On`, `X-Room-Writable`; a client's own copies are dropped). A room is read-only when its owner's Bands ended more than 7 days ago, or, for a room made before accounts that no Bands owner has claimed, 90 days after accounts went live. Read-only rooms refuse edits, notes, takes, invites and new members, and `welcome` says `readOnly: true`; playing, copying, leaving, removing and handing over still work. Signing out everywhere revokes the account's room keys, and deleting the account passes each room it owns to the longest-standing member with an account (editors first), or deletes the room. Details: [docs/29](../../docs/29-band-rooms.md).
 
+## Cloud backup
+
+Signed-in Pro or Bands accounts back up their own library songs (not the examples, not shared songs) so a new computer or a cleared browser gets them back. Code: `src/backup/`; the app side is `apps/desktop/src/account/backup.svelte.ts`. The list is in D1 (`backup_songs`, `backup_takes`), the bytes in the takes bucket under `backup/<account>/…`. Every call needs the session.
+
+| Call | Body | Returns |
+|---|---|---|
+| `GET /api/backup` | | `{ songs, takes, used, quota, canWrite }` |
+| `PUT /api/backup/songs/:id` | `{ title, artist?, format, fileName, base, data }` (`data` base64; `base` the hash the client last saw, `null` for a new song) | `{ song }`, or `409 { hash }` when the stored song changed since `base` |
+| `GET /api/backup/songs/:id` | | `{ song, data }` |
+| `DELETE /api/backup/songs/:id` | | `{ ok }`: restorable for 30 days, then purged by the daily cron; its takes go at once |
+| `PUT /api/backup/takes/:song/:take` | the WAV; header `X-Take`: JSON info | `{ take }` |
+| `GET /api/backup/takes/:song/:take` | | the WAV |
+| `DELETE /api/backup/takes/:song/:take` | | `{ ok }` |
+
+Writing needs Pro, or Bands within its 7-day grace (`402` otherwise); reading and deleting never do, so a lapsed plan can always restore. Quota: 500 MB with Pro, 5 GB with Bands, counting songs, takes and deleted songs not yet purged (`413` when full). One song at most 10 MB, 5000 songs; one take 90 MB, 200 per song. Song ids are the client's (`[A-Za-z0-9_-]{1,64}`), so they say nothing about the song. The account export includes every backed-up song with its contents and the list of takes; deleting the account deletes the whole backup first.
+
+The app backs up 15 seconds after a library change or an editor save, and on start. A device that has never backed up for the account restores first (new computer, cleared browser). Conflicts keep both: a write based on an old hash gets `409`, the other device's version comes in as "<title> (other device)", and this one goes up as a new song. Songs deleted in the app are deleted from the backup, unless every song disappeared at once (cleared storage). Takes are stored by the server but not yet sent by the app.
+
 ## Payments (Polar)
 
 Polar is the merchant of record: it runs checkout, invoices, VAT and refunds, and tells this server what was bought with a webhook. Code: `src/billing/`. Pro is a one-time product, Bands a subscription (yearly and monthly are two products, both Bands).

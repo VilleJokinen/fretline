@@ -12,6 +12,8 @@ import { d1 } from './accounts/db.ts';
 import { gateRoomCall, RoomIndex, roomHooks } from './accounts/rooms.ts';
 import { Billing } from './billing/billing.ts';
 import { handleBilling, type BillingEnv } from './billing/routes.ts';
+import { Backups } from './backup/backup.ts';
+import { handleBackup } from './backup/routes.ts';
 
 export interface Env extends AccountsEnv, BillingEnv {
   ROOMS: DurableObjectNamespace<RoomObject>;
@@ -26,7 +28,7 @@ function r2(bucket: R2Bucket): Blobs {
   return {
     put: async (key, body, bytes) => {
       const stream = body instanceof Uint8Array ? body : body.pipeThrough(new FixedLengthStream(bytes));
-      await bucket.put(key, stream, { httpMetadata: { contentType: 'audio/wav' } });
+      await bucket.put(key, stream, { httpMetadata: { contentType: key.endsWith('.wav') ? 'audio/wav' : 'application/octet-stream' } });
     },
     get: async (key) => {
       const o = await bucket.get(key);
@@ -83,7 +85,7 @@ export default {
       return handleAccounts(
         req,
         parts,
-        () => accountsFor(env),
+        () => accountsFor(env, env.TAKES ? r2(env.TAKES) : null),
         reply,
         index ? () => roomHooks(index, (room, what, account) => internal(env, room, what, account)) : undefined,
         async (route, accounts) => {
@@ -92,6 +94,13 @@ export default {
           return reply({ rooms: await index.roomsOf(me.account.id) });
         },
       );
+    }
+    if (parts[0] === 'api' && parts[1] === 'backup') {
+      const reply = (b: unknown, s = 200) => json(b, s, { ...h, 'Cache-Control': 'no-store' });
+      const blobs = env.TAKES ? r2(env.TAKES) : null;
+      const backups = env.ACCOUNTS ? new Backups(d1(env.ACCOUNTS), blobs) : null;
+      if (!backups) return reply({ error: 'This server has no accounts.' }, 404);
+      return handleBackup(req, parts, await accountsFor(env, blobs).catch(() => null), backups, reply);
     }
     // Server-to-server (Polar): no CORS headers.
     if (parts[0] === 'api' && parts[1] === 'billing') return handleBilling(req, parts, env);
@@ -148,6 +157,7 @@ export default {
     const accounts = await accountsFor(env).catch(() => null);
     await accounts?.purge();
     if (env.ACCOUNTS) await new Billing(d1(env.ACCOUNTS)).purge();
+    if (env.ACCOUNTS) await new Backups(d1(env.ACCOUNTS), env.TAKES ? r2(env.TAKES) : null).purge();
   },
 } satisfies ExportedHandler<Env>;
 

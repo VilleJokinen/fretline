@@ -128,6 +128,10 @@ export interface AccountsOptions {
   now?: () => number;
   /** After a sign-in, before the certificate is made (billing claims purchases made with the email). */
   onSignIn?: (accountId: string, email: string) => Promise<void>;
+  /** More data for the GDPR export (cloud backup). */
+  exportExtra?: (accountId: string) => Promise<Record<string, unknown>>;
+  /** Before the account row goes: delete what else is kept for it (cloud backup). */
+  beforeDelete?: (accountId: string) => Promise<void>;
 }
 
 export class Accounts {
@@ -372,6 +376,7 @@ export class Accounts {
       account: me.account,
       sessions: (await this.sessions(me)).map(({ label, created, lastUsed }) => ({ label, created, lastUsed })),
       purchases: purchases.map((p) => ({ id: p.id, product: p.product, status: p.status, periodEnd: p.period_end, updated: p.updated })),
+      ...(await this.o.exportExtra?.(me.account.id)),
     };
   }
 
@@ -381,6 +386,7 @@ export class Accounts {
     // Rooms first (docs/29 §6): ownership passes on, or the room goes, while the account still exists.
     await before?.();
     const id = me.account.id;
+    await this.o.beforeDelete?.(id);
     await this.db.batch([
       ['UPDATE purchases SET account = NULL WHERE account = ?', id],
       ['DELETE FROM sessions WHERE account = ?', id],
