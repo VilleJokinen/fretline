@@ -6,6 +6,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Added
 
+- Sync server runbook in `apps/sync/README.md`: first deploy step by step, deploying updates, rollback (code and the accounts database), rotating each secret, checking backups, what to watch in the Cloudflare dashboard and the $5, $10 and $20 cost alerts.
 - Sync server: `bun run smoke <url> <your email>` tests a deployed server end to end: health, sign-in, a room made by a test account with Bands, a second account joining, live edits both ways, a take uploaded and downloaded, then deletes everything it made, also when a step fails.
 - Sync server: `bun run setup <staging|production>` checks an environment on Cloudflare: logged in, D1 database and R2 buckets present (`--apply` creates missing ones in the EU), the database id in `wrangler.jsonc`, every secret set, `MAIL_FROM` filled in, migrations applied and, for production, the signing key trusted by release builds. Dry run by default; never deploys or sets secrets.
 - Sync server: D1 schema migrations in `apps/sync/migrations`, applied with `bun run migrate:staging` or `migrate:production`, and a test that they give exactly the schema the code creates.
