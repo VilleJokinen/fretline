@@ -722,6 +722,12 @@
             {/each}
           </select>
         </label>
+        {@render toggle(
+          'Review Claude’s edits to shared songs',
+          app.settings.claude.reviewSharedEdits,
+          (v) => app.updateSettings((s) => (s.claude.reviewSharedEdits = v)),
+          'Claude’s changes wait as a draft you accept or discard before your bandmates get them. Your own songs aren’t affected.',
+        )}
         {#if connect}
           <details>
             <summary>Advanced</summary>
