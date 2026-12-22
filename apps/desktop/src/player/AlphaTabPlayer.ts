@@ -769,10 +769,8 @@ export class AlphaTabPlayer {
       t.playbackInfo.program = program;
       changed = true;
     }
-    if (!changed) return;
-    const tick = this.api.tickPosition;
-    this.api.loadMidiForScore();
-    this.api.tickPosition = tick;
+    // Regenerating the MIDI stops and rewinds: keep the position, and keep playing if it was.
+    if (changed) this.reloadMidi();
   }
 
   /** Which tracks are drawn. Playback always includes every track. */
