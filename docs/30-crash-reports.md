@@ -57,7 +57,9 @@ The report screen shows the scrubbed text in a read-only box. What the user sees
 
 ### Audio device names
 
-Device names can carry a person's name ("Ville's AirPods"). The scrubber cannot tell, so the name stays in the report, the user sees it, and can edit it out (the box is editable for exactly this; the report is what is in the box when they press a button).
+Device names can carry a person's name ("Ville's AirPods", "iPhone de Marie"). `anonymizeDeviceName` (`support/inputReport.ts`) replaces a capitalised word before a possessive (with an optional first name before it, at the start or after "(" or a quote) and a capitalised word after *de / di / da / von / van / du* with `<name>`, in device names, the input error and fault messages. Interface and driver names ("Line 6 G2X Four", "Microphone (2- Focusrite USB Audio)", "Headset (WH-1000XM4 Hands-Free AG Audio)") are left alone. Anything it misses the user still sees and can edit out (the box is editable for exactly this; the report is what is in the box when they press a button).
+
+Device **ids** are never included: on Windows they hold endpoint GUIDs unique to the machine and say nothing to support that the name and format don't.
 
 ## 4. The report
 
@@ -76,6 +78,18 @@ Audio:
   output: 48000 Hz, base latency 10 ms, output latency 42 ms
   latency offset: 35 ms, input channel: 1
 
+Recording input:
+  open: Line 6 G2X Four, 48000 Hz, 2 ch, i24
+  device setting: a saved device, channel: input 2
+  offset: -12.4 ms, calibrated 2026-12-20 (-12.4 ms, spread 0.3 ms, 10/10 clicks)
+  input faults (newest first):
+    deviceLost 12 s ago: The requested device is no longer available
+    glitch 61 s ago: audio dropped out (xrun)
+  devices (2):
+    * Headset (<name>'s AirPods): default 16000 Hz, 1 ch, f32
+    Line 6 G2X Four: default 48000 Hz, 2 ch, i24, buffer 64–2048
+        supports 2 ch i24 44100–96000; 1 ch f32 48000
+
 Last crash (2026-12-21 13:58): panicked at src/recorder.rs:212: …
 
 Recent errors (newest first, max 10):
@@ -84,6 +98,10 @@ Recent errors (newest first, max 10):
 Recent log (last 40 lines):
 …
 ```
+
+### Recording input (built)
+
+`support/inputReport.ts` turns `RecordSession.reportInfo()` into the *Recording input* lines: the open input and the format chosen (and whether it is the device's default, docs/16 fallback), the device and channel settings, whether the saved device was missing, the offset and its calibration, takes waiting to be recovered, the recorder's last 8 faults (`record_faults`, newest first, with how long ago), and every input device (`record_input_report`: default format, buffer-size range, supported ranges merged by channels and format, at most 12 per device and 12 devices; `*` is the system default). In the browser the device list is names only. Gathering never throws: a backend call that fails leaves its part empty.
 
 ## 5. Where it goes now
 

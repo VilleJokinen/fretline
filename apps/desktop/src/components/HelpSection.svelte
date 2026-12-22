@@ -5,6 +5,7 @@
   import { PACK } from '../player/soundfonts.ts';
   import { SUPPORT_EMAIL, SUPPORT_EMAIL_IS_PLACEHOLDER } from '../support/address.ts';
   import { APP_VERSION, collectReport, diagnosticsBackend, errorText, mailtoLink } from '../support/diagnostics.ts';
+  import { inputReportLines } from '../support/inputReport.ts';
   import { registerSecret } from '../support/scrub.ts';
 
   let { app }: { app: App } = $props();
@@ -21,12 +22,14 @@
     status = null;
     try {
       registerSecret(app.account.email);
+      const recording = app.rec ? inputReportLines(await app.rec.reportInfo()) : undefined;
       report = await collectReport(
         {
           latencyOffsetMs: app.settings.audio.latencyOffsetMs,
           inputChannel: String(app.settings.recording.channel),
           input: app.rec?.input ?? null,
           inputError: app.rec?.inputError ?? null,
+          recording,
           soundPack: app.soundFontFiles.some((f) => f.name === PACK.file),
           signedIn: app.account.status === 'signedIn',
         },
@@ -74,7 +77,7 @@
 <h4>Report a problem</h4>
 <p class="sub">
   Describe what happened, then press <strong>Prepare report</strong>. The report adds the app version, your system and audio setup, and recent
-  errors. Emails, sign-in tokens and your user name in file paths are removed; songs and recordings are never included. Nothing is sent until
+  errors, and your recording inputs with their formats and recent problems. Emails, sign-in tokens, your user name in file paths and names in Bluetooth device names are removed; songs and recordings are never included. Nothing is sent until
   you send it, and you can change anything in it first.
 </p>
 <label class="field">

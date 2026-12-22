@@ -440,6 +440,12 @@ fn record_faults(rec: State<recorder::Recorder>) -> Vec<recorder::Fault> {
     rec.faults()
 }
 
+/// Every input device with its formats, for Report a problem (docs/30).
+#[tauri::command]
+async fn record_input_report() -> Result<Vec<recorder::DeviceReport>, String> {
+    blocking(recorder::report_inputs).await
+}
+
 /// The last recording's samples: mono little-endian f32, sent without JSON encoding.
 #[tauri::command]
 fn record_samples(rec: State<recorder::Recorder>) -> Response {
@@ -1168,6 +1174,7 @@ pub fn run() {
             record_spool_read,
             record_spool_discard,
             record_faults,
+            record_input_report,
             recording_read,
             recording_write,
             recording_delete,
