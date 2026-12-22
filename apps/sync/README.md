@@ -16,23 +16,29 @@ Unit tests (`bun test apps/sync`) run the room and account logic on bun:sqlite a
 
 `bun run dev` also turns on accounts with a local D1 database and the dev mail transport: sign-in codes are printed in the terminal instead of mailed, and certificates are signed with a throwaway key.
 
-## Deploy (Ville, once)
+## Environments and secrets
 
-Nothing is deployed by CI. It needs your Cloudflare account:
+`wrangler.jsonc` has two deployable environments, each its own Worker with its own rooms (Durable Objects), D1 database, R2 buckets and secrets, all in the EU jurisdiction:
 
-1. Create a free Cloudflare account, if you don't have one. The Workers free plan includes SQLite Durable Objects.
-2. `cd apps/sync && bunx wrangler@4.173.1 login`
-3. Create the bucket for shared takes: `bunx wrangler@4.173.1 r2 bucket create fretline-takes --jurisdiction eu`. R2 is free up to 10 GB.
-4. Only without accounts (step 5), to stop strangers from creating rooms on your server: `bunx wrangler@4.173.1 secret put CREATE_TOKEN` and enter a long random string. Fretline then asks for it the first time someone makes a song shared. Joining with an invite never needs it. With accounts it is ignored: making a room needs Bands instead ([docs/29](../../docs/29-band-rooms.md)).
-5. Accounts (docs/28), optional; skip this step and the rest works as before:
-   - `bunx wrangler@4.173.1 d1 create fretline-accounts --jurisdiction eu`, and put the printed id in `wrangler.jsonc` (`database_id`).
-   - `bun scripts/entitlement-key.ts`; put the private key in the Worker with `bunx wrangler@4.173.1 secret put ENTITLEMENT_KEY`, and the public key in `TRUSTED_KEYS` in `apps/desktop/src/account/cert.ts` (as `"prod-1": "<key>"`) for the next app release.
-   - Payments: see [Payments (Polar)](#payments-polar) below.
-   - Make a free Resend account, verify a sending domain (DNS records), make an API key: `bunx wrangler@4.173.1 secret put RESEND_API_KEY`. Set `MAIL_FROM` in `wrangler.jsonc`, e.g. `"Fretline <signin@mail.example.com>"`.
-6. `bun run deploy`. Wrangler prints the address, e.g. `https://fretline-sync.<you>.workers.dev`. Put it in Fretline's Settings → Sharing → Server (L3), or give it a custom domain in the Cloudflare dashboard (Workers → fretline-sync → Domains), e.g. `sync.villejokinen.fi`.
-7. If the web build moves, update `ALLOWED_ORIGINS` in `wrangler.jsonc` and deploy again.
+| | Worker | D1 | R2 | Used by |
+|---|---|---|---|---|
+| `staging` | `fretline-sync-staging` | `fretline-accounts-staging` | `fretline-takes-staging`, `fretline-backups-staging` | dev builds, the smoke test, trying a deploy |
+| `production` | `fretline-sync-production` | `fretline-accounts-production` | `fretline-takes-production`, `fretline-backups-production` | release builds |
 
-Rooms are created in the EU jurisdiction (`JURISDICTION` in `wrangler.jsonc`). Changing the song format's live protocol (`LIVE_PROTOCOL` in song-core) needs a deploy at the same time as the app release.
+The top level of `wrangler.jsonc` is for local development only; its D1 id is a placeholder, so a deploy without `--env` fails. Deploy with `bun run deploy:staging` or `bun run deploy:production`.
+
+Secrets, per environment (`bunx wrangler@4.173.1 secret put <NAME> --env <staging|production>`; never in git):
+
+| Secret | What it is for | How to make it |
+|---|---|---|
+| `ENTITLEMENT_KEY` | Signs the Pro/Bands certificates the app checks offline ([docs/28](../../docs/28-accounts.md)) | `bun scripts/entitlement-key.ts`. A separate key per environment: production's public key goes in `TRUSTED_KEYS` (`apps/desktop/src/account/cert.ts`) as `"prod-1"`; staging's (`staging-1`) never does, so staging certificates don't work in release builds |
+| `RESEND_API_KEY` | Sends sign-in codes | Resend dashboard → API Keys → Create, permission "Sending access", limited to the sending domain. Also set `MAIL_FROM` in that environment's `vars` |
+| `POLAR_WEBHOOK_SECRET` | Checks a purchase webhook came from Polar | Polar → Settings → Webhooks → the endpoint's `whsec_…` secret (sandbox for staging, live for production). See [Payments](#payments-polar) |
+| `ADMIN_TOKEN` | Support tools (`scripts/admin.ts`) | `bun scripts/admin.ts token`; keep it in a password manager |
+
+Without `ENTITLEMENT_KEY` or `RESEND_API_KEY` accounts answer 503; without `POLAR_WEBHOOK_SECRET` the webhook does; without `ADMIN_TOKEN` the support tools answer 404. Each environment lists them under `secrets.required`.
+
+For local development none are needed. To try one locally, copy `.dev.vars.example` to `.dev.vars` (ignored by git) and uncomment the line.
 
 ## HTTP API
 
@@ -140,7 +146,7 @@ Which account: the checkout's `external_customer_id` (the app passes the account
 
 1. In Polar (sandbox first: sandbox.polar.sh), make the products: **Pro** (one-time, €29), **Bands yearly** (€36/year) and **Bands monthly** (€4/month). On each, add the metadata `entitlement` = `pro` or `bands`. That is enough for the server to tell them apart; alternatively list the ids in `POLAR_PRODUCTS` in `wrangler.jsonc` (`"<pro id>=pro,<bands yearly id>=bands,<bands monthly id>=bands"`), which wins over the metadata.
 2. Settings → Webhooks → Add endpoint: URL `https://<server>/api/billing/polar`, format **Raw**, and the events `order.paid`, `order.updated`, `order.refunded`, `refund.created`, `refund.updated`, `subscription.created`, `subscription.active`, `subscription.updated`, `subscription.canceled`, `subscription.uncanceled`, `subscription.past_due`, `subscription.revoked`.
-3. Copy the secret it shows (`whsec_…`; shown once) and `bunx wrangler@4.173.1 secret put POLAR_WEBHOOK_SECRET`. Paste it exactly as shown; both of Polar's key formats are accepted.
+3. Copy the secret it shows (`whsec_…`; shown once) and `bunx wrangler@4.173.1 secret put POLAR_WEBHOOK_SECRET --env <staging|production>`. Paste it exactly as shown; both of Polar's key formats are accepted.
 4. Checkout (the app side, not built here): create the checkout with `external_customer_id: <account id>` so the purchase finds its account without relying on the email.
 5. Test: buy Pro in the sandbox with a test card, check Polar's delivery log shows `202` with `outcome: linked`, and that Settings → Account shows Pro after a refresh. Refund it in Polar and check Pro goes away on the next certificate refresh (at most 7 days, or at once from the account screen).
 6. If the endpoint was down: Polar retries 10 times over a few hours, then disables the endpoint after 10 failed events in a row and mails the org. Re-enable it under Settings → Webhooks and press Redeliver on the failed events; duplicates are harmless.
@@ -151,7 +157,7 @@ Optionally restrict the route to Polar's IPs with a Cloudflare WAF rule (the lis
 
 For support mail: look up an account, see what it owns and which rooms it is in, grant or take away Pro and Bands (manual refunds, goodwill, a lost receipt), and run a GDPR export or delete for someone who asks by mail. Code: `src/admin/admin.ts`; script: `scripts/admin.ts`.
 
-Set up once: `bun scripts/admin.ts token` prints a random token; `bunx wrangler@4.173.1 secret put ADMIN_TOKEN` and paste it. Keep it in a password manager. Without the secret (or with one under 32 characters) every `/api/admin/*` call answers `404`, as does a wrong token, so the routes can't be probed. The routes send no CORS headers, so no web page can call them.
+Set up once: `bun scripts/admin.ts token` prints a random token; `bunx wrangler@4.173.1 secret put ADMIN_TOKEN --env <staging|production>` and paste it. Keep it in a password manager. Without the secret (or with one under 32 characters) every `/api/admin/*` call answers `404`, as does a wrong token, so the routes can't be probed. The routes send no CORS headers, so no web page can call them.
 
 ```sh
 export FRETLINE_ADMIN_TOKEN=…   # from the password manager; not on the command line, so not in shell history
