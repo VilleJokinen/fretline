@@ -39,6 +39,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 - The Loop button keeps its width when a part is selected, so the speed and Trainer buttons no longer jump sideways.
 - Recording: pressing Record right after stopping a take could pause playback instead of starting it, then throw the new take away ("playback stopped too soon") or record it without the song playing. It happened when the player was slow to report the stop, as on a busy computer.
+- Tab editor: an edit that changes nothing (typing the same fret again, Transpose by 0, setting a value to what it already was) no longer adds a step that Ctrl+Z seems to skip, re-renders the score, saves a new revision or sends an edit to the band room.
 - Accessibility: the light theme's accent (buttons, links, selected items) is darker, so its text reaches 4.5:1 contrast. The score and the Tracks timeline can be reached and scrolled with the keyboard.
 - Restore purchase no longer says "No purchase found" when the purchase is there but this version of the app can't check its signature; it says to update the app.
 - The score no longer gains a sideways scrollbar when it grows taller than the view at startup.
