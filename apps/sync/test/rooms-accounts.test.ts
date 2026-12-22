@@ -1,6 +1,7 @@
 // Band rooms on accounts (docs/29), against the in-process server in rooms-world.ts.
 
 import { describe, expect, test } from 'bun:test';
+import { LIVE_PROTOCOL } from '@fretline/song-core/live';
 import { gateRoomCall, ROOM_LIMITS, roomHooks } from '../src/accounts/rooms.ts';
 import { Hub, type Conn } from '../src/hub.ts';
 import { Notes } from '../src/notes.ts';
@@ -206,6 +207,35 @@ describe('remove and transfer', () => {
     await room.join(inv.token, profile('old'));
     const t = await b.call('POST', `/api/rooms/${b.room}/owner`, { key: b.villeKey, member: profile('old').id });
     expect(t.status).toBe(400);
+  });
+});
+
+describe('the songs list', () => {
+  test('one call through the gate: every song and the members, for anyone in the room and nobody else', async () => {
+    const b = await band();
+    expect((await b.call('POST', `/api/rooms/${b.room}/songs`, { key: b.villeKey, id: 'song2', keys: songKeys() })).status).toBe(200);
+    const room = b.roomFor(b.room).room;
+    const ville = room.members().find((m) => m.role === 'owner')!;
+    room.order(ville, LIVE_PROTOCOL, 'song2', { id: 'x', ops: [{ k: 'meta/title', v: 'New' }] });
+    const list = (key?: string, id = b.room) => b.call('POST', `/api/rooms/${id}/songs/list`, { key });
+    const r = await list(b.mikkoKey);
+    expect(r.status).toBe(200);
+    expect(r.body.songs).toEqual([
+      { id: 'song1', seq: 0 },
+      { id: 'song2', seq: 1, user: ville.id, at: b.now() },
+    ]);
+    expect(r.body.members).toEqual(room.members());
+    // Account ids never leave the server.
+    expect(JSON.stringify(r.body)).not.toContain(b.ville.id);
+    expect((await list()).status).toBe(401);
+    expect((await list('x'.repeat(43))).status).toBe(401);
+    expect((await list(b.mikkoKey, 'e'.repeat(64))).status).toBe(404);
+    // Listing adds nothing, and only the plain path adds a song.
+    expect((await b.call('POST', `/api/rooms/${b.room}/songs/other`, { key: b.villeKey, id: 'song3', keys: songKeys() })).status).toBe(404);
+    expect(room.songs()).toHaveLength(2);
+    // Reading: still there when the room is read-only.
+    b.tick(366 * DAY + 8 * DAY);
+    expect((await list(b.mikkoKey)).status).toBe(200);
   });
 });
 

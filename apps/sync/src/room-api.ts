@@ -131,7 +131,9 @@ export class RoomApi {
         this.hub.membersChanged();
         return json({ members });
       }
-      if (what === 'songs' && req.method === 'POST') {
+      if (what === 'songs' && req.method === 'POST' && parts[4] === 'list')
+        return json({ songs: this.room.songHeads(), members: this.room.members() });
+      if (what === 'songs' && req.method === 'POST' && !parts[4]) {
         this.room.addSong(me, body.id, body.keys);
         this.hub.songChanged(String(body.id));
         return json({ ok: true });

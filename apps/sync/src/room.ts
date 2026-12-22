@@ -74,6 +74,16 @@ export interface HistorySession {
   batches: number;
 }
 
+/** A song's newest version and who made it, for the library's "changed" markers. */
+export interface SongHead {
+  id: string;
+  seq: number;
+  /** Who made the newest batch and when; absent while nobody has edited the song since it was shared. */
+  user?: string;
+  agent?: 'claude';
+  at?: number;
+}
+
 export class RoomError extends Error {
   constructor(
     readonly status: number,
@@ -411,6 +421,18 @@ export class Room {
 
   songs(): { id: string; seq: number }[] {
     return this.sql.exec('SELECT id, seq FROM songs ORDER BY created, id').map((r) => ({ id: r.id as string, seq: Number(r.seq) }));
+  }
+
+  /** Each song's newest version with its author and time: one log row per song, however long the history. */
+  songHeads(): SongHead[] {
+    return this.sql
+      .exec('SELECT s.id, s.seq, l.author, l.at FROM songs s LEFT JOIN log l ON l.song = s.id AND l.seq = s.seq ORDER BY s.created, s.id')
+      .map((r) => {
+        const head: SongHead = { id: r.id as string, seq: Number(r.seq) };
+        if (r.author === null || r.author === undefined) return head;
+        const a = JSON.parse(r.author as string) as { user: string; agent?: 'claude' };
+        return { ...head, user: a.user, ...(a.agent ? { agent: a.agent } : {}), at: Number(r.at) };
+      });
   }
 
   /** Add a song with its first keys (seq 0). */
