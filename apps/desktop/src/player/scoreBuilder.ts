@@ -1,4 +1,4 @@
-// Builds the alphaTab score of a song that is being edited (docs/07#tab-editor-preview).
+// Builds the alphaTab score of a song that is being edited (docs/perf-baseline.md#typing-in-a-long-song).
 //
 // Parsing a very long song takes longer than typing a note may, and most edits touch one track. Nothing in alphaTab's
 // model links one track's notes to another's: a track is parsed, tied and timed on its own, from its text and what

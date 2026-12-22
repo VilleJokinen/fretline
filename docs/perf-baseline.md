@@ -138,6 +138,53 @@ What was wrong and what changed:
 - A shared song of 1000 bars × 8 tracks didn't open at all for a bandmate: the app wrote it out beat by beat, over the
   2 MB song limit. (The 1000-bar "before" runs have that one fix, or there would be nothing to measure.)
 
-Still slow: one drawing of the 1000-bar song blocks the main thread for up to about 0.9 s, and a new bar anywhere up to
-1.7 s, because the whole score is parsed and handed to the render worker each time. Pointing out the first changed bar for bandmates' edits made
-no measurable difference.
+What was still slow after that, drawing one edit of a very long song, is the next section.
+
+## Typing in a long song
+
+Measured with `bench/edit.ts` (`bun run bench:edit`) on 2026-12-23 on a Windows desktop PC that was doing other work too, so
+the numbers don't compare with the tables above. Before and after ran in turns. Two runs, each the median of 5 edits, 8
+tracks, one editor, in ms. "Blocked" is the longest main-thread task until the edit is drawn; 0 means none over 50 ms.
+
+| | blocked, before | after | drawn, before | after | longest later task, before | after |
+|---|---:|---:|---:|---:|---:|---:|
+| 1000 bars, note | 334, 308 | 93, 102 | 529, 514 | 162, 192 | 179, 200 | 224, 307 |
+| 1000 bars, new bar | 405, 446 | 170, 197 | 641, 664 | 278, 315 | 183, 255 | 217, 206 |
+| 300 bars, note | 92, 95 | 0, 0 | 163, 164 | 54, 58 | 52, 55 | 60, 64 |
+| 300 bars, new bar | 113, 133 | 0, 65 | 189, 213 | 80, 103 | 66, 70 | 108, 111 |
+| 25 bars, note | 0, 0 | 0, 0 | 29, 29 | 14, 15 | 0, 0 | 0, 0 |
+| 25 bars, new bar | 0, 0 | 0, 0 | 21, 21 | 17, 17 | 0, 0 | 0, 0 |
+
+(The 300-bar and 25-bar runs are from before the last step below, completing the hidden tracks one by one before the MIDI.)
+
+Five people editing (`bench/coop.ts --secs 20`), same PC and day, one run each, median / p95 in ms:
+
+| Edit → on screen | before | after |
+|---|---:|---:|
+| 300 bars, bandmate's edit, only bandmates type | 333 / 506 | 89 / 187 |
+| 300 bars, bandmate's edit, all five type | 377 / 595 | 111 / 171 |
+| 300 bars, own key, all five type | 236 / 404 | 90 / 128 |
+| 1000 bars, bandmate's edit, only bandmates type | 1085 / 1612 | 395 / 620 |
+| 1000 bars, bandmate's edit, all five type | 1417 / 2215 | 435 / 755 |
+| 1000 bars, own key, all five type | 1075 / 1407 | 277 / 534 |
+| 1000 bars, a bandmate's new bar | 1093 / 1559 | 661 / 701 |
+
+Where the time of one note went at 1000 bars (CPU profile, ms): MIDI 230, parsing the alphaTex 115, garbage collection 115,
+encoding the score for the render worker 100, the song check 100 (250 ms after the edit), writing the alphaTex 29.
+
+What changed:
+
+- Only the tracks an edit changed are parsed (`player/scoreBuilder.ts`); the others are taken over from the last score. The
+  tracks on screen come first, and the rest follow once the edit is drawn, one per task.
+- The render worker gets the notes of the drawn tracks only.
+- When making the MIDI takes over 60 ms, it waits for a 1.5 s pause in the typing. After a change to the bars
+  themselves it doesn't wait, as the timeline and the bar list come from it. Playing, seeking or going to a bar makes it at once.
+- The alphaTex is written from the bars the editor has already expanded.
+
+This relies on how alphaTab 1.9.0 works inside, which it doesn't promise: tracks share nothing but the bars. A test compares
+updated scores with freshly parsed ones, object by object, over random edits, and another fails when the alphaTab version
+changes, saying what to check. At run time, anything unexpected ends in parsing the whole song and sending the whole score.
+
+Still slow at 1000 bars: the MIDI is one task of about 200 to 300 ms, as alphaTab makes it for the whole song in one go; making it
+per track would mean merging the results ourselves. The song check takes about 100 ms, 250 ms after an edit, and once more
+inside an inserted bar.
