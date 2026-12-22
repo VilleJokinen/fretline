@@ -144,6 +144,7 @@ On by default since 0.6.1; Settings → General → Editor turns it off (ADR-000
 | `Ctrl+N` | New song (opens in the editor) |
 | `Ctrl+Shift+H` | Song history |
 | `Ctrl+O` | Import file |
+| `Ctrl+Shift+E` | Export song |
 | `Ctrl+B` | Toggle library |
 | `F11` | Practice mode |
 

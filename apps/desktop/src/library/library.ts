@@ -75,6 +75,8 @@ export interface LibraryBackend {
    * `files` the WAV files it names. Resolves to the file's path.
    */
   shareBundle?(req: ShareRequest): Promise<string>;
+  /** Save an exported song (library/exportSong.ts) in the export folder, or as a download. Resolves to where it went. */
+  saveExport?(fileName: string, bytes: Uint8Array, folder: string | null): Promise<string>;
 }
 
 export interface ShareRequest {
@@ -548,7 +550,15 @@ export class BrowserLibrary implements LibraryBackend {
 
   /** The browser build has no folders: the bundle is downloaded. */
   async saveBundle(fileName: string, bytes: Uint8Array): Promise<string> {
-    const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'application/zip' }));
+    return this.download(fileName, bytes, 'application/zip');
+  }
+
+  async saveExport(fileName: string, bytes: Uint8Array): Promise<string> {
+    return this.download(fileName, bytes, 'application/octet-stream');
+  }
+
+  private download(fileName: string, bytes: Uint8Array, type: string): string {
+    const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type }));
     const a = Object.assign(document.createElement('a'), { href: url, download: fileName });
     document.body.append(a);
     a.click();

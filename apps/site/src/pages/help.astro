@@ -100,7 +100,7 @@ const toc = [
       <ul>
         <li>
           <strong>Songs live in that browser.</strong> They aren’t files on your disk, and clearing site data deletes them. Export or share
-          your songs to keep a copy.
+          your songs, or use Settings → Backup, to keep a copy.
         </li>
         <li>
           <strong>No Claude connection.</strong> Claude Desktop connects only to the Windows app.
@@ -124,6 +124,16 @@ const toc = [
         Guitar Pro (.gp, .gpx, .gp5, .gp4, .gp3), MusicXML (.musicxml, .mxl, .xml) and alphaTex (.atex). Songs you share come as one{' '}
         <code>.fretline</code> file, with the takes inside if you choose.
       </p>
+      <h3 id="export">Can I get my songs out again?</h3>
+      <p>
+        Yes, all of them. Right-click any song in the library and choose <strong>Export…</strong>: every song exports as a standard Guitar
+        Pro or MIDI file, including shared songs you have opened on that computer. It happens on your own computer, so it needs no account,
+        no plan and no connection to our servers. Exporting the mix as WAV audio is part of Pro.
+      </p>
+      <p>
+        MIDI keeps the notes but not the tab: use Guitar Pro to keep strings, frets and techniques. Very detailed bend curves are simplified
+        in Guitar Pro files, and tags and practice notes stay behind. Song JSON keeps everything.
+      </p>
       <h3>Is the Claude connection required?</h3>
       <p>
         No. Everything works without it. If you use Claude Desktop, you can connect it in Settings → Claude so Claude can write songs and
@@ -136,7 +146,8 @@ const toc = [
       </p>
       <h3>What happens to my songs if I stop paying?</h3>
       <p>
-        Nothing. Songs are never locked behind a plan. See <a href="/pricing/">pricing</a>.
+        Nothing. Your own songs stay as they are, songs shared through a lapsed band plan become read-only, and all of them still
+        <a href="#export">export</a>. See <a href="/pricing/">pricing</a>.
       </p>
 
       <h2 id="contact">Contact support</h2>

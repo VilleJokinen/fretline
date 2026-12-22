@@ -37,7 +37,7 @@
 | 34 | [Review Claude's edits](34-review-claude-edits.md) | Claude's edits to a shared song as a local draft you accept or discard before the band gets it |
 | 35 | [The pilot](35-pilot.md) | Guide for the first bands using shared songs (start, invite, record, feedback, what isn't finished), and reading the weekly counts |
 | – | [Setup guide](setup-guide.md) | Step-by-step: Claude Desktop, MCP extension, better sounds |
-| – | [Help pages](help/) | For users, ready for the website: audio interfaces tried so far, recording troubleshooting |
+| – | [Help pages](help/) | For users, ready for the website: audio interfaces tried so far, exporting songs, recording troubleshooting |
 | — | [ADRs](adr/) | Architecture decision records |
 
 ## Conventions

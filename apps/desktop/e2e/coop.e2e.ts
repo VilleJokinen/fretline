@@ -184,7 +184,22 @@ test('the room is read-only once the owner’s Bands has lapsed', async () => {
   await expect(memberBanner).toContainText('Bandmate can renew it.');
   await expect(memberBanner.getByRole('button', { name: 'Renew Bands' })).toHaveCount(0);
   await shot(owner, 'banner-read-only-member');
-  // Playing and copying still work.
+  // Playing, exporting and copying still work, for the owner and the members alike.
+  for (const p of [owner, band]) {
+    await app(p, (a) => a.openExport());
+    const download = p.waitForEvent('download');
+    await p
+      .getByRole('dialog', { name: `Export ${TITLE}` })
+      .getByRole('button', { name: 'Export', exact: true })
+      .click();
+    const d = await download;
+    expect(d.suggestedFilename()).toBe(`${TITLE}.gp`);
+    expect(
+      readFileSync(await d.path())
+        .subarray(0, 2)
+        .toString(),
+    ).toBe('PK');
+  }
   await band.getByRole('button', { name: `Make a copy of ${TITLE}` }).click({ force: true });
   await expect.poll(() => app(band, (a) => a.listed.some((e: any) => e.title === 'Coop E2E (copy)'))).toBe(true);
   // Renewing makes it editable again.

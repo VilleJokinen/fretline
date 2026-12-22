@@ -10,6 +10,7 @@
     "./json-schema": "./src/json-schema.ts",
     "./data-dir": "./src/data-dir.ts",
     "./import-score": "./src/import-score.ts",
+    "./export-score": "./src/export-score.ts",
     "./live": "./src/live/index.ts"
   },
   "dependencies": {

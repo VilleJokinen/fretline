@@ -38,6 +38,7 @@ Rank: **A** build first, **B** good value, **C** later or only if cheap. "Maps t
 | Duplicate | `copyExampleToEdit` (demos), `newSong` copy logic | no "duplicate" for imported/Claude songs; **missing, small** |
 | Song info… | `app.songInfoOpen` | only reachable in edit mode today |
 | History… | `app.openHistory` | only global action |
+| Export… (every song: own, shared, demos) | `app.openExport` | none |
 | Share as .fretline… | `app.openShare` | ⇪ button |
 | Make shared | `shared.makeShared` | ⇄ button |
 | Reveal in folder | `backend.reveal` (used for exports) | **missing for songs**, Tauri only; hide on web |

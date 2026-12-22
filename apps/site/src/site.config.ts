@@ -70,6 +70,7 @@ export const PLANS: Plan[] = [
     features: [
       'Tab editor for guitar, bass, drums and keys',
       'Import Guitar Pro, MusicXML and alphaTex files',
+      'Export every song as Guitar Pro or MIDI',
       'Player with a mixer, solo and mute per track',
       'Loop any bars, slow them down, and count in',
       'Speed trainer: it raises the tempo after each run of good passes',
@@ -84,7 +85,7 @@ export const PLANS: Plan[] = [
     features: [
       'Everything in Free',
       'Record takes from your audio interface',
-      'Export tracks and takes as WAV',
+      'Export the mix and each track as WAV',
       'Transcribe a take to tab',
       'Practice history and stats: time, clean tempo and progress per section',
       'Exercises built from your practice stats',
@@ -122,6 +123,7 @@ export const COMPARISON: { group: string; rows: CompareRow[] }[] = [
     rows: [
       { feature: 'Tab editor: guitar, bass, drums and keys', free: true, pro: true, bands: true },
       { feature: 'Import Guitar Pro, MusicXML and alphaTex', free: true, pro: true, bands: true },
+      { feature: 'Export every song as Guitar Pro or MIDI', free: true, pro: true, bands: true },
       { feature: 'Unlimited songs in your own library', free: true, pro: true, bands: true },
       { feature: 'Share a song as a .fretline file', free: true, pro: true, bands: true },
       { feature: 'Optional Claude connection (Windows app)', free: true, pro: true, bands: true },
@@ -145,7 +147,7 @@ export const COMPARISON: { group: string; rows: CompareRow[] }[] = [
     rows: [
       { feature: 'Record takes from your audio interface', free: false, pro: true, bands: 'With Pro' },
       { feature: 'Several takes per track, punch-in', free: false, pro: true, bands: 'With Pro' },
-      { feature: 'Export tracks and takes as WAV', free: false, pro: true, bands: 'With Pro' },
+      { feature: 'Export the mix and each track as WAV', free: false, pro: true, bands: 'With Pro' },
       { feature: 'Transcribe a take to tab (experimental)', free: false, pro: true, bands: 'With Pro' },
     ],
   },
