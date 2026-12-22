@@ -100,7 +100,18 @@ The partial results have no `song` key on purpose, so a part can't be sent back 
 
 Every JSON song has an integer `revision` (starts at 1, +1 per write) stored in `library/<id>/song.json` → `meta.revision`. For a shared song the revision is `seq + 1` for the band's song and `1 000 000 × draftRev + seq + 1` for Claude's pending draft ([34](34-review-claude-edits.md)), so an edit always knows which one it was made from.
 
-With review on (Settings → Claude, the default), `update_song`, `patch_song`, `upsert_section` and `harmonize` on a shared song return `status: "drafted"`, the draft's revision and `draft: { bars, … }`, and their text starts with "Drafted, waiting for review": the edit is in a draft the user accepts or discards in Fretline, not with the band. Without review they return `status: "applied"`. Apps that report what they did with each edit (`claudeEdits`) get 6 s to report it. If no report comes, the result is `status: "unconfirmed"` with the `editId`, and the text asks Claude to check with `get_song` before re-applying, so the edit is not sent twice.
+With review on (Settings → Claude, the default), `update_song`, `patch_song`, `upsert_section` and `harmonize` on a shared song return `status: "drafted"`, the draft's revision and `draft: { bars, … }`, and their text starts with "Drafted, waiting for review": the edit is in a draft the user accepts or discards in Fretline, not with the band. Without review they return `status: "applied"` (`harmonize` too; it no longer says "Saved revision" for a shared song). Apps that report what they did with each edit (`claudeEdits`) get 6 s to report it. If no report comes, the result is `status: "unconfirmed"` with the `editId`, and the text asks Claude to check with `get_song` before re-applying, so the edit is not sent twice.
+
+What Claude is told about drafts, so it never says the band has a change it doesn't:
+
+| Where | What it says |
+|---|---|
+| Server instructions | A `shared-…` id is the band's song open in Fretline; a result with `status "drafted"` means a draft the user reviews first, so never say the band has the change |
+| A drafted edit | The band doesn't have it yet; tell the user it's ready to review in the strip above the score (Review shows Draft and Current, Accept sends it to the band, Discard drops it); more edits join the same draft; the revision to keep working from |
+| `get_song` | "This is your draft (bars 2–3 changed)…", or with `live: true` that the draft still waits. After a review: "The user accepted your last draft: the band has it", or "discarded …: don't send the same change again unless they ask" |
+| `list_songs` | When shared songs are listed, what `editable: false` and `draft: true` mean |
+| `get_app_status` | When the open song is shared: whether it can be edited now and whether Claude's draft of it waits for review |
+| `add_note` | Notes go to everyone at once; they are never drafted |
 
 Writes need `baseRevision`; a mismatch returns:
 
