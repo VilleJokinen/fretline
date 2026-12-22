@@ -373,7 +373,9 @@ export class Backups {
       takes,
       note:
         'Song contents are base64 (`data`). Take recordings are listed without their audio.' +
-        (left ? ` ${left} songs are too many to include here: restore them in the app (Settings → Account → Cloud backup) or ask support.` : ''),
+        (left
+          ? ` ${left} songs are too many to include here: restore them in the app (Settings → Account → Cloud backup) or ask support.`
+          : ''),
     };
   }
 

@@ -39,6 +39,10 @@
     app.settingsPage = 'backup';
     app.settingsOpen = true;
   }
+  function openAccountSettings() {
+    app.settingsPage = 'account';
+    app.settingsOpen = true;
+  }
   const buildHost = (): LibraryMenuHost => ({
     open: (e) => app.open(e),
     startRename,
@@ -229,9 +233,7 @@
       {/each}
     </div>
   {/if}
-  {#if app.backup}
-    <BackupNotice backup={app.backup} openSettings={openBackupSettings} />
-  {/if}
+  <BackupNotice backup={app.backup} cloud={app.cloudBackup} openSettings={openBackupSettings} openAccount={openAccountSettings} />
   <ul use:contextMenu={listMenu}>
     <li class="group">
       <span id="shared-head">Shared songs</span>
