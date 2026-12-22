@@ -146,9 +146,13 @@ Resources matter because some clients let the user attach them as context. The t
 |---|---|---|
 | `write_song` | `style`, `tuning?`, `tempo?`, `bars?`, `tracks?` | Original song/riff with backing tracks |
 | `make_exercise` | `focus` (e.g. `alternate-picking`, `tapping`, `palm-mute`, `legato`), `tuning?`, `level?` | Technique exercise with a speed-trainer range |
-| `from_practice_stats` | `id?` | Reads stats, finds weak spots, writes a targeted exercise |
+| `from_practice_stats` | `id?` | "Exercise from my weakest bars": reads `get_practice_stats`, picks the worst bad-bar hotspot (else the weakest section), reads those bars with `get_song`, works out what makes them hard and writes an A (isolated) → B (as written) → C (with the bar before) exercise at 85 % of `maxCleanBpm`. Says so and stops when stats are Pro-locked (`pro: false`) or empty; copies the bars only from the user's own or original songs |
+| `write_like` | `id?` (default: the open song), `changes?`, `bars?` | A new original song in the style of a library song: reads it with `get_song`, `analyze_harmony` and `review_song`, writes its style down (tempo, tuning, key, groove, techniques, line-up, form), then writes new riffs and progressions in it without copying or transposing its bars |
+| `arrange_for_bandmate` | `instrument`, `bandmate?`, `level?` (default intermediate), `id?` (default: the open song) | A part for a bandmate's instrument and level, usually in a shared song: arranges a new version next to an existing track of that instrument, or writes one from the chords and groove, adds it as one track named after them with `patch_song`, and on a shared song pins a note for them with `add_note` (what the part does, the hardest bar, a practice tempo). Re-reads on `E_CONFLICT` / `E_EDITING`, and tells the user to accept a draft |
 | `backing_track` | `progression` (e.g. `"C#m A E B"`), `style`, `tempo`, `bars` | Bass + drums + keys only; the user improvises over it |
 | `add_part` | `part` (e.g. `bass`, `keys pad`, `rhythm guitar`), `id?` (default: the open song), `style?`, `bars?` | A new backing track for an existing song: reads it with `get_song`, `analyze_harmony` and `review_song`, adds one track with `patch_song` without touching the others, then `critique_song` with `track` (docs/21, H5) |
+
+Arguments named `id` complete from the library (an id prefix or any part of a title) for clients that offer prompt completion.
 
 Each prompt that writes a new song tells Claude to call `get_format_spec` first if it hasn't this session, to call `validate_song` before `create_song` for anything over ~32 bars, and to set `meta.author = "claude"` and `meta.license = "original"`.
 

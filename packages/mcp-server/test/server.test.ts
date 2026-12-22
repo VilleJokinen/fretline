@@ -533,7 +533,15 @@ describe('resources and prompts', () => {
 
   test('prompts', async () => {
     const { prompts } = await s.client.listPrompts();
-    expect(prompts.map((p) => p.name).sort()).toEqual(['add_part', 'backing_track', 'from_practice_stats', 'make_exercise', 'write_song']);
+    expect(prompts.map((p) => p.name).sort()).toEqual([
+      'add_part',
+      'arrange_for_bandmate',
+      'backing_track',
+      'from_practice_stats',
+      'make_exercise',
+      'write_like',
+      'write_song',
+    ]);
     const p = await s.client.getPrompt({ name: 'make_exercise', arguments: { focus: 'tapping' } });
     expect((p.messages[0]!.content as any).text).toContain('tapping');
     expect((p.messages[0]!.content as any).text).toContain('get_format_spec');
