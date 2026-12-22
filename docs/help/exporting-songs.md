@@ -38,3 +38,7 @@ Audio is separate from song files: **Tracks → Input… → Export WAV** saves 
 ## In the browser
 
 Exports download like any other file. The browser keeps your songs in its own storage, so also use **Settings → Backup** now and then: it saves all your own songs, with their recordings, in one file.
+
+## Cloud backup
+
+With Pro or Bands, copies of your own songs (not recordings) are also kept in your account while you are signed in. **Settings → Account** shows them, with **Restore** and **Delete** for each, and has the switch that turns the backup off on that device.

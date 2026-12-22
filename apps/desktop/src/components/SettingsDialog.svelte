@@ -799,7 +799,7 @@
             <button onclick={() => void account.signOut(true)} disabled={account.busy}>Sign out everywhere</button>
             <button onclick={() => void account.downloadData()} disabled={account.busy}>Download my data</button>
           </div>
-          <CloudBackupSection {cloud} />
+          <CloudBackupSection {cloud} open={app.settingsOpen} />
           <h4>Delete account</h4>
           {#if bandsActive}
             <!-- The store bills Bands on its own: deleting the account here doesn't stop the renewal. -->

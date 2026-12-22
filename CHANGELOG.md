@@ -6,6 +6,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Added
 
+- Cloud backup: a switch in Settings → Account turns it off on this device, and asks whether to keep or delete the copies on the server. It stays on by default, and a notice above the library says so once. Under it, a list of every backed-up song with its size and date, each with Restore and Delete, including copies of songs no longer on the device. The list also works after the plan has ended. Deleted copies can be restored for 30 days.
 - Incident runbook (`docs/36-incidents.md`): what to do first when the sync server is down, a deploy goes wrong, data is lost, a secret leaks, an account is taken over, personal data leaks, content is reported, the payment webhook fails or a hosting limit is hit, with message templates. The server README gains taking the server offline, taking one song out of a room (`scripts/room-edit.ts`) and signing an account or a whole room out.
 - Sync server: `bun scripts/admin.ts <server> counts` shows weekly totals: active bands and rooms, songs edited by two or more people, and takes shared. Worked out on request from what rooms already keep, with no names, emails or titles; the app sends nothing for it. Guide for the first bands and how to read the counts: `docs/35-pilot.md`.
 - Send feedback: a short form in Settings → Help, also in the command palette (Ctrl+K). What you were doing, what you'd like, and an address for a reply if you want one. You see exactly what is sent, and copy it or open a mail with it; nothing is sent on its own.
@@ -78,6 +79,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Fixed
 
+- Cloud backup: when the songs on a device vanished all at once (cleared storage), their copies could still be deleted from the backup later, once enough new songs had been added. They now stay until you delete them. Songs are also no longer doubled when another account was signed in on the device in between.
 - Shared songs: a change too big for the server to store, such as deleting most of a very long song at once, is now refused with a message that says to make it in smaller parts. Before, it looked done on your screen but never reached the band.
 - Shared songs: with several bandmates typing in a long song, the tab no longer falls further and further behind. Edits that arrive while the score is being drawn are shown together in the next drawing, so with five people in a 300-bar song an edit is on screen in about half a second (it could take 20 seconds).
 - Shared songs: a very long song (about 1000 bars with 8 tracks) opens for bandmates, instead of "This song does not pass validation."

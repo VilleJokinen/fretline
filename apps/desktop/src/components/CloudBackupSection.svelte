@@ -1,10 +1,10 @@
 <script lang="ts">
   // Settings → Account → Cloud backup: the switch (for this device), what to do with the copies when
   // turning it off, and the list of backed-up songs, which works without a plan and with the backup off.
-  import { onMount } from 'svelte';
   import { DELETED_KEEP_DAYS, type BackupRow, type CloudBackup } from '../account/backup.svelte.ts';
 
-  let { cloud }: { cloud: CloudBackup } = $props();
+  // `open`: Settings is showing. The dialog stays mounted when it is closed.
+  let { cloud, open }: { cloud: CloudBackup; open: boolean } = $props();
 
   const FIRST = 20;
   let step = $state<'none' | 'ask' | 'delete'>('none');
@@ -13,7 +13,13 @@
   let showAllDeleted = $state(false);
   let toggle = $state<HTMLInputElement>();
 
-  onMount(() => void cloud.refreshRows());
+  $effect(() => {
+    if (open) void cloud.refreshRows();
+    else {
+      step = 'none';
+      confirming = null;
+    }
+  });
 
   const rows = $derived(cloud.rows);
   const backed = $derived(rows?.backed ?? []);
@@ -51,7 +57,7 @@
 
 {#snippet song(r: BackupRow, sub: string)}
   <span class="text">
-    <span class="lbl">{r.title}{#if r.artist}<span class="dim"> · {r.artist}</span>{/if}</span>
+    <span class="lbl">{r.title}{#if r.artist}<span class="dim">{` · ${r.artist}`}</span>{/if}</span>
     <span class="sub">{sub}</span>
   </span>
 {/snippet}
@@ -132,6 +138,11 @@
 {#if cloud.error}<p class="warn" role="alert">{cloud.error}</p>{/if}
 {#if cloud.notice}<p class="ok" role="status">{cloud.notice}</p>{/if}
 
+{#if !rows && !cloud.busy && cloud.available}
+  <p class="sub">
+    The list of backed-up songs could not be loaded. <button class="link" onclick={() => void cloud.refreshRows()}>Try again</button>
+  </p>
+{/if}
 {#if rows && (cloud.available || backed.length)}
   <h5 id="backed-up-songs">Backed-up songs{backed.length ? ` (${backed.length})` : ''}</h5>
   {#if backed.length}
@@ -180,7 +191,9 @@
           <span class="sub">On this device only{o.deleted ? ` · the deleted copy is removed after ${goneAfter(o.deleted)}` : ''}</span>
         </span>
         {#if running}
-          <button onclick={() => void cloud.includeAgain(o.id)} disabled={cloud.busy} aria-label="Back up {o.title} again">Back up again</button>
+          <span class="actions">
+            <button onclick={() => void cloud.includeAgain(o.id)} disabled={cloud.busy} aria-label="Back up again: {o.title}">Back up again</button>
+          </span>
         {/if}
       </li>
     {/each}
@@ -195,7 +208,9 @@
       {#each showAllDeleted ? rows.deleted : rows.deleted.slice(0, FIRST) as r (r.id)}
         <li class="row">
           {@render song(r, `${size(r.bytes)} · deleted ${date(r.deleted!)} · removed after ${goneAfter(r.deleted!)}`)}
-          <button onclick={() => void cloud.restoreOne(r.id)} disabled={cloud.busy} aria-label="Restore {r.title}">Restore</button>
+          <span class="actions">
+            <button onclick={() => void cloud.restoreOne(r.id)} disabled={cloud.busy} aria-label="Restore {r.title}">Restore</button>
+          </span>
         </li>
       {/each}
     </ul>
@@ -292,6 +307,15 @@
   .danger {
     color: var(--danger);
     border-color: var(--danger);
+  }
+  .link {
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--accent);
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
   }
   summary {
     cursor: pointer;

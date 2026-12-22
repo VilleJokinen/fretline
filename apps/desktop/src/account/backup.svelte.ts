@@ -259,7 +259,7 @@ export class CloudBackup {
   }
 
   private accountId(): string | null {
-    return this.o.account.cert?.sub ?? null;
+    return this.o.account.accountId;
   }
 
   private state(): Saved | null {
@@ -332,13 +332,11 @@ export class CloudBackup {
   }
 
   private async run(quiet: boolean): Promise<void> {
-    // Without knowing the choice, send nothing.
-    if (
-      !(await this.loaded()
-        .then(() => true)
-        .catch(() => false))
-    )
-      return;
+    try {
+      await this.loaded();
+    } catch {
+      return; // The choice could not be read: send nothing.
+    }
     const sess = await this.session();
     const s = this.state();
     if (!sess || !s || !this.available || !this.sending()) return;
@@ -356,7 +354,7 @@ export class CloudBackup {
       }
       const byId = new Map(remote.songs.map((r) => [r.id, r]));
       const local = await this.own();
-      await this.link(remote.songs, local);
+      await this.link(s, remote.songs, local);
       let sent = false;
       for (const entry of local) {
         if (this.out.has(entry.id)) continue;
@@ -446,8 +444,7 @@ export class CloudBackup {
    * them, instead of sending or restoring them a second time. For when the map was lost: another
    * account used this device in between.
    */
-  private async link(remote: RemoteSong[], local: SongEntry[]): Promise<void> {
-    const s = this.state()!;
+  private async link(s: Saved, remote: RemoteSong[], local: SongEntry[]): Promise<void> {
     const taken = new Set(Object.values(s.map).map((m) => m.remote));
     const free = remote.filter((r) => !r.deleted && !taken.has(r.id));
     for (const e of local) {
@@ -488,23 +485,26 @@ export class CloudBackup {
     };
   }
 
-  /** One job from Settings, after whatever is running: errors are shown, the list is read again. */
-  private act(job: (api: BackupApi, token: string, s: Saved) => Promise<void>): Promise<boolean> {
+  /**
+   * One job from Settings, after whatever is running; then the list is read again. Without a job, only
+   * the list is read, and messages from an earlier job or background run stay.
+   */
+  private act(job?: (api: BackupApi, token: string, s: Saved) => Promise<void>): Promise<boolean> {
     return this.exclusive(async () => {
       this.busy = true;
-      this.error = this.notice = '';
+      if (job) this.error = this.notice = '';
       try {
         await this.loaded();
         const sess = await this.session();
         const s = this.state();
         if (!sess || !s) return false;
         const api = this.api(sess.server);
-        await job(api, sess.token, s);
+        if (job) await job(api, sess.token, s);
         this.persist();
         await this.show(await api.list(sess.token));
         return true;
       } catch (e) {
-        this.fail(e, false);
+        this.fail(e, !job);
         return false;
       } finally {
         this.busy = false;
@@ -514,7 +514,7 @@ export class CloudBackup {
 
   /** Read the list for Settings. Works without a plan and with the backup off. */
   async refreshRows(): Promise<void> {
-    await this.act(async () => {});
+    await this.act();
   }
 
   /** Turn the backup off on this device, and delete every copy on the server if asked. */
@@ -568,7 +568,7 @@ export class CloudBackup {
       const r = songs.find((x) => x.id === id);
       if (!r) throw new Error('This song is no longer in the backup.');
       const local = await this.own();
-      await this.link(songs, local);
+      await this.link(s, songs, local);
       const ids = new Set(local.map((e) => e.id));
       let suffix = '';
       for (const [localId, m] of Object.entries(s.map)) {
@@ -636,7 +636,7 @@ export class CloudBackup {
       this.used = remote.used;
       this.quota = remote.quota;
       const entries = await this.own();
-      await this.link(remote.songs, entries);
+      await this.link(s, remote.songs, entries);
       const local = new Set(entries.map((e) => e.id));
       // Entries for songs no longer here (deleted, or storage cleared) can be restored again.
       for (const id of Object.keys(s.map)) if (!local.has(id)) delete s.map[id];

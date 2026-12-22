@@ -102,7 +102,7 @@ test('the switch, the list, and a plan that ended', async ({ browser }) => {
   await sw.click();
   await expect(sw).toBeChecked();
   await expect(dialog.getByRole('heading', { name: 'Backed-up songs (1)' })).toBeVisible();
-  await dialog.getByRole('button', { name: 'Back up Harbor Riff again' }).click();
+  await dialog.getByRole('button', { name: 'Back up again: Harbor Riff' }).click();
   await expect(dialog.getByRole('heading', { name: 'Backed-up songs (2)' })).toBeVisible();
   expect(await app(p, (a) => a.entries.filter((e: any) => e.source === 'imported').length)).toBe(2);
   await p.context().close();
