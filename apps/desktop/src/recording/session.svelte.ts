@@ -6,6 +6,7 @@ import { describeInputError } from './webInput.ts';
 import type { App } from '../app.svelte.ts';
 import { tickToMs } from '../player/timeline.ts';
 import type { InputDevice, InputFault, InputLevel, OpenedInput, RecorderBackend, RecordingInfo } from './backend.ts';
+import type { InputReport } from '../support/inputReport.ts';
 import { describeFault, inputWarnings, isFatal, parseRecorderError, resolveDevice } from './faults.ts';
 import { fillGaps, findGaps } from './gaps.ts';
 import { CLIP, judgeInputTest, PLAY_MS, QUIET_MS, recordedInput, type LevelSample, type TestResult } from './inputTest.ts';
@@ -316,6 +317,34 @@ export class RecordSession {
   /** Problems with the open input that don't stop it: a Bluetooth call-mode mic, a missing channel. */
   get inputNotes(): string[] {
     return inputWarnings(this.input, this.app.settings.recording.channel);
+  }
+
+  /** The recording-input part of Report a problem (support/inputReport.ts). Never throws. */
+  async reportInfo(): Promise<InputReport> {
+    const b = this.backend;
+    const safe = <T>(p: Promise<T> | undefined, or: T): Promise<T> => (p ? p.catch(() => or) : Promise.resolve(or));
+    const [devices, listed, faults, spools, nowMs] = await Promise.all([
+      safe(b.inputReport?.(), null),
+      b.inputReport ? Promise.resolve([]) : safe(b.inputs(), [] as InputDevice[]),
+      safe(b.faults?.(), [] as InputFault[]),
+      safe(b.spools?.(), []),
+      safe(b.clockNow(), 0).then((n) => n || null),
+    ]);
+    const r = this.app.settings.recording;
+    return {
+      devices,
+      listed,
+      input: this.input,
+      inputError: this.inputError,
+      channel: r.channel,
+      savedDevice: !!r.device,
+      fellBack: this.fellBack,
+      offsetMs: this.defaultOffset,
+      calibration: this.storedCalibration,
+      faults,
+      spools: spools.filter((s) => s.id !== this.run?.takeId).length,
+      nowMs,
+    };
   }
 
   // ── When the input fails (docs/16#when-the-input-fails) ──────────────

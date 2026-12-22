@@ -61,7 +61,7 @@ export function describeFault(kind: InputFaultKind, message: string, device?: st
   }
 }
 
-/** Device names Windows numbers per USB port or session: "Microphone (2- Line 6 G2X)", "Line 6 G2X (2)". */
+/** Device names Windows numbers per USB port or session: "Microphone (2- Zoom G2X Four)", "Zoom G2X Four (2)". */
 export function normalizeDeviceName(name: string): string {
   return name
     .toLowerCase()
