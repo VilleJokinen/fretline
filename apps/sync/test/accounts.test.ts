@@ -2,7 +2,7 @@
 
 import { Database } from 'bun:sqlite';
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
-import { ACCOUNT_LIMITS, AccountError, Accounts } from '../src/accounts/accounts.ts';
+import { ACCOUNT_LIMITS, AccountError, Accounts, ipBucket } from '../src/accounts/accounts.ts';
 import { importSigner, newKeyPair, unb64url, type CertPayload } from '../src/accounts/cert.ts';
 import type { Db } from '../src/accounts/db.ts';
 import { DevMailer, MailError, ResendMailer, type Mailer } from '../src/accounts/mail.ts';
@@ -126,6 +126,95 @@ describe('sign-in', () => {
     await rejects(accounts.start('a@example.com', 'signin', 'ip', null), 502);
     await rejects(accounts.verify('a@example.com', '123456', {}, 'ip'), 400, /No code/);
     log.mockRestore();
+  });
+});
+
+describe('guessing codes', () => {
+  /** A Db whose calls finish in a random order, as D1's do under parallel requests. */
+  function racy(db: Db): Db {
+    const later = () => new Promise((r) => setTimeout(r, Math.random() * 3));
+    return {
+      all: async (q, ...b) => (await later(), db.all(q, ...b)),
+      run: async (q, ...b) => (await later(), db.run(q, ...b)),
+      batch: async (stmts) => (await later(), db.batch(stmts)),
+    };
+  }
+
+  async function racyAccounts() {
+    const mailer = new DevMailer();
+    const accounts = new Accounts({ db: racy(sqlite()), mailer, signer: await importSigner('t', keys.privateKey), ipSalt: 's' });
+    const code = () => /^\s+(\d{6})$/m.exec(mailer.sent.at(-1)!.text)![1]!;
+    return { accounts, mailer, code };
+  }
+
+  test('parallel guesses from many addresses get five tries between them, no more', async () => {
+    const { accounts, code: lastCode } = await racyAccounts();
+    await accounts.start('a@example.com', 'signin', 'ip', null);
+    const code = lastCode();
+    const guesses = Array.from({ length: 200 }, (_, i) => String((Number(code) + 1 + i) % 1_000_000).padStart(6, '0'));
+    const out = await Promise.all(
+      guesses.map((g, i) =>
+        accounts.verify('a@example.com', g, {}, `10.0.${i >> 8}.${i & 255}`).then(
+          () => 'in',
+          (e: AccountError) => e.message,
+        ),
+      ),
+    );
+    // A guess was checked against the code only when its answer is "wrong".
+    expect(out.filter((m) => /wrong/.test(m)).length).toBe(ACCOUNT_LIMITS.codeTries);
+    expect(out).not.toContain('in');
+    // And the code itself is dead now.
+    await rejects(accounts.verify('a@example.com', code, {}, 'ip'), 400, /No code/);
+  });
+
+  test('the right code sent twice at once signs in once', async () => {
+    const { accounts, code } = await racyAccounts();
+    await accounts.start('a@example.com', 'signin', 'ip', null);
+    const c = code();
+    const out = await Promise.all(
+      Array.from({ length: 10 }, () =>
+        accounts.verify('a@example.com', c, {}, 'ip').then(
+          () => 'in',
+          () => 'refused',
+        ),
+      ),
+    );
+    expect(out.filter((x) => x === 'in')).toHaveLength(1);
+  });
+
+  test('parallel requests can’t slip under a rate limit', async () => {
+    const { accounts, mailer } = await racyAccounts();
+    const out = await Promise.all(
+      Array.from({ length: 40 }, (_, i) =>
+        accounts.start(`u${i}@example.com`, 'signin', 'same-ip', null).then(
+          () => 'sent',
+          () => 'refused',
+        ),
+      ),
+    );
+    expect(out.filter((x) => x === 'sent')).toHaveLength(ACCOUNT_LIMITS.mailPerIpHour);
+    expect(mailer.sent).toHaveLength(ACCOUNT_LIMITS.mailPerIpHour);
+  });
+
+  test('IPv6 addresses count per /64', async () => {
+    expect(ipBucket('2001:db8:1:2:aaaa::1')).toBe('2001:db8:1:2::/64');
+    expect(ipBucket('2001:0db8:0001:0002:ffff:ffff:ffff:ffff')).toBe('2001:db8:1:2::/64');
+    expect(ipBucket('2001:db8::1')).toBe('2001:db8:0:0::/64');
+    expect(ipBucket('::1')).toBe('0:0:0:0::/64');
+    expect(ipBucket('::ffff:1.2.3.4')).toBe('1.2.3.4');
+    expect(ipBucket('1.2.3.4')).toBe('1.2.3.4');
+    const { accounts } = await setup();
+    for (let i = 0; i < ACCOUNT_LIMITS.mailPerIpHour; i++)
+      await accounts.start(`u${i}@example.com`, 'signin', `2001:db8:1:2::${i + 1}`, null);
+    await rejects(accounts.start('v@example.com', 'signin', '2001:db8:1:2:ffff::9', null), 429, /hour/);
+    await accounts.start('v@example.com', 'signin', '2001:db8:1:3::1', null);
+  });
+
+  test('a caller over its own limit doesn’t use up the address’s codes', async () => {
+    const { accounts } = await setup();
+    for (let i = 0; i < ACCOUNT_LIMITS.mailPerIpHour; i++) await accounts.start(`u${i}@example.com`, 'signin', 'attacker', null);
+    for (let i = 0; i < 20; i++) await rejects(accounts.start('victim@example.com', 'signin', 'attacker', null), 429);
+    await accounts.start('victim@example.com', 'signin', 'victim-ip', null);
   });
 });
 
