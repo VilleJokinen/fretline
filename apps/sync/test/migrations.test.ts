@@ -5,7 +5,7 @@
 import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { SCHEMA } from '../src/accounts/db.ts';
 import { ROOM_SCHEMA } from '../src/accounts/rooms.ts';
 import { BACKUP_SCHEMA } from '../src/backup/backup.ts';
@@ -96,7 +96,7 @@ describe('D1 migrations', () => {
     const d1Files = walk(join(ROOT, 'src')).filter(
       (f) => f.endsWith('.ts') && /from '\.{1,2}\/(accounts\/)?db\.ts'|D1Like|type Db\b/.test(readFileSync(f, 'utf8')),
     );
-    expect(d1Files.map((f) => relative(ROOT, f))).toContain('src/accounts/db.ts');
+    expect(d1Files.map((f) => relative(ROOT, f).split(sep).join('/'))).toContain('src/accounts/db.ts');
     for (const f of d1Files)
       for (const m of readFileSync(f, 'utf8').matchAll(/CREATE (?:UNIQUE )?(?:TABLE|INDEX) IF NOT EXISTS (\w+)/g)) names.add(m[1]!);
     const have = new Set(
