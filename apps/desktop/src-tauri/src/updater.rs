@@ -1,6 +1,7 @@
 //! In-app updates (docs/12#releases): the Tauri updater reads `latest.json` from the newest
-//! GitHub release, and only installs installers signed with the key whose public half is in
-//! tauri.conf.json. The UI asks; nothing installs without a click.
+//! release, trying the hosts in downloads.json in order (docs/12-dev-setup.md#download-hosts),
+//! and only installs installers signed with the key whose public half is in tauri.conf.json.
+//! The UI asks; nothing installs without a click.
 //!
 //! After an update the standalone MCP server is still the old version: `sync_mcp_server`
 //! replaces it at startup with the one from the new version's release.
@@ -44,8 +45,15 @@ pub async fn update_check(
     if let Some(msg) = unsupported_install() {
         return Err(msg.into());
     }
+    let endpoints = crate::downloads::latest_json_urls()
+        .iter()
+        .map(|u| u.parse())
+        .collect::<Result<Vec<tauri::Url>, _>>()
+        .map_err(|e| e.to_string())?;
     let update = app
         .updater_builder()
+        .endpoints(endpoints)
+        .map_err(|e| e.to_string())?
         .on_before_exit(before_exit(&state.root))
         .build()
         .map_err(|e| e.to_string())?

@@ -9,8 +9,7 @@
 
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-
-export const REPO = 'VilleJokinen/fretline';
+import { assetUrls, checkConfig, DOWNLOADS } from './downloads.ts';
 
 export interface Installer {
   /** Updater target key, e.g. windows-x86_64-nsis. */
@@ -26,8 +25,12 @@ export interface Manifest {
   platforms: Record<string, { url: string; signature: string }>;
 }
 
-export function assetUrl(version: string, file: string): string {
-  return `https://github.com/${REPO}/releases/download/v${version}/${encodeURIComponent(file)}`;
+/**
+ * latest.json holds one URL per installer: the best host in downloads.json. Once `primary` is set, even the
+ * copy of latest.json on GitHub sends installed apps to the own host, which is how they move off GitHub.
+ */
+export function assetUrl(version: string, file: string, c = DOWNLOADS): string {
+  return assetUrls(`v${version}`, file, c)[0]!;
 }
 
 /**
@@ -45,9 +48,9 @@ const ASSETS: { suffix: (version: string) => string; targets: string[] }[] = [
 ];
 
 /** NSIS is the plain `windows-x86_64` fallback: it is the installer the README points to. */
-export function buildManifest(version: string, installers: Installer[], notes: string | undefined, now: Date): Manifest {
+export function buildManifest(version: string, installers: Installer[], notes: string | undefined, now: Date, c = DOWNLOADS): Manifest {
   const platforms: Manifest['platforms'] = {};
-  for (const i of installers) platforms[i.target] = { url: assetUrl(version, i.file), signature: i.signature };
+  for (const i of installers) platforms[i.target] = { url: assetUrl(version, i.file, c), signature: i.signature };
   const fallback = platforms['windows-x86_64-nsis'] ?? platforms['windows-x86_64-msi'];
   if (!fallback) throw new Error('no signed Windows installer found');
   platforms['windows-x86_64'] = fallback;
@@ -78,6 +81,7 @@ if (import.meta.main) {
     console.error('usage: bun scripts/updater-manifest.ts <version> <dir with .sig files> <out file> [notes file]');
     process.exit(2);
   }
+  checkConfig(DOWNLOADS);
   const notes = notesFile ? await readFile(notesFile, 'utf8') : undefined;
   const manifest = buildManifest(version, await findInstallers(sigDir, version), notes, new Date());
   await writeFile(outFile, JSON.stringify(manifest, null, 2) + '\n');

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildManifest, findInstallers } from '../scripts/updater-manifest.ts';
 
+const github = { primary: null, github: 'VilleJokinen/fretline' };
 const base = 'https://github.com/VilleJokinen/fretline/releases/download/v0.2.0/';
 
 async function sigDir(files: Record<string, string>): Promise<string> {
@@ -23,7 +24,7 @@ test('latest.json lists each signed installer and falls back to NSIS', async () 
     'Fretline_0.2.0_amd64.deb': 'deb',
   });
   try {
-    const m = buildManifest('0.2.0', await findInstallers(dir, '0.2.0'), '  notes  ', new Date('2026-12-04T15:00:00.123Z'));
+    const m = buildManifest('0.2.0', await findInstallers(dir, '0.2.0'), '  notes  ', new Date('2026-12-04T15:00:00.123Z'), github);
     const nsis = { url: `${base}Fretline_0.2.0_x64-setup.exe`, signature: 'NSIS-SIG' };
     const mac = { url: `${base}Fretline_0.2.0_universal.app.tar.gz`, signature: 'MAC-SIG' };
     const linux = { url: `${base}Fretline_0.2.0_amd64.AppImage`, signature: 'LINUX-SIG' };
@@ -56,4 +57,16 @@ test('a release can lack a platform, but not Windows', async () => {
     await rm(dir, { recursive: true, force: true });
   }
   expect(() => buildManifest('0.2.0', [], undefined, new Date())).toThrow('no signed Windows installer');
+});
+
+test('with an own download host, latest.json points at it', () => {
+  const own = { primary: 'https://dl.example.com', github: 'VilleJokinen/fretline' };
+  const m = buildManifest(
+    '0.2.0',
+    [{ target: 'windows-x86_64-nsis', file: 'Fretline_0.2.0_x64-setup.exe', signature: 'S' }],
+    undefined,
+    new Date(),
+    own,
+  );
+  expect(m.platforms['windows-x86_64']!.url).toBe('https://dl.example.com/releases/v0.2.0/Fretline_0.2.0_x64-setup.exe');
 });
