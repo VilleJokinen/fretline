@@ -1,0 +1,12 @@
+{
+  "PRODUCT_NAME": "Product Name",
+  "PRODUCT_SLUG": "product-name",
+  "PUBLISHER": "Ville Jokinen",
+  "WEBSITE": "https://example.com",
+  "DOWNLOAD_URL": "https://example.com/download",
+  "PLUGIN_REPO": "owner/product-name-claude",
+  "SUPPORT_URL": "https://example.com/support",
+  "SUPPORT_EMAIL": "support@example.com",
+  "PRIVACY_URL": "https://example.com/privacy",
+  "LICENSE": "GPL-3.0-or-later"
+}

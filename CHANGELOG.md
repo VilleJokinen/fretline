@@ -6,6 +6,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Added
 
+- `plugin/`: the Claude directory plugin for the Claude connection, ready to become its own public repository: manifest, README with tools, prompts, privacy policy and troubleshooting, install guide, screenshot list and submission notes. `bun run plugin:build` fills in the product name and URLs, bundles the server, and checks the result against the directory's rules.
 - Help pages for users (`docs/help`): audio interfaces tried with Fretline and how to choose the input, and a recording troubleshooting guide that explains every input, level, dropout, calibration and recovery message.
 - Report a problem includes the recording input: every input device with its formats and buffer sizes, the format and channel in use, the calibration, and the input's last problems. Owner names in Bluetooth and phone device names are replaced with `<name>`.
 - Claude connection: new prompts. "Write a song in the style of one of mine" (`write_like`) reads a library song's tuning, groove, sound and form and writes a new original song in that style. "Arrange a part for a bandmate" (`arrange_for_bandmate`) writes a part for their instrument and level into a shared song and leaves them a note on it. "Exercise from my weakest bars" (`from_practice_stats`) now reads the bars your practice stats flag, works out what makes them hard and builds a three-step exercise from them, and says so when stats are empty or need Pro. Song arguments complete from the library.

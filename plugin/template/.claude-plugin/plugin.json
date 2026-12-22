@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
+  "name": "{{PRODUCT_SLUG}}",
+  "displayName": "{{PRODUCT_NAME}}",
+  "version": "{{VERSION}}",
+  "description": "Write, edit and critique guitar tabs, backing tracks and practice exercises in your {{PRODUCT_NAME}} library, and play them in the {{PRODUCT_NAME}} app.",
+  "author": { "name": "{{PUBLISHER}}", "url": "{{WEBSITE}}" },
+  "homepage": "{{WEBSITE}}",
+  "repository": "{{PLUGIN_REPO_URL}}",
+  "license": "{{LICENSE}}",
+  "keywords": ["guitar", "tabs", "music", "practice", "band", "songwriting"],
+  "icon": "./icon.png",
+  "documentationUrl": "{{PLUGIN_REPO_URL}}#readme",
+  "supportUrl": "{{SUPPORT_URL}}",
+  "privacyPolicyUrl": "{{PRIVACY_URL}}",
+  "network": { "hosts": [] }
+}
