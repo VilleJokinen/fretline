@@ -5,7 +5,16 @@ import { describe, expect, test } from 'bun:test';
 import type { Member, ServerMsg } from '@fretline/song-core/live';
 import { dumpAccounts } from '../src/accounts/backup.ts';
 import { indexRestored, roomHooks } from '../src/accounts/rooms.ts';
-import { dumpText, fingerprint, listSnapshots, readSnapshot, restoreRoom, writeSnapshot, type BackupStore } from '../src/backup.ts';
+import {
+  dumpText,
+  fingerprint,
+  listSnapshots,
+  readSnapshot,
+  restoreRoom,
+  snapshotIfDue,
+  writeSnapshot,
+  type BackupStore,
+} from '../src/backup.ts';
 import { configFrom, sizeText } from '../src/config.ts';
 import { Hub } from '../src/hub.ts';
 import { Notes } from '../src/notes.ts';
@@ -388,7 +397,50 @@ describe('room backup and restore (D5)', () => {
     const c = fingerprint(src.sql);
     expect(c).not.toBe(b);
     src.takes.update(src.band.member, 'song1', 't1', { name: 'Renamed' });
-    expect(fingerprint(src.sql)).not.toBe(c);
+    const d = fingerprint(src.sql);
+    expect(d).not.toBe(c);
+    // Changes that keep every count and length the same.
+    src.room.rename(src.owner, { ...profile('ville'), name: 'elliv' });
+    const e = fingerprint(src.sql);
+    expect(e).not.toBe(d);
+    src.room.transfer(src.owner, src.band.member.id, false);
+    expect(fingerprint(src.sql)).not.toBe(e);
+  });
+
+  test('daily snapshots: when the room changed, or a week after the last one', async () => {
+    const src = await fullRoom();
+    const store = new MemStore();
+    const start = Date.UTC(2026, 11, 22, 3);
+    const day = (n: number) => snapshotIfDue(src.sql, src.id, start + n * DAY, store);
+    const stored = () => src.sql.exec("SELECT v FROM meta WHERE k = 'backup'")[0]!.v as string;
+    // A server from before this check kept the previous record inside the new one, so it always differed.
+    src.sql.exec("INSERT INTO meta (k, v) VALUES ('backup', ?)", `${start - DAY} 1:0:9|2:14|backup=${start - 2 * DAY} 1:0:9`);
+    expect(await day(0)).toBe(`rooms/${src.id}/2026-12-22T03-00-00-000Z/`);
+    // The new record doesn't hold the old one, and stays short (a time and seven hashes).
+    for (let n = 1; n < 7; n++) expect(await day(n)).toBeNull();
+    expect(await day(7)).not.toBeNull();
+    expect(await day(8)).toBeNull();
+    src.room.order(src.owner, 1, 'song1', { id: 'snap', ops: [op(5)] });
+    expect(await day(9)).not.toBeNull();
+    expect(await day(10)).toBeNull();
+    expect(stored()).not.toContain('backup=');
+    expect(stored().length).toBeLessThan(110);
+    expect(await listSnapshots(store, src.id)).toHaveLength(3);
+  });
+
+  test('an edit made while a snapshot is being written gets into the next one', async () => {
+    const src = await fullRoom();
+    const store = new MemStore();
+    const put = store.put.bind(store);
+    store.put = async (k, text) => {
+      if (k.endsWith('manifest.json')) src.room.order(src.owner, 1, 'song1', { id: 'meanwhile', ops: [op(7)] });
+      await put(k, text);
+    };
+    const now = Date.UTC(2026, 11, 22);
+    expect(await snapshotIfDue(src.sql, src.id, now, store)).not.toBeNull();
+    store.put = put;
+    expect(await snapshotIfDue(src.sql, src.id, now + DAY, store)).not.toBeNull();
+    expect(await snapshotIfDue(src.sql, src.id, now + 2 * DAY, store)).toBeNull();
   });
 
   test('the operator’s export and import through the room API', async () => {
