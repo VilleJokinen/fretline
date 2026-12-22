@@ -330,7 +330,12 @@ export class Account {
     this.awaitingPurchase = true;
     try {
       if (this.tokens.openPage) await this.tokens.openPage(url);
-      else if (!window.open(url, '_blank', 'noopener')) throw new Error(`Couldn't open a new tab. Open ${url} yourself.`);
+      else {
+        // Not the 'noopener' feature: with it, window.open always returns null and success can't be told.
+        const w = window.open(url, '_blank');
+        if (!w) throw new Error(`Couldn't open a new tab. Open ${url} yourself.`);
+        w.opener = null;
+      }
     } catch (e) {
       this.fail(e);
     }
