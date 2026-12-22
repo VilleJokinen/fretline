@@ -37,6 +37,15 @@ export interface AccountApi {
   deleteAccount(token: string, code: string): Promise<void>;
 }
 
+/** Words for an error the server didn't explain (no JSON `error`): a proxy, an outage or the wrong address. */
+export function statusMessage(status: number): string {
+  if (status === 404 || status === 405)
+    return 'This server doesn’t offer accounts. Check the sync server address in Settings → Sharing, or update the server.';
+  if (status === 429) return 'Too many tries. Wait a few minutes and try again.';
+  if (status >= 500) return `The server has a problem right now (${status}). Try again in a few minutes; Pro keeps working meanwhile.`;
+  return `The server refused the request (${status}).`;
+}
+
 export type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
 
 export function httpAccountApi(base: string, fetcher: Fetcher = (url, init) => fetch(url, init)): AccountApi {
@@ -55,7 +64,7 @@ export function httpAccountApi(base: string, fetcher: Fetcher = (url, init) => f
       throw new AccountApiError('Can’t reach the server. Check your connection.', 0);
     }
     const json = (await res.json().catch(() => ({}))) as { error?: string };
-    if (!res.ok) throw new AccountApiError(json.error ?? `The server said ${res.status}.`, res.status);
+    if (!res.ok) throw new AccountApiError(json.error ?? statusMessage(res.status), res.status);
     return json as T;
   }
   return {
