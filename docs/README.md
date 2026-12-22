@@ -34,6 +34,7 @@
 | 32 | [The browser version](32-browser-version.md) | Where browser songs live, backups and restore, persistent storage, what the browser can't do, install/offline, Safari audit and Mac test checklist |
 | 33 | [Microsoft Store (MSIX)](33-microsoft-store.md) | Building the MSIX package, sideload testing, how the packaged app differs, test results, Partner Center submission steps |
 | – | [Setup guide](setup-guide.md) | Step-by-step: Claude Desktop, MCP extension, better sounds |
+| – | [Help pages](help/) | For users, ready for the website: audio interfaces tried so far, recording troubleshooting |
 | — | [ADRs](adr/) | Architecture decision records |
 
 ## Conventions

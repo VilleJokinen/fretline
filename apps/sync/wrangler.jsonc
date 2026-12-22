@@ -16,7 +16,7 @@
 // | ENTITLEMENT_KEY      | Signs Pro/Bands certificates (Ed25519, docs/28)   | `bun scripts/entitlement-key.ts`; one per env   |
 // | RESEND_API_KEY       | Sends sign-in codes by mail                       | Resend dashboard → API Keys, "Sending access"   |
 // | POLAR_WEBHOOK_SECRET | Checks that a purchase webhook came from Polar    | Polar → Settings → Webhooks, the `whsec_…` shown |
-// | ADMIN_TOKEN          | Support tools under /api/admin (32+ characters)   | `bun scripts/admin.ts token`                    |
+// | ADMIN_TOKEN          | /api/admin support tools, /admin backups (32+)    | `bun scripts/admin.ts token`                    |
 //
 // Set one with `bunx wrangler@4.173.1 secret put <NAME> --env <staging|production>`. Rotating each:
 // README.md, "Rotating secrets". CREATE_TOKEN (optional) only matters on a server without accounts.
@@ -29,8 +29,12 @@
     "bindings": [{ "name": "ROOMS", "class_name": "RoomObject" }],
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomObject"] }],
-  // Takes' audio (docs/22#takes) and cloud backups of personal songs.
-  "r2_buckets": [{ "binding": "TAKES", "bucket_name": "fretline-takes", "jurisdiction": "eu" }],
+  // Takes' audio (docs/22#takes) and cloud backups of personal songs. BACKUPS (D5): daily room
+  // snapshots and the accounts database, with a 35-day lifecycle rule (README.md, "Backups and restore").
+  "r2_buckets": [
+    { "binding": "TAKES", "bucket_name": "fretline-takes", "jurisdiction": "eu" },
+    { "binding": "BACKUPS", "bucket_name": "fretline-backups", "jurisdiction": "eu" },
+  ],
   // Accounts (docs/28). `wrangler dev` uses a local copy and needs no id. Schema: migrations/.
   "d1_databases": [
     {
@@ -40,7 +44,8 @@
       "migrations_dir": "migrations",
     },
   ],
-  // Daily clean-up of expired sign-in codes, rate counters and idle sessions.
+  // Daily clean-up of expired sign-in codes, rate counters and idle sessions, then the accounts backup.
+  // Rooms prune their history and snapshot themselves with their own daily alarm.
   "triggers": { "crons": ["17 3 * * *"] },
   "vars": {
     // Origins allowed to call the API from a browser: the web build, the desktop app (tauri.localhost in
@@ -53,6 +58,11 @@
     "MAIL_TRANSPORT": "resend",
     "MAIL_FROM": "",
     "MAIL_PER_DAY": "90",
+    // Quotas (D4) and history (D5): see README.md, "Quotas". A band is everything its owner shares.
+    "TAKES_QUOTA_GB": "10",
+    "MEMBERS_PER_ROOM": "16",
+    "ROOMS_PER_OWNER": "100",
+    "HISTORY_DAYS": "90",
   },
   // POLAR_PRODUCTS (var, optional): "<product id>=pro,<product id>=bands"; product metadata works too.
   // CREATE_TOKEN (secret, optional): when set, making a song shared needs it (servers without accounts).
@@ -68,7 +78,7 @@
       "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomObject"] }],
       "r2_buckets": [
         { "binding": "TAKES", "bucket_name": "fretline-takes-staging", "jurisdiction": "eu" },
-        // Server backups (rooms and the accounts database), used once the backup job lands.
+        // Server backups (rooms and the accounts database); 35-day lifecycle rule.
         { "binding": "BACKUPS", "bucket_name": "fretline-backups-staging", "jurisdiction": "eu" },
       ],
       "d1_databases": [
@@ -91,6 +101,11 @@
         "MAIL_PER_DAY": "30",
         // Its own signing key: release builds trust only production's.
         "ENTITLEMENT_KID": "staging-1",
+        // Quotas (D4) and history (D5): see README.md, "Quotas". A band is everything its owner shares.
+        "TAKES_QUOTA_GB": "10",
+        "MEMBERS_PER_ROOM": "16",
+        "ROOMS_PER_OWNER": "100",
+        "HISTORY_DAYS": "90",
       },
       "secrets": { "required": ["ENTITLEMENT_KEY", "RESEND_API_KEY", "POLAR_WEBHOOK_SECRET", "ADMIN_TOKEN"] },
     },
@@ -127,6 +142,11 @@
         "MAIL_PER_DAY": "90",
         // The public key goes in the app's TRUSTED_KEYS under this id (apps/desktop/src/account/cert.ts).
         "ENTITLEMENT_KID": "prod-1",
+        // Quotas (D4) and history (D5): see README.md, "Quotas". A band is everything its owner shares.
+        "TAKES_QUOTA_GB": "10",
+        "MEMBERS_PER_ROOM": "16",
+        "ROOMS_PER_OWNER": "100",
+        "HISTORY_DAYS": "90",
       },
       "secrets": { "required": ["ENTITLEMENT_KEY", "RESEND_API_KEY", "POLAR_WEBHOOK_SECRET", "ADMIN_TOKEN"] },
     },

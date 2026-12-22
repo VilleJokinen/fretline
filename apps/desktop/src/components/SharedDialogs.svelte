@@ -14,6 +14,12 @@
   $effect(() => {
     if (app.shared.shareOpen && me?.role === 'owner') void app.shared.loadInvites();
   });
+  $effect(() => {
+    if (app.shared.shareOpen) void app.shared.loadUsage();
+  });
+  const size = (n: number) => (n >= 1e9 ? `${Number((n / 1e9).toFixed(1))} GB` : `${Math.max(n > 0 ? 1 : 0, Math.round(n / 1e6))} MB`);
+  const usage = $derived(app.shared.usage);
+  const usedShare = $derived(usage && usage.limit > 0 ? Math.min(1, usage.used / usage.limit) : 0);
 
   $effect(() => {
     if (app.shared.shareOpen && !shareDlg.open) {
@@ -87,6 +93,23 @@
       {/if}
     </div>
     {#if app.shared.error}<p class="err" role="alert">{app.shared.error}</p>{/if}
+  {/if}
+  {#if usage && !app.shared.errorNeeds}
+    <div class="usage">
+      <div class="usage-row">
+        <span>Recordings</span>
+        <span class="role">{size(usage.used)} of {size(usage.limit)}{usage.scope === 'band' ? ' for your band' : ''}</span>
+      </div>
+      <div class="bar" role="meter" aria-label="Recordings used" aria-valuemin="0" aria-valuemax={usage.limit} aria-valuenow={usage.used}>
+        <span class:full={usedShare >= 0.9} style:width="{usedShare * 100}%"></span>
+      </div>
+      {#if usedShare >= 0.9}
+        <p class="note">
+          {usedShare >= 1 ? 'Your band’s recordings are full.' : 'Your band is close to its limit for recordings.'} Delete old takes to make room for
+          new ones.
+        </p>
+      {/if}
+    </div>
   {/if}
   {#if app.shared.members.length}
     <h3>People</h3>
@@ -224,6 +247,31 @@
   }
   .note {
     margin: 8px 0 0;
+  }
+  .usage {
+    margin-top: 14px;
+    font-size: 13px;
+  }
+  .usage-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .bar {
+    margin-top: 5px;
+    height: 6px;
+    border-radius: 3px;
+    background: var(--border);
+    overflow: hidden;
+  }
+  .bar span {
+    display: block;
+    height: 100%;
+    background: var(--accent);
+  }
+  .bar span.full {
+    background: var(--danger, #e5534b);
   }
   .rm {
     margin-left: auto;

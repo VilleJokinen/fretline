@@ -29,6 +29,8 @@ export interface AdminDeps {
   index: RoomIndex;
   /** What account deletion does to rooms (the same hook as a user's own delete). */
   deletingRooms: (accountId: string) => Promise<void>;
+  /** Each room's data about the account (the same hook as a user's own export). */
+  exportRooms?: (accountId: string) => Promise<Record<string, unknown>>;
 }
 
 type Json = (body: unknown, status?: number) => Response;
@@ -110,7 +112,8 @@ export async function handleAdmin(req: Request, parts: string[], deps: AdminDeps
         break;
       }
       case 'export': {
-        out = await accounts.exportData(await find(accounts, b.email));
+        const me = await find(accounts, b.email);
+        out = { ...(await accounts.exportData(me)), ...((await deps.exportRooms?.(me.account.id)) ?? {}) };
         break;
       }
       case 'delete': {
