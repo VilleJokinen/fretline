@@ -20,12 +20,37 @@ export interface OpenedInput {
   format?: string;
   /** What the browser actually gave us (getUserMedia settings), for Report a problem. */
   details?: string;
+  /** The channel the take is made of (0-based), null when channels are mixed. Absent: as asked. */
+  channel?: number | null;
+  /** The device's default format couldn't be used, so another was picked (desktop). */
+  fallback?: boolean;
+}
+
+/** What went wrong with an open input (recorder.rs `FaultKind`). */
+export type InputFaultKind = 'deviceLost' | 'busy' | 'invalidated' | 'stalled' | 'resumed' | 'permission' | 'glitch' | 'notice' | 'other';
+
+export interface InputFault {
+  kind: InputFaultKind;
+  message: string;
+  /** Recorder clock ms; 0 when unknown. */
+  atMs: number;
+}
+
+/** A take left on disk by a recording that was never saved (spool.rs). */
+export interface SpoolEntry {
+  id: string;
+  /** JSON the UI wrote while recording (SpoolMeta in session.svelte.ts), null if none yet. */
+  meta: string | null;
+  bytes: number;
+  ageSecs: number;
 }
 
 export interface RecordingInfo {
   frames: number;
   sampleRate: number;
   overruns: number;
+  /** Dropouts the driver reported (desktop). */
+  glitches?: number;
   stamps: [number, number][];
   beganAtMs: number;
 }
@@ -44,10 +69,20 @@ export interface RecorderBackend {
   open(device: string | null, channel: 'mix' | 'left' | 'right'): Promise<OpenedInput>;
   close(): Promise<void>;
   clockNow(): Promise<number>;
-  begin(): Promise<number>;
+  /** Start keeping samples; with `spoolId` the backend also writes them to disk as they arrive. */
+  begin(spoolId?: string): Promise<number>;
   end(): Promise<{ info: RecordingInfo; samples: ArrayBuffer }>;
   onLevel(fn: (l: InputLevel) => void): Promise<() => void>;
-  onError(fn: (message: string) => void): Promise<() => void>;
+  onError(fn: (fault: InputFault) => void): Promise<() => void>;
+  /** Save what the UI knows about a spooled take (where it belongs, how to place it). */
+  spoolMeta?(id: string, meta: string): Promise<void>;
+  /** Spooled takes that were never saved. */
+  spools?(): Promise<SpoolEntry[]>;
+  /** A spool's stamps and samples (spool.rs `pack`). */
+  spoolRead?(id: string): Promise<ArrayBuffer>;
+  spoolDiscard?(id: string): Promise<void>;
+  /** The newest input faults, oldest first (Report a problem). */
+  faults?(): Promise<InputFault[]>;
   read(songId: string, file: string): Promise<Uint8Array | null>;
   write(songId: string, file: string, bytes: Uint8Array): Promise<void>;
   delete(songId: string, file: string): Promise<void>;
