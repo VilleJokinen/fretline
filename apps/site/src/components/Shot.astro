@@ -1,0 +1,48 @@
+---
+// A screenshot of the app in a window-like frame. Files live in public/screenshots/ (scripts/screenshots.ts).
+interface Props {
+  src: string;
+  alt: string;
+  caption?: string;
+  eager?: boolean;
+}
+const { src, alt, caption, eager = false } = Astro.props;
+---
+
+<figure class="shot">
+  <div class="frame">
+    <img
+      src={src}
+      alt={alt}
+      width="1440"
+      height="900"
+      loading={eager ? 'eager' : 'lazy'}
+      decoding="async"
+      fetchpriority={eager ? 'high' : 'auto'}
+    />
+  </div>
+  {caption && <figcaption class="dim">{caption}</figcaption>}
+</figure>
+
+<style>
+  .shot {
+    margin: 0;
+  }
+  .frame {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    background: #121417;
+    box-shadow:
+      0 1px 0 rgb(255 255 255 / 0.04) inset,
+      0 24px 60px -20px rgb(0 0 0 / 0.55);
+  }
+  .frame img {
+    display: block;
+    width: 100%;
+  }
+  figcaption {
+    font-size: 0.9rem;
+    margin-top: 0.6rem;
+  }
+</style>

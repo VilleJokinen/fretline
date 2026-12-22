@@ -1,0 +1,23 @@
+{
+  "name": "@fretline/site",
+  "version": "0.0.0",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "dev": "bun --bun astro dev",
+    "build": "bun --bun astro build",
+    "preview": "bun --bun astro preview",
+    "check": "bun --bun astro check",
+    "screenshots": "bun scripts/screenshots.ts"
+  },
+  "dependencies": {
+    "astro": "7.5.2",
+    "marked": "18.4.2"
+  },
+  "devDependencies": {
+    "@astrojs/check": "0.9.12",
+    "prettier-plugin-astro": "1.1.2",
+    "typescript": "^6"
+  }
+}

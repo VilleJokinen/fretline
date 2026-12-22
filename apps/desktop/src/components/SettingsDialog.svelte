@@ -1,5 +1,16 @@
 <script lang="ts" module>
-  export type SettingsSection = 'general' | 'audio' | 'practice' | 'claude' | 'account' | 'sharing' | 'shortcuts' | 'updates' | 'help' | 'about';
+  export type SettingsSection =
+    | 'general'
+    | 'audio'
+    | 'practice'
+    | 'backup'
+    | 'claude'
+    | 'account'
+    | 'sharing'
+    | 'shortcuts'
+    | 'updates'
+    | 'help'
+    | 'about';
   /** The dialog reopens on the section used last (for this run of the app). */
   let lastSection: SettingsSection = 'general';
 </script>
@@ -17,6 +28,7 @@
     type ExtensionResult,
   } from '../runtime/connect.ts';
   import AboutSection from './AboutSection.svelte';
+  import BackupSection from './BackupSection.svelte';
   import ExtensionHelp from './ExtensionHelp.svelte';
   import HelpSection from './HelpSection.svelte';
   import type { App } from '../app.svelte.ts';
@@ -36,10 +48,6 @@
   });
 
   $effect(() => {
-    if (app.settingsOpen && app.settings.display.transcription) void app.rec?.refreshGuitarModel();
-  });
-
-  $effect(() => {
     if (app.settingsOpen && !dialog.open) dialog.showModal();
     if (!app.settingsOpen && dialog.open) dialog.close();
   });
@@ -49,6 +57,7 @@
     general: 'M4 6h16M4 12h16M4 18h10',
     audio: 'M11 5 6 9H3v6h3l5 4V5zM16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12',
     practice: 'M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
+    backup: 'M12 3v12M7 10l5 5 5-5M4 17v3h16v-3',
     claude: 'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6',
     account: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0',
     sharing: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 19a6 6 0 0 1 12 0M16 6a3 3 0 0 1 0 5M18 14a5 5 0 0 1 3 5',
@@ -61,6 +70,7 @@
     general: 'General',
     audio: 'Audio',
     practice: 'Practice',
+    backup: 'Backup',
     claude: 'Claude',
     account: 'Account',
     sharing: 'Sharing',
@@ -70,8 +80,9 @@
     about: 'About',
   };
   const sections = $derived(
-    (['general', 'audio', 'practice', 'claude', 'account', 'sharing', 'shortcuts', 'updates', 'help', 'about'] as const).filter(
-      (s) => (s !== 'updates' || app.updater) && (s !== 'claude' || app.claude),
+    (['general', 'audio', 'practice', 'backup', 'claude', 'account', 'sharing', 'shortcuts', 'updates', 'help', 'about'] as const).filter(
+      // Claude stays listed in the browser build, to say why it can't connect there.
+      (s) => (s !== 'updates' || app.updater) && (s !== 'backup' || app.backup),
     ),
   );
   let section = $state<SettingsSection>(lastSection);
@@ -405,52 +416,6 @@
           (v) => app.updateSettings((s) => (s.display.transcription = v)),
           'Adds Transcribe to tab on recorded takes. Rough drafts only; the results are often wrong.',
         )}
-        {#if app.settings.display.transcription && app.rec?.guitarModel}
-          {@const rec = app.rec}
-          {@const gm = rec.guitarModel!}
-          <div class="sounds" role="radiogroup" aria-label="Note model for Transcribe to tab">
-            <div class="sound" class:on={!rec.usesGuitarModel}>
-              <label class="name">
-                <input
-                  type="radio"
-                  name="transcribe-model"
-                  checked={!rec.usesGuitarModel}
-                  onchange={() => app.updateSettings((s) => (s.recording.transcribeModel = 'basic-pitch'))}
-                />
-                Basic Pitch <span class="sub">· built in, fast</span>
-              </label>
-            </div>
-            <div class="sound" class:on={rec.usesGuitarModel}>
-              {#if gm.installed}
-                <label class="name">
-                  <input
-                    type="radio"
-                    name="transcribe-model"
-                    checked={rec.usesGuitarModel}
-                    onchange={() => app.updateSettings((s) => (s.recording.transcribeModel = 'guitar'))}
-                  />
-                  Guitar model <span class="sub">· {mb(gm.total)} MB, more accurate, slower</span>
-                </label>
-                <button class="small" onclick={() => void rec.removeGuitarModel()} aria-label="Remove the guitar model">Remove</button>
-              {:else}
-                <span class="name"><span>Guitar model <span class="sub">· more accurate on guitar, 10–30 s per minute of audio</span></span></span>
-                <button class="small" disabled={rec.guitarModelProgress !== null} onclick={() => void rec.downloadGuitarModel()}>
-                  {rec.guitarModelProgress !== null
-                    ? `Downloading… ${Math.round(rec.guitarModelProgress * 100)} %`
-                    : gm.partial > 0
-                      ? `Resume download (${mb(gm.total - gm.partial)} MB left)`
-                      : `Download (${mb(gm.total)} MB)`}
-                </button>
-              {/if}
-            </div>
-          </div>
-          <p class="sub">
-            The guitar model is Riley, Edwards and Dixon's high-resolution guitar transcription model (ICASSP 2024), MIT licence. It was
-            trained on data that only allows non-commercial use (MAESTRO piano recordings and François Leduc's jazz guitar transcriptions),
-            so use it for your own playing. On clean guitar recordings it scored 93 against Basic Pitch's 79 (note F1
-            in docs/19). It runs on this computer; nothing is uploaded.
-          </p>
-        {/if}
         <h4>Library</h4>
         {@render toggle('Show the demo songs', app.settings.library.showExamples, (v) =>
           app.updateSettings((s) => (s.library.showExamples = v)),
@@ -660,6 +625,17 @@
             <option value="stop">stop</option>
           </select>.
         </div>
+      {:else if current === 'backup' && app.backup}
+        <BackupSection backup={app.backup} />
+      {:else if current === 'claude' && !app.claude}
+        <p class="sub">Claude can write songs straight into your Fretline library, read them back and drive playback.</p>
+        <p class="warn-note">
+          <strong>Not in the browser version.</strong> Claude talks to Fretline through a small server (MCP) running on your computer, and a web
+          page can't start one or be reached by it. Connecting Claude needs the Fretline desktop app for Windows.
+        </p>
+        <p class="sub">
+          Songs Claude wrote elsewhere still open here: export them as .fretline or Song JSON files and import them into the library.
+        </p>
       {:else if current === 'claude'}
         <p class="sub">Let Claude write songs straight into your library. Pick the app you use.</p>
         {#if connect}
@@ -1093,6 +1069,14 @@
     margin: 0;
     font-size: 12px;
     color: var(--danger);
+  }
+  .warn-note {
+    margin: 0;
+    font-size: 13px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface2);
   }
   .ok {
     font-size: 12px;

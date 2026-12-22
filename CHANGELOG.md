@@ -6,12 +6,17 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Added
 
+- Sync server: Pro and Bands bought through Polar unlock on the account. A signed Polar webhook sets the entitlements (purchase, renewal, cancellation, past due with a 7-day grace, revocation, refunds), finds the account by the checkout's account id or the email, and a purchase made before signing up is picked up at the first sign-in.
 - Settings → About: version, copyright and licence, and a searchable list of every third-party component in the build with its licence text and notices.
 - `THIRD_PARTY_NOTICES.txt` with the licence texts and notices of everything Fretline ships (npm packages, Rust crates, the Basic Pitch model and its NOTICE, alphaTab with its source link, the Bravura font, the SONiVOX SoundFont, TinySoundFont and SFZero, and the Bun runtime in the MCP server binary). Generated at build time, installed next to the app, served with the web build, and attached to the MCP server release and the `.mcpb`.
 - `bun test` fails when a shipped dependency is missing from the notices or uses a licence outside the allowlist; `bun run notices:cargo` refreshes the Rust list after a `Cargo.lock` change.
 - Copyright line in the README and the About screen.
 - First-run tips in Play mode: how to loop a part and slow it down, one step at a time. They go away for good once you have looped a part at another speed, or with Got it (Settings → General → Loop and speed tips brings them back).
 - The library shows Open a demo song and Import a file while you have no songs of your own, and lists the demos under a Demo songs heading of their own, with Hide.
+- Browser version: Settings → Backup. Back up all songs (with their takes and backing tracks) to one `.fretline-backup` file and restore it; restoring skips songs the library already has. The browser is asked to keep Fretline's data (persistent storage), and the section shows whether it does and how much space is used.
+- Browser version: a warning above the library, until dismissed, that clearing browsing data deletes the songs, a reminder to back up when songs have gone two weeks without a backup (at most every two weeks), and in Safari a note about its 7-day storage rule and Add to Dock.
+- Browser version: installable as an app (web app manifest) and opens offline (service worker caching the app files).
+- Browser version: Settings → Claude explains that connecting Claude needs the desktop app, and the Recording popover says browser recording has more delay and no driver choice.
 
 ### Changed
 
@@ -24,10 +29,12 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - The score no longer gains a sideways scrollbar when it grows taller than the view at startup.
 - Settings → Help → Report a problem: builds a short report (app version, system, audio setup, recent errors, last crash) that you read and can edit, then Copy or Email support. Nothing is sent automatically. The support address is still a placeholder.
 - Crash capture: Rust panics go to `logs/crash.log`, and JS errors, unhandled rejections and console warnings to `logs/app.log` (the browser build keeps recent errors in the browser). Emails, tokens and user names in paths are removed before anything is written. After a crash, the next start offers to report it.
+- Browser version: an Ogg backing clip the browser can't decode (Safari) says so instead of calling the file damaged, and a browser without raw-deflate decompression gets an update-your-browser message for compressed zip files.
 
 ### Removed
 
 - macOS and Linux desktop builds, for now. 0.13.0 is the last release with them. Use the browser version on those platforms.
+- The optional guitar note model (guitar-fl) for Transcribe to tab, and its option in Settings > General > Experimental. Its training data only allows non-commercial use. Transcription uses the built-in Basic Pitch model again; a downloaded copy of the guitar model is deleted when the app next starts.
 
 ## [0.13.0] - 2026-12-19
 

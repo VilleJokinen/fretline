@@ -1,0 +1,141 @@
+---
+import Base from '../layouts/Base.astro';
+import { LINKS, PRODUCT_NAME, SYSTEM_REQUIREMENTS } from '../site.config.ts';
+
+const waitlistOpen = LINKS.macWaitlistEndpoint !== '';
+---
+
+<Base title="Download" description={`Download ${PRODUCT_NAME} for Windows, or open it in your browser on Mac and Linux.`}>
+  <div class="wrap">
+    <header class="head">
+      <h1>Download</h1>
+      <p class="lead">Get the Windows app, or use the browser version on any computer. Both are free to start and open the same songs.</p>
+    </header>
+
+    <div class="options">
+      <section class="card option" aria-labelledby="win">
+        <h2 id="win">Windows</h2>
+        <p class="dim">The full app, with low-latency recording from your audio interface and automatic updates.</p>
+        <a class="btn primary" href={LINKS.windowsInstaller}>
+          Download for Windows
+        </a>
+        <h3>System requirements</h3>
+        <ul>
+          {SYSTEM_REQUIREMENTS.windows.map((r) => (
+            <li>{r}</li>
+          ))}
+        </ul>
+      </section>
+
+      <section class="card option" aria-labelledby="web">
+        <h2 id="web">Browser version</h2>
+        <p class="dim">For Mac and Linux, or any computer where you can’t install apps. Nothing to download.</p>
+        <a class="btn" href={LINKS.webApp}>
+          Open in browser
+        </a>
+        <h3>System requirements</h3>
+        <ul>
+          {SYSTEM_REQUIREMENTS.browser.map((r) => (
+            <li>{r}</li>
+          ))}
+        </ul>
+        <p class="dim small">
+          A few things work differently in the browser. <a href="/help/#browser">See what the browser version can’t do</a>.
+        </p>
+      </section>
+    </div>
+
+    <section class="card mac" aria-labelledby="mac">
+      <div>
+        <h2 id="mac">Want a Mac app?</h2>
+        <p class="dim">Leave your email and we’ll write once when there is a Mac app. Nothing else.</p>
+      </div>
+      <form method="post" action={waitlistOpen ? LINKS.macWaitlistEndpoint : undefined}>
+        <fieldset disabled={!waitlistOpen}>
+          <legend class="visually-hidden">Mac app waiting list</legend>
+          <label for="mac-email">Email</label>
+          <div class="row">
+            <input id="mac-email" name="email" type="email" autocomplete="email" required placeholder="you@example.com" />
+            <button class="btn primary" type="submit">
+              Let me know
+            </button>
+          </div>
+          {!waitlistOpen && <p class="dim small">The list isn’t open yet. Check back soon.</p>}
+        </fieldset>
+      </form>
+    </section>
+  </div>
+</Base>
+
+<style>
+  .head {
+    padding-top: clamp(2rem, 5vw, 3.5rem);
+  }
+  .options {
+    display: grid;
+    gap: 1.25rem;
+    grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr));
+    margin-top: 2rem;
+  }
+  .option h2 {
+    margin-top: 0;
+  }
+  .option h3 {
+    font-size: 0.85rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-dim);
+    margin-top: 1.75rem;
+  }
+  .option ul {
+    padding-left: 1.2rem;
+    margin: 0;
+  }
+  .option li {
+    margin: 0.3rem 0;
+  }
+  .small {
+    font-size: 0.9rem;
+  }
+  .mac {
+    margin-top: 1.25rem;
+    display: grid;
+    gap: 1rem 2rem;
+    grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+    align-items: center;
+  }
+  .mac h2 {
+    margin-top: 0;
+  }
+  fieldset {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+  }
+  label {
+    display: block;
+    font-weight: 600;
+    margin-bottom: 0.4rem;
+  }
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+  }
+  input {
+    flex: 1 1 14rem;
+    min-height: 44px;
+    font: inherit;
+    color: var(--text);
+    background: var(--bg);
+    border: 1px solid var(--control-border);
+    border-radius: 8px;
+    padding: 0.5rem 0.75rem;
+  }
+  fieldset:disabled input,
+  fieldset:disabled .btn {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+</style>

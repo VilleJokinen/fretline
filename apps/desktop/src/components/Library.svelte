@@ -1,6 +1,7 @@
 <script lang="ts">
   import { validate } from '@fretline/song-core';
   import type { App } from '../app.svelte.ts';
+  import BackupNotice from './BackupNotice.svelte';
   import { parseQuery, practicedLabel, type SongEntry } from '../library/library.ts';
   import { LIBRARY_SORTS, type LibrarySort } from '../settings/settings.ts';
   import TagsDialog from './TagsDialog.svelte';
@@ -33,6 +34,10 @@
 
   // Right-click menus (docs/23): the same commands the row buttons and the palette run.
   // Built when a menu opens, so it reflects the settings at that moment.
+  function openBackupSettings() {
+    app.settingsPage = 'backup';
+    app.settingsOpen = true;
+  }
   const buildHost = (): LibraryMenuHost => ({
     open: (e) => app.open(e),
     startRename,
@@ -58,6 +63,7 @@
     copyShared: (e) => app.shared.copy(e.id),
     askLeave: (e) => (leaving = e.id),
     pickFile: () => app.pickFile(),
+    backup: app.backup ? openBackupSettings : undefined,
     newSong: app.settings.display.tabEditor ? () => app.run('newSong') : undefined,
     get sort() {
       return app.settings.library.sort;
@@ -200,6 +206,9 @@
         <button class="chip" onclick={() => app.toggleTag(t.tag)} aria-label="Remove tag filter {t.tag}">#{t.tag} ×</button>
       {/each}
     </div>
+  {/if}
+  {#if app.backup}
+    <BackupNotice backup={app.backup} openSettings={openBackupSettings} />
   {/if}
   <ul use:contextMenu={listMenu}>
     <li class="group">

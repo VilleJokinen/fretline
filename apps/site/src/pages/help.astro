@@ -1,0 +1,196 @@
+---
+import Base from '../layouts/Base.astro';
+import { LINKS, PRODUCT_NAME, SUPPORT_EMAIL } from '../site.config.ts';
+
+const toc = [
+  { id: 'start', label: 'Getting started' },
+  { id: 'audio', label: 'Audio interface tips' },
+  { id: 'browser', label: 'What the browser version can’t do' },
+  { id: 'faq', label: 'Common questions' },
+  { id: 'contact', label: 'Contact support' },
+];
+---
+
+<Base
+  title="Help"
+  description={`Getting started with ${PRODUCT_NAME}, audio interface tips, browser version limits and how to reach support.`}
+>
+  <div class="wrap layout">
+    <aside class="toc" aria-labelledby="toc-h">
+      <h2 id="toc-h">On this page</h2>
+      <ul>
+        {toc.map((t) => (
+          <li>
+            <a href={`#${t.id}`}>{t.label}</a>
+          </li>
+        ))}
+      </ul>
+    </aside>
+
+    <article class="prose">
+      <h1>Help</h1>
+      <p class="lead">
+        The short version of everything. Can’t find it here? <a href="#contact">Write to us</a>.
+      </p>
+
+      <h2 id="start">Getting started</h2>
+      <ol>
+        <li>
+          <a href="/download/">Download the Windows app</a>, or <a href={LINKS.webApp}>open the browser version</a> on a Mac or Linux
+          computer.
+        </li>
+        <li>
+          Open a demo song from the library on the left, or press <strong>Import</strong> to add a Guitar Pro, MusicXML or alphaTex file.
+        </li>
+        <li>
+          Press <kbd>Space</kbd> to play. Click a section name in the bar under the score to loop it.
+        </li>
+        <li>
+          Use <strong>−</strong> and <strong>+</strong> to slow down or speed up, or turn on <strong>Trainer</strong> to raise the tempo as
+          you get it right.
+        </li>
+        <li>
+          To write, switch to <strong>Edit</strong> (top right), pick a track, and type fret numbers. Arrow keys move the caret.
+        </li>
+        <li>
+          To record, open <strong>Tracks</strong>, choose your input, and press <strong>Record</strong>.
+        </li>
+      </ol>
+      <p>
+        To work on a song with your band, right-click it in the library and choose <strong>Make shared</strong>, then send your bandmates
+        the invite link.
+      </p>
+
+      <h2 id="audio">Audio interface tips</h2>
+      <ul>
+        <li>
+          <strong>Monitor through your interface.</strong> Plug your headphones into the interface and use its direct monitoring to hear
+          your guitar. {PRODUCT_NAME} doesn’t play your input back to you, so you hear yourself with no delay.
+        </li>
+        <li>
+          <strong>Use one device for in and out.</strong> Set your interface as the Windows output device too, so the song and your playing
+          reach your ears through the same headphones.
+        </li>
+        <li>
+          <strong>Pick the right channel.</strong> If your guitar is on input 1, choose <em>Left / input 1</em> instead of the mono mix, so
+          the take isn’t half as loud.
+        </li>
+        <li>
+          <strong>Set the level before you record.</strong> Strum hard and watch the meter: it should stay out of the red. Turn the gain on
+          the interface, not in Windows.
+        </li>
+        <li>
+          <strong>Takes a little late?</strong> Every interface adds a few milliseconds. Open the take and nudge its offset, or press{' '}
+          <strong>Auto-align</strong>. Click <strong>Use for new takes</strong> and later takes on that interface start with the same
+          offset.
+        </li>
+        <li>
+          <strong>Close other audio apps</strong> (DAWs, video calls) if the input won’t open. Some drivers allow only one app at a time.
+        </li>
+      </ul>
+
+      <h2 id="browser">What the browser version can’t do</h2>
+      <p>The browser version is the same app, with the limits a web page has:</p>
+      <ul>
+        <li>
+          <strong>Songs live in that browser.</strong> They aren’t files on your disk, and clearing site data deletes them. Export or share
+          your songs to keep a copy.
+        </li>
+        <li>
+          <strong>No Claude connection.</strong> Claude Desktop connects only to the Windows app.
+        </li>
+        <li>
+          <strong>Recording goes through the browser.</strong> You choose the input in the browser’s own permission prompt, and timing may
+          need a bigger offset nudge than in the Windows app.
+        </li>
+        <li>
+          <strong>Some audio formats depend on the browser.</strong> Firefox and Safari can’t open every M4A or FLAC backing track that
+          Chrome can.
+        </li>
+        <li>
+          <strong>Exports download</strong> instead of going to a folder you pick.
+        </li>
+      </ul>
+
+      <h2 id="faq">Common questions</h2>
+      <h3>Which files can I import?</h3>
+      <p>
+        Guitar Pro (.gp, .gpx, .gp5, .gp4, .gp3), MusicXML (.musicxml, .mxl, .xml) and alphaTex (.atex). Songs you share come as one{' '}
+        <code>.fretline</code> file, with the takes inside if you choose.
+      </p>
+      <h3>Is the Claude connection required?</h3>
+      <p>
+        No. Everything works without it. If you use Claude Desktop, you can connect it in Settings → Claude so Claude can write songs and
+        exercises straight into the app.
+      </p>
+      <h3>Where are my songs stored?</h3>
+      <p>
+        On your own computer. Shared songs are also kept on our server so your band can reach them, and you can make a local copy at any
+        time.
+      </p>
+      <h3>What happens to my songs if I stop paying?</h3>
+      <p>
+        Nothing. Songs are never locked behind a plan. See <a href="/pricing/">pricing</a>.
+      </p>
+
+      <h2 id="contact">Contact support</h2>
+      <p>
+        Email <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>. Tell us your app version (Settings → About), whether you use the
+        Windows app or the browser version, and what happened. A screenshot helps.
+      </p>
+    </article>
+  </div>
+</Base>
+
+<style>
+  .layout {
+    display: grid;
+    gap: 2rem;
+    padding-top: clamp(2rem, 5vw, 3.5rem);
+  }
+  @media (min-width: 60rem) {
+    .layout {
+      grid-template-columns: 14rem minmax(0, 1fr);
+      gap: 3rem;
+    }
+    .toc {
+      position: sticky;
+      top: 5rem;
+      align-self: start;
+    }
+  }
+  .toc h2 {
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-dim);
+    margin: 0.5rem 0;
+  }
+  .toc ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .toc a {
+    display: block;
+    padding: 0.35rem 0;
+    color: var(--text);
+    text-decoration: none;
+  }
+  .toc a:hover {
+    color: var(--accent);
+  }
+  kbd {
+    font-family: var(--mono);
+    font-size: 0.85em;
+    border: 1px solid var(--border);
+    border-bottom-width: 2px;
+    border-radius: 4px;
+    padding: 0.05em 0.4em;
+    background: var(--surface2);
+  }
+  .prose h2 {
+    padding-top: 1rem;
+    border-top: 1px solid var(--border);
+  }
+</style>
