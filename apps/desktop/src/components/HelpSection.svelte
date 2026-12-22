@@ -3,7 +3,7 @@
 <script lang="ts">
   import type { App } from '../app.svelte.ts';
   import { PACK } from '../player/soundfonts.ts';
-  import { SUPPORT_EMAIL, SUPPORT_EMAIL_IS_PLACEHOLDER } from '../support/address.ts';
+  import { SUPPORT_EMAIL } from '../support/address.ts';
   import { APP_VERSION, collectReport, diagnosticsBackend, errorText, mailtoLink } from '../support/diagnostics.ts';
   import { inputReportLines } from '../support/inputReport.ts';
   import { registerSecret } from '../support/scrub.ts';
@@ -15,7 +15,6 @@
   let report = $state('');
   let busy = $state(false);
   let status = $state<{ text: string; bad?: boolean } | null>(null);
-  const showPlaceholderNote = SUPPORT_EMAIL_IS_PLACEHOLDER && import.meta.env.DEV;
 
   async function prepare() {
     busy = true;
@@ -54,6 +53,7 @@
   }
 
   async function email() {
+    if (!SUPPORT_EMAIL) return;
     await copy();
     const url = mailtoLink(SUPPORT_EMAIL, report, description);
     try {
@@ -95,13 +95,13 @@
   </label>
   <div class="actions">
     <button onclick={copy}>Copy</button>
-    <button onclick={email}>Email support</button>
+    {#if SUPPORT_EMAIL}<button onclick={email}>Email support</button>{/if}
   </div>
+  {#if !SUPPORT_EMAIL}
+    <p class="sub">Support by email isn't set up yet. Press Copy, and send the report to the person who gave you Fretline.</p>
+  {/if}
 {/if}
 {#if status}<p class={status.bad ? 'warn' : 'ok'} role="status">{status.text}</p>{/if}
-{#if showPlaceholderNote}
-  <p class="warn">Dev build: the support address is still the placeholder {SUPPORT_EMAIL} (src/support/address.ts).</p>
-{/if}
 
 <h4>Logs</h4>
 {#if desktop}

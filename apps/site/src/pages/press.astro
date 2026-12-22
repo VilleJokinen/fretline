@@ -159,7 +159,8 @@ const proNow = LAUNCH_OFFER ? PRICES.proLaunch : PRICES.pro;
 
   <h2 id="contact">Contact</h2>
   <p>
-    Press and partnerships: <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
+    Press and partnerships:{' '}
+    {SUPPORT_EMAIL ? <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> : 'the contact address isn’t set up yet'}.
   </p>
 </Doc>
 

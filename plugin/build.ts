@@ -16,6 +16,7 @@ import { $ } from 'bun';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { writeNotices } from '../licenses/notices.ts';
+import { SUPPORT_EMAIL } from '../support-address.ts';
 import { connect, tempRoot } from '../packages/mcp-server/test/helpers.ts';
 
 const HERE = import.meta.dir;
@@ -30,7 +31,6 @@ export interface Product {
   DOWNLOAD_URL: string;
   PLUGIN_REPO: string;
   SUPPORT_URL: string;
-  SUPPORT_EMAIL: string;
   PRIVACY_URL: string;
   LICENSE: string;
 }
@@ -153,6 +153,7 @@ export async function buildPlugin(product: Product, out?: string): Promise<Repor
     else if (k !== 'PUBLISHER' && k !== 'LICENSE' && product[k] === PLACEHOLDER[k])
       report.warnings.push(`${k} is still the placeholder "${product[k]}"`);
   }
+  if (!SUPPORT_EMAIL) report.warnings.push('SUPPORT_EMAIL is still the placeholder: set it in support-address.ts');
   for (const k of ['WEBSITE', 'DOWNLOAD_URL', 'SUPPORT_URL', 'PRIVACY_URL'] as const)
     if (!product[k].startsWith('https://')) report.blockers.push(`${k} must be an https:// URL`);
   if (/\bclaude\b/i.test(product.PRODUCT_SLUG)) report.warnings.push('the plugin name contains "claude"');
@@ -165,6 +166,8 @@ export async function buildPlugin(product: Product, out?: string): Promise<Repor
   const isGpl = product.LICENSE.startsWith('GPL-3.0');
   const values: Record<string, string> = {
     ...product,
+    // After ...product, so an old product.json can't name a different address than the app and the site.
+    SUPPORT_EMAIL: SUPPORT_EMAIL ?? '(support address not set yet)',
     VERSION: version,
     PLUGIN_REPO_URL: `https://github.com/${product.PLUGIN_REPO}`,
     TOOLS: server.tools,

@@ -141,8 +141,15 @@ const toc = [
 
       <h2 id="contact">Contact support</h2>
       <p>
-        Email <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>. Tell us your app version (Settings → About), whether you use the
-        Windows app or the browser version, and what happened. A screenshot helps.
+        {SUPPORT_EMAIL ? (
+          <>
+            Email <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
+          </>
+        ) : (
+          'Support by email isn’t set up yet. When it is, the address will be here.'
+        )}{' '}
+        Tell us your app version (Settings → About), whether you use the Windows app or the browser version, and what happened. A screenshot
+        helps.
       </p>
     </article>
   </div>
