@@ -46,7 +46,7 @@ Checked from `bun.lock` (walking the production dependency tree of `apps/desktop
 | `svelte` runtime (compiled into the bundle) | MIT | |
 | `@tauri-apps/api` | Apache-2.0 OR MIT | |
 | `zod`, `ulid` | MIT | |
-| `@modelcontextprotocol/server` 2.4.0, `core` | Apache-2.0 | MCP server |
+| `@modelcontextprotocol/server` 2.6.0, `core` | Apache-2.0 | MCP server |
 | `onnxruntime-web` 1.31.1 (+ `onnxruntime-common`, `flatbuffers`, `long`, `protobufjs` and `@protobufjs/*`, `guid-typescript`, `platform`) | MIT, Apache-2.0, BSD-3-Clause, ISC | Web build only; desktop transcribes in Rust |
 | `stb-vorbis` 0.0.8 | Apache-2.0 | |
 | `fflate`, `nanoid`, `picocolors` | MIT / ISC | |
