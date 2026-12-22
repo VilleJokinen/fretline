@@ -32,7 +32,10 @@
 | 29 | [Band rooms on accounts (D3 design)](29-band-rooms.md) | Rooms need Bands, members are accounts: invites, new devices, old rooms' grace period, remove and transfer, read-only when Bands lapses, rate limits |
 | 31 | [Pro features](31-pro.md) | Which features need Pro, the launch switch, the upgrade prompt, never locking out songs or takes |
 | 32 | [The browser version](32-browser-version.md) | Where browser songs live, backups and restore, persistent storage, what the browser can't do, install/offline, Safari audit and Mac test checklist |
+| 33 | [Microsoft Store (MSIX)](33-microsoft-store.md) | Building the MSIX package, sideload testing, how the packaged app differs, test results, Partner Center submission steps |
+| 34 | [Review Claude's edits](34-review-claude-edits.md) | Claude's edits to a shared song as a local draft you accept or discard before the band gets it |
 | – | [Setup guide](setup-guide.md) | Step-by-step: Claude Desktop, MCP extension, better sounds |
+| – | [Help pages](help/) | For users, ready for the website: audio interfaces tried so far, recording troubleshooting |
 | — | [ADRs](adr/) | Architecture decision records |
 
 ## Conventions

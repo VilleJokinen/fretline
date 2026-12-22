@@ -38,6 +38,10 @@ Secrets, per environment (`bunx wrangler@4.173.1 secret put <NAME> --env <stagin
 
 Without `ENTITLEMENT_KEY` or `RESEND_API_KEY` accounts answer 503; without `POLAR_WEBHOOK_SECRET` the webhook does; without `ADMIN_TOKEN` the support tools answer 404. Each environment lists them under `secrets.required`.
 
+`ADMIN_TOKEN` also opens the operator's backup and restore calls under `/admin/` ([Upkeep, backups and restore](#upkeep-backups-and-restore-d5)); without it they answer 404 too.
+
+The backups bucket of each environment needs a lifecycle rule so old copies (and those of deleted rooms and accounts) go after 35 days: `bunx wrangler@4.173.1 r2 bucket lifecycle add fretline-backups-<staging|production> expire-35d --expire-days 35 --jurisdiction eu`.
+
 For local development none are needed. To try one locally, copy `.dev.vars.example` to `.dev.vars` (ignored by git) and uncomment the line.
 
 ## HTTP API
@@ -67,6 +71,7 @@ All bodies are JSON. `key` is a device key, returned when a room is created or j
 | `GET /api/rooms/:room/takes/:song/:take` (header `Authorization: Bearer <key>`) | | the WAV |
 | `POST /api/rooms/:room/takes/:song/:take` | `{ key, name?, offsetMs? }` (whoever recorded it, or the owner) | the take's info |
 | `DELETE /api/rooms/:room/takes/:song/:take` | `{ key }` (whoever recorded it, or the owner) | `{ ok }` |
+| `POST /api/rooms/:room/usage` | `{ key }` | `{ scope: 'band' \| 'room', used, limit, takes: { count, bytes }, data }`: recordings against the quota (bytes) |
 
 `profile` is `{ id, name, color }` from settings.json. Invites default to 7 days and 10 uses (at most 30 days and 50 uses). Roles: owner, editor (the default) and viewer.
 
@@ -90,7 +95,7 @@ Optional accounts for Pro and Bands ([docs/28](../../docs/28-accounts.md)). `ses
 | `POST /api/auth/signout` (session) | `{ all?: boolean }` | `{ ok }` |
 | `GET /api/account` (session) | | `{ account, sessions }` |
 | `POST /api/account/cert` (session) | | `{ cert }` |
-| `GET /api/account/export` (session) | | everything kept about the account (GDPR) |
+| `GET /api/account/export` (session) | | everything kept about the account (GDPR), with `rooms`: each room's member, takes recorded, notes written and number of edits, and what the rooms it owns hold |
 | `GET /api/account/rooms` (session) | | `{ rooms: [{ room, member, role }] }`: the rooms the account is in |
 | `DELETE /api/account` (session) | `{ code }` (a delete code) | `{ ok }` |
 
@@ -194,7 +199,78 @@ Messages are `ClientMsg` and `ServerMsg` in `packages/song-core/src/live/protoco
 - `note { song, note }` adds or changes a note on a bar, `noteDelete { song, id }` deletes one → `notes { song, notes }` to everyone following the song (also sent after catch-up), or `noteError` to the sender alone. Anyone, viewers too, writes and resolves notes; only the writer edits the text; the writer or the owner deletes.
 - `open` / `close` follow or unfollow a song; `ping` → `pong`.
 
-Limits: 50,000 ops and 4 MB per batch, 24 MB of keys per song, 200 songs and 32 members per room, about 40 messages per second per connection. Notes: 500 per song, 2000 characters each. Takes: 90 MB each (about 10 minutes of the app's mono 24-bit WAV), 500 per song, 10 GB per room.
+Limits: 50,000 ops and 4 MB per batch, 24 MB of keys per song, 200 songs per room, about 40 messages per second per connection. Notes: 500 per song, 2000 characters each. Takes: 90 MB each (about 10 minutes of the app's mono 24-bit WAV), 500 per song. People per room and the recordings quota: see Quotas.
+
+## Quotas (D4)
+
+Recordings are the one cost that grows with use (R2, about $0.015 per GB-month), so they have a quota. Set in `wrangler.jsonc` `vars`:
+
+| Var | Default | What |
+|---|---|---|
+| `TAKES_QUOTA_GB` | 10 | Recordings a **band** keeps. A band is everything its owner shares: the quota covers all the rooms the owner's account owns together, so sharing more songs doesn't multiply it. A room with no owner account (no accounts on the server, or an old unclaimed room) has this much on its own. |
+| `MEMBERS_PER_ROOM` | 16 | People in one shared song (at most 32). |
+| `ROOMS_PER_OWNER` | 100 | Shared songs one account owns. |
+| `HISTORY_DAYS` | 90 | Edit history kept per song (see Upkeep). |
+
+- One band gets more room by hand: `bunx wrangler@4.173.1 d1 execute fretline-accounts --remote --command "INSERT OR REPLACE INTO quotas (account, takes_bytes) VALUES ('<account id>', 50000000000)"`.
+- Full: the upload answers `507 "Your band has used its 10 GB for recordings. Delete some old takes to share new ones."`, which the app shows on the take. The Share link dialog shows the band's use from `POST …/usage`, and warns from 90 %.
+- How it is counted: each room reports its takes' bytes (`X-Room-Bytes`) on every take change; the Worker keeps them in `rooms.bytes` in D1 and, on an upload, tells the room how much of the band's quota the other rooms leave it (`X-Takes-Quota`, `X-Takes-Room-Max`, set only by the Worker). Two uploads at the same moment to different rooms can go over by at most one take each.
+- Rate limits on top of docs/29's: 300 take uploads a day per room, 300 old versions an hour per room (each replays the log). Accounts only.
+
+## Upkeep, backups and restore (D5)
+
+**History.** Each room sets a daily alarm. It drops edit batches older than `HISTORY_DAYS`, but always keeps each song's latest 2000 (what a reconnecting client catches up from). The song itself is in `state` and never needs the log. History shows versions from the oldest kept batch on; older ones answer `410 "That version is older than the history kept (90 days)."`. A client further behind than the oldest kept batch gets a snapshot. A batch resent after more than 90 days and 2000 later edits would no longer be recognised as a duplicate; no client holds unsent edits that long.
+
+**What is backed up, and where.**
+
+| Data | First way back | Second copy |
+|---|---|---|
+| Accounts (D1) | D1 Time Travel: any minute of the last 30 days, built in | The cron's nightly SQL dump: `fretline-backups-<env>/accounts/<date>.sql` |
+| Rooms (Durable Objects) | Durable Object point-in-time recovery, 30 days (`/admin/…/rewind`) | Daily snapshot when the room changed, and weekly when it didn't: `fretline-backups-<env>/rooms/<room>/<time>/` (parts and a `manifest.json`) |
+| Takes' audio (R2) | Not copied. R2 keeps objects durably; a take deleted by its owner is gone | |
+
+The lifecycle rule ([Environments and secrets](#environments-and-secrets)) removes copies after 35 days, so deleted rooms and accounts leave the backups within 35 days (docs/28 §8).
+
+**Operator API.** `Authorization: Bearer <ADMIN_TOKEN>`. Not for the app; 404 without the secret.
+
+| Call | Body | Returns |
+|---|---|---|
+| `GET /admin/rooms/:room/export` | | the room as NDJSON (header, one line per row, end line) |
+| `POST /admin/rooms/import` | a dump | restores it into a **new** room: `{ room, from, rows, members, missingAudio }` |
+| `POST /admin/rooms/:room/import[?replace=1]` | a dump | into this room (must be empty unless `replace=1`) |
+| `POST /admin/rooms/:room/backups` | `{}` | `{ snapshots }`, newest first |
+| `POST /admin/rooms/:room/restore` | `{ snapshot, replace? }` | restores an R2 snapshot into this room |
+| `POST /admin/rooms/:room/backup` | `{}` | snapshot now |
+| `POST /admin/rooms/:room/upkeep` | `{}` | prune and snapshot now (what the alarm does) |
+| `POST /admin/rooms/:room/rewind` | `{ at }` (ms, last 30 days) | Durable Object point-in-time recovery: the room restarts as it was at `at` |
+| `POST /admin/accounts/backup` | `{}` | the accounts SQL dump to R2 now |
+
+A restore keeps members, device keys, invites, songs, history, takes and notes, so every device carries on with its old key. Connected apps are disconnected and catch up from the restored room. Takes whose audio is no longer in R2 are unlisted (`missingAudio`). A room restored under a new id replaces the old one in the accounts index; its takes' audio stays under the old room's R2 prefix, so never restore a copy under a new id while the old room is still in use (deleting one would delete the other's audio).
+
+### Restore runbook
+
+Do these in order. Keep the `ADMIN_TOKEN` in the environment, not on the command line: `$env:FRETLINE_ADMIN_TOKEN = '…'` (PowerShell).
+
+1. **One room broke or lost something** (a bad edit, deleted songs): rewind it to just before. `curl -X POST https://<server>/admin/rooms/<room>/rewind -H "Authorization: Bearer $env:FRETLINE_ADMIN_TOKEN" -d '{"at": <ms>}'`. Bandmates' apps reconnect and catch up.
+2. **Rewind isn't possible** (over 30 days, or the room was deleted): list its snapshots (`POST /admin/rooms/<room>/backups`), then `POST /admin/rooms/<room>/restore { "snapshot": "rooms/<room>/<time>/", "replace": true }`. A deleted room restores into its own id the same way (without `replace`). Bandmates whose app already turned it into a personal copy get it back with **Settings → Account → Get my shared songs**.
+3. **The accounts database broke**: `bunx wrangler@4.173.1 d1 time-travel restore fretline-accounts-<env> --env <env> --timestamp <ISO time>` (D1 Time Travel). Past 30 days, or the database is gone: create a new one and put its id in `wrangler.jsonc`, then `bunx wrangler@4.173.1 r2 object get fretline-backups-<env>/accounts/<date>.sql --file accounts.sql --jurisdiction eu` and `bunx wrangler@4.173.1 d1 execute fretline-accounts-<env> --env <env> --remote --file accounts.sql`. The dump creates the tables and replaces rows with the same key, so it also fills an empty database made by the Worker. Sessions come back too: nobody has to sign in again.
+4. **Everything** (a new Cloudflare account): accounts first (3), then each room from its newest snapshot with `bun scripts/room-backup.ts import` into a new room. The rooms get new ids, so bandmates use **Settings → Account → Get my shared songs** to fetch them again; the takes' audio has to be copied between the R2 buckets by hand first, or the takes are unlisted.
+5. After any restore: `POST /admin/rooms/<room>/upkeep` writes a fresh snapshot.
+
+**Checking a backup in a fresh local server** (do this after changing the dump format, and now and then):
+
+```sh
+cd apps/sync
+bun run dev                                            # server A on :8787, ADMIN_TOKEN dev-admin
+bunx wrangler@4.173.1 dev --port 8788 --inspector-port 9230 --persist-to .wrangler/restore-check \
+  --var JURISDICTION:none --var DEV:1 --var MAIL_TRANSPORT:dev --var ADMIN_TOKEN:dev-admin   # server B, empty
+FRETLINE_ADMIN_TOKEN=dev-admin bun scripts/room-backup.ts copy --from http://127.0.0.1:8787 --room <room> \
+  --to http://127.0.0.1:8788 --key <a device key of that room> --out room.ndjson
+```
+
+`copy` exports the room, imports it into a new room on B, exports that again and compares every row, then connects to B as the member whose device key you gave and checks each song arrives exactly as it was. It exits 1 on any difference. `export` and `import` do the halves on their own.
+
+**Last drill (2026-12-21, wrangler 4.173.1, local):** a room on A with two signed-in accounts, 12 live edits from both, a take and a note. `copy` to an empty B: 36 rows, all matching, in 116 ms; over WebSocket with the bandmate's old device key the song matched key for key (14 keys). On B after restoring the accounts dump (13 rows) into its D1: history (2 sessions) and an old version opened, the room was editable (not read-only, owner's Bands came back with the accounts), a reconnect from the old sequence got only the new edit, and a new edit was ordered as 13. The take was listed with its audio missing (B has its own R2); `copy` now unlists such takes and says so. On A: a snapshot restore with `replace` brought back a deleted take's listing (its audio was gone, now unlisted on restore); the nightly cron wrote the accounts dump; `rewind` answered that wrangler dev has no point-in-time recovery; a wrong admin token got 404.
 
 ## Testing the app against a local server
 

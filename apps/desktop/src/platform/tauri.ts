@@ -31,7 +31,16 @@ import type { InputChannel, KeyValueStore } from '../settings/settings.ts';
 import type { TokenStore } from '../account/account.svelte.ts';
 import type { UpdateInfo, UpdateProgress } from '../runtime/updates.ts';
 import type { SoundFontBackend, SoundFontFile } from '../player/soundfonts.ts';
-import type { InputDevice, InputFault, InputLevel, OpenedInput, RecorderBackend, RecordingInfo, SpoolEntry } from '../recording/backend.ts';
+import type {
+  DeviceReport,
+  InputDevice,
+  InputFault,
+  InputLevel,
+  OpenedInput,
+  RecorderBackend,
+  RecordingInfo,
+  SpoolEntry,
+} from '../recording/backend.ts';
 import { toFault } from '../recording/faults.ts';
 import type { Activations } from '@fretline/song-core';
 import { f32FromBytes } from '../recording/wav.ts';
@@ -377,6 +386,10 @@ export class TauriRecorder implements RecorderBackend {
 
   spoolDiscard(id: string): Promise<void> {
     return invoke('record_spool_discard', { id });
+  }
+
+  inputReport(): Promise<DeviceReport[]> {
+    return invoke<DeviceReport[]>('record_input_report');
   }
 
   async faults(): Promise<InputFault[]> {

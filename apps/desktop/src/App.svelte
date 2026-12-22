@@ -13,36 +13,28 @@
   import Highway from './components/Highway.svelte';
   import Fretboard from './components/Fretboard.svelte';
   import ScoreView from './components/ScoreView.svelte';
+  import DraftStrip from './components/DraftStrip.svelte';
   import EditToolbar from './components/EditToolbar.svelte';
-  import EditInspector from './components/EditInspector.svelte';
   import EditHint from './components/EditHint.svelte';
   import PracticeHint from './components/PracticeHint.svelte';
-  import TrackSetupDialog from './components/TrackSetupDialog.svelte';
-  import SongInfoDialog from './components/SongInfoDialog.svelte';
-  import HarmonizeDialog from './components/HarmonizeDialog.svelte';
   import NewSongDialog from './components/NewSongDialog.svelte';
-  import HistoryDialog from './components/HistoryDialog.svelte';
   import UpgradeDialog from './components/UpgradeDialog.svelte';
-  import NotesDialog from './components/NotesDialog.svelte';
   import ShareDialog from './components/ShareDialog.svelte';
   import SharedDialogs from './components/SharedDialogs.svelte';
-  import SettingsDialog from './components/SettingsDialog.svelte';
   import ShortcutHelp from './components/ShortcutHelp.svelte';
   import CommandPalette from './components/CommandPalette.svelte';
-  import StatsPanel from './components/StatsPanel.svelte';
   import TopBar from './components/TopBar.svelte';
   import Transport from './components/Transport.svelte';
   import WelcomeDialog from './components/WelcomeDialog.svelte';
   import UpdateBanner from './components/UpdateBanner.svelte';
   import ZoomControl from './components/ZoomControl.svelte';
   import ContextMenu from './components/ContextMenu.svelte';
+  import Lazy from './components/Lazy.svelte';
   import { keepsNativeMenu } from './menus/menu.ts';
   import { isTauri } from '@tauri-apps/api/core';
   import PhoneMenu from './components/PhoneMenu.svelte';
   import { untrack } from 'svelte';
   import { isPhone, NARROW_WIDTH, SMALL_SCREEN_EDIT } from './platform/screen.ts';
-  import StageView from './components/StageView.svelte';
-  import BackingView from './components/BackingView.svelte';
   import { backingExt } from './backing/clips.ts';
 
   let {
@@ -208,10 +200,13 @@
     {:else if app.rendering && !app.score}
       <div class="status">Rendering…</div>
     {/if}
+    {#if app.openDraft && !app.practiceMode}
+      <DraftStrip {app} />
+    {/if}
     {#if app.editing}
       <EditToolbar {app} />
       {#if app.editEmpty && app.settings.display.editorHint}<EditHint {app} />{/if}
-      {#if app.inspectorOpen}<EditInspector {app} />{/if}
+      {#if app.inspectorOpen}<Lazy when load={() => import('./components/EditInspector.svelte')} props={{ app }} />{/if}
     {:else if app.mode === 'play' && app.score && !app.loadError && !app.practiceMode && !phone && (app.settings.display.practiceHint || hintLinger)}
       <PracticeHint
         {app}
@@ -223,7 +218,7 @@
       />
     {/if}
     <div class="stage">
-      {#if app.practiceMode}<StageView {app} />{/if}
+      {#if app.practiceMode}<Lazy when load={() => import('./components/StageView.svelte')} props={{ app }} />{/if}
       <ScoreView {app} />
       {#if app.view === 'highway' && !app.editing}
         <Highway {app} />
@@ -236,10 +231,10 @@
       <Fretboard {app} />
     {/if}
     {#if app.statsOpen && !app.practiceMode}
-      <StatsPanel {app} />
+      <Lazy when load={() => import('./components/StatsPanel.svelte')} props={{ app }} />
     {/if}
     {#if app.mode === 'tracks' && app.backing && !app.practiceMode}
-      <BackingView {app} backing={app.backing} />
+      <Lazy when load={() => import('./components/BackingView.svelte')} props={{ app, backing: app.backing }} />
     {/if}
     {#if app.rec && app.rec.status !== 'idle' && app.mode !== 'tracks'}
       <RecordStrip {app} rec={app.rec} />
@@ -269,17 +264,17 @@
   <PhoneMenu {app} bind:open={menuOpen} />
 {/if}
 <UpdateBanner {app} />
-<SettingsDialog {app} />
+<Lazy when={app.settingsOpen} keep load={() => import('./components/SettingsDialog.svelte')} props={{ app }} />
 <WelcomeDialog {app} />
 <NewSongDialog {app} />
-<HistoryDialog {app} />
+<Lazy when={app.historyOpen} keep load={() => import('./components/HistoryDialog.svelte')} props={{ app }} />
 <UpgradeDialog {app} />
-<NotesDialog {app} />
+<Lazy when={app.shared.notesOpen} keep load={() => import('./components/NotesDialog.svelte')} props={{ app }} />
 <ShareDialog {app} />
 <SharedDialogs {app} />
-<TrackSetupDialog {app} />
-<SongInfoDialog {app} />
-<HarmonizeDialog {app} />
+<Lazy when={app.trackSetupOpen} keep load={() => import('./components/TrackSetupDialog.svelte')} props={{ app }} />
+<Lazy when={app.songInfoOpen} keep load={() => import('./components/SongInfoDialog.svelte')} props={{ app }} />
+<Lazy when={app.harmonizeOpen} keep load={() => import('./components/HarmonizeDialog.svelte')} props={{ app }} />
 <ShortcutHelp {app} />
 <CommandPalette {app} />
 
