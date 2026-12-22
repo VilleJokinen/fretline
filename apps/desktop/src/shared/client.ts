@@ -410,6 +410,19 @@ export class SharedConnection {
     };
   }
 
+  /**
+   * Leave this socket and connect again, as after a drop. Closing a WebSocket waits for the server
+   * to answer the close; the sync server doesn't, so the browser gives up after about 10 s.
+   * Meanwhile the old socket sends nothing and the server already counts us as gone, so waiting for
+   * its onclose would leave us "online" with edits queued unsent and without bandmates' carets.
+   */
+  private restart(): void {
+    const ws = this.ws;
+    this.ws = null; // its onclose no longer counts
+    ws?.close();
+    this.dropped();
+  }
+
   private dropped(): void {
     this.ws = null;
     if (this.closed || this.state === 'gone') return;
@@ -458,8 +471,8 @@ export class SharedConnection {
         if (m.song !== this.shared.song || !this.doc) return;
         const own = this.doc.pending[0]?.id === m.b.id;
         if (!this.doc.receive(m.b)) {
-          // A gap: start over from a snapshot.
-          this.ws?.close();
+          // A gap: start over, catching up from the last batch we have.
+          this.restart();
           return;
         }
         if (!own) this.hooks.song(this.doc.song, true);

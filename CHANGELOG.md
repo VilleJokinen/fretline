@@ -42,6 +42,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Fixed
 
+- Shared songs: when the app had to catch up with the room (it noticed it had missed an edit), it kept showing "online" until the old connection finished closing, about 10 seconds. Meanwhile your edits waited unsent, bandmates saw you as offline, and their carets didn't reach you. It now goes offline at once and reconnects, as after a dropped connection.
 - Recording: a dropout (the input falling behind or a driver discontinuity) no longer shifts the rest of a take early; the lost time is filled with silence. Interfaces that only offer 24-bit samples or no default format open, devices without a usable default format are listed, an input whose id changed (another USB port) is found again by its name with its latency offset, and a take that finished after the song was switched no longer replaces that song's other takes.
 - Changing a track's sound while the song plays no longer stops playback: it keeps playing from the same place with the new sound.
 - Import (Guitar Pro, MusicXML): a part played again after a repeat or jump back keeps its own time signature and tempo. Before, it took them from the part played before it, so some files with a repeat over a time signature change would not import, and a part after a tempo change inside a repeat played at the wrong tempo.
