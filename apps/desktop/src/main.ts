@@ -61,6 +61,19 @@ async function boot() {
 function registerOfflineShell() {
   if (isTauri() || !import.meta.env.PROD || !('serviceWorker' in navigator)) return;
   navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch((e) => console.warn('offline shell not registered', e));
+  // Files are kept when first fetched, and Export loads on demand: fetch it once things are quiet, so
+  // songs can be exported without a connection even if that is the first time (docs/03#exported-formats).
+  void navigator.serviceWorker.ready.then(() =>
+    setTimeout(() => {
+      const parts = [
+        import('./components/ExportDialog.svelte'),
+        import('./library/exportSong.ts'),
+        import('@fretline/song-core/export-score'),
+        import('@coderline/alphatab'),
+      ];
+      void Promise.allSettled(parts);
+    }, 3000),
+  );
 }
 
 void boot();

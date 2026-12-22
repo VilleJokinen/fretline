@@ -44,6 +44,7 @@
     startRename,
     removeSong: (e) => app.removeSong(e),
     openShare: app.library.saveBundle ? (e) => app.openShare(e) : undefined,
+    openExport: app.library.saveExport ? (e) => app.openExport(e) : undefined,
     makeShared: (e) => makeShared(e),
     showHistory:
       app.library.history && app.library.readRevision

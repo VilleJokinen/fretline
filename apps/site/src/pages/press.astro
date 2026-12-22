@@ -56,8 +56,8 @@ const proNow = LAUNCH_OFFER ? PRICES.proLaunch : PRICES.pro;
       and can optionally connect to Claude to write songs and exercises.
     </p>
     <p>
-      {PRODUCT_NAME} is free to use. Pro ({price(proNow)} once) adds recording, export and stats; Bands ({price(PRICES.bandsYearly)} a year
-      for the whole band) adds shared songs and takes.
+      {PRODUCT_NAME} is free to use. Pro ({price(proNow)} once) adds recording, WAV export of the mix and stats. Bands adds shared songs and
+      takes for {price(PRICES.bandsYearly)} a year, for the whole band.
     </p>
   </blockquote>
 
@@ -90,6 +90,10 @@ const proNow = LAUNCH_OFFER ? PRICES.proLaunch : PRICES.pro;
       <tr>
         <th scope="row">Imports</th>
         <td>Guitar Pro (.gp, .gpx, .gp5, .gp4, .gp3), MusicXML, alphaTex</td>
+      </tr>
+      <tr>
+        <th scope="row">Exports</th>
+        <td>Guitar Pro (.gp), MIDI, alphaTex; WAV of the mix with Pro</td>
       </tr>
       <tr>
         <th scope="row">Website</th>

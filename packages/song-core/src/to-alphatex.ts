@@ -4,8 +4,6 @@
 // metadata (time signature, tempo, section, repeats) is written on the first track's bars.
 // Metadata arguments are always parenthesized: without parentheses alphaTab reads a following
 // bare identifier (a drum name such as `kick`) as one more argument.
-// Metadata arguments are always parenthesized: without parentheses alphaTab reads a following
-// bare identifier (a drum name such as `kick`) as one more argument.
 // The arrangement is written out in full; section repeats become repeat signs.
 
 import { BEND_AMOUNTS, DEFAULT_INSTRUMENT, DRUM_PIECES, INSTRUMENTS, TECHNIQUES } from './constants.ts';
@@ -78,10 +76,12 @@ export function toAlphaTex(song: Song): AlphaTexResult {
       const content = bar.tracks[track.id];
       const srcs: (BeatSource | null)[] = [];
       if (!content) {
-        for (const d of restValuesFor(bar.units)) {
-          parts.push(`r.${d}`);
+        // The marker of a bar where the first track is silent goes on its rest.
+        const marker = ti === 0 ? bar.marker : undefined;
+        restValuesFor(bar.units).forEach((d, k) => {
+          parts.push(`r.${d}` + (marker && k === 0 ? `{txt ${str(marker)}}` : ''));
           srcs.push(null);
-        }
+        });
       } else {
         content.beats.forEach((b, k) => {
           // A bar marker shows as text above the first beat of the first track.

@@ -118,6 +118,13 @@ describe('library menus', () => {
     expect(h.calls).toEqual(['examples false']);
   });
 
+  test('every song can be exported: own songs of any format, demos and shared songs', () => {
+    const h = host({ openExport: (e) => void h.calls.push(`export ${e.id}`) });
+    const songs = [entry({ id: 'own' }), entry({ id: 'gp', format: 'gp' }), entry({ id: 'demo', source: 'builtin' }), entry({ id: 'shared', source: 'shared' })]; // prettier-ignore
+    for (const e of songs) run(songRowMenu(h, e), 'Export…');
+    expect(h.calls).toEqual(['export own', 'export gp', 'export demo', 'export shared']);
+  });
+
   test('a shared song asks before leaving', () => {
     const h = host();
     const items = songRowMenu(h, entry({ id: 's', source: 'shared' }));

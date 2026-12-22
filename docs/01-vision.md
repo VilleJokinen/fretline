@@ -26,7 +26,7 @@ A self-taught electric guitarist who:
 2. **Clear visuals.** Tab readable at a glance from about 1 m away on a 1080p+ screen while holding a guitar. Every technique is visibly marked. Nothing decorative competes with the notes.
 3. **Practice features.** Looping, speed training, count-in and stats are first-class features, not menu items.
 4. **AI-native input.** A format and MCP API designed for an LLM to write correctly, with errors it can fix without human help.
-5. **Open formats.** Imports Guitar Pro / MusicXML / alphaTex and exports MIDI / alphaTex, so nothing is locked in.
+5. **Open formats.** Imports Guitar Pro / MusicXML / alphaTex and exports Guitar Pro / MIDI / alphaTex ([03](03-song-format.md#exported-formats)), so nothing is locked in.
 
 ## Non-goals (v1)
 

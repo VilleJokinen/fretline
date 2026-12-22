@@ -143,6 +143,9 @@ function kindOf(track: alphaTab.model.Track, staff: alphaTab.model.Staff): Track
   const program = track.playbackInfo.program;
   const strings = staff.tuning.length;
   if (strings === 0) return 'keys';
+  // Guitar Pro files give every pitched track a guitar tuning, pianos and strings too. What tells
+  // those apart is that they show no tablature and don't sound like a guitar or a bass.
+  if (!staff.showTablature && (program < 24 || program > 39)) return 'keys';
   const bassProgram = program >= 32 && program <= 39;
   const lowest = Math.min(...staff.tuning);
   if (bassProgram || (strings <= 5 && lowest < 36)) {
@@ -357,7 +360,8 @@ function techniquesOf(n: alphaTab.model.Note, losses: Losses): string[] {
     default:
       losses.add('{n} semi or feedback harmonic{s} written as plain notes');
   }
-  if (n.isLeftHandTapped) t.push('tap');
+  // Left-hand taps are marked on the note, right-hand ones on the whole beat.
+  if (n.isLeftHandTapped || n.beat.tap) t.push('tap');
   return t;
 }
 
@@ -468,7 +472,7 @@ function beatOf(b: alphaTab.model.Beat, ctx: TrackCtx, losses: Losses): DraftBea
     ctx.dynamic = dy;
   }
   const chord = plain(b.chord?.name);
-  if (chord && chord.length <= 24 && !out.rest && (ctx.kind === 'guitar' || ctx.kind === 'bass')) out.chord = chord;
+  if (chord && chord.length <= 24 && !out.rest && ctx.kind !== 'drums') out.chord = chord;
   const text = plain(b.text);
   if (text) out.text = text.slice(0, 200);
   return { beat: out, units: beatUnits(out) };

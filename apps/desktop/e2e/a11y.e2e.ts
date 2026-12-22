@@ -111,6 +111,7 @@ for (const theme of ['dark', 'light'] as const) {
     };
     await check('New song', 'window.fretline.updateSettings((s) => (s.display.tabEditor = true)); window.fretline.newSongOpen = true');
     await check('Song info', 'window.fretline.songInfoOpen = true');
+    await check('Export', 'window.fretline.openExport()');
     await check('Shortcuts', 'window.fretline.helpOpen = true');
     await check('Command palette', 'window.fretline.paletteOpen = true');
     await check('Upgrade prompt', "window.fretline.upgradeFor = 'recording'");

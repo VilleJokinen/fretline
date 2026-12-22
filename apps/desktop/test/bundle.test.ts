@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { deflateRawSync } from 'node:zlib';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import {
   openBundle,
   buildBundle,
@@ -134,6 +134,18 @@ describe('song bundles', () => {
     // The whole file is never read in one go.
     expect(Math.max(...reads.slice(before))).toBeLessThan(z.length / 2);
     await expect(b.readAudio('nope.wav')).rejects.toThrow('missing');
+  });
+
+  test('every fixture comes out of a bundle byte for byte', async () => {
+    const dir = new URL('../../../packages/fixtures/', import.meta.url);
+    const files = [...readdirSync(new URL('valid/', dir)).map((f) => `valid/${f}`), 'import/three-section-song.gp'];
+    for (const f of files) {
+      const bytes = new Uint8Array(readFileSync(new URL(f, dir)));
+      const fileName = f.endsWith('.gp') ? 'source.gp' : 'song.json';
+      const back = await readBundle(buildBundle({ song: { fileName, bytes, title: f }, takes: null, audio: new Map() }));
+      expect(back.song.fileName).toBe(fileName);
+      expect(back.song.bytes).toEqual(bytes);
+    }
   });
 
   test('round-trip a song with takes, offsets and active take', async () => {
