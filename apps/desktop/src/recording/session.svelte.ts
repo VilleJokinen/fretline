@@ -533,9 +533,13 @@ export class RecordSession {
       const bytes = await read;
       if (seq !== this.loadSeq) return;
       this.takes = parseTakes(bytes ? new TextDecoder().decode(bytes) : null);
+      this.unread = false;
     } catch (e) {
+      if (seq !== this.loadSeq) return;
       console.error('reading takes failed', e);
       this.takes = emptyTakes();
+      this.unread = true;
+      this.message = `Couldn’t read this song’s takes: ${errText(e)}`;
     }
     const remote = this.sharedSong() && this.app.shared?.takes;
     if (remote) return this.remoteTakes(remote);
@@ -570,9 +574,15 @@ export class RecordSession {
     const shared = this.sharedSong(id);
     if (!id || !shared || this.app.shared.conn?.shared.id !== id) return;
     this.remote = new Map(list.map((t) => [t.id, t]));
-    await this.indexRead.catch(() => {});
+    let mine: TakesFile;
+    try {
+      mine = await this.currentTakes(id);
+    } catch (e) {
+      console.error('reading takes failed', e);
+      return;
+    }
     if (id !== this.songId) return;
-    const { file, upload } = mergeRemoteTakes(this.takes, list);
+    const { file, upload } = mergeRemoteTakes(mine, list);
     // Takes deleted by their owner: drop their audio here too.
     const gone = Object.values(this.takes.tracks)
       .flatMap((tt) => tt.takes)
@@ -729,7 +739,25 @@ export class RecordSession {
     }
   }
 
+  /** The open song's takes.json is there but couldn't be read: `takes` is empty, and saving it would lose them all. */
+  private unread = false;
+
+  /** A song's takes as saved: the open song's, read again when that failed before. Throws when they can't be read. */
+  private async currentTakes(songId: string): Promise<TakesFile> {
+    if (songId === this.songId) {
+      await this.indexRead.catch(() => {});
+      if (songId === this.songId && !this.unread) return this.takes;
+    }
+    const file = await this.readTakes(songId);
+    if (songId === this.songId && this.unread) {
+      this.takes = file;
+      this.unread = false;
+    }
+    return file;
+  }
+
   private async saveTakes(songId: string, file: TakesFile): Promise<void> {
+    if (songId === this.songId && this.unread) throw new Error('this song’s takes couldn’t be read');
     if (songId === this.songId) this.takes = file;
     this.pushChanges(songId, file);
     await this.backend.write(songId, INDEX, new TextEncoder().encode(serializeTakes(file)));
@@ -763,7 +791,7 @@ export class RecordSession {
     try {
       await this.backend.write(songId, take.file, encodeWav({ sampleRate: TAKE_RATE, channels: [samples] }));
       if (songId !== this.songId) return null;
-      await this.saveTakes(songId, addTake(this.takes, this.keyOf(index), take));
+      await this.saveTakes(songId, addTake(await this.currentTakes(songId), this.keyOf(index), take));
     } catch (e) {
       this.message = `The take was not saved: ${errText(e)}`;
       return null;
@@ -877,12 +905,7 @@ export class RecordSession {
     if (!this.deleted.delete(gone)) return;
     const { songId, key, take } = gone;
     try {
-      if (songId === this.songId) await this.indexRead.catch(() => {});
-      let current = this.takes;
-      if (songId !== this.songId) {
-        const bytes = await this.backend.read(songId, INDEX);
-        current = parseTakes(bytes ? new TextDecoder().decode(bytes) : null);
-      }
+      const current = await this.currentTakes(songId);
       const reactivate = gone.wasActive && trackTakes(current, key).active === gone.activeAfter;
       await this.saveTakes(songId, restoreTake(current, key, take, gone.index, reactivate));
       if (songId === this.songId) await this.loadActive();
@@ -1486,7 +1509,7 @@ export class RecordSession {
         clip = splice({ samples: baseAudio, startMs: punch.base.startMs }, clip, punch.fromMs - offsetMs, punch.toMs - offsetMs, TAKE_RATE);
       const id = run.takeId;
       // The song may have changed under the recording: add to its own takes, not the open song's.
-      const base = run.songId === this.songId ? this.takes : await this.readTakes(run.songId);
+      const base = await this.currentTakes(run.songId);
       const take: Take = {
         id,
         name: nextTakeName(base, run.key),
@@ -1556,7 +1579,7 @@ export class RecordSession {
           continue;
         }
         try {
-          const file = meta.songId === this.songId ? this.takes : await this.readTakes(meta.songId);
+          const file = await this.currentTakes(meta.songId);
           const exists = Object.values(file.tracks).some((tt) => tt.takes.some((t) => t.id === meta.takeId));
           if (!exists) {
             const take = await this.recoverOne(meta, await b.spoolRead(e.id), file);
