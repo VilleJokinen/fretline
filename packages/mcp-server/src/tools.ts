@@ -46,14 +46,8 @@ import { parseSelection, resolveSelection, selectionText } from './selection.ts'
 const songInput = z
   .union([z.record(z.string(), z.unknown()), z.string()])
   .describe('A complete Fretline Song JSON v1 document (object, or a JSON string). Call get_format_spec for the format.');
-const id = z
-  .string()
-  .describe('Song id from list_songs or create_song: a 26-character ULID, or shared-… for the shared song open in Fretline.');
-const baseRevision = z
-  .number()
-  .int()
-  .min(1)
-  .describe('The revision you read with get_song. Writes are rejected if the song changed since.');
+const id = z.string().describe('Song id from list_songs (26 characters), or shared-… for the shared song open in Fretline.');
+const baseRevision = z.number().int().min(1).describe('The revision from get_song; rejected (E_CONFLICT) if the song changed since.');
 
 const COMMON_MISTAKES =
   'Every beat needs its own `d`. Bars must add up exactly to the time signature. Tuning is listed from string 1 (highest) to the lowest string.';
@@ -98,6 +92,23 @@ function draftSummary(d: SharedDraftInfo): string {
   if (d.removedBars) parts.push(`${d.removedBars} ${d.removedBars === 1 ? 'bar' : 'bars'} removed`);
   parts.push(...d.other);
   return parts.join('; ') || 'no visible change';
+}
+
+/** Shown with every E_PATCH: how song paths are built, since a wrong index is the usual cause. */
+const PATCH_HINT =
+  'Paths index the song as get_song returns it, every index from 0: /sections/<i>/bars/<j>/tracks/<trackId>/beats/<k>/notes/<n>/f ' +
+  '(bars count within their section; a track entry with "pattern" has no beats: patch /patterns/<id>/beats, which changes every bar using it). Append with "-", ' +
+  'e.g. { "op": "add", "path": "/tracks/-", "value": { … } }. get_selection gives the path of each selected bar. Call get_song and retry.';
+
+/** fromBar/toBar (1-based written bars) must fall inside the song. */
+function barsInRange(n: number, fromBar?: number, toBar?: number) {
+  for (const [name, v] of [
+    ['fromBar', fromBar],
+    ['toBar', toBar],
+  ] as const)
+    if (v !== undefined && v > n)
+      throw new ToolError('E_INVALID', `${name} ${v} is past the end: the song has ${n} written bar${n === 1 ? '' : 's'}.`);
+  if (fromBar !== undefined && toBar !== undefined && toBar < fromBar) throw new ToolError('E_INVALID', 'toBar is before fromBar.');
 }
 
 export function registerTools(server: McpServer, ctx: ServerContext) {
@@ -197,6 +208,7 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
         text: z.string().max(2000).optional(),
         resolve: z.string().max(64).optional(),
       }),
+      annotations: { readOnlyHint: false, destructiveHint: false },
     },
     async ({ id, bar, track, text, resolve }) =>
       guard(log, 'add_note', async () => {
@@ -394,7 +406,7 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
         'E_EDITING means the user has unsaved edits in the app: wait a few seconds, call get_song and re-apply. ' +
         SHARED_REVIEW,
       inputSchema: z.object({ id, baseRevision, song: songInput }),
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
     },
     async ({ id, baseRevision, song }) => guard(log, 'update_song', async () => save('update_song', id, baseRevision, song)),
   );
@@ -413,12 +425,16 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
         section: z.record(z.string(), z.unknown()).describe('One section object: { id, name, bars: [...] }.'),
         arrangement: z.array(z.string()).optional().describe('Section ids in play order, replacing the current arrangement.'),
       }),
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
     },
     async ({ id, baseRevision, section, arrangement }) =>
       guard(log, 'upsert_section', async () => {
         const current = await lib.getJson(id);
-        if (typeof section.id !== 'string') throw new ToolError('E_INVALID', 'section.id is required.');
+        if (typeof section.id !== 'string')
+          throw new ToolError('E_INVALID', 'section.id is required.', {
+            hint: 'Pass one section, e.g. { "id": "chorus", "name": "Chorus", "bars": [ … ] }. A new id adds it; an existing id replaces that section.',
+            sections: (current.song.sections ?? []).map((x) => x.id),
+          });
         const sections = [...(current.song.sections ?? [])] as unknown[];
         const i = sections.findIndex((s) => (s as { id?: unknown }).id === section.id);
         if (i >= 0) sections[i] = section;
@@ -451,12 +467,18 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
           .min(1)
           .max(200),
       }),
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
     },
     async ({ id, baseRevision, ops }) =>
       guard(log, 'patch_song', async () => {
         const current = await lib.getJson(id);
-        const next = applyPatch(current.song, ops as PatchOp[]);
+        let next: Song;
+        try {
+          next = applyPatch(current.song, ops as PatchOp[]);
+        } catch (e) {
+          if (e instanceof ToolError && e.code === 'E_PATCH') throw new ToolError('E_PATCH', e.message, { ...e.extra, hint: PATCH_HINT });
+          throw e;
+        }
         return save('patch_song', id, baseRevision, next);
       }),
   );
@@ -483,6 +505,7 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
         if (!c.ok || !c.song) return invalid(c);
         const song = c.song;
         const n = writtenBars(song).length;
+        barsInRange(n, fromBar, toBar);
         const from = Math.min(fromBar ?? 1, n) - 1;
         const to = Math.min(toBar ?? n, n) - 1;
         if (to < from) throw new ToolError('E_INVALID', 'toBar is before fromBar.');
@@ -515,7 +538,7 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
         key: z.string().optional().describe('Override the key for every section, e.g. "Am" or "E dorian".'),
         chordAware: z.boolean().default(false),
       }),
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
     },
     async (a) =>
       guard(log, 'harmonize', async () => {
@@ -531,6 +554,7 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
         if (!song.tracks.some((t) => t.id === source))
           throw new ToolError('E_NOT_FOUND', `No track "${source}".`, { tracks: song.tracks.map((t) => t.id) });
         const n = writtenBars(song).length;
+        barsInRange(n, a.fromBar, a.toBar);
         let range:
           | { fromBar: number; toBar: number }
           | { trackId: string; from: { bar: number; beat: number }; to: { bar: number; beat: number } }
@@ -668,7 +692,7 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
       guard(log, 'get_practice_stats', async () => {
         if (await proLocked(root))
           return ok(
-            'Practice stats are part of Pro in the app. Tell the user they can get Pro in the app under Settings → Account; their practice is still being saved.',
+            'No stats: practice stats are a Pro feature and Pro is not active in this Fretline app. Practice is still being recorded.',
             { songs: [], pro: false },
           );
         const songs = await practiceStats(lib, args);

@@ -47,8 +47,8 @@ test('builds a complete plugin folder from the placeholders', async () => {
   expect(readme).toContain('| `from_practice_stats` |');
   expect(readme).toContain('## Privacy policy');
 
-  // The only blockers left with placeholder values are tool annotations still to be fixed in the server.
-  expect(r.blockers.filter((b) => !/^(write )?tool /.test(b))).toEqual([]);
+  // With placeholder values nothing blocks: every tool is annotated.
+  expect(r.blockers).toEqual([]);
   expect(r.warnings.some((w) => w.includes('placeholder'))).toBe(true);
   // The bundled server is readable, not minified: a reviewer looks at it because of its size.
   expect(readFileSync(join(out, 'server/index.mjs'), 'utf8').split('\n').length).toBeGreaterThan(10_000);

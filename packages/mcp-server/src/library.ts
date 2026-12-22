@@ -271,7 +271,7 @@ export class Library {
     const s = await this.get(id);
     if (s.kind !== 'json') {
       throw new ToolError('E_NOT_JSON', `Song ${id} is an imported ${s.format} file, not Song JSON, so it can't be edited.`, {
-        hint: 'Write a new song with create_song instead.',
+        hint: 'Ask the user to open it in Fretline and choose Edit: that makes an editable copy, "<title> (editable)", with its own id (list_songs). Or write a new song with create_song.',
       });
     }
     return s;
