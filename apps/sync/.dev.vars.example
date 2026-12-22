@@ -1,0 +1,13 @@
+# Local secrets for `bun run dev` (wrangler dev reads .dev.vars). Copy to .dev.vars, which git ignores.
+# None of these are needed for ordinary local development: `bun run dev` signs certificates with a
+# throwaway key and prints sign-in codes in the terminal. Uncomment and fill in a line only to try the real thing
+# locally (an empty value would switch the dev fallback off). Never put a production value here.
+#
+# Entitlement signing key (Ed25519 private key, base64url). Make one: bun scripts/entitlement-key.ts
+# ENTITLEMENT_KEY=
+# Resend API key ("re_…"), for real sign-in mail. Also run dev with --var MAIL_TRANSPORT:resend and set MAIL_FROM.
+# RESEND_API_KEY=
+# Polar webhook secret ("whsec_…"), from Polar sandbox → Settings → Webhooks, to test the webhook locally.
+# POLAR_WEBHOOK_SECRET=
+# Support tools token, 32+ characters. Make one: bun scripts/admin.ts token
+# ADMIN_TOKEN=
