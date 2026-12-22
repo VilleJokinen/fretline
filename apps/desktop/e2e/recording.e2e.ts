@@ -449,6 +449,41 @@ test('the tuner reads the input pitch against the armed track tuning', async ({ 
   if (process.env.SHOT) await page.getByRole('dialog', { name: 'Recording input' }).screenshot({ path: process.env.SHOT });
 });
 
+test('per-input meters, the clip light and Test your input find the input the guitar is on', async ({ page }) => {
+  await importSong(page);
+  await page.keyboard.press('r');
+  await openInput(page);
+  const dialog = page.getByRole('dialog', { name: 'Recording input' });
+  // The fake is a 2-in interface; the guitar is on input 2 and the take mixes both.
+  await expect(dialog.getByRole('combobox').nth(1)).toHaveValue('mix');
+  await page.evaluate(() => (window as any).__emitLevel({ peak: 0.5, rms: 0.1, channels: [0.001, 0.99] }));
+  await expect(dialog.getByRole('button', { name: 'Clipped: click to clear' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Clipped: click to clear' }).click();
+  await expect(dialog.getByRole('button', { name: 'Clip light, off' })).toBeVisible();
+  await expect(dialog.getByRole('group', { name: 'Level of each input' }).getByRole('button')).toHaveCount(2);
+
+  await dialog.getByRole('button', { name: 'Test your input' }).click();
+  await expect(dialog).toContainText('Don’t play');
+  // Quiet for the first step, then loud on input 2 only.
+  await page.evaluate(() => {
+    const w = window as any;
+    const t0 = performance.now();
+    w.__testTimer = setInterval(() => {
+      const playing = performance.now() - t0 > 2100;
+      w.__emitLevel(
+        playing ? { peak: 0.2, rms: 0.05, channels: [0.0005, 0.4] } : { peak: 0.0004, rms: 0.0001, channels: [0.0004, 0.0004] },
+      );
+    }, 50);
+  });
+  await expect(dialog).toContainText('Play hard now', { timeout: 4000 });
+  const result = dialog.getByTestId('input-test-result');
+  await expect(result).toContainText('Your guitar is on input 2', { timeout: 8000 });
+  await page.evaluate(() => clearInterval((window as any).__testTimer));
+  await dialog.getByRole('button', { name: 'Use input 2' }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).fretline.settings.recording.channel)).toBe(2);
+  await expect(dialog.getByRole('combobox').nth(1)).toHaveValue('2');
+});
+
 test('Transcribe to tab is hidden until the experimental setting is on', async ({ page }) => {
   await importSong(page);
   await page.keyboard.press('r');
