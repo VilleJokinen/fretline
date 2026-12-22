@@ -12,6 +12,16 @@ bun run dev                                   # wrangler dev on http://127.0.0.1
 bun ../../apps/sync/test/smoke.ts http://127.0.0.1:8787   # from apps/sync: two members, live edits, reconnect
 ```
 
+Against a deployed server (staging after every deploy, then production), with the environment's `ADMIN_TOKEN`:
+
+```sh
+cd apps/sync
+export FRETLINE_ADMIN_TOKEN=…                                   # from your password manager
+bun run smoke https://fretline-sync-staging.<you>.workers.dev you@example.com
+```
+
+It signs in two new accounts (`you+smoke-<time>-a@…` and `-b@…`; it asks for each mailed code), grants the first Bands for a day, makes a room, joins it with the second, edits live both ways, uploads and downloads a take, then deletes the room and both accounts, also when a step fails, and checks nothing is left. Exit code 0 when every step passed.
+
 Unit tests (`bun test apps/sync`) run the room and account logic on bun:sqlite and need no server.
 
 `bun run dev` also turns on accounts with a local D1 database and the dev mail transport: sign-in codes are printed in the terminal instead of mailed, and certificates are signed with a throwaway key.
@@ -36,6 +46,8 @@ Secrets, per environment (`bunx wrangler@4.173.1 secret put <NAME> --env <stagin
 | `POLAR_WEBHOOK_SECRET` | Checks a purchase webhook came from Polar | Polar → Settings → Webhooks → the endpoint's `whsec_…` secret (sandbox for staging, live for production). See [Payments](#payments-polar) |
 | `ADMIN_TOKEN` | Support tools (`scripts/admin.ts`) | `bun scripts/admin.ts token`; keep it in a password manager |
 
+`bun run setup <staging|production>` checks all of this (dry run; `--apply` creates missing databases and buckets and adds the backups bucket's expiry rule below) and lists what is left to do.
+
 Without `ENTITLEMENT_KEY` or `RESEND_API_KEY` accounts answer 503; without `POLAR_WEBHOOK_SECRET` the webhook does; without `ADMIN_TOKEN` the support tools answer 404. Each environment lists them under `secrets.required`.
 
 `ADMIN_TOKEN` also opens the operator's backup and restore calls under `/admin/` ([Upkeep, backups and restore](#upkeep-backups-and-restore-d5)); without it they answer 404 too.
@@ -43,6 +55,107 @@ Without `ENTITLEMENT_KEY` or `RESEND_API_KEY` accounts answer 503; without `POLA
 The backups bucket of each environment needs a lifecycle rule so old copies (and those of deleted rooms and accounts) go after 35 days: `bunx wrangler@4.173.1 r2 bucket lifecycle add fretline-backups-<staging|production> expire-35d --expire-days 35 --jurisdiction eu`.
 
 For local development none are needed. To try one locally, copy `.dev.vars.example` to `.dev.vars` (ignored by git) and uncomment the line.
+
+### Database migrations
+
+The accounts database's schema is in `migrations/`, numbered `0001_…sql`, `0002_…sql`, and applied by Wrangler, which records what it applied in the database's `d1_migrations` table:
+
+```sh
+bun run migrate:staging       # bunx wrangler@4.173.1 d1 migrations apply fretline-accounts-staging --env staging --remote
+bun run migrate:production
+```
+
+Apply them before deploying code that needs them. `bunx wrangler@4.173.1 d1 migrations list <database> --env <env> --remote` shows what is still unapplied. The Worker also runs its own `CREATE … IF NOT EXISTS` statements on first use, and the migrations use `IF NOT EXISTS` too, so the order of the first deploy and the first migration doesn't matter.
+
+A schema change in `src/` needs a new numbered file (never edit an applied one): `bunx wrangler@4.173.1 d1 migrations create fretline-accounts <name>` makes the next one. `test/migrations.test.ts` fails when the migrations and the code's `CREATE` statements don't give the same tables, columns, indexes and foreign keys. A column added to an existing table needs `ALTER TABLE … ADD COLUMN` in both. Durable Object storage (rooms) is not in D1 and migrates itself.
+
+## Runbook
+
+Everything below runs from `apps/sync`. `<env>` is `staging` or `production`; do staging first, every time. The Workers Free plan is enough for staging and a pilot; switch the account to Workers Paid ($5/month) at the first sale, before production has real users.
+
+### First deploy, step by step
+
+1. **Cloudflare account.** Sign up at dash.cloudflare.com and verify the email. Under Workers & Pages, pick a `workers.dev` subdomain when asked (it becomes part of the server address).
+2. **Log in from the terminal:** `bunx wrangler@4.173.1 login`. A browser window asks you to allow Wrangler; allow it. `bunx wrangler@4.173.1 whoami` shows the account.
+3. **See what's missing:** `bun run setup staging`. It changes nothing (dry run) and ends with a numbered list of what is left to do.
+4. **Create the database and buckets:** `bun run setup staging --apply`. It creates `fretline-accounts-staging` (D1) and the R2 buckets, all in the EU, gives the backups bucket its 35-day expiry rule, and prints a line like `"database_id": "1b2c…",`.
+5. **Edit `wrangler.jsonc`**, in `env.staging`: paste that `database_id`, and set `MAIL_FROM` (for example `"Placeholder staging <signin@mail.example.com>"`). The domain must be verified in Resend first: Resend → Domains → Add, then add the DNS records it shows wherever the domain's DNS is. The id is not a secret; commit it.
+6. **Create the tables:** `bun run migrate:staging`, and answer yes.
+7. **Deploy:** `bun run deploy:staging`. Wrangler prints the address, `https://fretline-sync-staging.<subdomain>.workers.dev`. `curl <address>/api/health` answers `{"ok":true,…,"db":"ok"}`.
+8. **Secrets.** Make each one and paste it when Wrangler asks (see [Environments and secrets](#environments-and-secrets)); each `secret put` goes live at once:
+   - `bun scripts/entitlement-key.ts`, then `bunx wrangler@4.173.1 secret put ENTITLEMENT_KEY --env staging` with the private key. Keep the pair in your password manager.
+   - Resend → API Keys → Create (Sending access, this domain only), then `secret put RESEND_API_KEY --env staging`.
+   - `bun scripts/admin.ts token`, then `secret put ADMIN_TOKEN --env staging`; save it in your password manager.
+   - Polar **sandbox** → Settings → Webhooks → Add endpoint `<address>/api/billing/polar` (steps in [Setting it up in Polar](#setting-it-up-in-polar-ville-once)), then `secret put POLAR_WEBHOOK_SECRET --env staging` with its `whsec_…`.
+9. **Check:** `bun run setup staging` should end with `Ready.`
+10. **Smoke test:** `export FRETLINE_ADMIN_TOKEN=<staging admin token>` and `bun run smoke <address> you@example.com`. Every line should be ✓. For dev builds of the app to use staging by default, put `VITE_SYNC_SERVER=<address>` in `apps/desktop/.env.development.local` (see `apps/desktop/.env.example`).
+11. **Production:** steps 3–10 with `production`, plus:
+    - Make a **new** entitlement key pair for production. Its public key goes in `TRUSTED_KEYS` in `apps/desktop/src/account/cert.ts` as `"prod-1": "<public key>"`; `bun run setup production` checks it is there. Release builds trust only that key.
+    - Use Polar's **live** (not sandbox) webhook secret.
+    - Optional: a custom domain, Workers & Pages → `fretline-sync-production` → Settings → Domains & Routes → Add → Custom domain (for example `sync.example.com`; the domain must be on Cloudflare).
+    - Make it the app's default server: GitHub → Settings → Secrets and variables → Actions → Variables → `SYNC_SERVER_PRODUCTION` = the production address. Release and web builds read it (`VITE_SYNC_SERVER`); builds made before that have no default. The web build's origin must be in production's `ALLOWED_ORIGINS`.
+    - Set the [cost alerts](#cost-alerts).
+
+### Deploying an update
+
+1. If `migrations/` has a new file: `bun run migrate:<env>` first. Migrations only add (new tables, new columns with defaults), so the running code keeps working on the new schema.
+2. `bun run deploy:<env>`.
+3. `bun run smoke <address> you@example.com`.
+
+Staging first; production only after staging's smoke test passed. When the live protocol (`LIVE_PROTOCOL` in song-core) changes, deploy production at the same time as the app release.
+
+### Rollback
+
+- **Code:** `bunx wrangler@4.173.1 deployments list --env <env>` lists recent deployments with their version ids. `bunx wrangler@4.173.1 rollback <version-id> --env <env> -m "why"` puts an earlier version back in seconds (without an id: the previous one). Then run the smoke test. The dashboard does the same: Workers & Pages → the Worker → Deployments → ⋯ → Rollback.
+- **Migrations are not rolled back.** That is why they only add: old code ignores a new table or column. Never edit or delete an applied migration; fix forward with a new one.
+- **Data (accounts database):** D1 Time Travel restores the whole database to any minute in the last 7 days (Workers Free) or 30 days (Workers Paid). It overwrites everything written since, purchases and sign-ins included, so it is for real damage only:
+  1. `bunx wrangler@4.173.1 d1 time-travel info fretline-accounts-<env> --env <env>` prints the current bookmark. Write it down: restoring to it undoes the restore.
+  2. `bunx wrangler@4.173.1 d1 time-travel restore fretline-accounts-<env> --env <env> --timestamp 2027-01-15T10:00:00Z`.
+  3. Smoke test. Purchases since then come back when Polar redelivers (Polar → Webhooks → Redeliver; they are idempotent), or grant them by hand with `scripts/admin.ts`.
+- **Rooms** (Durable Objects) are not covered by a deploy rollback or by D1 Time Travel: rewind a room or restore its snapshot with the [Restore runbook](#restore-runbook). **R2 objects** (takes, cloud backups) have no undo.
+
+### Rotating secrets
+
+Each `secret put` replaces the value at once, without a deploy. Do staging first, then production, and run the smoke test after each.
+
+- **`ADMIN_TOKEN`:** `bun scripts/admin.ts token`, `secret put ADMIN_TOKEN --env <env>`, update the password manager. The old token stops working at once. Rotate it if it was ever pasted somewhere it shouldn't be.
+- **`RESEND_API_KEY`:** Resend → API Keys → Create a new key; `secret put RESEND_API_KEY --env <env>`; sign in once (the smoke test does) to see mail still arrives; then delete the old key in Resend.
+- **`POLAR_WEBHOOK_SECRET`:** in Polar → Settings → Webhooks → the endpoint, reset or regenerate the secret if Polar offers it; otherwise delete the endpoint and add it again with the same URL, format and events. Then at once `secret put POLAR_WEBHOOK_SECRET --env <env>`. Deliveries in between fail with `403` and Polar retries them; afterwards check the delivery log and press Redeliver on any that still failed (duplicates are harmless).
+- **`ENTITLEMENT_KEY`** needs an app release, because release builds only trust the public keys they ship with:
+  1. `bun scripts/entitlement-key.ts` for a new pair. Add its public key to `TRUSTED_KEYS` as the next id (`"prod-2"`), keeping `"prod-1"`, and ship an app release.
+  2. Once most people have updated: set `ENTITLEMENT_KID` to `prod-2` in `env.production.vars`, deploy, then `secret put ENTITLEMENT_KEY --env production` with the new private key. New certificates are signed with `prod-2`; apps refresh theirs within a week.
+  3. A release or two later, remove `"prod-1"` from `TRUSTED_KEYS`.
+  
+  If the private key leaked, skip the waiting: do all three at once. People on the old app version then lose Pro until they update.
+- **Staging's** entitlement key is trusted by dev builds only (they ask the server for its key), so rotate it by just making a new pair and `secret put`.
+
+### Checking backups
+
+Once a month, and after anything scary:
+
+- **Accounts database (D1):** Time Travel is always on, nothing to set up. `bunx wrangler@4.173.1 d1 time-travel info fretline-accounts-production --env production` should print a bookmark for now. For a copy outside Cloudflare: `bunx wrangler@4.173.1 d1 export fretline-accounts-production --env production --remote --output accounts.sql`. It holds email addresses: keep it encrypted (an encrypted disk image or the password manager's file storage), never in git or a shared folder, and delete old copies.
+- **Takes and cloud backups (R2, `fretline-takes-production`):** R2 keeps one copy of each object and has no undo for a delete. In the dashboard, R2 → the bucket → Metrics: the object count and size should grow steadily, not drop.
+- **Server backups (`fretline-backups-production`):** the nightly cron writes `accounts/<date>.sql`, and each room's alarm a snapshot under `rooms/` ([Upkeep, backups and restore](#upkeep-backups-and-restore-d5)). R2 → the bucket → Objects: the newest `accounts/` dump should be from today or yesterday. `bun run setup production` checks the 35-day expiry rule is still there.
+- **A restore actually works:** now and then, run the drill in [Restore runbook](#restore-runbook) ("Checking a backup in a fresh local server"), and after any change to the dump format.
+
+### What to watch in the dashboard
+
+Workers & Pages → `fretline-sync-production`:
+
+- **Metrics:** requests, errors and CPU time. Errors should be near zero; a jump after a deploy means roll back.
+- **Logs** (Workers Logs, on in `wrangler.jsonc`): one JSON line per request (see [Logs](#logs)). Filter on `status` 500 and up, and on `account mail failed` or `polar webhook`.
+- **Settings → Triggers:** the daily cron at 03:17 UTC; its past runs should succeed.
+- **Durable Objects** (Workers & Pages → Durable Objects): requests and stored data for the rooms.
+
+Also: **D1** → `fretline-accounts-production` → Metrics (rows read and written, size), **R2** → each bucket → Metrics (size, operations), **Resend** → Logs (bounces and failures), **Polar** → Webhooks → delivery log (anything not `202`), and an uptime monitor on `/api/health` (see [Health](#health)). On Workers Free, the account's Usage page shows how close each product is to its daily limit; when anything gets near, switch to Workers Paid.
+
+### Cost alerts
+
+Set these on the day the account moves to Workers Paid (on Free nothing is billed by usage). Manage Account → Billing → Billable Usage → Budget alerts (or Notifications → Add → Budget Alert), account-wide, one alert each at **$5**, **$10** and **$20** of usage, sent to your email. Cloudflare may already have made a $10 one; keep it as the $10 alert. They count usage only, not the $5 plan fee, and they only send mail: they never stop the server.
+
+Spending limits (Billing → Spend limits) can stop a product when reached. Don't put a blocking limit on Workers or Durable Objects in production: hitting it takes the server down for everyone. If you want a hard cap, make it far above the $20 alert, so the alerts come first.
+
+What usage costs: [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/), [D1](https://developers.cloudflare.com/d1/platform/pricing/), [R2](https://developers.cloudflare.com/r2/pricing/).
 
 ## HTTP API
 
@@ -81,7 +194,7 @@ All bodies are JSON. `key` is a device key, returned when a room is created or j
 
 ## Logs
 
-Every request writes one JSON line: `{ t: "req", method, route, status, ms }`, plus `error` (the error's kind, such as `TypeError`) when a handler threw. `route` is a template (`/api/rooms/:id/songs/:id`): any path segment that is not a known API word becomes `:id`, so ids and emails never reach the logs. No IP addresses, headers, query strings, bodies or user agents are logged. Other log lines are fixed messages (`polar webhook order.paid: linked`, `admin lookup`, `account mail failed`). Turn on Workers Logs in the dashboard (Workers → fretline-sync → Settings → Observability) to search them; don't turn on request header or body capture in Logpush.
+Every request writes one JSON line: `{ t: "req", method, route, status, ms }`, plus `error` (the error's kind, such as `TypeError`) when a handler threw. `route` is a template (`/api/rooms/:id/songs/:id`): any path segment that is not a known API word becomes `:id`, so ids and emails never reach the logs. No IP addresses, headers, query strings, bodies or user agents are logged. Other log lines are fixed messages (`polar webhook order.paid: linked`, `admin lookup`, `account mail failed`). Workers Logs is on for both environments (`observability` in `wrangler.jsonc`); search them in the dashboard (Workers & Pages → `fretline-sync-<env>` → Logs); don't turn on request header or body capture in Logpush.
 
 ## Accounts API
 

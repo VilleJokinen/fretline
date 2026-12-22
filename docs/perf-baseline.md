@@ -52,6 +52,39 @@ same machine in one sitting.
 Each change lists its own before/after numbers in its pull request. Current numbers are in the table below, updated
 by each performance PR.
 
-| Metric | local | slow |
-|---|---:|---:|
-| (same as the baseline so far) | | |
+Measured on 2026-12-22, same machine and commands as the baseline, with all of the performance PRs below applied
+(#257, #261, #264, #267, #269, #272). Local is the median of 5 runs, slow of 3; slow startup numbers move by about
+±300 ms between runs, so read them as a trend.
+
+| Metric | baseline local | after local | baseline slow | after slow |
+|---|---:|---:|---:|---:|
+| `libraryVisible` | 549 | 470 | 2633 | 2557 |
+| `firstRender` | 926 | 822 | 3260 | 2918 |
+| `soundFontReady` | 999 | 859 | 3746 | 3256 |
+| `startupKB` | 2263 | 2216 | 2263 | 2216 |
+| `firstSound` | 12 | 5 | 33 | 30 |
+| `open200` | 273 | 215 | 925 | 753 |
+| `open300` | 436 | 400 | 2107 | 1311 |
+| `edit300` | 320 | 192 | 1698 | 1025 |
+| `switchSmall` | 44 | 30 | 211 | 367 |
+| `reopen200` | 242 | 138 | 1135 | 827 |
+| `heapMB` | 165 | 101 | 43 | 67 |
+
+What changed, with each PR's own before/after numbers:
+
+- #257: the reverb's impulse response and the history/notes date formatters are made on first use, not at startup.
+- #261: alphaTab is bundled once (score import no longer loads a second 1.2 MB copy); CI checks the startup bundle size.
+- #264: an edit is drawn before the song's MIDI is regenerated (about half of an edit's cost on a long song).
+- #267: the playback clock's anchor keeps its samples sorted instead of sorting up to 4000 of them per position event
+  (about 0.85 s of main-thread time per 10 s of playback at 4× CPU slowdown).
+- #269: dialogs and side panels load the first time they open; startup JavaScript 297 → 247 KB gzipped.
+- #272: going back to a recently opened song skips validating and converting it again.
+- #278: the library's "last practiced" tooltip is formatted on hover, removing a long task on the first Play.
+
+Guards in CI (`perf` job): the bundle budget (`bun run bench:bundle`) and the perf gate's `anchor:3000-events` and
+`reopen:2000-bars` metrics. The e2e bench stays report-only.
+
+Tried and dropped (no measurable gain): preloading alphaTab and the music font, loading the SoundFont after the
+first render, deferring MIDI generation on open (slower: the player needs it right away), passing a tighter
+`firstChangedMasterBar` hint, and coalescing edits typed while a render is in flight (the worker already serialises
+them; two-key bursts settled no sooner).

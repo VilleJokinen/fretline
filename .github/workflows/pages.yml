@@ -24,6 +24,8 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - run: bun run build:web
+        env:
+          VITE_SYNC_SERVER: ${{ vars.SYNC_SERVER_PRODUCTION }}
       # The "better sounds" pack is served from the site itself: GitHub release downloads send no
       # CORS headers, so the browser can't fetch them from there. Same file and hash as the desktop app.
       - name: Add the sound pack to the site

@@ -1,0 +1,111 @@
+// A band's first time (docs/29): the owner shares a song from a signed-out app, signing in and
+// meeting the Bands step inside the Start a band dialog; a bandmate with nothing installed opens
+// the invite link in a browser, sees who invited them to what, signs in there and joins. Against
+// the local sync server from e2e/sync.ts (CI, or locally with E2E_SYNC=1).
+// SCREENSHOTS=<dir> saves each step as a PNG (for reviews).
+import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { app, device } from './accounts.ts';
+import { clearRateLimits, lastCode, setBands, SYNC_E2E, SYNC_URL } from './sync.ts';
+
+test.skip(!SYNC_E2E, 'needs the local sync server: E2E_SYNC=1');
+
+const FIXTURE = join(import.meta.dirname, '../../../packages/fixtures/valid/riff-drop-c-sharp.json');
+const TITLE = 'First Rehearsal';
+const run = Date.now().toString(36);
+const mail = (who: string) => `${who}-${run}@example.test`;
+const shot = (p: Page, name: string) =>
+  process.env.SCREENSHOTS ? p.screenshot({ path: join(process.env.SCREENSHOTS, `${name}.png`) }) : Promise.resolve();
+
+/** Sign in with the form inside the open dialog. */
+async function signInHere(p: Page, email: string) {
+  clearRateLimits();
+  const dialog = p.locator('dialog[open]');
+  const before = lastCode(email)?.count ?? 0;
+  await dialog.getByLabel('Email').fill(email);
+  await dialog.getByRole('button', { name: 'Send code' }).click();
+  await expect.poll(() => lastCode(email)?.count ?? 0, { timeout: 10_000 }).toBeGreaterThan(before);
+  await dialog.getByLabel('Sign-in code').fill(lastCode(email)!.code);
+  await dialog.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect.poll(() => app(p, (a) => a.account.status)).toBe('signedIn');
+}
+
+test('start a band: explain, sign in, Bands, invite; the bandmate joins from the browser', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const owner = await device(browser, 'Ville');
+  await owner.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  // The empty Shared songs group says what it's for and offers both ways in.
+  await expect(owner.locator('.library').getByText('Write and practise songs with your band')).toBeVisible();
+  await expect(owner.locator('.library').getByRole('button', { name: 'Join with a link…' })).toBeVisible();
+
+  const song = JSON.parse(readFileSync(FIXTURE, 'utf8'));
+  song.meta.title = TITLE;
+  const chooser = owner.waitForEvent('filechooser');
+  await owner.locator('.library').getByRole('button', { name: 'Import', exact: true }).click();
+  await (await chooser).setFiles({ name: 'first.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
+  await expect.poll(() => app(owner, (a) => a.current?.title)).toBe(TITLE);
+
+  // Start from the empty group's button: the dialog explains first and sends nothing yet.
+  await owner.locator('.library').getByRole('button', { name: 'Share a song…' }).click();
+  const dialog = owner.locator('dialog[open]');
+  await expect(dialog.getByRole('heading', { name: `Share “${TITLE}” with your band` })).toBeVisible();
+  await expect(dialog.getByText('Edit together, live.')).toBeVisible();
+  await expect(dialog.getByText('€36 a year')).toBeVisible();
+  await expect(dialog.getByLabel('Your name in the band')).toHaveValue('Ville');
+  await expect(dialog.getByRole('button', { name: 'Share and get invite link' })).toBeDisabled();
+  await shot(owner, '1-start-signed-out');
+
+  // Sign in right there; the Bands step follows, with the price and the way to get it. (The e2e build
+  // is a production build: trust the local server's signing key as dev builds do, as plans.e2e.ts.)
+  await signInHere(owner, mail('owner'));
+  await app(owner, async (a) => ((a.account.o.dev = true), await a.account.refresh(true)));
+  await expect(dialog.getByText(`Signed in as ${mail('owner')}`)).toBeVisible();
+  await expect(dialog.getByText('Sharing songs with your band needs Bands.')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Get Bands' })).toBeEnabled();
+  await shot(owner, '2-start-needs-bands');
+
+  // Bought in the browser: "check again" picks it up and sharing goes ahead.
+  setBands(mail('owner'), Date.now() + 30 * 86_400_000);
+  await dialog.getByRole('button', { name: 'I have Bands, check again' }).click();
+  await expect(dialog.getByText('You have Bands.')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Share and get invite link' }).click();
+
+  // The invite: who it's from and what it is ride along in the link; a message is ready to paste.
+  const invite = owner.locator('dialog[open]');
+  await expect(invite.getByRole('heading', { name: 'Invite your band' })).toBeVisible();
+  await expect.poll(() => app(owner, (a) => a.shared.link)).toBeTruthy();
+  const link = await app<string>(owner, (a) => a.shared.link);
+  expect(new URLSearchParams(link.slice(link.indexOf('#') + 1)).get('n')).toBe('Ville');
+  await invite.getByRole('button', { name: 'Copy a message for the group chat' }).click();
+  await expect(invite.getByRole('button', { name: 'Message copied' })).toBeVisible();
+  const message = await owner.evaluate(() => navigator.clipboard.readText());
+  expect(message).toContain(`“${TITLE}”`);
+  expect(message).toContain(link);
+  expect(message).toContain('nothing to install');
+  await shot(owner, '3-invite');
+  await owner.keyboard.press('Escape');
+  expect(await app(owner, (a) => `${a.current?.source} ${a.shared.state}`)).toBe('shared online');
+
+  // The bandmate has never used the app: a fresh browser, no name, signed out, opens the link.
+  const band = await (await browser.newContext({ viewport: { width: 1400, height: 900 } })).newPage();
+  await band.goto('/');
+  await band.evaluate((url) => (window as any).fretline.updateSettings((s: any) => (s.sharing.server = url)), SYNC_URL);
+  await band.goto(`/?invite${link.slice(link.indexOf('#'))}`);
+  const join = band.locator('dialog[open]');
+  await expect(join.getByRole('heading', { name: `Ville invited you to “${TITLE}”` })).toBeVisible();
+  await expect(join.getByText('works right here in your browser')).toBeVisible();
+  // No link to paste, no Join until signed in, and a name to give the band.
+  await expect(join.getByRole('textbox', { name: 'Invite link' })).toHaveCount(0);
+  await expect(join.getByRole('button', { name: 'Join', exact: true })).toHaveCount(0);
+  await join.getByLabel('Your name in the band').fill('Mikko');
+  await shot(band, '4-bandmate-opens-link');
+
+  await signInHere(band, mail('mikko'));
+  await join.getByRole('button', { name: 'Join', exact: true }).click();
+  await expect.poll(() => app(band, (a) => `${a.current?.title} ${a.shared.state}`), { timeout: 15_000 }).toBe(`${TITLE} online`);
+  // The owner sees Mikko by name.
+  await expect.poll(() => app(owner, (a) => a.shared.members.map((m: any) => m.name).sort())).toEqual(['Mikko', 'Ville']);
+  await shot(band, '5-bandmate-joined');
+  for (const p of [owner, band]) await p.context().close();
+});

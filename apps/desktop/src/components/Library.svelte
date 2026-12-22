@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { validate } from '@fretline/song-core';
   import type { App } from '../app.svelte.ts';
   import BackupNotice from './BackupNotice.svelte';
   import { parseQuery, practicedLabel, type SongEntry } from '../library/library.ts';
@@ -7,6 +6,8 @@
   import TagsDialog from './TagsDialog.svelte';
   import { contextMenu } from '../menus/trigger.ts';
   import { libraryBackgroundMenu, songRowMenu, SORT_LABELS, type LibraryMenuHost } from '../menus/library.ts';
+  import { bandName } from '../shared/shared.svelte.ts';
+  import { ago } from '../shared/activity.ts';
 
   let { app }: { app: App } = $props();
 
@@ -82,17 +83,24 @@
   const demos = $derived(app.filtered.filter((e) => e.source === 'builtin'));
   const personal = $derived([...own, ...demos]);
   const sharedRows = $derived(app.filtered.filter((e) => e.source === 'shared'));
+  /** Shared songs by band (room), the band you own first. A heading only when there's more than one band. */
+  const bandGroups = $derived.by(() => {
+    const groups = new Map<string, { room: string; name: string; members: number; rows: SongEntry[] }>();
+    for (const e of sharedRows) {
+      const rec = app.shared.byId(e.id);
+      const room = rec?.room ?? e.id;
+      let g = groups.get(room);
+      if (!g) groups.set(room, (g = { room, name: rec ? bandName(rec) : 'A band', members: rec?.band?.members ?? 0, rows: [] }));
+      g.rows.push(e);
+    }
+    return [...groups.values()].sort((a, b) => Number(b.name === 'Your band') - Number(a.name === 'Your band'));
+  });
   /** Shared row asking "Leave?" before it does. */
   let leaving = $state<string | null>(null);
   const dotLabel = { online: 'Online', connecting: 'Connecting', offline: 'Offline', gone: 'No longer shared' } as const;
 
-  async function makeShared(e: SongEntry) {
-    // The open song may have edits that aren't saved yet: take what's on screen.
-    const open = app.current?.id === e.id && app.songData;
-    const stored = open ? null : await app.library.read(e.id);
-    const song = open ? app.songData! : stored && typeof stored.data === 'string' ? validate(stored.data).song : undefined;
-    if (!song) return app.notify('Only Fretline songs (Song JSON) can be shared.');
-    await app.shared.makeShared(e, song);
+  function makeShared(e: SongEntry) {
+    app.shared.start(e);
   }
 
   // Built-in songs are test fixtures and demos shipped with the app, whatever their meta.author says.
@@ -228,13 +236,31 @@
       <span id="shared-head">Shared songs</span>
       <button class="ghost" onclick={() => (app.shared.joinOpen = true)} title="Join a shared song with an invite link">Join…</button>
     </li>
-    {#each sharedRows as e (e.id)}
+    {#each bandGroups as g (g.room)}
+    {#if bandGroups.length > 1}
+      <li class="band-head" aria-label="{g.name}{g.members > 1 ? `, ${g.members} people` : ''}">
+        {g.name}{#if g.members > 1}<span class="dim"> · {g.members} people</span>{/if}
+      </li>
+    {/if}
+    {#each g.rows as e (e.id)}
       {@const open = app.current?.id === e.id}
+      {@const rec = app.shared.byId(e.id)}
+      {@const fresh = !open && !!rec && app.shared.isNew(rec)}
+      {@const changed = !open && !!rec && app.shared.isChanged(rec)}
       <li class:active={open} use:contextMenu={rowMenu(e)}>
         <button class="row" onclick={() => app.open(e)} aria-current={open ? 'true' : undefined}>
           <span class="text">
-            <span class="title">{e.title}</span>
-            <span class="meta">{e.artist ?? 'Shared'}</span>
+            <span class="title"
+              >{#if fresh}<span class="badge" title="Added to the band, not opened here yet">new</span>{:else if changed}<span
+                  class="changed-dot"
+                  role="img"
+                  aria-label="Changed"
+                  title="Changed since you last opened it"
+                ></span>{/if}{e.title}</span
+            >
+            <span class="meta"
+              >{#if changed && rec?.changedBy && rec.changedAt}{rec.changedBy} changed it · {ago(rec.changedAt)}{:else}{e.artist ?? 'Shared'}{/if}</span
+            >
           </span>
           {#if open && app.shared.state}
             {@const myId = app.shared.myId}
@@ -268,8 +294,18 @@
           {/if}
         </span>
       </li>
+    {/each}
     {:else}
-      {#if !app.query}<li class="hint small">Songs you share or join show up here.</li>{/if}
+      {#if !app.query}
+        {@const pick = own.find((x) => x.id === app.current?.id && x.format === 'json') ?? own.find((x) => x.format === 'json')}
+        <li class="empty start band-start">
+          <span>Write and practise songs with your band: everyone edits the same tab live and hears each other's takes.</span>
+          <span class="start-actions">
+            {#if pick}<button onclick={() => app.shared.start(pick)} title="Share “{pick.title}” with your band">Share a song…</button>{/if}
+            <button onclick={() => (app.shared.joinOpen = true)}>Join with a link…</button>
+          </span>
+        </li>
+      {/if}
     {/each}
     <li class="group"><span>Your songs</span></li>
     {#if !own.length && !app.query}
@@ -696,6 +732,38 @@
       opacity: 1;
       background: none;
     }
+  }
+  .band-head {
+    padding: 6px 8px 0;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text);
+  }
+  .band-head .dim {
+    font-weight: 400;
+    color: var(--text-dim);
+  }
+  .badge {
+    display: inline-block;
+    margin-right: 6px;
+    padding: 0 5px;
+    border-radius: 6px;
+    background: var(--accent);
+    color: var(--accent-text);
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 15px;
+    vertical-align: 1px;
+    text-transform: uppercase;
+  }
+  .changed-dot {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-right: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    vertical-align: 1px;
   }
   /* The editor has no phone layout. */
   :global(.app.phone) .new {
