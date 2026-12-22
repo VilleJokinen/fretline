@@ -126,17 +126,57 @@ describe('BrowserLibrary', () => {
     await lib.rename(g.id, 'New GP', 'Band');
   });
 
-  // Known bug, left to the browser storage work (not changed here): renaming a Song JSON song only
-  // stores the new title next to the file. The desktop app writes it into the song (meta.title, as a
-  // revision). So in the browser the song keeps its old title inside (Song info, exports, shared
-  // copies), and renaming it to its file's name ("riff" for riff.json) shows the old title again.
-  // test.failing: this starts failing once the bug is fixed; then make it a plain test.
-  test.failing('renaming a Song JSON song renames the song itself, like the desktop app', async () => {
+  test('renaming a Song JSON song renames the song itself, like the desktop app', async () => {
     const lib = new BrowserLibrary();
     const e = await lib.add('riff.json', bytes(songJson('Riff Song')));
     await lib.rename(e.id, 'riff');
     expect((await lib.list()).find((x) => x.id === e.id)?.title).toBe('riff');
     expect(titleOf((await lib.read(e.id))!.data)).toBe('riff');
+  });
+
+  test('renaming a Song JSON song is a new revision with the old file in the history', async () => {
+    const lib = new BrowserLibrary();
+    const original = songJson('Riff', 3);
+    const e = await lib.add('a.json', bytes(original));
+    await lib.rename(e.id, '  Better Riff ', 'Me');
+    const meta = async () => JSON.parse(new TextDecoder().decode((await lib.read(e.id))!.data as Uint8Array)).meta;
+    expect(await meta()).toMatchObject({ title: 'Better Riff', artist: 'Me', revision: 4, updatedBy: 'user' });
+    expect(Date.parse((await meta()).updatedAt)).toBeGreaterThan(Date.now() - 60_000);
+    expect(await lib.readRevision(e.id, 3)).toBe(original);
+    // The same name again is not a new revision; an empty artist is removed.
+    await lib.rename(e.id, 'Better Riff', 'Me');
+    expect((await lib.history(e.id)).map((r) => r.revision)).toEqual([4, 3]);
+    await lib.rename(e.id, 'Better Riff', '');
+    expect(await meta()).not.toHaveProperty('artist');
+    // An edit based on the revision before the rename doesn't overwrite it.
+    await expect(lib.saveSong(e.id, songJson('Riff', 3), 3, false)).rejects.toThrow(/^E_CONFLICT/);
+    for (let i = 0; i < 25; i++) await lib.rename(e.id, `T${i}`);
+    expect(await lib.history(e.id)).toHaveLength(21);
+  });
+
+  test('a title that would make the song invalid is refused and changes nothing', async () => {
+    const lib = new BrowserLibrary();
+    const e = await lib.add('a.json', bytes(songJson('Fine')));
+    await expect(lib.rename(e.id, '   ')).rejects.toThrow('a title must be 1 to 120 characters');
+    await expect(lib.rename(e.id, 'x'.repeat(121))).rejects.toThrow('a title must be 1 to 120 characters');
+    expect(titleOf((await lib.read(e.id))!.data)).toBe('Fine');
+  });
+
+  test('a title saved after a rename (Song info, a restored revision) shows in the list', async () => {
+    const lib = new BrowserLibrary();
+    const e = await lib.add('a.json', bytes(songJson('Old', 1)));
+    const shown = async () => (await lib.list()).find((x) => x.id === e.id)?.title;
+    await lib.rename(e.id, 'Renamed');
+    await lib.saveSong(e.id, songJson('From Song info', 2), 2, false);
+    expect(await shown()).toBe('From Song info');
+    // Songs renamed by an older version have the name only on the record: a save that leaves the title alone keeps it.
+    const files = idb.stores.get('files')!;
+    files.set(e.id, { ...(files.get(e.id) as object), title: 'Record only' });
+    await lib.saveSong(e.id, songJson('From Song info', 3), 3, false);
+    expect(await shown()).toBe('Record only');
+    // Renaming it again writes the name into the song.
+    await lib.rename(e.id, 'Healed');
+    expect(titleOf((await lib.read(e.id))!.data)).toBe('Healed');
   });
 
   test('remove takes the song out and the undo puts the same file back', async () => {

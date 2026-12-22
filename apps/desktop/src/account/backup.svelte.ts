@@ -8,7 +8,7 @@
 // device's version is added here as a separate song, and this one is backed up as a new song.
 
 import type { KeyValueStore } from '../settings/settings.ts';
-import type { LibraryBackend, SongEntry } from '../library/library.ts';
+import { MAX_TITLE, type LibraryBackend, type SongEntry } from '../library/library.ts';
 import { AccountApiError, type Fetcher } from './api.ts';
 import type { Account } from './account.svelte.ts';
 
@@ -299,7 +299,8 @@ export class CloudBackup {
     const s = this.state()!;
     const { song, data } = await api.get(token, id);
     const entry = await this.o.library.add(song.fileName, fromBase64(data));
-    const title = song.title + suffix;
+    // Within Song JSON's title limit: a longer one can't be written into the song.
+    const title = song.title.slice(0, MAX_TITLE - suffix.length) + suffix;
     if (title !== entry.title || (song.artist ?? undefined) !== entry.artist)
       await this.o.library.rename(entry.id, title, song.artist ?? undefined);
     s.map[entry.id] = { remote: song.id, hash: song.hash, title };

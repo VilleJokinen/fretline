@@ -1768,15 +1768,34 @@ export class App {
   async renameSong(entry: SongEntry, title: string): Promise<void> {
     const t = title.trim().slice(0, 120);
     if (!t || t === entry.title || entry.source === 'builtin') return;
-    this.markOwnWrite(entry.id);
+    const open = () => this.current?.id === entry.id;
     try {
-      await this.library.rename(entry.id, t, entry.artist);
+      if (open() && entry.format === 'json' && entry.source === 'imported') {
+        // The editor holds its own copy of the song: rename it there, or its next save puts the old title back.
+        if (this.editing) this.runEdit({ kind: 'songInfo', info: { title: t } });
+        await this.flushSave();
+      }
+      // The artist as stored now: the list may be older than the last edit.
+      const stored = await this.library.read(entry.id);
+      this.markOwnWrite(entry.id);
+      await this.library.rename(entry.id, t, stored ? stored.entry.artist : entry.artist);
+      this.markOwnWrite(entry.id);
+      if (open() && !this.editing) await this.adoptStoredMeta(entry.id);
     } catch (e) {
       this.notify(`Couldn't rename ${entry.title}: ${(e as Error).message}`);
       return;
     }
     if (this.current?.id === entry.id) this.current = { ...this.current, title: t };
     await this.refreshLibrary();
+  }
+
+  /** The open song's title and revision changed on disk, not its notes: the next edit session starts from them. */
+  private async adoptStoredMeta(id: string): Promise<void> {
+    const stored = await this.library.read(id);
+    const song = stored?.entry.format === 'json' ? songOf(prepare('json', stored.data)) : undefined;
+    if (!song || !this.songData || this.editing || this.current?.id !== id) return;
+    this.songData = { ...this.songData, meta: song.meta };
+    if (this.saving?.id === id) this.saving.base = song.meta.revision ?? 1;
   }
 
   /** Replace a Fretline song's tags. Not a history entry (the edit is squashed), like a rename. */

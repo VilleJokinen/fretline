@@ -215,3 +215,20 @@ test('deleting a song deletes it from the backup; cleared storage does not', asy
   await a.backup.restore();
   expect(a.library.texts()).toEqual(['three: 3', 'two: 2']);
 });
+
+test('a copy from another device keeps its title within what a song can store', async () => {
+  const w = await world();
+  const a = await w.device();
+  await w.grantPro();
+  await a.account.refresh(true);
+  const s = await a.library.add(`${'x'.repeat(120)}.json`, new TextEncoder().encode('{"v":1}'));
+  await a.backup.backupNow();
+  const b = await w.device();
+  await b.backup.load();
+  b.library.edit((await b.library.list())[0]!.id, '{"v":"b"}');
+  await b.backup.backupNow();
+  a.library.edit(s.id, '{"v":"a"}');
+  await a.backup.backupNow();
+  const copy = (await a.library.list()).find((e) => e.title.endsWith(' (other device)'));
+  expect(copy?.title).toHaveLength(120);
+});

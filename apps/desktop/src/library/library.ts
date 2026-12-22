@@ -376,6 +376,37 @@ const revisionEntry = (bytes: Uint8Array, current: boolean, revision?: number): 
   };
 };
 
+/** Song JSON's limit for `meta.title` (docs/03). */
+export const MAX_TITLE = 120;
+/** Revisions kept in a song's history (docs/09). */
+const HISTORY_KEEP = 20;
+
+/**
+ * Write a new title and artist into a Song JSON file, like the desktop app (`rename_song_json`): a
+ * new revision, with the file as it was in the history. Null when the song already has them.
+ */
+function renameSongJson(f: StoredFile, title: string, artist?: string): Pick<StoredFile, 'bytes' | 'history'> | null {
+  if (!title || title.length > MAX_TITLE) throw new Error(`a title must be 1 to ${MAX_TITLE} characters`);
+  let song: { meta?: Record<string, unknown> };
+  try {
+    song = JSON.parse(new TextDecoder().decode(f.bytes)) as typeof song;
+  } catch {
+    throw new Error('the song is not valid JSON');
+  }
+  const meta = song?.meta;
+  if (!meta || typeof meta !== 'object') throw new Error('the song has no meta');
+  if (meta.title === title && meta.artist === artist) return null;
+  const { revision } = revisionEntry(f.bytes, true);
+  meta.title = title;
+  if (artist) meta.artist = artist;
+  else delete meta.artist;
+  Object.assign(meta, { revision: revision + 1, updatedAt: new Date().toISOString(), updatedBy: 'user' });
+  return {
+    bytes: new TextEncoder().encode(JSON.stringify(song, null, 2) + '\n'),
+    history: [...(f.history ?? []), { revision, bytes: f.bytes }].slice(-HISTORY_KEEP),
+  };
+}
+
 function idb<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     const open = indexedDB.open('fretline', 1);
@@ -474,27 +505,31 @@ export class BrowserLibrary implements LibraryBackend {
     };
   }
 
+  /** A Song JSON song is renamed inside its file, as a new revision; other formats keep the name on the record. */
   async rename(id: string, title: string, artist?: string): Promise<void> {
     const f = await idb<StoredFile | undefined>('readonly', (s) => s.get(id));
-    if (!f || (f.title === title && f.artist === artist)) return;
-    await idb('readwrite', (s) => s.put({ ...f, title, artist }));
+    if (!f) return;
+    title = title.trim();
+    artist = artist?.trim() || undefined;
+    const renamed = f.format === 'json' ? renameSongJson(f, title, artist) : null;
+    if (!renamed && f.title === title && f.artist === artist) return;
+    await idb('readwrite', (s) => s.put({ ...f, ...renamed, title, artist }));
   }
 
   /** Like the desktop app: the first save of an edit session keeps the old version in the song's history. */
   async saveSong(id: string, json: string, baseRevision: number, squash: boolean): Promise<number> {
     const f = await idb<StoredFile | undefined>('readonly', (s) => s.get(id));
     if (!f || f.format !== 'json') throw new Error('only Fretline songs can be edited');
-    const revisionOf = (text: string) => {
-      const r = (JSON.parse(text) as { meta?: { revision?: unknown } }).meta?.revision;
-      return typeof r === 'number' && r >= 1 ? r : 1;
-    };
-    const stored = revisionOf(new TextDecoder().decode(f.bytes));
+    const old = (JSON.parse(new TextDecoder().decode(f.bytes)) as { meta?: { revision?: unknown; title?: unknown } }).meta;
+    const stored = typeof old?.revision === 'number' && old.revision >= 1 ? old.revision : 1;
     if (stored !== baseRevision) throw new Error(`E_CONFLICT: song is at revision ${stored}, the edit is based on ${baseRevision}`);
     const song = JSON.parse(json) as { meta: Record<string, unknown> };
     song.meta.revision = stored + 1;
     song.meta.updatedAt = new Date().toISOString();
-    const history = squash ? f.history : [...(f.history ?? []), { revision: stored, bytes: f.bytes }].slice(-20);
-    await idb('readwrite', (s) => s.put({ ...f, history, bytes: new TextEncoder().encode(JSON.stringify(song, null, 2) + '\n') }));
+    const history = squash ? f.history : [...(f.history ?? []), { revision: stored, bytes: f.bytes }].slice(-HISTORY_KEEP);
+    // A title changed by the save (Song info, a restored revision) replaces the record's name from an earlier rename.
+    const title = typeof song.meta.title === 'string' && song.meta.title !== old?.title ? song.meta.title : f.title;
+    await idb('readwrite', (s) => s.put({ ...f, title, history, bytes: new TextEncoder().encode(JSON.stringify(song, null, 2) + '\n') }));
     return stored + 1;
   }
 
