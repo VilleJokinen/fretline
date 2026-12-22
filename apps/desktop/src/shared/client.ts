@@ -72,10 +72,11 @@ export interface Invite {
 
 /**
  * The hosted sync server (accounts, Pro, Bands, shared songs), used while Settings → Sharing →
- * Sync server is empty. Empty until launch: then sign-in and sharing need an address typed in,
- * as today. Set it with the other launch addresses (docs/31 launch checklist).
+ * Sync server is empty. Set at build time by `VITE_SYNC_SERVER`: release builds get production's
+ * address from CI, dev builds staging's from `apps/desktop/.env.development.local`. Empty when
+ * unset, and then sign-in and sharing need an address typed in (docs/31 launch checklist).
  */
-export const DEFAULT_SYNC_SERVER = '';
+export const DEFAULT_SYNC_SERVER: string = String(import.meta.env?.VITE_SYNC_SERVER ?? '').trim();
 
 /** Normalise a server address typed by the user (or the default): https, no trailing slash. */
 export function serverUrl(input: string, fallback = DEFAULT_SYNC_SERVER): string {

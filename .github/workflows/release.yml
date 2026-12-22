@@ -79,6 +79,8 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # The default sync server (apps/sync README, First deploy). Empty until the variable is set.
+          VITE_SYNC_SERVER: ${{ vars.SYNC_SERVER_PRODUCTION }}
         run: bun run tauri build --config src-tauri/tauri.updater.conf.json
       - name: Upload installers and signatures
         shell: bash
