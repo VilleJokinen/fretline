@@ -1326,7 +1326,8 @@ export class RecordSession {
 
   /** Why Record can't start now, or null. */
   get blocker(): string | null {
-    if (!this.available) return 'Recording works on songs in your library, not the built-in examples.';
+    if (!this.available)
+      return 'Demo songs can’t hold recordings. Record on a song of your own, or on a copy of this one: right-click it in the library (press and hold on a touch screen).';
     if (this.armed < 0) return 'This song has no track to record.';
     if (!this.input) return this.inputError ?? 'No input is open.';
     if (this.app.editing) return 'Leave Edit mode to record.';

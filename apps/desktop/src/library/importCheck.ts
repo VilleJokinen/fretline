@@ -18,7 +18,8 @@ const KIND: Record<'atex' | 'gp' | 'musicxml', string> = {
 
 export async function checkImport(name: string, bytes: Uint8Array): Promise<ImportCheck> {
   const format = formatOf(name);
-  if (!format) return { ok: false, reason: 'unsupported file type' };
+  if (!format)
+    return { ok: false, reason: `${PRODUCT_NAME} opens Guitar Pro (.gp, .gp3–.gp5, .gpx), MusicXML and alphaTex files, and its own songs` };
   if (!bytes.length) return { ok: false, reason: 'the file is empty' };
   if (format === 'json') {
     const result = validate(new TextDecoder().decode(bytes));
@@ -35,6 +36,9 @@ export async function checkImport(name: string, bytes: Uint8Array): Promise<Impo
     return { ok: true, title: info.title || undefined, artist: info.artist || undefined };
   } catch (e) {
     console.warn(`Import check failed for ${name}:`, e);
-    return { ok: false, reason: `not ${KIND[format]} ${PRODUCT_NAME} can read (damaged, or a version alphaTab doesn't support)` };
+    return {
+      ok: false,
+      reason: `not ${KIND[format]} ${PRODUCT_NAME} can read. It may be damaged: open it in the program it came from and save it again`,
+    };
   }
 }

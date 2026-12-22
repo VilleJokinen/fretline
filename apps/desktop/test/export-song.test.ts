@@ -87,7 +87,7 @@ describe('the formats a song is offered in', () => {
     expect(kinds({})).toEqual(['gp.gp', 'midi.mid', 'atex.atex', 'original.json']);
     expect(kinds({ format: 'musicxml', fileName: 'source.mxl' })).toEqual(['gp.gp', 'midi.mid', 'original.mxl']);
     expect(kinds({ format: 'gp', fileName: 'source.gp5' })).toEqual(['gp.gp', 'midi.mid', 'original.gp5']);
-    expect(kinds({ format: 'gp', fileName: 'source.gp' })).toEqual(['midi.mid', 'original.gp']);
+    expect(kinds({ format: 'gp', fileName: 'source.gp' })).toEqual(['original.gp', 'midi.mid']);
   });
 
   test('each says what it loses, and only the original loses nothing', () => {
@@ -100,7 +100,7 @@ describe('files', () => {
   test('imported files: the original unchanged, Guitar Pro and MIDI with the library’s title', async () => {
     const gp = fixture('import/three-section-song.gp');
     const cases = [
-      { e: entry({ format: 'gp', fileName: 'source.gp' }), data: gp, kinds: ['midi', 'original'] },
+      { e: entry({ format: 'gp', fileName: 'source.gp' }), data: gp, kinds: ['original', 'midi'] },
       { e: entry({ format: 'musicxml', fileName: 'source.musicxml' }), data: enc(XML), kinds: ['gp', 'midi', 'original'] },
       {
         e: entry({ format: 'atex', fileName: 'source.atex' }),
