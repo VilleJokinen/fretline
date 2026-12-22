@@ -6,6 +6,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Added
 
+- Sync server: `bun run setup <staging|production>` checks an environment on Cloudflare: logged in, D1 database and R2 buckets present (`--apply` creates missing ones in the EU), the database id in `wrangler.jsonc`, every secret set, `MAIL_FROM` filled in, migrations applied and, for production, the signing key trusted by release builds. Dry run by default; never deploys or sets secrets.
 - Sync server: D1 schema migrations in `apps/sync/migrations`, applied with `bun run migrate:staging` or `migrate:production`, and a test that they give exactly the schema the code creates.
 - Sync server: `staging` and `production` environments in `wrangler.jsonc`, each with its own Worker, rooms, D1 database and R2 buckets in the EU, and a cron trigger. The README lists every secret, what it is for and how to make it; `.dev.vars.example` is the template for local secrets. Deploy with `bun run deploy:staging` or `deploy:production`.
 - Cloud backup with Pro or Bands: your own songs are backed up to the sync server when they change, and come back on a new computer or after the browser's storage was cleared. Settings → Account shows the last backup and has Back up now and Restore. A song changed on two devices keeps both versions. The backup is in Download my data and is deleted with the account.
