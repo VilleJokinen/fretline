@@ -46,6 +46,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - The six test songs (All Techniques, Minimal, Tuplets and Dots and the other technique sheets) are no longer listed; Settings → General → Developer → Show test songs brings them back.
 - The browser version starts faster, by about half a second on a slow laptop and connection: Settings, track setup, song info, harmonize, history, notes, the stats panel, Tracks mode, the practice stage and the edit inspector now load when first opened.
 - A new user starting in a narrow window (under 1100 px) sees the song list over the demo, instead of no list at all.
+- No stutter on the first press of Play on a slow computer: the song list's "last practiced" tooltip is written when you point at it, not every time practice is recorded.
 - Settings → Account without a server says sign-in isn't available yet, instead of sending you to Sharing. One constant sets the hosted server for launch, and then an empty Sync server address uses it.
 - Clearer errors when the sync server doesn't explain one: a wrong address or old server (404) says to check Settings → Sharing, an outage (5xx) says to try again later and that songs and Pro are safe, and too many tries says to wait. They replace "The server said 502." In a browser that can't record, Record says why instead of pointing to the desktop app.
 - Settings → Sharing: the Create token field moved under "Own server without accounts" and is hidden once you're signed in, because servers with accounts ignore it (docs/29).

@@ -132,6 +132,19 @@
   function onWindowDown(e: PointerEvent) {
     if (tagsOpen && tagsBox && !tagsBox.contains(e.target as Node)) tagsOpen = false;
   }
+
+  /**
+   * A tooltip whose text is made when the pointer first enters: the first date formatted in a page
+   * builds the locale's formatter (~15 ms, far more on a slow CPU), which would otherwise land on
+   * startup or on pressing Play (that updates the row's last practiced).
+   */
+  function hoverTitle(text: () => string) {
+    return (el: HTMLElement) => {
+      const set = () => (el.title = text());
+      el.addEventListener('pointerenter', set);
+      return () => el.removeEventListener('pointerenter', set);
+    };
+  }
 </script>
 
 <svelte:window onpointerdown={onWindowDown} />
@@ -300,8 +313,7 @@
                 >{/if}{e.title}</span
             >
             <span class="meta"
-              ><span title={sourceTitle(e)}>{sourceLabel(e)}</span>{e.artist && e.source !== 'builtin' && e.artist.toLowerCase() !== sourceLabel(e).toLowerCase() ? ` · ${e.artist}` : ''}{#if app.lastPracticed[e.id]}{@const at = app.lastPracticed[e.id]!}<span
-                  title="Last practiced {new Date(at).toLocaleString()}">{` · ${practicedLabel(at)}`}</span
+              ><span title={sourceTitle(e)}>{sourceLabel(e)}</span>{e.artist && e.source !== 'builtin' && e.artist.toLowerCase() !== sourceLabel(e).toLowerCase() ? ` · ${e.artist}` : ''}{#if app.lastPracticed[e.id]}{@const at = app.lastPracticed[e.id]!}<span {@attach hoverTitle(() => `Last practiced ${new Date(at).toLocaleString()}`)}>{` · ${practicedLabel(at)}`}</span
                 >{/if}</span
             >
           </span>
