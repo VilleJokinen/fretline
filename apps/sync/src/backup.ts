@@ -119,20 +119,42 @@ export function restoreRoom(sql: Sql, text: string, replace = false): Restored {
   };
 }
 
-/** A short digest of what the room holds: no new snapshot while it stays the same. */
+/** A 53-bit string hash (cyrb53): quick and synchronous, for noticing changes, not for security. */
+function textHash(s: string): string {
+  let a = 0xdeadbeef;
+  let b = 0x41c6ce57;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    a = Math.imul(a ^ c, 2654435761);
+    b = Math.imul(b ^ c, 1597334677);
+  }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
+}
+
+/** The `meta` row where the last snapshot's time and fingerprint are kept. */
+const LAST = 'backup';
+
+/**
+ * A short digest of what the room holds: no new daily snapshot while it stays the same. Every edit
+ * raises its song's `seq`, so keys and logs aren't read. Left out: the record of the last snapshot
+ * (it changes with each one) and how much old history was pruned.
+ */
 export function fingerprint(sql: Sql): string {
   sql.exec(TAKES_SCHEMA);
   sql.exec(NOTES_SCHEMA);
-  const q = (s: string) => Object.values(sql.exec(s)[0] ?? {}).join(':');
   return [
-    q('SELECT COUNT(*), COALESCE(SUM(seq), 0), COALESCE(SUM(bytes), 0) FROM songs'),
-    q('SELECT COUNT(*), COALESCE(SUM(length(name) + length(color) + length(role)), 0) FROM members'),
-    q('SELECT COUNT(*) FROM devices'),
-    q('SELECT COUNT(*), COALESCE(SUM(uses), 0) FROM invites'),
-    q('SELECT COUNT(*), COALESCE(SUM(length(info)), 0) FROM takes'),
-    q('SELECT COUNT(*), COALESCE(SUM(length(info)), 0), COALESCE(MAX(at), 0) FROM notes'),
-    q("SELECT COALESCE(group_concat(k || '=' || v), '') FROM meta"),
-  ].join('|');
+    'SELECT id, seq, bytes FROM songs ORDER BY id',
+    'SELECT * FROM members ORDER BY id',
+    'SELECT * FROM devices ORDER BY hash',
+    'SELECT * FROM invites ORDER BY hash',
+    'SELECT * FROM takes ORDER BY song, id',
+    'SELECT * FROM notes ORDER BY song, id',
+    `SELECT * FROM meta WHERE k != '${LAST}' ORDER BY k`,
+  ]
+    .map((q) => textHash(JSON.stringify(sql.exec(q))))
+    .join('.');
 }
 
 // ── Snapshots in R2 ──────────────────────────────────────────────────────────────────────────
@@ -179,6 +201,24 @@ export async function writeSnapshot(sql: Sql, room: string, now: number, store: 
   }
   await flush();
   await store.put(`${dir}manifest.json`, JSON.stringify({ room, exported: now, parts, lines: rows }));
+  return dir;
+}
+
+/** An unchanged room gets a new snapshot this long after its last one. */
+const UNCHANGED_MS = 7 * 86_400_000;
+
+/**
+ * The daily snapshot: written when the room changed since the last one, or a week after it even
+ * when it didn't, so a live room always has a recent one. Returns its prefix, or null.
+ */
+export async function snapshotIfDue(sql: Sql, room: string, now: number, store: BackupStore): Promise<string | null> {
+  // Taken before the snapshot: an edit made while it is being written counts as a change next time.
+  const fp = fingerprint(sql);
+  const last = sql.exec('SELECT v FROM meta WHERE k = ?', LAST)[0]?.v as string | undefined;
+  const [lastAt, lastFp] = last ? [Number(last.split(' ')[0]), last.slice(last.indexOf(' ') + 1)] : [0, ''];
+  if (fp === lastFp && now - lastAt < UNCHANGED_MS) return null;
+  const dir = await writeSnapshot(sql, room, now, store);
+  sql.exec('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)', LAST, `${now} ${fp}`);
   return dir;
 }
 
