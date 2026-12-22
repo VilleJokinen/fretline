@@ -27,10 +27,14 @@ function installFake() {
       const samples = new Float32Array(frames);
       const clicks: { when: number; ctx: BaseAudioContext }[] = (window as any).__clicks ?? [];
       if (clicks.length) {
-        // Calibration: the clicks come back `__fakeLatencyMs` after the context says they play.
-        // (host − ctx.currentTime is the same mapping the app falls back to, so only the latency differs.)
+        // Calibration: the clicks come back `__fakeLatencyMs` after they are heard. "Heard" uses the
+        // app's own mapping (the median of getOutputTimestamp() samples, see outputMap in timing.ts),
+        // sampled while the clicks played. A single performance.now() − currentTime reading at this
+        // point wanders over ~10 ms in headless Chromium, which made two calibrations differ by more
+        // than the latency change being measured.
         const lat = (window as any).__fakeLatencyMs ?? 0;
-        const hostMinusCtx = performance.now() - clicks[0]!.ctx.currentTime * 1000;
+        const heard: number[] = ((window as any).__heard ?? []).slice().sort((x: number, y: number) => x - y);
+        const hostMinusCtx = heard.length ? heard[heard.length >> 1]! : performance.now() - clicks[0]!.ctx.currentTime * 1000;
         for (const c of clicks) {
           const at = Math.round((c.when * 1000 + hostMinusCtx + lat - beganHost) * 48);
           for (let j = 0; j < 240; j++)
@@ -38,6 +42,7 @@ function installFake() {
               samples[at + j] = 0.5 * Math.sin((2 * Math.PI * 1000 * j) / 48000) * (0.5 - 0.5 * Math.cos((2 * Math.PI * j) / 239));
         }
         (window as any).__clicks = [];
+        (window as any).__heard = [];
       } else {
         for (let i = 0; i < frames; i++) samples[i] = 0.3 * Math.sin(i / 20);
       }
@@ -77,7 +82,23 @@ function installFake() {
   // Log the clicks the calibration schedules (short buffer sources) so the fake can hear them.
   const start = AudioBufferSourceNode.prototype.start;
   AudioBufferSourceNode.prototype.start = function (this: AudioBufferSourceNode, when?: number, ...rest: number[]) {
-    if (this.buffer && this.buffer.duration < 0.02) ((window as any).__clicks ??= []).push({ when: when ?? 0, ctx: this.context });
+    if (this.buffer && this.buffer.duration < 0.02) {
+      const w = window as any;
+      (w.__clicks ??= []).push({ when: when ?? 0, ctx: this.context });
+      // Sample how context time maps to heard host time while the clicks play, as the app does.
+      if (!w.__heardTimer) {
+        const ctx = this.context as AudioContext;
+        w.__heard = [];
+        w.__heardTimer = setInterval(() => {
+          const ts = ctx.getOutputTimestamp?.();
+          if (ts?.contextTime && ts.performanceTime) w.__heard.push(ts.performanceTime - ts.contextTime * 1000);
+        }, 100);
+        setTimeout(() => {
+          clearInterval(w.__heardTimer);
+          w.__heardTimer = 0;
+        }, 2500);
+      }
+    }
     return start.call(this, when, ...rest);
   } as typeof start;
 }
@@ -305,16 +326,17 @@ test('calibration measures the input latency, sets the default offset and asks b
   };
   const a = await run(20);
   expect(a.cal.used).toBe(8);
+  // The fake hears the clicks 20 ms late on the app's own clock mapping, so that is what it measures.
+  expect(Math.abs(a.cal.offsetMs + 20)).toBeLessThanOrEqual(2);
   expect(a.cal.spreadMs).toBeLessThan(1);
   expect(a.pending).toBeNull();
   expect(a.def).toBe(a.cal.offsetMs);
   expect(a.message).toContain('Offset set to');
 
-  // 25 ms more latency: more than 3 ms from the stored offset, so it asks. (±8 ms: the fake maps host to context time coarsely.)
+  // 25 ms more latency: more than 3 ms from the stored offset, so it asks.
   const b = await run(45);
   expect(b.pending).not.toBeNull();
-  expect(b.cal.offsetMs - a.cal.offsetMs).toBeGreaterThan(-33);
-  expect(b.cal.offsetMs - a.cal.offsetMs).toBeLessThan(-17);
+  expect(Math.abs(b.cal.offsetMs - a.cal.offsetMs + 25)).toBeLessThanOrEqual(2);
   expect(b.def).toBe(a.cal.offsetMs);
   await page.getByRole('button', { name: /^Keep/ }).click();
   expect(await page.evaluate(() => (window as any).fretline.rec.defaultOffset)).toBe(a.cal.offsetMs);
@@ -337,7 +359,8 @@ test('calibration measures the input latency, sets the default offset and asks b
   await page.getByRole('dialog', { name: 'Recording input' }).getByRole('button', { name: 'Close' }).click();
   await selectTake(page, 'Take 1');
   await inspector(page, 'Take 1').getByRole('button', { name: 'Later' }).click();
-  await expect.poll(off).toBe(c.cal.offsetMs + 1);
+  // Offsets are kept to 0.1 ms (setOffset in takes.ts): −2.7 + 1 is −1.7, not −1.7000000000000002.
+  await expect.poll(off).toBe(Math.round((c.cal.offsetMs + 1) * 10) / 10);
 
   // No clicks reaching the input: it says so and changes nothing.
   await page.evaluate(() => {
