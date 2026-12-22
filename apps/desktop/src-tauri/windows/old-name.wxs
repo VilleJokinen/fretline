@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The MSI's part of replacing a copy installed under the app's old name
+  (docs/37-renaming.md#installed-copies-windows). The upgrade code makes Windows remove the old
+  version, but Tauri's template tells an old version to leave its shortcuts during an upgrade, for
+  the new one to overwrite. Under another name nothing overwrites them.
+
+  Tauri doesn't fill in templates here, so the check for the name runs at install time: while
+  ProductName is still Fretline, the component isn't installed and nothing below happens.
+  Keep this file in every release after the rename, and don't change Fretline to the new name.
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <!-- The folder the old MSI wrote down, or the default one (the Directory below) -->
+    <Property Id="OLDNAMEINSTALLDIR" Secure="yes">
+      <RegistrySearch Id="OldNameInstallDir" Root="HKCU" Key="Software\villejokinen\Fretline" Name="InstallDir" Type="raw" />
+    </Property>
+
+    <!-- The template recreates the desktop shortcut only if it finds one under the new name -->
+    <Property Id="OLDNAMEDESKTOPSHORTCUT" Secure="yes">
+      <DirectorySearch Id="OldNameDesktopSearch" Path="[DesktopFolder]" Depth="0">
+        <FileSearch Id="OldNameDesktopFile" Name="Fretline.lnk" />
+      </DirectorySearch>
+    </Property>
+    <SetProperty Id="DESKTOPSHORTCUTEXISTS" Value="[OLDNAMEDESKTOPSHORTCUT]" After="AppSearch" Sequence="both">
+      <![CDATA[OLDNAMEDESKTOPSHORTCUT AND ProductName ~<> "Fretline"]]>
+    </SetProperty>
+
+    <DirectoryRef Id="ProgramFiles64Folder">
+      <Directory Id="OLDNAMEINSTALLDIR" Name="Fretline" />
+    </DirectoryRef>
+    <DirectoryRef Id="ProgramMenuFolder">
+      <Directory Id="OldNameProgramsFolder" Name="Fretline" />
+    </DirectoryRef>
+
+    <ComponentGroup Id="OldName">
+      <Component Id="OldNameShortcuts" Directory="INSTALLDIR" Guid="1a329d0e-604d-402b-8f3d-d1b1379f3fcb" Win64="yes">
+        <Condition><![CDATA[WIX_UPGRADE_DETECTED AND ProductName ~<> "Fretline"]]></Condition>
+        <RegistryValue Root="HKCU" Key="Software\[Manufacturer]\[ProductName]" Name="Old Shortcuts Removed" Type="integer" Value="1" KeyPath="yes" />
+        <RemoveFile Id="OldNameStartMenu" Directory="OldNameProgramsFolder" Name="Fretline.lnk" On="install" />
+        <RemoveFolder Id="OldNameStartMenuFolder" Directory="OldNameProgramsFolder" On="install" />
+        <RemoveFile Id="OldNameDesktop" Directory="DesktopFolder" Name="Fretline.lnk" On="install" />
+        <RemoveFile Id="OldNameUninstall" Directory="OLDNAMEINSTALLDIR" Name="Uninstall Fretline.lnk" On="install" />
+        <!-- Only removes an empty folder -->
+        <RemoveFolder Id="OldNameFolder" Directory="OLDNAMEINSTALLDIR" On="install" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+</Wix>

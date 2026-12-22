@@ -39,13 +39,13 @@ export function describeInputError(e: unknown): string {
   switch (name(e)) {
     case 'NotFoundError':
     case 'OverconstrainedError':
-      return 'No audio input was found. Plug in or switch on your interface or microphone, check that the browser and the operating system are allowed to use it (privacy settings), then reopen the panel.';
+      return 'No audio input was found. Plug in or switch on your interface or microphone, check that the browser and the operating system are allowed to use it (privacy settings), then try again.';
     case 'NotAllowedError':
     case 'SecurityError':
-      return 'The browser blocked microphone access. Allow it from the lock icon in the address bar (or the site settings), then reopen the panel.';
+      return 'The browser blocked microphone access. Allow it from the icon beside the address (or in the site settings), then try again.';
     case 'NotReadableError':
     case 'AbortError':
-      return 'The input is in use by another app or can’t be started. Close other programs that use it (a DAW, a call, another tab), then reopen the panel.';
+      return 'The input is in use by another app or can’t be started. Close other programs that use it (a DAW, a call, another tab), then try again.';
     default:
       return raw;
   }

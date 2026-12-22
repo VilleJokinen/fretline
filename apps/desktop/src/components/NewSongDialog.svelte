@@ -98,7 +98,7 @@
         <input type="number" bind:value={bars} min={NEW_SONG_LIMITS.bars.min} max={NEW_SONG_LIMITS.bars.max} required />
       </label>
     </div>
-    <p class="sub">Opens in Edit mode. You can ask Claude to add drums or more parts later.</p>
+    <p class="sub">Opens in Edit mode. Add drums and more parts any time in Track setup{app.claude ? ', or ask Claude to write them' : ''}.</p>
     <div class="actions">
       <button type="button" onclick={() => (app.newSongOpen = false)}>Cancel</button>
       <button type="submit" class="primary">Create</button>

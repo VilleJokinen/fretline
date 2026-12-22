@@ -13,3 +13,5 @@ apps/desktop/public/licenses
 licenses/cargo.json
 .wrangler/
 .astro/
+# WiX installer XML; Prettier takes .wxs for a script
+*.wxs
