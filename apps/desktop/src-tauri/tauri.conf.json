@@ -42,7 +42,13 @@
     ],
     "windows": {
       "nsis": {
-        "installerIcon": "icons/icon.ico"
+        "installerIcon": "icons/icon.ico",
+        "installerHooks": "windows/installer-hooks.nsh"
+      },
+      "wix": {
+        "upgradeCode": "992d8784-4de9-5fb6-a93e-c010b1aef710",
+        "fragmentPaths": ["windows/old-name.wxs"],
+        "componentGroupRefs": ["OldName"]
       }
     },
     "macOS": {
