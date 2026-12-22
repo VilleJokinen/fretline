@@ -53,13 +53,14 @@ async function setup() {
   };
   const store = new MemoryStore();
   const tokens = new mod.MemoryTokens();
-  const make = (dev = true) =>
+  const make = (dev = true, wait?: (ms: number) => Promise<void>) =>
     new mod.Account(store, tokens, {
       server: () => SERVER,
       deviceLabel: 'Test app',
       dev,
       api: (base) => httpAccountApi(base, fetcher),
       now: () => now,
+      ...(wait ? { wait } : {}),
     });
   const code = () => /^\s+(\d{6})$/m.exec(mailer.sent.at(-1)!.text)![1]!;
   const signIn = async (a: InstanceType<typeof mod.Account>, email = 'ville@example.com') => {
@@ -179,6 +180,78 @@ describe('account store', () => {
     a.notice = '';
     await a.backFromCheckout(); // a later focus does nothing
     expect(a.notice).toBe('');
+  });
+
+  test('back from the checkout before the purchase has arrived: looks again until it has', async () => {
+    const t = await setup();
+    const waits: number[] = [];
+    let arrive: (() => Promise<void>) | null = null;
+    const a = t.make(true, async (ms) => {
+      waits.push(ms);
+      if (waits.length === 2) await arrive?.();
+    });
+    await t.signIn(a);
+    const me = await t.accounts.auth(await t.tokens.get('session'));
+    Object.assign(t.tokens, { openPage: async () => {} });
+    await a.openPage('https://example.com/checkout/pro');
+    // Looked in on the app while still paying: nothing is said about there being no purchase.
+    await a.backFromCheckout();
+    expect(a.pro).toBe(false);
+    expect([a.notice, a.error]).toEqual(['', '']);
+    expect(a.awaitingPurchase).toBe(true);
+    // Paid, and back. The store tells the server a few seconds later.
+    waits.length = 0;
+    arrive = () => t.accounts.setEntitlements(me.account.id, { pro: true, bandsUntil: null });
+    await a.backFromCheckout();
+    expect(a.pro).toBe(true);
+    expect(a.notice).toBe('Up to date: Pro on this account.');
+    expect(a.awaitingPurchase).toBe(false);
+  });
+
+  test('a certificate signed with a key this build doesn’t know doesn’t take Pro away', async () => {
+    const t = await setup();
+    const a = t.make();
+    await t.signIn(a);
+    const me = await t.accounts.auth(await t.tokens.get('session'));
+    await t.accounts.setEntitlements(me.account.id, { pro: true, bandsUntil: null });
+    await a.refresh(true);
+    expect(a.pro).toBe(true);
+    // The server moves on to its next key; this copy of the app is older than that.
+    const next = await importSigner('next', (await newKeyPair()).privateKey);
+    (t.accounts as unknown as { o: { signer: unknown } }).o.signer = next;
+    await a.refresh(true);
+    expect(a.pro).toBe(true);
+    await a.restore();
+    expect(a.pro).toBe(true);
+    const b = t.make();
+    await b.load();
+    expect(b.pro).toBe(true);
+    // A refund still counts, whoever signed it.
+    await t.accounts.setEntitlements(me.account.id, { pro: false, bandsUntil: null });
+    await a.refresh(true);
+    expect(a.pro).toBe(false);
+  });
+
+  test('the credential store can’t be read at a start: still signed in, with Pro', async () => {
+    const t = await setup();
+    const a = t.make();
+    await t.signIn(a);
+    const me = await t.accounts.auth(await t.tokens.get('session'));
+    await t.accounts.setEntitlements(me.account.id, { pro: true, bandsUntil: null });
+    await a.refresh(true);
+    const get = t.tokens.get.bind(t.tokens);
+    t.tokens.get = async () => {
+      throw new Error('credential store: busy');
+    };
+    const b = t.make();
+    await b.load();
+    expect(b.status).toBe('signedIn');
+    expect(b.pro).toBe(true);
+    t.tokens.get = get;
+    const c = t.make();
+    await c.load();
+    expect(c.status).toBe('signedIn');
+    expect(await t.tokens.get('session')).toBeTruthy();
   });
 
   test('no account id while signed out', async () => {
