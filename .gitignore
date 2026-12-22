@@ -22,3 +22,6 @@ apps/desktop/scripts/transcribe-eval/.cache/
 .dev.vars
 .dev.vars.*
 !.dev.vars.example
+# The directory plugin's build output, and its real product name and URLs (plugin/README.md)
+plugin/dist/
+plugin/product.json

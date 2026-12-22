@@ -3,6 +3,7 @@
 
 import {
   analyzeHarmony,
+  barRanges,
   EditError,
   guessMelodyTrack,
   hasNotesIn,
@@ -18,7 +19,7 @@ import * as z from 'zod/v4';
 import type { ServerContext } from './context.ts';
 import { ToolError } from './errors.ts';
 import { applyPatch, type PatchOp } from './patch.ts';
-import { isSharedId } from './library.ts';
+import { isSharedId, type SharedDraftInfo } from './library.ts';
 import { diagnosticsText, fail, guard, ok } from './result.ts';
 import { critiqueBrief } from './critique.ts';
 import { reviewSong } from './review.ts';
@@ -37,6 +38,7 @@ import {
 import { SERVER_VERSION } from './version.ts';
 import { formatSpec, SPEC_SECTIONS, userDefaults } from './spec.ts';
 import { practiceStats } from './stats.ts';
+import { LARGE_SONG_CHARS, songOutline, songSection } from './outline.ts';
 import { parseSelection, resolveSelection, selectionText } from './selection.ts';
 
 // The full Song schema is ~9.5 KB of JSON Schema and would be repeated in several tools on every turn,
@@ -45,14 +47,8 @@ import { parseSelection, resolveSelection, selectionText } from './selection.ts'
 const songInput = z
   .union([z.record(z.string(), z.unknown()), z.string()])
   .describe('A complete Fretline Song JSON v1 document (object, or a JSON string). Call get_format_spec for the format.');
-const id = z
-  .string()
-  .describe('Song id from list_songs or create_song: a 26-character ULID, or shared-… for the shared song open in Fretline.');
-const baseRevision = z
-  .number()
-  .int()
-  .min(1)
-  .describe('The revision you read with get_song. Writes are rejected if the song changed since.');
+const id = z.string().describe('Song id from list_songs (26 characters), or shared-… for the shared song open in Fretline.');
+const baseRevision = z.number().int().min(1).describe('The revision from get_song; rejected (E_CONFLICT) if the song changed since.');
 
 const COMMON_MISTAKES =
   'Every beat needs its own `d`. Bars must add up exactly to the time signature. Tuning is listed from string 1 (highest) to the lowest string.';
@@ -85,6 +81,56 @@ function invalid(c: Checked) {
   return fail('E_INVALID', `The song has ${counts(c.diagnostics)}. Fix exactly the paths below and resubmit.`, {
     diagnostics: c.diagnostics,
   });
+}
+
+/** One sentence for the edit tools (docs/34). */
+const SHARED_REVIEW = 'Shared songs may draft it for review (status "drafted").';
+
+/** What Claude tells the user about a drafted edit (docs/34): ready to review, not with the band yet. */
+const DRAFTED =
+  'The band doesn’t have it yet: tell the user it’s ready to review in Fretline, in the strip above the score (Review shows Draft and Current; ' +
+  'Accept sends it to the band, Discard drops it). More edits join the same draft.';
+
+/** "bars 5–8 changed; tempo 120 → 132" for a draft. */
+function draftSummary(d: SharedDraftInfo): string {
+  const parts: string[] = [];
+  if (d.bars.length) parts.push(`${d.bars.length === 1 ? 'bar' : 'bars'} ${barRanges(d.bars)} changed`);
+  if (d.removedBars) parts.push(`${d.removedBars} ${d.removedBars === 1 ? 'bar' : 'bars'} removed`);
+  parts.push(...d.other);
+  return parts.join('; ') || 'no visible change';
+}
+
+/** Shown with every E_PATCH: how song paths are built, since a wrong index is the usual cause. */
+const PATCH_HINT =
+  'Paths index the song as get_song returns it, every index from 0: /sections/<i>/bars/<j>/tracks/<trackId>/beats/<k>/notes/<n>/f ' +
+  '(bars count within their section; a track entry with "pattern" has no beats: patch /patterns/<id>/beats, which changes every bar using it). Append with "-", ' +
+  'e.g. { "op": "add", "path": "/tracks/-", "value": { … } }. get_selection gives the path of each selected bar. Call get_song and retry.';
+
+/** get_app_status when the app is closed: what to tell the user, and what still works. */
+function notRunning(lastSeen: string | undefined, now: Date): string {
+  const ago = lastSeen ? Math.max(0, Math.round((now.getTime() - Date.parse(lastSeen)) / 60_000)) : undefined;
+  // A clean exit removes the heartbeat; a stale one means the app crashed or froze (or the computer slept).
+  const state =
+    ago === undefined
+      ? 'Fretline is not running.'
+      : `Fretline stopped responding ${ago < 1 ? 'less than a minute' : ago < 120 ? `${ago} min` : `${Math.round(ago / 60)} h`} ago: it may have crashed or frozen, so ask the user to restart it if they want it.`;
+  return (
+    `${state} Library tools still work: list_songs, get_song, create_song and the edit tools read and save songs on disk, ` +
+    'and the app shows them when it starts. open_song, control_playback and set_sound wait up to 10 minutes for the app. ' +
+    'Shared songs, set_mixer and get_selection need it running. If the user wants to hear or practice a song, ask them to start Fretline, ' +
+    'then call get_app_status again.'
+  );
+}
+
+/** fromBar/toBar (1-based written bars) must fall inside the song. */
+function barsInRange(n: number, fromBar?: number, toBar?: number) {
+  for (const [name, v] of [
+    ['fromBar', fromBar],
+    ['toBar', toBar],
+  ] as const)
+    if (v !== undefined && v > n)
+      throw new ToolError('E_INVALID', `${name} ${v} is past the end: the song has ${n} written bar${n === 1 ? '' : 's'}.`);
+  if (fromBar !== undefined && toBar !== undefined && toBar < fromBar) throw new ToolError('E_INVALID', 'toBar is before fromBar.');
 }
 
 export function registerTools(server: McpServer, ctx: ServerContext) {
@@ -130,8 +176,11 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
           .filter((s) => !author || (s.author ?? (s.kind === 'import' ? 'import' : 'user')) === author)
           .filter((s) => !q || [s.title, s.artist ?? '', ...s.tags].some((x) => x.toLowerCase().includes(q)));
         const shown = songs.slice(0, limit);
+        const shared = shown.some((x) => x.shared)
+          ? ' shared-… is the band’s song open in Fretline (editable: false: offline or listen-only; draft: true: your draft waits for the user’s review).'
+          : '';
         return ok(
-          `${songs.length} song${songs.length === 1 ? '' : 's'}${songs.length > shown.length ? `, showing ${shown.length}` : ''}.`,
+          `${songs.length} song${songs.length === 1 ? '' : 's'}${songs.length > shown.length ? `, showing ${shown.length}` : ''}.${shared}`,
           {
             songs: shown,
             total: songs.length,
@@ -146,17 +195,51 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
       title: 'Get a song',
       description:
         'Returns a song with its revision. Call it before update_song, patch_song or upsert_section and pass the revision as baseRevision. ' +
-        'Imported files (Guitar Pro, MusicXML, alphaTex) return metadata only.',
-      inputSchema: z.object({ id }),
+        'Imported files (Guitar Pro, MusicXML, alphaTex) return metadata only. A shared song returns your pending draft, if any. A large song returns an outline.',
+      inputSchema: z.object({
+        id,
+        live: z.boolean().optional().describe('Shared: the band’s song, not your draft.'),
+        section: z.string().optional().describe('Only this section (by id).'),
+        full: z.boolean().optional().describe('Whole song even if large.'),
+      }),
       annotations: { readOnlyHint: true },
     },
-    async ({ id }) =>
+    async ({ id, live, section, full }) =>
       guard(log, 'get_song', async () => {
-        const s = await lib.get(id);
+        const s = await lib.get(id, { live: live === true });
         if (s.kind === 'import') return ok(`Imported ${s.format} file; only metadata is available.`, { ...s });
         const open = s.notes?.filter((n) => !n.resolved).length;
         const notes = s.notes ? ` Shared song with ${open} open note${open === 1 ? '' : 's'} on bars (in notes; add_note writes one).` : '';
-        return ok(`"${s.song.meta?.title}", revision ${s.revision}.${notes}`, { ...s });
+        const draft = s.draft
+          ? live
+            ? ` This is the band’s song; your draft (${draftSummary(s.draft)}) still waits for the user’s review.`
+            : ` This is your draft (${draftSummary(s.draft)}), waiting for the user to accept or discard it in Fretline; the band doesn’t have it yet. Edits build on it.`
+          : s.lastDraft
+            ? s.lastDraft.outcome === 'accepted'
+              ? ' The user accepted your last draft: the band has it.'
+              : ' The user discarded your last draft: don’t send the same change again unless they ask.'
+            : '';
+        const { song, ...rest } = s;
+        const title = `"${song.meta?.title}", revision ${s.revision}`;
+        if (section) {
+          const part = songSection(song, section);
+          return ok(
+            `Section "${section}" (index ${part.sectionIndex}) of ${title}.${draft}${notes} Patch paths into it start /sections/${part.sectionIndex}/; ` +
+              'upsert_section replaces it whole.',
+            { ...rest, ...part },
+          );
+        }
+        const chars = JSON.stringify(song).length;
+        if (!full && chars > LARGE_SONG_CHARS) {
+          const outline = songOutline(song);
+          return ok(
+            `${title}, is large (${chars} characters of JSON, ${outline.sections.length} sections), so this is its outline without the bars.${draft}${notes} ` +
+              'Read the sections you need with get_song and section, one per call, and edit with upsert_section or patch_song (/sections/<index>/…). ' +
+              'Pass full: true only if you need everything at once; the client may cut a result this long.',
+            { ...rest, large: true, chars, outline },
+          );
+        }
+        return ok(`${title}.${draft}${notes}`, { ...s });
       }),
   );
 
@@ -174,6 +257,7 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
         text: z.string().max(2000).optional(),
         resolve: z.string().max(64).optional(),
       }),
+      annotations: { readOnlyHint: false, destructiveHint: false },
     },
     async ({ id, bar, track, text, resolve }) =>
       guard(log, 'add_note', async () => {
@@ -184,7 +268,15 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
         }
         if (bar === undefined || !text) throw new ToolError('E_INVALID', 'Pass bar and text to add a note, or resolve with a note id.');
         await lib.sharedNote(id, { bar, ...(track ? { track } : {}), text });
-        return ok(`Sent a note on bar ${bar} to the shared song. Fretline shows it to everyone in it.`, { id, bar, track, text });
+        return ok(
+          `Sent a note on bar ${bar} to the shared song. Fretline shows it to everyone in it now: notes are never drafted for review.`,
+          {
+            id,
+            bar,
+            track,
+            text,
+          },
+        );
       }),
   );
 
@@ -325,16 +417,40 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
     if (!c.ok || !c.song) return invalid(c);
     await notWhileEditing(songId);
     const saved = await lib.update(songId, base, c.song);
+    if (isSharedId(songId) && saved.outcome?.drafted) {
+      log.info(`${tool} ${songId} → drafted for review`);
+      return ok(
+        `Drafted, waiting for review: ${saved.outcome.message} ${DRAFTED} ` +
+          `To keep working on the draft, use revision ${saved.revision} (get_song returns the draft) (${counts(c.diagnostics)}).${warningNote(c.diagnostics)}`,
+        {
+          id: songId,
+          shared: true,
+          status: 'drafted',
+          revision: saved.revision,
+          ...(saved.draft ? { draft: saved.draft } : {}),
+          outcome: saved.outcome,
+          diagnostics: c.diagnostics,
+        },
+      );
+    }
     if (isSharedId(songId)) {
       log.info(`${tool} ${songId} → sent to the shared song`);
       const outcome = saved.outcome;
+      if (saved.unconfirmed) {
+        // The app reports outcomes but this edit's didn't come: it may be busy, offline or closing.
+        return ok(
+          `Sent, but Fretline hasn't confirmed it yet (${counts(c.diagnostics)}). Call get_song in a few seconds: if your change is there it landed; ` +
+            `if not, re-apply it to that revision. Don't resend blindly, or it may apply twice.${warningNote(c.diagnostics)}`,
+          { id: songId, shared: true, status: 'unconfirmed', editId: saved.editId, diagnostics: c.diagnostics },
+        );
+      }
       const what = outcome
         ? `Fretline applied it: ${outcome.message}`
         : 'Sent to the shared song in Fretline; everyone in it sees the change in a moment.';
       return ok(
         `${what} (${counts(c.diagnostics)}). Edits bandmates made meanwhile are kept. Call get_song for the new revision before changing it again; ` +
           `for big changes, send one section or a few bars per call.${warningNote(c.diagnostics)}`,
-        { id: songId, shared: true, ...(outcome ? { outcome } : {}), diagnostics: c.diagnostics },
+        { id: songId, shared: true, status: 'applied', ...(outcome ? { outcome } : {}), diagnostics: c.diagnostics },
       );
     }
     log.info(`${tool} ${songId} → revision ${saved.revision}`);
@@ -352,9 +468,10 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
       description:
         'Replaces a whole song with a new version. Use it for large rewrites; prefer patch_song for small edits and upsert_section for one section. ' +
         'Pass baseRevision from get_song; E_CONFLICT means the song changed, so call get_song and re-apply. ' +
-        'E_EDITING means the user has unsaved edits in the app: wait a few seconds, call get_song and re-apply.',
+        'E_EDITING means the user has unsaved edits in the app: wait a few seconds, call get_song and re-apply. ' +
+        SHARED_REVIEW,
       inputSchema: z.object({ id, baseRevision, song: songInput }),
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
     },
     async ({ id, baseRevision, song }) => guard(log, 'update_song', async () => save('update_song', id, baseRevision, song)),
   );
@@ -365,19 +482,24 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
       title: 'Add or replace a section',
       description:
         'Adds a section to a song, or replaces the section with the same id. Use it to write long songs in chunks after create_song(open: false). ' +
-        'Pass arrangement to set the play order. The whole song is validated after the change. Every bar of every track must add up to the time signature.',
+        'Pass arrangement to set the play order. The whole song is validated after the change. Every bar of every track must add up to the time signature. ' +
+        SHARED_REVIEW,
       inputSchema: z.object({
         id,
         baseRevision,
         section: z.record(z.string(), z.unknown()).describe('One section object: { id, name, bars: [...] }.'),
         arrangement: z.array(z.string()).optional().describe('Section ids in play order, replacing the current arrangement.'),
       }),
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
     },
     async ({ id, baseRevision, section, arrangement }) =>
       guard(log, 'upsert_section', async () => {
         const current = await lib.getJson(id);
-        if (typeof section.id !== 'string') throw new ToolError('E_INVALID', 'section.id is required.');
+        if (typeof section.id !== 'string')
+          throw new ToolError('E_INVALID', 'section.id is required.', {
+            hint: 'Pass one section, e.g. { "id": "chorus", "name": "Chorus", "bars": [ … ] }. A new id adds it; an existing id replaces that section.',
+            sections: (current.song.sections ?? []).map((x) => x.id),
+          });
         const sections = [...(current.song.sections ?? [])] as unknown[];
         const i = sections.findIndex((s) => (s as { id?: unknown }).id === section.id);
         if (i >= 0) sections[i] = section;
@@ -393,7 +515,8 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
       title: 'Patch a song',
       description:
         'Applies RFC 6902 JSON Patch operations to a song: tempo, a fret, a technique, a tag. Use it for small edits instead of resending the song. ' +
-        'Paths are JSON pointers like /tempo or /sections/0/bars/2/tracks/gtr/beats/1/notes/0/f. The result is validated before saving.',
+        'Paths are JSON pointers like /tempo or /sections/0/bars/2/tracks/gtr/beats/1/notes/0/f. The result is validated before saving. ' +
+        SHARED_REVIEW,
       inputSchema: z.object({
         id,
         baseRevision,
@@ -409,12 +532,18 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
           .min(1)
           .max(200),
       }),
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
     },
     async ({ id, baseRevision, ops }) =>
       guard(log, 'patch_song', async () => {
         const current = await lib.getJson(id);
-        const next = applyPatch(current.song, ops as PatchOp[]);
+        let next: Song;
+        try {
+          next = applyPatch(current.song, ops as PatchOp[]);
+        } catch (e) {
+          if (e instanceof ToolError && e.code === 'E_PATCH') throw new ToolError('E_PATCH', e.message, { ...e.extra, hint: PATCH_HINT });
+          throw e;
+        }
         return save('patch_song', id, baseRevision, next);
       }),
   );
@@ -441,6 +570,7 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
         if (!c.ok || !c.song) return invalid(c);
         const song = c.song;
         const n = writtenBars(song).length;
+        barsInRange(n, fromBar, toBar);
         const from = Math.min(fromBar ?? 1, n) - 1;
         const to = Math.min(toBar ?? n, n) - 1;
         if (to < from) throw new ToolError('E_INVALID', 'toBar is before fromBar.');
@@ -473,7 +603,7 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
         key: z.string().optional().describe('Override the key for every section, e.g. "Am" or "E dorian".'),
         chordAware: z.boolean().default(false),
       }),
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
     },
     async (a) =>
       guard(log, 'harmonize', async () => {
@@ -489,6 +619,7 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
         if (!song.tracks.some((t) => t.id === source))
           throw new ToolError('E_NOT_FOUND', `No track "${source}".`, { tracks: song.tracks.map((t) => t.id) });
         const n = writtenBars(song).length;
+        barsInRange(n, a.fromBar, a.toBar);
         let range:
           | { fromBar: number; toBar: number }
           | { trackId: string; from: { bar: number; beat: number }; to: { bar: number; beat: number } }
@@ -527,13 +658,24 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
           const c = check(r.song);
           if (!c.ok || !c.song) return invalid(c);
           const saved = await lib.update(a.id, a.baseRevision, c.song);
-          log.info(`harmonize ${a.id} → revision ${saved.revision}`);
+          log.info(`harmonize ${a.id} → ${saved.outcome?.drafted ? 'drafted for review' : `revision ${saved.revision}`}`);
           const warn = r.warnings.length
             ? `\nHarmony warnings (clashes and dropped notes; fix with patch_song if you disagree):\n${diagnosticsText(r.warnings)}`
             : '';
-          return ok(`${harmonizeText(c.song, r, fromBar, toBar)} Saved revision ${saved.revision}.${warn}`, {
+          const shared = isSharedId(a.id);
+          const where = saved.outcome?.drafted
+            ? `Drafted, waiting for review (revision ${saved.revision}). ${DRAFTED}`
+            : saved.unconfirmed
+              ? "Sent, but Fretline hasn't confirmed it yet: call get_song in a few seconds to check it landed before changing it again."
+              : shared
+                ? 'Sent to the shared song; everyone in it hears it in a moment. Call get_song for the new revision before changing it again.'
+                : `Saved revision ${saved.revision}.`;
+          const status = saved.outcome?.drafted ? 'drafted' : saved.unconfirmed ? 'unconfirmed' : shared ? 'applied' : undefined;
+          return ok(`${harmonizeText(c.song, r, fromBar, toBar)} ${where}${warn}`, {
             id: a.id,
             revision: saved.revision,
+            ...(status ? { status } : {}),
+            ...(saved.outcome?.drafted && saved.draft ? { draft: saved.draft } : {}),
             tracks: r.tracks,
             created: r.created,
             keys: r.keys,
@@ -622,7 +764,7 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
       guard(log, 'get_practice_stats', async () => {
         if (await proLocked(root))
           return ok(
-            'Practice stats are part of Pro in the app. Tell the user they can get Pro in the app under Settings → Account; their practice is still being saved.',
+            'No stats: practice stats are a Pro feature and Pro is not active in this Fretline app. Practice is still being recorded.',
             { songs: [], pro: false },
           );
         const songs = await practiceStats(lib, args);
@@ -648,6 +790,12 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
         const songReverb = s.reverb !== undefined ? ` This song's reverb ${Math.round(s.reverb * 100)} %.` : '';
         const sound = `Sounds: ${audio.soundFont === 'default' ? 'built-in' : audio.soundFont}, default reverb ${Math.round(audio.reverb * 100)} %.${songReverb}`;
         const selected = s.editor && parseSelection(s.editor) ? ' They have beats selected (get_selection shows them).' : '';
+        const open = s.openSongId && isSharedId(s.openSongId) ? await lib.summary(s.openSongId).catch(() => undefined) : undefined;
+        const shared = open?.shared
+          ? ` It is a shared song${open.shared.editable ? '' : ' that can’t be edited right now (offline or listen-only)'}${
+              open.shared.draft ? '; your draft of it waits for the user’s review (get_song shows it)' : ''
+            }.`
+          : '';
         const editing = s.editor
           ? ` The user is editing song ${s.editor.songId} in the tab editor${s.editor.dirty ? ' (unsaved changes)' : ''}.${selected}`
           : '';
@@ -658,7 +806,7 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
             'Tell the user to update it: Fretline Settings → Claude → Install in Claude Desktop (Claude Code: Update server), then restart Claude.'
           : '';
         return ok(
-          `${s.running ? `Running${s.openSongId ? `, song ${s.openSongId} open` : ''}.${editing}` : 'Fretline is not running.'} ${sound}${update}`,
+          `${s.running ? `Running${s.openSongId ? `, song ${s.openSongId} open` : ''}.${shared}${editing}` : notRunning(s.lastSeen, ctx.now())} ${sound}${update}`,
           {
             ...s,
             serverVersion: SERVER_VERSION,
