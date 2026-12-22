@@ -7,6 +7,8 @@ import { applyThemeCss, THEMES } from '../src/theme/theme.ts';
 /** Just enough of the Web Storage API. */
 class FakeStorage implements Storage {
   private m = new Map<string, string>();
+  /** Characters it holds. */
+  limit = Infinity;
   get length() {
     return this.m.size;
   }
@@ -23,6 +25,8 @@ class FakeStorage implements Storage {
     this.m.delete(k);
   }
   setItem(k: string, v: string) {
+    const used = [...this.m].reduce((n, [key, value]) => n + (key === k ? 0 : key.length + value.length), 0);
+    if (used + k.length + v.length > this.limit) throw new DOMException('full', 'QuotaExceededError');
     this.m.set(k, String(v));
   }
 }
@@ -41,6 +45,22 @@ describe('LocalStore', () => {
     const storage = new FakeStorage();
     storage.setItem('fretline.k', '{');
     expect(new LocalStore('fretline.', storage).get('k')).toBeUndefined();
+  });
+
+  test('full storage never throws; offline copies of shared songs give way to everything else', () => {
+    const storage = new FakeStorage();
+    const s = new LocalStore('p.', storage);
+    s.set('shared.cache.one', 'x'.repeat(300));
+    s.set('shared.cache.two', 'x'.repeat(300));
+    storage.limit = 700;
+    s.set('shared.cache.one', 'y'.repeat(600));
+    expect(s.get('shared.cache.one')).toBe('x'.repeat(300));
+    s.set('shared.rooms', 'k'.repeat(200));
+    expect(s.get('shared.rooms')).toBe('k'.repeat(200));
+    expect(s.get('shared.cache.two')).toBeDefined();
+    s.set('settings', 'z'.repeat(5000));
+    expect(s.get('settings')).toBeUndefined();
+    expect(s.get('shared.rooms')).toBe('k'.repeat(200));
   });
 });
 

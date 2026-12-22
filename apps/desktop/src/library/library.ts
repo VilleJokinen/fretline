@@ -410,21 +410,69 @@ function renameSongJson(f: StoredFile, title: string, artist?: string): Pick<Sto
   };
 }
 
-function idb<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+/** Why the browser refused a write, in words: a full disk is the one people meet. */
+const storageError = (e: DOMException | null): Error =>
+  e?.name === 'QuotaExceededError'
+    ? new Error('this browser has no room left for songs. Free up disk space, or remove takes or backing tracks you no longer need')
+    : (e ?? new Error('the browser stopped the write'));
+
+/**
+ * One transaction on the songs. `run` gets the store and hands its result to `done`; an exception in
+ * it, or in a callback wrapped in `guard`, undoes everything. Resolves only when the transaction is
+ * committed: a write that ran can still be undone at the end, when the browser is out of space.
+ */
+function transact<T>(
+  mode: IDBTransactionMode,
+  run: (store: IDBObjectStore, done: (value: T) => void, guard: (fn: () => void) => () => void) => void,
+): Promise<T> {
   return new Promise((resolve, reject) => {
     const open = indexedDB.open('fretline', 1);
     open.onupgradeneeded = () => open.result.createObjectStore('files', { keyPath: 'id' });
-    open.onerror = () => reject(open.error);
+    open.onerror = () => reject(storageError(open.error));
     open.onsuccess = () => {
       const db = open.result;
       const tx = db.transaction('files', mode);
-      const req = fn(tx.objectStore('files'));
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
-      tx.oncomplete = () => db.close();
+      let value: T;
+      let thrown: unknown;
+      const guard = (fn: () => void) => () => {
+        try {
+          fn();
+        } catch (e) {
+          thrown = e;
+          tx.abort();
+        }
+      };
+      tx.oncomplete = () => {
+        db.close();
+        resolve(value);
+      };
+      tx.onabort = () => {
+        db.close();
+        reject(thrown ?? storageError(tx.error));
+      };
+      guard(() => run(tx.objectStore('files'), (v) => (value = v), guard))();
     };
   });
 }
+
+const idb = <T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> =>
+  transact<T>(mode, (store, done) => {
+    const req = fn(store);
+    req.onsuccess = () => done(req.result);
+  });
+
+/**
+ * Read a song and write what `change` makes of it (null: leave it) in one transaction, so another
+ * tab can't save in between and be overwritten. An exception in `change` writes nothing.
+ */
+const changeFile = (id: string, change: (f: StoredFile | undefined) => StoredFile | null): Promise<void> =>
+  transact<void>('readwrite', (store, _done, guard) => {
+    const req = store.get(id) as IDBRequest<StoredFile | undefined>;
+    req.onsuccess = guard(() => {
+      const next = change(req.result);
+      if (next) store.put(next);
+    });
+  });
 
 function newId(): string {
   // Sortable enough for a local library: time prefix + random suffix.
@@ -510,30 +558,31 @@ export class BrowserLibrary implements LibraryBackend {
 
   /** A Song JSON song is renamed inside its file, as a new revision; other formats keep the name on the record. */
   async rename(id: string, title: string, artist?: string): Promise<void> {
-    const f = await idb<StoredFile | undefined>('readonly', (s) => s.get(id));
-    if (!f) return;
     title = title.trim();
     artist = artist?.trim() || undefined;
-    const renamed = f.format === 'json' ? renameSongJson(f, title, artist) : null;
-    if (!renamed && f.title === title && f.artist === artist) return;
-    await idb('readwrite', (s) => s.put({ ...f, ...renamed, title, artist }));
+    await changeFile(id, (f) => {
+      if (!f) return null;
+      const renamed = f.format === 'json' ? renameSongJson(f, title, artist) : null;
+      return !renamed && f.title === title && f.artist === artist ? null : { ...f, ...renamed, title, artist };
+    });
   }
 
   /** Like the desktop app: the first save of an edit session keeps the old version in the song's history. */
   async saveSong(id: string, json: string, baseRevision: number, squash: boolean): Promise<number> {
-    const f = await idb<StoredFile | undefined>('readonly', (s) => s.get(id));
-    if (!f || f.format !== 'json') throw new Error(`only ${PRODUCT_NAME} songs can be edited`);
-    const old = (JSON.parse(new TextDecoder().decode(f.bytes)) as { meta?: { revision?: unknown; title?: unknown } }).meta;
-    const stored = typeof old?.revision === 'number' && old.revision >= 1 ? old.revision : 1;
-    if (stored !== baseRevision) throw new Error(`E_CONFLICT: song is at revision ${stored}, the edit is based on ${baseRevision}`);
-    const song = JSON.parse(json) as { meta: Record<string, unknown> };
-    song.meta.revision = stored + 1;
-    song.meta.updatedAt = new Date().toISOString();
-    const history = squash ? f.history : [...(f.history ?? []), { revision: stored, bytes: f.bytes }].slice(-HISTORY_KEEP);
-    // A title changed by the save (Song info, a restored revision) replaces the record's name from an earlier rename.
-    const title = typeof song.meta.title === 'string' && song.meta.title !== old?.title ? song.meta.title : f.title;
-    await idb('readwrite', (s) => s.put({ ...f, title, history, bytes: new TextEncoder().encode(JSON.stringify(song, null, 2) + '\n') }));
-    return stored + 1;
+    await changeFile(id, (f) => {
+      if (!f || f.format !== 'json') throw new Error(`only ${PRODUCT_NAME} songs can be edited`);
+      const old = (JSON.parse(new TextDecoder().decode(f.bytes)) as { meta?: { revision?: unknown; title?: unknown } }).meta;
+      const stored = typeof old?.revision === 'number' && old.revision >= 1 ? old.revision : 1;
+      if (stored !== baseRevision) throw new Error(`E_CONFLICT: song is at revision ${stored}, the edit is based on ${baseRevision}`);
+      const song = JSON.parse(json) as { meta: Record<string, unknown> };
+      song.meta.revision = stored + 1;
+      song.meta.updatedAt = new Date().toISOString();
+      const history = squash ? f.history : [...(f.history ?? []), { revision: stored, bytes: f.bytes }].slice(-HISTORY_KEEP);
+      // A title changed by the save (Song info, a restored revision) replaces the record's name from an earlier rename.
+      const title = typeof song.meta.title === 'string' && song.meta.title !== old?.title ? song.meta.title : f.title;
+      return { ...f, title, history, bytes: new TextEncoder().encode(JSON.stringify(song, null, 2) + '\n') };
+    });
+    return baseRevision + 1;
   }
 
   async history(id: string): Promise<Revision[]> {
