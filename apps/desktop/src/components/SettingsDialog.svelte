@@ -813,6 +813,13 @@
           {#if cloud.error}<p class="warn" role="alert">{cloud.error}</p>{/if}
           {#if cloud.notice}<p class="ok" role="status">{cloud.notice}</p>{/if}
           <h4>Delete account</h4>
+          {#if bandsActive}
+            <!-- The store bills Bands on its own: deleting the account here doesn't stop the renewal. -->
+            <p class="warn">
+              You have Bands until {fmtDate(account.bandsUntil!)}. Deleting your account doesn't cancel it with the store: cancel it first under
+              <button class="link" onclick={manage}>Manage subscription</button>, or it renews.
+            </p>
+          {/if}
           {#if account.deleting}
             <p class="sub">
               Enter the code we mailed you to delete your account and everything the server keeps about it. Your songs on this device stay, and so does
