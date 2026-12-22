@@ -17,7 +17,7 @@ import { Billing } from './billing/billing.ts';
 import { handleBilling, type BillingEnv } from './billing/routes.ts';
 import { Backups } from './backup/backup.ts';
 import { handleBackup } from './backup/routes.ts';
-import { handleAdmin } from './admin/admin.ts';
+import { handleAdmin, type RoomAnswer } from './admin/admin.ts';
 import { countWeeks, roomWeeks, weeksToCount, type RoomWeek } from './counts.ts';
 import { health } from './ops/health.ts';
 import { logged } from './ops/log.ts';
@@ -158,6 +158,20 @@ async function internal(env: Env, room: string, what: string, account: string): 
   return (await res.json().catch(() => ({}))) as Record<string, unknown>;
 }
 
+/** A support call to one room (admin.ts has checked ADMIN_TOKEN). */
+async function support(env: Env, room: string, what: string, body: Record<string, unknown>): Promise<RoomAnswer | null> {
+  let id: DurableObjectId;
+  try {
+    id = env.ROOMS.idFromString(room);
+  } catch {
+    return null;
+  }
+  const res = await env.ROOMS.get(id).fetch(
+    new Request(`https://room/internal/support/${what}`, { method: 'POST', body: JSON.stringify(body) }),
+  );
+  return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+}
+
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } });
 
@@ -214,6 +228,8 @@ const app = {
           backups: new Backups(db, blobs),
           index,
           deletingRooms: (id) => roomHooks(index, (room, what, account) => internal(env, room, what, account)).deleting(id),
+          signOutRooms: (id) => roomHooks(index, (room, what, account) => internal(env, room, what, account)).signedOutEverywhere(id),
+          room: (room, what, body) => support(env, room, what, body),
           exportRooms: (id) => roomHooks(index, (room, what, account) => internal(env, room, what, account)).exportData(id),
           counts: (weeks) =>
             countWeeks(
