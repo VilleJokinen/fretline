@@ -142,8 +142,20 @@ export class Takes {
     if (count >= TAKE_LIMITS.takesPerSong) throw new RoomError(429, 'This song has too many takes. Delete some old ones first.');
     // A band's quota (its owner's, from the Worker) replaces the room's own.
     const max = band ? band.roomMax : this.quota;
-    if (this.usedBytes() + bytes > max) throw new RoomError(507, quotaMessage(band ? band.quota : this.quota));
-    await this.store().put(blobKey(this.prefix(), song, id), body, bytes);
+    // Uploads still on their way count too, or several at once would all fit.
+    if (this.usedBytes() + this.uploading + bytes > max) throw new RoomError(507, quotaMessage(band ? band.quota : this.quota));
+    const key = blobKey(this.prefix(), song, id);
+    this.uploading += bytes;
+    try {
+      await this.store().put(key, body, bytes);
+    } finally {
+      this.uploading -= bytes;
+    }
+    if (!this.hasSong(song)) {
+      // Removed, or the whole room, while the audio was on its way.
+      await this.store().delete([key]);
+      throw new RoomError(404, 'No such song.');
+    }
     const info: TakeInfo = { id, by: by.id, bytes, at: this.now(), ...meta };
     this.sql.exec(
       'INSERT INTO takes (song, id, by, bytes, at, info) VALUES (?, ?, ?, ?, ?, ?)',
@@ -155,6 +167,14 @@ export class Takes {
       JSON.stringify(info),
     );
     return info;
+  }
+
+  private uploading = 0;
+
+  private hasSong(song: string): boolean {
+    // A deleted room has no tables at all.
+    if (!this.sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'songs'").length) return false;
+    return this.sql.exec('SELECT 1 FROM songs WHERE id = ?', song).length > 0;
   }
 
   async audio(song: string, id: string) {
@@ -197,12 +217,18 @@ export class Takes {
     return gone;
   }
 
-  /** A song left the room (or the room was deleted): its takes go too. */
+  /**
+   * The takes of a song (null: of the whole room) go, before the song does. Audio first: when the
+   * store can't delete it now, the takes are still listed and the caller can try again.
+   */
   async removeSong(song: string | null): Promise<void> {
-    const rows = song ? this.sql.exec('SELECT song, id FROM takes WHERE song = ?', song) : this.sql.exec('SELECT song, id FROM takes');
-    if (song) this.sql.exec('DELETE FROM takes WHERE song = ?', song);
-    else this.sql.exec('DELETE FROM takes');
-    const keys = rows.map((r) => blobKey(this.prefix(), r.song as string, r.id as string));
-    for (let i = 0; i < keys.length; i += 1000) await this.blobs?.delete(keys.slice(i, i + 1000));
+    for (;;) {
+      const rows = song
+        ? this.sql.exec('SELECT song, id FROM takes WHERE song = ? LIMIT 1000', song)
+        : this.sql.exec('SELECT song, id FROM takes LIMIT 1000');
+      if (!rows.length) return;
+      await this.blobs?.delete(rows.map((r) => blobKey(this.prefix(), r.song as string, r.id as string)));
+      for (const r of rows) this.sql.exec('DELETE FROM takes WHERE song = ? AND id = ?', r.song as string, r.id as string);
+    }
   }
 }

@@ -155,7 +155,9 @@ async function internal(env: Env, room: string, what: string, account: string): 
   const res = await env.ROOMS.get(id).fetch(
     new Request(`https://room/internal/${what}`, { method: 'POST', headers: { 'X-Account': account } }),
   );
-  return (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  // Not "done": an account must not go while a room still has it.
+  if (!res.ok) throw new Error(`room ${what} answered ${res.status}`);
+  return (await res.json()) as Record<string, unknown>;
 }
 
 /** A support call to one room (admin.ts has checked ADMIN_TOKEN). */
@@ -298,11 +300,26 @@ const app = {
   /** Daily clean-up of the accounts database (docs/28 §7), then its backup to R2 (D5). */
   async scheduled(c: ScheduledController, env: Env): Promise<void> {
     const accounts = await accountsFor(env).catch(() => null);
-    await accounts?.purge();
-    if (env.ACCOUNTS) await new Billing(d1(env.ACCOUNTS)).purge();
-    if (env.ACCOUNTS) await new Backups(d1(env.ACCOUNTS), env.TAKES ? r2(env.TAKES) : null).purge();
-    if (env.ACCOUNTS && env.BACKUPS)
-      await env.BACKUPS.put(accountsBackupKey(c.scheduledTime), await dumpAccounts(d1(env.ACCOUNTS), c.scheduledTime));
+    const db = env.ACCOUNTS ? d1(env.ACCOUNTS) : null;
+    // Each step on its own: a clean-up that fails (R2, say) must not cost the day's backup.
+    const steps = [
+      () => accounts?.purge(),
+      () => db && new Billing(db).purge(),
+      () => db && new Backups(db, env.TAKES ? r2(env.TAKES) : null).purge(),
+      async () => {
+        if (db && env.BACKUPS) await env.BACKUPS.put(accountsBackupKey(c.scheduledTime), await dumpAccounts(db, c.scheduledTime));
+      },
+    ];
+    const failed: unknown[] = [];
+    for (const step of steps) {
+      try {
+        await step();
+      } catch (e) {
+        failed.push(e);
+      }
+    }
+    // Still an error in Cloudflare's dashboard.
+    if (failed.length) throw failed[0];
   },
 } satisfies ExportedHandler<Env>;
 
