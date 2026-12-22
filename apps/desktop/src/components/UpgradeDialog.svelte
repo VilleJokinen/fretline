@@ -2,6 +2,7 @@
 <script lang="ts">
   import type { App } from '../app.svelte.ts';
   import { FREE_FEATURES, PRO_FEATURES } from '../account/pro.ts';
+  import { checkoutUrl } from '../account/checkout.ts';
 
   let { app }: { app: App } = $props();
 
@@ -17,8 +18,11 @@
   function close() {
     app.upgradeFor = null;
   }
-  function toAccount() {
+  /** Signed in: straight to checkout, with Settings → Account open behind it to show the new plan. Else sign in first. */
+  function getPro() {
+    const id = app.account.accountId;
     app.upgradeFor = null;
+    if (id) void app.account.openPage(checkoutUrl('pro', id));
     app.settingsPage = 'account';
     app.settingsOpen = true;
   }
@@ -35,7 +39,7 @@
   <div class="buttons">
     <button type="button" onclick={close}>Not now</button>
     <!-- svelte-ignore a11y_autofocus -->
-    <button type="button" class="primary" onclick={toAccount} autofocus>{signedIn ? 'Get Pro' : 'Sign in or get Pro'}</button>
+    <button type="button" class="primary" onclick={getPro} autofocus>{signedIn ? 'Get Pro' : 'Sign in or get Pro'}</button>
   </div>
 </dialog>
 
