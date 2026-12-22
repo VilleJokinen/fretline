@@ -55,6 +55,7 @@ import { SharedSongs } from './shared/shared.svelte.ts';
 import { BackupSession } from './library/backupSession.svelte.ts';
 import { isBackupName } from './library/backup.ts';
 import { Account, LocalTokens, MemoryTokens, type TokenStore } from './account/account.svelte.ts';
+import { CloudBackup } from './account/backup.svelte.ts';
 import { planFile, PRO_GATING_ENABLED, proLocked, type ProFeature } from './account/pro.ts';
 import { parseInvite, type ConnectionState } from './shared/client.ts';
 import { EditorSession, songIsEmpty } from './editor/editor.ts';
@@ -394,6 +395,8 @@ export class App {
   readonly shared: SharedSongs;
   /** Optional account (docs/28). Its signed Pro entitlement unlocks the Pro features (docs/31). */
   readonly account: Account;
+  /** Cloud backup of your own songs (Pro or Bands). */
+  readonly cloudBackup: CloudBackup;
   /** Browser build only: backups and storage safety (docs/32-browser-version.md). Null in the desktop app. */
   readonly backup: BackupSession | null;
   /** The Pro launch switch (docs/31). A field, not the constant, so tests can turn it on and off. */
@@ -463,8 +466,12 @@ export class App {
       server: () => this.settings.sharing.server,
       deviceLabel: runtime ? 'Windows app' : 'Browser',
       dev: !!import.meta.env?.DEV,
-      signedIn: () => void this.shared.fromAccount(),
+      signedIn: () => {
+        void this.shared.fromAccount();
+        void this.cloudBackup.load();
+      },
     });
+    this.cloudBackup = new CloudBackup({ library, account: this.account, store, refresh: () => this.refreshLibrary() });
     this.stats = new StatsWriter(statsBackend);
     this.recorder = new PracticeRecorder((id, events) => {
       this.stats.write(id, events);
@@ -686,6 +693,7 @@ export class App {
       return old && sameEntry(old, e) ? old : e;
     });
     // A shared song's title comes from the server: keep the open one's up to date.
+    this.cloudBackup.schedule();
     const cur = this.current;
     if (cur?.source === 'shared') {
       const now = this.entries.find((e) => e.id === cur.id);
@@ -712,7 +720,10 @@ export class App {
     if (this.onBeforeClose) this.onBeforeClose(beforeClose);
     else window.addEventListener('pagehide', () => void beforeClose());
     await this.shared.load();
-    void this.account.load().catch((e) => console.error('loading the account failed', e));
+    void this.account
+      .load()
+      .then(() => this.cloudBackup.load())
+      .catch((e) => console.error('loading the account failed', e));
     await this.refreshLibrary();
     // The browser build opened from an invite link: offer to join.
     if (typeof location !== 'undefined' && parseInvite(location.hash)) {
@@ -1362,6 +1373,7 @@ export class App {
   }
 
   async openHistory(): Promise<void> {
+    this.cloudBackup.schedule();
     const cur = this.current;
     if (cur?.source === 'shared') {
       if (!this.canShowHistory) return this.notify('A shared song’s history needs a connection.');
@@ -3069,6 +3081,7 @@ export class App {
       this.markOwnWrite(st.id);
       st.squash = true;
       st.saved = song;
+      this.cloudBackup.schedule();
       if (st.pending === song) st.pending = null;
       if (this.saving === st) this.saveStatus = st.pending ? 'pending' : 'saved';
     } catch (e) {

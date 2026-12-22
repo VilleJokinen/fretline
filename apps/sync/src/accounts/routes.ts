@@ -6,6 +6,8 @@ import { importSigner, newKeyPair, type Signer } from './cert.ts';
 import { d1, type D1Like } from './db.ts';
 import { DevMailer, ResendMailer, type Mailer } from './mail.ts';
 import { Billing } from '../billing/billing.ts';
+import { Backups } from '../backup/backup.ts';
+import type { Blobs } from '../takes.ts';
 
 export interface AccountsEnv {
   /** The accounts database (D1). Without it the server has no accounts. */
@@ -46,13 +48,16 @@ function mailer(env: AccountsEnv): Mailer | null {
   return null;
 }
 
-export async function accountsFor(env: AccountsEnv): Promise<Accounts | null> {
+/** `blobs`: where cloud backups keep their bytes (R2), so export and delete include them. */
+export async function accountsFor(env: AccountsEnv, blobs: Blobs | null = null): Promise<Accounts | null> {
   if (!env.ACCOUNTS) return null;
   const s = await signer(env);
   const db = d1(env.ACCOUNTS);
   return new Accounts({
     db,
     onSignIn: async (id, email) => void (await new Billing(db).claim(id, email)),
+    exportExtra: async (id) => ({ backup: await new Backups(db, blobs).exportData(id) }),
+    beforeDelete: (id) => new Backups(db, blobs).deleteAll(id),
     mailer: mailer(env),
     signer: s,
     // The signing key doubles as the IP salt, so there is no second secret to keep.
