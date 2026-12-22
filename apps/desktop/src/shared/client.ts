@@ -315,6 +315,10 @@ export const transferRoom = async (s: SharedSong, member: string) =>
 
 const takeUrl = (s: SharedSong, take: string) => `${s.server}/api/rooms/${s.room}/takes/${s.song}/${take}`;
 
+/** JSON for a header, which carries only ASCII safely: a name like “日本” would make `fetch` throw. */
+export const headerJson = (v: unknown) =>
+  JSON.stringify(v).replace(/[^\x20-\x7e]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+
 /** Upload a take's audio (FLAC, or WAV from a take the encoder can't read) with its details. */
 export async function uploadTake(
   s: SharedSong,
@@ -328,7 +332,7 @@ export async function uploadTake(
   try {
     res = await fetch(takeUrl(s, id), {
       method: 'PUT',
-      headers: { Authorization: `Bearer ${s.key}`, 'X-Take': JSON.stringify(meta), 'Content-Type': type },
+      headers: { Authorization: `Bearer ${s.key}`, 'X-Take': headerJson(meta), 'Content-Type': type },
       body: audio as BodyInit,
     });
   } catch {

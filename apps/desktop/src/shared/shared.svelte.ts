@@ -979,6 +979,11 @@ export class SharedSongs {
     if (!s) return;
     try {
       await removeMember(s, memberId);
+      // The server closed the open links with it: none is left here to copy.
+      this.link = null;
+      if (this.invites?.length)
+        this.app.notify('Removed. The band’s open invite links stopped working too: make a new one for anyone still to join.');
+      await this.loadInvites();
     } catch (e) {
       this.app.notify(e instanceof ShareError ? e.message : String(e));
     }
