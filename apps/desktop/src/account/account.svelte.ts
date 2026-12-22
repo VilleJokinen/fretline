@@ -123,7 +123,16 @@ export class Account {
       if (!this.saved || !token) return;
       const api = this.api(this.saved.server);
       if (this.o.dev && (!this.saved.devKey || !this.cert)) await this.fetchDevKey(api);
-      await this.setCert(await api.cert(token));
+      const cert = await api.cert(token);
+      await this.setCert(cert);
+      // Signed by a key this build doesn't know (an old app, or a dev server): the purchase is
+      // there, so say so instead of "no purchase found".
+      const claimed = peekCert(cert);
+      if (!this.cert && (claimed?.pro || (claimed?.bandsUntil ?? 0) > this.now())) {
+        this.error =
+          'Your purchase is on your account, but this version of the app can’t check it. Update the app, then Restore purchase again.';
+        return;
+      }
       const bands = this.bandsUntil !== null && this.bandsUntil > this.now();
       this.notice =
         this.pro || bands
