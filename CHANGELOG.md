@@ -6,6 +6,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Added
 
+- Incident runbook (`docs/36-incidents.md`): what to do first when the sync server is down, a deploy goes wrong, data is lost, a secret leaks, an account is taken over, personal data leaks, content is reported, the payment webhook fails or a hosting limit is hit, with message templates. The server README gains taking the server offline, taking one song out of a room (`scripts/room-edit.ts`) and signing an account or a whole room out.
 - Sync server: `bun scripts/admin.ts <server> counts` shows weekly totals: active bands and rooms, songs edited by two or more people, and takes shared. Worked out on request from what rooms already keep, with no names, emails or titles; the app sends nothing for it. Guide for the first bands and how to read the counts: `docs/35-pilot.md`.
 - Send feedback: a short form in Settings → Help, also in the command palette (Ctrl+K). What you were doing, what you'd like, and an address for a reply if you want one. You see exactly what is sent, and copy it or open a mail with it; nothing is sent on its own.
 - The support address is set in one file (`support-address.ts`) for the app, the site and the Claude plugin. Until it is set, Report a problem offers Copy only and says support by email isn't set up yet, instead of opening a mail to an address that can't receive it.

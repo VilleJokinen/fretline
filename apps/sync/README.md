@@ -71,6 +71,8 @@ A schema change in `src/` needs a new numbered file (never edit an applied one):
 
 ## Runbook
 
+Something is wrong right now? Start at [Incidents](../../docs/36-incidents.md): it says what to do first and links back here for the commands.
+
 Everything below runs from `apps/sync`. `<env>` is `staging` or `production`; do staging first, every time. The Workers Free plan is enough for staging and a pilot; switch the account to Workers Paid ($5/month) at the first sale, before production has real users.
 
 ### First deploy, step by step
@@ -106,13 +108,25 @@ Staging first; production only after staging's smoke test passed. When the live 
 
 ### Rollback
 
-- **Code:** `bunx wrangler@4.173.1 deployments list --env <env>` lists recent deployments with their version ids. `bunx wrangler@4.173.1 rollback <version-id> --env <env> -m "why"` puts an earlier version back in seconds (without an id: the previous one). Then run the smoke test. The dashboard does the same: Workers & Pages → the Worker → Deployments → ⋯ → Rollback.
+- **Code:** `bunx wrangler@4.173.1 deployments list --env <env>` lists recent deployments with their version ids. `bunx wrangler@4.173.1 rollback <version-id> --env <env> -m "why"` puts an earlier version back in seconds (without an id: the previous one). `secret put` counts as a version too, so check in the list that you go back past the bad deploy. Then run the smoke test. The dashboard does the same: Workers & Pages → the Worker → Deployments → ⋯ → Rollback.
 - **Migrations are not rolled back.** That is why they only add: old code ignores a new table or column. Never edit or delete an applied migration; fix forward with a new one.
 - **Data (accounts database):** D1 Time Travel restores the whole database to any minute in the last 7 days (Workers Free) or 30 days (Workers Paid). It overwrites everything written since, purchases and sign-ins included, so it is for real damage only:
   1. `bunx wrangler@4.173.1 d1 time-travel info fretline-accounts-<env> --env <env>` prints the current bookmark. Write it down: restoring to it undoes the restore.
   2. `bunx wrangler@4.173.1 d1 time-travel restore fretline-accounts-<env> --env <env> --timestamp 2027-01-15T10:00:00Z`.
   3. Smoke test. Purchases since then come back when Polar redelivers (Polar → Webhooks → Redeliver; they are idempotent), or grant them by hand with `scripts/admin.ts`.
 - **Rooms** (Durable Objects) are not covered by a deploy rollback or by D1 Time Travel: rewind a room or restore its snapshot with the [Restore runbook](#restore-runbook). **R2 objects** (takes, cloud backups) have no undo.
+
+### Taking the server offline on purpose
+
+To stop a leak or damage while you work out what happened. Nothing is deleted. Apps show shared songs as offline and keep working on each device; new sign-ins, shared edits and cloud backup stop.
+
+1. Dashboard: Workers & Pages → `fretline-sync-<env>` → Settings → Domains & Routes → `workers.dev` → Disable. Disable Preview URLs too, and remove the custom domain if there is one (note its name first).
+2. `curl <address>/api/health` should no longer answer `{"ok":true…`. Open WebSockets can live on for a while: a deploy ends them, but see step 4.
+3. Webhooks from Polar fail meanwhile. Polar retries and may switch the endpoint off: see step 6 of [Setting it up in Polar](#setting-it-up-in-polar-ville-once).
+4. **A deploy switches `workers.dev` back on** (`workers_dev: true` in `wrangler.jsonc`). To deploy a fix while staying offline, set it to `false` for that environment first, and add `"preview_urls": false`.
+5. Back online: enable the same entries again (or set `workers_dev` back and deploy), then run the smoke test.
+
+Never use `wrangler delete` or delete the Worker in the dashboard to stop it: that deletes the rooms.
 
 ### Rotating secrets
 
@@ -128,6 +142,10 @@ Each `secret put` replaces the value at once, without a deploy. Do staging first
   
   If the private key leaked, skip the waiting: do all three at once. People on the old app version then lose Pro until they update.
 - **Staging's** entitlement key is trusted by dev builds only (they ask the server for its key), so rotate it by just making a new pair and `secret put`.
+
+If a secret leaked, rotating it only stops further use. What it could have been used for until then: [Incidents, leaked secret](../../docs/36-incidents.md#leaked-secret).
+
+Each `secret put` makes a new version of the Worker, so a [rollback](#rollback) to a version from before a rotation can bring the old value back. After such a rollback, `secret put` the new value again.
 
 ### Checking backups
 
@@ -301,7 +319,7 @@ Notes:
 
 - Refund a Polar purchase in Polar first; its webhook takes Pro away by itself. Use `revoke` when it didn't (endpoint down) or for a refund made outside Polar. Revoking Bands doesn't cancel the subscription: cancel it in Polar, or the next renewal gives Bands back.
 - Someone who deleted their account and signs up again doesn't get a past Pro back automatically: check the Polar receipt and `grant` it.
-- Change of email (docs/28 §8, support only): not in the tool. `bunx wrangler@4.173.1 d1 execute fretline-accounts --remote --command "UPDATE accounts SET email = '<new>' WHERE email = '<old>'"`, after checking the new address isn't already an account.
+- Change of email (docs/28 §8, support only): not in the tool. `bunx wrangler@4.173.1 d1 execute fretline-accounts-production --env production --remote --command "UPDATE accounts SET email = '<new>' WHERE email = '<old>'"`, after checking the new address isn't already an account.
 - Logs say `admin <action>` and nothing else.
 
 ## WebSocket
@@ -327,7 +345,7 @@ Recordings are the one cost that grows with use (R2, about $0.015 per GB-month),
 | `ROOMS_PER_OWNER` | 100 | Shared songs one account owns. |
 | `HISTORY_DAYS` | 90 | Edit history kept per song (see Upkeep). |
 
-- One band gets more room by hand: `bunx wrangler@4.173.1 d1 execute fretline-accounts --remote --command "INSERT OR REPLACE INTO quotas (account, takes_bytes) VALUES ('<account id>', 50000000000)"`.
+- One band gets more room by hand: `bunx wrangler@4.173.1 d1 execute fretline-accounts-production --env production --remote --command "INSERT OR REPLACE INTO quotas (account, takes_bytes) VALUES ('<account id>', 50000000000)"`.
 - Full: the upload answers `507 "Your band has used its 10 GB for recordings. Delete some old takes to share new ones."`, which the app shows on the take. The Share link dialog shows the band's use from `POST …/usage`, and warns from 90 %.
 - How it is counted: each room reports its takes' bytes (`X-Room-Bytes`) on every take change; the Worker keeps them in `rooms.bytes` in D1 and, on an upload, tells the room how much of the band's quota the other rooms leave it (`X-Takes-Quota`, `X-Takes-Room-Max`, set only by the Worker). Two uploads at the same moment to different rooms can go over by at most one take each.
 - Rate limits on top of docs/29's: 300 take uploads a day per room, 300 old versions an hour per room (each replays the log). Accounts only.
@@ -364,13 +382,15 @@ A restore keeps members, device keys, invites, songs, history, takes and notes, 
 
 ### Restore runbook
 
-Do these in order. Keep the `ADMIN_TOKEN` in the environment, not on the command line: `$env:FRETLINE_ADMIN_TOKEN = '…'` (PowerShell).
+Pick the case that fits, from the top: the first ones undo least. Keep the `ADMIN_TOKEN` in the environment, not on the command line: `$env:FRETLINE_ADMIN_TOKEN = '…'` (PowerShell).
 
 1. **One room broke or lost something** (a bad edit, deleted songs): rewind it to just before. `curl -X POST https://<server>/admin/rooms/<room>/rewind -H "Authorization: Bearer $env:FRETLINE_ADMIN_TOKEN" -d '{"at": <ms>}'`. Bandmates' apps reconnect and catch up.
 2. **Rewind isn't possible** (over 30 days, or the room was deleted): list its snapshots (`POST /admin/rooms/<room>/backups`), then `POST /admin/rooms/<room>/restore { "snapshot": "rooms/<room>/<time>/", "replace": true }`. A deleted room restores into its own id the same way (without `replace`). Bandmates whose app already turned it into a personal copy get it back with **Settings → Account → Get my shared songs**.
-3. **The accounts database broke**: `bunx wrangler@4.173.1 d1 time-travel restore fretline-accounts-<env> --env <env> --timestamp <ISO time>` (D1 Time Travel). Past 30 days, or the database is gone: create a new one and put its id in `wrangler.jsonc`, then `bunx wrangler@4.173.1 r2 object get fretline-backups-<env>/accounts/<date>.sql --file accounts.sql --jurisdiction eu` and `bunx wrangler@4.173.1 d1 execute fretline-accounts-<env> --env <env> --remote --file accounts.sql`. The dump creates the tables and replaces rows with the same key, so it also fills an empty database made by the Worker. Sessions come back too: nobody has to sign in again.
+3. **The accounts database broke**: `bunx wrangler@4.173.1 d1 time-travel restore fretline-accounts-<env> --env <env> --timestamp <ISO time>` (D1 Time Travel; first the three steps under [Rollback](#rollback), and an export of the database as it is now, see [Checking backups](#checking-backups)). Afterwards delete again every account that is in the restored database but not in that export: its owner deleted it in between. Past the Time Travel window, or the database is gone: create a new one and put its id in `wrangler.jsonc`, then `bunx wrangler@4.173.1 r2 object get fretline-backups-<env>/accounts/<date>.sql --file accounts.sql --jurisdiction eu` and `bunx wrangler@4.173.1 d1 execute fretline-accounts-<env> --env <env> --remote --file accounts.sql`. The dump creates the tables and replaces rows with the same key, so it also fills an empty database made by the Worker. Sessions come back too: nobody has to sign in again.
 4. **Everything** (a new Cloudflare account): accounts first (3), then each room from its newest snapshot with `bun scripts/room-backup.ts import` into a new room. The rooms get new ids, so bandmates use **Settings → Account → Get my shared songs** to fetch them again; the takes' audio has to be copied between the R2 buckets by hand first, or the takes are unlisted.
 5. After any restore: `POST /admin/rooms/<room>/upkeep` writes a fresh snapshot.
+
+A take's audio or a cloud backup deleted from R2 has no copy on the server. The original is usually still in the app of whoever recorded it or owns the song.
 
 **Checking a backup in a fresh local server** (do this after changing the dump format, and now and then):
 
@@ -386,6 +406,35 @@ FRETLINE_ADMIN_TOKEN=dev-admin bun scripts/room-backup.ts copy --from http://127
 `copy` exports the room, imports it into a new room on B, exports that again and compares every row, then connects to B as the member whose device key you gave and checks each song arrives exactly as it was. It exits 1 on any difference. `export` and `import` do the halves on their own.
 
 **Last drill (2026-12-21, wrangler 4.173.1, local):** a room on A with two signed-in accounts, 12 live edits from both, a take and a note. `copy` to an empty B: 36 rows, all matching, in 116 ms; over WebSocket with the bandmate's old device key the song matched key for key (14 keys). On B after restoring the accounts dump (13 rows) into its D1: history (2 sessions) and an old version opened, the room was editable (not read-only, owner's Bands came back with the accounts), a reconnect from the old sequence got only the new edit, and a new edit was ordered as 13. The take was listed with its audio missing (B has its own R2); `copy` now unlists such takes and says so. On A: a snapshot restore with `replace` brought back a deleted take's listing (its audio was gone, now unlisted on restore); the nightly cron wrote the accounts dump; `rewind` answered that wrangler dev has no point-in-time recovery; a wrong admin token got 404.
+
+### Taking one song out of a room
+
+For a content report that you have decided on ([Incidents](../../docs/36-incidents.md#content-report)). The owner of the room can do it in the app; this is for when they don't. `lookup` in the [support tools](#admin-support-tools) lists an account's rooms. Edits made between the export and the import are lost, so do it in one go.
+
+```sh
+export FRETLINE_ADMIN_TOKEN=…
+bun scripts/room-backup.ts export --server https://<server> --room <room> --out room.ndjson
+bun scripts/room-edit.ts songs room.ndjson                               # ids and titles
+bun scripts/room-edit.ts remove-song room.ndjson edited.ndjson <song id>
+bun scripts/room-backup.ts import --server https://<server> --file edited.ndjson --room <room> --replace
+```
+
+Then delete the takes' audio: R2 → `fretline-takes-<env>` → the folder `<room>/<song id>/`. The song stays in the server's backups until they expire: 35 days for the snapshots in R2, 30 days for point-in-time recovery. Never restore the room from before the removal without taking the song out again. Each member's app keeps its last copy as a personal song; those are out of reach.
+
+### Signing everyone out of a room
+
+For stolen device keys. The same export and import, with `bun scripts/room-edit.ts sign-out room.ndjson edited.ndjson` in between. It cancels every device key and open invite; members, songs and takes stay. The app of a member who is signed in asks for a new key by itself, so **end the sessions of a taken-over account first**, or the thief's device gets back in too. A device that is signed out keeps its last copy as a personal song, and gets the shared one back with sign-in and **Settings → Account → Get my shared songs**.
+
+### Signing an account out for someone
+
+They can do it themselves, and that is the better way because it also cancels their room keys: **Settings → Account → Sign out everywhere**. If they can't sign in, end their sessions from here (use `SELECT COUNT(*)` in place of `DELETE` first to see that it matches):
+
+```sh
+bunx wrangler@4.173.1 d1 execute fretline-accounts-production --env production --remote \
+  --command "DELETE FROM sessions WHERE account = (SELECT id FROM accounts WHERE email = '<email>')"
+```
+
+This does not cancel the room keys of the devices that were signed in: have them press Sign out everywhere once they are back in, or [sign everyone out](#signing-everyone-out-of-a-room) of their rooms. Every account at once: `DELETE FROM sessions`.
 
 ## Testing the app against a local server
 
