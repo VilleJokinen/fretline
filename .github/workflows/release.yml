@@ -5,6 +5,11 @@ name: Release
 # (docs/12#releasing); the app downloads the server from the release matching its own version.
 # Installed apps update from latest.json on the newest published release, which is why
 # `publish` marks it latest only after the installers and latest.json are uploaded.
+#
+# With the R2 secrets set, `publish` also copies the release to the R2 download bucket
+# (docs/12-dev-setup.md#r2-mirror): every file first, then the GitHub release goes live, then
+# latest.json at the bucket root. Without them those steps are skipped, unless downloads.json
+# names an own download host: then the release fails early, since latest.json points there.
 
 on:
   push:
@@ -27,6 +32,18 @@ jobs:
           app="$(jq -r .version apps/desktop/src-tauri/tauri.conf.json)"
           if [ "$tag" != "$app" ]; then echo "::error::tag v$tag does not match tauri.conf.json version $app"; exit 1; fi
           echo "version=$app" >> "$GITHUB_OUTPUT"
+      - name: An own download host needs the R2 secrets
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: |
+          primary="$(jq -r '.primary // empty' downloads.json)"
+          if [ -n "$primary" ] && { [ -z "$R2_ACCOUNT_ID" ] || [ -z "$R2_ACCESS_KEY_ID" ] || [ -z "$R2_SECRET_ACCESS_KEY" ] || [ -z "$R2_BUCKET" ]; }; then
+            echo "::error::downloads.json sends downloads to $primary, so the release must reach R2: add the R2_* repository secrets (docs/12-dev-setup.md#r2-mirror)"
+            exit 1
+          fi
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - run: bun run test
@@ -94,8 +111,20 @@ jobs:
   publish:
     needs: [server, app-windows, manifest]
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
     steps:
+      - uses: actions/checkout@v4
+        if: env.R2_BUCKET != ''
+      - name: Copy the release files to R2
+        if: env.R2_BUCKET != ''
+        run: .github/scripts/r2-mirror.sh "$GITHUB_REF_NAME" files
       - name: Publish the release
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+      - name: Point R2's latest.json at the release
+        if: env.R2_BUCKET != ''
+        run: .github/scripts/r2-mirror.sh "$GITHUB_REF_NAME" latest
