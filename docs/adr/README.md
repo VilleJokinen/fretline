@@ -16,5 +16,6 @@
 | [0012](0012-msix-for-the-microsoft-store.md) | MSIX package for the Microsoft Store, built with makeappx | accepted |
 | [0013](0013-astro-for-the-product-site.md) | Astro for the product website | accepted |
 | [0014](0014-spooled-takes-and-input-faults.md) | Takes written while recording, and typed input faults | accepted |
+| [0015](0015-flac-for-shared-takes.md) | FLAC for shared takes, with our own small encoder | accepted |
 
 New ADR: copy [0000-template.md](0000-template.md), take the next number, open a PR.
