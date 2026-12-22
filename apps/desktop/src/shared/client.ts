@@ -301,6 +301,16 @@ export const updateTake = (s: SharedSong, id: string, patch: { name?: string; of
 
 export const deleteTake = (s: SharedSong, id: string) => call<unknown>(takeUrl(s, id), 'DELETE', { key: s.key });
 
+/** Recordings against the quota (D4): the band's (everything its owner shares) or, on a server without accounts, the song's. */
+export interface RoomUsage {
+  scope: 'band' | 'room';
+  used: number;
+  limit: number;
+  takes: { count: number; bytes: number };
+}
+
+export const roomUsage = (s: SharedSong) => call<RoomUsage>(`${s.server}/api/rooms/${s.room}/usage`, 'POST', { key: s.key });
+
 // ── History and members ──────────────────────────────────────────────────
 
 export interface HistorySession {

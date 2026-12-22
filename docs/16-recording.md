@@ -141,7 +141,7 @@ Audio interfaces fail in many ways, and most support mail will be about them. Th
 | Input and output at different rates | Normal | Takes are resampled to 48 kHz from the fitted input rate; playback runs on the WebView's clock. Nothing to fix. |
 | Mono interface, or many inputs | `channels` 1 or 8+ | The channel can be any input (`"3"` is input 3, `left`/`right` kept for old settings). A channel the device doesn't have falls back (mono: its one channel; else the mix) and the popover says so. |
 | Bluetooth headset mic | Name like "Hands-Free" at ≤ 16 kHz | Warns that it switches the headphones to call quality. If the profile switch drops the stream, it is a `stalled` or `deviceLost` fault as above. |
-| Device id changed between runs (another USB port, Windows renumbering: "Microphone (2- Line 6 G2X)") | Saved id not in the list | Finds it by name, ignoring Windows' numbering, unless two devices match; adopts the new id and copies its latency offset. Not found: opens the default, says so, and switches back when the saved one is plugged in. |
+| Device id changed between runs (another USB port, Windows renumbering: "Microphone (2- Zoom G2X Four)") | Saved id not in the list | Finds it by name, ignoring Windows' numbering, unless two devices match; adopts the new id and copies its latency offset. Not found: opens the default, says so, and switches back when the saved one is plugged in. |
 
 The last 12 faults are kept for Report a problem ([30](30-crash-reports.md)) and written to `app.log`.
 

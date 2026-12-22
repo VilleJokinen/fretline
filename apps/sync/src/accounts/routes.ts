@@ -101,6 +101,8 @@ const bearer = (req: Request) => req.headers.get('Authorization')?.replace(/^Bea
 export interface AccountRoomHooks {
   signedOutEverywhere(accountId: string): Promise<void>;
   deleting(accountId: string): Promise<void>;
+  /** The account's rooms and what each holds about it, for the GDPR export. */
+  exportData?(accountId: string): Promise<Record<string, unknown>>;
 }
 
 export async function handleAccounts(
@@ -144,7 +146,8 @@ export async function handleAccounts(
         return json({ cert: await accounts.freshCert(await accounts.auth(bearer(req))) });
       case 'GET account/export': {
         const me = await accounts.auth(bearer(req));
-        return json(await accounts.exportData(me));
+        const rooms = (await hooks?.(accounts).exportData?.(me.account.id)) ?? {};
+        return json({ ...(await accounts.exportData(me)), ...rooms });
       }
       case 'DELETE account': {
         const me = await accounts.auth(bearer(req));

@@ -80,7 +80,7 @@ The room's state follows its owner's Bands (`bands_until` plus 7 days' grace):
 | **Read-only** | Owner's Bands lapsed, or an old room's grace ended without a claim | Every member can open, play, practise, **make a copy**, download takes and read notes and history. No edits, no new takes or notes, no new invites, no new members. Remove member, leave, transfer and delete still work |
 | Active again | Owner renews, or the room is transferred to a member with Bands | Everything, at once |
 
-- Nothing is deleted while a room is read-only. Deleting very old read-only rooms (say after 12 months, with warning mails) is left to D4, where storage costs are decided.
+- Nothing is deleted while a room is read-only. Deleting very old read-only rooms (say after 12 months, with warning mails) is not built: D4 caps cost with the band's recordings quota instead (apps/sync README, "Quotas").
 - **How the room knows.** The Worker reads the owner's entitlement from D1 on every call and passes `X-Room-Writable: 0|1` to the room, after removing any such header from the client, like `X-Account`. A WebSocket gets the state when it connects; a lapse takes effect at the next reconnect. The server answers a write in a read-only room with a `reject` whose reason the app shows ("This band's subscription has ended. You can still play and copy its songs.").
 - Free members are never asked to pay. The banner tells them the owner's subscription ended, and the owner sees "Renew Bands to edit again".
 

@@ -34,11 +34,13 @@ import {
   keysAt,
   linkShared,
   listInvites,
+  roomUsage,
   removeMember,
   renameMe,
   revokeInvite,
   transferRoom,
   type OpenInvite,
+  type RoomUsage,
   type HistorySession,
   createShared,
   joinShared,
@@ -89,6 +91,8 @@ export class SharedSongs {
   errorNeeds = $state<'signIn' | 'bands' | null>(null);
   /** The open song's room has open invites (owner only, Members dialog). */
   invites = $state.raw<OpenInvite[] | null>(null);
+  /** The open song's recordings against the band's quota (Share link dialog); null until loaded or on an older server. */
+  usage = $state.raw<RoomUsage | null>(null);
   /** The open song's room is read-only: its owner's Bands has ended. */
   readOnly = $state(false);
   /** The open song's editing sessions (History dialog), newest first, with names. */
@@ -533,6 +537,18 @@ export class SharedSongs {
         ? `“${s.title}” is no longer shared with you. Your last copy is in your songs.`
         : (why ?? 'This song is no longer shared with you.'),
     );
+  }
+
+  /** How much of the band's recording quota is used (any member). Quietly empty on a server without it. */
+  async loadUsage(): Promise<void> {
+    const s = this.conn?.shared;
+    this.usage = null;
+    if (!s) return;
+    try {
+      this.usage = await roomUsage(s);
+    } catch {
+      this.usage = null;
+    }
   }
 
   /** The open room's open invites (owner only). */
