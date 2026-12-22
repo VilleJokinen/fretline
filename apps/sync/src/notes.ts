@@ -93,6 +93,14 @@ export class Notes {
     this.sql.exec('DELETE FROM notes WHERE song = ? AND id = ?', song, id);
   }
 
+  /** Notes a member wrote, for their GDPR export. */
+  by(member: string): (NoteInfo & { song: string })[] {
+    return this.sql
+      .exec('SELECT song, info FROM notes ORDER BY at, id')
+      .map((r: Row) => ({ song: r.song as string, ...(JSON.parse(r.info as string) as NoteInfo) }))
+      .filter((n) => n.by === member);
+  }
+
   /** A song (or, with null, the whole room) was deleted. */
   removeSong(song: string | null): void {
     if (song === null) this.sql.exec('DELETE FROM notes');

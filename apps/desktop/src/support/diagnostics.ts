@@ -4,6 +4,7 @@
  * (which also keeps Rust panics in `logs/crash.log`), in the browser in memory plus the last 50
  * errors in localStorage. Nothing here sends anything anywhere: the user copies or mails the report.
  */
+import { anonymizeDeviceName } from './inputReport.ts';
 import { version as APP_VERSION } from '../../package.json';
 import type { OpenedInput } from '../recording/backend.ts';
 import { scrub } from './scrub.ts';
@@ -169,6 +170,8 @@ export interface ReportInput {
   browser: string;
   now: Date;
   audio: string[];
+  /** Recording input: devices, formats, chosen config, faults (support/inputReport.ts). */
+  recording?: string[];
   settings: string[];
   crashes: Crash[];
   /** Recent errors, newest first. */
@@ -193,6 +196,7 @@ export function buildReport(r: ReportInput): string {
     '',
     'Audio:',
     ...r.audio.map((l) => `  ${l}`),
+    ...(r.recording?.length ? ['', 'Recording input:', ...r.recording.map((l) => `  ${l}`)] : []),
     '',
     'Settings:',
     ...r.settings.map((l) => `  ${l}`),
@@ -218,6 +222,8 @@ export interface ReportContext {
   inputError: string | null;
   soundPack: boolean;
   signedIn: boolean;
+  /** Lines from inputReportLines, when the build can record. */
+  recording?: string[];
 }
 
 interface UaData {
@@ -250,7 +256,7 @@ export async function collectReport(ctx: ReportContext, description: string): Pr
 
   const i = ctx.input;
   const input = i
-    ? `input: ${i.name}${snap ? ` (${snap.audioHost})` : ''}, ${i.sampleRate} Hz, ${i.channels} ch${i.format ? `, ${i.format}` : ''}`
+    ? `input: ${anonymizeDeviceName(i.name)}${snap ? ` (${snap.audioHost})` : ''}, ${i.sampleRate} Hz, ${i.channels} ch${i.format ? `, ${i.format}` : ''}`
     : `input: not open${snap ? ` (${snap.audioHost})` : ''}`;
   const audio = [
     input,
@@ -274,6 +280,7 @@ export async function collectReport(ctx: ReportContext, description: string): Pr
     browser: describeUserAgent(navigator.userAgent),
     now: new Date(),
     audio,
+    ...(ctx.recording ? { recording: ctx.recording } : {}),
     settings,
     crashes: snap?.crashes ?? [],
     errors,

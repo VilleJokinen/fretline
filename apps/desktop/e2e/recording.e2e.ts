@@ -659,3 +659,30 @@ test('Tracks view (docs/27 M2): every take of a track, pick which plays, nudge, 
   await expect.poll(() => rec(`r.activeOf(${armed})`)).toBeNull();
   expect(errors).toEqual([]);
 });
+
+test('Report a problem lists the recording input, its formats and its last fault, without owner names', async ({ page }) => {
+  await importSong(page);
+  await page.evaluate(() => {
+    const fake = (window as any).__fretlineTestRecorder;
+    fake.inputs = async () => [
+      { id: 'fake:in', name: 'Fake input', isDefault: true, channels: 2, sampleRate: 48000 },
+      { id: 'fake:bt', name: "Headset (Ville's AirPods)", isDefault: false, channels: 1, sampleRate: 16000 },
+    ];
+    fake.faults = async () => [{ kind: 'deviceLost', message: 'The requested device is no longer available', atMs: 0 }];
+  });
+  await page.keyboard.press('r');
+  await openInput(page);
+  await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.input?.name)).toBe('Fake input');
+  await page.getByRole('dialog', { name: 'Recording input' }).getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const dialog = page.locator('dialog[open]');
+  await dialog.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Help', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Prepare report' }).click();
+  const report = dialog.locator('textarea.report');
+  await expect(report).toHaveValue(/Recording input:/);
+  const text = await report.inputValue();
+  expect(text).toContain('open: Fake input, 48000 Hz');
+  expect(text).toContain('deviceLost');
+  expect(text).toContain("<name>'s AirPods");
+  expect(text).not.toContain('Ville');
+});
