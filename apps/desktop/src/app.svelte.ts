@@ -2481,12 +2481,11 @@ export class App {
     if (!t || !p || !cur || t.isPercussion) return;
     const program = typeof tone === 'number' ? tone : INSTRUMENTS[tone];
     if (program === t.program || program < 0) return;
-    const wasPlaying = this.playing;
-    if (wasPlaying) this.playPause();
+    // setPrograms keeps playing from the same place. (Pausing and resuming here with playPause
+    // didn't: `playing` is still true until the player reports the pause, so both calls paused.)
     t.program = program;
     p.setPrograms({ [t.index]: program });
     this.applyMixer();
-    if (wasPlaying) this.playPause();
     if (typeof tone === 'string' && this.canStoreTone()) {
       delete this.programOverrides[t.index];
       this.markOwnWrite(cur.id);
