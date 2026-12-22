@@ -28,6 +28,7 @@
     "bench:update": "bun bench/perf-gate.ts --update",
     "bench:bundle": "bun apps/desktop/scripts/bundle-size.ts",
     "bench:e2e": "VITE_TEST_SONGS=1 bun run build:web && bun bench/e2e.ts",
+    "bench:coop": "VITE_TEST_SONGS=1 bun run build:web && bun bench/coop.ts",
     "gen:fixtures": "bun packages/fixtures/scripts/generate-long.ts",
     "build:mcp": "cd packages/mcp-server && bun run build",
     "dev:sync": "cd apps/sync && bun run dev",

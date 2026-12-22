@@ -2,7 +2,7 @@
 
 import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
-import { setFret } from '@fretline/song-core';
+import { insertBar, setFret, validate } from '@fretline/song-core';
 import { keysToObject, shareKeys, type ServerMsg } from '@fretline/song-core/live';
 import { SharedConnection, type ConnectionState, type SharedSong } from '../../desktop/src/shared/client.ts';
 import { Hub, type Conn } from '../src/hub.ts';
@@ -153,6 +153,34 @@ describe('SharedConnection with the sync server', () => {
     expect(a.c.doc!.seq).toBe(b.c.doc!.seq);
     a.c.close();
     b.c.close();
+  });
+
+  test('five members editing at once all end up with the same song', async () => {
+    const { room, bandKey, client } = await setup();
+    const five = ['ann', 'ben', 'cat', 'dan', 'eve'].map((n) => client(bandKey, n));
+    await until(() => five.every((x) => x.c.editable));
+    // Everyone types in the same two bars before hearing about the others; each adds a bar as well.
+    for (let round = 0; round < 6; round++) {
+      for (const [i, { c }] of five.entries()) {
+        c.edit(fret(c, (round + i) % 2, round + i));
+        if (round === i) c.edit(insertBar(c.doc!.song, { bar: 1, trackId: 'gtr', beat: 0, string: 1 }, 'after').song);
+      }
+      // Some of it arrives, some is still on the way.
+      if (round % 2) await flush();
+    }
+    // One misses the end of it, and types more before its connection is back.
+    const eve = five[4]!;
+    eve.c.edit(fret(eve.c, 0, 11));
+    eve.socket().drop();
+    five[0]!.c.edit(fret(five[0]!.c, 1, 12));
+    const settled = () => five.every(({ c }) => c.state === 'online' && !c.doc!.pending.length && c.doc!.seq === room.seqOf('song1'));
+    await until(settled, 4000);
+    const songs = five.map(({ c }) => JSON.stringify(c.doc!.song));
+    expect(new Set(songs).size).toBe(1);
+    const song = JSON.parse(songs[0]!);
+    expect(song.sections[0].bars).toHaveLength(7);
+    expect(validate(song).diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
+    for (const { c } of five) c.close();
   });
 
   test('a bad key ends in gone', async () => {
