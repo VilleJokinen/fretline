@@ -121,6 +121,13 @@ export class SharedSongs {
   usage = $state.raw<RoomUsage | null>(null);
   /** The open song's room is read-only: its owner's Bands has ended. */
   readOnly = $state(false);
+  /** Offline: when the next try to reconnect is due, and edits made before the drop not yet sent. */
+  retryAt = $state<number | null>(null);
+  unsent = $state(0);
+  /** Why the open song's connection ended ('gone'), in words. */
+  why = $state<string | null>(null);
+  /** The band's recordings quota is full: a take couldn't be shared (server 507). */
+  quotaFull = $state(false);
   /** The open song's editing sessions (History dialog), newest first, with names. */
   sessions = $state.raw<(HistorySession & { name: string; color: string })[]>([]);
   private cacheTimer: ReturnType<typeof setTimeout> | null = null;
@@ -143,6 +150,8 @@ export class SharedSongs {
         timer = setTimeout(() => void this.syncProfile(), 1500);
       });
     });
+    // The network is back: reconnect now rather than at the end of the backoff.
+    if (typeof window !== 'undefined') window.addEventListener('online', () => this.reconnectNow());
     // Tell bandmates where our caret is (Edit mode in the open shared song), at most every 100 ms.
     // The caret is read when the window closes, so a move made inside the window is never lost.
     const ownCaret = () => (app.editing && app.current?.source === 'shared' && this.state === 'online' ? app.editCaret : null);
@@ -269,6 +278,9 @@ export class SharedSongs {
         if (this.conn?.shared.id !== id) return;
         this.state = st;
         this.readOnly = !!this.conn?.readOnly;
+        this.retryAt = this.conn?.retryAt ?? null;
+        this.unsent = st === 'offline' ? (this.conn?.doc?.pending.length ?? 0) : 0;
+        this.why = st === 'gone' ? (why ?? null) : null;
         if (st !== 'online') this.carets = {};
         if (st === 'online') this.sentAt = null;
         if (st === 'gone') void this.lostAccess(id, why);
@@ -301,6 +313,11 @@ export class SharedSongs {
     });
   }
 
+  /** Reconnect the open song now (Try now, or the network came back). */
+  reconnectNow(): void {
+    this.conn?.reconnectNow();
+  }
+
   disconnect(): void {
     this.conn?.close();
     this.conn = null;
@@ -313,6 +330,10 @@ export class SharedSongs {
     this.notesOpen = false;
     this.bandOpen = false;
     this.sessions = [];
+    this.retryAt = null;
+    this.unsent = 0;
+    this.why = null;
+    this.quotaFull = false;
     this.invites = null;
     this.readOnly = false;
   }
@@ -592,17 +613,17 @@ export class SharedSongs {
         }
       } catch (e) {
         // 404: no longer a member (or no such room); anything else, leave it as it is.
-        if (!(e instanceof ShareError && e.status === 404)) return this.app.sharedStateChanged('gone', why);
+        if (!(e instanceof ShareError && e.status === 404)) return this.gone(why);
       }
     } else if (why && /^Unknown device/.test(why)) {
       // Signed out: it may only need a sign-in, so keep it.
-      return this.app.sharedStateChanged('gone', 'This device lost its key for this song. Sign in to get back in.');
+      return this.gone('This device lost its key for this song. Sign in to get back in.');
     }
     const kept = await this.copy(id, '(from shared)');
     this.forget(id);
     this.app.notify(
       kept
-        ? `“${s.title}” is no longer shared with you. Your last copy is in your songs.`
+        ? `You’re no longer in the band for “${s.title}”: the owner removed you or stopped sharing it. Your last copy is open, and kept in Your songs.`
         : (why ?? 'This song is no longer shared with you.'),
     );
   }
@@ -617,6 +638,12 @@ export class SharedSongs {
     } catch {
       this.usage = null;
     }
+  }
+
+  /** Shut out, for a reason the banner shows (the last copy stays here, read-only). */
+  private gone(why?: string): void {
+    this.why = why ?? null;
+    this.app.sharedStateChanged('gone', why);
   }
 
   /** The open room's open invites (owner only). */
