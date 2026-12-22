@@ -147,6 +147,34 @@ pub fn export_write(dir: &Path, name: &str, bytes: &[u8]) -> Result<PathBuf, Str
     Ok(path)
 }
 
+/// File types a song can be exported as: the app's own and the ones it imports, plus MIDI.
+const SONG_EXPORTS: [&str; 12] = [
+    "gp", "gp3", "gp4", "gp5", "gpx", "mid", "atex", "tex", "json", "musicxml", "xml", "mxl",
+];
+
+/// Write an exported song to `<parent>/<name>`, adding " (2)" etc. instead of replacing a file.
+pub fn write_song_export(parent: &Path, name: &str, bytes: &[u8]) -> Result<PathBuf, String> {
+    let (stem, ext) = name.rsplit_once('.').ok_or("the export has no file type")?;
+    let ext = ext.to_ascii_lowercase();
+    if !SONG_EXPORTS.contains(&ext.as_str()) {
+        return Err(format!("songs are not exported as .{ext} files"));
+    }
+    let stem = safe_name(stem);
+    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    for n in 1..1000 {
+        let path = parent.join(if n == 1 {
+            format!("{stem}.{ext}")
+        } else {
+            format!("{stem} ({n}).{ext}")
+        });
+        if !path.exists() {
+            atomic_write(&path, bytes).map_err(|e| e.to_string())?;
+            return Ok(path);
+        }
+    }
+    Err("too many exports with the same name".into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -160,6 +188,24 @@ mod tests {
         assert_eq!(read(&root, "shared-abc-def", "t1.wav").unwrap().unwrap(), b"RIFF");
         assert!(write(&root, "plain", "t1.wav", b"RIFF").is_err());
         assert!(write(&root, "shared-../x", "t1.wav", b"RIFF").is_err());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn song_exports_never_replace_a_file_or_leave_the_folder() {
+        let root = std::env::temp_dir().join(format!("fretline-song-export-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let a = write_song_export(&root, "My Riff.gp", b"one").unwrap();
+        let b = write_song_export(&root, "My Riff.gp", b"two").unwrap();
+        assert_eq!(a, root.join("My Riff.gp"));
+        assert_eq!(b, root.join("My Riff (2).gp"));
+        assert_eq!(fs::read(&a).unwrap(), b"one");
+        assert_eq!(fs::read(&b).unwrap(), b"two");
+        let c = write_song_export(&root, "../../up/x.mid", b"m").unwrap();
+        assert_eq!(c.parent(), Some(root.as_path()));
+        for bad in ["x.exe", "x.lnk", "noext", "x."] {
+            assert!(write_song_export(&root, bad, b"").is_err(), "{bad}");
+        }
         let _ = fs::remove_dir_all(&root);
     }
 

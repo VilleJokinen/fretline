@@ -153,6 +153,12 @@ export class TauriLibrary implements LibraryBackend {
       folder: r.folder,
     });
   }
+
+  saveExport(fileName: string, bytes: Uint8Array, folder: string | null): Promise<string> {
+    return invoke<string>('song_export_write', bytes, {
+      headers: { 'x-file-name': encodeURIComponent(fileName), ...(folder ? { 'x-folder': encodeURIComponent(folder) } : {}) },
+    });
+  }
 }
 
 /** Synchronous reads from a cache; writes go through to disk in the background. */

@@ -11,6 +11,7 @@ import { Hub } from '../src/hub.ts';
 import { Notes } from '../src/notes.ts';
 import { RoomApi } from '../src/room-api.ts';
 import { LIMITS, Room } from '../src/room.ts';
+import { removeSong, signOutAll, songsIn } from '../scripts/room-edit.ts';
 import { blobKey, Takes } from '../src/takes.ts';
 import { DAY, MemBlobs, profile, roomSql, songKeys, world } from './rooms-world.ts';
 
@@ -303,6 +304,26 @@ describe('room backup and restore (D5)', () => {
     src.room.order(src.owner, 1, 'song1', { id: 'later', ops: [op(1234)] });
     restoreRoom(src.sql, text, true);
     expect(src.room.seqOf('song1')).toBe(JSON.parse(lines.find((l) => l.includes('"t":"songs"') && l.includes('song1'))!).r.seq);
+  });
+
+  test('one song can be taken out of a room, and everyone signed out of it (scripts/room-edit.ts)', async () => {
+    const src = await fullRoom();
+    const text = dumpText(src.sql, src.id, 1);
+    expect(songsIn(text).map((s) => s.id)).toEqual(['song1', 'song2']);
+    expect(songsIn(text).every((s) => s.title)).toBe(true);
+
+    restoreRoom(src.sql, removeSong(text, 'song1'), true);
+    expect(src.room.songs().map((s) => s.id)).toEqual(['song2']);
+    for (const t of ['state', 'log', 'takes', 'notes']) expect(src.sql.exec(`SELECT 1 FROM ${t} WHERE song = 'song1'`)).toEqual([]);
+    expect((await src.room.member(src.ownerKey))?.id).toBe(src.owner.id);
+    expect(() => removeSong(text, 'nope')).toThrow('No song nope');
+    expect(() => removeSong(text.trim().split('\n').slice(0, -1).join('\n'), 'song1')).toThrow('Not a complete');
+
+    restoreRoom(src.sql, signOutAll(text), true);
+    expect(await src.room.member(src.ownerKey).catch(() => null)).toBeNull();
+    expect(src.sql.exec('SELECT 1 FROM invites')).toEqual([]);
+    expect(src.room.songs()).toHaveLength(2);
+    expect(src.room.members()).toHaveLength(2);
   });
 
   test('snapshots go to the store in parts with a manifest, and read back', async () => {

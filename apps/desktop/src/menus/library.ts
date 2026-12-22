@@ -16,6 +16,8 @@ export interface LibraryMenuHost {
   removeSong(e: SongEntry): void | Promise<unknown>;
   /** Present only where .fretline bundles can be written. */
   openShare?: (e: SongEntry) => void | Promise<unknown>;
+  /** Export as Guitar Pro, MIDI, …: every song, shared ones and demos too. Present where files can be saved. */
+  openExport?: (e: SongEntry) => void;
   makeShared(e: SongEntry): void | Promise<unknown>;
   /** Open the song, then show its history. Undefined when the library keeps none. */
   showHistory?: (e: SongEntry) => void | Promise<unknown>;
@@ -41,11 +43,13 @@ export interface LibraryMenuHost {
 
 export function songRowMenu(h: LibraryMenuHost, e: SongEntry): MenuItem[] {
   const items: MenuItem[] = [{ kind: 'action', label: 'Open', run: () => void h.open(e) }];
+  const exportItem: MenuItem[] = h.openExport ? [{ kind: 'action', label: 'Export…', run: () => h.openExport!(e) }] : [];
   if (e.source === 'shared') {
     items.push(
       { kind: 'separator' },
       { kind: 'action', label: 'Copy invite link', run: () => void h.invite(e) },
       { kind: 'action', label: 'Make a copy in my library', run: () => void h.copyShared(e) },
+      ...exportItem,
       { kind: 'separator' },
       { kind: 'action', label: 'Leave shared song…', run: () => h.askLeave(e) },
     );
@@ -53,14 +57,15 @@ export function songRowMenu(h: LibraryMenuHost, e: SongEntry): MenuItem[] {
   }
   if (e.source === 'builtin') {
     if (h.copyDemo) items.push({ kind: 'action', label: 'Make a copy to edit', run: () => void h.copyDemo!(e) });
-    items.push({ kind: 'separator' }, { kind: 'action', label: 'Hide demo songs', run: () => h.setShowExamples(false) });
+    items.push(...exportItem, { kind: 'separator' }, { kind: 'action', label: 'Hide demo songs', run: () => h.setShowExamples(false) });
     return items;
   }
   items.push({ kind: 'action', label: 'Rename…', run: () => h.startRename(e) });
   if (h.editTags && e.format === 'json') items.push({ kind: 'action', label: 'Edit tags…', run: () => h.editTags!(e) });
   if (h.showHistory && e.format === 'json') items.push({ kind: 'action', label: 'History…', run: () => void h.showHistory!(e) });
   if (h.reveal) items.push({ kind: 'action', label: 'Show in folder', run: () => void h.reveal!(e) });
-  if (h.openShare || e.format === 'json') items.push({ kind: 'separator' });
+  if (h.openExport || h.openShare || e.format === 'json') items.push({ kind: 'separator' });
+  items.push(...exportItem);
   if (h.openShare) items.push({ kind: 'action', label: 'Share as .fretline…', run: () => void h.openShare!(e) });
   if (e.format === 'json') items.push({ kind: 'action', label: 'Make shared', run: () => void h.makeShared(e) });
   items.push({ kind: 'separator' }, { kind: 'action', label: 'Remove from library', run: () => void h.removeSong(e) });

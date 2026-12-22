@@ -662,6 +662,33 @@ async fn export_write(request: Request<'_>) -> Result<String, String> {
         .await
 }
 
+/// Save an exported song (Guitar Pro, MIDI, alphaTex, or its own file) in the export folder.
+/// Body: raw file bytes. Headers `x-file-name` and, with a folder chosen in Settings, `x-folder`
+/// (both URI-encoded). Returns the new file's path.
+#[tauri::command]
+async fn song_export_write(request: Request<'_>) -> Result<String, String> {
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err("expected raw file bytes".into());
+    };
+    let header = |k: &str| {
+        request
+            .headers()
+            .get(k)
+            .and_then(|v| v.to_str().ok())
+            .map(percent_decode)
+    };
+    let name = header("x-file-name").ok_or("missing x-file-name header")?;
+    let parent = match header("x-folder").filter(|p| !p.trim().is_empty()) {
+        Some(p) => PathBuf::from(p),
+        None => default_export_parent()?,
+    };
+    let bytes = bytes.clone();
+    blocking(move || {
+        recordings::write_song_export(&parent, &name, &bytes).map(|p| p.display().to_string())
+    })
+    .await
+}
+
 /// Build a song bundle in the export folder from files on disk. Only small things cross
 /// the IPC boundary: the manifest and takes index (JSON text) and the names of the takes'
 /// WAV files, which are read from the song's recordings folder and streamed into the zip.
@@ -1249,6 +1276,7 @@ pub fn run() {
             export_pick_folder,
             export_write,
             export_reveal,
+            song_export_write,
             share_bundle,
             recording_sizes,
             open_files_take,

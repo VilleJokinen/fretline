@@ -404,4 +404,37 @@ The converter keeps a **source map**: written bar → `{sectionId, occurrence, s
 
 ## Imported formats
 
-Guitar Pro (`.gp`, `.gp5`, `.gpx`…), MusicXML and `.atex` are are stored as-is in `library/<id>/source.<ext>` with a small `meta.json`, and alphaTab loads them directly. They can be played, looped and practiced but not edited through MCP. `get_song` returns metadata only for them. Editing one in the app converts it: **Edit** makes a Song JSON copy (`<title> (editable)`, `author: "import"`) with `packages/song-core/src/import-score.ts` and leaves the original untouched. The converter reads the first voice of the first staff of each track (guitar, bass with 4–6 strings, drums, keys) and keeps rhythm, tuplets, ties, techniques, bends, whammy, dynamics, chord names, tempo and time signature changes, section names, and repeats, alternate endings and jumps (the play order becomes the `arrangement`; a section played in one run becomes `repeat`). What it can't carry over (extra voices and staves, grace notes, lyrics, unsupported strings, pick slides) is counted and shown after the conversion.
+Guitar Pro (`.gp`, `.gp5`, `.gpx`…), MusicXML and `.atex` are stored as-is in `library/<id>/source.<ext>` with a small `meta.json`, and alphaTab loads them directly. They can be played, looped and practiced but not edited through MCP. `get_song` returns metadata only for them. Editing one in the app converts it: **Edit** makes a Song JSON copy (`<title> (editable)`, `author: "import"`) with `packages/song-core/src/import-score.ts` and leaves the original untouched. The converter reads the first voice of the first staff of each track (guitar, bass with 4–6 strings, drums, keys) and keeps rhythm, tuplets, ties, techniques, bends, whammy, dynamics, chord names, tempo and time signature changes, section names, and repeats, alternate endings and jumps (the play order becomes the `arrangement`; a section played in one run becomes `repeat`). What it can't carry over (extra voices and staves, grace notes, lyrics, unsupported strings, pick slides) is counted and shown after the conversion.
+
+## Exported formats
+
+**Every song exports to a standard file** (Export… on any song in the library, `Ctrl+Shift+E` for the open one): your own songs, imported files, demos and shared songs. It runs on the device, from the library or the last copy of a shared song, with no server, account or plan (`apps/desktop/src/library/exportSong.ts`; Guitar Pro and MIDI are written by alphaTab through `packages/song-core/src/export-score.ts`). A shared song that was never opened on the device has no copy to export.
+
+| Format | Read | Written | Survives a round trip | Lost |
+|---|---|---|---|---|
+| Song JSON `.json` | yes | yes | Everything | Nothing (a shared song leaves out its room's bar ids) |
+| Fretline bundle `.fretline` | yes | own songs | The song file byte for byte, takes, backing tracks | Practice stats, song history |
+| Fretline backup `.fretline-backup` | browser build | browser build | Every own song as a bundle | As above, and settings; shared songs are not in it |
+| Guitar Pro 7 `.gp` | yes | yes | Notes, ties, rhythm, tuplets, techniques, tunings, capo, tempos, time signatures, repeats, section names, markers, chords, dynamics, text, sounds, volume and pan, title, artist, tracks | See below |
+| alphaTex `.atex` | yes | Song JSON songs | As Guitar Pro, with bend curves exact | See below |
+| MIDI `.mid` | no | yes | One named track per part; every note at its time and pitch; tempos and time signatures; bends as pitch bend; instruments | Strings, frets, technique marks, text, sections; repeats are written out as they play |
+| WAV `.wav` | as backing track | mix, stems, single takes | Audio (24-bit) | Not a score. The mix and stems are Pro ([31](31-pro.md)) |
+| Older Guitar Pro `.gp3` `.gp4` `.gp5` `.gpx`, MusicXML | yes | no, but the imported file exports unchanged | | |
+
+FLAC is only used between the app and the sync server (shared takes) and for backing tracks; it is not an export.
+
+What Guitar Pro and alphaTex files lose from a Song JSON song:
+
+- `key`, `tags`, `difficulty`, `notes`, `license` and dates: neither has a place for them.
+- Drum flams (`"flam": true`): the hit stays, as a plain one. The converter doesn't write them, so the player doesn't play them either.
+- The arrangement as a list. Sections come back in playing order, and one used several times is written out again. It plays the same.
+- Patterns and `times`: written out as bars and beats.
+- A tap in a chord marks every note of the chord.
+- Guitar Pro only: a bend or whammy curve with more than one middle value is reduced to its start, its furthest point and its end. The app says how many were simplified.
+- Volume and pan are stored in 16 steps.
+
+A Guitar Pro file read back into Fretline can also show a custom three-point bend as a straight one: the file is right, alphaTab simplifies it while reading. In MIDI, a note reached by a legato slide is the end of the bend before it, not a new note, as it sounds in the player. MIDI has 15 channels for pitched tracks; a file with more of them (not possible in Song JSON) shares some.
+
+A test holds each of these claims: `packages/song-core/test/export-score.test.ts` (all valid fixtures through alphaTex, Guitar Pro and MIDI), `apps/desktop/test/export-song.test.ts` (own, imported, demo and shared songs with the network cut off), `bundle.test.ts`, `backup.test.ts`, and `apps/desktop/e2e/export.e2e.ts` (the browser build with no connection). MusicXML is not written: alphaTab has no writer for it.
+
+The app writes the file to the export folder (`song_export_write`, never replacing a file); the browser build downloads it.

@@ -132,7 +132,7 @@ Record your own guitar or bass over a song, use the take in place of the synth p
 
 | Feature | Notes |
 |---|---|
-| MIDI + alphaTex export | Probably pull into M2 if trivial |
+| MIDI + alphaTex export | Built, with Guitar Pro ([03](03-song-format.md#exported-formats)) |
 | GP → Song JSON conversion | Makes imported songs editable by Claude |
 | Better drums | Rust sample engine; needs a clock-sync ADR |
 | Audio stem sync | Demucs stems + external-media mode + sync-point editor. Phase A4 in [15](15-audio-input-and-transcription.md) |

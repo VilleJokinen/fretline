@@ -84,6 +84,7 @@ import {
   type BundleContent,
   type NamedSource,
 } from './library/bundle.ts';
+import type { ExportKind } from './library/exportSong.ts';
 import { blobSource, bytesSource, streamInto, type ByteSource } from './library/zip.ts';
 import { clipsBytes, parseClips, serializeClips, type ClipsFile } from './backing/clips.ts';
 import {
@@ -1730,6 +1731,45 @@ export class App {
     }
   }
 
+  /** The song the Export dialog is for (components/ExportDialog.svelte). */
+  exportEntry = $state<SongEntry | null>(null);
+  exportBusy = $state(false);
+
+  /** Open the Export dialog. Any song can be exported: your own, shared ones and demos, whatever the plan. */
+  openExport(entry: SongEntry | null = this.current): void {
+    if (!entry) return this.notify('Open a song first, then export it.');
+    if (this.library.saveExport) this.exportEntry = entry;
+  }
+
+  /** Write the Export dialog's song to the export folder (a download in the browser). */
+  async exportSong(kind: ExportKind): Promise<void> {
+    const entry = this.exportEntry;
+    if (!entry || this.exportBusy || !this.library.saveExport) return;
+    this.exportBusy = true;
+    try {
+      const shared = entry.source === 'shared';
+      // The open song may have editor changes waiting for autosave.
+      if (!shared && this.current?.id === entry.id) await this.flushSave();
+      if (shared && !this.shared.live(entry.id) && !(await this.shared.cached(entry.id)))
+        throw new Error('it was never opened on this device. Open it once while online first');
+      const stored = shared ? await this.readShared(entry) : await this.library.read(entry.id);
+      if (!stored) throw new Error('it is no longer in the library');
+      const { buildSongExport } = await import('./library/exportSong.ts');
+      const out = await buildSongExport(entry, stored.data, kind);
+      const where = await this.library.saveExport(out.fileName, out.bytes, this.settings.recording.exportFolder);
+      this.exportEntry = null;
+      const backend = this.recorderBackend;
+      this.notify(
+        `Exported ${entry.title}: ${where}.${out.warnings.length ? ` ${out.warnings.join('. ')}.` : ''}`,
+        /[\\/]/.test(where) && backend ? { label: 'Show', run: () => void backend.reveal(where).catch(() => {}) } : undefined,
+      );
+    } catch (e) {
+      this.notify(`Couldn't export ${entry.title}: ${e instanceof Error ? e.message : String(e)}.`);
+    } finally {
+      this.exportBusy = false;
+    }
+  }
+
   /**
    * A song bundle built in memory (browser build): the song with `takes` and `clips`. A take or
    * clip whose audio is gone is left out rather than failing the bundle.
@@ -2853,6 +2893,8 @@ export class App {
       case 'toggleMixer':
         this.tracksOpen = !this.tracksOpen && this.mixer.length > 0;
         return;
+      case 'exportSong':
+        return this.openExport();
       case 'importFile':
         return this.pickFile();
       case 'practiceMode':
@@ -3982,6 +4024,7 @@ export const EDIT_PASSTHROUGH = new Set<Action>([
   'palette',
   'editMode',
   'newSong',
+  'exportSong',
   'history',
   'zoomIn',
   'zoomOut',

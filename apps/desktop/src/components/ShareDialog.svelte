@@ -18,6 +18,17 @@
   <h2 id="share-title">Share {app.shareEntry?.title}</h2>
   <p class="sub">
     Saves one <code>.fretline</code> file to your export folder. Anyone with Fretline can import it like any other song file.
+    {#if app.library.saveExport}
+      For other programs,
+      <button
+        class="link"
+        onclick={() => {
+          const e = app.shareEntry;
+          app.shareEntry = null;
+          app.openExport(e);
+        }}>export it as Guitar Pro or MIDI</button
+      >.
+    {/if}
   </p>
   {#if sum.total > 0}
     <div class="pick">
@@ -109,6 +120,10 @@
     color: var(--accent);
     font-size: 12px;
     cursor: pointer;
+  }
+  .sub .link {
+    font-size: inherit;
+    text-decoration: underline;
   }
   .takes {
     margin-top: 6px;

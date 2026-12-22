@@ -159,7 +159,7 @@ The reference user plays through a multi-effects unit that is also the PC's USB 
 
 Three options, in order of effort:
 
-1. **MIDI export → DAW.** Already in v1. Use real drum and amp plugins in Reaper.
+1. **MIDI export → DAW.** Built ([03](03-song-format.md#exported-formats)). Use real drum and amp plugins in Reaper.
 2. **Sample-based drum engine** in Rust (`cpal`), driven by the same MIDI, with a quality free drum sample set. alphaTab's synth then mutes the drum channel. This needs a shared clock between the Rust engine and the WebView, which is the hardest part.
 3. **Audio stem sync.** Play a real audio file (e.g. Demucs-separated stems of the user's own recording) and sync the tab to it with alphaTab's external-media player mode (verify availability in the pinned version) plus a sync-point editor.
 
