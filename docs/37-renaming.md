@@ -2,7 +2,7 @@
 
 How the app gets its new name without anybody losing songs, settings or sign-ins. **Status: prepared, not done.** The display name is one setting; the identifiers below are untouched. The installer step in [Installed copies](#installed-copies-windows) has to be built before a renamed release goes out. The owner decides on this plan first ([Decisions](#decisions-for-the-owner)).
 
-Facts about the installers were read from the Tauri 2.13.0 bundler's templates (`installer.nsi`, `main.wxs`) and the plugins in `Cargo.lock`. No renamed installer has been tried on a real computer yet: that is what the [test list](#4-test-on-an-installed-copy) is for.
+Facts about the installers were read from the Tauri 2.13.0 bundler's templates (`installer.nsi`, `main.wxs`) and the plugins in `Cargo.lock`. A renamed installer has been built and read, but not installed yet: that is what the [test list](#4-test-on-an-installed-copy) is for.
 
 ## How the display name works
 
@@ -186,14 +186,16 @@ On a computer or virtual machine that isn't the developer's own, with a backup o
 
 ## What a trial rename showed
 
-Run on 2026-12-22 in a scratch copy with the name "Testname": the web app, website and MCP server were built, and their output searched for the old name. None had it as a display name. What still says "fretline", in lower case:
+Run on 2026-12-22 in a scratch copy with the name "Testname": the web app, website, MCP server, Windows app and both installers were built, and their output searched for the old name. None shows it as a display name. The unit, Rust and browser tests gave the same results as without the rename. What still says "fretline", in lower case:
 
 - `.fretline` and `.fretline-backup` in texts and file names (app, website, help);
 - `fretline.mcpb`, in the Claude steps and old changelog entries;
 - `fretline.song` and `fretline://` in what Claude reads;
 - the library folder's path, the GitHub addresses, and `FRETLINE_HOME` in one warning.
 
-Screenshots and images were not regenerated. The installers were not built.
+In the Windows app only `Fretline account` (kept on purpose) and a comment inside `downloads.json` hold the old name.
+
+The installers came out as `Testname_0.13.0_x64-setup.exe` and `.msi`. They confirm the problem above: the NSIS script's keys use `Testname`, and the MSI's upgrade code changed from `992d8784-…` to `064195f5-…`, so neither recognises an installed Fretline. They were not installed. Screenshots and images were not regenerated.
 
 ## Decisions for the owner
 
