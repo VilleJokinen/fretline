@@ -1041,7 +1041,9 @@ export class SharedSongs {
     try {
       const { keys } = await keysAt(s, seq);
       const song = flatten(new Map(Object.entries(keys)));
-      if (!conn.edit(song)) return this.app.notify('That version is the same as now.');
+      const sent = conn.edit(song);
+      if (sent === 'tooBig') return; // the connection said why
+      if (!sent) return this.app.notify('That version is the same as now.');
       const live = conn.doc?.song;
       if (live) this.app.applySharedSong(live);
       await this.loadHistory();

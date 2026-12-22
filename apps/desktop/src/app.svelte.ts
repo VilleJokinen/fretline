@@ -48,6 +48,7 @@ import {
   caretAt,
   project,
   revertOps,
+  BATCH_TOO_BIG,
   changeOps,
   draftOverlap,
   type DraftChanges,
@@ -3683,7 +3684,9 @@ export class App {
       return report(false, `Claude’s change to the shared song couldn’t be applied: ${e instanceof Error ? e.message : String(e)}`);
     }
     if (!ops.length) return report(true, 'No change: the shared song already was like this.');
-    if (!conn.ops(ops, 'claude')) return report(false, 'Claude’s change to the shared song had nothing that could be sent.');
+    const sent = conn.ops(ops, 'claude');
+    if (sent === 'tooBig') return report(false, `Claude’s change to the shared song didn’t go through: ${BATCH_TOO_BIG}`);
+    if (!sent) return report(false, 'Claude’s change to the shared song had nothing that could be sent.');
     const live = conn.doc.song;
     this.showSharedSong(live);
     this.notify('Claude changed the shared song. Everyone sees it now.');
@@ -3810,9 +3813,13 @@ export class App {
       this.notify(`The draft couldn’t be applied: ${e instanceof Error ? e.message : String(e)}`);
       return false;
     }
-    if (ops.length && !conn.ops(ops, 'claude')) {
-      this.notify('The draft had nothing that could be sent.');
-      return false;
+    if (ops.length) {
+      const sent = conn.ops(ops, 'claude');
+      if (sent === 'tooBig') return false; // the connection said why; the draft stays
+      if (!sent) {
+        this.notify('The draft had nothing that could be sent.');
+        return false;
+      }
     }
     this.drafts.remove(d.songId, 'accepted');
     this.remotePending = null;
