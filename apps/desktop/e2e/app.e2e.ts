@@ -367,6 +367,32 @@ test('the Tracks popover changes a sound and keeps it across reload', async ({ p
   expect(errors).toEqual([]);
 });
 
+for (const engine of ['alphaSynth', 'SpessaSynth'])
+  test(`changing a sound while playing keeps playing from the same place (${engine})`, async ({ page }) => {
+    const errors = watchErrors(page);
+    if (engine === 'SpessaSynth') {
+      await page.goto('/');
+      await page.evaluate(() => (window as any).fretline.updateSettings((s: any) => (s.audio.experimentalEngine = true)));
+      await page.reload();
+    }
+    await openSong(page, 'Glass Harbor');
+    await expect.poll(() => page.evaluate(() => (window as any).fretline.soundFontReady), { timeout: 15_000 }).toBe(true);
+    const now = () => page.evaluate(() => (window as any).fretline.clock.now() as number);
+    await page.keyboard.press('Space');
+    await expect.poll(now, { timeout: 10_000 }).toBeGreaterThan(1500);
+    await page.getByRole('button', { name: /^Mix/ }).click();
+    await page.getByRole('group', { name: 'Mix' }).getByRole('combobox').first().selectOption('nylon_guitar');
+    const at = await now();
+    // With alphaSynth it used to stop: the app paused, then "resumed" while it still thought it was playing.
+    await page.waitForTimeout(1000);
+    expect((await state(page)).playing).toBe(true);
+    await expect.poll(now).toBeGreaterThan(at + 500);
+    expect(await now()).toBeGreaterThan(1500);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Space');
+    expect(errors).toEqual([]);
+  });
+
 test('the Tracks popover pans a track and sets reverb, while playing, and keeps them across reload', async ({ page }) => {
   const errors = watchErrors(page);
   await openSong(page, 'Glass Harbor');

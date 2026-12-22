@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "dev": "bunx wrangler@4.173.1 dev --var JURISDICTION:none --var DEV:1 --var MAIL_TRANSPORT:dev",
-    "deploy": "bunx wrangler@4.173.1 deploy",
+    "deploy:staging": "bunx wrangler@4.173.1 deploy --env staging",
+    "deploy:production": "bunx wrangler@4.173.1 deploy --env production",
     "check": "tsc -p . --noEmit"
   },
   "dependencies": {

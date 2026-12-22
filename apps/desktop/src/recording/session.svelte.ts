@@ -5,7 +5,12 @@
 import { describeInputError } from './webInput.ts';
 import type { App } from '../app.svelte.ts';
 import { tickToMs } from '../player/timeline.ts';
-import type { InputDevice, InputLevel, OpenedInput, RecorderBackend } from './backend.ts';
+import type { InputDevice, InputFault, InputLevel, OpenedInput, RecorderBackend, RecordingInfo } from './backend.ts';
+import { describeFault, inputWarnings, isFatal, parseRecorderError, resolveDevice } from './faults.ts';
+import { fillGaps, findGaps } from './gaps.ts';
+import { CLIP, judgeInputTest, PLAY_MS, QUIET_MS, recordedInput, type LevelSample, type TestResult } from './inputTest.ts';
+import type { InputChannel } from '../settings/settings.ts';
+import { parseSpoolMeta, unpackSpool, type SpoolMeta } from './spool.ts';
 import {
   analyzeCalibration,
   CLICK_COUNT,
@@ -49,7 +54,7 @@ import {
   type TakesFile,
 } from './takes.ts';
 import { deleteTake, downloadTake, updateTake, uploadTake, type SharedSong } from '../shared/client.ts';
-import { AnchorEstimator, clockOffset, median, outputMap, type ClockSample } from './timing.ts';
+import { AnchorEstimator, clockOffset, median, outputMap, type ClockSample, type RunMapping } from './timing.ts';
 import { detectOnsets } from './onsets.ts';
 import { decodeWav, encodeWav, f32FromBytes } from './wav.ts';
 
@@ -84,6 +89,33 @@ export function stopped(
 const SILENT_PEAK = 0.002;
 /** Exports run this long past the song's end, for ringing notes and late takes. */
 const EXPORT_TAIL_MS = 2000;
+/** How often the placement of a take in progress is written next to its spool. */
+const SPOOL_META_MS = 2000;
+/** A spool that can't be recovered (its song is gone) is dropped after this long. */
+const SPOOL_KEEP_SECS = 14 * 24 * 3600;
+
+/**
+ * Samples and stamps as captured, with lost audio put back as silence (gaps.ts). Only when the
+ * recorder says audio was lost: the browser's stamps are message times and too jittery to trust.
+ */
+function rawRecording(info: RecordingInfo, bytes: ArrayBuffer, alwaysLookForGaps = false) {
+  const samples = f32FromBytes(bytes);
+  const lost = info.overruns + (info.glitches ?? 0);
+  const gaps = lost > 0 || alwaysLookForGaps ? findGaps(info.stamps, info.sampleRate) : [];
+  const filled = fillGaps(samples, info.stamps, gaps);
+  const gapMs = (gaps.reduce((n, g) => n + g.frames, 0) / info.sampleRate) * 1000;
+  return {
+    raw: {
+      samples: filled.samples,
+      sampleRate: info.sampleRate,
+      stamps: filled.stamps,
+      beganAtMs: info.beganAtMs,
+      overruns: info.overruns,
+    },
+    gaps: gaps.length,
+    gapMs,
+  };
+}
 
 export type RecordStatus = 'idle' | 'starting' | 'recording' | 'saving';
 
@@ -116,6 +148,12 @@ interface Run {
   punch: { first: number; last: number; fromMs: number; toMs: number; base: Take | null } | null;
   unsub: (() => void)[];
   device: string;
+  /** The take's id, also the name of its spool on disk. */
+  takeId: string;
+  /** When the spool's placement was last written (performance.now). */
+  metaAt: number;
+  /** Why the input ended the take early, for the saved message. */
+  lost: string | null;
 }
 
 export class RecordSession {
@@ -124,7 +162,19 @@ export class RecordSession {
   devices = $state.raw<InputDevice[]>([]);
   input = $state.raw<OpenedInput | null>(null);
   inputError = $state<string | null>(null);
+  /** The input failed (or the saved one is missing) and Fretline is trying to reopen it. */
+  reconnecting = $state(false);
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The saved input wasn't there, so another one is open. */
+  private fellBack = false;
+  private recovering = false;
   level = $state.raw<InputLevel>({ peak: 0, rms: 0 });
+  /** The input reached full scale since the clip light was last cleared. */
+  clipped = $state(false);
+  /** "Test your input" in progress or its result (docs/16#test-your-input). */
+  inputTest = $state.raw<{ step: 'quiet' | 'play'; endsAt: number } | { step: 'done'; result: TestResult } | null>(null);
+  private testSamples: { quiet: LevelSample[]; play: LevelSample[] } | null = null;
+  private testTimer: ReturnType<typeof setTimeout> | null = null;
   /** Steadied tuner pitch in Hz, null when nothing is ringing (see tuner.ts). */
   tunerHz = $state<number | null>(null);
   /** The tuner shows a held reading: the note has stopped. */
@@ -223,10 +273,12 @@ export class RecordSession {
         const mine = this.app.mixer.find((t) => t.mine && !t.isPercussion); // prefer a pitched track
         this.armed = mine?.index ?? this.recordable[0] ?? -1;
       }
-      this.unlisten.push(await this.backend.onLevel((l) => this.onLevel(l)), await this.backend.onError((m) => (this.inputError = m)));
-      void this.refreshDevices();
+      this.unlisten.push(await this.backend.onLevel((l) => this.onLevel(l)), await this.backend.onError((f) => this.onFault(f)));
       await this.openInput();
+      void this.recoverSpools().then((m) => m && (this.message = m));
     } else {
+      this.stopReconnect();
+      this.cancelTest();
       for (const u of this.unlisten.splice(0)) u();
       this.input = null;
       this.level = { peak: 0, rms: 0 };
@@ -238,6 +290,12 @@ export class RecordSession {
 
   private onLevel(l: InputLevel): void {
     this.level = l;
+    // The take's input clipped (for the mix: any input, which distorts the mix too).
+    const picked = this.input ? recordedInput(this.app.settings.recording.channel, this.input.channels) : null;
+    const ch = l.channels;
+    if (l.peak >= CLIP || (ch && (picked === null ? ch.some((p) => p >= CLIP) : (ch[picked - 1] ?? 0) >= CLIP))) this.clipped = true;
+    const t = this.inputTest;
+    if (this.testSamples && t && t.step !== 'done') this.testSamples[t.step].push({ peak: l.peak, rms: l.rms, channels: l.channels });
     const now = performance.now();
     this.tunerHz = this.smoother.push(l.pitch, now);
     this.tunerStale = this.smoother.stale(now);
@@ -249,6 +307,66 @@ export class RecordSession {
     return tuningMidis(t?.tuning, t?.kind);
   }
 
+  /** Problems with the open input that don't stop it: a Bluetooth call-mode mic, a missing channel. */
+  get inputNotes(): string[] {
+    return inputWarnings(this.input, this.app.settings.recording.channel);
+  }
+
+  // ── When the input fails (docs/16#when-the-input-fails) ──────────────
+
+  private onFault(f: InputFault): void {
+    if (f.kind === 'glitch' || f.kind === 'notice') return;
+    if (f.kind === 'resumed') {
+      if (!this.reconnecting) this.inputError = null;
+      return;
+    }
+    const name = this.input?.name ?? null;
+    this.inputError = describeFault(f.kind, f.message, name);
+    if (!isFatal(f.kind)) return;
+    const run = this.run;
+    if (run && this.status === 'recording') {
+      // Keep what was recorded up to here: stop and save it, then reconnect.
+      run.lost =
+        f.kind === 'deviceLost' ? `${name ? `“${name}”` : 'The input'} was disconnected, so the recording stopped there.` : this.inputError;
+      void this.finish().then(() => this.scheduleReconnect(1000));
+      return;
+    }
+    if (this.status !== 'idle') return;
+    this.scheduleReconnect(f.kind === 'invalidated' ? 300 : 1500);
+  }
+
+  private stopReconnect(): void {
+    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = null;
+    this.reconnecting = false;
+  }
+
+  /** Try to reopen the input until it works (or the panel closes), backing off to every 5 s. */
+  private scheduleReconnect(delay = 1500): void {
+    if (!this.open || this.reconnectTimer) return;
+    this.reconnecting = true;
+    this.reconnectTimer = setTimeout(async () => {
+      this.reconnectTimer = null;
+      if (!this.open) return this.stopReconnect();
+      if (this.status !== 'idle') return this.scheduleReconnect(delay);
+      const hadError = this.inputError;
+      const wasFallback = this.fellBack;
+      await this.refreshDevices();
+      // On a fallback input, only reopen once the saved one is back.
+      if (wasFallback && this.input && resolveDevice(this.savedDevice, this.devices).how === 'missing') return this.scheduleReconnect(3000);
+      const ok = await this.openInput();
+      if (ok && !this.fellBack) {
+        this.reconnecting = false;
+        if (hadError || wasFallback) this.message = `Reconnected to ${this.input?.name ?? 'the input'}.`;
+      } else this.scheduleReconnect(Math.min(5000, delay * 1.5));
+    }, delay);
+  }
+
+  private get savedDevice(): { id: string | null; name: string | null } {
+    const r = this.app.settings.recording;
+    return { id: r.device, name: r.deviceName };
+  }
+
   async refreshDevices(): Promise<void> {
     try {
       this.devices = await this.backend.inputs();
@@ -257,26 +375,98 @@ export class RecordSession {
     }
   }
 
-  async openInput(): Promise<void> {
+  /** Open the saved input (found by name if its id changed), else the default. True when an input is open. */
+  async openInput(): Promise<boolean> {
     const r = this.app.settings.recording;
     this.inputError = null;
+    let want = r.device;
+    let missing = false;
+    if (r.device) {
+      if (!this.devices.length) await this.refreshDevices();
+      // The browser lists devices without ids until it has permission: let it resolve the id itself.
+      if (this.devices.length && this.devices.every((d) => d.id)) {
+        const found = resolveDevice(this.savedDevice, this.devices);
+        if (found.how === 'name') this.adoptDeviceId(r.device, found.id!);
+        want = found.how === 'missing' ? null : found.id;
+        missing = found.how === 'missing';
+      }
+    }
     try {
-      this.input = await this.backend.open(r.device, r.channel);
-      if (r.device && this.input.id !== r.device)
-        this.message = 'The saved input isn’t available, so the default input is open. Pick another in the list.';
+      this.input = await this.backend.open(want, r.channel);
+      this.fellBack = missing || (!!r.device && this.input.id !== this.app.settings.recording.device);
+      if (this.fellBack) {
+        this.message = `${r.deviceName ? `“${r.deviceName}”` : 'The saved input'} isn’t connected, so ${this.input.name} is open. Fretline switches back when it is plugged in.`;
+        this.scheduleReconnect(3000);
+      }
       // Browsers only show device names once permission is granted, so list again now.
       void this.refreshDevices();
+      return true;
     } catch (e) {
       this.input = null;
-      this.inputError = `Couldn't open the input: ${describeInputError(e)}`;
+      const { kind, message } = parseRecorderError(e);
+      this.inputError =
+        kind === 'other' ? `Couldn't open the input: ${describeInputError(e)}` : describeFault(kind, message, r.deviceName ?? null);
+      if (kind === 'deviceLost' || kind === 'busy' || kind === 'stalled' || kind === 'invalidated') this.scheduleReconnect(2000);
+      return false;
     }
   }
 
+  /** The saved input came back under a new id (another USB port): keep using it, and its offset. */
+  private adoptDeviceId(oldId: string, newId: string): void {
+    this.app.updateSettings((s) => {
+      s.recording.device = newId;
+      const offsets = s.recording.offsets;
+      if (offsets[oldId] !== undefined && offsets[newId] === undefined) s.recording.offsets = { ...offsets, [newId]: offsets[oldId]! };
+    });
+  }
+
+  // ── Test your input (docs/16#test-your-input) ───────────────────────
+
+  /** Two seconds of silence, five of playing, then a verdict with what to change. */
+  testInput(): void {
+    if (!this.input || this.status !== 'idle' || this.calibrating) return;
+    this.cancelTest();
+    this.clipped = false;
+    this.testSamples = { quiet: [], play: [] };
+    this.inputTest = { step: 'quiet', endsAt: performance.now() + QUIET_MS };
+    this.testTimer = setTimeout(() => {
+      this.inputTest = { step: 'play', endsAt: performance.now() + PLAY_MS };
+      this.testTimer = setTimeout(() => this.finishTest(), PLAY_MS);
+    }, QUIET_MS);
+  }
+
+  private finishTest(): void {
+    const s = this.testSamples;
+    this.testTimer = null;
+    this.testSamples = null;
+    if (!s || !this.input) return void (this.inputTest = null);
+    const result = judgeInputTest(s.quiet, s.play, this.app.settings.recording.channel, this.input.channels);
+    this.inputTest = { step: 'done', result };
+  }
+
+  cancelTest(): void {
+    if (this.testTimer) clearTimeout(this.testTimer);
+    this.testTimer = null;
+    this.testSamples = null;
+    this.inputTest = null;
+  }
+
+  /** Record from another input of the open device (from the test's suggestion or the per-input meters). */
+  async setChannel(channel: InputChannel): Promise<void> {
+    this.cancelTest();
+    this.clipped = false;
+    await this.setDevice(this.app.settings.recording.device, channel);
+  }
+
   async setDevice(device: string | null, channel = this.app.settings.recording.channel): Promise<void> {
+    const r = this.app.settings.recording;
+    const name = device ? (this.devices.find((d) => d.id === device)?.name ?? (device === r.device ? r.deviceName : null)) : null;
     this.app.updateSettings((s) => {
       s.recording.device = device;
+      s.recording.deviceName = name;
       s.recording.channel = channel;
     });
+    this.stopReconnect();
     if (this.open) await this.openInput();
   }
 
@@ -995,13 +1185,7 @@ export class RecordSession {
       began = false;
       const fallback = median(hostMinusCtx) + (app.player?.outputLatencyMs ?? 0);
       const mapping = { clockOffset: clock.offset, ctxAnchor: 0, outputMap: outputMap(outputSamples, fallback) };
-      const raw = {
-        samples: f32FromBytes(samples),
-        sampleRate: info.sampleRate,
-        stamps: info.stamps,
-        beganAtMs: info.beganAtMs,
-        overruns: info.overruns,
-      };
+      const { raw } = rawRecording(info, samples);
       const result = analyzeCalibration(raw, mapping, scheduled);
       if (!result) {
         const silent = peak(raw.samples) < SILENT_PEAK;
@@ -1116,6 +1300,9 @@ export class RecordSession {
         punch: range ? { ...range, base: this.activeOf(this.armed) } : null,
         unsub: [],
         device: this.input?.name ?? '',
+        takeId: newTakeId(),
+        metaAt: 0,
+        lost: null,
       };
       this.run = run;
       run.unsub.push(
@@ -1124,7 +1311,8 @@ export class RecordSession {
           if (!playing && this.status === 'recording') void this.finish();
         }),
       );
-      await this.backend.begin();
+      await this.backend.begin(run.takeId);
+      this.writeSpoolMeta(run);
       this.status = 'recording';
       this.apply();
       app.playPause();
@@ -1170,6 +1358,48 @@ export class RecordSession {
         run.outputSamples.push({ contextTime: ts.contextTime, performanceTime: ts.performanceTime });
     }
     if (songMs >= run.stopAtMs) void this.finish();
+    else if (run.anchor.count >= MIN_EVENTS && performance.now() - run.metaAt >= SPOOL_META_MS) this.writeSpoolMeta(run);
+  }
+
+  /** The run's offset and the song range it keeps, as finish() computes them. */
+  private runPlacement(run: Run): { offsetMs: number; keepFrom: number; keepTo: number } {
+    const punch = run.punch;
+    const baseAudio = punch?.base ? this.audio.get(punch.base.id) : undefined;
+    // Takes play at startMs + offset. A punch keeps the base take's offset (same input, same latency),
+    // so the range to replace in the take's own time is the song range minus that offset.
+    const offsetMs = punch?.base && baseAudio ? punch.base.offsetMs : this.defaultOffset;
+    const keepFrom = punch ? punch.fromMs - offsetMs - PUNCH_FADE_MS : Math.max(0, run.playFromMs - PRE_ROLL_KEEP_MS);
+    const keepTo = punch ? Math.min(run.keepToMs, punch.toMs - offsetMs + PUNCH_FADE_MS) : run.keepToMs;
+    return { offsetMs, keepFrom, keepTo };
+  }
+
+  private runMapping(run: Run): RunMapping {
+    const fallback = median(run.hostMinusCtx) + (this.app.player?.outputLatencyMs ?? 0);
+    return { clockOffset: run.clock.offset, ctxAnchor: run.anchor.anchor, outputMap: outputMap(run.outputSamples, fallback) };
+  }
+
+  /**
+   * Write where the take in progress belongs, and (once playback has run a little) how to place it,
+   * next to its spool, so a crash leaves enough to recover it (docs/16#never-losing-a-take).
+   */
+  private writeSpoolMeta(run: Run): void {
+    const write = this.backend.spoolMeta;
+    if (!write) return;
+    run.metaAt = performance.now();
+    const p = this.runPlacement(run);
+    const meta: SpoolMeta = {
+      v: 1,
+      songId: run.songId,
+      key: run.key,
+      takeId: run.takeId,
+      createdAt: new Date().toISOString(),
+      offsetMs: p.offsetMs,
+      keepFromMs: p.keepFrom,
+      ...(Number.isFinite(p.keepTo) ? { keepToMs: p.keepTo } : {}),
+      ...(run.device ? { device: run.device } : {}),
+      ...(run.anchor.count >= MIN_EVENTS ? { mapping: this.runMapping(run) } : {}),
+    };
+    void write.call(this.backend, run.takeId, JSON.stringify(meta)).catch((e) => console.warn('writing the spool placement failed', e));
   }
 
   /** Stop recording and save the take. */
@@ -1178,35 +1408,30 @@ export class RecordSession {
     if (!run || this.status !== 'recording') return;
     this.status = 'saving';
     const app = this.app;
+    let saved = false;
     try {
       const { info, samples } = await this.backend.end();
       if (app.playing) app.stop();
-      if (run.anchor.count < MIN_EVENTS) throw new Error('playback stopped too soon to place the take');
-      const fallback = median(run.hostMinusCtx) + (app.player?.outputLatencyMs ?? 0);
-      const mapping = { clockOffset: run.clock.offset, ctxAnchor: run.anchor.anchor, outputMap: outputMap(run.outputSamples, fallback) };
-      const raw = {
-        samples: f32FromBytes(samples),
-        sampleRate: info.sampleRate,
-        stamps: info.stamps,
-        beganAtMs: info.beganAtMs,
-        overruns: info.overruns,
-      };
+      if (run.anchor.count < MIN_EVENTS) {
+        saved = true; // Nothing worth recovering either.
+        throw new Error('playback stopped too soon to place the take');
+      }
+      const mapping = this.runMapping(run);
+      const { raw, gaps, gapMs } = rawRecording(info, samples);
       const punch = run.punch;
       const baseAudio = punch?.base ? this.audio.get(punch.base.id) : undefined;
-      // Takes play at startMs + offset. A punch keeps the base take's offset (same input, same latency),
-      // so the range to replace in the take's own time is the song range minus that offset.
-      const offsetMs = punch?.base && baseAudio ? punch.base.offsetMs : this.defaultOffset;
-      const keepFrom = punch ? punch.fromMs - offsetMs - PUNCH_FADE_MS : Math.max(0, run.playFromMs - PRE_ROLL_KEEP_MS);
-      const keepTo = punch ? Math.min(run.keepToMs, punch.toMs - offsetMs + PUNCH_FADE_MS) : run.keepToMs;
+      const { offsetMs, keepFrom, keepTo } = this.runPlacement(run);
       const placed = placeRecording(raw, mapping, keepFrom, keepTo);
       if (!placed.samples.length) throw new Error('nothing was recorded');
       let clip = { samples: placed.samples, startMs: placed.startMs };
       if (punch?.base && baseAudio)
         clip = splice({ samples: baseAudio, startMs: punch.base.startMs }, clip, punch.fromMs - offsetMs, punch.toMs - offsetMs, TAKE_RATE);
-      const id = newTakeId();
+      const id = run.takeId;
+      // The song may have changed under the recording: add to its own takes, not the open song's.
+      const base = run.songId === this.songId ? this.takes : await this.readTakes(run.songId);
       const take: Take = {
         id,
-        name: nextTakeName(this.takes, run.key),
+        name: nextTakeName(base, run.key),
         file: `${id}.wav`,
         createdAt: new Date().toISOString(),
         startMs: Math.round(clip.startMs * 100) / 100,
@@ -1217,25 +1442,122 @@ export class RecordSession {
       if (run.device) take.device = run.device;
       if (info.overruns > 0) take.overruns = info.overruns;
       await this.backend.write(run.songId, take.file, encodeWav({ sampleRate: TAKE_RATE, channels: [clip.samples] }));
-      const base = run.songId === this.songId ? this.takes : emptyTakes();
       await this.saveTakes(run.songId, addTake(base, run.key, take));
+      saved = true;
       if (run.songId === this.songId) this.audio.set(id, clip.samples);
       const sharedSong = this.sharedSong(run.songId);
       if (sharedSong) void this.upload(run.songId, sharedSong, take);
       const notes: string[] = [
+        ...(run.lost ? [run.lost] : []),
         take.punch
           ? `${take.name} saved: ${punch!.base!.name} with bars ${punch!.first + 1}–${punch!.last + 1} replaced.`
           : `${take.name} saved (${(take.durationMs / 1000).toFixed(1)} s).`,
       ];
       if (peak(placed.samples) < SILENT_PEAK)
         notes.push('It is silent: check the input and channel, and that Windows lets desktop apps use the microphone.');
-      if (info.overruns > 0) notes.push(`${info.overruns} samples were lost, so its timing after the gap is off.`);
+      if (gaps > 0)
+        notes.push(
+          `${gaps === 1 ? 'A dropout' : `${gaps} dropouts`} (${Math.round(gapMs)} ms) ${gaps === 1 ? 'was' : 'were'} filled with silence, so the rest stays in time.`,
+        );
+      else if (info.overruns > 0) notes.push(`${info.overruns} samples were lost, so its timing after the gap is off.`);
       this.message = notes.join(' ');
     } catch (e) {
-      this.message = `The take was not saved: ${errText(e)}`;
+      this.message = `${run.lost ? `${run.lost} ` : ''}The take was not saved: ${errText(e)}${
+        saved || !this.backend.spools
+          ? ''
+          : ' Its audio is kept on disk, and Fretline adds it back as a recovered take when you open Tracks or restart.'
+      }`;
     } finally {
+      if (saved) void this.backend.spoolDiscard?.(run.takeId).catch(() => {});
       await this.cleanup();
     }
+  }
+
+  /** A song's takes.json, for a song that isn't the open one. */
+  private async readTakes(songId: string): Promise<TakesFile> {
+    const bytes = await this.backend.read(songId, INDEX);
+    return parseTakes(bytes ? new TextDecoder().decode(bytes) : null);
+  }
+
+  /**
+   * Add takes that were recorded but never saved (the app crashed, the save failed, the song was
+   * closed mid-take) to their songs, from the copy written while recording. Returns a message, or null.
+   */
+  async recoverSpools(): Promise<string | null> {
+    const b = this.backend;
+    if (!b.spools || !b.spoolRead || !b.spoolDiscard || this.recovering) return null;
+    this.recovering = true;
+    const found: string[] = [];
+    try {
+      for (const e of await b.spools()) {
+        if (e.id === this.run?.takeId) continue;
+        const meta = parseSpoolMeta(e.meta);
+        if (!meta?.mapping) {
+          // Stopped before playback ran long enough to place it: there is nothing to put on the song.
+          if (e.ageSecs > 60) await b.spoolDiscard(e.id).catch(() => {});
+          continue;
+        }
+        try {
+          const file = meta.songId === this.songId ? this.takes : await this.readTakes(meta.songId);
+          const exists = Object.values(file.tracks).some((tt) => tt.takes.some((t) => t.id === meta.takeId));
+          if (!exists) {
+            const take = await this.recoverOne(meta, await b.spoolRead(e.id), file);
+            if (take) {
+              const title = this.app.entries.find((x) => x.id === meta.songId)?.title;
+              found.push(`${take.name}${title && meta.songId !== this.songId ? ` in “${title}”` : ''}`);
+            }
+          }
+          await b.spoolDiscard(e.id);
+        } catch (err) {
+          // The song is in the trash or unreadable: try again next time, for a while.
+          console.warn('recovering a take failed', err);
+          if (e.ageSecs > SPOOL_KEEP_SECS) await b.spoolDiscard(e.id).catch(() => {});
+        }
+      }
+    } catch (err) {
+      console.warn('listing unsaved takes failed', err);
+    } finally {
+      this.recovering = false;
+    }
+    if (!found.length) return null;
+    return `Recovered a take that wasn’t saved last time: ${found.join(', ')}. Pick it in Tracks to hear it.`;
+  }
+
+  private async recoverOne(meta: SpoolMeta, buf: ArrayBuffer, file: TakesFile): Promise<Take | null> {
+    const sp = unpackSpool(buf);
+    if (!sp.sampleRate || !sp.samples.length) return null;
+    const info: RecordingInfo = {
+      frames: sp.samples.length,
+      sampleRate: sp.sampleRate,
+      overruns: 0,
+      stamps: sp.stamps,
+      beganAtMs: sp.stamps[0]?.[1] ?? 0,
+    };
+    const bytes = sp.samples.buffer as ArrayBuffer;
+    const { raw } = rawRecording(info, bytes, true);
+    const placed = placeRecording(raw, meta.mapping!, meta.keepFromMs, meta.keepToMs ?? Infinity);
+    if (!placed.samples.length) return null;
+    const take: Take = {
+      id: meta.takeId,
+      name: `${nextTakeName(file, meta.key)} (recovered)`,
+      file: `${meta.takeId}.wav`,
+      createdAt: meta.createdAt,
+      startMs: Math.round(placed.startMs * 100) / 100,
+      offsetMs: meta.offsetMs,
+      durationMs: Math.round((placed.samples.length / TAKE_RATE) * 1000),
+    };
+    if (meta.device) take.device = meta.device;
+    await this.backend.write(meta.songId, take.file, encodeWav({ sampleRate: TAKE_RATE, channels: [placed.samples] }));
+    // Not made active: it may be cut short, so the take that plays stays the user's choice.
+    const next = addTake(file, meta.key, take, false);
+    if (meta.songId === this.songId) {
+      this.audio.set(take.id, placed.samples);
+      await this.saveTakes(meta.songId, next);
+      const shared = this.sharedSong(meta.songId);
+      if (shared) void this.upload(meta.songId, shared, take);
+      this.apply();
+    } else await this.backend.write(meta.songId, INDEX, new TextEncoder().encode(serializeTakes(next)));
+    return take;
   }
 
   /** Stop without saving (the song changed under the recording). */
@@ -1248,6 +1570,9 @@ export class RecordSession {
     }
     this.message = 'Recording stopped: the song changed.';
     await this.cleanup();
+    // The spool still holds it: add it to the song it was recorded on.
+    const found = await this.recoverSpools();
+    if (found) this.message = `Recording stopped: the song changed. ${found}`;
   }
 
   private async cleanup(): Promise<void> {

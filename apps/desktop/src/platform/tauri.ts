@@ -27,11 +27,12 @@ import {
   type RuntimeBridge,
   type RuntimeState,
 } from '../runtime/runtime.ts';
-import type { KeyValueStore } from '../settings/settings.ts';
+import type { InputChannel, KeyValueStore } from '../settings/settings.ts';
 import type { TokenStore } from '../account/account.svelte.ts';
 import type { UpdateInfo, UpdateProgress } from '../runtime/updates.ts';
 import type { SoundFontBackend, SoundFontFile } from '../player/soundfonts.ts';
-import type { InputDevice, InputLevel, OpenedInput, RecorderBackend, RecordingInfo } from '../recording/backend.ts';
+import type { InputDevice, InputFault, InputLevel, OpenedInput, RecorderBackend, RecordingInfo, SpoolEntry } from '../recording/backend.ts';
+import { toFault } from '../recording/faults.ts';
 import type { Activations } from '@fretline/song-core';
 import { f32FromBytes } from '../recording/wav.ts';
 import { BackingImportError, type BackingBackend, type BackingSource } from '../backing/backend.ts';
@@ -346,8 +347,8 @@ export class TauriRecorder implements RecorderBackend {
     return invoke<InputDevice[]>('audio_inputs');
   }
 
-  open(device: string | null, channel: 'mix' | 'left' | 'right'): Promise<OpenedInput> {
-    return invoke<OpenedInput>('input_open', { device, channel });
+  open(device: string | null, channel: InputChannel): Promise<OpenedInput> {
+    return invoke<OpenedInput>('input_open', { device, channel: String(channel) });
   }
 
   close(): Promise<void> {
@@ -358,8 +359,28 @@ export class TauriRecorder implements RecorderBackend {
     return invoke<number>('audio_clock_now');
   }
 
-  begin(): Promise<number> {
-    return invoke<number>('record_begin');
+  begin(spoolId?: string): Promise<number> {
+    return invoke<number>('record_begin', { spool: spoolId ?? null });
+  }
+
+  spoolMeta(id: string, meta: string): Promise<void> {
+    return invoke('record_spool_meta', { id, meta });
+  }
+
+  spools(): Promise<SpoolEntry[]> {
+    return invoke<SpoolEntry[]>('record_spools');
+  }
+
+  spoolRead(id: string): Promise<ArrayBuffer> {
+    return invoke<ArrayBuffer>('record_spool_read', { id });
+  }
+
+  spoolDiscard(id: string): Promise<void> {
+    return invoke('record_spool_discard', { id });
+  }
+
+  async faults(): Promise<InputFault[]> {
+    return (await invoke<unknown[]>('record_faults')).map(toFault);
   }
 
   async end(): Promise<{ info: RecordingInfo; samples: ArrayBuffer }> {
@@ -381,8 +402,8 @@ export class TauriRecorder implements RecorderBackend {
     return listen<InputLevel>('recorder:level', (e) => fn(e.payload));
   }
 
-  onError(fn: (message: string) => void): Promise<() => void> {
-    return listen<string>('recorder:error', (e) => fn(e.payload));
+  onError(fn: (fault: InputFault) => void): Promise<() => void> {
+    return listen<unknown>('recorder:error', (e) => fn(toFault(e.payload)));
   }
 
   /** A file in the song's recordings/ folder, or null if it doesn't exist. */

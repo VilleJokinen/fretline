@@ -24,6 +24,11 @@ const list = posts();
       </li>
     ))}
   </ul>
+  {list.length > 0 && (
+    <p class="dim">
+      Follow along with the <a href="/blog/feed.xml">Atom feed</a>.
+    </p>
+  )}
 </Doc>
 
 <style>
