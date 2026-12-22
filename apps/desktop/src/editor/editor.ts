@@ -92,6 +92,21 @@ export interface Outcome {
 
 const NONE: Outcome = { changedFrom: null, caretMoved: false };
 
+/**
+ * Same JSON value. Edits copy only the path they change (updateIn), so unchanged parts are the same
+ * objects and this stops at them: it costs about the size of what the edit touched.
+ */
+export function sameValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null || Array.isArray(a) !== Array.isArray(b)) return false;
+  const ka = Object.keys(a);
+  if (ka.length !== Object.keys(b).length) return false;
+  for (const k of ka) {
+    if (!Object.hasOwn(b, k) || !sameValue((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k])) return false;
+  }
+  return true;
+}
+
 /** Copied beats, shared by every song's session so a copy can be pasted into another song. */
 let clipboard: Clip | null = null;
 export const clearClipboard = () => {
@@ -278,6 +293,13 @@ export class EditorSession {
   private commit(r: EditResult, label: string, key?: string, message?: string): Outcome {
     const before = this.song;
     const caretBefore = this.caret;
+    // An edit that changed nothing (the same fret typed again, Transpose by 0, a value set to what
+    // it was) is no undo step, and the app neither re-renders, saves nor sends it.
+    if (sameValue(before, r.song)) {
+      this.caret = clampCaret(before, r.caret);
+      this.history.seal();
+      return { changedFrom: null, caretMoved: true, message };
+    }
     this.song = r.song;
     this.caret = clampCaret(r.song, r.caret);
     this.history.record({ before, after: r.song, caretBefore, caretAfter: this.caret, label, key });
