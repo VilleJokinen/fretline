@@ -22,6 +22,7 @@
   import HarmonizeDialog from './components/HarmonizeDialog.svelte';
   import NewSongDialog from './components/NewSongDialog.svelte';
   import HistoryDialog from './components/HistoryDialog.svelte';
+  import UpgradeDialog from './components/UpgradeDialog.svelte';
   import NotesDialog from './components/NotesDialog.svelte';
   import ShareDialog from './components/ShareDialog.svelte';
   import SharedDialogs from './components/SharedDialogs.svelte';
@@ -263,6 +264,7 @@
 <WelcomeDialog {app} />
 <NewSongDialog {app} />
 <HistoryDialog {app} />
+<UpgradeDialog {app} />
 <NotesDialog {app} />
 <ShareDialog {app} />
 <SharedDialogs {app} />
