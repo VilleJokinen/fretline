@@ -159,6 +159,9 @@ export class Room {
   }
 
   get exists(): boolean {
+    // After a delete, storage.deleteAll() has dropped the tables too, and the Durable Object can
+    // stay alive until it is evicted: no `meta` table means no room.
+    if (!this.sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meta'").length) return false;
     return this.sql.exec("SELECT 1 FROM meta WHERE k = 'created'").length > 0;
   }
 
