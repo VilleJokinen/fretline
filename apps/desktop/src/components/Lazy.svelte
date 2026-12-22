@@ -2,7 +2,8 @@
   // A component loaded the first time it is needed (docs/perf-baseline.md): dialogs and panels most
   // sessions never open stay out of the startup bundle. `when` turns it on; with `keep` it stays
   // mounted after that (dialogs, so they close themselves), otherwise it mounts only while `when` holds.
-  import type { Component } from 'svelte';
+  import { untrack, type Component } from 'svelte';
+  import type { App } from '../app.svelte.ts';
 
   let {
     when,
@@ -13,16 +14,25 @@
 
   let Loaded = $state.raw<Component<P> | null>(null);
   let started = false;
-  $effect(() => {
-    if (!when || started) return;
+  function open() {
+    if (started) return;
     started = true;
     load().then(
       (m) => (Loaded = m.default),
       (e: unknown) => {
         started = false;
         console.error('failed to load a component', e);
+        // Offline, or the browser version was updated since this page opened: a button that does nothing helps nobody.
+        // Browsers remember a failed import, so only a reload gets it (edits are kept: `stashUnsaved`).
+        (props as { app?: App }).app?.notify('Couldn’t open that. Check your connection, then reload the page.', {
+          label: 'Reload',
+          run: () => location.reload(),
+        });
       },
     );
+  }
+  $effect(() => {
+    if (when) untrack(open);
   });
 </script>
 

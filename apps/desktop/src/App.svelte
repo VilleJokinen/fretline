@@ -218,7 +218,11 @@
       />
     {/if}
     <div class="stage">
-      {#if !app.soundFontReady}
+      {#if app.soundFontFailed}
+        <div class="status failed" role="alert">
+          The sounds couldn't be loaded, so nothing can play yet. Check your connection. <button onclick={() => app.retrySounds()}>Try again</button>
+        </div>
+      {:else if !app.soundFontReady}
         <div class="status">Loading sounds… {Math.round(app.soundFontProgress * 100)} %</div>
       {:else if app.rendering && !app.score}
         <div class="status">Rendering…</div>
@@ -390,6 +394,13 @@
     font-size: 12px;
     background: var(--surface2);
     color: var(--text-dim);
+  }
+  .status.failed {
+    left: 14px;
+    width: fit-content;
+    margin-left: auto;
+    color: var(--text);
+    border: 1px solid var(--danger);
   }
   .problem {
     margin: 16px;

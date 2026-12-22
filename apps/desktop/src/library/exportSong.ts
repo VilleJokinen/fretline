@@ -64,15 +64,16 @@ export function exportOptions(entry: Pick<SongEntry, 'format' | 'fileName'>): Ex
       about: 'The tab as readable text, for alphaTab and programs built on it.',
       loses: `${NOT_IN_TABS[0]!.toUpperCase()}${NOT_IN_TABS.slice(1)} are left out.`,
     });
-  out.push({
+  const original: ExportOption = {
     kind: 'original',
     label: own ? 'Song JSON' : 'Original file',
     ext,
     about: own
       ? `Everything in the song, as ${PRODUCT_NAME} stores it. The format is documented and plain text.`
       : 'The file you imported, unchanged.',
-  });
-  return out;
+  };
+  // The first one is preselected: for a .gp file that is the tab itself, not MIDI, which has none.
+  return ext === '.gp' ? [original, ...out] : [...out, original];
 }
 
 export interface ExportedSong {
