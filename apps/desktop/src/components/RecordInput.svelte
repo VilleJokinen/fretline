@@ -163,6 +163,13 @@
         Needs the output to reach the input: a cable from the interface's output to its input, or headphones next to the pickup. Sets the
         starting offset for new takes; each take's offset slider still overrides it.
       </p>
+      {#if app.inBrowser}
+        <p class="hint small" data-testid="browser-recording-note">
+          In the browser, recording goes through the browser's own audio path: expect more delay than the desktop app (calibrate, and the
+          offset takes care of it), and no choice of audio driver or buffer size. On a Mac, the input and its sample rate are set in
+          Audio MIDI Setup.
+        </p>
+      {/if}
     </section>
 
     <section>

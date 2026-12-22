@@ -1,6 +1,6 @@
 # 28 — Accounts (design)
 
-Status: decided by Ville 2026-12-21 (section 11); the D1 scope (sections 9 and 10) is built.
+Status: decided by Ville 2026-12-21 (section 11); the D1 scope (sections 9 and 10) is built. E3 (the Polar webhook) is built: see `apps/sync/README.md`, Payments.
 
 ## In one paragraph
 
@@ -86,7 +86,7 @@ CREATE TABLE rate (                            -- sliding counters for section 7
   PRIMARY KEY (k, window)
 );
 
--- E3, not built in D1: one row per Polar order or subscription, so a refund can be traced.
+-- E3 (built, apps/sync/src/billing): one row per Polar order or subscription, or manual grant.
 CREATE TABLE purchases (
   id            TEXT PRIMARY KEY,              -- Polar order/subscription id
   account       TEXT REFERENCES accounts(id) ON DELETE SET NULL,

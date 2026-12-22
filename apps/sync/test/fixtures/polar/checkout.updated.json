@@ -1,0 +1,11 @@
+{
+  "type": "checkout.updated",
+  "timestamp": "2027-01-10T10:00:03.000000Z",
+  "api_version": "2026-10",
+  "data": {
+    "id": "7c8d9e0f-1a2b-4c3d-9e4f-5a6b7c8d9e0f",
+    "status": "succeeded",
+    "customer_id": "c2b8f1e4-7d3a-4e6b-a9c5-1f0e2d3c4b5a",
+    "product_id": "3f1c2b7e-8a44-4f0e-9d61-2b5f7c0a9e11"
+  }
+}

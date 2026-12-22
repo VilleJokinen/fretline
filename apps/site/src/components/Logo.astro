@@ -1,0 +1,20 @@
+---
+// The app's icon (apps/desktop/public/favicon.svg), inline so it needs no request.
+interface Props {
+  size?: number;
+}
+const { size = 28 } = Astro.props;
+---
+
+<svg width={size} height={size} viewBox="0 0 1024 1024" aria-hidden="true" focusable="false">
+  <rect width="1024" height="1024" rx="220" fill="#121417"></rect>
+  <g stroke="#9aa3ad" stroke-width="18" stroke-linecap="round">
+    <line x1="180" y1="300" x2="844" y2="300"></line>
+    <line x1="180" y1="420" x2="844" y2="420"></line>
+    <line x1="180" y1="540" x2="844" y2="540"></line>
+    <line x1="180" y1="660" x2="844" y2="660"></line>
+  </g>
+  <line x1="420" y1="210" x2="420" y2="750" stroke="#e69f00" stroke-width="44" stroke-linecap="round"></line>
+  <circle cx="610" cy="420" r="62" fill="#56b4e9"></circle>
+  <circle cx="300" cy="660" r="62" fill="#e69f00"></circle>
+</svg>
