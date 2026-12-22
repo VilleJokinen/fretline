@@ -176,7 +176,7 @@ describe('shared-songs store', () => {
     await store['lostAccess'](b.joined.id, 'You were removed from this room.');
     expect(store.list).toEqual([]);
     expect(f.added).toEqual([{ title: `${baseSong().meta.title} (from shared)` }]);
-    expect(f.notices.at(-1)).toMatch(/no longer shared/);
+    expect(f.notices.at(-1)).toMatch(/no longer in the band for “Shared song”.*Your last copy is open/);
   });
 
   test('signed out everywhere: a signed-in device gets a new key instead of a copy', async () => {
@@ -208,10 +208,10 @@ describe('shared-songs store', () => {
 });
 
 describe('the default sync server', () => {
-  test('an empty address uses the default; none set until launch', async () => {
+  test('an empty address uses the default, which comes from VITE_SYNC_SERVER and is empty unless set', async () => {
     const { DEFAULT_SYNC_SERVER, serverUrl } = await import('../src/shared/client.ts');
-    expect(DEFAULT_SYNC_SERVER).toBe('');
-    expect(() => serverUrl('')).toThrow('Set the sync server address');
+    expect(DEFAULT_SYNC_SERVER).toBe((process.env.VITE_SYNC_SERVER ?? '').trim());
+    if (!DEFAULT_SYNC_SERVER) expect(() => serverUrl('')).toThrow('Set the sync server address');
     expect(serverUrl('', 'https://sync.example.com/')).toBe('https://sync.example.com');
     expect(serverUrl('my.server', 'https://sync.example.com')).toBe('https://my.server');
     expect(() => serverUrl('', 'http://plain.example.com')).toThrow('https://');

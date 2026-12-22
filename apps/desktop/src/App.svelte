@@ -21,6 +21,7 @@
   import UpgradeDialog from './components/UpgradeDialog.svelte';
   import ShareDialog from './components/ShareDialog.svelte';
   import SharedDialogs from './components/SharedDialogs.svelte';
+  import SharedBanner from './components/SharedBanner.svelte';
   import ShortcutHelp from './components/ShortcutHelp.svelte';
   import CommandPalette from './components/CommandPalette.svelte';
   import TopBar from './components/TopBar.svelte';
@@ -203,6 +204,9 @@
     {#if app.openDraft && !app.practiceMode}
       <DraftStrip {app} />
     {/if}
+    {#if app.current?.source === 'shared' && app.shared.state && !app.practiceMode}
+      <SharedBanner {app} />
+    {/if}
     {#if app.editing}
       <EditToolbar {app} />
       {#if app.editEmpty && app.settings.display.editorHint}<EditHint {app} />{/if}
@@ -272,6 +276,7 @@
 <Lazy when={app.shared.notesOpen} keep load={() => import('./components/NotesDialog.svelte')} props={{ app }} />
 <ShareDialog {app} />
 <SharedDialogs {app} />
+<Lazy when={!!app.shared.startEntry} keep load={() => import('./components/StartBandDialog.svelte')} props={{ app }} />
 <Lazy when={app.trackSetupOpen} keep load={() => import('./components/TrackSetupDialog.svelte')} props={{ app }} />
 <Lazy when={app.songInfoOpen} keep load={() => import('./components/SongInfoDialog.svelte')} props={{ app }} />
 <Lazy when={app.harmonizeOpen} keep load={() => import('./components/HarmonizeDialog.svelte')} props={{ app }} />

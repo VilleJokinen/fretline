@@ -3194,11 +3194,19 @@ export class App {
     );
   }
 
+  /** Write a note on the bar at the caret (or the play position) of a shared song: the Notes dialog, ready to type. */
+  noteHere(): void {
+    if (this.current?.source !== 'shared') return this.notify('Notes on bars are for shared songs: share the song with your band first.');
+    this.shared.notesCompose = true;
+    this.shared.showNotes();
+  }
+
   /** Run an editor row from the command palette: a command, or one of the toolbar's dialogs. */
   runEditRow(run: EditRun): void {
     if (run.kind === 'dialog') {
       if (run.dialog === 'tracks') this.trackSetupOpen = true;
       else if (run.dialog === 'harmonize') this.openHarmonize();
+      else if (run.dialog === 'note') this.noteHere();
       else this.songInfoOpen = true;
       return;
     }
@@ -3876,6 +3884,7 @@ export class App {
       inspectorOpen: this.inspectorOpen,
       playing: this.playing,
       playPause: () => this.playPause(),
+      shared: this.current?.source === 'shared',
     };
     if (bar !== null) return { label: `Bar ${bar + 1}`, items: editBarMenu(host) };
     const label = host.selectedBeats > 1 ? `${host.selectedBeats} beats selected` : `Bar ${ed.caret.bar + 1}, beat ${ed.caret.beat + 1}`;

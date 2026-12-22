@@ -57,7 +57,7 @@ import {
   type Take,
   type TakesFile,
 } from './takes.ts';
-import { deleteTake, downloadTake, updateTake, uploadTake, type SharedSong } from '../shared/client.ts';
+import { deleteTake, downloadTake, ShareError, updateTake, uploadTake, type SharedSong } from '../shared/client.ts';
 import { AnchorEstimator, clockOffset, median, outputMap, type ClockSample, type RunMapping } from './timing.ts';
 import { detectOnsets } from './onsets.ts';
 import { decodeWav, encodeWav, f32FromBytes } from './wav.ts';
@@ -609,8 +609,13 @@ export class RecordSession {
         bytes,
       );
       // The server's new take list follows on the connection and marks it shared.
+      if (songId === this.songId) this.app.shared.quotaFull = false;
     } catch (e) {
-      if (songId === this.songId) this.message = `${take.name} isn’t shared yet: ${errText(e)}`;
+      if (songId === this.songId) {
+        this.message = `${take.name} isn’t shared yet: ${errText(e)}`;
+        // The band's recordings are full: the banner says so and what to do, for as long as it lasts.
+        if (e instanceof ShareError && e.status === 507) this.app.shared.quotaFull = true;
+      }
     } finally {
       this.uploading.delete(take.id);
     }

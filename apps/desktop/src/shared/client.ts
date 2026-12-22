@@ -43,6 +43,14 @@ export interface SharedSong {
   addedAt: number;
   /** This device's member id in the room, when it differs from the profile id (another device of the same account). */
   me?: string;
+  /** The last version (seq) of the song this device showed, and the newest it knows of: newer means changed. */
+  seen?: number;
+  latest?: number;
+  /** Who changed it last and when (from the history), for "Mikko changed it · 5 min ago". */
+  changedBy?: string;
+  changedAt?: number;
+  /** The band (room) as last seen: its owner, for the library's group heading. */
+  band?: { owner: string; color: string; members: number };
 }
 
 /** The signed-in account's session, for calls that need one (docs/29). */
@@ -65,14 +73,18 @@ export interface Invite {
   server: string;
   room: string;
   token: string;
+  /** Who sent it and what it shares, for the Join dialog. Only in the link, never sent to the server. */
+  from?: string;
+  title?: string;
 }
 
 /**
  * The hosted sync server (accounts, Pro, Bands, shared songs), used while Settings → Sharing →
- * Sync server is empty. Empty until launch: then sign-in and sharing need an address typed in,
- * as today. Set it with the other launch addresses (docs/31 launch checklist).
+ * Sync server is empty. Set at build time by `VITE_SYNC_SERVER`: release builds get production's
+ * address from CI, dev builds staging's from `apps/desktop/.env.development.local`. Empty when
+ * unset, and then sign-in and sharing need an address typed in (docs/31 launch checklist).
  */
-export const DEFAULT_SYNC_SERVER = '';
+export const DEFAULT_SYNC_SERVER: string = String(import.meta.env?.VITE_SYNC_SERVER ?? '').trim();
 
 /** Normalise a server address typed by the user (or the default): https, no trailing slash. */
 export function serverUrl(input: string, fallback = DEFAULT_SYNC_SERVER): string {
@@ -86,14 +98,23 @@ export function serverUrl(input: string, fallback = DEFAULT_SYNC_SERVER): string
 }
 
 // The web build's root: GitHub Pages has no fallback for other paths, and the app reads the invite from the fragment.
-const WEB_JOIN = 'https://fretline.villejokinen.fi/';
+// A dev server makes links to itself, so a bandmate's browser can open them locally.
+const here = (globalThis as { location?: { origin: string; protocol: string } }).location;
+const WEB_JOIN = import.meta.env?.DEV && here && /^https?:$/.test(here.protocol) ? `${here.origin}/` : 'https://fretline.villejokinen.fi/';
+
+const clip = (s: string | undefined, n: number) => (s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 
 /**
  * An invite link. Everything is in the fragment (#…), which browsers never send to a web
- * server, so the invite token only reaches the sync server.
+ * server, so the invite token only reaches the sync server. The sender's name and the song's
+ * title ride along for the bandmate's Join dialog; the server never sees them.
  */
 export function inviteLink(inv: Invite): string {
   const p = new URLSearchParams({ s: inv.server, r: inv.room, i: inv.token });
+  const from = clip(inv.from, 40);
+  const title = clip(inv.title, 80);
+  if (from) p.set('n', from);
+  if (title) p.set('t', title);
   return `${WEB_JOIN}#${p.toString()}`;
 }
 
@@ -107,7 +128,9 @@ export function parseInvite(text: string): Invite | null {
   const token = p.get('i');
   if (!server || !room || !token || !/^[0-9a-f]{64}$/.test(room) || !/^[A-Za-z0-9_-]{20,100}$/.test(token)) return null;
   try {
-    return { server: serverUrl(server), room, token };
+    const from = clip(p.get('n') ?? '', 40);
+    const title = clip(p.get('t') ?? '', 80);
+    return { server: serverUrl(server), room, token, ...(from ? { from } : {}), ...(title ? { title } : {}) };
   } catch {
     return null;
   }
@@ -171,16 +194,16 @@ export async function createShared(
     addedAt: Date.now(),
     ...(r.member.id !== profile.id ? { me: r.member.id } : {}),
   };
-  return { shared, link: inviteLink({ server: base, room: r.room, token: r.invite.token }) };
+  return { shared, link: inviteLink({ server: base, room: r.room, token: r.invite.token, from: profile.name, title: song.meta.title }) };
 }
 
 /** A new invite link for a shared song. */
-export async function newInvite(s: SharedSong): Promise<string> {
+export async function newInvite(s: SharedSong, from?: string): Promise<string> {
   const r = await call<{ token: string }>(`${s.server}/api/rooms/${s.room}/invites`, 'POST', { key: s.key });
-  return inviteLink({ server: s.server, room: s.room, token: r.token });
+  return inviteLink({ server: s.server, room: s.room, token: r.token, from, title: s.title });
 }
 
-type RoomEntry = { room: string; key: string; member: Member; songs: { id: string }[]; readOnly?: boolean };
+type RoomEntry = { room: string; key: string; member: Member; songs: { id: string; seq?: number }[]; readOnly?: boolean };
 
 const recordsOf = (server: string, r: RoomEntry, profile: Profile): SharedSong[] =>
   r.songs.map((s) => ({
@@ -193,7 +216,37 @@ const recordsOf = (server: string, r: RoomEntry, profile: Profile): SharedSong[]
     role: r.member.role,
     addedAt: Date.now(),
     ...(r.member.id !== profile.id ? { me: r.member.id } : {}),
+    ...(typeof s.seq === 'number' ? { latest: s.seq } : {}),
   }));
+
+/**
+ * Add a song to a band (room) this device is already in: the band's bandmates get it without a new
+ * invite, and the room's owner's Bands covers it (docs/29). Returns its record.
+ */
+export async function addToRoom(base: SharedSong, song: Song, songId = randomId(12)): Promise<SharedSong> {
+  await call<{ ok: true }>(`${base.server}/api/rooms/${base.room}/songs`, 'POST', {
+    key: base.key,
+    id: songId,
+    keys: keysToObject(shareKeys(song)),
+  });
+  const { seen: _s, latest: _l, changedBy: _b, changedAt: _a, artist: _r, ...rest } = base;
+  return {
+    ...rest,
+    id: sharedId(base.room, songId),
+    song: songId,
+    title: song.meta.title,
+    ...(song.meta.artist ? { artist: song.meta.artist } : {}),
+    addedAt: Date.now(),
+    seen: 0,
+    latest: 0,
+  };
+}
+
+/** Another song of a room this device has a key for: a record for it, same key and role. */
+export function sibling(base: SharedSong, song: string, seq: number): SharedSong {
+  const { seen: _s, changedBy: _b, changedAt: _a, artist: _r, ...rest } = base;
+  return { ...rest, id: sharedId(base.room, song), song, title: 'Shared song', addedAt: Date.now(), latest: seq };
+}
 
 /** Join with an invite: one record per song in the room. */
 export async function joinShared(inv: Invite, profile: Profile, session?: Session | null): Promise<SharedSong[]> {
@@ -358,6 +411,10 @@ export interface ConnectionHooks {
   takes?(takes: TakeInfo[]): void;
   /** The song's notes as the server lists them (docs/22#notes). */
   notes?(notes: NoteInfo[]): void;
+  /** Every song of the room with its newest version (on connecting). */
+  roomSongs?(songs: { id: string; seq: number }[]): void;
+  /** A song was added to the room, or another one was removed. */
+  roomSong?(id: string, removed: boolean): void;
 }
 
 /** A live connection to one shared song. */
@@ -368,6 +425,8 @@ export class SharedConnection {
   /** The room's owner has no Bands: nobody edits (docs/29 §7). */
   readOnly = false;
   you: Member | null = null;
+  /** When the next try to reconnect is due (ms since 1970), while offline. */
+  retryAt: number | null = null;
   private ws: WebSocket | null = null;
   private retry = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -397,6 +456,7 @@ export class SharedConnection {
 
   private connect(): void {
     if (this.closed) return;
+    this.retryAt = null;
     this.setState('connecting');
     const url = `${this.shared.server.replace(/^http/, 'ws')}/api/rooms/${this.shared.room}/ws`;
     let ws: WebSocket;
@@ -439,9 +499,19 @@ export class SharedConnection {
   private dropped(): void {
     this.ws = null;
     if (this.closed || this.state === 'gone') return;
-    this.setState('offline');
     const wait = Math.min(30_000, 1000 * 2 ** this.retry++);
+    this.retryAt = Date.now() + wait;
     this.timer = setTimeout(() => this.connect(), wait);
+    this.setState('offline');
+  }
+
+  /** Try again at once (the network is back, or the user asked), instead of waiting out the backoff. */
+  reconnectNow(): void {
+    if (this.closed || this.state !== 'offline') return;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.retry = 0;
+    this.connect();
   }
 
   private send(m: ClientMsg): boolean {
@@ -458,6 +528,7 @@ export class SharedConnection {
         this.canEdit = m.canEdit;
         this.readOnly = !!m.readOnly;
         this.hooks.members(m.members, m.online);
+        this.hooks.roomSongs?.(m.songs);
         if (!m.songs.some((s) => s.id === this.shared.song)) {
           this.setState('gone', 'This song is no longer shared.');
           this.close();
@@ -518,7 +589,7 @@ export class SharedConnection {
         if (m.id === this.shared.song && m.removed) {
           this.setState('gone', 'This song is no longer shared.');
           this.close();
-        }
+        } else if (m.id !== this.shared.song) this.hooks.roomSong?.(m.id, !!m.removed);
         return;
       case 'error':
         if (m.code === 'auth' || m.code === 'gone') {

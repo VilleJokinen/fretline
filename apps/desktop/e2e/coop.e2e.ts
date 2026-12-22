@@ -6,7 +6,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { editTrack, toPlay } from './modes.ts';
-import { app, device, openSettings, signIn } from './accounts.ts';
+import { app, device, openSettings, shareSong, signIn } from './accounts.ts';
 import { setBands, SYNC_E2E } from './sync.ts';
 
 test.skip(!SYNC_E2E, 'needs the local sync server: E2E_SYNC=1');
@@ -18,6 +18,8 @@ const TITLE = 'Coop E2E';
 /** Unique per run, so a reused server or a retry never meets yesterday's accounts. */
 const run = Date.now().toString(36);
 const mail = (who: string) => `${who}-${run}@example.test`;
+const shot = (p: Page, name: string) =>
+  process.env.SCREENSHOTS ? p.screenshot({ path: join(process.env.SCREENSHOTS, `${name}.png`) }) : Promise.resolve();
 
 const fretAt = (p: Page, beat: number, string: number) =>
   app(p, (a) => a.songData?.sections[0].bars[0].tracks.gtr.beats).then((b: any) => b?.[beat]?.notes.find((n: any) => n.s === string)?.f);
@@ -75,14 +77,17 @@ test('making a band room needs Bands; with Bands the song goes shared', async ()
   await (await chooser).setFiles({ name: 'coop.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
   await expect.poll(() => app(owner, (a) => a.current?.title)).toBe(TITLE);
 
-  await owner.getByRole('button', { name: `Make ${TITLE} shared` }).click({ force: true });
+  // This build can't check the dev server's certificate, so the server's 402 is what shows the Bands step.
+  await shareSong(owner, TITLE);
   const dialog = owner.locator('dialog[open]');
   await expect(dialog.getByText('Sharing songs with your band needs Bands.')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Share and get invite link' })).toBeDisabled();
   await owner.keyboard.press('Escape');
   expect(await app(owner, (a) => a.current?.source)).not.toBe('shared');
 
+  // Bought meanwhile: opening the dialog again fetches the account's plan, and sharing works.
   setBands(mail('ville'), Date.now() + 30 * DAY);
-  await owner.getByRole('button', { name: `Make ${TITLE} shared` }).click({ force: true });
+  await shareSong(owner, TITLE);
   await expect.poll(() => app(owner, (a) => `${a.current?.source} ${a.shared.state}`), { timeout: 15_000 }).toBe('shared online');
   await expect.poll(() => app(owner, (a) => a.shared.link)).toBeTruthy();
   expect(await role(owner)).toBe('owner');
@@ -95,7 +100,7 @@ test('an invited account joins', async () => {
   expect(await role(band)).toBe('editor');
   // The owner sees them in People.
   await owner.getByRole('button', { name: `Share link for ${TITLE}` }).click({ force: true });
-  await expect(owner.locator('dialog[open]').getByText('Bandmate')).toBeVisible();
+  await expect(owner.locator('dialog[open]').getByText('Bandmate', { exact: true })).toBeVisible();
   await owner.keyboard.press('Escape');
 });
 
@@ -135,6 +140,8 @@ test('a removed member keeps their last copy as a personal song', async () => {
     })
     .toBe(true);
   expect(await app(guest, (a) => a.shared.list.length)).toBe(0);
+  // They are told what happened and where their copy is.
+  await expect(guest.getByText(`You’re no longer in the band for “${TITLE}”`, { exact: false })).toBeVisible();
   // Their copy has the band's edits.
   await app(guest, async (a) => a.open(a.listed.find((e: any) => e.title.endsWith('(from shared)'))));
   await expect.poll(() => fretAt(guest, 0, 2)).toBe(7);
@@ -168,6 +175,15 @@ test('the room is read-only once the owner’s Bands has lapsed', async () => {
     expect(await app(p, (a) => a.shared.editable)).toBe(false);
     expect(await app(p, (a) => a.shared.blocker)).toContain('read-only until its owner renews Bands');
   }
+  // The banner says so in words, with the next step: the owner renews, the others can copy.
+  const ownerBanner = band.locator('.shared-banner');
+  await expect(ownerBanner).toContainText('Your Bands has ended');
+  await expect(ownerBanner.getByRole('button', { name: 'Renew Bands' })).toBeVisible();
+  const memberBanner = owner.locator('.shared-banner');
+  await expect(memberBanner).toContainText('Editing is paused: the band’s subscription has ended.');
+  await expect(memberBanner).toContainText('Bandmate can renew it.');
+  await expect(memberBanner.getByRole('button', { name: 'Renew Bands' })).toHaveCount(0);
+  await shot(owner, 'banner-read-only-member');
   // Playing and copying still work.
   await band.getByRole('button', { name: `Make a copy of ${TITLE}` }).click({ force: true });
   await expect.poll(() => app(band, (a) => a.listed.some((e: any) => e.title === 'Coop E2E (copy)'))).toBe(true);
@@ -178,6 +194,33 @@ test('the room is read-only once the owner’s Bands has lapsed', async () => {
   await expect
     .poll(() => app(band, (a) => `${a.shared.state} ${a.shared.readOnly} ${a.shared.editable}`), { timeout: 15_000 })
     .toBe('online false true');
+  await expect(band.locator('.shared-banner')).toHaveCount(0);
+});
+
+test('offline: the banner says what still works, and it reconnects when the network is back', async () => {
+  await band.context().setOffline(true);
+  await band.evaluate(() => (window as any).fretline.shared.conn.ws?.close());
+  await expect.poll(() => app(band, (a) => a.shared.state), { timeout: 15_000 }).toBe('offline');
+  const banner = band.locator('.shared-banner');
+  await expect(banner).toContainText('This computer is offline.');
+  await expect(banner).toContainText('You can still play and practise this song');
+  await expect(banner).toContainText(/Trying again in \d+ s/);
+  await expect(banner.getByRole('button', { name: 'Try now' })).toBeVisible();
+  await shot(band, 'banner-offline');
+  // The network comes back: it reconnects at once, without waiting out the backoff.
+  await band.context().setOffline(false);
+  await expect.poll(() => app(band, (a) => a.shared.state), { timeout: 5_000 }).toBe('online');
+  await expect(banner).toHaveCount(0);
+});
+
+test('the band’s recordings are full: the banner says new takes stay here, and where to make room', async () => {
+  // Filling 10 GB in a test is out of reach: a take upload answered 507 sets this.
+  await app(band, (a) => (a.shared.quotaFull = true));
+  const banner = band.locator('.shared-banner');
+  await expect(banner).toContainText('Your band’s recordings are full.');
+  await expect(banner.getByRole('button', { name: 'Open Tracks' })).toBeVisible();
+  await shot(band, 'banner-quota');
+  await app(band, (a) => (a.shared.quotaFull = false));
 });
 
 test('sign out everywhere ends every device’s access', async ({ browser }) => {

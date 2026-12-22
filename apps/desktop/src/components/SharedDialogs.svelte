@@ -1,11 +1,19 @@
 <script lang="ts">
   import type { App } from '../app.svelte.ts';
+  import { parseInvite } from '../shared/client.ts';
+  import SignInForm from './SignInForm.svelte';
 
   let { app }: { app: App } = $props();
   let shareDlg: HTMLDialogElement;
   let joinDlg: HTMLDialogElement;
   let text = $state('');
-  let copied = $state(false);
+  /** Opened from a link (the browser build): the link itself needn't be on show. */
+  let fromLink = $state(false);
+  let joinName = $state('');
+  let copied = $state<'link' | 'message' | null>(null);
+  const invite = $derived(parseInvite(text));
+  const signedIn = $derived(app.account.status === 'signedIn');
+  const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
   let removing = $state<string | null>(null);
   let handing = $state<string | null>(null);
   const me = $derived(app.shared.members.find((m) => m.id === app.shared.myId));
@@ -23,7 +31,7 @@
 
   $effect(() => {
     if (app.shared.shareOpen && !shareDlg.open) {
-      copied = false;
+      copied = null;
       removing = null;
       handing = null;
       shareDlg.showModal();
@@ -33,6 +41,8 @@
   $effect(() => {
     if (app.shared.joinOpen && !joinDlg.open) {
       text = app.shared.pendingLink;
+      fromLink = !!parseInvite(text);
+      joinName = app.settings.profile.name;
       app.shared.error = null;
       app.shared.errorNeeds = null;
       joinDlg.showModal();
@@ -52,49 +62,60 @@
     app.shared.error = null;
     app.shared.errorNeeds = null;
   }
-  /** Settings → Account, keeping a pasted invite link for after signing in. */
-  function toAccount(keepLink: string | null) {
-    if (keepLink !== null) app.shared.pendingLink = keepLink;
-    app.shared.shareOpen = app.shared.joinOpen = false;
-    app.settingsPage = 'account';
-    app.settingsOpen = true;
+  async function join() {
+    const n = joinName.trim();
+    if (n && n !== app.settings.profile.name) app.updateSettings((s) => (s.profile.name = n));
+    await app.shared.join(text);
   }
-  async function copy() {
-    if (!app.shared.link) return;
+  /** What to paste in the band's group chat. */
+  const message = (link: string) => {
+    const title = app.shared.conn?.shared.title ?? parseInvite(link)?.title;
+    return `Join ${title ? `“${title}”` : 'our song'} on Fretline, so we can edit the tab together and share takes: ${link}\nOpen it in a browser (nothing to install) and sign in with your email. It's free.`;
+  };
+  async function copy(what: 'link' | 'message') {
+    const link = app.shared.link;
+    if (!link) return;
     try {
-      await navigator.clipboard.writeText(app.shared.link);
-      copied = true;
+      await navigator.clipboard.writeText(what === 'link' ? link : message(link));
+      copied = what;
     } catch {
       app.notify('Couldn’t copy. Select the link and copy it by hand.');
     }
   }
+  function send() {
+    const link = app.shared.link;
+    if (link) void navigator.share({ title: 'Join my band', text: message(link) }).catch(() => {});
+  }
+  const mailto = (link: string) =>
+    `mailto:?subject=${encodeURIComponent('Join my band on Fretline')}&body=${encodeURIComponent(message(link))}`;
 </script>
 
 <dialog bind:this={shareDlg} aria-labelledby="sl-title" oncancel={closeShare}>
-  <h2 id="sl-title">{app.shared.errorNeeds ? 'Share with your band' : 'Share link'}</h2>
-  {#if app.shared.errorNeeds === 'signIn'}
-    <p class="sub">Sharing songs with your band needs an account with Bands. Sign in first.</p>
-  {:else if app.shared.errorNeeds === 'bands'}
-    <p class="sub">
-      Sharing songs with your band needs Bands. Your bandmates only need a free account to join. Bands isn’t on sale yet, so there’s nothing to
-      buy here for now.
-    </p>
-  {:else}
-    <p class="sub">Anyone with this link can join while it lasts (they sign in to a free account first) and edit the song while online.</p>
-    {#if app.shared.readOnly}
-      <p class="note">This band’s room is read-only until its owner renews Bands. Everyone can still play and copy its songs.</p>
-    {/if}
-    <div class="field">
-      <input type="text" readonly aria-label="Invite link" value={app.shared.link ?? ''} placeholder={app.shared.busy ? 'Making a link…' : ''} onfocus={(e) => e.currentTarget.select()} />
-      {#if app.shared.link || app.shared.busy || !app.shared.conn}
-        <button disabled={!app.shared.link} onclick={copy}>{copied ? 'Copied' : 'Copy'}</button>
-      {:else}
-        <button onclick={() => ((copied = false), void app.shared.invite(app.shared.conn!.shared.id))}>New link</button>
-      {/if}
-    </div>
-    {#if app.shared.error}<p class="err" role="alert">{app.shared.error}</p>{/if}
+  <h2 id="sl-title">Invite your band</h2>
+  <p class="sub">
+    Send this link to your bandmates. They open it in any browser (nothing to install), sign in with their email for free, and they're in. A link
+    works for a week, for up to 10 people.
+  </p>
+  {#if app.shared.readOnly}
+    <p class="note">This band’s room is read-only until its owner renews Bands. Everyone can still play and copy its songs.</p>
   {/if}
-  {#if usage && !app.shared.errorNeeds}
+  <div class="field">
+    <input type="text" readonly aria-label="Invite link" value={app.shared.link ?? ''} placeholder={app.shared.busy ? 'Making a link…' : ''} onfocus={(e) => e.currentTarget.select()} />
+    {#if app.shared.link || app.shared.busy || !app.shared.conn}
+      <button disabled={!app.shared.link} onclick={() => void copy('link')}>{copied === 'link' ? 'Copied' : 'Copy link'}</button>
+    {:else}
+      <button onclick={() => ((copied = null), void app.shared.invite(app.shared.conn!.shared.id))}>New link</button>
+    {/if}
+  </div>
+  {#if app.shared.link}
+    <div class="send">
+      <button class="link" onclick={() => void copy('message')}>{copied === 'message' ? 'Message copied' : 'Copy a message for the group chat'}</button>
+      <a class="link" href={mailto(app.shared.link)}>Email it</a>
+      {#if canShare}<button class="link" onclick={send}>Send…</button>{/if}
+    </div>
+  {/if}
+  {#if app.shared.error}<p class="err" role="alert">{app.shared.error}</p>{/if}
+  {#if usage}
     <div class="usage">
       <div class="usage-row">
         <span>Recordings</span>
@@ -156,32 +177,46 @@
     </ul>
   {/if}
   <div class="actions">
-    {#if app.shared.errorNeeds === 'signIn'}
-      <button onclick={closeShare}>Close</button>
-      <button class="primary" onclick={() => toAccount(null)}>Sign in…</button>
-    {:else}
-      <button class="primary" onclick={closeShare}>Close</button>
-    {/if}
+    <button class="primary" onclick={closeShare}>Done</button>
   </div>
 </dialog>
 
 <dialog bind:this={joinDlg} aria-labelledby="sj-title" oncancel={closeJoin}>
-  <form onsubmit={(e) => (e.preventDefault(), void app.shared.join(text))}>
-    <h2 id="sj-title">Join a shared song</h2>
+  <h2 id="sj-title">
+    {#if invite?.from && invite.title}{invite.from} invited you to “{invite.title}”{:else if invite?.title}Join “{invite.title}”{:else}Join a shared song{/if}
+  </h2>
+  {#if fromLink}
+    <p class="sub">
+      It's a song your band edits together: change the tab live, hear everyone's takes and practise your part. Joining is free, and it works right
+      here in your browser.
+    </p>
+  {:else}
     <p class="sub">Paste the invite link you were sent.</p>
-    <input type="text" bind:value={text} placeholder="https://…" aria-label="Invite link" />
-    {#if app.shared.error}<p class="err" role="alert">{app.shared.error}</p>{/if}
-    {#if app.shared.errorNeeds === 'signIn'}
-      <p class="sub">Joining a band needs a free account, so you get back in from any device by signing in.</p>
+    <input
+      type="text"
+      bind:value={text}
+      placeholder="https://…"
+      aria-label="Invite link"
+      onkeydown={(e) => e.key === 'Enter' && signedIn && invite && void join()}
+    />
+    {#if text.trim() && !invite}<p class="err">That isn’t an invite link. Copy the whole link from the message you were sent.</p>{/if}
+  {/if}
+  {#if !app.settings.profile.name.trim() || joinName !== app.settings.profile.name}
+    <label class="name">
+      <span>Your name in the band</span>
+      <input type="text" maxlength="40" placeholder="So they know who you are" bind:value={joinName} aria-label="Your name in the band" />
+    </label>
+  {/if}
+  {#if !signedIn}
+    <SignInForm {app} why="Sign in with your email to join. It's free, and it gets you back into the band's songs on any device." />
+  {/if}
+  {#if app.shared.error && app.shared.errorNeeds !== 'signIn'}<p class="err" role="alert">{app.shared.error}</p>{/if}
+  <div class="actions">
+    <button type="button" onclick={closeJoin}>Cancel</button>
+    {#if signedIn}
+      <button class="primary" onclick={() => void join()} disabled={app.shared.busy || !invite}>{app.shared.busy ? 'Joining…' : 'Join'}</button>
     {/if}
-    <div class="actions">
-      <button type="button" onclick={closeJoin}>Cancel</button>
-      {#if app.shared.errorNeeds === 'signIn'}
-        <button type="button" onclick={() => toAccount(text)}>Sign in…</button>
-      {/if}
-      <button class="primary" type="submit" disabled={app.shared.busy || !text.trim()}>{app.shared.busy ? 'Joining…' : 'Join'}</button>
-    </div>
-  </form>
+  </div>
 </dialog>
 
 <style>
@@ -208,6 +243,27 @@
   .field {
     display: flex;
     gap: 8px;
+  }
+  .send {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin-top: 8px;
+  }
+  .link {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: var(--accent);
+    font-size: 13px;
+    cursor: pointer;
+    text-decoration: none;
+  }
+  .name {
+    display: grid;
+    gap: 4px;
+    margin-top: 12px;
+    font-size: 13px;
   }
   input[type='text'] {
     flex: 1;

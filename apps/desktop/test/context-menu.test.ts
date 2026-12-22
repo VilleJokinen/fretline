@@ -208,6 +208,17 @@ describe('edit menus (CM4)', () => {
     expect(find(items, 'Up an octave')).toMatchObject({ shortcut: 'Ctrl+Shift+↑' });
   });
 
+  test('Note on this bar… is offered in shared songs only, at the top level and in the bar menu', () => {
+    const ran: unknown[] = [];
+    expect(find(editNoteMenu(host()), 'Note on this bar…')).toBeUndefined();
+    expect(find(editBarMenu(host()), 'Note on this bar…')).toBeUndefined();
+    const top = editNoteMenu(host({ shared: true, run: (r) => ran.push(r) }));
+    expect(labels(top)).toContain('Note on this bar…');
+    expect(labels(editBarMenu(host({ shared: true })))).toContain('Note on this bar…');
+    (find(top, 'Note on this bar…') as Extract<MenuItem, { kind: 'action' }>).run();
+    expect(ran).toEqual([{ kind: 'dialog', dialog: 'note' }]);
+  });
+
   test('Paste is disabled with a reason when nothing was copied', () => {
     expect(find(editNoteMenu(host({ hasClip: false })), 'Paste')).toMatchObject({ disabled: 'Nothing copied yet' });
     expect(find(editNoteMenu(host()), 'Paste')).toMatchObject({ disabled: undefined });

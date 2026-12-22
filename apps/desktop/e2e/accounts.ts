@@ -42,3 +42,9 @@ export async function signIn(p: Page, email: string) {
   await expect.poll(() => app(p, (a) => a.account.status)).toBe('signedIn');
   await p.keyboard.press('Escape');
 }
+
+/** Make a library song shared through the Start a band dialog (signed in, with Bands). */
+export async function shareSong(p: Page, title: string) {
+  await p.getByRole('button', { name: `Make ${title} shared` }).click({ force: true });
+  await p.locator('dialog[open]').getByRole('button', { name: 'Share and get invite link' }).click();
+}
