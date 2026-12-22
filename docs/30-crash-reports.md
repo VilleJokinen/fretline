@@ -57,7 +57,7 @@ The report screen shows the scrubbed text in a read-only box. What the user sees
 
 ### Audio device names
 
-Device names can carry a person's name ("Ville's AirPods", "iPhone de Marie"). `anonymizeDeviceName` (`support/inputReport.ts`) replaces a capitalised word before a possessive (with an optional first name before it, at the start or after "(" or a quote) and a capitalised word after *de / di / da / von / van / du* with `<name>`, in device names, the input error and fault messages. Interface and driver names ("Line 6 G2X Four", "Microphone (2- Focusrite USB Audio)", "Headset (WH-1000XM4 Hands-Free AG Audio)") are left alone. Anything it misses the user still sees and can edit out (the box is editable for exactly this; the report is what is in the box when they press a button).
+Device names can carry a person's name ("Ville's AirPods", "iPhone de Marie"). `anonymizeDeviceName` (`support/inputReport.ts`) replaces a capitalised word before a possessive (with an optional first name before it, at the start or after "(" or a quote) and a capitalised word after *de / di / da / von / van / du* with `<name>`, in device names, the input error and fault messages. Interface and driver names ("Zoom G2X Four", "Microphone (2- Focusrite USB Audio)", "Headset (WH-1000XM4 Hands-Free AG Audio)") are left alone. Anything it misses the user still sees and can edit out (the box is editable for exactly this; the report is what is in the box when they press a button).
 
 Device **ids** are never included: on Windows they hold endpoint GUIDs unique to the machine and say nothing to support that the name and format don't.
 
@@ -79,7 +79,7 @@ Audio:
   latency offset: 35 ms, input channel: 1
 
 Recording input:
-  open: Line 6 G2X Four, 48000 Hz, 2 ch, i24
+  open: Zoom G2X Four, 48000 Hz, 2 ch, i24
   device setting: a saved device, channel: input 2
   offset: -12.4 ms, calibrated 2026-12-20 (-12.4 ms, spread 0.3 ms, 10/10 clicks)
   input faults (newest first):
@@ -87,7 +87,7 @@ Recording input:
     glitch 61 s ago: audio dropped out (xrun)
   devices (2):
     * Headset (<name>'s AirPods): default 16000 Hz, 1 ch, f32
-    Line 6 G2X Four: default 48000 Hz, 2 ch, i24, buffer 64–2048
+    Zoom G2X Four: default 48000 Hz, 2 ch, i24, buffer 64–2048
         supports 2 ch i24 44100–96000; 1 ch f32 48000
 
 Last crash (2026-12-21 13:58): panicked at src/recorder.rs:212: …

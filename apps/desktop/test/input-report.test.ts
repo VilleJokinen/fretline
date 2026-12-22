@@ -3,7 +3,7 @@ import { buildReport } from '../src/support/diagnostics.ts';
 import { anonymizeDeviceName, inputReportLines, type InputReport } from '../src/support/inputReport.ts';
 
 const g2x = {
-  name: 'Line 6 G2X Four',
+  name: 'Zoom G2X Four',
   isDefault: false,
   default: '48000 Hz, 2 ch, i24',
   buffer: [64, 2048] as [number, number],
@@ -22,7 +22,7 @@ const base: InputReport = {
   listed: [],
   input: {
     id: 'wasapi:{0.0.1.00000000}.{6f1c-guid}',
-    name: 'Line 6 G2X Four',
+    name: 'Zoom G2X Four',
     sampleRate: 48000,
     channels: 2,
     format: 'i24',
@@ -55,7 +55,7 @@ describe('anonymizeDeviceName', () => {
 
   test('leaves interface and driver names alone', () => {
     for (const n of [
-      'Line 6 G2X Four',
+      'Zoom G2X Four',
       'Microphone (2- Focusrite USB Audio)',
       'Headset (WH-1000XM4 Hands-Free AG Audio)',
       'Microphone (Realtek(R) Audio)',
@@ -68,12 +68,12 @@ describe('anonymizeDeviceName', () => {
 describe('inputReportLines', () => {
   test('lists the chosen config, calibration, faults newest first and every device with its formats', () => {
     const text = inputReportLines(base).join('\n');
-    expect(text).toContain('open: Line 6 G2X Four, 48000 Hz, 2 ch, i24');
+    expect(text).toContain('open: Zoom G2X Four, 48000 Hz, 2 ch, i24');
     expect(text).toContain('device setting: a saved device, channel: input 2');
     expect(text).toContain('offset: -12.4 ms, calibrated 2026-12-20 (-12.4 ms, spread 0.3 ms, 10/10 clicks)');
     expect(text.indexOf('deviceLost 12 s ago')).toBeLessThan(text.indexOf('glitch 61 s ago'));
     expect(text).toContain("* Headset (<name>'s AirPods): default 16000 Hz, 1 ch, f32");
-    expect(text).toContain('Line 6 G2X Four: default 48000 Hz, 2 ch, i24, buffer 64–2048');
+    expect(text).toContain('Zoom G2X Four: default 48000 Hz, 2 ch, i24, buffer 64–2048');
     expect(text).toContain('supports 2 ch i24 44100–96000; 1 ch f32 48000');
     expect(text).not.toContain('Ville');
     expect(text).not.toContain('guid');
@@ -126,6 +126,6 @@ describe('inputReportLines', () => {
       errors: [],
       log: [],
     });
-    expect(r).toContain('Recording input:\n  open: Line 6 G2X Four');
+    expect(r).toContain('Recording input:\n  open: Zoom G2X Four');
   });
 });
