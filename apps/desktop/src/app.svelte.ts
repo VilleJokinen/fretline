@@ -49,11 +49,16 @@ import {
   project,
   revertOps,
   changeOps,
+  draftOverlap,
+  type DraftChanges,
+  barIdAt,
+  writtenIndexesOf,
   EditError,
 } from '@fretline/song-core';
 import { SharedSongs } from './shared/shared.svelte.ts';
 import { BackupSession } from './library/backupSession.svelte.ts';
 import { isBackupName } from './library/backup.ts';
+import { ClaudeDrafts, describeChanges, type ClaudeDraft } from './shared/drafts.svelte.ts';
 import { Account, LocalTokens, MemoryTokens, type TokenStore } from './account/account.svelte.ts';
 import { CloudBackup } from './account/backup.svelte.ts';
 import { planFile, PRO_GATING_ENABLED, proLocked, type ProFeature } from './account/pro.ts';
@@ -396,6 +401,8 @@ export class App {
   readonly backing: BackingSession | null;
   /** Shared songs (docs/22): the library group, the live connection to the open one. */
   readonly shared: SharedSongs;
+  /** Claude's edits to shared songs waiting for review (docs/34). */
+  readonly drafts: ClaudeDrafts;
   /** Optional account (docs/28). Its signed Pro entitlement unlocks the Pro features (docs/31). */
   readonly account: Account;
   /** Cloud backup of your own songs (Pro or Bands). */
@@ -423,7 +430,7 @@ export class App {
   private remoteTimer: ReturnType<typeof setTimeout> | null = null;
   private remoteAt = 0;
   /** Outcomes of Claude's latest shared-song edits, for the shared song file (newest last). */
-  claudeEdits = $state<{ id: string; ok: boolean; message: string; at: string }[]>([]);
+  claudeEdits = $state<{ id: string; ok: boolean; message: string; at: string; drafted?: true }[]>([]);
   timeline = $state.raw<Timeline | null>(null);
 
   private keymap: Keymap = buildKeymap();
@@ -465,6 +472,7 @@ export class App {
     this.backing = backingBackend ? new BackingSession(this, backingBackend) : null;
     this.shared = new SharedSongs(this, store);
     this.backup = runtime ? null : new BackupSession(this, store);
+    this.drafts = new ClaudeDrafts(store);
     this.account = new Account(store, tokens, {
       server: () => this.settings.sharing.server,
       deviceLabel: runtime ? 'Windows app' : 'Browser',
@@ -724,7 +732,7 @@ export class App {
       ]).then(() => {});
     if (this.onBeforeClose) this.onBeforeClose(beforeClose);
     else window.addEventListener('pagehide', () => void beforeClose());
-    await this.shared.load();
+    await Promise.all([this.shared.load(), this.drafts.load()]);
     void this.account
       .load()
       .then(() => this.cloudBackup.load())
@@ -805,6 +813,8 @@ export class App {
           const editable = this.shared.editable;
           void this.shared.notes;
           const claudeEdits = this.claudeEdits;
+          const drafts = this.drafts.all;
+          const lastDrafts = this.drafts.last;
           if (sharedTimer) clearTimeout(sharedTimer);
           sharedTimer = setTimeout(() => {
             if (cur?.source !== 'shared' || !song) {
@@ -814,16 +824,23 @@ export class App {
             }
             if (sharedShown && sharedShown !== cur.id) void rt.sharedClear?.().catch(() => {});
             sharedShown = cur.id;
-            const notes = this.shared.notesForClaude(song);
+            // While a draft is reviewed the score shows it: Claude still gets the band's song.
+            const live = this.shared.live(cur.id) ?? (this.drafts.viewing(cur.id) ? null : song);
+            if (!live) return;
+            const notes = this.shared.notesForClaude(live);
+            const draft = drafts[cur.id];
+            const changes = draft && this.drafts.changes(cur.id);
             const file = {
               v: 1,
               id: cur.id,
-              title: song.meta.title,
+              title: live.meta.title,
               seq,
               editable,
-              song,
+              song: live,
               notes,
               claudeEdits,
+              ...(draft && changes ? { draft: draftForClaude(draft, changes) } : {}),
+              ...(!draft && lastDrafts[cur.id] ? { lastDraft: lastDrafts[cur.id] } : {}),
               updatedAt: new Date().toISOString(),
             };
             void rt.sharedWrite?.(cur.id, JSON.stringify(file)).catch((e) => console.error('writing the shared song for Claude failed', e));
@@ -1096,6 +1113,7 @@ export class App {
       return;
     }
     if (this.parkedEditor?.songId !== entry.id) this.parkedEditor = null;
+    if (this.drafts.reviewing && this.drafts.reviewing !== entry.id) this.drafts.reviewing = null;
     this.current = entry;
     if (entry.source === 'shared') this.shared.connect(entry.id);
     else this.shared.disconnect();
@@ -2871,7 +2889,10 @@ export class App {
   get editBlocker(): string | null {
     if (this.smallScreen) return SMALL_SCREEN_EDIT;
     const cur = this.current;
-    if (cur?.source === 'shared') return this.songData ? this.shared.blocker : 'This shared song hasn’t loaded yet.';
+    if (cur?.source === 'shared') {
+      if (this.drafts.viewing(cur.id)) return 'You’re reviewing Claude’s draft. Accept or discard it, or show the current song, to edit.';
+      return this.songData ? this.shared.blocker : 'This shared song hasn’t loaded yet.';
+    }
     if (cur && cur.format !== 'json' && cur.source !== 'builtin' && this.library.saveSong) return null; // converted on Edit
     if (!cur || !this.songData) return 'Only Fretline songs (Song JSON) can be edited.';
     if (cur.source === 'builtin' && !this.library.saveSong) return 'The example songs can’t be edited.';
@@ -3235,7 +3256,8 @@ export class App {
   /** The last version of a shared song on this device, or a placeholder until it arrives. */
   private async readShared(entry: SongEntry): Promise<{ entry: SongEntry; data: string } | null> {
     if (!this.shared.byId(entry.id)) return null;
-    const live = this.shared.live(entry.id);
+    const draft = this.drafts.viewing(entry.id) ? this.drafts.get(entry.id)!.song : null;
+    const live = draft ?? this.shared.live(entry.id);
     if (live) return { entry, data: JSON.stringify(live) };
     const cached = await this.shared.cached(entry.id);
     if (cached) return { entry, data: cached };
@@ -3282,6 +3304,11 @@ export class App {
   /** A bandmate's change (or a resync) to the open shared song. While playing, it waits for a quiet moment. */
   applySharedSong(song: Song): void {
     if (this.current?.source !== 'shared') return;
+    // The draft being reviewed stays on screen; the band's song shows when review ends.
+    if (this.drafts.viewing(this.current.id)) {
+      this.remotePending = song;
+      return;
+    }
     if (this.playing && !this.editing) {
       this.remotePending = song;
       if (!this.remoteTimer) {
@@ -3355,9 +3382,13 @@ export class App {
    * (`claudeEdits`), so Claude learns when an edit didn't land instead of re-reading in vain.
    */
   private applySharedEdit(c: { songId: string; base: unknown; song: unknown; editId?: string }): void {
-    const report = (ok: boolean, message: string) => {
+    const report = (ok: boolean, message: string, drafted = false) => {
       if (!ok) this.notify(message);
-      if (c.editId) this.claudeEdits = [...this.claudeEdits, { id: c.editId, ok, message, at: new Date().toISOString() }].slice(-10);
+      if (c.editId)
+        this.claudeEdits = [
+          ...this.claudeEdits,
+          { id: c.editId, ok, message, at: new Date().toISOString(), ...(drafted ? { drafted: true as const } : {}) },
+        ].slice(-10);
     };
     const conn = this.shared.conn;
     if (this.current?.id !== c.songId || conn?.shared.id !== c.songId || !conn.doc)
@@ -3366,6 +3397,41 @@ export class App {
     const base = validate(c.base).song;
     const next = validate(c.song).song;
     if (!base || !next) return report(false, 'Claude’s change to the shared song wasn’t a valid song.');
+    // With review on (or a draft already waiting), the edit becomes a draft here (docs/34).
+    if (this.settings.claude.reviewSharedEdits || this.drafts.get(c.songId)) {
+      let r;
+      try {
+        r = this.drafts.add(c.songId, conn.doc.song, conn.doc.keys, base, next);
+      } catch (e) {
+        console.error('Claude’s shared draft failed', e);
+        return report(false, `Claude’s change to the shared song couldn’t be drafted: ${e instanceof Error ? e.message : String(e)}`);
+      }
+      const who = this.settings.profile.name.trim() || 'the user';
+      if (!r)
+        return report(
+          true,
+          this.drafts.get(c.songId) ? 'No change: the draft already was like this.' : 'No change: the shared song already was like this.',
+          !!this.drafts.get(c.songId),
+        );
+      if (!r.draft) {
+        if (this.drafts.reviewing === c.songId) this.endReview();
+        this.notify('Claude’s draft now matches the band’s song, so it was dropped.');
+        return report(true, 'No change left: the draft now matches the band’s song, so it was dropped. Nothing was sent to the band.');
+      }
+      const what = describeChanges(r.changes);
+      report(
+        true,
+        `Drafted for review: ${what}. Nothing was sent to the band yet; ${who} accepts or discards the draft in Fretline.`,
+        true,
+      );
+      if (this.drafts.viewing(c.songId)) void this.showReviewSong();
+      else
+        this.notify(`Claude drafted changes (${what}). Review them before the band gets them.`, {
+          label: 'Review',
+          run: () => this.reviewDraft(),
+        });
+      return;
+    }
     let ops;
     try {
       // New bars Claude wrote have no id yet and copied bars repeat one: changeOps gives them
@@ -3381,6 +3447,147 @@ export class App {
     this.showSharedSong(live);
     this.notify('Claude changed the shared song. Everyone sees it now.');
     report(true, `Applied ${ops.length} change${ops.length === 1 ? '' : 's'}; sent to everyone in the song.`);
+  }
+
+  // ── Drafts of Claude's edits (docs/34) ───────────────────────────────────
+
+  /** The open shared song's pending draft, if any. */
+  get openDraft(): ClaudeDraft | null {
+    const cur = this.current;
+    return (cur?.source === 'shared' && this.drafts.get(cur.id)) || null;
+  }
+
+  /** Show the open song's draft for review (read-only, changed bars outlined). */
+  async reviewDraft(): Promise<void> {
+    const d = this.openDraft;
+    if (!d) return;
+    if (this.editing) await this.exitEdit(false);
+    this.drafts.reviewing = d.songId;
+    this.drafts.showDraft = true;
+    await this.showReviewSong();
+    const first = this.drafts.changes(d.songId)?.bars[0];
+    if (first) this.seekWritten(first - 1);
+  }
+
+  /** Seek to the first play of written bar `index` (0-based). */
+  private seekWritten(index: number): void {
+    const i = this.timeline?.bars.findIndex((b) => b.masterBarIndex === index) ?? -1;
+    if (i >= 0) this.seekBar(i);
+  }
+
+  /** While reviewing: show the draft (true) or the band's current song (false). */
+  async setDraftView(draft: boolean): Promise<void> {
+    if (!this.drafts.reviewing || this.drafts.showDraft === draft) return;
+    // The editor must never hold the draft: its edits would go to the band.
+    if (draft && this.editing) await this.exitEdit(false);
+    this.drafts.showDraft = draft;
+    await this.showReviewSong();
+  }
+
+  /** Leave review: back to the band's song. */
+  endReview(): void {
+    if (!this.drafts.reviewing) return;
+    this.drafts.reviewing = null;
+    void this.showReviewSong();
+  }
+
+  /** Render what review mode calls for: the draft, or the live song. */
+  private async showReviewSong(): Promise<void> {
+    const cur = this.current;
+    if (cur?.source !== 'shared') return;
+    let song = this.drafts.viewing(cur.id) ? this.drafts.get(cur.id)!.song : (this.shared.live(cur.id) ?? this.remotePending);
+    this.remotePending = null;
+    // Offline there is no live copy: the band's song is the last one seen (the cache).
+    if (!song) {
+      const stored = await this.readShared(cur);
+      song = stored ? (validate(JSON.parse(stored.data)).song ?? null) : null;
+      if (this.current !== cur || this.drafts.viewing(cur.id)) return;
+    }
+    if (song) this.showSharedSong(song);
+  }
+
+  /** Written bars (1-based) the open draft changes, for outlines and jumping. */
+  get draftBars(): number[] {
+    const d = this.openDraft;
+    const bars = d ? (this.drafts.changes(d.songId)?.bars ?? []) : [];
+    const shown = this.songData;
+    if (!d || this.drafts.viewing(d.songId) || !shown) return bars;
+    // The current song: the same bars, found by id (bars Claude added aren't there).
+    const out = new Set<number>();
+    for (const b of bars) {
+      const id = barIdAt(d.song, b - 1);
+      if (id) for (const i of writtenIndexesOf(shown, id)) out.add(i + 1);
+    }
+    return [...out].sort((a, b) => a - b);
+  }
+
+  /** Jump to the next (or previous) changed bar of the draft being reviewed. */
+  nextDraftBar(dir: 1 | -1): void {
+    const bars = this.draftBars;
+    if (!bars.length) return;
+    const at = (this.timeline?.bars[this.bar]?.masterBarIndex ?? -1) + 1;
+    const next = dir > 0 ? (bars.find((b) => b > at) ?? bars[0]!) : ([...bars].reverse().find((b) => b < at) ?? bars[bars.length - 1]!);
+    this.seekWritten(next - 1);
+  }
+
+  /** Where bandmates changed what the open draft changes since it started (accepting overwrites it). */
+  draftOverlapNow(): { bars: number[]; other: boolean; count: number } | null {
+    const d = this.openDraft;
+    const conn = this.shared.conn;
+    if (!d || conn?.shared.id !== d.songId || !conn.doc) return null;
+    try {
+      return draftOverlap(d.base, d.song, conn.doc.keys, conn.doc.song);
+    } catch (e) {
+      console.error('draft overlap failed', e);
+      return null;
+    }
+  }
+
+  /** Why the open draft can't be accepted now, or null. */
+  get draftAcceptBlocker(): string | null {
+    const d = this.openDraft;
+    if (!d) return 'There is no draft.';
+    const conn = this.shared.conn;
+    if (conn?.shared.id !== d.songId || !conn.doc || !conn.editable) return this.shared.blocker ?? 'Not connected.';
+    return null;
+  }
+
+  /** Send the open draft to the band as one change labelled Claude's, merged with what they did meanwhile. */
+  acceptDraft(): boolean {
+    const d = this.openDraft;
+    const conn = this.shared.conn;
+    const blocker = this.draftAcceptBlocker;
+    if (!d || blocker || !conn?.doc) {
+      if (blocker) this.notify(`The draft can’t be accepted now: ${blocker}`);
+      return false;
+    }
+    let ops;
+    try {
+      ops = changeOps(d.base, d.song, conn.doc.keys);
+    } catch (e) {
+      console.error('accepting Claude’s draft failed', e);
+      this.notify(`The draft couldn’t be applied: ${e instanceof Error ? e.message : String(e)}`);
+      return false;
+    }
+    if (ops.length && !conn.ops(ops, 'claude')) {
+      this.notify('The draft had nothing that could be sent.');
+      return false;
+    }
+    this.drafts.remove(d.songId, 'accepted');
+    this.remotePending = null;
+    this.showSharedSong(conn.doc.song);
+    this.notify(ops.length ? 'Claude’s draft went to everyone in the song.' : 'The band’s song already had Claude’s changes.');
+    return true;
+  }
+
+  /** Throw the open draft away; nothing is sent. */
+  discardDraft(): void {
+    const d = this.openDraft;
+    if (!d) return;
+    const reviewing = this.drafts.reviewing === d.songId;
+    this.drafts.remove(d.songId, 'discarded');
+    if (reviewing) void this.showReviewSong();
+    this.notify('Discarded Claude’s draft. The band’s song is unchanged.');
   }
 
   /** The open shared song's connection changed. */
@@ -3421,6 +3628,7 @@ export class App {
 
   /** A shared song was left or deleted on this device. */
   async sharedForgotten(id: string): Promise<void> {
+    this.drafts.forget(id);
     await this.refreshLibrary();
     if (this.current?.id !== id) return;
     const next = this.listed[0];
@@ -3771,4 +3979,9 @@ function withUserEdit(meta: Song['meta'], revision: number): Song['meta'] {
   const others = meta.author !== undefined && meta.author !== 'user';
   const editedBy = others && !meta.editedBy?.includes('user') ? [...(meta.editedBy ?? []), 'user' as const] : meta.editedBy;
   return { ...meta, revision, updatedBy: 'user', ...(editedBy ? { editedBy } : {}) };
+}
+
+/** The draft as the shared song file lists it for Claude (docs/09#shared-song). */
+function draftForClaude(d: ClaudeDraft, c: DraftChanges) {
+  return { rev: d.rev, song: d.song, bars: c.bars, removedBars: c.removedBars, other: c.other, edits: d.edits, updatedAt: d.updatedAt };
 }

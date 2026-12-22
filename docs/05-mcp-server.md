@@ -37,7 +37,7 @@ serveStdio(() => {
 });
 ```
 
-> **Decided (Q5):** tools take a **loose** `song` input (any object, or a JSON string) and rely on `validate()`. The full Song schema is ~9.5 KB of JSON Schema; repeated across `validate_song`, `create_song` and `update_song` it would cost ~30 KB of context on every turn, and SDK-side schema rejection would replace our diagnostics with a generic error. The tool list (22 tools now) stays small for the same reason. Pinned SDK: `@modelcontextprotocol/server` 2.4.0. `validate_song`, `create_song` and the edit tools run the full stage 1–8 check (`validateFull`, including the alphaTab round-trip).
+> **Decided (Q5):** tools take a **loose** `song` input (any object, or a JSON string) and rely on `validate()`. The full Song schema is ~9.5 KB of JSON Schema; repeated across `validate_song`, `create_song` and `update_song` it would cost ~30 KB of context on every turn, and SDK-side schema rejection would replace our diagnostics with a generic error. The tool list (22 tools now) stays small for the same reason. Pinned SDK: `@modelcontextprotocol/server` 2.6.0. `validate_song`, `create_song` and the edit tools run the full stage 1–8 check (`validateFull`, including the alphaTab round-trip).
 
 ## Tools
 
@@ -49,7 +49,7 @@ All tools return `structuredContent` (JSON) plus a short text summary in `conten
 |---|---|---|---|
 | `get_format_spec` | `{ section?: "all" \| "beats" \| "techniques" \| "drums" \| "examples" }` | Condensed spec text (authoring guide + tables) | read-only |
 | `list_songs` | `{ query?, tag?, author?, limit? = 50 }` | `[{id, title, tags, difficulty, author, updatedAt, kind: "json" \| "import"}]` | read-only |
-| `get_song` | `{ id }` | `{ id, revision, song }` (JSON songs) or `{ id, meta }` (imports) | read-only |
+| `get_song` | `{ id, live? }` | `{ id, revision, song }` (JSON songs) or `{ id, meta }` (imports). A shared song with Claude's draft waiting for review returns the draft as `song` with `draft: { pending, bars, removedBars, other, edits }`; `live: true` returns the band's song. After a draft is gone, `lastDraft: { outcome: "accepted" \| "discarded", at }` ([34](34-review-claude-edits.md)) | read-only |
 | `validate_song` | `{ song }` | `{ ok, diagnostics[] }` | read-only |
 | `review_song` | `{ song? , id? }` (a draft or a saved song) | Text: a rhythm grid per bar and track, the guitar's top line and bass notes by name, facts per section and flags (`kick-lock`, `bass-chords`, `static-top`, `repetition`, `chorus-lift`, `transitions`, `subdivision`, `ending`); structured `{ flags[], diagnostics[] }`. The flags come from the song-quality eval's judge findings (`packages/mcp-server/eval`) | read-only |
 | `critique_song` | `{ id, request?, track? }` | A producer's brief: the song as text tab and rhythm grids, with instructions to name the three changes that would most improve it as music and apply them. `create_song` points to it. With `track` (a part Claude added to an existing song, `add_part`), the critique is about how that part fits the band and only that track changes. Saves nothing | read-only |
@@ -88,7 +88,11 @@ This keeps every tool call small enough to generate reliably, and errors stay lo
 
 ### Concurrency
 
-Every JSON song has an integer `revision` (starts at 1, +1 per write) stored in `library/<id>/song.json` → `meta.revision`. Writes need `baseRevision`; a mismatch returns:
+Every JSON song has an integer `revision` (starts at 1, +1 per write) stored in `library/<id>/song.json` → `meta.revision`. For a shared song the revision is `seq + 1` for the band's song and `1 000 000 × draftRev + seq + 1` for Claude's pending draft ([34](34-review-claude-edits.md)), so an edit always knows which one it was made from.
+
+With review on (Settings → Claude, the default), `update_song`, `patch_song`, `upsert_section` and `harmonize` on a shared song return `status: "drafted"`, the draft's revision and `draft: { bars, … }`, and their text starts with "Drafted, waiting for review": the edit is in a draft the user accepts or discards in Fretline, not with the band. Without review they return `status: "applied"`.
+
+Writes need `baseRevision`; a mismatch returns:
 
 ```json
 { "code": "E_CONFLICT", "message": "Song changed since revision 3 (now 4). Call get_song and re-apply your change." }
