@@ -2,7 +2,7 @@
 // playwright.config.ts: always in CI, locally with E2E_SYNC=1). Both sign in; Ville has Bands
 // (docs/29). Accounts, removal, handover and read-only rooms are in coop.e2e.ts.
 import { expect, test, type Page } from '@playwright/test';
-import { app, device, signIn } from './accounts.ts';
+import { app, device, shareSong, signIn } from './accounts.ts';
 import { editTrack, toPlay } from './modes.ts';
 import { setBands, SYNC_E2E } from './sync.ts';
 import { readFileSync } from 'node:fs';
@@ -59,7 +59,7 @@ test('make shared and join with the link', async ({ browser }) => {
   await a.locator('.library').getByRole('button', { name: 'Import', exact: true }).click();
   await (await chooser).setFiles({ name: 's.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
   await expect.poll(() => app(a, (x) => x.current?.title)).toBe('Shared E2E');
-  await a.getByRole('button', { name: 'Make Shared E2E shared' }).click({ force: true });
+  await shareSong(a, 'Shared E2E');
   await expect.poll(() => app(a, (x) => `${x.current?.source} ${x.shared.state}`), { timeout: 10_000 }).toBe('shared online');
   await expect.poll(() => app(a, (x) => x.shared.link)).toBeTruthy();
   const link = (await app(a, (x) => x.shared.link)) as string;
@@ -142,13 +142,13 @@ test('history: restore how it was shared', async () => {
   await toPlay(b);
   await toPlay(a);
   await app(a, (x) => x.openHistory());
-  await expect(a.locator('dialog[open]').getByText('Bandmate')).toBeVisible();
+  await expect(a.locator('dialog[open]').getByText('Bandmate', { exact: true })).toBeVisible();
   await a.getByRole('button', { name: 'Restore to how it was shared' }).click();
   await expect.poll(async () => (await beat(b, 1)).notes.some((n: any) => n.s === 3)).toBe(false);
   await a.keyboard.press('Escape');
   // The owner sees the bandmate in People.
   await a.getByRole('button', { name: 'Share link for Shared E2E' }).click({ force: true });
-  await expect(a.locator('dialog[open]').getByText('Bandmate')).toBeVisible();
+  await expect(a.locator('dialog[open]').getByText('Bandmate', { exact: true })).toBeVisible();
   await a.keyboard.press('Escape');
 });
 
