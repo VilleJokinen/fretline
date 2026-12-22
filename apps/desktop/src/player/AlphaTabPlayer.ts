@@ -9,6 +9,7 @@ import { THEMES } from '../theme/theme.ts';
 import { AMP_VOICES, type AmpVoice } from './amp.ts';
 import { remapMutedNotes } from './mutedNotes.ts';
 import { reverbFor } from './reverb.ts';
+import { onlyTracks, ScoreBuilder } from './scoreBuilder.ts';
 // Type-only: the engine (and SpessaSynth) is imported on demand, so inspectFile stays importable without it.
 import type { SpessaEngine, EngineTrack } from './spessaEngine.ts';
 import { tabStringColor } from '../views/stringColors.ts';
@@ -126,6 +127,12 @@ const layoutOf = (view: ViewMode) => (view === 'page' ? alphaTab.LayoutMode.Page
 
 /** Seeking by tick goes through ms and back; the reported tick can be off by a little. */
 const RESTORE_TOLERANCE_TICKS = 10;
+/** After an edit is drawn, the tracks that aren't shown are brought up to date this much later. */
+const FILL_AFTER_MS = 200;
+/** Making a song's MIDI takes long when it takes more than this. */
+const LONG_MIDI_MS = 60;
+/** After an edit to such a song, its MIDI waits for a pause in the typing this long. */
+const MIDI_AFTER_TYPING_MS = 1500;
 /** Stop waiting for the restored position after this long, so a lost event can't freeze the cursor. */
 const RESTORE_TIMEOUT_MS = 1000;
 
@@ -182,6 +189,9 @@ export class AlphaTabPlayer {
     });
 
     const api = this.api;
+    const renderer = api.renderer;
+    const renderScore = renderer.renderScore.bind(renderer);
+    renderer.renderScore = (score, tracks, hints) => renderScore(score && tracks ? onlyTracks(score, tracks) : score, tracks, hints);
     api.playerReady.on(() => {
       this.attachEngine();
       this.applyReverb();
@@ -196,6 +206,7 @@ export class AlphaTabPlayer {
     });
     api.renderStarted.on(() => this.onRenderStarted.emit());
     api.postRenderFinished.on(() => {
+      this.scheduleFill();
       this.scheduleMidi();
       this.onRendered.emit();
     });
@@ -299,7 +310,7 @@ export class AlphaTabPlayer {
   private loadEngineMidi(endTime: number): void {
     this.midiEndTime = endTime;
     const engine = this.engine;
-    const score = this.api.score;
+    const score = this.score;
     if (!engine || !score) return;
     const tracks: EngineTrack[] = [];
     const restore: [alphaTab.model.Track, number][] = [];
@@ -392,7 +403,7 @@ export class AlphaTabPlayer {
   setStringColors(on: boolean): void {
     if (this.stringColors === on) return;
     this.stringColors = on;
-    const score = this.api.score;
+    const score = this.score;
     if (!score) return;
     this.paintStrings(score);
     this.rerender();
@@ -463,12 +474,15 @@ export class AlphaTabPlayer {
 
   loadTex(tex: string, tracks: number[]): void {
     this.reset(tracks);
+    const before = this.api.score;
     this.api.tex(tex, tracks);
+    this.builder.seed(tex, this.api.score === before ? null : this.api.score, this.api.settings);
   }
 
   /** Guitar Pro, MusicXML, or other binary formats alphaTab can import. */
   loadBytes(bytes: Uint8Array, tracks: number[]): boolean {
     this.reset(tracks);
+    this.builder.seed('', null, this.api.settings);
     return this.api.load(bytes, tracks);
   }
 
@@ -483,7 +497,7 @@ export class AlphaTabPlayer {
   }
 
   private emitLoaded(): void {
-    const score = this.api.score;
+    const score = this.score;
     const cache = this.api.tickCache;
     if (!score || !cache) return;
     const raw: RawBar[] = cache.masterBars.map((mb) => ({
@@ -511,7 +525,7 @@ export class AlphaTabPlayer {
 
   /** Fretted notes of a track in played order, for the fretboard and highway views; null for drums and keys. */
   noteTrack(trackIndex: number): NoteTrack | null {
-    const score = this.api.score;
+    const score = this.score;
     const tl = this.timeline;
     const track = score?.tracks[trackIndex];
     const staff = track?.staves[0];
@@ -683,7 +697,7 @@ export class AlphaTabPlayer {
   // ── Mixer ──────────────────────────────────────────────────────────────
 
   private track(i: number): alphaTab.model.Track[] {
-    const t = this.api.score?.tracks[i];
+    const t = this.score?.tracks[i];
     return t ? [t] : [];
   }
   setMute(i: number, on: boolean): void {
@@ -704,7 +718,7 @@ export class AlphaTabPlayer {
 
   /** The pan a track has in the song file (alphaTab balance), −1 … 1. */
   songPan(i: number): number {
-    const t = this.api.score?.tracks[i];
+    const t = this.score?.tracks[i];
     return t ? songPanOf(t) : 0;
   }
 
@@ -744,7 +758,7 @@ export class AlphaTabPlayer {
    * playing. Mute/solo/volume live in the synth and survive it.
    */
   reloadMidi(): void {
-    if (!this.api.score) return;
+    if (!this.score) return;
     this.flushMidi();
     const tick = this.position;
     const wasPlaying = this.api.playerState === alphaTab.synth.PlayerState.Playing && this.countInFrom === null;
@@ -783,7 +797,7 @@ export class AlphaTabPlayer {
    * and survive the reload.
    */
   setPrograms(programs: Record<number, number>): void {
-    const score = this.api.score;
+    const score = this.score;
     if (!score) return;
     let changed = false;
     for (const [k, program] of Object.entries(programs)) {
@@ -798,7 +812,7 @@ export class AlphaTabPlayer {
 
   /** Which tracks are drawn. Playback always includes every track. */
   showTracks(indices: number[]): void {
-    const score = this.api.score;
+    const score = this.score;
     if (!score) return;
     const tracks = indices.map((i) => score.tracks[i]).filter((t): t is alphaTab.model.Track => !!t);
     if (!tracks.length) return;
@@ -828,7 +842,7 @@ export class AlphaTabPlayer {
   }
   setTheme(theme: Theme): void {
     this.theme = theme;
-    if (this.stringColors && this.api.score) this.paintStrings(this.api.score);
+    if (this.stringColors && this.score) this.paintStrings(this.score);
     const res = this.api.settings.display.resources;
     for (const [k, v] of Object.entries(resources(theme))) {
       (res as unknown as Record<string, alphaTab.model.Color>)[k] = alphaTab.model.Color.fromJson(v)!;
@@ -837,7 +851,7 @@ export class AlphaTabPlayer {
   }
   private rerender(): void {
     this.api.updateSettings();
-    if (this.api.score) this.api.render();
+    if (this.score) this.api.render();
     this.beatHint = null;
   }
 
@@ -894,7 +908,7 @@ export class AlphaTabPlayer {
     sampleRate: number,
     onProgress?: (fraction: number) => void,
   ): Promise<[Float32Array, Float32Array]> {
-    const score = this.api.score;
+    const score = this.score;
     if (!score) throw new Error('no song loaded');
     this.flushMidi();
     const opts = new alphaTab.synth.AudioExportOptions();
@@ -946,21 +960,20 @@ export class AlphaTabPlayer {
   // ── Editing (ADR-0009) ─────────────────────────────────────────────────
 
   /**
-   * Re-render after an edit: parse the converted song ourselves and hand alphaTab the new score
+   * Re-render after an edit: build the score ourselves ({@link ScoreBuilder} parses only the tracks that changed) and hand alphaTab the new score
    * with RenderHints, so only bars from `firstChangedBar` on are laid out again and the viewport
    * isn't cleared. alphaTab regenerates the MIDI itself for a new score object. While stopped, the MIDI
    * waits until `midiAfterMs` after the score is drawn, unless something needs it sooner.
    */
   renderEdit(tex: string, tracks: number[], firstChangedBar: number, midiAfterMs = 0): void {
     this.midiAfterMs = midiAfterMs;
-    const imp = new alphaTab.importer.AlphaTexImporter();
-    imp.initFromString(tex, this.api.settings);
-    const score = imp.readScore();
     this.renderedTracks = new Set(tracks);
     this.beatHint = null;
     const wasPlaying = this.api.playerState === alphaTab.synth.PlayerState.Playing && this.countInFrom === null;
     const hints = { firstChangedMasterBar: Math.max(0, firstChangedBar), reuseViewport: true };
-    if (!wasPlaying && !this.engine) {
+    const later = !wasPlaying && !this.engine;
+    const score = this.builder.build(tex, this.api.settings, later ? tracks : undefined);
+    if (later) {
       // Stopped: regenerating the whole song's MIDI (about half of an edit's cost on a long song) waits
       // until the edit is on screen. alphaTab would do it synchronously in renderScore, where it also
       // holds up the render worker's results. Typing fast regenerates once, for the last edit.
@@ -1006,13 +1019,41 @@ export class AlphaTabPlayer {
   private midiPending: { tick: number; cache: alphaTab.midi.MidiTickLookup | null } | null = null;
   private midiTimer: ReturnType<typeof setTimeout> | undefined;
   private midiAfterMs = 0;
+  /** How long making the MIDI took the last time. */
+  private midiCostMs = 0;
+  private readonly builder = new ScoreBuilder();
+  private fillTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** The open song's score, every track complete. Right after an edit alphaTab's own may lack tracks that aren't shown. */
+  private get score(): alphaTab.model.Score | null {
+    if (this.builder.missing) {
+      this.builder.fill();
+      if (this.stringColors && this.api.score) this.paintStrings(this.api.score);
+    }
+    return this.api.score;
+  }
+
+  /** Once an edit is drawn: complete the tracks that aren't shown, one at a time to stay out of the typing's way. */
+  private scheduleFill(): void {
+    clearTimeout(this.fillTimer);
+    if (!this.builder.missing) return;
+    const step = () => {
+      if (this.builder.missing > 1) {
+        this.builder.fill(1);
+        this.fillTimer = setTimeout(step);
+      } else void this.score;
+    };
+    this.fillTimer = setTimeout(step, FILL_AFTER_MS);
+  }
   /** When the last auditioned beat stops sounding (performance.now()): loading MIDI would cut it off. */
   private auditionEndsAt = 0;
 
   /** After an edit has rendered: generate its MIDI once nothing else is waiting, or the audition has played. */
   private scheduleMidi(): void {
     if (!this.midiPending || this.midiTimer !== undefined) return;
-    const wait = Math.min(2000, Math.max(this.midiAfterMs, this.auditionEndsAt - performance.now()));
+    // On a long song this blocks for longer than the edit itself: only once the typing pauses. A short one gets it at once.
+    const pause = this.midiCostMs > LONG_MIDI_MS ? MIDI_AFTER_TYPING_MS : 0;
+    const wait = Math.min(2000, Math.max(this.midiAfterMs, pause, this.auditionEndsAt - performance.now()));
     this.midiTimer = setTimeout(() => {
       this.midiTimer = undefined;
       this.flushMidi();
@@ -1026,11 +1067,12 @@ export class AlphaTabPlayer {
     this.midiPending = null;
     clearTimeout(this.midiTimer);
     this.midiTimer = undefined;
-    if (!this.api.score) return;
+    if (!this.score) return;
     // AlphaSynth.loadMidiFile seeks to tick 0: put the position back. An edit may have made the song shorter.
     this.restoreTick = pending.tick > 0 ? pending.tick : null;
     this.restoreAt = performance.now();
     this.api.loadMidiForScore();
+    this.midiCostMs = performance.now() - this.restoreAt;
     const end = this.api.tickCache?.masterBars.at(-1)?.end ?? pending.tick;
     const target = Math.min(pending.tick, Math.max(0, end - 1));
     if (this.restoreTick !== null) this.restoreTick = target;
@@ -1050,11 +1092,13 @@ export class AlphaTabPlayer {
    */
   auditionBeat(trackIndex: number, masterBar: number, beatIndex: number): boolean {
     if (this.useSpessa || this.api.playerState === alphaTab.synth.PlayerState.Playing) return false;
-    const beat = this.api.score?.tracks[trackIndex]?.staves[0]?.bars[masterBar]?.voices[0]?.beats[beatIndex];
+    // Typing must not wait for tracks that aren't shown: the edited one is always complete.
+    const score = this.renderedTracks.has(trackIndex) ? this.api.score : this.score;
+    const beat = score?.tracks[trackIndex]?.staves[0]?.bars[masterBar]?.voices[0]?.beats[beatIndex];
     if (!beat || beat.isRest) return false;
     this.api.playBeat(beat);
     this.auditioned = true;
-    const tempo = this.api.score?.tempo ?? 120;
+    const tempo = score?.tempo ?? 120;
     this.auditionEndsAt = performance.now() + (beat.playbackDuration / 960) * (60_000 / Math.max(1, tempo)) + 250;
     return true;
   }
@@ -1110,7 +1154,7 @@ export class AlphaTabPlayer {
   /** Playback tick where a beat starts (its first pass, when the bar repeats), for playing from the caret. */
   beatTick(trackIndex: number, masterBar: number, beatIndex: number): number | null {
     const cache = this.tickCache;
-    const beat = this.api.score?.tracks[trackIndex]?.staves[0]?.bars[masterBar]?.voices[0]?.beats[beatIndex];
+    const beat = this.score?.tracks[trackIndex]?.staves[0]?.bars[masterBar]?.voices[0]?.beats[beatIndex];
     return cache && beat ? cache.getBeatStart(beat) : null;
   }
 
@@ -1120,7 +1164,7 @@ export class AlphaTabPlayer {
    * beats of only tied notes, and grace notes are left out.
    */
   noteStartTicks(trackIndex: number): number[] {
-    const track = this.api.score?.tracks[trackIndex];
+    const track = this.score?.tracks[trackIndex];
     const cache = this.tickCache;
     if (!track || !cache) return [];
     const perBar = new Map<number, number[]>();
@@ -1150,7 +1194,7 @@ export class AlphaTabPlayer {
    * grace notes are left out. For transcription with the tab as a guide.
    */
   trackNotes(trackIndex: number): { tick: number; midi: number; s: number }[] {
-    const track = this.api.score?.tracks[trackIndex];
+    const track = this.score?.tracks[trackIndex];
     const cache = this.tickCache;
     if (!track || !cache) return [];
     const out: { tick: number; midi: number; s: number }[] = [];
@@ -1172,7 +1216,7 @@ export class AlphaTabPlayer {
 
   /** A track's string pitches (MIDI, string 1 = highest first), or null for unfretted tracks. */
   trackTuning(trackIndex: number): number[] | null {
-    const t = this.api.score?.tracks[trackIndex]?.staves[0]?.tuning;
+    const t = this.score?.tracks[trackIndex]?.staves[0]?.tuning;
     return t && t.length ? [...t] : null;
   }
 

@@ -226,6 +226,8 @@ const UPDATE_CHECK_DELAY_MS = 4000;
 const REMOTE_WHILE_PLAYING_MS = 2000;
 /** A shared song's MIDI is made again once nobody has edited it for this long, or when something needs it. */
 const SHARED_MIDI_DELAY_MS = 1500;
+/** An edited song as alphaTex. The editor has expanded its bars already. */
+const editTex = (song: Song): string => toAlphaTex(song, writtenBars(song)).tex;
 /** Editor commands after which the beat under the caret is played (Settings → Hear notes as you type them). */
 const HEAR_AFTER = new Set<EditCommand['kind']>(['digit', 'dead', 'fretAt', 'transpose', 'moveString']);
 
@@ -1515,7 +1517,7 @@ export class App {
         this.songData = song;
         const st = this.saving;
         if (st) Object.assign(st, { base: next, saved: song, pending: null, squash: false });
-        this.player?.renderEdit(toAlphaTex(song).tex, [this.editTrack], 0);
+        this.player?.renderEdit(editTex(song), [this.editTrack], 0);
         this.editCaret = this.editor.caret;
         this.syncEditState();
         this.saveStatus = 'saved';
@@ -3391,7 +3393,7 @@ export class App {
       st.pending = null;
       st.squash = false;
     }
-    this.player?.renderEdit(toAlphaTex(song).tex, [this.editTrack], 0);
+    this.player?.renderEdit(editTex(song), [this.editTrack], 0);
     this.editCaret = ed.caret;
     this.syncEditState();
     this.saveStatus = 'saved';
@@ -3481,7 +3483,7 @@ export class App {
     if (out.changedFrom !== null) {
       if (shared) drawn = this.drawOwn(out.changedFrom, !sameTracks(ed.song, tracksBefore));
       else {
-        p.renderEdit(toAlphaTex(ed.song).tex, [this.editTrack], out.changedFrom);
+        p.renderEdit(editTex(ed.song), [this.editTrack], out.changedFrom);
         this.scheduleSave(ed.song);
       }
     }
@@ -3616,7 +3618,7 @@ export class App {
     const song = this.songData;
     if (!song || this.current?.source !== 'shared') return this.remoteDraw.cancel();
     const shown = this.editing ? [this.editTrack] : this.mixer.filter((m) => m.shown).map((m) => m.index);
-    this.player?.renderEdit(toAlphaTex(song).tex, shown.length ? shown : [0], this.remoteDraw.take(0), SHARED_MIDI_DELAY_MS);
+    this.player?.renderEdit(editTex(song), shown.length ? shown : [0], this.remoteDraw.take(0), SHARED_MIDI_DELAY_MS);
     const hear = this.hearWhenDrawn;
     this.hearWhenDrawn = null;
     if (hear && this.editing) this.player?.auditionBeat(...hear);
@@ -3629,7 +3631,7 @@ export class App {
       this.remoteDraw.request(true);
       return false;
     }
-    this.player?.renderEdit(toAlphaTex(song).tex, [this.editTrack], this.remoteDraw.take(changedFrom), SHARED_MIDI_DELAY_MS);
+    this.player?.renderEdit(editTex(song), [this.editTrack], this.remoteDraw.take(changedFrom), SHARED_MIDI_DELAY_MS);
     return true;
   }
 
