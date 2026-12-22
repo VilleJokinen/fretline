@@ -2,7 +2,7 @@
  * Open Graph images (1200 × 630 PNG) for link previews, drawn from an HTML template with Playwright so they
  * follow PRODUCT_NAME and the prices: rerun after a rename or a price change, and commit the files.
  *
- *   bun run site:og        writes apps/site/public/og/*.png
+ *   bun run site:og        writes apps/site/public/og/*.png and public/apple-touch-icon.png
  */
 import { chromium } from 'playwright';
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -86,5 +86,12 @@ if (import.meta.main) {
     await page.screenshot({ path: join(OUT, `${c.file}.png`), type: 'png' });
     console.log(`wrote og/${c.file}.png`);
   }
+  // Home-screen icon for phones (iOS ignores SVG icons): the app icon at 180 × 180.
+  const iconPage = await browser.newPage({ viewport: { width: 180, height: 180 }, deviceScaleFactor: 1 });
+  await iconPage.setContent(
+    `<html><body style="margin:0;background:#121417">${icon.replace(/<\?xml[^>]*>/, '').replace('<svg ', '<svg width="180" height="180" ')}</body></html>`,
+  );
+  await iconPage.screenshot({ path: join(import.meta.dirname, '../public/apple-touch-icon.png'), type: 'png' });
+  console.log('wrote apple-touch-icon.png');
   await browser.close();
 }

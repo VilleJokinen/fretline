@@ -2,7 +2,7 @@
 import Base from '../layouts/Base.astro';
 import DownloadButtons from '../components/DownloadButtons.astro';
 import Shot from '../components/Shot.astro';
-import { LAUNCH_OFFER, PRICES, PRODUCT_NAME, price } from '../site.config.ts';
+import { CURRENCY_CODE, LAUNCH_OFFER, PRICES, PRODUCT_NAME, SITE_URL, price } from '../site.config.ts';
 
 const features = [
   {
@@ -27,9 +27,25 @@ const features = [
   },
 ];
 const proPrice = LAUNCH_OFFER ? PRICES.proLaunch : PRICES.pro;
+// schema.org data, so search results can show the app with its price.
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareApplication',
+  name: PRODUCT_NAME,
+  url: `${SITE_URL}/`,
+  applicationCategory: 'MultimediaApplication',
+  operatingSystem: 'Windows 10, Windows 11, web browser',
+  description: 'A tab editor and practice player your whole band works in at once.',
+  image: `${SITE_URL}/og/default.png`,
+  offers: [
+    { '@type': 'Offer', name: 'Free', price: '0', priceCurrency: CURRENCY_CODE },
+    { '@type': 'Offer', name: 'Pro', price: String(proPrice), priceCurrency: CURRENCY_CODE },
+  ],
+};
 ---
 
 <Base
+  jsonLd={jsonLd}
   description={`${PRODUCT_NAME}: write songs together as a band, record your parts and practise them with loops, a speed trainer and stats.`}
 >
   <section class="hero">

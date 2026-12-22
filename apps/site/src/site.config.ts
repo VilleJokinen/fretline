@@ -34,6 +34,8 @@ export const LINKS = {
 } as const;
 
 export const CURRENCY = '€';
+/** ISO 4217 code of CURRENCY, for structured data. */
+export const CURRENCY_CODE = 'EUR';
 
 /** Prices in whole euros. LAUNCH_OFFER switches the Pro launch price on and off. */
 export const PRICES = {

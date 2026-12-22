@@ -50,3 +50,16 @@ describe('plan comparison', () => {
 test('every Open Graph image is generated', () => {
   for (const c of CARDS) expect(existsSync(join(SITE, 'public/og', `${c.file}.png`))).toBe(true);
 });
+
+describe('sitemap routes', () => {
+  test('page files map to their URLs; dynamic routes and the 404 page are left out', async () => {
+    const { routeFromFile } = await import('../src/lib/routes.ts');
+    expect(routeFromFile('/pages/index.astro')).toBe('/');
+    expect(routeFromFile('/pages/press.astro')).toBe('/press/');
+    expect(routeFromFile('/pages/pricing/index.astro')).toBe('/pricing/');
+    expect(routeFromFile('/pages/pricing/compare.astro')).toBe('/pricing/compare/');
+    expect(routeFromFile('/pages/blog/[slug].astro')).toBeNull();
+    expect(routeFromFile('/pages/404.astro')).toBeNull();
+    expect(routeFromFile('/pages/sitemap.xml.ts')).toBeNull();
+  });
+});
