@@ -5,7 +5,7 @@ import { describe, expect, test } from 'bun:test';
 import { setFret, writtenBars } from '@fretline/song-core';
 import { LIVE_PROTOCOL, LiveDoc, keysToObject, shareKeys, type ServerMsg } from '@fretline/song-core/live';
 import { cleanPresence, Hub, type Conn } from '../src/hub.ts';
-import { Room, type Sql } from '../src/room.ts';
+import { LIMITS, Room, type Sql } from '../src/room.ts';
 import { baseSong } from '../../../packages/song-core/test/helpers.ts';
 
 function sqlite(): Sql {
@@ -183,6 +183,54 @@ describe('ordering', () => {
     await send({ id: 'x:4', author: { user: 'z' }, ops: [{ k: 'meta/title', v: 'ok', extra: 1 }] });
     expect(a.take('reject').map((r) => r.id)).toEqual(['x:1', 'x:2', 'x:3', 'x:4']);
     expect(s.room.seqOf('song1')).toBe(0);
+  });
+
+  describe('the size of an edit-log row', () => {
+    /** `n` beats with 200 characters of text each, as ops. */
+    const beats = (n: number, char: string) =>
+      Array.from({ length: n }, (_, i) => ({ k: `beat/bar${i}/gtr/0`, v: { d: 4, text: char.repeat(200) } }));
+    const bytes = (v: unknown) => new TextEncoder().encode(JSON.stringify(v)).length;
+
+    test('a small batch that replaces too much is rejected and changes nothing; smaller parts pass', async () => {
+      const s = await setup();
+      const ops = beats(36_000, 'x');
+      s.room.addSong(s.owner, 'long', Object.fromEntries(ops.map((o) => [o.k, o.v])));
+      const a = await s.connect(s.ownerKey, { long: 0 });
+      const before = s.room.keysAt('long', 0);
+      const size = s.room.dataBytes();
+      a.inbox = [];
+      const remove = ops.map(({ k }) => ({ k }));
+      expect(bytes(remove)).toBeLessThan(LIMITS.batchBytes / 2);
+      const send = (id: string, part: typeof remove) =>
+        s.hub.message(a, JSON.stringify({ t: 'ops', song: 'long', batch: { id, ops: part } }));
+      await send('all', remove);
+      expect(a.take('reject')).toEqual([{ t: 'reject', song: 'long', id: 'all', reason: expect.stringMatching(/smaller parts/) }]);
+      expect(a.take('batch')).toEqual([]);
+      expect(s.room.seqOf('long')).toBe(0);
+      expect(s.room.history('long')).toEqual([]);
+      expect(s.room.dataBytes()).toBe(size);
+      expect(s.room.keysAt('long', 0)).toEqual(before);
+
+      await send('half 1', remove.slice(0, 18_000));
+      await send('half 2', remove.slice(18_000));
+      expect(a.take('batch').map((m) => m.b.seq)).toEqual([1, 2]);
+      expect(s.room.keysAt('long', 2)).toEqual({});
+      expect(s.room.keysAt('long', 0)).toEqual(before);
+    });
+
+    test('counted in UTF-8 bytes: a large batch passes, the same length in ♪ does not', async () => {
+      const s = await setup();
+      const plain = beats(15_000, 'x');
+      const notes = beats(15_000, '♪');
+      expect(JSON.stringify(notes).length).toBe(JSON.stringify(plain).length);
+      expect(JSON.stringify(notes).length).toBeLessThan(LIMITS.batchBytes);
+      expect(bytes(notes)).toBeGreaterThan(LIMITS.logRowBytes);
+      const order = (id: string, ops: typeof plain) => s.room.order(s.owner, LIVE_PROTOCOL, 'song1', { id, ops });
+      expect(order('notes', notes).msg).toMatchObject({ t: 'reject', reason: expect.stringMatching(/smaller parts/) });
+      expect(s.room.seqOf('song1')).toBe(0);
+      expect(order('plain', plain).ok).toBe(true);
+      expect(s.room.seqOf('song1')).toBe(1);
+    });
   });
 
   test('a batch sent again after a reconnect is not ordered twice', async () => {

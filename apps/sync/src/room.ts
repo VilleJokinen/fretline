@@ -31,6 +31,12 @@ export const LIMITS = {
   batchOps: 50_000,
   /** Bytes of one batch's ops as JSON. */
   batchBytes: 4_000_000,
+  /**
+   * UTF-8 bytes of one batch's row in the edit log: its ops and what they replace. Cloudflare stores
+   * at most 8 MB in a row (https://developers.cloudflare.com/durable-objects/platform/limits/, read
+   * 2026-12-22) and the insert throws above that.
+   */
+  logRowBytes: 7_500_000,
   /** Bytes of one song's keys and values (a 1000-bar, 8-track song is about 6 MB). */
   songBytes: 24_000_000,
   songs: 200,
@@ -110,6 +116,9 @@ export function checkProfile(p: unknown): ProfileIn {
   const color = typeof r.color === 'string' && COLOR.test(r.color) ? r.color.toLowerCase() : '#888888';
   return { id: r.id, name: name || 'Bandmate', color };
 }
+
+/** Bytes of a string as SQLite stores it (`length` counts UTF-16 units). */
+const utf8Bytes = (s: string): number => new TextEncoder().encode(s).length;
 
 /** 32 random bytes, base64url. */
 export function newToken(): string {
@@ -549,6 +558,10 @@ export class Room {
       }
       if (bytes > LIMITS.songBytes) return reject('The song is at its size limit.');
       const prevText = JSON.stringify([...prev]);
+      const authorText = JSON.stringify(author);
+      // `prev` can be far larger than the ops: deleting a bar is one short op per note it held.
+      if ([song, id, authorText, text, prevText].reduce((n, s) => n + utf8Bytes(s), 0) > LIMITS.logRowBytes)
+        return reject('It changes too much at once. Make the change in smaller parts, a few sections or one track at a time.');
       const logBytes = Number(row.logBytes) + text.length + prevText.length;
       if (logBytes > LIMITS.logBytes) return reject('This song’s history is full. Make a copy and share that instead.');
       for (const op of ops) {
@@ -563,7 +576,7 @@ export class Room {
         song,
         seq,
         id,
-        JSON.stringify(author),
+        authorText,
         at,
         text,
         prevText,
