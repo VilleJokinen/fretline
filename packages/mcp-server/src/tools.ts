@@ -86,6 +86,11 @@ function invalid(c: Checked) {
 /** One sentence for the edit tools (docs/34). */
 const SHARED_REVIEW = 'Shared songs may draft it for review (status "drafted").';
 
+/** What Claude tells the user about a drafted edit (docs/34): ready to review, not with the band yet. */
+const DRAFTED =
+  'The band doesn’t have it yet: tell the user it’s ready to review in Fretline, in the strip above the score (Review shows Draft and Current; ' +
+  'Accept sends it to the band, Discard drops it). More edits join the same draft.';
+
 /** "bars 5–8 changed; tempo 120 → 132" for a draft. */
 function draftSummary(d: SharedDraftInfo): string {
   const parts: string[] = [];
@@ -171,8 +176,11 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
           .filter((s) => !author || (s.author ?? (s.kind === 'import' ? 'import' : 'user')) === author)
           .filter((s) => !q || [s.title, s.artist ?? '', ...s.tags].some((x) => x.toLowerCase().includes(q)));
         const shown = songs.slice(0, limit);
+        const shared = shown.some((x) => x.shared)
+          ? ' shared-… is the band’s song open in Fretline (editable: false: offline or listen-only; draft: true: your draft waits for the user’s review).'
+          : '';
         return ok(
-          `${songs.length} song${songs.length === 1 ? '' : 's'}${songs.length > shown.length ? `, showing ${shown.length}` : ''}.`,
+          `${songs.length} song${songs.length === 1 ? '' : 's'}${songs.length > shown.length ? `, showing ${shown.length}` : ''}.${shared}`,
           {
             songs: shown,
             total: songs.length,
@@ -207,7 +215,9 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
             ? ` This is the band’s song; your draft (${draftSummary(s.draft)}) still waits for the user’s review.`
             : ` This is your draft (${draftSummary(s.draft)}), waiting for the user to accept or discard it in Fretline; the band doesn’t have it yet. Edits build on it.`
           : s.lastDraft
-            ? ` Your last draft was ${s.lastDraft.outcome} by the user.`
+            ? s.lastDraft.outcome === 'accepted'
+              ? ' The user accepted your last draft: the band has it.'
+              : ' The user discarded your last draft: don’t send the same change again unless they ask.'
             : '';
         const { song, ...rest } = s;
         const title = `"${song.meta?.title}", revision ${s.revision}`;
@@ -258,7 +268,15 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
         }
         if (bar === undefined || !text) throw new ToolError('E_INVALID', 'Pass bar and text to add a note, or resolve with a note id.');
         await lib.sharedNote(id, { bar, ...(track ? { track } : {}), text });
-        return ok(`Sent a note on bar ${bar} to the shared song. Fretline shows it to everyone in it.`, { id, bar, track, text });
+        return ok(
+          `Sent a note on bar ${bar} to the shared song. Fretline shows it to everyone in it now: notes are never drafted for review.`,
+          {
+            id,
+            bar,
+            track,
+            text,
+          },
+        );
       }),
   );
 
@@ -402,7 +420,7 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
     if (isSharedId(songId) && saved.outcome?.drafted) {
       log.info(`${tool} ${songId} → drafted for review`);
       return ok(
-        `Drafted, waiting for review: ${saved.outcome.message} Don't tell the user the band has it; they accept or discard the draft in Fretline. ` +
+        `Drafted, waiting for review: ${saved.outcome.message} ${DRAFTED} ` +
           `To keep working on the draft, use revision ${saved.revision} (get_song returns the draft) (${counts(c.diagnostics)}).${warningNote(c.diagnostics)}`,
         {
           id: songId,
@@ -644,13 +662,20 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
           const warn = r.warnings.length
             ? `\nHarmony warnings (clashes and dropped notes; fix with patch_song if you disagree):\n${diagnosticsText(r.warnings)}`
             : '';
+          const shared = isSharedId(a.id);
           const where = saved.outcome?.drafted
-            ? `Drafted, waiting for review (revision ${saved.revision}): the user accepts or discards it in Fretline; the band doesn't have it yet.`
-            : `Saved revision ${saved.revision}.`;
+            ? `Drafted, waiting for review (revision ${saved.revision}). ${DRAFTED}`
+            : saved.unconfirmed
+              ? "Sent, but Fretline hasn't confirmed it yet: call get_song in a few seconds to check it landed before changing it again."
+              : shared
+                ? 'Sent to the shared song; everyone in it hears it in a moment. Call get_song for the new revision before changing it again.'
+                : `Saved revision ${saved.revision}.`;
+          const status = saved.outcome?.drafted ? 'drafted' : saved.unconfirmed ? 'unconfirmed' : shared ? 'applied' : undefined;
           return ok(`${harmonizeText(c.song, r, fromBar, toBar)} ${where}${warn}`, {
             id: a.id,
             revision: saved.revision,
-            ...(saved.outcome?.drafted ? { status: 'drafted', ...(saved.draft ? { draft: saved.draft } : {}) } : {}),
+            ...(status ? { status } : {}),
+            ...(saved.outcome?.drafted && saved.draft ? { draft: saved.draft } : {}),
             tracks: r.tracks,
             created: r.created,
             keys: r.keys,
@@ -765,6 +790,12 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
         const songReverb = s.reverb !== undefined ? ` This song's reverb ${Math.round(s.reverb * 100)} %.` : '';
         const sound = `Sounds: ${audio.soundFont === 'default' ? 'built-in' : audio.soundFont}, default reverb ${Math.round(audio.reverb * 100)} %.${songReverb}`;
         const selected = s.editor && parseSelection(s.editor) ? ' They have beats selected (get_selection shows them).' : '';
+        const open = s.openSongId && isSharedId(s.openSongId) ? await lib.summary(s.openSongId).catch(() => undefined) : undefined;
+        const shared = open?.shared
+          ? ` It is a shared song${open.shared.editable ? '' : ' that can’t be edited right now (offline or listen-only)'}${
+              open.shared.draft ? '; your draft of it waits for the user’s review (get_song shows it)' : ''
+            }.`
+          : '';
         const editing = s.editor
           ? ` The user is editing song ${s.editor.songId} in the tab editor${s.editor.dirty ? ' (unsaved changes)' : ''}.${selected}`
           : '';
@@ -775,7 +806,7 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
             'Tell the user to update it: Fretline Settings → Claude → Install in Claude Desktop (Claude Code: Update server), then restart Claude.'
           : '';
         return ok(
-          `${s.running ? `Running${s.openSongId ? `, song ${s.openSongId} open` : ''}.${editing}` : notRunning(s.lastSeen, ctx.now())} ${sound}${update}`,
+          `${s.running ? `Running${s.openSongId ? `, song ${s.openSongId} open` : ''}.${shared}${editing}` : notRunning(s.lastSeen, ctx.now())} ${sound}${update}`,
           {
             ...s,
             serverVersion: SERVER_VERSION,
