@@ -6,6 +6,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Added
 
+- Sync server: D1 schema migrations in `apps/sync/migrations`, applied with `bun run migrate:staging` or `migrate:production`, and a test that they give exactly the schema the code creates.
 - `plugin/`: the Claude directory plugin for the Claude connection, ready to become its own public repository: manifest, README with tools, prompts, privacy policy and troubleshooting, install guide, screenshot list and submission notes. `bun run plugin:build` fills in the product name and URLs, bundles the server, and checks the result against the directory's rules.
 - Help pages for users (`docs/help`): audio interfaces tried with Fretline and how to choose the input, and a recording troubleshooting guide that explains every input, level, dropout, calibration and recovery message.
 - Report a problem includes the recording input: every input device with its formats and buffer sizes, the format and channel in use, the calibration, and the input's last problems. Owner names in Bluetooth and phone device names are replaced with `<name>`.
