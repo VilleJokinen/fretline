@@ -6,6 +6,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Added
 
+- `plugin/`: the Claude directory plugin for the Claude connection, ready to become its own public repository: manifest, README with tools, prompts, privacy policy and troubleshooting, install guide, screenshot list and submission notes. `bun run plugin:build` fills in the product name and URLs, bundles the server, and checks the result against the directory's rules.
 - Help pages for users (`docs/help`): audio interfaces tried with Fretline and how to choose the input, and a recording troubleshooting guide that explains every input, level, dropout, calibration and recovery message.
 - Report a problem includes the recording input: every input device with its formats and buffer sizes, the format and channel in use, the calibration, and the input's last problems. Owner names in Bluetooth and phone device names are replaced with `<name>`.
 - Recording: pick any input of the interface (Input 1 … Input N), see each input's level and click one to record from it, a level meter with peak hold, dB readout and a CLIP light that stays lit until cleared, and Test your input: a 7-second check that says whether the signal arrives, which input the guitar is on, and whether it clips, is too quiet or too noisy.
