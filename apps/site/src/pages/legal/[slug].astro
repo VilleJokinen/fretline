@@ -14,7 +14,8 @@ const links = Object.fromEntries(LEGAL_PAGES.flatMap((p) => p.files.map((f) => [
 const html = loadLegal(REPO_ROOT, page.files, {
   workingName: WORKING_NAME,
   productName: PRODUCT_NAME,
-  values: { PRODUCT_NAME, SUPPORT_EMAIL, DOMAIN: new URL(SITE_URL).host },
+  // Without an address the draft keeps showing {{SUPPORT_EMAIL}}, like its other open placeholders.
+  values: { PRODUCT_NAME, ...(SUPPORT_EMAIL ? { SUPPORT_EMAIL } : {}), DOMAIN: new URL(SITE_URL).host },
   links,
 });
 ---
@@ -29,9 +30,11 @@ const html = loadLegal(REPO_ROOT, page.files, {
         <p>
           <strong>Coming soon.</strong> This page is being written and will be here before {PRODUCT_NAME} goes on sale.
         </p>
-        <p class="dim">
-          Questions in the meantime? Email <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
-        </p>
+        {SUPPORT_EMAIL && (
+          <p class="dim">
+            Questions in the meantime? Email <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
+          </p>
+        )}
       </div>
     )}
     <nav class="others" aria-label="Other legal pages">

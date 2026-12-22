@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { SUPPORT_EMAIL } from '../../../support-address.ts';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -386,6 +387,35 @@ test('command palette runs actions, loops sections and opens songs', async ({ pa
   await expect(palette.getByRole('option')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(palette).toBeHidden();
+});
+
+test('Send feedback opens from the palette and shows exactly what is copied', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await openSong(page, 'Minimal');
+  await page.keyboard.press('Control+KeyK');
+  await page.getByRole('dialog', { name: 'Command palette' }).getByRole('combobox').fill('feedback');
+  await page.keyboard.press('Enter');
+
+  const dialog = page.locator('dialog[open]');
+  const doing = dialog.getByLabel('What were you doing?');
+  await expect(doing).toBeFocused();
+  // Nothing to send yet.
+  await expect(dialog.getByRole('button', { name: 'Copy feedback' })).toHaveCount(0);
+  await doing.fill('Writing a chorus');
+  await dialog.getByLabel('What would you like?').fill('A louder click');
+  await dialog.getByLabel('Email for a reply (optional)').fill('bass@band.test');
+
+  const text = await dialog.getByLabel('This is all that is sent').inputValue();
+  expect(text).toMatch(/^Fretline feedback\nApp: \S+ web\n/);
+  for (const part of ['Writing a chorus', 'A louder click', 'Reply to: bass@band.test']) expect(text).toContain(part);
+  await dialog.getByRole('button', { name: 'Copy feedback' }).click();
+  await expect(dialog.getByRole('status')).toHaveText('Copied the feedback.');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(text);
+  // No mail button, and no address, while the support address is the placeholder.
+  if (SUPPORT_EMAIL === null) {
+    await expect(dialog.getByRole('button', { name: 'Email feedback' })).toHaveCount(0);
+    await expect(dialog).not.toContainText('.invalid');
+  }
 });
 
 test('the Tracks popover mutes a track and closes on Esc', async ({ page }) => {

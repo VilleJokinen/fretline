@@ -290,12 +290,15 @@ export async function collectReport(ctx: ReportContext, description: string): Pr
 
 /** `mailto:` that fits Windows mail handlers (~2 000 characters); longer reports ask for a paste. */
 export function mailtoLink(to: string, report: string, description: string, version = APP_VERSION, limit = 1900): string {
-  const subject = `Problem report: Fretline ${version}`;
-  const link = (body: string) => `mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-  const full = link(report);
-  if (full.length <= limit) return full;
   const short = `${scrub(description.trim()) || '(describe the problem here)'}\n\nThe full report is on your clipboard: paste it here.`;
-  return link(short);
+  return mailto(to, `Problem report: Fretline ${version}`, report, short, limit);
+}
+
+/** A `mailto:` link with `body`, or with `short` when the link would be longer than `limit`. */
+export function mailto(to: string, subject: string, body: string, short: string, limit = 1900): string {
+  const link = (text: string) => `mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`;
+  const full = link(body);
+  return full.length <= limit ? full : link(short);
 }
 
 const SEEN_KEY = 'fretline.lastCrashSeen';

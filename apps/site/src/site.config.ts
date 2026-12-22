@@ -1,7 +1,8 @@
 /**
  * Everything that changes when the product is named, priced or hosted lives here.
  * Pages read these values; nothing else in the site hard-codes a name, domain, email,
- * URL or price. Rename the product by changing PRODUCT_NAME and rebuilding.
+ * URL or price. Rename the product by changing PRODUCT_NAME and rebuilding. The support address is the
+ * exception: the app needs it too, so it is set in support-address.ts at the repository root.
  */
 
 /** Placeholder until the name is final. Also replaces the app's working name in the rendered changelog. */
@@ -13,7 +14,8 @@ export const WORKING_NAME = 'Fretline';
 /** Canonical origin of the site, without a trailing slash. */
 export const SITE_URL = 'https://example.com';
 
-export const SUPPORT_EMAIL = 'support@example.com';
+/** The support address, or null until it is set (support-address.ts at the repository root). */
+export { SUPPORT_EMAIL } from '../../../support-address.ts';
 
 /** Year shown in the footer's copyright line. */
 export const COPYRIGHT_HOLDER = 'Ville Jokinen';

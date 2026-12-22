@@ -30,10 +30,12 @@
 | 27 | [Play, Edit and Tracks](27-play-edit-tracks.md) | Plan: separate Play / Edit / Tracks modes, Edit track dropdown, takes and backing audio in one Tracks view (not built) |
 | 28 | [Accounts (design)](28-accounts.md) | Optional email-code accounts for Pro and Bands: data model, D1 in the sync Worker, mail provider, offline signed entitlement, replacing CREATE_TOKEN, security and GDPR |
 | 29 | [Band rooms on accounts (D3 design)](29-band-rooms.md) | Rooms need Bands, members are accounts: invites, new devices, old rooms' grace period, remove and transfer, read-only when Bands lapses, rate limits |
+| 30 | [Crash reports, Report a problem, Send feedback](30-crash-reports.md) | What the app keeps about crashes, scrubbing, the report and feedback the user reads and sends, how to set the support address |
 | 31 | [Pro features](31-pro.md) | Which features need Pro, the launch switch, the upgrade prompt, never locking out songs or takes |
 | 32 | [The browser version](32-browser-version.md) | Where browser songs live, backups and restore, persistent storage, what the browser can't do, install/offline, Safari audit and Mac test checklist |
 | 33 | [Microsoft Store (MSIX)](33-microsoft-store.md) | Building the MSIX package, sideload testing, how the packaged app differs, test results, Partner Center submission steps |
 | 34 | [Review Claude's edits](34-review-claude-edits.md) | Claude's edits to a shared song as a local draft you accept or discard before the band gets it |
+| 35 | [The pilot](35-pilot.md) | Guide for the first bands using shared songs (start, invite, record, feedback, what isn't finished), and reading the weekly counts |
 | – | [Setup guide](setup-guide.md) | Step-by-step: Claude Desktop, MCP extension, better sounds |
 | – | [Help pages](help/) | For users, ready for the website: audio interfaces tried so far, recording troubleshooting |
 | — | [ADRs](adr/) | Architecture decision records |

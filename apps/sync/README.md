@@ -286,6 +286,7 @@ bun scripts/admin.ts https://sync.example.com grant  someone@example.com bands 3
 bun scripts/admin.ts https://sync.example.com revoke someone@example.com pro       # or bands
 bun scripts/admin.ts https://sync.example.com export someone@example.com > export.json
 bun scripts/admin.ts https://sync.example.com delete someone@example.com           # asks you to type the email again
+bun scripts/admin.ts https://sync.example.com counts 4                             # weekly totals, default 8 weeks
 ```
 
 | Call (all `POST /api/admin/…`, `Authorization: Bearer <ADMIN_TOKEN>`) | Body | Returns |
@@ -295,6 +296,7 @@ bun scripts/admin.ts https://sync.example.com delete someone@example.com        
 | `revoke` | `{ email, product }` | `{ changed, account }`: Pro purchases become refunded and stay so (a new `grant` gives Pro back); Bands ends now with no grace |
 | `export` | `{ email }` | the account's own export (`GET /api/account/export`) |
 | `delete` | `{ email, confirm }` (`confirm` repeats the email) | `{ ok }`: the same as the user deleting their account (rooms passed on or deleted, backup deleted, purchases kept without the account) |
+| `counts` | `{ weeks? }` | `{ weeks: [{ week, bands, rooms, songsEditedTogether, takesShared }], failed, partial }`: totals over all rooms, worked out on request and not stored. What each number means: [docs/35](../../docs/35-pilot.md#part-2-reading-the-counts) |
 
 Notes:
 

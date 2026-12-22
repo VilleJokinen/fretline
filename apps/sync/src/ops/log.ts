@@ -36,6 +36,7 @@ const WORDS = new Set([
   'grant',
   'revoke',
   'delete',
+  'counts',
 ]);
 
 /** "/api/rooms/abc123/songs/xyz" → "/api/rooms/:id/songs/:id". */

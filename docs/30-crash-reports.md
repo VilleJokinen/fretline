@@ -1,8 +1,8 @@
-# 30 — Crash reports and Report a problem (design)
+# 30 — Crash reports, Report a problem and Send feedback (design)
 
 Status: **local capture and Report a problem built** (Ville took the recommended answer to all five questions in section 7, 2026-12-21). Automatic upload (section 6) is not built.
 
-Code: `src-tauri/src/diag.rs` (logs, panic hook, Rust scrubber, `diag_*` commands), `src/support/` (`scrub.ts`, `diagnostics.ts`, `address.ts`), `src/components/HelpSection.svelte`. Shared scrubber cases: `apps/desktop/test/scrub-cases.json`.
+Code: `src-tauri/src/diag.rs` (logs, panic hook, Rust scrubber, `diag_*` commands), `src/support/` (`scrub.ts`, `diagnostics.ts`, `feedback.ts`, `send.ts`, `address.ts`), `src/components/HelpSection.svelte`, `src/components/FeedbackForm.svelte`. Shared scrubber cases: `apps/desktop/test/scrub-cases.json`.
 
 ## In one paragraph
 
@@ -14,7 +14,7 @@ The app keeps a small local crash log and a log of recent lines, both scrubbed o
 - MUST: the user sees, word for word, everything that would be sent. GDPR: songs and recordings are personal data, and so are names in paths and email addresses.
 - MUST: scrubbing is code with tests, not a promise. Logs on disk are already scrubbed, so a log file the user attaches by hand is safe too.
 - MUST: work offline and without an account.
-- MUST: support address in exactly one constant, clearly a placeholder until the domain exists.
+- MUST: support address in exactly one place, and never shown to a user while it is a placeholder.
 - Non-goal now: any upload, any third-party SDK, any outside account.
 - Non-goal: native crash dumps (a driver crashing inside the process). See *Limits*.
 
@@ -109,7 +109,17 @@ Recent log (last 40 lines):
 - **Report a problem**: a text field "What happened?", the generated report below it (editable), and two buttons:
   - **Copy** puts the whole report on the clipboard.
   - **Email support** copies too, then opens `mailto:` with a subject (`Problem report — Fretline 0.14.0`) and a body made of the user's description and the report. `mailto:` URLs over ~2 000 characters break on some Windows mail handlers, so when the report is longer the body holds the description plus *"The full report is on your clipboard: paste it here."* Desktop opens the link with the shell opener; the browser build sets `location.href`.
-- **Support address**: one constant, `SUPPORT_EMAIL` in `apps/desktop/src/support/address.ts`, set to `support@example.invalid` (the `.invalid` TLD can never deliver) with a `TODO(domain)` comment. While it is the placeholder, the Email button still works (so the flow can be tested) and the dialog shows a dev-only note. Changing one line ships the real address.
+- **Send feedback** (built), below Report a problem and as *Send feedback…* in the command palette (Ctrl+K). Two questions, *What were you doing?* and *What would you like?*, and an optional reply address. As soon as something is typed, a read-only box shows the whole text: the answers, the reply address if given, and the app version and build (`desktop` or `web`). No logs, audio setup or operating system. **Copy feedback** and **Email feedback** work like the report's buttons (`support/send.ts`). The answers are scrubbed like a report, so a pasted invite link loses its token; the reply address is kept. It works offline and without an account.
+  - There is no server endpoint for it. A mail from the user's own mailbox already shows them what leaves, needs no storage, rate limits or deletion on our side, and gives a way to answer. The cost is that someone without a mail program has to paste the text somewhere.
+- **Support address**: set in one file, `support-address.ts` at the repository root. The app, the site (footer, help, press, legal pages, launch post) and the Claude plugin read it from there. It is a placeholder today, and `SUPPORT_EMAIL` is `null` while it is: the app hides **Email support** and says to copy the report instead, the site says support by email isn't set up yet, and unfinished drafts keep showing `{{SUPPORT_EMAIL}}`.
+
+### Setting the support address
+
+1. Make a mailbox you read, and send it a test mail.
+2. Put the address in `ADDRESS` in `support-address.ts`. Nothing else holds a copy.
+3. Run `bun test support-address`. It checks that the surfaces agree and that no other file has its own support address.
+4. Release the app (desktop and browser builds) and rebuild the site. Copies of the app installed before that keep saying it isn't set up.
+5. Fill in the mailbox provider in `legal/privacy.md` (`{{SUPPORT_MAIL_PROVIDER}}`, `{{SUPPORT_MAIL_REGION}}`, `{{SUPPORT_RETENTION}}`).
 
 ## 6. Later: opt-in automatic upload (not built now)
 
@@ -137,7 +147,7 @@ Off by default. Asked once, after the first crash the user sees (not at first ru
 ## 7. Choices for Ville
 
 1. **Upload, later:** Worker endpoint (recommended) or Sentry?
-2. **Placeholder address:** `support@example.invalid` in one constant (recommended), or hide the Email button until the real address exists?
+2. **Placeholder address:** `support@example.invalid` in one constant (recommended), or hide the Email button until the real address exists? *Since changed: the button is hidden until the address is set (section 5).*
 3. **Editable report box** so a user can remove a device name before sending (recommended), or read-only?
 4. **After a crash:** one-line toast on next start offering *Report a problem* (recommended), or only the Help screen?
 5. **Log file on desktop:** `logs/app.log` 2 × 1 MB plus `logs/crash.log` last 20 entries (recommended), or memory only?
