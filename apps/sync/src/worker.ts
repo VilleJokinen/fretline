@@ -445,12 +445,24 @@ export class RoomObject extends DurableObject<Env> {
     await this.arm();
   }
 
-  override async webSocketClose(ws: WebSocket): Promise<void> {
-    this.conn(ws).state = null;
-    this.hub.closed(this.conn(ws));
+  override async webSocketClose(ws: WebSocket, code: number, reason: string): Promise<void> {
+    this.gone(ws);
+    // Answer the close: until then the browser keeps its socket in CLOSING, for about 10 s. The
+    // runtime's own answer (web_socket_auto_reply_to_close) doesn't cover hibernating sockets.
+    // 1005 means the close came without a code; it can't be sent.
+    try {
+      ws.close(code === 1005 ? 1000 : code, reason);
+    } catch {
+      /* already closed */
+    }
   }
 
   override async webSocketError(ws: WebSocket): Promise<void> {
-    await this.webSocketClose(ws);
+    this.gone(ws);
+  }
+
+  private gone(ws: WebSocket): void {
+    this.conn(ws).state = null;
+    this.hub.closed(this.conn(ws));
   }
 }

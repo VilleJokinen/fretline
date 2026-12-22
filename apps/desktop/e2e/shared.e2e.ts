@@ -175,3 +175,32 @@ test('make a copy', async () => {
   await b.getByRole('button', { name: 'Make a copy of Shared E2E' }).click({ force: true });
   await expect.poll(() => app(b, (x) => x.listed.some((e: any) => e.source === 'imported' && e.title === 'Shared E2E (copy)'))).toBe(true);
 });
+
+// A close the server doesn't answer leaves the browser's socket in CLOSING for about 10 s.
+test('the server answers a close: the socket is closed at once', async () => {
+  const closes = await a.evaluate(async () => {
+    const s = (window as any).fretline.shared.conn.shared;
+    const close = (code?: number) =>
+      new Promise<{ readyState: number; code: number; clean: boolean; ms: number }>((resolve, reject) => {
+        const ws = new WebSocket(`${s.server.replace(/^http/, 'ws')}/api/rooms/${s.room}/ws`);
+        let at = 0;
+        ws.onopen = () => {
+          at = performance.now();
+          ws.close(code);
+        };
+        ws.onclose = (e) => {
+          if (!at) return reject(new Error(`never opened: ${e.code}`));
+          resolve({ readyState: ws.readyState, code: e.code, clean: e.wasClean, ms: performance.now() - at });
+        };
+      });
+    // Without a code (as the app closes), with the normal one, and with one of our own.
+    return Promise.all([close(), close(1000), close(4000)]);
+  });
+  expect(closes.map(({ readyState, code, clean }) => ({ readyState, code, clean }))).toEqual([
+    { readyState: 3, code: 1000, clean: true },
+    { readyState: 3, code: 1000, clean: true },
+    { readyState: 3, code: 4000, clean: true },
+  ]);
+  // Milliseconds in practice; well under the browser's 10 s either way.
+  expect(Math.max(...closes.map((c) => c.ms))).toBeLessThan(1000);
+});
