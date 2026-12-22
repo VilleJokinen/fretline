@@ -33,13 +33,33 @@ function guitar(lenMs: number, plucks: Pluck[], opts: { noise?: number; cut?: bo
     const next = opts.cut && sorted[idx + 1] ? Math.round((sorted[idx + 1]!.ms / 1000) * RATE) : n;
     const g = p.gain ?? 0.4;
     const attack = RATE / 1000;
+    // Harmonic h is sin(2π·f·h·t) / h^1.3 · e^(−h·t), with the e^(−3t) envelope folded in. Stepped
+    // by rotation and a per-sample decay factor rather than Math.sin/Math.exp per sample: same
+    // signal (to ~1e-12), about 10× faster, which keeps this file well inside the test timeout.
+    const H = 6;
+    const cos = new Float64Array(H);
+    const sin = new Float64Array(H);
+    const re = new Float64Array(H);
+    const im = new Float64Array(H);
+    const decay = new Float64Array(H);
+    for (let h = 1; h <= H; h++) {
+      const w = (2 * Math.PI * p.freq * h) / RATE;
+      cos[h - 1] = Math.cos(w);
+      sin[h - 1] = Math.sin(w);
+      re[h - 1] = 1 / h ** 1.3; // amplitude · cos(phase), phase 0 at the pluck
+      im[h - 1] = 0; // amplitude · sin(phase): the sample value
+      decay[h - 1] = Math.exp(-(h + 3) / RATE);
+    }
     for (let i = start; i < Math.min(n, next, start + RATE * 2); i++) {
-      const t = (i - start) / RATE;
-      const env = Math.min(1, (i - start) / attack) * Math.exp(-t * 3);
       let s = 0;
-      for (let h = 1; h <= 6; h++) s += (Math.sin(2 * Math.PI * p.freq * h * t) / h ** 1.3) * Math.exp(-t * h);
+      for (let k = 0; k < H; k++) {
+        s += im[k]!;
+        const nr = (re[k]! * cos[k]! - im[k]! * sin[k]!) * decay[k]!;
+        im[k] = (re[k]! * sin[k]! + im[k]! * cos[k]!) * decay[k]!;
+        re[k] = nr;
+      }
       if (i - start < RATE * 0.003) s += 0.6 * r();
-      out[i]! += g * env * s * 0.5;
+      out[i]! += g * Math.min(1, (i - start) / attack) * s * 0.5;
     }
   });
   return out;

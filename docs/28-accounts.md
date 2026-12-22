@@ -271,7 +271,7 @@ Codes are compared in constant time. A code and its hash are deleted on use.
 
 Data held per account: email, creation time, entitlements, purchases (E3), sessions (label, created, last used), room memberships (D3). Sign-in codes and rate counters are short-lived and hashed.
 
-- **Export.** `GET /api/account/export` returns one JSON file with all of the above (session tokens excluded: only hashes exist). The account screen has "Download my data". Room contents (songs, takes) a member wrote stay in the band's room and are exported from the songs themselves (they are in the user's library already).
+- **Export.** `GET /api/account/export` returns one JSON file with all of the above (session tokens excluded: only hashes exist), and the cloud backup of the account's songs with their contents (Pro/Bands; `apps/sync/README.md`, Cloud backup). Deleting the account deletes the backup. The account screen has "Download my data". Room contents (songs, takes) a member wrote stay in the band's room and are exported from the songs themselves (they are in the user's library already).
 - **Delete.** `DELETE /api/account { code }` deletes the account, sessions and codes, and sets `purchases.account` to NULL (the Polar order id stays, with no personal data on our side; Polar, as merchant of record, keeps its own records as tax law requires). From D3: the account's room memberships are removed, and owned rooms go through the owner-transfer path in section 2. If the same email signs up again, a past Pro purchase can be re-linked by Polar customer email (E3).
 - **Rectify.** Email change by support in v1.
 - **Location.** D1 created with `jurisdiction: "eu"`; the mail provider is the one non-EU-only processor and must be listed in the privacy note.
