@@ -11,6 +11,7 @@ Status: built behind `PRO_GATING_ENABLED = false` (`apps/desktop/src/account/pro
 | WAV export of the mix and stems | Claude connection (MCP), except the stats tool |
 | Practice history and stats (the stats panel) | Daily goal and streak in the library |
 | Exercises from practice stats (`get_practice_stats`, the `from_practice_stats` prompt) | Playing, exporting and deleting existing takes |
+| Cloud backup of personal songs (`account/backup.svelte.ts`; the server checks Pro or Bands, separately from the launch switch) | |
 
 Pro is read from the account's signed entitlement certificate (docs/28 §5): `app.account.pro`. It works offline.
 
