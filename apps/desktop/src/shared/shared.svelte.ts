@@ -19,6 +19,7 @@ import {
   type NoteEdit,
   type NoteInfo,
   type Presence,
+  type Range,
   randomId,
   type Song,
   type TakeInfo,
@@ -27,6 +28,7 @@ import type { App } from '../app.svelte.ts';
 import type { SongEntry } from '../library/library.ts';
 import type { KeyValueStore } from '../settings/settings.ts';
 import { latestEvery } from './throttle.ts';
+import { activityOf, placeOf, type ActivityItem } from './activity.ts';
 import {
   accountRooms,
   deviceShared,
@@ -63,6 +65,25 @@ const PRESENCE_MS = 100;
 
 export const isSharedId = (id: string): boolean => id.startsWith('shared-');
 
+/** A bandmate's selection: from their caret to the other end, in the written repeat nearest the caret. */
+function rangeTo(song: Song, caret: Caret, to: { barId: string; unit: number }): Range | null {
+  const places = writtenIndexesOf(song, to.barId);
+  if (!places.length) return null;
+  const near = places.reduce((a, b) => (Math.abs(b - caret.bar) < Math.abs(a - caret.bar) ? b : a));
+  const end = caretAt(song, {
+    barId: to.barId,
+    trackId: caret.trackId,
+    unit: to.unit,
+    string: caret.string,
+    occurrence: places.indexOf(near),
+  });
+  if (!end) return null;
+  const forward = end.bar > caret.bar || (end.bar === caret.bar && end.beat >= caret.beat);
+  const a = { bar: caret.bar, beat: caret.beat };
+  const b = { bar: end.bar, beat: end.beat };
+  return { trackId: caret.trackId, from: forward ? a : b, to: forward ? b : a };
+}
+
 export class SharedSongs {
   /** Shared songs on this device, oldest first. */
   list = $state.raw<SharedSong[]>([]);
@@ -78,6 +99,8 @@ export class SharedSongs {
   /** The open song's notes pinned to bars (docs/22#notes), oldest first. */
   notes = $state.raw<NoteInfo[]>([]);
   notesOpen = $state(false);
+  /** The Band popover (who's here, recent activity) is open. */
+  bandOpen = $state(false);
   /** The bar (id) whose notes the Notes dialog was opened for, highlighted there. */
   notesFocus = $state<string | null>(null);
   /** The invite link to show (Share dialog), and the dialogs. */
@@ -127,6 +150,7 @@ export class SharedSongs {
     $effect.root(() => {
       $effect(() => {
         void ownCaret();
+        void app.editSelection;
         void app.songData;
         presence.poke();
       });
@@ -135,23 +159,39 @@ export class SharedSongs {
 
   private sendPresence(caret: Caret | null, force = false): void {
     const song = this.app.songData;
-    const at = caret && song && this.app.editing ? anchorOf(song, this.app.editCaret ?? caret) : null;
+    const c = this.app.editCaret ?? caret;
+    let at: Presence | null = caret && c && song && this.app.editing ? anchorOf(song, c) : null;
+    // A selection goes along as its other end, so bandmates see what is selected, not only the caret.
+    const sel = this.app.editSelection;
+    if (at && c && song && sel && sel.trackId === c.trackId) {
+      const end = c.bar === sel.from.bar && c.beat === sel.from.beat ? sel.to : sel.from;
+      const e = end.bar !== c.bar || end.beat !== c.beat ? anchorOf(song, { ...c, bar: end.bar, beat: end.beat }) : null;
+      if (e) at = { ...at, to: { barId: e.barId, unit: e.unit } };
+    }
     const key = JSON.stringify(at);
     if (!force && key === this.sentAt) return;
     this.sentAt = key;
     this.conn?.presence(at);
   }
 
-  /** Bandmates' carets in the open song, where they are now. */
-  bandCarets(song: Song): { member: Member; caret: Caret }[] {
-    const out: { member: Member; caret: Caret }[] = [];
+  /** Bandmates' carets in the open song, where they are now, with their selection when they have one. */
+  bandCarets(song: Song): { member: Member; caret: Caret; range: Range | null }[] {
+    const out: { member: Member; caret: Caret; range: Range | null }[] = [];
     for (const [id, at] of Object.entries(this.carets)) {
       const member = this.members.find((m) => m.id === id);
       if (!member || id === this.myId) continue;
       const caret = caretAt(song, at);
-      if (caret) out.push({ member, caret });
+      if (caret) out.push({ member, caret, range: at.to ? rangeTo(song, caret, at.to) : null });
     }
     return out;
+  }
+
+  /** Where each bandmate online is working ("Verse, bar 5"), or null when they aren't editing. */
+  whereIs(id: string): string | null {
+    const song = this.app.songData;
+    const at = this.carets[id];
+    const caret = song && at ? caretAt(song, at) : null;
+    return caret && song ? placeOf(song, caret.bar) : null;
   }
 
   /** This device's member id in the open room (another device of the same account keeps its first id). */
@@ -271,6 +311,8 @@ export class SharedSongs {
     this.takes = null;
     this.notes = [];
     this.notesOpen = false;
+    this.bandOpen = false;
+    this.sessions = [];
     this.invites = null;
     this.readOnly = false;
   }
@@ -656,6 +698,33 @@ export class SharedSongs {
       await removeMember(s, memberId);
     } catch (e) {
       this.app.notify(e instanceof ShareError ? e.message : String(e));
+    }
+  }
+
+  /** Recent band activity in the open song (Band popover), newest first. */
+  get activity(): ActivityItem[] {
+    return activityOf({
+      song: this.app.songData,
+      sessions: this.sessions,
+      takes: this.takes ?? [],
+      notes: this.notes,
+      who: (id) => this.who(id),
+    });
+  }
+
+  /** Refresh the editing sessions for the activity list, quietly (it is a glance, not a task). */
+  async loadActivity(): Promise<void> {
+    const s = this.conn?.shared;
+    if (!s || this.state !== 'online') return;
+    try {
+      const { sessions, members } = await historyOf(s);
+      const byId = new Map(members.map((m) => [m.id, m]));
+      this.sessions = sessions.map((x) => {
+        const m = byId.get(x.user);
+        return { ...x, name: m?.name ?? 'Someone who left', color: m?.color ?? '#888888' };
+      });
+    } catch {
+      /* the list keeps what it had */
     }
   }
 
