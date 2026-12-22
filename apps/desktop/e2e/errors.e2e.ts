@@ -2,9 +2,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { join } from 'node:path';
 
-// The service worker's own requests don't pass page.route, so it would bring the files in behind the test's back.
-test.use({ serviceWorkers: 'block' });
-
 const FIXTURES = join(import.meta.dirname, '../../../packages/fixtures');
 const app = <T>(page: Page, fn: (a: any) => T) => page.evaluate(`(${fn.toString()})(window.fretline)`) as Promise<T>;
 const ready = (page: Page) => expect.poll(() => app(page, (a) => !!a.score), { timeout: 15_000 }).toBe(true);
