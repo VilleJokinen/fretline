@@ -258,6 +258,27 @@ test('imports a song, keeps it across reload, and removes it', async ({ page }) 
   await expect(library(page).locator('.title')).toHaveCount(builtins.length);
 });
 
+test('removing the open song opens another, and Undo brings it back open', async ({ page }) => {
+  const song = JSON.parse(readFileSync(join(FIXTURES, 'valid/minimal.json'), 'utf8'));
+  song.meta.title = 'Undo Remove E2E';
+  await importFile(page, 'undo-remove.json', JSON.stringify(song));
+  await expect.poll(async () => (await state(page)).title).toBe('Undo Remove E2E');
+
+  const r = row(page, 'Undo Remove E2E');
+  await r.hover();
+  await r.getByTitle('Remove from library').click();
+  await expect(r).toHaveCount(0);
+  await expect(page.locator('.toast')).toContainText('Moved Undo Remove E2E to the trash.');
+  // The removed song isn't left on screen.
+  await expect.poll(async () => (await state(page)).title).not.toBe('Undo Remove E2E');
+
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(r).toBeVisible();
+  await expect.poll(async () => (await state(page)).title).toBe('Undo Remove E2E');
+  await page.reload();
+  await expect(row(page, 'Undo Remove E2E')).toBeVisible();
+});
+
 test('an invalid song is refused at import and stays out of the library', async ({ page }) => {
   const bad = JSON.parse(readFileSync(join(FIXTURES, 'invalid/E010-bar-too-long.json'), 'utf8'));
   delete bad.$expect;
