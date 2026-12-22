@@ -105,6 +105,14 @@
     peek = false;
     hintLinger = false;
   });
+  // A new user starting in a narrow window would see no song list at all: once the startup song is
+  // in, show the library over it, until they open a song or close it.
+  let startupChecked = false;
+  $effect(() => {
+    if (startupChecked || !app.score) return;
+    startupChecked = true;
+    if (narrow && !app.entries.some((e) => e.source !== 'shared' && e.source !== 'builtin')) peek = true;
+  });
 
   // Our own menus call preventDefault first. Elsewhere in the packaged desktop app the webview's
   // Back/Reload menu is noise, so it is suppressed; the web build and dev builds keep the native one,
@@ -141,6 +149,7 @@
   bind:innerWidth={width}
   bind:innerHeight={height}
   onkeydown={(e) => app.handleKey(e)}
+  onfocus={() => void app.account.backFromCheckout()}
   oncontextmenu={onContextMenu}
   ondragover={(e) => {
     e.preventDefault();

@@ -79,8 +79,11 @@ export interface Settings {
     /** Fret numbers in the tab take their string's colour. */
     tabStringColors: boolean;
   };
-  /** Library list order, and whether the bundled example songs are listed. */
-  library: { sort: LibrarySort; showExamples: boolean };
+  /**
+   * Library list order, whether the bundled example songs are listed, and whether the test songs
+   * among them (technique sheets with no difficulty) are: a developer setting, off in release builds.
+   */
+  library: { sort: LibrarySort; showExamples: boolean; showTestSongs: boolean };
   shortcuts: Partial<Record<string, string>>;
   /** Who you are in shared projects (docs/22#identity): made on first run, no account. */
   profile: Profile;
@@ -147,6 +150,13 @@ export const TRAINER_N_RANGE = [1, 20] as const;
 export const DAILY_MINUTES_RANGE = [0, 600] as const;
 export const GOAL_BPM_RANGE = [20, 400] as const;
 
+/**
+ * The test songs (docs/11) are listed by default only in dev builds and in builds made with
+ * `VITE_TEST_SONGS=1` (the e2e build). Everyone else turns them on in Settings → General → Developer.
+ */
+const env = (import.meta as { env?: Record<string, unknown> }).env;
+export const TEST_SONGS_DEFAULT = !!env?.DEV || env?.VITE_TEST_SONGS === '1';
+
 export const DEFAULT_SETTINGS: Settings = {
   version: 1,
   theme: 'dark',
@@ -186,7 +196,7 @@ export const DEFAULT_SETTINGS: Settings = {
     harmonize: false,
     tabStringColors: false,
   },
-  library: { sort: 'newest', showExamples: true },
+  library: { sort: 'newest', showExamples: true, showTestSongs: TEST_SONGS_DEFAULT },
   shortcuts: {},
   // Placeholder: mergeSettings makes the real id (random) the first time.
   profile: { id: '', name: '', color: PROFILE_COLORS[0] },
@@ -293,6 +303,7 @@ export function mergeSettings(stored: unknown): Settings {
     library: {
       sort: pick(library.sort, oneOf(...LIBRARY_SORTS), d.library.sort),
       showExamples: pick(library.showExamples, isBool, d.library.showExamples),
+      showTestSongs: pick(library.showTestSongs, isBool, d.library.showTestSongs),
     },
     shortcuts,
     profile: normalizeProfile(s.profile),

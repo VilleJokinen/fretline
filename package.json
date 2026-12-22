@@ -24,7 +24,7 @@
     "bench": "bun bench/convert.ts",
     "bench:gate": "bun bench/perf-gate.ts",
     "bench:update": "bun bench/perf-gate.ts --update",
-    "bench:e2e": "bun run build:web && bun bench/e2e.ts",
+    "bench:e2e": "VITE_TEST_SONGS=1 bun run build:web && bun bench/e2e.ts",
     "gen:fixtures": "bun packages/fixtures/scripts/generate-long.ts",
     "build:mcp": "cd packages/mcp-server && bun run build",
     "dev:sync": "cd apps/sync && bun run dev",

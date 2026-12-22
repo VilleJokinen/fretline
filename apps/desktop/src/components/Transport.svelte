@@ -276,15 +276,19 @@
   .tall {
     height: 36px;
   }
+  /* A fixed width, so selecting a part (the label grows from "Loop" to its name) doesn't shift the
+     controls after it. */
   .loop {
     display: flex;
     align-items: center;
+    justify-content: center;
     gap: 6px;
+    width: 200px;
   }
   /* Long section names must not push the dock onto a second line mid-practice. */
   .clip {
     display: block;
-    max-width: 200px;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -446,6 +450,7 @@
   :global(.app.phone) .loop {
     flex: 1 1 44px;
     justify-content: center;
+    width: auto;
     min-width: 44px;
   }
   :global(.app.phone) .clip {
@@ -495,8 +500,8 @@
     .long {
       display: none;
     }
-    .clip {
-      max-width: 120px;
+    .loop {
+      width: 140px;
     }
   }
 </style>

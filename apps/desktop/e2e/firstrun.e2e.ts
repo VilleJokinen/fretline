@@ -50,3 +50,18 @@ test('the library starts with Open a demo song and Import a file, demos listed a
   await library.getByRole('button', { name: 'Open a demo song' }).click();
   await expect.poll(() => app(page, (a) => a.current?.title)).toBe('Glass Harbor');
 });
+
+test('a new user in a narrow window still sees the song list, over the demo', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 700 });
+  await page.goto('/');
+  await expect.poll(() => app(page, (a) => !!a.score), { timeout: 15_000 }).toBe(true);
+  const library = page.locator('.library');
+  await expect(library).toBeVisible();
+  await expect(library.getByRole('button', { name: 'Open a demo song' })).toBeVisible();
+  // Opening a song puts it away; it doesn't come back by itself.
+  await library.locator('li', { hasText: 'Iron Gate Gallop' }).locator('.row').click();
+  await expect(library).toHaveCount(0);
+  await page.reload();
+  await expect.poll(() => app(page, (a) => !!a.score), { timeout: 15_000 }).toBe(true);
+  await expect(library).toBeVisible(); // still no songs of their own: shown again at start
+});

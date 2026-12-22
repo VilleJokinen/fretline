@@ -121,6 +121,24 @@ test('loop needs a selected range first, then toggles', async ({ page }) => {
   await expect.poll(() => loop.evaluate((b) => b.classList.contains('on'))).toBe(false);
 });
 
+for (const width of [1400, 1100]) {
+  test(`selecting a part doesn't move the buttons after Loop (${width} px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await openSong(page, 'Glass Harbor');
+    await page.evaluate(() => (window as any).fretline.clearLoop());
+    const loop = page.getByTitle(/^Toggle loop/);
+    const slower = page.getByRole('button', { name: 'Slower' });
+    const before = [(await loop.boundingBox())!.width, (await slower.boundingBox())!.x];
+    await page
+      .getByRole('group', { name: /^Sections/ })
+      .getByRole('button')
+      .nth(1)
+      .click();
+    await expect(loop).not.toHaveText('Loop');
+    expect([(await loop.boundingBox())!.width, (await slower.boundingBox())!.x]).toEqual(before);
+  });
+}
+
 test('loops a section at half speed', async ({ page }) => {
   await openSong(page, 'Glass Harbor');
   const sections = await page.evaluate(() => (window as any).fretline.timeline.sections.map((s: any) => [s.firstBar, s.lastBar]));
@@ -162,7 +180,7 @@ test('the tag dropdown filters the library and the chip clears it', async ({ pag
 
 test('a narrow window hides the library; the top bar button shows it over the score', async ({ page }) => {
   // Opening a song puts the library away again: let the startup song open first, or it can close the library under the click.
-  await expect.poll(async () => (await state(page)).title).toBeTruthy();
+  await expect.poll(async () => (await state(page)).score, { timeout: 15_000 }).toBe(true);
   await page.setViewportSize({ width: 1024, height: 640 });
   await expect(library(page)).toHaveCount(0);
   await page.getByRole('button', { name: 'Library', exact: true }).click();

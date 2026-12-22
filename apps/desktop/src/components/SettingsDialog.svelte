@@ -32,6 +32,7 @@
   import ExtensionHelp from './ExtensionHelp.svelte';
   import HelpSection from './HelpSection.svelte';
   import type { App } from '../app.svelte.ts';
+  import { checkoutUrl, manageUrl, type Plan } from '../account/checkout.ts';
   import type { AdvanceRule, OnBad, OnTarget } from '../practice/speedTrainer.ts';
   import { DAILY_MINUTES_RANGE, LATENCY_RANGE, TRAINER_N_RANGE, TRAINER_PERCENT_RANGE, TRAINER_STEP_RANGE, type ExportFormat, type TrainerSettings } from '../settings/settings.ts';
   import { BUILTIN_SOUNDFONT, PACK, soundFontLabel } from '../player/soundfonts.ts';
@@ -101,6 +102,17 @@
   $effect(() => {
     if (current === 'account' && account.status === 'signedIn') void account.refresh(true);
   });
+  // Buying and managing the plan (docs/31): the checkout opens in the browser; coming back to the
+  // window fetches the new certificate.
+  const bandsActive = $derived(account.bandsUntil !== null && account.bandsUntil > Date.now());
+  function buy(p: Plan) {
+    const id = account.accountId;
+    if (id) void account.openPage(checkoutUrl(p, id));
+  }
+  function manage() {
+    const id = account.accountId;
+    if (id) void account.openPage(manageUrl(id));
+  }
   const current = $derived(sections.includes(section) ? section : 'general');
   function go(s: SettingsSection) {
     if (s !== 'audio') closeCalibration();
@@ -428,6 +440,13 @@
           (v) => app.updateSettings((s) => (s.display.practiceHint = v)),
           'Shows how to loop a part and slow it down above the score, until you have done it once or press Got it.',
         )}
+        <h4>Developer</h4>
+        {@render toggle(
+          'Show test songs',
+          app.settings.library.showTestSongs,
+          (v) => app.updateSettings((s) => (s.library.showTestSongs = v)),
+          'Lists the technique sheets the app is tested with (All Techniques, Minimal, Tuplets and Dots, …) among the demo songs.',
+        )}
       {:else if current === 'audio'}
         <h4>Sounds</h4>
         <div class="sounds" role="radiogroup" aria-label="Sounds">
@@ -733,6 +752,27 @@
             </span>
             <button onclick={() => void account.signOut()} disabled={account.busy}>Sign out</button>
           </div>
+          <h4>Plan</h4>
+          <p class="sub">
+            {#if account.pro}Pro is yours on every computer you sign in on, and keeps working offline.{:else}Pro adds recording and takes, transcription, WAV
+              export, and practice history and stats. One payment, yours to keep.{/if}
+            {#if !bandsActive}Bands hosts your band's shared songs for the whole band, paid yearly.{/if}
+          </p>
+          <div class="actions">
+            {#if !account.pro}
+              <button class="primary" onclick={() => buy('pro')} disabled={account.busy || !account.accountId}>Get Pro</button>
+            {/if}
+            {#if !bandsActive}
+              <button class={account.pro ? 'primary' : ''} onclick={() => buy('bands')} disabled={account.busy || !account.accountId}>Get Bands</button>
+            {/if}
+            {#if account.pro || account.bandsUntil !== null}
+              <button onclick={manage} disabled={!account.accountId}>Manage subscription</button>
+            {/if}
+            <button onclick={() => void account.restore()} disabled={account.busy}>Restore purchase</button>
+          </div>
+          {#if account.awaitingPurchase}
+            <p class="sub" role="status">Finish the purchase in your browser. The plan updates when you come back here.</p>
+          {/if}
           {#if account.sessions.length}
             <h4>Signed-in devices</h4>
             {#each account.sessions as s (s.id)}
@@ -795,7 +835,10 @@
             </div>
           {/if}
         {:else}
-          <p class="sub">Optional. An account is only needed for Pro and Bands. Everything else works without one.</p>
+          <p class="sub">
+            Optional. An account is only needed for Pro and Bands. Everything else works without one. To get Pro or Bands, sign in first: the
+            purchase is tied to your account, so it works on every computer you sign in on.
+          </p>
           {#if !account.hasServer}
             <p class="sub">
               Accounts need a server. Set one under <button class="link" onclick={() => go('sharing')}>Sharing</button>.

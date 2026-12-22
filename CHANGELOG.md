@@ -8,6 +8,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 - Cloud backup with Pro or Bands: your own songs are backed up to the sync server when they change, and come back on a new computer or after the browser's storage was cleared. Settings → Account shows the last backup and has Back up now and Restore. A song changed on two devices keeps both versions. The backup is in Download my data and is deleted with the account.
 - Sync server: Pro and Bands bought through Polar unlock on the account. A signed Polar webhook sets the entitlements (purchase, renewal, cancellation, past due with a 7-day grace, revocation, refunds), finds the account by the checkout's account id or the email, and a purchase made before signing up is picked up at the first sign-in.
+- Settings → Account → Plan: Get Pro, Get Bands, Manage subscription and Restore purchase. Checkout opens in your browser, and the plan updates when you come back to the app. The store address is still a placeholder.
 - Pro gating, switched off until launch (docs/31): recording, transcription, WAV export of the mix and the practice stats panel can ask for Pro, with an upgrade prompt. Existing takes always play and export, and practice keeps being recorded for everyone.
 - Settings → About: version, copyright and licence, and a searchable list of every third-party component in the build with its licence text and notices.
 - `THIRD_PARTY_NOTICES.txt` with the licence texts and notices of everything Fretline ships (npm packages, Rust crates, the Basic Pitch model and its NOTICE, alphaTab with its source link, the Bravura font, the SONiVOX SoundFont, TinySoundFont and SFZero, and the Bun runtime in the MCP server binary). Generated at build time, installed next to the app, served with the web build, and attached to the MCP server release and the `.mcpb`.
@@ -23,12 +24,15 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 ### Changed
 
 - Every download address (updates, MCP server, sound pack) now comes from one file, `downloads.json`. Downloads still come from GitHub Releases; once an own download host is set there, the app tries it first and falls back to GitHub.
+- The six test songs (All Techniques, Minimal, Tuplets and Dots and the other technique sheets) are no longer listed; Settings → General → Developer → Show test songs brings them back.
+- A new user starting in a narrow window (under 1100 px) sees the song list over the demo, instead of no list at all.
 - A new library opens the Glass Harbor demo instead of a technique sheet, and lists the playable demos before the technique sheets.
 - The desktop welcome dialog starts with opening a demo or importing a file; better sounds and connecting Claude follow, both marked optional.
 - Loop and Trainer pressed with no bars selected now say to click a section at the bottom.
 
 ### Fixed
 
+- The Loop button keeps its width when a part is selected, so the speed and Trainer buttons no longer jump sideways.
 - The score no longer gains a sideways scrollbar when it grows taller than the view at startup.
 - Settings → Help → Report a problem: builds a short report (app version, system, audio setup, recent errors, last crash) that you read and can edit, then Copy or Email support. Nothing is sent automatically. The support address is still a placeholder.
 - Crash capture: Rust panics go to `logs/crash.log`, and JS errors, unhandled rejections and console warnings to `logs/app.log` (the browser build keeps recent errors in the browser). Emails, tokens and user names in paths are removed before anything is written. After a crash, the next start offers to report it.

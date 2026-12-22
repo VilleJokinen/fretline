@@ -182,6 +182,9 @@ export class TauriTokens implements TokenStore {
   saveExport(text: string): Promise<string> {
     return invoke<string>('account_export_save', { text });
   }
+  openPage(url: string): Promise<void> {
+    return invoke('account_open_page', { url });
+  }
 }
 
 /** Heartbeat state goes to the Rust shell, which writes runtime/app.json; MCP commands come back. */

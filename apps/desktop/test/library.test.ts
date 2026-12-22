@@ -129,3 +129,30 @@ describe('search', () => {
     expect(searchLibrary(lib, 'qqq')).toEqual([]);
   });
 });
+
+describe('test songs', () => {
+  test('the six technique sheets are test songs; demos, imports and shared songs are not', async () => {
+    const { isTestSong } = await import('../src/library/library.ts');
+    const { readdirSync, readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const dir = join(import.meta.dir, '../../../packages/fixtures/valid');
+    const entries = readdirSync(dir)
+      .filter((f) => f.endsWith('.json'))
+      .map((f) => {
+        const meta = JSON.parse(readFileSync(join(dir, f), 'utf8')).meta;
+        return { id: `builtin:${f}`, title: meta.title, difficulty: meta.difficulty, source: 'builtin' } as SongEntry;
+      });
+    const tests = entries.filter((e) => isTestSong(e)).map((e) => e.title);
+    expect(tests.sort()).toEqual([
+      'All Techniques',
+      'Drums: All Pieces',
+      'Minimal',
+      'Seven Strings',
+      'Tempo and Time Signature Changes',
+      'Tuplets and Dots',
+    ]);
+    const e = entries.find((x) => x.title === 'Minimal')!;
+    expect(isTestSong({ ...e, source: 'imported' })).toBe(false);
+    expect(isTestSong({ ...e, source: 'shared' })).toBe(false);
+  });
+});
