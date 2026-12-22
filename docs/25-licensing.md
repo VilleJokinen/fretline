@@ -66,7 +66,7 @@ Nothing copyleft except alphaTab (weak, file-level). Nothing non-commercial.
 | CC0-1.0 | 1 | `notify` |
 | Apache-2.0 OR LGPL-2.1-or-later OR MIT | 2 | `r-efi`; choose MIT |
 
-Notable ones by name: Tauri and its plugins (Apache-2.0/MIT), `tract-onnx` (Apache-2.0/MIT), `cpal` (Apache-2.0), `flacenc` (Apache-2.0), `ureq`, `rfd`, `serde`, `flate2` (MIT/Apache). No GPL, AGPL, SSPL, BUSL or non-commercial crate.
+Notable ones by name: Tauri and its plugins (Apache-2.0/MIT), `tract-onnx` (Apache-2.0/MIT), `cpal` (Apache-2.0), `ureq`, `rfd`, `serde`, `flate2` (MIT/Apache). No GPL, AGPL, SSPL, BUSL or non-commercial crate.
 
 ### The MCP server binary
 
