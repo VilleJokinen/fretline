@@ -36,6 +36,8 @@ Secrets, per environment (`bunx wrangler@4.173.1 secret put <NAME> --env <stagin
 | `POLAR_WEBHOOK_SECRET` | Checks a purchase webhook came from Polar | Polar → Settings → Webhooks → the endpoint's `whsec_…` secret (sandbox for staging, live for production). See [Payments](#payments-polar) |
 | `ADMIN_TOKEN` | Support tools (`scripts/admin.ts`) | `bun scripts/admin.ts token`; keep it in a password manager |
 
+`bun run setup <staging|production>` checks all of this (dry run; `--apply` creates missing databases and buckets and adds the backups bucket's expiry rule below) and lists what is left to do.
+
 Without `ENTITLEMENT_KEY` or `RESEND_API_KEY` accounts answer 503; without `POLAR_WEBHOOK_SECRET` the webhook does; without `ADMIN_TOKEN` the support tools answer 404. Each environment lists them under `secrets.required`.
 
 `ADMIN_TOKEN` also opens the operator's backup and restore calls under `/admin/` ([Upkeep, backups and restore](#upkeep-backups-and-restore-d5)); without it they answer 404 too.
