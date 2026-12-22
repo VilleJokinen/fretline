@@ -7,7 +7,7 @@
  * arrives, and `frameClock` (timing.ts) line-fits the stamps, so message jitter averages out. What
  * remains is a constant input latency, which the calibration (clicks into the input) measures.
  */
-import type { InputDevice, InputLevel, OpenedInput, RecorderBackend, RecordingInfo } from './backend.ts';
+import type { InputDevice, InputFault, InputLevel, OpenedInput, RecorderBackend, RecordingInfo } from './backend.ts';
 import type { Activations } from '@fretline/song-core';
 import { openStream } from './webInput.ts';
 import { detectPitch, historyLen } from './yin.ts';
@@ -79,7 +79,7 @@ export class WebRecorder implements RecorderBackend {
   private frames = 0;
   private recording: { chunks: Float32Array[]; stamps: [number, number][]; startFrame: number; beganAtMs: number } | null = null;
   private levelFns = new Set<(l: InputLevel) => void>();
-  private errorFns = new Set<(m: string) => void>();
+  private errorFns = new Set<(f: InputFault) => void>();
   private levelTimer = 0;
   private peak = 0;
   private sumSq = 0;
@@ -119,7 +119,11 @@ export class WebRecorder implements RecorderBackend {
       ctx.createMediaStreamSource(stream).connect(node);
       await ctx.resume();
       node.port.onmessage = (e: MessageEvent<Float32Array>) => this.onBlock(e.data);
-      stream.getAudioTracks()[0]?.addEventListener('ended', () => this.errorFns.forEach((f) => f('The input was disconnected.')));
+      stream
+        .getAudioTracks()[0]
+        ?.addEventListener('ended', () =>
+          this.errorFns.forEach((f) => f({ kind: 'deviceLost', message: 'The input was disconnected.', atMs: performance.now() })),
+        );
       this.ctx = ctx;
       this.stream = stream;
       this.node = node;
@@ -228,7 +232,7 @@ export class WebRecorder implements RecorderBackend {
     return () => this.levelFns.delete(fn);
   }
 
-  async onError(fn: (message: string) => void): Promise<() => void> {
+  async onError(fn: (fault: InputFault) => void): Promise<() => void> {
     this.errorFns.add(fn);
     return () => this.errorFns.delete(fn);
   }

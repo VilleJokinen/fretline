@@ -48,7 +48,7 @@
           <option value="">System default{rec.devices.find((d) => d.isDefault) ? ` (${rec.devices.find((d) => d.isDefault)!.name})` : ''}</option>
           {#each rec.devices as d (d.id)}<option value={d.id}>{d.name}</option>{/each}
           {#if app.settings.recording.device && !rec.devices.some((d) => d.id === app.settings.recording.device)}
-            <option value={app.settings.recording.device}>Not connected</option>
+            <option value={app.settings.recording.device}>{app.settings.recording.deviceName ?? 'Saved input'} (not connected)</option>
           {/if}
         </select>
       </label>
@@ -70,7 +70,8 @@
       <div class="meter" class:clip={clipping} role="meter" aria-label="Input level" aria-valuemin={-60} aria-valuemax={0} aria-valuenow={Math.max(-60, Math.round(db))}>
         <div class="bar" style:width="{meter * 100}%"></div>
       </div>
-      {#if rec.inputError}<p class="warn">{rec.inputError}</p>{/if}
+      {#if rec.inputError}<p class="warn" role="alert">{rec.inputError}{#if rec.reconnecting}<span class="dim"> Trying again…</span>{/if}</p>{/if}
+      {#each rec.inputNotes as note (note)}<p class="warn">{note}</p>{/each}
       {#if !rec.armedIsDrums}
       <div class="tuner" class:stale={rec.tunerStale} class:ok={inTune} data-testid="tuner" aria-live="polite">
         {#if tune}

@@ -19,6 +19,7 @@ mod recordings;
 mod runtime;
 mod share;
 mod soundfonts;
+mod spool;
 mod stats;
 mod store;
 mod transcribe;
@@ -364,8 +365,8 @@ async fn input_open(
             Arc::new(move |l| {
                 let _ = level_app.emit("recorder:level", l);
             }),
-            Arc::new(move |e| {
-                let _ = error_app.emit("recorder:error", e);
+            Arc::new(move |f| {
+                let _ = error_app.emit("recorder:error", f);
             }),
         )
     })
@@ -387,14 +388,56 @@ fn audio_clock_now() -> f64 {
     recorder::clock_ms()
 }
 
+/// Start keeping samples; with `spool` (a take id) they are also written to disk as they come.
 #[tauri::command]
-fn record_begin(rec: State<recorder::Recorder>) -> Result<f64, String> {
-    rec.begin()
+async fn record_begin(app: tauri::AppHandle, spool: Option<String>) -> Result<f64, String> {
+    blocking(move || {
+        let root = app.state::<AppState>().root.clone();
+        let target = spool.map(|id| recorder::SpoolTarget { root, id });
+        app.state::<recorder::Recorder>().begin(target)
+    })
+    .await
 }
 
 #[tauri::command]
-fn record_end(rec: State<recorder::Recorder>) -> Result<recorder::RecordingInfo, String> {
-    rec.end()
+async fn record_end(app: tauri::AppHandle) -> Result<recorder::RecordingInfo, String> {
+    blocking(move || app.state::<recorder::Recorder>().end()).await
+}
+
+/// Where a spooled take belongs and how to place it (written by the UI while recording).
+#[tauri::command]
+async fn record_spool_meta(
+    state: State<'_, AppState>,
+    id: String,
+    meta: String,
+) -> Result<(), String> {
+    let root = state.root.clone();
+    blocking(move || spool::write_meta(&root, &id, &meta)).await
+}
+
+/// Takes left on disk by a recording that was never saved (a crash, a failed save).
+#[tauri::command]
+async fn record_spools(state: State<'_, AppState>) -> Result<Vec<spool::SpoolEntry>, String> {
+    let root = state.root.clone();
+    blocking(move || Ok(spool::list(&root))).await
+}
+
+#[tauri::command]
+async fn record_spool_read(state: State<'_, AppState>, id: String) -> Result<Response, String> {
+    let root = state.root.clone();
+    blocking(move || spool::read(&root, &id).map(Response::new)).await
+}
+
+#[tauri::command]
+async fn record_spool_discard(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    let root = state.root.clone();
+    blocking(move || spool::discard(&root, &id)).await
+}
+
+/// The newest input stream faults and the open input's format, for Report a problem (docs/30).
+#[tauri::command]
+fn record_faults(rec: State<recorder::Recorder>) -> Vec<recorder::Fault> {
+    rec.faults()
 }
 
 /// The last recording's samples: mono little-endian f32, sent without JSON encoding.
@@ -1120,6 +1163,11 @@ pub fn run() {
             record_begin,
             record_end,
             record_samples,
+            record_spool_meta,
+            record_spools,
+            record_spool_read,
+            record_spool_discard,
+            record_faults,
             recording_read,
             recording_write,
             recording_delete,

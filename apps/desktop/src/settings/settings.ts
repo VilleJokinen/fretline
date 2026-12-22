@@ -96,6 +96,8 @@ export interface Settings {
   /** Recording takes (docs/16). `device`: cpal input id, null = system default. */
   recording: {
     device: string | null;
+    /** The device's name when it was picked, to find it again if its id changes (docs/16). */
+    deviceName: string | null;
     channel: InputChannel;
     /** Input device id (or "default") → offset (ms) new takes start with. */
     offsets: Record<string, number>;
@@ -205,6 +207,7 @@ export const DEFAULT_SETTINGS: Settings = {
   updates: { checkAtStartup: true, skipVersion: null },
   recording: {
     device: null,
+    deviceName: null,
     channel: 'mix',
     offsets: {},
     exportFolder: null,
@@ -324,6 +327,7 @@ export function mergeSettings(stored: unknown): Settings {
     },
     recording: {
       device: pick(recording.device, (x) => typeof x === 'string' && x.length > 0 && x.length <= 300, d.recording.device),
+      deviceName: pick(recording.deviceName, (x) => typeof x === 'string' && x.length > 0 && x.length <= 300, d.recording.deviceName),
       channel: pick(recording.channel, oneOf('mix', 'left', 'right'), d.recording.channel),
       offsets,
       exportFolder: pick(
