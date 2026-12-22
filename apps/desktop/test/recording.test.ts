@@ -168,6 +168,25 @@ describe('timing', () => {
     expect(slow.anchor).toBe(500);
   });
 
+  test('anchor estimator: the median of the last 4000 events, kept sorted as they arrive', () => {
+    const r = rng(11);
+    const a = new AnchorEstimator();
+    const all: number[] = [];
+    const naive = () => {
+      const s = all.slice(-4000).sort((x, y) => x - y);
+      const m = s.length >> 1;
+      return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
+    };
+    for (let i = 0; i < 9000; i++) {
+      // Repeats included: equal values must be removed one at a time.
+      const d = r() < 0.2 ? 5 : Math.round(r() * 100);
+      all.push(d);
+      a.add(0, d);
+      if (i % 97 === 0 || i > 8990) expect(a.anchor).toBe(naive());
+    }
+    expect(a.count).toBe(4000);
+  });
+
   test('output map prefers getOutputTimestamp', () => {
     expect(outputMap([{ contextTime: 1, performanceTime: 1050 }], 9)).toBe(50);
     expect(outputMap([{ contextTime: 0, performanceTime: 0 }], 9)).toBe(9);
