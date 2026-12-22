@@ -237,6 +237,55 @@ export class Billing {
     return { pro, bandsUntil };
   }
 
+  /**
+   * Support: give Pro, or Bands until a time, by hand. Stored as a purchase (`manual:…`) so the
+   * recompute keeps it. Returns the purchase id.
+   */
+  async grant(account: string, product: Product, until: number | null = null): Promise<string> {
+    await this.schema();
+    if (product === 'bands' && (until === null || until <= this.now())) throw new Error('Bands needs an end time in the future.');
+    const b = new Uint8Array(8);
+    crypto.getRandomValues(b);
+    const id = `manual:${[...b].map((x) => x.toString(16).padStart(2, '0')).join('')}`;
+    await this.db.run(
+      'INSERT INTO purchases (id, account, product, status, period_end, updated) VALUES (?, ?, ?, ?, ?, ?)',
+      id,
+      account,
+      product,
+      product === 'pro' ? 'paid' : 'active',
+      product === 'pro' ? null : until,
+      this.now(),
+    );
+    await this.recompute(account);
+    return id;
+  }
+
+  /**
+   * Support (refund by hand, abuse): take Pro or Bands away now, whatever gave it. Pro purchases
+   * become refunded (they stay so); Bands purchases end now. A later Polar renewal can give Bands
+   * back, as Polar is where subscriptions are cancelled.
+   */
+  async revoke(account: string, product: Product): Promise<number> {
+    await this.schema();
+    const now = this.now();
+    const r =
+      product === 'pro'
+        ? await this.db.run(
+            "UPDATE purchases SET status = 'refunded', updated = MAX(updated, ?) WHERE account = ? AND product = 'pro'",
+            now,
+            account,
+          )
+        : await this.db.run(
+            "UPDATE purchases SET status = 'revoked', period_end = MIN(COALESCE(period_end, ?), ?), updated = MAX(updated, ?) WHERE account = ? AND product = 'bands'",
+            now,
+            now - 7 * DAY,
+            now,
+            account,
+          );
+    await this.recompute(account);
+    return r.changes;
+  }
+
   /** Daily: forget old webhook ids. */
   async purge(): Promise<void> {
     await this.schema();
