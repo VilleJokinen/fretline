@@ -90,13 +90,14 @@ async function setup() {
     };
     const states: ConnectionState[] = [];
     const seen: number[] = [];
+    const own: number[] = [];
     const notices: string[] = [];
     let socket: FakeSocket | null = null;
     const c = new SharedConnection(
       shared,
       profile(name),
       {
-        song: () => seen.push(1),
+        song: (s, remote) => (remote ? seen : own).push(1),
         state: (s) => states.push(s),
         members: () => {},
         presence: () => {},
@@ -104,7 +105,7 @@ async function setup() {
       },
       () => (socket = new FakeSocket(hub)) as unknown as WebSocket,
     );
-    return { c, states, seen, notices, socket: () => socket! };
+    return { c, states, seen, own, notices, socket: () => socket! };
   };
   return { room, ownerKey, bandKey, client };
 }
@@ -130,6 +131,8 @@ describe('SharedConnection with the sync server', () => {
     expect(fretAt(b.c, 0)).toBe(7);
     expect(a.c.doc!.pending).toHaveLength(0);
     expect(b.c.doc!.seq).toBe(a.c.doc!.seq);
+    // The confirmed edit is told too, so this device's offline copy has it.
+    expect(a.own).toHaveLength(1);
   });
 
   test('a dropped member catches up and its unsent edit goes through once', async () => {

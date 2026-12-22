@@ -1,8 +1,8 @@
 # 37 — Renaming the product
 
-How the app gets its new name without anybody losing songs, settings or sign-ins. **Status: prepared, not done.** The display name is one setting; the identifiers below are untouched. The installer step in [Installed copies](#installed-copies-windows) has to be built before a renamed release goes out. The owner decides on this plan first ([Decisions](#decisions-for-the-owner)).
+How the app gets its new name without anybody losing songs, settings or sign-ins. **Status: prepared, not done.** The display name is one setting, the identifiers below stay as they are, and the installer step that replaces an old copy is built and tested on clean Windows runners ([Installed copies](#installed-copies-windows)). Still open: the name itself and the rest of the [decisions](#decisions-for-the-owner).
 
-Facts about the installers were read from the Tauri 2.13.0 bundler's templates (`installer.nsi`, `main.wxs`) and the plugins in `Cargo.lock`. A renamed installer has been built and read, but not installed yet: that is what the [test list](#4-test-on-an-installed-copy) is for.
+Facts about the installers were read from the Tauri 2.13.0 bundler's templates (`installer.nsi`, `main.wxs`) and the plugins in `Cargo.lock`. A test installs renamed installers over published releases on clean GitHub runners ([results](#what-the-installer-test-showed)).
 
 ## How the display name works
 
@@ -33,7 +33,7 @@ Facts about the installers were read from the Tauri 2.13.0 bundler's templates (
 | App identifier `fi.villejokinen.fretline` (`tauri.conf.json`, `paths.rs`, `data-dir.ts`) | **Keep** | See [below](#the-app-identifier) |
 | `fretline.exe` (the crate name) | **Keep** | The installer looks for a running app and points shortcuts by this name. Task Manager's details tab is the only place it shows. Could change later with `mainBinaryName`; the installer deletes the old exe in the same folder |
 | `productName` (install folder, Start menu, Apps list, uninstall entry, installer file name) | **Change** with the name, with the installer step | [Installed copies](#installed-copies-windows) |
-| MSI upgrade code (made from `productName`) | **Keep**, by writing it down in the rename release | Otherwise Windows sees a different product and installs next to the old one |
+| MSI upgrade code | **Keep**: written down in `tauri.conf.json`, so it no longer follows `productName` | Otherwise Windows sees a different product and installs next to the old one |
 | Credential Manager service `Fretline account` | **Keep** | Everybody signed in would be signed out. It shows only inside Windows' Credential Manager |
 | `FRETLINE_HOME`, `FRETLINE_ADMIN_TOKEN` | **Keep** | The app and the MCP server would look in different folders; people set it by hand |
 | `Downloads\<name>` export folder | **Change** (it follows the name already) | Nothing is lost: old exports stay in the old folder, new ones go to the new. A folder picked in Settings is untouched |
@@ -111,32 +111,35 @@ A new identifier makes sense only for a separate product that starts empty. If t
 
 ## Installed copies (Windows)
 
-This is the one part of the rename that breaks without extra work.
+Without extra work a rename breaks here. Both installers handle it now, and nothing in them has to be edited in the rename release.
 
-**NSIS (the normal install).** Everything the installer uses to recognise an earlier version contains `productName`: the folder `%LOCALAPPDATA%\Fretline`, the uninstall entry `…\Uninstall\Fretline` and the key `Software\villejokinen\Fretline`. A renamed update arrives through the updater, finds none of them and **installs a second app next to the old one**. The new one starts and shows the same library, since the data folder is the same. But the old app, its shortcuts and its entry in Apps stay. Two dangers follow:
+**NSIS (the normal install).** Everything the installer uses to recognise an earlier version contains `productName`: the folder `%LOCALAPPDATA%\Fretline`, the uninstall entry `…\Uninstall\Fretline` and the key `Software\villejokinen\Fretline`. A renamed update arrives through the updater, finds none of them and would install a second app next to the old one, on the same library. Two dangers would follow:
 
 - someone opens the old shortcut, and the old version works on a library the new one has written;
 - someone tidies up by uninstalling the old app with "delete the application data" ticked, which **deletes the library both share**.
 
-So the rename release must remove the old copy itself. Tauri's `bundle.windows.nsis.installerHooks` takes a script for this. In `NSIS_HOOK_PREINSTALL`, when `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Fretline` exists:
+So the installer removes the old copy itself: `src-tauri/windows/installer-hooks.nsh`, set as `bundle.windows.nsis.installerHooks`. **While the name is still Fretline the hook compiles to nothing**, so an ordinary update can't remove itself. Under another name, before any file is copied:
 
-1. Read `InstallLocation` and `UninstallString`. Go on only if that folder holds `fretline.exe`.
-2. Run the old uninstaller silently and wait: `uninstall.exe /S _?=<folder>`, **without** `/UPDATE`. Silent mode leaves the app data alone. `/UPDATE` would leave dead shortcuts behind.
-3. Delete what `_?=` leaves: `uninstall.exe` and the folder, if empty.
-4. Remember whether there was a desktop shortcut, so nobody gets one they had removed.
-5. If the uninstaller fails, install anyway and leave the old copy.
+1. It reads the folder from the old uninstall entry, and goes on only if the publisher matches and the folder holds `fretline.exe`.
+2. If the old app is running, it is closed the way an ordinary update does it: without asking in an update, after asking when the installer was started by hand. If it can't be closed, or the user says no, the installation stops and nothing has changed.
+3. It runs the old uninstaller silently and waits. Silent mode leaves the app data alone. It doesn't pass `/UPDATE`, which would leave dead shortcuts behind.
+4. It deletes what the uninstaller can't delete itself, `uninstall.exe` and the folder, if empty. Files the user put there stay.
+5. If the uninstaller is missing or fails, the new version is installed anyway and the old copy stays whole. The next update tries again.
+6. The new copy gets the shortcuts the old one had. Nobody gets a desktop shortcut they had removed.
 
-It must run before the new file association is written, because the old uninstaller removes `.fretline`. Pins to the taskbar and Start are lost; say so in the release notes. An old installation in a custom folder is removed too, and the new one goes to the default folder.
+It runs before the new file association is written, because the old uninstaller removes `.fretline`. Pins to the taskbar and Start are lost; say so in the release notes. An old installation in a custom folder is removed too, and the new one goes to the default folder.
 
-Keep the hook in every later release: people skip versions.
+Never remove the hook from a later release (people skip versions), and never change the old name in it. If the app is renamed a second time, the hook has to look for both earlier names.
 
-**MSI.** The upgrade code is made from `productName`. Set today's value in `bundle.windows.wix.upgradeCode`: `992d8784-4de9-5fb6-a93e-c010b1aef710`, computed as Tauri does and the same as in a locally built MSI. Then Windows replaces the old version by itself. Check it against a published MSI first (`tauri inspect wix-upgrade-code` prints it before the rename).
+**MSI.** Tauri makes the upgrade code from `productName`. Today's value is written down in `bundle.windows.wix.upgradeCode`, so Windows replaces the old version by itself. It would still leave dead shortcuts: during an upgrade the old MSI keeps its shortcuts for the new one to overwrite, and under another name nothing does. `src-tauri/windows/old-name.wxs` removes them and the old folder, if empty, and keeps the desktop shortcut only for people who had one. It checks the name at install time and does nothing while that is Fretline. The rules for the hook hold for this file too.
+
+**Not covered: a renamed `-setup.exe` started by hand on a computer with the old MSI install.** Removing an MSI needs administrator rights, which this installer doesn't ask for, so both copies stay. The updater never does this: an MSI install gets MSI updates.
 
 **MSIX.** The package identity comes from a name reserved in Partner Center and can't change after publishing. Nothing is published, so reserve the final name and never publish under the working name. `Application Id="Fretline"` can change until the first upload, then stays.
 
 **File type.** The name "Fretline song" is also the registry entry for `.fretline`. The new installer writes its own and points the extension to it. If a user chose an app for the extension by hand, Windows may ask once.
 
-**Publisher.** Apps shows "villejokinen", from the identifier. Setting `bundle.publisher` changes the registry key above, so do it in the rename release or not at all.
+**Publisher.** Apps shows "villejokinen", from the identifier. Setting `bundle.publisher` changes the registry key above, and the hook recognises the old copy by this publisher, so do it in the rename release or not at all, never before.
 
 ## Rename checklist
 
@@ -144,7 +147,7 @@ Keep the hook in every later release: people skip versions.
 
 - [ ] The name is cleared and the domains are bought; the Partner Center name is reserved.
 - [ ] The decisions below are made.
-- [ ] The NSIS hook and the pinned upgrade code are built, and tested with a test name.
+- [ ] The **Installer test** workflow passes. Start it by hand: it runs by itself only when the hook changes.
 
 ### 2. Edit
 
@@ -167,15 +170,16 @@ Keep the hook in every later release: people skip versions.
 
 ### 4. Test on an installed copy
 
+The **Installer test** workflow covers the install folder, entries, shortcuts, file type and library ([results](#what-the-installer-test-showed)). This list is what it can't.
+
 On a computer or virtual machine that isn't the developer's own, with a backup of the data folder. Install the last release under the old name, sign in, add a song with a take, change a setting, connect Claude Desktop and Claude Code. Then update to the renamed build through the updater.
 
-- [ ] One app in Apps, one in the Start menu, no dead shortcuts, the old folder is gone.
+- [ ] The updater itself offers and installs the renamed version.
 - [ ] Songs, takes, stats, settings, sounds and the sign-in are there.
 - [ ] Double-clicking an old `.fretline` file opens it; an old `.fretline-backup` restores in the browser version.
 - [ ] Claude Desktop (extension not reinstalled) and Claude Code still list the songs.
-- [ ] The next update after the rename installs over it.
-- [ ] Uninstall without "delete the application data", install again: the library is still there.
-- [ ] The same from an MSI install, from a custom install folder, and from a version two releases back.
+- [ ] Started by hand with the old app open: the installer asks first, and Cancel changes nothing.
+- [ ] Pinned taskbar and Start icons: none is left dead.
 - [ ] A shared song between an old and a renamed app.
 - [ ] Browser version: a library made before the change opens after it, at the same address.
 
@@ -195,13 +199,35 @@ Run on 2026-12-22 in a scratch copy with the name "Testname": the web app, websi
 
 In the Windows app only `Fretline account` (kept on purpose) and a comment inside `downloads.json` hold the old name.
 
-The installers came out as `Testname_0.13.0_x64-setup.exe` and `.msi`. They confirm the problem above: the NSIS script's keys use `Testname`, and the MSI's upgrade code changed from `992d8784-…` to `064195f5-…`, so neither recognises an installed Fretline. They were not installed. Screenshots and images were not regenerated.
+The installers came out as `Testname_0.13.0_x64-setup.exe` and `.msi`. They confirm the problem above: the NSIS script's keys use `Testname`, and the MSI's upgrade code changed from `992d8784-…` to `064195f5-…`, so neither recognised an installed Fretline. The installer step was built after this trial. Screenshots and images were not regenerated.
+
+## What the installer test showed
+
+Run on 2026-12-23 on clean GitHub Windows runners, with installers built as "Fretline" and "Testname", version 0.99.0. All cases passed:
+
+| Case | Installed first | Then |
+|---|---|---|
+| `same-name` | v0.13.0 | An ordinary update. The uninstaller didn't run |
+| `rename` | v0.13.0 | The renamed update, with the updater's arguments; one more update; uninstall; install again |
+| `custom-folder` | v0.13.0 in a folder with a space, holding a file of the user's | The renamed update. Only the user's file stayed there |
+| `app-running` | v0.13.0, open | The renamed update. The old app was closed and the new one started |
+| `uninstaller-fails` | v0.13.0 with a broken, then a missing uninstaller | The renamed update installed next to a whole old copy. With the uninstaller back, the next update removed it |
+| `two-versions-back` | v0.11.0 | The renamed installer, silently |
+| `msi-same-name` | v0.13.0 MSI | An ordinary MSI update |
+| `msi-rename` | v0.13.0 MSI | The renamed MSI |
+| `msi-custom-folder` | v0.13.0 MSI in another folder, desktop shortcut removed | The renamed MSI |
+
+Each case checked the entries in Apps, that no shortcut is dead, that the desktop shortcut is there only if it was before, that `.fretline` opens the installed app, and that a song, a take and other files in both data folders are unchanged byte for byte. The renamed cases also checked that the old folder is gone. The MSIs of v0.13.0 and v0.11.0 carry the upgrade code written down in `tauri.conf.json`.
+
+Not shown by this test: the updater's own download and signature check, the installer's windows when started by hand, sign-in, Claude, and taskbar pins. Those are in the [test list](#4-test-on-an-installed-copy).
 
 ## Decisions for the owner
 
-1. **The app identifier**: keep it (recommended).
-2. **The file extension**: keep `.fretline` for the rename (recommended), and decide later about a new one for new files.
-3. **The installer step**: build and test the hook described above before the rename release (needed, not optional).
-4. **The web app's address**: whether it moves with the rename, and how long the old one stays up. At least a year is suggested.
-5. **Cloudflare names and the server's domain**: pick them before the first production deploy, while they are free to change.
-6. **Publisher name** in Windows' Apps list: a proper name instead of "villejokinen", in the rename release.
+Decided on 2026-12-22: keep the app identifier, keep `.fretline`, and build the installer step.
+
+Open:
+
+1. **The name.**
+2. **The web app's address**: whether it moves with the rename, and how long the old one stays up. At least a year is suggested.
+3. **Cloudflare names and the server's domain**: pick them before the first production deploy, while they are free to change.
+4. **Publisher name** in Windows' Apps list: a proper name instead of "villejokinen", in the rename release.

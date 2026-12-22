@@ -141,6 +141,7 @@ export class BackingSession {
       this.peaks.clear();
       this.decoding.clear();
       this.decodeGens.clear();
+      this.broken.clear();
       this.clips = emptyClips();
       this.undoStack = [];
       this.redoStack = [];
@@ -181,12 +182,19 @@ export class BackingSession {
     }
   }
 
+  /**
+   * Clips whose audio couldn't be decoded. Not tried again until the song is reopened, the clip is
+   * muted and unmuted, or an export needs it: `apply` runs after every try, so it would never stop.
+   */
+  private readonly broken = new Set<string>();
+
   /** Decode a clip's audio if it isn't loaded or loading. */
   private ensureDecoded(c: Clip): Promise<void> {
     const songId = this.songId;
     if (!songId || this.buffers.has(c.id)) return Promise.resolve();
     const running = this.decoding.get(c.id);
     if (running) return running;
+    this.broken.delete(c.id);
     const gen = ++this.decodeGen;
     this.decodeGens.set(c.id, gen);
     const current = () => this.decodeGens.get(c.id) === gen;
@@ -203,7 +211,10 @@ export class BackingSession {
           this.peaks.set(c.id, computePeaks(chans));
         }
       } catch (e) {
-        if (songId === this.songId) this.message = `Couldn't load ${c.name}: ${errText(e)}`;
+        if (songId === this.songId) {
+          this.message = `Couldn't load ${c.name}: ${errText(e)}`;
+          if (current()) this.broken.add(c.id);
+        }
       } finally {
         if (current()) {
           this.decoding.delete(c.id);
@@ -226,6 +237,7 @@ export class BackingSession {
   apply(): void {
     const audible = new Set(audibleClips(this.list).map((c) => c.id));
     for (const id of [...this.buffers.keys()]) if (!audible.has(id)) this.buffers.delete(id);
+    for (const id of [...this.broken]) if (!audible.has(id)) this.broken.delete(id);
     for (const id of [...this.decoding.keys()])
       if (!audible.has(id)) {
         this.decoding.delete(id);
@@ -236,7 +248,7 @@ export class BackingSession {
       if (!audible.has(c.id)) continue;
       const buffer = this.buffers.get(c.id);
       if (buffer) voices.push({ clip: c, buffer });
-      else void this.ensureDecoded(c);
+      else if (!this.broken.has(c.id)) void this.ensureDecoded(c);
     }
     this.player.songEndMs = this.app.timeline?.totalMs ?? Infinity;
     this.player.setVoices(voices);

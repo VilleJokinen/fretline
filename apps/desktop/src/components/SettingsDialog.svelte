@@ -113,7 +113,7 @@
   }
   function manage() {
     const id = account.accountId;
-    if (id) void account.openPage(manageUrl(id));
+    if (id) void account.openPage(manageUrl(id), false);
   }
   const current = $derived(sections.includes(section) ? section : 'general');
   function go(s: SettingsSection) {
@@ -957,7 +957,7 @@
         <h4>Privacy</h4>
         <p class="sub">
           Shared songs, their takes and edit history are kept on the sync server you set above, in the EU, until the song’s owner deletes it. Your name and
-          colour are shown to bandmates. Leaving a shared song removes you from it; the owner’s Leave deletes the song, its takes and history for everyone.
+          colour are shown to bandmates. Leaving a shared song takes you out of its band and all the band’s songs; when the owner removes a song, it goes for everyone with its takes and history.
           Personal songs never leave your device.
         </p>
       {:else if current === 'shortcuts'}

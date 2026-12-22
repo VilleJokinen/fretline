@@ -42,7 +42,9 @@ export async function handleBilling(req: Request, parts: string[], env: BillingE
     const billing = new Billing(d1(env.ACCOUNTS), () => now);
     if (await billing.seen(check.id)) return json({ ok: true, duplicate: true }, 202);
     const outcome = await handlePolarEvent(ev, billing, parseProducts(env.POLAR_PRODUCTS), now);
-    await billing.markSeen(check.id, ev.type, outcome);
+    // Not remembered for a product this server doesn't know: once POLAR_PRODUCTS is right, Polar's
+    // "redeliver" (the same id) must count, or the buyer never gets what they paid for.
+    if (outcome !== 'ignored:product') await billing.markSeen(check.id, ev.type, outcome);
     console.log(`polar webhook ${ev.type.slice(0, 40)}: ${outcome}`);
     return json({ ok: true, outcome }, 202);
   } catch {

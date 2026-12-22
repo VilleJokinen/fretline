@@ -55,6 +55,9 @@ export interface SharedSong {
   band?: { owner: string; color: string; members: number };
 }
 
+/** The title of a record whose song this device hasn't seen yet. */
+export const UNTITLED = 'Shared song';
+
 /** The signed-in account's session, for calls that need one (docs/29). */
 export interface Session {
   server: string;
@@ -214,7 +217,7 @@ const recordsOf = (server: string, r: RoomEntry, profile: Profile): SharedSong[]
     room: r.room,
     song: s.id,
     key: r.key,
-    title: 'Shared song',
+    title: UNTITLED,
     role: r.member.role,
     addedAt: Date.now(),
     ...(r.member.id !== profile.id ? { me: r.member.id } : {}),
@@ -247,7 +250,7 @@ export async function addToRoom(base: SharedSong, song: Song, songId = randomId(
 /** Another song of a room this device has a key for: a record for it, same key and role. */
 export function sibling(base: SharedSong, song: string, seq: number): SharedSong {
   const { seen: _s, changedBy: _b, changedAt: _a, artist: _r, ...rest } = base;
-  return { ...rest, id: sharedId(base.room, song), song, title: 'Shared song', addedAt: Date.now(), latest: seq };
+  return { ...rest, id: sharedId(base.room, song), song, title: UNTITLED, addedAt: Date.now(), latest: seq };
 }
 
 /** Join with an invite: one record per song in the room. */
@@ -315,6 +318,10 @@ export const transferRoom = async (s: SharedSong, member: string) =>
 
 const takeUrl = (s: SharedSong, take: string) => `${s.server}/api/rooms/${s.room}/takes/${s.song}/${take}`;
 
+/** JSON for a header, which carries only ASCII safely: a name like “日本” would make `fetch` throw. */
+export const headerJson = (v: unknown) =>
+  JSON.stringify(v).replace(/[^\x20-\x7e]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+
 /** Upload a take's audio (FLAC, or WAV from a take the encoder can't read) with its details. */
 export async function uploadTake(
   s: SharedSong,
@@ -328,7 +335,7 @@ export async function uploadTake(
   try {
     res = await fetch(takeUrl(s, id), {
       method: 'PUT',
-      headers: { Authorization: `Bearer ${s.key}`, 'X-Take': JSON.stringify(meta), 'Content-Type': type },
+      headers: { Authorization: `Bearer ${s.key}`, 'X-Take': headerJson(meta), 'Content-Type': type },
       body: audio as BodyInit,
     });
   } catch {
@@ -417,9 +424,12 @@ export const removeMember = (s: SharedSong, id: string) => call<unknown>(roomUrl
 
 export const renameMe = (s: SharedSong, profile: Profile) => call<{ member: Member }>(roomUrl(s, 'me'), 'POST', { key: s.key, profile });
 
-/** Leave a shared song (the owner deletes it for everyone instead). */
-export async function leaveShared(s: SharedSong, profile: Profile): Promise<void> {
-  if (s.role === 'owner') await call(`${s.server}/api/rooms/${s.room}`, 'DELETE', { key: s.key });
+/**
+ * Leave the room of a shared song, with all its songs. The owner can't leave: they take the song out
+ * for everyone, and the last one (`others` false) takes the room with it.
+ */
+export async function leaveShared(s: SharedSong, profile: Profile, others = false): Promise<void> {
+  if (s.role === 'owner') await call(others ? roomUrl(s, 'songs', s.song) : `${s.server}/api/rooms/${s.room}`, 'DELETE', { key: s.key });
   else await call(`${s.server}/api/rooms/${s.room}/members/${s.me ?? profile.id}`, 'DELETE', { key: s.key });
 }
 
@@ -586,7 +596,8 @@ export class SharedConnection {
           this.restart();
           return;
         }
-        if (!own) this.hooks.song(this.doc.song, true);
+        // Our own batch confirmed: nothing new to show, but the offline copy follows it.
+        this.hooks.song(this.doc.song, !own);
         return;
       }
       case 'reject':

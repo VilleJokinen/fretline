@@ -5,6 +5,7 @@
 import { configFrom, type SyncConfig } from '../config.ts';
 import { AccountError, type Accounts, type Me } from './accounts.ts';
 import { SCHEMA, type Db, type Stmt } from './db.ts';
+import { ROOM_GONE } from '../room-api.ts';
 
 export const ROOM_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS rooms (
@@ -163,13 +164,24 @@ export class RoomIndex {
     await this.db.run('DELETE FROM room_members WHERE room = ? AND member = ?', room, member);
   }
 
-  /** A member's role as the room reports it; an owner also becomes the room's owner account. */
-  async role(room: string, member: string, role: string): Promise<void> {
+  /** Members' roles as the room reports them; an owner also becomes the room's owner account. */
+  async roles(room: string, members: { id: string; role: string }[]): Promise<void> {
     await this.schema();
-    await this.db.run('UPDATE room_members SET role = ? WHERE room = ? AND member = ?', role, room, member);
-    if (role !== 'owner') return;
-    const acc = await this.accountOf(room, member);
-    await this.db.run('UPDATE rooms SET owner = ? WHERE id = ?', acc, room);
+    await this.db.batch(
+      members.flatMap((m): Stmt[] => [
+        ['UPDATE room_members SET role = ? WHERE room = ? AND member = ?', m.role, room, m.id],
+        ...(m.role === 'owner'
+          ? [
+              [
+                'UPDATE rooms SET owner = (SELECT account FROM room_members WHERE room = ? AND member = ?) WHERE id = ?',
+                room,
+                m.id,
+                room,
+              ] as Stmt,
+            ]
+          : []),
+      ]),
+    );
   }
 
   async deleted(room: string): Promise<void> {
@@ -214,6 +226,18 @@ export interface Forwarded {
 }
 
 const READ_FAIL = (status: number, error: string) => ({ status, body: { error } });
+
+/** The room has already done its part: keep the index in step even when D1 fails for a moment. */
+async function again(write: () => Promise<void>): Promise<void> {
+  for (const wait of [50, 250]) {
+    try {
+      return await write();
+    } catch {
+      await new Promise((r) => setTimeout(r, wait));
+    }
+  }
+  await write();
+}
 
 /**
  * Check a room call against accounts (docs/29), then forward it with the trusted headers, and
@@ -294,7 +318,9 @@ export async function gateRoomCall(
   const res = await forward(headers);
   if (res.status === 101) return res;
   const bytes = res.headers.get('X-Room-Bytes');
-  if (bytes !== null && !call.create && Number.isFinite(Number(bytes))) await index.setBytes(call.room, Number(bytes));
+  if (bytes !== null && !call.create && Number.isFinite(Number(bytes))) await again(() => index.setBytes(call.room, Number(bytes)));
+  // Deleted, but the index didn't hear of it then: it would count against the owner for good.
+  if (res.headers.get(ROOM_GONE)) await again(() => index.deleted(call.room));
   // A take's audio (and anything else not JSON) passes through untouched: reading it as text would
   // corrupt the bytes and hold the whole file in memory. Only JSON answers are read further.
   if (!res.headers.get('Content-Type')?.includes('application/json')) return res;
@@ -313,15 +339,15 @@ export async function gateRoomCall(
   }
   const member = body.member as { id?: string; role?: string } | undefined;
   const acc = (me as Me | null)?.account.id;
-  if (call.create && acc && member?.id) await index.created(String(body.room), acc, member.id);
+  if (call.create && acc && member?.id) await again(() => index.created(String(body.room), acc, member.id!));
   else if ((call.what === 'join' || call.what === 'device' || call.what === 'link') && acc && member?.id)
-    await index.member(call.room, acc, member.id, member.role ?? 'editor');
-  else if (call.what === 'members' && call.method === 'DELETE' && call.sub) await index.removed(call.room, call.sub);
-  else if (call.what === '' && call.method === 'DELETE') await index.deleted(call.room);
+    await again(() => index.member(call.room, acc, member.id!, member.role ?? 'editor'));
+  else if (call.what === 'members' && call.method === 'DELETE' && call.sub) await again(() => index.removed(call.room, call.sub!));
+  else if (call.what === '' && call.method === 'DELETE') await again(() => index.deleted(call.room));
   else if (call.what === 'owner' && call.method === 'POST') {
     // Roles in the index are a copy: take them all from the room's answer.
     const members = (body.members ?? []) as { id: string; role: string }[];
-    for (const m of members) await index.role(call.room, m.id, m.role);
+    await again(() => index.roles(call.room, members));
   }
   return out();
 }
@@ -342,7 +368,7 @@ export async function indexRestored(
   if (bytes !== null && Number.isFinite(bytes)) await index.setBytes(room, bytes);
 }
 
-/** Ask one room to do something for an account (the Durable Object's /internal/ paths). */
+/** Ask one room to do something for an account (the Durable Object's /internal/ paths). Throws when the room fails. */
 export type RoomInternal = (
   room: string,
   what: 'revoke' | 'account-deleted' | 'export',
@@ -353,7 +379,9 @@ export type RoomInternal = (
 export function roomHooks(index: RoomIndex, internal: RoomInternal) {
   return {
     async signedOutEverywhere(account: string): Promise<void> {
-      for (const r of await index.roomsOf(account)) await internal(r.room, 'revoke', account);
+      const failed: unknown[] = [];
+      for (const r of await index.roomsOf(account)) await internal(r.room, 'revoke', account).catch((e: unknown) => failed.push(e));
+      if (failed.length) throw failed[0];
     },
     /** GDPR export (docs/28 §8): each room's data about the account, and the rooms it owns. */
     async exportData(account: string): Promise<Record<string, unknown>> {
@@ -370,11 +398,12 @@ export function roomHooks(index: RoomIndex, internal: RoomInternal) {
       for (const r of await index.roomsOf(account)) {
         const out = await internal(r.room, 'account-deleted', account);
         if (out.deleted) {
-          await index.deleted(r.room);
+          await again(() => index.deleted(r.room));
           continue;
         }
-        await index.removed(r.room, r.member);
-        if (typeof out.owner === 'string') await index.role(r.room, out.owner, 'owner');
+        // The owner first: until the member is off the list, a retry comes back to this room.
+        if (typeof out.owner === 'string') await again(() => index.roles(r.room, [{ id: out.owner as string, role: 'owner' }]));
+        await again(() => index.removed(r.room, r.member));
       }
     },
   };

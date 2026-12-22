@@ -42,6 +42,9 @@ export function bandQuota(req: Request): BandQuota | null {
 
 const MAX_BODY = 30_000_000;
 
+/** On the 404 of a room that doesn't exist (any more), for the accounts index. */
+export const ROOM_GONE = 'X-Room-Gone';
+
 export const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } });
 
@@ -91,7 +94,7 @@ export class RoomApi {
         if (writable !== null) this.room.writable = writable !== '0';
         return await this.create(req, roomId, account);
       }
-      if (!this.room.exists) return json({ error: 'No such room.' }, 404);
+      if (!this.room.exists) return json({ error: 'No such room.' }, 404, { [ROOM_GONE]: '1' });
       if (writable !== null) this.room.writable = writable !== '0';
       const what = parts[3];
       if (what === 'ws' && req.method === 'GET') {
@@ -117,7 +120,7 @@ export class RoomApi {
         return json({ member: this.room.link(me, account) });
       }
       if (what === undefined && req.method === 'DELETE') {
-        this.room.deleteAll(me);
+        this.room.mayDelete(me);
         await this.clear();
         return json({ ok: true });
       }
@@ -166,8 +169,9 @@ export class RoomApi {
 
   /** Take a song out with its takes (audio too) and notes, and tell the members who are connected. */
   private async removeSong(by: Member | null, song: string): Promise<void> {
-    this.room.removeSong(by, song);
+    this.room.mayRemoveSong(by);
     await this.takes.removeSong(song);
+    this.room.removeSong(by, song);
     this.notes.removeSong(song);
     this.hub.songChanged(song, true);
   }
@@ -199,6 +203,7 @@ export class RoomApi {
 
   private async clear(): Promise<void> {
     await this.takes.removeSong(null);
+    this.room.deleteAll(null);
     this.hub.closeAll();
     await this.wipe();
   }
@@ -274,7 +279,6 @@ export class RoomApi {
     if (what === 'account-deleted') {
       const r = this.room.accountDeleted(account);
       if (r.empty) {
-        this.room.deleteAll(null);
         await this.clear();
         return json({ ok: true, member: r.member, owner: null, deleted: true });
       }
