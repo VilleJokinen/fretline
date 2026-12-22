@@ -58,6 +58,28 @@ const INDEX = 'takes.json';
 const PRE_ROLL_KEEP_MS = 1000;
 /** Fewer position events than this and the run's timing can't be trusted. */
 const MIN_EVENTS = 10;
+
+/** Pause, and resolve once the player says it isn't playing (at most `ms` later). */
+export function stopped(
+  p: { pause(): void; onState: { on(fn: (e: { playing: boolean }) => void): () => void } },
+  playing: () => boolean,
+  ms = 1000,
+): Promise<void> {
+  return new Promise((resolve) => {
+    let off = () => {};
+    const done = () => {
+      off();
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    off = p.onState.on((e) => {
+      if (!e.playing) done();
+    });
+    p.pause();
+    if (!playing()) done();
+  });
+}
 /** Below this peak a take is almost certainly the wrong input (or a muted one). */
 const SILENT_PEAK = 0.002;
 /** Exports run this long past the song's end, for ringing notes and late takes. */
@@ -1064,7 +1086,10 @@ export class RecordSession {
     }
     this.status = 'starting';
     this.message = null;
-    if (app.playing) p.pause();
+    // Wait until playback has really stopped. Right after a take, `app.playing` is still true until
+    // the player reports the stop: playPause below would then pause instead of play, and that late
+    // stop would end this run at once ("playback stopped too soon").
+    if (app.playing) await stopped(p, () => app.playing);
     const restore = { speed: app.speed };
     if (app.speed !== 1) app.setSpeed(1);
     app.suspendLoop(true);
