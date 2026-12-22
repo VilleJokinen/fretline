@@ -12,7 +12,8 @@ import { Hub, type Conn } from '../src/hub.ts';
 import { Notes } from '../src/notes.ts';
 import { RoomApi } from '../src/room-api.ts';
 import { Room, type Sql } from '../src/room.ts';
-import { Takes } from '../src/takes.ts';
+import { Takes, type Blobs } from '../src/takes.ts';
+import { configFrom, type SyncVars } from '../src/config.ts';
 import { baseSong } from '../../../packages/song-core/test/helpers.ts';
 
 export const DAY = 24 * 3600_000;
@@ -31,11 +32,31 @@ export function roomSql(): Sql {
   return { exec: (q, ...b) => d.query(q).all(...b) as never, tx: (fn) => d.transaction(fn)() };
 }
 
-const TRUSTED = ['X-Room', 'X-Account', 'X-Accounts-On', 'X-Room-Writable'];
+const TRUSTED = ['X-Room', 'X-Account', 'X-Accounts-On', 'X-Room-Writable', 'X-Takes-Quota', 'X-Takes-Room-Max'];
+
+/** R2 as a Map. */
+export class MemBlobs implements Blobs {
+  data = new Map<string, Uint8Array>();
+  async put(key: string, body: ReadableStream | Uint8Array) {
+    this.data.set(key, body instanceof Uint8Array ? body : new Uint8Array(await new Response(body).arrayBuffer()));
+  }
+  async get(key: string) {
+    const b = this.data.get(key);
+    return b ? { body: b, bytes: b.length } : null;
+  }
+  async delete(keys: string[]) {
+    for (const k of keys) this.data.delete(k);
+  }
+  async exists(key: string) {
+    return this.data.has(key);
+  }
+}
 export const profile = (n: string) => ({ id: n.padEnd(16, '0'), name: n, color: '#4c9be8' });
 export const songKeys = () => keysToObject(shareKeys(baseSong()));
 
-export async function world() {
+export async function world(vars: SyncVars = {}) {
+  const config = configFrom(vars);
+  const blobs = new MemBlobs();
   let now = 1_800_000_000_000;
   const clock = () => now;
   const store = db();
@@ -48,17 +69,31 @@ export async function world() {
     now: clock,
   });
   const index = new RoomIndex(store, clock);
-  const rooms = new Map<string, { room: Room; api: RoomApi; conns: Conn[] }>();
+  const rooms = new Map<string, { room: Room; sql: Sql; takes: Takes; notes: Notes; api: RoomApi; conns: Conn[] }>();
   let n = 0;
   const roomFor = (id: string) => {
     let r = rooms.get(id);
     if (!r) {
       const sql = roomSql();
-      const room = new Room(sql, clock);
+      const room = new Room(sql, clock, { members: config.membersPerRoom, historyMs: config.historyMs });
       const notes = new Notes(sql);
+      const takes = new Takes(sql, () => room.blobRoom ?? id, blobs, clock, config.takesQuotaBytes);
       const conns: Conn[] = [];
-      const hub = new Hub(room, () => conns, clock, null, notes);
-      r = { room, api: new RoomApi(room, hub, new Takes(sql, id, null), notes, async () => {}), conns };
+      const hub = new Hub(
+        room,
+        () => conns,
+        clock,
+        (song) => takes.list(song),
+        notes,
+      );
+      r = {
+        room,
+        sql,
+        takes,
+        notes,
+        api: new RoomApi(room, hub, takes, notes, async () => {}, null, { sql, store: null }, clock),
+        conns,
+      };
       rooms.set(id, r);
     }
     return r;
@@ -96,10 +131,12 @@ export async function world() {
         create,
         session,
         ip: req.headers.get('CF-Connecting-IP') ?? '1.2.3.4',
+        version: parts[3] === 'history' && parts[5] !== undefined,
       },
       accounts,
       index,
       send,
+      config,
     );
   };
   /** One HTTP call, with its JSON answer. */
@@ -134,6 +171,9 @@ export async function world() {
   const join = (room: string, invite: string, session: string | undefined, who: string, ip?: string) =>
     call('POST', `/api/rooms/${room}/join`, { invite, profile: profile(who) }, { session, ...(ip ? { ip } : {}) });
   return {
+    store,
+    blobs,
+    config,
     accounts,
     index,
     rooms,

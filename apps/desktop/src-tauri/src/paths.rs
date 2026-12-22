@@ -7,14 +7,64 @@ use std::path::{Path, PathBuf};
 pub const IDENTIFIER: &str = "fi.villejokinen.fretline";
 
 /// `FRETLINE_HOME` if set and non-empty, else `<OS data dir>/fi.villejokinen.fretline`.
-/// Must match `resolveDataDir()` in song-core and the MCP server.
+/// In the Microsoft Store (MSIX) build the OS data dir is the package's own copy of Roaming
+/// (see `package_cache_dir`). Must match `resolveDataDir()` and `findStoreDataDirs()` in
+/// song-core, which the MCP server uses.
 pub fn resolve_data_dir() -> PathBuf {
     match std::env::var_os("FRETLINE_HOME") {
         Some(v) if !v.is_empty() => PathBuf::from(v),
-        _ => dirs::data_dir()
+        _ => package_cache_dir()
+            .map(|d| d.join("Roaming"))
+            .or_else(dirs::data_dir)
             .unwrap_or_else(|| PathBuf::from("."))
             .join(IDENTIFIER),
     }
+}
+
+/// `%LOCALAPPDATA%\Packages\<family name>\LocalCache` when the app runs from an MSIX package,
+/// else None (docs/adr/0012).
+///
+/// Windows sends a packaged app's new files under `%APPDATA%` and `%LOCALAPPDATA%` to this
+/// folder, and only the app itself sees them there under their usual paths. The MCP server and
+/// Claude Code run outside the package, so the app uses this real path directly: they can open
+/// it, and Windows deletes it when the app is uninstalled.
+pub fn package_cache_dir() -> Option<PathBuf> {
+    let family = package_family_name()?;
+    Some(
+        dirs::data_local_dir()?
+            .join("Packages")
+            .join(family)
+            .join("LocalCache"),
+    )
+}
+
+/// The package family name, when this process runs with package identity.
+#[cfg(windows)]
+pub fn package_family_name() -> Option<String> {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetCurrentPackageFamilyName(len: *mut u32, name: *mut u16) -> i32;
+    }
+    const ERROR_INSUFFICIENT_BUFFER: i32 = 122;
+    let mut len = 0u32;
+    // SAFETY: a null buffer with length 0 only asks for the length.
+    if unsafe { GetCurrentPackageFamilyName(&mut len, std::ptr::null_mut()) }
+        != ERROR_INSUFFICIENT_BUFFER
+    {
+        return None; // APPMODEL_ERROR_NO_PACKAGE: not packaged.
+    }
+    let mut buf = vec![0u16; len as usize];
+    // SAFETY: the buffer holds `len` UTF-16 units, as the first call asked for.
+    if unsafe { GetCurrentPackageFamilyName(&mut len, buf.as_mut_ptr()) } != 0 {
+        return None;
+    }
+    let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+    Some(String::from_utf16_lossy(&buf[..end]))
+}
+
+#[cfg(not(windows))]
+pub fn package_family_name() -> Option<String> {
+    None
 }
 
 /// Create the folders the app writes into. Idempotent.
@@ -61,6 +111,12 @@ mod tests {
         assert!(!is_valid_id("a/b"));
         assert!(!is_valid_id("con"));
         assert!(!is_valid_id(&"x".repeat(65)));
+    }
+
+    #[test]
+    fn tests_do_not_run_packaged() {
+        assert_eq!(package_family_name(), None);
+        assert_eq!(package_cache_dir(), None);
     }
 
     #[test]

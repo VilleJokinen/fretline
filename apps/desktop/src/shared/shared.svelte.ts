@@ -26,6 +26,7 @@ import {
 import type { App } from '../app.svelte.ts';
 import type { SongEntry } from '../library/library.ts';
 import type { KeyValueStore } from '../settings/settings.ts';
+import { latestEvery } from './throttle.ts';
 import {
   accountRooms,
   deviceShared,
@@ -34,11 +35,13 @@ import {
   keysAt,
   linkShared,
   listInvites,
+  roomUsage,
   removeMember,
   renameMe,
   revokeInvite,
   transferRoom,
   type OpenInvite,
+  type RoomUsage,
   type HistorySession,
   createShared,
   joinShared,
@@ -89,13 +92,14 @@ export class SharedSongs {
   errorNeeds = $state<'signIn' | 'bands' | null>(null);
   /** The open song's room has open invites (owner only, Members dialog). */
   invites = $state.raw<OpenInvite[] | null>(null);
+  /** The open song's recordings against the band's quota (Share link dialog); null until loaded or on an older server. */
+  usage = $state.raw<RoomUsage | null>(null);
   /** The open song's room is read-only: its owner's Bands has ended. */
   readOnly = $state(false);
   /** The open song's editing sessions (History dialog), newest first, with names. */
   sessions = $state.raw<(HistorySession & { name: string; color: string })[]>([]);
   private cacheTimer: ReturnType<typeof setTimeout> | null = null;
   private sentAt: string | null = null;
-  private presenceTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private readonly app: App,
@@ -115,15 +119,14 @@ export class SharedSongs {
       });
     });
     // Tell bandmates where our caret is (Edit mode in the open shared song), at most every 100 ms.
+    // The caret is read when the window closes, so a move made inside the window is never lost.
+    const ownCaret = () => (app.editing && app.current?.source === 'shared' && this.state === 'online' ? app.editCaret : null);
+    const presence = latestEvery(PRESENCE_MS, () => this.sendPresence(ownCaret()));
     $effect.root(() => {
       $effect(() => {
-        const caret = app.editing && app.current?.source === 'shared' && this.state === 'online' ? app.editCaret : null;
+        void ownCaret();
         void app.songData;
-        if (this.presenceTimer) return;
-        this.presenceTimer = setTimeout(() => {
-          this.presenceTimer = null;
-          this.sendPresence(caret);
-        }, PRESENCE_MS);
+        presence.poke();
       });
     });
   }
@@ -533,6 +536,18 @@ export class SharedSongs {
         ? `“${s.title}” is no longer shared with you. Your last copy is in your songs.`
         : (why ?? 'This song is no longer shared with you.'),
     );
+  }
+
+  /** How much of the band's recording quota is used (any member). Quietly empty on a server without it. */
+  async loadUsage(): Promise<void> {
+    const s = this.conn?.shared;
+    this.usage = null;
+    if (!s) return;
+    try {
+      this.usage = await roomUsage(s);
+    } catch {
+      this.usage = null;
+    }
   }
 
   /** The open room's open invites (owner only). */

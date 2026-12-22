@@ -13,6 +13,7 @@
   import Highway from './components/Highway.svelte';
   import Fretboard from './components/Fretboard.svelte';
   import ScoreView from './components/ScoreView.svelte';
+  import DraftStrip from './components/DraftStrip.svelte';
   import EditToolbar from './components/EditToolbar.svelte';
   import EditHint from './components/EditHint.svelte';
   import PracticeHint from './components/PracticeHint.svelte';
@@ -198,6 +199,9 @@
       <div class="status">Loading sounds… {Math.round(app.soundFontProgress * 100)} %</div>
     {:else if app.rendering && !app.score}
       <div class="status">Rendering…</div>
+    {/if}
+    {#if app.openDraft && !app.practiceMode}
+      <DraftStrip {app} />
     {/if}
     {#if app.editing}
       <EditToolbar {app} />

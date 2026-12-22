@@ -34,6 +34,7 @@
     "dev:mcp": "cd packages/mcp-server && bun run dev",
     "inspect:mcp": "bunx @modelcontextprotocol/inspector@2.17.0 bun packages/mcp-server/src/index.ts",
     "build": "cd apps/desktop && bun run tauri build",
+    "package:msix": "cd apps/desktop && bun scripts/package-msix.ts",
     "release:mcp": "cd packages/mcp-server && bun run release",
     "notices:cargo": "bun licenses/update-cargo.ts"
   },
@@ -50,6 +51,8 @@
     "typescript-eslint": "^8.74.0"
   },
   "overrides": {
-    "stb-vorbis": "0.0.8"
+    "stb-vorbis": "0.0.8",
+    "css-what": "8.1.0",
+    "tmp": "0.2.7"
   }
 }
