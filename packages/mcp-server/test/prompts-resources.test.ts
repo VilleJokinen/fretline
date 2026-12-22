@@ -43,9 +43,61 @@ describe('prompts', () => {
     expect(t).toContain('Tuning: E standard');
   });
 
-  test('from_practice_stats with and without an id', async () => {
-    expect(await text('from_practice_stats', { id: 'ABC' })).toContain('get_practice_stats with id "ABC"');
-    expect(await text('from_practice_stats', {})).toMatch(/^Call get_practice_stats and/);
+  test('from_practice_stats: weakest bars, Pro and empty stats handled, with and without an id', async () => {
+    const t = await text('from_practice_stats', { id: 'ABC' });
+    expect(t).toContain('weakest bars in song ABC');
+    expect(t).toContain('get_practice_stats with id "ABC"');
+    expect(t).toContain('pro: false');
+    expect(t).toContain('If no practice is recorded');
+    for (const s of ['badRate', 'maxCleanBpm', 'version C adds the bar before', 'create_song', '"from-stats"']) expect(t).toContain(s);
+    const any = await text('from_practice_stats', {});
+    expect(any).toContain('Call get_practice_stats.');
+    expect(any).not.toContain('in song');
+  });
+
+  test('write_like: reads the reference, forbids copying it', async () => {
+    const t = await text('write_like', { id: '01ABC', changes: 'in Drop D', bars: '24' });
+    expect(t).toContain('in the style of song 01ABC');
+    expect(t).toContain('Change from the original: in Drop D');
+    expect(t).toContain('Length (bars): 24');
+    for (const tool of ['get_song', 'analyze_harmony', 'review_song', 'create_song']) expect(t).toContain(tool);
+    expect(t).toContain('do not copy or transpose its bars');
+    expect(await text('write_like', {})).toContain('the song open in Fretline');
+  });
+
+  test('arrange_for_bandmate: level, track name, shared-song note and drafts', async () => {
+    const t = await text('arrange_for_bandmate', { instrument: 'bass', bandmate: 'Sam', level: 'beginner', id: 'shared-abc' });
+    expect(t).toContain('Arrange a bass part for my bandmate Sam in song shared-abc.');
+    expect(t).toContain('Their level: beginner');
+    expect(t).toContain('named "bass (Sam)"');
+    for (const s of ['add_note', 'patch_song', 'draft', 'E_CONFLICT', 'keep the original']) expect(t).toContain(s);
+    const d = await text('arrange_for_bandmate', { instrument: 'keys' });
+    expect(d).toContain('Their level: intermediate');
+    expect(d).toContain('named "keys"');
+    expect(d).toContain('the song open in Fretline');
+  });
+
+  test('song id arguments complete from the library by id or title', async () => {
+    const { data } = await s.call('create_song', { song: fixture('valid/minimal.json'), open: false });
+    for (const name of ['from_practice_stats', 'write_like', 'arrange_for_bandmate', 'add_part']) {
+      const byTitle = await s.client.complete({ ref: { type: 'ref/prompt', name }, argument: { name: 'id', value: 'mini' } });
+      expect(byTitle.completion.values).toEqual([data.id]);
+      const byId = await s.client.complete({ ref: { type: 'ref/prompt', name }, argument: { name: 'id', value: data.id.slice(0, 4) } });
+      expect(byId.completion.values).toEqual([data.id]);
+    }
+    const none = await s.client.complete({ ref: { type: 'ref/prompt', name: 'write_like' }, argument: { name: 'id', value: 'zzz' } });
+    expect(none.completion.values).toEqual([]);
+  });
+
+  test('every prompt is listed with a title and description', async () => {
+    const { prompts } = await s.client.listPrompts();
+    expect(prompts.map((p) => p.name).sort()).toEqual(
+      ['add_part', 'arrange_for_bandmate', 'backing_track', 'from_practice_stats', 'make_exercise', 'write_like', 'write_song'].sort(),
+    );
+    for (const p of prompts) {
+      expect(p.title).toBeTruthy();
+      expect(p.description!.length).toBeLessThan(200);
+    }
   });
 
   test('backing_track', async () => {
