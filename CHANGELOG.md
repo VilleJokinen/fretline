@@ -23,6 +23,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Changed
 
+- Faster startup: the first song shows up to 20 % sooner. The reverb's room is only computed once reverb is turned up, and the history and notes dialogs no longer set up a date formatter at startup.
 - Releases and the sound pack are also copied to a Cloudflare R2 bucket when its secrets are set; **Copy a release to R2** copies an existing one by hand.
 - Every download address (updates, MCP server, sound pack) now comes from one file, `downloads.json`. Downloads still come from GitHub Releases; once an own download host is set there, the app tries it first and falls back to GitHub.
 - The six test songs (All Techniques, Minimal, Tuplets and Dots and the other technique sheets) are no longer listed; Settings → General → Developer → Show test songs brings them back.
