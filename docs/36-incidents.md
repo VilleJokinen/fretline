@@ -114,7 +114,7 @@ This page is public. Never write real incidents, names, addresses or account ids
 | Secret | Whoever has it can | Replace | Then look for |
 |---|---|---|---|
 | Cloudflare login or API token | Everything: read, change and delete all data and every secret | Change the password, end other sessions, delete API tokens (My Profile → API Tokens), then rotate all four secrets below | Audit log: new tokens, members, deploys. **Treat as a breach of all data** |
-| `ADMIN_TOKEN` | Read any account and room whose email or id they know, grant or remove plans, delete accounts, restore rooms | README | Log lines `admin …` you didn't cause, requests to `/admin/`. **Treat as a breach** unless the logs show no use |
+| `ADMIN_TOKEN` | Read any account and room whose email or id they know, grant or remove plans, sign out or delete accounts, remove songs, restore rooms | README | Log lines `admin …` you didn't cause, requests to `/admin/`. **Treat as a breach** unless the logs show no use |
 | `RESEND_API_KEY` | Send mail in our name, use up the daily mail | README. Delete the old key at once: a short stop in sign-in mail is fine | Resend → Logs: mail you didn't send. If any went out, warn its recipients about phishing |
 | `POLAR_WEBHOOK_SECRET` | Forge purchases: give or take away Pro and Bands. No personal data to read | README | Purchases on the server that Polar doesn't know: `lookup` the accounts and compare. `revoke` ends all of an account's purchases of that plan, so `grant` a real one again |
 | `ENTITLEMENT_KEY` | Make certificates that unlock Pro in the app, offline. No access to accounts, rooms or data: the server checks its own database | README, the leaked-key path. It needs an app release | Nothing on the server |
@@ -137,13 +137,13 @@ This page is public. Never write real incidents, names, addresses or account ids
 
 1. Answer from the support mailbox. **Don't act on the mail alone:** whoever writes may be the attacker. Ask for something only the owner knows (the date or order number of a Polar receipt). Never send account data to a new address without that.
 2. Sign-in needs their mailbox, so **the mailbox is probably taken too**. They secure it first: new password, two-factor, forwarding rules.
-3. They press **Settings → Account → Sign out everywhere**. If they can't sign in: [Signing an account out for someone](../apps/sync/README.md#signing-an-account-out-for-someone).
+3. They press **Settings → Account → Sign out everywhere**. If they can't sign in, `signout` does the same for them: [Signing an account out for someone](../apps/sync/README.md#signing-an-account-out-for-someone).
 
 **Fix**
 
 - `lookup` shows devices, purchases and rooms ([support tools](../apps/sync/README.md#admin-support-tools)).
 - Songs damaged: rewind the room (tell the band first: it undoes everyone's edits since).
-- Room keys may be stolen: [sign everyone out of the room](../apps/sync/README.md#signing-everyone-out-of-a-room), after the sessions are ended.
+- Room keys of others may be stolen too: [sign everyone out of the room](../apps/sync/README.md#signing-everyone-out-of-a-room) (`signout-room`), after the account is signed out.
 - The mailbox is lost for good: change the address, in the notes of the same README section, once you are sure who is asking.
 
 **Check:** `lookup` lists only devices the user knows.
@@ -232,12 +232,12 @@ Someone says a song or recording infringes their copyright or is illegal. What w
 
 **Fix**
 
-- Clearly right: ask the room's owner to remove it with a short deadline, or [take the song out](../apps/sync/README.md#taking-one-song-out-of-a-room) yourself.
+- Clearly right: ask the room's owner to remove it with a short deadline, or [take the song out](../apps/sync/README.md#taking-one-song-out-of-a-room) yourself (`remove-song`: it takes the recordings' audio too).
 - Unclear (a cover, an arrangement, a dispute inside a band): don't guess. Ask both sides, then a lawyer.
 - Clearly unfounded: say no, and why.
 - Again and again from the same account: the terms allow closing it. There is no suspend switch: `revoke` stops Bands, `delete` is final, so export first and get advice.
 
-**Check:** the song is gone from the room and its audio from R2. Backups expire within 35 days. Don't restore the room from before that without removing it again.
+**Check:** `room` no longer lists the song, and its folder is gone from R2. Backups expire within 35 days. Don't restore the room from before that without removing it again.
 
 **Tell users:** the person who added it: what was removed, why, on what ground (law or terms), that no automated decision was made, and how to object (answer the mail, or a court). The reporter: what you decided and how to object. Never give one side's contact details to the other without their consent or a legal reason.
 
