@@ -3,6 +3,7 @@
 import { completable, type McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
 import type { Library } from './library.ts';
+import { PRODUCT_NAME } from './product.ts';
 
 const RULES = [
   'If you have not called get_format_spec this session, call it first.',
@@ -21,7 +22,7 @@ const msg = (text: string) => ({
 
 const opt = (label: string, v: string | undefined) => (v ? `\n${label}: ${v}` : '');
 
-const OPEN_SONG = 'the song open in Fretline (get_app_status gives its id; if none is open, ask me which song with list_songs)';
+const OPEN_SONG = `the song open in ${PRODUCT_NAME} (get_app_status gives its id; if none is open, ask me which song with list_songs)`;
 
 /** from_practice_stats: an exercise built from the bars the user's practice stats say go wrong most. */
 export function weakBarsText(a: { id?: string }): string {
@@ -30,7 +31,7 @@ export function weakBarsText(a: { id?: string }): string {
     '',
     'Steps:',
     '1. If you have not called get_format_spec this session, call it first.',
-    `2. Call get_practice_stats${a.id ? ` with id "${a.id}"` : ''}. If it says practice stats are part of Pro (pro: false), tell me that in one sentence and offer to write a technique exercise with make_exercise instead; stop there. If no practice is recorded, tell me to loop a hard part in Fretline and grade a few passes first; stop there.`,
+    `2. Call get_practice_stats${a.id ? ` with id "${a.id}"` : ''}. If it says practice stats are part of Pro (pro: false), tell me that in one sentence and offer to write a technique exercise with make_exercise instead; stop there. If no practice is recorded, tell me to loop a hard part in ${PRODUCT_NAME} and grade a few passes first; stop there.`,
     '3. Pick the weakest spot: the bad hotspot with the highest badRate (prefer one in a section with at least 10 passes), else the section with the lowest goodRate. Note its section, bars, maxCleanBpm and the suggestedFocus text.',
     '4. Read that song with get_song and find those bars (fromBar and toBar are 1-based within the section). If it is an imported file (metadata only), you cannot read its notes: tell me which bars they are and write a short exercise for the technique its title, tags and the suggestedFocus point to, saying it is a guess.',
     '5. Work out what makes those bars hard: the chord or position change, the string crossing, the rhythm, the stretch, or the move into the bar from the one before (a hotspot on the first bar of a section often means the transition).',
@@ -46,7 +47,7 @@ export function weakBarsText(a: { id?: string }): string {
 export function writeLikeText(a: { id?: string; changes?: string; bars?: string }): string {
   const which = a.id ? `song ${a.id}` : OPEN_SONG;
   return [
-    `Write a new, original song in the style of ${which}, for me to practice in Fretline.` +
+    `Write a new, original song in the style of ${which}, for me to practice in ${PRODUCT_NAME}.` +
       opt('Change from the original', a.changes) +
       opt('Length (bars)', a.bars),
     '',
@@ -70,11 +71,11 @@ export function bandmateText(a: { instrument: string; bandmate?: string; level?:
     '',
     'Steps:',
     '1. If you have not called get_format_spec this session, call it first.',
-    '2. Read the song: get_song (tracks, tuning, tempo, sections, revision, and on a shared song the notes on bars: a bandmate may already have asked for something there), analyze_harmony (key and chord per bar) and review_song (where the kick and the riff hit). If a shared song cannot be edited (Fretline offline, or I can only listen), tell me and stop.',
+    `2. Read the song: get_song (tracks, tuning, tempo, sections, revision, and on a shared song the notes on bars: a bandmate may already have asked for something there), analyze_harmony (key and chord per bar) and review_song (where the kick and the riff hit). If a shared song cannot be edited (${PRODUCT_NAME} offline, or I can only listen), tell me and stop.`,
     `3. If the song already has a ${a.instrument} track, arrange a new version of it for this level and keep the original. Otherwise write the part from the chords and groove, following "Adding a backing part to an existing song" in the guide.`,
     "4. Fit it to the level. Beginner: roots and fifths on strong beats, mostly quarter and eighth notes, one position, few techniques. Intermediate: the song's rhythm with passing notes, shifts only between sections. Advanced: the full part, fills and the techniques the style calls for. Use their instrument's usual tuning and range unless the song needs another.",
     `5. Add it as one new track named "${a.instrument}${a.bandmate ? ` (${a.bandmate})` : ''}" with patch_song, using the revision from get_song. Change no other track, section, tempo or arrangement. If the song already has 8 tracks, stop and tell me.`,
-    '6. On a shared song, add one note with add_note on the first bar the part plays, addressed to them: what the part does, the hardest bar and a practice tempo. If patch_song says the edit is waiting as a draft, tell me to review it in Fretline and accept it so the band gets it.',
+    `6. On a shared song, add one note with add_note on the first bar the part plays, addressed to them: what the part does, the hardest bar and a practice tempo. If patch_song says the edit is waiting as a draft, tell me to review it in ${PRODUCT_NAME} and accept it so the band gets it.`,
     '7. Then tell me in two sentences what you arranged and what to tell them.',
     '',
     'If patch_song returns E_CONFLICT or E_EDITING, call get_song again and re-apply the change on the new revision. Fix validation errors at exactly the reported paths. Do not change meta.author or meta.license.',
@@ -119,7 +120,7 @@ export function registerPrompts(server: McpServer, lib: Library) {
     'write_song',
     {
       title: 'Write a song',
-      description: 'An original song or riff with backing tracks, saved to Fretline.',
+      description: `An original song or riff with backing tracks, saved to ${PRODUCT_NAME}.`,
       argsSchema: z.object({
         style: z.string().describe('Genre or feel, e.g. "groove metal, mid-tempo"'),
         tuning: z.string().optional(),
@@ -130,7 +131,7 @@ export function registerPrompts(server: McpServer, lib: Library) {
     },
     ({ style, tuning, tempo, bars, tracks }) =>
       msg(
-        `Write an original song for me to practice in Fretline and save it with create_song.\nStyle: ${style}` +
+        `Write an original song for me to practice in ${PRODUCT_NAME} and save it with create_song.\nStyle: ${style}` +
           opt('Tuning', tuning ?? 'my default tuning from the spec') +
           opt('Tempo (BPM)', tempo) +
           opt('Length (bars)', bars) +
@@ -175,7 +176,7 @@ export function registerPrompts(server: McpServer, lib: Library) {
       title: 'Write a song in the style of one of mine',
       description: "A new original song with a library song's tuning, groove, sound and form, without copying its notes.",
       argsSchema: z.object({
-        id: songId('The reference song; the song open in Fretline when empty'),
+        id: songId(`The reference song; the song open in ${PRODUCT_NAME} when empty`),
         changes: z.string().optional().describe('e.g. "faster", "in Drop D", "add keys", "make the chorus heavier"'),
         bars: z.string().optional(),
       }),
@@ -192,7 +193,7 @@ export function registerPrompts(server: McpServer, lib: Library) {
         instrument: z.string().describe('e.g. "bass", "rhythm guitar", "keys", "drums"'),
         bandmate: z.string().optional().describe('Their name, used for the track name and the note'),
         level: z.string().optional().describe('beginner, intermediate or advanced'),
-        id: songId('Song id; the song open in Fretline when empty'),
+        id: songId(`Song id; the song open in ${PRODUCT_NAME} when empty`),
       }),
     },
     ({ instrument, bandmate, level, id }) => one(bandmateText({ instrument, bandmate, level, id })),
@@ -225,7 +226,7 @@ export function registerPrompts(server: McpServer, lib: Library) {
       description: 'A bass, keys, rhythm guitar or drum part written for a song that already exists, fitted to its key, chords and groove.',
       argsSchema: z.object({
         part: z.string().describe('e.g. "bass", "keys pad", "rhythm guitar", "drums"'),
-        id: songId('Song id; the song open in Fretline when empty'),
+        id: songId(`Song id; the song open in ${PRODUCT_NAME} when empty`),
         style: z.string().optional().describe('e.g. "walking bass", "follow the kick", "sparse piano"'),
         bars: z.string().optional().describe('e.g. "chorus only" or "bars 9-16"; the whole song when empty'),
       }),

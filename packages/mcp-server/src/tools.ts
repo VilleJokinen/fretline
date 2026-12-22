@@ -40,14 +40,15 @@ import { formatSpec, SPEC_SECTIONS, userDefaults } from './spec.ts';
 import { practiceStats } from './stats.ts';
 import { LARGE_SONG_CHARS, songOutline, songSection } from './outline.ts';
 import { parseSelection, resolveSelection, selectionText } from './selection.ts';
+import { PRODUCT_NAME } from './product.ts';
 
 // The full Song schema is ~9.5 KB of JSON Schema and would be repeated in several tools on every turn,
 // and SDK-side rejection would hide our diagnostics. Tools take a loose object and validate() does the
 // real work (docs/14 Q5).
 const songInput = z
   .union([z.record(z.string(), z.unknown()), z.string()])
-  .describe('A complete Fretline Song JSON v1 document (object, or a JSON string). Call get_format_spec for the format.');
-const id = z.string().describe('Song id from list_songs (26 characters), or shared-… for the shared song open in Fretline.');
+  .describe(`A complete ${PRODUCT_NAME} Song JSON v1 document (object, or a JSON string). Call get_format_spec for the format.`);
+const id = z.string().describe(`Song id from list_songs (26 characters), or shared-… for the shared song open in ${PRODUCT_NAME}.`);
 const baseRevision = z.number().int().min(1).describe('The revision from get_song; rejected (E_CONFLICT) if the song changed since.');
 
 const COMMON_MISTAKES =
@@ -88,7 +89,7 @@ const SHARED_REVIEW = 'Shared songs may draft it for review (status "drafted").'
 
 /** What Claude tells the user about a drafted edit (docs/34): ready to review, not with the band yet. */
 const DRAFTED =
-  'The band doesn’t have it yet: tell the user it’s ready to review in Fretline, in the strip above the score (Review shows Draft and Current; ' +
+  `The band doesn’t have it yet: tell the user it’s ready to review in ${PRODUCT_NAME}, in the strip above the score (Review shows Draft and Current; ` +
   'Accept sends it to the band, Discard drops it). More edits join the same draft.';
 
 /** "bars 5–8 changed; tempo 120 → 132" for a draft. */
@@ -112,12 +113,12 @@ function notRunning(lastSeen: string | undefined, now: Date): string {
   // A clean exit removes the heartbeat; a stale one means the app crashed or froze (or the computer slept).
   const state =
     ago === undefined
-      ? 'Fretline is not running.'
-      : `Fretline stopped responding ${ago < 1 ? 'less than a minute' : ago < 120 ? `${ago} min` : `${Math.round(ago / 60)} h`} ago: it may have crashed or frozen, so ask the user to restart it if they want it.`;
+      ? `${PRODUCT_NAME} is not running.`
+      : `${PRODUCT_NAME} stopped responding ${ago < 1 ? 'less than a minute' : ago < 120 ? `${ago} min` : `${Math.round(ago / 60)} h`} ago: it may have crashed or frozen, so ask the user to restart it if they want it.`;
   return (
     `${state} Library tools still work: list_songs, get_song, create_song and the edit tools read and save songs on disk, ` +
     'and the app shows them when it starts. open_song, control_playback and set_sound wait up to 10 minutes for the app. ' +
-    'Shared songs, set_mixer and get_selection need it running. If the user wants to hear or practice a song, ask them to start Fretline, ' +
+    `Shared songs, set_mixer and get_selection need it running. If the user wants to hear or practice a song, ask them to start ${PRODUCT_NAME}, ` +
     'then call get_app_status again.'
   );
 }
@@ -139,9 +140,9 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
   server.registerTool(
     'get_format_spec',
     {
-      title: 'Get the Fretline song format',
+      title: `Get the ${PRODUCT_NAME} song format`,
       description:
-        "Returns the Fretline Song JSON v1 format spec and authoring guide, including the user's default tuning. " +
+        `Returns the ${PRODUCT_NAME} Song JSON v1 format spec and authoring guide, including the user's default tuning. ` +
         'Call it once per session before writing or editing a song. Use a section (beats, techniques, drums, examples) to refresh one topic.',
       inputSchema: z.object({ section: z.enum(SPEC_SECTIONS).default('all') }),
       annotations: { readOnlyHint: true },
@@ -158,7 +159,7 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
     {
       title: 'List songs',
       description:
-        'Lists songs in the Fretline library, newest change first. Use it to find a song id before get_song, update_song or open_song. ' +
+        `Lists songs in the ${PRODUCT_NAME} library, newest change first. Use it to find a song id before get_song, update_song or open_song. ` +
         'query matches title, artist and tags.',
       inputSchema: z.object({
         query: z.string().optional(),
@@ -177,7 +178,7 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
           .filter((s) => !q || [s.title, s.artist ?? '', ...s.tags].some((x) => x.toLowerCase().includes(q)));
         const shown = songs.slice(0, limit);
         const shared = shown.some((x) => x.shared)
-          ? ' shared-… is the band’s song open in Fretline (editable: false: offline or listen-only; draft: true: your draft waits for the user’s review).'
+          ? ` shared-… is the band’s song open in ${PRODUCT_NAME} (editable: false: offline or listen-only; draft: true: your draft waits for the user’s review).`
           : '';
         return ok(
           `${songs.length} song${songs.length === 1 ? '' : 's'}${songs.length > shown.length ? `, showing ${shown.length}` : ''}.${shared}`,
@@ -213,7 +214,7 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
         const draft = s.draft
           ? live
             ? ` This is the band’s song; your draft (${draftSummary(s.draft)}) still waits for the user’s review.`
-            : ` This is your draft (${draftSummary(s.draft)}), waiting for the user to accept or discard it in Fretline; the band doesn’t have it yet. Edits build on it.`
+            : ` This is your draft (${draftSummary(s.draft)}), waiting for the user to accept or discard it in ${PRODUCT_NAME}; the band doesn’t have it yet. Edits build on it.`
           : s.lastDraft
             ? s.lastDraft.outcome === 'accepted'
               ? ' The user accepted your last draft: the band has it.'
@@ -269,7 +270,7 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
         if (bar === undefined || !text) throw new ToolError('E_INVALID', 'Pass bar and text to add a note, or resolve with a note id.');
         await lib.sharedNote(id, { bar, ...(track ? { track } : {}), text });
         return ok(
-          `Sent a note on bar ${bar} to the shared song. Fretline shows it to everyone in it now: notes are never drafted for review.`,
+          `Sent a note on bar ${bar} to the shared song. ${PRODUCT_NAME} shows it to everyone in it now: notes are never drafted for review.`,
           {
             id,
             bar,
@@ -285,7 +286,7 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
     {
       title: 'Validate a song',
       description:
-        'Checks a Fretline Song JSON v1 document without saving it. Returns every error and warning with a JSON-pointer path and a fix hint. ' +
+        `Checks a ${PRODUCT_NAME} Song JSON v1 document without saving it. Returns every error and warning with a JSON-pointer path and a fix hint. ` +
         `Use it before create_song for anything over ~32 bars. ${COMMON_MISTAKES}`,
       inputSchema: z.object({ song: songInput }),
       annotations: { readOnlyHint: true },
@@ -370,7 +371,7 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
     {
       title: 'Create a song',
       description:
-        'Validates and saves a new song to the Fretline library, then opens it in the app (open: false to skip). ' +
+        `Validates and saves a new song to the ${PRODUCT_NAME} library, then opens it in the app (open: false to skip). ` +
         `Set meta.author "claude" and meta.license "original". ${COMMON_MISTAKES} ` +
         'Before calling, check the song against the spec\'s "Before you save" list (kick and bass lock with the guitar, no section pasted unchanged, a real ending). ' +
         'For songs over ~48 bars, create a skeleton with open: false and add sections with upsert_section.',
@@ -393,7 +394,7 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
           // In data too: clients that show structuredContent never see the text summary.
           next: `Call critique_song with id ${saved.id} and the user's request, then write your critique and revise the song as the brief says.`,
         };
-        const where = !open ? 'Saved.' : appRunning ? 'Saved and opening in Fretline.' : 'Saved. Open Fretline to play it.';
+        const where = !open ? 'Saved.' : appRunning ? `Saved and opening in ${PRODUCT_NAME}.` : `Saved. Open ${PRODUCT_NAME} to play it.`;
         const next = `\nNext: call critique_song with id ${saved.id} and the user's request, then write your critique and revise the song as the brief says.`;
         return ok(`${where} id ${saved.id}, revision 1, ${counts(c.diagnostics)}.${warningNote(c.diagnostics)}${next}`, data);
       }),
@@ -407,7 +408,7 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
     if (editor?.songId === songId && editor.dirty)
       throw new ToolError(
         'E_EDITING',
-        'The user is editing this song in Fretline and has unsaved changes; they are saved within 2 seconds. Wait a moment, call get_song for the new revision and re-apply your change.',
+        `The user is editing this song in ${PRODUCT_NAME} and has unsaved changes; they are saved within 2 seconds. Wait a moment, call get_song for the new revision and re-apply your change.`,
         { songId },
       );
   };
@@ -439,14 +440,14 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
       if (saved.unconfirmed) {
         // The app reports outcomes but this edit's didn't come: it may be busy, offline or closing.
         return ok(
-          `Sent, but Fretline hasn't confirmed it yet (${counts(c.diagnostics)}). Call get_song in a few seconds: if your change is there it landed; ` +
+          `Sent, but ${PRODUCT_NAME} hasn't confirmed it yet (${counts(c.diagnostics)}). Call get_song in a few seconds: if your change is there it landed; ` +
             `if not, re-apply it to that revision. Don't resend blindly, or it may apply twice.${warningNote(c.diagnostics)}`,
           { id: songId, shared: true, status: 'unconfirmed', editId: saved.editId, diagnostics: c.diagnostics },
         );
       }
       const what = outcome
-        ? `Fretline applied it: ${outcome.message}`
-        : 'Sent to the shared song in Fretline; everyone in it sees the change in a moment.';
+        ? `${PRODUCT_NAME} applied it: ${outcome.message}`
+        : `Sent to the shared song in ${PRODUCT_NAME}; everyone in it sees the change in a moment.`;
       return ok(
         `${what} (${counts(c.diagnostics)}). Edits bandmates made meanwhile are kept. Call get_song for the new revision before changing it again; ` +
           `for big changes, send one section or a few bars per call.${warningNote(c.diagnostics)}`,
@@ -666,7 +667,7 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
           const where = saved.outcome?.drafted
             ? `Drafted, waiting for review (revision ${saved.revision}). ${DRAFTED}`
             : saved.unconfirmed
-              ? "Sent, but Fretline hasn't confirmed it yet: call get_song in a few seconds to check it landed before changing it again."
+              ? `Sent, but ${PRODUCT_NAME} hasn't confirmed it yet: call get_song in a few seconds to check it landed before changing it again.`
               : shared
                 ? 'Sent to the shared song; everyone in it hears it in a moment. Call get_song for the new revision before changing it again.'
                 : `Saved revision ${saved.revision}.`;
@@ -711,9 +712,9 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
   server.registerTool(
     'open_song',
     {
-      title: 'Open a song in Fretline',
+      title: `Open a song in ${PRODUCT_NAME}`,
       description:
-        'Asks the Fretline app to open a song, optionally at a section or bar, with a loop range selected, at a practice speed (0.25–2). ' +
+        `Asks the ${PRODUCT_NAME} app to open a song, optionally at a section or bar, with a loop range selected, at a practice speed (0.25–2). ` +
         "Use it after editing a song, or when the user wants to practice one. If the app isn't running, it opens when the app starts within 10 minutes.",
       inputSchema: z.object({
         id,
@@ -736,7 +737,9 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
         const cmd = { songId: id, loop, ...(section ? { section } : {}), ...(bar ? { bar } : {}), ...(speed ? { speed } : {}) };
         await queueOpen(root, cmd, ctx.now());
         return ok(
-          status.running ? 'Opening in Fretline.' : "Queued. Fretline isn't running; it opens the song if started within 10 minutes.",
+          status.running
+            ? `Opening in ${PRODUCT_NAME}.`
+            : `Queued. ${PRODUCT_NAME} isn't running; it opens the song if started within 10 minutes.`,
           {
             queued: true,
             appRunning: status.running,
@@ -764,7 +767,7 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
       guard(log, 'get_practice_stats', async () => {
         if (await proLocked(root))
           return ok(
-            'No stats: practice stats are a Pro feature and Pro is not active in this Fretline app. Practice is still being recorded.',
+            `No stats: practice stats are a Pro feature and Pro is not active in this ${PRODUCT_NAME} app. Practice is still being recorded.`,
             { songs: [], pro: false },
           );
         const songs = await practiceStats(lib, args);
@@ -777,9 +780,9 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
   server.registerTool(
     'get_app_status',
     {
-      title: 'Get Fretline app status',
+      title: `Get ${PRODUCT_NAME} app status`,
       description:
-        'Tells whether the Fretline app is running, which song is open, where playback is, the practice state (speed, loop, metronome, trainer), ' +
+        `Tells whether the ${PRODUCT_NAME} app is running, which song is open, where playback is, the practice state (speed, loop, metronome, trainer), ` +
         "the mixer tracks (their index, mute, solo, volume, pan, reverb), the song's reverb, the sound settings and which tab is open (mode: play, edit or tracks). Use it to check before referring to what the user is playing or hearing, and to read the result of control_playback and set_mixer.",
       inputSchema: z.object({}),
       annotations: { readOnlyHint: true },
@@ -802,8 +805,8 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
         // An app newer than this server has tools this server lacks (e.g. editing shared songs in 0.10.0).
         const outdated = s.running && s.version && compareVersions(s.version, SERVER_VERSION) > 0;
         const update = outdated
-          ? ` This Fretline MCP server is ${SERVER_VERSION} but the app is ${s.version}, so some app features are missing here. ` +
-            'Tell the user to update it: Fretline Settings → Claude → Install in Claude Desktop (Claude Code: Update server), then restart Claude.'
+          ? ` This ${PRODUCT_NAME} MCP server is ${SERVER_VERSION} but the app is ${s.version}, so some app features are missing here. ` +
+            `Tell the user to update it: ${PRODUCT_NAME} Settings → Claude → Install in Claude Desktop (Claude Code: Update server), then restart Claude.`
           : '';
         return ok(
           `${s.running ? `Running${s.openSongId ? `, song ${s.openSongId} open` : ''}.${shared}${editing}` : notRunning(s.lastSeen, ctx.now())} ${sound}${update}`,
@@ -822,7 +825,7 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
     {
       title: 'Get the selection in the tab editor',
       description:
-        "Returns the beats the user has selected in Fretline's tab editor: track, section, bar within the section, the JSON pointer of each bar " +
+        `Returns the beats the user has selected in ${PRODUCT_NAME}'s tab editor: track, section, bar within the section, the JSON pointer of each bar ` +
         '(for patch_song), the selected beats as Song JSON (times written out) and as compact tab text. Use it when the user says ' +
         '"this", "these bars" or "my selection" while editing. It reads the saved song; the editor autosaves 1.5 s after the last edit.',
       inputSchema: z.object({}),
@@ -831,7 +834,7 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
     async () =>
       guard(log, 'get_selection', async () => {
         const s = await readAppStatus(root, ctx.now().getTime());
-        if (!s.running) return ok("Fretline isn't running.", { selection: null }, false);
+        if (!s.running) return ok(`${PRODUCT_NAME} isn't running.`, { selection: null }, false);
         if (!s.editor) return ok("The tab editor isn't open.", { selection: null }, false);
         const sel = parseSelection(s.editor);
         if (!sel) return ok('Nothing is selected in the tab editor.', { songId: s.editor.songId, selection: null }, false);
@@ -851,7 +854,7 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
   server.registerTool(
     'set_sound',
     {
-      title: 'Change Fretline sound settings',
+      title: `Change ${PRODUCT_NAME} sound settings`,
       description:
         "Sets the app's whole-mix reverb (0–100 %, 0 = off) and/or which SoundFont plays every track: builtin, better (the GeneralUser GS pack) " +
         'or an installed file name from get_app_status. Use it only when the user asks for reverb or different sounds. ' +
@@ -875,7 +878,7 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
             if (!audio.betterSoundsInstalled) {
               throw new ToolError(
                 'E_NOT_FOUND',
-                'The better-sounds pack is not downloaded. Ask the user to click Settings → Audio → Download better sounds (31 MB) in Fretline.',
+                `The better-sounds pack is not downloaded. Ask the user to click Settings → Audio → Download better sounds (31 MB) in ${PRODUCT_NAME}.`,
               );
             }
             file = SOUND_PACK_FILE;
@@ -889,7 +892,9 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
         const status = await readAppStatus(root, ctx.now().getTime());
         await queueAudio(root, cmd, ctx.now());
         return ok(
-          status.running ? 'Applying in Fretline.' : "Queued. Fretline isn't running; it applies this if started within 10 minutes.",
+          status.running
+            ? `Applying in ${PRODUCT_NAME}.`
+            : `Queued. ${PRODUCT_NAME} isn't running; it applies this if started within 10 minutes.`,
           { queued: true, appRunning: status.running, ...cmd },
         );
       }),
@@ -898,9 +903,9 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
   server.registerTool(
     'control_playback',
     {
-      title: 'Control Fretline playback',
+      title: `Control ${PRODUCT_NAME} playback`,
       description:
-        'Drives the open song in Fretline like the dock buttons: play or pause, seek, speed (0.25–2), the loop range and loop on/off, metronome, count-in, ' +
+        `Drives the open song in ${PRODUCT_NAME} like the dock buttons: play or pause, seek, speed (0.25–2), the loop range and loop on/off, metronome, count-in, ` +
         'and the speed trainer (needs a loop turned on). Several fields work in one call; play/pause is applied last. Use it when the user asks you to start, ' +
         'slow down or loop a part, or to run a drill. Check get_app_status afterwards. To open another song use open_song.',
       inputSchema: z.object({
@@ -950,10 +955,12 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
           }
         }
         if (status.running && !status.openSongId && !status.practice)
-          throw new ToolError('E_NOT_FOUND', 'No song is open in Fretline. Call open_song first.');
+          throw new ToolError('E_NOT_FOUND', `No song is open in ${PRODUCT_NAME}. Call open_song first.`);
         await queuePlayback(root, cmd, ctx.now());
         return ok(
-          status.running ? 'Applying in Fretline.' : "Queued. Fretline isn't running; it applies this if started within 10 minutes.",
+          status.running
+            ? `Applying in ${PRODUCT_NAME}.`
+            : `Queued. ${PRODUCT_NAME} isn't running; it applies this if started within 10 minutes.`,
           { queued: true, appRunning: status.running, ...cmd },
         );
       }),
@@ -962,7 +969,7 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
   server.registerTool(
     'set_mixer',
     {
-      title: 'Set Fretline mixer',
+      title: `Set ${PRODUCT_NAME} mixer`,
       description:
         "Mute, solo, volume, pan and reverb share of tracks in the open song (name or index from get_app_status), and the song's reverb. " +
         'Per-song app settings, not saved in the song file. Standard engine: synth tracks share one reverb in playback (takes and exports get per-track).',
@@ -992,7 +999,7 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
         if (!status.running || !mixer?.length)
           throw new ToolError(
             'E_NOT_FOUND',
-            'Fretline is not running or has no song open, so there are no tracks to mix. Use open_song first.',
+            `${PRODUCT_NAME} is not running or has no song open, so there are no tracks to mix. Use open_song first.`,
           );
         const changes = tracks.map((t) => {
           const found = mixer.filter((m) =>
@@ -1025,7 +1032,7 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
         });
         const reverb = songReverbPercent !== undefined ? Math.round(songReverbPercent) / 100 : undefined;
         await queueMixer(root, changes, ctx.now(), reverb);
-        return ok('Applying in Fretline.', {
+        return ok(`Applying in ${PRODUCT_NAME}.`, {
           queued: true,
           appRunning: true,
           tracks: changes,
@@ -1040,8 +1047,8 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
       title: 'List recorded takes',
       description:
         "Lists the user's recorded takes of a song, by track: which take is active (plays instead of the synth), each take's name, date, length, timing offset " +
-        'and device, and punch-in range. Use it to see what the user has recorded before suggesting practice. It lists metadata only; Fretline does not expose the audio. Defaults to the open song.',
-      inputSchema: z.object({ id: id.optional().describe('Song id; defaults to the song open in Fretline.') }),
+        `and device, and punch-in range. Use it to see what the user has recorded before suggesting practice. It lists metadata only; ${PRODUCT_NAME} does not expose the audio. Defaults to the open song.`,
+      inputSchema: z.object({ id: id.optional().describe(`Song id; defaults to the song open in ${PRODUCT_NAME}.`) }),
       annotations: { readOnlyHint: true },
     },
     async (args) =>
@@ -1049,7 +1056,7 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
         let songId = args.id;
         if (!songId) {
           songId = (await readAppStatus(root, ctx.now().getTime())).openSongId;
-          if (!songId) throw new ToolError('E_INVALID', 'No song is open in Fretline. Pass id (from list_songs).');
+          if (!songId) throw new ToolError('E_INVALID', `No song is open in ${PRODUCT_NAME}. Pass id (from list_songs).`);
         }
         const stored = await lib.get(songId);
         const names = stored.kind === 'json' ? new Map((stored.song.tracks ?? []).map((t) => [t.id, t.name])) : new Map<string, string>();

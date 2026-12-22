@@ -16,6 +16,7 @@ import {
   type Sequenced,
   type ServerMsg,
 } from '@fretline/song-core/live';
+import { PRODUCT_NAME } from '../../../product-name.ts';
 
 export type SqlValue = string | number | null;
 export type Row = Record<string, SqlValue>;
@@ -529,7 +530,9 @@ export class Room {
     // A client resends what it hadn't seen confirmed after a reconnect: never order a batch twice.
     if (this.sql.exec('SELECT 1 FROM log WHERE song = ? AND id = ?', song, id).length) return reject('Already applied.');
     if (!this.canEdit(by, protocol))
-      return reject(by.role === 'viewer' ? 'Viewers cannot edit.' : !this.writable ? READ_ONLY : 'Update Fretline to edit this song.');
+      return reject(
+        by.role === 'viewer' ? 'Viewers cannot edit.' : !this.writable ? READ_ONLY : `Update ${PRODUCT_NAME} to edit this song.`,
+      );
     if (!Array.isArray(b.ops) || b.ops.length === 0 || b.ops.length > LIMITS.batchOps) return reject('Bad batch size.');
     const ops = b.ops as Op[];
     const text = JSON.stringify(ops);

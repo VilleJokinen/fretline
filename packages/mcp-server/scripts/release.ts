@@ -15,6 +15,7 @@ import { copyFile, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promi
 import { gzipSync } from 'node:zlib';
 import { join } from 'node:path';
 import { writeNotices } from '../../../licenses/notices.ts';
+import { PRODUCT_NAME } from '../../../product-name.ts';
 
 const root = join(import.meta.dir, '..');
 const desktop = join(root, '../../apps/desktop/src-tauri');
@@ -45,11 +46,11 @@ await copyFile(join(out, 'THIRD_PARTY_NOTICES.txt'), join(stage, 'THIRD_PARTY_NO
 const manifest = {
   manifest_version: '0.3',
   name: 'fretline',
-  display_name: 'Fretline',
+  display_name: PRODUCT_NAME,
   version,
-  description: 'Write and edit songs in your Fretline library, and open them in the running Fretline app.',
+  description: `Write and edit songs in your ${PRODUCT_NAME} library, and open them in the running ${PRODUCT_NAME} app.`,
   long_description:
-    'Fretline is a guitar practice player. This extension lets Claude write songs as Fretline Song JSON, validate and edit them, ' +
+    `${PRODUCT_NAME} is a guitar practice player. This extension lets Claude write songs as ${PRODUCT_NAME} Song JSON, validate and edit them, ` +
     'read your practice stats, and open a song at a given section in the app. Songs are stored in the same library folder the app uses.',
   author: { name: 'Ville Jokinen', url: 'https://github.com/VilleJokinen' },
   repository: { type: 'git', url: 'https://github.com/VilleJokinen/fretline' },

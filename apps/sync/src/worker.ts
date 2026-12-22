@@ -11,7 +11,7 @@ import { accountsFor, accountsForRooms, handleAccounts, type AccountsEnv } from 
 import { d1 } from './accounts/db.ts';
 import { gateRoomCall, indexRestored, RoomIndex, roomHooks } from './accounts/rooms.ts';
 import { accountsBackupKey, dumpAccounts } from './accounts/backup.ts';
-import { fingerprint, writeSnapshot, type BackupStore } from './backup.ts';
+import { snapshotIfDue, type BackupStore } from './backup.ts';
 import { configFrom, type SyncVars } from './config.ts';
 import { Billing } from './billing/billing.ts';
 import { handleBilling, type BillingEnv } from './billing/routes.ts';
@@ -384,17 +384,10 @@ export class RoomObject extends DurableObject<Env> {
    */
   private async upkeep(): Promise<Record<string, unknown>> {
     const pruned = this.room.prune();
-    let snapshot: string | null = null;
-    if (this.env.BACKUPS && this.room.exists) {
-      const fp = fingerprint(this.sql);
-      const last = this.sql.exec("SELECT v FROM meta WHERE k = 'backup'")[0]?.v as string | undefined;
-      const [lastAt, lastFp] = last ? [Number(last.split(' ')[0]), last.slice(last.indexOf(' ') + 1)] : [0, ''];
-      if (fp !== lastFp || Date.now() - lastAt > 7 * UPKEEP_MS) {
-        snapshot = await writeSnapshot(this.sql, this.ctx.id.toString(), Date.now(), backups(this.env.BACKUPS));
-        // Written after the snapshot, so it doesn't count as a change itself.
-        this.sql.exec("INSERT OR REPLACE INTO meta (k, v) VALUES ('backup', ?)", `${Date.now()} ${fingerprint(this.sql)}`);
-      }
-    }
+    const snapshot =
+      this.env.BACKUPS && this.room.exists
+        ? await snapshotIfDue(this.sql, this.ctx.id.toString(), Date.now(), backups(this.env.BACKUPS))
+        : null;
     return { pruned, snapshot };
   }
 

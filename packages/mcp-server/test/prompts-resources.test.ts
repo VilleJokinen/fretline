@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { connect, fixture, tempRoot } from './helpers.ts';
+import { PRODUCT_NAME } from '../../../product-name.ts';
 
 let cleanup: () => void;
 let s: Awaited<ReturnType<typeof connect>>;
@@ -62,7 +63,7 @@ describe('prompts', () => {
     expect(t).toContain('Length (bars): 24');
     for (const tool of ['get_song', 'analyze_harmony', 'review_song', 'create_song']) expect(t).toContain(tool);
     expect(t).toContain('do not copy or transpose its bars');
-    expect(await text('write_like', {})).toContain('the song open in Fretline');
+    expect(await text('write_like', {})).toContain(`the song open in ${PRODUCT_NAME}`);
   });
 
   test('arrange_for_bandmate: level, track name, shared-song note and drafts', async () => {
@@ -74,7 +75,7 @@ describe('prompts', () => {
     const d = await text('arrange_for_bandmate', { instrument: 'keys' });
     expect(d).toContain('Their level: intermediate');
     expect(d).toContain('named "keys"');
-    expect(d).toContain('the song open in Fretline');
+    expect(d).toContain(`the song open in ${PRODUCT_NAME}`);
   });
 
   test('song id arguments complete from the library by id or title', async () => {
@@ -119,7 +120,7 @@ describe('prompts', () => {
 
   test('add_part without an id uses the open song', async () => {
     const t = await text('add_part', { part: 'keys pad' });
-    expect(t).toContain('Add a keys pad part to the song open in Fretline');
+    expect(t).toContain(`Add a keys pad part to the song open in ${PRODUCT_NAME}`);
     expect(t).not.toContain('Bars:');
   });
 

@@ -8,6 +8,7 @@ import { DevMailer, ResendMailer, type Mailer } from './mail.ts';
 import { Billing } from '../billing/billing.ts';
 import { Backups } from '../backup/backup.ts';
 import type { Blobs } from '../takes.ts';
+import { PRODUCT_NAME } from '../../../../product-name.ts';
 
 export interface AccountsEnv {
   /** The accounts database (D1). Without it the server has no accounts. */
@@ -62,7 +63,7 @@ export async function accountsFor(env: AccountsEnv, blobs: Blobs | null = null):
     signer: s,
     // The signing key doubles as the IP salt, so there is no second secret to keep.
     ipSalt: await sha256(`ip:${env.ENTITLEMENT_KEY ?? s.publicKey}`),
-    appName: env.APP_NAME || 'Fretline',
+    appName: env.APP_NAME || PRODUCT_NAME,
     mailPerDay: Number(env.MAIL_PER_DAY) || undefined,
   });
 }

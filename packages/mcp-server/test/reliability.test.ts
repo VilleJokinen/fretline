@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { songDir } from '../src/paths.ts';
 import { LARGE_SONG_CHARS } from '../src/outline.ts';
 import { connect, fixture, tempRoot } from './helpers.ts';
+import { PRODUCT_NAME } from '../../../product-name.ts';
 
 let root: string;
 let cleanup: () => void;
@@ -45,7 +46,7 @@ describe('the app is not running', () => {
     const r = await s.call('get_app_status');
     expect(r.data.running).toBe(false);
     expect(r.data.lastSeen).toBeUndefined();
-    expect(r.text).toStartWith('Fretline is not running. Library tools still work');
+    expect(r.text).toStartWith(`${PRODUCT_NAME} is not running. Library tools still work`);
     expect(r.text).toContain('open_song, control_playback and set_sound wait up to 10 minutes');
     expect(r.text).toContain('Shared songs, set_mixer and get_selection need it running');
   });
@@ -55,14 +56,14 @@ describe('the app is not running', () => {
     const r = await s.call('get_app_status');
     expect(r.data.running).toBe(false);
     expect(Date.parse(r.data.lastSeen)).toBeGreaterThan(Date.now() - 6 * 60_000);
-    expect(r.text).toStartWith('Fretline stopped responding 5 min ago: it may have crashed or frozen');
+    expect(r.text).toStartWith(`${PRODUCT_NAME} stopped responding 5 min ago: it may have crashed or frozen`);
   });
 
   test('library tools work without the app; open_song is queued', async () => {
     const created = await s.call('create_song', { song: fixture('valid/minimal.json') });
     expect(created.isError).toBe(false);
     expect(created.data).toMatchObject({ appRunning: false, opened: false });
-    expect(created.text).toContain('Open Fretline to play it.');
+    expect(created.text).toContain(`Open ${PRODUCT_NAME} to play it.`);
     expect((await s.call('get_song', { id: created.data.id })).isError).toBe(false);
   });
 
@@ -75,8 +76,8 @@ describe('the app is not running', () => {
     expect((await s.call('list_songs')).data.songs.map((x: { id: string }) => x.id)).not.toContain(SHARED);
     const read = await s.call('get_song', { id: SHARED });
     expect(read.data.code).toBe('E_NOT_FOUND');
-    expect(read.text).toContain('Fretline stopped responding at');
-    expect(read.text).toContain('Hint: Ask the user to restart Fretline');
+    expect(read.text).toContain(`${PRODUCT_NAME} stopped responding at`);
+    expect(read.text).toContain(`Hint: Ask the user to restart ${PRODUCT_NAME}`);
     const write = await s.call('update_song', { id: SHARED, baseRevision: 5, song: fixture('valid/minimal.json') });
     expect(write.data.code).toBe('E_NOT_FOUND');
     expect(write.text).toContain('nothing was sent');
@@ -92,7 +93,7 @@ describe('the app is not running', () => {
     expect(r.isError).toBe(false);
     expect(r.data.status).toBe('unconfirmed');
     expect(r.data.editId).toBeString();
-    expect(r.text).toStartWith("Sent, but Fretline hasn't confirmed it yet");
+    expect(r.text).toStartWith(`Sent, but ${PRODUCT_NAME} hasn't confirmed it yet`);
     expect(commands()).toHaveLength(1);
   });
 });
