@@ -88,3 +88,56 @@ Tried and dropped (no measurable gain): preloading alphaTab and the music font, 
 first render, deferring MIDI generation on open (slower: the player needs it right away), passing a tighter
 `firstChangedMasterBar` hint, and coalescing edits typed while a render is in flight (the worker already serialises
 them; two-key bursts settled no sooner).
+
+## Five people editing one song
+
+Measured with `bench/coop.ts` (`bun run bench:coop`) on 2026-12-22, on the same kind of machine, against the local sync
+server, so without internet delay. One editor is the app in headless Chromium; the other four are the app's own
+connection code without a screen, as in a band everyone draws their own score. Each types bursts of 8 notes, 3 a second,
+with 1.5 s between bursts: about 7 to 8 edits a second from the four bandmates together. Two of them work on the track the
+measured editor has open. 300 bars × 8 tracks, or 1000 written bars × 8 tracks (about 2000 played). "Slow" is
+`--cpu 4`. Times are median / p95. Phases last 30 s (300 bars) or 20 s; without a limit on the backlog, "before" would
+be worse the longer the band types.
+
+| Edit → on screen, ms | before | after |
+|---|---:|---:|
+| 300 bars, bandmate's edit, only bandmates type | 5911 / 7179 | 546 / 868 |
+| 300 bars, bandmate's edit, all five type | 16345 / 23397 | 555 / 881 |
+| 300 bars, own key, all five type | 8824 / 13137 | 397 / 725 |
+| 300 bars slow, bandmate's edit, only bandmates type | 93676 / 102756 | 1971 / 3406 |
+| 300 bars slow, bandmate's edit, all five type | 108703 / 117196 | 3038 / 4415 |
+| 300 bars slow, own key, all five type | 49341 / 98477 | 2009 / 2756 |
+| 1000 bars, bandmate's edit, only bandmates type | tab crashed | 1938 / 3437 |
+| 1000 bars, bandmate's edit, all five type | tab crashed | 2371 / 3145 |
+| 1000 bars, own key, all five type | tab crashed | 1736 / 2516 |
+
+| Main thread, all five type | before | after |
+|---|---:|---:|
+| 300 bars: ms per edit / % busy | 153 / 99 | 75 / 66 |
+| 300 bars slow: ms per edit / % busy | 702 / 100 | 113 / 96 |
+| 1000 bars: ms per edit / % busy | tab crashed | 111 / 88 |
+| 300 bars: scores drawn / edits | 279 / 279 | 75 / 284 |
+
+| Everything else (not changed by the fix) | 300 bars | 1000 bars |
+|---|---:|---:|
+| server's own work on an edit, ms (in process, without network or the Workers runtime) | 0.14 / 0.24 | 0.28 / 0.42 |
+| edit → local server → own echo, ms | 16 / 37 | 37 / 123 |
+| one edit sent / one caret sent, bytes | 160 / 124 | 160 / 124 |
+| everything on joining (snapshot), KB | 1816 | 5998 |
+| join: open → song drawn, ms (one run) | 1293 | 2816 |
+| catch up after about 500 / 330 missed edits, without drawing, ms (one run) | 348 | 1394 |
+
+In every run that finished, all five, a client that missed everything and one that joined last had the same, valid song.
+Five real apps on this one machine (`--browsers 5`, five scores drawn on four cores) also ended with the same song.
+
+What was wrong and what changed:
+
+- Every bandmate's edit drew the whole score again, one drawing per edit. That took longer than the gap between two edits,
+  so drawings queued without limit. Now they share drawings ([docs/22](22-shared-projects.md#remote-edits)), and the
+  song's MIDI is made once the band pauses.
+- A shared song of 1000 bars × 8 tracks didn't open at all for a bandmate: the app wrote it out beat by beat, over the
+  2 MB song limit. (The 1000-bar "before" runs have that one fix, or there would be nothing to measure.)
+
+Still slow: one drawing of the 1000-bar song blocks the main thread for up to about 0.9 s, and a new bar anywhere up to
+1.7 s, because the whole score is parsed and handed to the render worker each time. Pointing out the first changed bar for bandmates' edits made
+no measurable difference.

@@ -23,7 +23,9 @@ A band of about five shares a project. Everyone can edit any song at any time, a
 | Version history | History shows sessions by author ("Mikko, 14:02–14:20, 37 changes"); preview and restore any point. Restore is itself a change everyone sees. |
 | Works offline, syncs later | **Not in Fretline (Ville, 2026-12-12):** shared songs are edited online only. Offline they open read-only from the last copy seen; *Make a copy* makes a personal song that is editable offline and never merges back. |
 
-What is *not* Docs-like on purpose: playback. If remote edits re-rendered the score every few hundred ms while you play along, audio would stutter (every re-render reloads alphaTab's MIDI; see PR 89). While you play, remote changes are collected and applied at the next bar boundary of *your* playback, or at most every 2 s.
+What is *not* Docs-like on purpose: playback. If remote edits re-rendered the score every few hundred ms while you play along, audio would stutter (every re-render reloads alphaTab's MIDI; see PR 89). While you play, remote changes are collected and applied at the next bar boundary of *your* playback, or at most every 2 s. In Edit mode while playing, at most every 2 s too.
+
+<a id="remote-edits"></a>**Drawing bandmates' edits while stopped (as built).** Four bandmates typing send about eight edits a second, and drawing a long song takes longer than the gap between two of them. So every edit goes into the song at once (the user's next edit always starts from the latest version), but the drawing is paced (`RemoteDraw`, `apps/desktop/src/shared/remote-draw.ts`): one drawing for bandmates at a time, then a pause as long as it took, and the next one shows everything that arrived meanwhile. The user's own edits are drawn at once and take the waiting ones with them; when a drawing is already under way (fast typing on a slow computer), they share the next one, which follows without a pause. The song's MIDI is made again 1.5 s after the last edit was drawn, or as soon as something needs it (Play).
 
 ## Design decision: how edits are merged
 
@@ -184,7 +186,7 @@ What the sync server (`apps/sync`) accepts from the internet, and how it is boun
 ## Risks
 
 - **Repair rules decide how merges feel.** Overlapping beats and Insert-mode shifts are where concurrent edits can produce odd bars. Mitigation: fuzz test in L1, flashes in the author's colour so it's visible, history to restore.
-- **Re-render cost.** Remote edits trigger alphaTab re-renders; the editor renders incrementally (`firstChangedMasterBar`), but five people editing a long song at once has not been measured. Measure in L3 with the 1000-bar stress song.
+- **Re-render cost.** Drawing a long song costs far more than receiving an edit to it. Five people editing a long song at once is measured with `bench/coop.ts` on 300 and 1000 bars: on 300 bars a bandmate's edit is on screen in about 0.55 s, on 1000 bars in about 2 s ([perf-baseline.md](perf-baseline.md#five-people-editing-one-song)); drawing every edit one by one fell further and further behind, which is why it is [paced](#remote-edits).
 - **The server is a new kind of code** for this repo: it accepts input from the internet. Validate every op (size, key shape, role), use the bundle-import limits for takes, rate-limit per device, security review before anyone outside the band uses it.
 - **Version skew.** Server and clients must run the same repair rules; old clients are view-only until updated.
 - **Storage growth** from takes, since every take is shared: FLAC, the per-project cap, and a takes list showing each person's usage so the band can delete old ones.

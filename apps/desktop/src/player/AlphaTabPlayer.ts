@@ -947,9 +947,11 @@ export class AlphaTabPlayer {
   /**
    * Re-render after an edit: parse the converted song ourselves and hand alphaTab the new score
    * with RenderHints, so only bars from `firstChangedBar` on are laid out again and the viewport
-   * isn't cleared. alphaTab regenerates the MIDI itself for a new score object.
+   * isn't cleared. alphaTab regenerates the MIDI itself for a new score object. While stopped, the MIDI
+   * waits until `midiAfterMs` after the score is drawn, unless something needs it sooner.
    */
-  renderEdit(tex: string, tracks: number[], firstChangedBar: number): void {
+  renderEdit(tex: string, tracks: number[], firstChangedBar: number, midiAfterMs = 0): void {
+    this.midiAfterMs = midiAfterMs;
     const imp = new alphaTab.importer.AlphaTexImporter();
     imp.initFromString(tex, this.api.settings);
     const score = imp.readScore();
@@ -1002,13 +1004,14 @@ export class AlphaTabPlayer {
   /** An edit whose MIDI isn't generated yet: where the player was, and the tick cache from before it. */
   private midiPending: { tick: number; cache: alphaTab.midi.MidiTickLookup | null } | null = null;
   private midiTimer: ReturnType<typeof setTimeout> | undefined;
+  private midiAfterMs = 0;
   /** When the last auditioned beat stops sounding (performance.now()): loading MIDI would cut it off. */
   private auditionEndsAt = 0;
 
   /** After an edit has rendered: generate its MIDI once nothing else is waiting, or the audition has played. */
   private scheduleMidi(): void {
     if (!this.midiPending || this.midiTimer !== undefined) return;
-    const wait = Math.min(2000, Math.max(0, this.auditionEndsAt - performance.now()));
+    const wait = Math.min(2000, Math.max(this.midiAfterMs, this.auditionEndsAt - performance.now()));
     this.midiTimer = setTimeout(() => {
       this.midiTimer = undefined;
       this.flushMidi();
