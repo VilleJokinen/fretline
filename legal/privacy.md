@@ -49,16 +49,19 @@ When you are signed in, the app also stores on your device a sign-in token (in W
 | **Band rooms: membership** | For each room: its id, owner account, creation time and storage used; for each member: account, member id, display name, colour, role and when they joined; hashed device keys; hashed invite links and who made them | To run shared rooms and let you get your shared songs back on a new device         | (b) contract                                                                       |
 | **Band rooms: content**    | Songs and their full edit history (who changed what, and when; edits you made through Claude are labelled as such), notes on bars (author and time), recordings (audio, name, who recorded it, when)                  | To store and synchronise your band's shared songs                                  | (b) contract                                                                       |
 | **Live presence**          | While a shared song is open, where each member's cursor is                                                                                                                                                            | To show bandmates who is editing where                                             | (b) contract; not stored                                                           |
-| **Emails to support**      | Whatever you send us, including problem reports you choose to send                                                                                                                                                    | To answer you and fix problems                                                     | (b) contract, or (f) legitimate interest in supporting users and improving the app |
+| **Emails to support**      | Whatever you send us, including problem reports and feedback you choose to send, and a reply address if you give one                                                                                                                                                    | To answer you and fix problems                                                     | (b) contract, or (f) legitimate interest in supporting users and improving the app |
+| **Usage totals** | Weekly totals over all band rooms: how many bands and rooms were active, how many songs two or more members edited, how many recordings were shared. Worked out from the room data above when we ask for them; the result has no names, email addresses or song titles and is not split by person or room (while there are very few bands, a total can still reflect one band's activity) | To see whether the Service is used and works | (f) legitimate interest in running and improving the Service |
 | **Content reports**        | The report and our correspondence about it                                                                                                                                                                            | To handle reports of infringing or illegal content                                 | (c) legal obligation (Digital Services Act); (f) legitimate interest               |
 
 When you join a room, the other members' display names and contributions are visible to you, and yours to them. That is the purpose of a band room. Display names are whatever each person chooses; they do not have to be real names.
 
-We do not use your data for advertising, we do not sell it, we do not build profiles, and we make no automated decisions with legal or similarly significant effect about you. The app contains no analytics or tracking.
+We do not use your data for advertising, we do not sell it, we do not build profiles, and we make no automated decisions with legal or similarly significant effect about you. The app contains no analytics or tracking and sends us no usage data; the usage totals above are worked out on our server.
 
-## 5. Problem reports
+## 5. Problem reports and feedback
 
 The app keeps a short local log to help with problems. In Settings → Help → Report a problem it builds a plain-text report (app version, operating system, audio setup, recent errors). You can read and edit the whole report, then copy it or open an email to us with it. **Nothing is sent unless you send it yourself.** Audio device names can contain a person's name; you can remove it before sending. Once you send a report it is an email to support (section 4).
+
+**Send feedback**, in the same place, works the same way: the app shows the whole text (what you typed, a reply address if you give one, and the app's version and build), and you copy it or email it yourself.
 
 ## 6. Processors and other recipients
 
@@ -91,7 +94,8 @@ Our main data stores are in the EU. Some providers are US companies and may acce
 | Purchase records                   | For as long as needed for accounting and tax law, {{ACCOUNTING_RETENTION}}. When you delete your account, the record is kept without any link to you (only Polar's order id remains).                                                                       |
 | Band rooms and their content       | As long as the room exists. The owner can delete a room at any time, which deletes its songs, history, notes and recordings. A room whose Bands subscription has ended becomes read-only and is not deleted for that reason. {{READ_ONLY_RETENTION_POLICY}} |
 | Your membership in a room          | Until you leave, are removed, or delete your account                                                                                                                                                                                                        |
-| Support emails and problem reports | {{SUPPORT_RETENTION}}                                                                                                                                                                                                                                       |
+| Support emails, problem reports and feedback | {{SUPPORT_RETENTION}}                                                                                                                                                                                                                                       |
+| Usage totals | The server does not store them: they are worked out from room data each time. We may keep a note of the totals |
 | Backups                            | The account database can be restored to any point in the last 30 days (Cloudflare D1 Time Travel), so deleted data may remain in that history for up to 30 days. Rooms have a similar 30-day recovery window.                                               |
 
 ## 9. Your rights
@@ -124,7 +128,7 @@ Contributions you made to a band's room, such as edits to a shared song, notes a
 - All connections use HTTPS. Tokens are never put in web addresses, so they do not end up in logs.
 - The server does not log request contents, tokens, codes or full email addresses.
 - Data is stored in the EU, with access limited to the operator's Cloudflare account, which is protected with multi-factor authentication. {{VERIFY_MFA}}
-- Shared songs are not end-to-end encrypted: the server needs to read edits to keep songs consistent, so the operator could technically read them. We do not look at rooms' content except as section 5 of the [Terms of Service](terms.md) describes.
+- Shared songs are not end-to-end encrypted: the server needs to read edits to keep songs consistent, so the operator could technically read them. The usage totals (section 4) count edits and recordings without reading what is in them. We do not look at rooms' content except as section 5 of the [Terms of Service](terms.md) describes.
 
 ## 11. Data breaches
 

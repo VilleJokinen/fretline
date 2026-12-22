@@ -6,6 +6,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Added
 
+- Sync server: `bun scripts/admin.ts <server> counts` shows weekly totals: active bands and rooms, songs edited by two or more people, and takes shared. Worked out on request from what rooms already keep, with no names, emails or titles; the app sends nothing for it. Guide for the first bands and how to read the counts: `docs/35-pilot.md`.
 - Send feedback: a short form in Settings → Help, also in the command palette (Ctrl+K). What you were doing, what you'd like, and an address for a reply if you want one. You see exactly what is sent, and copy it or open a mail with it; nothing is sent on its own.
 - The support address is set in one file (`support-address.ts`) for the app, the site and the Claude plugin. Until it is set, Report a problem offers Copy only and says support by email isn't set up yet, instead of opening a mail to an address that can't receive it.
 - Notes on bars are easier to find in shared songs: a Notes button beside the band in the top bar (with how many are open), Note on this bar… when you right-click a bar or a note in Edit mode and in the command palette, which opens the Notes dialog ready to type, and a message when a bandmate leaves a note (who, which bar, what it says, with Show). The empty Notes dialog says what notes are for. A bandmate who just joined is told whose band it is and where editing and notes are.
