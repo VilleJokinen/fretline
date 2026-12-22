@@ -53,7 +53,7 @@ All tools return `structuredContent` (JSON) plus a short text summary in `conten
 | `validate_song` | `{ song }` | `{ ok, diagnostics[] }` | read-only |
 | `review_song` | `{ song? , id? }` (a draft or a saved song) | Text: a rhythm grid per bar and track, the guitar's top line and bass notes by name, facts per section and flags (`kick-lock`, `bass-chords`, `static-top`, `repetition`, `chorus-lift`, `transitions`, `subdivision`, `ending`); structured `{ flags[], diagnostics[] }`. The flags come from the song-quality eval's judge findings (`packages/mcp-server/eval`) | read-only |
 | `critique_song` | `{ id, request?, track? }` | A producer's brief: the song as text tab and rhythm grids, with instructions to name the three changes that would most improve it as music and apply them. `create_song` points to it. With `track` (a part Claude added to an existing song, `add_part`), the critique is about how that part fits the band and only that track changes. Saves nothing | read-only |
-| `get_practice_stats` | `{ id?, since?: ISO date, limit? }` | Aggregates per song and section ([08](08-practice-features.md#stats-model)); an upgrade note and no songs when the app locks Pro features ([31](31-pro.md)) | read-only |
+| `get_practice_stats` | `{ id?, since?: ISO date, limit? }` | Aggregates per song and section ([08](08-practice-features.md#stats-model)); no songs and a plain note that stats need Pro when the app locks Pro features (no sales wording: the directory policy rejects promotion in tool output) ([31](31-pro.md)) | read-only |
 | `get_selection` | `{}` | `{ songId, revision, dirty, selection: { trackId, trackName, bars: [{ bar, section, sectionBar, path, firstBeat, lastBeat, beats, tab }] } \| null }`: the tab editor's selection from the heartbeat, resolved against the saved song (`path` is the bar's JSON pointer for `patch_song`) | read-only |
 | `analyze_harmony` | `{ id, fromBar?, toBar? }` (1-based written bars) | Key and scale per section (the song's own, else inferred, with a confidence), chords per bar (labels first, else inferred; `?` marks unsure ones) and the melody-track guess: `{ song, sections, chords, melodyTrack }`. Saves nothing. [21](21-harmony-writing.md) | read-only |
 | `get_app_status` | `{}` | `{ running, version, openSongId?, position?, audio: { reverb, soundFont, installed[], betterSoundsInstalled } }` from the heartbeat, `settings.json` and `soundfonts/` | read-only |
@@ -63,17 +63,17 @@ All tools return `structuredContent` (JSON) plus a short text summary in `conten
 | Tool | Input | Behaviour | Annotations |
 |---|---|---|---|
 | `create_song` | `{ song, open? = true }` | Validate → assign id → write → optionally queue `open`. Returns `{ id, revision, appRunning, diagnostics }` | not read-only, not destructive |
-| `upsert_section` | `{ id, baseRevision, section, arrangement? }` | Adds or replaces one section in an existing song, for **chunked authoring** of long songs. Validates the whole song after the change | idempotent |
-| `update_song` | `{ id, baseRevision, song }` | Full replace. Rejects on revision mismatch (`E_CONFLICT`) | |
-| `patch_song` | `{ id, baseRevision, ops: JsonPatch[] }` | RFC 6902 ops for small edits (tempo, a technique, a fret) | |
-| `harmonize` | `{ id, baseRevision, source?, fromBar?, toBar?, interval? = 3, semitones?, direction? = "above", target? = "new", name?, overwrite? = false, key?, chordAware? }` | Writes a harmony line (`harmonizeLine`, [21](21-harmony-writing.md)) for a melody track into a new track or an existing guitar/bass track, fingered for the target's tuning. `source` defaults to the editor selection's track, else the melody guess; the range to the selection, else the whole song. An existing target with notes in the range is refused with `E_EXISTS` unless `overwrite` is true. Returns the track, keys used, dropped notes and clash warnings (W114/W115) | |
+| `upsert_section` | `{ id, baseRevision, section, arrangement? }` | Adds or replaces one section in an existing song, for **chunked authoring** of long songs. Validates the whole song after the change | idempotent, destructive |
+| `update_song` | `{ id, baseRevision, song }` | Full replace. Rejects on revision mismatch (`E_CONFLICT`) | destructive |
+| `patch_song` | `{ id, baseRevision, ops: JsonPatch[] }` | RFC 6902 ops for small edits (tempo, a technique, a fret) | destructive |
+| `harmonize` | `{ id, baseRevision, source?, fromBar?, toBar?, interval? = 3, semitones?, direction? = "above", target? = "new", name?, overwrite? = false, key?, chordAware? }` | Writes a harmony line (`harmonizeLine`, [21](21-harmony-writing.md)) for a melody track into a new track or an existing guitar/bass track, fingered for the target's tuning. `source` defaults to the editor selection's track, else the melody guess; the range to the selection, else the whole song. An existing target with notes in the range is refused with `E_EXISTS` unless `overwrite` is true. Returns the track, keys used, dropped notes and clash warnings (W114/W115) | destructive |
 | `delete_song` | `{ id }` | Moves to `trash/`. Recoverable for 30 days | destructive |
 | `open_song` | `{ id, section?, bar?, loop? = false, speed?: 0.25–2 }` | Queues an `open` command for the app | |
 | `set_sound` | `{ reverbPercent?: 0–100, soundFont?: "builtin" \| "better" \| file name }` | Queues an `audio` command; the app applies it to its settings (it stays the only writer of `settings.json`). Rejects a SoundFont that isn't installed. A track's own sound is its `instrument` in the song, edited with `patch_song` | idempotent |
 | `control_playback` | `{ playing?, seek?: { section?, bar? }, speed?: 0.25–2, loop?: { enabled?, section?, fromBar?, toBar? }, metronome?, countIn?, trainer? }` | Queues a `playback` command: play/pause, seek, speed, loop range and on/off, metronome, count-in, speed trainer. Rejects an unknown section of the open song. `get_app_status` shows the result (`practice`) | idempotent |
 | `set_mixer` | `{ tracks?: [{ track: name or index, mute?, solo?, volumePercent?, pan? −100–100, reverbPercent? }], songReverbPercent? }` | Queues a `mixer` command for tracks of the open song, resolved against the heartbeat's `tracks`, and/or the song's reverb. A per-song view setting, not saved in the song file | idempotent |
 | `list_takes` | `{ id? }` (default: the open song) | Reads `recordings/takes.json`: per track the active take and each take's name, date, length, offset, device, punch range. Metadata only, no audio | read-only |
-| `add_note` | `{ id, bar?, track?, text?, resolve? }` | Shared songs only: pins a note to a written bar of the open shared song for everyone (marked as Claude's), or resolves a note by id. Notes come with `get_song` of a shared song | write |
+| `add_note` | `{ id, bar?, track?, text?, resolve? }` | Shared songs only: pins a note to a written bar of the open shared song for everyone (marked as Claude's), or resolves a note by id. Notes come with `get_song` of a shared song | not read-only, not destructive |
 
 ### Chunked authoring flow (long songs)
 
@@ -128,7 +128,8 @@ Tool descriptions are the model's manual. Rules:
 
 - First sentence says what it does. Second says when to use it.
 - Mention the most common mistake explicitly. For `create_song`: *"Every beat needs its own `d`. Bars must add up exactly to the time signature. Tuning is listed from string 1 (highest) to the lowest string."*
-- Keep each description under 600 characters. Long guidance belongs in `get_format_spec`.
+- Keep each description under 600 characters. Long guidance belongs in `get_format_spec`; examples of a call's shape belong in the error hint of the mistake they fix (`E_PATCH`, `upsert_section` without an id), so they cost nothing until Claude needs them.
+- Annotate every tool (the Claude directory requires it): `readOnlyHint`, and for every write `destructiveHint`. Writes that can remove or overwrite what is there are destructive even though the previous revision stays in `history/` (`update_song`, `upsert_section`, `patch_song`, `harmonize`, `delete_song`); `create_song`, `add_note` and the app commands are not.
 
 ## Installing
 
@@ -219,6 +220,9 @@ The server runs with the user's permissions and receives model-generated input, 
 | Validation errors | `isError: true`, `structuredContent.diagnostics` |
 | Unknown id | `isError: true`, `E_NOT_FOUND` with a hint to call `list_songs` |
 | Revision conflict | `E_CONFLICT` |
+| Bad JSON Patch path or op | `E_PATCH` naming the op and the bad step, with a hint on how song paths are built and an example op |
+| `fromBar` / `toBar` past the end of the song | `E_INVALID` with the song's number of written bars |
+| Editing an imported file (Guitar Pro, MusicXML, alphaTex) | `E_NOT_JSON`, with a hint: the user picks Edit in Fretline to make an editable copy, or Claude writes a new song |
 | `harmonize` onto an existing track that has notes in the range, without `overwrite` | `E_EXISTS`; retry with `overwrite: true`, or `target: "new"` |
 | User has unsaved edits to the song in the tab editor (heartbeat `editor.dirty`) | `E_EDITING` on `update_song`, `upsert_section`, `patch_song`, `delete_song`; retry after `get_song` once the autosave (1.5 s) lands |
 | App not running on `open_song` | Success, `appRunning: false`, text: "Saved. Open Fretline to play it." |

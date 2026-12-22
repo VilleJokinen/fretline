@@ -32,6 +32,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Changed
 
+- MCP tools: every tool says whether it is read-only and whether it can overwrite song content (`add_note` was missing this). Error messages tell Claude how to recover: `patch_song` path errors show the path layout and an example, `upsert_section` without an id lists the existing section ids, a bar range past the end of the song names the song's length, and importing a Guitar Pro song says how to make an editable copy. `get_practice_stats` without Pro no longer asks Claude to sell Pro to the user.
 - Latency calibration plays 10 clicks at uneven gaps (a latency near the click spacing can no longer give a confident wrong answer), finds latencies up to 400 ms, counts the clicks as they play, says why it failed (input silent, no clicks back, too few, inconsistent) and remembers when each input was calibrated. The Input popover has step-by-step instructions.
 - Making a Guitar Pro or MusicXML song editable is faster in the browser version: it no longer downloads a second copy of the score engine (300 KB).
 - Faster startup: the first song shows up to 20 % sooner. The reverb's room is only computed once reverb is turned up, and the history and notes dialogs no longer set up a date formatter at startup.
