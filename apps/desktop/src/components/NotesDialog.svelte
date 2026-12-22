@@ -142,7 +142,7 @@
     {:else}
       <li class="sub empty">
         {#if sh.notes.length}No open notes.{:else}No notes yet. Pin one to a bar for the band: “try palm muting here”, “new lyrics from bar 9”.
-          In Edit mode you can also right-click a bar and pick <b>Note on this bar…</b>{/if}
+          {#if !app.smallScreen}In Edit mode you can also right-click a bar and pick <b>Note on this bar…</b>{/if}{/if}
       </li>
     {/each}
   </ul>

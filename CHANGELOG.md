@@ -79,6 +79,8 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Fixed
 
+- Joining a band on a phone: the message after joining says what a phone can do (play, leave a note) instead of pointing at buttons it doesn't have. The band's notes are in the phone's ⋮ menu, and the invitation says that editing needs a tablet or a computer.
+- Text boxes for emails, keys and notes have the same background and readable text as the others, in both themes.
 - First-run tips: they show on phones too, in words that fit a touch screen, and no longer say to press Space while the song is already playing (which paused it). Turning on Trainer or changing speed from the tips no longer makes the app stutter.
 - The section bar says what a click does: it picks the part. The button beside Play then reads Loop Chorus (or whichever part) until looping is on. With a part picked but Loop off, Trainer says to turn on Loop.
 - On a phone, Open a demo song (or tapping the song that is already open) closes the song list, so the tab is no longer left covered. Buttons in messages no longer spill over the edge.

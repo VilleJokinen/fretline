@@ -54,8 +54,13 @@ button.ghost:hover {
 }
 input[type='search'],
 input[type='text'],
-input[type='number'] {
+input[type='email'],
+input[type='password'],
+input[type='number'],
+textarea {
   background: var(--bg);
+  color: var(--text);
+  font: inherit;
   border: 1px solid var(--control-border);
   border-radius: 6px;
   padding: 5px 8px;

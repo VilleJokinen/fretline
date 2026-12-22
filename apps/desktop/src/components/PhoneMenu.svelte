@@ -81,6 +81,11 @@
     </div>
 
     <div class="list">
+      {#if app.current?.source === 'shared'}
+        <button class="item" onclick={() => go(() => app.shared.showNotes())}>
+          <span>Notes from the band</span>{#if app.shared.openNotes.length}<span class="state">{app.shared.openNotes.length}</span>{/if}
+        </button>
+      {/if}
       {#if app.mixer.length}
         <button class="item" onclick={() => go(() => (app.tracksOpen = true))}><span>Mix</span></button>
       {/if}
