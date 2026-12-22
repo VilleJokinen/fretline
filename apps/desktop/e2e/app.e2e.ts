@@ -208,6 +208,8 @@ test('every settings section fits the dialog at the minimum window size', async 
   await page.getByRole('button', { name: 'Settings' }).click();
   const dialog = page.locator('dialog[open]');
   const nav = dialog.getByRole('navigation', { name: 'Settings sections' });
+  // The dialog's code loads on the first click, and allTextContents() doesn't wait.
+  await expect(nav.getByRole('button', { name: 'General', exact: true })).toBeVisible();
   const names = await nav.getByRole('button').allTextContents();
   expect(names.map((n) => n.trim())).toEqual(expect.arrayContaining(['General', 'Audio', 'Practice', 'Backup', 'Claude', 'Shortcuts']));
   // Updates only exist in the desktop app; Claude is listed to say it needs the desktop app.
