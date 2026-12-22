@@ -15,6 +15,7 @@ import { handleBilling, type BillingEnv } from './billing/routes.ts';
 import { Backups } from './backup/backup.ts';
 import { handleBackup } from './backup/routes.ts';
 import { handleAdmin } from './admin/admin.ts';
+import { health } from './ops/health.ts';
 
 export interface Env extends AccountsEnv, BillingEnv {
   ROOMS: DurableObjectNamespace<RoomObject>;
@@ -82,6 +83,10 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: h });
     const url = new URL(req.url);
     const parts = url.pathname.split('/').filter(Boolean);
+    if (parts[0] === 'api' && parts[1] === 'health' && parts.length === 2 && req.method === 'GET') {
+      const r = await health(env);
+      return json(r.body, r.status, { ...h, 'Cache-Control': 'no-store' });
+    }
     if (parts[0] === 'api' && (parts[1] === 'auth' || parts[1] === 'account')) {
       const reply = (b: unknown, s = 200) => json(b, s, { ...h, 'Cache-Control': 'no-store' });
       const index = env.ACCOUNTS ? new RoomIndex(d1(env.ACCOUNTS)) : null;
