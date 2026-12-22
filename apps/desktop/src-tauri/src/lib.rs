@@ -491,6 +491,56 @@ async fn recording_write(state: State<'_, AppState>, request: Request<'_>) -> Re
     blocking(move || recordings::write(&root, &id, &file, &bytes)).await
 }
 
+/// A take's audio for the sync server (ADR-0015): the stored WAV encoded as FLAC. A file that
+/// is already FLAC, or a WAV the encoder can't read (not 16/24-bit PCM), is sent as it is.
+#[tauri::command]
+async fn recording_read_flac(
+    state: State<'_, AppState>,
+    id: String,
+    file: String,
+) -> Result<Response, String> {
+    let root = state.root.clone();
+    blocking(move || {
+        let bytes = recordings::read(&root, &id, &file)?.ok_or_else(|| "not found".to_string())?;
+        if flac::is_flac(&bytes) {
+            return Ok(Response::new(bytes));
+        }
+        Ok(Response::new(flac::wav_to_flac(&bytes).unwrap_or(bytes)))
+    })
+    .await
+}
+
+/// A take from the sync server, stored as WAV. Body: FLAC bytes (or a WAV from an older
+/// version, stored as it is). Headers `x-song-id`, `x-file`.
+#[tauri::command]
+async fn recording_write_flac(
+    state: State<'_, AppState>,
+    request: Request<'_>,
+) -> Result<(), String> {
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err("expected raw file bytes".into());
+    };
+    let header = |k: &str| {
+        request
+            .headers()
+            .get(k)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string)
+            .ok_or(format!("missing {k} header"))
+    };
+    let (id, file) = (header("x-song-id")?, header("x-file")?);
+    let (root, bytes) = (state.root.clone(), bytes.clone());
+    blocking(move || {
+        let wav = if flac::is_flac(&bytes) {
+            flac::flac_to_wav(&bytes)?
+        } else {
+            bytes
+        };
+        recordings::write(&root, &id, &file, &wav)
+    })
+    .await
+}
+
 /// Basic Pitch activations for a take (docs/15 A2). Body: mono 22 050 Hz little-endian f32.
 #[tauri::command]
 async fn transcribe_activations(request: Request<'_>) -> Result<Response, String> {
@@ -1190,6 +1240,8 @@ pub fn run() {
             record_input_report,
             recording_read,
             recording_write,
+            recording_read_flac,
+            recording_write_flac,
             recording_delete,
             transcribe_activations,
             export_dir,
