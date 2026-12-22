@@ -218,6 +218,18 @@ describe('ordering', () => {
       expect(s.room.keysAt('long', 0)).toEqual(before);
     });
 
+    test('too many ops, or too long as JSON, get the same advice', async () => {
+      const s = await setup();
+      const order = (ops: ReturnType<typeof beats>) => s.room.order(s.owner, LIVE_PROTOCOL, 'song1', { id: 'b', ops }).msg;
+      expect(order(beats(LIMITS.batchOps + 1, 'x'))).toMatchObject({
+        t: 'reject',
+        id: 'b',
+        reason: expect.stringMatching(/smaller parts/),
+      });
+      expect(order(beats(20_000, 'x'))).toMatchObject({ t: 'reject', id: 'b', reason: expect.stringMatching(/smaller parts/) });
+      expect(s.room.seqOf('song1')).toBe(0);
+    });
+
     test('counted in UTF-8 bytes: a large batch passes, the same length in ♪ does not', async () => {
       const s = await setup();
       const plain = beats(15_000, 'x');

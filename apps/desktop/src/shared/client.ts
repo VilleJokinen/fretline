@@ -8,6 +8,8 @@
 
 import { isFlac } from '../recording/flac.ts';
 import {
+  BATCH_LIMITS,
+  BATCH_TOO_BIG,
   LIVE_PROTOCOL,
   LiveDoc,
   keysToObject,
@@ -632,26 +634,34 @@ export class SharedConnection {
     }
   }
 
-  /** Send a local edit (`after` was made from `this.doc.song`). Null when nothing changed or editing isn't possible. */
-  edit(after: Song): UndoStep | null {
+  /**
+   * Send a local edit (`after` was made from `this.doc.song`). Null when nothing changed or editing
+   * isn't possible; 'tooBig' when the server would refuse it for its size: the user has been told and
+   * `doc.song` is as it was.
+   */
+  edit(after: Song): UndoStep | 'tooBig' | null {
     if (!this.editable || !this.doc) return null;
-    const r = this.doc.edit(after);
-    if (!r) return null;
-    this.push(r.batch);
-    return r.undo;
+    return this.push(this.doc.edit(after));
   }
 
-  /** Send ops (an undo, a redo, Claude's edit); returns the step that undoes them. */
-  ops(ops: Op[], agent?: 'claude'): UndoStep | null {
+  /** Send ops (an undo, a redo, Claude's edit); returns the step that undoes them, or as `edit`. */
+  ops(ops: Op[], agent?: 'claude'): UndoStep | 'tooBig' | null {
     if (!this.editable || !this.doc) return null;
-    const r = this.doc.local(ops, agent ? { user: this.profile.id, agent } : undefined);
-    if (!r) return null;
-    this.push(r.batch);
-    return r.undo;
+    return this.push(this.doc.local(ops, agent ? { user: this.profile.id, agent } : undefined));
   }
 
-  private push(b: Batch): void {
-    this.send({ t: 'ops', song: this.shared.song, batch: b });
+  private push(r: { batch: Batch; undo: UndoStep } | null): UndoStep | 'tooBig' | null {
+    if (!r) return null;
+    const { ops, id } = r.batch;
+    // Past the server's message limit there is no `reject`: the edit would stay on this screen only
+    // and go out again after every reconnect.
+    if (ops.length > BATCH_LIMITS.ops || JSON.stringify(ops).length > BATCH_LIMITS.json) {
+      this.doc?.reject(id);
+      this.hooks.notice(`An edit didn’t go through: ${BATCH_TOO_BIG}`);
+      return 'tooBig';
+    }
+    this.send({ t: 'ops', song: this.shared.song, batch: r.batch });
+    return r.undo;
   }
 
   presence(at: Presence | null): void {

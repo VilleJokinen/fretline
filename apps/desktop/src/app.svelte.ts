@@ -48,6 +48,7 @@ import {
   caretAt,
   project,
   revertOps,
+  BATCH_TOO_BIG,
   changeOps,
   draftOverlap,
   type DraftChanges,
@@ -257,6 +258,8 @@ export class App {
   songData = $state.raw<Song | null>(null);
   /** Phone-sized screen (set by App.svelte): the editor is not available. */
   smallScreen = $state(false);
+  /** Counts songs opened, the one already open included: the library shown over the score closes on it. */
+  opens = $state(0);
   /**
    * Play, Edit or Tracks (docs/27). Each mode owns its state: Edit shows only the track it edits and
    * never changes which tracks Play shows, so leaving it has nothing to restore.
@@ -1154,6 +1157,7 @@ export class App {
     if (this.parkedEditor?.songId !== entry.id) this.parkedEditor = null;
     if (this.drafts.reviewing && this.drafts.reviewing !== entry.id) this.drafts.reviewing = null;
     this.current = entry;
+    this.opens++;
     if (entry.source === 'shared') this.shared.connect(entry.id);
     else this.shared.disconnect();
     this.remotePending = null;
@@ -1996,6 +2000,8 @@ export class App {
   playPause(): void {
     const p = this.player;
     if (!p || !this.score) return;
+    // The Play button waits for the sounds; Space would otherwise show "playing" in silence.
+    if (!this.soundFontReady) return this.notify('The sounds are still loading. Try again in a moment.');
     if (this.playing) {
       p.pause();
     } else {
@@ -2120,7 +2126,7 @@ export class App {
       return;
     }
     // Looping never starts on its own: a range has to be selected first.
-    this.notify('Pick bars to loop first: click a section at the bottom, or drag across bars in the tab.');
+    this.notify('Pick bars to loop first: pick a section at the bottom, or drag across bars in the tab.');
   }
 
   /**
@@ -2367,7 +2373,11 @@ export class App {
     if (!this.timeline) return;
     // The trainer steps the speed per loop pass; it doesn't turn looping on by itself.
     if (!this.loop?.enabled)
-      return this.notify('The speed trainer runs on a loop: pick bars (click a section at the bottom), then turn on Loop.');
+      return this.notify(
+        this.loop
+          ? 'The speed trainer runs on a loop: turn on Loop first.'
+          : 'The speed trainer runs on a loop: pick bars (a section at the bottom), then turn on Loop.',
+      );
     const cfg = trainerConfig(this.settings.practice.trainer, this.settings.practice.grading, this.songPractice);
     this.trainerCfg = cfg;
     this.trainer = initialState(cfg);
@@ -2836,7 +2846,8 @@ export class App {
         this.toastAction = null;
         expired?.dismiss?.();
       },
-      action ? 8000 : 3500,
+      // Long enough to read: about 15 characters a second.
+      Math.max(action ? 8000 : 3500, message.length * 65),
     );
   }
 
@@ -3691,7 +3702,9 @@ export class App {
       return report(false, `Claude’s change to the shared song couldn’t be applied: ${e instanceof Error ? e.message : String(e)}`);
     }
     if (!ops.length) return report(true, 'No change: the shared song already was like this.');
-    if (!conn.ops(ops, 'claude')) return report(false, 'Claude’s change to the shared song had nothing that could be sent.');
+    const sent = conn.ops(ops, 'claude');
+    if (sent === 'tooBig') return report(false, `Claude’s change to the shared song didn’t go through: ${BATCH_TOO_BIG}`);
+    if (!sent) return report(false, 'Claude’s change to the shared song had nothing that could be sent.');
     const live = conn.doc.song;
     this.showSharedSong(live);
     this.notify('Claude changed the shared song. Everyone sees it now.');
@@ -3818,9 +3831,13 @@ export class App {
       this.notify(`The draft couldn’t be applied: ${e instanceof Error ? e.message : String(e)}`);
       return false;
     }
-    if (ops.length && !conn.ops(ops, 'claude')) {
-      this.notify('The draft had nothing that could be sent.');
-      return false;
+    if (ops.length) {
+      const sent = conn.ops(ops, 'claude');
+      if (sent === 'tooBig') return false; // the connection said why; the draft stays
+      if (!sent) {
+        this.notify('The draft had nothing that could be sent.');
+        return false;
+      }
     }
     this.drafts.remove(d.songId, 'accepted');
     this.remotePending = null;

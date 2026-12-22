@@ -727,6 +727,12 @@
   .small-hint {
     font-size: 12px;
   }
+  /* No dropping files with a finger. */
+  @media (pointer: coarse) {
+    .small-hint {
+      display: none;
+    }
+  }
   /* No hover on touch: the row's actions are always there, beside the title. */
   @media (hover: none) {
     .actions {
