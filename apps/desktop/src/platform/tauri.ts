@@ -27,11 +27,20 @@ import {
   type RuntimeBridge,
   type RuntimeState,
 } from '../runtime/runtime.ts';
-import type { KeyValueStore } from '../settings/settings.ts';
+import type { InputChannel, KeyValueStore } from '../settings/settings.ts';
 import type { TokenStore } from '../account/account.svelte.ts';
 import type { UpdateInfo, UpdateProgress } from '../runtime/updates.ts';
 import type { SoundFontBackend, SoundFontFile } from '../player/soundfonts.ts';
-import type { InputDevice, InputFault, InputLevel, OpenedInput, RecorderBackend, RecordingInfo, SpoolEntry } from '../recording/backend.ts';
+import type {
+  DeviceReport,
+  InputDevice,
+  InputFault,
+  InputLevel,
+  OpenedInput,
+  RecorderBackend,
+  RecordingInfo,
+  SpoolEntry,
+} from '../recording/backend.ts';
 import { toFault } from '../recording/faults.ts';
 import type { Activations } from '@fretline/song-core';
 import { f32FromBytes } from '../recording/wav.ts';
@@ -347,8 +356,8 @@ export class TauriRecorder implements RecorderBackend {
     return invoke<InputDevice[]>('audio_inputs');
   }
 
-  open(device: string | null, channel: 'mix' | 'left' | 'right'): Promise<OpenedInput> {
-    return invoke<OpenedInput>('input_open', { device, channel });
+  open(device: string | null, channel: InputChannel): Promise<OpenedInput> {
+    return invoke<OpenedInput>('input_open', { device, channel: String(channel) });
   }
 
   close(): Promise<void> {
@@ -377,6 +386,10 @@ export class TauriRecorder implements RecorderBackend {
 
   spoolDiscard(id: string): Promise<void> {
     return invoke('record_spool_discard', { id });
+  }
+
+  inputReport(): Promise<DeviceReport[]> {
+    return invoke<DeviceReport[]>('record_input_report');
   }
 
   async faults(): Promise<InputFault[]> {
@@ -418,6 +431,19 @@ export class TauriRecorder implements RecorderBackend {
 
   write(songId: string, file: string, bytes: Uint8Array): Promise<void> {
     return invoke('recording_write', bytes, { headers: { 'x-song-id': songId, 'x-file': file } });
+  }
+
+  async readTakeFlac(songId: string, file: string): Promise<Uint8Array | null> {
+    try {
+      return new Uint8Array(await invoke<ArrayBuffer>('recording_read_flac', { id: songId, file }));
+    } catch (e) {
+      if (String(e) === 'not found') return null;
+      throw e instanceof Error ? e : new Error(String(e));
+    }
+  }
+
+  writeTakeFlac(songId: string, file: string, flac: Uint8Array): Promise<void> {
+    return invoke('recording_write_flac', flac, { headers: { 'x-song-id': songId, 'x-file': file } });
   }
 
   delete(songId: string, file: string): Promise<void> {

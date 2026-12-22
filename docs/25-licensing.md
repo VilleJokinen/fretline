@@ -46,7 +46,7 @@ Checked from `bun.lock` (walking the production dependency tree of `apps/desktop
 | `svelte` runtime (compiled into the bundle) | MIT | |
 | `@tauri-apps/api` | Apache-2.0 OR MIT | |
 | `zod`, `ulid` | MIT | |
-| `@modelcontextprotocol/server` 2.4.0, `core` | Apache-2.0 | MCP server |
+| `@modelcontextprotocol/server` 2.6.0, `core` | Apache-2.0 | MCP server |
 | `onnxruntime-web` 1.31.1 (+ `onnxruntime-common`, `flatbuffers`, `long`, `protobufjs` and `@protobufjs/*`, `guid-typescript`, `platform`) | MIT, Apache-2.0, BSD-3-Clause, ISC | Web build only; desktop transcribes in Rust |
 | `stb-vorbis` 0.0.8 | Apache-2.0 | |
 | `fflate`, `nanoid`, `picocolors` | MIT / ISC | |
@@ -66,7 +66,7 @@ Nothing copyleft except alphaTab (weak, file-level). Nothing non-commercial.
 | CC0-1.0 | 1 | `notify` |
 | Apache-2.0 OR LGPL-2.1-or-later OR MIT | 2 | `r-efi`; choose MIT |
 
-Notable ones by name: Tauri and its plugins (Apache-2.0/MIT), `tract-onnx` (Apache-2.0/MIT), `cpal` (Apache-2.0), `flacenc` (Apache-2.0), `ureq`, `rfd`, `serde`, `flate2` (MIT/Apache). No GPL, AGPL, SSPL, BUSL or non-commercial crate.
+Notable ones by name: Tauri and its plugins (Apache-2.0/MIT), `tract-onnx` (Apache-2.0/MIT), `cpal` (Apache-2.0), `ureq`, `rfd`, `serde`, `flate2` (MIT/Apache). No GPL, AGPL, SSPL, BUSL or non-commercial crate.
 
 ### The MCP server binary
 

@@ -89,6 +89,21 @@ function randomCode(): string {
   }
 }
 
+/** The part of an address rate limits count by: IPv4 as is, IPv6 by its /64 prefix. */
+export function ipBucket(ip: string): string {
+  if (!ip.includes(':')) return ip;
+  // IPv4-mapped (::ffff:1.2.3.4): the IPv4 address.
+  if (ip.includes('.')) return ip.slice(ip.lastIndexOf(':') + 1);
+  const [head, tail] = ip.toLowerCase().split('::') as [string, string | undefined];
+  const h = head ? head.split(':') : [];
+  const t = tail ? tail.split(':') : [];
+  const groups = tail === undefined ? h : [...h, ...Array<string>(Math.max(0, 8 - h.length - t.length)).fill('0'), ...t];
+  return `${groups
+    .slice(0, 4)
+    .map((g) => (parseInt(g, 16) || 0).toString(16))
+    .join(':')}::/64`;
+}
+
 function sameText(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
   let d = 0;
@@ -121,7 +136,7 @@ export interface AccountsOptions {
   db: Db;
   mailer: Mailer | null;
   signer: Signer;
-  /** Salt for hashing IP addresses in the rate counters. */
+  /** Salt for hashing IP and email addresses in the rate counters. */
   ipSalt: string;
   appName?: string;
   mailPerDay?: number;
@@ -154,37 +169,43 @@ export class Accounts {
 
   // ── Rate counters ────────────────────────────────────────────────────────────────────────
 
-  private async over(k: string, windowMs: number, max: number): Promise<Stmt | null> {
-    const win = Math.floor(this.now() / windowMs) * windowMs;
-    const r = await this.db.all('SELECT n FROM rate WHERE k = ? AND win = ?', k, win);
-    if (((r[0]?.n as number | undefined) ?? 0) >= max) return null;
-    return ['INSERT INTO rate (k, win, n) VALUES (?, ?, 1) ON CONFLICT (k, win) DO UPDATE SET n = n + 1', k, win];
+  private win(windowMs: number): number {
+    return Math.floor(this.now() / windowMs) * windowMs;
+  }
+
+  /** Count one against a counter and return its new value, in one statement (no read-then-write race). */
+  private async hit(k: string, windowMs: number): Promise<number> {
+    const r = await this.db.all(
+      'INSERT INTO rate (k, win, n) VALUES (?, ?, 1) ON CONFLICT (k, win) DO UPDATE SET n = n + 1 RETURNING n',
+      k,
+      this.win(windowMs),
+    );
+    return Number(r[0]?.n ?? 0);
   }
 
   /** Whether a counter has reached `max` in its current window (without counting). */
   async atLimit(k: string, windowMs: number, max: number): Promise<boolean> {
-    return (await this.over(k, windowMs, max)) === null;
+    const r = await this.db.all('SELECT n FROM rate WHERE k = ? AND win = ?', k, this.win(windowMs));
+    return ((r[0]?.n as number | undefined) ?? 0) >= max;
   }
 
   /** Count one against a counter without checking it (e.g. a failed attempt). */
   async bump(k: string, windowMs: number): Promise<void> {
-    const s = await this.over(k, windowMs, Number.MAX_SAFE_INTEGER);
-    if (s) await this.db.batch([s]);
+    await this.hit(k, windowMs);
   }
 
-  /** Checks every limit, then counts against all of them, or throws 429. */
+  /**
+   * Count against each limit in order and throw 429 at the first one over. Counting comes first
+   * and is atomic, so parallel requests can't all slip under a limit; a refused request counts
+   * too, and stops before the later limits.
+   */
   async limit(checks: [k: string, windowMs: number, max: number, message: string][]): Promise<void> {
-    const bumps: Stmt[] = [];
-    for (const [k, w, max, message] of checks) {
-      const s = await this.over(k, w, max);
-      if (!s) throw new AccountError(429, message);
-      bumps.push(s);
-    }
-    await this.db.batch(bumps);
+    for (const [k, w, max, message] of checks) if ((await this.hit(k, w)) > max) throw new AccountError(429, message);
   }
 
+  /** IPv6 addresses count per /64 (one subscriber's usual block), IPv4 per address. */
   ipKey(ip: string): Promise<string> {
-    return sha256(`${this.o.ipSalt}:${ip}`);
+    return sha256(`${this.o.ipSalt}:${ipBucket(ip)}`);
   }
 
   // ── Sign-in ──────────────────────────────────────────────────────────────────────────────
@@ -196,12 +217,14 @@ export class Accounts {
     const purpose: Purpose = purposeIn === 'delete' ? 'delete' : 'signin';
     if (purpose === 'delete' && me?.account.email !== email) throw new AccountError(403, 'Sign in to delete this account.');
     if (!this.o.mailer) throw new AccountError(503, 'This server can’t send sign-in mail.');
-    const e = await sha256(`email:${email}`);
+    // Salted, like IP keys: a bare SHA-256 of an address is easy to reverse by guessing addresses.
+    const e = await sha256(`${this.o.ipSalt}:email:${email}`);
     const i = await this.ipKey(ip);
     await this.limit([
+      // The caller's own limit first, so a refused caller doesn't use up the address's codes.
+      [`mailip:${i}`, HOUR, ACCOUNT_LIMITS.mailPerIpHour, 'Too many codes asked for. Try again in an hour.'],
       [`mail15:${e}`, 15 * MIN, ACCOUNT_LIMITS.mailPerEmail15m, 'Too many codes asked for. Try again in a few minutes.'],
       [`mailday:${e}`, DAY, ACCOUNT_LIMITS.mailPerEmailDay, 'Too many codes asked for today. Try again tomorrow.'],
-      [`mailip:${i}`, HOUR, ACCOUNT_LIMITS.mailPerIpHour, 'Too many codes asked for. Try again in an hour.'],
       ['mailall', DAY, this.o.mailPerDay ?? ACCOUNT_LIMITS.mailPerDay, 'The server can’t send more codes today. Try again tomorrow.'],
     ]);
     const code = randomCode();
@@ -226,23 +249,34 @@ export class Accounts {
   private async useCode(email: string, codeIn: unknown, purpose: Purpose, ip: string): Promise<void> {
     await this.limit([[`verifyip:${await this.ipKey(ip)}`, HOUR, ACCOUNT_LIMITS.verifyPerIpHour, 'Too many tries. Try again in an hour.']]);
     const code = typeof codeIn === 'string' ? codeIn.replace(/\s+/g, '') : '';
-    const row = (await this.db.all('SELECT hash, purpose, expires, tries FROM codes WHERE email = ?', email))[0];
-    if (!row || row.purpose !== purpose) throw new AccountError(400, 'No code is waiting for this address. Send a new one.');
-    if ((row.expires as number) < this.now()) {
+    // Spend a try before comparing, in one statement: parallel guesses can't share a try.
+    const row = (
+      await this.db.all(
+        'UPDATE codes SET tries = tries + 1 WHERE email = ? AND purpose = ? AND expires >= ? AND tries < ? RETURNING hash, tries',
+        email,
+        purpose,
+        this.now(),
+        ACCOUNT_LIMITS.codeTries,
+      )
+    )[0];
+    if (!row) {
+      const r = (await this.db.all('SELECT purpose, expires FROM codes WHERE email = ?', email))[0];
+      if (!r || r.purpose !== purpose) throw new AccountError(400, 'No code is waiting for this address. Send a new one.');
       await this.db.run('DELETE FROM codes WHERE email = ?', email);
-      throw new AccountError(400, 'That code has expired. Send a new one.');
+      if ((r.expires as number) < this.now()) throw new AccountError(400, 'That code has expired. Send a new one.');
+      throw new AccountError(400, 'That code can’t be used any more. Send a new one.');
     }
     if (/^\d{6}$/.test(code) && sameText(await sha256(`${email}:${code}`), row.hash as string)) {
-      await this.db.run('DELETE FROM codes WHERE email = ?', email);
+      // Only one request uses a code, even when the right one arrives twice at once.
+      const used = await this.db.run('DELETE FROM codes WHERE email = ? AND hash = ?', email, row.hash as string);
+      if (used.changes !== 1) throw new AccountError(400, 'No code is waiting for this address. Send a new one.');
       return;
     }
-    const tries = (row.tries as number) + 1;
-    const left = ACCOUNT_LIMITS.codeTries - tries;
+    const left = ACCOUNT_LIMITS.codeTries - (row.tries as number);
     if (left <= 0) {
-      await this.db.run('DELETE FROM codes WHERE email = ?', email);
+      await this.db.run('DELETE FROM codes WHERE email = ? AND hash = ?', email, row.hash as string);
       throw new AccountError(400, 'That code is wrong, and it can’t be used any more. Send a new one.');
     }
-    await this.db.run('UPDATE codes SET tries = ? WHERE email = ?', tries, email);
     throw new AccountError(400, `That code is wrong. ${left} ${left === 1 ? 'try' : 'tries'} left.`);
   }
 

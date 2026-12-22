@@ -32,7 +32,6 @@ rfd = "0.15"
 regex = "1"
 # The account session token in Windows Credential Manager (docs/28).
 keyring = { version = "3", features = ["windows-native"] }
-flacenc = "0.5.1"
 tract-onnx = "0.21.20"
 symphonia = { version = "0.5.5", default-features = false, features = ["mp3", "flac", "vorbis", "ogg", "wav", "pcm", "aac", "isomp4"] }
 

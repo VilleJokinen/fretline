@@ -12,7 +12,17 @@ Suggested order: calibration first (it makes every later take start closer to ri
 
 ## Automatic latency calibration
 
-**Status: built** (Tracks → Input… → Input latency → Calibrate; `src/recording/calibrate.ts`). Not yet verified on the reference PC: see the checklist in the PR. Differences from the plan below: the click is a 5 ms Hann-windowed 1 kHz burst correlated in phase and quadrature (so it does not depend on the click's phase), 8 clicks 500 ms apart; clicks with a weak peak or more than 5 ms from the median are dropped (at least 5 must remain); a result differing more than 3 ms from the stored offset asks *Use* / *Keep* instead of replacing it; the manual slider and *Use for new takes* are unchanged.
+**Status: built** (Tracks → Input… → Input latency → Calibrate; `src/recording/calibrate.ts`). Not yet verified on the reference PC: see the checklist in the PR. Differences from the plan below: the click is a 5 ms Hann-windowed 1 kHz burst correlated in phase and quadrature (so it does not depend on the click's phase), 10 clicks at uneven gaps of 450–560 ms; clicks with a weak peak or more than 5 ms from the median are dropped (at least 5 must remain); a result differing more than 3 ms from the stored offset asks *Use* / *Keep* instead of replacing it; the manual slider and *Use for new takes* are unchanged.
+
+Hardening (2026-12-22):
+
+- **Uneven gaps.** With a steady 500 ms beat, a latency near a whole beat finds the *previous* click in every window and reads as a confident, wrong ~0 ms. With uneven gaps a wrong match lands at a different delay for each click, the outlier rule drops it, and the result is "no single answer" instead of a wrong offset.
+- **Wider search, −20…+400 ms** (was +200): Bluetooth and outputs whose latency WebView2 under-reports. The shortest gap (450 ms) keeps the next click out of each window.
+- **Failures say which case it is** (`calibrationProblem`): input silent; no clicks found (no path from output to input); only k of 10 found (too quiet, use a cable); found but inconsistent (noisy path).
+- **Progress**: "click 3 of 10… keep quiet" while it runs.
+- **Remembered per input** (`settings.recording.calibrations`: offset, spread, clicks used, date), shown as "calibrated <date>" or "(not calibrated)" and moved along when the input's id changes. Report a problem can include it.
+- **How to calibrate** steps in the popover: same interface for output and input, a cable or headphones on the pickup, keep quiet, run twice and expect agreement within 1 ms.
+- The e2e test's fake recorder measures on the app's own clock mapping (#228), so it is exact and repeatable in CI.
 
 **Problem.** The per-take offset exists because no API reports the full input latency (converter, driver buffering, USB). Today the user nudges it by ear for the first take on a device; the app remembers it per input device (`recording.offsets`).
 
@@ -42,9 +52,9 @@ The click path includes the output latency, which a real take also has to wait f
 
 **Status.** FLAC is built (Settings → General → Exports → Export format, default WAV). MP3 is not, see below.
 
-**Scope.** The export dialog gets a format choice for stems and the mix. WAV stays the default and the only format used for takes inside the library.
+**Scope.** The export dialog gets a format choice for stems and the mix. WAV stays the default and the only format used for takes inside the library. (Shared takes travel to the sync server as FLAC and are stored as WAV again on arrival, [ADR-0015](adr/0015-flac-for-shared-takes.md).)
 
-**FLAC.** Lossless, so it replaces WAV where size matters. Encode in Rust with a pure-Rust encoder (`flacenc`, Apache-2.0, fits GPL-3.0). The webview sends the stem as it does now (24-bit PCM through the existing write command); `export_write` sees a `.flac` file name and encodes those WAV bytes in Rust (`src-tauri/src/flac.rs`), so there is no new command. Memory stays one stem at a time. **No tags:** `flacenc` 0.5 cannot write Vorbis comments; the track name is in the file name. Adding tags means a small metadata-block writer of our own.
+**FLAC.** Lossless, so it replaces WAV where size matters. Encode in Rust with our own small encoder (fixed predictors and Rice codes, about `flac -1`; [ADR-0015](adr/0015-flac-for-shared-takes.md) says why `flacenc` was dropped). The webview sends the stem as it does now (24-bit PCM through the existing write command); `export_write` sees a `.flac` file name and encodes those WAV bytes in Rust (`src-tauri/src/flac.rs`), so there is no new command. Memory stays one stem at a time. **No tags:** the encoder writes no Vorbis comments; the track name is in the file name. Adding tags means a small metadata-block writer of our own.
 
 **MP3.** Needs an encoder, and the choice is the real decision:
 

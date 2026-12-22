@@ -34,7 +34,8 @@ export const LIMITS = {
   /** Bytes of one song's keys and values (a 1000-bar, 8-track song is about 6 MB). */
   songBytes: 24_000_000,
   songs: 200,
-  members: 32,
+  /** Default people per room; the server's MEMBERS_PER_ROOM changes it (config.ts). */
+  members: 16,
   invitesOpen: 20,
   /** Behind by more than this many batches, a client gets a snapshot instead. */
   catchUpBatches: 2_000,
@@ -43,7 +44,18 @@ export const LIMITS = {
   historySessions: 200,
   /** Bytes of one song's edit log (its history). A long band's year of editing is far below this. */
   logBytes: 300_000_000,
+  /** Default days of history kept (HISTORY_DAYS); older batches are pruned daily. */
+  historyDays: 90,
+  /** The latest batches of a song are always kept, however old: what a reconnecting client catches up from. */
+  keepBatches: 2_000,
 } as const;
+
+export interface RoomOptions {
+  /** People in the room at most (MEMBERS_PER_ROOM). */
+  members?: number;
+  /** How long edit history is kept (HISTORY_DAYS), in ms. */
+  historyMs?: number;
+}
 
 /** Why a room refuses edits when its owner has no Bands (docs/29 §7). */
 export const READ_ONLY = 'This band’s room is read-only: its owner needs Bands to edit again. You can still play and copy its songs.';
@@ -119,13 +131,22 @@ const SCHEMA = [
 const toMember = (r: Row): Member => ({ id: r.id as string, name: r.name as string, color: r.color as string, role: r.role as Role });
 
 export class Room {
+  private readonly maxMembers: number;
+  private readonly historyMs: number;
+
   constructor(
     private readonly sql: Sql,
     private readonly now: () => number = () => Date.now(),
+    opts: RoomOptions = {},
   ) {
+    this.maxMembers = opts.members ?? LIMITS.members;
+    this.historyMs = opts.historyMs ?? LIMITS.historyDays * 86_400_000;
     for (const q of SCHEMA) sql.exec(q);
     // docs/29: members are tied to accounts. Rooms made before that get the column here.
     if (!sql.exec('PRAGMA table_info(members)').some((c) => c.name === 'account')) sql.exec('ALTER TABLE members ADD COLUMN account TEXT');
+    // Pruning: batches up to `floor` are gone; the song can be shown as it was at `floor` or later.
+    if (!sql.exec('PRAGMA table_info(songs)').some((c) => c.name === 'floor'))
+      sql.exec('ALTER TABLE songs ADD COLUMN floor INTEGER NOT NULL DEFAULT 0');
   }
 
   /** False when the owner's Bands has lapsed (set by the Worker on every call; docs/29 §7). */
@@ -156,6 +177,11 @@ export class Room {
     const key = newToken();
     this.sql.exec('INSERT INTO devices (hash, member, created) VALUES (?, ?, ?)', await hash(key), member, this.now());
     return key;
+  }
+
+  /** The room whose R2 prefix holds this room's takes: itself, or the room a backup came from. */
+  get blobRoom(): string | null {
+    return (this.sql.exec("SELECT v FROM meta WHERE k = 'blobRoom'")[0]?.v as string | undefined) ?? null;
   }
 
   get exists(): boolean {
@@ -250,7 +276,8 @@ export class Room {
 
   /**
    * Join with an invite: a new device key. With an account (docs/29), an account that is already
-   * a member gets a new device for that member; otherwise the profile becomes a new member.
+   * a member gets a new device for that member; otherwise the profile becomes a new member. A
+   * profile id already in the room is refused: ids are visible to every member.
    */
   async join(token: unknown, profile: ProfileIn, account: string | null = null): Promise<{ key: string; member: Member }> {
     if (typeof token !== 'string' || token.length > 100) throw new RoomError(400, 'Bad invite.');
@@ -267,19 +294,15 @@ export class Room {
       if (mine) {
         id = mine.id;
       } else if (known) {
-        if (account && known.account && known.account !== account)
-          throw new RoomError(409, 'This device is already in the room as someone else.');
-        this.sql.exec(
-          'UPDATE members SET name = ?, color = ?, account = COALESCE(account, ?) WHERE id = ?',
-          profile.name,
-          profile.color,
-          account,
-          profile.id,
-        );
+        // Every member sees every profile id, so an id proves nothing: an invite never hands over
+        // an existing member (it would give that member's role, the owner's included). The same
+        // person on another device signs in (`mine` above) or uses their old device's key.
+        throw new RoomError(409, 'Someone in this room already has this profile. Open the room on the device you joined with, or sign in.');
       } else {
         this.mustWrite();
         const n = Number(this.sql.exec('SELECT COUNT(*) AS n FROM members')[0]!.n);
-        if (n >= LIMITS.members) throw new RoomError(403, 'This room is full.');
+        if (n >= this.maxMembers)
+          throw new RoomError(403, `This song is shared with ${this.maxMembers} people already, the most it can have.`);
         this.sql.exec(
           'INSERT INTO members (id, name, color, role, joined, account) VALUES (?, ?, ?, ?, ?, ?)',
           profile.id,
@@ -422,12 +445,18 @@ export class Room {
     return r ? Number(r.seq) : null;
   }
 
+  /** The oldest version the kept history can still show (0 until something was pruned). */
+  floorOf(song: string): number {
+    return Number(this.sql.exec('SELECT floor FROM songs WHERE id = ?', song)[0]?.floor ?? 0);
+  }
+
   /** What a client that has seen up to `have` needs: the batches since, or a snapshot. */
   catchUp(song: string, have: number): ServerMsg[] {
     const seq = this.seqOf(song);
     if (seq === null) return [{ t: 'song', id: song, removed: true }];
     if (have > 0 && have === seq) return [];
-    if (have > 0 && have < seq && seq - have <= LIMITS.catchUpBatches) {
+    // Batches older than the floor were pruned: a client further behind gets a snapshot.
+    if (have > 0 && have < seq && seq - have <= LIMITS.catchUpBatches && have >= this.floorOf(song)) {
       return this.sql
         .exec('SELECT * FROM log WHERE song = ? AND seq > ? ORDER BY seq', song, have)
         .map((r) => ({ t: 'batch' as const, song, b: this.toSequenced(r) }));
@@ -560,6 +589,8 @@ export class Room {
     const now = this.seqOf(song);
     if (now === null) throw new RoomError(404, 'No such song.');
     if (!Number.isInteger(seq) || seq < 0 || seq > now) throw new RoomError(400, 'Bad version.');
+    if (seq < this.floorOf(song))
+      throw new RoomError(410, `That version is older than the history kept (${Math.round(this.historyMs / 86_400_000)} days).`);
     const keys = new Map<string, string>();
     for (const r of this.sql.exec('SELECT k, v FROM state WHERE song = ?', song)) keys.set(r.k as string, r.v as string);
     for (const r of this.sql.exec('SELECT prev FROM log WHERE song = ? AND seq > ? ORDER BY seq DESC', song, seq))
@@ -570,5 +601,53 @@ export class Room {
     const out: Record<string, Json> = {};
     for (const [k, v] of keys) out[k] = JSON.parse(v) as Json;
     return out;
+  }
+
+  // ── Upkeep (D5) ──────────────────────────────────────────────────────────────────────────
+
+  /**
+   * Drop history nobody needs: batches older than the retention window, except each song's
+   * latest `LIMITS.keepBatches` (what a reconnecting client catches up from). The song itself
+   * lives in `state` and never depends on the log; the history can still show any version from
+   * the new floor on. Also clears used-up invites. Returns what went.
+   */
+  prune(): { batches: number; bytes: number } {
+    const cutoff = this.now() - this.historyMs;
+    let batches = 0;
+    let bytes = 0;
+    this.sql.exec('DELETE FROM invites WHERE expires < ? OR uses <= 0', this.now());
+    for (const s of this.sql.exec('SELECT id, seq, floor, logBytes FROM songs')) {
+      const song = s.id as string;
+      const keepFrom = Number(s.seq) - LIMITS.keepBatches;
+      const upTo = this.sql.exec('SELECT MAX(seq) AS p FROM log WHERE song = ? AND at < ? AND seq <= ?', song, cutoff, keepFrom)[0]?.p;
+      if (upTo === null || upTo === undefined || Number(upTo) <= Number(s.floor)) continue;
+      const p = Number(upTo);
+      this.sql.tx(() => {
+        const gone = this.sql.exec(
+          'SELECT COUNT(*) AS n, COALESCE(SUM(length(ops) + length(prev)), 0) AS b FROM log WHERE song = ? AND seq <= ?',
+          song,
+          p,
+        )[0]!;
+        this.sql.exec('DELETE FROM log WHERE song = ? AND seq <= ?', song, p);
+        this.sql.exec('UPDATE songs SET floor = ?, logBytes = MAX(0, logBytes - ?) WHERE id = ?', p, Number(gone.b), song);
+        batches += Number(gone.n);
+        bytes += Number(gone.b);
+      });
+    }
+    return { batches, bytes };
+  }
+
+  /** Bytes of songs and their history (the room's own storage, apart from takes' audio). */
+  dataBytes(): number {
+    return Number(this.sql.exec('SELECT COALESCE(SUM(bytes + logBytes), 0) AS n FROM songs')[0]!.n);
+  }
+
+  /** What the room holds about one account's member, for its GDPR export (docs/28 §8). */
+  accountData(account: string): { member: Member & { joined: number }; edits: number } | null {
+    const r = this.sql.exec('SELECT * FROM members WHERE account = ?', account)[0];
+    if (!r) return null;
+    const m = toMember(r);
+    const edits = Number(this.sql.exec("SELECT COUNT(*) AS n FROM log WHERE json_extract(author, '$.user') = ?", m.id)[0]!.n);
+    return { member: { ...m, joined: Number(r.joined) }, edits };
   }
 }

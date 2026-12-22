@@ -20,12 +20,13 @@
     "test": "bun test",
     "test:e2e": "cd apps/desktop && playwright test",
     "test:update-golden": "UPDATE_GOLDEN=1 bun test packages/song-core/test/golden.test.ts",
-    "typecheck": "tsc -p packages/song-core --noEmit && tsc -p packages/mcp-server --noEmit && tsc -p apps/sync --noEmit && tsc -p licenses --noEmit && bun run --cwd apps/site check && cd apps/desktop && bun run check --threshold error",
+    "typecheck": "tsc -p packages/song-core --noEmit && tsc -p packages/mcp-server --noEmit && tsc -p apps/sync --noEmit && tsc -p licenses --noEmit && tsc -p plugin --noEmit && bun run --cwd apps/site check && cd apps/desktop && bun run check --threshold error",
     "lint": "prettier --check . && eslint .",
     "format": "prettier --write .",
     "bench": "bun bench/convert.ts",
     "bench:gate": "bun bench/perf-gate.ts",
     "bench:update": "bun bench/perf-gate.ts --update",
+    "bench:bundle": "bun apps/desktop/scripts/bundle-size.ts",
     "bench:e2e": "VITE_TEST_SONGS=1 bun run build:web && bun bench/e2e.ts",
     "gen:fixtures": "bun packages/fixtures/scripts/generate-long.ts",
     "build:mcp": "cd packages/mcp-server && bun run build",
@@ -33,7 +34,9 @@
     "dev:mcp": "cd packages/mcp-server && bun run dev",
     "inspect:mcp": "bunx @modelcontextprotocol/inspector@2.17.0 bun packages/mcp-server/src/index.ts",
     "build": "cd apps/desktop && bun run tauri build",
+    "package:msix": "cd apps/desktop && bun scripts/package-msix.ts",
     "release:mcp": "cd packages/mcp-server && bun run release",
+    "plugin:build": "bun plugin/build.ts",
     "notices:cargo": "bun licenses/update-cargo.ts"
   },
   "devDependencies": {
@@ -49,6 +52,8 @@
     "typescript-eslint": "^8.74.0"
   },
   "overrides": {
-    "stb-vorbis": "0.0.8"
+    "stb-vorbis": "0.0.8",
+    "css-what": "8.1.0",
+    "tmp": "0.2.7"
   }
 }

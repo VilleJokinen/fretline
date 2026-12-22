@@ -70,3 +70,58 @@ test('with an own download host, latest.json points at it', () => {
   );
   expect(m.platforms['windows-x86_64']!.url).toBe('https://dl.example.com/releases/v0.2.0/Fretline_0.2.0_x64-setup.exe');
 });
+
+test('an MSI-only release falls back to the MSI', async () => {
+  const dir = await sigDir({ 'Fretline_0.2.0_x64_en-US.msi.sig': 'MSI-SIG' });
+  try {
+    const m = buildManifest('0.2.0', await findInstallers(dir, '0.2.0'), undefined, new Date());
+    expect(m.platforms['windows-x86_64']).toEqual({ url: `${base}Fretline_0.2.0_x64_en-US.msi`, signature: 'MSI-SIG' });
+    expect(m).not.toHaveProperty('notes');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('two signatures for one target are refused, not guessed between', async () => {
+  const dir = await sigDir({ 'Fretline_0.2.0_x64-setup.exe.sig': 'A', 'Fretline-beta_0.2.0_x64-setup.exe.sig': 'B' });
+  try {
+    await expect(findInstallers(dir, '0.2.0')).rejects.toThrow('more than one _0.2.0_x64-setup.exe');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('a version that ends like another one is not mixed up with it', async () => {
+  const dir = await sigDir({ 'Fretline_10.2.0_x64-setup.exe.sig': 'TEN', 'Fretline_0.2.0_x64-setup.exe.sig': 'ZERO' });
+  try {
+    expect((await findInstallers(dir, '0.2.0')).map((i) => i.signature)).toEqual(['ZERO']);
+    expect((await findInstallers(dir, '10.2.0')).map((i) => i.signature)).toEqual(['TEN']);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('the command the release workflow runs writes latest.json', async () => {
+  const dir = await sigDir({ 'Fretline_0.2.0_x64-setup.exe.sig': 'NSIS-SIG', 'notes.md': '## What changed\n\n- things\n' });
+  const script = join(import.meta.dir, '../scripts/updater-manifest.ts');
+  try {
+    const out = join(dir, 'latest.json');
+    const run = Bun.spawnSync(['bun', script, '0.2.0', dir, out, join(dir, 'notes.md')]);
+    expect(run.exitCode).toBe(0);
+    const m = JSON.parse(await Bun.file(out).text());
+    expect(m.version).toBe('0.2.0');
+    expect(m.notes).toBe('## What changed\n\n- things');
+    expect(m.platforms['windows-x86_64'].signature).toBe('NSIS-SIG');
+    expect(m.pub_date).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
+    // Missing arguments: usage and exit code 2, nothing written.
+    const bad = Bun.spawnSync(['bun', script, '0.2.0']);
+    expect(bad.exitCode).toBe(2);
+    expect(bad.stderr.toString()).toContain('usage:');
+    // No Windows installer: the job fails instead of publishing a manifest no install can use.
+    const none = Bun.spawnSync(['bun', script, '0.3.0', dir, join(dir, 'none.json')]);
+    expect(none.exitCode).not.toBe(0);
+    expect(await Bun.file(join(dir, 'none.json')).exists()).toBe(false);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

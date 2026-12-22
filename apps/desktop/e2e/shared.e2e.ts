@@ -23,6 +23,32 @@ test.afterAll(async () => {
   for (const p of [a, b]) await p?.context().close();
 });
 
+/** What a page knows about carets in the shared song, for a failure message. */
+const caretState = (p: Page) =>
+  app(p, (x) => ({
+    state: x.shared.state,
+    me: x.shared.myId,
+    members: x.shared.members.map((m: any) => `${m.id}:${m.name}`),
+    online: x.shared.online,
+    received: x.shared.carets,
+    sentAt: x.shared.sentAt,
+    editing: x.editing,
+    editCaret: x.editCaret,
+    shown: x.songData ? x.shared.bandCarets(x.songData).map((c: any) => ({ name: c.member.name, caret: c.caret })) : null,
+    rendering: x.rendering,
+    bands: document.querySelectorAll('.band').length,
+  }));
+
+/** `p` shows the bandmate's caret with their name. On failure, says what each side knew. */
+async function seesCaret(p: Page, name: string, other: Page) {
+  try {
+    await expect(p.locator('.band')).toHaveText(name);
+  } catch (e) {
+    const info = JSON.stringify({ seer: await caretState(p), sender: await caretState(other) }, null, 1);
+    throw new Error(`${(e as Error).message}\n\nCaret state:\n${info}`, { cause: e });
+  }
+}
+
 test('make shared and join with the link', async ({ browser }) => {
   a = await device(browser, 'Ville');
   await signIn(a, `ville-${run}@example.test`);
@@ -62,8 +88,8 @@ test('edit together, undo own change', async () => {
   await b.keyboard.press('5');
   await expect.poll(async () => (await beat(a, 1)).notes.find((n: any) => n.s === 3)?.f).toBe(5);
   // Each sees the other's caret, named.
-  await expect(a.locator('.band')).toHaveText('Bandmate');
-  await expect(b.locator('.band')).toHaveText('Ville');
+  await seesCaret(a, 'Bandmate', b);
+  await seesCaret(b, 'Ville', a);
 
   // Undo takes back only Ville's note.
   await a.keyboard.press('Control+z');
@@ -106,12 +132,7 @@ test('a take shared by Ville shows up for the bandmate', async () => {
   await expect.poll(() => app(b, (x) => x.rec.takesOf(0)[0]?.name)).toBe('Ville solo');
 });
 
-// Fails since band rooms on accounts (docs/29): with accounts on, apps/sync/src/accounts/rooms.ts reads
-// every room response with `res.text()` and sends that text on, so a take's WAV arrives with its
-// non-UTF-8 bytes replaced (96044 bytes in, 96048 out, sample rate mangled) and the bandmate's app
-// can't decode it ("WAV file has no fmt or data chunk"). Remove test.fail when that is fixed.
 test('the bandmate can play the shared take', async () => {
-  test.fail(true, 'take downloads are corrupted by the accounts proxy in apps/sync (see comment)');
   await app(b, (x) => x.rec.choose(0, 'e2etake'));
   await expect.poll(() => app(b, (x) => x.rec.replaced.has(0))).toBe(true);
 });

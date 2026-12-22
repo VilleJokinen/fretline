@@ -2,11 +2,12 @@
 
 import { Database } from 'bun:sqlite';
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
-import { ACCOUNT_LIMITS, AccountError, Accounts } from '../src/accounts/accounts.ts';
+import { ACCOUNT_LIMITS, AccountError, Accounts, ipBucket } from '../src/accounts/accounts.ts';
 import { importSigner, newKeyPair, unb64url, type CertPayload } from '../src/accounts/cert.ts';
 import type { Db } from '../src/accounts/db.ts';
 import { DevMailer, MailError, ResendMailer, type Mailer } from '../src/accounts/mail.ts';
-import { handleAccounts } from '../src/accounts/routes.ts';
+import { accountsForRooms, handleAccounts } from '../src/accounts/routes.ts';
+import { fakeD1 } from './d1-shim.ts';
 
 function sqlite(): Db {
   const db = new Database(':memory:');
@@ -129,6 +130,95 @@ describe('sign-in', () => {
   });
 });
 
+describe('guessing codes', () => {
+  /** A Db whose calls finish in a random order, as D1's do under parallel requests. */
+  function racy(db: Db): Db {
+    const later = () => new Promise((r) => setTimeout(r, Math.random() * 3));
+    return {
+      all: async (q, ...b) => (await later(), db.all(q, ...b)),
+      run: async (q, ...b) => (await later(), db.run(q, ...b)),
+      batch: async (stmts) => (await later(), db.batch(stmts)),
+    };
+  }
+
+  async function racyAccounts() {
+    const mailer = new DevMailer();
+    const accounts = new Accounts({ db: racy(sqlite()), mailer, signer: await importSigner('t', keys.privateKey), ipSalt: 's' });
+    const code = () => /^\s+(\d{6})$/m.exec(mailer.sent.at(-1)!.text)![1]!;
+    return { accounts, mailer, code };
+  }
+
+  test('parallel guesses from many addresses get five tries between them, no more', async () => {
+    const { accounts, code: lastCode } = await racyAccounts();
+    await accounts.start('a@example.com', 'signin', 'ip', null);
+    const code = lastCode();
+    const guesses = Array.from({ length: 200 }, (_, i) => String((Number(code) + 1 + i) % 1_000_000).padStart(6, '0'));
+    const out = await Promise.all(
+      guesses.map((g, i) =>
+        accounts.verify('a@example.com', g, {}, `10.0.${i >> 8}.${i & 255}`).then(
+          () => 'in',
+          (e: AccountError) => e.message,
+        ),
+      ),
+    );
+    // A guess was checked against the code only when its answer is "wrong".
+    expect(out.filter((m) => /wrong/.test(m)).length).toBe(ACCOUNT_LIMITS.codeTries);
+    expect(out).not.toContain('in');
+    // And the code itself is dead now.
+    await rejects(accounts.verify('a@example.com', code, {}, 'ip'), 400, /No code/);
+  });
+
+  test('the right code sent twice at once signs in once', async () => {
+    const { accounts, code } = await racyAccounts();
+    await accounts.start('a@example.com', 'signin', 'ip', null);
+    const c = code();
+    const out = await Promise.all(
+      Array.from({ length: 10 }, () =>
+        accounts.verify('a@example.com', c, {}, 'ip').then(
+          () => 'in',
+          () => 'refused',
+        ),
+      ),
+    );
+    expect(out.filter((x) => x === 'in')).toHaveLength(1);
+  });
+
+  test('parallel requests can’t slip under a rate limit', async () => {
+    const { accounts, mailer } = await racyAccounts();
+    const out = await Promise.all(
+      Array.from({ length: 40 }, (_, i) =>
+        accounts.start(`u${i}@example.com`, 'signin', 'same-ip', null).then(
+          () => 'sent',
+          () => 'refused',
+        ),
+      ),
+    );
+    expect(out.filter((x) => x === 'sent')).toHaveLength(ACCOUNT_LIMITS.mailPerIpHour);
+    expect(mailer.sent).toHaveLength(ACCOUNT_LIMITS.mailPerIpHour);
+  });
+
+  test('IPv6 addresses count per /64', async () => {
+    expect(ipBucket('2001:db8:1:2:aaaa::1')).toBe('2001:db8:1:2::/64');
+    expect(ipBucket('2001:0db8:0001:0002:ffff:ffff:ffff:ffff')).toBe('2001:db8:1:2::/64');
+    expect(ipBucket('2001:db8::1')).toBe('2001:db8:0:0::/64');
+    expect(ipBucket('::1')).toBe('0:0:0:0::/64');
+    expect(ipBucket('::ffff:1.2.3.4')).toBe('1.2.3.4');
+    expect(ipBucket('1.2.3.4')).toBe('1.2.3.4');
+    const { accounts } = await setup();
+    for (let i = 0; i < ACCOUNT_LIMITS.mailPerIpHour; i++)
+      await accounts.start(`u${i}@example.com`, 'signin', `2001:db8:1:2::${i + 1}`, null);
+    await rejects(accounts.start('v@example.com', 'signin', '2001:db8:1:2:ffff::9', null), 429, /hour/);
+    await accounts.start('v@example.com', 'signin', '2001:db8:1:3::1', null);
+  });
+
+  test('a caller over its own limit doesn’t use up the address’s codes', async () => {
+    const { accounts } = await setup();
+    for (let i = 0; i < ACCOUNT_LIMITS.mailPerIpHour; i++) await accounts.start(`u${i}@example.com`, 'signin', 'attacker', null);
+    for (let i = 0; i < 20; i++) await rejects(accounts.start('victim@example.com', 'signin', 'attacker', null), 429);
+    await accounts.start('victim@example.com', 'signin', 'victim-ip', null);
+  });
+});
+
 describe('rate limits', () => {
   test('per email: 3 codes per 15 minutes, 10 a day', async () => {
     const { accounts, tick } = await setup();
@@ -166,6 +256,21 @@ describe('rate limits', () => {
     await accounts.start('a@example.com', 'signin', '1', null);
     await accounts.start('b@example.com', 'signin', '2', null);
     await rejects(accounts.start('c@example.com', 'signin', '3', null), 429, /today/);
+  });
+
+  test('rate counters keep no reversible trace of addresses', async () => {
+    const db = sqlite();
+    const accounts = new Accounts({ db, mailer: new DevMailer(), signer: await importSigner('t', keys.privateKey), ipSalt: 'salt' });
+    await accounts.start('someone@example.com', 'signin', '203.0.113.7', null);
+    const keysStored = (await db.all('SELECT k FROM rate')).map((r) => r.k as string).join(' ');
+    const bare = async (t: string) =>
+      [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))]
+        .map((x) => x.toString(16).padStart(2, '0'))
+        .join('');
+    expect(keysStored).not.toContain('someone');
+    expect(keysStored).not.toContain('203.0.113.7');
+    expect(keysStored).not.toContain(await bare('email:someone@example.com'));
+    expect(keysStored).not.toContain(await bare('someone@example.com'));
   });
 
   test('verify attempts per IP', async () => {
@@ -355,5 +460,19 @@ describe('Resend transport', () => {
     status = 422;
     const e = await m.send({ to: 'a@example.com', subject: 's', text: 't' }).catch((x: Error) => x);
     expect((e as Error).message).toBe('Resend answered 422');
+  });
+});
+
+describe('a server whose accounts can’t load', () => {
+  test('room calls are refused instead of running without accounts', async () => {
+    const log = spyOn(console, 'log').mockImplementation(() => {});
+    // The database is bound but the signing key secret is missing (and this is no dev server).
+    expect(await accountsForRooms({ ACCOUNTS: fakeD1() })).toBe('unavailable');
+    expect(await accountsForRooms({ ACCOUNTS: fakeD1(), DEV: '0' })).toBe('unavailable');
+    log.mockRestore();
+    // No accounts database at all: the server has no accounts, as before.
+    expect(await accountsForRooms({})).toBeNull();
+    const ok = await accountsForRooms({ ACCOUNTS: fakeD1(), ENTITLEMENT_KEY: keys.privateKey });
+    expect(ok).toBeInstanceOf(Accounts);
   });
 });

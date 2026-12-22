@@ -1,5 +1,6 @@
 import type { Activations } from '@fretline/song-core';
 import type { ChunkSink } from '../library/zip.ts';
+import type { InputChannel } from '../settings/settings.ts';
 
 /** What the recording UI needs from the platform (the Rust shell; see platform/tauri.ts TauriRecorder). */
 
@@ -60,13 +61,29 @@ export interface InputLevel {
   rms: number;
   /** Tuner reading of the newest input (YIN in the recorder), null when there's no clear pitch. */
   pitch?: { hz: number; clarity: number } | null;
+  /** Peak of each of the device's inputs before the channel pick (desktop; first 16). */
+  channels?: number[];
+}
+
+/** What an input device offers (desktop; Report a problem). */
+export interface DeviceReport {
+  name: string;
+  isDefault: boolean;
+  /** e.g. "48000 Hz, 2 ch, f32", or "none (why)". */
+  default: string;
+  /** Buffer sizes the driver allows, in frames. */
+  buffer: [number, number] | null;
+  formats: { channels: number; minRate: number; maxRate: number; format: string }[];
+  /** Format ranges not listed. */
+  more: number;
 }
 
 export interface RecorderBackend {
   /** What this platform can do; absent means everything (the desktop app). */
   caps?: { flac: boolean; folderPicker: boolean; reveal: boolean };
   inputs(): Promise<InputDevice[]>;
-  open(device: string | null, channel: 'mix' | 'left' | 'right'): Promise<OpenedInput>;
+  /** Open an input; `channel` is 'mix' or an input number from 1. */
+  open(device: string | null, channel: InputChannel): Promise<OpenedInput>;
   close(): Promise<void>;
   clockNow(): Promise<number>;
   /** Start keeping samples; with `spoolId` the backend also writes them to disk as they arrive. */
@@ -83,9 +100,15 @@ export interface RecorderBackend {
   spoolDiscard?(id: string): Promise<void>;
   /** The newest input faults, oldest first (Report a problem). */
   faults?(): Promise<InputFault[]>;
+  /** Every input device with its formats (Report a problem). */
+  inputReport?(): Promise<DeviceReport[]>;
   read(songId: string, file: string): Promise<Uint8Array | null>;
   write(songId: string, file: string, bytes: Uint8Array): Promise<void>;
   delete(songId: string, file: string): Promise<void>;
+  /** A take's audio as FLAC for the sync server (ADR-0015), null if missing; absent: encoded in TypeScript. */
+  readTakeFlac?(songId: string, file: string): Promise<Uint8Array | null>;
+  /** Store a take that came from the sync server as FLAC, decoded to WAV; absent: decoded in TypeScript. */
+  writeTakeFlac?(songId: string, file: string, flac: Uint8Array): Promise<void>;
   /** Write a recordings file in pieces (bundle import of big takes); absent: `write` whole. */
   openWrite?(songId: string, file: string): Promise<ChunkSink>;
   /** Size in bytes of each file in the song's recordings folder, without reading them. */

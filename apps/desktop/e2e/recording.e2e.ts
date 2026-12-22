@@ -303,6 +303,8 @@ for (const engine of ['alphasynth', 'spessasynth'])
   });
 
 test('calibration measures the input latency, sets the default offset and asks before replacing a different one', async ({ page }) => {
+  // Four calibrations of about 6 s each.
+  test.setTimeout(60_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await importSong(page);
@@ -318,14 +320,14 @@ test('calibration measures the input latency, sets the default offset and asks b
   const run = async (latency: number) => {
     await page.evaluate((l) => ((window as any).__fakeLatencyMs = l), latency);
     await calibrate.click();
-    await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.calibrating)).toBe(false);
+    await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.calibrating), { timeout: 15_000 }).toBe(false);
     return page.evaluate(() => {
       const r = (window as any).fretline.rec;
       return { cal: r.calibration, pending: r.pendingCalibration, message: r.message, def: r.defaultOffset };
     });
   };
   const a = await run(20);
-  expect(a.cal.used).toBe(8);
+  expect(a.cal.used).toBe(10);
   // The fake hears the clicks 20 ms late on the app's own clock mapping, so that is what it measures.
   expect(Math.abs(a.cal.offsetMs + 20)).toBeLessThanOrEqual(2);
   expect(a.cal.spreadMs).toBeLessThan(1);
@@ -371,7 +373,7 @@ test('calibration measures the input latency, sets the default offset and asks b
   });
   await openInput(page);
   await calibrate.click();
-  await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.calibrating)).toBe(false);
+  await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.calibrating), { timeout: 15_000 }).toBe(false);
   expect(await page.evaluate(() => (window as any).fretline.rec.message)).toContain('heard nothing');
   expect(await page.evaluate(() => (window as any).fretline.rec.defaultOffset)).toBe(c.cal.offsetMs);
   expect(errors).toEqual([]);
@@ -447,6 +449,41 @@ test('the tuner reads the input pitch against the armed track tuning', async ({ 
     await page.evaluate(() => (window as any).__emitLevel({ peak: 0.3, rms: 0.1, pitch: { hz: 69.3, clarity: 0.97 } }));
   await expect(tuner).toHaveClass(/ok/);
   if (process.env.SHOT) await page.getByRole('dialog', { name: 'Recording input' }).screenshot({ path: process.env.SHOT });
+});
+
+test('per-input meters, the clip light and Test your input find the input the guitar is on', async ({ page }) => {
+  await importSong(page);
+  await page.keyboard.press('r');
+  await openInput(page);
+  const dialog = page.getByRole('dialog', { name: 'Recording input' });
+  // The fake is a 2-in interface; the guitar is on input 2 and the take mixes both.
+  await expect(dialog.getByRole('combobox').nth(1)).toHaveValue('mix');
+  await page.evaluate(() => (window as any).__emitLevel({ peak: 0.5, rms: 0.1, channels: [0.001, 0.99] }));
+  await expect(dialog.getByRole('button', { name: 'Clipped: click to clear' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Clipped: click to clear' }).click();
+  await expect(dialog.getByRole('button', { name: 'Clip light, off' })).toBeVisible();
+  await expect(dialog.getByRole('group', { name: 'Level of each input' }).getByRole('button')).toHaveCount(2);
+
+  await dialog.getByRole('button', { name: 'Test your input' }).click();
+  await expect(dialog).toContainText('Don’t play');
+  // Quiet for the first step, then loud on input 2 only.
+  await page.evaluate(() => {
+    const w = window as any;
+    const t0 = performance.now();
+    w.__testTimer = setInterval(() => {
+      const playing = performance.now() - t0 > 2100;
+      w.__emitLevel(
+        playing ? { peak: 0.2, rms: 0.05, channels: [0.0005, 0.4] } : { peak: 0.0004, rms: 0.0001, channels: [0.0004, 0.0004] },
+      );
+    }, 50);
+  });
+  await expect(dialog).toContainText('Play hard now', { timeout: 4000 });
+  const result = dialog.getByTestId('input-test-result');
+  await expect(result).toContainText('Your guitar is on input 2', { timeout: 8000 });
+  await page.evaluate(() => clearInterval((window as any).__testTimer));
+  await dialog.getByRole('button', { name: 'Use input 2' }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).fretline.settings.recording.channel)).toBe(2);
+  await expect(dialog.getByRole('combobox').nth(1)).toHaveValue('2');
 });
 
 test('Transcribe to tab is hidden until the experimental setting is on', async ({ page }) => {
@@ -621,4 +658,31 @@ test('Tracks view (docs/27 M2): every take of a track, pick which plays, nudge, 
   await view.getByRole('button', { name: 'Synth', exact: true }).nth(armed).click();
   await expect.poll(() => rec(`r.activeOf(${armed})`)).toBeNull();
   expect(errors).toEqual([]);
+});
+
+test('Report a problem lists the recording input, its formats and its last fault, without owner names', async ({ page }) => {
+  await importSong(page);
+  await page.evaluate(() => {
+    const fake = (window as any).__fretlineTestRecorder;
+    fake.inputs = async () => [
+      { id: 'fake:in', name: 'Fake input', isDefault: true, channels: 2, sampleRate: 48000 },
+      { id: 'fake:bt', name: "Headset (Ville's AirPods)", isDefault: false, channels: 1, sampleRate: 16000 },
+    ];
+    fake.faults = async () => [{ kind: 'deviceLost', message: 'The requested device is no longer available', atMs: 0 }];
+  });
+  await page.keyboard.press('r');
+  await openInput(page);
+  await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.input?.name)).toBe('Fake input');
+  await page.getByRole('dialog', { name: 'Recording input' }).getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const dialog = page.locator('dialog[open]');
+  await dialog.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Help', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Prepare report' }).click();
+  const report = dialog.locator('textarea.report');
+  await expect(report).toHaveValue(/Recording input:/);
+  const text = await report.inputValue();
+  expect(text).toContain('open: Fake input, 48000 Hz');
+  expect(text).toContain('deviceLost');
+  expect(text).toContain("<name>'s AirPods");
+  expect(text).not.toContain('Ville');
 });

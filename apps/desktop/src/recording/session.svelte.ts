@@ -5,14 +5,20 @@
 import { describeInputError } from './webInput.ts';
 import type { App } from '../app.svelte.ts';
 import { tickToMs } from '../player/timeline.ts';
+import { isFlac } from './flac.ts';
+import { storeTake, takeForUpload } from './takeCodec.ts';
 import type { InputDevice, InputFault, InputLevel, OpenedInput, RecorderBackend, RecordingInfo } from './backend.ts';
+import type { InputReport } from '../support/inputReport.ts';
 import { describeFault, inputWarnings, isFatal, parseRecorderError, resolveDevice } from './faults.ts';
 import { fillGaps, findGaps } from './gaps.ts';
+import { CLIP, judgeInputTest, PLAY_MS, QUIET_MS, recordedInput, type LevelSample, type TestResult } from './inputTest.ts';
+import type { CalibrationRecord, InputChannel } from '../settings/settings.ts';
 import { parseSpoolMeta, unpackSpool, type SpoolMeta } from './spool.ts';
 import {
   analyzeCalibration,
+  calibrationProblem,
   CLICK_COUNT,
-  CLICK_GAP_MS,
+  CLICK_SPAN_MS,
   CLICK_LEAD_MS,
   CLICK_TAIL_MS,
   clickOffsetsMs,
@@ -167,6 +173,12 @@ export class RecordSession {
   private fellBack = false;
   private recovering = false;
   level = $state.raw<InputLevel>({ peak: 0, rms: 0 });
+  /** The input reached full scale since the clip light was last cleared. */
+  clipped = $state(false);
+  /** "Test your input" in progress or its result (docs/16#test-your-input). */
+  inputTest = $state.raw<{ step: 'quiet' | 'play'; endsAt: number } | { step: 'done'; result: TestResult } | null>(null);
+  private testSamples: { quiet: LevelSample[]; play: LevelSample[] } | null = null;
+  private testTimer: ReturnType<typeof setTimeout> | null = null;
   /** Steadied tuner pitch in Hz, null when nothing is ringing (see tuner.ts). */
   tunerHz = $state<number | null>(null);
   /** The tuner shows a held reading: the note has stopped. */
@@ -247,6 +259,11 @@ export class RecordSession {
     return this.input?.id ?? this.app.settings.recording.device ?? 'default';
   }
 
+  /** The calibration that set the current input's offset, if any. */
+  get storedCalibration(): CalibrationRecord | null {
+    return this.app.settings.recording.calibrations[this.deviceKey] ?? null;
+  }
+
   /** Offset new takes on the current input start with. */
   get defaultOffset(): number {
     return this.app.settings.recording.offsets[this.deviceKey] ?? 0;
@@ -270,6 +287,7 @@ export class RecordSession {
       void this.recoverSpools().then((m) => m && (this.message = m));
     } else {
       this.stopReconnect();
+      this.cancelTest();
       for (const u of this.unlisten.splice(0)) u();
       this.input = null;
       this.level = { peak: 0, rms: 0 };
@@ -281,6 +299,12 @@ export class RecordSession {
 
   private onLevel(l: InputLevel): void {
     this.level = l;
+    // The take's input clipped (for the mix: any input, which distorts the mix too).
+    const picked = this.input ? recordedInput(this.app.settings.recording.channel, this.input.channels) : null;
+    const ch = l.channels;
+    if (l.peak >= CLIP || (ch && (picked === null ? ch.some((p) => p >= CLIP) : (ch[picked - 1] ?? 0) >= CLIP))) this.clipped = true;
+    const t = this.inputTest;
+    if (this.testSamples && t && t.step !== 'done') this.testSamples[t.step].push({ peak: l.peak, rms: l.rms, channels: l.channels });
     const now = performance.now();
     this.tunerHz = this.smoother.push(l.pitch, now);
     this.tunerStale = this.smoother.stale(now);
@@ -295,6 +319,34 @@ export class RecordSession {
   /** Problems with the open input that don't stop it: a Bluetooth call-mode mic, a missing channel. */
   get inputNotes(): string[] {
     return inputWarnings(this.input, this.app.settings.recording.channel);
+  }
+
+  /** The recording-input part of Report a problem (support/inputReport.ts). Never throws. */
+  async reportInfo(): Promise<InputReport> {
+    const b = this.backend;
+    const safe = <T>(p: Promise<T> | undefined, or: T): Promise<T> => (p ? p.catch(() => or) : Promise.resolve(or));
+    const [devices, listed, faults, spools, nowMs] = await Promise.all([
+      safe(b.inputReport?.(), null),
+      b.inputReport ? Promise.resolve([]) : safe(b.inputs(), [] as InputDevice[]),
+      safe(b.faults?.(), [] as InputFault[]),
+      safe(b.spools?.(), []),
+      safe(b.clockNow(), 0).then((n) => n || null),
+    ]);
+    const r = this.app.settings.recording;
+    return {
+      devices,
+      listed,
+      input: this.input,
+      inputError: this.inputError,
+      channel: r.channel,
+      savedDevice: !!r.device,
+      fellBack: this.fellBack,
+      offsetMs: this.defaultOffset,
+      calibration: this.storedCalibration,
+      faults,
+      spools: spools.filter((s) => s.id !== this.run?.takeId).length,
+      nowMs,
+    };
   }
 
   // ── When the input fails (docs/16#when-the-input-fails) ──────────────
@@ -402,7 +454,47 @@ export class RecordSession {
       s.recording.device = newId;
       const offsets = s.recording.offsets;
       if (offsets[oldId] !== undefined && offsets[newId] === undefined) s.recording.offsets = { ...offsets, [newId]: offsets[oldId]! };
+      const cals = s.recording.calibrations;
+      if (cals[oldId] && !cals[newId]) s.recording.calibrations = { ...cals, [newId]: cals[oldId]! };
     });
+  }
+
+  // ── Test your input (docs/16#test-your-input) ───────────────────────
+
+  /** Two seconds of silence, five of playing, then a verdict with what to change. */
+  testInput(): void {
+    if (!this.input || this.status !== 'idle' || this.calibrating) return;
+    this.cancelTest();
+    this.clipped = false;
+    this.testSamples = { quiet: [], play: [] };
+    this.inputTest = { step: 'quiet', endsAt: performance.now() + QUIET_MS };
+    this.testTimer = setTimeout(() => {
+      this.inputTest = { step: 'play', endsAt: performance.now() + PLAY_MS };
+      this.testTimer = setTimeout(() => this.finishTest(), PLAY_MS);
+    }, QUIET_MS);
+  }
+
+  private finishTest(): void {
+    const s = this.testSamples;
+    this.testTimer = null;
+    this.testSamples = null;
+    if (!s || !this.input) return void (this.inputTest = null);
+    const result = judgeInputTest(s.quiet, s.play, this.app.settings.recording.channel, this.input.channels);
+    this.inputTest = { step: 'done', result };
+  }
+
+  cancelTest(): void {
+    if (this.testTimer) clearTimeout(this.testTimer);
+    this.testTimer = null;
+    this.testSamples = null;
+    this.inputTest = null;
+  }
+
+  /** Record from another input of the open device (from the test's suggestion or the per-input meters). */
+  async setChannel(channel: InputChannel): Promise<void> {
+    this.cancelTest();
+    this.clipped = false;
+    await this.setDevice(this.app.settings.recording.device, channel);
   }
 
   async setDevice(device: string | null, channel = this.app.settings.recording.channel): Promise<void> {
@@ -499,7 +591,7 @@ export class RecordSession {
     if (this.uploading.has(take.id)) return;
     this.uploading.add(take.id);
     try {
-      const bytes = await this.backend.read(songId, take.file);
+      const bytes = await takeForUpload(this.backend, songId, take.file);
       if (!bytes) return;
       const key = Object.entries(this.takes.tracks).find(([, tt]) => tt.takes.some((t) => t.id === take.id))?.[0];
       if (!key) return;
@@ -553,8 +645,7 @@ export class RecordSession {
         if (shared) {
           // A bandmate's take: fetch it once, then it plays from this device.
           this.message = `Fetching ${t.name}…`;
-          bytes = await downloadTake(shared, t.id);
-          await this.backend.write(id, t.file, bytes);
+          bytes = await storeTake(this.backend, id, t.file, await downloadTake(shared, t.id));
           if (this.message === `Fetching ${t.name}…`) this.message = '';
         }
         if (seq !== this.loadSeq || id !== this.songId) return;
@@ -562,6 +653,8 @@ export class RecordSession {
           this.message = `${t.name}'s audio file is missing.`;
           continue;
         }
+        // A FLAC take an older version stored as it came from the server: keep it as WAV from now on.
+        if (isFlac(bytes)) bytes = await storeTake(this.backend, id, t.file, bytes);
         const wav = decodeWav(bytes);
         this.audio.set(t.id, wav.channels[0]!);
       } catch (e) {
@@ -1095,7 +1188,7 @@ export class RecordSession {
     const device = this.deviceKey;
     this.calibrating = true;
     this.pendingCalibration = null;
-    this.message = 'Calibrating: playing 8 clicks…';
+    this.message = `Calibrating: playing ${CLICK_COUNT} clicks… keep quiet.`;
     let began = false;
     const hostMinusCtx: number[] = [];
     const outputSamples: { contextTime: number; performanceTime: number }[] = [];
@@ -1125,7 +1218,17 @@ export class RecordSession {
         src.connect(ctx.destination);
         src.start(ms / 1000);
       }
-      await new Promise((r) => setTimeout(r, CLICK_LEAD_MS + (CLICK_COUNT - 1) * CLICK_GAP_MS + CLICK_TAIL_MS));
+      // Count the clicks as they are heard, so the wait reads as progress.
+      const progress = scheduled.map((ms, k) =>
+        setTimeout(
+          () => {
+            if (this.calibrating) this.message = `Calibrating: click ${k + 1} of ${CLICK_COUNT}… keep quiet.`;
+          },
+          Math.max(0, ms - ctx.currentTime * 1000),
+        ),
+      );
+      await new Promise((r) => setTimeout(r, CLICK_LEAD_MS + CLICK_SPAN_MS + CLICK_TAIL_MS));
+      progress.forEach(clearTimeout);
       clearInterval(timer);
       sample();
       const { info, samples } = await this.backend.end();
@@ -1133,12 +1236,10 @@ export class RecordSession {
       const fallback = median(hostMinusCtx) + (app.player?.outputLatencyMs ?? 0);
       const mapping = { clockOffset: clock.offset, ctxAnchor: 0, outputMap: outputMap(outputSamples, fallback) };
       const { raw } = rawRecording(info, samples);
-      const result = analyzeCalibration(raw, mapping, scheduled);
+      const run = analyzeCalibration(raw, mapping, scheduled);
+      const result = run.result;
       if (!result) {
-        const silent = peak(raw.samples) < SILENT_PEAK;
-        this.message = silent
-          ? 'The input heard nothing. Check the input and channel, and that Windows lets desktop apps use the microphone.'
-          : "Couldn't find the clicks in the input. Connect the output to the input (a cable, or headphones next to the pickup), turn the volume up and try again.";
+        this.message = calibrationProblem(run, peak(raw.samples) < SILENT_PEAK);
         return;
       }
       const found = { ...result, device };
@@ -1164,6 +1265,10 @@ export class RecordSession {
     if (!c) return;
     this.app.updateSettings((s) => {
       s.recording.offsets = { ...s.recording.offsets, [c.device]: c.offsetMs };
+      s.recording.calibrations = {
+        ...s.recording.calibrations,
+        [c.device]: { offsetMs: c.offsetMs, spreadMs: c.spreadMs, used: c.used, total: c.total, at: new Date().toISOString() },
+      };
     });
     this.pendingCalibration = null;
     const spread = `spread ${c.spreadMs.toFixed(1)} ms over ${c.used} of ${c.total} clicks`;

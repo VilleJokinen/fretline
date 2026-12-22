@@ -6,6 +6,7 @@
 // only) and the connection retries; edits the server hadn't confirmed are sent again then, and
 // the server skips any it already had.
 
+import { isFlac } from '../recording/flac.ts';
 import {
   LIVE_PROTOCOL,
   LiveDoc,
@@ -259,19 +260,21 @@ export const transferRoom = async (s: SharedSong, member: string) =>
 
 const takeUrl = (s: SharedSong, take: string) => `${s.server}/api/rooms/${s.room}/takes/${s.song}/${take}`;
 
-/** Upload a take's WAV with its details. */
+/** Upload a take's audio (FLAC, or WAV from a take the encoder can't read) with its details. */
 export async function uploadTake(
   s: SharedSong,
   id: string,
   meta: Pick<TakeInfo, 'track' | 'name' | 'startMs' | 'offsetMs' | 'durationMs' | 'punch'>,
-  wav: Uint8Array,
+  audio: Uint8Array,
 ): Promise<TakeInfo> {
+  // The server stores the bytes as they come; readers tell FLAC from WAV by the first bytes.
+  const type = isFlac(audio) ? 'audio/flac' : 'audio/wav';
   let res: Response;
   try {
     res = await fetch(takeUrl(s, id), {
       method: 'PUT',
-      headers: { Authorization: `Bearer ${s.key}`, 'X-Take': JSON.stringify(meta), 'Content-Type': 'audio/wav' },
-      body: wav as BodyInit,
+      headers: { Authorization: `Bearer ${s.key}`, 'X-Take': JSON.stringify(meta), 'Content-Type': type },
+      body: audio as BodyInit,
     });
   } catch {
     throw new ShareError('Can’t reach the sync server to share the take.');
@@ -281,7 +284,7 @@ export async function uploadTake(
   return json;
 }
 
-/** A take's WAV from the server. */
+/** A take's audio from the server: FLAC, or WAV for takes shared by older versions. */
 export async function downloadTake(s: SharedSong, id: string): Promise<Uint8Array> {
   let res: Response;
   try {
@@ -300,6 +303,16 @@ export const updateTake = (s: SharedSong, id: string, patch: { name?: string; of
   call<TakeInfo>(takeUrl(s, id), 'POST', { key: s.key, ...patch });
 
 export const deleteTake = (s: SharedSong, id: string) => call<unknown>(takeUrl(s, id), 'DELETE', { key: s.key });
+
+/** Recordings against the quota (D4): the band's (everything its owner shares) or, on a server without accounts, the song's. */
+export interface RoomUsage {
+  scope: 'band' | 'room';
+  used: number;
+  limit: number;
+  takes: { count: number; bytes: number };
+}
+
+export const roomUsage = (s: SharedSong) => call<RoomUsage>(`${s.server}/api/rooms/${s.room}/usage`, 'POST', { key: s.key });
 
 // ── History and members ──────────────────────────────────────────────────
 
@@ -410,6 +423,19 @@ export class SharedConnection {
     };
   }
 
+  /**
+   * Leave this socket and connect again, as after a drop. Closing a WebSocket waits for the server
+   * to answer the close; the sync server doesn't, so the browser gives up after about 10 s.
+   * Meanwhile the old socket sends nothing and the server already counts us as gone, so waiting for
+   * its onclose would leave us "online" with edits queued unsent and without bandmates' carets.
+   */
+  private restart(): void {
+    const ws = this.ws;
+    this.ws = null; // its onclose no longer counts
+    ws?.close();
+    this.dropped();
+  }
+
   private dropped(): void {
     this.ws = null;
     if (this.closed || this.state === 'gone') return;
@@ -458,8 +484,8 @@ export class SharedConnection {
         if (m.song !== this.shared.song || !this.doc) return;
         const own = this.doc.pending[0]?.id === m.b.id;
         if (!this.doc.receive(m.b)) {
-          // A gap: start over from a snapshot.
-          this.ws?.close();
+          // A gap: start over, catching up from the last batch we have.
+          this.restart();
           return;
         }
         if (!own) this.hooks.song(this.doc.song, true);

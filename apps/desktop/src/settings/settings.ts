@@ -90,7 +90,8 @@ export interface Settings {
   /** Shared songs server (docs/22). `server`: base URL, '' = the default. `createToken`: only if the server asks for one. */
   sharing: { server: string; createToken: string };
   /** Read by the MCP server's get_format_spec (docs/09#settings-settingsjson). */
-  claude: { defaultTuning: string };
+  /** reviewSharedEdits: Claude's edits to a shared song wait as a draft for review (docs/34). */
+  claude: { defaultTuning: string; reviewSharedEdits: boolean };
   /** In-app updates (desktop only). `skipVersion`: don't offer that version at startup. */
   updates: { checkAtStartup: boolean; skipVersion: string | null };
   /** Recording takes (docs/16). `device`: cpal input id, null = system default. */
@@ -101,6 +102,8 @@ export interface Settings {
     channel: InputChannel;
     /** Input device id (or "default") → offset (ms) new takes start with. */
     offsets: Record<string, number>;
+    /** Input device id → the calibration that set its offset (shown in the popover and Report a problem). */
+    calibrations: Record<string, CalibrationRecord>;
     /** Folder exports go into (one subfolder per export). null = Downloads/Fretline. */
     exportFolder: string | null;
     /** File format of exports. FLAC is lossless and smaller; WAV opens everywhere. */
@@ -113,7 +116,25 @@ export interface Settings {
 }
 
 export type ExportFormat = 'wav' | 'flac';
-export type InputChannel = 'mix' | 'left' | 'right';
+export interface CalibrationRecord {
+  offsetMs: number;
+  spreadMs: number;
+  used: number;
+  total: number;
+  /** ISO time it was measured. */
+  at: string;
+}
+
+/** Which input a take records: all mixed, or one input numbered from 1 ("Input 2"). */
+export type InputChannel = 'mix' | number;
+
+/** A saved channel: 'left' and 'right' from before inputs were numbered are inputs 1 and 2. */
+export function parseInputChannel(x: unknown): InputChannel | undefined {
+  if (x === 'mix') return 'mix';
+  if (x === 'left') return 1;
+  if (x === 'right') return 2;
+  return typeof x === 'number' && Number.isInteger(x) && x >= 1 && x <= 256 ? x : undefined;
+}
 
 export interface ViewState {
   zoom?: number;
@@ -203,13 +224,14 @@ export const DEFAULT_SETTINGS: Settings = {
   // Placeholder: mergeSettings makes the real id (random) the first time.
   profile: { id: '', name: '', color: PROFILE_COLORS[0] },
   sharing: { server: '', createToken: '' },
-  claude: { defaultTuning: 'Standard E' },
+  claude: { defaultTuning: 'Standard E', reviewSharedEdits: true },
   updates: { checkAtStartup: true, skipVersion: null },
   recording: {
     device: null,
     deviceName: null,
     channel: 'mix',
     offsets: {},
+    calibrations: {},
     exportFolder: null,
     exportFormat: 'wav',
     transcribeSensitivity: 'normal',
@@ -249,6 +271,20 @@ export function mergeSettings(stored: unknown): Settings {
   const offsets: Record<string, number> = {};
   if (isObj(recording.offsets))
     for (const [k, v] of Object.entries(recording.offsets)) if (isNum(v) && k.length <= 300) offsets[k] = clamp(v as number, [-500, 500]);
+  const calibrations: Record<string, CalibrationRecord> = {};
+  if (isObj(recording.calibrations))
+    for (const [k, v] of Object.entries(recording.calibrations)) {
+      if (k.length > 300 || !isObj(v)) continue;
+      const c = v as Record<string, unknown>;
+      if (isNum(c.offsetMs) && isNum(c.spreadMs) && isNum(c.used) && isNum(c.total) && typeof c.at === 'string' && c.at.length <= 40)
+        calibrations[k] = {
+          offsetMs: clamp(c.offsetMs as number, [-500, 500]),
+          spreadMs: c.spreadMs as number,
+          used: c.used as number,
+          total: c.total as number,
+          at: c.at,
+        };
+    }
   const trainer = isObj(practice.trainer) ? practice.trainer : {};
   const dt = d.practice.trainer;
   const int = (v: unknown, fallback: number, range: readonly [number, number]) => clamp(Math.round(pick(v, isNum, fallback)), range);
@@ -320,6 +356,7 @@ export function mergeSettings(stored: unknown): Settings {
     },
     claude: {
       defaultTuning: pick(claude.defaultTuning, (x) => typeof x === 'string' && x.length > 0 && x.length <= 60, d.claude.defaultTuning),
+      reviewSharedEdits: pick(claude.reviewSharedEdits, isBool, d.claude.reviewSharedEdits),
     },
     updates: {
       checkAtStartup: pick(updates.checkAtStartup, isBool, d.updates.checkAtStartup),
@@ -328,8 +365,9 @@ export function mergeSettings(stored: unknown): Settings {
     recording: {
       device: pick(recording.device, (x) => typeof x === 'string' && x.length > 0 && x.length <= 300, d.recording.device),
       deviceName: pick(recording.deviceName, (x) => typeof x === 'string' && x.length > 0 && x.length <= 300, d.recording.deviceName),
-      channel: pick(recording.channel, oneOf('mix', 'left', 'right'), d.recording.channel),
+      channel: parseInputChannel(recording.channel) ?? d.recording.channel,
       offsets,
+      calibrations,
       exportFolder: pick(
         recording.exportFolder,
         (x) => typeof x === 'string' && x.trim().length > 0 && x.length <= 1000,

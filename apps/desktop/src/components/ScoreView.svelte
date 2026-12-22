@@ -20,6 +20,7 @@
   let hoverEl: HTMLDivElement;
   let selectionLayer: HTMLDivElement;
   let flashLayer: HTMLDivElement;
+  let draftLayer: HTMLDivElement;
 
   // Plain copies of reactive values the frame loop needs; no proxy reads per frame.
   let latency = 0;
@@ -71,6 +72,25 @@
   $effect(() => {
     void app.renderVersion;
     forceRemeasure = true;
+  });
+
+  // Claude's draft under review (docs/34): the bars it changes, outlined (on the draft and on
+  // the current song alike, so A/B shows the same places).
+  $effect(() => {
+    void app.renderVersion;
+    const p = app.player;
+    const bars = app.drafts.reviewing ? app.draftBars : [];
+    draftLayer.replaceChildren();
+    if (!p) return;
+    for (const written of bars) {
+      const b = p.barBounds(written - 1);
+      if (!b) continue;
+      const el = document.createElement('div');
+      el.className = 'drafted';
+      el.title = `Claude changed bar ${written}`;
+      place(el, { x: b.bar.x, y: b.system.y, w: b.bar.w, h: b.system.h });
+      draftLayer.append(el);
+    }
   });
 
   // Edit caret (tab editor): the beat column on the caret's string, re-measured after each render.
@@ -359,6 +379,7 @@
     onpointercancel={onPointerUp}
     onpointerleave={onPointerLeave}>
     <div class="layer" bind:this={loopLayer}></div>
+    <div class="layer" bind:this={draftLayer} aria-hidden="true"></div>
     <div class="tint next" bind:this={nextEl}></div>
     <div class="tint current" bind:this={barEl}></div>
     <div class="host" bind:this={host}></div>
@@ -441,6 +462,15 @@
     left: 0;
     background: var(--loop-tint);
     border-top: 2px solid var(--accent);
+  }
+  .layer :global(.drafted) {
+    position: absolute;
+    left: 0;
+    top: 0;
+    box-sizing: border-box;
+    border: 2px solid #a070d8;
+    border-radius: 4px;
+    background: color-mix(in srgb, #a070d8 10%, transparent);
   }
   .layer :global(.loop.off) {
     background: none;

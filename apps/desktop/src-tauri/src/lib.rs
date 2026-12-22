@@ -288,7 +288,12 @@ struct McpInfo {
     clients: Vec<mcp::McpClient>,
 }
 
+/// `<local app data>/mcp`. In the MSIX build that is the package's real folder, since Claude Code
+/// runs the server from outside the package and can't see redirected files (docs/adr/0012).
 fn mcp_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    if let Some(cache) = paths::package_cache_dir() {
+        return Ok(cache.join("Local").join(paths::IDENTIFIER).join("mcp"));
+    }
     app.path()
         .app_local_data_dir()
         .map(|d| d.join("mcp"))
@@ -440,6 +445,12 @@ fn record_faults(rec: State<recorder::Recorder>) -> Vec<recorder::Fault> {
     rec.faults()
 }
 
+/// Every input device with its formats, for Report a problem (docs/30).
+#[tauri::command]
+async fn record_input_report() -> Result<Vec<recorder::DeviceReport>, String> {
+    blocking(recorder::report_inputs).await
+}
+
 /// The last recording's samples: mono little-endian f32, sent without JSON encoding.
 #[tauri::command]
 fn record_samples(rec: State<recorder::Recorder>) -> Response {
@@ -478,6 +489,56 @@ async fn recording_write(state: State<'_, AppState>, request: Request<'_>) -> Re
     let (id, file) = (header("x-song-id")?, header("x-file")?);
     let (root, bytes) = (state.root.clone(), bytes.clone());
     blocking(move || recordings::write(&root, &id, &file, &bytes)).await
+}
+
+/// A take's audio for the sync server (ADR-0015): the stored WAV encoded as FLAC. A file that
+/// is already FLAC, or a WAV the encoder can't read (not 16/24-bit PCM), is sent as it is.
+#[tauri::command]
+async fn recording_read_flac(
+    state: State<'_, AppState>,
+    id: String,
+    file: String,
+) -> Result<Response, String> {
+    let root = state.root.clone();
+    blocking(move || {
+        let bytes = recordings::read(&root, &id, &file)?.ok_or_else(|| "not found".to_string())?;
+        if flac::is_flac(&bytes) {
+            return Ok(Response::new(bytes));
+        }
+        Ok(Response::new(flac::wav_to_flac(&bytes).unwrap_or(bytes)))
+    })
+    .await
+}
+
+/// A take from the sync server, stored as WAV. Body: FLAC bytes (or a WAV from an older
+/// version, stored as it is). Headers `x-song-id`, `x-file`.
+#[tauri::command]
+async fn recording_write_flac(
+    state: State<'_, AppState>,
+    request: Request<'_>,
+) -> Result<(), String> {
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err("expected raw file bytes".into());
+    };
+    let header = |k: &str| {
+        request
+            .headers()
+            .get(k)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string)
+            .ok_or(format!("missing {k} header"))
+    };
+    let (id, file) = (header("x-song-id")?, header("x-file")?);
+    let (root, bytes) = (state.root.clone(), bytes.clone());
+    blocking(move || {
+        let wav = if flac::is_flac(&bytes) {
+            flac::flac_to_wav(&bytes)?
+        } else {
+            bytes
+        };
+        recordings::write(&root, &id, &file, &wav)
+    })
+    .await
 }
 
 /// Basic Pitch activations for a take (docs/15 A2). Body: mono 22 050 Hz little-endian f32.
@@ -1072,6 +1133,14 @@ fn upload_cancel(uploads: State<upload::Uploads>, token: String) {
 pub fn run() {
     // First, so a panic anywhere after this lands in logs/crash.log (docs/30).
     diag::init(&paths::resolve_data_dir());
+    // The Store (MSIX) build keeps its WebView2 profile in the package's own folder. Otherwise,
+    // next to an MSI/NSIS install, it would share that install's existing profile (Windows only
+    // redirects new files), and with it local storage. WebView2 reads this before the window opens
+    // and adds `EBWebView` itself, so the profile lands where Windows would redirect it anyway.
+    if let Some(cache) = paths::package_cache_dir() {
+        let dir = cache.join("Local").join(paths::IDENTIFIER);
+        std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", dir);
+    }
     tauri::Builder::default()
         // First: a second launch (double-clicking a .fretline while Fretline runs) hands its
         // arguments to this instance and exits, instead of opening a second window on the library.
@@ -1168,8 +1237,11 @@ pub fn run() {
             record_spool_read,
             record_spool_discard,
             record_faults,
+            record_input_report,
             recording_read,
             recording_write,
+            recording_read_flac,
+            recording_write_flac,
             recording_delete,
             transcribe_activations,
             export_dir,

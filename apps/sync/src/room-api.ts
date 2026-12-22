@@ -6,12 +6,38 @@
 //   X-Account      the signed-in account behind this call
 //   X-Accounts-On  "1" when the server has accounts (members must be tied to one)
 //   X-Room-Writable "0" when the owner has no Bands: the room is read-only
-// Paths under /internal/ are only ever built by the Worker itself.
+//   X-Takes-Quota, X-Takes-Room-Max  the band's recording quota, and what this room may hold
+//                  of it (D4; on take uploads and usage, when the room has a band owner)
+// Paths under /internal/ are only ever built by the Worker itself (account hooks, and the
+// operator's /admin/ calls once the Worker has checked ADMIN_TOKEN).
+//
+// Answers that change the takes carry X-Room-Bytes (the room's takes in bytes), which the
+// Worker copies to the accounts index so a band's total is known without opening every room.
 
+import { dumpRoom, listSnapshots, readSnapshot, restoreRoom, writeSnapshot, type BackupStore } from './backup.ts';
 import type { Hub } from './hub.ts';
 import type { Notes } from './notes.ts';
-import { checkProfile, READ_ONLY, Room, RoomError } from './room.ts';
-import type { Takes } from './takes.ts';
+import { checkProfile, READ_ONLY, Room, RoomError, type Sql } from './room.ts';
+import type { BandQuota, Takes } from './takes.ts';
+
+/** What the operator's calls need beyond the room logic (the Durable Object supplies it). */
+export interface RoomAdmin {
+  sql: Sql;
+  /** The BACKUPS bucket; null when the server has none. */
+  store: BackupStore | null;
+  /** Durable Object point-in-time recovery: restart the room as it was at `at` (ms). */
+  rewind?: (at: number) => Promise<string>;
+  /** Prune and snapshot now (what the daily alarm does). */
+  upkeep?: () => Promise<Record<string, unknown>>;
+}
+
+/** The band's quota headers, or null (no band owner: the room's own limit applies). */
+export function bandQuota(req: Request): BandQuota | null {
+  const quota = Number(req.headers.get('X-Takes-Quota'));
+  const roomMax = Number(req.headers.get('X-Takes-Room-Max'));
+  if (!req.headers.has('X-Takes-Quota') || !Number.isFinite(quota) || !Number.isFinite(roomMax)) return null;
+  return { quota, roomMax: Math.max(0, roomMax) };
+}
 
 const MAX_BODY = 30_000_000;
 
@@ -28,7 +54,26 @@ export class RoomApi {
     private readonly wipe: () => Promise<void> = async () => {},
     /** Accept a WebSocket (the Durable Object's hibernation API). */
     private readonly upgrade: (() => Response) | null = null,
+    private readonly admin: RoomAdmin | null = null,
+    private readonly now: () => number = () => Date.now(),
   ) {}
+
+  /** The room's recordings against its quota (the band's, when the Worker passed one). */
+  usage(band: BandQuota | null): Record<string, unknown> {
+    const t = this.takes.usage();
+    return {
+      takes: t,
+      data: this.room.dataBytes(),
+      ...(band
+        ? { scope: 'band', limit: band.quota, used: band.quota - band.roomMax + t.bytes }
+        : { scope: 'room', limit: this.takes.quota, used: t.bytes }),
+    };
+  }
+
+  private withBytes(res: Response): Response {
+    res.headers.set('X-Room-Bytes', String(this.takes.usedBytes()));
+    return res;
+  }
 
   async handle(req: Request): Promise<Response> {
     const url = new URL(req.url);
@@ -38,6 +83,7 @@ export class RoomApi {
     const accountsOn = req.headers.get('X-Accounts-On') === '1';
     const writable = req.headers.get('X-Room-Writable');
     try {
+      if (parts[0] === 'internal' && parts[1] === 'admin') return await this.adminCall(req, parts[2], roomId);
       if (parts[0] === 'internal') return await this.internal(parts[1], account);
       if (parts.length === 2) {
         if (writable !== null) this.room.writable = writable !== '0';
@@ -95,8 +141,9 @@ export class RoomApi {
         await this.takes.removeSong(parts[4]);
         this.notes.removeSong(parts[4]);
         this.hub.songChanged(parts[4], true);
-        return json({ ok: true });
+        return this.withBytes(json({ ok: true }));
       }
+      if (what === 'usage' && req.method === 'POST') return this.withBytes(json(this.usage(bandQuota(req))));
       if (what === 'members' && req.method === 'DELETE' && parts[4]) {
         this.room.removeMember(me, parts[4]);
         this.hub.kick(parts[4]);
@@ -122,9 +169,68 @@ export class RoomApi {
     await this.wipe();
   }
 
+  /** The operator's calls (README.md, "Backups and restore"); the Worker has checked ADMIN_TOKEN. */
+  private async adminCall(req: Request, what: string | undefined, roomId: string): Promise<Response> {
+    const a = this.admin;
+    if (!a) return json({ error: 'Not found.' }, 404);
+    if (what === 'export' && req.method === 'GET') {
+      if (!this.room.exists) return json({ error: 'No such room.' }, 404);
+      const chunks = dumpRoom(a.sql, roomId, this.now());
+      const enc = new TextEncoder();
+      const stream = new ReadableStream<Uint8Array>({
+        pull(c) {
+          const n = chunks.next();
+          if (n.done) c.close();
+          else c.enqueue(enc.encode(n.value.join('\n') + '\n'));
+        },
+      });
+      return new Response(stream, { headers: { 'Content-Type': 'application/x-ndjson' } });
+    }
+    const replace = new URL(req.url).searchParams.get('replace') === '1';
+    if (what === 'import' && req.method === 'POST') return await this.restored(restoreRoom(a.sql, await req.text(), replace), replace);
+    const body = what === 'import' ? {} : await this.body(req);
+    if (what === 'backup' && req.method === 'POST') {
+      if (!a.store) throw new RoomError(501, 'This server has no BACKUPS bucket.');
+      if (!this.room.exists) return json({ error: 'No such room.' }, 404);
+      return json({ snapshot: await writeSnapshot(a.sql, roomId, this.now(), a.store) });
+    }
+    if (what === 'backups' && req.method === 'POST') {
+      if (!a.store) throw new RoomError(501, 'This server has no BACKUPS bucket.');
+      return json({ snapshots: await listSnapshots(a.store, String(body.room ?? roomId)) });
+    }
+    if (what === 'restore' && req.method === 'POST') {
+      if (!a.store) throw new RoomError(501, 'This server has no BACKUPS bucket.');
+      if (typeof body.snapshot !== 'string' || !/^rooms\/[0-9a-f]{1,64}\/[\w-]+\/$/.test(body.snapshot))
+        throw new RoomError(400, 'Give the snapshot as rooms/<room>/<time>/.');
+      const text = await readSnapshot(a.store, body.snapshot);
+      return await this.restored(restoreRoom(a.sql, text, body.replace === true), body.replace === true);
+    }
+    if (what === 'rewind' && req.method === 'POST') {
+      if (!a.rewind) throw new RoomError(501, 'Point-in-time recovery needs a Durable Object.');
+      const at = Number(body.at);
+      if (!Number.isFinite(at) || at > this.now() || at < this.now() - 30 * 86_400_000)
+        throw new RoomError(400, 'Give `at` as a time (ms) within the last 30 days.');
+      return json({ ok: true, bookmark: await a.rewind(at) });
+    }
+    if (what === 'upkeep' && req.method === 'POST') return json(a.upkeep ? await a.upkeep() : { pruned: this.room.prune() });
+    return json({ error: 'Not found.' }, 404);
+  }
+
+  private async restored(r: ReturnType<typeof restoreRoom>, replace: boolean): Promise<Response> {
+    const missingAudio = await this.takes.dropMissing();
+    if (replace) this.hub.reconnectAll();
+    return this.withBytes(json({ ok: true, from: r.from, rows: r.rows, members: r.members, missingAudio }));
+  }
+
   /** Account-wide changes, called by the Worker for each of the account's rooms. */
   private async internal(what: string | undefined, account: string | null): Promise<Response> {
     if (!account || !this.room.exists) return json({ ok: true, member: null, owner: null, deleted: false });
+    if (what === 'export') {
+      // GDPR export (docs/28 §8): what this room holds about the account's member.
+      const d = this.room.accountData(account);
+      if (!d) return json({ member: null });
+      return json({ ...d, takes: this.takes.by(d.member.id), notes: this.notes.by(d.member.id), songs: this.room.songs().length });
+    }
     if (what === 'revoke') {
       this.room.revokeAccount(account);
       const member = this.room.members().find((m) => this.room.accountOf(m.id) === account);
@@ -171,9 +277,9 @@ export class RoomApi {
         throw new RoomError(400, 'Bad take.');
       }
       if (!req.body) throw new RoomError(400, 'No audio.');
-      const info = await this.takes.add(me, song, id, meta, req.body, Number(req.headers.get('Content-Length')));
+      const info = await this.takes.add(me, song, id, meta, req.body, Number(req.headers.get('Content-Length')), bandQuota(req));
       this.hub.takesChanged(song);
-      return json(info);
+      return this.withBytes(json(info));
     }
     const body = await this.body(req);
     const me = await this.room.auth(body.key);
@@ -186,7 +292,7 @@ export class RoomApi {
     if (req.method === 'DELETE') {
       await this.takes.remove(me, song, id);
       this.hub.takesChanged(song);
-      return json({ ok: true });
+      return this.withBytes(json({ ok: true }));
     }
     return json({ error: 'Method not allowed.' }, 405);
   }

@@ -2,6 +2,7 @@
 // be edited, and the gate in front of every room call. The Durable Object stays the source of
 // truth for a room's members; the index is what an account needs without opening every room.
 
+import { configFrom, type SyncConfig } from '../config.ts';
 import { AccountError, type Accounts, type Me } from './accounts.ts';
 import { SCHEMA, type Db, type Stmt } from './db.ts';
 
@@ -23,6 +24,8 @@ export const ROOM_SCHEMA = [
   )`,
   'CREATE INDEX IF NOT EXISTS room_members_account ON room_members (account)',
   'CREATE TABLE IF NOT EXISTS server_meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)',
+  // D4: a band's own recording quota, set by hand (support) when it differs from TAKES_QUOTA_GB.
+  'CREATE TABLE IF NOT EXISTS quotas (account TEXT PRIMARY KEY, takes_bytes INTEGER NOT NULL)',
 ];
 
 const HOUR = 3600_000;
@@ -34,7 +37,12 @@ export const ROOM_LIMITS = {
   /** Rooms made before accounts stay editable this long after the server turned accounts on. */
   legacyGraceMs: 90 * DAY,
   createsPerDay: 10,
+  /** Default only: the server's ROOMS_PER_OWNER (config.ts) decides. */
   roomsOwned: 100,
+  /** Take uploads per room (quota stops storage; this stops churn: R2 writes cost per call). */
+  takeUploadsPerRoomDay: 300,
+  /** Old versions fetched from history per room (each one replays the log). */
+  versionsPerRoomHour: 300,
   invitesPerRoomDay: 30,
   joinsPerAccountHour: 20,
   joinsPerIpHour: 30,
@@ -85,6 +93,41 @@ export class RoomIndex {
     if (r?.owner && (await this.hasBands(r.owner as string))) return true;
     if (!r || r.legacy === 1) return this.now() < (await this.since()) + ROOM_LIMITS.legacyGraceMs;
     return false;
+  }
+
+  /** A band's recording quota: its own (quotas table) or the server's. */
+  async quotaOf(account: string, fallback: number): Promise<number> {
+    await this.schema();
+    const r = (await this.db.all('SELECT takes_bytes FROM quotas WHERE account = ?', account))[0];
+    return r ? Number(r.takes_bytes) : fallback;
+  }
+
+  /**
+   * The band quota for an upload to `room`: the owner's quota, and what this room may hold of it
+   * (the quota less the owner's other rooms). Null for a room with no owner account.
+   */
+  async bandQuota(room: string, fallback: number): Promise<{ quota: number; roomMax: number; used: number } | null> {
+    await this.schema();
+    const owner = (await this.db.all('SELECT owner FROM rooms WHERE id = ?', room))[0]?.owner as string | null | undefined;
+    if (!owner) return null;
+    const quota = await this.quotaOf(owner, fallback);
+    const others = Number(
+      (await this.db.all('SELECT COALESCE(SUM(bytes), 0) AS n FROM rooms WHERE owner = ? AND id != ?', owner, room))[0]!.n,
+    );
+    return { quota, roomMax: quota - others, used: others };
+  }
+
+  /** The room's takes in bytes, as it last reported them. */
+  async setBytes(room: string, bytes: number): Promise<void> {
+    await this.schema();
+    await this.db.run('UPDATE rooms SET bytes = ? WHERE id = ?', bytes, room);
+  }
+
+  /** Rooms an account owns, with what each holds (GDPR export, support). */
+  async owned(account: string): Promise<{ room: string; bytes: number; created: number }[]> {
+    await this.schema();
+    const rows = await this.db.all('SELECT id, bytes, created FROM rooms WHERE owner = ? ORDER BY created', account);
+    return rows.map((r) => ({ room: r.id as string, bytes: Number(r.bytes), created: Number(r.created) }));
   }
 
   async ownedBy(account: string): Promise<number> {
@@ -161,6 +204,8 @@ export interface RoomCall {
   create: boolean;
   session: string | null;
   ip: string;
+  /** History: a version (…/history/:song/:seq), not the list. */
+  version?: boolean;
 }
 
 export interface Forwarded {
@@ -180,6 +225,7 @@ export async function gateRoomCall(
   accounts: Accounts,
   index: RoomIndex,
   forward: (headers: Record<string, string>) => Promise<Response>,
+  config: SyncConfig = configFrom(),
 ): Promise<Response> {
   const headers: Record<string, string> = { 'X-Accounts-On': '1' };
   const fail = (status: number, error: string) =>
@@ -196,7 +242,11 @@ export async function gateRoomCall(
     if (call.create) {
       const m = await needMe('Sign in to share songs.');
       if (!(await index.hasBands(m.account.id))) return fail(402, 'Sharing songs needs Bands.');
-      if ((await index.ownedBy(m.account.id)) >= ROOM_LIMITS.roomsOwned) return fail(403, 'You have too many shared rooms.');
+      if ((await index.ownedBy(m.account.id)) >= config.roomsPerOwner)
+        return fail(
+          403,
+          `You already share ${config.roomsPerOwner} songs, the most one account can. Stop sharing some you no longer need.`,
+        );
       await accounts.limit([[`rooms:${m.account.id}`, DAY, ROOM_LIMITS.createsPerDay, 'Too many songs shared today. Try again tomorrow.']]);
       headers['X-Room-Writable'] = '1';
     } else {
@@ -218,6 +268,22 @@ export async function gateRoomCall(
         await needMe('Sign in first.');
       } else if (call.what === 'invites' && call.method === 'POST' && !call.sub) {
         await accounts.limit([[`invites:${call.room}`, DAY, ROOM_LIMITS.invitesPerRoomDay, 'Too many invites today. Try again tomorrow.']]);
+      } else if (call.what === 'takes' && call.method === 'PUT') {
+        await accounts.limit([
+          [`takes:${call.room}`, DAY, ROOM_LIMITS.takeUploadsPerRoomDay, 'Too many takes shared today. Try again tomorrow.'],
+        ]);
+      } else if (call.what === 'history' && call.method === 'POST' && call.sub && call.version) {
+        await accounts.limit([
+          [`versions:${call.room}`, HOUR, ROOM_LIMITS.versionsPerRoomHour, 'Too many old versions opened. Try again in an hour.'],
+        ]);
+      }
+      if ((call.what === 'takes' && call.method === 'PUT') || (call.what === 'usage' && call.method === 'POST')) {
+        // D4: a band's quota covers all the rooms its owner owns.
+        const band = await index.bandQuota(call.room, config.takesQuotaBytes);
+        if (band) {
+          headers['X-Takes-Quota'] = String(band.quota);
+          headers['X-Takes-Room-Max'] = String(band.roomMax);
+        }
       }
     }
   } catch (e) {
@@ -227,6 +293,11 @@ export async function gateRoomCall(
 
   const res = await forward(headers);
   if (res.status === 101) return res;
+  const bytes = res.headers.get('X-Room-Bytes');
+  if (bytes !== null && !call.create && Number.isFinite(Number(bytes))) await index.setBytes(call.room, Number(bytes));
+  // A take's audio (and anything else not JSON) passes through untouched: reading it as text would
+  // corrupt the bytes and hold the whole file in memory. Only JSON answers are read further.
+  if (!res.headers.get('Content-Type')?.includes('application/json')) return res;
   const text = await res.text();
   const out = () => new Response(text, { status: res.status, headers: res.headers });
   if (call.what === 'join' && res.status === 403 && !call.create) {
@@ -255,14 +326,45 @@ export async function gateRoomCall(
   return out();
 }
 
+/**
+ * A room was restored from a backup (D5): put it back in the index with its members and bytes.
+ * Restored under a new id, it replaces the old room there, or the old row would keep counting
+ * against the band's quota.
+ */
+export async function indexRestored(
+  index: RoomIndex,
+  room: string,
+  restored: { from?: string; members?: { id: string; role: string; account: string | null }[] },
+  bytes: number | null,
+): Promise<void> {
+  if (restored.from && restored.from !== room) await index.deleted(restored.from);
+  for (const m of restored.members ?? []) if (m.account) await index.member(room, m.account, m.id, m.role);
+  if (bytes !== null && Number.isFinite(bytes)) await index.setBytes(room, bytes);
+}
+
 /** Ask one room to do something for an account (the Durable Object's /internal/ paths). */
-export type RoomInternal = (room: string, what: 'revoke' | 'account-deleted', account: string) => Promise<Record<string, unknown>>;
+export type RoomInternal = (
+  room: string,
+  what: 'revoke' | 'account-deleted' | 'export',
+  account: string,
+) => Promise<Record<string, unknown>>;
 
 /** Sign out everywhere and Delete account, across the account's rooms (docs/29 §6). */
 export function roomHooks(index: RoomIndex, internal: RoomInternal) {
   return {
     async signedOutEverywhere(account: string): Promise<void> {
       for (const r of await index.roomsOf(account)) await internal(r.room, 'revoke', account);
+    },
+    /** GDPR export (docs/28 §8): each room's data about the account, and the rooms it owns. */
+    async exportData(account: string): Promise<Record<string, unknown>> {
+      const owned = new Map((await index.owned(account)).map((o) => [o.room, o]));
+      const rooms = [];
+      for (const r of await index.roomsOf(account)) {
+        const data = await internal(r.room, 'export', account);
+        const o = owned.get(r.room);
+        rooms.push({ room: r.room, role: r.role, ...(o ? { recordingsBytes: o.bytes, created: o.created } : {}), ...data });
+      }
+      return { rooms };
     },
     async deleting(account: string): Promise<void> {
       for (const r of await index.roomsOf(account)) {

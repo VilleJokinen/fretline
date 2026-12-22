@@ -1,7 +1,7 @@
 // Band rooms on accounts (docs/29), against the in-process server in rooms-world.ts.
 
 import { describe, expect, test } from 'bun:test';
-import { ROOM_LIMITS, roomHooks } from '../src/accounts/rooms.ts';
+import { gateRoomCall, ROOM_LIMITS, roomHooks } from '../src/accounts/rooms.ts';
 import { Hub, type Conn } from '../src/hub.ts';
 import { Notes } from '../src/notes.ts';
 import { DAY, profile, roomSql, songKeys, world } from './rooms-world.ts';
@@ -81,6 +81,26 @@ describe('joining', () => {
     expect(again.status).toBe(200);
     expect(again.body.member.id).toBe(profile('mikko').id);
     expect(b.roomFor(b.room).room.members()).toHaveLength(2);
+  });
+
+  test('a stranger with an invite can’t take over a member who has no account yet', async () => {
+    const w = await world();
+    // A room made before accounts: its owner is tied to no account.
+    const id = 'f'.repeat(64);
+    const r = w.roomFor(id).room;
+    const ownerKey = await r.create(profile('old'), null);
+    const inv = await r.invite((await r.member(ownerKey))!, { role: 'viewer' });
+    const x = await w.signIn('x@example.com');
+    const res = await w.join(id, inv.token, x.token, 'old');
+    expect(res.status).toBe(409);
+    expect(res.body.key).toBeUndefined();
+    expect(r.accountOf(profile('old').id)).toBeNull();
+    expect(await w.index.roomsOf(x.id)).toEqual([]);
+    // The real owner still links from their own device.
+    const o = await w.signIn('old@example.com');
+    const link = await w.call('POST', `/api/rooms/${id}/link`, { key: ownerKey }, { session: o.token });
+    expect(link.status).toBe(200);
+    expect(r.accountOf(profile('old').id)).toBe(o.id);
   });
 
   test('bad invites count against the IP', async () => {
@@ -308,5 +328,21 @@ describe('account-wide', () => {
     await room.join((await room.invite(owner, { role: 'viewer' })).token, profile('viewer'), v.id);
     await roomHooks(b.index, b.internal).deleting(b.ville.id);
     expect(room.members().find((m) => m.role === 'owner')!.id).toBe(profile('mikko').id);
+  });
+});
+
+describe('the gate passes answers through', () => {
+  test('a take’s audio comes back byte for byte, with its headers', async () => {
+    const b = await band();
+    const audio = new Uint8Array(70_000).map((_, i) => (i * 31) & 0xff);
+    const res = await gateRoomCall(
+      { room: b.room, what: 'takes', sub: 'song1', method: 'GET', create: false, session: null, ip: '1.2.3.4' },
+      b.accounts,
+      b.index,
+      async () => new Response(audio, { headers: { 'Content-Type': 'audio/wav', 'Content-Length': String(audio.length) } }),
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Content-Length')).toBe(String(audio.length));
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(audio);
   });
 });
