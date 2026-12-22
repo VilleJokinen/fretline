@@ -56,7 +56,7 @@ function song300x8(): string {
 
 // Served like GitHub Pages serves the web build (.github/workflows/pages.yml): gzip for text, and
 // cacheable for 10 minutes, so alphaTab's workers reuse the script the page already fetched.
-const gzipped = new Map<string, Uint8Array>();
+const gzipped = new Map<string, Uint8Array<ArrayBuffer>>();
 const server = Bun.serve({
   port: 0,
   async fetch(req) {
