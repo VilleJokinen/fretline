@@ -101,6 +101,8 @@ export interface Settings {
     channel: InputChannel;
     /** Input device id (or "default") → offset (ms) new takes start with. */
     offsets: Record<string, number>;
+    /** Input device id → the calibration that set its offset (shown in the popover and Report a problem). */
+    calibrations: Record<string, CalibrationRecord>;
     /** Folder exports go into (one subfolder per export). null = Downloads/Fretline. */
     exportFolder: string | null;
     /** File format of exports. FLAC is lossless and smaller; WAV opens everywhere. */
@@ -113,6 +115,15 @@ export interface Settings {
 }
 
 export type ExportFormat = 'wav' | 'flac';
+export interface CalibrationRecord {
+  offsetMs: number;
+  spreadMs: number;
+  used: number;
+  total: number;
+  /** ISO time it was measured. */
+  at: string;
+}
+
 /** Which input a take records: all mixed, or one input numbered from 1 ("Input 2"). */
 export type InputChannel = 'mix' | number;
 
@@ -219,6 +230,7 @@ export const DEFAULT_SETTINGS: Settings = {
     deviceName: null,
     channel: 'mix',
     offsets: {},
+    calibrations: {},
     exportFolder: null,
     exportFormat: 'wav',
     transcribeSensitivity: 'normal',
@@ -258,6 +270,20 @@ export function mergeSettings(stored: unknown): Settings {
   const offsets: Record<string, number> = {};
   if (isObj(recording.offsets))
     for (const [k, v] of Object.entries(recording.offsets)) if (isNum(v) && k.length <= 300) offsets[k] = clamp(v as number, [-500, 500]);
+  const calibrations: Record<string, CalibrationRecord> = {};
+  if (isObj(recording.calibrations))
+    for (const [k, v] of Object.entries(recording.calibrations)) {
+      if (k.length > 300 || !isObj(v)) continue;
+      const c = v as Record<string, unknown>;
+      if (isNum(c.offsetMs) && isNum(c.spreadMs) && isNum(c.used) && isNum(c.total) && typeof c.at === 'string' && c.at.length <= 40)
+        calibrations[k] = {
+          offsetMs: clamp(c.offsetMs as number, [-500, 500]),
+          spreadMs: c.spreadMs as number,
+          used: c.used as number,
+          total: c.total as number,
+          at: c.at,
+        };
+    }
   const trainer = isObj(practice.trainer) ? practice.trainer : {};
   const dt = d.practice.trainer;
   const int = (v: unknown, fallback: number, range: readonly [number, number]) => clamp(Math.round(pick(v, isNum, fallback)), range);
@@ -339,6 +365,7 @@ export function mergeSettings(stored: unknown): Settings {
       deviceName: pick(recording.deviceName, (x) => typeof x === 'string' && x.length > 0 && x.length <= 300, d.recording.deviceName),
       channel: parseInputChannel(recording.channel) ?? d.recording.channel,
       offsets,
+      calibrations,
       exportFolder: pick(
         recording.exportFolder,
         (x) => typeof x === 'string' && x.trim().length > 0 && x.length <= 1000,
