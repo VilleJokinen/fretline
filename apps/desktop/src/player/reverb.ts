@@ -66,8 +66,9 @@ export class ReverbBus {
     this.send = ctx.createGain();
     this.dry = ctx.createGain();
     this.wet = ctx.createGain();
+    // The impulse response (~70 ms of main-thread work) is made the first time the reverb is turned up:
+    // it is off by default, and the bus is installed when the player starts.
     this.convolver = ctx.createConvolver();
-    this.convolver.buffer = impulseResponse(ctx);
     this.destination = destination;
     this.out = ctx.createGain();
     // Gentle glue: low ratio, soft knee, fast-ish attack so palm-mute chugs keep their punch.
@@ -110,6 +111,7 @@ export class ReverbBus {
     this.dry.gain.value = dryLevel(this.value);
     this.wet.gain.value = wetLevel(this.value);
     const on = this.value > 0;
+    if (on && !this.convolver.buffer) this.convolver.buffer = impulseResponse(this.convolver.context);
     if (on && !this.wetConnected) {
       this.input.connect(this.convolver);
       this.send.connect(this.convolver);
