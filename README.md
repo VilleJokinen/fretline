@@ -25,7 +25,7 @@ Claude (Desktop / Code) ──MCP──▶ fretline-mcp ──files──▶ Fre
 - Multi-track playback: guitar, bass, drums, keys. The **Tracks** popover sets solo, mute, volume and which tracks show, and marks your own part (★) so **play along** mutes it.
 - Speed from 25 % to 200 % with no pitch change (it's synthesized from notes, not stretched audio).
 - Alternate tunings (Drop D, Drop C#, Eb, 7-string and others).
-- A section timeline under the score: click a section to loop it.
+- A section timeline under the score: click a section to go there and pick it for the loop.
 - **Ctrl+K** command palette for actions, sections and songs. Every action has a rebindable shortcut, and **F1** shows them all.
 
 **Practice**

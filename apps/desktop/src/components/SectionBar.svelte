@@ -33,7 +33,7 @@
     return () => clearInterval(id);
   });
 
-  // Click a section to loop it; drag across the bar to loop any range of bars.
+  // Click a section to pick it as the loop; drag across the bar to pick any range. The Loop button turns looping on.
   let track = $state<HTMLElement>();
   let drag = $state<{ from: number; to: number; x: number; moved: boolean } | null>(null);
   let suppressClick = false;
@@ -77,6 +77,7 @@
     }
   }
   const dragBox = $derived(drag?.moved && tl ? frac(tl, Math.min(drag.from, drag.to), Math.max(drag.from, drag.to)) : null);
+  const looping = $derived(!!app.loop?.enabled);
   const label = (i: number) => {
     const s = spans[i]!;
     return s.sectionIndex >= 0 ? sectionLabel(tl!, s.sectionIndex) : '';
@@ -85,7 +86,7 @@
 
 {#if tl && spans.length}
   <!-- svelte-ignore a11y_no_static_element_interactions: dragging is a pointer shortcut; each section is a button for the keyboard. -->
-  <div class="sections" role="group" aria-label="Sections: click to loop one, drag across bars to loop a range" bind:this={track} onpointerdown={onDown}>
+  <div class="sections" role="group" aria-label="Sections: click one to pick it for the loop, or drag across bars" bind:this={track} onpointerdown={onDown}>
     {#each spans as s, i (i)}
       {@const name = label(i)}
       <button
@@ -95,8 +96,8 @@
         style:left={pct(s.start)}
         style:width={pct(s.end - s.start)}
         onclick={() => pick(i)}
-        title="Loop {name || 'the bars before the first section'} ({barsText(s.firstBar, s.lastBar)})"
-        aria-label="Loop {name || 'lead-in'}, {barsText(s.firstBar, s.lastBar)}"
+        title="{looping ? 'Loop' : 'Go to'} {name || 'the bars before the first section'} ({barsText(s.firstBar, s.lastBar)}){looping ? '' : ', then press Loop to repeat it'}"
+        aria-label="{looping ? 'Loop' : 'Pick'} {name || 'lead-in'}, {barsText(s.firstBar, s.lastBar)}"
       >
         <span class="name">{name}{s.sectionIndex === current && repeat ? ` · ${repeat.repeat}/${repeat.of}` : ''}</span>
       </button>
