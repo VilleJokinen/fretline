@@ -7,3 +7,9 @@
 
 /_astro/*
   Cache-Control: public, max-age=31536000, immutable
+
+# Screenshots and link-preview images change only when they are regenerated: a day in caches is plenty.
+/screenshots/*
+  Cache-Control: public, max-age=86400
+/og/*
+  Cache-Control: public, max-age=86400

@@ -249,3 +249,19 @@ kbd {
   padding: 0.05em 0.4em;
   background: var(--surface2);
 }
+
+/* Long unbroken words (URLs, {{PLACEHOLDERS}} in draft legal text) wrap instead of widening the page on a phone. */
+.prose {
+  overflow-wrap: anywhere;
+}
+/* Wide tables scroll inside the text column instead of the whole page. */
+@media (max-width: 40rem) {
+  .prose table {
+    display: block;
+    overflow-x: auto;
+  }
+}
+/* In-page links (tables of contents, changelog versions) land below the sticky header, not under it. */
+[id] {
+  scroll-margin-top: 4.5rem;
+}
