@@ -6,6 +6,8 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Added
 
+- Shared songs: a Band button in the top bar shows who is here now and where each bandmate is working (“editing Verse, bar 5”), who is away, and a light list of what changed lately: edits (by person, with how many changes), takes recorded and notes written or resolved, with Go to bar. Invite, Notes and History are one click from there.
+- Shared songs: a bandmate's selection shows on the tab, tinted in their colour, not only their caret. Two bandmates never show in the same colour.
 - Start a band: Make shared opens a dialog that says what sharing does (live editing, shared takes and notes, nothing to install for bandmates), then takes you through your name, signing in (right there, with the emailed code) and Bands with its price (€36 a year or €4 a month, for the whole band), before anything is sent. The empty Shared songs group offers Share a song and Join with a link.
 - Invite your band: the invite dialog explains what bandmates do with the link, and copies a ready-made message for the group chat, opens an email, or uses the system share sheet. Links carry your name and the song's title (in the part after #, never sent to the server), so a bandmate who opens one sees “Ville invited you to …”, can give their name and signs in inside the Join dialog, in the browser without installing anything.
 - Sync server runbook in `apps/sync/README.md`: first deploy step by step, deploying updates, rollback (code and the accounts database), rotating each secret, checking backups, what to watch in the Cloudflare dashboard and the $5, $10 and $20 cost alerts.

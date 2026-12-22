@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { App } from '../app.svelte.ts';
-  import { writtenIndexesOf, type NoteInfo } from '@fretline/song-core';
+  import { rowCount, spans as selectionSpans, writtenIndexesOf, type NoteInfo } from '@fretline/song-core';
   import { barIndexAtTick, msToTick } from '../player/timeline.ts';
   import { followScrollLeft } from '../views/follow.ts';
   import { contextMenu } from '../menus/trigger.ts';
@@ -111,10 +111,24 @@
     const song = app.songData;
     const list = song && app.current?.source === 'shared' ? app.shared.bandCarets(song) : [];
     bandLayer.replaceChildren();
-    for (const { member, caret } of list) {
+    for (const { member, caret, range } of list) {
       const track = song!.tracks.findIndex((t) => t.id === caret.trackId);
       const box = track >= 0 ? app.player?.caretBox(track, caret.bar, caret.beat, caret.string) : null;
       if (!box) continue;
+      // Their selection: a tint in their colour over the beats, on every string of the track.
+      if (range) {
+        const strings = rowCount(song!.tracks[track]!);
+        for (const sp of selectionSpans(song!, range)) {
+          const a = app.player?.caretBox(track, sp.bar, sp.first, 1);
+          const b = app.player?.caretBox(track, sp.bar, sp.last, strings);
+          if (!a || !b) continue;
+          const sel = document.createElement('div');
+          sel.className = 'band-sel';
+          sel.style.setProperty('--who', member.color);
+          place(sel, { x: a.x, y: a.y - 10, w: b.x + b.w - a.x, h: b.y - a.y + 20 });
+          bandLayer.append(sel);
+        }
+      }
       const el = document.createElement('div');
       el.className = 'band';
       el.style.setProperty('--who', member.color);
@@ -578,6 +592,15 @@
     left: 0;
     border: 2px solid var(--who);
     border-radius: 3px;
+    pointer-events: none;
+  }
+  .layer :global(.band-sel) {
+    position: absolute;
+    top: 0;
+    left: 0;
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--who) 18%, transparent);
+    outline: 1px solid color-mix(in srgb, var(--who) 55%, transparent);
     pointer-events: none;
   }
   .layer :global(.band span) {

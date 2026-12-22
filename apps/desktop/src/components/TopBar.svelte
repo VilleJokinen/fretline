@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { App } from '../app.svelte.ts';
+  import BandButton from './BandButton.svelte';
   import { bindingLabel, DEFAULT_SHORTCUTS, type Action } from '../shortcuts/shortcuts.ts';
 
   let {
@@ -80,6 +81,7 @@
     <h1>{title}</h1>
     {#if meta}<span class="meta">{meta}</span>{/if}
   </div>
+  {#if app.current?.source === 'shared' && app.shared.state && !phone}<BandButton {app} />{/if}
   <div class="spacer"></div>
   <button class="search" onclick={() => (app.paletteOpen = true)} title={tip('Search songs, sections and commands', 'palette')} aria-label="Search">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg>

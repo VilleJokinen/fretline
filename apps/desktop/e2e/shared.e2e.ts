@@ -10,6 +10,8 @@ import { join } from 'node:path';
 
 const FIXTURE = join(import.meta.dirname, '../../../packages/fixtures/valid/riff-drop-c-sharp.json');
 const run = Date.now().toString(36);
+const shot = (p: Page, name: string) =>
+  process.env.SCREENSHOTS ? p.screenshot({ path: join(process.env.SCREENSHOTS, `${name}.png`) }) : Promise.resolve();
 
 test.skip(!SYNC_E2E, 'needs the local sync server: E2E_SYNC=1');
 test.describe.configure({ mode: 'serial' });
@@ -169,6 +171,30 @@ test('notes on bars', async () => {
   await theirs.getByRole('button', { name: 'Resolve' }).click();
   await expect(a.locator('.note-mark')).toHaveCount(0);
   await b.keyboard.press('Escape');
+});
+
+test('presence: who is here, their selection, and what changed lately', async () => {
+  // Ville selects bar 1 (Ctrl+A): the bandmate sees it tinted in Ville's colour, not only the caret.
+  await editTrack(a);
+  await a.keyboard.press('Control+a');
+  await expect.poll(() => b.locator('.band-sel').count()).toBeGreaterThan(0);
+  await shot(b, 'bandmate-selection');
+
+  await b.getByRole('button', { name: /^Band: Ville is here/ }).click();
+  const pop = b.getByRole('dialog', { name: 'Band' });
+  const here = pop.getByRole('list', { name: 'Here now' });
+  await expect(here.getByText('Ville', { exact: true })).toBeVisible();
+  await expect(here.getByText(/^editing .*bar 1$/)).toBeVisible();
+  const feed = pop.getByRole('list', { name: 'Recent activity' });
+  await expect(feed.getByText(/edited the song · \d+ changes?/).first()).toBeVisible();
+  await expect(feed.getByText('recorded “Ville solo” on')).toBeVisible();
+  await expect(feed.getByText('left a note on bar 1')).toBeVisible();
+  await expect(feed.getByText('resolved a note on bar 1')).toBeVisible();
+  await shot(b, 'band-popover');
+  await pop.getByRole('button', { name: 'Go to bar 1' }).first().click();
+  await expect(pop).toHaveCount(0);
+  await toPlay(a);
+  await expect.poll(() => b.locator('.band-sel').count()).toBe(0);
 });
 
 test('make a copy', async () => {
