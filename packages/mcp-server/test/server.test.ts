@@ -37,8 +37,8 @@ describe('tool list', () => {
     const { tools } = await s.client.listTools();
     expect(tools.map((t) => t.name).sort()).toMatchSnapshot();
     for (const t of tools) expect(t.description!.length).toBeLessThanOrEqual(600);
-    // Loose song input: the tool list must stay small (docs/14 Q5). Raised from 17,000 for add_note (shared songs' notes), then for analyze_harmony and harmonize, then for critique_song's track and set_mixer pan/reverb, then for drafts of shared-song edits (docs/34). Lowered to 21,100 after shortening the shared id and baseRevision descriptions.
-    expect(JSON.stringify(tools).length).toBeLessThan(21_100);
+    // Loose song input: the tool list must stay small (docs/14 Q5). Raised from 17,000 for add_note (shared songs' notes), then for analyze_harmony and harmonize, then for critique_song's track and set_mixer pan/reverb, then for drafts of shared-song edits (docs/34). Lowered to 21,100 after shortening the shared id and baseRevision descriptions. Raised to 21,200 for get_song's section and full (large songs).
+    expect(JSON.stringify(tools).length).toBeLessThan(21_200);
   });
 });
 

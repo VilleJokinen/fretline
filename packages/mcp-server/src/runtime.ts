@@ -66,6 +66,8 @@ export interface EditorState {
 
 export interface AppStatus {
   running: boolean;
+  /** When a closed (or crashed) app last wrote its heartbeat; missing if it never ran here. */
+  lastSeen?: string;
   version?: string;
   openSongId?: string;
   position?: { section?: string; bar?: number };
@@ -80,7 +82,8 @@ export interface AppStatus {
 export async function readAppStatus(root: string, now = Date.now()): Promise<AppStatus> {
   const hb = await readJson<Heartbeat>(join(root, 'runtime', 'app.json'));
   const at = hb?.updatedAt ? Date.parse(hb.updatedAt) : NaN;
-  if (!hb || !Number.isFinite(at) || now - at > HEARTBEAT_STALE_MS) return { running: false };
+  if (!hb || !Number.isFinite(at)) return { running: false };
+  if (now - at > HEARTBEAT_STALE_MS) return { running: false, lastSeen: new Date(at).toISOString() };
   const s: AppStatus = { running: true };
   if (hb.version) s.version = hb.version;
   if (hb.openSongId) s.openSongId = hb.openSongId;
