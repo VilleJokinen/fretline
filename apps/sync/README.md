@@ -295,7 +295,7 @@ Optionally restrict the route to Polar's IPs with a Cloudflare WAF rule (the lis
 
 ## Admin (support tools)
 
-For support mail: look up an account, see what it owns and which rooms it is in, grant or take away Pro and Bands (manual refunds, goodwill, a lost receipt), and run a GDPR export or delete for someone who asks by mail. Code: `src/admin/admin.ts`; script: `scripts/admin.ts`.
+For support mail: look up an account, see what it owns and which rooms it is in, grant or take away Pro and Bands (manual refunds, goodwill, a lost receipt), run a GDPR export or delete for someone who asks by mail, and in an [incident](../../docs/36-incidents.md) sign an account or a whole room out, or take a song out of a room. Code: `src/admin/admin.ts`; script: `scripts/admin.ts`.
 
 Set up once: `bun scripts/admin.ts token` prints a random token; `bunx wrangler@4.173.1 secret put ADMIN_TOKEN --env <staging|production>` and paste it. Keep it in a password manager. Without the secret (or with one under 32 characters) every `/api/admin/*` call answers `404`, as does a wrong token, so the routes can't be probed. The routes send no CORS headers, so no web page can call them.
 
@@ -307,8 +307,14 @@ bun scripts/admin.ts https://sync.example.com grant  someone@example.com bands 3
 bun scripts/admin.ts https://sync.example.com revoke someone@example.com pro       # or bands
 bun scripts/admin.ts https://sync.example.com export someone@example.com > export.json
 bun scripts/admin.ts https://sync.example.com delete someone@example.com           # asks you to type the email again
+bun scripts/admin.ts https://sync.example.com signout someone@example.com          # everywhere, room keys too
+bun scripts/admin.ts https://sync.example.com room <room>                          # its songs, and who can get in
+bun scripts/admin.ts https://sync.example.com signout-room <room>
+bun scripts/admin.ts https://sync.example.com remove-song <room> <song id>
 bun scripts/admin.ts https://sync.example.com counts 4                             # weekly totals, default 8 weeks
 ```
+
+`signout`, `signout-room` and `remove-song` print what they will do and stop there. Run them again with `--yes` to do it.
 
 | Call (all `POST /api/admin/…`, `Authorization: Bearer <ADMIN_TOKEN>`) | Body | Returns |
 |---|---|---|
@@ -317,6 +323,10 @@ bun scripts/admin.ts https://sync.example.com counts 4                          
 | `revoke` | `{ email, product }` | `{ changed, account }`: Pro purchases become refunded and stay so (a new `grant` gives Pro back); Bands ends now with no grace |
 | `export` | `{ email }` | the account's own export (`GET /api/account/export`) |
 | `delete` | `{ email, confirm }` (`confirm` repeats the email) | `{ ok }`: the same as the user deleting their account (rooms passed on or deleted, backup deleted, purchases kept without the account) |
+| `signout` | `{ email }` | `{ sessions, rooms }`: how many devices and rooms the account was signed out of |
+| `room` | `{ room }` | `{ songs: [{ id, title, takes, bytes }], members, guests, devices, invites }`: guests are members without an account, the last four are counts |
+| `signout-room` | `{ room, confirm }` (`confirm` repeats the room) | `{ members, guests, devices, invites }`, as they were before |
+| `remove-song` | `{ room, song, confirm }` (`confirm` repeats the song id) | `{ removed: { id, title, takes, bytes }, used }`: `used` is what the room's takes hold now |
 | `counts` | `{ weeks? }` | `{ weeks: [{ week, bands, rooms, songsEditedTogether, takesShared }], failed, partial }`: totals over all rooms, worked out on request and not stored. What each number means: [docs/35](../../docs/35-pilot.md#part-2-reading-the-counts) |
 
 Notes:
@@ -413,32 +423,39 @@ FRETLINE_ADMIN_TOKEN=dev-admin bun scripts/room-backup.ts copy --from http://127
 
 ### Taking one song out of a room
 
-For a content report that you have decided on ([Incidents](../../docs/36-incidents.md#content-report)). The owner of the room can do it in the app; this is for when they don't. `lookup` in the [support tools](#admin-support-tools) lists an account's rooms. Edits made between the export and the import are lost, so do it in one go.
+For a content report that you have decided on ([Incidents](../../docs/36-incidents.md#content-report)). The owner of the room can do it in the app; this is for when they don't. `lookup` in the [support tools](#admin-support-tools) lists an account's rooms, `room` a room's songs.
 
 ```sh
 export FRETLINE_ADMIN_TOKEN=…
-bun scripts/room-backup.ts export --server https://<server> --room <room> --out room.ndjson
-bun scripts/room-edit.ts songs room.ndjson                               # ids and titles
-bun scripts/room-edit.ts remove-song room.ndjson edited.ndjson <song id>
-bun scripts/room-backup.ts import --server https://<server> --file edited.ndjson --room <room> --replace
+bun scripts/admin.ts https://<server> room <room>                          # ids and titles
+bun scripts/admin.ts https://<server> remove-song <room> <song id>         # says what will go
+bun scripts/admin.ts https://<server> remove-song <room> <song id> --yes
 ```
 
-Then delete the takes' audio: R2 → `fretline-takes-<env>` → the folder `<room>/<song id>/`. The song stays in the server's backups until they expire: 35 days for the snapshots in R2, 30 days for point-in-time recovery. Never restore the room from before the removal without taking the song out again. Each member's app keeps its last copy as a personal song; those are out of reach.
+The song goes with its history, its notes and its takes, audio included, and the members who are connected are told at once. If the call fails, run `room` again: with the song gone from the list, look in R2 → `fretline-takes-<env>` → `<room>/<song id>/` for audio that is left, and delete it.
+
+The song stays in the server's backups until they expire: 35 days for the snapshots in R2, 30 days for point-in-time recovery. After restoring the room from before the removal, take the song out again. Each member's app keeps its last copy as a personal song; those are out of reach.
 
 ### Signing everyone out of a room
 
-For stolen device keys. The same export and import, with `bun scripts/room-edit.ts sign-out room.ndjson edited.ndjson` in between. It cancels every device key and open invite; members, songs and takes stay. The app of a member who is signed in asks for a new key by itself, so **end the sessions of a taken-over account first**, or the thief's device gets back in too. A device that is signed out keeps its last copy as a personal song, and gets the shared one back with sign-in and **Settings → Account → Get my shared songs**.
+For stolen device keys: `bun scripts/admin.ts https://<server> signout-room <room>`, then the same with `--yes`. It cancels every device key and open invite and disconnects everyone; members, songs and takes stay. The app of a member who is signed in asks for a new key by itself, so **[sign a taken-over account out](#signing-an-account-out-for-someone) first**, or the thief's device gets back in too. A device that is signed out keeps its last copy as a personal song, and gets the shared one back with sign-in and **Settings → Account → Get my shared songs**. Members without an account need a new invite.
 
 ### Signing an account out for someone
 
-They can do it themselves, and that is the better way because it also cancels their room keys: **Settings → Account → Sign out everywhere**. If they can't sign in, end their sessions from here (use `SELECT COUNT(*)` in place of `DELETE` first to see that it matches):
+They can do it themselves: **Settings → Account → Sign out everywhere**. If they can't sign in: `bun scripts/admin.ts https://<server> signout <email>`, then the same with `--yes`. It does the same as the button: ends every session, cancels the account's keys to its rooms and disconnects its devices. If the call fails, run it again.
+
+Every account at once: `bunx wrangler@4.173.1 d1 execute fretline-accounts-production --env production --remote --command "DELETE FROM sessions"`. This does not cancel room keys.
+
+### On a server without accounts
+
+The support tools need the accounts database. Without it, take a song out or sign everyone out through a backup file. Edits made between the export and the import are lost, so do it in one go, and delete the takes' audio in R2 yourself.
 
 ```sh
-bunx wrangler@4.173.1 d1 execute fretline-accounts-production --env production --remote \
-  --command "DELETE FROM sessions WHERE account = (SELECT id FROM accounts WHERE email = '<email>')"
+bun scripts/room-backup.ts export --server https://<server> --room <room> --out room.ndjson
+bun scripts/room-edit.ts songs room.ndjson                               # ids and titles
+bun scripts/room-edit.ts remove-song room.ndjson edited.ndjson <song id> # or: sign-out room.ndjson edited.ndjson
+bun scripts/room-backup.ts import --server https://<server> --file edited.ndjson --room <room> --replace
 ```
-
-This does not cancel the room keys of the devices that were signed in: have them press Sign out everywhere once they are back in, or [sign everyone out](#signing-everyone-out-of-a-room) of their rooms. Every account at once: `DELETE FROM sessions`.
 
 ## Testing the app against a local server
 
