@@ -104,9 +104,9 @@ sequenceDiagram
 ```
 
 - The input stream opens when the Tracks tab opens, so the device is already running when Record is pressed, and the meter shows the level before you play. It closes when you leave Tracks (after a recording that is still running has been saved). Recording from Play opens it just for the take.
-- Samples are kept in memory while recording (mono f32: 11.5 MB per minute) and handed to the UI once. Five minutes is about 58 MB.
+- Samples are kept in memory while recording (mono f32: 11.5 MB per minute) and handed to the UI once. Five minutes is about 58 MB. They are also written to disk as they arrive, so a crash doesn't lose the take ([Never losing a take](#never-losing-a-take)).
 - Audio before the playback start (minus 1 s of pre-roll margin) is dropped.
-- Input overruns (the drain thread fell behind) are counted. A take with overruns is kept but flagged, since its timing after the gap is wrong.
+- Input overruns (the drain thread fell behind) and driver dropouts are counted, and the lost time is filled with silence (see [Dropouts](#dropouts)). A take with overruns is kept and flagged.
 - **Punch-in** needs an active take on the armed track and a loop range. Playback starts one bar before the range and stops one bar after it; the active take is muted while recording. The new take copies the old one and replaces `[range start, range end)` in song time, with 10 ms equal-power crossfades. It inherits the old take's offset: the recording is placed using the old offset so both parts line up. Without an active take, Punch just records the range.
 
 ## Export
@@ -124,12 +124,64 @@ Export holds one stem at a time: each is rendered, written, added to the running
 
 All files are 48 kHz, start at song time 0 and have the same length (song length plus a 2 s tail), so they line up sample for sample when dropped into a DAW. Takes are placed with their offset. The synth stems use alphaSynth even when SpessaSynth is the playback engine, so the amp sim and reverb are not in the export.
 
+## When the input fails
+
+Audio interfaces fail in many ways, and most support mail will be about them. The recorder (`recorder.rs`) sorts what cpal reports into kinds (`FaultKind`), and the UI (`recording/faults.ts`, `session.svelte.ts`) turns each into a message with a next step. Open errors come back as `"<kind>: <message>"`; stream errors arrive as `recorder:error` events `{ kind, message, atMs }`.
+
+| What happens | How it shows up | What Fretline does |
+|---|---|---|
+| Unplugged mid-take | cpal `DeviceNotAvailable` (WASAPI `AUDCLNT_E_DEVICE_INVALIDATED`) → `deviceLost` | Stops playback, saves the take up to there ("… was disconnected, so the recording stopped there. Take 3 saved"), then reconnects. |
+| Unplugged while idle or during playback | `deviceLost` | Says so; retries every 1.5–5 s while Tracks is open and reopens when the device is back. Playback goes on: output is the WebView's, not the recorder's. |
+| Default input changed (on "System default") | WASAPI reports `StreamInvalidated` for a stream on the default device → `invalidated` | Reopens at once, on the new default. Mid-take: the take is saved first. |
+| Another app has exclusive mode | `DeviceBusy` (`AUDCLNT_E_DEVICE_IN_USE`) → `busy` | Explains exclusive mode and the Windows setting that allows it; keeps retrying. |
+| Windows microphone privacy off | `PermissionDenied` → `permission` | Names the Settings switch. |
+| No audio arrives, no error (USB hub reset, driver hang, Bluetooth profile switch) | Watchdog: no frames for 2 s → `stalled`, `resumed` when they return | Same as unplugged. |
+| Dropout (driver discontinuity, or the drain thread fell behind) | `Xrun` → counted as `glitches`; ring overruns counted as `overruns` | Takes are repaired, see [Dropouts](#dropouts). Not shown as an error. |
+| Default format unusable or unsupported | `default_input_config` fails, or building the stream fails with it | Tries up to 8 other supported formats: 48 kHz first (no resampling), then 44.1/96/88.2/192/32 kHz; f32, i32, i24, i16 before the rest. Every integer and float format cpal has is read (24-bit included). The device stays in the list even without a default format. |
+| Input and output at different rates | Normal | Takes are resampled to 48 kHz from the fitted input rate; playback runs on the WebView's clock. Nothing to fix. |
+| Mono interface, or many inputs | `channels` 1 or 8+ | The channel can be any input (`"3"` is input 3, `left`/`right` kept for old settings). A channel the device doesn't have falls back (mono: its one channel; else the mix) and the popover says so. |
+| Bluetooth headset mic | Name like "Hands-Free" at ≤ 16 kHz | Warns that it switches the headphones to call quality. If the profile switch drops the stream, it is a `stalled` or `deviceLost` fault as above. |
+| Device id changed between runs (another USB port, Windows renumbering: "Microphone (2- Line 6 G2X)") | Saved id not in the list | Finds it by name, ignoring Windows' numbering, unless two devices match; adopts the new id and copies its latency offset. Not found: opens the default, says so, and switches back when the saved one is plugged in. |
+
+The last 12 faults are kept for Report a problem ([30](30-crash-reports.md)) and written to `app.log`.
+
+### Dropouts
+
+The callback only counts frames it actually hands on, so a dropped buffer shows as a jump in the buffer stamps: time went on but frames didn't. When the recorder reports lost audio (`overruns` or `glitches` > 0), `gaps.ts` finds each jump that is over 3 ms and stays (the median of 6 stamps after it against the 6 before, so one late callback doesn't count) and puts the missing time back as silence. Everything after a dropout then plays in time; the take's message says how many were filled. The browser build's stamps are message arrival times, too jittery for this, so it only uses them for the line fit.
+
+### Never losing a take
+
+- **Written as it records.** `record_begin` gets the take's id; the recorder streams the samples to `<data>/spool/<id>.f32` and the stamps to `<id>.stamps` on a writer thread of its own (a slow disk can't make the input fall behind), flushed every batch and synced every 3 s. Every 2 s the UI writes `<id>.json`: the song, the track, the take id, its offset and how recorder time maps to song time.
+- **Saved: dropped.** Once the take's WAV and `takes.json` are written, the spool is deleted.
+- **Not saved: recovered.** A crash, a failed save, a power cut (up to the last 3 s), the window closing mid-take, or opening another song mid-take leaves the spool. When the app starts and when Tracks opens, each spool is placed with its saved mapping, gaps filled, and added to its own song as "Take N (recovered)", not made active (it may be cut short). A take id already in `takes.json` (the crash came after the save) is just dropped. A spool without a mapping (less than ~2 s of playback) goes after a minute; one whose song can't be read stays up to 14 days.
+- Closing the window while recording finishes and saves the take before the app quits.
+
+## Test your input
+
+A short check in the Input popover, for the first recording on a new interface and for support ("run Test your input and tell me what it says"). `recording/inputTest.ts`.
+
+1. **Don't play** (2 s): the noise floor (median RMS) and the quiet peaks.
+2. **Play hard** (5 s): the loudest peak, and each input's peak.
+
+The first finding that applies is shown, with what to do:
+
+| Verdict | When | Says |
+|---|---|---|
+| Nothing arrives | Peak under −50 dBFS on every input | Check cable, gain, device, Windows microphone privacy |
+| Other input | Another input is the loud one: the recorded one is silent or quieter, or the take mixes all inputs and one carries the guitar 12+ dB above the rest | "Your guitar is on input 2", with **Use input 2** |
+| Clipping | Any peak ≥ −0.2 dBFS | Turn the interface gain down; clipping can't be fixed later |
+| Too quiet | Loudest peak under −24 dBFS | Turn the gain up until the hardest playing peaks around −12…−6 dB |
+| Noisy | Noise over −55 dBFS RMS and peaks less than 30 dB above it | Amp/pedal noise, hum, mute strings, noise gate |
+| Good | Otherwise | Peak and noise in dB |
+
 ## Recording controls
 
 Since docs/27 M3 there is no Record panel: takes live in the **Tracks** tab. **R** opens Tracks (R again goes back to Play); **Shift+R**, the ● button in the transport or Tracks' **Record** button starts and stops a recording of the armed track, from Play or Tracks. Recording from Play stays in Play and shows a small strip with the level and **Stop**. In Tracks:
 
 - **●** on a track row arms it for recording. **Input…** opens a popover with the rest:
-- **Input** device (system default or a named one) and **Channel** (mix to mono, left / input 1, right / input 2), with a level meter and a tuner ([15](15-audio-input-and-transcription.md#tuner-a1-built)). Stored in `settings.json` under `recording`.
+- **Input** device (system default or a named one) and **Channel**: *All inputs mixed* or *Input 1* … *Input N* for every input the device has ("Input 1 (left)" on a 2-in interface), with a level meter and a tuner ([15](15-audio-input-and-transcription.md#tuner-a1-built)). Stored in `settings.json` under `recording` (`channel` is `"mix"` or the input number; `"left"`/`"right"` from older versions read as 1 and 2). The browser build offers inputs 1 and 2.
+- **Level meter**: the recorded channel's peak in dBFS over −60…0 dB, with ticks at −12 and −6 dB, a peak-hold line and readout (1.5 s), and a **CLIP** light that latches when the recorded input reaches −0.2 dBFS (with *All inputs mixed*: any input) until clicked. Under it, on a device with 2–16 inputs, a small meter per input (peaks before the channel pick, from the recorder's `channels` in `recorder:level`); clicking one records from that input.
+- **Test your input** (see below).
 - **Track** to record (any track; for drums the tuner and Transcribe to tab are hidden), punch-in, input latency (*Calibrate*) and WAV export.
 - **Takes** are lanes under their track (the one that plays, or all with *N takes ▸*). The radio or the track's *Synth* button picks what plays. Clicking a take opens its inspector: rename, delete (with an Undo toast; the audio file is removed when the toast goes away or the app closes), and the **offset** slider (−100…+100 ms on the slider, ±1 ms buttons, Shift for 5 ms; ±500 ms stored). *Use for new takes* keeps a take's offset as the starting offset for new takes on that input (`recording.offsets`, per device).
 

@@ -14,5 +14,6 @@
 | [0010](0010-native-recording-and-takes.md) | Native audio capture for recorded takes | accepted |
 | [0011](0011-live-editing-and-bar-ids.md) | Live shared editing: server-ordered key ops and stable bar ids | accepted |
 | [0013](0013-astro-for-the-product-site.md) | Astro for the product website | accepted |
+| [0014](0014-spooled-takes-and-input-faults.md) | Takes written while recording, and typed input faults | accepted |
 
 New ADR: copy [0000-template.md](0000-template.md), take the next number, open a PR.

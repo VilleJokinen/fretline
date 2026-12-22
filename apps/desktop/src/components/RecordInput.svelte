@@ -3,6 +3,8 @@
   import type { App } from '../app.svelte.ts';
   import type { RecordSession } from '../recording/session.svelte.ts';
   import { readTuner } from '../recording/tuner.ts';
+  import { CLIP } from '../recording/inputTest.ts';
+  import { untrack } from 'svelte';
   import { bindingLabel, DEFAULT_SHORTCUTS, type Action } from '../shortcuts/shortcuts.ts';
 
   let { app, rec, onClose }: { app: App; rec: RecordSession; onClose: () => void } = $props();
@@ -13,7 +15,28 @@
   // Meter: peak in dBFS mapped to 0..1 over −60…0 dB.
   const db = $derived(rec.level.peak > 0 ? 20 * Math.log10(rec.level.peak) : -Infinity);
   const meter = $derived(Math.max(0, Math.min(1, (db + 60) / 60)));
-  const clipping = $derived(rec.level.peak >= 0.99);
+  const clipping = $derived(rec.level.peak >= CLIP);
+  // Peak hold: the loudest recent peak stays marked for 1.5 s.
+  let hold = $state({ db: -Infinity, at: 0 });
+  $effect(() => {
+    const d = db;
+    untrack(() => {
+      const now = performance.now();
+      if (d >= hold.db || now - hold.at > 1500) hold = { db: d, at: now };
+    });
+  });
+  const holdPos = $derived(Math.max(0, Math.min(1, (hold.db + 60) / 60)));
+  const dbText = (d: number) => (d === -Infinity || d < -59.5 ? '−∞' : `${d < 0 ? '−' : ''}${Math.abs(d).toFixed(0)}`);
+  const inputs = $derived(rec.input?.channels ?? 0);
+  const channel = $derived(app.settings.recording.channel);
+  const perInput = $derived(rec.level.channels ?? []);
+  const label = (n: number) => (inputs === 2 ? `Input ${n} (${n === 1 ? 'left' : 'right'})` : `Input ${n}`);
+  // Seconds left in the current test step, refreshed with the meter.
+  const testLeft = $derived.by(() => {
+    void rec.level;
+    const t = rec.inputTest;
+    return t && t.step !== 'done' ? Math.max(0, Math.ceil((t.endsAt - performance.now()) / 1000)) : 0;
+  });
   const punchRange = $derived(rec.punchRange);
   // Tuner: cents against the nearest open string of the armed track when there is one, else the nearest note.
   const tune = $derived(rec.tunerHz ? readTuner(rec.tunerHz, rec.tunerStrings) : null);
@@ -48,7 +71,7 @@
           <option value="">System default{rec.devices.find((d) => d.isDefault) ? ` (${rec.devices.find((d) => d.isDefault)!.name})` : ''}</option>
           {#each rec.devices as d (d.id)}<option value={d.id}>{d.name}</option>{/each}
           {#if app.settings.recording.device && !rec.devices.some((d) => d.id === app.settings.recording.device)}
-            <option value={app.settings.recording.device}>Not connected</option>
+            <option value={app.settings.recording.device}>{app.settings.recording.deviceName ?? 'Saved input'} (not connected)</option>
           {/if}
         </select>
       </label>
@@ -56,21 +79,75 @@
         <label class="field grow">
           <span class="label">Channel</span>
           <select
-            value={app.settings.recording.channel}
+            value={String(channel)}
             disabled={busy}
-            onchange={(e) => void rec.setDevice(app.settings.recording.device, e.currentTarget.value as 'mix' | 'left' | 'right')}
+            onchange={(e) => void rec.setChannel(e.currentTarget.value === 'mix' ? 'mix' : Number(e.currentTarget.value))}
           >
-            <option value="mix">Mix to mono</option>
-            <option value="left">Left / input 1</option>
-            <option value="right">Right / input 2</option>
+            <option value="mix">{inputs === 1 ? 'Input 1' : 'All inputs mixed'}</option>
+            {#if inputs > 1}
+              {#each Array.from({ length: Math.min(inputs, 64) }, (_, i) => i + 1) as n (n)}<option value={String(n)}>{label(n)}</option>{/each}
+            {/if}
+            {#if channel !== 'mix' && channel > Math.max(inputs, 1)}<option value={String(channel)}>Input {channel} (not on this device)</option>{/if}
           </select>
         </label>
         <span class="rate dim">{rec.input ? `${(rec.input.sampleRate / 1000).toFixed(1)} kHz · ${rec.input.channels} ch` : ''}</span>
       </div>
-      <div class="meter" class:clip={clipping} role="meter" aria-label="Input level" aria-valuemin={-60} aria-valuemax={0} aria-valuenow={Math.max(-60, Math.round(db))}>
-        <div class="bar" style:width="{meter * 100}%"></div>
+      <div class="row meter-row">
+        <div class="meter" class:clip={clipping} role="meter" aria-label="Input level" aria-valuemin={-60} aria-valuemax={0} aria-valuenow={Math.max(-60, Math.round(db))} aria-valuetext="{dbText(db)} dB">
+          <div class="bar" style:width="{meter * 100}%"></div>
+          {#if hold.db > -60}<span class="hold" style:left="{holdPos * 100}%"></span>{/if}
+          <span class="tick" style:left="80%" title="−12 dB"></span>
+          <span class="tick" style:left="90%" title="−6 dB"></span>
+        </div>
+        <span class="db dim" aria-hidden="true">{dbText(hold.db)} dB</span>
+        <button
+          class="clip-light"
+          class:on={rec.clipped}
+          onclick={() => (rec.clipped = false)}
+          title={rec.clipped ? 'The input clipped: turn the gain down. Click to clear.' : 'Lights up when the input clips'}
+          aria-label={rec.clipped ? 'Clipped: click to clear' : 'Clip light, off'}
+        >CLIP</button>
       </div>
-      {#if rec.inputError}<p class="warn">{rec.inputError}</p>{/if}
+      {#if inputs > 1 && perInput.length > 1}
+        <div class="inputs" role="group" aria-label="Level of each input">
+          {#each perInput as p, i (i)}
+            {@const d = p > 0 ? 20 * Math.log10(p) : -Infinity}
+            <button
+              class="in"
+              class:picked={channel === i + 1}
+              class:hot={p >= CLIP}
+              disabled={busy}
+              onclick={() => void rec.setChannel(i + 1)}
+              title="Record from {label(i + 1)}"
+              aria-label="Record from {label(i + 1)}, level {dbText(d)} dB"
+            >
+              <span class="vbar"><span style:height="{Math.max(0, Math.min(1, (d + 60) / 60)) * 100}%"></span></span>
+              <span class="n">{i + 1}</span>
+            </button>
+          {/each}
+        </div>
+      {/if}
+      <div class="test" aria-live="polite">
+        {#if rec.inputTest === null}
+          <button class="ghost small" disabled={busy || !rec.input || rec.calibrating} onclick={() => rec.testInput()}>Test your input</button>
+        {:else if rec.inputTest.step === 'quiet'}
+          <p class="small"><strong>1/2 Don’t play</strong>: listening to the noise… {testLeft} s</p>
+          <button class="ghost small" onclick={() => rec.cancelTest()}>Cancel</button>
+        {:else if rec.inputTest.step === 'play'}
+          <p class="small"><strong>2/2 Play hard now</strong>: strum and pick as loud as you ever will… {testLeft} s</p>
+          <button class="ghost small" onclick={() => rec.cancelTest()}>Cancel</button>
+        {:else if rec.inputTest.step === 'done'}
+          {@const r = rec.inputTest.result}
+          <p class="small result" class:ok={r.verdict === 'good'} data-testid="input-test-result"><strong>{r.title}</strong> {r.detail}</p>
+          <div class="row">
+            {#if r.suggest}<button class="small" onclick={() => void rec.setChannel(r.suggest!)}>Use input {r.suggest}</button>{/if}
+            <button class="ghost small" onclick={() => rec.testInput()}>Test again</button>
+            <button class="ghost small" onclick={() => rec.cancelTest()}>Done</button>
+          </div>
+        {/if}
+      </div>
+      {#if rec.inputError}<p class="warn" role="alert">{rec.inputError}{#if rec.reconnecting}<span class="dim"> Trying again…</span>{/if}</p>{/if}
+      {#each rec.inputNotes as note (note)}<p class="warn">{note}</p>{/each}
       {#if !rec.armedIsDrums}
       <div class="tuner" class:stale={rec.tunerStale} class:ok={inTune} data-testid="tuner" aria-live="polite">
         {#if tune}
@@ -272,8 +349,13 @@
     font-size: 12px;
     margin: 6px 0 0;
   }
+  .meter-row {
+    gap: 8px;
+  }
   .meter {
-    height: 8px;
+    position: relative;
+    flex: 1;
+    height: 10px;
     border-radius: 4px;
     background: var(--surface2);
     overflow: hidden;
@@ -285,6 +367,92 @@
   }
   .meter.clip .bar {
     background: var(--danger);
+  }
+  .meter .hold,
+  .meter .tick {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    margin-left: -1px;
+  }
+  .meter .hold {
+    background: var(--text);
+  }
+  .meter .tick {
+    background: var(--border);
+    opacity: 0.8;
+  }
+  .db {
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    min-width: 42px;
+    text-align: right;
+  }
+  .clip-light {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    padding: 2px 6px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-dim);
+  }
+  .clip-light.on {
+    background: var(--danger);
+    border-color: var(--danger);
+    color: #fff;
+  }
+  .inputs {
+    display: flex;
+    gap: 4px;
+    margin-top: 6px;
+    flex-wrap: wrap;
+  }
+  .inputs .in {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 2px 3px;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--text-dim);
+    font-size: 10px;
+  }
+  .inputs .in.picked {
+    border-color: var(--accent);
+    color: var(--text);
+  }
+  .inputs .vbar {
+    display: flex;
+    align-items: flex-end;
+    width: 8px;
+    height: 28px;
+    border-radius: 2px;
+    background: var(--surface2);
+    overflow: hidden;
+  }
+  .inputs .vbar span {
+    width: 100%;
+    background: var(--accent);
+  }
+  .inputs .in.hot .vbar span {
+    background: var(--danger);
+  }
+  .test {
+    margin-top: 8px;
+  }
+  .test p {
+    margin: 0 0 6px;
+  }
+  .test .result {
+    color: var(--warning, var(--danger));
+  }
+  .test .result.ok {
+    color: var(--text);
   }
   .tuner {
     display: grid;
