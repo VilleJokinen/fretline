@@ -213,6 +213,13 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  /* On a wide window the details beside the title give way first; a very long title still ends in "…". */
+  @media (min-width: 900px) {
+    h1 {
+      flex: 0 0 auto;
+      max-width: 30vw;
+    }
+  }
   .meta {
     min-width: 0;
     overflow: hidden;

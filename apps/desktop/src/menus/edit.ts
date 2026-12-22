@@ -16,6 +16,8 @@ export interface EditMenuHost {
   playing: boolean;
   /** Play (or pause) from the caret, as Space does. */
   playPause(): void;
+  /** A shared song: bars take notes for the band. */
+  shared?: boolean;
 }
 
 const same = (a: EditRun, b: EditRun) => {
@@ -59,6 +61,11 @@ function properties(h: EditMenuHost, label = 'Properties…'): MenuItem {
 
 function playItem(h: EditMenuHost): MenuItem {
   return { kind: 'action', label: h.playing ? 'Pause' : 'Play from here', shortcut: 'Space', run: () => h.playPause() };
+}
+
+/** "Note on this bar…": shared songs only. */
+function noteItem(h: EditMenuHost): MenuItem[] {
+  return h.shared ? [cmd(h, { kind: 'dialog', dialog: 'note' }, 'Note on this bar…')] : [];
 }
 
 function harmonizeItem(h: EditMenuHost): MenuItem[] {
@@ -110,7 +117,7 @@ export function editNoteMenu(h: EditMenuHost): MenuItem[] {
   items.push(cmd(h, { kind: 'rest' }));
   items.push(sep, cmd(h, { kind: 'deleteNote' }), cmd(h, { kind: 'deleteBeat' }), properties(h), sep);
   items.push(cmd(h, { kind: 'loopSelection' }, h.selectedBeats > 1 ? 'Loop selection' : 'Loop this bar'), playItem(h));
-  items.push(cmd(h, { kind: 'askClaude' }, 'Ask Claude about this'), ...harmonizeItem(h), sep, {
+  items.push(...noteItem(h), cmd(h, { kind: 'askClaude' }, 'Ask Claude about this'), ...harmonizeItem(h), sep, {
     kind: 'submenu',
     label: 'Bar',
     items: editBarMenu(h),
@@ -133,6 +140,7 @@ export function editBarMenu(h: EditMenuHost): MenuItem[] {
     properties(h, 'Tempo, meter, marker…'),
     cmd(h, { kind: 'loopSelection' }, 'Loop this bar'),
     playItem(h),
+    ...noteItem(h),
     ...harmonizeItem(h),
   ];
 }

@@ -4,6 +4,7 @@
 
   let { app }: { app: App } = $props();
   let dialog: HTMLDialogElement;
+  let input: HTMLTextAreaElement | undefined = $state();
 
   const sh = $derived(app.shared);
   const song = $derived(app.songData);
@@ -34,6 +35,9 @@
     if (sh.notesOpen && !dialog.open) {
       defaults();
       dialog.showModal();
+      // Note on this bar…: straight to typing.
+      if (sh.notesCompose) queueMicrotask(() => input?.focus());
+      sh.notesCompose = false;
     }
     if (!sh.notesOpen && dialog.open) dialog.close();
   });
@@ -126,7 +130,7 @@
         </select>
       </label>
     </div>
-    <textarea bind:value={text} rows="2" maxlength="2000" placeholder="Write a note…" aria-label="New note"></textarea>
+    <textarea bind:this={input} bind:value={text} rows="2" maxlength="2000" placeholder="Write a note…" aria-label="New note"></textarea>
     <div class="row end">
       {#if !online}<span class="sub">Notes need a connection.</span>{/if}
       <button type="submit" class="primary" disabled={!online || !text.trim()}>Add note</button>
@@ -136,7 +140,10 @@
     {#each open as n (n.id)}
       {@render item(n)}
     {:else}
-      <li class="sub empty">No open notes.</li>
+      <li class="sub empty">
+        {#if sh.notes.length}No open notes.{:else}No notes yet. Pin one to a bar for the band: “try palm muting here”, “new lyrics from bar 9”.
+          In Edit mode you can also right-click a bar and pick <b>Note on this bar…</b>{/if}
+      </li>
     {/each}
   </ul>
   {#if resolved.length}

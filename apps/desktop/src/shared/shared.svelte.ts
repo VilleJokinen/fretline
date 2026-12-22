@@ -395,6 +395,8 @@ export class SharedSongs {
     if (!s) return;
     const app = this.app;
     this.state = 'connecting';
+    // The notes last heard, to tell a bandmate's new note from the list sent on connecting.
+    let notesSeen: NoteInfo[] | null = null;
     this.conn = new SharedConnection(s, app.settings.profile, {
       song: (song, remote) => {
         if (this.conn?.shared.id !== id) return;
@@ -450,6 +452,8 @@ export class SharedSongs {
       },
       notes: (list) => {
         if (this.conn?.shared.id !== id) return;
+        this.announceNotes(notesSeen, list);
+        notesSeen = list;
         this.notes = list;
       },
     });
@@ -497,6 +501,27 @@ export class SharedSongs {
   showNotes(barId: string | null = null): void {
     this.notesFocus = barId;
     this.notesOpen = true;
+  }
+
+  /** The Notes dialog opens ready to write a new note (Note on this bar…). */
+  notesCompose = $state(false);
+
+  /** A bandmate's new note on the open song: say who and where, with Show. Not for the list at connect. */
+  private announceNotes(before: NoteInfo[] | null, list: NoteInfo[]): void {
+    if (!before || this.notesOpen) return;
+    const known = new Set(before.map((n) => n.id));
+    const fresh = list.filter((n) => !known.has(n.id) && n.by !== this.myId && !n.resolved);
+    const n = fresh.at(-1);
+    const song = this.app.songData;
+    if (!n || !song) return;
+    const written = writtenIndexesOf(song, n.bar)[0];
+    const who = this.who(n.by).name;
+    const quote = n.text.length > 60 ? `${n.text.slice(0, 59)}…` : n.text;
+    const where = written === undefined ? '' : ` on bar ${written + 1}`;
+    this.app.notify(`${n.agent === 'claude' ? `Claude (for ${who})` : who} left a note${where}: “${quote}”`, {
+      label: 'Show',
+      run: () => this.showNotes(n.bar),
+    });
   }
 
   /** A member's name and colour, also for someone who has left. */
@@ -713,6 +738,12 @@ export class SharedSongs {
       const first = this.app.entries.find((e) => e.id === records[0]!.id);
       if (first) await this.app.open(first);
       this.joinOpen = false;
+      // What now: whose band this is, and where editing and notes are.
+      const songs = records.length > 1 ? ` (${records.length} songs, all in Shared songs)` : '';
+      this.app.notify(
+        `You’re in ${inv.from ? `${inv.from}’s band` : 'the band'}${songs}. Press Edit to change the tab together, or ✎ Note to pin a note to a bar.`,
+        { label: 'Who’s here', run: () => (this.bandOpen = true) },
+      );
       // The band's other songs: their titles, so the library lists them by name.
       void this.fillTitles(records.slice(1)).then(() => this.app.refreshLibrary());
       return true;

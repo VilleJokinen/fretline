@@ -5,7 +5,7 @@
 import type { EditCommand, EditKey } from './keys.ts';
 
 /** What a row does when picked in the palette: an editor command, or one of the toolbar's dialogs. */
-export type EditRun = EditCommand | { kind: 'dialog'; dialog: 'tracks' | 'info' | 'harmonize' };
+export type EditRun = EditCommand | { kind: 'dialog'; dialog: 'tracks' | 'info' | 'harmonize' | 'note' };
 
 export interface EditHelpRow {
   label: string;
@@ -160,6 +160,7 @@ export const EDIT_HELP: EditHelpGroup[] = [
       { label: 'Harmonize: write a harmony line', keys: '', run: { kind: 'dialog', dialog: 'harmonize' } },
       { label: 'Tracks: add, tuning, capo', keys: '', run: { kind: 'dialog', dialog: 'tracks' } },
       { label: 'Song info: title, tempo, meter', keys: '', run: { kind: 'dialog', dialog: 'info' } },
+      { label: 'Note on this bar, for the band (shared songs)', keys: '', run: { kind: 'dialog', dialog: 'note' } },
       { label: 'Undo', keys: 'Ctrl+Z', run: { kind: 'undo' }, probe: { code: 'KeyZ', ctrlKey: true } },
       { label: 'Redo', keys: 'Ctrl+Y', run: { kind: 'redo' }, probe: { code: 'KeyY', ctrlKey: true } },
       { label: 'Play from the caret', keys: 'Space' },
