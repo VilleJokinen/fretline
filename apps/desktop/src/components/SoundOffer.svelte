@@ -17,7 +17,9 @@
       <button onclick={() => app.finishSoundOffer()}>Not now</button>
       <button class="primary" onclick={() => void app.downloadSoundPack()}>Download {PACK.sizeMb} MB</button>
     {:else}
-      <span role="status">Downloading… {Math.round(app.packProgress * 100)} %</span>
+      <!-- Only the word is announced: a percentage read out at every step would drown everything else. -->
+      <span role="status">Downloading…</span>
+      <span>{Math.round(app.packProgress * 100)} %</span>
     {/if}
   </div>
 </section>

@@ -93,6 +93,25 @@ test.describe('answering on a phone', () => {
   });
 });
 
+test('a window made wider with the offer unanswered keeps the library in its own column', async ({ page }) => {
+  await pack(page);
+  await page.setViewportSize({ width: 500, height: 800 });
+  await page.goto('/');
+  await ready(page);
+  await expect(offer(page)).toBeVisible();
+  await page.setViewportSize({ width: 1400, height: 900 });
+  const library = (await page.locator('.library').boundingBox())!;
+  const main = (await page.locator('main').boundingBox())!;
+  const box = (await offer(page).boundingBox())!;
+  const transport = (await page.locator('.transport').boundingBox())!;
+  expect(library.x).toBe(0);
+  expect(library.x + library.width).toBeLessThanOrEqual(main.x + 1);
+  expect(library.x + library.width).toBeLessThanOrEqual(box.x + 1);
+  expect(main.width).toBeGreaterThan(1000);
+  expect(main.y + main.height).toBeLessThanOrEqual(box.y + 1);
+  expect(box.y + box.height).toBeLessThanOrEqual(transport.y + 1);
+});
+
 test('a bigger screen gets the message, not the offer, and downloads nothing either', async ({ page }) => {
   const asked = await pack(page);
   await page.goto('/');

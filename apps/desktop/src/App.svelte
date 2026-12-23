@@ -335,11 +335,16 @@
   .app.practice {
     grid-template-rows: 0 1fr auto;
   }
-  /* Offered to a phone, which is always narrow: no library column. */
-  .app.offering,
-  .app.offering.no-library {
-    grid-template-columns: minmax(0, 1fr);
+  /* The sound offer's own row. The library keeps its column if the window has grown since it was offered. */
+  .app.offering {
     grid-template-rows: auto 1fr auto auto;
+    grid-template-areas:
+      'top top'
+      'library main'
+      'library offer'
+      'transport transport';
+  }
+  .app.offering.no-library {
     grid-template-areas: 'top' 'main' 'offer' 'transport';
   }
   .app > :global(.topbar) {
