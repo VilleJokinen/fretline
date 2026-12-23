@@ -268,7 +268,7 @@
   }
   button.on {
     background: var(--accent, #4a8);
-    color: var(--on-accent, #fff);
+    color: var(--accent-text, #fff);
   }
   label.inline {
     display: flex;
