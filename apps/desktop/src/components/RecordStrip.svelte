@@ -30,8 +30,9 @@
     gap: 10px;
     padding: 6px 8px 6px 12px;
     border-radius: 8px;
-    background: var(--panel, #1d1f24);
-    border: 1px solid var(--border, #333);
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
     box-shadow: 0 6px 18px rgb(0 0 0 / 0.35);
     font-size: 13px;
   }
@@ -48,7 +49,7 @@
     width: 90px;
     height: 6px;
     border-radius: 3px;
-    background: rgb(255 255 255 / 0.12);
+    background: var(--border);
     overflow: hidden;
   }
   .meter span {

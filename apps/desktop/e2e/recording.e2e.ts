@@ -217,11 +217,29 @@ test('recording from Play shows a strip with Stop, and stays in Play (docs/27 M3
   await expect(strip).toContainText('Recording ·');
   await expect(view(page)).toHaveCount(0);
   await page.waitForTimeout(500);
+  // A message (the offer of better sounds, say) stays clear of the strip: a real click reaches Stop.
+  await page.evaluate(() => (window as any).fretline.notify('A long message. '.repeat(6), { label: 'Download', run: () => {} }));
+  await expect(page.locator('.toast')).toBeVisible();
+  // In a narrow window messages come from the top, at their own height.
+  const wide = page.viewportSize()!;
+  await page.setViewportSize({ width: 800, height: 700 });
+  expect((await page.locator('.toast').boundingBox())!.height).toBeLessThan(120);
+  await page.setViewportSize(wide);
   await strip.getByRole('button', { name: 'Stop' }).click();
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status), { timeout: 10_000 }).toBe('idle');
   await expect(strip).toHaveCount(0);
   expect(await page.evaluate(() => (window as any).fretline.rec.message)).toContain('saved');
   expect(await page.evaluate(() => (window as any).fretline.mode)).toBe('play');
+  // What to do with it: the take is in Tracks.
+  await page.locator('.toast').getByRole('button', { name: 'Show in Tracks' }).click();
+  await expect(view(page)).toBeVisible();
+  await selectTake(page, 'Take 1');
+  // Recording again clears the message above the tracks: the take's panel stays above the transport.
+  await page.keyboard.press('Shift+R');
+  await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status)).toBe('recording');
+  const panel = await page.locator('.take-inspector').boundingBox();
+  const bar = await page.locator('.play').boundingBox();
+  expect(panel!.y + panel!.height).toBeLessThan(bar!.y);
 });
 
 test('punch-in replaces the loop range in a new take', async ({ page }) => {

@@ -74,6 +74,7 @@
   /** The loop-and-speed hint stays up, saying "That's it", after the user has done what it showed (until Got it or another song). */
   let hintLinger = $state(false);
   let menuOpen = $state(false);
+  const stripShown = $derived(!!app.rec && app.rec.status !== 'idle' && app.mode !== 'tracks');
   const narrow = $derived(width < NARROW_WIDTH);
   const phone = $derived(isPhone(width, height));
   $effect(() => {
@@ -247,7 +248,7 @@
     {#if app.mode === 'tracks' && app.backing && !app.practiceMode}
       <Lazy when load={() => import('./components/BackingView.svelte')} props={{ app, backing: app.backing }} />
     {/if}
-    {#if app.rec && app.rec.status !== 'idle' && app.mode !== 'tracks'}
+    {#if app.rec && stripShown}
       <RecordStrip {app} rec={app.rec} />
     {/if}
   </main>
@@ -263,7 +264,7 @@
   </div>
 {/if}
 {#if app.toast}
-  <div class="toast" role="status">
+  <div class="toast" class:over-strip={stripShown} role="status">
     {app.toast}
     {#if app.toastAction}
       <button class="toast-action" onclick={() => app.runToastAction()}>{app.toastAction.label}</button>
@@ -453,6 +454,12 @@
   .toast-action {
     flex: none;
     font-weight: 600;
+  }
+  /* Clear of the recording strip and its Stop button. */
+  @media (min-width: 1100px) {
+    .toast.over-strip {
+      bottom: 162px;
+    }
   }
   /* The transport can be two rows tall here, so toasts come from the top. */
   @media (max-width: 1099px) {
