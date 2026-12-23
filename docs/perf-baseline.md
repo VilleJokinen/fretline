@@ -188,3 +188,23 @@ changes, saying what to check. At run time, anything unexpected ends in parsing 
 Still slow at 1000 bars: the MIDI is one task of about 200 to 300 ms, as alphaTab makes it for the whole song in one go; making it
 per track would mean merging the results ourselves. The song check takes about 100 ms, 250 ms after an edit, and once more
 inside an inserted bar.
+
+## Long sessions
+
+`bench/session.ts` (browser build) repeats in one page: open a song, loop and play, edit, undo, record a take, open and
+close History. 300 cycles (6 minutes), counted after garbage collection:
+
+| | after 4 | after 100 | after 300 |
+|---|---:|---:|---:|
+| JS heap (MB) | 11 | 12.8 | 13.3 |
+| DOM nodes | 3132 | 3379 | 3379 |
+| running intervals / pending timeouts | 4 / 0 | 4 / 0 | 4 / 0 |
+| live observers / open sockets | 6 / 0 | 6 / 0 | 6 / 0 |
+| audio contexts not closed | 2 | 2 | 2 |
+| audio contexts in memory / audio nodes | 6 / 23 | 102 / 220 | 302 / 620 |
+| event listeners | 246 | 342 | 542 |
+
+The growth left is one closed context, its two nodes and one listener each time the recording input is opened.
+Chromium keeps a closed `AudioContext` until the page goes (about 0.2–0.45 MB each in headless Chromium, also on a
+blank page), so only reusing one context for the input would avoid it.
+
