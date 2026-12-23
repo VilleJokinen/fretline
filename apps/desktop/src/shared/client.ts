@@ -497,10 +497,20 @@ export class SharedConnection {
     return this.doc?.pending ?? this.carried;
   }
 
-  /** The song was left: stay connected, silently, until the server has `unsent`, then close. */
+  /**
+   * The song was left: stay connected until the server has `unsent`, then close. Nothing is shown
+   * meanwhile, except that an edit didn't get through.
+   */
   closeWhenSent(done: () => void): void {
+    const { notice } = this.hooks;
+    const tell = (m: string) => notice(`“${this.doc?.song.meta.title ?? this.shared.title}”: ${m}`);
     const nothing = () => {};
-    this.hooks = { song: nothing, state: nothing, members: nothing, presence: nothing, notice: nothing };
+    const state = (s: ConnectionState, why?: string) => {
+      if (s !== 'gone') return;
+      tell(`Your last edits couldn’t be sent. ${why ?? ''}`.trim());
+      done();
+    };
+    this.hooks = { song: nothing, state, members: nothing, presence: nothing, notice: tell };
     this.whenSent = done;
     this.presence(null);
     this.sent();

@@ -63,10 +63,11 @@ const me = { id: 'me', name: 'Me', color: '#f00', role: 'editor' as const };
 function connect() {
   const sockets: FakeSocket[] = [];
   const states: string[] = [];
+  const notices: string[] = [];
   const conn = new SharedConnection(
     shared,
     { id: 'me', name: 'Me', color: '#f00' } as never,
-    { song: () => {}, state: (s) => states.push(s), members: () => {}, presence: () => {}, notice: () => {} },
+    { song: () => {}, state: (s) => states.push(s), members: () => {}, presence: () => {}, notice: (m) => notices.push(m) },
     (url) => {
       const s = new FakeSocket(url);
       sockets.push(s);
@@ -80,7 +81,7 @@ function connect() {
     ws.receive({ t: 'welcome', you: me, members: [me], online: ['me'], songs: [{ id: 's', seq }], canEdit: true });
     ws.receive({ t: 'snapshot', song: 's', seq, keys: Object.fromEntries(shareKeys(song)) });
   };
-  return { conn, sockets, states, online };
+  return { conn, sockets, states, notices, online };
 }
 
 describe('shared connection: a gap in the batches', () => {
@@ -175,11 +176,32 @@ describe('shared connection: leaving a song with edits still unsent', () => {
       (url) => (sockets.push(new FakeSocket(url)), sockets.at(-1) as unknown as WebSocket),
       batches,
     );
+    // Still counted as unsent before the song is here (the offline banner).
+    expect(conn.unsent).toHaveLength(1);
     sockets[0]!.open();
     sockets[0]!.receive({ t: 'welcome', you: me, members: [me], online: ['me'], songs: [{ id: 's', seq: 1 }], canEdit: true });
     sockets[0]!.receive({ t: 'snapshot', song: 's', seq: 1, keys: Object.fromEntries(shareKeys(song)) });
     expect(ops(sockets[0]!).map((m) => m.batch.id)).toEqual([batches[0]!.id]);
     expect(conn.doc?.song.tempo).toBe(90);
     conn.close();
+  });
+
+  test('says so when the server refuses one, or the song is gone', async () => {
+    const refused = leftOffline();
+    await Bun.sleep(1100);
+    refused.online(1);
+    await Bun.sleep(0);
+    const [sent] = ops(refused.sockets[1]!);
+    refused.sockets[1]!.receive({ t: 'reject', song: 's', id: sent!.batch.id, reason: 'Viewers cannot edit.' });
+    expect(refused.notices).toEqual(['“T”: An edit didn’t go through: Viewers cannot edit.']);
+    expect(refused.sockets[1]!.readyState).toBe(FakeSocket.CLOSING);
+
+    const gone = leftOffline();
+    await Bun.sleep(1100);
+    gone.sockets[1]!.open();
+    gone.sockets[1]!.receive({ t: 'error', code: 'gone', message: 'This song is no longer shared.' });
+    expect(gone.notices).toEqual(['“T”: Your last edits couldn’t be sent. This song is no longer shared.']);
+    // Nothing left to hand to a later connection.
+    expect(gone.unsent.take('shared-r-s')).toEqual([]);
   });
 });

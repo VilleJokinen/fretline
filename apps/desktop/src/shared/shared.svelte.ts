@@ -464,7 +464,7 @@ export class SharedSongs {
         this.state = st;
         this.readOnly = !!this.conn?.readOnly;
         this.retryAt = this.conn?.retryAt ?? null;
-        this.unsent = st === 'offline' ? (this.conn?.doc?.pending.length ?? 0) : 0;
+        this.unsent = st === 'offline' ? (this.conn?.unsent.length ?? 0) : 0;
         this.why = st === 'gone' ? (why ?? null) : null;
         if (st !== 'online') this.carets = {};
         // With the edits still waiting to be sent: the copy on this device may be all that is left of them.
