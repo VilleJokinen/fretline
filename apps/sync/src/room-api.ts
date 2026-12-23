@@ -14,7 +14,7 @@
 // Answers that change the takes carry X-Room-Bytes (the room's takes in bytes), which the
 // Worker copies to the accounts index so a band's total is known without opening every room.
 
-import { dumpRoom, listSnapshots, readSnapshot, restoreRoom, writeSnapshot, type BackupStore } from './backup.ts';
+import { dumpRoom, listSnapshots, readSnapshot, restoreFrom, textOf, writeSnapshot, type BackupStore, type Restored } from './backup.ts';
 import type { Hub } from './hub.ts';
 import type { Notes } from './notes.ts';
 import type { Member } from '@fretline/song-core/live';
@@ -226,7 +226,10 @@ export class RoomApi {
       return new Response(stream, { headers: { 'Content-Type': 'application/x-ndjson' } });
     }
     const replace = new URL(req.url).searchParams.get('replace') === '1';
-    if (what === 'import' && req.method === 'POST') return await this.restored(restoreRoom(a.sql, await req.text(), replace), replace);
+    if (what === 'import' && req.method === 'POST') {
+      if (!req.body) throw new RoomError(400, 'Not a room backup.');
+      return await this.restore(a.sql, textOf(req.body), replace);
+    }
     const body = what === 'import' ? {} : await this.body(req);
     if (what === 'backup' && req.method === 'POST') {
       if (!a.store) throw new RoomError(501, 'This server has no BACKUPS bucket.');
@@ -241,8 +244,7 @@ export class RoomApi {
       if (!a.store) throw new RoomError(501, 'This server has no BACKUPS bucket.');
       if (typeof body.snapshot !== 'string' || !/^rooms\/[0-9a-f]{1,64}\/[\w-]+\/$/.test(body.snapshot))
         throw new RoomError(400, 'Give the snapshot as rooms/<room>/<time>/.');
-      const text = await readSnapshot(a.store, body.snapshot);
-      return await this.restored(restoreRoom(a.sql, text, body.replace === true), body.replace === true);
+      return await this.restore(a.sql, readSnapshot(a.store, body.snapshot), body.replace === true);
     }
     if (what === 'rewind' && req.method === 'POST') {
       if (!a.rewind) throw new RoomError(501, 'Point-in-time recovery needs a Durable Object.');
@@ -255,7 +257,19 @@ export class RoomApi {
     return json({ error: 'Not found.' }, 404);
   }
 
-  private async restored(r: ReturnType<typeof restoreRoom>, replace: boolean): Promise<Response> {
+  private restoring = false;
+
+  private async restore(sql: Sql, dump: AsyncIterable<string>, replace: boolean): Promise<Response> {
+    if (this.restoring) throw new RoomError(409, 'This room is already being restored.');
+    this.restoring = true;
+    try {
+      return await this.restored(await restoreFrom(sql, dump, replace), replace);
+    } finally {
+      this.restoring = false;
+    }
+  }
+
+  private async restored(r: Restored, replace: boolean): Promise<Response> {
     const missingAudio = await this.takes.dropMissing();
     if (replace) this.hub.reconnectAll();
     return this.withBytes(json({ ok: true, from: r.from, rows: r.rows, members: r.members, missingAudio }));

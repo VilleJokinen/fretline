@@ -42,6 +42,7 @@ function backups(bucket: R2Bucket): BackupStore {
       await bucket.put(key, text, { httpMetadata: { contentType: key.endsWith('.json') ? 'application/json' : 'text/plain' } });
     },
     get: async (key) => (await bucket.get(key))?.text() ?? null,
+    stream: async (key) => (await bucket.get(key))?.body ?? null,
     list: async (prefix) => {
       const keys: string[] = [];
       let cursor: string | undefined;
