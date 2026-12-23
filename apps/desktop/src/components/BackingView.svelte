@@ -641,7 +641,7 @@
       <button
         onclick={() => void app.rec?.exportWav()}
         disabled={!!app.rec.exporting || !backing.list.length}
-        title="Write every track, the backing tracks and a mix as WAV files (format in Input…)">{app.rec.exporting ?? 'Export mix incl. backing…'}</button
+        title="Write every track, the backing tracks and a mix as {app.rec.exportExt.toUpperCase()} files{app.rec.canFlac ? ' (format in Settings → General)' : ''}">{app.rec.exporting ?? 'Export mix incl. backing…'}</button
       >
     {/if}
     {#if silentBySpeed}<span class="chip warn" role="status">Backing is silent below 100 % speed</span>{/if}
@@ -672,8 +672,8 @@
             <div class="row">
               <button class="name ghost" onclick={() => backing.select(c.id)} title={c.name}><span class="dot" style:background={lane.color}></span>{c.name}</button>
               <span class="tag">audio</span>
-              <button class="ms" class:on={c.mute} aria-pressed={c.mute} title="Mute" onclick={() => backing.update(c.id, { mute: !c.mute })}>M</button>
-              <button class="ms" class:on={c.solo} aria-pressed={c.solo} title="Solo (among the backing clips)" onclick={() => backing.update(c.id, { solo: !c.solo })}>S</button>
+              <button class="ms" class:on={c.mute} aria-pressed={c.mute} title="Mute" aria-label="Mute {c.name}" onclick={() => backing.update(c.id, { mute: !c.mute })}>M</button>
+              <button class="ms" class:on={c.solo} aria-pressed={c.solo} title="Solo (among the backing clips)" aria-label="Solo {c.name}" onclick={() => backing.update(c.id, { solo: !c.solo })}>S</button>
             </div>
             <div class="row">
               <input type="range" min="0" max="1.5" step="0.01" value={c.volume} aria-label="{c.name} volume" oninput={(e) => backing.update(c.id, { volume: Number(e.currentTarget.value) })} />
@@ -721,6 +721,7 @@
                   class="ms synth"
                   class:on={!playing}
                   aria-pressed={!playing}
+                  aria-label="Synth for {t.name}"
                   disabled={!playing || app.rec.status !== 'idle'}
                   title={playing ? 'Play the synth (the tab) instead of the take' : 'The synth plays this track'}
                   onclick={() => chooseTake(t.index, null)}>Synth</button
@@ -736,8 +737,8 @@
               {:else}
                 <span class="tag">tab</span>
               {/if}
-              <button class="ms" class:on={t.mute} aria-pressed={t.mute} title="Mute" onclick={() => app.toggleMute(t.index)}>M</button>
-              <button class="ms" class:on={t.solo} aria-pressed={t.solo} title="Solo" onclick={() => app.toggleSolo(t.index)}>S</button>
+              <button class="ms" class:on={t.mute} aria-pressed={t.mute} title="Mute" aria-label="Mute {t.name}" onclick={() => app.toggleMute(t.index)}>M</button>
+              <button class="ms" class:on={t.solo} aria-pressed={t.solo} title="Solo" aria-label="Solo {t.name}" onclick={() => app.toggleSolo(t.index)}>S</button>
             </div>
             <div class="row">
               <input type="range" min="0" max="1.5" step="0.01" value={t.volume} aria-label="{t.name} volume" oninput={(e) => app.updateTrack(t.index, { volume: Number(e.currentTarget.value) })} />
@@ -1163,7 +1164,7 @@
   .ms {
     padding: 0 6px;
     font-size: 11px;
-    min-width: 22px;
+    min-width: 24px;
   }
   .head input[type='range'] {
     width: 62px;

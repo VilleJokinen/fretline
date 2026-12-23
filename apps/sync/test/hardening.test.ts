@@ -3,7 +3,7 @@
 import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
 import type { Member, ServerMsg } from '@fretline/song-core/live';
-import { dumpAccounts } from '../src/accounts/backup.ts';
+import { BACKED_UP, dumpAccounts } from '../src/accounts/backup.ts';
 import { indexRestored, roomHooks } from '../src/accounts/rooms.ts';
 import {
   dumpRoom,
@@ -136,6 +136,37 @@ describe('quotas (D4)', () => {
     for (let i = 0; i < 300; i++) await w.accounts.bump(`versions:${a.room}`, 3600_000);
     expect((await w.call('POST', `/api/rooms/${a.room}/history/song1/0`, { key: a.key })).status).toBe(429);
     expect((await w.call('POST', `/api/rooms/${a.room}/history/song1`, { key: a.key })).status).toBe(200);
+  });
+
+  test('a removed member can’t use up the room’s limits', async () => {
+    const w = await world();
+    const v = await w.signIn('ville@example.com');
+    await w.giveBands(v.id);
+    const a = (await w.share(v.token)).body;
+    const m = await w.signIn('mikko@example.com');
+    const gone = (await w.join(a.room, a.invite.token, m.token, 'mikko')).body;
+    const url = `/api/rooms/${a.room}`;
+    expect((await w.call('DELETE', `${url}/members/${gone.member.id}`, { key: a.key })).status).toBe(200);
+    // One after another, and more at once than the limits allow.
+    for (let i = 0; i < 40; i++) expect((await w.call('POST', `${url}/invites`, { key: gone.key })).status).toBe(401);
+    await Promise.all(Array.from({ length: 400 }, () => w.call('POST', `${url}/invites`, { key: gone.key })));
+    await Promise.all(Array.from({ length: 700 }, (_, i) => putTake(w, a.room, gone.key, `x${i}`, 10)));
+    await Promise.all(Array.from({ length: 700 }, () => w.call('POST', `${url}/history/song1/0`, { key: gone.key })));
+
+    // Refused before the key is even looked at: a song that isn't there, a body that isn't JSON.
+    for (let i = 0; i < 310; i++) {
+      expect((await w.call('PUT', `${url}/takes/nosong/t1`, undefined, { headers: { Authorization: 'Bearer x' } })).status).toBe(404);
+      const bad = (path: string) => w.handle(new Request(`http://x${url}${path}`, { method: 'POST', body: '{' }));
+      expect((await bad('/invites')).status).toBe(400);
+      expect((await bad('/history/song1/0')).status).toBe(400);
+    }
+
+    expect((await w.call('POST', `${url}/invites`, { key: a.key })).status).toBe(200);
+    expect((await putTakeBody(w, a.room, a.key, 't1', 100)).status).toBe(200);
+    expect((await w.call('POST', `${url}/history/song1/0`, { key: a.key })).status).toBe(200);
+    // A member's own calls still count.
+    const n = Number((await w.store.all('SELECT n FROM rate WHERE k = ?', `invites:${a.room}`))[0]!.n);
+    expect(n).toBe(1);
   });
 });
 
@@ -665,6 +696,9 @@ describe('accounts backup (D5)', () => {
     await w.join(a.room, a.invite.token, b.token, 'band');
     await w.store.run('INSERT INTO quotas (account, takes_bytes) VALUES (?, ?)', v.id, 5);
     const dump = await dumpAccounts(w.store, w.now());
+    // Every table the server has is in the dump, except the ones that live minutes to days.
+    const tables = await w.store.all("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'");
+    for (const { name } of tables) if (name !== 'codes' && name !== 'rate') expect(BACKED_UP as readonly string[]).toContain(String(name));
     expect(dump).not.toContain('INTO codes');
     expect(dump).not.toContain('INTO rate');
     const fresh = new Database(':memory:');

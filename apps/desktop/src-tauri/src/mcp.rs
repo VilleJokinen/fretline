@@ -7,6 +7,7 @@
 //!
 //! Every download is checked against the release's `SHA256SUMS` before it is used.
 
+use crate::fsutil::atomic_write;
 use crate::paths::PRODUCT_NAME;
 use flate2::read::GzDecoder;
 use sha2::{Digest, Sha256};
@@ -44,6 +45,22 @@ pub fn installed_version(dir: &Path) -> Option<String> {
         .ok()
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
+}
+
+/// Whether an installed server should be replaced with `app_version`'s. A server the user never
+/// installed stays uninstalled. An install the app was closed or killed in the middle of counts as
+/// installed: it can have left only the old or the new file aside, with Claude's config pointing
+/// at nothing.
+pub fn needs_sync(dir: &Path, app_version: &str) -> bool {
+    let name = server_file_name();
+    let installed = [
+        name.clone(),
+        format!("{name}.old"),
+        format!("{name}.download"),
+    ]
+    .iter()
+    .any(|f| dir.join(f).is_file());
+    installed && installed_version(dir).as_deref() != Some(app_version)
 }
 
 /// A Claude app that connected to a Fretline MCP server, from `runtime/mcp/<client>.json`
@@ -126,9 +143,11 @@ fn get(agent: &ureq::Agent, url: &str) -> Result<Vec<u8>, String> {
 
 /// Download a release asset from the first host that has it, checked against that host's SHA256SUMS.
 fn fetch_release_asset(version: &str, asset: &str) -> Result<Vec<u8>, String> {
-    crate::downloads::first_ok(&crate::downloads::release_bases(), |base| {
-        fetch_verified(base, version, asset)
-    })
+    fetch_from(&crate::downloads::release_bases(), version, asset)
+}
+
+fn fetch_from(bases: &[String], version: &str, asset: &str) -> Result<Vec<u8>, String> {
+    crate::downloads::first_ok(bases, |base| fetch_verified(base, version, asset))
 }
 
 /// Download a release asset and check it against the release's SHA256SUMS.
@@ -187,15 +206,23 @@ pub fn install_from_gz(dir: &Path, gz: &[u8], version: &str) -> io::Result<PathB
         let _ = fs::remove_file(&tmp);
         return Err(e);
     }
+    let old = dir.join(format!("{name}.old"));
+    let mut moved = false;
     if target.exists() {
-        let old = dir.join(format!("{name}.old"));
         let _ = fs::remove_file(&old);
-        if fs::rename(&target, &old).is_err() {
+        moved = fs::rename(&target, &old).is_ok();
+        if !moved {
             fs::remove_file(&target)?;
         }
     }
-    fs::rename(&tmp, &target)?;
-    fs::write(dir.join("version"), version)?;
+    if let Err(e) = fs::rename(&tmp, &target) {
+        // Put the old server back, so Claude keeps working.
+        if moved {
+            let _ = fs::rename(&old, &target);
+        }
+        return Err(e);
+    }
+    atomic_write(&dir.join("version"), version.as_bytes())?;
     Ok(target)
 }
 
@@ -577,5 +604,107 @@ mod tests {
             .join(format!("{}.download", server_file_name()))
             .exists());
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("fretline-mcp-{name}-{}", ulid::Ulid::generate()));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn gz(bytes: &[u8]) -> Vec<u8> {
+        let mut enc = GzEncoder::new(Vec::new(), Compression::default());
+        enc.write_all(bytes).unwrap();
+        enc.finish().unwrap()
+    }
+
+    #[test]
+    fn syncs_an_installed_server_of_another_version_or_a_half_installed_one() {
+        let dir = temp_dir("sync");
+        let name = server_file_name();
+        assert!(!needs_sync(&dir, "0.2.0"), "never installed");
+        install_from_gz(&dir, &gz(b"one"), "0.1.0").unwrap();
+        assert!(needs_sync(&dir, "0.2.0"));
+        assert!(!needs_sync(&dir, "0.1.0"));
+
+        // Killed after the old server was moved aside, before the new one took its place.
+        fs::rename(dir.join(&name), dir.join(format!("{name}.old"))).unwrap();
+        assert!(needs_sync(&dir, "0.1.0"));
+        // Killed during a first install.
+        fs::remove_file(dir.join(format!("{name}.old"))).unwrap();
+        fs::remove_file(dir.join("version")).unwrap();
+        fs::write(dir.join(format!("{name}.download")), b"ha").unwrap();
+        assert!(needs_sync(&dir, "0.1.0"));
+        // Killed before the version was written.
+        fs::write(dir.join(&name), b"two").unwrap();
+        assert!(needs_sync(&dir, "0.1.0"));
+
+        install_from_gz(&dir, &gz(b"two"), "0.2.0").unwrap();
+        assert!(!needs_sync(&dir, "0.2.0"));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_cut_off_download_leaves_the_installed_server() {
+        let dir = temp_dir("cut");
+        let target = install_from_gz(&dir, &gz(b"one"), "0.1.0").unwrap();
+        let mut cut = gz(&[3u8; 100_000]);
+        cut.truncate(cut.len() / 2);
+        assert!(install_from_gz(&dir, &cut, "0.2.0").is_err());
+        assert_eq!(fs::read(target).unwrap(), b"one");
+        assert_eq!(installed_version(&dir).as_deref(), Some("0.1.0"));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A download host: `files` by path, 404 for the rest. Returns its release base.
+    fn host(files: Vec<(&'static str, Vec<u8>)>) -> String {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}/releases", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut s) = stream else { break };
+                let mut req = [0u8; 2048];
+                let n = s.read(&mut req).unwrap_or(0);
+                let req = String::from_utf8_lossy(&req[..n]).into_owned();
+                let path = req.split(' ').nth(1).unwrap_or("");
+                let found = files.iter().find(|(p, _)| *p == path);
+                let (status, body) = match found {
+                    Some((_, b)) => (200, b.as_slice()),
+                    None => (404, &[][..]),
+                };
+                let head = format!(
+                    "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = s.write_all(head.as_bytes());
+                let _ = s.write_all(body);
+            }
+        });
+        base
+    }
+
+    #[test]
+    fn server_files_come_from_the_own_host_and_else_from_the_next() {
+        let sums = format!("{}  fretline.mcpb\n", sha256_hex(b"new")).into_bytes();
+        let files = vec![
+            ("/releases/v1.0.0/SHA256SUMS", sums),
+            ("/releases/v1.0.0/fretline.mcpb", b"new".to_vec()),
+        ];
+        let empty = host(vec![]);
+        let full = host(files.clone());
+        let damaged = host(vec![
+            files[0].clone(),
+            ("/releases/v1.0.0/fretline.mcpb", b"ne".to_vec()),
+        ]);
+        let get = |bases: &[&String]| {
+            let bases: Vec<String> = bases.iter().map(|b| b.to_string()).collect();
+            fetch_from(&bases, "1.0.0", "fretline.mcpb")
+        };
+        assert_eq!(get(&[&full, &empty]).unwrap(), b"new");
+        assert_eq!(get(&[&empty, &full]).unwrap(), b"new");
+        assert_eq!(get(&[&damaged, &full]).unwrap(), b"new");
+        assert!(get(&[&damaged]).unwrap_err().contains("checksum"));
+        assert!(get(&[&empty]).is_err());
     }
 }

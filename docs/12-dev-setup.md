@@ -162,8 +162,20 @@ Moving off GitHub, in order:
 1. Buy the domain, create the R2 bucket with a custom domain, and fill it with the existing tags' files (at least the latest release and the sound pack).
 2. Set `primary` (for example `https://downloads.example.com`), update the updater endpoints in `tauri.conf.json`, and release. That release goes to both hosts.
    Make sure `<primary>/latest.json` answers before the release: the updater moves on to GitHub when a host is down or answers an error, but not when it answers 200 with something that isn't `latest.json` (a parked-domain page, say). That error ends the check.
-3. Wait until most installs run that release (or later) before the repo goes private: a private repo's release files answer 404 without a login, so copies older than step 2 stop finding updates. To keep even those working, rename the private repo and create an empty public repo under the old name that holds only releases with `latest.json` (its installer URLs already point at the own host).
+3. Wait until most installs run that release (or later) before the repo goes private: a private repo's release files answer 404 without a login. See [what old copies need](#what-old-copies-need).
 4. Drop the GitHub entry only in a later release, once nothing reads it.
+
+#### What old copies need
+
+Releases up to 0.13.0 predate `downloads.json` and have GitHub addresses of `VilleJokinen/fretline` built in. Nothing in them can be changed, so these have to keep answering without a login:
+
+| Old copies ask for | Without it |
+|---|---|
+| `releases/latest/download/latest.json` | they never update again, and nothing tells the user |
+| `releases/download/soundfont-generaluser-gs-2.0.3/GeneralUser-GS-2.0.3.sf2` | "better sounds" fails to download |
+| `releases/download/v<their version>/SHA256SUMS`, `fretline.mcpb`, `fretline-mcp-*.gz` | connecting Claude fails |
+
+The **last public release** is the one that moves them. It has `primary` set, so its `latest.json` names installers on the own host for `windows-x86_64`, `windows-x86_64-nsis` and `windows-x86_64-msi`, and it is signed with the same updater key. After the repo goes private, rename it, create a public repo under the old name and give it: that release, marked latest, with its `latest.json`; the sound pack release under its tag; and the MCP assets of each older version that should still be able to connect Claude. The release workflow publishes to the repo it runs in, so this public copy is made by hand, once; later releases reach moved copies through the own host.
 
 ### R2 mirror
 

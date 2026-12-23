@@ -142,10 +142,14 @@ export interface AccountsOptions {
   appName?: string;
   mailPerDay?: number;
   now?: () => number;
+  /** Before the account row goes: take its address off what billing keeps. */
+  forgetPurchases?: (accountId: string) => Promise<void>;
   /** After a sign-in, before the certificate is made (billing claims purchases made with the email). */
   onSignIn?: (accountId: string, email: string) => Promise<void>;
   /** More data for the GDPR export (cloud backup). */
   exportExtra?: (accountId: string) => Promise<Record<string, unknown>>;
+  /** What billing keeps beside the purchases, for the GDPR export. */
+  exportBilling?: (accountId: string) => Promise<Record<string, unknown>>;
   /** Before the account row goes: delete what else is kept for it (cloud backup). */
   beforeDelete?: (accountId: string) => Promise<void>;
 }
@@ -202,6 +206,20 @@ export class Accounts {
    */
   async limit(checks: [k: string, windowMs: number, max: number, message: string][]): Promise<void> {
     for (const [k, w, max, message] of checks) if ((await this.hit(k, w)) > max) throw new AccountError(429, message);
+  }
+
+  /**
+   * As `limit` for one counter, for callers who are only checked later: the count is given back
+   * when it is refused, and by the returned function when the caller turns out to be nobody.
+   */
+  async hold(k: string, windowMs: number, max: number, message: string): Promise<() => Promise<void>> {
+    const win = this.win(windowMs);
+    const giveBack = async () => {
+      await this.db.run('UPDATE rate SET n = n - 1 WHERE k = ? AND win = ? AND n > 0', k, win);
+    };
+    if ((await this.hit(k, windowMs)) <= max) return giveBack;
+    await giveBack();
+    throw new AccountError(429, message);
   }
 
   /** IPv6 addresses count per /64 (one subscriber's usual block), IPv4 per address. */
@@ -406,11 +424,15 @@ export class Accounts {
 
   async exportData(me: Me): Promise<Record<string, unknown>> {
     const purchases = await this.db.all('SELECT id, product, status, period_end, updated FROM purchases WHERE account = ?', me.account.id);
+    const code = (await this.db.all('SELECT purpose, expires FROM codes WHERE email = ?', me.account.email))[0];
     return {
       exported: new Date(this.now()).toISOString(),
       account: me.account,
       sessions: (await this.sessions(me)).map(({ label, created, lastUsed }) => ({ label, created, lastUsed })),
       purchases: purchases.map((p) => ({ id: p.id, product: p.product, status: p.status, periodEnd: p.period_end, updated: p.updated })),
+      // The code itself is stored only as a hash.
+      ...(code ? { pendingCode: { purpose: code.purpose, expires: code.expires } } : {}),
+      ...(await this.o.exportBilling?.(me.account.id)),
       ...(await this.o.exportExtra?.(me.account.id)),
     };
   }
@@ -428,18 +450,29 @@ export class Accounts {
     return r ? { account: toInfo(r), session: '' } : null;
   }
 
+  /** Whether the account is (still) there. */
+  async exists(accountId: string): Promise<boolean> {
+    return (await this.db.all('SELECT 1 FROM accounts WHERE id = ?', accountId)).length > 0;
+  }
+
   /** Delete an account and everything kept for it (after a delete code, or by support). */
   async removeAccount(me: Me, before?: () => Promise<void>): Promise<void> {
     // Rooms first (docs/29 §6): ownership passes on, or the room goes, while the account still exists.
     await before?.();
     const id = me.account.id;
     await this.o.beforeDelete?.(id);
+    await this.o.forgetPurchases?.(id);
     await this.db.batch([
       ['UPDATE purchases SET account = NULL WHERE account = ?', id],
       ['DELETE FROM sessions WHERE account = ?', id],
       ['DELETE FROM codes WHERE email = ?', me.account.email],
+      // The counters that carry the account id. Those keyed by a hash of the address stay their two days.
+      ['DELETE FROM rate WHERE k IN (?, ?, ?)', `join:${id}`, `device:${id}`, `rooms:${id}`],
       ['DELETE FROM accounts WHERE id = ?', id],
     ]);
+    // Once more: a room joined or shared while the account was going is left too. The account is gone
+    // by now, so a failure here can't be answered with "try again".
+    await before?.().catch(() => console.log('account delete: a room joined meanwhile was not left'));
   }
 
   /** Daily clean-up: dead codes, old counters, idle sessions. */

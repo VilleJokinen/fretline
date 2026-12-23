@@ -484,7 +484,8 @@ pub fn flac_to_wav(flac: &[u8]) -> Result<Vec<u8>, String> {
     let total = params.n_frames;
     let mut dec = FlacDecoder::try_new(&params, &DecoderOptions::default())
         .map_err(|e| format!("bad FLAC: {e}"))?;
-    let cap = total.unwrap_or(0).min(1 << 28) as usize;
+    // Room grows as frames are read: the length STREAMINFO gives can be anything in a damaged file.
+    let cap = total.unwrap_or(0).min(1 << 20) as usize;
     let mut planes: Vec<Vec<i32>> = (0..channels).map(|_| Vec::with_capacity(cap)).collect();
     let shift = 32 - bits;
     loop {

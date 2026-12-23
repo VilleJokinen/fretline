@@ -25,21 +25,32 @@ export function lastCode(email: string): { code: string; count: number } | null 
   return all.length ? { code: all.at(-1)![1]!, count: all.length } : null;
 }
 
+/** How long to wait for the running server to let go of the database. */
+const BUSY_WAIT_MS = 15_000;
+
 /** Run SQL on the server's local accounts database. */
 export function sql(command: string): unknown[] {
-  let out: string;
-  try {
-    out = execFileSync(
-      'bunx',
-      [...WRANGLER, 'd1', 'execute', 'fretline-accounts', '--local', '--persist-to', SYNC_STATE, '--json', '--command', command],
-      { cwd: SYNC_APP, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } },
-    );
-  } catch (e) {
-    // Wrangler prints the SQL error as JSON on stdout and exits 1.
-    const text = (e as { stdout?: string }).stdout ?? '';
-    throw new Error(`d1 execute failed: ${command}\n${text || String(e)}`, { cause: e });
+  const deadline = Date.now() + BUSY_WAIT_MS;
+  for (;;) {
+    try {
+      const out = execFileSync(
+        'bunx',
+        [...WRANGLER, 'd1', 'execute', 'fretline-accounts', '--local', '--persist-to', SYNC_STATE, '--json', '--command', command],
+        { cwd: SYNC_APP, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } },
+      );
+      return (JSON.parse(out) as { results: unknown[] }[])[0]?.results ?? [];
+    } catch (e) {
+      // Wrangler prints the SQL error as JSON on stdout and exits 1.
+      const { stdout = '', stderr = '' } = e as { stdout?: string; stderr?: string };
+      // The server holds the database while it writes, and `d1 execute` gives up at once instead of
+      // waiting. A statement turned away as busy has not run, so it is safe to run when the lock is free.
+      if (`${stdout}${stderr}`.includes('SQLITE_BUSY') && Date.now() < deadline) {
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+        continue;
+      }
+      throw new Error(`d1 execute failed: ${command}\n${stdout || String(e)}`, { cause: e });
+    }
   }
-  return (JSON.parse(out) as { results: unknown[] }[])[0]?.results ?? [];
 }
 
 const quote = (s: string) => `'${s.replace(/'/g, "''")}'`;

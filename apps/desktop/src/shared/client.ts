@@ -460,6 +460,13 @@ export class SharedConnection {
    * second, and up to 400 at once on a new connection). Tests speed it up.
    */
   static resend = { pauseMs: 1000, batches: 30, onConnect: 200 };
+  /**
+   * A socket can die without a word (asleep for an hour, a router that forgot it): it still looks
+   * open and nothing more arrives. So we ping, and a socket that says nothing until the next ping
+   * is due gets replaced. A large snapshot on a slow line also keeps the answer waiting, so each
+   * replacement doubles the wait, until an answer gets through.
+   */
+  static heartbeat = { everyMs: 30_000, maxMs: 10 * 60_000 };
 
   state: ConnectionState = 'connecting';
   doc: LiveDoc | null = null;
@@ -475,17 +482,55 @@ export class SharedConnection {
   private closed = false;
   /** Set while unconfirmed edits go again bit by bit; a new edit waits its turn behind them. */
   private resending: ReturnType<typeof setTimeout> | null = null;
+  private beating: ReturnType<typeof setTimeout> | null = null;
+  private beatMs = SharedConnection.heartbeat.everyMs;
+  /** A ping went out and nothing has come in since. */
+  private awaiting = false;
   private readonly clientId = randomId(8);
   /** Docs made so far: each new doc numbers its batches from 1, so its ids get their own prefix. */
   private docs = 0;
+  /** Set once the song is left with edits still to send: called when they are through. */
+  private whenSent: (() => void) | null = null;
 
   constructor(
     readonly shared: SharedSong,
     private readonly profile: Profile,
-    private readonly hooks: ConnectionHooks,
+    private hooks: ConnectionHooks,
     private readonly socket: (url: string) => WebSocket = (url) => new WebSocket(url),
+    /** Edits an earlier connection to this song didn't get through: they go first. */
+    private carried: Batch[] = [],
   ) {
     this.connect();
+  }
+
+  /** Own edits the server hasn't confirmed. */
+  get unsent(): Batch[] {
+    return this.doc?.pending ?? this.carried;
+  }
+
+  /**
+   * The song was left: stay connected until the server has `unsent`, then close. Nothing is shown
+   * meanwhile, except that an edit didn't get through.
+   */
+  closeWhenSent(done: () => void): void {
+    const { notice } = this.hooks;
+    const tell = (m: string) => notice(`“${this.doc?.song.meta.title ?? this.shared.title}”: ${m}`);
+    const nothing = () => {};
+    const state = (s: ConnectionState, why?: string) => {
+      if (s !== 'gone') return;
+      tell(`Your last edits couldn’t be sent. ${why ?? ''}`.trim());
+      done();
+    };
+    this.hooks = { song: nothing, state, members: nothing, presence: nothing, notice: tell };
+    this.whenSent = done;
+    this.presence(null);
+    this.sent();
+  }
+
+  private sent(): void {
+    if (!this.whenSent || this.unsent.length) return;
+    this.close();
+    this.whenSent();
   }
 
   /** Online and allowed to edit. */
@@ -514,8 +559,12 @@ export class SharedConnection {
     ws.onopen = () => {
       const have = { [this.shared.song]: this.doc?.seq ?? 0 };
       this.send({ t: 'hello', key: this.shared.key, protocol: LIVE_PROTOCOL, have });
+      this.awaiting = false;
+      this.beatLater();
     };
     ws.onmessage = (e) => {
+      if (this.ws !== ws) return;
+      this.awaiting = false;
       try {
         this.onMessage(JSON.parse(String(e.data)) as ServerMsg);
       } catch (err) {
@@ -541,9 +590,30 @@ export class SharedConnection {
     this.dropped();
   }
 
+  private beatLater(): void {
+    this.stopBeating();
+    this.beating = setTimeout(() => this.beat(), this.beatMs);
+  }
+
+  private beat(): void {
+    if (this.awaiting) {
+      this.beatMs = Math.min(SharedConnection.heartbeat.maxMs, this.beatMs * 2);
+      this.restart();
+      return;
+    }
+    this.awaiting = this.send({ t: 'ping' });
+    this.beatLater();
+  }
+
+  private stopBeating(): void {
+    if (this.beating) clearTimeout(this.beating);
+    this.beating = null;
+  }
+
   private dropped(): void {
     this.ws = null;
     this.stopResending();
+    this.stopBeating();
     if (this.closed || this.state === 'gone') return;
     const wait = Math.min(30_000, 1000 * 2 ** this.retry++);
     this.retryAt = Date.now() + wait;
@@ -615,9 +685,14 @@ export class SharedConnection {
         // A fresh prefix per doc: reusing one would repeat batch ids the server already ordered,
         // and it drops repeats as "Already applied." without a word.
         const doc = new LiveDoc(new Map(Object.entries(m.keys)), m.seq, { user: this.profile.id }, `${this.clientId}.${++this.docs}`);
-        if (old?.pending.length) doc.resume(old.pending);
+        const carried = this.carried;
+        this.carried = [];
+        const unsent = old?.pending ?? carried;
+        if (unsent.length) doc.resume(unsent);
         this.doc = doc;
         this.hooks.song(doc.song, true);
+        // A resync has sent them after `welcome` already; carried ones had no copy to go from then.
+        if (carried.length) this.resend(SharedConnection.resend.onConnect);
         return;
       }
       case 'batch': {
@@ -630,6 +705,7 @@ export class SharedConnection {
         }
         // Our own batch confirmed: nothing new to show, but the offline copy follows it.
         this.hooks.song(this.doc.song, !own);
+        this.sent();
         return;
       }
       case 'reject':
@@ -639,6 +715,7 @@ export class SharedConnection {
           this.hooks.notice(`An edit didn’t go through: ${m.reason}`);
           this.hooks.song(this.doc.song, true);
         }
+        this.sent();
         return;
       case 'takes':
         if (m.song === this.shared.song) this.hooks.takes?.(m.takes);
@@ -660,6 +737,9 @@ export class SharedConnection {
           this.setState('gone', 'This song is no longer shared.');
           this.close();
         } else if (m.id !== this.shared.song) this.hooks.roomSong?.(m.id, !!m.removed);
+        return;
+      case 'pong':
+        this.beatMs = SharedConnection.heartbeat.everyMs;
         return;
       case 'error':
         if (m.code === 'auth' || m.code === 'gone') {
@@ -687,6 +767,12 @@ export class SharedConnection {
   ops(ops: Op[], agent?: 'claude'): UndoStep | 'tooBig' | null {
     if (!this.editable || !this.doc) return null;
     return this.push(this.doc.local(ops, agent ? { user: this.profile.id, agent } : undefined));
+  }
+
+  /** Send an undo or redo's ops, which give way to a bandmate's change still on its way here. */
+  revert(ops: Op[]): UndoStep | 'tooBig' | null {
+    if (!this.editable || !this.doc) return null;
+    return this.push(this.doc.revert(ops));
   }
 
   private push(r: { batch: Batch; undo: UndoStep } | null): UndoStep | 'tooBig' | null {
@@ -719,9 +805,40 @@ export class SharedConnection {
   close(): void {
     this.closed = true;
     this.stopResending();
+    this.stopBeating();
     if (this.timer) clearTimeout(this.timer);
     const ws = this.ws;
     this.ws = null;
     ws?.close();
+  }
+}
+
+/**
+ * Songs left while edits were still on their way (opening another song offline, say): their
+ * connections stay until the server has them. Opening the song again takes the edits over.
+ */
+export class Unsent {
+  private readonly waiting = new Map<string, SharedConnection>();
+
+  /** Instead of `close()` when the user leaves a song. */
+  release(conn: SharedConnection): void {
+    const id = conn.shared.id;
+    if (!conn.unsent?.length || conn.state === 'gone') return conn.close();
+    this.waiting.set(id, conn);
+    conn.closeWhenSent(() => this.waiting.delete(id));
+  }
+
+  /** Stop sending for a song, and return what a new connection to it has to send first. */
+  take(id: string): Batch[] {
+    const conn = this.waiting.get(id);
+    if (!conn) return [];
+    this.waiting.delete(id);
+    const batches = conn.unsent;
+    conn.close();
+    return batches;
+  }
+
+  reconnectNow(): void {
+    for (const c of this.waiting.values()) c.reconnectNow();
   }
 }

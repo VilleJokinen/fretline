@@ -3,10 +3,25 @@
   import type { App } from '../app.svelte.ts';
   import { WHOLE_SONG } from '../practice/range.ts';
   import { bindingLabel, DEFAULT_SHORTCUTS, type Action } from '../shortcuts/shortcuts.ts';
+  import { focusAfterDialog } from '../platform/focus.ts';
 
   let { app }: { app: App } = $props();
 
   const key = (a: Action) => bindingLabel(app.settings.shortcuts[a] ?? DEFAULT_SHORTCUTS[a]);
+
+  // Escape and × put the focus back on the button that opens the panel.
+  function close() {
+    app.statsOpen = false;
+    document.querySelector<HTMLElement>('[data-stats-button]')?.focus();
+    // Where that button isn't shown: the score.
+    focusAfterDialog();
+  }
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape' || e.defaultPrevented || e.target instanceof HTMLInputElement) return;
+    e.preventDefault();
+    e.stopPropagation();
+    close();
+  };
 
   let stats = $state<PracticeStats | null>(null);
   let loading = $state(true);
@@ -46,10 +61,11 @@
   };
 </script>
 
-<aside class="stats" aria-label="Practice stats">
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions: Esc closes the panel without reaching the player's Esc (stop). -->
+<aside class="stats" aria-label="Practice stats" onkeydown={onKey}>
   <header>
     <h2>Practice stats</h2>
-    <button class="ghost" onclick={() => (app.statsOpen = false)} title="Close ({key('stats')})" aria-label="Close">×</button>
+    <button class="ghost" onclick={close} title="Close ({key('stats')})" aria-label="Close">×</button>
   </header>
 
   {#if !app.recordsStats}

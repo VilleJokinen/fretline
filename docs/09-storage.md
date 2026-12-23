@@ -35,6 +35,8 @@ Everything lives in one data directory (resolution rules in [05](05-mcp-server.m
 │  ├─ app.log                 # app log, scrubbed (docs/30); app.1.log is the previous MB
 │  ├─ crash.log               # last 20 Rust panics, scrubbed (docs/30)
 │  └─ mcp.log
+├─ state/
+│  └─ unsaved.json             # edits that couldn’t be saved as the app closed; saved at the next start
 └─ settings.json
 ```
 
@@ -49,7 +51,9 @@ Both processes write into this folder, so every write MUST be atomic:
 
 Readers ignore `*.tmp-*` files.
 
-The one exception is `stats/*.jsonl`: it is append-only with a single writer (the app), so the shell appends whole lines with one write and `fsync`. A crash can tear at most the last line, which readers skip. Compaction ([08](08-practice-features.md#aggregates-computed-on-demand)) replaces `<id>.summary.json` and then `<id>.jsonl` with atomic writes. A startup sweep deletes stale tmp files older than 1 h.
+The one exception is `stats/*.jsonl`: it is append-only with a single writer (the app), so the shell appends whole lines with one write and `fsync`. A crash can tear at most the last line, which readers skip; the next append starts on a new line. Compaction ([08](08-practice-features.md#aggregates-computed-on-demand)) replaces `<id>.summary.json` and then `<id>.jsonl` with atomic writes. A startup sweep deletes stale tmp files older than 1 h.
+
+A UTF-8 byte order mark (Notepad adds one) is ignored when the app reads a JSON file. A file that still isn't JSON is copied to `<name>.damaged` before the app writes over it (`settings.json`, `view.json`, `state/*.json`, `meta.json` on rename, a stats summary on compaction).
 
 ## Ownership
 
@@ -138,7 +142,7 @@ The heartbeat's `openSongId` is null for the built-in demo songs, and `position.
 ```jsonc
 {
   "version": 1,
-  "theme": "dark",
+  "theme": "system",
   "audio": { "soundFont": "default", "latencyOffsetMs": 0, "masterVolume": 0.9 },
   "practice": { "countIn": true, "loopCountIn": "everyPass", "grading": true,
                 "trainer": { "startPercent": 60, "targetPercent": 100, "step": 5, "advance": "afterNGood", "n": 2, "onBad": "hold", "onTarget": "keep" } },

@@ -124,6 +124,13 @@ export class RoomIndex {
     await this.db.run('UPDATE rooms SET bytes = ? WHERE id = ?', bytes, room);
   }
 
+  /** A recording quota set by hand for this account, or null (GDPR export). */
+  async ownQuota(account: string): Promise<number | null> {
+    await this.schema();
+    const r = (await this.db.all('SELECT takes_bytes FROM quotas WHERE account = ?', account))[0];
+    return r ? Number(r.takes_bytes) : null;
+  }
+
   /** Rooms an account owns, with what each holds (GDPR export, support). */
   async owned(account: string): Promise<{ room: string; bytes: number; created: number }[]> {
     await this.schema();
@@ -192,6 +199,18 @@ export class RoomIndex {
     ]);
   }
 
+  /**
+   * A deleted account's own rows, apart from its memberships, which go room by room (roomHooks): its
+   * recording quota, and ownership of a room the index still has under it.
+   */
+  async forgetAccount(account: string): Promise<void> {
+    await this.schema();
+    await this.db.batch([
+      ['DELETE FROM quotas WHERE account = ?', account],
+      ['UPDATE rooms SET owner = NULL WHERE owner = ?', account],
+    ]);
+  }
+
   async accountOf(room: string, member: string): Promise<string | null> {
     await this.schema();
     return (
@@ -227,6 +246,9 @@ export interface Forwarded {
 
 const READ_FAIL = (status: number, error: string) => ({ status, body: { error } });
 
+/** The answers a room can give before it has checked the device key: bad key, bad JSON, no such song, too large. */
+const MAYBE_NOBODY = new Set([400, 401, 404, 413]);
+
 /** The room has already done its part: keep the index in step even when D1 fails for a moment. */
 async function again(write: () => Promise<void>): Promise<void> {
   for (const wait of [50, 250]) {
@@ -250,12 +272,17 @@ export async function gateRoomCall(
   index: RoomIndex,
   forward: (headers: Record<string, string>) => Promise<Response>,
   config: SyncConfig = configFrom(),
+  /** Take an account out of its rooms (roomHooks' `deleting`). */
+  leave: (account: string) => Promise<void> = async () => {},
 ): Promise<Response> {
   const headers: Record<string, string> = { 'X-Accounts-On': '1' };
   const fail = (status: number, error: string) =>
     new Response(JSON.stringify(READ_FAIL(status, error).body), { status, headers: { 'Content-Type': 'application/json' } });
   const ipKey = await accounts.ipKey(call.ip);
   let me: Me | null = null;
+  // The room's own limits are counted before the room has checked the device key. A call it refused
+  // without a good key gives its count back, or anyone who knows the room's id could use them up.
+  let notAMember: (() => Promise<void>) | null = null;
   const needMe = async (message: string) => {
     me = await accounts.session(call.session);
     if (!me) throw new AccountError(401, message);
@@ -291,15 +318,26 @@ export async function gateRoomCall(
       } else if (call.what === 'link' && call.method === 'POST') {
         await needMe('Sign in first.');
       } else if (call.what === 'invites' && call.method === 'POST' && !call.sub) {
-        await accounts.limit([[`invites:${call.room}`, DAY, ROOM_LIMITS.invitesPerRoomDay, 'Too many invites today. Try again tomorrow.']]);
+        notAMember = await accounts.hold(
+          `invites:${call.room}`,
+          DAY,
+          ROOM_LIMITS.invitesPerRoomDay,
+          'Too many invites today. Try again tomorrow.',
+        );
       } else if (call.what === 'takes' && call.method === 'PUT') {
-        await accounts.limit([
-          [`takes:${call.room}`, DAY, ROOM_LIMITS.takeUploadsPerRoomDay, 'Too many takes shared today. Try again tomorrow.'],
-        ]);
+        notAMember = await accounts.hold(
+          `takes:${call.room}`,
+          DAY,
+          ROOM_LIMITS.takeUploadsPerRoomDay,
+          'Too many takes shared today. Try again tomorrow.',
+        );
       } else if (call.what === 'history' && call.method === 'POST' && call.sub && call.version) {
-        await accounts.limit([
-          [`versions:${call.room}`, HOUR, ROOM_LIMITS.versionsPerRoomHour, 'Too many old versions opened. Try again in an hour.'],
-        ]);
+        notAMember = await accounts.hold(
+          `versions:${call.room}`,
+          HOUR,
+          ROOM_LIMITS.versionsPerRoomHour,
+          'Too many old versions opened. Try again in an hour.',
+        );
       }
       if ((call.what === 'takes' && call.method === 'PUT') || (call.what === 'usage' && call.method === 'POST')) {
         // D4: a band's quota covers all the rooms its owner owns.
@@ -317,6 +355,7 @@ export async function gateRoomCall(
 
   const res = await forward(headers);
   if (res.status === 101) return res;
+  if (notAMember && MAYBE_NOBODY.has(res.status)) await again(notAMember);
   const bytes = res.headers.get('X-Room-Bytes');
   if (bytes !== null && !call.create && Number.isFinite(Number(bytes))) await again(() => index.setBytes(call.room, Number(bytes)));
   // Deleted, but the index didn't hear of it then: it would count against the owner for good.
@@ -349,23 +388,57 @@ export async function gateRoomCall(
     const members = (body.members ?? []) as { id: string; role: string }[];
     await again(() => index.roles(call.room, members));
   }
+  // The account was deleted while the room was answering: its deletion may have looked at the index
+  // before the row above was there.
+  if (acc && (call.create || call.what === 'join' || call.what === 'device' || call.what === 'link') && !(await accounts.exists(acc))) {
+    await leave(acc);
+    return fail(401, 'Signed out. Sign in again.');
+  }
   return out();
 }
 
 /**
  * A room was restored from a backup (D5): put it back in the index with its members and bytes.
  * Restored under a new id, it replaces the old room there, or the old row would keep counting
- * against the band's quota.
+ * against the band's quota. Never deletes the room. Returns the members whose account is gone and
+ * who are still in it, for support to decide about.
  */
 export async function indexRestored(
   index: RoomIndex,
   room: string,
   restored: { from?: string; members?: { id: string; role: string; account: string | null }[] },
   bytes: number | null,
-): Promise<void> {
+  /** Whether an account is still there, and how to take a deleted one out of this room again. */
+  accounts?: { exists(account: string): Promise<boolean>; leave(account: string): Promise<void> },
+): Promise<{ member: string; account: string; role: string }[]> {
   if (restored.from && restored.from !== room) await index.deleted(restored.from);
-  for (const m of restored.members ?? []) if (m.account) await index.member(room, m.account, m.id, m.role);
+  const members = (restored.members ?? []).filter((m) => m.account);
+  for (const m of members) await index.member(room, m.account!, m.id, m.role);
   if (bytes !== null && Number.isFinite(bytes)) await index.setBytes(room, bytes);
+  // A backup from before an account was deleted brings its member back. Only for a room restored
+  // over itself: a copy on another server (a drill) has members whose accounts were never there.
+  if (restored.from !== room || !accounts) return [];
+  const gone: typeof members = [];
+  for (const m of members) if (!(await accounts.exists(m.account!))) gone.push(m);
+  // A missing account doesn't prove a deletion: the accounts database may be older than the room.
+  // So they are taken out only if the room keeps an owner who has an account: its own, or (the
+  // owner being one of the missing) another member with one. Else it could be handed to nobody
+  // and deleted, or everyone taken out.
+  const owner = members.find((m) => m.role === 'owner');
+  if (!owner || gone.length === members.length) return gone.map((m) => ({ member: m.id, account: m.account!, role: m.role }));
+  // The owner last, so that the room passes to someone whose account is there.
+  gone.sort((a, b) => Number(a === owner) - Number(b === owner));
+  for (const m of gone) await accounts.leave(m.account!);
+  return [];
+}
+
+/** A deleted account's member leaves one room, and the index hears what the room did. */
+export async function leaveRoom(index: RoomIndex, internal: RoomInternal, room: string, member: string, account: string): Promise<void> {
+  const out = await internal(room, 'account-deleted', account);
+  if (out.deleted) return again(() => index.deleted(room));
+  // The owner first: until the member is off the list, a retry comes back to this room.
+  if (typeof out.owner === 'string') await again(() => index.roles(room, [{ id: out.owner as string, role: 'owner' }]));
+  await again(() => index.removed(room, member));
 }
 
 /** Ask one room to do something for an account (the Durable Object's /internal/ paths). Throws when the room fails. */
@@ -392,19 +465,11 @@ export function roomHooks(index: RoomIndex, internal: RoomInternal) {
         const o = owned.get(r.room);
         rooms.push({ room: r.room, role: r.role, ...(o ? { recordingsBytes: o.bytes, created: o.created } : {}), ...data });
       }
-      return { rooms };
+      const quota = await index.ownQuota(account);
+      return { rooms, ...(quota === null ? {} : { recordingQuotaBytes: quota }) };
     },
     async deleting(account: string): Promise<void> {
-      for (const r of await index.roomsOf(account)) {
-        const out = await internal(r.room, 'account-deleted', account);
-        if (out.deleted) {
-          await again(() => index.deleted(r.room));
-          continue;
-        }
-        // The owner first: until the member is off the list, a retry comes back to this room.
-        if (typeof out.owner === 'string') await again(() => index.roles(r.room, [{ id: out.owner as string, role: 'owner' }]));
-        await again(() => index.removed(r.room, r.member));
-      }
+      for (const r of await index.roomsOf(account)) await leaveRoom(index, internal, r.room, r.member, account);
     },
   };
 }

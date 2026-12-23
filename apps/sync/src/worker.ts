@@ -9,7 +9,7 @@ import { Notes } from './notes.ts';
 import { Takes, type Blobs } from './takes.ts';
 import { accountsFor, accountsForRooms, handleAccounts, type AccountsEnv } from './accounts/routes.ts';
 import { d1 } from './accounts/db.ts';
-import { gateRoomCall, indexRestored, RoomIndex, roomHooks } from './accounts/rooms.ts';
+import { gateRoomCall, indexRestored, leaveRoom, RoomIndex, roomHooks } from './accounts/rooms.ts';
 import { accountsBackupKey, dumpAccounts } from './accounts/backup.ts';
 import { snapshotIfDue, type BackupStore } from './backup.ts';
 import { configFrom, type SyncVars } from './config.ts';
@@ -108,8 +108,24 @@ async function admin(req: Request, env: Env, parts: string[]): Promise<Response>
   const body = (await res.json()) as Parameters<typeof indexRestored>[2];
   const room = id.toString();
   const bytes = res.headers.get('X-Room-Bytes');
-  await indexRestored(index, room, body, bytes === null ? null : Number(bytes));
-  return json({ ...body, room });
+  const accounts = await accountsFor(env, env.TAKES ? r2(env.TAKES) : null).catch(() => null);
+  const accountsMissing = await indexRestored(
+    index,
+    room,
+    body,
+    bytes === null ? null : Number(bytes),
+    accounts
+      ? {
+          exists: (id) => accounts.exists(id),
+          // This room only: the account's other rooms weren't restored.
+          leave: async (account) => {
+            const member = body.members?.find((m) => m.account === account)?.id;
+            if (member) await leaveRoom(index, (r, what, a) => internal(env, r, what, a), room, member, account);
+          },
+        }
+      : undefined,
+  );
+  return json({ ...body, room, accountsMissing });
 }
 
 function r2(bucket: R2Bucket): Blobs {
@@ -160,6 +176,10 @@ async function internal(env: Env, room: string, what: string, account: string): 
   if (!res.ok) throw new Error(`room ${what} answered ${res.status}`);
   return (await res.json()) as Record<string, unknown>;
 }
+
+/** Take an account out of every room it is in, as its deletion does. */
+const leaveRooms = (env: Env, index: RoomIndex) => (account: string) =>
+  roomHooks(index, (room, what, id) => internal(env, room, what, id)).deleting(account);
 
 /** A support call to one room (admin.ts has checked ADMIN_TOKEN). */
 async function support(env: Env, room: string, what: string, body: Record<string, unknown>): Promise<RoomAnswer | null> {
@@ -290,6 +310,7 @@ const app = {
           new RoomIndex(d1(env.ACCOUNTS!)),
           send,
           configFrom(env),
+          leaveRooms(env, new RoomIndex(d1(env.ACCOUNTS!))),
         )
       : await send({});
     if (res.status === 101) return res;
@@ -350,6 +371,8 @@ export class RoomObject extends DurableObject<Env> {
       tx: (fn) => ctx.storage.transactionSync(fn),
     };
     this.sql = sql;
+    // The app pings to notice a dead socket: answered without waking the room (no duration billed).
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('{"t":"ping"}', '{"t":"pong"}'));
     const config = configFrom(env);
     this.room = new Room(sql, undefined, { members: config.membersPerRoom, historyMs: config.historyMs });
     const room = this.room;

@@ -52,7 +52,7 @@ The tab view must look good and be fast before any other view gets work.
 ## Visual rules (clarity)
 
 1. **Size.** Default tab font ≥ 14 px at 100 % zoom on 1080p. `Ctrl+=`/`Ctrl+-` zoom 50–250 %, remembered per song.
-2. **Contrast.** Dark theme by default (practice rooms are dim); light theme available. Fret numbers need ≥ 7:1 contrast against the background (WCAG AAA for text).
+2. **Contrast.** Dark and light themes. A new user follows the system's light or dark setting (and its changes) until they choose Dark or Light in Settings; saved settings keep their theme. `public/theme-boot.js` sets the background before the first paint. Fret numbers need ≥ 7:1 contrast against the background (WCAG AAA for text).
 3. **Current position.**
    - A beat cursor (alphaTab) shows the exact beat.
    - The current bar gets a subtle background tint.
@@ -77,7 +77,10 @@ The tab view must look good and be fast before any other view gets work.
 
 9. **No motion that isn't information.** No decorative animations. Only the cursor, the scroll and the highway move.
 10. **Reduced motion** (Settings → Display, or the system's "reduce motion" preference, which counts too) switches the Strip view from continuous scroll to page-flip: the score stays still until the cursor passes 90 % of the width, then the next page starts with it at 10 %. The page view's smooth scrolling and the Trainer's pulse stop as well. The highway moves by design (the notes are the information), so it is unaffected; use Page view for a still score.
-11. **Accessibility checks.** `e2e/a11y.e2e.ts` runs axe-core (WCAG 2.1 A/AA) over the main screen, the fretboard and highway, and Settings in both themes, and checks the Tab order (a Skip to score link first, then top bar, library, score, transport), dialog focus and Esc, and the reduced-motion preference. The alphaTab score drawing is excluded: it is notation, not text.
+11. **Keyboard.** Space and Enter press a button the keyboard has moved to; after a mouse click Space plays, and on a section chip Space always plays (Enter picks the section). Escape closes a pop-up panel or the library drawer, leaving the focus on its button.
+12. **Accessibility checks.** `e2e/a11y.e2e.ts` runs axe-core (WCAG 2.1 A/AA) over the main screen, the fretboard and highway, and Settings in both themes, and checks the Tab order (a Skip to score link first, then top bar, library, score, transport), dialog focus and Esc, and the reduced-motion preference. The alphaTab score drawing is excluded: it is notation, not text.
+
+For screen readers the alphaTab drawing is hidden and the score region is described in words instead (track, tuning, bar, section, the bar's notes). One quiet status line (`Announcer.svelte`) says when playback, the loop, the speed, recording or saving changes.
 
 alphaTab styling goes through its display resources (colours, fonts) in `settings.display.resources`. The theme file maps app tokens to alphaTab resources so both themes stay in sync.
 

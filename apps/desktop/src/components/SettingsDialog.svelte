@@ -326,7 +326,7 @@
         <div class="row">
           <span class="lbl" id="theme-label">Theme</span>
           <div class="segmented" role="group" aria-labelledby="theme-label">
-            {#each [['dark', 'Dark'], ['light', 'Light']] as const as [v, l] (v)}
+            {#each [['system', 'System'], ['dark', 'Dark'], ['light', 'Light']] as const as [v, l] (v)}
               <button class:on={app.settings.theme === v} aria-pressed={app.settings.theme === v} onclick={() => app.setTheme(v)}>{l}</button>
             {/each}
           </div>
@@ -517,7 +517,7 @@
           0.05,
           app.settings.audio.reverb === 0 ? 'off' : `${Math.round(app.settings.audio.reverb * 100)} %`,
           (v) => app.updateSettings((s) => (s.audio.reverb = v)),
-          'For songs that have no reverb of their own. Set a song\'s reverb, and each track\'s, in Tracks.',
+          'For songs that have no reverb of their own. Set a song\'s reverb, and each track\'s, with the Mix button.',
         )}
         {@render toggle(
           'Compressor',
@@ -808,10 +808,15 @@
               <button class="link" onclick={manage}>Manage subscription</button>, or it renews.
             </p>
           {/if}
+          <p class="sub">
+            Shared songs you own pass to the bandmate with an account who has been there longest, editors first. One where nobody else has an
+            account is deleted, recordings included. What you added stays with the band. To choose who takes over, open the song's invite link first
+            and press Make owner.
+          </p>
           {#if account.deleting}
             <p class="sub">
-              Enter the code we mailed you to delete your account and everything the server keeps about it. Your songs on this device stay, and so does
-              everything that works without an account.
+              Enter the code we mailed you to delete your account. Your songs on this device stay, and so does everything that works without an
+              account. Purchase records and server backups are kept as the privacy policy says.
             </p>
             <form
               class="inline"
@@ -826,7 +831,7 @@
             </form>
           {:else}
             <div class="row">
-              <span class="sub">Deletes your account and what the server keeps about it, including your backup. Songs on this device stay.</span>
+              <span class="sub">Deletes your account, including your backup. Songs on this device stay.</span>
               <button onclick={() => void account.startDelete()} disabled={account.busy}>Delete account…</button>
             </div>
           {/if}
@@ -985,7 +990,7 @@
           app.updateSettings((s) => (s.updates.checkAtStartup = v)),
         )}
         <p class="sub">
-          Updates come from {PRODUCT_NAME}'s GitHub releases and are installed only if they carry the release signature. A downloaded Claude server
+          Updates are installed only if they carry {PRODUCT_NAME}'s release signature. A downloaded Claude server
           (MCP) is updated with the app; the Claude Desktop extension is not, so install it again from the new version.
         </p>
       {:else if current === 'help'}

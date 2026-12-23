@@ -42,6 +42,8 @@ async function boot() {
         tokens: new TauriTokens(),
       }
     : {
+        // e2e tests close the window as the desktop app does (e2e/saving.e2e.ts).
+        onBeforeClose: (window as unknown as { __fretlineTestBeforeClose?: typeof beforeClose }).__fretlineTestBeforeClose,
         stats: new BrowserStats(),
         soundFonts: new BrowserSoundFonts(),
         // e2e tests inject a fake recorder (e2e/recording.e2e.ts).

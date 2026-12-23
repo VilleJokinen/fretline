@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "clips": [
+    {
+      "id": "01CLIP0000000000000000000A",
+      "name": "Drum loop",
+      "file": "01CLIP0000000000000000000A.wav",
+      "peaks": "01CLIP0000000000000000000A.peaks",
+      "codec": "pcm",
+      "sampleRate": 48000,
+      "channels": 1,
+      "frames": 4,
+      "durationMs": 4000,
+      "bytes": 52,
+      "addedAt": "2026-12-18T10:00:00Z",
+      "offsetMs": 250,
+      "trimInMs": 0,
+      "trimOutMs": 0,
+      "gainDb": -6,
+      "fadeMs": 0,
+      "repeat": true,
+      "mute": false,
+      "solo": false,
+      "volume": 0.8,
+      "pan": 0.5,
+      "firstBeatMs": 100,
+      "fileBpm": 96
+    }
+  ]
+}

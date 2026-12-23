@@ -184,6 +184,13 @@
         class:on={app.statsOpen}
         aria-pressed={app.statsOpen}
         onclick={() => (app.statsOpen = !app.statsOpen)}
+        data-stats-button
+        onkeydown={(e) => {
+          if (e.key !== 'Escape' || !app.statsOpen) return;
+          e.preventDefault();
+          e.stopPropagation();
+          app.statsOpen = false;
+        }}
         title={tip('Practice stats', 'stats')}
         aria-label="Practice stats"
       >
@@ -193,7 +200,6 @@
         <button
           class="icon"
           class:live={app.rec.status === 'recording'}
-          aria-pressed={app.rec.status === 'recording'}
           disabled={app.rec.status === 'saving' || app.rec.status === 'starting'}
           onclick={() => void app.toggleRecording()}
           title={tip(app.rec.status === 'recording' ? 'Stop recording' : `Record ${app.mixer[app.rec.armed]?.name ?? 'a take'}`, 'record')}

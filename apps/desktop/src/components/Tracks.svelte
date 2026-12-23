@@ -5,6 +5,7 @@
   import type { InstrumentName } from '@fretline/song-core';
   import { contextMenu } from '../menus/trigger.ts';
   import { trackMenu } from '../menus/recording.ts';
+  import { escapeCloses } from '../platform/focus.ts';
 
   let { app }: { app: App } = $props();
 
@@ -62,7 +63,7 @@
 <svelte:window onpointerdown={onWindowDown} />
 
 {#if app.mixer.length}
-  <div class="tracks" bind:this={box}>
+  <div class="tracks" bind:this={box} use:escapeCloses={{ open: () => app.tracksOpen, close: () => (app.tracksOpen = false) }}>
     <button
       class:on={app.tracksOpen || changed}
       aria-expanded={app.tracksOpen}
@@ -74,22 +75,18 @@
       <span class="long">Mix · {app.mixer.length}</span><span class="sr">Mix</span>
     </button>
     {#if app.tracksOpen}
-      <!-- svelte-ignore a11y_no_noninteractive_element_interactions: Esc closes the popover without reaching the player's Esc (stop). -->
-      <div
-        class="pop"
-        role="group"
-        aria-label="Mix"
-        onkeydown={(e) => {
-          if (e.key === 'Escape') {
-            e.stopPropagation();
-            app.tracksOpen = false;
-          }
-        }}
-      >
+      <div class="pop" role="group" aria-label="Mix">
         <div class="head">
           <strong>Mix</strong>
           <span class="dim">{mine.length ? `You play: ${mine.join(', ')}` : 'Star the part you play'}</span>
-          <button class="ghost close" onclick={() => (app.tracksOpen = false)} aria-label="Close">×</button>
+          <button
+            class="ghost close"
+            onclick={() => {
+              app.tracksOpen = false;
+              box?.querySelector<HTMLElement>(':scope > button')?.focus();
+            }}
+            aria-label="Close">×</button
+          >
         </div>
         <div class="songmix">
           <label for="song-reverb">Song reverb</label>

@@ -130,7 +130,7 @@ function beat(b: ExpandedBeat, track: Track, text?: string): string {
   if (b.pick === 'down') props.push('sd');
   if (b.pick === 'up') props.push('su');
   if (b.tremolo) props.push(`tp ${b.tremolo}`);
-  if (b.whammy) props.push(`tbe (${whammyPoints(b.whammy).join(' ')})`);
+  if (b.whammy) props.push(`tbe (${curve(whammyPoints(b.whammy))})`);
   if (b.dynamic) props.push(`dy ${b.dynamic}`);
   const txt = [text, b.text].filter(Boolean).join(' · ');
   if (txt) props.push(`txt ${str(txt)}`);
@@ -146,10 +146,13 @@ function beat(b: ExpandedBeat, track: Track, text?: string): string {
 
 function note(n: Note): string {
   const fx = (n.tech ?? []).map((t) => TECHNIQUES[t]!);
-  if (n.bend) fx.push(`be (${bendPoints(n.bend).join(' ')})`);
+  if (n.bend) fx.push(`be (${curve(bendPoints(n.bend))})`);
   const fret = n.tie ? '-' : n.f === 'x' ? 'x' : String(n.f);
   return `${fret}.${n.s}` + (fx.length ? `{${fx.join(' ')}}` : '');
 }
+
+/** alphaTex doesn't read exponents ("1e-7"), so point numbers are written with three decimals at most. */
+const curve = (values: number[]): string => values.map((v) => Math.round(v * 1000) / 1000).join(' ');
 
 /** Flattened [offset, value, offset, value, …] in alphaTab's bend model (offset 0–60, quarter-tones). */
 function bendPoints(b: Bend): number[] {

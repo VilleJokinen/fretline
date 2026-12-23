@@ -10,7 +10,6 @@
   import type { TokenStore } from './account/account.svelte.ts';
   import RecordStrip from './components/RecordStrip.svelte';
   import Library from './components/Library.svelte';
-  import Highway from './components/Highway.svelte';
   import Fretboard from './components/Fretboard.svelte';
   import ScoreView from './components/ScoreView.svelte';
   import DraftStrip from './components/DraftStrip.svelte';
@@ -20,7 +19,6 @@
   import NewSongDialog from './components/NewSongDialog.svelte';
   import UpgradeDialog from './components/UpgradeDialog.svelte';
   import ShareDialog from './components/ShareDialog.svelte';
-  import SharedDialogs from './components/SharedDialogs.svelte';
   import SharedBanner from './components/SharedBanner.svelte';
   import ShortcutHelp from './components/ShortcutHelp.svelte';
   import CommandPalette from './components/CommandPalette.svelte';
@@ -31,6 +29,7 @@
   import ZoomControl from './components/ZoomControl.svelte';
   import ContextMenu from './components/ContextMenu.svelte';
   import { focusAfterDialog, focusScore } from './platform/focus.ts';
+  import Announcer from './components/Announcer.svelte';
   import Lazy from './components/Lazy.svelte';
   import { keepsNativeMenu } from './menus/menu.ts';
   import { isTauri } from '@tauri-apps/api/core';
@@ -54,7 +53,7 @@
     library?: LibraryBackend;
     runtime?: RuntimeBridge;
     stats?: StatsBackend;
-    onBeforeClose?: (fn: () => Promise<void>) => void;
+    onBeforeClose?: (mayClose: () => Promise<boolean>) => void;
     soundFonts?: SoundFontBackend;
     recorder?: RecorderBackend;
     backing?: BackingBackend;
@@ -94,6 +93,8 @@
     if (narrow) peek = !peek;
     else app.run('toggleLibrary');
   }
+  // A phone turned or resized to something bigger keeps the unanswered offer: the row fits any size.
+  const offering = $derived(app.soundOffer && !app.practiceMode);
   // Opening a song from the library shown over the score puts it away again.
   $effect(() => {
     void app.opens;
@@ -116,6 +117,25 @@
     if (e.defaultPrevented || e.shiftKey || keepsNativeMenu(e.target)) return;
     if (isTauri() && !import.meta.env.DEV) e.preventDefault();
   }
+
+  /** Escape puts away the library shown over the score, rather than stopping playback behind it. */
+  function closeDrawer(e: KeyboardEvent): boolean {
+    const el = e.target as HTMLElement | null;
+    if (e.key !== 'Escape' || e.defaultPrevented || !narrow || !showLibrary) return false;
+    if (el?.closest('input, select, textarea, dialog, [data-own-keys], [role="menu"]') || document.querySelector('dialog[open]')) return false;
+    if (app.contextMenu.current) return false;
+    e.preventDefault();
+    peek = false;
+    document.querySelector<HTMLElement>('.topbar button')?.focus();
+    return true;
+  }
+  // Leaving Practice mode or Tracks takes the button that did it away: on to the score.
+  let shownMode = '';
+  $effect(() => {
+    const now = `${app.mode} ${app.practiceMode}`;
+    if (shownMode && now !== shownMode) focusAfterDialog();
+    shownMode = now;
+  });
 
   function onDrop(e: DragEvent) {
     e.preventDefault();
@@ -144,7 +164,7 @@
 <svelte:window
   bind:innerWidth={width}
   bind:innerHeight={height}
-  onkeydown={(e) => app.handleKey(e)}
+  onkeydown={(e) => (closeDrawer(e) ? undefined : app.handleKey(e))}
   onfocus={() => void app.account.backFromCheckout()}
   oncontextmenu={onContextMenu}
   ondragover={(e) => {
@@ -165,6 +185,7 @@
   class:narrow
   class:phone
   class:practice={app.practiceMode}
+  class:offering
 >
   {#if !app.practiceMode}
     <TopBar {app} {phone} libraryShown={showLibrary} onToggleLibrary={toggleLibrary} onMore={() => (menuOpen = true)} />
@@ -233,7 +254,7 @@
       {#if app.practiceMode}<Lazy when load={() => import('./components/StageView.svelte')} props={{ app }} />{/if}
       <ScoreView {app} />
       {#if app.view === 'highway' && !app.editing}
-        <Highway {app} />
+        <Lazy when load={() => import('./components/Highway.svelte')} props={{ app }} />
       {:else if app.score && !app.practiceMode && !phone}
         <ZoomControl {app} />
       {/if}
@@ -252,6 +273,9 @@
       <RecordStrip {app} rec={app.rec} />
     {/if}
   </main>
+  {#if offering}
+    <Lazy when load={() => import('./components/SoundOffer.svelte')} props={{ app }} />
+  {/if}
   <Transport {app} />
 </div>
 
@@ -263,14 +287,18 @@
       .fretline files to import{app.backing ? ', or audio for a backing track' : ''}{/if}
   </div>
 {/if}
-{#if app.toast}
-  <div class="toast" class:over-strip={stripShown} role="status">
-    {app.toast}
-    {#if app.toastAction}
-      <button class="toast-action" onclick={() => app.runToastAction()}>{app.toastAction.label}</button>
-    {/if}
-  </div>
-{/if}
+<Announcer {app} />
+<!-- The live region is always there: one added together with its text often goes unread. -->
+<div role="status">
+  {#if app.toast}
+    <div class="toast" class:over-strip={stripShown}>
+      {app.toast}
+      {#if app.toastAction}
+        <button class="toast-action" onclick={() => app.runToastAction()}>{app.toastAction.label}</button>
+      {/if}
+    </div>
+  {/if}
+</div>
 
 {#if phone}
   <PhoneMenu {app} bind:open={menuOpen} />
@@ -284,7 +312,7 @@
 <Lazy when={app.shared.notesOpen} keep load={() => import('./components/NotesDialog.svelte')} props={{ app }} />
 <ShareDialog {app} />
 <Lazy when={!!app.exportEntry} keep load={() => import('./components/ExportDialog.svelte')} props={{ app }} />
-<SharedDialogs {app} />
+<Lazy when={app.shared.shareOpen || app.shared.joinOpen} keep load={() => import('./components/SharedDialogs.svelte')} props={{ app }} />
 <Lazy when={!!app.shared.startEntry} keep load={() => import('./components/StartBandDialog.svelte')} props={{ app }} />
 <Lazy when={app.trackSetupOpen} keep load={() => import('./components/TrackSetupDialog.svelte')} props={{ app }} />
 <Lazy when={app.songInfoOpen} keep load={() => import('./components/SongInfoDialog.svelte')} props={{ app }} />
@@ -307,8 +335,11 @@
   .skip:focus {
     transform: none;
   }
-  main:focus {
+  main:focus:not(:focus-visible) {
     outline: none;
+  }
+  main:focus-visible {
+    outline-offset: -2px;
   }
   .app {
     display: grid;
@@ -329,6 +360,18 @@
   }
   .app.practice {
     grid-template-rows: 0 1fr auto;
+  }
+  /* The sound offer's own row. The library keeps its column if the window has grown since it was offered. */
+  .app.offering {
+    grid-template-rows: auto 1fr auto auto;
+    grid-template-areas:
+      'top top'
+      'library main'
+      'library offer'
+      'transport transport';
+  }
+  .app.offering.no-library {
+    grid-template-areas: 'top' 'main' 'offer' 'transport';
   }
   .app > :global(.topbar) {
     grid-area: top;
