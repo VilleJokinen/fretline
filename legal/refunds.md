@@ -9,7 +9,7 @@ Last updated: {{EFFECTIVE_DATE}}
 ## 1. The short version
 
 - **Pro:** changed your mind? Ask within **14 days** of buying and you get a full refund, no questions asked.
-- **Bands:** ask within **14 days** of your first payment, or of a yearly renewal, for a full refund of that payment. Cancel any time to stop future renewals.
+- **Bands (yearly or monthly):** ask within **14 days** of your first payment, or of a yearly renewal, for a full refund of that payment. Monthly renewals are not refunded. Cancel any time to stop future renewals.
 - To ask, write to {{SUPPORT_EMAIL}} or use the link in your Polar receipt.
 
 ## 2. Your legal right of withdrawal (EU consumers)
@@ -23,7 +23,7 @@ Under EU consumer law (the Consumer Rights Directive 2011/83/EU, and chapter 6 o
 
 Polar then confirms this in your receipt by email. If you give that consent and acknowledgement, the legal right of withdrawal ends when Pro is unlocked (Directive 2011/83/EU, article 16(m)). If you do not give them, Pro cannot be unlocked straight away. **Our voluntary refund in section 3 gives you 14 days anyway**, so in practice you lose nothing.
 
-**Bands (digital service).** Bands is a subscription to a hosted service. You have 14 days from your first purchase to withdraw. If you asked for Bands to start at once, the law would allow us to charge for the days you used it (article 14(3)); **we don't**: section 3 refunds the full amount.
+**Bands (digital service).** Bands is a subscription to a hosted service, paid yearly or monthly. You have 14 days from your first purchase to withdraw. If you asked for Bands to start at once, the law would allow us to charge for the days you used it (article 14(3)); **we don't**: section 3 refunds the full amount.
 
 **How to withdraw.** Tell us or Polar clearly that you are withdrawing, before the period ends, for example by email to {{SUPPORT_EMAIL}}. You can use the model withdrawal form below, but you do not have to. Refunds are made through Polar to the payment method you used, within 14 days of your request, at no cost to you.
 
@@ -44,7 +44,7 @@ Polar then confirms this in your receipt by email. If you give that consent and 
 These are on top of your legal rights and do not reduce them.
 
 - **Pro: 14-day no-questions refund.** Write within 14 days of buying and we refund you in full, whatever the reason, even though you gave up the legal right of withdrawal at checkout. Pro is switched off on your account once the refund is made. One refund per person for Pro; if you buy it again later, this offer does not apply a second time.
-- **Bands: 14 days after each payment.** Write within 14 days of your first payment or of a yearly renewal and we refund that payment in full. Bands then ends at once, and your rooms become read-only as described in section 4.
+- **Bands: 14 days after your first payment and after each yearly renewal.** Write within that time and we refund that payment in full. Bands then ends at once, and your rooms become read-only as described in section 4. A monthly renewal is not refunded: cancel before it to avoid the next charge.
 - **Faults.** If Pro or Bands does not work as described and we cannot fix it within a reasonable time, you are entitled to a price reduction or a refund under consumer law (the Digital Content Directive 2019/770, chapter 5 a of the Finnish Consumer Protection Act), however long ago you bought it. Contact us first so we can try to fix it.
 - **If we end the service.** If we stop the Bands service or remove a significant part of it, we refund the unused part of your paid period, as the [Terms of Service](terms.md) say.
 
@@ -53,12 +53,12 @@ Outside these cases, payments are not refunded.
 ## 4. Cancelling Bands
 
 - **How:** in Polar's customer portal, linked from Settings → Account in the app and from your receipt. You can cancel at any time, and you can do it in as few steps as it took to subscribe.
-- **What cancelling does:** it stops the next renewal. Bands stays active until the end of the period you have paid for. There is no partial refund for the rest of the period, except as section 3 says.
+- **What cancelling does:** it stops the next renewal. Bands stays active until the end of the period you have paid for, the current month or year. There is no partial refund for the rest of the period, except as section 3 says.
 - **After the period ends** (or a renewal payment fails and is not fixed within 7 days):
   - every room you own becomes **read-only**. All members can still open, play and practise the songs, read notes and history, download recordings and make a personal copy of any song;
   - nobody can edit songs, add recordings or notes, or invite new members;
   - **the rooms are not deleted** because the subscription ended. Subscribe again, or hand a room over to a member who has Bands, and it is fully editable again at once.
-- **Before a renewal**, Polar emails you a reminder with the date and price. {{CHECK_POLAR_RENEWAL_REMINDER}}
+- **Before a yearly renewal**, Polar emails you a reminder with the date and price. {{CHECK_POLAR_RENEWAL_REMINDER}}
 
 ## 5. Chargebacks
 

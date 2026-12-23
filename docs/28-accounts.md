@@ -4,7 +4,7 @@ Status: decided by Ville 2026-12-21 (section 11); the D1 scope (sections 9 and 1
 
 ## In one paragraph
 
-An optional account, signed in with a one-time code sent by email. The free app never asks for one. Pro (one-time purchase) and Bands (yearly) need one; so does joining a band's shared songs, so a bandmate can get back in from a new computer. Accounts live in the existing sync Worker (`apps/sync`) in a **D1** database in the EU. A signed-in app holds a long-lived session token and a small **signed entitlement** that it can check offline, so Pro keeps working without a network for as long as the user likes. Songs are never behind an account: losing the account, the server or the network can switch off paid features, never anyone's songs.
+An optional account, signed in with a one-time code sent by email. The free app never asks for one. Pro (one-time purchase) and Bands (yearly or monthly) need one; so does joining a band's shared songs, so a bandmate can get back in from a new computer. Accounts live in the existing sync Worker (`apps/sync`) in a **D1** database in the EU. A signed-in app holds a long-lived session token and a small **signed entitlement** that it can check offline, so Pro keeps working without a network for as long as the user likes. Songs are never behind an account: losing the account, the server or the network can switch off paid features, never anyone's songs.
 
 ## Goals and non-goals
 

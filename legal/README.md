@@ -110,7 +110,14 @@ Found by reading the code. The policy describes the intended behaviour; each ite
 **Business details**
 
 18. **Address.** May the controller's address be a business address or PO box rather than a home address, for the privacy policy, the withdrawal form and the DSA contact?
-19. **Renewal reminders.** Does Finnish or other EU law require a reminder before a yearly renewal, and does Polar send one?
+19. **Renewal reminders.** Does Finnish or other EU law require a reminder before a yearly renewal, and does Polar send one? Is one needed for monthly renewals too?
+
+**Monthly Bands** (wording to check in `terms.md` §8 and `refunds.md`)
+
+- Is it enough that the voluntary refund covers the first payment and each yearly renewal, but no monthly renewal?
+- Does the 14-day withdrawal period run only from the first purchase, also for a monthly subscription that renews twice within a few weeks of it, or when someone changes between monthly and yearly?
+- Is "at the price shown to you" enough about price changes at renewal, or must the terms say how much notice a change gets?
+- Must the terms say how long a monthly or yearly subscription can run and how it can be ended (Finnish rules on automatically renewing contracts)?
 
 **Cloud backup**
 
