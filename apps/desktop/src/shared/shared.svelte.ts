@@ -139,6 +139,10 @@ export class SharedSongs {
   /** Offline: when the next try to reconnect is due, and edits made before the drop not yet sent. */
   retryAt = $state<number | null>(null);
   unsent = $state(0);
+  /** Own edits to the open song that the server hasn't confirmed, online or not. */
+  get unsentEdits(): number {
+    return this.conn?.doc?.pending.length ?? 0;
+  }
   /** Why the open song's connection ended ('gone'), in words. */
   why = $state<string | null>(null);
   /** The band's recordings quota is full: a take couldn't be shared (server 507). */

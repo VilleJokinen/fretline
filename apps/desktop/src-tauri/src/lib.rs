@@ -1306,6 +1306,7 @@ pub fn run() {
             diag::diag_reveal_logs,
             diag::diag_open_mail,
             updater::update_check,
+            updater::update_download,
             updater::update_install
         ])
         .build(tauri::generate_context!())

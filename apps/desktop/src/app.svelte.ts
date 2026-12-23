@@ -145,7 +145,7 @@ import {
   type SectionRefs,
   type SharedNoteCommand,
 } from './runtime/runtime.ts';
-import { shouldOffer, type UpdateBridge, type UpdateInfo, type UpdateProgress } from './runtime/updates.ts';
+import { runUpdate, shouldOffer, type UpdateBridge, type UpdateInfo, type UpdateProgress } from './runtime/updates.ts';
 import { actionFor, buildKeymap, type Action, type Keymap } from './shortcuts/shortcuts.ts';
 import { applyThemeCss, rememberThemeChoice, resolveTheme } from './theme/theme.ts';
 import { trainerConfig, type SongPractice } from './practice/config.ts';
@@ -820,17 +820,7 @@ export class App {
       this.updateDaily();
     }, IDLE_CHECK_MS);
     // Closing within the 1.5 s autosave delay would lose the last edits: write them first.
-    const beforeClose = () =>
-      Promise.allSettled([
-        this.flushSave(),
-        this.endPractice(),
-        this.rec?.flushDeletes(),
-        // A take in progress is saved, not dropped, when the window closes.
-        this.rec?.status === 'recording' ? this.rec.finish() : undefined,
-        this.backing?.flushSave(),
-        this.backing?.flushDeletes(),
-        this.shared.flushCache(),
-      ]).then(() => {});
+    const beforeClose = () => this.writeAll();
     if (this.onBeforeClose) {
       // A second click on × while the first is still writing gets the same answer: it can't skip the question.
       let closing: Promise<boolean> | null = null;
@@ -1010,7 +1000,7 @@ export class App {
     }
   }
 
-  /** Save practice stats, then download, install and restart. Only returns if it failed. */
+  /** Download, save everything, then install and restart. Only returns if it didn't happen. */
   async installUpdate(): Promise<void> {
     const up = this.updater;
     if (!up || !this.update || this.updateStatus !== 'idle') return;
@@ -1018,14 +1008,44 @@ export class App {
     this.updateError = null;
     this.updateProgress = null;
     try {
-      if (this.playing) this.player?.pause();
-      await this.endPractice();
-      await up.installUpdate((p) => (this.updateProgress = p));
+      await runUpdate({
+        blocker: () => this.restartBlocker(),
+        download: () => up.downloadUpdate((p) => (this.updateProgress = p)),
+        save: async () => {
+          if (this.playing) this.player?.pause();
+          this.flushView();
+          await inTime(this.writeAll());
+          if (!this.unsavedEdits) return true;
+          return this.stashUnsaved() && !!(await inTime(this.store.stored?.(UNSAVED_KEY) ?? true));
+        },
+        install: () => up.installUpdate(),
+      });
     } catch (e) {
-      this.updateError = String(e);
+      this.updateError = e instanceof Error ? e.message : String(e);
     } finally {
       this.updateStatus = 'idle';
     }
+  }
+
+  private restartBlocker(): string | null {
+    if (this.rec && this.rec.status !== 'idle') return 'Stop the recording first, then press Update and restart again.';
+    if (this.shared.unsentEdits)
+      return 'Your last edits to the shared song haven’t reached the band yet. Update once they are through (check your connection).';
+    return null;
+  }
+
+  /** Everything that waits to be written: what a closing window and a restart for an update save first. */
+  private writeAll(): Promise<void> {
+    return Promise.allSettled([
+      this.flushSave(),
+      this.endPractice(),
+      this.rec?.flushDeletes(),
+      // A take in progress is saved, not dropped, when the window closes.
+      this.rec?.status === 'recording' ? this.rec.finish() : undefined,
+      this.backing?.flushSave(),
+      this.backing?.flushDeletes(),
+      this.shared.flushCache(),
+    ]).then(() => {});
   }
 
   /** Hide the banner; `skip` also stops startup checks offering this version. */
