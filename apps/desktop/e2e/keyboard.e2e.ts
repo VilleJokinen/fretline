@@ -109,3 +109,28 @@ test('on a narrow window Escape closes the library drawer', async ({ page }) => 
   await expect(page.locator('.library')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Library' })).toBeFocused();
 });
+
+test('closing a panel with the mouse leaves Space playing, however the panel was opened', async ({ page }) => {
+  await page.goto('/');
+  await ready(page);
+  await page.keyboard.press('s');
+  const panel = page.getByRole('complementary', { name: 'Practice stats' });
+  await panel.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByRole('button', { name: 'Practice stats' })).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect.poll(() => app(page, (a) => a.playing)).toBe(true);
+  await expect(panel).toHaveCount(0);
+});
+
+test('a drawer left open behind Practice mode doesn’t swallow Escape', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 900 });
+  await page.goto('/');
+  await ready(page);
+  await expect(page.locator('.library')).toBeVisible();
+  await app(page, (a) => a.togglePracticeMode());
+  await expect(page.locator('#score')).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect.poll(() => app(page, (a) => a.playing)).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect.poll(() => app(page, (a) => a.playing)).toBe(false);
+});

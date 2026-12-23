@@ -119,7 +119,7 @@
   /** Escape puts away the library shown over the score, rather than stopping playback behind it. */
   function closeDrawer(e: KeyboardEvent): boolean {
     const el = e.target as HTMLElement | null;
-    if (e.key !== 'Escape' || e.defaultPrevented || !narrow || !peek) return false;
+    if (e.key !== 'Escape' || e.defaultPrevented || !narrow || !showLibrary) return false;
     if (el?.closest('input, select, textarea, dialog, [data-own-keys], [role="menu"]') || document.querySelector('dialog[open]')) return false;
     if (app.contextMenu.current) return false;
     e.preventDefault();
