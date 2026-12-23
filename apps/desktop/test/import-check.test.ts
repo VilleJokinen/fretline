@@ -69,4 +69,33 @@ describe('checkImport', () => {
       expect((await checkImport('x.musicxml', xml('999'))).ok).toBe(true);
     });
   });
+
+  test('refuses a file whose bars have no length', async () => {
+    const bar = (beats: string) =>
+      text(
+        `<?xml version="1.0"?><score-partwise version="3.1"><part-list><score-part id="P1"><part-name>G</part-name></score-part></part-list><part id="P1">
+        <measure number="1"><attributes><divisions>1</divisions><time><beats>${beats}</beats><beat-type>4</beat-type></time></attributes><note><rest/><duration>4</duration></note></measure></part></score-partwise>`,
+      );
+    expect(await checkImport('x.musicxml', bar('4'))).toMatchObject({ ok: true });
+    expect(await checkImport('x.musicxml', bar(''))).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining('damaged') as unknown as string,
+    });
+  });
+
+  test('says which field is missing, and keeps a huge name out of the message', async () => {
+    const song = JSON.parse(new TextDecoder().decode(fixture('valid/minimal.json')));
+    delete song.tempo;
+    expect(await checkImport('x.json', text(JSON.stringify(song)))).toEqual({ ok: false, reason: '"tempo" at /tempo is missing.' });
+    song.tempo = 100;
+    song.tracks[0].id = 'x'.repeat(100_000);
+    const r = await checkImport('x.json', text(JSON.stringify(song)));
+    expect(r.ok === false && r.reason.length).toBeLessThan(400);
+  });
+
+  test('refuses a tuning below C0, which the score cannot show', async () => {
+    const song = JSON.parse(new TextDecoder().decode(fixture('valid/minimal.json')));
+    song.tracks[0].tuning[2] = 'D#-1';
+    expect(await checkImport('x.json', text(JSON.stringify(song)))).toMatchObject({ ok: false });
+  });
 });

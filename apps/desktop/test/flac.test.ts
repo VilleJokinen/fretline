@@ -98,3 +98,9 @@ describe('FLAC takes', () => {
 });
 
 if (process.env.WRITE_FLAC_FIXTURES) await Bun.write(join(import.meta.dir, 'fixtures', 'flac', 'take-ts.flac'), encodeFlac(take(12_000)));
+
+test('a damaged length in a FLAC header does not decide how much memory is taken', () => {
+  const flac = encodeFlac({ sampleRate: 48000, bits: 16, channels: [new Int32Array(100).fill(7)] });
+  flac[21]! |= 0x0f; // the top bits of the 36-bit sample count: about 64 thousand million samples
+  expect(() => decodeFlac(flac)).toThrow('cut short');
+});

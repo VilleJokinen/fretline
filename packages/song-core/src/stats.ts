@@ -101,11 +101,56 @@ export function parseStatsSummary(text: string | undefined | null): StatsSummary
   if (!text?.trim()) return null;
   try {
     const s = JSON.parse(text) as StatsSummary;
-    if (s && s.v === 1 && typeof s.through === 'string' && s.days && s.sections) return s;
+    if (s && s.v === 1 && typeof s.through === 'string' && isObj(s.days) && isObj(s.sections)) return cleanSummary(s);
   } catch {
     // A torn or foreign file: treat as absent.
   }
   return null;
+}
+
+const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
+const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
+const count = (x: unknown): number => (isNum(x) && x >= 0 ? x : 0);
+const entries = (x: unknown): [string, Record<string, unknown>][] =>
+  isObj(x) ? Object.entries(x).filter((e): e is [string, Record<string, unknown>] => isObj(e[1])) : [];
+const list = (x: unknown): unknown[] => (Array.isArray(x) ? x : []);
+
+/**
+ * A summary read from disk with every field of the right type: what is damaged in a file is
+ * left out or counts as nothing. `Object.fromEntries` keeps names like `__proto__` as names.
+ */
+function cleanSummary(s: StatsSummary): StatsSummary {
+  const days = entries(s.days).map(([day, d]): [string, DaySummary] => {
+    const sections = entries(d.sections).map(([name, v]): [string, DaySection] => {
+      const ranges = isObj(v.ranges) ? Object.entries(v.ranges) : [];
+      return [
+        name,
+        {
+          passes: count(v.passes),
+          good: count(v.good),
+          bad: count(v.bad),
+          maxBpm: count(v.maxBpm),
+          ranges: Object.fromEntries(ranges.map(([k, r]) => [k, [count(list(r)[0]), count(list(r)[1])]])),
+        },
+      ];
+    });
+    return [day, { sessions: count(d.sessions), playedMs: count(d.playedMs), sections: Object.fromEntries(sections) }];
+  });
+  const sections = entries(s.sections).map(([name, v]): [string, { clean: CleanMark[]; run: number[] }] => [
+    name,
+    {
+      clean: list(v.clean).filter((m): m is CleanMark => Array.isArray(m) && typeof m[0] === 'string' && isNum(m[1])),
+      run: list(v.run).filter(isNum),
+    },
+  ]);
+  return { v: 1, through: s.through, days: Object.fromEntries(days), sections: Object.fromEntries(sections) };
+}
+
+/** `record[key]`, made first if it isn't its own: a section can be called "constructor" or "__proto__". */
+function own<T>(record: Record<string, T>, key: string, make: () => T): T {
+  if (!Object.hasOwn(record, key))
+    Object.defineProperty(record, key, { value: make(), writable: true, enumerable: true, configurable: true });
+  return record[key]!;
 }
 
 const byTime = (a: StatsEvent, b: StatsEvent) => Date.parse(a.t) - Date.parse(b.t);
@@ -121,7 +166,7 @@ export function foldStats(base: StatsSummary, events: StatsEvent[]): StatsSummar
   for (const [name, s] of Object.entries(out.sections)) {
     for (const [, bpm] of s.clean) best.set(name, Math.max(best.get(name) ?? -Infinity, bpm));
   }
-  const dayOf = (t: string) => (out.days[t.slice(0, 10)] ??= { sessions: 0, playedMs: 0, sections: {} });
+  const dayOf = (t: string) => own(out.days, t.slice(0, 10), () => ({ sessions: 0, playedMs: 0, sections: {} }));
 
   for (const e of [...events].sort(byTime)) {
     if (!out.through || Date.parse(e.t) > Date.parse(out.through)) out.through = e.t;
@@ -129,13 +174,13 @@ export function foldStats(base: StatsSummary, events: StatsEvent[]): StatsSummar
     else if (e.e === 'session_end' && Number.isFinite(e.playedMs)) dayOf(e.t).playedMs += e.playedMs;
     else if (isPass(e)) {
       const name = e.range.section;
-      const day = (dayOf(e.t).sections[name] ??= { passes: 0, good: 0, bad: 0, maxBpm: e.bpm, ranges: {} });
+      const day = own(dayOf(e.t).sections, name, () => ({ passes: 0, good: 0, bad: 0, maxBpm: e.bpm, ranges: {} }));
       day.passes++;
       day.maxBpm = Math.max(day.maxBpm, e.bpm);
-      const sec = (out.sections[name] ??= { clean: [], run: [] });
+      const sec = own(out.sections, name, () => ({ clean: [], run: [] }));
       if (e.grade === 'good' || e.grade === 'bad') {
         const key = `${e.range.fromBar}-${e.range.toBar}`;
-        const r = (day.ranges[key] ??= [0, 0]);
+        const r = own<[number, number]>(day.ranges, key, () => [0, 0]);
         r[0]++;
         if (e.grade === 'bad') r[1]++;
       }
@@ -166,7 +211,7 @@ function summarySince(s: StatsSummary, since: string): StatsSummary {
   const out: StatsSummary = { v: 1, through: Date.parse(s.through) >= sinceMs ? s.through : '', days: {}, sections: {} };
   for (const [d, v] of Object.entries(s.days)) if (d >= day) out.days[d] = v;
   for (const [name, v] of Object.entries(s.sections)) {
-    out.sections[name] = { clean: v.clean.filter(([t]) => Date.parse(t) >= sinceMs), run: [] };
+    own(out.sections, name, () => ({ clean: v.clean.filter(([t]) => Date.parse(t) >= sinceMs), run: [] }));
   }
   return out;
 }
