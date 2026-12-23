@@ -1,0 +1,78 @@
+{
+  "format": "fretline.song",
+  "meta": {
+    "author": "claude",
+    "license": "original",
+    "revision": 2,
+    "title": "Edited riff",
+    "updatedAt": "2026-12-23T05:10:49.336Z"
+  },
+  "sections": [
+    {
+      "bars": [
+        {
+          "tracks": {
+            "gtr": {
+              "beats": [
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "f": 0,
+                      "s": 6
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "f": 3,
+                      "s": 6
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "notes": [
+                    {
+                      "f": 5,
+                      "s": 6
+                    }
+                  ]
+                },
+                {
+                  "d": 4,
+                  "rest": true
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "id": "a",
+      "name": "A"
+    }
+  ],
+  "tempo": 100,
+  "timeSignature": [
+    4,
+    4
+  ],
+  "tracks": [
+    {
+      "id": "gtr",
+      "kind": "guitar",
+      "name": "Guitar",
+      "tuning": [
+        "E4",
+        "B3",
+        "G3",
+        "D3",
+        "A2",
+        "E2"
+      ]
+    }
+  ],
+  "version": 1
+}
