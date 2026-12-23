@@ -9,7 +9,7 @@ import { Notes } from './notes.ts';
 import { Takes, type Blobs } from './takes.ts';
 import { accountsFor, accountsForRooms, handleAccounts, type AccountsEnv } from './accounts/routes.ts';
 import { d1 } from './accounts/db.ts';
-import { gateRoomCall, indexRestored, RoomIndex, roomHooks } from './accounts/rooms.ts';
+import { gateRoomCall, indexRestored, leaveRoom, RoomIndex, roomHooks } from './accounts/rooms.ts';
 import { accountsBackupKey, dumpAccounts } from './accounts/backup.ts';
 import { snapshotIfDue, type BackupStore } from './backup.ts';
 import { configFrom, type SyncVars } from './config.ts';
@@ -109,14 +109,23 @@ async function admin(req: Request, env: Env, parts: string[]): Promise<Response>
   const room = id.toString();
   const bytes = res.headers.get('X-Room-Bytes');
   const accounts = await accountsFor(env, env.TAKES ? r2(env.TAKES) : null).catch(() => null);
-  await indexRestored(
+  const accountsMissing = await indexRestored(
     index,
     room,
     body,
     bytes === null ? null : Number(bytes),
-    accounts ? { exists: (id) => accounts.exists(id), leave: leaveRooms(env, index) } : undefined,
+    accounts
+      ? {
+          exists: (id) => accounts.exists(id),
+          // This room only: the account's other rooms weren't restored.
+          leave: async (account) => {
+            const member = body.members?.find((m) => m.account === account)?.id;
+            if (member) await leaveRoom(index, (r, what, a) => internal(env, r, what, a), room, member, account);
+          },
+        }
+      : undefined,
   );
-  return json({ ...body, room });
+  return json({ ...body, room, accountsMissing });
 }
 
 function r2(bucket: R2Bucket): Blobs {

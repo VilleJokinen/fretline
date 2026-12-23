@@ -52,7 +52,7 @@ The tab view must look good and be fast before any other view gets work.
 ## Visual rules (clarity)
 
 1. **Size.** Default tab font ≥ 14 px at 100 % zoom on 1080p. `Ctrl+=`/`Ctrl+-` zoom 50–250 %, remembered per song.
-2. **Contrast.** Dark theme by default (practice rooms are dim); light theme available. Fret numbers need ≥ 7:1 contrast against the background (WCAG AAA for text).
+2. **Contrast.** Dark and light themes. A new user follows the system's light or dark setting (and its changes) until they choose Dark or Light in Settings; saved settings keep their theme. `public/theme-boot.js` sets the background before the first paint. Fret numbers need ≥ 7:1 contrast against the background (WCAG AAA for text).
 3. **Current position.**
    - A beat cursor (alphaTab) shows the exact beat.
    - The current bar gets a subtle background tint.
