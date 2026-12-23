@@ -42,7 +42,7 @@ test('the welcome to a band covers neither the library nor the offline banner', 
     else {
       await mate.context().setOffline(true);
       await mate.evaluate(() => (window as any).fretline.shared.conn.ws?.close());
-      // Its words differ by how far the reconnecting has got.
+      // Its words depend on whether a try to reconnect is running: "offline" or "Reconnecting".
       await expect(mate.locator('.shared-banner.offline')).toBeVisible({ timeout: 15_000 });
     }
     // Well before it would have timed out.
