@@ -1,0 +1,12 @@
+// The band run's local server (apps/desktop/test/band/wrangler.ts): one room object, no accounts,
+// no buckets to set up. Never deployed.
+{
+  "name": "fretline-sync-band",
+  "main": "band-worker.ts",
+  "compatibility_date": "2026-12-01",
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "RoomObject" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomObject"] }],
+  // Takes' audio, in wrangler dev's local copy.
+  "r2_buckets": [{ "binding": "TAKES", "bucket_name": "fretline-takes-band" }],
+  "vars": { "JURISDICTION": "none" },
+}
