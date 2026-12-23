@@ -1,4 +1,4 @@
-/* global document, localStorage, matchMedia, globalThis */
+/* global document, localStorage, matchMedia */
 // The theme before the first paint, so the window doesn't flash the wrong one while the app loads. The
 // app sets every colour once it runs (src/theme/theme.ts); only background and text are needed here.
 // A file of its own because the desktop app's CSP allows no inline scripts.
