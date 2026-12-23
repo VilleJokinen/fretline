@@ -163,7 +163,7 @@
 {#if app.editMenuOpen}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="menu-scrim" onpointerdown={() => (app.editMenuOpen = false)}></div>
-  <div class="edit-menu" role="menu" tabindex="-1" aria-label="Edit which track?" style:top="{menuPos.top}px" style:right="{menuPos.right}px" data-own-keys onkeydown={menuKey}>
+  <div class="edit-menu" data-layer role="menu" tabindex="-1" aria-label="Edit which track?" style:top="{menuPos.top}px" style:right="{menuPos.right}px" data-own-keys onkeydown={menuKey}>
     <div class="mh">Edit which track?</div>
     {#if app.editBlocker && !app.editing}
       <p class="why">{app.editBlocker}</p>
