@@ -192,3 +192,17 @@ test('screen reader: the tab is described in words and playback is announced', a
   await page.keyboard.press('Escape');
   await expect(announcer).toHaveText('Playback stopped');
 });
+
+test('screen reader: a failed save is not called saved until it is', async ({ page }) => {
+  await load(page);
+  const announcer = page.getByTestId('announcer');
+  const status = (s: string) => page.evaluate((v) => ((window as any).fretline.saveStatus = v), s);
+  await status('failed');
+  await expect(announcer).toHaveText('Changes not saved');
+  // The next edit and its attempt to save: nothing has been written yet.
+  await status('pending');
+  await status('saving');
+  await expect(announcer).toHaveText('Changes not saved');
+  await status('saved');
+  await expect(announcer).toHaveText('Changes saved');
+});

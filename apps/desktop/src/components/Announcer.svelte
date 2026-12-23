@@ -47,9 +47,20 @@
       else if (now === 'idle' && (before === 'recording' || before === 'saving')) say('Recording stopped');
     },
   );
+  // After a failure the next edit reads "pending" and "saving": only "saved" means it got through.
+  let unsaved: string | undefined;
   watch(
-    () => app.saveStatus === 'failed',
-    (failed) => say(failed ? 'Changes not saved' : 'Changes saved'),
+    () => app.saveStatus,
+    (status) => {
+      const id = app.current?.id;
+      if (status === 'failed') {
+        unsaved = id;
+        say('Changes not saved');
+      } else if (status === 'saved' && unsaved === id) {
+        unsaved = undefined;
+        say('Changes saved');
+      }
+    },
   );
 </script>
 
