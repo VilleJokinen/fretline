@@ -268,7 +268,7 @@
           class="export"
           disabled={!!rec.exporting || busy || (!rec.exportTracks && !rec.exportMix)}
           onclick={() => void rec.exportWav()}
-          title="48 kHz 24-bit WAVs that start at the song's start, to Downloads/{PRODUCT_NAME}">Export</button
+          title="48 kHz 24-bit WAVs that start at the song's start">Export</button
         >
       </div>
       {#if rec.exporting}<p class="small dim" role="status">{rec.exporting}</p>{/if}

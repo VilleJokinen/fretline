@@ -84,7 +84,7 @@
         </dl>
       </section>
     </div>
-    <p class="hint">Change any of these in Settings → Shortcuts. Drag across bars in the score to loop them.</p>
+    <p class="hint">Change any of these in Settings → Shortcuts. To loop a part, drag across bars in the score, then turn Loop on.</p>
   {/if}
 </dialog>
 
