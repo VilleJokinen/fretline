@@ -9,6 +9,7 @@ import { ContextMenuState } from './menus/contextMenu.svelte.ts';
 import { editBarMenu, editNoteMenu, type EditMenuHost } from './menus/edit.ts';
 import type { MenuItem } from './menus/menu.ts';
 import { setFullscreen } from './platform/fullscreen.ts';
+import { pressesControl } from './platform/focus.ts';
 import { SMALL_SCREEN_EDIT } from './platform/screen.ts';
 import {
   aggregateStats,
@@ -2961,6 +2962,7 @@ export class App {
     // also when focus fell back to the page (the focused button went away, e.g. a resolved note).
     if (target?.closest('dialog[open], [data-own-keys]') || (typeof document !== 'undefined' && document.querySelector('dialog[open]')))
       return;
+    if (pressesControl(e)) return;
     if (this.editMenuOpen && e.key === 'Escape') {
       e.preventDefault();
       this.editMenuOpen = false;

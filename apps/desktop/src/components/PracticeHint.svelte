@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import type { App } from '../app.svelte.ts';
+  import { focusAfterDialog } from '../platform/focus.ts';
 
   /** onDone: the user looped a part at another speed (the hint is turned off for good, but stays up to say so). */
   let { app, phone, onDone, onClose }: { app: App; phone: boolean; onDone: () => void; onClose: () => void } = $props();
@@ -18,6 +19,7 @@
   const hide = () => {
     app.updateSettings((s) => (s.display.practiceHint = false));
     onClose();
+    focusAfterDialog();
   };
 </script>
 

@@ -94,6 +94,24 @@
     if (narrow) peek = !peek;
     else app.run('toggleLibrary');
   }
+  /** Escape puts away the library shown over the score, rather than stopping playback behind it. */
+  function closeDrawer(e: KeyboardEvent): boolean {
+    const el = e.target as HTMLElement | null;
+    if (e.key !== 'Escape' || e.defaultPrevented || !narrow || !peek) return false;
+    if (el?.closest('input, select, textarea, dialog, [data-own-keys], [role="menu"]') || document.querySelector('dialog[open]')) return false;
+    if (app.contextMenu.current) return false;
+    e.preventDefault();
+    peek = false;
+    document.querySelector<HTMLElement>('.topbar button')?.focus();
+    return true;
+  }
+  // Leaving Practice mode or Tracks takes the button that did it away: on to the score.
+  let shownMode = '';
+  $effect(() => {
+    const now = `${app.mode} ${app.practiceMode}`;
+    if (shownMode && now !== shownMode) focusAfterDialog();
+    shownMode = now;
+  });
   // Opening a song from the library shown over the score puts it away again.
   $effect(() => {
     void app.opens;
@@ -144,7 +162,7 @@
 <svelte:window
   bind:innerWidth={width}
   bind:innerHeight={height}
-  onkeydown={(e) => app.handleKey(e)}
+  onkeydown={(e) => (closeDrawer(e) ? undefined : app.handleKey(e))}
   onfocus={() => void app.account.backFromCheckout()}
   oncontextmenu={onContextMenu}
   ondragover={(e) => {
@@ -307,8 +325,11 @@
   .skip:focus {
     transform: none;
   }
-  main:focus {
+  main:focus:not(:focus-visible) {
     outline: none;
+  }
+  main:focus-visible {
+    outline-offset: -2px;
   }
   .app {
     display: grid;

@@ -91,6 +91,7 @@
       {@const name = label(i)}
       <button
         class="span"
+        data-space-plays
         class:lead={s.sectionIndex < 0}
         class:current={s.sectionIndex === current}
         style:left={pct(s.start)}

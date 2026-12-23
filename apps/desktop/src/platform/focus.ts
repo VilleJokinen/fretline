@@ -24,3 +24,58 @@ export function focusAfterDialog(): void {
     if (nowhere() && !document.querySelector('dialog[open]')) focusScore();
   });
 }
+
+// Space and Enter are the player's keys, but on a button the keyboard moved to they press that button.
+// A button clicked with the mouse keeps the focus without the user meaning to stay on it, so Space
+// still plays after a click. The section chips are places in the song more than buttons: Enter picks
+// one, and Space still plays it (data-space-plays).
+const PRESSABLE = 'button, a[href], summary, [role="button"], [role="tab"], [role="menuitem"], [role="option"]';
+const clicked = new WeakSet<Element>();
+let tabbed = false;
+
+if (typeof window !== 'undefined') {
+  window.addEventListener(
+    'pointerdown',
+    (e) => {
+      tabbed = false;
+      const control = (e.target as Element | null)?.closest?.(PRESSABLE);
+      if (control) clicked.add(control);
+    },
+    true,
+  );
+  window.addEventListener('keydown', (e) => e.key === 'Tab' && (tabbed = true), true);
+  window.addEventListener(
+    'focusin',
+    (e) => {
+      // Tabbing back to a button that was clicked earlier makes it the keyboard's again.
+      if (tabbed) clicked.delete(e.target as Element);
+      tabbed = false;
+    },
+    true,
+  );
+}
+
+/** Whether this key press belongs to the focused button rather than to the app's shortcuts. */
+export function pressesControl(e: KeyboardEvent): boolean {
+  if (e.key !== ' ' && e.key !== 'Enter') return false;
+  if (e.ctrlKey || e.metaKey || e.altKey) return false;
+  const control = (e.target as Element | null)?.closest?.(PRESSABLE);
+  if (!control || clicked.has(control)) return false;
+  return !(e.key === ' ' && control.hasAttribute('data-space-plays'));
+}
+
+/**
+ * For a pop-up that is not a dialog, on the element holding both it and its button: Escape closes it
+ * (instead of stopping playback) and leaves the focus on the button.
+ */
+export function escapeCloses(node: HTMLElement, pop: { open: () => boolean; close: () => void }) {
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape' || !pop.open()) return;
+    e.preventDefault();
+    e.stopPropagation();
+    pop.close();
+    node.querySelector<HTMLElement>(':scope > button')?.focus();
+  };
+  node.addEventListener('keydown', onKey);
+  return { destroy: () => node.removeEventListener('keydown', onKey) };
+}
