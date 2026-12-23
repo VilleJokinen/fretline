@@ -2,10 +2,12 @@
 // How the browser build behaves with a big library: songs with a few old revisions, tags and practice logs.
 // Report only (docs/perf-baseline.md has the numbers).
 //
-//   VITE_TEST_SONGS=1 bun run build:web && bun bench/library.ts [--songs 50,300,1000] [--runs 3] [--dist path]
+//   VITE_TEST_SONGS=1 bun run build:web && bun bench/library.ts [--songs 50,300,1000] [--runs 3] [--history 5,0,mixed]
+//                                       [--dist path]
 //
 // Times in ms, medians. `ready` is reload to the library list and the last open song shown; `list` one reading of the
-// library; `blocked` the longest main-thread task while doing that; `heap` MB after garbage collection.
+// library; `records` reading every record and nothing else, `parsed` with each song parsed too, and `summaries` what
+// reading one small stored entry per song would take; `blocked` the longest main-thread task while doing that; `heap` MB after garbage collection.
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { chromium, type Page } from 'playwright';
@@ -21,8 +23,8 @@ const RUNS = Number(opt('runs') ?? 3);
 const DIST = resolve(opt('dist') ?? join(import.meta.dir, '../apps/desktop/dist'));
 if (!existsSync(join(DIST, 'index.html'))) throw new Error(`No build at ${DIST}; run VITE_TEST_SONGS=1 bun run build:web first.`);
 
-/** An ordinary song: 40 written bars, two guitars, bass and drums (about 100 kB), with 5 old revisions. */
-const HISTORY = 5;
+/** An ordinary song: 40 written bars, two guitars, bass and drums (about 100 kB), with old revisions. */
+const VARIANTS = (opt('history') ?? '5').split(',');
 const template = generateLongSong() as {
   meta: Record<string, unknown>;
   tracks: { id: string }[];
@@ -52,7 +54,11 @@ declare const window: Window & { fretline: any; __long: number }; // eslint-disa
 
 const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[xs.length >> 1]!;
 
-async function seed(page: Page, n: number): Promise<void> {
+/** Old revisions of song `i`: a number for all, or `mixed`: half none, half one, and every 20th the full 20. */
+const revisions = (variant: string, n: number) =>
+  Array.from({ length: n }, (_, i) => (variant !== 'mixed' ? Number(variant) : i % 20 === 0 ? 20 : i % 2));
+
+async function seed(page: Page, n: number, variant: string): Promise<void> {
   await page.evaluate(
     async ({ n, song, history }) => {
       const db = await new Promise<IDBDatabase>((res, rej) => {
@@ -77,7 +83,7 @@ async function seed(page: Page, n: number): Promise<void> {
             bytes: enc.encode(text),
             title: `bench-${i}`,
             addedAt: Date.now() - i * 60_000,
-            history: Array.from({ length: history }, (_, r) => ({ revision: r + 1, bytes: enc.encode(text) })),
+            history: Array.from({ length: history[i]! }, (_, r) => ({ revision: r + 1, bytes: enc.encode(text) })),
           });
           if (i % 3 === 0)
             localStorage.setItem(`fretline.stats.${id}`, JSON.stringify({ t: new Date().toISOString(), e: 'play', ms: 60000 }) + '\n');
@@ -89,7 +95,7 @@ async function seed(page: Page, n: number): Promise<void> {
       }
       db.close();
     },
-    { n, song: SONG, history: HISTORY },
+    { n, song: SONG, history: revisions(variant, n) },
   );
 }
 
@@ -110,21 +116,28 @@ const timed = (page: Page, body: string) =>
     return { ms, long };
   })(window.fretline)`);
 
+/** Every song record read one at a time, as the list does; with `parse`, each song's JSON parsed too. */
+const walk = (parse: boolean) =>
+  `await new Promise((res) => { const o = indexedDB.open('fretline', 1);
+     o.onsuccess = () => { const q = o.result.transaction('files').objectStore('files').openCursor();
+       q.onsuccess = () => { const c = q.result; if (!c) { o.result.close(); return res(0); }
+         ${parse ? 'JSON.parse(new TextDecoder().decode(c.value.bytes));' : ''} c.continue(); }; }; });`;
+
 /** Until the app has drawn what the action changed. */
 const DRAWN = 'await new Promise((r) => requestAnimationFrame(() => setTimeout(r)));';
 const SHOWN = 'while (app.rendering || !app.renderVersion) await new Promise((r) => setTimeout(r, 10));';
 
 const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required', '--enable-precise-memory-info'] });
-console.log(`song: ${(SONG.length / 1000).toFixed(0)} kB, ${HISTORY} old revisions; median of ${RUNS}`);
+console.log(`song: ${(SONG.length / 1000).toFixed(0)} kB, median of ${RUNS}`);
 
-for (const n of SIZES) {
+for (const [n, variant] of SIZES.flatMap((n) => VARIANTS.map((v) => [n, v] as const))) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
   const page = await context.newPage();
   page.on('pageerror', (e) => console.error('page error:', e));
   const url = `http://localhost:${server.port}/`;
   await page.goto(url);
   await page.waitForFunction(() => window.fretline?.renderVersion > 0);
-  await seed(page, n);
+  await seed(page, n, variant);
   await page.evaluate(() => localStorage.setItem('fretline.bench', '1'));
   const cdp = await context.newCDPSession(page);
   await cdp.send('Performance.enable');
@@ -139,6 +152,19 @@ for (const n of SIZES) {
     add(name, r.ms);
     add(`${name} blocked`, r.long);
   };
+
+  await page.evaluate(async () => {
+    const entries = await window.fretline.library.list();
+    await new Promise((res) => {
+      const open = indexedDB.open('bench-summaries', 1);
+      open.onupgradeneeded = () => open.result.createObjectStore('s', { keyPath: 'id' });
+      open.onsuccess = () => {
+        const tx = open.result.transaction('s', 'readwrite');
+        for (const e of entries) tx.objectStore('s').put(JSON.parse(JSON.stringify(e)));
+        tx.oncomplete = () => res(open.result.close());
+      };
+    });
+  });
 
   for (let run = 0; run < RUNS; run++) {
     await page.reload({ waitUntil: 'commit' });
@@ -157,6 +183,13 @@ for (const n of SIZES) {
     add('DOM nodes', (await cdp.send('Performance.getMetrics')).metrics.find((m) => m.name === 'Nodes')!.value);
 
     await act('list', 'await app.library.list();');
+    await act('records', walk(false));
+    await act('parsed', walk(true));
+    await act(
+      'summaries',
+      `await new Promise((res) => { const o = indexedDB.open('bench-summaries', 1);
+         o.onsuccess = () => { const q = o.result.transaction('s').objectStore('s').getAll(); q.onsuccess = () => { o.result.close(); res(0); }; }; });`,
+    );
     await act('refresh', `await app.refreshLibrary(); ${DRAWN}`);
     await act(
       'open song',
@@ -178,7 +211,7 @@ for (const n of SIZES) {
     await act('rename', `await app.renameSong(app.entries.find((e) => e.id === app.current.id), 'Renamed ${run}'); ${DRAWN}`);
     add('heap after', await heap());
   }
-  console.log(`\n${n} songs`);
+  console.log(`\n${n} songs, history ${variant}`);
   for (const [name, values] of results) console.log(`  ${name.padEnd(20)} ${median(values).toFixed(0).padStart(7)}`);
   await context.close();
 }
