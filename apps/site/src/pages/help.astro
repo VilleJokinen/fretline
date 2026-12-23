@@ -56,12 +56,13 @@ const toc = [
           To write, switch to <strong>Edit</strong> (top right), pick a track, and type fret numbers. Arrow keys move the caret.
         </li>
         <li>
-          To record, open <strong>Tracks</strong>, choose your input, and press <strong>Record</strong>.
+          To record, open <strong>Tracks</strong> on a song of your own, press <strong>●</strong> on your track, choose your input under
+          <strong>Input…</strong>, and press <strong>Record</strong>.
         </li>
       </ol>
       <p>
         To work on a song with your band, right-click it in the library and choose <strong>Make shared</strong>, then send your bandmates
-        the invite link.
+        the invite link. A demo or an imported file needs an editable copy first. Sharing needs <a href="/pricing/">Bands</a>.
       </p>
 
       <h2 id="audio">Audio interface tips</h2>
@@ -78,16 +79,16 @@ const toc = [
           reach your ears through the same headphones.
         </li>
         <li>
-          <strong>Pick the right channel.</strong> If your guitar is on input 1, choose <em>Left / input 1</em> instead of the mono mix, so
-          the take isn’t half as loud.
+          <strong>Pick the right channel.</strong> If your guitar is on input 1, choose <em>Input 1</em> instead of{' '}
+          <em>All inputs mixed</em>, so the take isn’t half as loud.
         </li>
         <li>
           <strong>Set the level before you record.</strong> Strum hard and watch the meter: it should stay out of the red. Turn the gain on
           the interface, not in Windows.
         </li>
         <li>
-          <strong>Takes a little late?</strong> Every interface adds a few milliseconds. Open the take and nudge its offset, or press{' '}
-          <strong>Auto-align</strong>. Click <strong>Use for new takes</strong> and later takes on that interface start with the same
+          <strong>Takes a little late?</strong> Every interface adds a few milliseconds. In Tracks, click the take and nudge its offset, or
+          press <strong>Auto-align</strong>. Click <strong>Use for new takes</strong> and later takes on that interface start with the same
           offset.
         </li>
         <li>
@@ -103,26 +104,31 @@ const toc = [
           your songs, or use Settings → Backup, to keep a copy.
         </li>
         <li>
+          <strong>Offline after one visit.</strong> Once you have opened it online, it opens and plays your songs without a connection.
+          Shared songs and signing in still need one.
+        </li>
+        <li>
           <strong>No Claude connection.</strong> Claude Desktop connects only to the Windows app.
         </li>
         <li>
-          <strong>Recording goes through the browser.</strong> You choose the input in the browser’s own permission prompt, and timing may
-          need a bigger offset nudge than in the Windows app.
+          <strong>Recording goes through the browser.</strong> Allow the microphone when the browser asks, then pick your input under
+          <strong>Input…</strong>. Timing may need a bigger offset nudge than in the Windows app.
         </li>
         <li>
           <strong>Some audio formats depend on the browser.</strong> Firefox and Safari can’t open every M4A or FLAC backing track that
           Chrome can.
         </li>
         <li>
-          <strong>Exports download</strong> instead of going to a folder you pick.
+          <strong>Song files download.</strong> Chrome and Edge can save audio exports to a folder you pick; other browsers download those
+          too.
         </li>
       </ul>
 
       <h2 id="faq">Common questions</h2>
       <h3>Which files can I import?</h3>
       <p>
-        Guitar Pro (.gp, .gpx, .gp5, .gp4, .gp3), MusicXML (.musicxml, .mxl, .xml) and alphaTex (.atex). Songs you share come as one{' '}
-        <code>.fretline</code> file, with the takes inside if you choose.
+        Guitar Pro (.gp, .gpx, .gp5, .gp4, .gp3), MusicXML (.musicxml, .mxl, .xml), alphaTex (.atex) and Song JSON (.json). Songs you share
+        come as one <code>.fretline</code> file, with the takes inside if you choose.
       </p>
       <h3 id="export">Can I get my songs out again?</h3>
       <p>
@@ -141,8 +147,9 @@ const toc = [
       </p>
       <h3>Where are my songs stored?</h3>
       <p>
-        On your own computer. Shared songs are also kept on our server so your band can reach them, and you can make a local copy at any
-        time.
+        On your own computer (in the browser version, inside that browser). Shared songs are also kept on our server so your band can reach
+        them, and you can make a local copy at any time. With Pro or Bands, while you are signed in, copies of your own songs (not
+        recordings) are kept in your account too. You can turn that off in Settings → Account.
       </p>
       <h3>What happens to my songs if I stop paying?</h3>
       <p>

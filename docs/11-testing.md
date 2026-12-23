@@ -54,6 +54,14 @@ The test asserts the exact codes and paths, not message text. That way messages 
 
 **Real-model fixtures:** every Claude-generated song that broke something gets added to `valid/` or `invalid/` with the fix. Over time this becomes the best regression suite.
 
+## Data from earlier releases
+
+Updating must lose nothing. Each release since v0.6.0 has a fixture of what it saved, made by running that release's own code; a fixture is never rewritten.
+
+- `apps/desktop/test/fixtures/upgrade/<tag>.json`: the browser build's library, settings, view state, stats, takes, backing clips and shared-song copy. After a release, add one with `bun apps/desktop/test/upgrade/generate.ts <tag>`. Checked by `test/upgrade.test.ts` and, in a real browser, `e2e/upgrade.e2e.ts`.
+- `apps/desktop/src-tauri/tests/fixtures/upgrade-<tag>/`: desktop data folders (`src/upgrade_tests.rs`). Only needed again when the files on disk change.
+- `apps/sync/test/fixtures/upgrade/v0.10.0.json`: a room's storage and an app's messages (`apps/sync/test/upgrade.test.ts`). `migrations.test.ts` runs the D1 migrations on a database with rows.
+
 ## Property-based tests
 
 With `fast-check`:
@@ -81,7 +89,7 @@ With `fast-check`:
 - play / pause (Space) / stop, speed, zoom, loop toggle, looping a section at 50 %;
 - settings dialog (theme persists across reload; every section fits the dialog at the 1024×640 minimum window with nothing spilling sideways) and the stats panel;
 - tablet and phone layouts (`responsive.e2e.ts`): at widths from 320 to 1440 px no control is clipped or off screen, and touch targets are at least 44 px.
-- accessibility (`a11y.e2e.ts`): axe-core (WCAG 2.1 A and AA) in both themes on Play, Edit (and its track menu), Tracks, the stats panel, every Settings section, the New song, Song info, Shortcuts, command palette and Pro upgrade dialogs and the library row menu; plus keyboard checks (skip link, Tab order, dialogs return focus, the score is a focusable region). Theme contrast is also unit-tested (`views.test.ts`).
+- accessibility (`a11y.e2e.ts`): axe-core (WCAG 2.1 A and AA) in both themes on Play, Edit (and its track menu), Tracks, the stats panel, every Settings section, the New song, Song info, Shortcuts, command palette and Pro upgrade dialogs and the library row menu; on the desktop also Mix, Welcome, the editor's properties, Track setup and Harmonize; at phone size the library drawer, player, ⋮ menu, Mix and Settings; plus keyboard checks (skip link, Tab order, dialogs return focus, the score is a focusable region). Theme contrast is also unit-tested (`views.test.ts`).
 - exporting (`export.e2e.ts`, docs/03#exported-formats): own songs and demos in every format with requests to other servers blocked, the exported Guitar Pro file imported again, and an export with no connection from the offline copy of the app.
 - co-op editing with accounts (`coop.e2e.ts`, docs/28, docs/29), one browser context per account or device: sign-in with an emailed code, making a band room (refused without Bands), an invited account joining, live edits converging, a removed member keeping a personal copy, handing the room over, read-only once the owner's Bands has lapsed (and editable again after renewing), and sign out everywhere ending a second device's access;
 - a band's first time (`band-start.e2e.ts`, docs/29): the Start a band dialog explains sharing, signs the owner in inside it, shows Bands with its price, then shares; the invite dialog copies a group-chat message; a bandmate with nothing set up opens the link in a fresh browser, sees who invited them to which song, gives a name, signs in there and joins. `SCREENSHOTS=<dir>` saves each step;

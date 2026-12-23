@@ -204,6 +204,20 @@ export class Accounts {
     for (const [k, w, max, message] of checks) if ((await this.hit(k, w)) > max) throw new AccountError(429, message);
   }
 
+  /**
+   * As `limit` for one counter, for callers who are only checked later: the count is given back
+   * when it is refused, and by the returned function when the caller turns out to be nobody.
+   */
+  async hold(k: string, windowMs: number, max: number, message: string): Promise<() => Promise<void>> {
+    const win = this.win(windowMs);
+    const giveBack = async () => {
+      await this.db.run('UPDATE rate SET n = n - 1 WHERE k = ? AND win = ? AND n > 0', k, win);
+    };
+    if ((await this.hit(k, windowMs)) <= max) return giveBack;
+    await giveBack();
+    throw new AccountError(429, message);
+  }
+
   /** IPv6 addresses count per /64 (one subscriber's usual block), IPv4 per address. */
   ipKey(ip: string): Promise<string> {
     return sha256(`${this.o.ipSalt}:${ipBucket(ip)}`);
