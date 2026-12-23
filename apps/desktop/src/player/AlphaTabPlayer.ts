@@ -70,8 +70,10 @@ function isPlayable(score: alphaTab.model.Score): boolean {
         b.voices.every((v) =>
           v.beats.every(
             (x) =>
-              within(x.playbackStart, 0, MAX_SONG_TICKS) &&
-              within(x.playbackDuration, 0, MAX_BEAT_TICKS) &&
+              // Grace notes make real files go below zero: one before the beat starts ahead of its bar,
+              // and several can take more time than the beat they lean on has.
+              within(x.playbackStart, -MAX_BEAT_TICKS, MAX_SONG_TICKS) &&
+              within(x.playbackDuration, -MAX_BEAT_TICKS, MAX_BEAT_TICKS) &&
               tuplet(x.tupletNumerator) &&
               tuplet(x.tupletDenominator) &&
               points(x.whammyBarPoints) &&

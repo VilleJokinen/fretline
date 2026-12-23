@@ -21,7 +21,7 @@ const KIND: Record<'atex' | 'gp' | 'musicxml', string> = {
  * alphaTab makes one thing per string or staff the file asks for while it reads, so a damaged
  * count of thousands of millions freezes it: that has to be seen before the file is read.
  */
-const HUGE_COUNT = /<(staff-lines|staves)>\s*\+?0*(?!(?:[0-9]|[1-5][0-9]|6[0-4])\s*<)\d/;
+const HUGE_COUNT = /<(staff-lines|staves)>\s*\+?(?!0*(?:[1-5]?[0-9]|6[0-4])\s*<)\d/;
 
 async function hasHugeCount(bytes: Uint8Array): Promise<boolean> {
   const huge = (b: Uint8Array) => HUGE_COUNT.test(new TextDecoder(b[0] === 0xff || b[0] === 0xfe ? 'utf-16' : 'utf-8').decode(b));

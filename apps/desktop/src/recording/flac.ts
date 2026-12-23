@@ -545,10 +545,10 @@ function readSubframe(r: BitReader, bs: number, bps: number, out: Float64Array):
 
 const BPS_CODES = [0, 8, 12, 0, 16, 20, 24, 32];
 
-/** Decode a FLAC stream to integer PCM. Each frame's CRC-16 is checked. */
 /** Samples in all channels together: the largest take (512 MB of WAV) holds fewer. */
 const MAX_SAMPLES = 2 ** 28;
 
+/** Decode a FLAC stream to integer PCM. Each frame's CRC-16 is checked. */
 export function decodeFlac(bytes: Uint8Array): Pcm {
   if (!isFlac(bytes)) throw new Error('not a FLAC file');
   let p = 4;

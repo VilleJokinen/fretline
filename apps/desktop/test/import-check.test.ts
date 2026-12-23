@@ -133,3 +133,29 @@ describe('damaged numbers', () => {
       expect(await checkImport('x.atex', text(tex))).toMatchObject({ ok: false });
   });
 });
+
+// The damage checks must not turn away what real files hold.
+describe('files that only look odd', () => {
+  const beat = '<note><pitch><step>E</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note>';
+  const xml = (attributes: string, notes: string) =>
+    text(
+      `<?xml version="1.0"?><score-partwise version="3.1"><part-list><score-part id="P1"><part-name>G</part-name></score-part></part-list><part id="P1">
+      <measure number="1"><attributes><divisions>4</divisions>${attributes}<time><beats>4</beats><beat-type>4</beat-type></time></attributes>${notes}</measure></part></score-partwise>`,
+    );
+
+  test('grace notes, before the beat or on it, at the start of a bar or many to a short note', async () => {
+    const tex = [
+      '\\track "G" . 3.3{gr bb} 5.3.4 r.4 r.4 r.4',
+      '\\track "G" . 3.3{gr ob} 5.3.1 | 3.3{gr bb} 4.3{gr bb} 5.3.1',
+      '\\track "G" . 3.3{gr ob} 3.3{gr ob} 3.3{gr ob} 3.3{gr ob} 5.3.64 r.64',
+    ];
+    for (const t of tex) expect((await checkImport('x.atex', text(t))).ok).toBe(true);
+    const grace = '<note><grace slash="yes"/><pitch><step>D</step><octave>4</octave></pitch><type>eighth</type></note>';
+    expect((await checkImport('x.musicxml', xml('', grace + beat.repeat(4)))).ok).toBe(true);
+  });
+
+  test('a staff count written with leading zeros', async () => {
+    for (const n of ['2', '05', '006']) expect((await checkImport('x.musicxml', xml(`<staves>${n}</staves>`, beat))).ok).toBe(true);
+    expect((await checkImport('x.musicxml', xml('<staves>065</staves>', beat))).ok).toBe(false);
+  });
+});
