@@ -1,6 +1,9 @@
 // Runs damaged-input cases in a worker, so a case that hangs or blows up is stopped and named
 // instead of taking the test run with it (docs/11-testing.md#damaged-input).
 
+// Node's worker threads by name: another test in the same run can replace the global `Worker`.
+import { fileURLToPath } from 'node:url';
+import { Worker } from 'node:worker_threads';
 import type { Rng } from './mutate.ts';
 
 export interface Target {
@@ -52,7 +55,7 @@ export async function runTarget(module: URL, name: string, cases: number): Promi
   while (next < end && failures.length < 12) {
     const from = next;
     await new Promise<void>((resolve) => {
-      const worker = new Worker(new URL('./worker.ts', import.meta.url).href);
+      const worker = new Worker(fileURLToPath(new URL('./worker.ts', import.meta.url)));
       let running = from;
       let timer: ReturnType<typeof setTimeout>;
       const stop = (why?: string) => {
@@ -61,7 +64,7 @@ export async function runTarget(module: URL, name: string, cases: number): Promi
           fail(running, why);
           next = running + 1;
         }
-        worker.terminate();
+        void worker.terminate();
         resolve();
       };
       const watch = () => {
@@ -69,9 +72,8 @@ export async function runTarget(module: URL, name: string, cases: number): Promi
         timer = setTimeout(() => stop(`hang: not finished after ${LIMIT_MS} ms`), LIMIT_MS);
       };
       const before = process.memoryUsage.rss();
-      worker.onmessage = (e: MessageEvent<{ start?: number; error?: string; done?: boolean }>) => {
+      worker.on('message', (m: { start?: number; error?: string; done?: boolean }) => {
         watch();
-        const m = e.data;
         if (m.start !== undefined) running = m.start;
         if (m.error !== undefined) fail(running, m.error);
         if (process.memoryUsage.rss() - before > MEMORY_BYTES) stop('memory: the process grew by more than 1.5 GB');
@@ -79,8 +81,8 @@ export async function runTarget(module: URL, name: string, cases: number): Promi
           next = end;
           stop();
         }
-      };
-      worker.onerror = (e) => stop(`crash: ${e.message}`);
+      });
+      worker.on('error', (e: Error) => stop(`crash: ${e.message}`));
       watch();
       worker.postMessage({ module: module.href, name, from, end, seed: SEED });
     });
