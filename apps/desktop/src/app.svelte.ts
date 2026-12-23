@@ -153,6 +153,7 @@ import { PracticeRecorder, type Finalized } from './practice/recorder.ts';
 import { initialState, onPass, stepTiming, type Grade, type TrainerConfig, type TrainerState } from './practice/speedTrainer.ts';
 import { MemoryStats, StatsWriter, type StatsBackend } from './practice/stats.ts';
 import type { RecorderBackend } from './recording/backend.ts';
+import { isProblem } from './recording/messages.ts';
 import { RecordSession } from './recording/session.svelte.ts';
 import type { BackingBackend } from './backing/backend.ts';
 import { newCrashSinceLastRun } from './support/diagnostics.ts';
@@ -3098,7 +3099,10 @@ export class App {
       );
     if (rec.status === 'recording') {
       await rec.finish();
-      if (this.mode !== 'tracks' && rec.message) this.notify(rec.message);
+      // A take is listed, named, exported and deleted in Tracks, which a phone doesn't have.
+      const show = rec.message && !isProblem(rec.message) && !this.smallScreen && this.backing;
+      if (this.mode !== 'tracks' && rec.message)
+        this.notify(rec.message, show ? { label: 'Show in Tracks', run: () => this.setMode('tracks') } : undefined);
       return;
     }
     if (rec.status !== 'idle') return;

@@ -1536,7 +1536,11 @@ export class RecordSession {
           : `${take.name} saved (${(take.durationMs / 1000).toFixed(1)} s).`,
       ];
       if (peak(placed.samples) < SILENT_PEAK)
-        notes.push('It is silent: check the input and channel, and that Windows lets desktop apps use the microphone.');
+        notes.push(
+          this.app.inBrowser
+            ? 'It is silent: check the input and channel (Tracks → Input…), and that the browser uses the right microphone.'
+            : 'It is silent: check the input and channel, and that Windows lets desktop apps use the microphone.',
+        );
       if (gaps > 0)
         notes.push(
           `${gaps === 1 ? 'A dropout' : `${gaps} dropouts`} (${Math.round(gapMs)} ms) ${gaps === 1 ? 'was' : 'were'} filled with silence, so the rest stays in time.`,
