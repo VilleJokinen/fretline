@@ -24,10 +24,10 @@
         console.error('failed to load a component', e);
         // Offline, or the browser version was updated since this page opened: a button that does nothing helps nobody.
         // Browsers remember a failed import, so only a reload gets it (edits are kept: `stashUnsaved`).
-        (props as { app?: App }).app?.notify('Couldn’t open that. Check your connection, then reload the page.', {
-          label: 'Reload',
-          run: () => location.reload(),
-        });
+        const why = navigator.onLine
+          ? 'Couldn’t open that. Check your connection, then reload the page.'
+          : 'You’re offline, and this browser doesn’t have that window yet. Connect to the internet, then reload the page.';
+        (props as { app?: App }).app?.notify(why, { label: 'Reload', run: () => location.reload() });
       },
     );
   }
