@@ -96,6 +96,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - A damaged Guitar Pro, MusicXML or alphaTex file that asks for millions of repeats or beats is refused at import. It could freeze the app, and freeze it again at every start.
 - After buying Pro or Bands, the app keeps looking for the purchase for a minute when you come back to it, instead of saying at once that there is none. Looking in on the app while you pay is fine too.
 - Pro stays on when Windows Credential Manager can't be read at a start, and when the server signs with a newer key than your version of the app knows.
+- Stop goes back to where you pressed Play again: it landed a few beats later each time, so new takes started at odd places. Pausing inside a repeated part stays in the same time through.
 - Pressing Space before the sounds have loaded says so, instead of showing the song as playing in silence. Longer messages stay up long enough to read.
 - Your edits are harder to lose. When a song can't be saved (a full disk, or a browser out of space), the app says so and keeps your edits: opening another song asks first instead of dropping them, and they are saved once there is room. In the browser, edits made just before the tab closes are saved the next time you open it, two tabs editing one song keep both versions, and closing a tab while a take records asks first.
 - Tags or a sound changed on the open song no longer go back to the old ones with the next edit.

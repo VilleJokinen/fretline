@@ -10,6 +10,7 @@ import {
   sectionRepeat,
   sectionSpans,
   tempoAtTick,
+  tickInPass,
   tickToMs,
   type RawBar,
 } from '../src/player/timeline.ts';
@@ -28,6 +29,17 @@ function bar(i: number, tempo: number, section: string | null = null, changes: R
 }
 
 describe('timeline', () => {
+  test('tickInPass keeps the pass through a repeat', () => {
+    // Written bars 0 1 1 1 2: bar 1 is played three times.
+    const tl = buildTimeline([0, 1, 1, 1, 2].map((written, i) => ({ ...bar(i, 120), masterBarIndex: written })));
+    const inFirst = 4 * Q + Q;
+    expect(tickInPass(tl, inFirst, 3 * 4 * Q + 2 * Q)).toBe(3 * 4 * Q + Q);
+    expect(tickInPass(tl, inFirst, 4 * Q + 2 * Q)).toBe(inFirst);
+    // Paused just after the bar line, still on the last beat of the bar before.
+    expect(tickInPass(tl, 4 * Q + 3 * Q, 4 * 4 * Q + 10)).toBe(3 * 4 * Q + 3 * Q);
+    expect(tickInPass(tl, 0, 2 * Q)).toBe(0);
+  });
+
   test('constant tempo: 4/4 at 120 BPM is 2 s per bar', () => {
     const tl = buildTimeline([bar(0, 120), bar(1, 120)]);
     expect(tl.totalMs).toBe(4000);
