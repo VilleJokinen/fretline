@@ -28,6 +28,9 @@ export interface Diagnostic {
 
 const severityOf = (code: string): Severity => (code.startsWith('E') ? 'error' : code.startsWith('W') ? 'warning' : 'info');
 
+/** A message quotes what it found, which in a damaged file can be thousands of characters. */
+const clip = (s: string): string => (s.length > 300 ? `${s.slice(0, 299)}…` : s);
+
 /** Collects diagnostics, de-duplicating identical code + path pairs. */
 export class DiagnosticBag {
   readonly items: Diagnostic[] = [];
@@ -37,7 +40,7 @@ export class DiagnosticBag {
     const key = `${code} ${path} ${extra.location?.bar ?? ''}`;
     if (this.seen.has(key)) return;
     this.seen.add(key);
-    const d: Diagnostic = { code, severity: severityOf(code), message, path };
+    const d: Diagnostic = { code, severity: severityOf(code), message: clip(message), path };
     if (extra.hint !== undefined) d.hint = extra.hint;
     if (extra.location !== undefined) d.location = extra.location;
     if (extra.expected !== undefined) d.expected = extra.expected;

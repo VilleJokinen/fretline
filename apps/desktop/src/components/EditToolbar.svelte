@@ -32,6 +32,13 @@
   const SAVE_TEXT = { saved: 'Saved', pending: 'Unsaved', saving: 'Saving…', failed: 'Not saved' } as const;
 
   const run = (cmd: EditCommand) => app.runEdit(cmd);
+  const caret = $derived.by(() => {
+    if (!info) return '';
+    const at = `Bar ${info.bar}, beat ${info.beat} of ${info.beats}`;
+    if (info.drums) return `${at}, ${info.drums.lane}${info.drums.hit ? ', hit' : ''}`;
+    if (info.keys) return `${at}, ${info.keys.pitch}${info.keys.hit ? ', on' : ''}`;
+    return `${at}, string ${info.string}, ${info.fret === null ? 'empty' : info.fret === 'x' ? 'dead note' : `fret ${info.fret}`}`;
+  });
   const warnings = $derived(app.editDiagnostics);
   function where(d: Diagnostic): string {
     const l = d.location;
@@ -201,7 +208,9 @@
       >
     {/if}
   </div>
-  <div class="status" aria-live="polite">
+  <!-- Read out as one sentence below: left live itself, a single changed number would be all that's said. -->
+  <p class="sr-only" aria-live="polite" aria-atomic="true">{caret}</p>
+  <div class="status">
     {#if info}
       <span>Bar {info.bar}</span>
       <span>Beat {info.beat}/{info.beats}</span>

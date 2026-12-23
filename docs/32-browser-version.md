@@ -50,6 +50,8 @@ Said where it matters, not in a banner:
 
 ## Install and offline
 
+On a first start the browser version offers the 31 MB sound pack and never downloads it on its own. A phone gets a row above the transport with **Not now** and **Download 31 MB**, which stays until one of them is pressed; a bigger screen gets a message once.
+
 `public/manifest.webmanifest` makes the site installable (Chrome and Edge: Install app; Safari on macOS Sonoma: File → Add to Dock). `public/sw.js` is a network-first service worker: online, requests go to the server as usual and a copy is kept; offline, the copy is served, so the app opens and plays the songs in storage. It skips other origins (sync, accounts, sound pack), the transcription runtime and model (`/ort/`), and range requests. Hashed build files not fetched for 30 days are dropped while online. It is registered only in production web builds (`src/main.ts`), never in the desktop app or `vite dev`. A few seconds after start the page fetches every file of the build that isn't kept yet (`offline.json`, written by `vite.config.ts`), so after one visit everything opens, plays and exports offline. Left out, and kept once used: the experimental SpessaSynth engine. If the sounds are missing offline, an alert says that they need one visit online. Playwright blocks service workers (`playwright.config.ts`), except in `export.e2e.ts` and `offline.e2e.ts`.
 
 ## Safari audit

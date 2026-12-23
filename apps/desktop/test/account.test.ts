@@ -46,10 +46,27 @@ async function setup() {
   const accounts = new Accounts({ db: sqlite(), mailer, signer: await importSigner('dev', keys.privateKey), ipSalt: 's', now: () => now });
   let online = true;
   const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s });
+  let held: { arrived: () => void; gate: Promise<void> } | null = null;
   const fetcher = async (url: string, init: RequestInit) => {
     if (!online) throw new TypeError('offline');
     const req = new Request(url, init);
-    return handleAccounts(req, new URL(url).pathname.split('/').filter(Boolean), async () => accounts, json);
+    const path = new URL(url).pathname;
+    const res = await handleAccounts(req, path.split('/').filter(Boolean), async () => accounts, json);
+    if (held && path.endsWith('/cert')) {
+      const h = held;
+      held = null;
+      h.arrived();
+      await h.gate;
+    }
+    return res;
+  };
+  /** Hold back the next certificate the server answers with, until `release()`. */
+  const holdNextCert = () => {
+    let release!: () => void;
+    let arrived!: () => void;
+    const answered = new Promise<void>((ok) => (arrived = ok));
+    held = { arrived, gate: new Promise<void>((ok) => (release = ok)) };
+    return { answered, release };
   };
   const store = new MemoryStore();
   const tokens = new mod.MemoryTokens();
@@ -77,6 +94,7 @@ async function setup() {
     code,
     signIn,
     mailer,
+    holdNextCert,
     setOnline: (v: boolean) => (online = v),
     tick: (ms: number) => (now += ms),
   };
@@ -90,6 +108,30 @@ describe('account store', () => {
     expect(a.status).toBe('signedOut');
     expect(a.pro).toBe(false);
     expect(a.hasServer).toBe(false);
+  });
+
+  test('an older certificate that arrives late does not undo a newer one', async () => {
+    const t = await setup();
+    const a = t.make();
+    await t.signIn(a);
+    // Let the refresh that signing in starts finish (it lists the devices last).
+    while (!a.sessions.length) await Bun.sleep(1);
+    const me = await t.accounts.auth(await t.tokens.get('session'));
+    // A refresh asked for before the purchase (sign-in starts one), answered only after it.
+    const slow = t.holdNextCert();
+    const early = a.refresh(true);
+    await slow.answered;
+    await t.accounts.setEntitlements(me.account.id, { pro: true, bandsUntil: null });
+    await a.refresh(true);
+    expect(a.pro).toBe(true);
+    slow.release();
+    await early;
+    expect(a.pro).toBe(true);
+    // Nor in what the next start reads.
+    const b = t.make();
+    t.setOnline(false);
+    await b.load();
+    expect(b.pro).toBe(true);
   });
 
   test('sign in, Pro from the certificate, and it survives a restart offline', async () => {
