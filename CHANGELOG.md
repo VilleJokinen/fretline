@@ -93,6 +93,8 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - First-run tips: they show on phones too, in words that fit a touch screen, and no longer say to press Space while the song is already playing (which paused it). Turning on Trainer or changing speed from the tips no longer makes the app stutter.
 - The section bar says what a click does: it picks the part. The button beside Play then reads Loop Chorus (or whichever part) until looping is on. With a part picked but Loop off, Trainer says to turn on Loop.
 - On a phone, Open a demo song (or tapping the song that is already open) closes the song list, so the tab is no longer left covered. Buttons in messages no longer spill over the edge.
+- Changing the speed, loop or mix and opening another song right away no longer forgets the change.
+- Library: a click in the middle of one of your songs opens it. The rename and share buttons that appear there took the click.
 - Browser version: restoring a backup brings back a song's takes and backing tracks when the library already has the song without them. It used to skip the song as already there.
 - A damaged Guitar Pro, MusicXML or alphaTex file that asks for millions of repeats or beats is refused at import. It could freeze the app, and freeze it again at every start.
 - After buying Pro or Bands, the app keeps looking for the purchase for a minute when you come back to it, instead of saying at once that there is none. Looking in on the app while you pay is fine too.

@@ -816,6 +816,7 @@ export class App {
         if (!this.stashUnsaved() || (this.rec && this.rec.status !== 'idle')) e.preventDefault();
       });
       window.addEventListener('pagehide', () => {
+        this.flushView();
         this.stashUnsaved();
         void beforeClose();
       });
@@ -1208,6 +1209,7 @@ export class App {
     }
     if (this.parkedEditor?.songId !== entry.id) this.parkedEditor = null;
     if (this.drafts.reviewing && this.drafts.reviewing !== entry.id) this.drafts.reviewing = null;
+    this.flushView();
     this.current = entry;
     this.opens++;
     if (entry.source === 'shared') this.shared.connect(entry.id);
@@ -2849,7 +2851,8 @@ export class App {
     const id = this.current?.id;
     if (!id) return;
     clearTimeout(this.viewSaveTimer);
-    this.viewSaveTimer = window.setTimeout(() => {
+    this.viewSave = () => {
+      this.viewSave = null;
       const v: ViewState = {
         zoom: this.playLook?.zoom ?? this.zoomOffStage ?? this.zoom,
         view: this.playLook?.view ?? this.view,
@@ -2868,7 +2871,14 @@ export class App {
       if (this.goalBpm !== null) v.goalBpm = this.goalBpm;
       if (this.songReverb !== null) v.reverb = this.songReverb;
       this.store.set(`view.${id}`, v);
-    }, 250);
+    };
+    this.viewSaveTimer = window.setTimeout(() => this.flushView(), 250);
+  }
+  /** The view waiting to be saved. It reads what is open now, so it has to run before another song is. */
+  private viewSave: (() => void) | null = null;
+  private flushView(): void {
+    clearTimeout(this.viewSaveTimer);
+    this.viewSave?.();
   }
 
   /** Settings → Help: Report a problem, or the feedback form (docs/30). */

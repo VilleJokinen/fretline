@@ -80,6 +80,40 @@ test('lists every bundled example song', async ({ page }) => {
   expect(titles.sort()).toEqual([...builtins].sort());
 });
 
+test('coming back the next day: the song practised last says so, and a click in the middle of its row opens it as it was', async ({
+  page,
+}) => {
+  for (const title of ['Older song', 'Practised song']) {
+    const song = JSON.parse(readFileSync(join(FIXTURES, 'valid/riff-drop-c-sharp.json'), 'utf8'));
+    song.meta.title = title;
+    await importFile(page, `${title}.json`, JSON.stringify(song));
+    await expect.poll(async () => (await state(page)).title).toBe(title);
+  }
+  const practised = library(page).getByRole('button', { name: /^Practised song/ });
+  await expect.poll(() => page.evaluate(() => (window as any).fretline.soundFontReady), { timeout: 15_000 }).toBe(true);
+  await page.getByRole('button', { name: /^Pick Riff/ }).click();
+  await page.evaluate(() => (window as any).fretline.setSpeed(0.8));
+  await page.keyboard.press('Space');
+  await expect(practised).toContainText('today');
+  await page.keyboard.press('Space');
+  await library(page)
+    .getByRole('button', { name: /^Older song/ })
+    .click({ position: { x: 20, y: 10 } });
+  await expect.poll(async () => (await state(page)).title).toBe('Older song');
+
+  await page.addInitScript(() => {
+    const now = Date.now.bind(Date);
+    Date.now = () => now() + 86_400_000;
+  });
+  await page.reload();
+  await expect(practised).toContainText('yesterday');
+  // Its buttons appear under the pointer, but not in the middle, where Rename used to take the click.
+  await practised.click();
+  await expect.poll(async () => (await state(page)).title).toBe('Practised song');
+  await expect.poll(async () => (await state(page)).speed).toBe(0.8);
+  expect(await page.evaluate(() => (window as any).fretline.loop?.firstBar)).toBe(0);
+});
+
 test('search filters the library', async ({ page }) => {
   const search = page.getByRole('searchbox', { name: 'Search songs' });
   await search.fill('gallop');
