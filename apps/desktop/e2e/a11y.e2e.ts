@@ -195,6 +195,8 @@ test('screen reader: the tab is described in words and playback is announced', a
 
 test('screen reader: a failed save is not called saved until it is', async ({ page }) => {
   await load(page);
+  // The demo's score is up before the imported song has taken its place.
+  await expect.poll(() => page.evaluate(() => (window as any).fretline.current?.title)).toBe('A11y E2E');
   const announcer = page.getByTestId('announcer');
   const status = (s: string) => page.evaluate((v) => ((window as any).fretline.saveStatus = v), s);
   await status('failed');
