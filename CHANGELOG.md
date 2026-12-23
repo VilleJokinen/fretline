@@ -6,7 +6,6 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Added
 
-- On a phone, the first start offers the better sounds (31 MB) in a row above the transport, with **Not now** and **Download 31 MB**. It waits for an answer instead of disappearing after a few seconds, covers nothing, and downloads nothing until you press Download.
 - Sync server: `bun scripts/admin.ts` can sign an account out everywhere (`signout`), sign everyone out of a room (`signout-room`) and take one song out of a room with its takes' audio (`remove-song`). Each says what it will do and needs `--yes` to do it. The incident runbook uses them.
 - Incident runbook (`docs/36-incidents.md`): what to do first when the sync server is down, a deploy goes wrong, data is lost, a secret leaks, an account is taken over, personal data leaks, content is reported, the payment webhook fails or a hosting limit is hit, with message templates. The server README gains taking the server offline, taking one song out of a room (`scripts/room-edit.ts`) and signing an account or a whole room out.
 - Sync server: `bun scripts/admin.ts <server> counts` shows weekly totals: active bands and rooms, songs edited by two or more people, and takes shared. Worked out on request from what rooms already keep, with no names, emails or titles; the app sends nothing for it. Guide for the first bands and how to read the counts: `docs/35-pilot.md`.
@@ -54,6 +53,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Changed
 
+- On a phone, the first start offers the better sounds (31 MB) in a row above the transport, with **Not now** and **Download 31 MB**. It waits for an answer instead of disappearing after a few seconds, covers nothing, and downloads nothing until you press Download.
 - Typing in very long songs is smooth: in a song of 1000 bars and 8 tracks a note is on screen in about 0.2 s instead of 0.5 s, and a new bar in 0.3 s instead of 0.65 s, with much shorter freezes. In a shared song, bandmates' edits show up about three times sooner.
 - Shared songs: checking which songs bandmates changed is one request per band instead of one per song, so it stays quick with a long set list. Sync servers from before this still work.
 - MCP tools explain drafts of shared-song edits throughout. A drafted edit tells Claude to say it is ready to review in the strip above the score, not that the band has it. `get_song` says whether the last draft was accepted or discarded (and not to resend a discarded change unasked). `list_songs` and `get_app_status` point out the shared song and a waiting draft. The server instructions say what `status: "drafted"` means. `harmonize` on a shared song now says sent or drafted instead of "Saved revision".
