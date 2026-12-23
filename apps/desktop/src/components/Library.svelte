@@ -503,6 +503,14 @@
     background: var(--surface2);
     border-radius: 6px;
   }
+  /* These appear under the pointer. Narrow, so that a click in the middle of the row still opens the song. */
+  @media (hover: hover) {
+    .actions button {
+      width: 25px;
+      padding: 5px 0;
+      text-align: center;
+    }
+  }
   li:hover .actions,
   .actions:focus-within {
     opacity: 1;
