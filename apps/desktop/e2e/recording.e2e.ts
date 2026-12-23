@@ -26,6 +26,8 @@ function installFake() {
       const frames = Math.round(ms * 48);
       const samples = new Float32Array(frames);
       const clicks: { when: number; ctx: BaseAudioContext }[] = (window as any).__clicks ?? [];
+      clearInterval((window as any).__heardTimer);
+      (window as any).__heardTimer = 0;
       if (clicks.length) {
         // Calibration: the clicks come back `__fakeLatencyMs` after they are heard. "Heard" uses the
         // app's own mapping (the median of getOutputTimestamp() samples, see outputMap in timing.ts),
@@ -85,7 +87,8 @@ function installFake() {
     if (this.buffer && this.buffer.duration < 0.02) {
       const w = window as any;
       (w.__clicks ??= []).push({ when: when ?? 0, ctx: this.context });
-      // Sample how context time maps to heard host time while the clicks play, as the app does.
+      // Sample how context time maps to heard host time until the recording ends, as the app does: over a
+      // shorter stretch, a step in the output clock (an underrun under load) leaves the two 20 ms apart.
       if (!w.__heardTimer) {
         const ctx = this.context as AudioContext;
         w.__heard = [];
@@ -93,10 +96,6 @@ function installFake() {
           const ts = ctx.getOutputTimestamp?.();
           if (ts?.contextTime && ts.performanceTime) w.__heard.push(ts.performanceTime - ts.contextTime * 1000);
         }, 100);
-        setTimeout(() => {
-          clearInterval(w.__heardTimer);
-          w.__heardTimer = 0;
-        }, 2500);
       }
     }
     return start.call(this, when, ...rest);
@@ -176,7 +175,10 @@ for (const engine of ['alphasynth', 'spessasynth'])
     await expect
       .poll(async () => page.evaluate(() => (window as any).fretline.rec.activeOf((window as any).fretline.rec.armed).offsetMs))
       .toBe(-1);
-    await view(page).getByRole('button', { name: 'Synth', exact: true }).nth(take.armed).click();
+    await view(page)
+      .getByRole('button', { name: /^Synth/ })
+      .nth(take.armed)
+      .click();
     await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.replaced.size)).toBe(0);
     const wavs = () =>
       page.evaluate(() => [...(window as any).__fretlineTestRecorder.files.keys()].filter((k) => (k as string).endsWith('.wav')).length);
@@ -213,7 +215,7 @@ test('recording from Play shows a strip with Stop, and stays in Play (docs/27 M3
   await page.keyboard.press('Shift+R');
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status)).toBe('recording');
   expect(await page.evaluate(() => (window as any).fretline.mode)).toBe('play');
-  const strip = page.getByRole('status', { name: 'Recording' });
+  const strip = page.getByRole('group', { name: 'Recording' });
   await expect(strip).toContainText('Recording ·');
   await expect(view(page)).toHaveCount(0);
   await page.waitForTimeout(500);
@@ -673,7 +675,10 @@ test('Tracks view (docs/27 M2): every take of a track, pick which plays, nudge, 
   await page.keyboard.press('Control+z');
   await expect.poll(() => rec(`r.activeOf(${armed}).id`)).toBe(t2);
   // The Synth button in the track row plays the tab again.
-  await view.getByRole('button', { name: 'Synth', exact: true }).nth(armed).click();
+  await view
+    .getByRole('button', { name: /^Synth/ })
+    .nth(armed)
+    .click();
   await expect.poll(() => rec(`r.activeOf(${armed})`)).toBeNull();
   expect(errors).toEqual([]);
 });
@@ -704,3 +709,22 @@ test('Report a problem lists the recording input, its formats and its last fault
   expect(text).toContain("<name>'s AirPods");
   expect(text).not.toContain('Ville');
 });
+
+for (const [flac, type] of [
+  [true, 'FLAC'],
+  [false, 'WAV'],
+] as const) {
+  test(`the export in Input… names the files it writes (${type})`, async ({ page }) => {
+    await importSong(page);
+    await page.evaluate((can) => {
+      const w = window as any;
+      w.__fretlineTestRecorder.caps = { flac: can };
+      w.fretline.updateSettings((s: any) => (s.recording.exportFormat = 'flac'));
+    }, flac);
+    await page.keyboard.press('r');
+    await openInput(page);
+    const input = page.getByRole('dialog', { name: 'Recording input' });
+    await expect(input.getByRole('heading', { name: `Export ${type}` })).toBeVisible();
+    await expect(input.getByRole('button', { name: 'Export', exact: true })).toHaveAttribute('title', new RegExp(` ${type} files`));
+  });
+}

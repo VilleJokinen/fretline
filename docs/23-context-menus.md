@@ -2,6 +2,8 @@
 
 Status: proposal (2026-12-13). Docs only, no code. Normative words follow RFC 2119.
 
+Each library song row also has a **⋮** button ("More actions for …") that opens the same menu, for touch, the keyboard and anyone who doesn't right-click. On touch screens it takes the place of the row's quick buttons. The rest of this page is the original proposal.
+
 ## Summary
 
 Right-click does nothing in Fretline today. There is no `contextmenu` handler anywhere in `apps/desktop/src` or `src-tauri`, so the webview shows its own default menu (Back / Reload / Inspect on WebView2 and WebKitGTK; not verified on the running app). That menu is useless in a music app and hides a real opportunity: most actions that matter per song, bar, take or track are either hover-only buttons, dialog-only, palette-only or keyboard-only.

@@ -7,7 +7,7 @@ description: Save any song from Fretline as a Guitar Pro, MIDI or other file, an
 
 Every song you can open in Fretline exports as a standard Guitar Pro or MIDI file. It happens on your own computer, so it needs no account, no plan and no server, and it works offline.
 
-1. Right-click the song in the library and choose **Export…**, or open it and press `Ctrl+Shift+E`.
+1. Press **⋮** on the song in the library (or right-click it) and choose **Export…**, or open it and press `Ctrl+Shift+E`.
 2. Pick a file type and press **Export**.
 
 The file goes to your export folder (**Settings → General → Exports**, normally `Downloads\Fretline`). It never replaces a file that is already there.
@@ -33,7 +33,7 @@ You can export a shared song too, even when you are offline or the band's plan h
 
 ## Audio
 
-Audio is separate from song files: **Tracks → Input… → Export WAV**, or **Export mix incl. backing…** at the bottom of Tracks, saves the mix and each track as WAV (the desktop app can also write FLAC: **Settings → General → Exports**). The mix and the separate tracks are part of Pro. A take you have already recorded can always be exported on its own.
+Audio is separate from song files: **Tracks → Input… → Export**, or **Export mix incl. backing…** at the bottom of Tracks, saves the mix and each track as WAV (the desktop app can also write FLAC: **Settings → General → Exports**). The mix and the separate tracks are part of Pro. A take you have already recorded can always be exported on its own.
 
 ## In the browser
 
