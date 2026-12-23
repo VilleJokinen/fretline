@@ -122,6 +122,16 @@ describe('members and invites', () => {
     room.removeMember(owner, j.member.id);
     expect(await room.member(j.key)).toBeNull();
   });
+
+  test('leaving cancels the invites the member made, and nobody else’s', async () => {
+    const { room, owner } = await setup();
+    const owners = await room.invite(owner, { uses: 5 });
+    const j = await room.join(owners.token, profile('e'));
+    const theirs = await room.invite(j.member);
+    room.removeMember(j.member, j.member.id);
+    await expect(room.join(theirs.token, profile('back'))).rejects.toThrow(/expired or been used up/);
+    await expect(room.join(owners.token, profile('other'))).resolves.toBeDefined();
+  });
 });
 
 describe('ordering', () => {
