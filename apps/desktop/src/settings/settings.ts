@@ -442,6 +442,8 @@ export interface KeyValueStore {
   set(key: string, value: unknown): void;
   /** Async backends fetch a key before the first `get`. */
   load?(key: string): Promise<void>;
+  /** Async backends: whether the last `set` of a key reached the disk. */
+  stored?(key: string): Promise<boolean>;
 }
 
 /** Copies of shared songs for offline: the server has them, so they give way when storage is full. */

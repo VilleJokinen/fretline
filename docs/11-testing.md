@@ -52,6 +52,14 @@ The test asserts the exact codes and paths, not message text. That way messages 
 
 **Real-model fixtures:** every Claude-generated song that broke something gets added to `valid/` or `invalid/` with the fix. Over time this becomes the best regression suite.
 
+## Data from earlier releases
+
+Updating must lose nothing. Each release since v0.6.0 has a fixture of what it saved, made by running that release's own code; a fixture is never rewritten.
+
+- `apps/desktop/test/fixtures/upgrade/<tag>.json`: the browser build's library, settings, view state, stats, takes, backing clips and shared-song copy. After a release, add one with `bun apps/desktop/test/upgrade/generate.ts <tag>`. Checked by `test/upgrade.test.ts` and, in a real browser, `e2e/upgrade.e2e.ts`.
+- `apps/desktop/src-tauri/tests/fixtures/upgrade-<tag>/`: desktop data folders (`src/upgrade_tests.rs`). Only needed again when the files on disk change.
+- `apps/sync/test/fixtures/upgrade/v0.10.0.json`: a room's storage and an app's messages (`apps/sync/test/upgrade.test.ts`). `migrations.test.ts` runs the D1 migrations on a database with rows.
+
 ## Property-based tests
 
 With `fast-check`:

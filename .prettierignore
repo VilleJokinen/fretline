@@ -15,3 +15,6 @@ licenses/cargo.json
 .astro/
 # WiX installer XML; Prettier takes .wxs for a script
 *.wxs
+apps/desktop/test/fixtures/upgrade/
+apps/desktop/src-tauri/tests/fixtures/
+apps/sync/test/fixtures/upgrade/
