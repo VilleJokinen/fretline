@@ -101,6 +101,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - Changing the speed, loop or mix and opening another song right away no longer forgets the change.
 - Library: a click in the middle of one of your songs opens it. The rename and share buttons that appear there took the click.
 - Browser version: restoring a backup brings back a song's takes and backing tracks when the library already has the song without them. It used to skip the song as already there.
+- Screen readers: the tab has a text description (track, tuning, bar, section and the notes in the bar) instead of loose numbers; playing, looping, speed, recording and save failures are announced; messages are read reliably; and the mute and solo buttons in Tracks say which track.
 - A damaged Guitar Pro, MusicXML or alphaTex file that asks for millions of repeats or beats is refused at import. It could freeze the app, and freeze it again at every start.
 - After buying Pro or Bands, the app keeps looking for the purchase for a minute when you come back to it, instead of saying at once that there is none. Looking in on the app while you pay is fine too.
 - Pro stays on when Windows Credential Manager can't be read at a start, and when the server signs with a newer key than your version of the app knows.
