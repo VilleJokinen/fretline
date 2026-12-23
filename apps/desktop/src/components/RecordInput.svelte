@@ -191,6 +191,7 @@
         <button
           class="record"
           class:live={rec.status === 'recording'}
+          class:still={app.reducedMotion}
           disabled={rec.status === 'saving' || rec.status === 'starting' || (rec.status === 'idle' && !!rec.blocker)}
           onclick={() => void app.toggleRecording()}
           title="{rec.status === 'recording' ? 'Stop' : 'Record'} ({key('record')})"
@@ -551,6 +552,10 @@
   .record.live .dot {
     border-radius: 2px;
     animation: blink 1s steps(2, start) infinite;
+  }
+  /* Still a square: it says recording without blinking. */
+  .record.still.live .dot {
+    animation: none;
   }
   @keyframes blink {
     to {

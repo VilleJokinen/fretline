@@ -1163,7 +1163,7 @@
   .ms {
     padding: 0 6px;
     font-size: 11px;
-    min-width: 22px;
+    min-width: 24px;
   }
   .head input[type='range'] {
     width: 62px;
