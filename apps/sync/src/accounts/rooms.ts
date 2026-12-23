@@ -400,25 +400,45 @@ export async function gateRoomCall(
 /**
  * A room was restored from a backup (D5): put it back in the index with its members and bytes.
  * Restored under a new id, it replaces the old room there, or the old row would keep counting
- * against the band's quota.
+ * against the band's quota. Never deletes the room. Returns the members whose account is gone and
+ * who are still in it, for support to decide about.
  */
 export async function indexRestored(
   index: RoomIndex,
   room: string,
   restored: { from?: string; members?: { id: string; role: string; account: string | null }[] },
   bytes: number | null,
-  /** Whether an account is still there, and how to take a deleted one out of its rooms again. */
+  /** Whether an account is still there, and how to take a deleted one out of this room again. */
   accounts?: { exists(account: string): Promise<boolean>; leave(account: string): Promise<void> },
-): Promise<void> {
+): Promise<{ member: string; account: string; role: string }[]> {
   if (restored.from && restored.from !== room) await index.deleted(restored.from);
   const members = (restored.members ?? []).filter((m) => m.account);
   for (const m of members) await index.member(room, m.account!, m.id, m.role);
   if (bytes !== null && Number.isFinite(bytes)) await index.setBytes(room, bytes);
   // A backup from before an account was deleted brings its member back. Only for a room restored
   // over itself: a copy on another server (a drill) has members whose accounts were never there.
-  if (restored.from !== room || !accounts) return;
-  // After every member is indexed, so that whoever takes the room over is known.
-  for (const m of members) if (!(await accounts.exists(m.account!))) await accounts.leave(m.account!);
+  if (restored.from !== room || !accounts) return [];
+  const gone: typeof members = [];
+  for (const m of members) if (!(await accounts.exists(m.account!))) gone.push(m);
+  // A missing account doesn't prove a deletion: the accounts database may be older than the room.
+  // So they are taken out only if the room keeps an owner who has an account: its own, or (the
+  // owner being one of the missing) another member with one. Else it could be handed to nobody
+  // and deleted, or everyone taken out.
+  const owner = members.find((m) => m.role === 'owner');
+  if (!owner || gone.length === members.length) return gone.map((m) => ({ member: m.id, account: m.account!, role: m.role }));
+  // The owner last, so that the room passes to someone whose account is there.
+  gone.sort((a, b) => Number(a === owner) - Number(b === owner));
+  for (const m of gone) await accounts.leave(m.account!);
+  return [];
+}
+
+/** A deleted account's member leaves one room, and the index hears what the room did. */
+export async function leaveRoom(index: RoomIndex, internal: RoomInternal, room: string, member: string, account: string): Promise<void> {
+  const out = await internal(room, 'account-deleted', account);
+  if (out.deleted) return again(() => index.deleted(room));
+  // The owner first: until the member is off the list, a retry comes back to this room.
+  if (typeof out.owner === 'string') await again(() => index.roles(room, [{ id: out.owner as string, role: 'owner' }]));
+  await again(() => index.removed(room, member));
 }
 
 /** Ask one room to do something for an account (the Durable Object's /internal/ paths). Throws when the room fails. */
@@ -448,16 +468,7 @@ export function roomHooks(index: RoomIndex, internal: RoomInternal) {
       return { rooms };
     },
     async deleting(account: string): Promise<void> {
-      for (const r of await index.roomsOf(account)) {
-        const out = await internal(r.room, 'account-deleted', account);
-        if (out.deleted) {
-          await again(() => index.deleted(r.room));
-          continue;
-        }
-        // The owner first: until the member is off the list, a retry comes back to this room.
-        if (typeof out.owner === 'string') await again(() => index.roles(r.room, [{ id: out.owner as string, role: 'owner' }]));
-        await again(() => index.removed(r.room, r.member));
-      }
+      for (const r of await index.roomsOf(account)) await leaveRoom(index, internal, r.room, r.member, account);
     },
   };
 }
