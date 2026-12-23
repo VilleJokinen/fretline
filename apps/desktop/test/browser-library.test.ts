@@ -192,14 +192,37 @@ describe('BrowserLibrary', () => {
     await lib.rename(e.id, 'Renamed');
     await lib.saveSong(e.id, songJson('From Song info', 2), 2, false);
     expect(await shown()).toBe('From Song info');
-    // Songs renamed by an older version have the name only on the record: a save that leaves the title alone keeps it.
+    // Songs renamed by an older version have the name only on the record: they read with it, and a
+    // save that leaves the title alone keeps it.
     const files = idb.stores.get('files')!;
     files.set(e.id, { ...(files.get(e.id) as object), title: 'Record only' });
-    await lib.saveSong(e.id, songJson('From Song info', 3), 3, false);
+    expect(titleOf((await lib.read(e.id))!.data)).toBe('Record only');
+    await lib.saveSong(e.id, songJson('Record only', 3), 3, false);
     expect(await shown()).toBe('Record only');
     // Renaming it again writes the name into the song.
     await lib.rename(e.id, 'Healed');
     expect(titleOf((await lib.read(e.id))!.data)).toBe('Healed');
+  });
+
+  // Up to v0.13.0 a rename changed the record only, and the file kept the old title.
+  test('a song renamed by an older version reads, saves and keeps its history under the new name', async () => {
+    const lib = new BrowserLibrary();
+    const original = songJson('Old name', 1);
+    const e = await lib.add('a.json', bytes(original));
+    const files = idb.stores.get('files')!;
+    const record = () => files.get(e.id) as { bytes: Uint8Array };
+    files.set(e.id, { ...record(), title: 'New name' });
+    const read = async () => (await lib.read(e.id))!.data;
+    expect(titleOf(await read())).toBe('New name');
+    // Reading writes nothing.
+    expect(new TextDecoder().decode(record().bytes)).toBe(original);
+    await lib.saveSong(e.id, songJson('New name', 1), 1, false);
+    expect(titleOf(record().bytes)).toBe('New name');
+    expect(titleOf(await lib.readRevision(e.id, 1))).toBe('New name');
+    // The file's earlier title can be given back.
+    await lib.saveSong(e.id, songJson('Old name', 2), 2, false);
+    expect((await lib.list()).find((x) => x.id === e.id)?.title).toBe('Old name');
+    expect(titleOf(await read())).toBe('Old name');
   });
 
   test('remove takes the song out and the undo puts the same file back', async () => {

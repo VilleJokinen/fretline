@@ -73,6 +73,7 @@ import type { RemovedNote } from './editor/removed.ts';
 import { checkImport } from './library/importCheck.ts';
 import {
   buildBundle,
+  nameFromBundle,
   bundleFileName,
   bundleManifest,
   importName,
@@ -1684,10 +1685,11 @@ export class App {
     if (!check.ok) throw new Error(check.reason);
     let entry = await this.library.add(name, b.song.bytes);
     this.markOwnWrite(entry.id);
-    // Song JSON keeps its title in the file; other formats take the bundle's (the sharer may have renamed it).
-    if (entry.format !== 'json' && (b.song.title !== entry.title || b.song.artist)) {
-      await this.library.rename(entry.id, b.song.title, b.song.artist);
-      entry = { ...entry, title: b.song.title, artist: b.song.artist };
+    // The sharer may have renamed it outside the file.
+    const named = nameFromBundle(b.song, entry);
+    if (named) {
+      await this.library.rename(entry.id, named.title, named.artist);
+      entry = { ...entry, ...named };
     }
     const left: string[] = [];
     let takes = 0;

@@ -410,6 +410,25 @@ function renameSongJson(f: StoredFile, title: string, artist?: string): Pick<Sto
   };
 }
 
+/**
+ * A song as the list names it. Up to v0.13.0 the browser build renamed a song on its record only,
+ * so the file still holds the old title, and everything made from the file (sharing, export,
+ * backup, the editor) would bring that title back. Reads go through this; the record itself is
+ * rewritten only by the next save.
+ */
+function asNamed(f: StoredFile): StoredFile {
+  // A record named after its file was never renamed: the title in the file counts.
+  if (f.format !== 'json' || !f.title || f.title === baseName(f.name) || f.title.length > MAX_TITLE) return f;
+  try {
+    const song = JSON.parse(new TextDecoder().decode(f.bytes)) as { meta?: { title?: unknown } };
+    if (!song.meta || typeof song.meta !== 'object' || song.meta.title === f.title) return f;
+    song.meta.title = f.title;
+    return { ...f, bytes: new TextEncoder().encode(JSON.stringify(song, null, 2) + '\n') };
+  } catch {
+    return f; // not JSON: the validator says so on open
+  }
+}
+
 /** Why the browser refused a write, in words: a full disk is the one people meet. */
 const storageError = (e: DOMException | null): Error =>
   e?.name === 'QuotaExceededError'
@@ -534,7 +553,7 @@ export class BrowserLibrary implements LibraryBackend {
     const b = builtins.get(id);
     if (b) return { entry: b.entry, data: b.text };
     const f = await idb<StoredFile | undefined>('readonly', (s) => s.get(id));
-    return f ? { entry: this.entryOf(f), data: f.bytes } : null;
+    return f ? { entry: this.entryOf(f), data: asNamed(f).bytes } : null;
   }
 
   async add(name: string, data: Uint8Array): Promise<SongEntry> {
@@ -560,8 +579,9 @@ export class BrowserLibrary implements LibraryBackend {
   async rename(id: string, title: string, artist?: string): Promise<void> {
     title = title.trim();
     artist = artist?.trim() || undefined;
-    await changeFile(id, (f) => {
-      if (!f) return null;
+    await changeFile(id, (stored) => {
+      if (!stored) return null;
+      const f = asNamed(stored);
       const renamed = f.format === 'json' ? renameSongJson(f, title, artist) : null;
       return !renamed && f.title === title && f.artist === artist ? null : { ...f, ...renamed, title, artist };
     });
@@ -569,8 +589,9 @@ export class BrowserLibrary implements LibraryBackend {
 
   /** Like the desktop app: the first save of an edit session keeps the old version in the song's history. */
   async saveSong(id: string, json: string, baseRevision: number, squash: boolean): Promise<number> {
-    await changeFile(id, (f) => {
-      if (!f || f.format !== 'json') throw new Error(`only ${PRODUCT_NAME} songs can be edited`);
+    await changeFile(id, (file) => {
+      if (!file || file.format !== 'json') throw new Error(`only ${PRODUCT_NAME} songs can be edited`);
+      const f = asNamed(file);
       const old = (JSON.parse(new TextDecoder().decode(f.bytes)) as { meta?: { revision?: unknown; title?: unknown } }).meta;
       const stored = typeof old?.revision === 'number' && old.revision >= 1 ? old.revision : 1;
       if (stored !== baseRevision) throw new Error(`E_CONFLICT: song is at revision ${stored}, the edit is based on ${baseRevision}`);
