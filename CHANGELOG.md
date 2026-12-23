@@ -130,6 +130,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - Download my data also lists a pending sign-in code, Polar customer ids, a recording quota set by support, and in each room the signed-in devices and the invite links you made.
 - Shared songs: when the owner removes one song, only that song goes for the band, not every song in it, and the question says so. Leaving a band takes all its songs from your list at once.
 - Shared songs: a copy you make, and the copy you keep when you leave the band or a song is taken out of it, has your last edits, and the takes and backing tracks on your computer. A song you share takes its backing tracks along, and your own copy stays if they or the takes can't be copied.
+- Shared songs: edits typed just before the connection dropped are no longer lost when you open another song before it is back; they are sent when it returns.
 - Share a song you don't have open: it no longer says that only its own songs can be shared.
 - A backing track that can't be decoded is tried once, instead of again and again while the song is open.
 - Shared songs: with several bandmates typing in a long song, the tab no longer falls further and further behind. Edits that arrive while the score is being drawn are shown together in the next drawing, so with five people in a 300-bar song an edit is on screen in about half a second (it could take 20 seconds).
