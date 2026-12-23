@@ -50,6 +50,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Changed
 
+- Importing a song file over 32 MB is refused with a message, the same limit as for the song inside a `.fretline` file.
 - A new user starting in a narrow window (under 1100 px) sees the song list over the demo, instead of no list at all.
 - A new library opens the Glass Harbor demo instead of a technique sheet, and lists the playable demos before the technique sheets.
 - The desktop welcome dialog starts with opening a demo or importing a file; better sounds and connecting Claude follow, both marked optional.
