@@ -708,6 +708,7 @@ export class App {
 
     p.onSoundFontProgress.on((v) => (this.soundFontProgress = v));
     const soundsIn = () => {
+      if (this.toast === this.soundsProblem.text) this.toast = null;
       this.soundFontReady = true;
       this.soundFontFailed = false;
     };
@@ -1421,10 +1422,19 @@ export class App {
 
   /** Edit on an example song: add a copy to the library ("<title> (copy)") and edit that. */
   async copyExampleToEdit(title: string, song: Song): Promise<void> {
+    if (await this.copyExample(title, song, true)) this.notify(`Editing a copy of ${title}; the demo stays as it was.`);
+  }
+
+  /** Record on an example song: a copy in the library can hold takes. */
+  private async copyExampleToRecord(title: string, song: Song): Promise<void> {
+    if (await this.copyExample(title, song, false)) this.notify('Here’s a copy that can hold recordings. Press Record when you’re ready.');
+  }
+
+  private copyExample(title: string, song: Song, edit: boolean): Promise<boolean> {
     const copy = structuredClone($state.snapshot(song)) as Song;
     const { revision: _r, updatedBy: _u, editedBy: _e, ...meta } = copy.meta as Song['meta'] & Record<string, unknown>;
     copy.meta = { ...meta, title: `${title} (copy)`.slice(0, 120) } as Song['meta'];
-    if (await this.addSong(copy, `Couldn’t copy ${title}`)) this.notify(`Editing a copy of ${title}; the demo stays as it was.`);
+    return this.addSong(copy, `Couldn’t copy ${title}`, { edit });
   }
 
   /** Create a blank Song JSON song from the New song dialog, open it and start editing. */
@@ -1437,7 +1447,7 @@ export class App {
   async addSong(
     song: Song,
     failure = 'Couldn’t add the song',
-    { audioFrom, open = true }: { audioFrom?: string; open?: boolean } = {},
+    { audioFrom, open = true, edit = true }: { audioFrom?: string; open?: boolean; edit?: boolean } = {},
   ): Promise<boolean> {
     const slug =
       song.meta.title
@@ -1451,7 +1461,7 @@ export class App {
       if (lost) this.notify(`${song.meta.title} was copied without all its takes and backing tracks: ${lost}`);
       await this.refreshLibrary();
       if (!open) return true;
-      this.editWhenLoaded = true;
+      this.editWhenLoaded = edit;
       await this.open(entry);
       return true;
     } catch (e) {
@@ -3104,6 +3114,13 @@ export class App {
       return;
     }
     if (rec.status !== 'idle') return;
+    const demo = this.current?.source === 'builtin' ? this.current : null;
+    const song = this.songData;
+    if (demo && song)
+      return this.notify('Demo songs can’t hold recordings. Record on a copy of this one, or on a song of your own.', {
+        label: 'Make a copy',
+        run: () => void this.copyExampleToRecord(demo.title, song),
+      });
     if (!this.requirePro('recording')) return;
     if (this.editing) this.setMode('play');
     await rec.setOpen(true);

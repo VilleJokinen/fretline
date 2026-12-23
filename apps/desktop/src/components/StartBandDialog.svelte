@@ -6,6 +6,7 @@
   import type { App } from '../app.svelte.ts';
   import { checkoutUrl } from '../account/checkout.ts';
   import { bandsPriceText, hasBands } from '../account/prices.ts';
+  import { focusNextStep } from '../platform/focus.ts';
   import SignInForm from './SignInForm.svelte';
 
   let { app }: { app: App } = $props();
@@ -64,6 +65,7 @@
     shared.errorNeeds = null;
     shared.error = null;
     await account.restore();
+    await focusNextStep(dlg);
   }
 </script>
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { focusAfterDialog } from '../platform/focus.ts';
   import type { App } from '../app.svelte.ts';
   import BandButton from './BandButton.svelte';
   import { bindingLabel, DEFAULT_SHORTCUTS, type Action } from '../shortcuts/shortcuts.ts';
@@ -48,7 +49,11 @@
       items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus();
     }
   }
+  let menuWasOpen = false;
   $effect(() => {
+    // Picking a track or Escape removes the menu that had the focus: on to the score, where the editing keys work.
+    if (!app.editMenuOpen && menuWasOpen) focusAfterDialog();
+    menuWasOpen = app.editMenuOpen;
     if (app.editMenuOpen) queueMicrotask(() => document.querySelector<HTMLButtonElement>('.edit-menu .mi.sel, .edit-menu .mi')?.focus());
   });
 

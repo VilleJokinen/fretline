@@ -3,6 +3,7 @@
   as Settings → Account (docs/28), without leaving what you were doing.
 -->
 <script lang="ts">
+  import { focusNextStep } from '../platform/focus.ts';
   import type { App } from '../app.svelte.ts';
 
   let { app, why }: { app: App; why: string } = $props();
@@ -30,7 +31,10 @@
     <form
       onsubmit={async (e) => {
         e.preventDefault();
-        if (await account.verify(code)) code = '';
+        const dialog = (e.currentTarget as HTMLElement).closest('dialog');
+        if (!(await account.verify(code))) return;
+        code = '';
+        await focusNextStep(dialog);
       }}
     >
       <!-- svelte-ignore a11y_autofocus -->

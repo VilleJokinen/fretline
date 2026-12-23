@@ -30,6 +30,7 @@
   import UpdateBanner from './components/UpdateBanner.svelte';
   import ZoomControl from './components/ZoomControl.svelte';
   import ContextMenu from './components/ContextMenu.svelte';
+  import { focusAfterDialog, focusScore } from './platform/focus.ts';
   import Lazy from './components/Lazy.svelte';
   import { keepsNativeMenu } from './menus/menu.ts';
   import { isTauri } from '@tauri-apps/api/core';
@@ -132,6 +133,7 @@
 </script>
 
 <svelte:document
+  onclosecapture={focusAfterDialog}
   onfullscreenchange={() => {
     // Leaving browser fullscreen another way (holding Esc, browser UI) also leaves practice mode.
     if (!document.fullscreenElement && app.practiceMode) app.practiceMode = false;
@@ -154,7 +156,7 @@
   ondrop={onDrop}
 />
 
-<a class="skip" href="#score" onclick={(e) => { e.preventDefault(); document.getElementById('score')?.focus(); }}>Skip to score</a>
+<a class="skip" href="#score" onclick={(e) => { e.preventDefault(); focusScore(); }}>Skip to score</a>
 <div
   class="app"
   class:no-library={!showLibrary || narrow}
@@ -220,7 +222,7 @@
     <div class="stage">
       {#if app.soundFontFailed}
         <div class="status failed" role="alert">
-          {app.soundsProblem.text} <button onclick={() => app.retrySounds()}>{app.soundsProblem.label}</button>
+          {app.soundsProblem.text} <button onclick={() => (focusScore(), app.retrySounds())}>{app.soundsProblem.label}</button>
         </div>
       {:else if !app.soundFontReady}
         <div class="status">Loading sounds… {Math.round(app.soundFontProgress * 100)} %</div>

@@ -67,7 +67,10 @@
     e.preventDefault();
     const b = Math.round(bar);
     if (!text.trim() || b < 1 || b > barCount) return;
-    if (sh.addNote(b - 1, track || null, text)) text = '';
+    if (!sh.addNote(b - 1, track || null, text)) return;
+    text = '';
+    // Add note is disabled again: be ready for the next one.
+    input?.focus();
   }
 
   function goTo(n: NoteInfo) {
