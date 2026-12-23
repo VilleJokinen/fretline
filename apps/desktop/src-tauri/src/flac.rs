@@ -458,15 +458,19 @@ fn pcm_to_wav(sample_rate: u32, bits: u16, planes: &[Vec<i32>]) -> Vec<u8> {
     v
 }
 
+/// Samples in all channels together, as in the browser build (src/recording/flac.ts): 93 minutes of
+/// mono at 48 kHz. A FLAC file of a few kilobytes can ask for far more than memory holds.
+const MAX_SAMPLES: usize = 1 << 28;
+
 /// Decode a FLAC stream (16 or 24-bit) to the WAV bytes a take is stored as. A stream that ends
 /// before the length its STREAMINFO gives is an error, so a cut-off download isn't kept.
 pub fn flac_to_wav(flac: &[u8]) -> Result<Vec<u8>, String> {
     // A panic in the decoder library is an error for this take, not for the app.
-    std::panic::catch_unwind(|| decode_flac(flac))
+    std::panic::catch_unwind(|| decode_flac(flac, MAX_SAMPLES))
         .unwrap_or_else(|_| Err("the audio decoder could not read this take".into()))
 }
 
-fn decode_flac(flac: &[u8]) -> Result<Vec<u8>, String> {
+fn decode_flac(flac: &[u8], max_samples: usize) -> Result<Vec<u8>, String> {
     if !is_flac(flac) {
         return Err("not a FLAC file".into());
     }
@@ -486,6 +490,9 @@ fn decode_flac(flac: &[u8]) -> Result<Vec<u8>, String> {
         return Err(format!("takes are 16 or 24-bit, not {bits}-bit"));
     }
     let channels = params.channels.ok_or("FLAC has no channels")?.count();
+    if !(1..=2).contains(&channels) {
+        return Err(format!("takes are mono or stereo, not {channels} channels"));
+    }
     let rate = params.sample_rate.ok_or("FLAC has no sample rate")?;
     let total = params.n_frames;
     let mut dec = FlacDecoder::try_new(&params, &DecoderOptions::default())
@@ -503,6 +510,9 @@ fn decode_flac(flac: &[u8]) -> Result<Vec<u8>, String> {
         match dec.decode(&packet).map_err(|e| format!("bad FLAC: {e}"))? {
             // symphonia scales samples up to the full i32 range.
             AudioBufferRef::S32(buf) => {
+                if (planes[0].len() + buf.frames()) * channels > max_samples {
+                    return Err("this take is longer than a take can be".into());
+                }
                 for (c, plane) in planes.iter_mut().enumerate() {
                     plane.extend(buf.chan(c).iter().map(|s| s >> shift));
                 }
@@ -713,5 +723,46 @@ mod tests {
             w.len()
         );
         assert_eq!(flac_to_wav(&f).unwrap(), w);
+    }
+
+    /// Mono 24-bit FLAC of `frames` blocks of 65,535 silent samples: about 15 bytes a block.
+    fn silence(frames: u32) -> Vec<u8> {
+        const BS: u16 = u16::MAX;
+        let mut f = b"fLaC".to_vec();
+        f.extend([0x80, 0, 0, 34]); // STREAMINFO, the only block
+        f.extend(BS.to_be_bytes());
+        f.extend(BS.to_be_bytes());
+        f.extend([0; 6]); // frame sizes unknown
+        // 48 kHz, 1 channel, 24 bits, length unknown.
+        f.extend(((48_000u64 << 44) | (23 << 36)).to_be_bytes());
+        f.extend([0; 16]); // no MD5
+        for n in 0..frames {
+            let start = f.len();
+            f.extend([0xff, 0xf8, 0x70, 0x0c]);
+            let mut utf8 = [0; 4];
+            f.extend(char::from_u32(n).unwrap().encode_utf8(&mut utf8).as_bytes());
+            f.extend((BS - 1).to_be_bytes());
+            f.push(crc8(&f[start..]));
+            f.extend([0; 4]); // a constant subframe of zero
+            f.extend(crc16(&f[start..]).to_be_bytes());
+        }
+        f
+    }
+
+    #[test]
+    fn a_small_file_that_unpacks_past_the_limit_is_refused() {
+        let f = silence(10);
+        assert!(f.len() < 200);
+        let e = decode_flac(&f, 9 * 65_535).unwrap_err();
+        assert!(e.contains("longer than a take can be"), "{e}");
+        assert_eq!(decode_flac(&f, 10 * 65_535).unwrap().len(), 44 + 10 * 65_535 * 3);
+    }
+
+    /// The server takes a WAV of 90 MB at most (31 minutes), well inside the limit.
+    #[test]
+    fn the_longest_shared_take_opens() {
+        let blocks = 90_000_000 / 3 / 65_535 + 1;
+        let wav = flac_to_wav(&silence(blocks)).unwrap();
+        assert!(wav.len() >= 90_000_000);
     }
 }
