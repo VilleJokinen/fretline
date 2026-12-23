@@ -156,6 +156,16 @@ const SCHEMA = [
   'CREATE INDEX IF NOT EXISTS log_id ON log (song, id)',
 ];
 
+/** The room's tables, made or brought up to date: in a new room, and in one whose storage a delete wiped. */
+export function createRoomTables(sql: Sql): void {
+  for (const q of SCHEMA) sql.exec(q);
+  // docs/29: members are tied to accounts. Rooms made before that get the column here.
+  if (!sql.exec('PRAGMA table_info(members)').some((c) => c.name === 'account')) sql.exec('ALTER TABLE members ADD COLUMN account TEXT');
+  // Pruning: batches up to `floor` are gone; the song can be shown as it was at `floor` or later.
+  if (!sql.exec('PRAGMA table_info(songs)').some((c) => c.name === 'floor'))
+    sql.exec('ALTER TABLE songs ADD COLUMN floor INTEGER NOT NULL DEFAULT 0');
+}
+
 const toMember = (r: Row): Member => ({ id: r.id as string, name: r.name as string, color: r.color as string, role: r.role as Role });
 
 export class Room {
@@ -169,12 +179,7 @@ export class Room {
   ) {
     this.maxMembers = opts.members ?? LIMITS.members;
     this.historyMs = opts.historyMs ?? LIMITS.historyDays * 86_400_000;
-    for (const q of SCHEMA) sql.exec(q);
-    // docs/29: members are tied to accounts. Rooms made before that get the column here.
-    if (!sql.exec('PRAGMA table_info(members)').some((c) => c.name === 'account')) sql.exec('ALTER TABLE members ADD COLUMN account TEXT');
-    // Pruning: batches up to `floor` are gone; the song can be shown as it was at `floor` or later.
-    if (!sql.exec('PRAGMA table_info(songs)').some((c) => c.name === 'floor'))
-      sql.exec('ALTER TABLE songs ADD COLUMN floor INTEGER NOT NULL DEFAULT 0');
+    createRoomTables(sql);
   }
 
   /** False when the owner's Bands has lapsed (set by the Worker on every call; docs/29 §7). */
