@@ -47,6 +47,13 @@ test('the switch, the list, and a plan that ended', async ({ browser }) => {
   const row = dialog.getByRole('listitem').filter({ hasText: 'Harbor Riff' });
   await expect(row).toContainText(/\d+ KB · backed up .* · on this device/);
 
+  // With copies in the account, Settings → Backup no longer says the songs are only here.
+  const sections = dialog.getByRole('navigation', { name: 'Settings sections' });
+  await sections.getByRole('button', { name: 'Backup', exact: true }).click();
+  await expect(dialog.getByText('Cloud backup keeps copies of your own songs')).toBeVisible();
+  await expect(dialog.getByText('Your songs are kept in this browser only.')).toHaveCount(0);
+  await sections.getByRole('button', { name: 'Account', exact: true }).click();
+
   // Off asks first; Cancel changes nothing.
   await sw.click();
   await expect(sw).toBeChecked();

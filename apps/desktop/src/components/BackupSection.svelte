@@ -3,9 +3,10 @@
   // the browser has promised to keep them, and backing the library up to one file and back.
   import { lastBackupLabel, BACKUP_EXT, isStandalone, safariMayPurge } from '../library/backup.ts';
   import type { BackupSession } from '../library/backupSession.svelte.ts';
+  import type { CloudBackup } from '../account/backup.svelte.ts';
   import { PRODUCT_NAME } from '../product.ts';
 
-  let { backup }: { backup: BackupSession } = $props();
+  let { backup, cloud }: { backup: BackupSession; cloud: CloudBackup } = $props();
   let picker = $state<HTMLInputElement>();
   let asked = $state(false);
 
@@ -31,10 +32,17 @@
   }
 </script>
 
-<p class="warn-box">
-  <strong>Your songs are kept in this browser only.</strong> Clearing its browsing data (cookies and site data) deletes them, and so does
-  removing the site's data in the browser's settings. Back up to a file now and then, and keep it somewhere safe.
-</p>
+{#if cloud.keeping}
+  <p class="sub">
+    Cloud backup keeps copies of your own songs in your account. Recordings are not included: they are kept in this browser only, and
+    clearing its browsing data (cookies and site data) deletes them. A backup file can hold them too.
+  </p>
+{:else}
+  <p class="warn-box">
+    <strong>Your songs are kept in this browser only.</strong> Clearing its browsing data (cookies and site data) deletes them, and so does
+    removing the site's data in the browser's settings. Back up to a file now and then, and keep it somewhere safe.
+  </p>
+{/if}
 
 {#if safari}
   <p class="warn-box" data-testid="safari-purge">

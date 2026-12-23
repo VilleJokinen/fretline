@@ -209,6 +209,11 @@ export class CloudBackup {
     return this.ready && this.on && this.available && id !== null && !this.told.includes(id);
   }
 
+  /** This device's songs have a copy in the account, so they aren't only here. */
+  get keeping(): boolean {
+    return this.ready && this.on && this.available && !this.error && this.lastBackup !== null;
+  }
+
   dismissTold(): void {
     const id = this.accountId();
     if (!id || this.told.includes(id)) return;

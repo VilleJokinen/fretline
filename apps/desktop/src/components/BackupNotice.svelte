@@ -30,7 +30,7 @@
       >
     </div>
   </div>
-{:else if backup?.notice}
+{:else if backup?.notice && !cloud.keeping}
   <div class="notice" role="status" data-testid="backup-notice">
     {#if backup.notice === 'warn'}
       <p><strong>Songs are saved in this browser only.</strong> Clearing its browsing data deletes them. Back up now and then.</p>
