@@ -83,7 +83,6 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Fixed
 
-- Browser version: closing or reloading the tab now asks first while edits to a shared song haven't reached the band, instead of dropping them. Restoring a file that isn't a backup says so in plain words.
 - A damaged audio file that trips up the decoder no longer closes the app: the import of that file fails with a message and everything else keeps working. The setup download is about 1.5 MB larger.
 - Your edits are harder to lose. When a song can't be saved (a full disk, or a browser out of space), the app says so and keeps your edits: opening another song asks first instead of dropping them, and they are saved once there is room. In the browser, edits made just before the tab closes are saved the next time you open it, two tabs editing one song keep both versions, and closing a tab while a take records asks first.
 - Record no longer gives up at once ("playback stopped too soon") just after the song changed, for example when a bandmate’s change had just arrived.
@@ -170,6 +169,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - Sync server with accounts: shared takes downloaded from the server came back corrupted (binary audio was read as text on its way through the room gate). They now pass through untouched, without holding the whole file in memory.
 - Sync server: a room that didn't change is copied to the backups weekly, as intended, not every day. Handing a room over or a rename of the same length now counts as a change.
 - Sync server: someone removed from a band can no longer use up its limits for invites, shared takes and old versions for the rest of the day.
+- Browser version: closing or reloading the tab now asks first while edits to a shared song haven't reached the band, instead of dropping them. Restoring a file that isn't a backup says so in plain words.
 
 ### Removed
 
