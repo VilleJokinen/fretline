@@ -129,8 +129,8 @@ Not done yet: code signing (unsigned builds and server binaries trigger SmartScr
 Installed apps update themselves with the [Tauri updater](https://v2.tauri.app/plugin/updater/):
 
 - About 4 s after startup (Settings → Updates → "Check for updates at startup", on by default) the Rust shell fetches `latest.json` from the hosts in `downloads.json`, in order ([Download hosts](#download-hosts)); today that is only `https://github.com/VilleJokinen/fretline/releases/latest/download/latest.json`. A newer version shows a banner with the release's change lines: **Update and restart**, **Later**, or **Skip this version** (stored as `updates.skipVersion`; Settings → **Check now** still offers it).
-- **Update and restart** ends the practice session (stats are flushed), downloads the update for the way the app was installed, checks its signature against `plugins.updater.pubkey` in `tauri.conf.json`, and installs it: on Windows the MSI or NSIS installer in passive mode (`windows-x86_64-msi` or `-nsis`, falling back to `windows-x86_64` = NSIS). The app then restarts. macOS and Linux installs stay on 0.13.0: newer releases have nothing for them.
-- At the next start the app replaces an installed standalone MCP server from another version with its own ([05](05-mcp-server.md#claude-code)).
+- **Update and restart** downloads the update for the way the app was installed and checks its signature against `plugins.updater.pubkey` in `tauri.conf.json`. Then it saves what the window's close would save (unsaved edits, practice stats, settings), since the installer ends the app without any close handler, and installs: on Windows the MSI or NSIS installer in passive mode (`windows-x86_64-msi` or `-nsis`, falling back to `windows-x86_64` = NSIS). The app then restarts. It waits while a take is recording or an edit to the open shared song hasn't reached the server. macOS and Linux installs stay on 0.13.0: newer releases have nothing for them.
+- When something fails (no network, a server error, a broken or foreign `latest.json`, a cut-off or wrongly signed installer, a full disk) the banner says why, the app carries on and the button tries again. A host that stays silent for 60 s counts as failed. `updater_tests.rs` covers these against a local server and a key made for the test.
 - Debug builds never check or install updates.
 - `0.1.0` has no updater: users of it install the next version by hand once.
 
@@ -161,7 +161,7 @@ Moving off GitHub, in order:
 
 1. Buy the domain, create the R2 bucket with a custom domain, and fill it with the existing tags' files (at least the latest release and the sound pack).
 2. Set `primary` (for example `https://downloads.example.com`), update the updater endpoints in `tauri.conf.json`, and release. That release goes to both hosts.
-   Make sure `<primary>/latest.json` answers before the release: the updater moves on to GitHub when a host is down or answers an error, but not when it answers 200 with something that isn't `latest.json` (a parked-domain page, say). That error ends the check.
+   Make sure `<primary>/latest.json` answers before the release. The app moves on to GitHub when a host is down, answers an error or answers something that isn't `latest.json` (a parked-domain page, say), but an old `latest.json` left on the own host is believed.
 3. Wait until most installs run that release (or later) before the repo goes private: a private repo's release files answer 404 without a login. See [what old copies need](#what-old-copies-need).
 4. Drop the GitHub entry only in a later release, once nothing reads it.
 

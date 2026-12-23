@@ -273,13 +273,17 @@ export class TauriRuntime implements RuntimeBridge {
     return invoke<UpdateInfo | null>('update_check');
   }
 
-  async installUpdate(onProgress: (p: UpdateProgress) => void): Promise<void> {
+  async downloadUpdate(onProgress: (p: UpdateProgress) => void): Promise<void> {
     const unlisten = await listen<UpdateProgress>('update:progress', (e) => onProgress(e.payload));
     try {
-      await invoke('update_install');
+      await invoke('update_download');
     } finally {
       unlisten();
     }
+  }
+
+  installUpdate(): Promise<void> {
+    return invoke('update_install');
   }
 
   sharedWrite(id: string, text: string): Promise<void> {
