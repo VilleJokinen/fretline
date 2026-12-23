@@ -146,6 +146,16 @@ describe('deleting the account', () => {
     expect(w.find('"name":"alice"')).toEqual([]);
   });
 
+  test('a purchase event that arrives afterwards doesn’t bring the email back', async () => {
+    const a = await set();
+    await deleteAccount(w, a.alice);
+    await w.polar('subscription.updated', a.bandsSub());
+    await w.polar('subscription.canceled', { ...a.bandsSub(), status: 'canceled' });
+    expect(w.find(ALICE)).toEqual([]);
+    const again = await w.signIn(ALICE);
+    expect((await w.call('GET', '/api/account', { token: again.token })).body.account).toMatchObject({ pro: false, bandsUntil: null });
+  });
+
   test('a room restored from an older backup doesn’t bring the account back', async () => {
     const a = await set();
     const { body } = await w.admin(`/admin/rooms/${a.owned.room}/backup`);

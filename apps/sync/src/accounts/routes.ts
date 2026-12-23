@@ -62,6 +62,7 @@ export async function accountsFor(env: AccountsEnv, blobs: Blobs | null = null):
     beforeDelete: async (id) => {
       await new Backups(db, blobs).deleteAll(id);
       await new RoomIndex(db).forgetAccount(id);
+      await new Billing(db).forgetAccount(id);
     },
     mailer: mailer(env),
     signer: s,
