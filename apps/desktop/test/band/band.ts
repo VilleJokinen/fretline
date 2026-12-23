@@ -92,7 +92,7 @@ interface Unsent {
   // What it hands over only goes back into a connection. `never` fits whatever type the app gives it.
   take(id: string): never[];
 }
-const Unsent = (client as { Unsent?: new () => Unsent }).Unsent;
+const Unsent = (client as unknown as { Unsent?: new () => Unsent }).Unsent;
 const Connection = SharedConnection as unknown as new (
   ...args: [...ConstructorParameters<typeof SharedConnection>, carried?: never[]]
 ) => SharedConnection;
