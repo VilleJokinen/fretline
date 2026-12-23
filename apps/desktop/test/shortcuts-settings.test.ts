@@ -55,12 +55,18 @@ describe('shortcuts', () => {
 });
 
 describe('settings', () => {
+  test('the theme follows the system only when nothing was saved yet', () => {
+    expect(mergeSettings(undefined).theme).toBe('system');
+    expect(mergeSettings({}).theme).toBe('dark');
+    for (const theme of ['dark', 'light', 'system'] as const) expect(mergeSettings({ theme }).theme).toBe(theme);
+  });
+
   test('garbage falls back to defaults', () => {
     // The profile id is random, so compare with it set aside.
     const noProfile = (s: ReturnType<typeof mergeSettings>) => ({ ...s, profile: DEFAULT_SETTINGS.profile });
     expect(noProfile(mergeSettings(undefined))).toEqual(DEFAULT_SETTINGS);
     expect(noProfile(mergeSettings('nope'))).toEqual(DEFAULT_SETTINGS);
-    expect(noProfile(mergeSettings({ theme: 'neon', audio: { latencyOffsetMs: 'x' } }))).toEqual(DEFAULT_SETTINGS);
+    expect(noProfile(mergeSettings({ theme: 'neon', audio: { latencyOffsetMs: 'x' } }))).toEqual({ ...DEFAULT_SETTINGS, theme: 'dark' });
   });
 
   test('a missing profile gets a generated id, a stored one is kept', () => {

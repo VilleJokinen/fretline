@@ -284,7 +284,7 @@ When the server has accounts, the Worker checks the session before a room sees a
 
 ## Cloud backup
 
-Signed-in Pro or Bands accounts back up their own library songs (not the examples, not shared songs) so a new computer or a cleared browser gets them back. Code: `src/backup/`; the app side is `apps/desktop/src/account/backup.svelte.ts`. The list is in D1 (`backup_songs`, `backup_takes`), the bytes in the takes bucket under `backup/<account>/…`. Every call needs the session.
+Signed-in Pro or Bands accounts back up their own library songs (not the examples, not shared songs) so a new computer or a cleared browser gets them back. Code: `src/backup/`; the app side is `apps/desktop/src/account/backup.svelte.ts`. The list is in D1 (`backup_songs`, `backup_takes`), the bytes in the takes bucket under `backup/<account>/…`. Every upload is a file of its own there, noted in `backup_files`, and becomes the song's or take's file in one transaction that checks the version, the quota and the song once more: of two devices saving at once, one gets the `409`. Files left by a stopped Worker go with the daily purge. Every call needs the session.
 
 | Call | Body | Returns |
 |---|---|---|
