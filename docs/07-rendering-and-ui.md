@@ -1,5 +1,7 @@
 # 07 — Rendering & UI
 
+> How the app looks is in [38 — Design](38-design.md). The layouts on this page change step by step with the [redesign](design/); each step updates its part here.
+
 ## Layout
 
 ```

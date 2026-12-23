@@ -38,6 +38,7 @@
 | 35 | [The pilot](35-pilot.md) | Guide for the first bands using shared songs (start, invite, record, feedback, what isn't finished), and reading the weekly counts |
 | 36 | [Incidents](36-incidents.md) | What to do when the sync server fails, data is lost or a secret leaks; personal data breaches and the 72-hour notice; templates |
 | 37 | [Renaming the product](37-renaming.md) | One setting for the display name, which identifiers stay and why, what an installed copy needs, step-by-step checklist |
+| 38 | [Design](38-design.md) | How the app looks: colours, the colour of each song part, type, sizes, buttons, menus, names, what done means. The steps that build it are in [design/](design/) |
 | – | [Setup guide](setup-guide.md) | Step-by-step: Claude Desktop, MCP extension, better sounds |
 | – | [Help pages](help/) | For users, ready for the website: audio interfaces tried so far, exporting songs, recording troubleshooting |
 | — | [ADRs](adr/) | Architecture decision records |
