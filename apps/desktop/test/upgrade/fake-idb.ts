@@ -28,6 +28,18 @@ export function fakeIndexedDB() {
           onabort: undefined as (() => void) | undefined,
           abort: () => void (aborted = true),
           objectStore: () => ({
+            openCursor: () => {
+              const req: { result?: unknown; onsuccess?: () => void } = {};
+              const keys = [...data.keys()].sort();
+              const step = () =>
+                queued.push(() => {
+                  const key = keys.shift();
+                  req.result = key === undefined ? null : { value: clone(data.get(key)), continue: step };
+                  req.onsuccess?.();
+                });
+              step();
+              return req;
+            },
             getAll: () => inTx(() => [...data.values()].map(clone)),
             get: (id: string) => inTx(() => (data.has(id) ? clone(data.get(id)) : undefined)),
             put: (v: { id: string }) => inTx(() => void data.set(v.id, clone(v))),

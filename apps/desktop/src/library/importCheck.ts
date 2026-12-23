@@ -6,8 +6,9 @@
  */
 import { validate } from '@fretline/song-core';
 import { formatOf } from './library.ts';
+import { LIMITS } from './bundle.ts';
 import { PRODUCT_NAME } from '../product.ts';
-import { readZip } from './zip.ts';
+import { inflate, readZip } from './zip.ts';
 
 export type ImportCheck = { ok: true; title?: string; artist?: string } | { ok: false; reason: string };
 
@@ -25,33 +26,58 @@ const LOCAL_HEADER = 0x04034b50;
 /**
  * alphaTab unpacks every file of a zip before it looks at any, with a limit per file but none on how
  * many, so what they add up to is counted first. It goes by the file's content, not its name, and
- * reads the files one after another from the start, ignoring the zip's directory: so this walks
- * them the same way, and refuses one the directory doesn't list.
+ * reads the files one after another from the start by their own headers, so this walks them the same
+ * way. Where the walk can't follow, alphaTab decides as long as the rest of the file is too small to
+ * unpack past the limit, whatever is in it; else the file is refused.
  */
 async function unpackProblem(bytes: Uint8Array): Promise<'large' | 'damaged' | null> {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const u32 = (at: number) => (at + 4 <= bytes.length ? view.getUint32(at, true) : 0);
-  if (u32(0) !== LOCAL_HEADER) return null;
-  try {
-    const listed = new Map((await readZip(bytes, 1000, true)).map((e) => [e.offset, e]));
-    let total = 0;
-    let at = 0;
-    while (u32(at) === LOCAL_HEADER) {
-      const entry = listed.get(at);
-      if (!entry) return 'damaged';
-      if (entry.size > MAX_UNPACKED - total) return 'large';
-      // Unpacks no further than the size the directory gives, which the line above let through.
-      total += (await entry.read(entry.size)).length;
-      // alphaTab reads a stored file by the size in its own header.
-      if (view.getUint16(at + 8, true) === 0 && u32(at + 22) !== entry.size) return 'damaged';
-      const described = view.getUint16(at + 6, true) & 8;
-      at += 30 + view.getUint16(at + 26, true) + view.getUint16(at + 28, true) + entry.packedSize;
-      // The optional sizes after the data, with or without their signature.
-      if (described) at += u32(at) === 0x08074b50 ? 16 : 12;
+  let total = 0;
+  let at = 0;
+  // Deflate makes at most 1032 bytes of one.
+  const cannotFollow = () => ((bytes.length - at) * 1032 <= MAX_UNPACKED - total ? null : 'damaged');
+  let listed: Map<number, number> | undefined;
+  while (u32(at) === LOCAL_HEADER) {
+    if (at + 30 > bytes.length) return cannotFollow();
+    const described = view.getUint16(at + 6, true) & 8;
+    const method = view.getUint16(at + 8, true);
+    // alphaTab stops at a method it doesn't know.
+    if (method !== 0 && method !== 8) return null;
+    const nameLength = view.getInt16(at + 26, true);
+    const extraLength = view.getInt16(at + 28, true);
+    if (nameLength < 0 || extraLength < 0) return cannotFollow();
+    const start = at + 30 + nameLength + extraLength;
+    // alphaTab reads a stored file by its unpacked size.
+    let length: number | undefined = u32(at + (method === 0 ? 22 : 18));
+    // Packed, with the size written after the data: only the zip's directory says where it ends.
+    if (method === 8 && described) {
+      listed ??= await packedSizes(bytes);
+      length = listed.get(at);
     }
-    return null;
+    if (length === undefined || start + length > bytes.length) return cannotFollow();
+    if (method === 0) total += length;
+    else {
+      try {
+        total += (await inflate(bytes.subarray(start, start + length), MAX_UNPACKED - total)).length;
+      } catch (e) {
+        return /too large/.test((e as Error).message) ? 'large' : cannotFollow();
+      }
+    }
+    if (total > MAX_UNPACKED) return 'large';
+    at = start + length;
+    // The optional sizes after the data, with or without their signature.
+    if (described) at += u32(at) === 0x08074b50 ? 16 : 12;
+  }
+  return null;
+}
+
+/** Packed size by where each file starts, from the zip's directory; empty when it can't be read. */
+async function packedSizes(bytes: Uint8Array): Promise<Map<number, number>> {
+  try {
+    return new Map((await readZip(bytes, 0xffff, true)).map((e) => [e.offset, e.packedSize]));
   } catch {
-    return 'damaged';
+    return new Map();
   }
 }
 
@@ -73,11 +99,20 @@ async function hasHugeCount(bytes: Uint8Array): Promise<boolean> {
   return false;
 }
 
+/** Why a song file of this size is not imported, or null. Ask before reading the file into memory. */
+export function songTooLarge(size: number): string | null {
+  if (size <= LIMITS.song) return null;
+  const mb = (n: number) => Math.ceil(n / (1024 * 1024));
+  return `the file is ${mb(size)} MB, and a song file can be at most ${mb(LIMITS.song)} MB`;
+}
+
 export async function checkImport(name: string, bytes: Uint8Array): Promise<ImportCheck> {
   const format = formatOf(name);
   if (!format)
     return { ok: false, reason: `${PRODUCT_NAME} opens Guitar Pro (.gp, .gp3–.gp5, .gpx), MusicXML and alphaTex files, and its own songs` };
   if (!bytes.length) return { ok: false, reason: 'the file is empty' };
+  const tooLarge = songTooLarge(bytes.length);
+  if (tooLarge) return { ok: false, reason: tooLarge };
   if (format === 'json') {
     const result = validate(new TextDecoder().decode(bytes));
     const errors = result.diagnostics.filter((d) => d.severity === 'error');

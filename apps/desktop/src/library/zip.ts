@@ -289,7 +289,7 @@ function inflater(): DecompressionStream {
 }
 
 /** Inflate raw deflate data, stopping once it grows past `limit` (a zip bomb). */
-async function inflate(data: Uint8Array, limit: number): Promise<Uint8Array> {
+export async function inflate(data: Uint8Array, limit: number): Promise<Uint8Array> {
   const reader = new Blob([data as Uint8Array<ArrayBuffer>]).stream().pipeThrough(inflater()).getReader();
   const parts: Uint8Array[] = [];
   let n = 0;
