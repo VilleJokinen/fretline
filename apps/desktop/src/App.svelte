@@ -10,7 +10,6 @@
   import type { TokenStore } from './account/account.svelte.ts';
   import RecordStrip from './components/RecordStrip.svelte';
   import Library from './components/Library.svelte';
-  import Highway from './components/Highway.svelte';
   import Fretboard from './components/Fretboard.svelte';
   import ScoreView from './components/ScoreView.svelte';
   import DraftStrip from './components/DraftStrip.svelte';
@@ -251,7 +250,7 @@
       {#if app.practiceMode}<Lazy when load={() => import('./components/StageView.svelte')} props={{ app }} />{/if}
       <ScoreView {app} />
       {#if app.view === 'highway' && !app.editing}
-        <Highway {app} />
+        <Lazy when load={() => import('./components/Highway.svelte')} props={{ app }} />
       {:else if app.score && !app.practiceMode && !phone}
         <ZoomControl {app} />
       {/if}
