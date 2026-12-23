@@ -37,7 +37,7 @@ Audio is separate from song files: **Tracks → Input… → Export WAV**, or **
 
 ## In the browser
 
-Exports download like any other file. The browser keeps your songs in its own storage, so also use **Settings → Backup** now and then: it saves all your own songs, with their recordings, in one file.
+Song files download like any other file. For audio, Chrome and Edge can also save into a folder you choose (**Settings → General → Exports**). The browser keeps your songs in its own storage, so also use **Settings → Backup** now and then: it saves all your own songs, with their recordings, in one file.
 
 ## Cloud backup
 

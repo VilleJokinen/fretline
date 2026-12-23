@@ -6,7 +6,7 @@
 
 A desktop practice player for guitar and bass tabs with backing tracks. Claude can write songs and exercises straight into the app over MCP (Model Context Protocol). You can also import Guitar Pro, MusicXML and alphaTex files.
 
-![Fretline playing Glass Harbor, a Claude-written song, with the section timeline and transport at the bottom](docs/img/player.png)
+![Fretline showing Glass Harbor, a Claude-written song, with the section timeline and transport at the bottom](docs/img/player.png)
 
 ```
 Claude (Desktop / Code) ──MCP──▶ fretline-mcp ──files──▶ Fretline app ──▶ tab + synth playback
@@ -91,7 +91,7 @@ Play along with a song and record your guitar in the app. Press **R** (or the **
 - Each recording is a **take** that replaces the synth part of its track on playback. A track can have several takes; pick the active one. Takes play at 100 % speed.
 - **Punch in** re-records just the looped bars of a take.
 - A **tuner** in the Input panel shows the note and how far each string is from the track's tuning.
-- **Export** (in the Input panel, or **Export mix incl. backing…** in Tracks) writes WAV files that all start at song time 0 (the desktop app can write FLAC instead: **Settings → General → Exports**). In the desktop app they go to the export folder (default `Downloads\Fretline`; change it in **Settings → General → Exports**). The browser downloads them.
+- **Export** (in the Input panel, or **Export mix incl. backing…** in Tracks) writes WAV files that all start at song time 0 (the desktop app can write FLAC instead: **Settings → General → Exports**). In the desktop app they go to the export folder (default `Downloads\Fretline`; change it in **Settings → General → Exports**). In Chrome and Edge the browser version can save audio to a folder you choose; other browsers download it.
 - **Transcribe to tab** is experimental and off until you turn it on in **Settings → General → Experimental**. It makes a new song with a rough draft tab of a take, on your computer, with Spotify's [Basic Pitch](https://github.com/spotify/basic-pitch) model (Apache-2.0). Chords and distortion come out with many wrong notes.
 - Recording hasn't been fully checked on any interface yet. See [audio interfaces](docs/help/audio-interfaces.md) and [recording troubleshooting](docs/help/recording-troubleshooting.md).
 
