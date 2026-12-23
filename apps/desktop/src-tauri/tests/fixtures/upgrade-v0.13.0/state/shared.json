@@ -1,0 +1,12 @@
+[
+  {
+    "addedAt": 1765000000000,
+    "id": "shared-0123456789abcdef-AbC_-123xyZ0",
+    "key": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+    "role": "owner",
+    "room": "0000000000000000000000000000000000000000000000000000000000000000",
+    "server": "https://sync.example.test",
+    "song": "AbC_-123xyZ0",
+    "title": "Friday jam"
+  }
+]
