@@ -521,10 +521,26 @@ export class BrowserLibrary implements LibraryBackend {
   }
 
   async list(): Promise<SongEntry[]> {
-    const [builtins, files] = await Promise.all([this.loadBuiltins(), idb<StoredFile[]>('readonly', (s) => s.getAll())]);
-    const imported = files.map((f) => this.entryOf(f));
+    const [builtins, imported] = await Promise.all([this.loadBuiltins(), this.listStored()]);
     const all = [...imported.sort((a, b) => b.addedAt - a.addedAt), ...[...builtins.values()].map((b) => b.entry)];
     return all;
+  }
+
+  /**
+   * One record at a time: each holds the song and its old revisions, and `getAll` would have every
+   * one of them in memory at once and hold the page while it unpacks them.
+   */
+  private listStored(): Promise<SongEntry[]> {
+    return transact<SongEntry[]>('readonly', (store, done, guard) => {
+      const out: SongEntry[] = [];
+      const req = store.openCursor();
+      req.onsuccess = guard(() => {
+        const at = req.result;
+        if (!at) return done(out);
+        out.push(this.entryOf(at.value as StoredFile));
+        at.continue();
+      });
+    });
   }
 
   private entryOf(f: StoredFile): SongEntry {
