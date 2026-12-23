@@ -985,7 +985,7 @@
           app.updateSettings((s) => (s.updates.checkAtStartup = v)),
         )}
         <p class="sub">
-          Updates come from {PRODUCT_NAME}'s GitHub releases and are installed only if they carry the release signature. A downloaded Claude server
+          Updates are installed only if they carry {PRODUCT_NAME}'s release signature. A downloaded Claude server
           (MCP) is updated with the app; the Claude Desktop extension is not, so install it again from the new version.
         </p>
       {:else if current === 'help'}
