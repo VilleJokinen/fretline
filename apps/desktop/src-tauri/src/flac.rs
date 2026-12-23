@@ -733,7 +733,7 @@ mod tests {
         f.extend(BS.to_be_bytes());
         f.extend(BS.to_be_bytes());
         f.extend([0; 6]); // frame sizes unknown
-        // 48 kHz, 1 channel, 24 bits, length unknown.
+                          // 48 kHz, 1 channel, 24 bits, length unknown.
         f.extend(((48_000u64 << 44) | (23 << 36)).to_be_bytes());
         f.extend([0; 16]); // no MD5
         for n in 0..frames {
@@ -755,7 +755,10 @@ mod tests {
         assert!(f.len() < 200);
         let e = decode_flac(&f, 9 * 65_535).unwrap_err();
         assert!(e.contains("longer than a take can be"), "{e}");
-        assert_eq!(decode_flac(&f, 10 * 65_535).unwrap().len(), 44 + 10 * 65_535 * 3);
+        assert_eq!(
+            decode_flac(&f, 10 * 65_535).unwrap().len(),
+            44 + 10 * 65_535 * 3
+        );
     }
 
     /// The server takes a WAV of 90 MB at most (31 minutes), well inside the limit.
