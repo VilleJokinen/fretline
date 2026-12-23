@@ -4,11 +4,18 @@
  * what holds for settings, view state, stats, takes and backing clips here holds there too.
  */
 import { beforeEach, describe, expect, mock, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { aggregateStats, parseStatsLog, parseStatsSummary, validate } from '@fretline/song-core';
 import { fakeIndexedDB } from './upgrade/fake-idb.ts';
 import { fixtures, records, type Fixture } from './upgrade/load.ts';
 
-mock.module('../src/library/builtins.ts', () => ({ BUILTIN_FILES: {} }));
+// builtins.ts uses Vite's import.meta.glob. A mock holds for the whole test run, so this is the one
+// browser-library.test.ts sets: whichever file runs first, both see the same example.
+const MINIMAL = readFileSync(join(import.meta.dir, '../../../packages/fixtures/valid/minimal.json'), 'utf8');
+mock.module('../src/library/builtins.ts', () => ({
+  BUILTIN_FILES: { '../../../../packages/fixtures/valid/minimal.json': MINIMAL },
+}));
 const { BrowserLibrary } = await import('../src/library/library.ts');
 const { LocalStore, mergeSettings, mergeViewState, parseInputChannel } = await import('../src/settings/settings.ts');
 const { BrowserStats, StatsWriter } = await import('../src/practice/stats.ts');
