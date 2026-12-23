@@ -19,6 +19,14 @@ async function importSong(page: Page) {
   await expect.poll(() => app(page, 'a.current?.title')).toBe(TITLE);
 }
 
+/** Files of the build (offline.json) that the offline copy doesn't have yet. */
+const missing = (page: Page) =>
+  page.evaluate(async () => {
+    const files = (await (await fetch('/offline.json')).json()) as string[];
+    const kept = await Promise.all(files.map((f) => caches.match(new URL(f, location.origin).href, { ignoreVary: true })));
+    return files.filter((_, i) => !kept[i]);
+  });
+
 /** Pick a file type in the open dialog, export, and return the download. */
 async function save(page: Page, type: string): Promise<{ name: string; bytes: Buffer }> {
   const dialog = page.getByRole('dialog', { name: /^Export / });
@@ -86,12 +94,9 @@ test('works with no connection, even the first time', async ({ browser }) => {
   // The second visit is the first one the offline copy sees from the start.
   await page.reload();
   await importSong(page);
-  const kept = () =>
-    page.evaluate(async () => {
-      const cache = await caches.open('fretline-shell-v1');
-      return (await cache.keys()).map((r) => r.url).filter((u) => /\/(ExportDialog|export-?[sS](ong|core))-[^/]*\.js$/.test(u)).length;
-    });
-  await expect.poll(kept, { timeout: 15_000 }).toBeGreaterThanOrEqual(3);
+  // Every file of the offline copy, not only the dialog's scripts: its styles are fetched later, and
+  // without them it can't open. The same wait as offline.e2e.ts.
+  await expect.poll(() => missing(page), { timeout: 20_000 }).toEqual([]);
   await context.setOffline(true);
   await page.reload();
   await expect.poll(() => app(page, 'a.current?.title'), { timeout: 15_000 }).toBe(TITLE);
