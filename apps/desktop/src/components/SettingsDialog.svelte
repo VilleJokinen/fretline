@@ -326,7 +326,7 @@
         <div class="row">
           <span class="lbl" id="theme-label">Theme</span>
           <div class="segmented" role="group" aria-labelledby="theme-label">
-            {#each [['dark', 'Dark'], ['light', 'Light']] as const as [v, l] (v)}
+            {#each [['system', 'System'], ['dark', 'Dark'], ['light', 'Light']] as const as [v, l] (v)}
               <button class:on={app.settings.theme === v} aria-pressed={app.settings.theme === v} onclick={() => app.setTheme(v)}>{l}</button>
             {/each}
           </div>

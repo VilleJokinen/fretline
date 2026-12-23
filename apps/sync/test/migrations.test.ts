@@ -74,6 +74,40 @@ describe('D1 migrations', () => {
     expect(shape(migrated())).toEqual(shape(fromCode()));
   });
 
+  test('run in order on an old database with rows in it, and lose none', () => {
+    // The first schema (0001, accounts only), in use, then each later migration with rows from the one before.
+    const db = new Database(':memory:');
+    db.run('PRAGMA foreign_keys = ON');
+    const rows: Record<string, string[]> = {
+      '0001': [
+        "INSERT INTO accounts (id, email, created, pro, bands_until, ent_version) VALUES ('a1', 'a@example.test', 1, 1, 99, 3)",
+        "INSERT INTO sessions VALUES ('h1', 'a1', 'Laptop', 1, 2)",
+        "INSERT INTO codes VALUES ('a@example.test', 'c', 'signin', 5, 1)",
+        "INSERT INTO rate VALUES ('k', 1, 2)",
+        "INSERT INTO purchases VALUES ('p1', 'a1', 'pro', 'paid', NULL, 4)",
+      ],
+      '0002': ["INSERT INTO rooms VALUES ('r1', 'a1', 1, 0, 52)", "INSERT INTO room_members VALUES ('r1', 'a1', 'm1', 'owner')"],
+      '0003': ["INSERT INTO purchase_links VALUES ('p1', 'cus', 'a@example.test')"],
+      '0004': ["INSERT INTO backup_songs VALUES ('a1', 's1', 'Riff', NULL, 'json', 'riff.json', 'x', 9, 1, NULL)"],
+    };
+    const kept = new Map<string, unknown[]>();
+    for (const f of files) {
+      db.run(readFileSync(join(DIR, f), 'utf8'));
+      for (const [table, before] of kept) expect(db.query(`SELECT * FROM ${table}`).all()).toEqual(before);
+      for (const q of rows[f.slice(0, 4)] ?? []) {
+        db.run(q);
+        const table = /INSERT INTO (\w+)/.exec(q)![1]!;
+        kept.set(table, db.query(`SELECT * FROM ${table}`).all());
+      }
+    }
+    expect(kept.size).toBe(9);
+    // Again from the start, as after a run that stopped partway: nothing is lost or doubled.
+    for (const f of files) db.run(readFileSync(join(DIR, f), 'utf8'));
+    for (const [table, before] of kept) expect(db.query(`SELECT * FROM ${table}`).all()).toEqual(before);
+    for (const q of CODE) db.run(q);
+    expect(shape(db)).toEqual(shape(fromCode()));
+  });
+
   test("the code's own CREATE statements change nothing on a migrated database", () => {
     const db = migrated();
     const before = db.query('SELECT type, name, tbl_name, sql FROM sqlite_master ORDER BY name').all();
