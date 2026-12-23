@@ -57,15 +57,9 @@ export async function accountsFor(env: AccountsEnv, blobs: Blobs | null = null):
   const db = d1(env.ACCOUNTS);
   return new Accounts({
     db,
+    exportBilling: async (id) => ({ polarCustomerIds: await new Billing(db).customersOf(id) }),
     onSignIn: async (id, email) => void (await new Billing(db).claim(id, email)),
-    exportExtra: async (id) => {
-      const quota = await new RoomIndex(db).ownQuota(id);
-      return {
-        polarCustomerIds: await new Billing(db).customersOf(id),
-        ...(quota === null ? {} : { recordingQuotaBytes: quota }),
-        backup: await new Backups(db, blobs).exportData(id),
-      };
-    },
+    exportExtra: async (id) => ({ backup: await new Backups(db, blobs).exportData(id) }),
     beforeDelete: async (id) => {
       await new Backups(db, blobs).deleteAll(id);
       await new RoomIndex(db).forgetAccount(id);

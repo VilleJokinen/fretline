@@ -197,13 +197,6 @@ export class Billing {
     return stored.updated > u.modified ? 'stale' : 'linked';
   }
 
-  private link(purchase: string, account: string): Stmt[] {
-    return [
-      ['UPDATE purchases SET account = ? WHERE id = ? AND account IS NULL', account, purchase],
-      ['UPDATE purchase_links SET email = NULL WHERE purchase = ?', purchase],
-    ];
-  }
-
   /** The customer ids Polar knows the account's purchases by (GDPR export). */
   async customersOf(account: string): Promise<string[]> {
     await this.schema();
@@ -212,6 +205,13 @@ export class Billing {
       account,
     );
     return rows.map((r) => r.customer as string);
+  }
+
+  private link(purchase: string, account: string): Stmt[] {
+    return [
+      ['UPDATE purchases SET account = ? WHERE id = ? AND account IS NULL', account, purchase],
+      ['UPDATE purchase_links SET email = NULL WHERE purchase = ?', purchase],
+    ];
   }
 
   /**

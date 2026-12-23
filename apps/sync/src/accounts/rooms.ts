@@ -465,7 +465,8 @@ export function roomHooks(index: RoomIndex, internal: RoomInternal) {
         const o = owned.get(r.room);
         rooms.push({ room: r.room, role: r.role, ...(o ? { recordingsBytes: o.bytes, created: o.created } : {}), ...data });
       }
-      return { rooms };
+      const quota = await index.ownQuota(account);
+      return { rooms, ...(quota === null ? {} : { recordingQuotaBytes: quota }) };
     },
     async deleting(account: string): Promise<void> {
       for (const r of await index.roomsOf(account)) await leaveRoom(index, internal, r.room, r.member, account);

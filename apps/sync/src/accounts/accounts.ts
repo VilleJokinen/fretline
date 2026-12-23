@@ -144,6 +144,8 @@ export interface AccountsOptions {
   now?: () => number;
   /** Before the account row goes: take its address off what billing keeps. */
   forgetPurchases?: (accountId: string) => Promise<void>;
+  /** What billing keeps beside the purchases, for the GDPR export. */
+  exportBilling?: (accountId: string) => Promise<Record<string, unknown>>;
   /** After a sign-in, before the certificate is made (billing claims purchases made with the email). */
   onSignIn?: (accountId: string, email: string) => Promise<void>;
   /** More data for the GDPR export (cloud backup). */
@@ -430,6 +432,7 @@ export class Accounts {
       purchases: purchases.map((p) => ({ id: p.id, product: p.product, status: p.status, periodEnd: p.period_end, updated: p.updated })),
       // The code itself is stored only as a hash.
       ...(code ? { pendingCode: { purpose: code.purpose, expires: code.expires } } : {}),
+      ...(await this.o.exportBilling?.(me.account.id)),
       ...(await this.o.exportExtra?.(me.account.id)),
     };
   }
