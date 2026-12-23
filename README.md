@@ -21,8 +21,8 @@ Claude (Desktop / Code) ──MCP──▶ fretline-mcp ──files──▶ Fre
 
 **Player**
 
-- Tab rendering with a smooth playback cursor, in a **Page** or **Strip** view (powered by [alphaTab](https://alphatab.net)).
-- Multi-track playback: guitar, bass, drums, keys. The **Tracks** popover sets solo, mute, volume and which tracks show, and marks your own part (★) so **play along** mutes it.
+- Tab rendering with a smooth playback cursor, in a **Page**, **Strip** or **Highway** view (**V** cycles them; powered by [alphaTab](https://alphatab.net)).
+- Multi-track playback: guitar, bass, drums, keys. The **Mix** popover (**X**) sets solo, mute, volume, pan, reverb and sound, and marks your own part (★) so **play along** (**P**) mutes it. **F** shows a fretboard under the score.
 - Speed from 25 % to 200 % with no pitch change (it's synthesized from notes, not stretched audio).
 - Alternate tunings (Drop D, Drop C#, Eb, 7-string and others).
 - A section timeline under the score: click a section to go there and pick it for the loop.
@@ -31,15 +31,15 @@ Claude (Desktop / Code) ──MCP──▶ fretline-mcp ──files──▶ Fre
 **Practice**
 
 - A-B and section loops, count-in, metronome and a speed trainer (**T**) that raises the tempo pass by pass.
-- Loops never turn on by themselves: selecting a range or clicking a section only sets it, and the Loop button (or **Loop <section>** in the palette) turns looping on. The speed trainer needs a loop that's already on.
+- Loops never turn on by themselves: dragging across bars or clicking a section only picks it, and the Loop button (**L**, or **Loop <section>** in the palette) turns looping on. The speed trainer needs a loop that's already on.
 - Grade each loop pass good or bad (**G** / **B**).
 - Practice stats per song (**S**), a target BPM per song, and an optional daily minutes goal with a streak.
 - Practice mode (**F11**) fills the screen with the score and a minimal transport.
 
 **Sounds**
 
-- Each track gets its own sound in the Tracks popover (clean, overdrive or distortion guitar, acoustic, nylon, several basses, keys, pads, strings). Song JSON files remember the choice.
-- Settings → Audio can download a fuller sound pack (GeneralUser GS, 31 MB), load your own `.sf2`/`.sf3` SoundFonts, and add reverb to the whole mix.
+- Each track gets its own sound in the Mix popover (clean, overdrive or distortion guitar, acoustic, nylon, several basses, keys, pads, strings). Song JSON files remember the choice.
+- Settings → Audio can download a fuller sound pack (GeneralUser GS, 31 MB), load your own `.sf2`/`.sf3` SoundFonts, and set the default reverb.
 - Experimental: the SpessaSynth audio engine (Settings → Audio → Experimental). It adds per-track effects, starting with an amp sim on distorted guitars. Off by default; applies after a restart.
 
 **Library**
@@ -47,11 +47,12 @@ Claude (Desktop / Code) ──MCP──▶ fretline-mcp ──files──▶ Fre
 - Search, tags, sort, rename, and removal with Undo (removed songs are kept in the trash for 30 days).
 - **Export** (right-click a song, or `Ctrl+Shift+E`) saves any song, shared ones and demos too, as Guitar Pro, MIDI, alphaTex or its own file. No account, plan or server needed ([formats](docs/03-song-format.md#exported-formats)).
 - **Share** (⇪ in the library) saves a song as one `.fretline` file, optionally with your recorded takes, into the export folder. Double-click a `.fretline` (or import it) to add it as a new song. Fretline runs as a single instance, so opening a file focuses the open window.
+- **Import** Guitar Pro (`.gp`, `.gpx`, `.gp3`–`.gp5`), MusicXML (`.musicxml`, `.mxl`, `.xml`), alphaTex (`.atex`), Song JSON and `.fretline` files. Imported tabs play as they are; editing one makes a copy.
 - Claude's new songs show a "new" badge until you open them. A song that Claude edits while it's open reloads in place.
 
 **Claude (MCP server)**
 
-- Tools to write, check and manage songs: `create_song`, `update_song`, `upsert_section`, `patch_song`, `validate_song`, `review_song`, `critique_song`, `get_song`, `list_songs`, `delete_song` and `open_song`.
+- Tools to write, check and manage songs: `create_song`, `update_song`, `upsert_section`, `patch_song`, `validate_song`, `review_song`, `critique_song`, `analyze_harmony`, `harmonize`, `add_note`, `get_song`, `list_songs`, `delete_song` and `open_song`.
 - Tools to read your practice and app state: `get_practice_stats`, `get_app_status`, `get_selection` (the beats you've selected in the tab editor), `get_format_spec`, `set_sound` for sound settings, `control_playback` and `set_mixer` to play, loop, change speed and mix, and `list_takes`.
 - Prompts for common requests: write a song, make an exercise, make a backing track, or build an exercise from your practice stats.
 - A strict validator returns machine-readable errors, so Claude fixes its own mistakes. Every write keeps the previous 20 revisions in the song's `history/`.
@@ -62,21 +63,21 @@ Claude (Desktop / Code) ──MCP──▶ fretline-mcp ──files──▶ Fre
 
 ### Tab editor
 
-Edit Claude's tabs, or your own Song JSON songs, right in the player. Open a song and press **E** (or the **Edit** button). It is on by default since 0.6.1; **Settings → General → Editor** turns it off.
+Edit Claude's tabs, or your own Song JSON songs, right in the player. Open a song and press **E** (or the **Edit** tab, and pick a track). It is on by default since 0.6.1; **Settings → General → Editor** turns it off.
 
 - Arrow keys move the caret, and digits type frets.
 - Letters toggle techniques, for example **P** for palm mute and **H** for hammer-on.
 - **Alt+1…7** set note lengths, and **Ctrl+Z** / **Ctrl+Y** undo and redo.
-- **Space** plays from the caret, and **Esc** leaves Edit mode.
+- **Space** plays from the caret. **Esc** clears the selection; **E** or the **Play** tab leaves Edit mode.
 
 Edits save automatically. Each editing session adds one entry to the song's history, so the version from before you started editing is kept.
 
-Since 0.5.0 the editor is feature-complete for guitar and bass tracks. Drum tracks can be edited too: **↑/↓** picks the drum (shown in the status line), **X** or a digit toggles a hit, **A** accents the beat. So can keys tracks: **↑/↓** moves a semitone (C8 to A0), **X** or a digit toggles that note in the beat, **Ctrl+↑/↓** transposes.
+Drum tracks can be edited too: **↑/↓** picks the drum (shown in the status line), **X** or a digit toggles a hit, **A** accents the beat. So can keys tracks: **↑/↓** moves a semitone (C8 to A0), **X** or a digit toggles that note in the beat, **Ctrl+↑/↓** transposes.
 
 - A toolbar and status line with note lengths, techniques, warnings (click one to jump to it) and the save state.
 - An inspector (**Enter**) for beats, bars (tempo, time signature, marker, insert, duplicate, delete) and sections (rename, repeat, move, add, duplicate).
 - Range selection (**Shift+arrows**), copy, cut, paste and duplicate, transpose (**Ctrl+↑/↓**), and loop the selection (**Ctrl+L**).
-- A **Tracks** dialog to add, remove, rename and retune tracks, and **Ctrl+N** to start a blank song.
+- A **Track setup** dialog to add, remove, rename and retune tracks, and **Ctrl+N** to start a blank song.
 - A **History** dialog (**Ctrl+Shift+H**) that shows who changed each revision, and restores any of them.
 - Claude co-editing: Claude waits while you have unsaved edits, can read your selection with `get_selection`, and **Ask Claude** (**Ctrl+Shift+C**) copies a prompt about your selection to paste into Claude.
 
@@ -84,15 +85,26 @@ See [ADR-0009](docs/adr/0009-editor-render-path.md) and the [roadmap](docs/10-ro
 
 ### Recording and takes
 
-Play along with a song and record your guitar in the app (the **R** key opens the Record panel beside the score; **Shift+R** starts recording).
+Play along with a song and record your guitar in the app. Press **R** (or the **Tracks** tab), press **●** on the track to record, choose your input under **Input…**, then press **Shift+R** to start and stop.
 
 - Captures from your audio input device, with a per-device latency offset. Fretline doesn't monitor the input: use your interface's direct monitoring.
 - Each recording is a **take** that replaces the synth part of its track on playback. A track can have several takes; pick the active one. Takes play at 100 % speed.
-- **Punch-in** re-records just a selected range of a take.
-- A **tuner** under the input meter shows the note and how far each string is from the track's tuning.
-- **Transcribe to tab** turns a take into a new song with a rough draft tab of what you played, open in the editor to fix up. It runs locally with Spotify's [Basic Pitch](https://github.com/spotify/basic-pitch) model (Apache-2.0). It works best on single notes and a clean patch; chords and distortion come out with many wrong notes.
-- **Export** writes each track and a mix as 48 kHz 24-bit WAV files, all starting at song time 0. Files go into a subfolder of the export folder (default `Downloads\Fretline`). Change the folder in **Settings → General → Exports**; **Open folder** shows it.
-- Recording is only verified with a Line 6 G2X so far; other interfaces are untested.
+- **Punch in** re-records just the looped bars of a take.
+- A **tuner** in the Input panel shows the note and how far each string is from the track's tuning.
+- **Export** (in the Input panel, or **Export mix incl. backing…** in Tracks) writes WAV files that all start at song time 0 (the desktop app can write FLAC instead: **Settings → General → Exports**). In the desktop app they go to the export folder (default `Downloads\Fretline`; change it in **Settings → General → Exports**). The browser downloads them.
+- **Transcribe to tab** is experimental and off until you turn it on in **Settings → General → Experimental**. It makes a new song with a rough draft tab of a take, on your computer, with Spotify's [Basic Pitch](https://github.com/spotify/basic-pitch) model (Apache-2.0). Chords and distortion come out with many wrong notes.
+- Recording hasn't been fully checked on any interface yet. See [audio interfaces](docs/help/audio-interfaces.md) and [recording troubleshooting](docs/help/recording-troubleshooting.md).
+
+### Backing tracks
+
+In **Tracks**, import your own audio (MP3, WAV, FLAC, OGG or M4A, up to 15 minutes and 200 MB per file) and line it up with the tab. It plays with the tab, your takes and the metronome.
+
+### Shared songs, accounts and backup
+
+- **Shared songs:** right-click one of your Song JSON songs → **Make shared**, and send your bandmates the invite link. Everyone edits the same tab and hears each other's takes. Bandmates can join from a browser. See the [pilot guide](docs/35-pilot.md).
+- **Accounts** are optional and only needed for Pro and Bands. You sign in with a code sent to your email (**Settings → Account**).
+- **Cloud backup:** with Pro or Bands and signed in, copies of your own songs (not recordings) are kept in your account. **Settings → Account** restores or deletes them, and turns the backup off.
+- All of these need a sync server. If your copy of the app has none set up, **Settings → Account** says that sign-in isn't available yet. To run your own, see [apps/sync](apps/sync/README.md).
 
 ## Install
 
@@ -102,7 +114,7 @@ Download from the [latest release](https://github.com/VilleJokinen/fretline/rele
 |---|---|
 | Windows 10/11 x64 | `Fretline_<version>_x64-setup.exe` (or the `.msi`) |
 
-On macOS, Linux, tablets and phones, use the [browser version](https://fretline.villejokinen.fi/). Songs are stored in that browser, and Claude can't connect to it. Releases up to 0.13.0 also have macOS and Linux desktop builds; newer ones are Windows only for now.
+On macOS, Linux, tablets and phones, use the [browser version](https://fretline.villejokinen.fi/). Songs are stored in that browser, so use **Settings → Backup** now and then. After one visit it also works offline. Claude can't connect to it. Releases up to 0.13.0 also have macOS and Linux desktop builds; newer ones are Windows only for now.
 
 The installers are not code-signed yet, so SmartScreen shows "Windows protected your PC". Click **More info → Run anyway**.
 
@@ -183,10 +195,14 @@ Reasoning lives in [docs/adr/](docs/adr/).
 
 ```
 fretline/
-├─ apps/desktop/            Tauri app (Svelte frontend + src-tauri)
+├─ apps/desktop/            Tauri app (Svelte frontend + src-tauri), also the browser version
+├─ apps/site/               website
+├─ apps/sync/               sync server for shared songs, accounts and backup
 ├─ packages/song-core/      schema, validator, alphaTex converter, types
 ├─ packages/mcp-server/     MCP stdio server (uses song-core)
 ├─ packages/fixtures/       example + golden-test songs
+├─ plugin/                  Claude directory plugin
+├─ legal/                   legal texts (drafts)
 ├─ docs/                    everything you're about to read
 └─ .github/workflows/       CI
 ```
@@ -199,7 +215,7 @@ Prerequisites: [Bun](https://bun.sh) 1.x; for the desktop shell also Rust (stabl
 bun install
 bun run dev:web        # frontend only, in a browser (http://localhost:5181)
 bun run dev            # full Tauri desktop app with hot reload
-bun run test           # song-core + mcp-server tests
+bun run test           # unit tests for all packages and apps
 bun run lint && bun run typecheck
 bun run build:mcp      # compile the fretline-mcp binary
 bun run build          # desktop installers for the OS you run it on
@@ -213,7 +229,7 @@ Start at [docs/README.md](docs/README.md).
 
 ## Status
 
-Version 0.6.1: early, but used for real practice. The desktop app is Windows only for now; other platforms use the browser version.
+Version 0.13.0: early, but used for real practice. The desktop app is Windows only for now; other platforms use the browser version.
 
 | Milestone | State |
 |---|---|
@@ -221,7 +237,7 @@ Version 0.6.1: early, but used for real practice. The desktop app is Windows onl
 | M2 player app | Feature-complete, exit week of real practice pending |
 | M3 MCP server + Claude Desktop / Code install | Done |
 | M4 practice (stats, grading, speed trainer, goals) | Built, 2-week real-use exit pending |
-| M5 views and performance (fretboard, highway) | Not started |
+| M5 views and performance (fretboard, highway) | Fretboard panel and highway view built |
 | Tab editor (E0–E5) | Built in 0.5.0, on by default since 0.6.1; in real-use testing |
 | Recording (R1–R4) | Built in 0.6.0 (capture, takes, punch-in, WAV export); hardware verification pending |
 
