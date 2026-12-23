@@ -45,7 +45,7 @@ Claude (Desktop / Code) ──MCP──▶ fretline-mcp ──files──▶ Fre
 **Library**
 
 - Search, tags, sort, rename, and removal with Undo (removed songs are kept in the trash for 30 days).
-- **Export** (right-click a song, or `Ctrl+Shift+E`) saves any song, shared ones and demos too, as Guitar Pro, MIDI, alphaTex or its own file. No account, plan or server needed ([formats](docs/03-song-format.md#exported-formats)).
+- **Export** (a song’s ⋮ menu, or `Ctrl+Shift+E`) saves any song, shared ones and demos too, as Guitar Pro, MIDI, alphaTex or its own file. No account, plan or server needed ([formats](docs/03-song-format.md#exported-formats)).
 - **Share** (⇪ in the library) saves a song as one `.fretline` file, optionally with your recorded takes, into the export folder. Double-click a `.fretline` (or import it) to add it as a new song. Fretline runs as a single instance, so opening a file focuses the open window.
 - **Import** Guitar Pro (`.gp`, `.gpx`, `.gp3`–`.gp5`), MusicXML (`.musicxml`, `.mxl`, `.xml`), alphaTex (`.atex`), Song JSON and `.fretline` files. Imported tabs play as they are; editing one makes a copy.
 - Claude's new songs show a "new" badge until you open them. A song that Claude edits while it's open reloads in place.
@@ -101,7 +101,7 @@ In **Tracks**, import your own audio (MP3, WAV, FLAC, OGG or M4A, up to 15 minut
 
 ### Shared songs, accounts and backup
 
-- **Shared songs:** right-click one of your Song JSON songs → **Make shared** (needs Bands), and send your bandmates the invite link. Everyone edits the same tab and hears each other's takes. Bandmates can join from a browser with a free account. See the [pilot guide](docs/35-pilot.md).
+- **Shared songs:** open the ⋮ menu of one of your Song JSON songs → **Make shared** (needs Bands), and send your bandmates the invite link. Everyone edits the same tab and hears each other's takes. Bandmates can join from a browser with a free account. See the [pilot guide](docs/35-pilot.md).
 - **Accounts** are optional: you need one only for shared songs, cloud backup, Pro and Bands. You sign in with a code sent to your email (**Settings → Account**).
 - **Cloud backup:** with Pro or Bands and signed in, copies of your own songs (not recordings) are kept in your account. **Settings → Account** restores or deletes them, and turns the backup off.
 - All of these need a sync server. If your copy of the app has none set up, **Settings → Account** says that sign-in isn't available yet. To run your own, see [apps/sync](apps/sync/README.md).
