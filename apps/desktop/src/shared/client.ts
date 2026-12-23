@@ -455,6 +455,12 @@ export interface ConnectionHooks {
 
 /** A live connection to one shared song. */
 export class SharedConnection {
+  /**
+   * Edits the server dropped for coming too fast go again at this pace, below what it takes (40 a
+   * second, and up to 400 at once on a new connection). Tests speed it up.
+   */
+  static resend = { pauseMs: 1000, batches: 30, onConnect: 200 };
+
   state: ConnectionState = 'connecting';
   doc: LiveDoc | null = null;
   canEdit = false;
@@ -467,6 +473,8 @@ export class SharedConnection {
   private retry = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private closed = false;
+  /** Set while unconfirmed edits go again bit by bit; a new edit waits its turn behind them. */
+  private resending: ReturnType<typeof setTimeout> | null = null;
   private readonly clientId = randomId(8);
   /** Docs made so far: each new doc numbers its batches from 1, so its ids get their own prefix. */
   private docs = 0;
@@ -535,6 +543,7 @@ export class SharedConnection {
 
   private dropped(): void {
     this.ws = null;
+    this.stopResending();
     if (this.closed || this.state === 'gone') return;
     const wait = Math.min(30_000, 1000 * 2 ** this.retry++);
     this.retryAt = Date.now() + wait;
@@ -557,6 +566,31 @@ export class SharedConnection {
     return true;
   }
 
+  /** Send the pending batch at `i`, naming the one before it so the server keeps their order. */
+  private sendPending(i: number): void {
+    const pending = this.doc!.pending;
+    const before = pending[i - 1];
+    this.send({ t: 'ops', song: this.shared.song, batch: pending[i]!, ...(before ? { after: before.id } : {}) });
+  }
+
+  /** Send the oldest `n` pending batches (the server skips those it has), and the rest after a pause. */
+  private resend(n: number): void {
+    this.stopResending();
+    const count = this.doc?.pending.length ?? 0;
+    for (let i = 0; i < Math.min(n, count); i++) this.sendPending(i);
+    if (count > n) this.resendLater();
+  }
+
+  private resendLater(): void {
+    this.stopResending();
+    this.resending = setTimeout(() => this.resend(SharedConnection.resend.batches), SharedConnection.resend.pauseMs);
+  }
+
+  private stopResending(): void {
+    if (this.resending) clearTimeout(this.resending);
+    this.resending = null;
+  }
+
   private onMessage(m: ServerMsg): void {
     switch (m.t) {
       case 'welcome':
@@ -572,9 +606,7 @@ export class SharedConnection {
           return;
         }
         // Catch-up follows; then what we sent before the drop goes again (the server skips repeats).
-        queueMicrotask(() => {
-          for (const b of this.doc?.pending ?? []) this.send({ t: 'ops', song: this.shared.song, batch: b });
-        });
+        queueMicrotask(() => this.resend(SharedConnection.resend.onConnect));
         this.setState('online');
         return;
       case 'snapshot': {
@@ -633,7 +665,10 @@ export class SharedConnection {
         if (m.code === 'auth' || m.code === 'gone') {
           this.setState('gone', m.message);
           this.close();
-        } else if (m.code !== 'rate') this.hooks.notice(m.message);
+        } else if (m.code === 'rate') {
+          // It dropped something of ours, without saying what: send what isn't confirmed again.
+          if (this.doc?.pending.length) this.resendLater();
+        } else this.hooks.notice(m.message);
         return;
     }
   }
@@ -664,7 +699,7 @@ export class SharedConnection {
       this.hooks.notice(`An edit didn’t go through: ${BATCH_TOO_BIG}`);
       return 'tooBig';
     }
-    this.send({ t: 'ops', song: this.shared.song, batch: r.batch });
+    if (!this.resending) this.sendPending(this.doc!.pending.length - 1);
     return r.undo;
   }
 
@@ -683,6 +718,7 @@ export class SharedConnection {
 
   close(): void {
     this.closed = true;
+    this.stopResending();
     if (this.timer) clearTimeout(this.timer);
     const ws = this.ws;
     this.ws = null;
