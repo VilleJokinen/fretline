@@ -128,6 +128,71 @@ for (const theme of ['dark', 'light'] as const) {
   });
 }
 
+// Phone size, and the menus and panels a desktop-sized pass doesn't reach.
+for (const theme of ['dark', 'light'] as const) {
+  test(`${theme}: phone windows and menu have no axe violations`, async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto('/');
+    await expect.poll(() => page.evaluate(() => !!(window as any).fretline?.score), { timeout: 15_000 }).toBe(true);
+    await page.evaluate((t) => (window as any).fretline.setTheme(t), theme);
+    const bad: string[] = [];
+    const check = async (name: string) => {
+      for (const v of await audit(page)) bad.push(`${name}: ${v}`);
+    };
+    await check('Library drawer');
+    await page.getByRole('button', { name: 'Library', exact: true }).click();
+    await check('Player');
+    await page.getByRole('button', { name: /^More/ }).click();
+    await check('Menu');
+    await page.keyboard.press('Escape');
+    for (const [name, open] of [
+      ['Mix', 'window.fretline.tracksOpen = true'],
+      ['Settings', 'window.fretline.settingsOpen = true'],
+    ] as const) {
+      await page.evaluate(open);
+      await expect(name === 'Mix' ? page.getByRole('group', { name }) : page.getByRole('dialog'), name).toBeVisible();
+      await check(name);
+      await page.keyboard.press('Escape');
+    }
+    expect(bad).toEqual([]);
+  });
+
+  test(`${theme}: Mix, welcome, track setup, Harmonize and the editor's properties`, async ({ page }) => {
+    await load(page);
+    await page.evaluate((t) => {
+      const a = (window as any).fretline;
+      a.setTheme(t);
+      a.updateSettings((s: any) => (s.display.tabEditor = s.display.harmonize = true));
+    }, theme);
+    const bad: string[] = [];
+    const check = async (name: string) => {
+      for (const v of await audit(page)) bad.push(`${name}: ${v}`);
+    };
+    await page.evaluate(() => ((window as any).fretline.tracksOpen = true));
+    await expect(page.getByRole('group', { name: 'Mix' })).toBeVisible();
+    await check('Mix');
+    await page.evaluate(() => ((window as any).fretline.tracksOpen = false));
+    await page.evaluate(() => ((window as any).fretline.welcomeOpen = true));
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await check('Welcome');
+    await page.keyboard.press('Escape');
+    await editTrack(page);
+    await expect.poll(() => page.evaluate(() => (window as any).fretline.editing)).toBe(true);
+    await page.evaluate(() => ((window as any).fretline.inspectorOpen = true));
+    await expect(page.getByRole('textbox', { name: 'Section name' })).toBeVisible();
+    await check('Editor properties');
+    await page.evaluate(() => ((window as any).fretline.trackSetupOpen = true));
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await check('Track setup');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await page.evaluate(() => (window as any).fretline.openHarmonize());
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await check('Harmonize');
+    expect(bad).toEqual([]);
+  });
+}
+
 test('keyboard: the first Tab stop skips to the score, and Tab order follows the screen', async ({ page }) => {
   await page.goto('/');
   await page.keyboard.press('Tab');
@@ -173,4 +238,38 @@ test('reduced motion: the system preference counts, and Strip follows a page at 
   await load(page);
   expect(await page.evaluate(() => (window as any).fretline.reducedMotion)).toBe(true);
   expect(await page.evaluate(() => (window as any).fretline.settings.display.reducedMotion)).toBe(false);
+});
+
+test('screen reader: the tab is described in words and playback is announced', async ({ page }) => {
+  await load(page);
+  const score = page.getByRole('region', { name: 'Score' });
+  await expect(score).toHaveAccessibleDescription(
+    /A11y E2E\. Track: .+, tuned .+\. Bar 1 of \d+, section .+\. Notes in this bar: string \d/,
+  );
+  const announcer = page.getByTestId('announcer');
+  await expect(announcer).toHaveText('');
+  await page.getByRole('button', { name: /^Pick Riff/ }).click();
+  await page.keyboard.press('l');
+  await expect(announcer).toHaveText('Loop on');
+  await expect.poll(() => page.evaluate(() => (window as any).fretline.soundFontReady), { timeout: 15_000 }).toBe(true);
+  await page.keyboard.press('Space');
+  await expect(announcer).toHaveText('Playing');
+  await page.keyboard.press('Escape');
+  await expect(announcer).toHaveText('Playback stopped');
+});
+
+test('screen reader: a failed save is not called saved until it is', async ({ page }) => {
+  await load(page);
+  // The demo's score is up before the imported song has taken its place.
+  await expect.poll(() => page.evaluate(() => (window as any).fretline.current?.title)).toBe('A11y E2E');
+  const announcer = page.getByTestId('announcer');
+  const status = (s: string) => page.evaluate((v) => ((window as any).fretline.saveStatus = v), s);
+  await status('failed');
+  await expect(announcer).toHaveText('Changes not saved');
+  // The next edit and its attempt to save: nothing has been written yet.
+  await status('pending');
+  await status('saving');
+  await expect(announcer).toHaveText('Changes not saved');
+  await status('saved');
+  await expect(announcer).toHaveText('Changes saved');
 });

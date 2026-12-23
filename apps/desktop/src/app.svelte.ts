@@ -9,7 +9,7 @@ import { ContextMenuState } from './menus/contextMenu.svelte.ts';
 import { editBarMenu, editNoteMenu, type EditMenuHost } from './menus/edit.ts';
 import type { MenuItem } from './menus/menu.ts';
 import { setFullscreen } from './platform/fullscreen.ts';
-import { SMALL_SCREEN_EDIT } from './platform/screen.ts';
+import { isPhone, SMALL_SCREEN_EDIT } from './platform/screen.ts';
 import {
   aggregateStats,
   dailyGoal,
@@ -73,6 +73,7 @@ import type { RemovedNote } from './editor/removed.ts';
 import { checkImport } from './library/importCheck.ts';
 import {
   buildBundle,
+  nameFromBundle,
   bundleFileName,
   bundleManifest,
   importName,
@@ -121,6 +122,7 @@ import {
   type Settings,
   type ViewMode,
   type ViewState,
+  type Theme,
 } from './settings/settings.ts';
 import { outdatedAdvice, outdatedClients, type ClaudeBridge } from './runtime/connect.ts';
 import {
@@ -146,7 +148,7 @@ import {
 } from './runtime/runtime.ts';
 import { shouldOffer, type UpdateBridge, type UpdateInfo, type UpdateProgress } from './runtime/updates.ts';
 import { actionFor, buildKeymap, type Action, type Keymap } from './shortcuts/shortcuts.ts';
-import { applyThemeCss } from './theme/theme.ts';
+import { applyThemeCss, rememberThemeChoice, resolveTheme } from './theme/theme.ts';
 import { trainerConfig, type SongPractice } from './practice/config.ts';
 import { passRange } from './practice/range.ts';
 import { PracticeRecorder, type Finalized } from './practice/recorder.ts';
@@ -490,7 +492,7 @@ export class App {
     readonly library: LibraryBackend = new BrowserLibrary(),
     private readonly runtime?: RuntimeBridge,
     private readonly statsBackend: StatsBackend = new MemoryStats(),
-    private readonly onBeforeClose?: (fn: () => Promise<void>) => void,
+    private readonly onBeforeClose?: (mayClose: () => Promise<boolean>) => void,
     readonly soundFonts: SoundFontBackend = new MemorySoundFonts(),
     private readonly recorderBackend?: RecorderBackend,
     private readonly backingBackend?: BackingBackend,
@@ -525,6 +527,8 @@ export class App {
     }
     const storedSettings = store.get('settings');
     this.settings = mergeSettings(storedSettings);
+    // Used before without any settings saved: keep the dark look they had.
+    if (storedSettings === undefined && (store.get('welcomeDone') || store.get('lastSong'))) this.settings.theme = 'dark';
     // First run: the profile id was just made. Write it back so it stays the same next time.
     const storedProfile = (storedSettings as { profile?: { id?: unknown } } | null | undefined)?.profile;
     if (storedProfile?.id !== this.settings.profile.id) store.set('settings', $state.snapshot(this.settings));
@@ -532,7 +536,16 @@ export class App {
     this.keymap = buildKeymap(this.settings.shortcuts);
     this.view = this.settings.display.defaultView;
     this.zoom = this.settings.display.zoom;
-    applyThemeCss(this.settings.theme);
+    if (typeof matchMedia === 'function') {
+      const light = matchMedia('(prefers-color-scheme: light)');
+      this.systemLight = light.matches;
+      light.addEventListener?.('change', (e) => {
+        this.systemLight = e.matches;
+        if (this.settings.theme === 'system') this.applyTheme();
+      });
+    }
+    rememberThemeChoice(this.settings.theme);
+    applyThemeCss(this.theme);
   }
 
   toggleTag(tag: string): void {
@@ -557,7 +570,7 @@ export class App {
       ([{ AlphaTabPlayer }, soundFont]) =>
         this.setupPlayer(
           new AlphaTabPlayer(element, {
-            theme: this.settings.theme,
+            theme: this.theme,
             view: this.view,
             scale: this.zoom,
             soundFont,
@@ -622,6 +635,15 @@ export class App {
     this.updateSettings((s) => (s.audio.soundFont = name));
   }
 
+  /** A phone's first start offers the better sounds until answered (SoundOffer.svelte). */
+  soundOffer = $state(false);
+
+  /** Answer the offer, for good: "Not now", or the sounds are in. */
+  finishSoundOffer(): void {
+    this.soundOffer = false;
+    this.store.set('welcomeDone', true);
+  }
+
   /** Close the first-run dialog for good. */
   finishWelcome(): void {
     this.welcomeOpen = false;
@@ -665,6 +687,7 @@ export class App {
       const name = await dl((f) => (this.packProgress = f));
       await this.refreshSoundFonts();
       await this.setSoundFont(name);
+      if (this.soundOffer) this.finishSoundOffer();
       this.notify(`${PACK.label.replace(/ \(.*/, '')} is installed.`);
     } catch (e) {
       // What fetch throws offline says nothing useful ("Failed to fetch", "Load failed").
@@ -799,7 +822,7 @@ export class App {
     }, IDLE_CHECK_MS);
     // Closing within the 1.5 s autosave delay would lose the last edits: write them first.
     const beforeClose = () =>
-      Promise.all([
+      Promise.allSettled([
         this.flushSave(),
         this.endPractice(),
         this.rec?.flushDeletes(),
@@ -809,8 +832,18 @@ export class App {
         this.backing?.flushDeletes(),
         this.shared.flushCache(),
       ]).then(() => {});
-    if (this.onBeforeClose) this.onBeforeClose(beforeClose);
-    else {
+    if (this.onBeforeClose) {
+      // A second click on × while the first is still writing gets the same answer: it can't skip the question.
+      let closing: Promise<boolean> | null = null;
+      this.onBeforeClose(
+        () =>
+          (closing ??= (async () => {
+            // A failed or slow write doesn't hold the window open: the edits wait for the next start instead.
+            await inTime(beforeClose());
+            return this.keepAtClose();
+          })().finally(() => (closing = null))),
+      );
+    } else {
       // A closing tab doesn't wait for the save: keep the edits in localStorage until the next start.
       window.addEventListener('beforeunload', (e) => {
         // Nothing can be kept (storage is full, or a take is being recorded): the browser asks first.
@@ -854,15 +887,18 @@ export class App {
     if (entry && this.openSeq === opensBefore) await this.open(entry);
     if (this.runtime && !this.store.get('welcomeDone')) this.welcomeOpen = true;
     else if (!this.runtime && this.soundFonts.downloadPack && !this.store.get('welcomeDone')) {
-      // Browser build: a modal would get in the way, so offer the sound pack once as a toast.
+      // Browser build: a modal would get in the way. A phone gets an offer that waits for an answer, a
+      // bigger screen a toast, once.
       await this.refreshSoundFonts();
       if (!this.soundFontFiles.some((f) => f.name === PACK.file)) {
-        this.notify('The built-in sounds are basic. Get fuller guitars and drums (31 MB, one time).', {
-          label: 'Download',
-          run: () => void this.downloadSoundPack(),
-        });
+        if (typeof window !== 'undefined' && isPhone(window.innerWidth, window.innerHeight)) this.soundOffer = true;
+        else
+          this.notify(`The built-in sounds are basic. Get fuller guitars and drums (${PACK.sizeMb} MB, one time).`, {
+            label: 'Download',
+            run: () => void this.downloadSoundPack(),
+          });
       }
-      this.store.set('welcomeDone', true);
+      if (!this.soundOffer) this.store.set('welcomeDone', true);
     }
     void this.backup?.start().catch((e) => console.error('checking backups failed', e));
     if (this.runtime) void this.warnOutdatedClaude();
@@ -1649,10 +1685,11 @@ export class App {
     if (!check.ok) throw new Error(check.reason);
     let entry = await this.library.add(name, b.song.bytes);
     this.markOwnWrite(entry.id);
-    // Song JSON keeps its title in the file; other formats take the bundle's (the sharer may have renamed it).
-    if (entry.format !== 'json' && (b.song.title !== entry.title || b.song.artist)) {
-      await this.library.rename(entry.id, b.song.title, b.song.artist);
-      entry = { ...entry, title: b.song.title, artist: b.song.artist };
+    // The sharer may have renamed it outside the file.
+    const named = nameFromBundle(b.song, entry);
+    if (named) {
+      await this.library.rename(entry.id, named.title, named.artist);
+      entry = { ...entry, ...named };
     }
     const left: string[] = [];
     let takes = 0;
@@ -2810,10 +2847,23 @@ export class App {
     this.stageZoomManual = false;
   }
 
-  setTheme(theme: Settings['theme']): void {
-    this.updateSettings((s) => (s.theme = theme));
-    applyThemeCss(theme);
-    this.player?.setTheme(theme);
+  /** The computer is set to light (only matters while the theme follows the system). */
+  private systemLight = false;
+
+  /** The theme on screen. */
+  get theme(): Theme {
+    return resolveTheme(this.settings.theme, this.systemLight);
+  }
+
+  setTheme(choice: Settings['theme']): void {
+    this.updateSettings((s) => (s.theme = choice));
+    rememberThemeChoice(choice);
+    this.applyTheme();
+  }
+
+  private applyTheme(): void {
+    applyThemeCss(this.theme);
+    this.player?.setTheme(this.theme);
   }
 
   togglePracticeMode(): void {
@@ -3406,7 +3456,7 @@ export class App {
     }
   }
 
-  // ── Edits the tab closed on (browser build) ──────────────────────────────
+  // ── Edits the app closed on ──────────────────────────────
 
   private stashed(): Unsaved[] {
     const v = this.store.get(UNSAVED_KEY);
@@ -3422,6 +3472,22 @@ export class App {
     return this.stashed().some((u) => u.id === st.id && u.json === json);
   }
 
+  /** The edits the window stayed open for: asked about once. */
+  private closeAsked: Song | null = null;
+
+  /**
+   * Desktop, as the window closes: put edits whose save failed or is still running aside for the next
+   * start. False when that fails too, the first time: the window stays open and says so.
+   */
+  private async keepAtClose(): Promise<boolean> {
+    const song = this.saving?.pending;
+    if (!song || !this.unsavedEdits || this.closeAsked === song) return true;
+    if (this.stashUnsaved() && (await inTime(this.store.stored?.(UNSAVED_KEY) ?? true))) return true;
+    this.closeAsked = song;
+    this.notify('Your last edits couldn’t be saved. Close the window again to leave without them.');
+    return false;
+  }
+
   private unstash(id: string): void {
     const all = this.stashed();
     if (all.some((u) => u.id === id))
@@ -3431,8 +3497,9 @@ export class App {
       );
   }
 
-  /** At startup: save the edits the tab was closed on, unless the closing tab managed to. */
+  /** At startup: save the edits the app was closed on, unless it managed to while closing. */
   private async recoverUnsaved(): Promise<void> {
+    await this.store.load?.(UNSAVED_KEY);
     for (const u of this.stashed()) {
       try {
         const stored = await this.library.read(u.id);
@@ -3447,7 +3514,7 @@ export class App {
         this.unstash(u.id);
       } catch (e) {
         console.error('saving the last edits failed', e);
-        this.notify(`The last edits before the tab closed couldn’t be saved: ${(e as Error).message}`);
+        this.notify(`The last edits before the app closed couldn’t be saved: ${(e as Error).message}`);
       }
     }
   }
@@ -4369,7 +4436,14 @@ function sharedNote(song: Song, sectionId: string, beatPath: string, trackId: st
 /** Bytes of a backing track copied at a time. */
 const AUDIO_CHUNK = 4 << 20;
 
-/** Where the browser build keeps edits a closing tab had no time to save. */
+/** How long the closing window waits for a write. */
+const CLOSE_WAIT_MS = 1500;
+
+/** The promise's value, or undefined when it takes longer than a closing window waits. */
+const inTime = <T>(p: T | Promise<T>): Promise<T | undefined> =>
+  Promise.race([p, new Promise<undefined>((r) => setTimeout(() => r(undefined), CLOSE_WAIT_MS))]);
+
+/** Where edits are kept that a closing tab had no time to save, or a closing window couldn't. */
 const UNSAVED_KEY = 'unsaved';
 
 /** A song's edits kept there: what `saveSong` takes. */

@@ -26,6 +26,22 @@ async function importAndEdit(page: Page) {
   return errors;
 }
 
+/**
+ * Waits until the layout on screen is of the song as last edited. A render runs in a worker, so
+ * `rendering` is still false for a moment after a keypress; the layout then still belongs to the old score.
+ */
+async function drawn(page: Page) {
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const a = (window as any).fretline;
+        const api = a.player.api;
+        return !a.rendering && api.boundsLookup?.findMasterBarByIndex(0)?.bars[0]?.bar.staff.track.score === api.score;
+      }),
+    )
+    .toBe(true);
+}
+
 test('types frets, moves the caret, changes durations and undoes', async ({ page }) => {
   const errors = await importAndEdit(page);
   const caretEl = page.locator('.caret');
@@ -174,7 +190,7 @@ test('toolbar: buttons edit the beat under the caret, the status line follows', 
 
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('5');
-  await expect(bar.getByText('Fret 5')).toBeVisible();
+  await expect(bar.getByText('Fret 5', { exact: true })).toBeVisible();
   await bar.getByRole('button', { name: 'Palm mute' }).click();
   await expect(bar.getByRole('button', { name: 'Palm mute' })).toHaveAttribute('aria-pressed', 'true');
   const firstBeat = (s: any) => s.sections[0].bars[0].tracks.gtr.beats[0];
@@ -446,7 +462,7 @@ test('selection: Shift+arrows highlight beats, Ctrl+C/Ctrl+V copy them to the ne
       const a = (window as any).fretline;
       return a.player.caretBox(a.editTrack, 0, 3, 3);
     });
-  await expect.poll(box).not.toBeNull(); // re-rendered after the undo
+  await drawn(page); // re-rendered after the undo
   const target = await box();
   const host = await page.locator('.host').boundingBox();
   await page.keyboard.down('Shift');
@@ -518,7 +534,7 @@ test('drums: switch to the drum track, put hits on lanes with keys and clicks, a
 
   // A click on the kick's staff position (below the staff's lowest space) picks the kick lane.
   // The accent re-rendered the score; measure once that layout is done, or the click lands on the old one.
-  await expect.poll(async () => page.evaluate(() => (window as any).fretline.rendering)).toBe(false);
+  await drawn(page);
   const target = await page.evaluate(() => {
     const a = (window as any).fretline;
     return a.player.caretBox(a.editTrack, 0, 3, 16);
@@ -577,6 +593,7 @@ test('keys: add a keys track, play notes on rows, transpose, click a staff posit
   await expect(toolbar.getByText('F4 ●')).toBeVisible();
 
   // A click on G4's staff position (the second line from the bottom) picks that row.
+  await drawn(page);
   const target = await page.evaluate((r) => {
     const a = (window as any).fretline;
     return a.player.caretBox(a.editTrack, 0, 0, r);

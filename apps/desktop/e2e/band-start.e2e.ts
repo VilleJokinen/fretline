@@ -85,7 +85,8 @@ test('start a band: explain, sign in, Bands, invite; the bandmate joins from the
   expect(message).toContain('nothing to install');
   await shot(owner, '3-invite');
   await owner.keyboard.press('Escape');
-  expect(await app(owner, (a) => `${a.current?.source} ${a.shared.state}`)).toBe('shared online');
+  // The link is there as soon as the room is made; the live connection to it opens a moment later.
+  await expect.poll(() => app(owner, (a) => `${a.current?.source} ${a.shared.state}`)).toBe('shared online');
 
   // The bandmate has never used the app: a fresh browser, no name, signed out, opens the link.
   const band = await (await browser.newContext({ viewport: { width: 1400, height: 900 } })).newPage();

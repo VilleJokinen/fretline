@@ -10,6 +10,7 @@ import {
   readBundle,
   songFileName,
   type BundleContent,
+  nameFromBundle,
 } from '../src/library/bundle.ts';
 import { crc32, readZip, writeZip } from '../src/library/zip.ts';
 import { addClip, clipFromImport, emptyClips } from '../src/backing/clips.ts';
@@ -215,6 +216,27 @@ describe('song bundles', () => {
     expect(songFileName('source.MXL')).toBe('source.mxl');
     expect(songFileName('song.json')).toBe('song.json');
     expect(() => songFileName('x.mp3')).toThrow();
+  });
+});
+
+describe('the name of an imported song', () => {
+  const song = (title: string, artist?: string) => ({ fileName: 'song.json', bytes: new Uint8Array(), title, artist });
+
+  test('a bundle that names a Song JSON song differently from its file wins', () => {
+    expect(nameFromBundle(song('New name'), { format: 'json', title: 'Old name', artist: 'Me' })).toEqual({
+      title: 'New name',
+      artist: 'Me',
+    });
+  });
+
+  test('the same name, or none in the bundle, leaves the file as it is', () => {
+    expect(nameFromBundle(song('Riff'), { format: 'json', title: ' Riff ' })).toBeNull();
+    expect(nameFromBundle(song('Untitled song'), { format: 'json', title: 'Riff' })).toBeNull();
+  });
+
+  test('other formats take the bundle’s title and artist', () => {
+    expect(nameFromBundle(song('Riff', 'Me'), { format: 'gp', title: 'Riff' })).toEqual({ title: 'Riff', artist: 'Me' });
+    expect(nameFromBundle(song('Riff'), { format: 'gp', title: 'Riff' })).toBeNull();
   });
 });
 
