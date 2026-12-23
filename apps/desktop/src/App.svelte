@@ -10,7 +10,6 @@
   import type { TokenStore } from './account/account.svelte.ts';
   import RecordStrip from './components/RecordStrip.svelte';
   import Library from './components/Library.svelte';
-  import Highway from './components/Highway.svelte';
   import Fretboard from './components/Fretboard.svelte';
   import ScoreView from './components/ScoreView.svelte';
   import DraftStrip from './components/DraftStrip.svelte';
@@ -20,7 +19,6 @@
   import NewSongDialog from './components/NewSongDialog.svelte';
   import UpgradeDialog from './components/UpgradeDialog.svelte';
   import ShareDialog from './components/ShareDialog.svelte';
-  import SharedDialogs from './components/SharedDialogs.svelte';
   import SharedBanner from './components/SharedBanner.svelte';
   import ShortcutHelp from './components/ShortcutHelp.svelte';
   import CommandPalette from './components/CommandPalette.svelte';
@@ -233,7 +231,7 @@
       {#if app.practiceMode}<Lazy when load={() => import('./components/StageView.svelte')} props={{ app }} />{/if}
       <ScoreView {app} />
       {#if app.view === 'highway' && !app.editing}
-        <Highway {app} />
+        <Lazy when load={() => import('./components/Highway.svelte')} props={{ app }} />
       {:else if app.score && !app.practiceMode && !phone}
         <ZoomControl {app} />
       {/if}
@@ -284,7 +282,7 @@
 <Lazy when={app.shared.notesOpen} keep load={() => import('./components/NotesDialog.svelte')} props={{ app }} />
 <ShareDialog {app} />
 <Lazy when={!!app.exportEntry} keep load={() => import('./components/ExportDialog.svelte')} props={{ app }} />
-<SharedDialogs {app} />
+<Lazy when={app.shared.shareOpen || app.shared.joinOpen} keep load={() => import('./components/SharedDialogs.svelte')} props={{ app }} />
 <Lazy when={!!app.shared.startEntry} keep load={() => import('./components/StartBandDialog.svelte')} props={{ app }} />
 <Lazy when={app.trackSetupOpen} keep load={() => import('./components/TrackSetupDialog.svelte')} props={{ app }} />
 <Lazy when={app.songInfoOpen} keep load={() => import('./components/SongInfoDialog.svelte')} props={{ app }} />
