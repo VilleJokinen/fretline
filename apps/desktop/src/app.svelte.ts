@@ -489,7 +489,7 @@ export class App {
     readonly library: LibraryBackend = new BrowserLibrary(),
     private readonly runtime?: RuntimeBridge,
     private readonly statsBackend: StatsBackend = new MemoryStats(),
-    private readonly onBeforeClose?: (fn: () => Promise<void>) => void,
+    private readonly onBeforeClose?: (mayClose: () => Promise<boolean>) => void,
     readonly soundFonts: SoundFontBackend = new MemorySoundFonts(),
     private readonly recorderBackend?: RecorderBackend,
     private readonly backingBackend?: BackingBackend,
@@ -798,7 +798,7 @@ export class App {
     }, IDLE_CHECK_MS);
     // Closing within the 1.5 s autosave delay would lose the last edits: write them first.
     const beforeClose = () =>
-      Promise.all([
+      Promise.allSettled([
         this.flushSave(),
         this.endPractice(),
         this.rec?.flushDeletes(),
@@ -808,7 +808,12 @@ export class App {
         this.backing?.flushDeletes(),
         this.shared.flushCache(),
       ]).then(() => {});
-    if (this.onBeforeClose) this.onBeforeClose(beforeClose);
+    if (this.onBeforeClose)
+      this.onBeforeClose(async () => {
+        // A failed or slow write doesn't hold the window open: the edits wait for the next start instead.
+        await inTime(beforeClose());
+        return this.keepAtClose();
+      });
     else {
       // A closing tab doesn't wait for the save: keep the edits in localStorage until the next start.
       window.addEventListener('beforeunload', (e) => {
@@ -3402,7 +3407,7 @@ export class App {
     }
   }
 
-  // ── Edits the tab closed on (browser build) ──────────────────────────────
+  // ── Edits the app closed on ──────────────────────────────
 
   private stashed(): Unsaved[] {
     const v = this.store.get(UNSAVED_KEY);
@@ -3418,6 +3423,22 @@ export class App {
     return this.stashed().some((u) => u.id === st.id && u.json === json);
   }
 
+  /** The edits the window stayed open for: asked about once. */
+  private closeAsked: Song | null = null;
+
+  /**
+   * Desktop, as the window closes: put edits whose save failed or is still running aside for the next
+   * start. False when that fails too, the first time: the window stays open and says so.
+   */
+  private async keepAtClose(): Promise<boolean> {
+    const song = this.saving?.pending;
+    if (!song || !this.unsavedEdits || this.closeAsked === song) return true;
+    if (this.stashUnsaved() && (await inTime(this.store.stored?.(UNSAVED_KEY) ?? true))) return true;
+    this.closeAsked = song;
+    this.notify('Your last edits couldn’t be saved. Close the window again to leave without them.');
+    return false;
+  }
+
   private unstash(id: string): void {
     const all = this.stashed();
     if (all.some((u) => u.id === id))
@@ -3427,8 +3448,9 @@ export class App {
       );
   }
 
-  /** At startup: save the edits the tab was closed on, unless the closing tab managed to. */
+  /** At startup: save the edits the app was closed on, unless it managed to while closing. */
   private async recoverUnsaved(): Promise<void> {
+    await this.store.load?.(UNSAVED_KEY);
     for (const u of this.stashed()) {
       try {
         const stored = await this.library.read(u.id);
@@ -3443,7 +3465,7 @@ export class App {
         this.unstash(u.id);
       } catch (e) {
         console.error('saving the last edits failed', e);
-        this.notify(`The last edits before the tab closed couldn’t be saved: ${(e as Error).message}`);
+        this.notify(`The last edits before the app closed couldn’t be saved: ${(e as Error).message}`);
       }
     }
   }
@@ -4365,7 +4387,14 @@ function sharedNote(song: Song, sectionId: string, beatPath: string, trackId: st
 /** Bytes of a backing track copied at a time. */
 const AUDIO_CHUNK = 4 << 20;
 
-/** Where the browser build keeps edits a closing tab had no time to save. */
+/** How long the closing window waits for a write. */
+const CLOSE_WAIT_MS = 1500;
+
+/** The promise's value, or undefined when it takes longer than a closing window waits. */
+const inTime = <T>(p: T | Promise<T>): Promise<T | undefined> =>
+  Promise.race([p, new Promise<undefined>((r) => setTimeout(() => r(undefined), CLOSE_WAIT_MS))]);
+
+/** Where edits are kept that a closing tab had no time to save, or a closing window couldn't. */
 const UNSAVED_KEY = 'unsaved';
 
 /** A song's edits kept there: what `saveSong` takes. */

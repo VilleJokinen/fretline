@@ -54,7 +54,7 @@
     library?: LibraryBackend;
     runtime?: RuntimeBridge;
     stats?: StatsBackend;
-    onBeforeClose?: (fn: () => Promise<void>) => void;
+    onBeforeClose?: (mayClose: () => Promise<boolean>) => void;
     soundFonts?: SoundFontBackend;
     recorder?: RecorderBackend;
     backing?: BackingBackend;

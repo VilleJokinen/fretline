@@ -164,6 +164,7 @@ export class TauriLibrary implements LibraryBackend {
 /** Synchronous reads from a cache; writes go through to disk in the background. */
 export class TauriStore implements KeyValueStore {
   private cache = new Map<string, unknown>();
+  private writes = new Map<string, Promise<boolean>>();
 
   static async create(preload: string[]): Promise<TauriStore> {
     const store = new TauriStore();
@@ -182,7 +183,20 @@ export class TauriStore implements KeyValueStore {
 
   set(key: string, value: unknown): void {
     this.cache.set(key, value);
-    invoke('kv_set', { key, value }).catch((e) => console.error(`saving ${key} failed`, e));
+    this.writes.set(
+      key,
+      invoke('kv_set', { key, value }).then(
+        () => true,
+        (e) => {
+          console.error(`saving ${key} failed`, e);
+          return false;
+        },
+      ),
+    );
+  }
+
+  stored(key: string): Promise<boolean> {
+    return this.writes.get(key) ?? Promise.resolve(true);
   }
 }
 
@@ -321,12 +335,15 @@ export class TauriStats implements StatsBackend {
   }
 }
 
-/** Run `fn` before the main window closes (e.g. to end the practice session). */
-export async function beforeClose(fn: () => Promise<void>): Promise<void> {
+/** Ask `mayClose` before the main window closes: it saves what is left, and false keeps the window open. */
+export async function beforeClose(mayClose: () => Promise<boolean>): Promise<void> {
   const { getCurrentWindow } = await import('@tauri-apps/api/window');
-  await getCurrentWindow().onCloseRequested(async () => {
-    // Never block closing on a failed or slow write.
-    await Promise.race([fn().catch((e) => console.error(e)), new Promise((r) => setTimeout(r, 1500))]);
+  await getCurrentWindow().onCloseRequested(async (event) => {
+    const ok = await mayClose().catch((e: unknown) => {
+      console.error(e);
+      return true;
+    });
+    if (!ok) event.preventDefault();
   });
 }
 
