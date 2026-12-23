@@ -21,6 +21,7 @@ const { LocalStore, mergeSettings, mergeViewState, parseInputChannel } = await i
 const { BrowserStats, StatsWriter } = await import('../src/practice/stats.ts');
 const { parseTakes } = await import('../src/recording/takes.ts');
 const { parseClips } = await import('../src/backing/clips.ts');
+const { readBundle } = await import('../src/library/bundle.ts');
 
 const dec = new TextDecoder();
 const text = (data: string | Uint8Array) => (typeof data === 'string' ? data : dec.decode(data));
@@ -146,6 +147,13 @@ describe.each(fixtures().map((f) => [f.tag, f] as const))('data saved by %s', (_
     const list = store.get('shared') as { id: string; key: string }[];
     expect(list.map((s) => [typeof s.id, typeof s.key])).toEqual([['string', 'string']]);
     expect(validate(store.get(`shared.cache.${list[0]!.id}`) as string).ok).toBe(true);
+  });
+
+  test('a .fretline shared by that release still reads, with the name the sharer saw', async () => {
+    if (!f.bundle) return;
+    const { song } = await readBundle(Buffer.from(f.bundle, 'base64'));
+    expect(song.title).toBe('New name');
+    expect(validate(text(song.bytes)).ok).toBe(true);
   });
 
   test('opening twice changes nothing more', async () => {
