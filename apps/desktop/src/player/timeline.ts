@@ -136,6 +136,20 @@ export function barIndexAtTick(tl: Timeline, tick: number): number {
   return search(tl.bars, (b) => b.startTick, tick);
 }
 
+/**
+ * The same place as `tick`, but in the pass through the repeats that `near` is in. Ticks count played
+ * bars, so each time through a repeated bar has ticks of its own.
+ */
+export function tickInPass(tl: Timeline, tick: number, near: number): number {
+  const bar = tl.bars[barIndexAtTick(tl, tick)];
+  if (!bar) return tick;
+  for (let i = barIndexAtTick(tl, near); i >= 0; i--) {
+    const b = tl.bars[i]!;
+    if (b.masterBarIndex === bar.masterBarIndex) return b.startTick + (tick - bar.startTick);
+  }
+  return tick;
+}
+
 export function barIndexAtMs(tl: Timeline, ms: number): number {
   return search(tl.bars, (b) => b.startMs, ms);
 }

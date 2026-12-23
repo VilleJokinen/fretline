@@ -14,7 +14,7 @@ import { ScoreBuilder, sendOnlyDrawn } from './scoreBuilder.ts';
 import type { SpessaEngine, EngineTrack } from './spessaEngine.ts';
 import { tabStringColor } from '../views/stringColors.ts';
 import { buildNoteTrack, type NoteTrack, type RawBeat, type RawPlayedBar } from '../views/noteTrack.ts';
-import { buildTimeline, interpolationFraction, type RawBar, type Timeline } from './timeline.ts';
+import { buildTimeline, interpolationFraction, tickInPass, type RawBar, type Timeline } from './timeline.ts';
 
 export const SOUNDFONT_URL = '/soundfont/sonivox.sf2';
 export const FONT_DIR = '/font/';
@@ -235,7 +235,10 @@ export class AlphaTabPlayer {
     api.soundFontLoaded.on(() => {
       if (!this.useSpessa) this.onSoundFontLoaded.emit();
     });
-    api.playerStateChanged.on((e) => this.onState.emit({ playing: e.state === alphaTab.synth.PlayerState.Playing, stopped: e.stopped }));
+    api.playerStateChanged.on((e) => {
+      if (e.state === alphaTab.synth.PlayerState.Paused) this.placePaused(e.stopped);
+      this.onState.emit({ playing: e.state === alphaTab.synth.PlayerState.Playing, stopped: e.stopped });
+    });
     api.playerPositionChanged.on((e) => {
       // After an edit, alphaTab's MIDI reload reports the player back at the start before
       // renderEdit's restore lands; don't let the cursor (or page view) jump there and back.
@@ -609,7 +612,22 @@ export class AlphaTabPlayer {
       this.api.tickPosition = tick;
       return;
     }
+    if (this.api.playerState === alphaTab.synth.PlayerState.Playing) this.pausing = { from: this.api.tickPosition, to: null };
     this.api.pause();
+  }
+  /** pause() was called and the synth hasn't answered yet: where it was, and a seek made since. */
+  private pausing: { from: number; to: number | null } | null = null;
+  /**
+   * When the synth has paused, alphaTab goes back to the start of the beat it was on, but by its first
+   * time through the repeats, and over any seek made right after pause() (Stop's return to the start).
+   */
+  private placePaused(stopped: boolean): void {
+    const p = this.pausing;
+    this.pausing = null;
+    if (!p || stopped) return;
+    const now = this.api.tickPosition;
+    const to = p.to ?? (this.timeline ? tickInPass(this.timeline, now, p.from) : now);
+    if (to !== now) this.api.tickPosition = to;
   }
   stop(): void {
     this.flushMidi();
@@ -623,7 +641,9 @@ export class AlphaTabPlayer {
   seekTick(tick: number): void {
     this.flushMidi();
     this.restoreTick = null;
-    this.api.tickPosition = Math.max(0, Math.round(tick));
+    const to = Math.max(0, Math.round(tick));
+    if (this.pausing) this.pausing.to = to;
+    this.api.tickPosition = to;
   }
   /** A count-in is playing: the song position hasn't moved yet. */
   get countingIn(): boolean {

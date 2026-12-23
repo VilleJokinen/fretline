@@ -2040,7 +2040,9 @@ export class App {
       const c = this.editing ? this.editCaret : null;
       const from = c ? p.beatTick(this.editTrack, c.bar, c.beat) : null;
       if (from !== null) p.seekTick(from);
-      this.playStartTick = p.tickPosition;
+      // alphaTab reports a seek one tick late: starting where Stop went back to is not a new start.
+      const at = p.tickPosition;
+      if (Math.abs(at - this.playStartTick) > 2) this.playStartTick = at;
       p.play();
     }
   }

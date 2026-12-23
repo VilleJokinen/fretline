@@ -52,6 +52,29 @@ test.beforeEach(async ({ page }) => {
   await expect(library(page).locator('li').first()).toBeVisible();
 });
 
+test('Stop goes back to where Play was pressed, and pausing keeps the place in a repeat', async ({ page }) => {
+  const at = () => page.evaluate(() => [(window as any).fretline.bar, (window as any).fretline.player.tickPosition] as [number, number]);
+  const play = page.locator('.play');
+  await openSong(page, 'Low Tide Chug'); // Its first bar is played four times.
+  await expect.poll(() => page.evaluate(() => (window as any).fretline.soundFontReady), { timeout: 15_000 }).toBe(true);
+  for (let i = 0; i < 2; i++) {
+    await play.click();
+    await expect.poll(async () => (await at())[1]).toBeGreaterThan(1500);
+    await page.getByRole('button', { name: 'Stop', exact: true }).click();
+    await expect.poll(async () => (await state(page)).playing).toBe(false);
+    // Longer than the synth takes to answer, which used to move it on again.
+    await page.waitForTimeout(300);
+    expect((await at())[1]).toBeLessThan(10);
+  }
+  await play.click();
+  await expect.poll(async () => (await at())[0], { timeout: 10_000 }).toBe(1);
+  await page.waitForTimeout(400);
+  await play.click();
+  await expect.poll(async () => (await state(page)).playing).toBe(false);
+  await page.waitForTimeout(300);
+  expect((await at())[0]).toBe(1);
+});
+
 test('lists every bundled example song', async ({ page }) => {
   const titles = await library(page).locator('.title').allInnerTexts();
   expect(titles.sort()).toEqual([...builtins].sort());
