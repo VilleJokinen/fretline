@@ -86,6 +86,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - A loop cleared right after it was set, for example with Shift+L, no longer comes back.
 - Browser version: with hundreds of songs, renaming, removing or importing one, and starting the app, no longer freeze the page while the library is read.
 - With cloud backup on, the browser version no longer says your songs are kept in this browser only.
+- On a phone, the “You’re in the band” message goes when you open the library or lose the connection, instead of covering them.
 - Edits that couldn’t be saved when you closed the app (a file held by another program, a slow drive) are saved at the next start. If there is no way to keep them, the window stays open once and says so.
 - Desktop app: a settings file or other saved file that was damaged, or re-saved by an editor that adds a byte order mark, no longer gets silently replaced by defaults: the mark is ignored, and a copy named `.damaged` is kept of anything that still can't be read. Practice recorded right after a crash is no longer lost.
 - Tags or a sound changed on the open song no longer go back to the old ones with the next edit.
