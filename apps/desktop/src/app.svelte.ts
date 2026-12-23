@@ -859,8 +859,8 @@ export class App {
     } else {
       // A closing tab doesn't wait for the save: keep the edits in localStorage until the next start.
       window.addEventListener('beforeunload', (e) => {
-        // Nothing can be kept (storage is full, or a take is being recorded): the browser asks first.
-        if (!this.stashUnsaved() || (this.rec && this.rec.status !== 'idle')) e.preventDefault();
+        // Nothing can be kept (storage is full, or a take is being recorded or not saved): the browser asks first.
+        if (!this.stashUnsaved() || (this.rec && (this.rec.status !== 'idle' || this.rec.unsaved))) e.preventDefault();
       });
       window.addEventListener('pagehide', () => {
         this.flushView();

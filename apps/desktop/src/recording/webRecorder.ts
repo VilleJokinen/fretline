@@ -52,12 +52,20 @@ function idb<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
       const tx = open.result.transaction(STORE, mode);
-      const req = run(tx.objectStore(STORE));
+      let req: IDBRequest<T>;
+      try {
+        req = run(tx.objectStore(STORE));
+      } catch (e) {
+        // Thrown here it would reach nobody, and the caller would wait for ever.
+        open.result.close();
+        return reject(e);
+      }
       tx.oncomplete = () => {
         open.result.close();
         resolve(req.result);
       };
-      tx.onerror = tx.onabort = () => reject(tx.error);
+      // In `onerror` the transaction has no error yet: the request has it (a full disk, say).
+      tx.onerror = tx.onabort = () => reject(tx.error ?? req.error);
     };
   });
 }
