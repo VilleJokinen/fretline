@@ -141,9 +141,9 @@ export class SharedSongs {
   /** Offline: when the next try to reconnect is due, and edits made before the drop not yet sent. */
   retryAt = $state<number | null>(null);
   unsent = $state(0);
-  /** Own edits to the open song that the server hasn't confirmed, online or not. */
+  /** Own edits the server hasn't confirmed, to the open song and to songs left while they were on their way. */
   get unsentEdits(): number {
-    return this.conn?.doc?.pending.length ?? 0;
+    return (this.conn?.unsent.length ?? 0) + this.leftUnsent.count;
   }
   /** Why the open song's connection ended ('gone'), in words. */
   why = $state<string | null>(null);

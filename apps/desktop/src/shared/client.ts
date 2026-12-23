@@ -820,6 +820,13 @@ export class SharedConnection {
 export class Unsent {
   private readonly waiting = new Map<string, SharedConnection>();
 
+  /** Edits of left songs that the server hasn't confirmed. */
+  get count(): number {
+    let n = 0;
+    for (const c of this.waiting.values()) n += c.unsent.length;
+    return n;
+  }
+
   /** Instead of `close()` when the user leaves a song. */
   release(conn: SharedConnection): void {
     const id = conn.shared.id;

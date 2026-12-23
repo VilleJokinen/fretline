@@ -100,7 +100,9 @@ describe('shared connection: leaving a song with edits still unsent', () => {
   };
 
   test('keeps the connection until the server has them', async () => {
-    const { conn, sockets, online } = leftOffline();
+    const { conn, sockets, online, unsent } = leftOffline();
+    // Counted while on their way: an update waits for them.
+    expect(unsent.count).toBe(1);
     await Bun.sleep(1100);
     expect(sockets).toHaveLength(2);
     online(1);
@@ -111,6 +113,7 @@ describe('shared connection: leaving a song with edits still unsent', () => {
     sockets[1]!.receive({ t: 'batch', song: 's', b: { ...sent!.batch, seq: 2, at: 0, author: { user: 'me' } } });
     expect(sockets[1]!.readyState).toBe(FakeSocket.CLOSING);
     expect(conn.unsent).toEqual([]);
+    expect(unsent.count).toBe(0);
   });
 
   test('reopening the song takes them over', async () => {
@@ -151,6 +154,7 @@ describe('shared connection: leaving a song with edits still unsent', () => {
     gone.sockets[1]!.open();
     gone.sockets[1]!.receive({ t: 'error', code: 'gone', message: 'This song is no longer shared.' });
     expect(gone.notices).toEqual(['“T”: Your last edits couldn’t be sent. This song is no longer shared.']);
+    expect(gone.unsent.count).toBe(0);
     // Nothing left to hand to a later connection.
     expect(gone.unsent.take('shared-r-s')).toEqual([]);
   });
