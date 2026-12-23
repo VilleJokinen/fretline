@@ -4,7 +4,7 @@ import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
 import { setFret, writtenBars } from '@fretline/song-core';
 import { LIVE_PROTOCOL, LiveDoc, keysToObject, shareKeys, type ServerMsg } from '@fretline/song-core/live';
-import { cleanPresence, Hub, type Conn } from '../src/hub.ts';
+import { cleanPresence, expectHello, Hub, type Conn } from '../src/hub.ts';
 import { LIMITS, Room, type Sql } from '../src/room.ts';
 import { baseSong } from '../../../packages/song-core/test/helpers.ts';
 
@@ -394,5 +394,26 @@ describe('songs list', () => {
     s.tick(1000 * 86_400_000);
     s.room.prune();
     expect(s.room.songHeads()).toEqual(heads);
+  });
+});
+
+describe('a socket that never says hello', () => {
+  const socket = () => {
+    const closed: [number, string][] = [];
+    const conn: Conn = { send: () => {}, close: (code, reason) => void closed.push([code, reason]), state: null };
+    return { conn, closed };
+  };
+
+  test('is closed after a while, pings or not; one that said hello stays', async () => {
+    const silent = socket();
+    const member = socket();
+    expectHello(silent.conn, 20);
+    expectHello(member.conn, 20);
+    await new Hub(new Room(sqlite()), () => []).message(silent.conn, '{"t":"ping"}');
+    member.conn.state = { member: 'm', protocol: 1, subs: [] };
+    expect(silent.closed).toEqual([]);
+    await new Promise((r) => setTimeout(r, 60));
+    expect(silent.closed).toEqual([[4008, 'hello']]);
+    expect(member.closed).toEqual([]);
   });
 });

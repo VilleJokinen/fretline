@@ -2,7 +2,7 @@
 // to it with the hibernation API (idle connections cost nothing). See README.md for the API.
 
 import { DurableObject } from 'cloudflare:workers';
-import { Hub, type Conn, type ConnState } from './hub.ts';
+import { expectHello, Hub, type Conn, type ConnState } from './hub.ts';
 import { Room, RoomError, type Sql, type SqlValue } from './room.ts';
 import { RoomApi } from './room-api.ts';
 import { Notes } from './notes.ts';
@@ -404,6 +404,7 @@ export class RoomObject extends DurableObject<Env> {
       () => {
         const pair = new WebSocketPair();
         ctx.acceptWebSocket(pair[1]);
+        expectHello(this.conn(pair[1]));
         return new Response(null, { status: 101, webSocket: pair[0] });
       },
       {

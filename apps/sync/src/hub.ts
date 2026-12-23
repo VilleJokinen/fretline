@@ -45,6 +45,20 @@ export function cleanPresence(at: unknown): Presence | null {
 const RATE = { perSecond: 40, burst: 400 };
 const MAX_MESSAGE = 5_000_000;
 
+/** A socket that hasn't said hello this long after opening is closed. The app says it at once. */
+export const HELLO_MS = 30_000;
+
+/**
+ * Close the connection unless it says hello in time. Counted from the open, so nothing sent
+ * meanwhile (pings are answered without reaching the hub) keeps it open. The pending timer also
+ * keeps a Durable Object from hibernating, and so losing it, until it has run.
+ */
+export function expectHello(conn: Conn, ms = HELLO_MS): void {
+  setTimeout(() => {
+    if (!conn.state) conn.close(4008, 'hello');
+  }, ms);
+}
+
 export class Hub {
   private readonly buckets = new WeakMap<Conn, { tokens: number; at: number }>();
 
