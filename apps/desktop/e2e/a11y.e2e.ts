@@ -128,53 +128,6 @@ for (const theme of ['dark', 'light'] as const) {
   });
 }
 
-test('keyboard: the first Tab stop skips to the score, and Tab order follows the screen', async ({ page }) => {
-  await page.goto('/');
-  await page.keyboard.press('Tab');
-  await expect(page.getByRole('link', { name: 'Skip to score' })).toBeFocused();
-  await page.keyboard.press('Enter');
-  expect(await page.evaluate(() => document.activeElement?.id)).toBe('score');
-  // From the top: top bar controls come before the library, which comes before the transport.
-  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
-  const order = await page.evaluate(() => {
-    const els = [...document.querySelectorAll<HTMLElement>('button, a[href], input, select, [tabindex="0"]')].filter((e) => e.offsetParent);
-    const pos = (sel: string) => els.findIndex((e) => e.closest(sel));
-    return [pos('.topbar'), pos('.library'), pos('.transport')];
-  });
-  expect(order[0]).toBeLessThan(order[1]!);
-  expect(order[1]).toBeLessThan(order[2]!);
-});
-
-test('keyboard: the score is a focusable region, and Tab moves on from it', async ({ page }) => {
-  await load(page);
-  const score = page.getByRole('region', { name: 'Score' });
-  await score.focus();
-  await expect(score).toBeFocused();
-  await page.keyboard.press('Tab');
-  // Not trapped: Tab moves on (to the zoom control over the score, then the transport).
-  expect(await score.evaluate((el) => el.contains(document.activeElement))).toBe(false);
-});
-
-test('keyboard: a dialog takes focus and gives it back on Escape', async ({ page }) => {
-  await load(page);
-  const settings = page.getByRole('button', { name: 'Settings' });
-  await settings.focus();
-  await page.keyboard.press('Enter');
-  const dialog = page.getByRole('dialog');
-  await expect(dialog).toBeVisible();
-  expect(await dialog.evaluate((d) => d.contains(document.activeElement))).toBe(true);
-  await page.keyboard.press('Escape');
-  await expect(dialog).toBeHidden();
-  await expect(settings).toBeFocused();
-});
-
-test('reduced motion: the system preference counts, and Strip follows a page at a time', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await load(page);
-  expect(await page.evaluate(() => (window as any).fretline.reducedMotion)).toBe(true);
-  expect(await page.evaluate(() => (window as any).fretline.settings.display.reducedMotion)).toBe(false);
-});
-
 // Phone size, and the menus and panels a desktop-sized pass doesn't reach.
 for (const theme of ['dark', 'light'] as const) {
   test(`${theme}: phone windows and menu have no axe violations`, async ({ page }) => {
@@ -239,3 +192,50 @@ for (const theme of ['dark', 'light'] as const) {
     expect(bad).toEqual([]);
   });
 }
+
+test('keyboard: the first Tab stop skips to the score, and Tab order follows the screen', async ({ page }) => {
+  await page.goto('/');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: 'Skip to score' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  expect(await page.evaluate(() => document.activeElement?.id)).toBe('score');
+  // From the top: top bar controls come before the library, which comes before the transport.
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  const order = await page.evaluate(() => {
+    const els = [...document.querySelectorAll<HTMLElement>('button, a[href], input, select, [tabindex="0"]')].filter((e) => e.offsetParent);
+    const pos = (sel: string) => els.findIndex((e) => e.closest(sel));
+    return [pos('.topbar'), pos('.library'), pos('.transport')];
+  });
+  expect(order[0]).toBeLessThan(order[1]!);
+  expect(order[1]).toBeLessThan(order[2]!);
+});
+
+test('keyboard: the score is a focusable region, and Tab moves on from it', async ({ page }) => {
+  await load(page);
+  const score = page.getByRole('region', { name: 'Score' });
+  await score.focus();
+  await expect(score).toBeFocused();
+  await page.keyboard.press('Tab');
+  // Not trapped: Tab moves on (to the zoom control over the score, then the transport).
+  expect(await score.evaluate((el) => el.contains(document.activeElement))).toBe(false);
+});
+
+test('keyboard: a dialog takes focus and gives it back on Escape', async ({ page }) => {
+  await load(page);
+  const settings = page.getByRole('button', { name: 'Settings' });
+  await settings.focus();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  expect(await dialog.evaluate((d) => d.contains(document.activeElement))).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(settings).toBeFocused();
+});
+
+test('reduced motion: the system preference counts, and Strip follows a page at a time', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await load(page);
+  expect(await page.evaluate(() => (window as any).fretline.reducedMotion)).toBe(true);
+  expect(await page.evaluate(() => (window as any).fretline.settings.display.reducedMotion)).toBe(false);
+});
