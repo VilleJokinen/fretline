@@ -25,6 +25,7 @@
     ['horizontal', 'Strip'],
     ['highway', 'Highway'],
   ];
+  const takes = $derived(app.mixer.reduce((n, t) => n + (app.rec?.takesOf(t.index).length ?? 0), 0));
   const grading = $derived(!!app.loop?.enabled && app.recordsStats && app.settings.practice.grading);
   const title = $derived(app.score?.title || app.current?.title || PRODUCT_NAME);
 
@@ -94,6 +95,9 @@
         <button class="item" onclick={() => go(() => void app.toggleRecording())}>
           <span>{app.rec.status === 'recording' ? 'Stop recording' : 'Record a take'}</span>{#if app.rec.status === 'recording'}<span class="state live">Recording</span>{/if}
         </button>
+        {#if takes}
+          <button class="item" onclick={() => go(() => (app.takesOpen = true))}><span>Takes</span><span class="state">{takes}</span></button>
+        {/if}
       {/if}
       <button class="item" onclick={() => go(() => app.togglePracticeMode())}><span>Practice mode</span></button>
       <button class="item" onclick={() => go(() => (app.settingsOpen = true))}><span>Settings</span></button>
