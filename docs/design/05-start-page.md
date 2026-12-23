@@ -46,7 +46,7 @@ Search and `#tag` search, sorting, tags, difficulty dots, new and changed marks,
 
 ## Checks
 
-- First change the tests: put "open a song" into one helper, `e2e/songs.ts` (`.library` is used 62 times). Then change the page. Files: `app`, `firstrun`, `songmenu`, `responsive`, `back`, `keyboard`, `a11y`, `shared`, `band-*`, `backup`, `storage-full`.
+- First change the tests: put "open a song" into one helper, `e2e/songs.ts` (`.library` is used 89 times in `e2e/`). Then change the page. Files: `app`, `firstrun`, `songmenu`, `responsive`, `back`, `keyboard`, `a11y`, `shared`, `band-*`, `backup`, `storage-full`. In the picture script, `player()` (`scripts/design-shots/browser.ts`) must then go to the song, not stop on Home.
 - Cold start to Home under 1.0 s. Search with 1000 songs under 16 ms.
 - A connected program can still open a song while Home is showing, and still learns what is open.
 

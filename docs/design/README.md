@@ -29,15 +29,15 @@ Steps are built one at a time, in this order. Each one starts from the newest `m
 4. Take the "after" pictures and go through "Done means" at the end of 38.
 5. Open the pull request: what changed, every difference from the target picture with its reason, and the brief's "Must still be there" list ticked off one by one.
 6. Someone who did not build it holds it next to the target picture, tries that list again, and reads the code.
-7. The owner sees the before and after pictures and says yes. Then it is squash-merged. `main` can be released after every step.
+7. The before and after pictures are approved before the merge. Then it is squash-merged. `main` can be released after every step.
 
 ## Start size
 
-The JavaScript the app loads at start was 271.3 KB of the 271.7 KB allowed when this began (`bun run bench:bundle`, 23 December 2026). Every step makes its own room: what the first screen doesn't show is loaded when it is opened. If a step still needs a higher budget, its pull request says by how much and why.
+The JavaScript the app loads at start was 271.3 KB of the 271.7 KB allowed when this began (`bun run bench:bundle`, 23 December 2026). That was with Bun 1.5.0, which CI installed that day: it takes the latest Bun. Bun 1.4.5 gives 273.8 KB for the same code, over the budget, so measure with the version CI uses. Every step makes its own room: what the first screen doesn't show is loaded when it is opened. If a step still needs a higher budget, its pull request says by how much and why.
 
 ## What is what
 
-- **Target** pictures (`img/`) show the finished screen at one screen pixel per picture pixel: 1440 px wide, `small` at 1024 px. The songs and people in them are made up. The four pictures named `m1-…` are the real app with step 1's values applied.
+- **Target** pictures (`img/`) show the finished screen at one screen pixel per picture pixel: 1440 px wide, `small` at 1024 px. The songs and people in them are made up. The four pictures named `m1-…` are the real app with step 1's values applied. The pictures were made before some of 38's colours were adjusted slightly for contrast (field edges, delete text, bar numbers and second voice): 38 wins.
 - **Today** names pictures that `bun run design:shots` takes, so it shows the screen as it is on the branch you are on. The script's header says which names are which screen. A step that moves or renames what the script uses updates the script in the same pull request: a picture it can't take is reported by name.
 - **`mockups/`** holds the pages the target pictures were taken from. Look here for an exact size, gap or shade: `look.css` (colours, buttons, top bar, map, dock, panels), `home.css` (start page), `site.css` (website). Open a page in a browser to measure it; the music font needs `bun install`, the typeface and icons load from the internet. They are drawings, not code to copy into the app. Where a drawing and 38 disagree, 38 wins.
 

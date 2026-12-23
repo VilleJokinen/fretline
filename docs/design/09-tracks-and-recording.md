@@ -19,7 +19,7 @@ You have an idea and a guitar in your hands. One big white button says "Record g
 
 ## What you see
 
-The coloured parts run along the top as the ruler, so the map is not drawn twice. Under it each instrument has its lane with its takes. Click a take, and the panel on the right has all you can do with it.
+The coloured parts run along the top as the ruler, so the map is not drawn twice. Under it each instrument has its lane with its takes. The colours that told tracks apart (dots, notes and takes) go: colour is a song part, and a track has an icon and a name. Click a take, and the panel on the right has all you can do with it.
 
 ## Build it like this
 

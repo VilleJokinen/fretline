@@ -28,16 +28,17 @@ One set of names for the interface and the score. They live in `src/theme/theme.
 | `key` | `#2a2c30` | `#d3d5d8` | A quiet button, a chip in the dock |
 | `key2` | `#3a3d42` | `#c3c6ca` | The same button under the pointer, or switched on |
 | `line` | `#3a3d42` | `#d3d5d8` | Dividing lines |
-| `field` | `#6d7076` | `#85888e` | The edge of a text field (at least 3:1) |
+| `field` | `#6d7076` | `#7e8187` | The edge of a text field |
 | `ink` | `#f4f4f1` | `#17181a` | Text, icons, main button, "on" |
 | `dim` | `#a9abb0` | `#54575d` | Second-line text, resting icons |
-| `faint` | `#8b8e94` | `#62656b` | Bar numbers, small headings, only on `frame` and `page` |
+| `faint` | `#8b8e94` | `#62656b` | Small headings and bar numbers outside the score, only on `frame` and `page` |
 | `on-ink` | `#17181a` | `#ffffff` | Text on ink |
 | `on-paint` | `#17181a` | `#17181a` | Text on a part colour, in both themes |
 | `record` | `#ff5a4f` | `#cf2e22` | The record dot and the Stop button |
-| `danger` | `#ff8a80` | `#b3261b` | The words "Delete", "Remove", "Leave", and error text |
+| `danger` | `#ff8a80` | `#b2251a` | The words "Delete", "Remove", "Leave", and error text |
 
-- Text is `ink` or `dim`. `dim` never goes on `key2` in the light theme (4.06:1).
+- Text is `ink` or `dim`. `dim` never goes on `key2` in the light theme (4.23:1).
+- A field's edge is at least 3:1 against both its own fill (`frame`) and the `page` around it.
 - Shadows only under things that float: menus, pop-ups, windows, toasts. Dark: `0 1px 0 rgba(255,255,255,.05) inset, 0 14px 40px rgba(0,0,0,.45)`. Light: `0 0 0 1px rgba(20,22,26,.09), 0 14px 40px rgba(20,22,26,.2)`.
 - No borders around buttons, cards or rows. A surface is told from the next by its shade.
 - No gradients, no glow, no transparency behind text.
@@ -47,10 +48,13 @@ One set of names for the interface and the score. They live in `src/theme/theme.
 | | Dark | Light |
 |---|---|---|
 | Fret numbers, notes, chords | `#f3f3f0` | `#17181a` |
-| Second voice | `#a9abaf` | `#5a5d63` |
+| Second voice | `#b6b8bc` | `#585b61` |
 | Staff lines | `#5a5d63` | `#a6a9ae` |
 | Bar lines | `#7d8087` | `#6f7278` |
-| Bar numbers | `#8b8e94` | `#6a6d73` |
+| Bar numbers | `#a6aab0` | `#606369` |
+| Title, artist and tuning (`dim`) | `#a9abb0` | `#54575d` |
+
+Bar numbers are at least 4.5:1 on `page` and on the loop and current-bar washes of every part colour (below). The beat wash is left out: it only lies around the beat's notes.
 
 ## The colours of song parts
 
@@ -74,6 +78,8 @@ How a name finds its colour (`src/theme/partColor.ts`):
 
 Text on a part colour is `on-paint` (6.7:1 or better). On the map, the loop (or with no loop, the part being played) has the full colour. The other blocks are the colour at 26 % over `frame` (42 % in the light theme) with `ink` text.
 
+These shares, and the washes below, are mixed in OKLab, as CSS `color-mix(in oklab, …)` does and the drawings do. Mixed in sRGB the colours come out different.
+
 On the tab a part colour is laid over `page`:
 
 | | Dark | Light |
@@ -82,7 +88,7 @@ On the tab a part colour is laid over `page`:
 | The bar being played | 19 % | 32 % |
 | The beat being played, with a 2 px edge | 25 % | 46 % |
 
-Fret numbers stay at 7:1 or better on all three. String colours, when switched on, stay at 4.5:1 or better on all three.
+On all three, the fret numbers of the first voice stay at 7:1 or better, and those of the second voice at 4.5:1 or better. String colours, when switched on, stay at 4.5:1 or better on all three.
 
 ## Type
 
@@ -218,9 +224,11 @@ The accessible name always contains the word on the button, so voice control wor
 | 600 to 1099 | A side panel lies over the card instead of beside it. Below 900 the dock has two rows. |
 | Under 600, or at most 500 high | The phone player |
 
+The rows overlap: between 1024 and 1099 both the second and the third apply.
+
 ## The floor
 
-- Text 4.5:1 or better, fret numbers 7:1, edges and icons 3:1. `theme.test.ts` checks every pair in this page in both themes.
+- Text 4.5:1 or better, fret numbers of the first voice 7:1, edges and icons 3:1. `theme.test.ts` checks every pair in this page in both themes.
 - Everything works from the keyboard, in the order it is seen. Focus is always visible. Esc closes what opened last, and focus goes back to the button that opened it.
 - The axe tests find nothing in either theme.
 - Nothing is cut off from 320 px up, or at 200 % text size.

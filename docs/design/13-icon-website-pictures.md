@@ -48,4 +48,4 @@ Every page and address, the legal texts word for word, the change log's feed, do
 
 - The first screen of the site shows the app, says what it is, and has one main button.
 - No picture anywhere shows the old look.
-- The owner has decided whether a new desktop version goes out.
+- It is decided whether a new desktop version goes out.

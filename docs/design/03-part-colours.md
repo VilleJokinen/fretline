@@ -30,8 +30,9 @@ The map becomes a row of coloured blocks. Each part starts on the tab with a fla
 5. **Wash:** loop, current bar and beat at the strengths in the rules. With no loop, the next bar is washed too, in **its own** part's colour, because players read ahead.
 6. **Beat box** instead of the line: around the beat's notes from 8 px above the staff to 10 px below, corner 6, 2 px edge. It changes place when the beat changes, moved with a transform, never through component state. On a rest it stays on the rest.
 7. **Loop button** in the dock and the **Tracks ruler**: the part's colour, same labels.
-8. **Two or more parts in one loop:** each bar keeps its own part's colour. The loop button is ink-filled and says "Verse 1 to Chorus 1".
-9. **No parts:** one grey block with a number every four bars.
+8. **String colours:** switched on, they need 4.5:1 on every wash too. Today `tabStringColor` (`views/stringColors.ts`) only adjusts them against the plain background, so it has to change.
+9. **Two or more parts in one loop:** each bar keeps its own part's colour. The loop button is ink-filled and says "Verse 1 to Chorus 1".
+10. **No parts:** one grey block with a number every four bars.
 
 ## Must still be there
 

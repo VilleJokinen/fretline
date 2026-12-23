@@ -4,7 +4,7 @@
 
 | Tool | Version | Why |
 |---|---|---|
-| Bun | latest 1.x | Workspaces, scripts, tests, MCP binary compile |
+| Bun | latest 1.x, the version CI uses | Workspaces, scripts, tests, MCP binary compile. Bundle sizes differ between versions: 1.4.5 builds a start bundle 2.5 KB bigger than 1.5.0, over the budget |
 | Rust | stable (via rustup) | Tauri shell |
 | Tauri 2 prerequisites | see tauri.app "Prerequisites" | WebView2 (preinstalled on Windows 11) and MSVC build tools on Windows; Xcode command line tools on macOS; `libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev patchelf libasound2-dev` (ALSA, for recording) on Debian/Ubuntu |
 | Node.js | LTS (optional) | Only if a tool refuses to run under Bun |
