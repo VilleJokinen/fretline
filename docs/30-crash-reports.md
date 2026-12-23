@@ -22,7 +22,7 @@ The app keeps a small local crash log and a log of recent lines, both scrubbed o
 
 | What | Desktop (Tauri) | Browser build |
 | --- | --- | --- |
-| Rust panics | `std::panic::set_hook`, chained to the default hook. Writes message, `file:line`, thread name and a short backtrace to `logs/crash.log` before the process aborts (release builds use `panic = "abort"`, and the hook still runs first). | — |
+| Rust panics | `std::panic::set_hook`, chained to the default hook. Writes message, `file:line`, thread name and a short backtrace to `logs/crash.log` before the panic unwinds (release builds use `panic = "unwind"`; the hook runs first). | — |
 | JS errors | `window` `error` and `unhandledrejection` listeners: message, stack (first 20 frames), source `file:line`. Sent to Rust (`diag_log`) so they land in the same files. | Same listeners; kept in `localStorage` (`fretline.diag`, last 50 entries). |
 | Recent log lines | `logs/app.log` (rotated 2 × 1 MB, as `mcp.log` is); the report reads its last 200 lines, so lines from before a crash survive the restart. Today's `eprintln!` calls go through it. `console.error`/`console.warn` from the UI are copied into it (at most 60 lines a minute). | In-memory ring of the last 200 lines (`console.error`/`warn` and our own log calls); the errors are also in `localStorage`. |
 | Audio | cpal host (WASAPI today), the input device's name, sample rate, channels, sample format, buffer size, ring overruns since open, the last stream error. Output: `AudioContext` sample rate, `baseLatency`, `outputLatency`. | `AudioContext` values, the input track's `getSettings()` (sample rate, channels, echo cancellation, noise suppression, auto gain), whether the constraint ladder fell back (docs/16), device label only if permission was given. |
@@ -141,7 +141,7 @@ Off by default. Asked once, after the first crash the user sees (not at first ru
 ## Limits
 
 - A native crash inside an audio driver (access violation in the WASAPI/ASIO code) kills the process without running the panic hook. The report can still show the last log lines (written before the crash) and the audio setup. Covering these needs a minidump writer in a second process (section 6).
-- `panic = "abort"` means a panic in a background thread ends the app; the hook writes the entry synchronously first.
+- `panic = "unwind"`: a panic ends the task or thread it happens in, and the app keeps running. In a command on the blocking pool the caller gets an error (decoding says which file). A long-running background thread that panics stays stopped until restart, and one on the main thread still closes the app. The hook writes the entry synchronously first.
 - The browser build loses the in-memory ring on reload; only the errors kept in `localStorage` survive.
 
 ## 7. Choices for Ville
