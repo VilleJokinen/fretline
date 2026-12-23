@@ -345,6 +345,29 @@ describe('at the same time', () => {
     expect(await text(me, 'A')).toBe('v2');
   });
 
+  test('a save whose answer is lost after it went in keeps its file', async () => {
+    const me = await pro();
+    await backups.putSong(me, 'A', song('v1'));
+    const all = db.all;
+    /** The next look at whether an upload went in fails. */
+    const loseAnswer = () =>
+      (db.all = async (q, ...b) => {
+        if (!q.startsWith('SELECT state FROM backup_files')) return all(q, ...b);
+        db.all = all;
+        throw new Error('lost');
+      });
+    loseAnswer();
+    await expect(backups.putSong(me, 'A', song('v2', await sha256Hex(enc('v1'))))).rejects.toThrow('lost');
+    loseAnswer();
+    await expect(backups.putTake(me, 'A', 't1', {}, enc('RIFF'), 4)).rejects.toThrow('lost');
+    expect(await text(me, 'A')).toBe('v2');
+    expect((await backups.getTake(me, 'A', 't1')).bytes).toBe(4);
+    now += 2 * DAY;
+    await backups.purge();
+    expect(blobs.map.size).toBe(2);
+    expect(await text(me, 'A')).toBe('v2');
+  });
+
   test('an account deleted during an upload keeps nothing', async () => {
     const me = await pro();
     await backups.putSong(me, 'A', song('v1'));

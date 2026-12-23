@@ -381,6 +381,9 @@ export class Backups {
   /** Delete a file that didn't go in. When that fails, the daily purge does it. */
   private async discard(key: string): Promise<void> {
     try {
+      // It may have gone in after all: the transaction can commit and its answer still be lost.
+      await this.db.run('UPDATE backup_files SET state = ? WHERE key = ? AND state = ?', FILE.unused, key, FILE.uploading);
+      if ((await this.db.all('SELECT state FROM backup_files WHERE key = ?', key))[0]?.state === FILE.live) return;
       await this.store().delete([key]);
       await this.db.run('DELETE FROM backup_files WHERE key = ?', key);
     } catch {
