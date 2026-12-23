@@ -6,7 +6,7 @@ import type { Beat, Bend, Note, Song } from '../schema.ts';
 import type { ExpandedBar } from '../expand.ts';
 import { firstBarUsing, locate, moveCaret, previousBeat, trackOf } from './locate.ts';
 import { materialize } from './materialize.ts';
-import { validate } from '../validate.ts';
+import { validateSnapshot } from '../validate.ts';
 import { getIn, setIn, updateIn } from './tree.ts';
 import { EditError, type Caret, type EditOptions, type EditResult } from './types.ts';
 
@@ -79,7 +79,7 @@ const hasTie = (song: Song) =>
 /** Paths of tied notes the validator rejects (E042), e.g. a tie at the start of a repeated section. */
 function brokenTies(song: Song): string[] {
   if (!hasTie(song)) return [];
-  return validate(song)
+  return validateSnapshot(song)
     .diagnostics.filter((d) => d.code === 'E042')
     .map((d) => d.path);
 }
