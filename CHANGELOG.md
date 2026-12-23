@@ -106,6 +106,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - Screen readers: the tab has a text description (track, tuning, bar, section and the notes in the bar) instead of loose numbers; playing, looping, speed, recording and save failures are announced; messages are read reliably; and the mute and solo buttons in Tracks say which track.
 - A damaged Guitar Pro, MusicXML or alphaTex file that asks for millions of repeats or beats is refused at import. It could freeze the app, and freeze it again at every start.
 - After buying Pro or Bands, the app keeps looking for the purchase for a minute when you come back to it, instead of saying at once that there is none. Looking in on the app while you pay is fine too.
+- Sync server: a purchase event that arrives after an account was deleted no longer stores its email address again.
 - Pro stays on when Windows Credential Manager can't be read at a start, and when the server signs with a newer key than your version of the app knows.
 - Stop goes back to where you pressed Play again: it landed a few beats later each time, so new takes started at odd places. Pausing inside a repeated part stays in the same time through.
 - Browser version: a song you renamed with version 0.13.0 or earlier keeps its new name when you share it, export it as its own file, back it up or restore it, and a shared `.fretline` of one imports under the name you gave it. Before, the old name came back.

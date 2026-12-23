@@ -142,6 +142,8 @@ export interface AccountsOptions {
   appName?: string;
   mailPerDay?: number;
   now?: () => number;
+  /** Before the account row goes: take its address off what billing keeps. */
+  forgetPurchases?: (accountId: string) => Promise<void>;
   /** After a sign-in, before the certificate is made (billing claims purchases made with the email). */
   onSignIn?: (accountId: string, email: string) => Promise<void>;
   /** More data for the GDPR export (cloud backup). */
@@ -453,6 +455,7 @@ export class Accounts {
     await before?.();
     const id = me.account.id;
     await this.o.beforeDelete?.(id);
+    await this.o.forgetPurchases?.(id);
     await this.db.batch([
       ['UPDATE purchases SET account = NULL WHERE account = ?', id],
       ['DELETE FROM sessions WHERE account = ?', id],

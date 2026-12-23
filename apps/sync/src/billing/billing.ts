@@ -17,7 +17,8 @@ export const BILLING_SCHEMA = [
     received INTEGER NOT NULL
   )`,
   // Who a purchase belongs to on Polar's side. `email` is kept only while the purchase has no
-  // account, so it can be claimed when that address signs in; it is cleared once linked.
+  // account, so it can be claimed when that address signs in; it is cleared once linked. ''
+  // once the account is deleted: later events must not write the address down again.
   `CREATE TABLE IF NOT EXISTS purchase_links (
     purchase TEXT PRIMARY KEY,
     customer TEXT,
@@ -176,7 +177,8 @@ export class Billing {
       [
         `INSERT INTO purchase_links (purchase, customer, email)
          VALUES (?, ?, CASE WHEN (SELECT account FROM purchases WHERE id = ?) IS NULL THEN ? END)
-         ON CONFLICT (purchase) DO UPDATE SET customer = COALESCE(excluded.customer, customer), email = excluded.email`,
+         ON CONFLICT (purchase) DO UPDATE SET customer = COALESCE(excluded.customer, customer),
+           email = CASE WHEN email = '' THEN '' ELSE excluded.email END`,
         u.id,
         u.customer ?? null,
         u.id,
@@ -200,6 +202,15 @@ export class Billing {
       ['UPDATE purchases SET account = ? WHERE id = ? AND account IS NULL', account, purchase],
       ['UPDATE purchase_links SET email = NULL WHERE purchase = ?', purchase],
     ];
+  }
+
+  /**
+   * The account is being deleted: its purchases stay, with Polar's ids only, and no later event
+   * stores its address with them.
+   */
+  async forgetAccount(account: string): Promise<void> {
+    await this.schema();
+    await this.db.run("UPDATE purchase_links SET email = '' WHERE purchase IN (SELECT id FROM purchases WHERE account = ?)", account);
   }
 
   /** A purchase's status changes without a full update (a refund naming the order). */
