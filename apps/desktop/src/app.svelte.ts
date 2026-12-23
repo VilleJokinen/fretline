@@ -121,6 +121,7 @@ import {
   type Settings,
   type ViewMode,
   type ViewState,
+  type Theme,
 } from './settings/settings.ts';
 import { outdatedAdvice, outdatedClients, type ClaudeBridge } from './runtime/connect.ts';
 import {
@@ -146,7 +147,7 @@ import {
 } from './runtime/runtime.ts';
 import { shouldOffer, type UpdateBridge, type UpdateInfo, type UpdateProgress } from './runtime/updates.ts';
 import { actionFor, buildKeymap, type Action, type Keymap } from './shortcuts/shortcuts.ts';
-import { applyThemeCss } from './theme/theme.ts';
+import { applyThemeCss, rememberThemeChoice, resolveTheme } from './theme/theme.ts';
 import { trainerConfig, type SongPractice } from './practice/config.ts';
 import { passRange } from './practice/range.ts';
 import { PracticeRecorder, type Finalized } from './practice/recorder.ts';
@@ -525,6 +526,8 @@ export class App {
     }
     const storedSettings = store.get('settings');
     this.settings = mergeSettings(storedSettings);
+    // Used before without any settings saved: keep the dark look they had.
+    if (storedSettings === undefined && (store.get('welcomeDone') || store.get('lastSong'))) this.settings.theme = 'dark';
     // First run: the profile id was just made. Write it back so it stays the same next time.
     const storedProfile = (storedSettings as { profile?: { id?: unknown } } | null | undefined)?.profile;
     if (storedProfile?.id !== this.settings.profile.id) store.set('settings', $state.snapshot(this.settings));
@@ -532,7 +535,16 @@ export class App {
     this.keymap = buildKeymap(this.settings.shortcuts);
     this.view = this.settings.display.defaultView;
     this.zoom = this.settings.display.zoom;
-    applyThemeCss(this.settings.theme);
+    if (typeof matchMedia === 'function') {
+      const light = matchMedia('(prefers-color-scheme: light)');
+      this.systemLight = light.matches;
+      light.addEventListener?.('change', (e) => {
+        this.systemLight = e.matches;
+        if (this.settings.theme === 'system') this.applyTheme();
+      });
+    }
+    rememberThemeChoice(this.settings.theme);
+    applyThemeCss(this.theme);
   }
 
   toggleTag(tag: string): void {
@@ -557,7 +569,7 @@ export class App {
       ([{ AlphaTabPlayer }, soundFont]) =>
         this.setupPlayer(
           new AlphaTabPlayer(element, {
-            theme: this.settings.theme,
+            theme: this.theme,
             view: this.view,
             scale: this.zoom,
             soundFont,
@@ -2820,10 +2832,23 @@ export class App {
     this.stageZoomManual = false;
   }
 
-  setTheme(theme: Settings['theme']): void {
-    this.updateSettings((s) => (s.theme = theme));
-    applyThemeCss(theme);
-    this.player?.setTheme(theme);
+  /** The computer is set to light (only matters while the theme follows the system). */
+  private systemLight = false;
+
+  /** The theme on screen. */
+  get theme(): Theme {
+    return resolveTheme(this.settings.theme, this.systemLight);
+  }
+
+  setTheme(choice: Settings['theme']): void {
+    this.updateSettings((s) => (s.theme = choice));
+    rememberThemeChoice(choice);
+    this.applyTheme();
+  }
+
+  private applyTheme(): void {
+    applyThemeCss(this.theme);
+    this.player?.setTheme(this.theme);
   }
 
   togglePracticeMode(): void {
