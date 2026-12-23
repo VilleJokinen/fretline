@@ -87,7 +87,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - Your edits are harder to lose. When a song can't be saved (a full disk, or a browser out of space), the app says so and keeps your edits: opening another song asks first instead of dropping them, and they are saved once there is room. In the browser, edits made just before the tab closes are saved the next time you open it, two tabs editing one song keep both versions, and closing a tab while a take records asks first.
 - Record no longer gives up at once ("playback stopped too soon") just after the song changed, for example when a bandmate’s change had just arrived.
 - A loop cleared right after it was set, for example with Shift+L, no longer comes back.
-- Adding or removing bars in a very long song holds up the app for less time.
+- Adding or removing bars in a very long song, yours or a bandmate’s, holds up the app for less time.
 - Recording take after take on one song no longer keeps every old take in memory until you open another song.
 - Browser version: with hundreds of songs, renaming, removing or importing one, and starting the app, no longer freeze the page while the library is read.
 - With cloud backup on, the browser version no longer says your songs are kept in this browser only.

@@ -240,3 +240,6 @@ same PC, before and after in turns, ms (three runs each; one further run after w
 |---|---:|---:|
 | blocked until drawn | 161–166 | 109–111 |
 | drawn after | 236–243 | 179–184 |
+
+Shared songs use the same check when they are rebuilt, so a bandmate's new bar checks each bar's schema once instead of
+twice: main thread per such edit at 1000 bars 1293 ms before, 1137 ms after (`bench/coop.ts`, one run each, 5 edits).

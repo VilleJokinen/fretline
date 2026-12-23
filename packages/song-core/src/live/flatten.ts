@@ -16,7 +16,7 @@
 import { pinMeters } from '../edit/structure.ts';
 import { writtenBars } from '../edit/locate.ts';
 import { DURATIONS, barUnits, beatUnits, restValuesFor } from '../timing.ts';
-import { validate } from '../validate.ts';
+import { validateSnapshot } from '../validate.ts';
 import { BASS_TUNINGS, GUITAR_TUNINGS, parsePitch, STRING_COUNTS } from '../tuning.ts';
 import type { Diagnostic } from '../diagnostics.ts';
 import type { Bar, Beat, Note, Pattern, Section, Song, Track, TrackEntry } from '../schema.ts';
@@ -428,7 +428,7 @@ export function layout(c: Container | undefined, total: number, kind: Track['kin
 
 const RHYTHM = new Set(['d', 'dots', 'tuplet', 'rest', 'notes', 'drums', 'pitches']);
 
-const errorsOf = (song: Song): Diagnostic[] => validate(song).diagnostics.filter((d) => d.severity === 'error');
+const errorsOf = (song: Song): Diagnostic[] => validateSnapshot(song).diagnostics.filter((d) => d.severity === 'error');
 
 /** Remove what the validator still rejects, smallest thing first. */
 export const cleanUp = (song: Song): Song => cleanUpWith(song, errorsOf);
