@@ -8,6 +8,7 @@
   import { libraryBackgroundMenu, songRowMenu, SORT_LABELS, type LibraryMenuHost } from '../menus/library.ts';
   import { bandName } from '../shared/shared.svelte.ts';
   import { ago } from '../shared/activity.ts';
+  import { escapeCloses, focusAfterDialog } from '../platform/focus.ts';
 
   let { app }: { app: App } = $props();
 
@@ -194,24 +195,13 @@
       </select>
     </label>
     {#if app.tags.length}
-      <div class="tags-box" bind:this={tagsBox}>
+      <div class="tags-box" bind:this={tagsBox} use:escapeCloses={{ open: () => tagsOpen, close: () => (tagsOpen = false) }}>
         <button class="tags-button" class:on={activeTags.length > 0} aria-expanded={tagsOpen} aria-haspopup="true" onclick={toggleTags}>
           Tags{activeTags.length ? ` · ${activeTags.length}` : ''}
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
         </button>
         {#if tagsOpen}
-          <!-- svelte-ignore a11y_no_noninteractive_element_interactions: Esc closes the popover without reaching the player's Esc (stop). -->
-          <div
-            class="tags-pop"
-            role="group"
-            aria-label="Filter by tag"
-            onkeydown={(ev) => {
-              if (ev.key === 'Escape') {
-                ev.stopPropagation();
-                tagsOpen = false;
-              }
-            }}
-          >
+          <div class="tags-pop" role="group" aria-label="Filter by tag">
             {#if app.tags.length > 8}
               <input type="search" placeholder="Find a tag" aria-label="Find a tag" bind:value={tagFind} />
             {/if}
@@ -339,7 +329,7 @@
       {#if e.id === demos[0]?.id}
         <li class="group">
           <span>Demo songs</span>
-          <button class="ghost" onclick={() => app.updateSettings((s) => (s.library.showExamples = false))} title="Hide the demo songs (Settings → Library brings them back)"
+          <button class="ghost" onclick={() => (app.updateSettings((s) => (s.library.showExamples = false)), focusAfterDialog())} title="Hide the demo songs (Settings → Library brings them back)"
             >Hide</button
           >
         </li>

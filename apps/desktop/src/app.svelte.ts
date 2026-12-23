@@ -1,3 +1,4 @@
+import { pressesControl } from './platform/focus.ts';
 /**
  * Application controller: owns settings, library, the player and transport
  * state. Svelte components read the reactive fields and call methods.
@@ -3011,6 +3012,7 @@ export class App {
     // also when focus fell back to the page (the focused button went away, e.g. a resolved note).
     if (target?.closest('dialog[open], [data-own-keys]') || (typeof document !== 'undefined' && document.querySelector('dialog[open]')))
       return;
+    if (pressesControl(e)) return;
     if (this.editMenuOpen && e.key === 'Escape') {
       e.preventDefault();
       this.editMenuOpen = false;

@@ -184,6 +184,13 @@
         class:on={app.statsOpen}
         aria-pressed={app.statsOpen}
         onclick={() => (app.statsOpen = !app.statsOpen)}
+        data-stats-button
+        onkeydown={(e) => {
+          if (e.key !== 'Escape' || !app.statsOpen) return;
+          e.preventDefault();
+          e.stopPropagation();
+          app.statsOpen = false;
+        }}
         title={tip('Practice stats', 'stats')}
         aria-label="Practice stats"
       >
