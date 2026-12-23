@@ -143,7 +143,7 @@ describe('support', () => {
 
   test('delete needs the email repeated, then removes the account, its rooms hook and backup', async () => {
     const { account } = await signIn();
-    await call('grant', { email: 'fan@example.com', product: 'pro' });
+    await call('grant', { email: 'fan@example.com', product: 'bands' });
     const me = (await accounts.byEmail('fan@example.com'))!;
     await deps.backups.putSong(me, 'S1', {
       title: 't',

@@ -1,4 +1,4 @@
-// Cloud backup of your own songs (Pro or Bands, signed in). Songs are backed up a few seconds
+// Cloud backup of your own songs (Bands, signed in). Songs are backed up a few seconds
 // after they change, and restored on a new device or after the browser's storage was cleared.
 // Only library songs you added or wrote are backed up: not the built-in examples, not shared songs
 // (those live on the server already). Take recordings are not backed up by the app yet.
@@ -195,12 +195,17 @@ export class CloudBackup {
     this.now = o.now ?? (() => Date.now());
   }
 
-  /** Signed in with Pro, or Bands within its grace period. */
+  /** Signed in with Bands, or within its grace period. Pro alone does not include the backup. */
   get available(): boolean {
     const a = this.o.account;
     if (a.status !== 'signedIn') return false;
     const until = a.bandsUntil;
-    return a.pro || (until !== null && until + GRACE_MS > this.now());
+    return until !== null && until + GRACE_MS > this.now();
+  }
+
+  /** Has Pro but no Bands: Settings says why nothing is backed up. */
+  get proOnly(): boolean {
+    return this.o.account.pro && !this.available;
   }
 
   /** The backup is on and this account's owner hasn't been told so yet. */
@@ -349,7 +354,7 @@ export class CloudBackup {
       this.used = remote.used;
       this.quota = remote.quota;
       if (!remote.canWrite) {
-        this.error = 'Backup needs Pro or Bands.';
+        this.error = 'Backing up needs Bands.';
         return;
       }
       const byId = new Map(remote.songs.map((r) => [r.id, r]));

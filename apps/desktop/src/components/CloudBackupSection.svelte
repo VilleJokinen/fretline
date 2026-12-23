@@ -84,10 +84,16 @@
   </label>
 {:else if rows && (backed.length || rows.deleted.length)}
   <p class="sub">
-    Backing up needs Pro or Bands, so nothing new is backed up now. The copies you have stay until you delete them, and can still be restored.
+    Backing up needs Bands, so nothing new is backed up now. The copies you have stay until you delete them, and can still be restored.
   </p>
 {:else}
-  <p class="sub">With Pro or Bands, your own songs are backed up to the server, so a new computer or a cleared browser gets them back.</p>
+  <p class="sub">With Bands, your own songs are backed up to the server, so a new computer or a cleared browser gets them back.</p>
+{/if}
+{#if cloud.proOnly}
+  <p class="sub">
+    Cloud backup is not part of Pro: storing copies costs money every month, and Pro is paid once. You can still save your songs to files of
+    your own.
+  </p>
 {/if}
 
 {#if step === 'ask'}

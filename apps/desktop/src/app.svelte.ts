@@ -429,7 +429,7 @@ export class App {
   readonly drafts: ClaudeDrafts;
   /** Optional account (docs/28). Its signed Pro entitlement unlocks the Pro features (docs/31). */
   readonly account: Account;
-  /** Cloud backup of your own songs (Pro or Bands). */
+  /** Cloud backup of your own songs (Bands). */
   readonly cloudBackup: CloudBackup;
   /** Browser build only: backups and storage safety (docs/32-browser-version.md). Null in the desktop app. */
   readonly backup: BackupSession | null;
