@@ -19,7 +19,6 @@
   import NewSongDialog from './components/NewSongDialog.svelte';
   import UpgradeDialog from './components/UpgradeDialog.svelte';
   import ShareDialog from './components/ShareDialog.svelte';
-  import SharedDialogs from './components/SharedDialogs.svelte';
   import SharedBanner from './components/SharedBanner.svelte';
   import ShortcutHelp from './components/ShortcutHelp.svelte';
   import CommandPalette from './components/CommandPalette.svelte';
@@ -53,7 +52,7 @@
     library?: LibraryBackend;
     runtime?: RuntimeBridge;
     stats?: StatsBackend;
-    onBeforeClose?: (fn: () => Promise<void>) => void;
+    onBeforeClose?: (mayClose: () => Promise<boolean>) => void;
     soundFonts?: SoundFontBackend;
     recorder?: RecorderBackend;
     backing?: BackingBackend;
@@ -93,6 +92,8 @@
     if (narrow) peek = !peek;
     else app.run('toggleLibrary');
   }
+  // A phone turned or resized to something bigger keeps the unanswered offer: the row fits any size.
+  const offering = $derived(app.soundOffer && !app.practiceMode);
   // Opening a song from the library shown over the score puts it away again.
   $effect(() => {
     void app.opens;
@@ -164,6 +165,7 @@
   class:narrow
   class:phone
   class:practice={app.practiceMode}
+  class:offering
 >
   {#if !app.practiceMode}
     <TopBar {app} {phone} libraryShown={showLibrary} onToggleLibrary={toggleLibrary} onMore={() => (menuOpen = true)} />
@@ -251,6 +253,9 @@
       <RecordStrip {app} rec={app.rec} />
     {/if}
   </main>
+  {#if offering}
+    <Lazy when load={() => import('./components/SoundOffer.svelte')} props={{ app }} />
+  {/if}
   <Transport {app} />
 </div>
 
@@ -283,7 +288,7 @@
 <Lazy when={app.shared.notesOpen} keep load={() => import('./components/NotesDialog.svelte')} props={{ app }} />
 <ShareDialog {app} />
 <Lazy when={!!app.exportEntry} keep load={() => import('./components/ExportDialog.svelte')} props={{ app }} />
-<SharedDialogs {app} />
+<Lazy when={app.shared.shareOpen || app.shared.joinOpen} keep load={() => import('./components/SharedDialogs.svelte')} props={{ app }} />
 <Lazy when={!!app.shared.startEntry} keep load={() => import('./components/StartBandDialog.svelte')} props={{ app }} />
 <Lazy when={app.trackSetupOpen} keep load={() => import('./components/TrackSetupDialog.svelte')} props={{ app }} />
 <Lazy when={app.songInfoOpen} keep load={() => import('./components/SongInfoDialog.svelte')} props={{ app }} />
@@ -328,6 +333,18 @@
   }
   .app.practice {
     grid-template-rows: 0 1fr auto;
+  }
+  /* The sound offer's own row. The library keeps its column if the window has grown since it was offered. */
+  .app.offering {
+    grid-template-rows: auto 1fr auto auto;
+    grid-template-areas:
+      'top top'
+      'library main'
+      'library offer'
+      'transport transport';
+  }
+  .app.offering.no-library {
+    grid-template-areas: 'top' 'main' 'offer' 'transport';
   }
   .app > :global(.topbar) {
     grid-area: top;

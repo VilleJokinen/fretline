@@ -227,6 +227,9 @@ export interface Forwarded {
 
 const READ_FAIL = (status: number, error: string) => ({ status, body: { error } });
 
+/** The answers a room can give before it has checked the device key: bad key, bad JSON, no such song, too large. */
+const MAYBE_NOBODY = new Set([400, 401, 404, 413]);
+
 /** The room has already done its part: keep the index in step even when D1 fails for a moment. */
 async function again(write: () => Promise<void>): Promise<void> {
   for (const wait of [50, 250]) {
@@ -256,6 +259,9 @@ export async function gateRoomCall(
     new Response(JSON.stringify(READ_FAIL(status, error).body), { status, headers: { 'Content-Type': 'application/json' } });
   const ipKey = await accounts.ipKey(call.ip);
   let me: Me | null = null;
+  // The room's own limits are counted before the room has checked the device key. A call it refused
+  // without a good key gives its count back, or anyone who knows the room's id could use them up.
+  let notAMember: (() => Promise<void>) | null = null;
   const needMe = async (message: string) => {
     me = await accounts.session(call.session);
     if (!me) throw new AccountError(401, message);
@@ -291,15 +297,26 @@ export async function gateRoomCall(
       } else if (call.what === 'link' && call.method === 'POST') {
         await needMe('Sign in first.');
       } else if (call.what === 'invites' && call.method === 'POST' && !call.sub) {
-        await accounts.limit([[`invites:${call.room}`, DAY, ROOM_LIMITS.invitesPerRoomDay, 'Too many invites today. Try again tomorrow.']]);
+        notAMember = await accounts.hold(
+          `invites:${call.room}`,
+          DAY,
+          ROOM_LIMITS.invitesPerRoomDay,
+          'Too many invites today. Try again tomorrow.',
+        );
       } else if (call.what === 'takes' && call.method === 'PUT') {
-        await accounts.limit([
-          [`takes:${call.room}`, DAY, ROOM_LIMITS.takeUploadsPerRoomDay, 'Too many takes shared today. Try again tomorrow.'],
-        ]);
+        notAMember = await accounts.hold(
+          `takes:${call.room}`,
+          DAY,
+          ROOM_LIMITS.takeUploadsPerRoomDay,
+          'Too many takes shared today. Try again tomorrow.',
+        );
       } else if (call.what === 'history' && call.method === 'POST' && call.sub && call.version) {
-        await accounts.limit([
-          [`versions:${call.room}`, HOUR, ROOM_LIMITS.versionsPerRoomHour, 'Too many old versions opened. Try again in an hour.'],
-        ]);
+        notAMember = await accounts.hold(
+          `versions:${call.room}`,
+          HOUR,
+          ROOM_LIMITS.versionsPerRoomHour,
+          'Too many old versions opened. Try again in an hour.',
+        );
       }
       if ((call.what === 'takes' && call.method === 'PUT') || (call.what === 'usage' && call.method === 'POST')) {
         // D4: a band's quota covers all the rooms its owner owns.
@@ -317,6 +334,7 @@ export async function gateRoomCall(
 
   const res = await forward(headers);
   if (res.status === 101) return res;
+  if (notAMember && MAYBE_NOBODY.has(res.status)) await again(notAMember);
   const bytes = res.headers.get('X-Room-Bytes');
   if (bytes !== null && !call.create && Number.isFinite(Number(bytes))) await again(() => index.setBytes(call.room, Number(bytes)));
   // Deleted, but the index didn't hear of it then: it would count against the owner for good.

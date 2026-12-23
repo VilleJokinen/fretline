@@ -1,0 +1,83 @@
+{
+  "audio": {
+    "ampSim": false,
+    "compressor": true,
+    "experimentalEngine": true,
+    "latencyOffsetMs": 37,
+    "masterVolume": 0.4,
+    "metronomeVolume": 1.5,
+    "mutedGuitar": true,
+    "reverb": 0.3,
+    "soundFont": "user-strat.sf2"
+  },
+  "claude": {
+    "defaultTuning": "Drop C#"
+  },
+  "display": {
+    "defaultView": "horizontal",
+    "editorHearNotes": false,
+    "editorHint": false,
+    "fretboard": true,
+    "fretboardFlip": true,
+    "harmonize": true,
+    "reducedMotion": true,
+    "showLibrary": false,
+    "showMixer": false,
+    "tabEditor": false,
+    "tabStringColors": true,
+    "transcription": true,
+    "zoom": 1.3
+  },
+  "library": {
+    "showExamples": false,
+    "sort": "title"
+  },
+  "practice": {
+    "countIn": true,
+    "dailyMinutes": 25,
+    "grading": false,
+    "loopCountIn": "firstPass",
+    "metronome": true,
+    "returnToStart": false,
+    "trainer": {
+      "advance": "everyN",
+      "n": 4,
+      "onBad": "stepBack",
+      "onTarget": "push",
+      "startPercent": 55,
+      "step": 7,
+      "targetPercent": 120
+    }
+  },
+  "profile": {
+    "color": "#e8a33d",
+    "id": "k3v9x0q2m8r1t5ab",
+    "name": "Ville"
+  },
+  "recording": {
+    "channel": "right",
+    "device": "wasapi:{g2x}",
+    "exportFolder": "D:\\Music\\Exports",
+    "exportFormat": "flac",
+    "offsets": {
+      "wasapi:{g2x}": -12.5
+    },
+    "transcribeGuide": false,
+    "transcribeModel": "basic-pitch",
+    "transcribeSensitivity": "strict"
+  },
+  "sharing": {
+    "createToken": "share-code-1",
+    "server": "https://sync.example.test"
+  },
+  "shortcuts": {
+    "loop": "Shift+KeyL",
+    "play": "KeyP"
+  },
+  "theme": "light",
+  "updates": {
+    "checkAtStartup": false,
+    "skipVersion": "0.9.9"
+  },
+  "version": 1
+}
