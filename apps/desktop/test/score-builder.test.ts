@@ -225,37 +225,43 @@ describe('an updated score is the score a full parse makes', () => {
     ...loadFixtures('valid').map((f): [string, Song, number] => [f.name, validate(f.json).song!, 60]),
   ];
   for (const [name, start, edits] of songs)
-    test(name, () => {
-      const r = random(name.length * 7919 + 1);
-      const builder = new ScoreBuilder();
-      const first = toAlphaTex(start).tex;
-      builder.seed(first, parse(first), settings);
-      let song = start;
-      const history = [song];
-      let updated = 0;
-      for (let i = 0; i < edits; i++) {
-        // A key of one's own; now and then undo, or a few edits at once, as bandmates' edits arrive.
-        if (r(8) === 0) song = of(r, history.slice(-6));
-        else for (let k = r(4) === 0 ? 4 : 1; k > 0; k--) song = editOnce(song, r);
-        history.push(song);
-        const tex = toAlphaTex(song).tex;
-        const fresh = parse(tex);
-        const shown = [r(fresh.tracks.length)];
-        const score = builder.build(tex, settings, r(4) ? shown : undefined);
-        if (builder.parsed < score.tracks.length) updated++;
-        // What is drawn first, then the whole score; now and then the next edit comes before that.
-        expect(difference(sent(onlyTracks(score, shown)), sent(onlyTracks(fresh, shown)))).toBeNull();
-        if (r(4) === 0) continue;
-        builder.fill(1);
-        builder.fill();
-        expect(difference(score, fresh)).toBeNull();
-        expect(duplicateId(score)).toBeNull();
-        if (i % 5 === 0) expect(difference(sent(score), sent(fresh))).toBeNull();
-        // The mixer changes the sound of the score that plays; the next one starts from the song's again.
-        score.tracks[r(score.tracks.length)]!.playbackInfo.program = 99;
-      }
-      if (start.tracks.length > 1) expect(updated).toBeGreaterThan(edits / 4);
-    });
+    test(
+      name,
+      () => {
+        const r = random(name.length * 7919 + 1);
+        const builder = new ScoreBuilder();
+        const first = toAlphaTex(start).tex;
+        builder.seed(first, parse(first), settings);
+        let song = start;
+        const history = [song];
+        let updated = 0;
+        for (let i = 0; i < edits; i++) {
+          // A key of one's own; now and then undo, or a few edits at once, as bandmates' edits arrive.
+          if (r(8) === 0) song = of(r, history.slice(-6));
+          else for (let k = r(4) === 0 ? 4 : 1; k > 0; k--) song = editOnce(song, r);
+          history.push(song);
+          const tex = toAlphaTex(song).tex;
+          const fresh = parse(tex);
+          const shown = [r(fresh.tracks.length)];
+          const score = builder.build(tex, settings, r(4) ? shown : undefined);
+          if (builder.parsed < score.tracks.length) updated++;
+          // What is drawn first, then the whole score; now and then the next edit comes before that.
+          expect(difference(sent(onlyTracks(score, shown)), sent(onlyTracks(fresh, shown)))).toBeNull();
+          if (r(4) === 0) continue;
+          builder.fill(1);
+          builder.fill();
+          expect(difference(score, fresh)).toBeNull();
+          expect(duplicateId(score)).toBeNull();
+          if (i % 5 === 0) expect(difference(sent(score), sent(fresh))).toBeNull();
+          // The mixer changes the sound of the score that plays; the next one starts from the song's again.
+          score.tracks[r(score.tracks.length)]!.playbackInfo.program = 99;
+        }
+        if (start.tracks.length > 1) expect(updated).toBeGreaterThan(edits / 4);
+        // CPU-bound (250 edits, each parsed twice): 2.8 s alone, 5.2 s beside the other files under
+        // `bun test --parallel`. The timeout only has to catch a hang.
+      },
+      30_000,
+    );
 });
 
 describe('ScoreBuilder', () => {

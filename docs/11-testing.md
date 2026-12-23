@@ -15,6 +15,8 @@
 | Performance | custom bench scripts + Chrome tracing | nightly + before release |
 | Manual musical QA | checklist below | before every release |
 
+`bun run test` (what CI runs) runs the test files in parallel, one worker per core, and then `perf.test.ts` on its own, so that its timings are not taken beside other work. A CPU-heavy test therefore gets a timeout with room for a shared core; the timeout only has to catch a hang.
+
 ## Fixtures (`packages/fixtures`)
 
 ```
