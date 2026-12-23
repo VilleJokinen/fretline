@@ -6,6 +6,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Added
 
+- Every song in the library has a **⋮** button with the same menu as right-click (Export, Rename, Share, Remove and the rest), so you find it without right-clicking, with touch or the keyboard. On phones and tablets it replaces the row of small buttons, which leaves more room for the title.
 - Sync server: `bun scripts/admin.ts` can sign an account out everywhere (`signout`), sign everyone out of a room (`signout-room`) and take one song out of a room with its takes' audio (`remove-song`). Each says what it will do and needs `--yes` to do it. The incident runbook uses them.
 - Incident runbook (`docs/36-incidents.md`): what to do first when the sync server is down, a deploy goes wrong, data is lost, a secret leaks, an account is taken over, personal data leaks, content is reported, the payment webhook fails or a hosting limit is hit, with message templates. The server README gains taking the server offline, taking one song out of a room (`scripts/room-edit.ts`) and signing an account or a whole room out.
 - Sync server: `bun scripts/admin.ts <server> counts` shows weekly totals: active bands and rooms, songs edited by two or more people, and takes shared. Worked out on request from what rooms already keep, with no names, emails or titles; the app sends nothing for it. Guide for the first bands and how to read the counts: `docs/35-pilot.md`.
