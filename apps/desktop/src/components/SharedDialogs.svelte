@@ -4,6 +4,10 @@
   import SignInForm from './SignInForm.svelte';
   import { SMALL_SCREEN_EDIT } from '../platform/screen.ts';
   import { PRODUCT_NAME } from '../product.ts';
+  import { escapeCancels } from '../platform/escape.ts';
+
+  /** Move the focus to a question's "No" when it replaces the button that was pressed. */
+  const focus = (el: HTMLElement) => el.focus();
 
   let { app }: { app: App } = $props();
   let shareDlg: HTMLDialogElement;
@@ -143,15 +147,21 @@
           <span class="name">{m.name}{m.id === me?.id ? ' (you)' : ''}</span>
           <span class="role">{m.role}</span>
           {#if me?.role === 'owner' && m.id !== me.id}
-            <span class="rm">
+            <span
+              class="rm"
+              use:escapeCancels={() => {
+                if (removing !== m.id && handing !== m.id) return false;
+                removing = handing = null;
+              }}
+            >
               {#if removing === m.id}
                 <span class="ask">Remove {m.name}?</span>
                 <button onclick={() => ((removing = null), void app.shared.removeMember(m.id))}>Yes</button>
-                <button onclick={() => (removing = null)}>No</button>
+                <button use:focus onclick={() => (removing = null)}>No</button>
               {:else if handing === m.id}
                 <span class="ask">Make {m.name} the owner?</span>
                 <button onclick={() => ((handing = null), void app.shared.transfer(m.id))}>Yes</button>
-                <button onclick={() => (handing = null)}>No</button>
+                <button use:focus onclick={() => (handing = null)}>No</button>
               {:else}
                 <button aria-label="Make {m.name} the owner" onclick={() => ((handing = m.id), (removing = null))}>Make owner</button>
                 <button aria-label="Remove {m.name}" onclick={() => ((removing = m.id), (handing = null))}>Remove</button>

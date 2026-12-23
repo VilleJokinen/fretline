@@ -1,7 +1,9 @@
 <script lang="ts">
   // Settings → Account → Cloud backup: the switch (for this device), what to do with the copies when
   // turning it off, and the list of backed-up songs, which works without a plan and with the backup off.
+  import { tick } from 'svelte';
   import { DELETED_KEEP_DAYS, type BackupRow, type CloudBackup } from '../account/backup.svelte.ts';
+  import { escapeCancels } from '../platform/escape.ts';
 
   // `open`: Settings is showing. The dialog stays mounted when it is closed.
   let { cloud, open }: { cloud: CloudBackup; open: boolean } = $props();
@@ -47,6 +49,17 @@
     step = 'none';
     toggle?.focus();
     void cloud.turnOff(deleteCopies);
+  }
+
+  function dismiss() {
+    step = 'none';
+    toggle?.focus();
+  }
+
+  async function keep(row: HTMLElement | null) {
+    confirming = null;
+    await tick();
+    row?.querySelector<HTMLElement>('[aria-label^="Delete "]')?.focus();
   }
 
   function remove(id: string) {
@@ -97,7 +110,7 @@
 {/if}
 
 {#if step === 'ask'}
-  <div class="card" role="group" aria-label="Turn off cloud backup" tabindex="-1" use:focus>
+  <div class="card" role="group" aria-label="Turn off cloud backup" tabindex="-1" use:focus use:escapeCancels={dismiss}>
     <p>
       <strong>Turn off cloud backup on this device?</strong> Songs you add, change or delete here won't reach the backup any more. What about the
       copies already on the server?
@@ -109,7 +122,7 @@
     </div>
   </div>
 {:else if step === 'delete'}
-  <div class="card" role="group" aria-label="Delete all copies" tabindex="-1" use:focus>
+  <div class="card" role="group" aria-label="Delete all copies" tabindex="-1" use:focus use:escapeCancels={dismiss}>
     <p>
       <strong>Delete {copies} from the backup?</strong> That includes copies from your other devices. Songs on this device stay, and the backup
       is off here from now on.
@@ -160,7 +173,13 @@
   {#if backed.length}
     <ul aria-labelledby="backed-up-songs">
       {#each showAll ? backed : backed.slice(0, FIRST) as r (r.id)}
-        <li class="row">
+        <li
+          class="row"
+          use:escapeCancels={(): boolean | void => {
+            if (confirming !== r.id) return false;
+            void keep(document.activeElement?.closest('li') ?? null);
+          }}
+        >
           {#if confirming === r.id}
             <span class="text" role="group" aria-label="Delete {r.title}" tabindex="-1" use:focus>
               <span class="lbl">Delete “{r.title}” from the backup?</span>

@@ -40,6 +40,10 @@
   import { BUILTIN_SOUNDFONT, PACK, soundFontLabel } from '../player/soundfonts.ts';
   import { ACTION_GROUPS, ACTION_LABELS, ACTIONS, bindingLabel, bindingOf, DEFAULT_SHORTCUTS, type Action } from '../shortcuts/shortcuts.ts';
   import { PRODUCT_NAME } from '../product.ts';
+  import { escapeCancels } from '../platform/escape.ts';
+
+  /** Move the focus into the question that replaced the button that was pressed. */
+  const focus = (el: HTMLElement) => el.focus();
 
   let { app }: { app: App } = $props();
   let dialog: HTMLDialogElement;
@@ -820,12 +824,13 @@
             </p>
             <form
               class="inline"
+              use:escapeCancels={() => account.cancelDelete()}
               onsubmit={async (e) => {
                 e.preventDefault();
                 if (await account.confirmDelete(deleteCode)) deleteCode = '';
               }}
             >
-              <input type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="6-digit code" aria-label="Delete code" bind:value={deleteCode} />
+              <input type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="6-digit code" aria-label="Delete code" bind:value={deleteCode} use:focus />
               <button class="danger" type="submit" disabled={account.busy || deleteCode.trim().length < 6}>Delete my account</button>
               <button type="button" onclick={() => account.cancelDelete()}>Cancel</button>
             </form>
