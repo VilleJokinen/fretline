@@ -720,9 +720,23 @@ export class RecordSession {
     // While recording, the armed track's take is quiet: you hear yourself through the interface.
     if (this.run) voices.delete(this.run.track);
     this.player.setVoices(voices);
+    if (!this.run) this.release();
     this.version++;
     this.player.silent = this.app.speed !== 1;
     this.app.refreshMixer();
+  }
+
+  /**
+   * Keep only the takes that play decoded: a take is 11 MB a minute, and practicing a part records many
+   * on one song. Choosing one again reads it back. Not while recording: a punch-in builds on its base.
+   */
+  private release(): void {
+    const playing = new Set(Object.values(this.takes.tracks).map((t) => t.active));
+    for (const id of this.audio.keys()) {
+      if (playing.has(id)) continue;
+      this.audio.delete(id);
+      this.voices.delete(id);
+    }
   }
 
   /** Mixer state for the takes: called from App.applyMixer. */

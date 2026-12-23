@@ -53,6 +53,8 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Changed
 
+- Importing a song file over 32 MB is refused with a message, the same limit as for the song inside a `.fretline` file.
+- Importing a Guitar Pro or MusicXML file that unpacks to more than 128 MB is refused with a message.
 - Browser version: a content security policy now limits what the page may load and run.
 - Shared songs: when you leave a band’s song, the invite links you made for it stop working.
 - A new user starting in a narrow window (under 1100 px) sees the song list over the demo, instead of no list at all.
@@ -85,6 +87,8 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - Your edits are harder to lose. When a song can't be saved (a full disk, or a browser out of space), the app says so and keeps your edits: opening another song asks first instead of dropping them, and they are saved once there is room. In the browser, edits made just before the tab closes are saved the next time you open it, two tabs editing one song keep both versions, and closing a tab while a take records asks first.
 - Record no longer gives up at once ("playback stopped too soon") just after the song changed, for example when a bandmate’s change had just arrived.
 - A loop cleared right after it was set, for example with Shift+L, no longer comes back.
+- Recording take after take on one song no longer keeps every old take in memory until you open another song.
+- Browser version: with hundreds of songs, renaming, removing or importing one, and starting the app, no longer freeze the page while the library is read.
 - With cloud backup on, the browser version no longer says your songs are kept in this browser only.
 - Edits that couldn’t be saved when you closed the app (a file held by another program, a slow drive) are saved at the next start. If there is no way to keep them, the window stays open once and says so.
 - Desktop app: a settings file or other saved file that was damaged, or re-saved by an editor that adds a byte order mark, no longer gets silently replaced by defaults: the mark is ignored, and a copy named `.damaged` is kept of anything that still can't be read. Practice recorded right after a crash is no longer lost.

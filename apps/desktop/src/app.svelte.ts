@@ -71,7 +71,7 @@ import { harmonize, refinePrompt, type HarmonizeRequest } from './editor/harmoni
 import { editCommandFor, type EditCommand } from './editor/keys.ts';
 import type { EditRun } from './editor/help.ts';
 import type { RemovedNote } from './editor/removed.ts';
-import { checkImport } from './library/importCheck.ts';
+import { checkImport, songTooLarge } from './library/importCheck.ts';
 import {
   buildBundle,
   nameFromBundle,
@@ -1671,6 +1671,11 @@ export class App {
             .filter(Boolean)
             .join(' and ');
           done.push(what ? `Imported ${entry.title} with ${what}.` : `Imported ${entry.title}.`);
+          continue;
+        }
+        const tooLarge = songTooLarge(file.size);
+        if (tooLarge) {
+          failed.push(`${file.name}: ${tooLarge}`);
           continue;
         }
         const bytes = 'read' in file ? await file.read(0, file.size) : new Uint8Array(await file.arrayBuffer());

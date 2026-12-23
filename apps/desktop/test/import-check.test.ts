@@ -1,13 +1,168 @@
 import { describe, expect, test } from 'bun:test';
 import * as alphaTab from '@coderline/alphatab';
+import { crc32, deflateRawSync } from 'node:zlib';
 import { readdirSync, readFileSync } from 'node:fs';
 import { exportGuitarPro } from '@fretline/song-core/export-score';
-import { checkImport } from '../src/library/importCheck.ts';
+import { checkImport, MAX_UNPACKED, songTooLarge } from '../src/library/importCheck.ts';
+import { LIMITS } from '../src/library/bundle.ts';
+import { readZip, writeZip } from '../src/library/zip.ts';
 
 const fixture = (p: string) => new Uint8Array(readFileSync(new URL(`../../../packages/fixtures/${p}`, import.meta.url)));
 const text = (s: string) => new TextEncoder().encode(s);
 
+/** A zip of files that are each `mb` MB of spaces; `unlisted` leaves the last ones out of the directory. */
+function packed(files: number, mb: number, unlisted = 0): Uint8Array {
+  const data = Buffer.alloc(mb * 1024 * 1024, 32);
+  const body = deflateRawSync(data);
+  const locals: Buffer[] = [];
+  const central: Buffer[] = [];
+  let at = 0;
+  for (let i = 0; i < files; i++) {
+    const name = Buffer.from(i ? `Content/${i}` : 'Content/score.gpif');
+    const l = Buffer.alloc(30);
+    l.writeUInt32LE(0x04034b50, 0);
+    l.writeUInt16LE(8, 8);
+    l.writeUInt32LE(crc32(data), 14);
+    l.writeUInt32LE(body.length, 18);
+    l.writeUInt32LE(data.length, 22);
+    l.writeUInt16LE(name.length, 26);
+    const c = Buffer.alloc(46);
+    c.writeUInt32LE(0x02014b50, 0);
+    c.writeUInt16LE(8, 10);
+    c.writeUInt32LE(crc32(data), 16);
+    c.writeUInt32LE(body.length, 20);
+    c.writeUInt32LE(data.length, 24);
+    c.writeUInt16LE(name.length, 28);
+    c.writeUInt32LE(at, 42);
+    locals.push(l, name, body);
+    if (i < files - unlisted) central.push(c, name);
+    at += 30 + name.length + body.length;
+  }
+  const directory = Buffer.concat(central);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(files - unlisted, 8);
+  end.writeUInt16LE(files - unlisted, 10);
+  end.writeUInt32LE(directory.length, 12);
+  end.writeUInt32LE(at, 16);
+  return new Uint8Array(Buffer.concat([...locals, directory, end]));
+}
+
+describe('a zipped song that unpacks to far more than a song', () => {
+  const mb = MAX_UNPACKED / (1024 * 1024);
+
+  test.each(['bomb.gp', 'bomb.mxl', 'renamed.gp5'])('is refused: %s', async (name) => {
+    const file = packed(3, mb / 2);
+    expect(file.length).toBeLessThan(1024 * 1024);
+    const r = await checkImport(name, file);
+    expect(r).toEqual({ ok: false, reason: `it unpacks to more than ${mb} MB, far more than a song holds` });
+  });
+
+  test('is refused when the zip’s directory leaves files out: alphaTab reads them anyway', async () => {
+    const r = await checkImport('hidden.gp', packed(3, mb / 2, 2));
+    expect(r.ok === false && r.reason).toMatch(/unpacks to more than/);
+  });
+});
+
+/** `packed`, with the first file claiming to take up the rest, so a walk by the sizes would skip them. */
+function covering(files: number, mb: number): Uint8Array {
+  const file = Buffer.from(packed(files, mb, files - 1));
+  const directory = file.indexOf('PK\x01\x02');
+  file.writeUInt32LE(directory - 30 - file.readUInt16LE(26), 18);
+  return new Uint8Array(file);
+}
+
+/** The files of `gp` in a new zip, stored or deflated, with folders, and sizes after the data if `described`. */
+async function rezip(gp: Uint8Array, method: 0 | 8, described: boolean): Promise<Uint8Array> {
+  const files: [string, Uint8Array, number][] = [['Content/', new Uint8Array(), 0]];
+  for (const e of await readZip(gp)) if (!e.name.endsWith('/')) files.push([e.name, await e.read(e.size), method]);
+  const locals: Buffer[] = [];
+  const central: Buffer[] = [];
+  let at = 0;
+  for (const [path, data, how] of files) {
+    const name = Buffer.from(path);
+    const body = how ? deflateRawSync(data) : Buffer.from(data);
+    // A folder has no data, and nothing after it.
+    const flags = described && how === 8 ? 8 : 0;
+    const l = Buffer.alloc(30);
+    l.writeUInt32LE(0x04034b50, 0);
+    l.writeUInt16LE(flags, 6);
+    l.writeUInt16LE(how, 8);
+    if (!flags) {
+      l.writeUInt32LE(crc32(data), 14);
+      l.writeUInt32LE(body.length, 18);
+      l.writeUInt32LE(data.length, 22);
+    }
+    l.writeUInt16LE(name.length, 26);
+    const after = Buffer.alloc(flags ? 16 : 0);
+    if (flags) {
+      after.writeUInt32LE(0x08074b50, 0);
+      after.writeUInt32LE(crc32(data), 4);
+      after.writeUInt32LE(body.length, 8);
+      after.writeUInt32LE(data.length, 12);
+    }
+    const c = Buffer.alloc(46);
+    c.writeUInt32LE(0x02014b50, 0);
+    c.writeUInt16LE(flags, 8);
+    c.writeUInt16LE(how, 10);
+    c.writeUInt32LE(crc32(data), 16);
+    c.writeUInt32LE(body.length, 20);
+    c.writeUInt32LE(data.length, 24);
+    c.writeUInt16LE(name.length, 28);
+    c.writeUInt32LE(at, 42);
+    locals.push(l, name, body, after);
+    central.push(c, name);
+    at += 30 + name.length + body.length + after.length;
+  }
+  const directory = Buffer.concat(central);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(files.length, 8);
+  end.writeUInt16LE(files.length, 10);
+  end.writeUInt32LE(directory.length, 12);
+  end.writeUInt32LE(at, 16);
+  return new Uint8Array(Buffer.concat([...locals, directory, end]));
+}
+
+test('a file that claims the files after it as its own data doesn’t hide them', async () => {
+  const r = await checkImport('covered.gp', covering(3, MAX_UNPACKED / (2 * 1024 * 1024)));
+  expect(r.ok).toBe(false);
+});
+
+describe('an ordinary zipped song still imports', () => {
+  test.each([
+    ['stored', 0, false],
+    ['deflated', 8, false],
+    ['with sizes after the data', 8, true],
+  ] as const)('%s, with a folder entry', async (_, method, described) => {
+    const file = await rezip(fixture('import/three-section-song.gp'), method, described);
+    expect(await checkImport('song.gp', file)).toEqual({ ok: true, title: 'Glass Harbor', artist: 'Claude' });
+  });
+
+  test('a compressed MusicXML file', async () => {
+    const xml = new TextEncoder().encode(
+      '<score-partwise version="3.1"><part-list><score-part id="P1"><part-name>Guitar</part-name></score-part></part-list>' +
+        '<part id="P1"><measure number="1"><attributes><divisions>1</divisions></attributes>' +
+        '<note><pitch><step>E</step><octave>3</octave></pitch><duration>4</duration><type>whole</type></note></measure></part></score-partwise>',
+    );
+    const container = new TextEncoder().encode('<container><rootfiles><rootfile full-path="score.musicxml"/></rootfiles></container>');
+    const mxl = writeZip([
+      { name: 'META-INF/container.xml', data: container },
+      { name: 'score.musicxml', data: xml },
+    ]);
+    expect((await checkImport('song.mxl', mxl)).ok).toBe(true);
+    expect((await checkImport('song.musicxml', xml)).ok).toBe(true);
+  });
+});
+
 describe('checkImport', () => {
+  test('refuses a song file over the size a bundle may carry, and says why', async () => {
+    expect(songTooLarge(LIMITS.song)).toBeNull();
+    expect(songTooLarge(LIMITS.song + 1)).toMatch(/at most 32 MB/);
+    const r = await checkImport('big.gp', new Uint8Array(LIMITS.song + 1));
+    expect(r).toEqual({ ok: false, reason: songTooLarge(LIMITS.song + 1)! });
+  });
+
   test('accepts a Guitar Pro file and reads its title and artist', async () => {
     const r = await checkImport('song.gp', fixture('import/three-section-song.gp'));
     expect(r).toEqual({ ok: true, title: 'Glass Harbor', artist: 'Claude' });
