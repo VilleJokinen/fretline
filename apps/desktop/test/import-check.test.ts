@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
+import * as alphaTab from '@coderline/alphatab';
+import { readdirSync, readFileSync } from 'node:fs';
+import { exportGuitarPro } from '@fretline/song-core/export-score';
 import { checkImport } from '../src/library/importCheck.ts';
 
 const fixture = (p: string) => new Uint8Array(readFileSync(new URL(`../../../packages/fixtures/${p}`, import.meta.url)));
@@ -9,6 +11,18 @@ describe('checkImport', () => {
   test('accepts a Guitar Pro file and reads its title and artist', async () => {
     const r = await checkImport('song.gp', fixture('import/three-section-song.gp'));
     expect(r).toEqual({ ok: true, title: 'Glass Harbor', artist: 'Claude' });
+  });
+
+  test('accepts every fixture, as written and saved as Guitar Pro', async () => {
+    const dir = new URL('../../../packages/fixtures/golden/', import.meta.url);
+    for (const name of readdirSync(dir)) {
+      const tex = fixture(`golden/${name}`);
+      expect([name, (await checkImport('x.atex', tex)).ok]).toEqual([name, true]);
+      const importer = new alphaTab.importer.AlphaTexImporter();
+      importer.initFromString(new TextDecoder().decode(tex), new alphaTab.Settings());
+      const gp = exportGuitarPro(importer.readScore()).bytes;
+      expect([name, (await checkImport('x.gp', gp)).ok]).toEqual([name, true]);
+    }
   });
 
   test('rejects a damaged Guitar Pro file', async () => {
@@ -97,5 +111,25 @@ describe('checkImport', () => {
     const song = JSON.parse(new TextDecoder().decode(fixture('valid/minimal.json')));
     song.tracks[0].tuning[2] = 'D#-1';
     expect(await checkImport('x.json', text(JSON.stringify(song)))).toMatchObject({ ok: false });
+  });
+});
+
+// Found by the damaged-input tests: each of these froze the app.
+describe('damaged numbers', () => {
+  const xml = (details: string, note: string) =>
+    text(
+      `<?xml version="1.0"?><score-partwise version="3.1"><part-list><score-part id="P1"><part-name>G</part-name></score-part></part-list><part id="P1">
+      <measure number="1"><attributes><divisions>1</divisions>${details}<time><beats>4</beats><beat-type>4</beat-type></time></attributes>${note}</measure></part></score-partwise>`,
+    );
+  const rest = '<note><rest/><duration>4</duration></note>';
+  const damaged = { ok: false, reason: expect.stringContaining('damaged') as unknown as string };
+
+  test('thousands of millions of strings, a note that long or a bend that far', async () => {
+    const strings = (n: string) => `<staff-details><staff-lines>${n}</staff-lines></staff-details>`;
+    expect(await checkImport('x.musicxml', xml(strings('2147483648'), rest))).toMatchObject(damaged);
+    expect(await checkImport('x.musicxml', xml('', '<note><rest/><duration>2147483648</duration></note>'))).toMatchObject(damaged);
+    expect((await checkImport('x.musicxml', xml(strings('6'), rest))).ok).toBe(true);
+    for (const tex of ['\\track "G" . 3.3{be (0 0 60 -100000000)}.1', '\\track "G" . 2147483648.3.4 3.3.4 r.2', '\\tempo 2147483648 . r.1'])
+      expect(await checkImport('x.atex', text(tex))).toMatchObject({ ok: false });
   });
 });

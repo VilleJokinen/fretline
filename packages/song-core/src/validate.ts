@@ -155,7 +155,7 @@ const FIELD_ALIASES: Record<string, string> = {
 function schemaIssue(issue: { code: string; message: string; path: PropertyKey[]; keys?: string[] }): { message: string; hint?: string } {
   const where = issue.path.length ? ` at ${ptr(...(issue.path as (string | number)[]))}` : '';
   if (issue.code === 'unrecognized_keys' && issue.keys) {
-    const fixes = issue.keys.filter((k) => FIELD_ALIASES[k]).map((k) => `"${k}" → "${FIELD_ALIASES[k]}"`);
+    const fixes = issue.keys.filter((k) => Object.hasOwn(FIELD_ALIASES, k)).map((k) => `"${k}" → "${FIELD_ALIASES[k]}"`);
     return {
       message: `Unknown field${issue.keys.length > 1 ? 's' : ''} ${issue.keys.map((k) => `"${k}"`).join(', ')}${where}.`,
       hint: fixes.length ? `Rename ${fixes.join(', ')}.` : 'Remove the field; see the format spec for allowed fields.',
@@ -288,7 +288,8 @@ function checkStructure(song: Song, bag: DiagnosticBag) {
           continue;
         }
         if (hasPattern) {
-          const pat = song.patterns?.[entry.pattern!];
+          // Own names only: a file can ask for a pattern or a technique called "toString".
+          const pat = Object.hasOwn(song.patterns ?? {}, entry.pattern!) ? song.patterns![entry.pattern!] : undefined;
           if (!pat) {
             bag.add('E022', `${p}/pattern`, `Unknown pattern "${entry.pattern}".`, {
               location: loc,
@@ -554,7 +555,7 @@ function checkBeatList(beats: ExpandedBeat[], track: Track, loc: { section?: str
         }
         strings.add(n.s);
         for (const [ti, t] of (n.tech ?? []).entries()) {
-          if (!(t in TECHNIQUES)) {
+          if (!Object.hasOwn(TECHNIQUES, t)) {
             bag.add('E040', `${np()}/tech/${ti}`, `Unknown technique "${t}".`, {
               location: L(),
               hint: `Known techniques: ${Object.keys(TECHNIQUES).join(', ')}.`,
@@ -580,7 +581,7 @@ function checkBeatList(beats: ExpandedBeat[], track: Track, loc: { section?: str
       });
     } else if (kind === 'drums') {
       (b.drums ?? []).forEach((d, k) => {
-        if (!(d in DRUM_PIECES)) {
+        if (!Object.hasOwn(DRUM_PIECES, d)) {
           bag.add('E035', `${p}/drums/${k}`, `Unknown drum piece "${d}".`, {
             location: L(),
             hint: `Known pieces: ${Object.keys(DRUM_PIECES).join(', ')}.`,
@@ -774,7 +775,8 @@ function checkWarnings(song: Song, expanded: Expanded, bag: DiagnosticBag) {
 
     // W102: position jump into a fast note, compared with the previous beat on the track.
     const checkJump = (bar: ExpandedBar, b: ExpandedBeat, prev: ExpandedBeat | null) => {
-      if (!prev || b.units > fastUnits) return;
+      // An empty list of beats (refused for its length) has no first beat.
+      if (!b || !prev || b.units > fastUnits) return;
       const a = fretted(prev);
       const f = fretted(b);
       if (!a.length || !f.length) return;

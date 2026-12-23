@@ -147,3 +147,37 @@ describe('E900', () => {
     expect(ok.alphaTex?.tex).toContain('\\track "Guitar"');
   });
 });
+
+// Found by the damaged-input tests (docs/11-testing.md#damaged-input).
+describe('damaged songs', () => {
+  const damaged = (change: (song: ReturnType<typeof baseSong>) => void) => {
+    const song = baseSong();
+    change(song);
+    return validate(JSON.stringify(song));
+  };
+
+  test('names that every object has are not patterns or techniques', () => {
+    const pattern = damaged((s) => (s.sections[0]!.bars[0]!.tracks = { gtr: { pattern: 'toString' } }));
+    expect(pattern.diagnostics.map((d) => d.code)).toContain('E022');
+    const tech = damaged((s) => (s.sections[0]!.bars[0]!.tracks!.gtr!.beats![0]!.notes = [{ s: 1, f: 0, tech: ['toString'] }]));
+    expect(tech.diagnostics.map((d) => d.code)).toContain('E040');
+  });
+
+  test('a bar with an empty list of beats is refused, not a crash', () => {
+    expect(damaged((s) => (s.sections[0]!.bars[0]!.tracks!.gtr!.beats = [])).ok).toBe(false);
+  });
+
+  test('a whammy point too small to write without an exponent still opens', () => {
+    const r = damaged((s) => {
+      s.sections[0]!.bars[0]!.tracks!.gtr!.beats![0]!.whammy = {
+        type: 'custom',
+        points: [
+          [1e-308, 0],
+          [60, -4],
+        ],
+      };
+    });
+    expect(r.ok).toBe(true);
+    expect(() => parseAlphaTex(toAlphaTex(r.song!).tex)).not.toThrow();
+  });
+});

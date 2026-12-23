@@ -63,6 +63,8 @@ export function pcmFromWav(bytes: Uint8Array): Pcm {
     const len = v.getUint32(p + 4, true);
     const body = p + 8;
     if (id === 'fmt ') {
+      if (body + 16 > bytes.length || (v.getUint16(body, true) === 0xfffe && len >= 26 && body + 26 > bytes.length))
+        throw new Error('WAV file is cut short');
       let format = v.getUint16(body, true);
       if (format === 0xfffe && len >= 26) format = v.getUint16(body + 24, true);
       fmt = { format, channels: v.getUint16(body + 2, true), rate: v.getUint32(body + 4, true), bits: v.getUint16(body + 14, true) };

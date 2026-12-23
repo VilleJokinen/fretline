@@ -291,7 +291,7 @@ export function keysToObject(keys: KeyMap): Record<string, Json> {
 export const keysFromObject = (o: Record<string, Json>): KeyMap => new Map(Object.entries(o));
 
 /** Drum piece names, for telling note keys apart. */
-export const isDrumPiece = (n: string): boolean => n in DRUM_PIECES;
+export const isDrumPiece = (n: string): boolean => Object.hasOwn(DRUM_PIECES, n);
 
 /**
  * Ops that take the keys of `from` to those of `to`, but only where `current` still holds what

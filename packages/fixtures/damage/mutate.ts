@@ -27,8 +27,8 @@ export class Rng {
 const EDGE_INTS = [0, 1, 0x7f, 0x80, 0xff, 0x7fff, 0x8000, 0xffff, 0x7fffffff, 0x80000000, 0xfffffffe, 0xffffffff];
 
 /** Cut, flip, duplicate, swap, insert and overwrite bytes, one to four times. */
-export function damageBytes(rng: Rng, input: Uint8Array): Uint8Array {
-  let b = input.slice();
+export function damageBytes(rng: Rng, input: Uint8Array): Uint8Array<ArrayBuffer> {
+  let b = new Uint8Array(input);
   const times = 1 + rng.int(rng.chance(0.8) ? 2 : 8);
   for (let n = 0; n < times && b.length; n++) {
     const at = rng.int(b.length);
@@ -78,7 +78,7 @@ export function damageBytes(rng: Rng, input: Uint8Array): Uint8Array {
   return b;
 }
 
-export function join(...parts: Uint8Array[]): Uint8Array {
+export function join(...parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   let at = 0;
   for (const p of parts) {

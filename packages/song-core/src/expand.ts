@@ -130,7 +130,7 @@ export function expand(song: Song, options: ExpandOptions = {}): Expanded {
       const beatsPath = `${entryPath}/beats`;
       result = { beatsPath, entryPath, ...expandBeats(entry.beats, beatsPath) };
     } else if (entry.pattern && !entry.beats) {
-      const pat = song.patterns?.[entry.pattern];
+      const pat = Object.hasOwn(song.patterns ?? {}, entry.pattern) ? song.patterns![entry.pattern] : undefined;
       if (pat) {
         const beatsPath = ptr('patterns', entry.pattern, 'beats');
         result = { beatsPath, entryPath, patternId: entry.pattern, ...expandBeats(pat.beats, beatsPath) };

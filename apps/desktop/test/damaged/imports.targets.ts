@@ -61,7 +61,6 @@ export function openSong(song: Song): void {
 
 /** Import, then everything a library song can be asked to do. */
 export async function useImport(name: string, bytes: Uint8Array): Promise<void> {
-  if (process.env.DUMP) require('node:fs').writeFileSync(process.env.DUMP, bytes);
   const check = await checkImport(name, bytes);
   if (!check.ok) return readable(check.reason, 'import');
   if (name.endsWith('.json')) {
@@ -158,7 +157,29 @@ const mxl = (xml: string) =>
     { name: 'score.xml', data: utf8.encode(xml) },
   ]);
 
+const HUGE = ['2147483648', '-100000000', '999999999999', '100000'];
+
+/** Put a huge or negative value where the file has a number, one number after another. */
+function hugeNumber(i: number, seed: string): string {
+  const spots = [...seed.matchAll(/(?<![A-Za-z"=\d#-])-?\d+(?!\d)/g)];
+  // A stride with no common factor walks every spot and value before one comes round again.
+  const k = (i * 7919) % (spots.length * HUGE.length);
+  const m = spots[k % spots.length]!;
+  return seed.slice(0, m.index) + HUGE[Math.floor(k / spots.length)]! + seed.slice(m.index + m[0].length);
+}
+
 export const targets: Targets = {
+  'musicxml-numbers': {
+    cases: 60,
+    run: (i) => useImport('x.musicxml', utf8.encode(hugeNumber(i, MUSICXML))),
+  },
+  'atex-numbers': {
+    cases: 60,
+    run: (i) => {
+      const seeds = atexTexts();
+      return useImport('x.atex', utf8.encode(hugeNumber(Math.floor(i / seeds.length), seeds[i % seeds.length]!)));
+    },
+  },
   'gp-bytes': {
     cases: 40,
     run: (i, rng) => useImport('x.gp', damageBytes(rng, gpSeeds()[i % gpSeeds().length]!)),

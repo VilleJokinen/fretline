@@ -7,6 +7,7 @@
 import { validate } from '@fretline/song-core';
 import { formatOf } from './library.ts';
 import { PRODUCT_NAME } from '../product.ts';
+import { readZip } from './zip.ts';
 
 export type ImportCheck = { ok: true; title?: string; artist?: string } | { ok: false; reason: string };
 
@@ -15,6 +16,24 @@ const KIND: Record<'atex' | 'gp' | 'musicxml', string> = {
   gp: 'a Guitar Pro file',
   musicxml: 'a MusicXML file',
 };
+
+/**
+ * alphaTab makes one thing per string or staff the file asks for while it reads, so a damaged
+ * count of thousands of millions freezes it: that has to be seen before the file is read.
+ */
+const HUGE_COUNT = /<(staff-lines|staves)>\s*\+?0*(?!(?:[0-9]|[1-5][0-9]|6[0-4])\s*<)\d/;
+
+async function hasHugeCount(bytes: Uint8Array): Promise<boolean> {
+  const huge = (b: Uint8Array) => HUGE_COUNT.test(new TextDecoder(b[0] === 0xff || b[0] === 0xfe ? 'utf-16' : 'utf-8').decode(b));
+  // A .mxl file is a zip with the XML inside.
+  if (bytes[0] !== 0x50 || bytes[1] !== 0x4b) return huge(bytes);
+  try {
+    for (const e of await readZip(bytes)) if (huge(await e.read(64 * 1024 * 1024))) return true;
+  } catch {
+    /* alphaTab's own reader decides whether it is a file it can open */
+  }
+  return false;
+}
 
 export async function checkImport(name: string, bytes: Uint8Array): Promise<ImportCheck> {
   const format = formatOf(name);
@@ -29,6 +48,8 @@ export async function checkImport(name: string, bytes: Uint8Array): Promise<Impo
     const more = errors.length > 1 ? ` (and ${errors.length - 1} more)` : '';
     return { ok: false, reason: first ? `${first.message}${more}` : 'not a valid Song JSON file' };
   }
+  if (format === 'musicxml' && (await hasHugeCount(bytes)))
+    return { ok: false, reason: 'damaged: it asks for more strings or staves than any instrument has' };
   // alphaTab is loaded lazily (it is large); an import opens the song right after anyway.
   const { inspectFile, TooLongError, DamagedError } = await import('../player/AlphaTabPlayer.ts');
   try {

@@ -39,16 +39,54 @@ export interface LoadedScore {
 /** A file alphaTab parsed into something that can't be played. */
 export class DamagedError extends Error {}
 
+/** Past these a number in a file is damage, not music. */
+const MAX_NUMERATOR = 128;
+const MAX_BEAT_TICKS = 128 * 4 * 960;
+const MAX_SONG_TICKS = 2 ** 30;
+const MAX_TEMPO = 10_000;
+const MAX_BEND = 1000;
+const MAX_FRET = 1000;
+
 /**
- * Whether every bar, tempo and beat has a real length. A damaged MusicXML file can give lengths of
- * NaN or Infinity, and playing those hangs the app or fails half way.
+ * Whether every bar, tempo, beat and bend is something that can be played. A damaged file can give
+ * lengths of NaN, Infinity or thousands of millions, and playing those hangs the app.
  */
-function hasRealTimes(score: alphaTab.model.Score): boolean {
-  const real = Number.isFinite;
-  if (!score.masterBars.every((b) => real(b.calculateDuration()) && b.tempoAutomations.every((a) => real(a.value)))) return false;
+function isPlayable(score: alphaTab.model.Score): boolean {
+  const within = (x: number, min: number, max: number) => x >= min && x <= max;
+  const points = (list: alphaTab.model.BendPoint[] | null | undefined) =>
+    !list || list.every((p) => within(p.value, -MAX_BEND, MAX_BEND) && within(p.offset, 0, MAX_BEND));
+  // −1 (or nothing) is a beat outside any tuplet.
+  const tuplet = (x: number | undefined) => x === undefined || within(x, -1, MAX_NUMERATOR);
+  let ticks = 0;
+  for (const bar of score.masterBars) {
+    if (!within(bar.timeSignatureNumerator, 1, MAX_NUMERATOR) || !within(bar.timeSignatureDenominator, 1, MAX_NUMERATOR)) return false;
+    if (!bar.tempoAutomations.every((a) => a.value >= 1 && a.value <= MAX_TEMPO)) return false;
+    ticks += bar.calculateDuration();
+  }
+  if (!within(ticks, 0, MAX_SONG_TICKS)) return false;
   return score.tracks.every((t) =>
     t.staves.every((s) =>
-      s.bars.every((b) => b.voices.every((v) => v.beats.every((x) => real(x.playbackStart) && real(x.playbackDuration)))),
+      s.bars.every((b) =>
+        b.voices.every((v) =>
+          v.beats.every(
+            (x) =>
+              within(x.playbackStart, 0, MAX_SONG_TICKS) &&
+              within(x.playbackDuration, 0, MAX_BEAT_TICKS) &&
+              tuplet(x.tupletNumerator) &&
+              tuplet(x.tupletDenominator) &&
+              points(x.whammyBarPoints) &&
+              x.notes.every(
+                (n) =>
+                  points(n.bendPoints) &&
+                  // A note on no string (0) is given no time to start at.
+                  (!n.isStringed || n.string >= 1) &&
+                  // Drum notes have no fret (it reads NaN), and their number is an articulation.
+                  (!n.isStringed || within(n.fret, -MAX_FRET, MAX_FRET)) &&
+                  (s.isPercussion || within(n.realValueWithoutHarmonic, 0, 127)),
+              ),
+          ),
+        ),
+      ),
     ),
   );
 }
@@ -98,7 +136,7 @@ export function inspectFile(format: 'atex' | 'gp' | 'musicxml', bytes: Uint8Arra
     score = alphaTab.importer.ScoreLoader.loadScoreFromBytes(bytes, settings);
   }
   if (!score.tracks.length || !score.masterBars.length) throw new Error('the file has no tracks or bars');
-  if (!hasRealTimes(score)) throw new DamagedError('damaged: some of its bars or notes have no length');
+  if (!isPlayable(score)) throw new DamagedError('damaged: some of its bars, notes or tempos can’t be played');
   if (playedBeats(score) > MAX_PLAYED_BEATS) throw new TooLongError('far too long to play: its repeats or bar lengths are damaged');
   return { title: score.title.trim(), artist: score.artist.trim() };
 }
