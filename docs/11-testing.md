@@ -60,6 +60,33 @@ With `fast-check`:
 - `expand()` output length equals Σ(section bars × repeat) over the arrangement.
 - `ticks(duration)` is additive and tuplet groups always sum to their nominal span.
 
+## Damaged input
+
+Every way a file or outside data gets into the app is tried with randomly damaged input: bytes cut, flipped, repeated and swapped; fields missing, of the wrong type, huge or negative. The app must open it or refuse it with a message a person understands. It must not hang, take memory without bound, crash, change another song or save something it can't open again.
+
+The seeds are the files in `packages/fixtures`, files the app writes from them, the audio fixtures and the small SoundFont alphaTab ships. Nothing is downloaded.
+
+| Where | What it damages |
+|---|---|
+| `apps/desktop/test/damaged/imports.targets.ts` | Guitar Pro (`.gp`, and noise behind a `.gp3`–`.gp5`, `.gpx` header), MusicXML and `.mxl`, alphaTex, Song JSON: import check, playback, editable copy, export |
+| `apps/desktop/test/damaged/data.targets.ts` | song bundles, library backups, takes and backing indexes, spool, peaks, WAV and FLAC takes, SoundFonts, settings, view state, practice stats, commands from Claude, invite links |
+| `apps/sync/test/damaged.targets.ts` | messages to the sync server, shared songs and take details it is sent, snapshots and messages the app gets back |
+| `apps/desktop/src-tauri/src/damaged_tests.rs` | backing audio (WAV, FLAC, MP3, Ogg, M4A) and take audio through the desktop's decoders |
+
+A small number of cases runs with `bun test` (about 15 seconds) and `cargo test`. The long run:
+
+```bash
+bun run test:damaged                  # 40 times the cases, several minutes
+cd apps/desktop/src-tauri
+DAMAGE_SCALE=1000 cargo test --release damaged
+```
+
+Cases are made from a fixed seed, so a run repeats. A failure names its target and case number; run that one alone with `DAMAGE_ONLY=<target>:<case>` (with the same `DAMAGE_SCALE`). `DAMAGE_SEED=<n>` tries other damage. Each TypeScript case has 10 s (`DAMAGE_LIMIT_MS`), each Rust case 20 s. The TypeScript cases run in a worker (`packages/fixtures/damage/`), which is stopped on a hang.
+
+When a case fails, fix it where the data comes in and add a small test of that case next to the reader's other tests. Don't refuse files that open and work today.
+
+Not covered: real `.gp3`–`.gp5` and `.gpx` files (there are none to start from), and the browser's own audio decoder (backing tracks in the browser build).
+
 ## MCP contract tests
 
 - Spin up the server with an in-memory transport and a temp `FRETLINE_HOME`.

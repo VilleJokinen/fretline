@@ -81,6 +81,11 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Fixed
 
+- A damaged MusicXML or alphaTex file with an absurd number of strings, note length, fret, bend or tempo is refused with a message instead of freezing the app.
+- A desktop backing track whose header gives a sample rate of zero is refused instead of closing the app.
+- A damaged take download or practice stats file no longer uses up the memory or breaks the stats panel; a section named like a programming object (“constructor”) no longer does either.
+- A damaged shared song is opened with the broken values left out or put right, instead of not opening.
+- Songs with a tuning below C0 are refused (they could never be opened), a whammy point with a tiny fraction now opens, and messages about damaged song files say what is missing in plain words.
 - The browser version works offline after one visit: songs play, and Settings, Tracks and the other windows open. If the sounds aren't there yet, it says so instead of showing the song as playing in silence.
 - Shared songs: a very fast burst of edits is no longer partly held back until the next reconnect. What the server turned away goes again by itself a moment later, in the same order.
 - Hints inside empty text boxes and the record dots in Tracks are easier to see, in both themes. Radio buttons and tick boxes use the app's colour.

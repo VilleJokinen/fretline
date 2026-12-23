@@ -1,9 +1,11 @@
 // Damaged bundles, backups, take and backing-track files, audio, settings and commands
 // (docs/11-testing.md#damaged-input).
 
+import * as alphaTab from '@coderline/alphatab';
 import { readdirSync, readFileSync } from 'node:fs';
 import { damageBytes, damageJson, damageText, join, type Rng } from '../../../../packages/fixtures/damage/mutate.ts';
 import type { Targets } from '../../../../packages/fixtures/damage/runner.ts';
+import { looksLikeSoundFont } from '../../src/player/soundfonts.ts';
 import { verifyCert } from '../../src/account/cert.ts';
 import { computePeaks, parsePeaks } from '../../src/backing/backend.ts';
 import { clipFromImport, addClip, emptyClips, parseClips, serializeClips } from '../../src/backing/clips.ts';
@@ -152,7 +154,44 @@ const flacSeeds = () => {
   ];
 };
 
+let bank: Uint8Array | null = null;
+const soundFont = () => (bank ??= new Uint8Array(readFileSync(new URL(import.meta.resolve('@coderline/alphatab/soundfont/sonivox.sf2')))));
+
+/** An audio output that goes nowhere, for the synthesizer that reads SoundFonts. */
+const silent = () => {
+  const event = { on: () => {}, off: () => {} };
+  return {
+    sampleRate: 44100,
+    open: () => {},
+    play: () => {},
+    pause: () => {},
+    destroy: () => {},
+    activate: () => {},
+    addSamples: () => {},
+    resetSamples: () => {},
+    ready: event,
+    samplesPlayed: event,
+    sampleRequest: event,
+  } as unknown as alphaTab.synth.ISynthOutput;
+};
+
 export const targets: Targets = {
+  soundfont: {
+    cases: 25,
+    run: (_i, rng) => {
+      const seed = soundFont();
+      // The lists that say where everything is sit after the samples, at the end of the file.
+      const tail = seed.length - 60_000;
+      const bytes = rng.chance(0.3) ? damageBytes(rng, seed) : join(seed.subarray(0, tail), damageBytes(rng, seed.subarray(tail)));
+      if (!looksLikeSoundFont(bytes)) return;
+      // Refusing is fine (the player says the sounds didn't load); hanging or growing is not.
+      try {
+        new alphaTab.synth.AlphaSynth(silent(), 100).loadSoundFont(bytes, false);
+      } catch (e) {
+        if (!(e instanceof Error)) throw e;
+      }
+    },
+  },
   bundle: {
     cases: 150,
     run: async (_i, rng) => useBundle(await damageZip(rng, buildBundle(content(), new Date(0)))),
