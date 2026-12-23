@@ -309,7 +309,7 @@ Optional accounts for Pro and Bands ([docs/28](../../docs/28-accounts.md)). `ses
 | `GET /api/account/rooms` (session) | | `{ rooms: [{ room, member, role }] }`: the rooms the account is in |
 | `DELETE /api/account` (session) | `{ code }` (a delete code) | `{ ok }` |
 
-Codes are 6 digits, last 10 minutes and allow 5 tries. Mail is limited per address (3 per 15 minutes, 10 a day), per IP (10 an hour) and for the whole server (`MAIL_PER_DAY`, 90). Sessions end after 180 days unused. A daily cron removes expired codes, old counters and idle sessions.
+Codes are 6 digits, last 10 minutes and allow 5 tries. Mail is limited per address (3 per 15 minutes, 10 a day), per IP (10 an hour), per network (IPv4 /24, IPv6 /48: 30 a day, of which 10 for addresses without an account) and for the whole server (`MAIL_PER_DAY`, 90). New addresses can use at most two thirds of the server's day; the rest is for addresses with an account or a purchase. Sessions end after 180 days unused. A daily cron removes expired codes, old counters and idle sessions.
 
 ### Rooms with accounts
 
@@ -427,7 +427,7 @@ Messages are `ClientMsg` and `ServerMsg` in `packages/song-core/src/live/protoco
 - `note { song, note }` adds or changes a note on a bar, `noteDelete { song, id }` deletes one → `notes { song, notes }` to everyone following the song (also sent after catch-up), or `noteError` to the sender alone. Anyone, viewers too, writes and resolves notes; only the writer edits the text; the writer or the owner deletes.
 - `open` / `close` follow or unfollow a song; `ping` → `pong`. The app pings every 30 s and replaces a socket that has said nothing by the next ping; the room object has the runtime answer `{"t":"ping"}` (that exact text) without waking it.
 
-Limits: 50,000 ops and 4 MB per batch, 7.5 MB for a batch together with the old values it replaces (one row of the edit log; Cloudflare stores at most 8 MB per row), 24 MB of keys per song, 200 songs per room, about 40 messages per second per connection. Notes: 500 per song, 2000 characters each. Takes: 90 MB each (about 10 minutes of the app's mono 24-bit WAV), 500 per song. People per room and the recordings quota: see Quotas.
+Limits: 50,000 ops and 4 MB per batch, 7.5 MB for a batch together with the old values it replaces (one row of the edit log; Cloudflare stores at most 8 MB per row), 24 MB of keys per song, 200 songs per room, 8 GB of songs and their history per room (edits and new songs are refused above it), about 40 messages per second per connection. Notes: 500 per song, 2000 characters each. Takes: 90 MB each (about 10 minutes of the app's mono 24-bit WAV), 500 per song. People per room and the recordings quota: see Quotas.
 
 ## Quotas (D4)
 

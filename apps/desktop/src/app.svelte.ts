@@ -47,8 +47,6 @@ import {
   type Range,
   anchorOf,
   caretAt,
-  project,
-  revertOps,
   BATCH_TOO_BIG,
   changeOps,
   draftOverlap,
@@ -58,6 +56,7 @@ import {
   EditError,
 } from '@fretline/song-core';
 import { RemoteDraw } from './shared/remote-draw.ts';
+import { sharedStep } from './shared/undo.ts';
 import { SharedSongs } from './shared/shared.svelte.ts';
 import { BackupSession } from './library/backupSession.svelte.ts';
 import { isBackupName } from './library/backup.ts';
@@ -3732,26 +3731,20 @@ export class App {
     const p = this.player;
     if (!ed || !p) return;
     if (!conn?.editable || !conn.doc) return this.notify(this.shared.blocker ?? 'Not connected.');
-    const h = kind === 'undo' ? ed.history.undo() : ed.history.redo();
-    if (!h) return;
-    let ops;
+    let step;
     try {
-      ops = revertOps(project(h.from, conn.doc.keys), project(h.song, conn.doc.keys), conn.doc.keys);
+      step = sharedStep(ed, conn, kind);
     } catch (e) {
       console.error('shared undo failed', e);
       return this.notify('That step can’t be undone in a shared song.');
     }
-    if (ops.length) conn.revert(ops);
-    const live = conn.doc.song;
-    const caret = anchorOf(h.song, h.caret);
-    ed.adopt(live, (caret && caretAt(live, caret)) ?? h.caret);
-    if (kind === 'undo') ed.history.retargetUndone(live);
-    else ed.history.retarget(live);
-    this.songData = live;
+    if (!step) return;
+    this.songData = step.song;
     this.editCaret = ed.caret;
     this.drawOwn(0);
     this.syncEditState();
-    if (!ops.length) this.notify(kind === 'undo' ? 'Nothing to undo there: a bandmate has changed it since.' : 'Nothing to redo there.');
+    if (!step.changed) this.notify(kind === 'undo' ? 'Nothing to undo there: it has been changed since.' : 'Nothing to redo there.');
+    else if (step.left) this.notify('Part of that step has been changed since and stays as it is.');
   }
 
   /** A bandmate's change (or a resync) to the open shared song. While playing, it waits for a quiet moment. */

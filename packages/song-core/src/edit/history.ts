@@ -12,6 +12,8 @@ interface Entry {
   label: string;
   /** Consecutive entries with the same key merge into one undo step (typing "1", "2" for fret 12). */
   key?: string;
+  /** Shared songs: keys an undo or redo of this step had to leave. It never writes them again. */
+  left?: Set<string>;
 }
 
 export class EditHistory {
@@ -60,6 +62,12 @@ export class EditHistory {
     this.done.push(e);
     this.sealed = true;
     return { song: e.after, from: e.before, caret: e.caretAfter, label: e.label };
+  }
+
+  /** The keys the step just undone or redone has had to leave (shared songs); the caller adds to them. */
+  left(kind: 'undo' | 'redo'): Set<string> {
+    const e = (kind === 'undo' ? this.undone : this.done).at(-1)!;
+    return (e.left ??= new Set());
   }
 
   /**

@@ -453,6 +453,18 @@ export interface ConnectionHooks {
   roomSong?(id: string, removed: boolean): void;
 }
 
+/**
+ * Batch ids start with an id of this run of the app (one per profile object), so the server can
+ * tell this device's edits from those of the same member's other devices. The number of the doc
+ * follows, counted over all its connections, so no id repeats.
+ */
+const runs = new WeakMap<Profile, { id: string; docs: number }>();
+function nextDoc(profile: Profile): string {
+  let run = runs.get(profile);
+  if (!run) runs.set(profile, (run = { id: randomId(8), docs: 0 }));
+  return `${run.id}.${++run.docs}`;
+}
+
 /** A live connection to one shared song. */
 export class SharedConnection {
   /**
@@ -486,9 +498,6 @@ export class SharedConnection {
   private beatMs = SharedConnection.heartbeat.everyMs;
   /** A ping went out and nothing has come in since. */
   private awaiting = false;
-  private readonly clientId = randomId(8);
-  /** Docs made so far: each new doc numbers its batches from 1, so its ids get their own prefix. */
-  private docs = 0;
   /** Set once the song is left with edits still to send: called when they are through. */
   private whenSent: (() => void) | null = null;
 
@@ -684,7 +693,7 @@ export class SharedConnection {
         const old = this.doc;
         // A fresh prefix per doc: reusing one would repeat batch ids the server already ordered,
         // and it drops repeats as "Already applied." without a word.
-        const doc = new LiveDoc(new Map(Object.entries(m.keys)), m.seq, { user: this.profile.id }, `${this.clientId}.${++this.docs}`);
+        const doc = new LiveDoc(new Map(Object.entries(m.keys)), m.seq, { user: this.profile.id }, nextDoc(this.profile));
         const carried = this.carried;
         this.carried = [];
         const unsent = old?.pending ?? carried;
@@ -697,14 +706,18 @@ export class SharedConnection {
       }
       case 'batch': {
         if (m.song !== this.shared.song || !this.doc) return;
-        const own = this.doc.pending[0]?.id === m.b.id;
+        const sent = this.doc.pending[0];
+        const own = sent?.id === m.b.id;
         if (!this.doc.receive(m.b)) {
           // A gap: start over, catching up from the last batch we have.
           this.restart();
           return;
         }
-        // Our own batch confirmed: nothing new to show, but the offline copy follows it.
-        this.hooks.song(this.doc.song, !own);
+        // Our own batch confirmed: nothing new to show, but the offline copy follows it. Unless the
+        // server left part of an undo or redo out (someone's change got there first): that shows now.
+        const cut = own && m.b.ops.length < sent!.ops.length;
+        this.hooks.song(this.doc.song, !own || cut);
+        if (cut) this.hooks.notice('A change made meanwhile stays as it is.');
         this.sent();
         return;
       }
