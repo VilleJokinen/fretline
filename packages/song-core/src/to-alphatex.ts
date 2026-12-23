@@ -7,7 +7,7 @@
 // The arrangement is written out in full; section repeats become repeat signs.
 
 import { BEND_AMOUNTS, DEFAULT_INSTRUMENT, DRUM_PIECES, INSTRUMENTS, TECHNIQUES } from './constants.ts';
-import { expand, type ExpandedBeat, type BeatSource } from './expand.ts';
+import { expand, type ExpandedBar, type ExpandedBeat, type BeatSource } from './expand.ts';
 import type { Bend, Note, Song, Track, Whammy } from './schema.ts';
 import { restValuesFor } from './timing.ts';
 import { parsePitch, pitchName } from './tuning.ts';
@@ -43,9 +43,9 @@ export interface AlphaTexResult {
 
 /**
  * Convert a validated song. Behaviour on invalid input is undefined: run `validate` first.
+ * `bars`: the song's written bars, when the caller has them already (`writtenBars` in edit/locate.ts).
  */
-export function toAlphaTex(song: Song): AlphaTexResult {
-  const { bars } = expand(song, { unrollRepeats: false });
+export function toAlphaTex(song: Song, bars: ExpandedBar[] = expand(song, { unrollRepeats: false }).bars): AlphaTexResult {
   const lines: string[] = [];
   const lineMap: SourceMapLine[] = [{ trackId: null, bar: null }];
   const push = (text: string, trackId: string | null = null, bar: number | null = null) => {
