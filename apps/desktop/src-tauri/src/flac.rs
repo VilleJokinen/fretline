@@ -461,6 +461,12 @@ fn pcm_to_wav(sample_rate: u32, bits: u16, planes: &[Vec<i32>]) -> Vec<u8> {
 /// Decode a FLAC stream (16 or 24-bit) to the WAV bytes a take is stored as. A stream that ends
 /// before the length its STREAMINFO gives is an error, so a cut-off download isn't kept.
 pub fn flac_to_wav(flac: &[u8]) -> Result<Vec<u8>, String> {
+    // A panic in the decoder library is an error for this take, not for the app.
+    std::panic::catch_unwind(|| decode_flac(flac))
+        .unwrap_or_else(|_| Err("the audio decoder could not read this take".into()))
+}
+
+fn decode_flac(flac: &[u8]) -> Result<Vec<u8>, String> {
     if !is_flac(flac) {
         return Err("not a FLAC file".into());
     }

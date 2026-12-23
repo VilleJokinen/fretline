@@ -1,6 +1,6 @@
 //! Damaged audio through the desktop's own decoders (docs/11-testing.md#damaged-input). Seeded, so
-//! a failing case can be run again. The release build aborts on a panic, so a panic here is a file
-//! that closes the app.
+//! a failing case can be run again. A panic here is a decoder bug: the app turns it into an error
+//! for the file, but with no useful reason given.
 
 use crate::backing::{mp4_priming, Stream};
 use crate::flac::{flac_to_wav, wav_to_flac};
