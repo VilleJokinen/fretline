@@ -220,6 +220,11 @@ test('recording from Play shows a strip with Stop, and stays in Play (docs/27 M3
   // A message (the offer of better sounds, say) stays clear of the strip: a real click reaches Stop.
   await page.evaluate(() => (window as any).fretline.notify('A long message. '.repeat(6), { label: 'Download', run: () => {} }));
   await expect(page.locator('.toast')).toBeVisible();
+  // In a narrow window messages come from the top, at their own height.
+  const wide = page.viewportSize()!;
+  await page.setViewportSize({ width: 800, height: 700 });
+  expect((await page.locator('.toast').boundingBox())!.height).toBeLessThan(120);
+  await page.setViewportSize(wide);
   await strip.getByRole('button', { name: 'Stop' }).click();
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status), { timeout: 10_000 }).toBe('idle');
   await expect(strip).toHaveCount(0);

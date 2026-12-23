@@ -454,8 +454,10 @@
     font-weight: 600;
   }
   /* Clear of the recording strip and its Stop button. */
-  .toast.over-strip {
-    bottom: 162px;
+  @media (min-width: 1100px) {
+    .toast.over-strip {
+      bottom: 162px;
+    }
   }
   /* The transport can be two rows tall here, so toasts come from the top. */
   @media (max-width: 1099px) {
