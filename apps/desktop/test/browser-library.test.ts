@@ -49,6 +49,18 @@ function fakeIndexedDB() {
         onabort: undefined as (() => void) | undefined,
         abort: () => void (aborted = true),
         objectStore: () => ({
+          openCursor: () => {
+            const req: { result?: unknown; onsuccess?: () => void } = {};
+            const keys = [...data.keys()].sort();
+            const step = () =>
+              ran.push(() => {
+                const key = keys.shift();
+                req.result = key === undefined ? null : { value: clone(data.get(key)), continue: step };
+                req.onsuccess?.();
+              });
+            step();
+            return req;
+          },
           getAll: () => inTx(() => [...data.values()].map(clone)),
           get: (id: string) => inTx(() => (data.has(id) ? clone(data.get(id)) : undefined)),
           put: (v: { id: string }) => inTx(() => void data.set(v.id, clone(v))),
@@ -115,6 +127,24 @@ describe('BrowserLibrary', () => {
     expect(list[0]).toMatchObject({ title: 'riff', format: 'gp', source: 'imported', author: 'import', fileName: 'riff.gp5' });
     expect(list[1]).toMatchObject({ title: 'First', format: 'json', fileName: 'first.json' });
     expect(list[2]).toMatchObject({ source: 'builtin' });
+  });
+
+  test('lists a song at a time, not every record and its old revisions at once', async () => {
+    const lib = new BrowserLibrary();
+    await lib.add('a.json', bytes(songJson('A')));
+    const open = idb.open.bind(idb);
+    idb.open = () => {
+      const req = open();
+      const transaction = req.result.transaction.bind(req.result);
+      req.result.transaction = (name) => {
+        const tx = transaction(name);
+        const store = tx.objectStore();
+        tx.objectStore = () => ({ ...store, getAll: () => expect.unreachable('list() read every record at once') });
+        return tx;
+      };
+      return req;
+    };
+    expect((await lib.list()).map((e) => e.title)).toContain('A');
   });
 
   test('refuses an unsupported file type and stores nothing', async () => {

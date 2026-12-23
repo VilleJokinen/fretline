@@ -6,6 +6,7 @@
  */
 import { validate } from '@fretline/song-core';
 import { formatOf } from './library.ts';
+import { LIMITS } from './bundle.ts';
 import { PRODUCT_NAME } from '../product.ts';
 import { readZip } from './zip.ts';
 
@@ -35,11 +36,20 @@ async function hasHugeCount(bytes: Uint8Array): Promise<boolean> {
   return false;
 }
 
+/** Why a song file of this size is not imported, or null. Ask before reading the file into memory. */
+export function songTooLarge(size: number): string | null {
+  if (size <= LIMITS.song) return null;
+  const mb = (n: number) => Math.ceil(n / (1024 * 1024));
+  return `the file is ${mb(size)} MB, and a song file can be at most ${mb(LIMITS.song)} MB`;
+}
+
 export async function checkImport(name: string, bytes: Uint8Array): Promise<ImportCheck> {
   const format = formatOf(name);
   if (!format)
     return { ok: false, reason: `${PRODUCT_NAME} opens Guitar Pro (.gp, .gp3–.gp5, .gpx), MusicXML and alphaTex files, and its own songs` };
   if (!bytes.length) return { ok: false, reason: 'the file is empty' };
+  const tooLarge = songTooLarge(bytes.length);
+  if (tooLarge) return { ok: false, reason: tooLarge };
   if (format === 'json') {
     const result = validate(new TextDecoder().decode(bytes));
     const errors = result.diagnostics.filter((d) => d.severity === 'error');

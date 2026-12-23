@@ -2,12 +2,20 @@ import { describe, expect, test } from 'bun:test';
 import * as alphaTab from '@coderline/alphatab';
 import { readdirSync, readFileSync } from 'node:fs';
 import { exportGuitarPro } from '@fretline/song-core/export-score';
-import { checkImport } from '../src/library/importCheck.ts';
+import { checkImport, songTooLarge } from '../src/library/importCheck.ts';
+import { LIMITS } from '../src/library/bundle.ts';
 
 const fixture = (p: string) => new Uint8Array(readFileSync(new URL(`../../../packages/fixtures/${p}`, import.meta.url)));
 const text = (s: string) => new TextEncoder().encode(s);
 
 describe('checkImport', () => {
+  test('refuses a song file over the size a bundle may carry, and says why', async () => {
+    expect(songTooLarge(LIMITS.song)).toBeNull();
+    expect(songTooLarge(LIMITS.song + 1)).toMatch(/at most 32 MB/);
+    const r = await checkImport('big.gp', new Uint8Array(LIMITS.song + 1));
+    expect(r).toEqual({ ok: false, reason: songTooLarge(LIMITS.song + 1)! });
+  });
+
   test('accepts a Guitar Pro file and reads its title and artist', async () => {
     const r = await checkImport('song.gp', fixture('import/three-section-song.gp'));
     expect(r).toEqual({ ok: true, title: 'Glass Harbor', artist: 'Claude' });

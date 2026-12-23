@@ -189,6 +189,29 @@ Still slow at 1000 bars: the MIDI is one task of about 200 to 300 ms, as alphaTa
 per track would mean merging the results ourselves. The song check takes about 100 ms, 250 ms after an edit, and once more
 inside an inserted bar.
 
+## Big libraries
+
+`bench/library.ts` (browser build): songs of 40 written bars × 4 tracks (236 kB of Song JSON) with 5 old revisions,
+4-core Windows PC, median of 3, ms.
+
+```bash
+VITE_TEST_SONGS=1 bun run build:web && bun bench/library.ts
+```
+
+| Metric | 50 songs | 300 songs | 1000 songs |
+|---|---:|---:|---:|
+| reload → library list | 258 | 785 | 2620 |
+| one reading of the library | 116 | 667 | 2252 |
+| longest frozen stretch while reading it, before → after | 65 → 0 | 381 → 0 | 1212 → 0 |
+| rename a song | 146 | 782 | 2259 |
+| open a song | 42 | 43 | 45 |
+| a search keystroke | 67 | 65 | 79 |
+| save one edit | 12 | 12 | 12 |
+| JS heap after garbage collection (MB) | 12 | 16 | 28 |
+
+The library is now read one record at a time, so the page stays responsive. The time itself still grows with the
+library: each record holds the song's old revisions, and reading the list unpacks them all.
+
 ## Long sessions
 
 `bench/session.ts` (browser build) repeats in one page: open a song, loop and play, edit, undo, record a take, open and
@@ -207,4 +230,3 @@ close History. 300 cycles (6 minutes), counted after garbage collection:
 The growth left is one closed context, its two nodes and one listener each time the recording input is opened.
 Chromium keeps a closed `AudioContext` until the page goes (about 0.2–0.45 MB each in headless Chromium, also on a
 blank page), so only reusing one context for the input would avoid it.
-
