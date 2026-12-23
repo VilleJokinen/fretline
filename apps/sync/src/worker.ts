@@ -350,6 +350,8 @@ export class RoomObject extends DurableObject<Env> {
       tx: (fn) => ctx.storage.transactionSync(fn),
     };
     this.sql = sql;
+    // The app pings to notice a dead socket: answered without waking the room (no duration billed).
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('{"t":"ping"}', '{"t":"pong"}'));
     const config = configFrom(env);
     this.room = new Room(sql, undefined, { members: config.membersPerRoom, historyMs: config.historyMs });
     const room = this.room;
