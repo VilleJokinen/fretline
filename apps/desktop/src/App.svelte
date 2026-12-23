@@ -307,6 +307,7 @@
 
 {#if phone}
   <PhoneMenu {app} bind:open={menuOpen} />
+  {#if app.rec}<Lazy when={app.takesOpen} keep load={() => import('./components/TakesDialog.svelte')} props={{ app }} />{/if}
 {/if}
 <UpdateBanner {app} />
 <Lazy when={app.settingsOpen} keep load={() => import('./components/SettingsDialog.svelte')} props={{ app }} />

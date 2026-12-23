@@ -397,6 +397,8 @@ export class App {
 
   // Practice (docs/08): mirrors of the recorder and trainer for the UI.
   statsOpen = $state(false);
+  /** A phone's list of the open song's takes (TakesDialog.svelte). */
+  takesOpen = $state(false);
   /** The Mix popover (mute, solo, volume, my part) above the dock. */
   tracksOpen = $state(false);
   /** Bumped after every stats write, so the stats panel re-reads. */
@@ -3199,10 +3201,16 @@ export class App {
       );
     if (rec.status === 'recording') {
       await rec.finish();
-      // A take is listed, named, exported and deleted in Tracks, which a phone doesn't have.
-      const show = rec.message && !isProblem(rec.message) && !this.smallScreen && this.backing;
-      if (this.mode !== 'tracks' && rec.message)
-        this.notify(rec.message, show ? { label: 'Show in Tracks', run: () => this.setMode('tracks') } : undefined);
+      // A take is managed in Tracks, which a phone doesn't have: it has a list of its own.
+      const show = rec.message && !isProblem(rec.message);
+      const action = !show
+        ? undefined
+        : this.smallScreen
+          ? { label: 'Show takes', run: () => (this.takesOpen = true) }
+          : this.backing
+            ? { label: 'Show in Tracks', run: () => this.setMode('tracks') }
+            : undefined;
+      if (this.mode !== 'tracks' && rec.message) this.notify(rec.message, action);
       return;
     }
     if (rec.status !== 'idle') return;

@@ -8,6 +8,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 - On a phone or tablet, Back closes the open window, menu or sheet instead of leaving Fretline.
 - Export any song as a standard file: Guitar Pro, MIDI, alphaTex or its own file. Open a song’s ⋮ menu in the library and choose Export…, or press Ctrl+Shift+E. It works for your own songs, imported files, demos and shared songs, on your own device, with no account, plan or connection. The dialog says what each format can't hold, and Settings → About says what you can count on. A help page has a table of what each format keeps (`docs/help/exporting-songs.md`).
+- On a phone you can see the open song’s takes, listen to them and delete them: **Takes** in the ⋮ menu, or **Show takes** right after recording.
 - First-run tips in Play mode: how to loop a part and slow it down, one step at a time. They go away for good once you have looped a part at another speed, or with Got it (Settings → General → Loop and speed tips brings them back).
 - The library shows Open a demo song and Import a file while you have no songs of your own, and lists the demos under a Demo songs heading of their own, with Hide.
 - A new user starts in the light or dark theme their computer or phone is set to, and follows it when it changes. Settings → General → Theme has System, Dark and Light; a chosen theme always wins, and anyone who already used the app keeps the look they had. The window no longer flashes a different colour while the app loads.
@@ -82,6 +83,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 - A damaged audio file that trips up the decoder no longer closes the app: the import of that file fails with a message and everything else keeps working. The setup download is about 1.5 MB larger.
 - Your edits are harder to lose. When a song can't be saved (a full disk, or a browser out of space), the app says so and keeps your edits: opening another song asks first instead of dropping them, and they are saved once there is room. In the browser, edits made just before the tab closes are saved the next time you open it, two tabs editing one song keep both versions, and closing a tab while a take records asks first.
+- Record no longer gives up at once ("playback stopped too soon") just after the song changed, for example when a bandmate’s change had just arrived.
 - A loop cleared right after it was set, for example with Shift+L, no longer comes back.
 - With cloud backup on, the browser version no longer says your songs are kept in this browser only.
 - Edits that couldn’t be saved when you closed the app (a file held by another program, a slow drive) are saved at the next start. If there is no way to keep them, the window stays open once and says so.

@@ -558,7 +558,7 @@ export class RecordSession {
   private uploading = new Set<string>();
 
   /** Who may rename, move or delete a shared take: whoever recorded it, or the song's owner. */
-  private mayChange(t: Take): boolean {
+  mayChange(t: Take): boolean {
     if (!t.shared) return true;
     return t.by === (this.sharedSong()?.me ?? this.app.settings.profile.id) || this.sharedSong()?.role === 'owner';
   }
@@ -1387,10 +1387,14 @@ export class RecordSession {
         lost: null,
       };
       this.run = run;
+      let started = false;
       run.unsub.push(
         p.onPosition.on(({ tick, isSeek }) => this.onPosition(tick, isSeek)),
+        // Only a stop of this run ends it: starting can report one first (a changed song's MIDI is
+        // loaded right then, e.g. a bandmate's change), which is not playback stopping.
         p.onState.on(({ playing }) => {
-          if (!playing && this.status === 'recording') void this.finish();
+          if (playing) started = true;
+          else if (started && this.status === 'recording') void this.finish();
         }),
       );
       await this.backend.begin(run.takeId);
