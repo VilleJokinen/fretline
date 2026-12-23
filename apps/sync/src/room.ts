@@ -129,6 +129,9 @@ export function checkProfile(p: unknown): ProfileIn {
 /** Bytes of a string as SQLite stores it (`length` counts UTF-16 units). */
 const utf8Bytes = (s: string): number => new TextEncoder().encode(s).length;
 
+/** The part of a batch id that names the run of the app that made it (the app's `<run>.<doc>:<n>`). */
+const deviceOf = (batch: string): string => batch.split(/[.:]/, 1)[0]!;
+
 /** 32 random bytes, base64url. */
 export function newToken(): string {
   const b = new Uint8Array(32);
@@ -617,7 +620,8 @@ export class Room {
         return reject('Bad op.');
     }
     // An undo or redo says what its sender had seen (`Batch.since`).
-    const ops = typeof b.since === 'number' && Number.isInteger(b.since) && b.since >= 0 ? this.stillOwn(song, by.id, b.since, sent) : sent;
+    const ops =
+      typeof b.since === 'number' && Number.isInteger(b.since) && b.since >= 0 ? this.stillOwn(song, by.id, id, b.since, sent) : sent;
     const text = JSON.stringify(ops);
     const author = b.author?.agent === 'claude' ? { user: by.id, agent: 'claude' as const } : { user: by.id };
     return this.sql.tx(() => {
@@ -666,19 +670,20 @@ export class Room {
   }
 
   /**
-   * The ops of an undo whose key no bandmate has changed after `since`, newest writer first. The
-   * sender chose them from what it had seen; a change still on its way to it must win. All of them
-   * may go: the batch is still ordered, empty, so the sender hears back.
+   * The ops of an undo whose key nobody else has changed after `since`, newest writer first: not a
+   * bandmate, and not the sender's other device. The sender chose them from what it had seen; a
+   * change still on its way to it must win. All of them may go: the batch is still ordered, empty,
+   * so the sender hears back.
    */
-  private stillOwn(song: string, by: string, since: number, ops: Op[]): Op[] {
+  private stillOwn(song: string, by: string, id: string, since: number, ops: Op[]): Op[] {
     const open = new Set(ops.map((op) => op.k));
     const theirs = new Set<string>();
     const seq = this.seqOf(song)!;
     // One batch at a time, and no further back than a client catches up by batches.
     for (let s = seq; s > Math.max(since, seq - LIMITS.catchUpBatches) && open.size; s--) {
-      const r = this.sql.exec('SELECT author, ops FROM log WHERE song = ? AND seq = ?', song, s)[0];
+      const r = this.sql.exec('SELECT id, author, ops FROM log WHERE song = ? AND seq = ?', song, s)[0];
       if (!r) break;
-      const other = (JSON.parse(r.author as string) as { user: string }).user !== by;
+      const other = (JSON.parse(r.author as string) as { user: string }).user !== by || deviceOf(r.id as string) !== deviceOf(id);
       for (const op of JSON.parse(r.ops as string) as Op[]) if (open.delete(op.k) && other) theirs.add(op.k);
     }
     return theirs.size ? ops.filter((op) => !theirs.has(op.k)) : ops;
