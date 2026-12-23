@@ -220,7 +220,7 @@
     <div class="stage">
       {#if app.soundFontFailed}
         <div class="status failed" role="alert">
-          The sounds couldn't be loaded, so nothing can play yet. Check your connection. <button onclick={() => app.retrySounds()}>Try again</button>
+          {app.soundsProblem.text} <button onclick={() => app.retrySounds()}>{app.soundsProblem.label}</button>
         </div>
       {:else if !app.soundFontReady}
         <div class="status">Loading sounds… {Math.round(app.soundFontProgress * 100)} %</div>

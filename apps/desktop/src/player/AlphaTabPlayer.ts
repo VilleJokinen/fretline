@@ -149,6 +149,8 @@ export class AlphaTabPlayer {
   /** User drag-selected a range in the score. */
   readonly onRangeSelected = new Emitter<{ startTick: number; endTick: number } | null>();
   readonly onError = new Emitter<Error>();
+  /** The sound output couldn't start: alphaTab says "playing", but nothing sounds or moves. */
+  readonly onOutputFailed = new Emitter<void>();
 
   /** Set when the SpessaSynth engine is in use (created asynchronously). */
   private engine: SpessaEngine | null = null;
@@ -200,6 +202,17 @@ export class AlphaTabPlayer {
       this.onRendered.emit();
     });
     api.error.on((e) => this.onError.emit(e));
+    // alphaTab loads its audio worklet on play and only logs when that fails (offline, for one).
+    const log = new alphaTab.ConsoleLogger();
+    alphaTab.Logger.log = {
+      debug: (c, m, ...d) => log.debug(c, m, ...d),
+      info: (c, m, ...d) => log.info(c, m, ...d),
+      warning: (c, m, ...d) => log.warning(c, m, ...d),
+      error: (c, m, ...d) => {
+        log.error(c, m, ...d);
+        if (m.startsWith('Audio Worklet operation failed')) this.onOutputFailed.emit();
+      },
+    };
     api.soundFontLoaded.on(() => {
       if (!this.useSpessa) this.onSoundFontLoaded.emit();
     });

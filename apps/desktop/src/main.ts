@@ -61,19 +61,24 @@ async function boot() {
 function registerOfflineShell() {
   if (isTauri() || !import.meta.env.PROD || !('serviceWorker' in navigator)) return;
   navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch((e) => console.warn('offline shell not registered', e));
-  // Files are kept when first fetched, and Export loads on demand: fetch it once things are quiet, so
-  // songs can be exported without a connection even if that is the first time (docs/03#exported-formats).
-  void navigator.serviceWorker.ready.then(() =>
-    setTimeout(() => {
-      const parts = [
-        import('./components/ExportDialog.svelte'),
-        import('./library/exportSong.ts'),
-        import('@fretline/song-core/export-score'),
-        import('@coderline/alphatab'),
-      ];
-      void Promise.allSettled(parts);
-    }, 3000),
-  );
+  // Files are kept when first fetched, and most windows, Export and the sound output load on demand (the
+  // first visit's own files come before the worker does): fetch the rest once things are quiet, so that
+  // everything opens and plays without a connection after one visit.
+  void navigator.serviceWorker.ready.then(() => setTimeout(() => void keepForOffline().catch(() => {}), 3000));
+}
+
+/** Have the worker keep each file of this build (offline.json, vite.config.ts) that it doesn't have yet. */
+async function keepForOffline(): Promise<void> {
+  const base = new URL(import.meta.env.BASE_URL, location.href);
+  const files = (await (await fetch(new URL('offline.json', base))).json()) as string[];
+  for (const file of files) {
+    const url = new URL(file, base).href;
+    if (await caches.match(url, { ignoreVary: true })) continue;
+    // One at a time, and one that fails doesn't stop the others: the next visit tries again.
+    await fetch(url)
+      .then((r) => r.arrayBuffer())
+      .catch(() => {});
+  }
 }
 
 void boot();
