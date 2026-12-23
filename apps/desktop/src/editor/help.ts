@@ -164,7 +164,7 @@ export const EDIT_HELP: EditHelpGroup[] = [
       { label: 'Undo', keys: 'Ctrl+Z', run: { kind: 'undo' }, probe: { code: 'KeyZ', ctrlKey: true } },
       { label: 'Redo', keys: 'Ctrl+Y', run: { kind: 'redo' }, probe: { code: 'KeyY', ctrlKey: true } },
       { label: 'Play from the caret', keys: 'Space' },
-      { label: 'Leave Edit mode', keys: 'Esc', run: { kind: 'exit' }, probe: { code: 'Escape' } },
+      { label: 'Clear the selection or close a panel', keys: 'Esc', run: { kind: 'exit' }, probe: { code: 'Escape' } },
     ],
   },
 ];

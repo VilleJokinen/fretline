@@ -239,7 +239,7 @@ export const ACTION_LABELS: Partial<Record<Action, string>> = {
   modePlay: 'Play',
   modeEdit: 'Edit: choose a track to edit',
   modeTracks: 'Tracks: takes, backing audio and mixer',
-  newSong: 'New song (tab editor preview)',
+  newSong: 'New song',
   history: 'Song history: restore an earlier version',
 };
 

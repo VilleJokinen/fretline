@@ -709,3 +709,22 @@ test('Report a problem lists the recording input, its formats and its last fault
   expect(text).toContain("<name>'s AirPods");
   expect(text).not.toContain('Ville');
 });
+
+for (const [flac, type] of [
+  [true, 'FLAC'],
+  [false, 'WAV'],
+] as const) {
+  test(`the export in Input… names the files it writes (${type})`, async ({ page }) => {
+    await importSong(page);
+    await page.evaluate((can) => {
+      const w = window as any;
+      w.__fretlineTestRecorder.caps = { flac: can };
+      w.fretline.updateSettings((s: any) => (s.recording.exportFormat = 'flac'));
+    }, flac);
+    await page.keyboard.press('r');
+    await openInput(page);
+    const input = page.getByRole('dialog', { name: 'Recording input' });
+    await expect(input.getByRole('heading', { name: `Export ${type}` })).toBeVisible();
+    await expect(input.getByRole('button', { name: 'Export', exact: true })).toHaveAttribute('title', new RegExp(` ${type} files`));
+  });
+}
