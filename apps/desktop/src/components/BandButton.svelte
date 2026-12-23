@@ -71,6 +71,7 @@
   {#if sh.bandOpen}
     <div
       class="pop"
+      data-layer
       role="dialog"
       aria-label="Band"
       tabindex="-1"

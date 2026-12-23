@@ -193,7 +193,7 @@
   {#if showLibrary}
     <Library {app} />
     {#if narrow}
-      <button class="scrim" aria-label="Close library" tabindex="-1" onclick={() => (peek = false)}></button>
+      <button class="scrim" data-layer="click" aria-label="Close library" tabindex="-1" onclick={() => (peek = false)}></button>
     {/if}
   {/if}
   <!-- The previous song's score stays in the alphaTab host until another one renders; hide it behind a load error. -->
