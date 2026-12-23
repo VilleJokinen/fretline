@@ -764,7 +764,7 @@
           <p class="sub">
             {#if account.pro}Pro is yours on every computer you sign in on, and keeps working offline.{:else}Pro adds recording and takes, transcription, WAV
               export, and practice history and stats. One payment, yours to keep.{/if}
-            {#if !bandsActive}Bands hosts your band's shared songs for the whole band, paid yearly.{/if}
+            {#if !bandsActive}Bands hosts your band's shared songs for the whole band and backs up your own songs, paid yearly or monthly.{/if}
           </p>
           <div class="actions">
             {#if !account.pro}
@@ -878,7 +878,7 @@
         {#if account.notice}<p class="ok" role="status">{account.notice}</p>{/if}
         <h4>Privacy</h4>
         <p class="sub">
-          The server keeps your email address, what you own, the devices you signed in on and, with Pro or Bands and cloud backup on, copies of your songs, in the EU. Sign-in mail is sent through Resend. Download your
+          The server keeps your email address, what you own, the devices you signed in on and any copies of your songs that cloud backup made, in the EU. Sign-in mail is sent through Resend. Download your
           data or delete your account here at any time.
         </p>
       {:else if current === 'sharing'}

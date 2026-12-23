@@ -41,4 +41,4 @@ Song files download like any other file. For audio, Chrome and Edge can also sav
 
 ## Cloud backup
 
-With Pro or Bands, copies of your own songs (not recordings) are also kept in your account while you are signed in. **Settings → Account** shows them, with **Restore** and **Delete** for each, and has the switch that turns the backup off on that device.
+With Bands, copies of your own songs (not recordings) are also kept in your account while you are signed in. Pro does not include this; a file you export yourself is your backup. **Settings → Account** shows them, with **Restore** and **Delete** for each, and has the switch that turns the backup off on that device.

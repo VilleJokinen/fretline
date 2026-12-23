@@ -11,7 +11,10 @@ test.skip(!SYNC_E2E, 'needs the local sync server: E2E_SYNC=1');
 
 const FIXTURE = join(import.meta.dirname, '../../../packages/fixtures/valid/riff-drop-c-sharp.json');
 const email = `backup-${Date.now().toString(36)}@example.test`;
-const setPro = (on: boolean) => sql(`UPDATE accounts SET pro = ${on ? 1 : 0}, ent_version = ent_version + 1 WHERE email = '${email}'`);
+const setBands = (on: boolean) =>
+  sql(
+    `UPDATE accounts SET bands_until = ${on ? Date.now() + 30 * 24 * 3600_000 : 'NULL'}, ent_version = ent_version + 1 WHERE email = '${email}'`,
+  );
 
 async function importSong(page: Page, title: string) {
   const song = JSON.parse(readFileSync(FIXTURE, 'utf8'));
@@ -32,7 +35,7 @@ test('the switch, the list, and a plan that ended', async ({ browser }) => {
   await app(p, (a) => (a.account.o.dev = true));
   const notice = p.getByTestId('cloud-backup-notice');
   await expect(notice).toBeHidden();
-  setPro(true);
+  setBands(true);
   await app(p, (a) => a.account.refresh(true));
 
   // Told once, without blocking anything.
@@ -74,9 +77,17 @@ test('the switch, the list, and a plan that ended', async ({ browser }) => {
   expect(sent).toEqual([]);
 
   // Its copy can be restored, also after the plan ended.
-  setPro(false);
+  setBands(false);
   await app(p, (a) => a.account.refresh(true));
-  await expect(dialog.getByText('Backing up needs Pro or Bands')).toBeVisible();
+  await expect(dialog.getByText('Backing up needs Bands')).toBeVisible();
+  // Pro alone does not include it, and Settings says so instead of showing an error.
+  const setPro = (n: number) => sql(`UPDATE accounts SET pro = ${n}, ent_version = ent_version + 1 WHERE email = '${email}'`);
+  setPro(1);
+  await app(p, (a) => a.account.refresh(true));
+  await expect(dialog.getByText('Cloud backup is not part of Pro')).toBeVisible();
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  setPro(0);
+  await app(p, (a) => a.account.refresh(true));
   await row.getByRole('button', { name: 'Restore Harbor Riff' }).click();
   await expect(dialog.getByText('Restored “Harbor Riff”.')).toBeVisible();
   await expect(row).toContainText('on this device');
@@ -97,7 +108,7 @@ test('the switch, the list, and a plan that ended', async ({ browser }) => {
   ).toEqual([]);
 
   // With a plan again, the switch puts everything back once.
-  setPro(true);
+  setBands(true);
   await app(p, (a) => a.account.refresh(true));
   await sw.click();
   await expect(sw).toBeChecked();
