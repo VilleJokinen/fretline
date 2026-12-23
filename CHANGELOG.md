@@ -83,6 +83,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Fixed
 
+- Browser version: a take that can't be saved because storage is full is no longer lost. It is kept while the tab is open, with Save again (after freeing space), Download WAV and Discard, and the browser asks before the tab closes. You are also warned before recording when the browser reports very little room.
 - Sign-in mail: part of the day’s codes is kept for people who already have an account, so a rush of new addresses can’t stop everyone else from signing in.
 - A damaged audio file that trips up the decoder no longer closes the app: the import of that file fails with a message and everything else keeps working. The setup download is about 1.5 MB larger.
 - Your edits are harder to lose. When a song can't be saved (a full disk, or a browser out of space), the app says so and keeps your edits: opening another song asks first instead of dropping them, and they are saved once there is room. In the browser, edits made just before the tab closes are saved the next time you open it, two tabs editing one song keep both versions, and closing a tab while a take records asks first.
@@ -142,6 +143,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - Shared songs: a very fast burst of edits is no longer partly held back until the next reconnect. What the server turned away goes again by itself a moment later, in the same order.
 - Shared songs: a change too big for the server to store, such as deleting most of a very long song at once or undoing that, is now refused with a message that says to make it in smaller parts. Before, it looked done on your screen but never reached the band.
 - Shared songs: when the app had to catch up with the room (it noticed it had missed an edit), it kept showing "online" until the old connection finished closing, about 10 seconds. Meanwhile your edits waited unsent, bandmates saw you as offline, and their carets didn't reach you. It now goes offline at once and reconnects, as after a dropped connection.
+- Shared songs: undo and redo no longer write over what someone else, or your other device, changed in the same place, also when that change hadn’t reached you yet; a message says what stayed. Redo could bring your old note back over a bandmate’s newer one.
 - Shared songs: a connection that died without saying so (a laptop asleep for an hour, a router that dropped it) is noticed within a minute and replaced, instead of showing an old version of the song as online.
 - Shared songs: edits typed just before the connection dropped are no longer lost when you open another song before it is back; they are sent when it returns.
 - Shared songs: undo and redo no longer write over a bandmate's change that was still on its way to you when you pressed it.
@@ -173,6 +175,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - Escape on a question inside Settings or the invite window (turn off cloud backup, delete a copy, delete the account, remove a bandmate, make a new owner) closes the question, not the whole window.
 - Sharing a song with a band whose Bands has ended says so before you press the button.
 - Desktop app: closing the window while edits to a shared song haven't reached the band says so once; closing again leaves.
+- Browser version: closing or reloading the tab now asks first while edits to a shared song haven't reached the band, instead of dropping them. Restoring a file that isn't a backup says so in plain words.
 
 ### Removed
 

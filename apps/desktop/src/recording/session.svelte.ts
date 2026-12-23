@@ -124,6 +124,18 @@ function rawRecording(info: RecordingInfo, bytes: ArrayBuffer, alwaysLookForGaps
 
 export type RecordStatus = 'idle' | 'starting' | 'recording' | 'saving';
 
+/** A finished take the browser would not store: it is only in memory until saved, downloaded or discarded. */
+export interface UnsavedTake {
+  songId: string;
+  songTitle: string;
+  key: string;
+  take: Take;
+  samples: Float32Array;
+}
+
+/** Under this much free space the browser is warned about before a take: a minute of one. */
+const LOW_ROOM_BYTES = 60 * TAKE_RATE * 3;
+
 /** A removed take whose audio is still on disk, so Undo can put it back. */
 interface DeletedTake {
   songId: string;
@@ -193,6 +205,7 @@ export class RecordSession {
   /** Last result or problem, shown in the panel. */
   message = $state<string | null>(null);
   takes = $state.raw<TakesFile>(emptyTakes());
+  unsaved = $state.raw<UnsavedTake | null>(null);
   /** Bumped when loaded take audio changes, so `replaced` is reactive. */
   private version = $state(0);
   /** Export progress text while exporting, else null. */
@@ -1347,6 +1360,7 @@ export class RecordSession {
   get blocker(): string | null {
     if (!this.available)
       return 'Demo songs can’t hold recordings. Record on a song of your own, or on a copy of this one: from its ⋮ menu in the library.';
+    if (this.unsaved) return 'Save, download or discard the take that is not saved yet first.';
     if (this.armed < 0) return 'This song has no track to record.';
     if (!this.input) return this.inputError ?? 'No input is open.';
     if (this.app.editing) return 'Leave Edit mode to record.';
@@ -1416,6 +1430,7 @@ export class RecordSession {
           else if (started && this.status === 'recording') void this.finish();
         }),
       );
+      if (!this.backend.spools) void this.warnLowRoom();
       await this.backend.begin(run.takeId);
       this.writeSpoolMeta(run);
       this.status = 'recording';
@@ -1532,11 +1547,9 @@ export class RecordSession {
       if (punch?.base && baseAudio)
         clip = splice({ samples: baseAudio, startMs: punch.base.startMs }, clip, punch.fromMs - offsetMs, punch.toMs - offsetMs, TAKE_RATE);
       const id = run.takeId;
-      // The song may have changed under the recording: add to its own takes, not the open song's.
-      const base = await this.currentTakes(run.songId);
       const take: Take = {
         id,
-        name: nextTakeName(base, run.key),
+        name: '', // Numbered when it is added to the song's takes.
         file: `${id}.wav`,
         createdAt: new Date().toISOString(),
         startMs: Math.round(clip.startMs * 100) / 100,
@@ -1546,12 +1559,17 @@ export class RecordSession {
       if (punch?.base && baseAudio) take.punch = { from: punch.first, to: punch.last, base: punch.base.id };
       if (run.device) take.device = run.device;
       if (info.overruns > 0) take.overruns = info.overruns;
-      await this.backend.write(run.songId, take.file, encodeWav({ sampleRate: TAKE_RATE, channels: [clip.samples] }));
-      await this.saveTakes(run.songId, addTake(base, run.key, take));
+      try {
+        await this.keepTake(run.songId, run.key, take, clip.samples);
+      } catch (e) {
+        // The desktop app has the take on disk already (spool.rs); a browser has only this copy.
+        if (!this.backend.spools) {
+          const songTitle = this.app.entries.find((s) => s.id === run.songId)?.title ?? 'Song';
+          this.unsaved = { songId: run.songId, songTitle, key: run.key, take: { ...take, name: 'Take' }, samples: clip.samples };
+        }
+        throw e;
+      }
       saved = true;
-      if (run.songId === this.songId) this.audio.set(id, clip.samples);
-      const sharedSong = this.sharedSong(run.songId);
-      if (sharedSong) void this.upload(run.songId, sharedSong, take);
       const notes: string[] = [
         ...(run.lost ? [run.lost] : []),
         take.punch
@@ -1571,7 +1589,7 @@ export class RecordSession {
       else if (info.overruns > 0) notes.push(`${info.overruns} samples were lost, so its timing after the gap is off.`);
       this.message = notes.join(' ');
     } catch (e) {
-      this.message = `${run.lost ? `${run.lost} ` : ''}The take was not saved: ${errText(e)}${
+      this.message = `${run.lost ? `${run.lost} ` : ''}The take was not saved: ${saveError(e)}${
         saved || !this.backend.spools
           ? ''
           : ` Its audio is kept on disk, and ${PRODUCT_NAME} adds it back as a recovered take when you open Tracks or restart.`
@@ -1580,6 +1598,74 @@ export class RecordSession {
       if (saved) void this.backend.spoolDiscard?.(run.takeId).catch(() => {});
       await this.cleanup();
     }
+  }
+
+  /** Store a new take: its audio, then its entry in its own song's takes (the open song may be another). */
+  private async keepTake(songId: string, key: string, take: Take, samples: Float32Array): Promise<void> {
+    const base = await this.currentTakes(songId);
+    take.name = nextTakeName(base, key);
+    await this.backend.write(songId, take.file, encodeWav({ sampleRate: TAKE_RATE, channels: [samples] }));
+    try {
+      await this.saveTakes(songId, addTake(base, key, take));
+    } catch (e) {
+      if (!this.backend.spools) {
+        // Not listed and not stored: leave neither half behind.
+        if (songId === this.songId) this.takes = base;
+        await this.backend.delete(songId, take.file).catch(() => {});
+      }
+      throw e;
+    }
+    if (songId === this.songId) this.audio.set(take.id, samples);
+    const shared = this.sharedSong(songId);
+    if (shared) void this.upload(songId, shared, take);
+  }
+
+  private async warnLowRoom(): Promise<void> {
+    const est = await navigator.storage?.estimate?.().catch(() => undefined);
+    if (est?.quota === undefined || est.usage === undefined) return;
+    const room = est.quota - est.usage;
+    if (room < LOW_ROOM_BYTES)
+      this.app.notify(
+        `Storage is almost full: room for about ${Math.max(0, Math.floor(room / (TAKE_RATE * 3)))} s of recording. Delete takes you don’t need.`,
+      );
+  }
+
+  /** Try storing the unsaved take again, after space was freed. */
+  async saveUnsaved(): Promise<void> {
+    const u = this.unsaved;
+    if (!u || this.status !== 'idle') return;
+    if (!this.app.entries.some((s) => s.id === u.songId)) {
+      this.app.notify(`${u.songTitle} is no longer in the library. Download the take to keep it.`);
+      return;
+    }
+    this.status = 'saving';
+    try {
+      // A deleted take's audio is only removed when its Undo goes away: free it now.
+      await Promise.all([...this.deleted].map((gone) => this.purge(gone)));
+      const take = { ...u.take };
+      await this.keepTake(u.songId, u.key, take, u.samples);
+      this.unsaved = null;
+      this.message = `${take.name} saved.`;
+      this.app.notify(`${take.name} saved in ${u.songTitle}.`);
+      if (u.songId === this.songId) await this.loadActive();
+    } catch (e) {
+      this.message = `The take was not saved: ${saveError(e)}`;
+      this.app.notify(this.message);
+    } finally {
+      this.status = 'idle';
+    }
+  }
+
+  async downloadUnsaved(): Promise<void> {
+    const u = this.unsaved;
+    if (!u) return;
+    const name = `${u.songTitle} take ${u.take.createdAt.slice(0, 19)}.wav`.replace(/[\\/:*?"<>|]/g, '-');
+    await this.backend.exportWrite('', name, encodeWav({ sampleRate: TAKE_RATE, channels: [u.samples] }));
+  }
+
+  discardUnsaved(): void {
+    this.unsaved = null;
+    this.message = null;
   }
 
   /** A song's takes.json, for a song that isn't the open one. */
@@ -1880,6 +1966,11 @@ export class RecordSession {
 }
 
 const fmtMs = (ms: number) => `${ms > 0 ? '+' : ''}${ms.toFixed(ms % 1 ? 1 : 0)} ms`;
+
+/** Why a take could not be stored. */
+function saveError(e: unknown): string {
+  return (e as Error | null)?.name === 'QuotaExceededError' ? 'the browser’s storage is full.' : errText(e);
+}
 
 function errText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
