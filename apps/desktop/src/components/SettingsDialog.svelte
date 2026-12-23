@@ -808,10 +808,14 @@
               <button class="link" onclick={manage}>Manage subscription</button>, or it renews.
             </p>
           {/if}
+          <p class="sub">
+            Shared songs you own pass to the bandmate who has been there longest, editors first. One with nobody else in it is deleted, recordings
+            included. What you added stays with the band. To choose who takes over, open the song's invite link first and press Make owner.
+          </p>
           {#if account.deleting}
             <p class="sub">
-              Enter the code we mailed you to delete your account and everything the server keeps about it. Your songs on this device stay, and so does
-              everything that works without an account.
+              Enter the code we mailed you to delete your account. Your songs on this device stay, and so does everything that works without an
+              account. Purchase records and server backups are kept as the privacy policy says.
             </p>
             <form
               class="inline"
@@ -826,7 +830,7 @@
             </form>
           {:else}
             <div class="row">
-              <span class="sub">Deletes your account and what the server keeps about it, including your backup. Songs on this device stay.</span>
+              <span class="sub">Deletes your account, including your backup. Songs on this device stay.</span>
               <button onclick={() => void account.startDelete()} disabled={account.busy}>Delete account…</button>
             </div>
           {/if}
