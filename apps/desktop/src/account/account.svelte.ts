@@ -194,6 +194,10 @@ export class Account {
       const claimed = peekCert(cert);
       if (claimed?.sub === this.cert.sub && (claimed.pro || !this.cert.pro)) return null;
     }
+    // Answers can arrive out of order (sign-in starts a refresh of its own): an older certificate must
+    // not undo a purchase. Older on both counts, so a server set back to a backup is still believed.
+    if (checked && this.cert && checked.sub === this.cert.sub && checked.ver < this.cert.ver && checked.iat <= this.cert.iat)
+      return this.cert;
     if (this.saved) {
       this.saved = { ...this.saved, cert };
       this.store.set(KEY, this.saved);
