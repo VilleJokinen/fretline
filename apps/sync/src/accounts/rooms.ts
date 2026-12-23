@@ -192,6 +192,18 @@ export class RoomIndex {
     ]);
   }
 
+  /**
+   * A deleted account's own rows, apart from its memberships, which go room by room (roomHooks): its
+   * recording quota, and ownership of a room the index still has under it.
+   */
+  async forgetAccount(account: string): Promise<void> {
+    await this.schema();
+    await this.db.batch([
+      ['DELETE FROM quotas WHERE account = ?', account],
+      ['UPDATE rooms SET owner = NULL WHERE owner = ?', account],
+    ]);
+  }
+
   async accountOf(room: string, member: string): Promise<string | null> {
     await this.schema();
     return (
@@ -253,6 +265,8 @@ export async function gateRoomCall(
   index: RoomIndex,
   forward: (headers: Record<string, string>) => Promise<Response>,
   config: SyncConfig = configFrom(),
+  /** Take an account out of its rooms (roomHooks' `deleting`). */
+  leave: (account: string) => Promise<void> = async () => {},
 ): Promise<Response> {
   const headers: Record<string, string> = { 'X-Accounts-On': '1' };
   const fail = (status: number, error: string) =>
@@ -367,6 +381,12 @@ export async function gateRoomCall(
     const members = (body.members ?? []) as { id: string; role: string }[];
     await again(() => index.roles(call.room, members));
   }
+  // The account was deleted while the room was answering: its deletion may have looked at the index
+  // before the row above was there.
+  if (acc && (call.create || call.what === 'join' || call.what === 'device' || call.what === 'link') && !(await accounts.exists(acc))) {
+    await leave(acc);
+    return fail(401, 'Signed out. Sign in again.');
+  }
   return out();
 }
 
@@ -380,10 +400,18 @@ export async function indexRestored(
   room: string,
   restored: { from?: string; members?: { id: string; role: string; account: string | null }[] },
   bytes: number | null,
+  /** Whether an account is still there, and how to take a deleted one out of its rooms again. */
+  accounts?: { exists(account: string): Promise<boolean>; leave(account: string): Promise<void> },
 ): Promise<void> {
   if (restored.from && restored.from !== room) await index.deleted(restored.from);
-  for (const m of restored.members ?? []) if (m.account) await index.member(room, m.account, m.id, m.role);
+  const members = (restored.members ?? []).filter((m) => m.account);
+  for (const m of members) await index.member(room, m.account!, m.id, m.role);
   if (bytes !== null && Number.isFinite(bytes)) await index.setBytes(room, bytes);
+  // A backup from before an account was deleted brings its member back. Only for a room restored
+  // over itself: a copy on another server (a drill) has members whose accounts were never there.
+  if (restored.from !== room || !accounts) return;
+  // After every member is indexed, so that whoever takes the room over is known.
+  for (const m of members) if (!(await accounts.exists(m.account!))) await accounts.leave(m.account!);
 }
 
 /** Ask one room to do something for an account (the Durable Object's /internal/ paths). Throws when the room fails. */

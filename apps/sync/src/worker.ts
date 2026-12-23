@@ -108,7 +108,14 @@ async function admin(req: Request, env: Env, parts: string[]): Promise<Response>
   const body = (await res.json()) as Parameters<typeof indexRestored>[2];
   const room = id.toString();
   const bytes = res.headers.get('X-Room-Bytes');
-  await indexRestored(index, room, body, bytes === null ? null : Number(bytes));
+  const accounts = await accountsFor(env, env.TAKES ? r2(env.TAKES) : null).catch(() => null);
+  await indexRestored(
+    index,
+    room,
+    body,
+    bytes === null ? null : Number(bytes),
+    accounts ? { exists: (id) => accounts.exists(id), leave: leaveRooms(env, index) } : undefined,
+  );
   return json({ ...body, room });
 }
 
@@ -160,6 +167,10 @@ async function internal(env: Env, room: string, what: string, account: string): 
   if (!res.ok) throw new Error(`room ${what} answered ${res.status}`);
   return (await res.json()) as Record<string, unknown>;
 }
+
+/** Take an account out of every room it is in, as its deletion does. */
+const leaveRooms = (env: Env, index: RoomIndex) => (account: string) =>
+  roomHooks(index, (room, what, id) => internal(env, room, what, id)).deleting(account);
 
 /** A support call to one room (admin.ts has checked ADMIN_TOKEN). */
 async function support(env: Env, room: string, what: string, body: Record<string, unknown>): Promise<RoomAnswer | null> {
@@ -290,6 +301,7 @@ const app = {
           new RoomIndex(d1(env.ACCOUNTS!)),
           send,
           configFrom(env),
+          leaveRooms(env, new RoomIndex(d1(env.ACCOUNTS!))),
         )
       : await send({});
     if (res.status === 101) return res;

@@ -442,6 +442,11 @@ export class Accounts {
     return r ? { account: toInfo(r), session: '' } : null;
   }
 
+  /** Whether the account is (still) there. */
+  async exists(accountId: string): Promise<boolean> {
+    return (await this.db.all('SELECT 1 FROM accounts WHERE id = ?', accountId)).length > 0;
+  }
+
   /** Delete an account and everything kept for it (after a delete code, or by support). */
   async removeAccount(me: Me, before?: () => Promise<void>): Promise<void> {
     // Rooms first (docs/29 §6): ownership passes on, or the room goes, while the account still exists.
@@ -452,8 +457,13 @@ export class Accounts {
       ['UPDATE purchases SET account = NULL WHERE account = ?', id],
       ['DELETE FROM sessions WHERE account = ?', id],
       ['DELETE FROM codes WHERE email = ?', me.account.email],
+      // The counters that carry the account id. Those keyed by a hash of the address stay their two days.
+      ['DELETE FROM rate WHERE k IN (?, ?, ?)', `join:${id}`, `device:${id}`, `rooms:${id}`],
       ['DELETE FROM accounts WHERE id = ?', id],
     ]);
+    // Once more: a room joined or shared while the account was going is left too. The account is gone
+    // by now, so a failure here can't be answered with "try again".
+    await before?.().catch(() => console.log('account delete: a room joined meanwhile was not left'));
   }
 
   /** Daily clean-up: dead codes, old counters, idle sessions. */
