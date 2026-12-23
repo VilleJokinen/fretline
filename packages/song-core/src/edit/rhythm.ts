@@ -8,7 +8,7 @@
 
 import type { Beat, Song } from '../schema.ts';
 import { DURATIONS, barUnits, beatUnits, restValuesFor } from '../timing.ts';
-import { validate } from '../validate.ts';
+import { validateSnapshot } from '../validate.ts';
 import { firstBarUsing, locate } from './locate.ts';
 import { materialize } from './materialize.ts';
 import { getIn, setIn, updateIn } from './tree.ts';
@@ -114,7 +114,7 @@ export function open(song: Song, caret: Caret, opts: EditOptions): BarCtx {
 export function repair(song: Song): Song {
   const text = JSON.stringify(song);
   if (!text.includes('"tie":true')) return song;
-  for (const d of validate(song).diagnostics) {
+  for (const d of validateSnapshot(song).diagnostics) {
     if (d.code !== 'E042') continue;
     song = updateIn(song, d.path, (n) => {
       const { tie: _t, ...rest } = n as { tie?: boolean };
