@@ -52,6 +52,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Changed
 
+- Importing a Guitar Pro or MusicXML file that unpacks to more than 128 MB is refused with a message.
 - Browser version: a content security policy now limits what the page may load and run.
 - Shared songs: when you leave a band’s song, the invite links you made for it stop working.
 - A new user starting in a narrow window (under 1100 px) sees the song list over the demo, instead of no list at all.

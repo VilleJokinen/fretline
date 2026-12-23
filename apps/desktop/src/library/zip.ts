@@ -101,6 +101,9 @@ export interface ZipEntry {
   name: string;
   /** Declared uncompressed size. */
   size: number;
+  /** Where the entry's local header starts in the file, and how many bytes its data takes there. */
+  offset: number;
+  packedSize: number;
   /** Read and check the entry (CRC and size). Rejects if it inflates past `limit` bytes. */
   read(limit: number): Promise<Uint8Array>;
   /**
@@ -155,7 +158,7 @@ export const blobSource = (blob: Blob): ByteSource => ({
  * are read now; an entry's data is read when its `read` is called. Throws on anything
  * this reader doesn't handle.
  */
-export async function readZip(input: Uint8Array | ByteSource, maxEntries = 1000): Promise<ZipEntry[]> {
+export async function readZip(input: Uint8Array | ByteSource, maxEntries = 1000, anyNames = false): Promise<ZipEntry[]> {
   const src = input instanceof Uint8Array ? bytesSource(input) : input;
   const length = src.size;
   // The end record is in the last 22 + 65 535 (comment) bytes.
@@ -179,7 +182,8 @@ export async function readZip(input: Uint8Array | ByteSource, maxEntries = 1000)
   if (cdStart + cdSize > end) throw new Error('damaged zip file');
   const cd = await src.read(cdStart, cdStart + cdSize);
   const v = new DataView(cd.buffer, cd.byteOffset, cd.byteLength);
-  const dec = new TextDecoder('utf-8', { fatal: true });
+  // `anyNames`: for a caller that doesn't use them, so a name in an old code page isn't an error.
+  const dec = new TextDecoder('utf-8', { fatal: !anyNames });
   const out: ZipEntry[] = [];
   let p = 0;
   for (let i = 0; i < count; i++) {
@@ -206,6 +210,8 @@ export async function readZip(input: Uint8Array | ByteSource, maxEntries = 1000)
     out.push({
       name,
       size,
+      offset: local,
+      packedSize: csize,
       async read(limit) {
         if (size > limit) throw new Error(`${name} is too large`);
         const head = await src.read(local, local + 30);

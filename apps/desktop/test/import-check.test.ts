@@ -1,11 +1,66 @@
 import { describe, expect, test } from 'bun:test';
 import * as alphaTab from '@coderline/alphatab';
+import { crc32, deflateRawSync } from 'node:zlib';
 import { readdirSync, readFileSync } from 'node:fs';
 import { exportGuitarPro } from '@fretline/song-core/export-score';
-import { checkImport } from '../src/library/importCheck.ts';
+import { checkImport, MAX_UNPACKED } from '../src/library/importCheck.ts';
 
 const fixture = (p: string) => new Uint8Array(readFileSync(new URL(`../../../packages/fixtures/${p}`, import.meta.url)));
 const text = (s: string) => new TextEncoder().encode(s);
+
+/** A zip of files that are each `mb` MB of spaces; `unlisted` leaves the last ones out of the directory. */
+function packed(files: number, mb: number, unlisted = 0): Uint8Array {
+  const data = Buffer.alloc(mb * 1024 * 1024, 32);
+  const body = deflateRawSync(data);
+  const locals: Buffer[] = [];
+  const central: Buffer[] = [];
+  let at = 0;
+  for (let i = 0; i < files; i++) {
+    const name = Buffer.from(i ? `Content/${i}` : 'Content/score.gpif');
+    const l = Buffer.alloc(30);
+    l.writeUInt32LE(0x04034b50, 0);
+    l.writeUInt16LE(8, 8);
+    l.writeUInt32LE(crc32(data), 14);
+    l.writeUInt32LE(body.length, 18);
+    l.writeUInt32LE(data.length, 22);
+    l.writeUInt16LE(name.length, 26);
+    const c = Buffer.alloc(46);
+    c.writeUInt32LE(0x02014b50, 0);
+    c.writeUInt16LE(8, 10);
+    c.writeUInt32LE(crc32(data), 16);
+    c.writeUInt32LE(body.length, 20);
+    c.writeUInt32LE(data.length, 24);
+    c.writeUInt16LE(name.length, 28);
+    c.writeUInt32LE(at, 42);
+    locals.push(l, name, body);
+    if (i < files - unlisted) central.push(c, name);
+    at += 30 + name.length + body.length;
+  }
+  const directory = Buffer.concat(central);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(files - unlisted, 8);
+  end.writeUInt16LE(files - unlisted, 10);
+  end.writeUInt32LE(directory.length, 12);
+  end.writeUInt32LE(at, 16);
+  return new Uint8Array(Buffer.concat([...locals, directory, end]));
+}
+
+describe('a zipped song that unpacks to far more than a song', () => {
+  const mb = MAX_UNPACKED / (1024 * 1024);
+
+  test.each(['bomb.gp', 'bomb.mxl', 'renamed.gp5'])('is refused: %s', async (name) => {
+    const file = packed(3, mb / 2);
+    expect(file.length).toBeLessThan(1024 * 1024);
+    const r = await checkImport(name, file);
+    expect(r).toEqual({ ok: false, reason: `it unpacks to more than ${mb} MB, far more than a song holds` });
+  });
+
+  test('is refused when the zip’s directory leaves files out', async () => {
+    const r = await checkImport('hidden.gp', packed(3, 1, 2));
+    expect(r.ok === false && r.reason).toMatch(/can read\. It may be damaged/);
+  });
+});
 
 describe('checkImport', () => {
   test('accepts a Guitar Pro file and reads its title and artist', async () => {
