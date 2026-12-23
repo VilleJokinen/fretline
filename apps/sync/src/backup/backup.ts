@@ -143,6 +143,22 @@ const fileKey = (account: string, song: string, take: string) =>
 const liveKey = (song: string, take: string) =>
   `(SELECT key FROM backup_files f WHERE f.account = s.account AND f.song = ${song} AND f.take = ${take} AND f.state = ${FILE.live})`;
 
+/**
+ * List the files that have no row in `backup_files`: stored by a server from before the table, under
+ * the names it used. Migration 0006 does this once, but the old server runs on until the new one is
+ * deployed.
+ */
+const adoptFiles = (account?: string): Stmt[] =>
+  [
+    `SELECT 'backup/' || s.account || '/songs/' || s.id, s.account, s.id, '', ${FILE.live}, s.updated FROM backup_songs s
+     WHERE NOT EXISTS (SELECT 1 FROM backup_files f WHERE f.account = s.account AND f.song = s.id AND f.take = '' AND f.state = ${FILE.live})`,
+    `SELECT 'backup/' || s.account || '/takes/' || s.song || '/' || s.id || '.wav', s.account, s.song, s.id, ${FILE.live}, s.updated FROM backup_takes s
+     WHERE NOT EXISTS (SELECT 1 FROM backup_files f WHERE f.account = s.account AND f.song = s.song AND f.take = s.id AND f.state = ${FILE.live})`,
+  ].map((from): Stmt => [
+    `INSERT OR IGNORE INTO backup_files (key, account, song, take, state, added) ${from}${account ? ' AND s.account = ?' : ''}`,
+    ...(account ? [account] : []),
+  ]);
+
 /** Unlist the takes of an account's deleted songs, and retire their files. */
 const DROP_TAKES = [
   `UPDATE backup_files SET state = ${FILE.unused} WHERE state = ${FILE.live} AND take != '' AND account = ?
@@ -251,6 +267,7 @@ export class Backups {
     if (u.data.length > BACKUP_LIMITS.songBytes) throw new BackupError(413, 'This song is too large to back up.');
     const base = u.base === null || u.base === undefined ? null : typeof u.base === 'string' ? u.base : '';
     const hash = await sha256Hex(u.data);
+    await this.db.batch(adoptFiles(account));
     const song: BackupSong = {
       id,
       title: text(u.title, 200) || 'Untitled song',
@@ -392,12 +409,13 @@ export class Backups {
   }
 
   /** The bytes behind one row that has its file's `key`. Read again when it was replaced meanwhile. */
-  private async open(query: string, ...bindings: DbValue[]) {
+  private async open(account: string, query: string, ...bindings: DbValue[]) {
     for (let tries = 0; tries < 3; tries++) {
       const row = (await this.db.all(query, ...bindings))[0];
       if (!row) break;
       const blob = typeof row.key === 'string' ? await this.store().get(row.key) : null;
       if (blob) return { row, blob };
+      if (typeof row.key !== 'string') await this.db.batch(adoptFiles(account));
     }
     throw new BackupError(404, 'Not in the backup.');
   }
@@ -406,6 +424,7 @@ export class Backups {
     await this.schema();
     const id = checkId(idIn);
     const { row, blob } = await this.open(
+      me.account.id,
       `SELECT s.*, ${liveKey('s.id', "''")} AS key FROM backup_songs s WHERE account = ? AND id = ?`,
       me.account.id,
       id,
@@ -420,6 +439,7 @@ export class Backups {
     const account = me.account.id;
     // First the song, so that a take still uploading finds it deleted.
     await this.db.batch([
+      ...adoptFiles(account),
       ['UPDATE backup_songs SET deleted = ? WHERE account = ? AND id = ? AND deleted IS NULL', this.now(), account, id],
       ...DROP_TAKES.map((q): Stmt => [`${q} AND song = ?`, account, account, id]),
     ]);
@@ -431,6 +451,7 @@ export class Backups {
     await this.schema();
     const account = me.account.id;
     await this.db.batch([
+      ...adoptFiles(account),
       ['UPDATE backup_songs SET deleted = ? WHERE account = ? AND deleted IS NULL', this.now(), account],
       ...DROP_TAKES.map((q): Stmt => [q, account, account]),
     ]);
@@ -506,6 +527,7 @@ export class Backups {
     const song = checkId(songIn);
     const take = checkId(takeIn, 'take');
     const { blob } = await this.open(
+      me.account.id,
       `SELECT ${liveKey('s.song', 's.id')} AS key FROM backup_takes s WHERE account = ? AND song = ? AND id = ?`,
       ...[me.account.id, song, take],
     );
@@ -518,6 +540,7 @@ export class Backups {
     const take = checkId(takeIn, 'take');
     const account = me.account.id;
     await this.db.batch([
+      ...adoptFiles(account),
       ['DELETE FROM backup_takes WHERE account = ? AND song = ? AND id = ?', account, song, take],
       [
         `UPDATE backup_files SET state = ${FILE.unused} WHERE state = ${FILE.live} AND account = ? AND song = ? AND take = ?`,
@@ -532,6 +555,7 @@ export class Backups {
   /** For the account export: every song with its contents (base64), takes as a list. */
   async exportData(accountId: string): Promise<Record<string, unknown>> {
     await this.schema();
+    await this.db.batch(adoptFiles(accountId));
     const rows = await this.db.all(
       `SELECT s.*, ${liveKey('s.id', "''")} AS key FROM backup_songs s WHERE account = ? ORDER BY id`,
       accountId,
@@ -565,6 +589,7 @@ export class Backups {
   /** Everything backed up for an account: rows and bytes (account deletion). */
   async deleteAll(accountId: string): Promise<void> {
     await this.schema();
+    await this.db.batch(adoptFiles(accountId));
     await this.deleteFiles('account = ?', accountId);
     await this.db.batch([
       ['DELETE FROM backup_takes WHERE account = ?', accountId],
@@ -578,6 +603,7 @@ export class Backups {
     if (!this.blobs) return;
     const before = this.now() - BACKUP_LIMITS.deletedKeepMs;
     await this.db.batch([
+      ...adoptFiles(),
       [
         `UPDATE backup_files SET state = ${FILE.unused} WHERE state = ${FILE.live} AND EXISTS
            (SELECT 1 FROM backup_songs s WHERE s.account = backup_files.account AND s.id = backup_files.song AND s.deleted < ?)`,

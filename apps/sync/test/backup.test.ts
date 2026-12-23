@@ -389,6 +389,51 @@ test('songs and takes backed up before files had their own keys are found, repla
   expect(blobs.map.size).toBe(1);
 });
 
+// The migration runs before the new Worker is deployed, so the old one can still store files after it.
+test('a song and take stored by the old server after the migration are found and deleted', async () => {
+  const u = await signIn();
+  await grant(await u.me(), { pro: true });
+  const me = await u.me();
+  const id = me.account.id;
+  await backups.list(me);
+  const v1 = await sha256Hex(enc('v1'));
+  const oldSave = async (song: string) => {
+    await db.run(
+      `INSERT INTO backup_songs (account, id, title, format, file_name, hash, bytes, updated) VALUES (?, ?, 'T', 'json', 't.json', ?, 2, 1)`,
+      id,
+      song,
+      v1,
+    );
+    await db.run(`INSERT INTO backup_takes (account, song, id, meta, bytes, updated) VALUES (?, ?, 't1', '{}', 4, 1)`, id, song);
+    blobs.map.set(`backup/${id}/songs/${song}`, enc('v1'));
+    blobs.map.set(`backup/${id}/takes/${song}/t1.wav`, enc('RIFF'));
+  };
+
+  await oldSave('A');
+  expect((await backups.getSong(me, 'A')).data).toEqual(enc('v1'));
+  expect((await backups.getTake(me, 'A', 't1')).bytes).toBe(4);
+  await oldSave('B');
+  expect((await backups.getTake(me, 'B', 't1')).bytes).toBe(4);
+  expect((await backups.exportData(id)).songs).toHaveLength(2);
+
+  // Each of the ways a file is let go, for one nothing has read yet.
+  await oldSave('C');
+  await backups.putSong(me, 'C', song('v2', v1));
+  expect(blobs.map.has(`backup/${id}/songs/C`)).toBe(false);
+  await oldSave('D');
+  await backups.deleteTake(me, 'D', 't1');
+  expect(blobs.map.has(`backup/${id}/takes/D/t1.wav`)).toBe(false);
+  await oldSave('E');
+  await backups.deleteSong(me, 'E');
+  expect(blobs.map.has(`backup/${id}/takes/E/t1.wav`)).toBe(false);
+  await oldSave('F');
+  await backups.deleteSongs(me);
+  expect(blobs.map.has(`backup/${id}/takes/F/t1.wav`)).toBe(false);
+  await oldSave('G');
+  await backups.deleteAll(id);
+  expect(blobs.map.size).toBe(0);
+});
+
 describe('GDPR', () => {
   test('the account export has the songs with contents; deleting the account deletes the backup', async () => {
     const u = await signIn();
