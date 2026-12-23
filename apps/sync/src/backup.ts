@@ -10,7 +10,7 @@
 // and restored a couple of megabytes at a time; the most held at once is one song's keys (24 MB).
 
 import { NOTES_SCHEMA } from './notes.ts';
-import { RoomError, type Row, type Sql, type SqlValue } from './room.ts';
+import { createRoomTables, RoomError, type Row, type Sql, type SqlValue } from './room.ts';
 import { TAKES_SCHEMA } from './takes.ts';
 
 export const DUMP_VERSION = 1;
@@ -154,6 +154,7 @@ class Restorer {
     private readonly sql: Sql,
     private readonly replace: boolean,
   ) {
+    createRoomTables(sql); // a room deleted a moment ago has none
     sql.exec(TAKES_SCHEMA);
     sql.exec(NOTES_SCHEMA);
     this.mustBeEmpty();

@@ -75,6 +75,8 @@ export function decodeWav(bytes: Uint8Array): Audio {
     const len = v.getUint32(p + 4, true);
     const body = p + 8;
     if (id === 'fmt ') {
+      if (body + 16 > bytes.length || (v.getUint16(body, true) === 0xfffe && len >= 26 && body + 26 > bytes.length))
+        throw new Error('WAV file is cut short');
       let format = v.getUint16(body, true);
       // WAVE_FORMAT_EXTENSIBLE: the real format is the first two bytes of the sub-format GUID.
       if (format === 0xfffe && len >= 26) format = v.getUint16(body + 24, true);

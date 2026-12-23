@@ -2,7 +2,7 @@
 //! `view.<id>` → library/<id>/view.json for library songs, anything else →
 //! state/<key>.json. All writes are atomic.
 
-use crate::fsutil::atomic_write;
+use crate::fsutil::{atomic_write, keep_damaged, without_bom};
 use crate::paths::song_dir;
 use serde_json::Value;
 use std::fs;
@@ -32,8 +32,16 @@ pub fn path_for(root: &Path, key: &str) -> PathBuf {
     root.join("state").join(format!("{}.json", sanitize(key)))
 }
 
+/// `None` for a key never set, and for a file that isn't JSON. The app then
+/// starts over and writes the key again, so a copy of that file is kept first.
 pub fn get(root: &Path, key: &str) -> Option<Value> {
-    serde_json::from_slice(&fs::read(path_for(root, key)).ok()?).ok()
+    let path = path_for(root, key);
+    let bytes = fs::read(&path).ok()?;
+    let value = serde_json::from_slice(without_bom(&bytes)).ok();
+    if value.is_none() {
+        keep_damaged(&path);
+    }
+    value
 }
 
 pub fn set(root: &Path, key: &str, value: &Value) -> Result<(), String> {
@@ -70,6 +78,38 @@ mod tests {
         set(&root, "settings", &json!({ "theme": "light" })).unwrap();
         assert_eq!(get(&root, "settings").unwrap()["theme"], "light");
         assert!(get(&root, "missing").is_none());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_damaged_file_is_kept_before_it_is_written_over() {
+        let root = std::env::temp_dir().join(format!("fretline-store-bad-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        crate::paths::ensure_layout(&root).unwrap();
+        let good = br#"{"theme":"light","profile":{"name":"Ville \u00e4"}}"#;
+        let path = path_for(&root, "settings");
+        let copy = root.join("settings.json.damaged");
+
+        // Saved again by an editor that adds a byte order mark: still read.
+        fs::write(&path, [b"\xEF\xBB\xBF".as_slice(), good].concat()).unwrap();
+        assert_eq!(get(&root, "settings").unwrap()["theme"], "light");
+        assert!(!copy.exists());
+
+        // Cut short at every length, and with each byte overwritten.
+        let cut = (0..good.len()).map(|n| good[..n].to_vec());
+        let flipped = (0..good.len()).map(|i| {
+            let mut bytes = good.to_vec();
+            bytes[i] = 0;
+            bytes
+        });
+        for bytes in cut.chain(flipped) {
+            let _ = fs::remove_file(&copy);
+            fs::write(&path, &bytes).unwrap();
+            if get(&root, "settings").is_none() {
+                set(&root, "settings", &json!({})).unwrap();
+                assert_eq!(fs::read(&copy).unwrap(), bytes);
+            }
+        }
         fs::remove_dir_all(root).unwrap();
     }
 }

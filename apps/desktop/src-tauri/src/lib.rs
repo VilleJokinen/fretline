@@ -4,6 +4,8 @@
 
 mod account;
 mod backing;
+#[cfg(test)]
+mod damaged_tests;
 mod diag;
 mod downloads;
 mod flac;

@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { decodeFlac, encodeFlac, flacToWav, isFlac, pcmFromWav, wavFromPcm, wavToFlac, type Pcm } from '../src/recording/flac.ts';
-import { encodeWav } from '../src/recording/wav.ts';
+import { decodeWav, encodeWav } from '../src/recording/wav.ts';
 import type { RecorderBackend } from '../src/recording/backend.ts';
 import { storeTake, takeForUpload, takeFromServer } from '../src/recording/takeCodec.ts';
 
@@ -98,3 +98,15 @@ describe('FLAC takes', () => {
 });
 
 if (process.env.WRITE_FLAC_FIXTURES) await Bun.write(join(import.meta.dir, 'fixtures', 'flac', 'take-ts.flac'), encodeFlac(take(12_000)));
+
+test('a damaged length in a FLAC header does not decide how much memory is taken', () => {
+  const flac = encodeFlac({ sampleRate: 48000, bits: 16, channels: [new Int32Array(100).fill(7)] });
+  flac[21]! |= 0x0f; // the top bits of the 36-bit sample count: about 64 thousand million samples
+  expect(() => decodeFlac(flac)).toThrow('cut short');
+});
+
+test('a WAV cut off inside its format description is refused with a message', () => {
+  const wav = encodeWav({ sampleRate: 48000, channels: [new Float32Array(4)] }).subarray(0, 24);
+  expect(() => pcmFromWav(wav)).toThrow('cut short');
+  expect(() => decodeWav(wav)).toThrow('cut short');
+});

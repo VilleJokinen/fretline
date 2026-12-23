@@ -190,7 +190,7 @@ test('toolbar: buttons edit the beat under the caret, the status line follows', 
 
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('5');
-  await expect(bar.getByText('Fret 5')).toBeVisible();
+  await expect(bar.getByText('Fret 5', { exact: true })).toBeVisible();
   await bar.getByRole('button', { name: 'Palm mute' }).click();
   await expect(bar.getByRole('button', { name: 'Palm mute' })).toHaveAttribute('aria-pressed', 'true');
   const firstBeat = (s: any) => s.sections[0].bars[0].tracks.gtr.beats[0];

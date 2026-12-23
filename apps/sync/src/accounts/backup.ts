@@ -5,9 +5,25 @@
 
 import { SCHEMA, type Db, type DbValue } from './db.ts';
 import { ROOM_SCHEMA } from './rooms.ts';
+import { BACKUP_SCHEMA } from '../backup/backup.ts';
+import { BILLING_SCHEMA } from '../billing/billing.ts';
 import { PRODUCT_NAME } from '../../../../product-name.ts';
 
-export const BACKED_UP = ['accounts', 'sessions', 'purchases', 'rooms', 'room_members', 'server_meta', 'quotas'] as const;
+export const BACKED_UP = [
+  'accounts',
+  'sessions',
+  'purchases',
+  'purchase_links',
+  'polar_events',
+  'rooms',
+  'room_members',
+  'server_meta',
+  'quotas',
+  // The index of the cloud backup: the files are in R2, and unreachable without these rows.
+  'backup_songs',
+  'backup_takes',
+  'backup_files',
+] as const;
 
 const PAGE = 1000;
 
@@ -23,7 +39,7 @@ function literal(v: DbValue): string {
 /** The tables, as `CREATE TABLE IF NOT EXISTS` and `INSERT` statements, one per line. */
 export async function dumpAccounts(db: Db, now: number): Promise<string> {
   const out = [`-- ${PRODUCT_NAME} accounts backup, ${new Date(now).toISOString()}`];
-  for (const q of [...SCHEMA, ...ROOM_SCHEMA]) {
+  for (const q of [...SCHEMA, ...ROOM_SCHEMA, ...BILLING_SCHEMA, ...BACKUP_SCHEMA]) {
     await db.run(q);
     out.push(`${q.replace(/\s+/g, ' ').trim()};`);
   }

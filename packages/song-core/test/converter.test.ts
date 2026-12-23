@@ -4,6 +4,7 @@ import { describe, expect, test } from 'bun:test';
 import { parseAlphaTex, roundTrip, validateFull } from '../src/roundtrip.ts';
 import { toAlphaTex } from '../src/to-alphatex.ts';
 import { validate } from '../src/validate.ts';
+import { LiveDoc, shareKeys } from '../src/live/index.ts';
 import { baseSong, loadFixtures } from './helpers.ts';
 
 const fixture = (name: string) => loadFixtures('valid').find((f) => f.name === name)!.json;
@@ -145,5 +146,54 @@ describe('E900', () => {
     const ok = validateFull(fixture('minimal'));
     expect(ok.ok).toBe(true);
     expect(ok.alphaTex?.tex).toContain('\\track "Guitar"');
+  });
+});
+
+// Found by the damaged-input tests (docs/11-testing.md#damaged-input).
+describe('damaged songs', () => {
+  const damaged = (change: (song: ReturnType<typeof baseSong>) => void) => {
+    const song = baseSong();
+    change(song);
+    return validate(JSON.stringify(song));
+  };
+
+  test('names that every object has are not patterns or techniques', () => {
+    const pattern = damaged((s) => (s.sections[0]!.bars[0]!.tracks = { gtr: { pattern: 'toString' } }));
+    expect(pattern.diagnostics.map((d) => d.code)).toContain('E022');
+    const tech = damaged((s) => (s.sections[0]!.bars[0]!.tracks!.gtr!.beats![0]!.notes = [{ s: 1, f: 0, tech: ['toString'] }]));
+    expect(tech.diagnostics.map((d) => d.code)).toContain('E040');
+  });
+
+  test('a bar with an empty list of beats is refused, not a crash', () => {
+    expect(damaged((s) => (s.sections[0]!.bars[0]!.tracks!.gtr!.beats = [])).ok).toBe(false);
+  });
+
+  test('a whammy point too small to write without an exponent still opens', () => {
+    const r = damaged((s) => {
+      s.sections[0]!.bars[0]!.tracks!.gtr!.beats![0]!.whammy = {
+        type: 'custom',
+        points: [
+          [1e-308, 0],
+          [60, -4],
+        ],
+      };
+    });
+    expect(r.ok).toBe(true);
+    expect(() => parseAlphaTex(toAlphaTex(r.song!).tex)).not.toThrow();
+  });
+});
+
+// What a damaged shared song holds must still come out as a song that opens (docs/22).
+describe('damaged shared songs', () => {
+  test('values no editor writes are left out or put right', () => {
+    const keys = shareKeys(baseSong());
+    keys.set('track/gtr', { ...(keys.get('track/gtr') as object), tuning: ['E4'] });
+    keys.set('meta/author', 'claude');
+    keys.set('meta/tags', { not: 'a list' });
+    keys.delete('meta/license');
+    const beat = [...keys.keys()].find((k) => k.startsWith('beat/'))!;
+    keys.set(beat, { d: 8000001 });
+    const doc = new LiveDoc(keys, 0, { user: 'x' }, 'c');
+    expect(validate(JSON.stringify(doc.song)).diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
   });
 });

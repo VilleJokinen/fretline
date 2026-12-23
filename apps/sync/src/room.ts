@@ -156,6 +156,16 @@ const SCHEMA = [
   'CREATE INDEX IF NOT EXISTS log_id ON log (song, id)',
 ];
 
+/** The room's tables, made or brought up to date: in a new room, and in one whose storage a delete wiped. */
+export function createRoomTables(sql: Sql): void {
+  for (const q of SCHEMA) sql.exec(q);
+  // docs/29: members are tied to accounts. Rooms made before that get the column here.
+  if (!sql.exec('PRAGMA table_info(members)').some((c) => c.name === 'account')) sql.exec('ALTER TABLE members ADD COLUMN account TEXT');
+  // Pruning: batches up to `floor` are gone; the song can be shown as it was at `floor` or later.
+  if (!sql.exec('PRAGMA table_info(songs)').some((c) => c.name === 'floor'))
+    sql.exec('ALTER TABLE songs ADD COLUMN floor INTEGER NOT NULL DEFAULT 0');
+}
+
 const toMember = (r: Row): Member => ({ id: r.id as string, name: r.name as string, color: r.color as string, role: r.role as Role });
 
 export class Room {
@@ -169,12 +179,7 @@ export class Room {
   ) {
     this.maxMembers = opts.members ?? LIMITS.members;
     this.historyMs = opts.historyMs ?? LIMITS.historyDays * 86_400_000;
-    for (const q of SCHEMA) sql.exec(q);
-    // docs/29: members are tied to accounts. Rooms made before that get the column here.
-    if (!sql.exec('PRAGMA table_info(members)').some((c) => c.name === 'account')) sql.exec('ALTER TABLE members ADD COLUMN account TEXT');
-    // Pruning: batches up to `floor` are gone; the song can be shown as it was at `floor` or later.
-    if (!sql.exec('PRAGMA table_info(songs)').some((c) => c.name === 'floor'))
-      sql.exec('ALTER TABLE songs ADD COLUMN floor INTEGER NOT NULL DEFAULT 0');
+    createRoomTables(sql);
   }
 
   /** False when the owner's Bands has lapsed (set by the Worker on every call; docs/29 §7). */
@@ -423,6 +428,8 @@ export class Room {
     this.sql.tx(() => {
       if (owner) this.sql.exec("UPDATE members SET role = 'owner' WHERE id = ?", owner);
       this.sql.exec('DELETE FROM devices WHERE member = ?', m.id);
+      // Links they made stop working: nothing of theirs keeps letting people in.
+      this.sql.exec('DELETE FROM invites WHERE by = ?', m.id);
       this.sql.exec('DELETE FROM members WHERE id = ?', m.id);
     });
     return { member: m.id, owner, empty: false };
@@ -754,11 +761,26 @@ export class Room {
   }
 
   /** What the room holds about one account's member, for its GDPR export (docs/28 §8). */
-  accountData(account: string): { member: Member & { joined: number }; edits: number } | null {
+  accountData(account: string): {
+    member: Member & { joined: number };
+    edits: number;
+    /** Devices holding a key to the room, and the invite links the member made that are still stored. */
+    devices: { added: number }[];
+    invites: { role: Role; uses: number; expires: number }[];
+  } | null {
     const r = this.sql.exec('SELECT * FROM members WHERE account = ?', account)[0];
     if (!r) return null;
     const m = toMember(r);
     const edits = Number(this.sql.exec("SELECT COUNT(*) AS n FROM log WHERE json_extract(author, '$.user') = ?", m.id)[0]!.n);
-    return { member: { ...m, joined: Number(r.joined) }, edits };
+    return {
+      member: { ...m, joined: Number(r.joined) },
+      edits,
+      devices: this.sql
+        .exec('SELECT created FROM devices WHERE member = ? ORDER BY created', m.id)
+        .map((d) => ({ added: Number(d.created) })),
+      invites: this.sql
+        .exec('SELECT role, uses, expires FROM invites WHERE by = ? ORDER BY expires', m.id)
+        .map((i) => ({ role: i.role as Role, uses: Number(i.uses), expires: Number(i.expires) })),
+    };
   }
 }
