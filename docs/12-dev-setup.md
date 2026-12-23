@@ -102,10 +102,14 @@ Point the dev MCP server at the same folder in Claude Desktop's config (`env.FRE
 
 | Job | OS | Steps |
 |---|---|---|
-| `ts` | ubuntu-latest | install, lint, typecheck, test, bench (report only) |
+| `changes` | ubuntu-latest | decides whether the pull request only changes docs |
+| `ts` | ubuntu-latest | install, lint, typecheck, test |
 | `rust` | windows-latest | clippy, cargo test |
 | `build` | windows-latest | tauri build, upload artifacts |
-| `e2e` | windows-latest, nightly | tauri-driver E2E suite |
+| `e2e` | ubuntu-latest | Playwright against the browser build |
+| `perf` | ubuntu-latest | performance against the base commit, bundle budget |
+
+A pull request that only changes docs, `legal/`, the changelog or READMEs on the list in `ci/scope.mjs` runs `ts` in full (it has the tests that read those files) and skips every step of the other jobs. The jobs still start, on Linux, and report success, because some are required checks. [03](03-song-format.md) and [13](13-authoring-guide.md) are built into the MCP server, so they run everything, as does any file not on the list. On `main` everything always runs.
 
 ## Releases
 
