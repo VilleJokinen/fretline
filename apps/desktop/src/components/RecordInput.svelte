@@ -58,7 +58,7 @@
   </header>
 
   {#if !rec.available}
-    <p class="hint">Demo songs can't hold recordings. Import or create a song first, or right-click this one in the library and make a copy.</p>
+    <p class="hint">Demo songs can't hold recordings. Import or create a song first, or make a copy of this one from its ⋮ menu in the library.</p>
   {:else}
     <section>
       <label class="field">

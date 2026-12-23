@@ -75,7 +75,7 @@
 </p>
 
 <h4>Your songs are yours</h4>
-<p class="sub">{EXPORT_PROMISE} Right-click a song in the library and choose Export.</p>
+<p class="sub">{EXPORT_PROMISE} Open a song’s ⋮ menu in the library and choose Export.</p>
 
 <h4>Licences</h4>
 <p class="sub">
