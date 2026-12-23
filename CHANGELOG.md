@@ -118,6 +118,11 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - Takes whose name has letters outside Western European ones, curly quotes or emoji can be shared with the band. They used to fail with "Can’t reach the sync server".
 - Removing someone from a band also ends its open invite links, so they can't come straight back with one. Make a new link for anyone still to join.
 - When a song's list of takes or backing tracks can't be read, a new take or import no longer replaces the list, which lost the ones already there.
+- A damaged MusicXML or alphaTex file with an absurd number of strings, note length, fret, bend or tempo is refused with a message instead of freezing the app.
+- A desktop backing track whose header gives a sample rate of zero is refused instead of closing the app.
+- A damaged take download or practice stats file no longer uses up the memory or breaks the stats panel; a section named like a programming object (“constructor”) no longer does either.
+- A damaged shared song is opened with the broken values left out or put right, instead of not opening.
+- Songs with a tuning below C0 are refused (they could never be opened), a whammy point with a tiny fraction now opens, and messages about damaged song files say what is missing in plain words.
 - In the browser with its storage full, songs open and bands connect as before.
 - Shared songs: a change too big for the server to store, such as deleting most of a very long song at once or undoing that, is now refused with a message that says to make it in smaller parts. Before, it looked done on your screen but never reached the band.
 - Download my data also lists a pending sign-in code, Polar customer ids, a recording quota set by support, and in each room the signed-in devices and the invite links you made.

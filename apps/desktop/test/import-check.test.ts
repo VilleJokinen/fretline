@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
+import * as alphaTab from '@coderline/alphatab';
+import { readdirSync, readFileSync } from 'node:fs';
+import { exportGuitarPro } from '@fretline/song-core/export-score';
 import { checkImport } from '../src/library/importCheck.ts';
 
 const fixture = (p: string) => new Uint8Array(readFileSync(new URL(`../../../packages/fixtures/${p}`, import.meta.url)));
@@ -9,6 +11,18 @@ describe('checkImport', () => {
   test('accepts a Guitar Pro file and reads its title and artist', async () => {
     const r = await checkImport('song.gp', fixture('import/three-section-song.gp'));
     expect(r).toEqual({ ok: true, title: 'Glass Harbor', artist: 'Claude' });
+  });
+
+  test('accepts every fixture, as written and saved as Guitar Pro', async () => {
+    const dir = new URL('../../../packages/fixtures/golden/', import.meta.url);
+    for (const name of readdirSync(dir)) {
+      const tex = fixture(`golden/${name}`);
+      expect([name, (await checkImport('x.atex', tex)).ok]).toEqual([name, true]);
+      const importer = new alphaTab.importer.AlphaTexImporter();
+      importer.initFromString(new TextDecoder().decode(tex), new alphaTab.Settings());
+      const gp = exportGuitarPro(importer.readScore()).bytes;
+      expect([name, (await checkImport('x.gp', gp)).ok]).toEqual([name, true]);
+    }
   });
 
   test('rejects a damaged Guitar Pro file', async () => {
@@ -68,5 +82,80 @@ describe('checkImport', () => {
     test('ordinary repeats, even many, are fine', async () => {
       expect((await checkImport('x.musicxml', xml('999'))).ok).toBe(true);
     });
+  });
+
+  test('refuses a file whose bars have no length', async () => {
+    const bar = (beats: string) =>
+      text(
+        `<?xml version="1.0"?><score-partwise version="3.1"><part-list><score-part id="P1"><part-name>G</part-name></score-part></part-list><part id="P1">
+        <measure number="1"><attributes><divisions>1</divisions><time><beats>${beats}</beats><beat-type>4</beat-type></time></attributes><note><rest/><duration>4</duration></note></measure></part></score-partwise>`,
+      );
+    expect(await checkImport('x.musicxml', bar('4'))).toMatchObject({ ok: true });
+    expect(await checkImport('x.musicxml', bar(''))).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining('damaged') as unknown as string,
+    });
+  });
+
+  test('says which field is missing, and keeps a huge name out of the message', async () => {
+    const song = JSON.parse(new TextDecoder().decode(fixture('valid/minimal.json')));
+    delete song.tempo;
+    expect(await checkImport('x.json', text(JSON.stringify(song)))).toEqual({ ok: false, reason: '"tempo" at /tempo is missing.' });
+    song.tempo = 100;
+    song.tracks[0].id = 'x'.repeat(100_000);
+    const r = await checkImport('x.json', text(JSON.stringify(song)));
+    expect(r.ok === false && r.reason.length).toBeLessThan(400);
+  });
+
+  test('refuses a tuning below C0, which the score cannot show', async () => {
+    const song = JSON.parse(new TextDecoder().decode(fixture('valid/minimal.json')));
+    song.tracks[0].tuning[2] = 'D#-1';
+    expect(await checkImport('x.json', text(JSON.stringify(song)))).toMatchObject({ ok: false });
+  });
+});
+
+// Found by the damaged-input tests: each of these froze the app.
+describe('damaged numbers', () => {
+  const xml = (details: string, note: string) =>
+    text(
+      `<?xml version="1.0"?><score-partwise version="3.1"><part-list><score-part id="P1"><part-name>G</part-name></score-part></part-list><part id="P1">
+      <measure number="1"><attributes><divisions>1</divisions>${details}<time><beats>4</beats><beat-type>4</beat-type></time></attributes>${note}</measure></part></score-partwise>`,
+    );
+  const rest = '<note><rest/><duration>4</duration></note>';
+  const damaged = { ok: false, reason: expect.stringContaining('damaged') as unknown as string };
+
+  test('thousands of millions of strings, a note that long or a bend that far', async () => {
+    const strings = (n: string) => `<staff-details><staff-lines>${n}</staff-lines></staff-details>`;
+    expect(await checkImport('x.musicxml', xml(strings('2147483648'), rest))).toMatchObject(damaged);
+    expect(await checkImport('x.musicxml', xml('', '<note><rest/><duration>2147483648</duration></note>'))).toMatchObject(damaged);
+    expect((await checkImport('x.musicxml', xml(strings('6'), rest))).ok).toBe(true);
+    for (const tex of ['\\track "G" . 3.3{be (0 0 60 -100000000)}.1', '\\track "G" . 2147483648.3.4 3.3.4 r.2', '\\tempo 2147483648 . r.1'])
+      expect(await checkImport('x.atex', text(tex))).toMatchObject({ ok: false });
+  });
+});
+
+// The damage checks must not turn away what real files hold.
+describe('files that only look odd', () => {
+  const beat = '<note><pitch><step>E</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note>';
+  const xml = (attributes: string, notes: string) =>
+    text(
+      `<?xml version="1.0"?><score-partwise version="3.1"><part-list><score-part id="P1"><part-name>G</part-name></score-part></part-list><part id="P1">
+      <measure number="1"><attributes><divisions>4</divisions>${attributes}<time><beats>4</beats><beat-type>4</beat-type></time></attributes>${notes}</measure></part></score-partwise>`,
+    );
+
+  test('grace notes, before the beat or on it, at the start of a bar or many to a short note', async () => {
+    const tex = [
+      '\\track "G" . 3.3{gr bb} 5.3.4 r.4 r.4 r.4',
+      '\\track "G" . 3.3{gr ob} 5.3.1 | 3.3{gr bb} 4.3{gr bb} 5.3.1',
+      '\\track "G" . 3.3{gr ob} 3.3{gr ob} 3.3{gr ob} 3.3{gr ob} 5.3.64 r.64',
+    ];
+    for (const t of tex) expect((await checkImport('x.atex', text(t))).ok).toBe(true);
+    const grace = '<note><grace slash="yes"/><pitch><step>D</step><octave>4</octave></pitch><type>eighth</type></note>';
+    expect((await checkImport('x.musicxml', xml('', grace + beat.repeat(4)))).ok).toBe(true);
+  });
+
+  test('a staff count written with leading zeros', async () => {
+    for (const n of ['2', '05', '006']) expect((await checkImport('x.musicxml', xml(`<staves>${n}</staves>`, beat))).ok).toBe(true);
+    expect((await checkImport('x.musicxml', xml('<staves>065</staves>', beat))).ok).toBe(false);
   });
 });

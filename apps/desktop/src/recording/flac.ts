@@ -63,6 +63,8 @@ export function pcmFromWav(bytes: Uint8Array): Pcm {
     const len = v.getUint32(p + 4, true);
     const body = p + 8;
     if (id === 'fmt ') {
+      if (body + 16 > bytes.length || (v.getUint16(body, true) === 0xfffe && len >= 26 && body + 26 > bytes.length))
+        throw new Error('WAV file is cut short');
       let format = v.getUint16(body, true);
       if (format === 0xfffe && len >= 26) format = v.getUint16(body + 24, true);
       fmt = { format, channels: v.getUint16(body + 2, true), rate: v.getUint32(body + 4, true), bits: v.getUint16(body + 14, true) };
@@ -543,6 +545,9 @@ function readSubframe(r: BitReader, bs: number, bps: number, out: Float64Array):
 
 const BPS_CODES = [0, 8, 12, 0, 16, 20, 24, 32];
 
+/** Samples in all channels together: the largest take (512 MB of WAV) holds fewer. */
+const MAX_SAMPLES = 2 ** 28;
+
 /** Decode a FLAC stream to integer PCM. Each frame's CRC-16 is checked. */
 export function decodeFlac(bytes: Uint8Array): Pcm {
   if (!isFlac(bytes)) throw new Error('not a FLAC file');
@@ -569,7 +574,8 @@ export function decodeFlac(bytes: Uint8Array): Pcm {
   }
   if (!info) throw new Error('FLAC has no STREAMINFO');
   const { ch, bps, rate } = info;
-  let cap = info.total || 1 << 20;
+  // Room grows as frames are read: the length STREAMINFO gives can be anything in a damaged file.
+  let cap = Math.min(info.total || 1 << 20, 1 << 20);
   let channels = Array.from({ length: ch }, () => new Int32Array(cap));
   let done = 0;
   const tmp = Array.from({ length: Math.max(2, ch) }, () => new Float64Array(Math.max(info.maxBs, 16)));
@@ -611,6 +617,7 @@ export function decodeFlac(bytes: Uint8Array): Pcm {
     const end = r.byte();
     if (r.bits(16) !== crc16(bytes, start, end)) throw new Error('FLAC frame is damaged');
     p = end + 2;
+    if ((done + bs) * ch > MAX_SAMPLES) throw new Error('FLAC stream is longer than a take can be');
     if (done + bs > cap) {
       cap = Math.max(cap * 2, done + bs);
       channels = channels.map((a) => {
