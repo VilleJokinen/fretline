@@ -867,6 +867,10 @@ export class App {
         this.stashUnsaved();
         void beforeClose();
       });
+      // Edits to a shared song that haven't reached the band live only in this tab.
+      window.addEventListener('beforeunload', (e) => {
+        if (this.shared.unsentEdits) e.preventDefault();
+      });
     }
     await Promise.all([this.shared.load(), this.drafts.load()]);
     void this.account
