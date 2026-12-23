@@ -853,7 +853,7 @@ export class App {
           (closing ??= (async () => {
             // A failed or slow write doesn't hold the window open: the edits wait for the next start instead.
             await inTime(beforeClose());
-            return this.keepAtClose();
+            return (await this.keepAtClose()) && this.sharedSentAtClose();
           })().finally(() => (closing = null))),
       );
     } else {
@@ -3536,6 +3536,21 @@ export class App {
     if (this.stashUnsaved() && (await inTime(this.store.stored?.(UNSAVED_KEY) ?? true))) return true;
     this.closeAsked = song;
     this.notify('Your last edits couldn’t be saved. Close the window again to leave without them.');
+    return false;
+  }
+
+  /** How many unsent shared edits the last refused close was about. */
+  private closeAskedUnsent = 0;
+
+  /**
+   * Edits to a shared song that haven't reached the band live only in this window: closing is refused
+   * once, with the reason. Closing again leaves without them.
+   */
+  private sharedSentAtClose(): boolean {
+    const unsent = this.shared.unsentEdits;
+    if (!unsent || unsent === this.closeAskedUnsent) return true;
+    this.closeAskedUnsent = unsent;
+    this.notify('Your last edits to a shared song haven’t reached the band yet. Close the window again to leave without them.');
     return false;
   }
 

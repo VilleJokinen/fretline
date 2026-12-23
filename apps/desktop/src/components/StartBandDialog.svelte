@@ -29,6 +29,11 @@
   const bands = $derived(shared.bands);
   const into = $derived(bands.find((b) => b.room === band) ?? null);
 
+  // A song can't be added to a band whose room is read-only. Its owner's plan says so here; anyone
+  // else learns it from the room, when they have it open.
+  const ownerLapsed = $derived(into?.base.role === 'owner' && account.cert !== null && !hasBands(account.bandsUntil));
+  const closed = $derived(ownerLapsed || (!!into && into.base.role !== 'owner' && shared.readOnly && shared.conn?.shared.room === into.room));
+
   $effect(() => {
     if (entry && !dlg.open) {
       name = app.settings.profile.name;
@@ -142,11 +147,26 @@
   </ol>
   {/if}
 
-  {#if shared.error && !shared.errorNeeds}<p class="err" role="alert">{shared.error}</p>{/if}
+  {#if closed}
+    <div class="closed" role="status">
+      {#if ownerLapsed}
+        <p class="sub">Your Bands has ended, so this band is read-only. Renew Bands to add songs to it.</p>
+        {#if account.awaitingPurchase}<p class="sub">Finish the purchase in your browser, then come back here.</p>{/if}
+        <div class="row">
+          <button class="primary" onclick={buy} disabled={account.busy || !account.accountId}>Renew Bands</button>
+          <button onclick={() => void checkAgain()} disabled={account.busy}>I have Bands, check again</button>
+        </div>
+      {:else}
+        <p class="sub">This band is read-only until its owner renews Bands, so songs can’t be added to it.</p>
+      {/if}
+    </div>
+  {/if}
+
+  {#if shared.error && !shared.errorNeeds && !closed}<p class="err" role="alert">{shared.error}</p>{/if}
   <div class="actions">
     <button onclick={close}>Cancel</button>
     {#if into}
-      <button class="primary" disabled={shared.busy} onclick={() => void share()}>
+      <button class="primary" disabled={shared.busy || closed} onclick={() => void share()}>
         {shared.busy ? 'Adding…' : into.name === 'Your band' ? 'Add to your band' : `Add to ${into.name}`}
       </button>
     {:else}
@@ -180,6 +200,11 @@
     font-size: 13px;
     display: grid;
     gap: 4px;
+  }
+  .closed {
+    display: grid;
+    gap: 6px;
+    margin-top: 10px;
   }
   .sub {
     margin: 0;
