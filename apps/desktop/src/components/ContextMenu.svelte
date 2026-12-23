@@ -47,14 +47,12 @@
       return;
     }
     if (item.kind === 'action' && item.disabled) return;
-    menu.close(false);
     const opener = cur?.opener;
+    menu.close(false);
+    // Back to where the user was before the action runs: a dialog it opens gives focus back there when it
+    // closes. An action that moves focus itself still does.
+    if (opener?.isConnected) opener.focus({ preventScroll: true });
     item.run();
-    // Actions that open a dialog or move focus keep it; otherwise return to where the user was.
-    queueMicrotask(() => {
-      const a = document.activeElement;
-      if ((!a || a === document.body) && opener?.isConnected) opener.focus();
-    });
   }
 
   function back() {

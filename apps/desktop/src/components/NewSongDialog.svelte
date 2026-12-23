@@ -1,5 +1,6 @@
 <script lang="ts">
   import { BASS_FOR_GUITAR, BASS_TUNINGS, bassPresetFor, bassPresetNames, GUITAR_TUNINGS, NEW_SONG_LIMITS } from '@fretline/song-core';
+  import { focusScore } from '../platform/focus.ts';
   import type { App } from '../app.svelte.ts';
 
   let { app }: { app: App } = $props();
@@ -51,6 +52,9 @@
     const [n, d] = ts.split('/').map(Number) as [number, number];
     void app.createSong({ title, kind, tuning: tunings[tuning] ?? Object.values(tunings)[0]!, tempo, timeSignature: [n, d], bars });
     title = '';
+    // Not back on the + button, which Enter would press again: on to the score.
+    dialog.close();
+    focusScore();
   }
 </script>
 

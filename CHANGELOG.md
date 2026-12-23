@@ -83,6 +83,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - The browser version works offline after one visit: songs play, and Settings, Tracks and the other windows open. If the sounds aren't there yet, it says so instead of showing the song as playing in silence.
 - Shared songs: a very fast burst of edits is no longer partly held back until the next reconnect. What the server turned away goes again by itself a moment later, in the same order.
 - Hints inside empty text boxes and the record dots in Tracks are easier to see, in both themes. Radio buttons and tick boxes use the app's colour.
+- Keyboard: after signing in, joining a band, adding a note, exporting or creating a song, the focus stays on something useful instead of getting lost. Pressing Record on a demo song now offers to make a copy that can hold recordings.
 - Joining a band on a phone: the message after joining says what a phone can do (play, leave a note) instead of pointing at buttons it doesn't have. The band's notes are in the phone's ⋮ menu, and the invitation says that editing needs a tablet or a computer.
 - Text boxes for emails, keys and notes have the same background and readable text as the others, in both themes.
 - When the sounds can't be downloaded, the app says so and has a Try again button. It used to say "Loading sounds…" for good.
