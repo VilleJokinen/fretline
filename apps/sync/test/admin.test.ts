@@ -155,7 +155,8 @@ describe('support', () => {
     expect((await call('delete', { email: 'fan@example.com', confirm: 'other@example.com' })).status).toBe(400);
     expect((await call('delete', { email: 'fan@example.com', confirm: 'FAN@example.com' })).status).toBe(200);
     expect(await accounts.byEmail('fan@example.com')).toBeNull();
-    expect(roomsDeleted).toEqual([account.id]);
+    // Twice: once before the account goes, once for anything joined while it was going.
+    expect(roomsDeleted).toEqual([account.id, account.id]);
     expect(blobs.size).toBe(0);
     expect(await db.all('SELECT account FROM purchases')).toEqual([{ account: null }]);
   });

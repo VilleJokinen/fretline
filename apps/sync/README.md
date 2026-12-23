@@ -272,7 +272,7 @@ Optional accounts for Pro and Bands ([docs/28](../../docs/28-accounts.md)). `ses
 | `POST /api/auth/signout` (session) | `{ all?: boolean }` | `{ ok }` |
 | `GET /api/account` (session) | | `{ account, sessions }` |
 | `POST /api/account/cert` (session) | | `{ cert }` |
-| `GET /api/account/export` (session) | | everything kept about the account (GDPR), with `rooms`: each room's member, takes recorded, notes written and number of edits, and what the rooms it owns hold |
+| `GET /api/account/export` (session) | | everything kept about the account (GDPR): a pending code's purpose and expiry, Polar customer ids, a recording quota set by support, the cloud backup, and `rooms`: each room's member, takes recorded, notes written, number of edits, devices and invites made, and what the rooms it owns hold |
 | `GET /api/account/rooms` (session) | | `{ rooms: [{ room, member, role }] }`: the rooms the account is in |
 | `DELETE /api/account` (session) | `{ code }` (a delete code) | `{ ok }` |
 
@@ -280,7 +280,7 @@ Codes are 6 digits, last 10 minutes and allow 5 tries. Mail is limited per addre
 
 ### Rooms with accounts
 
-When the server has accounts, the Worker checks the session before a room sees a call and passes on only what it vouched for (`X-Account`, `X-Accounts-On`, `X-Room-Writable`; a client's own copies are dropped). A room is read-only when its owner's Bands ended more than 7 days ago, or, for a room made before accounts that no Bands owner has claimed, 90 days after accounts went live. Read-only rooms refuse edits, notes, takes, invites and new members, and `welcome` says `readOnly: true`; playing, copying, leaving, removing and handing over still work. Signing out everywhere revokes the account's room keys, and deleting the account passes each room it owns to the longest-standing member with an account (editors first), or deletes the room. Details: [docs/29](../../docs/29-band-rooms.md).
+When the server has accounts, the Worker checks the session before a room sees a call and passes on only what it vouched for (`X-Account`, `X-Accounts-On`, `X-Room-Writable`; a client's own copies are dropped). A room is read-only when its owner's Bands ended more than 7 days ago, or, for a room made before accounts that no Bands owner has claimed, 90 days after accounts went live. Read-only rooms refuse edits, notes, takes, invites and new members, and `welcome` says `readOnly: true`; playing, copying, leaving, removing and handing over still work. Signing out everywhere revokes the account's room keys, and deleting the account passes each room it owns to the longest-standing member with an account (editors first), or deletes the room, and cancels the invite links it made. Details: [docs/29](../../docs/29-band-rooms.md).
 
 ## Cloud backup
 
@@ -386,11 +386,11 @@ Notes:
 Messages are `ClientMsg` and `ServerMsg` in `packages/song-core/src/live/protocol.ts`. The first message is `hello { key, protocol, have }`, where `have` maps the songs to follow to the last sequence seen (0 = none). The server answers `welcome`, then each song's missing batches, or a `snapshot` when the client has nothing or is more than 2000 batches behind. After that:
 
 - `ops { song, batch }` → `batch` to everyone following the song, the sender included (its echo confirms it), or `reject` to the sender alone.
+- An undo or redo sends `since` in its batch (the last `seq` it had seen): ops whose key another member has changed after that are left out, and the batch is still ordered and echoed, even when empty.
 - `presence { song, at }` → to the others following the song.
 - `takes { song, takes }` from the server after catch-up and whenever a take is added, changed or deleted.
 - `note { song, note }` adds or changes a note on a bar, `noteDelete { song, id }` deletes one → `notes { song, notes }` to everyone following the song (also sent after catch-up), or `noteError` to the sender alone. Anyone, viewers too, writes and resolves notes; only the writer edits the text; the writer or the owner deletes.
 - `open` / `close` follow or unfollow a song; `ping` → `pong`. The app pings every 30 s and replaces a socket that has said nothing by the next ping; the room object has the runtime answer `{"t":"ping"}` (that exact text) without waking it.
-- An undo or redo sends `since` in its batch (the last `seq` it had seen): ops whose key another member has changed after that are left out, and the batch is still ordered and echoed, even when empty.
 
 Limits: 50,000 ops and 4 MB per batch, 7.5 MB for a batch together with the old values it replaces (one row of the edit log; Cloudflare stores at most 8 MB per row), 24 MB of keys per song, 200 songs per room, about 40 messages per second per connection. Notes: 500 per song, 2000 characters each. Takes: 90 MB each (about 10 minutes of the app's mono 24-bit WAV), 500 per song. People per room and the recordings quota: see Quotas.
 
@@ -446,6 +446,10 @@ Pick the case that fits, from the top: the first ones undo least. Keep the `ADMI
 
 1. **One room broke or lost something** (a bad edit, deleted songs): rewind it to just before. `curl -X POST https://<server>/admin/rooms/<room>/rewind -H "Authorization: Bearer $env:FRETLINE_ADMIN_TOKEN" -d '{"at": <ms>}'`. Bandmates' apps reconnect and catch up.
 2. **Rewind isn't possible** (over 30 days, or the room was deleted): list its snapshots (`POST /admin/rooms/<room>/backups`), then `POST /admin/rooms/<room>/restore { "snapshot": "rooms/<room>/<time>/", "replace": true }`. A deleted room restores into its own id the same way (without `replace`). Bandmates whose app already turned it into a personal copy get it back with **Settings → Account → Get my shared songs**.
+
+   **Accounts first:** if the accounts database needs restoring too, do (3) before this. A snapshot from before an account was deleted brings its member back. Restoring over the same room takes them out again when the room keeps an owner who has an account. Otherwise (no restored member has an account, or the owner has none) nothing changes. A restore never deletes the room. The answer then lists them in `accountsMissing`: if the accounts database was behind, restore it and run the restore again; if the people did delete their accounts, decide what happens to the room, and until then `signout-room` ([support tools](#admin-support-tools)) stops every key and invite link to it.
+
+   A **rewind** takes nobody out: it brings back the members, device keys and invite links of that moment, those of accounts deleted since included. Restore such a room from a snapshot instead, or have the owner remove them.
 3. **The accounts database broke**: `bunx wrangler@4.173.1 d1 time-travel restore fretline-accounts-<env> --env <env> --timestamp <ISO time>` (D1 Time Travel; first the three steps under [Rollback](#rollback), and an export of the database as it is now, see [Checking backups](#checking-backups)). Afterwards delete again every account that is in the restored database but not in that export: its owner deleted it in between. Past the Time Travel window, or the database is gone: create a new one and put its id in `wrangler.jsonc`, then `bunx wrangler@4.173.1 r2 object get fretline-backups-<env>/accounts/<date>.sql --file accounts.sql --jurisdiction eu` and `bunx wrangler@4.173.1 d1 execute fretline-accounts-<env> --env <env> --remote --file accounts.sql`. The dump creates the tables and replaces rows with the same key, so it also fills an empty database made by the Worker. Sessions come back too: nobody has to sign in again.
 4. **Everything** (a new Cloudflare account): accounts first (3), then each room from its newest snapshot with `bun scripts/room-backup.ts import` into a new room. The rooms get new ids, so bandmates use **Settings → Account → Get my shared songs** to fetch them again; the takes' audio has to be copied between the R2 buckets by hand first, or the takes are unlisted.
 5. After any restore: `POST /admin/rooms/<room>/upkeep` writes a fresh snapshot.

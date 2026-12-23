@@ -3,7 +3,7 @@
 import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
 import type { Member, ServerMsg } from '@fretline/song-core/live';
-import { dumpAccounts } from '../src/accounts/backup.ts';
+import { BACKED_UP, dumpAccounts } from '../src/accounts/backup.ts';
 import { indexRestored, roomHooks } from '../src/accounts/rooms.ts';
 import {
   dumpRoom,
@@ -696,6 +696,9 @@ describe('accounts backup (D5)', () => {
     await w.join(a.room, a.invite.token, b.token, 'band');
     await w.store.run('INSERT INTO quotas (account, takes_bytes) VALUES (?, ?)', v.id, 5);
     const dump = await dumpAccounts(w.store, w.now());
+    // Every table the server has is in the dump, except the ones that live minutes to days.
+    const tables = await w.store.all("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'");
+    for (const { name } of tables) if (name !== 'codes' && name !== 'rate') expect(BACKED_UP as readonly string[]).toContain(String(name));
     expect(dump).not.toContain('INTO codes');
     expect(dump).not.toContain('INTO rate');
     const fresh = new Database(':memory:');

@@ -8,10 +8,10 @@
 //! the newest event it holds, so a crash before the log is cut double-counts
 //! nothing: readers skip log lines at or before it.
 
-use crate::fsutil::atomic_write;
+use crate::fsutil::{atomic_write, keep_damaged};
 use crate::paths::is_valid_id;
 use std::fs::{self, OpenOptions};
-use std::io::{ErrorKind, Write};
+use std::io::{ErrorKind, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -67,9 +67,20 @@ pub fn append(root: &Path, id: &str, text: &str) -> Result<u64, String> {
     }
     let mut f = OpenOptions::new()
         .create(true)
+        .read(true)
         .append(true)
         .open(&path)
         .map_err(|e| e.to_string())?;
+    // A crash can leave half a line at the end. New lines written straight after
+    // it would join it and be skipped with it.
+    if f.seek(SeekFrom::End(0)).map_err(|e| e.to_string())? > 0 {
+        let mut last = [0];
+        f.seek(SeekFrom::End(-1)).map_err(|e| e.to_string())?;
+        f.read_exact(&mut last).map_err(|e| e.to_string())?;
+        if last != *b"\n" {
+            f.write_all(b"\n").map_err(|e| e.to_string())?;
+        }
+    }
     f.write_all(text.as_bytes()).map_err(|e| e.to_string())?;
     f.sync_data().map_err(|e| e.to_string())?;
     f.metadata().map(|m| m.len()).map_err(|e| e.to_string())
@@ -77,10 +88,22 @@ pub fn append(root: &Path, id: &str, text: &str) -> Result<u64, String> {
 
 fn read_text(path: &Path) -> Result<String, String> {
     match fs::read(path) {
-        Ok(bytes) => Ok(String::from_utf8_lossy(&bytes).into_owned()),
+        Ok(bytes) => Ok(same_length_text(bytes)),
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(String::new()),
         Err(e) => Err(e.to_string()),
     }
+}
+
+/// Damaged bytes become `?`, one for one. The UI counts bytes in this text to
+/// say how much of the log [`compact`] drops, so the length must not change
+/// (`from_utf8_lossy` writes three bytes for one).
+fn same_length_text(mut bytes: Vec<u8>) -> String {
+    let mut at = 0;
+    while let Err(e) = std::str::from_utf8(&bytes[at..]) {
+        at += e.valid_up_to();
+        bytes[at] = b'?';
+    }
+    String::from_utf8(bytes).unwrap_or_default()
 }
 
 pub fn read(root: &Path, id: &str) -> Result<String, String> {
@@ -104,6 +127,11 @@ pub fn compact(root: &Path, id: &str, summary: &str, drop_bytes: usize) -> Resul
     let bytes = fs::read(&log).map_err(|e| e.to_string())?;
     if drop_bytes > bytes.len() || (drop_bytes > 0 && bytes[drop_bytes - 1] != b'\n') {
         return Err("stats compaction cut is not at a line start".into());
+    }
+    // The UI reads a summary that isn't JSON as none, so this one holds only what
+    // is still in the log: keep what it replaces.
+    if fs::read(&sum).is_ok_and(|old| serde_json::from_slice::<serde_json::Value>(&old).is_err()) {
+        keep_damaged(&sum);
     }
     atomic_write(&sum, summary.as_bytes()).map_err(|e| e.to_string())?;
     atomic_write(&log, &bytes[drop_bytes..]).map_err(|e| e.to_string())
@@ -199,6 +227,50 @@ mod tests {
         assert_eq!(read(&root, id).unwrap(), b);
         assert_eq!(read_summary(&root, id).unwrap(), "{\"v\":1}");
         assert_eq!(append(&root, id, a).unwrap() as usize, a.len() + b.len());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn damaged_logs_and_summaries_lose_no_more_than_was_damaged() {
+        let root = std::env::temp_dir().join(format!("fretline-stats-bad-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        crate::paths::ensure_layout(&root).unwrap();
+        let id = "01JE8Q7Z3K5V9X2M4N6P8R0T1W";
+        let log = log_path(&root, id).unwrap();
+        let line = "{\"t\":\"a\",\"e\":\"session_start\",\"s\":\"\u{e4}\"}\n";
+
+        // A crash in the middle of an append, at every byte: later events survive.
+        for n in 1..line.len() {
+            fs::write(&log, [line.as_bytes(), &line.as_bytes()[..n]].concat()).unwrap();
+            append(&root, id, line).unwrap();
+            let text = read(&root, id).unwrap();
+            assert!(
+                text.starts_with(line) && text.ends_with(&format!("\n{line}")),
+                "{n}"
+            );
+            // Offsets counted in the text are offsets in the file.
+            assert_eq!(text.len() as u64, fs::metadata(&log).unwrap().len());
+        }
+
+        // Bytes that aren't text don't move where the log is cut.
+        fs::write(
+            &log,
+            [b"\xff\xfe\x80\n".as_slice(), line.as_bytes()].concat(),
+        )
+        .unwrap();
+        let cut = read(&root, id).unwrap().find('\n').unwrap() + 1;
+        let summary = summary_path(&root, id).unwrap();
+        fs::write(&summary, "{\"v\":1,\"days\":{").unwrap();
+        compact(&root, id, "{\"v\":1}", cut).unwrap();
+        assert_eq!(read(&root, id).unwrap(), line);
+        assert_eq!(
+            fs::read_to_string(
+                root.join("stats")
+                    .join(format!("{id}.summary.json.damaged"))
+            )
+            .unwrap(),
+            "{\"v\":1,\"days\":{"
+        );
         fs::remove_dir_all(root).unwrap();
     }
 
