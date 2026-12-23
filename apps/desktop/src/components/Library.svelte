@@ -201,7 +201,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
         </button>
         {#if tagsOpen}
-          <div class="tags-pop" role="group" aria-label="Filter by tag">
+          <div class="tags-pop" data-layer role="group" aria-label="Filter by tag">
             {#if app.tags.length > 8}
               <input type="search" placeholder="Find a tag" aria-label="Find a tag" bind:value={tagFind} />
             {/if}

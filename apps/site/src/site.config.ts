@@ -92,7 +92,6 @@ export const PLANS: Plan[] = [
       'Export the mix and each track as WAV',
       'Transcribe a take to tab',
       'Practice history and stats: time, clean tempo and progress per section',
-      'Cloud backup of your own songs (not recordings)',
       'Exercises built from your practice stats',
     ],
   },
@@ -105,6 +104,7 @@ export const PLANS: Plan[] = [
       'Edit the same song live with your bandmates',
       'Shared recorded takes everyone can hear',
       'Invite bandmates with a link',
+      'Cloud backup of your own songs (not recordings), for the member who pays',
     ],
   },
 ];
@@ -170,7 +170,7 @@ export const COMPARISON: { group: string; rows: CompareRow[] }[] = [
   {
     group: 'Account',
     rows: [
-      { feature: 'Cloud backup of your own songs (not recordings)', free: false, pro: true, bands: true },
+      { feature: 'Cloud backup of your own songs (not recordings)', free: false, pro: false, bands: 'For the member who pays' },
       { feature: 'Account needed', free: 'No', pro: 'Free account, sign in once', bands: 'Free account' },
       { feature: 'Works offline', free: true, pro: 'After one sign-in', bands: 'Your own songs; shared songs need a connection' },
       { feature: 'Windows app and browser version', free: true, pro: true, bands: true },

@@ -76,8 +76,8 @@ beforeAll(async () => {
   await mkdir(app, { recursive: true });
   await mkdir(pack, { recursive: true });
   for (const f of [setup, msi, ...server]) await writeFile(join(app, f), f);
-  await writeFile(join(app, `${setup}.sig`), 'NSIS');
-  await writeFile(join(app, `${msi}.sig`), 'MSI');
+  const signature = Buffer.from('trusted comment: timestamp:1\tfile:x\tversion:9.0.0\n').toString('base64');
+  for (const f of [setup, msi]) await writeFile(join(app, `${f}.sig`), signature);
   await writeFile(join(pack, constant('PACK_FILE')), 'sounds');
   const manifest = buildManifest('9.0.0', await findInstallers(app, '9.0.0'), undefined, new Date(), own);
   await writeFile(join(app, 'latest.json'), JSON.stringify(manifest));

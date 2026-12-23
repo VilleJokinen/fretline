@@ -97,8 +97,14 @@ impl Key {
         encode(&self.0.pk.to_box().unwrap().into_string())
     }
 
+    /// As `tauri build` signs version 9.0.0's installer.
     fn sign(&self, bytes: &[u8]) -> String {
-        let signature = minisign::sign(None, &self.0.sk, Cursor::new(bytes), None, None).unwrap();
+        self.sign_comment(bytes, "timestamp:1\tfile:setup.exe\tversion:9.0.0")
+    }
+
+    fn sign_comment(&self, bytes: &[u8], comment: &str) -> String {
+        let signature =
+            minisign::sign(None, &self.0.sk, Cursor::new(bytes), Some(comment), None).unwrap();
         encode(&signature.into_string())
     }
 }
@@ -107,8 +113,11 @@ fn encode(text: &str) -> String {
     base64::engine::general_purpose::STANDARD.encode(text)
 }
 
-/// An app without a window, with the updater plugin trusting `key`. Version 0.1.0.
+/// An app without a window, with the updater plugin trusting `key` and otherwise set up as in
+/// tauri.conf.json. Version 0.1.0.
 fn app(key: &Key) -> App<MockRuntime> {
+    let shipped: serde_json::Value =
+        serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
     let mut context = mock_context(noop_assets());
     context.config_mut().version = Some("0.1.0".into());
     context.config_mut().plugins.0.insert(
@@ -117,6 +126,7 @@ fn app(key: &Key) -> App<MockRuntime> {
             "pubkey": key.public(),
             "endpoints": [],
             "dangerousInsecureTransportProtocol": true,
+            "requireSignedVersion": shipped["plugins"]["updater"]["requireSignedVersion"],
         }),
     );
     mock_builder()
@@ -294,4 +304,34 @@ fn the_installer_comes_from_the_next_host_when_the_first_fails() {
         server.url("/github/setup.exe"),
     ];
     assert_eq!(download(&update, &urls).unwrap(), good);
+}
+
+/// The signature covers the file, and `latest.json` says which version it is. Someone who controls
+/// `latest.json` must not get an older installer in under a higher number.
+#[test]
+fn an_installer_signed_for_another_version_or_none_is_refused() {
+    let key = Key::new();
+    let app = app(&key);
+    let server = Server::new();
+    let good = installer();
+    let file = server.url("/setup.exe");
+    server.set("/setup.exe", Reply::Ok(good.clone()));
+    let fetch = |signature: String| {
+        server.set(
+            "/latest.json",
+            Reply::Ok(manifest("9.0.0", &file, &signature)),
+        );
+        let update = check(&app, &[server.url("/latest.json")]).unwrap().unwrap();
+        download(&update, std::slice::from_ref(&file))
+    };
+    for comment in [
+        "timestamp:1\tfile:setup.exe\tversion:0.0.9",
+        "timestamp:1\tfile:setup.exe",
+    ] {
+        assert!(
+            fetch(key.sign_comment(&good, comment)).is_err(),
+            "{comment}"
+        );
+    }
+    assert_eq!(fetch(key.sign(&good)).unwrap(), good);
 }

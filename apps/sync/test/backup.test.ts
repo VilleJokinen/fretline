@@ -42,6 +42,9 @@ async function signIn(email = 'ville@example.com') {
   return { token: r.token, me: async () => (await accounts.session(r.token))! };
 }
 
+/** A Bands subscription with a year left. */
+const bands = () => ({ bandsUntil: now + 365 * DAY });
+
 async function grant(me: Me, ent: { pro?: boolean; bandsUntil?: number | null }) {
   await accounts.setEntitlements(me.account.id, { pro: ent.pro ?? false, bandsUntil: ent.bandsUntil ?? null });
 }
@@ -72,16 +75,29 @@ const song = (data: string, base: string | null = null, title = 'Glass Harbor') 
   data: enc(data),
 });
 
+/** Shrinks the quota for one test. */
+const withQuota = async (n: number, run: () => Promise<void>) => {
+  const l = BACKUP_LIMITS as { quota: number };
+  const was = l.quota;
+  l.quota = n;
+  await run().finally(() => (l.quota = was));
+};
+
 describe('songs', () => {
-  test('free accounts cannot write but can read and delete; Pro can write', async () => {
+  test('without Bands an account cannot write, with Pro or without, but can read and delete', async () => {
     const u = await signIn();
     let me = await u.me();
     await expect(backups.putSong(me, 'A1', song('{}'))).rejects.toMatchObject({ status: 402 });
     await grant(me, { pro: true });
     me = await u.me();
+    await expect(backups.putSong(me, 'A1', song('{}'))).rejects.toMatchObject({ status: 402 });
+    expect((await backups.list(me)).quota).toBe(0);
+    await grant(me, { pro: true, ...bands() });
+    me = await u.me();
     const s = await backups.putSong(me, 'A1', song('{"a":1}'));
     expect(s.hash).toBe(await sha256Hex(enc('{"a":1}')));
-    await grant(me, { pro: false });
+    // Bands ended; Pro stays.
+    await grant(me, { pro: true, bandsUntil: now - ROOM_LIMITS.bandsGraceMs - DAY });
     me = await u.me();
     const got = await backups.getSong(me, 'A1');
     expect(new TextDecoder().decode(got.data)).toBe('{"a":1}');
@@ -94,7 +110,7 @@ describe('songs', () => {
     const a = await signIn('a@example.com');
     const b = await signIn('b@example.com');
     for (const u of [a, b]) {
-      await grant(await u.me(), { pro: true });
+      await grant(await u.me(), bands());
       await backups.putSong(await u.me(), 'S1', song('one'));
       await backups.putSong(await u.me(), 'S2', song('two'));
       await backups.putTake(await u.me(), 'S1', 't1', {}, enc('RIFF'), 4);
@@ -102,7 +118,7 @@ describe('songs', () => {
     await backups.deleteSong(await a.me(), 'S2');
     const first = now;
     now += DAY;
-    await grant(await a.me(), { pro: false });
+    await grant(await a.me(), {});
     await backups.deleteSongs(await a.me());
     const l = await backups.list(await a.me());
     // A song deleted earlier keeps its own date.
@@ -144,7 +160,7 @@ describe('songs', () => {
 
   test('a write based on an old version is refused with the current hash', async () => {
     const u = await signIn();
-    await grant(await u.me(), { pro: true });
+    await grant(await u.me(), bands());
     const me = await u.me();
     const v1 = await backups.putSong(me, 'A1', song('v1'));
     const v2 = await backups.putSong(me, 'A1', song('v2', v1.hash));
@@ -156,22 +172,25 @@ describe('songs', () => {
 
   test('quota counts songs and takes; a rewrite frees its old size', async () => {
     const u = await signIn();
-    await grant(await u.me(), { pro: true });
+    await grant(await u.me(), bands());
     const me = await u.me();
-    const big = 'x'.repeat(BACKUP_LIMITS.songBytes);
-    await expect(backups.putSong(me, 'A1', song(big + 'x'))).rejects.toMatchObject({ status: 413 });
-    const n = Math.floor(BACKUP_LIMITS.quotaPro / BACKUP_LIMITS.songBytes);
-    for (let i = 0; i < n; i++) await backups.putSong(me, `S${i}`, song(big.slice(1) + String(i % 10)));
-    await expect(backups.putSong(me, 'over', song(big))).rejects.toMatchObject({ status: 413 });
-    // Rewriting an existing song with the same size fits.
-    const s0 = (await backups.list(me)).songs.find((s) => s.id === 'S0')!;
-    await backups.putSong(me, 'S0', song(big.slice(1) + 'z', s0.hash));
-    await expect(backups.putTake(me, 'S0', 't1', { track: 'gtr' }, enc('RIFF'), 4)).rejects.toMatchObject({ status: 413 });
+    // A smaller quota: the real one would take 5 GB of memory to fill.
+    await withQuota(50 * BACKUP_LIMITS.songBytes, async () => {
+      const big = 'x'.repeat(BACKUP_LIMITS.songBytes);
+      await expect(backups.putSong(me, 'A1', song(big + 'x'))).rejects.toMatchObject({ status: 413 });
+      const n = Math.floor(BACKUP_LIMITS.quota / BACKUP_LIMITS.songBytes);
+      for (let i = 0; i < n; i++) await backups.putSong(me, `S${i}`, song(big.slice(1) + String(i % 10)));
+      await expect(backups.putSong(me, 'over', song(big))).rejects.toMatchObject({ status: 413 });
+      // Rewriting an existing song with the same size fits.
+      const s0 = (await backups.list(me)).songs.find((s) => s.id === 'S0')!;
+      await backups.putSong(me, 'S0', song(big.slice(1) + 'z', s0.hash));
+      await expect(backups.putTake(me, 'S0', 't1', { track: 'gtr' }, enc('RIFF'), 4)).rejects.toMatchObject({ status: 413 });
+    });
   });
 
   test('delete keeps the song restorable for 30 days, then the purge removes it', async () => {
     const u = await signIn();
-    await grant(await u.me(), { pro: true });
+    await grant(await u.me(), bands());
     const me = await u.me();
     await backups.putSong(me, 'A1', song('v1'));
     await backups.putTake(me, 'A1', 't1', { track: 'gtr', name: 'Take 1' }, enc('RIFF....'), 8);
@@ -192,7 +211,7 @@ describe('songs', () => {
   test('ids are checked, and one account cannot read another', async () => {
     const a = await signIn('a@example.com');
     const b = await signIn('b@example.com');
-    await grant(await a.me(), { pro: true });
+    await grant(await a.me(), bands());
     await backups.putSong(await a.me(), 'A1', song('secret'));
     await expect(backups.getSong(await b.me(), 'A1')).rejects.toMatchObject({ status: 404 });
     await expect(backups.putSong(await a.me(), '../x', song('x'))).rejects.toMatchObject({ status: 400 });
@@ -204,7 +223,7 @@ describe('songs', () => {
 describe('takes', () => {
   test('a take needs its song, round-trips, and counts against the quota', async () => {
     const u = await signIn();
-    await grant(await u.me(), { pro: true });
+    await grant(await u.me(), bands());
     const me = await u.me();
     await expect(backups.putTake(me, 'A1', 't1', {}, enc('RIFF'), 4)).rejects.toMatchObject({ status: 404 });
     await backups.putSong(me, 'A1', song('v1'));
@@ -238,21 +257,13 @@ describe('at the same time', () => {
   const settled = async (jobs: Promise<unknown>[]) =>
     (await Promise.allSettled(jobs)).map((r) => (r.status === 'fulfilled' ? 200 : (r.reason as { status: number }).status));
   const text = async (me: Me, id: string) => new TextDecoder().decode((await backups.getSong(me, id)).data);
-  const pro = async () => {
+  const subscriber = async () => {
     const u = await signIn();
-    await grant(await u.me(), { pro: true });
+    await grant(await u.me(), bands());
     return u.me();
   };
-  /** Shrinks the Pro quota for one test. */
-  const withQuota = async (n: number, run: () => Promise<void>) => {
-    const l = BACKUP_LIMITS as { quotaPro: number };
-    const was = l.quotaPro;
-    l.quotaPro = n;
-    await run().finally(() => (l.quotaPro = was));
-  };
-
   test('two devices saving the same song: one is told, and the stored version is whole', async () => {
-    const me = await pro();
+    const me = await subscriber();
     for (const base of [null, (await backups.putSong(me, 'B', song('v1'))).hash]) {
       const id = base ? 'B' : 'A';
       const h = hold();
@@ -270,7 +281,7 @@ describe('at the same time', () => {
   });
 
   test('a save that ends after a later one doesn’t undo it', async () => {
-    const me = await pro();
+    const me = await subscriber();
     const v1 = await backups.putSong(me, 'A', song('v1'));
     const h = hold();
     const slow = backups.putSong(me, 'A', song('slow', v1.hash));
@@ -287,7 +298,7 @@ describe('at the same time', () => {
   });
 
   test('uploads at once stay inside the quota', async () => {
-    const me = await pro();
+    const me = await subscriber();
     await backups.putSong(me, 'A', song('0123456789'));
     await withQuota(100, async () => {
       const h = hold();
@@ -308,7 +319,7 @@ describe('at the same time', () => {
   });
 
   test('a song deleted while its take uploads leaves no take behind', async () => {
-    const me = await pro();
+    const me = await subscriber();
     for (const remove of [() => backups.deleteSong(me, 'A'), () => backups.deleteSongs(me)]) {
       await backups.putSong(me, 'A', song('v1'));
       const h = hold();
@@ -325,7 +336,7 @@ describe('at the same time', () => {
   });
 
   test('files a stopped server left behind go with the purge, and nothing else does', async () => {
-    const me = await pro();
+    const me = await subscriber();
     await backups.putSong(me, 'A', song('v1'));
     // Stopped between the upload and the list, and before the replaced version was deleted.
     const store = blobs.delete;
@@ -346,7 +357,7 @@ describe('at the same time', () => {
   });
 
   test('a save whose answer is lost after it went in keeps its file', async () => {
-    const me = await pro();
+    const me = await subscriber();
     await backups.putSong(me, 'A', song('v1'));
     const all = db.all;
     /** The next look at whether an upload went in fails. */
@@ -369,7 +380,7 @@ describe('at the same time', () => {
   });
 
   test('an account deleted during an upload keeps nothing', async () => {
-    const me = await pro();
+    const me = await subscriber();
     await backups.putSong(me, 'A', song('v1'));
     const h = hold();
     const jobs = [backups.putTake(me, 'A', 't1', {}, enc('RIFF'), 4), backups.putSong(me, 'B', song('new'))];
@@ -387,7 +398,7 @@ describe('at the same time', () => {
 
 test('songs and takes backed up before files had their own keys are found, replaced and deleted', async () => {
   const u = await signIn();
-  await grant(await u.me(), { pro: true });
+  await grant(await u.me(), bands());
   const me = await u.me();
   const id = me.account.id;
   await backups.list(me);
@@ -415,7 +426,7 @@ test('songs and takes backed up before files had their own keys are found, repla
 // The migration runs before the new Worker is deployed, so the old one can still store files after it.
 test('a song and take stored by the old server after the migration are found and deleted', async () => {
   const u = await signIn();
-  await grant(await u.me(), { pro: true });
+  await grant(await u.me(), bands());
   const me = await u.me();
   const id = me.account.id;
   await backups.list(me);
@@ -460,7 +471,7 @@ test('a song and take stored by the old server after the migration are found and
 describe('GDPR', () => {
   test('the account export has the songs with contents; deleting the account deletes the backup', async () => {
     const u = await signIn();
-    await grant(await u.me(), { pro: true });
+    await grant(await u.me(), bands());
     const me = await u.me();
     await backups.putSong(me, 'A1', song('{"song":1}'));
     await backups.putTake(me, 'A1', 't1', { track: 'gtr' }, enc('RIFF'), 4);
@@ -514,10 +525,41 @@ describe('HTTP', () => {
     }
   });
 
+  test('uploads past the hourly or daily limit are refused with how long to wait', async () => {
+    const u = await signIn();
+    await grant(await u.me(), bands());
+    const limits = BACKUP_LIMITS as { uploadsPerHour: number; uploadsPerDay: number };
+    const was = { ...limits };
+    limits.uploadsPerHour = 2;
+    limits.uploadsPerDay = 3;
+    try {
+      const put = (id: string) =>
+        call(u.token, 'PUT', `/songs/${id}`, { title: 'T', format: 'json', fileName: 't.json', base: null, data: b64(enc(id)) });
+      const wait = async (r: Awaited<ReturnType<typeof put>>) => {
+        expect(r.status).toBe(429);
+        return ((await r.res.json()) as { retryAfter: number }).retryAfter;
+      };
+      expect((await put('A1')).status).toBe(200);
+      expect((await put('A2')).status).toBe(200);
+      const hour = await wait(await put('A3'));
+      expect(hour).toBeGreaterThan(0);
+      expect(hour).toBeLessThanOrEqual(3600);
+      // Takes count with songs, and reading is never limited.
+      expect((await call(u.token, 'PUT', '/takes/A1/t1', enc('RIFF'), { 'Content-Length': '4' })).status).toBe(429);
+      expect((await call(u.token, 'GET', '/songs/A1')).status).toBe(200);
+      // After the time it named, the next hour's uploads go in, until the day is full.
+      now += hour * 1000;
+      expect((await put('A3')).status).toBe(200);
+      expect(await wait(await put('A4'))).toBeGreaterThan(0);
+    } finally {
+      Object.assign(limits, was);
+    }
+  });
+
   test('put, list, get, conflict and a take over HTTP; nothing personal is logged', async () => {
     const log = spyOn(console, 'log').mockImplementation(() => {});
     const u = await signIn();
-    await grant(await u.me(), { pro: true });
+    await grant(await u.me(), bands());
     const put = await call(u.token, 'PUT', '/songs/A1', {
       title: 'T',
       format: 'json',
@@ -529,7 +571,7 @@ describe('HTTP', () => {
     const { song: s } = (await put.res.json()) as { song: { hash: string } };
     const list = (await (await call(u.token, 'GET', '')).res.json()) as { songs: unknown[]; quota: number };
     expect(list.songs).toHaveLength(1);
-    expect(list.quota).toBe(BACKUP_LIMITS.quotaPro);
+    expect(list.quota).toBe(BACKUP_LIMITS.quota);
     const got = (await (await call(u.token, 'GET', '/songs/A1')).res.json()) as { data: string };
     expect(got.data).toBe(b64(enc('{}')));
     const conflict = await call(u.token, 'PUT', '/songs/A1', {

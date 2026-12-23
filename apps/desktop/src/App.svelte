@@ -95,6 +95,11 @@
   }
   // A phone turned or resized to something bigger keeps the unanswered offer: the row fits any size.
   const offering = $derived(app.soundOffer && !app.practiceMode);
+  // One thing at a time on a first start: the better sounds wait for the practice tip, unless the
+  // screen is too short to show it.
+  $effect(() => {
+    if (app.soundsToOffer && !(app.settings.display.practiceHint && !(phone && height <= 500))) untrack(() => void app.offerSounds());
+  });
   // Opening a song from the library shown over the score puts it away again.
   $effect(() => {
     void app.opens;
@@ -193,7 +198,7 @@
   {#if showLibrary}
     <Library {app} />
     {#if narrow}
-      <button class="scrim" aria-label="Close library" tabindex="-1" onclick={() => (peek = false)}></button>
+      <button class="scrim" data-layer="click" aria-label="Close library" tabindex="-1" onclick={() => (peek = false)}></button>
     {/if}
   {/if}
   <!-- The previous song's score stays in the alphaTab host until another one renders; hide it behind a load error. -->

@@ -445,6 +445,8 @@ export class Room {
     this.sql.tx(() => {
       // The band's links are in its chat, which the person being put out has read.
       if (id !== by.id) this.sql.exec('DELETE FROM invites');
+      // Someone leaving takes only the links they made with them.
+      else this.sql.exec('DELETE FROM invites WHERE by = ?', id);
       this.sql.exec('DELETE FROM devices WHERE member = ?', id);
       this.sql.exec('DELETE FROM members WHERE id = ?', id);
     });

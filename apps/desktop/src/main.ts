@@ -1,4 +1,5 @@
 import { mount } from 'svelte';
+import { backCloses } from './platform/backCloses.ts';
 import App from './App.svelte';
 import './app.css';
 import {
@@ -54,6 +55,8 @@ async function boot() {
         backing: (window as unknown as { __fretlineTestBacking?: BackingBackend }).__fretlineTestBacking ?? webBacking(),
       };
   mount(App, { target: document.getElementById('app')!, props });
+  // A phone or tablet's Back closes what is open (platform/backCloses.ts).
+  if (!isTauri() && matchMedia('(pointer: coarse)').matches) backCloses();
 }
 
 /**
