@@ -32,23 +32,34 @@ export function focusAfterDialog(): void {
 const PRESSABLE = 'button, a[href], summary, [role="button"], [role="tab"], [role="menuitem"], [role="option"]';
 const clicked = new WeakSet<Element>();
 let tabbed = false;
+let mouse = false;
 
 if (typeof window !== 'undefined') {
   window.addEventListener(
     'pointerdown',
     (e) => {
       tabbed = false;
+      mouse = true;
       const control = (e.target as Element | null)?.closest?.(PRESSABLE);
       if (control) clicked.add(control);
     },
     true,
   );
-  window.addEventListener('keydown', (e) => e.key === 'Tab' && (tabbed = true), true);
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      mouse = false;
+      if (e.key === 'Tab') tabbed = true;
+    },
+    true,
+  );
   window.addEventListener(
     'focusin',
     (e) => {
       // Tabbing back to a button that was clicked earlier makes it the keyboard's again.
       if (tabbed) clicked.delete(e.target as Element);
+      // Focus the app moved after a click (× gives it to the panel's button) is the mouse's too.
+      else if (mouse) clicked.add(e.target as Element);
       tabbed = false;
     },
     true,

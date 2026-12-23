@@ -3,6 +3,7 @@
   import type { App } from '../app.svelte.ts';
   import { WHOLE_SONG } from '../practice/range.ts';
   import { bindingLabel, DEFAULT_SHORTCUTS, type Action } from '../shortcuts/shortcuts.ts';
+  import { focusAfterDialog } from '../platform/focus.ts';
 
   let { app }: { app: App } = $props();
 
@@ -12,6 +13,8 @@
   function close() {
     app.statsOpen = false;
     document.querySelector<HTMLElement>('[data-stats-button]')?.focus();
+    // Where that button isn't shown: the score.
+    focusAfterDialog();
   }
   const onKey = (e: KeyboardEvent) => {
     if (e.key !== 'Escape' || e.defaultPrevented || e.target instanceof HTMLInputElement) return;
