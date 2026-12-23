@@ -100,6 +100,8 @@ test('a window made wider with the offer unanswered keeps the library in its own
   await ready(page);
   await expect(offer(page)).toBeVisible();
   await page.setViewportSize({ width: 1400, height: 900 });
+  // The app hears of the new size a moment later; until then the library still has its narrow width.
+  await expect(page.locator('.app')).not.toHaveClass(/narrow/);
   const library = (await page.locator('.library').boundingBox())!;
   const main = (await page.locator('main').boundingBox())!;
   const box = (await offer(page).boundingBox())!;
