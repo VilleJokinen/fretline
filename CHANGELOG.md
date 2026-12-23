@@ -6,7 +6,6 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Added
 
-- Every song in the library has a **⋮** button with the same menu as right-click (Export, Rename, Share, Remove and the rest), so you find it without right-clicking, with touch or the keyboard. On phones and tablets it replaces the row of small buttons, which leaves more room for the title.
 - Sync server: `bun scripts/admin.ts` can sign an account out everywhere (`signout`), sign everyone out of a room (`signout-room`) and take one song out of a room with its takes' audio (`remove-song`). Each says what it will do and needs `--yes` to do it. The incident runbook uses them.
 - Incident runbook (`docs/36-incidents.md`): what to do first when the sync server is down, a deploy goes wrong, data is lost, a secret leaks, an account is taken over, personal data leaks, content is reported, the payment webhook fails or a hosting limit is hit, with message templates. The server README gains taking the server offline, taking one song out of a room (`scripts/room-edit.ts`) and signing an account or a whole room out.
 - Sync server: `bun scripts/admin.ts <server> counts` shows weekly totals: active bands and rooms, songs edited by two or more people, and takes shared. Worked out on request from what rooms already keep, with no names, emails or titles; the app sends nothing for it. Guide for the first bands and how to read the counts: `docs/35-pilot.md`.
@@ -51,6 +50,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - Sync server upkeep: each song's edit history keeps 90 days (and always its latest 2000 edits) and is pruned daily; rooms snapshot themselves to an R2 backup bucket daily when they changed, and the accounts database is dumped there as SQL every night. An operator API (`/admin/`, behind `ADMIN_TOKEN`), `scripts/room-backup.ts` and a restore runbook in the sync README export, restore and check rooms.
 - The account data export lists each shared song you are in, with what you recorded, the notes you wrote and how many edits you made.
 - Review Claude's edits to shared songs (docs/34): with Settings → Claude → *Review Claude's edits to shared songs* (on by default), Claude's `update_song`, `patch_song` and `upsert_section` on a shared song become a draft in your own app instead of going to the band. A strip above the score lists what changed; Review outlines the changed bars and switches between the draft and the current song; Accept sends it to everyone as one change labelled Claude's, merged with what bandmates did meanwhile (with a warning where it would overwrite their changes); Discard throws it away. Claude is told the edit was drafted, and `get_song` returns the draft (`live: true` for the band's song).
+- Every song in the library has a **⋮** button with the same menu as right-click (Export, Rename, Share, Remove and the rest), so you find it without right-clicking, with touch or the keyboard. On phones and tablets it replaces the row of small buttons, which leaves more room for the title.
 
 ### Changed
 
