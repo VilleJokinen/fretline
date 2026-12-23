@@ -132,8 +132,41 @@ function offlineList(): Plugin {
   };
 }
 
+/**
+ * Browser build: the content security policy, as a meta tag because GitHub Pages can't send headers.
+ * Built output only: the dev server injects inline styles and scripts of its own, and the desktop app
+ * has its policy in tauri.conf.json (a second one would only narrow it).
+ */
+const WEB_CSP = [
+  "default-src 'self'",
+  // blob: the recorder's AudioWorklet; wasm-unsafe-eval: transcription and the SoundFont engine.
+  "script-src 'self' 'wasm-unsafe-eval' blob:",
+  "worker-src 'self' blob:",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self' data:",
+  "media-src 'self' data: blob:",
+  // Any https server: the sync server's address is the user's to set. Plain http only on this computer
+  // (serverUrl in shared/client.ts refuses it elsewhere).
+  "connect-src 'self' data: blob: https: wss: http://localhost:* ws://localhost:* http://127.0.0.1:* ws://127.0.0.1:*",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join('; ');
+
+function webCsp(): Plugin {
+  return {
+    name: 'fretline-web-csp',
+    apply: 'build',
+    transformIndexHtml() {
+      if (process.env.TAURI_ENV_PLATFORM) return;
+      return [{ tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: WEB_CSP }, injectTo: 'head-prepend' }];
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [svelte(), alphaTab({ assetOutputDir: false }), alphaTabAssets(), ortAssets(), thirdPartyNotices(), offlineList()],
+  plugins: [svelte(), alphaTab({ assetOutputDir: false }), alphaTabAssets(), ortAssets(), thirdPartyNotices(), offlineList(), webCsp()],
   // Tauri expects a fixed port and doesn't want the screen cleared.
   clearScreen: false,
   server: { port: Number(process.env.PORT) || 5181, strictPort: true, fs: { allow: ['../..'] } },
