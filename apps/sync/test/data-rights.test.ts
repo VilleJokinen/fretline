@@ -1,7 +1,7 @@
 // Deletion of a whole account (docs/28 §8), checked in the storage itself.
 
 import { afterEach, describe, expect, test } from 'bun:test';
-import { ADMIN, ALICE, dataWorld, deleteAccount, fullAccount, type DataWorld } from './data-world.ts';
+import { ADMIN, ALICE, dataWorld, deleteAccount, fullAccount, type DataWorld, type FullAccount } from './data-world.ts';
 import { profile } from './rooms-world.ts';
 
 let w: DataWorld;
@@ -158,6 +158,67 @@ describe('deleting the account', () => {
     expect(w.find(a.alice.id)).toEqual([]);
     expect(w.find('"name":"alice"')).toEqual([]);
     expect((await w.call('POST', `/api/rooms/${a.owned.room}/songs/list`, { body: { key: a.owned.key } })).status).toBe(401);
+    expect(w.sql('SELECT owner FROM rooms WHERE id = ?', a.owned.room)).toEqual([{ owner: a.bob.id }]);
+  });
+
+  /** Snapshot the owned room, change the accounts, restore the snapshot over it. */
+  const restoreAfter = async (a: FullAccount, change: () => unknown) => {
+    const { body } = await w.admin(`/admin/rooms/${a.owned.room}/backup`);
+    await change();
+    const r = await w.admin(`/admin/rooms/${a.owned.room}/restore`, { snapshot: body.snapshot, replace: true });
+    expect(r.status).toBe(200);
+    return r.body.accountsMissing as { account: string; role: string }[];
+  };
+  const members = (room: string) =>
+    (w.room(room).db.query('SELECT account, role FROM members ORDER BY role DESC').all() as { account: string | null; role: string }[]).map(
+      (m) => [m.account, m.role],
+    );
+
+  test('restoring a room whose owner is gone and left only guests doesn’t delete it', async () => {
+    const a = await set();
+    // Bob is in from before accounts: a member without one.
+    w.room(a.owned.room).db.run('UPDATE members SET account = NULL WHERE account = ?', [a.bob.id]);
+    w.d1.raw.run('DELETE FROM room_members WHERE account = ?', [a.bob.id]);
+    const missing = await restoreAfter(a, async () => {
+      await deleteAccount(w, a.alice);
+      expect(w.sql('SELECT id FROM rooms WHERE id = ?', a.owned.room)).toEqual([]);
+      // As when support restores it later: the deleted room's object has been evicted since.
+      w.rooms.delete(a.owned.room);
+    });
+    expect(missing).toMatchObject([{ account: a.alice.id, role: 'owner' }]);
+    expect(members(a.owned.room)).toEqual([
+      [a.alice.id, 'owner'],
+      [null, 'editor'],
+    ]);
+    expect((await w.call('POST', `/api/rooms/${a.owned.room}/songs/list`, { body: { key: a.bobKey } })).status).toBe(200);
+  });
+
+  test('restoring a room when none of its accounts are there changes nothing', async () => {
+    const a = await set();
+    const missing = await restoreAfter(a, () => {
+      // As after an accounts database that was recreated, or rolled back past both sign-ups.
+      for (const id of [a.alice.id, a.bob.id]) {
+        w.d1.raw.run('DELETE FROM sessions WHERE account = ?', [id]);
+        w.d1.raw.run('UPDATE purchases SET account = NULL WHERE account = ?', [id]);
+        w.d1.raw.run('DELETE FROM backup_takes WHERE account = ?', [id]);
+        w.d1.raw.run('DELETE FROM backup_songs WHERE account = ?', [id]);
+        w.d1.raw.run('DELETE FROM accounts WHERE id = ?', [id]);
+      }
+    });
+    expect(missing.map((m) => m.account).sort()).toEqual([a.alice.id, a.bob.id].sort());
+    expect(members(a.owned.room)).toEqual([
+      [a.alice.id, 'owner'],
+      [a.bob.id, 'editor'],
+    ]);
+    // Their other rooms are left alone too.
+    expect(w.sql('SELECT room FROM room_members WHERE account = ?', a.alice.id)).toHaveLength(2);
+  });
+
+  test('restoring a room whose owner is gone hands it to an editor with an account', async () => {
+    const a = await set();
+    const missing = await restoreAfter(a, () => deleteAccount(w, a.alice));
+    expect(missing).toEqual([]);
+    expect(members(a.owned.room)).toEqual([[a.bob.id, 'owner']]);
     expect(w.sql('SELECT owner FROM rooms WHERE id = ?', a.owned.room)).toEqual([{ owner: a.bob.id }]);
   });
 
