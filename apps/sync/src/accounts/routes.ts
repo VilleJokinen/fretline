@@ -4,6 +4,7 @@
 import { AccountError, Accounts, sha256 } from './accounts.ts';
 import { importSigner, newKeyPair, type Signer } from './cert.ts';
 import { d1, type D1Like } from './db.ts';
+import { RoomIndex } from './rooms.ts';
 import { DevMailer, ResendMailer, type Mailer } from './mail.ts';
 import { Billing } from '../billing/billing.ts';
 import { Backups } from '../backup/backup.ts';
@@ -56,15 +57,20 @@ export async function accountsFor(env: AccountsEnv, blobs: Blobs | null = null):
   const db = d1(env.ACCOUNTS);
   return new Accounts({
     db,
+    exportBilling: async (id) => ({ polarCustomerIds: await new Billing(db).customersOf(id) }),
     onSignIn: async (id, email) => void (await new Billing(db).claim(id, email)),
     exportExtra: async (id) => ({ backup: await new Backups(db, blobs).exportData(id) }),
-    beforeDelete: (id) => new Backups(db, blobs).deleteAll(id),
+    beforeDelete: async (id) => {
+      await new Backups(db, blobs).deleteAll(id);
+      await new RoomIndex(db).forgetAccount(id);
+    },
     mailer: mailer(env),
     signer: s,
     // The signing key doubles as the IP salt, so there is no second secret to keep.
     ipSalt: await sha256(`ip:${env.ENTITLEMENT_KEY ?? s.publicKey}`),
     appName: env.APP_NAME || PRODUCT_NAME,
     mailPerDay: Number(env.MAIL_PER_DAY) || undefined,
+    forgetPurchases: (id) => new Billing(db).forgetAccount(id),
   });
 }
 

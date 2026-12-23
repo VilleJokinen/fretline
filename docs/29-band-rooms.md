@@ -58,7 +58,7 @@ A member who was removed is no longer in the index and gets nothing. A room that
 - **Remove** (owner): as today, the member's device keys stop working and their connections close. Also removed from the D1 index. The room's open invites stop working too, since the person removed has seen the link; a new link lets them back in.
 - **Leave** (any member but the owner): as today; the owner deletes the room or transfers it first.
 - **Transfer** (owner): `POST /api/rooms/:room/owner { key, member }`. The target must be a member with a linked account. Roles swap (the old owner becomes an editor), and `rooms.owner` changes in D1. From then on the room's Bands check (section 7) looks at the new owner.
-- **Owner deletes their account**: ownership passes automatically to the longest-standing member with an account (editors before viewers). If there is nobody else, the room is deleted with the account; the delete dialog says so first and offers to transfer.
+- **Owner deletes their account**: ownership passes automatically to the longest-standing member with an account (editors before viewers). The invite links they made stop working. If there is nobody else, the room is deleted with the account; the delete dialog says so first and offers to transfer.
 
 ### What a removed member keeps
 
