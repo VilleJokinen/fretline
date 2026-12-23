@@ -172,6 +172,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - Sync server with accounts: shared takes downloaded from the server came back corrupted (binary audio was read as text on its way through the room gate). They now pass through untouched, without holding the whole file in memory.
 - Sync server: a room that didn't change is copied to the backups weekly, as intended, not every day. Handing a room over or a rename of the same length now counts as a change.
 - Sync server: someone removed from a band can no longer use up its limits for invites, shared takes and old versions for the rest of the day.
+- Browser version: closing or reloading the tab now asks first while edits to a shared song haven't reached the band, instead of dropping them. Restoring a file that isn't a backup says so in plain words.
 
 ### Removed
 
