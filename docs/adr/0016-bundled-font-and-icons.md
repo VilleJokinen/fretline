@@ -11,7 +11,7 @@ The [design](../38-design.md) needs one typeface at eight sizes from 12.5 to 34 
 
 ## Decision
 
-- **Typeface: Schibsted Grotesk**, SIL Open Font License 1.1. One variable WOFF2 file, weights 400 to 900, Latin and Latin Extended, in `apps/desktop/src/theme/` with its licence beside it (`public/font/` is emptied by the build and ignored by git). It is preloaded and part of the browser version's offline list. The score uses it for titles, chords, bar numbers and fret numbers. Notation signs stay in Bravura.
+- **Typeface: Schibsted Grotesk**, SIL Open Font License 1.1. Two variable WOFF2 files, weights 400 to 900, in `apps/desktop/src/theme/fonts/` with the licence beside them (`public/font/` is emptied by the build and ignored by git): Latin, which is preloaded, and Latin Extended, which loads when a text needs it. Both are in the browser version's offline list. The score uses it for titles, chords, bar numbers and fret numbers. Notation signs stay in Bravura.
 - **Icons: Phosphor** 2.1.1, MIT. `apps/desktop/scripts/icons.ts` holds the list of icons in use and writes them to `src/ui/icons/` as small components: regular, filled for "on", bold under 16 px. The package is only read by that script. Drums and bass, which Phosphor lacks, are our own drawings on the same grid.
 - Nothing is loaded from a font or icon service at run time. The website uses the same files.
 
@@ -25,7 +25,7 @@ Both licences go into the app's notices.
 | Schibsted Grotesk, Latin Extended | 20.9 KB WOFF2 |
 | One Phosphor icon | 0.3 to 0.4 KB SVG before compression |
 
-The font is a file of its own and does not count towards the start JavaScript. The icons do: the start bundle is close to its limit (271.3 of 271.7 KB allowed, gzipped, on 23 December 2026), so an icon that only a window or a menu needs is loaded with that window or menu.
+The fonts are files of their own and do not count towards the start JavaScript. The icons do: the start bundle is close to its limit (271.3 of 271.7 KB allowed, gzipped, on 23 December 2026), so an icon that only a window or a menu needs is loaded with that window or menu.
 
 ## Alternatives considered
 
@@ -43,6 +43,6 @@ The font is a file of its own and does not count towards the start JavaScript. T
 ## Consequences
 
 - Text is the same everywhere, so pictures, tests and the score's layout match between computers.
-- The score must wait for the font before its first drawing, or it measures the wrong widths. If the file is missing, the system's typeface takes over.
+- The score must wait for the font before its first drawing, or it measures the wrong widths. If a file is missing, the system's typeface takes over.
 - A new icon is one line in the list and one run of the script. An icon that isn't in Phosphor has to be drawn on its grid.
 - Languages outside Latin fall back to the system's typeface.

@@ -86,7 +86,7 @@ Fret numbers stay at 7:1 or better on all three. String colours, when switched o
 
 ## Type
 
-One typeface, **Schibsted Grotesk** (open licence), bundled as one variable file. The score uses it too for titles, chords and fret numbers. Notation signs stay in Bravura.
+One typeface, **Schibsted Grotesk** (open licence), bundled as a variable font (Latin and Latin Extended). The score uses it too for titles, chords and fret numbers. Notation signs stay in Bravura.
 
 | Size | Weight | For |
 |---|---|---|
