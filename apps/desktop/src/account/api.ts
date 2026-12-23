@@ -5,6 +5,8 @@ export class AccountApiError extends Error {
     message: string,
     /** HTTP status; 0 when the server couldn't be reached. */
     readonly status: number,
+    /** Seconds the server asked to wait before trying again (429). */
+    readonly retryAfter?: number,
   ) {
     super(message);
   }
