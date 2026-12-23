@@ -84,6 +84,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - A damaged audio file that trips up the decoder no longer closes the app: the import of that file fails with a message and everything else keeps working. The setup download is about 1.5 MB larger.
 - Your edits are harder to lose. When a song can't be saved (a full disk, or a browser out of space), the app says so and keeps your edits: opening another song asks first instead of dropping them, and they are saved once there is room. In the browser, edits made just before the tab closes are saved the next time you open it, two tabs editing one song keep both versions, and closing a tab while a take records asks first.
 - A loop cleared right after it was set, for example with Shift+L, no longer comes back.
+- Recording take after take on one song no longer keeps every old take in memory until you open another song.
 - Browser version: with hundreds of songs, renaming, removing or importing one, and starting the app, no longer freeze the page while the library is read.
 - With cloud backup on, the browser version no longer says your songs are kept in this browser only.
 - Edits that couldn’t be saved when you closed the app (a file held by another program, a slow drive) are saved at the next start. If there is no way to keep them, the window stays open once and says so.

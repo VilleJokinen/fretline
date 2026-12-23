@@ -82,6 +82,20 @@ const settle = () => new Promise((r) => setImmediate(r));
 
 afterEach(() => void jest.useRealTimers());
 
+describe('decoded take audio', () => {
+  test('is kept only for the take that plays, and read again when another is chosen', async () => {
+    const s = await setup();
+    const decoded = () => ['a', 'b', 'c'].filter((id) => s.rec.samplesOf(id));
+    expect(decoded()).toEqual(['c']);
+    for (const id of ['a', 'b', 'a']) {
+      await s.rec.choose(0, id);
+      expect(decoded()).toEqual([id]);
+    }
+    await s.rec.choose(0, null);
+    expect(decoded()).toEqual([]);
+  });
+});
+
 describe('deleting a take', () => {
   test('lists it no longer at once, and deletes the audio when the toast expires', async () => {
     const s = await setup();
