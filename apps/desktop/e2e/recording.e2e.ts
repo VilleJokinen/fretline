@@ -710,11 +710,12 @@ for (const [flac, type] of [
   [false, 'WAV'],
 ] as const) {
   test(`the export in Input… names the files it writes (${type})`, async ({ page }) => {
-    await page.addInitScript(installFake);
-    await page.addInitScript((can) => ((window as any).__fretlineTestRecorder.caps = { flac: can }), flac);
-    await page.goto('/');
-    await page.waitForFunction(() => !!(window as any).fretline?.score);
-    await page.evaluate(() => (window as any).fretline.updateSettings((s: any) => (s.recording.exportFormat = 'flac')));
+    await importSong(page);
+    await page.evaluate((can) => {
+      const w = window as any;
+      w.__fretlineTestRecorder.caps = { flac: can };
+      w.fretline.updateSettings((s: any) => (s.recording.exportFormat = 'flac'));
+    }, flac);
     await page.keyboard.press('r');
     await openInput(page);
     const input = page.getByRole('dialog', { name: 'Recording input' });
