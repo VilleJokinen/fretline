@@ -89,11 +89,12 @@ const HERE = 'http://127.0.0.1:1';
 /** The app's keeper of songs left with unsent edits, where it has one (`SharedSongs.disconnect`). */
 interface Unsent {
   release(conn: SharedConnection): void;
-  take(id: string): unknown[];
+  // What it hands over only goes back into a connection. `never` fits whatever type the app gives it.
+  take(id: string): never[];
 }
 const Unsent = (client as { Unsent?: new () => Unsent }).Unsent;
 const Connection = SharedConnection as unknown as new (
-  ...args: [...ConstructorParameters<typeof SharedConnection>, carried?: unknown[]]
+  ...args: [...ConstructorParameters<typeof SharedConnection>, carried?: never[]]
 ) => SharedConnection;
 
 /** A song of `bars` bars of eighth notes, one guitar. */
