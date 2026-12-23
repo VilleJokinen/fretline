@@ -641,7 +641,7 @@
       <button
         onclick={() => void app.rec?.exportWav()}
         disabled={!!app.rec.exporting || !backing.list.length}
-        title="Write every track, the backing tracks and a mix as audio files (format in Settings → General)">{app.rec.exporting ?? 'Export mix incl. backing…'}</button
+        title="Write every track, the backing tracks and a mix as {app.rec.exportExt.toUpperCase()} files{app.rec.canFlac ? ' (format in Settings → General)' : ''}">{app.rec.exporting ?? 'Export mix incl. backing…'}</button
       >
     {/if}
     {#if silentBySpeed}<span class="chip warn" role="status">Backing is silent below 100 % speed</span>{/if}

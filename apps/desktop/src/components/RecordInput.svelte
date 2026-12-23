@@ -260,7 +260,7 @@
     </section>
 
     <section>
-      <h3>Export WAV</h3>
+      <h3>Export {rec.exportExt.toUpperCase()}</h3>
       <div class="row">
         <label class="check small inline"><input type="checkbox" bind:checked={rec.exportTracks} disabled={!!rec.exporting} /> Each track</label>
         <label class="check small inline"><input type="checkbox" bind:checked={rec.exportMix} disabled={!!rec.exporting} /> Mix</label>
@@ -268,7 +268,7 @@
           class="export"
           disabled={!!rec.exporting || busy || (!rec.exportTracks && !rec.exportMix)}
           onclick={() => void rec.exportWav()}
-          title="48 kHz 24-bit WAVs that start at the song's start">Export</button
+          title="48 kHz 24-bit {rec.exportExt.toUpperCase()} files that start at the song's start">Export</button
         >
       </div>
       {#if rec.exporting}<p class="small dim" role="status">{rec.exporting}</p>{/if}

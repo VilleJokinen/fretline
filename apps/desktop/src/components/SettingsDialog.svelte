@@ -517,7 +517,7 @@
           0.05,
           app.settings.audio.reverb === 0 ? 'off' : `${Math.round(app.settings.audio.reverb * 100)} %`,
           (v) => app.updateSettings((s) => (s.audio.reverb = v)),
-          'For songs that have no reverb of their own. Set a song\'s reverb, and each track\'s, in the Mix popover.',
+          'For songs that have no reverb of their own. Set a song\'s reverb, and each track\'s, with the Mix button.',
         )}
         {@render toggle(
           'Compressor',

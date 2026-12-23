@@ -33,7 +33,7 @@ You can export a shared song too, even when you are offline or the band's plan h
 
 ## Audio
 
-Audio is separate from song files: **Tracks → Input… → Export WAV** saves the mix and each track as WAV. The mix and the separate tracks are part of Pro. A take you have already recorded can always be exported on its own.
+Audio is separate from song files: **Tracks → Input… → Export** saves the mix and each track as WAV, or as FLAC if you choose it in **Settings → General** (desktop app). The mix and the separate tracks are part of Pro. A take you have already recorded can always be exported on its own.
 
 ## In the browser
 
