@@ -1,3 +1,5 @@
+import { Glob } from 'bun';
+import { readFileSync } from 'node:fs';
 import { expect, test } from 'bun:test';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -40,4 +42,19 @@ test('a bad primary is refused', () => {
 test('tauri.conf.json lists the same updater endpoints', async () => {
   const conf = JSON.parse(await readFile(join(import.meta.dir, '../src-tauri/tauri.conf.json'), 'utf8'));
   expect(conf.plugins.updater.endpoints).toEqual(latestJsonUrls());
+});
+
+// An address typed into the code would stay on GitHub when downloads.json moves. The About screen's
+// links to the source and release notes are pages a person opens, not downloads.
+test('no code outside the download config names a GitHub release address', () => {
+  const root = join(import.meta.dir, '..');
+  const allowed = ['src-tauri/src/downloads.rs', 'src/components/AboutSection.svelte'];
+  const found: string[] = [];
+  for (const file of new Glob('{src,src-tauri/src}/**/*.{ts,svelte,rs}').scanSync(root)) {
+    const path = file.replaceAll('\\', '/');
+    if (allowed.includes(path)) continue;
+    if (/github\.com\/VilleJokinen|githubusercontent|\/releases\/(latest\/)?download/i.test(readFileSync(join(root, path), 'utf8')))
+      found.push(path);
+  }
+  expect(found).toEqual([]);
 });
