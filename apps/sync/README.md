@@ -6,21 +6,38 @@ The server only orders edits. It checks every op's shape with song-core's `valid
 
 ## Run it locally
 
-```sh
-cd apps/sync
-bun run dev                                   # wrangler dev on http://127.0.0.1:8787
-bun ../../apps/sync/test/smoke.ts http://127.0.0.1:8787   # from apps/sync: two members, live edits, reconnect
+The commands in this file are for PowerShell on Windows, run from `apps/sync`. You need [Bun](https://bun.sh) and Git; run `bun install` once at the top of the repository first.
+
+```powershell
+bun run dev                                   # wrangler dev on http://127.0.0.1:8787; leave it running
 ```
+
+In a second terminal, the smoke test against it:
+
+```powershell
+$env:FRETLINE_ADMIN_TOKEN = 'local-dev-admin-token-not-a-secret'    # only `bun run dev` accepts this
+bun run smoke http://127.0.0.1:8787 you@example.com
+```
+
+It asks for two sign-in codes. No mail is sent: each code is printed in the first terminal, under `[dev mail] to …`.
+
+To try a Pro purchase, make up a local webhook secret, restart `bun run dev`, sign that address in (from a dev build of the app) and send a signed test event:
+
+```powershell
+Add-Content .dev.vars 'POLAR_WEBHOOK_SECRET=whsec_local-test' -Encoding ascii
+bun scripts/polar-send.ts http://127.0.0.1:8787 you@example.com    # 202 and an outcome
+```
+
+The outcome is `linked` for an account that exists, `unlinked` until that address signs in.
 
 Against a deployed server (staging after every deploy, then production), with the environment's `ADMIN_TOKEN`:
 
-```sh
-cd apps/sync
-export FRETLINE_ADMIN_TOKEN=…                                   # from your password manager
+```powershell
+$env:FRETLINE_ADMIN_TOKEN = Read-Host "Admin token"      # from your password manager; not saved in the history
 bun run smoke https://fretline-sync-staging.<you>.workers.dev you@example.com
 ```
 
-It signs in two new accounts (`you+smoke-<time>-a@…` and `-b@…`; it asks for each mailed code), grants the first Bands for a day, makes a room, joins it with the second, edits live both ways, uploads and downloads a take, then deletes the room and both accounts, also when a step fails, and checks nothing is left. Exit code 0 when every step passed.
+It signs in two new accounts (`you+smoke-<time>-a@…` and `-b@…`; it asks for each mailed code), grants the first Bands for a day, makes a room, joins it with the second, edits live both ways, uploads and downloads a take, then deletes the room and both accounts, also when a step fails, and checks nothing is left. Every line starts with ✓ and the last one says `OK` (exit code 0). Your mail provider has to deliver `+` addresses to you.
 
 Unit tests (`bun test apps/sync`) run the room and account logic on bun:sqlite and need no server.
 
@@ -30,7 +47,7 @@ Unit tests (`bun test apps/sync`) run the room and account logic on bun:sqlite a
 
 A script plays a band through the app's own `SharedConnection` and the server's `Room`, `Hub` and `RoomApi`: 2, 5 and 10 members editing the same and different songs, slow and dropping connections, members who sleep for an hour and come back (some on a socket the server has already dropped), leaving and joining, notes and takes. Afterwards it checks that every member ends with the server's song, that no edit is applied twice or disappears without a reason, that the server's song is its log played out, and that nobody is left with unsent edits. A seed gives the same run again. `bun test` runs a 20-minute version in a few seconds (`apps/desktop/test/band.test.ts`); the long one:
 
-```sh
+```powershell
 bun apps/desktop/test/band/run.ts              # 2, 5 and 10 members, 4 rough hours each, simulated clock
 bun apps/desktop/test/band/run.ts --calm       # quiet one-hour rehearsals, for the numbers below
 bun apps/desktop/test/band/run.ts --wrangler --calm --minutes 2   # against `wrangler dev` on 127.0.0.1
@@ -99,13 +116,13 @@ Without `ENTITLEMENT_KEY` or `RESEND_API_KEY` accounts answer 503; without `POLA
 
 The backups bucket of each environment needs a lifecycle rule so old copies (and those of deleted rooms and accounts) go after 35 days: `bunx wrangler@4.173.1 r2 bucket lifecycle add fretline-backups-<staging|production> expire-35d --expire-days 35 --jurisdiction eu`.
 
-For local development none are needed. To try one locally, copy `.dev.vars.example` to `.dev.vars` (ignored by git) and uncomment the line.
+For local development none are needed. To try one locally, copy `.dev.vars.example` to `.dev.vars` (ignored by git) and uncomment the line. A new Worker takes its secrets before its first deploy: a deploy with one of them missing is refused.
 
 ### Database migrations
 
 The accounts database's schema is in `migrations/`, numbered `0001_…sql`, `0002_…sql`, and applied by Wrangler, which records what it applied in the database's `d1_migrations` table:
 
-```sh
+```powershell
 bun run migrate:staging       # bunx wrangler@4.173.1 d1 migrations apply fretline-accounts-staging --env staging --remote
 bun run migrate:production
 ```
@@ -120,34 +137,50 @@ Something is wrong right now? Start at [Incidents](../../docs/36-incidents.md): 
 
 Everything below runs from `apps/sync`. `<env>` is `staging` or `production`; do staging first, every time. The Workers Free plan is enough for staging and a pilot; switch the account to Workers Paid ($5/month) at the first sale, before production has real users.
 
+### Before you start
+
+- **Tools:** Bun, Git, this repository cloned, and `bun install` run at its top.
+- **A password manager** for the secrets.
+- **Accounts:** Cloudflare, [Resend](https://resend.com) (sends the sign-in codes) and [Polar](https://sandbox.polar.sh) (payments; its sandbox is enough for staging).
+- **A domain whose DNS you can edit**, for the sender address. Resend can't send to other people without one.
+- **A payment card** for Cloudflare: it asks for one before R2 can be switched on, also on the free plan.
+- **What costs money:** the domain (yearly). Cloudflare Workers Free costs nothing and is enough for staging and a pilot; Workers Paid is $5 a month plus usage above its allowance ([cost alerts](#cost-alerts)). R2 is free up to 10 GB, then about $0.015 per GB-month. Resend's free plan sends 100 mails a day. Polar takes a share of each sale. Check the current prices before relying on these.
+- **Time:** an hour or two for staging, most of it waiting for DNS.
+
+Wrangler may print advice to install another tool (`cf`) or to update itself; skip both, these commands are written for `wrangler@4.173.1`.
+
 ### First deploy, step by step
 
-1. **Cloudflare account.** Sign up at dash.cloudflare.com and verify the email. Under Workers & Pages, pick a `workers.dev` subdomain when asked (it becomes part of the server address).
-2. **Log in from the terminal:** `bunx wrangler@4.173.1 login`. A browser window asks you to allow Wrangler; allow it. `bunx wrangler@4.173.1 whoami` shows the account.
-3. **See what's missing:** `bun run setup staging`. It changes nothing (dry run) and ends with a numbered list of what is left to do.
+1. **Cloudflare account.** Sign up at dash.cloudflare.com and verify the email. Under Workers & Pages, pick a `workers.dev` subdomain (it becomes part of the server address: `https://fretline-sync-staging.<subdomain>.workers.dev`). Under R2 Object Storage, turn R2 on.
+2. **Log in from the terminal:** `bunx wrangler@4.173.1 login`. A browser window asks you to allow Wrangler; allow it. `bunx wrangler@4.173.1 whoami` shows the account: check it is the right one, especially on a computer that was logged in before.
+3. **See what's missing:** `bun run setup staging`. It changes nothing (dry run) and ends with a numbered list of what is left to do, so `error: script "setup" exited with code 1` under it is expected until the list is empty.
 4. **Create the database and buckets:** `bun run setup staging --apply`. It creates `fretline-accounts-staging` (D1) and the R2 buckets, all in the EU, gives the backups bucket its 35-day expiry rule, and prints a line like `"database_id": "1b2c…",`.
-5. **Edit `wrangler.jsonc`**, in `env.staging`: paste that `database_id`, and set `MAIL_FROM` (for example `"Placeholder staging <signin@mail.example.com>"`). The domain must be verified in Resend first: Resend → Domains → Add, then add the DNS records it shows wherever the domain's DNS is. The id is not a secret; commit it.
-6. **Create the tables:** `bun run migrate:staging`, and answer yes.
-7. **Deploy:** `bun run deploy:staging`. Wrangler prints the address, `https://fretline-sync-staging.<subdomain>.workers.dev`. `curl <address>/api/health` answers `{"ok":true,…,"db":"ok"}`.
-8. **Secrets.** Make each one and paste it when Wrangler asks (see [Environments and secrets](#environments-and-secrets)); each `secret put` goes live at once:
-   - `bun scripts/entitlement-key.ts`, then `bunx wrangler@4.173.1 secret put ENTITLEMENT_KEY --env staging` with the private key. Keep the pair in your password manager.
-   - Resend → API Keys → Create (Sending access, this domain only), then `secret put RESEND_API_KEY --env staging`.
-   - `bun scripts/admin.ts token`, then `secret put ADMIN_TOKEN --env staging`; save it in your password manager.
-   - Polar **sandbox** → Settings → Webhooks → Add endpoint `<address>/api/billing/polar` (steps in [Setting it up in Polar](#setting-it-up-in-polar-ville-once)), then `secret put POLAR_WEBHOOK_SECRET --env staging` with its `whsec_…`.
-9. **Check:** `bun run setup staging` should end with `Ready.`
-10. **Smoke test:** `export FRETLINE_ADMIN_TOKEN=<staging admin token>` and `bun run smoke <address> you@example.com`. Every line should be ✓. For dev builds of the app to use staging by default, put `VITE_SYNC_SERVER=<address>` in `apps/desktop/.env.development.local` (see `apps/desktop/.env.example`).
-11. **Production:** steps 3–10 with `production`, plus:
-    - Make a **new** entitlement key pair for production. Its public key goes in `TRUSTED_KEYS` in `apps/desktop/src/account/cert.ts` as `"prod-1": "<public key>"`; `bun run setup production` checks it is there. Release builds trust only that key.
+5. **Sender domain:** Resend → Domains → Add, then add the DNS records it shows wherever the domain's DNS is, and wait until Resend says verified.
+6. **Edit `wrangler.jsonc`**, in `env.staging` only: paste that `database_id` over the zeros, and set `MAIL_FROM` (for example `"Placeholder staging <signin@mail.example.com>"`, on the domain from step 5). The id is not a secret; commit it.
+7. **Create the tables:** `bun run migrate:staging`, and answer yes. Every file in the table it prints ends with ✅.
+8. **Secrets**, one at a time. Each `secret put` asks for the value: paste it and press Enter (it isn't shown). The first one also asks whether to create the Worker `fretline-sync-staging`: answer **yes**.
+   - `ENTITLEMENT_KEY`: run `bun scripts/entitlement-key.ts`, keep both keys in your password manager, then paste the **private** one into `bunx wrangler@4.173.1 secret put ENTITLEMENT_KEY --env staging`.
+   - `RESEND_API_KEY`: Resend → API Keys → Create (Sending access, this domain only), then `bunx wrangler@4.173.1 secret put RESEND_API_KEY --env staging`.
+   - `ADMIN_TOKEN`: run `bun scripts/admin.ts token`, save it in your password manager, then `bunx wrangler@4.173.1 secret put ADMIN_TOKEN --env staging`.
+   - `POLAR_WEBHOOK_SECRET`: in the Polar **sandbox**, add the webhook endpoint `<address>/api/billing/polar` ([Setting it up in Polar](#setting-it-up-in-polar-ville-once); the address is the one from step 1, and it is fine that nothing answers there yet), then `bunx wrangler@4.173.1 secret put POLAR_WEBHOOK_SECRET --env staging` with its `whsec_…`.
+9. **Check:** `bun run setup staging` ends with `Ready.`
+10. **Deploy:** `bun run deploy:staging`. Wrangler prints the address. `curl.exe <address>/api/health` answers `{"ok":true,…,"db":"ok"}` (a new `workers.dev` address can take a few minutes).
+11. **Smoke test:** as under [Run it locally](#run-it-locally), with staging's admin token and address. The codes arrive by mail. For dev builds of the app to use staging by default, put `VITE_SYNC_SERVER=<address>` in `apps/desktop/.env.development.local` (see `apps/desktop/.env.example`).
+12. **Production:** steps 3–11 with `production` instead of `staging` (the domain of step 5 can be the same), plus:
+    - **Before step 9,** make a **new** entitlement key pair for production. Its public key goes in `TRUSTED_KEYS` in `apps/desktop/src/account/cert.ts` as `"prod-1": "<public key>"`; `bun run setup production` checks it is there. Release builds trust only that key, so commit it before the next release.
     - Use Polar's **live** (not sandbox) webhook secret.
     - Optional: a custom domain, Workers & Pages → `fretline-sync-production` → Settings → Domains & Routes → Add → Custom domain (for example `sync.example.com`; the domain must be on Cloudflare).
     - Make it the app's default server: GitHub → Settings → Secrets and variables → Actions → Variables → `SYNC_SERVER_PRODUCTION` = the production address. Release and web builds read it (`VITE_SYNC_SERVER`); builds made before that have no default. The web build's origin must be in production's `ALLOWED_ORIGINS`.
     - Set the [cost alerts](#cost-alerts).
 
+No GitHub workflow deploys this server; every deploy is one of these commands.
+
 ### Deploying an update
 
-1. If `migrations/` has a new file: `bun run migrate:<env>` first. Migrations only add (new tables, new columns with defaults), so the running code keeps working on the new schema.
-2. `bun run deploy:<env>`.
-3. `bun run smoke <address> you@example.com`.
+1. Get the new code: `git pull`, then `bun install` at the top of the repository. Keep your `database_id` and `MAIL_FROM` lines in `wrangler.jsonc`.
+2. `bun run migrate:<env>` (it says `No migrations to apply` when there is nothing new). Migrations only add (new tables, new columns with defaults), so the running code keeps working on the new schema.
+3. `bun run deploy:<env>`.
+4. The smoke test.
 
 Staging first; production only after staging's smoke test passed. When the live protocol (`LIVE_PROTOCOL` in song-core) changes, deploy production at the same time as the app release.
 
@@ -166,7 +199,7 @@ Staging first; production only after staging's smoke test passed. When the live 
 To stop a leak or damage while you work out what happened. Nothing is deleted. Apps show shared songs as offline and keep working on each device; new sign-ins, shared edits and cloud backup stop.
 
 1. Dashboard: Workers & Pages → `fretline-sync-<env>` → Settings → Domains & Routes → `workers.dev` → Disable. Disable Preview URLs too, and remove the custom domain if there is one (note its name first).
-2. `curl <address>/api/health` should no longer answer `{"ok":true…`. Open WebSockets can live on for a while: a deploy ends them, but see step 4.
+2. `curl.exe <address>/api/health` should no longer answer `{"ok":true…`. Open WebSockets can live on for a while: a deploy ends them, but see step 4.
 3. Webhooks from Polar fail meanwhile. Polar retries and may switch the endpoint off: see step 6 of [Setting it up in Polar](#setting-it-up-in-polar-ville-once).
 4. **A deploy switches `workers.dev` back on** (`workers_dev: true` in `wrangler.jsonc`). To deploy a fix while staying offline, set it to `false` for that environment first, and add `"preview_urls": false`.
 5. Back online: enable the same entries again (or set `workers_dev` back and deploy), then run the smoke test.
@@ -196,7 +229,7 @@ Each `secret put` makes a new version of the Worker, so a [rollback](#rollback) 
 
 Once a month, and after anything scary:
 
-- **Accounts database (D1):** Time Travel is always on, nothing to set up. `bunx wrangler@4.173.1 d1 time-travel info fretline-accounts-production --env production` should print a bookmark for now. For a copy outside Cloudflare: `bunx wrangler@4.173.1 d1 export fretline-accounts-production --env production --remote --output accounts.sql`. It holds email addresses: keep it encrypted (an encrypted disk image or the password manager's file storage), never in git or a shared folder, and delete old copies.
+- **Accounts database (D1):** Time Travel is always on, nothing to set up. `bunx wrangler@4.173.1 d1 time-travel info fretline-accounts-production --env production` should print a bookmark for now. For a copy outside Cloudflare: `bunx wrangler@4.173.1 d1 export fretline-accounts-production --env production --remote --output $HOME\accounts.sql`. It holds email addresses: keep it encrypted (an encrypted disk image or the password manager's file storage), never in git or a shared folder, and delete old copies.
 - **Takes and cloud backups (R2, `fretline-takes-production`):** R2 keeps one copy of each object and has no undo for a delete. In the dashboard, R2 → the bucket → Metrics: the object count and size should grow steadily, not drop.
 - **Server backups (`fretline-backups-production`):** the nightly cron writes `accounts/<date>.sql`, and each room's alarm a snapshot under `rooms/` ([Upkeep, backups and restore](#upkeep-backups-and-restore-d5)). R2 → the bucket → Objects: the newest `accounts/` dump should be from today or yesterday. `bun run setup production` checks the 35-day expiry rule is still there.
 - **A restore actually works:** now and then, run the drill in [Restore runbook](#restore-runbook) ("Checking a backup in a fresh local server"), and after any change to the dump format.
@@ -344,14 +377,14 @@ For support mail: look up an account, see what it owns and which rooms it is in,
 
 Set up once: `bun scripts/admin.ts token` prints a random token; `bunx wrangler@4.173.1 secret put ADMIN_TOKEN --env <staging|production>` and paste it. Keep it in a password manager. Without the secret (or with one under 32 characters) every `/api/admin/*` call answers `404`, as does a wrong token, so the routes can't be probed. The routes send no CORS headers, so no web page can call them.
 
-```sh
-export FRETLINE_ADMIN_TOKEN=…   # from the password manager; not on the command line, so not in shell history
+```powershell
+$env:FRETLINE_ADMIN_TOKEN = Read-Host "Admin token"   # from the password manager; not saved in the history
 bun scripts/admin.ts https://sync.example.com lookup someone@example.com
 bun scripts/admin.ts https://sync.example.com grant  someone@example.com pro
 bun scripts/admin.ts https://sync.example.com grant  someone@example.com bands 365   # days, default 365
 bun scripts/admin.ts https://sync.example.com revoke someone@example.com pro       # or bands
-bun scripts/admin.ts https://sync.example.com export someone@example.com > export.json
-bun scripts/admin.ts https://sync.example.com delete someone@example.com           # asks you to type the email again
+cmd /c "bun scripts/admin.ts https://sync.example.com export someone@example.com > export.json"
+bun scripts/admin.ts https://sync.example.com delete someone@example.com           # type the email, Enter, Ctrl+Z, Enter
 bun scripts/admin.ts https://sync.example.com signout someone@example.com          # everywhere, room keys too
 bun scripts/admin.ts https://sync.example.com room <room>                          # its songs, and who can get in
 bun scripts/admin.ts https://sync.example.com signout-room <room>
@@ -441,25 +474,59 @@ A restore keeps members, device keys, invites, songs, history, takes and notes, 
 
 ### Restore runbook
 
-Pick the case that fits, from the top: the first ones undo least. Keep the `ADMIN_TOKEN` in the environment, not on the command line: `$env:FRETLINE_ADMIN_TOKEN = '…'` (PowerShell).
+Pick the case that fits, from the top: the first ones undo least. Set these up first; the commands below use them:
 
-1. **One room broke or lost something** (a bad edit, deleted songs): rewind it to just before. `curl -X POST https://<server>/admin/rooms/<room>/rewind -H "Authorization: Bearer $env:FRETLINE_ADMIN_TOKEN" -d '{"at": <ms>}'`. Bandmates' apps reconnect and catch up.
-2. **Rewind isn't possible** (over 30 days, or the room was deleted): list its snapshots (`POST /admin/rooms/<room>/backups`), then `POST /admin/rooms/<room>/restore { "snapshot": "rooms/<room>/<time>/", "replace": true }`. A deleted room restores into its own id the same way (without `replace`). Bandmates whose app already turned it into a personal copy get it back with **Settings → Account → Get my shared songs**.
-3. **The accounts database broke**: `bunx wrangler@4.173.1 d1 time-travel restore fretline-accounts-<env> --env <env> --timestamp <ISO time>` (D1 Time Travel; first the three steps under [Rollback](#rollback), and an export of the database as it is now, see [Checking backups](#checking-backups)). Afterwards delete again every account that is in the restored database but not in that export: its owner deleted it in between. Past the Time Travel window, or the database is gone: create a new one and put its id in `wrangler.jsonc`, then `bunx wrangler@4.173.1 r2 object get fretline-backups-<env>/accounts/<date>.sql --file accounts.sql --jurisdiction eu` and `bunx wrangler@4.173.1 d1 execute fretline-accounts-<env> --env <env> --remote --file accounts.sql`. The dump creates the tables and replaces rows with the same key, so it also fills an empty database made by the Worker. Sessions come back too: nobody has to sign in again.
-4. **Everything** (a new Cloudflare account): accounts first (3), then each room from its newest snapshot with `bun scripts/room-backup.ts import` into a new room. The rooms get new ids, so bandmates use **Settings → Account → Get my shared songs** to fetch them again; the takes' audio has to be copied between the R2 buckets by hand first, or the takes are unlisted.
-5. After any restore: `POST /admin/rooms/<room>/upkeep` writes a fresh snapshot.
+```powershell
+$env:FRETLINE_ADMIN_TOKEN = Read-Host "Admin token"
+$admin = @{ Authorization = "Bearer $env:FRETLINE_ADMIN_TOKEN" }
+$room = "https://<server>/admin/rooms/<room>"                 # `lookup` in the support tools lists room ids
+```
+
+1. **One room broke or lost something** (a bad edit, deleted songs): rewind it to just before. Bandmates' apps reconnect and catch up.
+
+   ```powershell
+   $at = [DateTimeOffset]::Parse("2027-01-15T10:00:00Z").ToUnixTimeMilliseconds()   # the moment to go back to, UTC
+   Invoke-RestMethod -Method Post "$room/rewind" -Headers $admin -Body (@{ at = $at } | ConvertTo-Json)
+   ```
+2. **Rewind isn't possible** (over 30 days, or the room was deleted): list its snapshots, then restore one. `replace = $true` overwrites a room that still has content; leave it out for a deleted room. A take whose audio is gone (deleting a room deletes its recordings) is unlisted and named in `missingAudio`. Bandmates whose app already turned it into a personal copy get it back with **Settings → Account → Get my shared songs**.
+
+   ```powershell
+   (Invoke-RestMethod -Method Post "$room/backups" -Headers $admin).snapshots
+   Invoke-RestMethod -Method Post "$room/restore" -Headers $admin -Body (@{ snapshot = "rooms/<room>/<time>/"; replace = $true } | ConvertTo-Json)
+   ```
+3. **The accounts database broke**: `bunx wrangler@4.173.1 d1 time-travel restore fretline-accounts-<env> --env <env> --timestamp <ISO time>` (D1 Time Travel; first the three steps under [Rollback](#rollback), and an export of the database as it is now, see [Checking backups](#checking-backups)). Afterwards delete again every account that is in the restored database but not in that export: its owner deleted it in between. Past the Time Travel window, or the database is gone, load the nightly dump (`--remote` matters: without it `r2 object get` reads this computer, not Cloudflare):
+
+   ```powershell
+   bunx wrangler@4.173.1 d1 create fretline-accounts-<env> --jurisdiction eu     # only if the database is gone; put its id in wrangler.jsonc
+   bunx wrangler@4.173.1 r2 object get fretline-backups-<env>/accounts/<date>.sql --file $HOME\accounts.sql --jurisdiction eu --remote
+   bunx wrangler@4.173.1 d1 execute fretline-accounts-<env> --env <env> --remote --file $HOME\accounts.sql
+   bun run migrate:<env>
+   Remove-Item $HOME\accounts.sql
+   ```
+
+   The dump creates the tables and replaces rows with the same key, so it also fills an empty database made by the Worker. Sessions come back too: nobody has to sign in again.
+4. **Everything** (a new Cloudflare account): accounts first (3), then each room from its newest snapshot into a new room: in the dashboard, download the `part-….ndjson` files of `rooms/<room>/<newest time>/` from the old backups bucket, join them in order (`cmd /c "copy /b part-0000.ndjson+part-0001.ndjson room.ndjson"`; one part needs no joining) and run `bun scripts/room-backup.ts import --server https://<server> --file room.ndjson`. The rooms get new ids, so bandmates use **Settings → Account → Get my shared songs** to fetch them again; the takes' audio has to be copied between the R2 buckets by hand first, or the takes are unlisted.
+5. After any restore: `Invoke-RestMethod -Method Post "$room/upkeep" -Headers $admin` writes a fresh snapshot.
 
 A take's audio or a cloud backup deleted from R2 has no copy on the server. The original is usually still in the app of whoever recorded it or owns the song.
 
-**Checking a backup in a fresh local server** (do this after changing the dump format, and now and then):
+**Checking a backup in a fresh local server** (do this after changing the dump format, and now and then). Three terminals, each in `apps/sync`. Server A, the one with the room:
 
-```sh
-cd apps/sync
-bun run dev                                            # server A on :8787, ADMIN_TOKEN dev-admin
-bunx wrangler@4.173.1 dev --port 8788 --inspector-port 9230 --persist-to .wrangler/restore-check \
-  --var JURISDICTION:none --var DEV:1 --var MAIL_TRANSPORT:dev --var ADMIN_TOKEN:dev-admin   # server B, empty
-FRETLINE_ADMIN_TOKEN=dev-admin bun scripts/room-backup.ts copy --from http://127.0.0.1:8787 --room <room> \
-  --to http://127.0.0.1:8788 --key <a device key of that room> --out room.ndjson
+```powershell
+bun run dev
+```
+
+Server B, empty:
+
+```powershell
+bunx wrangler@4.173.1 dev --port 8788 --inspector-port 9230 --persist-to .wrangler/restore-check --var JURISDICTION:none --var DEV:1 --var MAIL_TRANSPORT:dev --var ADMIN_TOKEN:local-dev-admin-token-not-a-secret
+```
+
+The copy (`--key <a device key of that room>` also compares the songs over WebSocket):
+
+```powershell
+$env:FRETLINE_ADMIN_TOKEN = 'local-dev-admin-token-not-a-secret'
+bun scripts/room-backup.ts copy --from http://127.0.0.1:8787 --room <room> --to http://127.0.0.1:8788 --out $HOME\room.ndjson
 ```
 
 `copy` exports the room, imports it into a new room on B, exports that again and compares every row, then connects to B as the member whose device key you gave and checks each song arrives exactly as it was. It exits 1 on any difference. `export` and `import` do the halves on their own.
@@ -470,8 +537,8 @@ FRETLINE_ADMIN_TOKEN=dev-admin bun scripts/room-backup.ts copy --from http://127
 
 For a content report that you have decided on ([Incidents](../../docs/36-incidents.md#content-report)). The owner of the room can do it in the app; this is for when they don't. `lookup` in the [support tools](#admin-support-tools) lists an account's rooms, `room` a room's songs.
 
-```sh
-export FRETLINE_ADMIN_TOKEN=…
+```powershell
+$env:FRETLINE_ADMIN_TOKEN = Read-Host "Admin token"
 bun scripts/admin.ts https://<server> room <room>                          # ids and titles
 bun scripts/admin.ts https://<server> remove-song <room> <song id>         # says what will go
 bun scripts/admin.ts https://<server> remove-song <room> <song id> --yes
@@ -495,7 +562,7 @@ Every account at once: `bunx wrangler@4.173.1 d1 execute fretline-accounts-produ
 
 The support tools need the accounts database. Without it, take a song out or sign everyone out through a backup file. Edits made between the export and the import are lost, so do it in one go, and delete the takes' audio in R2 yourself.
 
-```sh
+```powershell
 bun scripts/room-backup.ts export --server https://<server> --room <room> --out room.ndjson
 bun scripts/room-edit.ts songs room.ndjson                               # ids and titles
 bun scripts/room-edit.ts remove-song room.ndjson edited.ndjson <song id> # or: sign-out room.ndjson edited.ndjson
@@ -506,7 +573,7 @@ bun scripts/room-backup.ts import --server https://<server> --file edited.ndjson
 
 The app's e2e tests start their own server (`apps/desktop/e2e/sync-server.ts`, a throwaway database each run) in CI, and locally with `E2E_SYNC=1`:
 
-```sh
+```powershell
 cd apps/desktop
 E2E_SYNC=1 bunx playwright test e2e/coop.e2e.ts e2e/shared.e2e.ts
 ```

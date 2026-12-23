@@ -5,7 +5,7 @@
   "license": "GPL-3.0-or-later",
   "type": "module",
   "scripts": {
-    "dev": "bunx wrangler@4.173.1 dev --var JURISDICTION:none --var DEV:1 --var MAIL_TRANSPORT:dev --var ADMIN_TOKEN:dev-admin",
+    "dev": "bunx wrangler@4.173.1 dev --var JURISDICTION:none --var DEV:1 --var MAIL_TRANSPORT:dev --var ADMIN_TOKEN:local-dev-admin-token-not-a-secret",
     "setup": "bun scripts/setup.ts",
     "smoke": "bun scripts/smoke-deployed.ts",
     "deploy:staging": "bunx wrangler@4.173.1 deploy --env staging",
