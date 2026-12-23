@@ -81,11 +81,29 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 ### Fixed
 
 - Cloud backup: when the songs on a device vanished all at once (cleared storage), their copies could still be deleted from the backup later, once enough new songs had been added. They now stay until you delete them. Songs are also no longer doubled when another account was signed in on the device in between.
+- Hints inside empty text boxes and the record dots in Tracks are easier to see, in both themes. Radio buttons and tick boxes use the app's colour.
+- Joining a band on a phone: the message after joining says what a phone can do (play, leave a note) instead of pointing at buttons it doesn't have. The band's notes are in the phone's ⋮ menu, and the invitation says that editing needs a tablet or a computer.
+- Text boxes for emails, keys and notes have the same background and readable text as the others, in both themes.
+- When the sounds can't be downloaded, the app says so and has a Try again button. It used to say "Loading sounds…" for good.
+- Exporting an imported Guitar Pro file now offers the file itself first. MIDI used to be preselected, which loses the tab.
+- Clearer messages when a file can't be imported, the microphone is refused, a demo is recorded over, or a window can't be opened: each says what to do next.
+- First-run tips: they show on phones too, in words that fit a touch screen, and no longer say to press Space while the song is already playing (which paused it). Turning on Trainer or changing speed from the tips no longer makes the app stutter.
+- The section bar says what a click does: it picks the part. The button beside Play then reads Loop Chorus (or whichever part) until looping is on. With a part picked but Loop off, Trainer says to turn on Loop.
+- On a phone, Open a demo song (or tapping the song that is already open) closes the song list, so the tab is no longer left covered. Buttons in messages no longer spill over the edge.
+- After buying Pro or Bands, the app keeps looking for the purchase for a minute when you come back to it, instead of saying at once that there is none. Looking in on the app while you pay is fine too.
+- Pro stays on when Windows Credential Manager can't be read at a start, and when the server signs with a newer key than your version of the app knows.
+- Pressing Space before the sounds have loaded says so, instead of showing the song as playing in silence. Longer messages stay up long enough to read.
 - Your edits are harder to lose. When a song can't be saved (a full disk, or a browser out of space), the app says so and keeps your edits: opening another song asks first instead of dropping them, and they are saved once there is room. In the browser, edits made just before the tab closes are saved the next time you open it, two tabs editing one song keep both versions, and closing a tab while a take records asks first.
 - Tags or a sound changed on the open song no longer go back to the old ones with the next edit.
+- Takes whose name has letters outside Western European ones, curly quotes or emoji can be shared with the band. They used to fail with "Can’t reach the sync server".
+- Removing someone from a band also ends its open invite links, so they can't come straight back with one. Make a new link for anyone still to join.
 - When a song's list of takes or backing tracks can't be read, a new take or import no longer replaces the list, which lost the ones already there.
 - In the browser with its storage full, songs open and bands connect as before.
-- Shared songs: a change too big for the server to store, such as deleting most of a very long song at once, is now refused with a message that says to make it in smaller parts. Before, it looked done on your screen but never reached the band.
+- Shared songs: a change too big for the server to store, such as deleting most of a very long song at once or undoing that, is now refused with a message that says to make it in smaller parts. Before, it looked done on your screen but never reached the band.
+- Shared songs: when the owner removes one song, only that song goes for the band, not every song in it, and the question says so. Leaving a band takes all its songs from your list at once.
+- Shared songs: a copy you make, and the copy you keep when you leave the band or a song is taken out of it, has your last edits, and the takes and backing tracks on your computer. A song you share takes its backing tracks along, and your own copy stays if they or the takes can't be copied.
+- Share a song you don't have open: it no longer says that only its own songs can be shared.
+- A backing track that can't be decoded is tried once, instead of again and again while the song is open.
 - Shared songs: with several bandmates typing in a long song, the tab no longer falls further and further behind. Edits that arrive while the score is being drawn are shown together in the next drawing, so with five people in a 300-bar song an edit is on screen in about half a second (it could take 20 seconds).
 - Shared songs: a very long song (about 1000 bars with 8 tracks) opens for bandmates, instead of "This song does not pass validation."
 - Converting a Guitar Pro file for editing: right-hand taps are no longer lost, piano, string and pad tracks come in as keys instead of guitar tab, and keys tracks keep their chord names.

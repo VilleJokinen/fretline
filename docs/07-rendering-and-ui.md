@@ -19,7 +19,7 @@
 └───────────────────────────────────────────────────────────────────────┘
 ```
 
-- The section bar draws the song's sections to scale in played time. Clicking a section loops one pass of it; dragging across the bar loops that range of bars. A dashed outline shows a loop that is switched off.
+- The section bar draws the song's sections to scale in played time. Clicking a section goes to it and picks one pass of it as the loop range; dragging across the bar picks that range of bars. The Loop button turns looping on and off (picking keeps it as it is). A dashed outline shows a range whose loop is switched off.
 - The dock fits one line down to the desktop window minimum of 1024 × 640 px; below 1180 px it drops the long labels. See [Screen sizes](#screen-sizes) for narrower screens.
 - The library sidebar collapses (`Ctrl+B`). Practice mode (`F11`) hides the top bar, library and the dock's Tracks and stats buttons, leaving the score, the section bar and the playback controls. In practice mode `Esc` still only stops; `F11` or the Exit button leaves it. The desktop app uses the window's own fullscreen so `Esc` reaches the app; the browser build uses Keyboard Lock where available.
 - Tracks (mute, solo, volume, show in score, and ★ for the part you play) open from the dock's Tracks button (`X`) as a popover. Track settings are remembered per song. Play along mutes the ★ part.

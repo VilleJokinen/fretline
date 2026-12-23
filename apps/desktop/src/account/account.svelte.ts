@@ -66,9 +66,15 @@ export interface AccountOptions {
   dev?: boolean;
   api?: (base: string) => AccountApi;
   now?: () => number;
+  wait?: (ms: number) => Promise<void>;
   /** After signing in on this device (fetches the account's shared songs; docs/29 §5). */
   signedIn?: () => void;
 }
+
+/** Back from the checkout, the purchase can still be on its way from the store: look again after these waits. */
+const PURCHASE_WAITS_MS = [2000, 4000, 8000, 15_000, 30_000];
+/** Coming back later than this after opening the checkout isn't about a purchase any more. */
+const PURCHASE_AWAIT_MS = 3600_000;
 
 export class Account {
   status = $state<'signedOut' | 'signedIn'>('signedOut');
@@ -81,7 +87,7 @@ export class Account {
   step = $state<'email' | 'code'>('email');
   pendingEmail = $state('');
   deleting = $state(false);
-  /** A checkout or plan page was opened; the window's next focus refreshes the plan. */
+  /** A checkout page was opened and the plan hasn't changed since: the window's focus looks again. */
   awaitingPurchase = $state(false);
   busy = $state(false);
   error = $state('');
@@ -90,6 +96,10 @@ export class Account {
   private saved: Saved | null = null;
   private readonly api: (base: string) => AccountApi;
   private readonly now: () => number;
+  private readonly wait: (ms: number) => Promise<void>;
+  /** The page opened last: when, and the plan at the time. `purchase`: a checkout, not the plan's page. */
+  private opened: { at: number; plan: string; purchase: boolean } | null = null;
+  private looking = false;
 
   constructor(
     private readonly store: KeyValueStore,
@@ -98,6 +108,7 @@ export class Account {
   ) {
     this.api = o.api ?? ((base) => httpAccountApi(base));
     this.now = o.now ?? (() => Date.now());
+    this.wait = o.wait ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
   }
 
   /** Owns Pro, by a certificate signed for this account. */
@@ -124,11 +135,12 @@ export class Account {
       const api = this.api(this.saved.server);
       if (this.o.dev && (!this.saved.devKey || !this.cert)) await this.fetchDevKey(api);
       const cert = await api.cert(token);
-      await this.setCert(cert);
+      const checked = await this.setCert(cert);
       // Signed by a key this build doesn't know (an old app, or a dev server): the purchase is
       // there, so say so instead of "no purchase found".
       const claimed = peekCert(cert);
-      if (!this.cert && (claimed?.pro || (claimed?.bandsUntil ?? 0) > this.now())) {
+      const more = (claimed?.pro && !this.pro) || (claimed?.bandsUntil ?? 0) > Math.max(this.now(), this.bandsUntil ?? 0);
+      if (!checked && more) {
         this.error =
           'Your purchase is on your account, but this version of the app can’t check it. Update the app, then Restore purchase again.';
         return;
@@ -173,12 +185,21 @@ export class Account {
     return d ? { ...TRUSTED_KEYS, [d.kid]: d.publicKey } : { ...TRUSTED_KEYS };
   }
 
-  private async setCert(cert: string): Promise<void> {
+  /** Take a certificate from the server. Null when this build can't check it. */
+  private async setCert(cert: string): Promise<CertPayload | null> {
+    const checked = await verifyCert(cert, this.trusted());
+    if (!checked && this.cert && this.cert.sub === this.saved?.accountId) {
+      // Signed with a newer key than this build knows: the last good one stays, or an app that isn't
+      // up to date would lose the Pro it has. Not when Pro was taken back.
+      const claimed = peekCert(cert);
+      if (claimed?.sub === this.cert.sub && (claimed.pro || !this.cert.pro)) return null;
+    }
     if (this.saved) {
       this.saved = { ...this.saved, cert };
       this.store.set(KEY, this.saved);
     }
-    this.cert = await verifyCert(cert, this.trusted());
+    this.cert = checked;
+    return checked;
   }
 
   private fail(e: unknown): void {
@@ -189,8 +210,9 @@ export class Account {
   async load(): Promise<void> {
     await this.store.load?.(KEY);
     this.saved = readSaved(this.store.get(KEY));
-    const token = await this.tokens.get('session').catch(() => null);
-    if (this.saved && token) {
+    // Undefined: the credential store can't be read right now. That isn't "signed out".
+    const token = await this.tokens.get('session').catch(() => undefined);
+    if (this.saved && token !== null) {
       this.status = 'signedIn';
       this.email = this.saved.email;
       this.cert = await verifyCert(this.saved.cert, this.trusted());
@@ -289,6 +311,8 @@ export class Account {
     this.cert = null;
     this.sessions = [];
     this.deleting = false;
+    this.opened = null;
+    this.awaitingPurchase = false;
   }
 
   /** Sign out here (or everywhere). Local state goes at once; an offline revoke is retried later. */
@@ -334,9 +358,10 @@ export class Account {
   }
 
   /** Open a checkout or plan page (docs/31): the default browser on desktop, a new tab in the browser build. */
-  async openPage(url: string): Promise<void> {
+  async openPage(url: string, purchase = true): Promise<void> {
     this.error = '';
-    this.awaitingPurchase = true;
+    this.awaitingPurchase = purchase;
+    this.opened = { at: this.now(), plan: this.plan(), purchase };
     try {
       if (this.tokens.openPage) await this.tokens.openPage(url);
       else {
@@ -350,11 +375,50 @@ export class Account {
     }
   }
 
-  /** Back in the app after a checkout page was opened: fetch the new certificate once. */
+  /** What the server last said is on the account, whether or not this build can check it. */
+  private plan(): string {
+    const c = this.saved ? peekCert(this.saved.cert) : null;
+    return `${c?.pro ?? false} ${c?.bandsUntil ?? null}`;
+  }
+
+  /**
+   * Back in the app after a checkout or plan page was opened: see whether the plan changed. After a
+   * checkout, keep looking for a minute, and again each time the window gets focus: the user may only
+   * be looking in while paying, and the store tells the server about a purchase a little later.
+   */
   async backFromCheckout(): Promise<void> {
-    if (!this.awaitingPurchase || this.status !== 'signedIn') return;
-    this.awaitingPurchase = false;
-    await this.restore();
+    const opened = this.opened;
+    if (!opened || this.looking || this.status !== 'signedIn') return;
+    if (!opened.purchase) {
+      this.opened = null;
+      return this.refresh(true);
+    }
+    this.looking = true;
+    try {
+      for (const ms of [0, ...PURCHASE_WAITS_MS]) {
+        if (ms) await this.wait(ms);
+        if (this.opened !== opened || this.status !== 'signedIn') return;
+        const token = await this.tokens.get('session').catch(() => null);
+        const cert =
+          token && this.saved
+            ? await this.api(this.saved.server)
+                .cert(token)
+                .catch(() => null)
+            : null;
+        const now = cert && peekCert(cert);
+        if (now && `${now.pro} ${now.bandsUntil}` !== opened.plan) {
+          this.opened = null;
+          this.awaitingPurchase = false;
+          return await this.restore();
+        }
+      }
+      if (this.now() - opened.at > PURCHASE_AWAIT_MS) {
+        this.opened = null;
+        this.awaitingPurchase = false;
+      }
+    } finally {
+      this.looking = false;
+    }
   }
 
   /** Everything the server keeps about the account, as JSON text. */

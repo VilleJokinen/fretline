@@ -107,5 +107,33 @@ test('start a band: explain, sign in, Bands, invite; the bandmate joins from the
   // The owner sees Mikko by name.
   await expect.poll(() => app(owner, (a) => a.shared.members.map((m: any) => m.name).sort())).toEqual(['Mikko', 'Ville']);
   await shot(band, '5-bandmate-joined');
-  for (const p of [owner, band]) await p.context().close();
+
+  // Another bandmate opens the same link on a phone. It can't edit, so nothing promises that; it plays
+  // the song and leaves a note, which the others see.
+  const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })).newPage();
+  await phone.goto('/');
+  await phone.evaluate((url) => (window as any).fretline.updateSettings((s: any) => (s.sharing.server = url)), SYNC_URL);
+  await phone.goto(`/?invite${link.slice(link.indexOf('#'))}`);
+  const phoneJoin = phone.locator('dialog[open]');
+  await expect(phoneJoin.getByText('Editing needs a tablet or a computer.')).toBeVisible();
+  await phoneJoin.getByLabel('Your name in the band').fill('Sam');
+  await signInHere(phone, mail('sam'));
+  await phoneJoin.getByRole('button', { name: 'Join', exact: true }).click();
+  await expect.poll(() => app(phone, (a) => `${a.current?.title} ${a.shared.state}`), { timeout: 15_000 }).toBe(`${TITLE} online`);
+  const toast = phone.locator('.toast');
+  await expect(toast).toContainText('Press play to hear the song');
+  await expect(toast).not.toContainText('Press Edit');
+  await shot(phone, '6-phone-joined');
+  await toast.getByRole('button', { name: 'Add a note' }).click();
+  await phone.getByRole('textbox', { name: 'New note' }).fill('Palm mute here?');
+  await phone.getByRole('button', { name: 'Add note', exact: true }).click();
+  await expect(phone.getByRole('list', { name: 'Open notes' })).toContainText('Palm mute here?');
+  await shot(phone, '7-phone-note');
+  await expect.poll(() => app(owner, (a) => a.shared.openNotes.map((n: any) => n.text))).toEqual(['Palm mute here?']);
+  // Later the notes are in the phone's menu.
+  await phone.locator('dialog[open]').getByRole('button', { name: 'Close' }).click();
+  await phone.getByRole('button', { name: 'More', exact: true }).click();
+  await phone.getByRole('button', { name: /^Notes from the band/ }).click();
+  await expect(phone.getByRole('list', { name: 'Open notes' })).toContainText('Palm mute here?');
+  for (const p of [owner, band, phone]) await p.context().close();
 });

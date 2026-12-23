@@ -964,12 +964,12 @@
     border-radius: 50%;
     font-size: 11px;
     line-height: 1;
-    color: var(--muted, #888);
+    color: var(--text-dim);
     flex: none;
   }
   .arm.on {
-    color: #e5484d;
-    border-color: #e5484d;
+    color: var(--danger);
+    border-color: var(--danger);
   }
   .record.live {
     background: #e5484d;

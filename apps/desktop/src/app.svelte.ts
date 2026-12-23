@@ -48,6 +48,7 @@ import {
   caretAt,
   project,
   revertOps,
+  BATCH_TOO_BIG,
   changeOps,
   draftOverlap,
   type DraftChanges,
@@ -257,6 +258,8 @@ export class App {
   songData = $state.raw<Song | null>(null);
   /** Phone-sized screen (set by App.svelte): the editor is not available. */
   smallScreen = $state(false);
+  /** Counts songs opened, the one already open included: the library shown over the score closes on it. */
+  opens = $state(0);
   /**
    * Play, Edit or Tracks (docs/27). Each mode owns its state: Edit shows only the track it edits and
    * never changes which tracks Play shows, so leaving it has nothing to restore.
@@ -323,6 +326,8 @@ export class App {
   /** Output latency reported by the audio device, added to the manual offset. */
   autoLatencyMs = $state(0);
   soundFontProgress = $state(0);
+  /** The sounds couldn't be downloaded: nothing can play until {@link retrySounds} works. */
+  soundFontFailed = $state(false);
   /** SoundFonts in the data dir (the downloaded pack and the user's own). */
   soundFontFiles = $state.raw<SoundFontFile[]>([]);
   /** Download progress of the better-sounds pack (0..1), null when not downloading. */
@@ -485,7 +490,7 @@ export class App {
     private readonly onBeforeClose?: (fn: () => Promise<void>) => void,
     readonly soundFonts: SoundFontBackend = new MemorySoundFonts(),
     private readonly recorderBackend?: RecorderBackend,
-    backingBackend?: BackingBackend,
+    private readonly backingBackend?: BackingBackend,
     tokens: TokenStore = typeof localStorage !== 'undefined' ? new LocalTokens() : new MemoryTokens(),
   ) {
     this.rec = recorderBackend ? new RecordSession(this, recorderBackend) : null;
@@ -608,6 +613,7 @@ export class App {
       if (this.playing) p.pause();
       this.soundFontProgress = 0;
       this.soundFontReady = false;
+      this.soundFontFailed = false;
       p.loadSoundFont(bytes);
     }
     this.updateSettings((s) => (s.audio.soundFont = name));
@@ -625,6 +631,11 @@ export class App {
     if (demo) await this.open(demo);
   }
 
+  /** Load the sounds again after a failed download. */
+  retrySounds(): void {
+    void this.setSoundFont(this.settings.audio.soundFont);
+  }
+
   /** Download the better-sounds pack and switch to it. */
   async downloadSoundPack(): Promise<void> {
     const dl = this.soundFonts.downloadPack?.bind(this.soundFonts);
@@ -636,7 +647,9 @@ export class App {
       await this.setSoundFont(name);
       this.notify(`${PACK.label.replace(/ \(.*/, '')} is installed.`);
     } catch (e) {
-      this.notify(`Couldn't download the sound pack: ${(e as Error).message}`);
+      // What fetch throws offline says nothing useful ("Failed to fetch", "Load failed").
+      const why = e instanceof TypeError ? 'Check your connection.' : `${(e as Error).message}.`;
+      this.notify(`Couldn't download the better sounds. ${why}`, { label: 'Try again', run: () => void this.downloadSoundPack() });
     } finally {
       this.packProgress = null;
     }
@@ -675,8 +688,12 @@ export class App {
     p.setMetronome(this.settings.practice.metronome, this.settings.audio.metronomeVolume);
 
     p.onSoundFontProgress.on((v) => (this.soundFontProgress = v));
-    p.onReady.on(() => (this.soundFontReady = true));
-    p.onSoundFontLoaded.on(() => (this.soundFontReady = true));
+    const soundsIn = () => {
+      this.soundFontReady = true;
+      this.soundFontFailed = false;
+    };
+    p.onReady.on(soundsIn);
+    p.onSoundFontLoaded.on(soundsIn);
     // Device latency can change (e.g. switching outputs); re-read it while playing.
     p.onState.on(() => (this.autoLatencyMs = p.outputLatencyMs));
     p.onRenderStarted.on(() => (this.rendering = true));
@@ -687,6 +704,12 @@ export class App {
     });
     p.onError.on((e) => {
       console.error(e);
+      // Only sounds are downloaded by the player (songs are handed over as data), so a failed
+      // download is never the song's fault: alphaTab's error carries the request, fetch throws a TypeError.
+      if ('xhr' in e || (e instanceof TypeError && /fetch|load failed/i.test(e.message))) {
+        this.soundFontFailed = true;
+        return;
+      }
       this.loadError = e.message;
       this.rendering = false;
       this.remoteDraw.finished();
@@ -751,6 +774,7 @@ export class App {
         this.rec?.status === 'recording' ? this.rec.finish() : undefined,
         this.backing?.flushSave(),
         this.backing?.flushDeletes(),
+        this.shared.flushCache(),
       ]).then(() => {});
     if (this.onBeforeClose) this.onBeforeClose(beforeClose);
     else {
@@ -1153,6 +1177,7 @@ export class App {
     if (this.parkedEditor?.songId !== entry.id) this.parkedEditor = null;
     if (this.drafts.reviewing && this.drafts.reviewing !== entry.id) this.drafts.reviewing = null;
     this.current = entry;
+    this.opens++;
     if (entry.source === 'shared') this.shared.connect(entry.id);
     else this.shared.disconnect();
     this.remotePending = null;
@@ -1368,7 +1393,7 @@ export class App {
     const copy = structuredClone($state.snapshot(song)) as Song;
     const { revision: _r, updatedBy: _u, editedBy: _e, ...meta } = copy.meta as Song['meta'] & Record<string, unknown>;
     copy.meta = { ...meta, title: `${title} (copy)`.slice(0, 120) } as Song['meta'];
-    if (await this.addSong(copy, `Couldn’t copy ${title}`)) this.notify(`Editing a copy of ${title}; the example stays as it was.`);
+    if (await this.addSong(copy, `Couldn’t copy ${title}`)) this.notify(`Editing a copy of ${title}; the demo stays as it was.`);
   }
 
   /** Create a blank Song JSON song from the New song dialog, open it and start editing. */
@@ -1378,7 +1403,11 @@ export class App {
   }
 
   /** Add a Song JSON to the library and open it in the editor. False (and a message) on failure. */
-  async addSong(song: Song, failure = 'Couldn’t add the song'): Promise<boolean> {
+  async addSong(
+    song: Song,
+    failure = 'Couldn’t add the song',
+    { audioFrom, open = true }: { audioFrom?: string; open?: boolean } = {},
+  ): Promise<boolean> {
     const slug =
       song.meta.title
         .toLowerCase()
@@ -1387,7 +1416,10 @@ export class App {
     try {
       const entry = await this.library.add(`${slug}.json`, new TextEncoder().encode(JSON.stringify(song, null, 2) + '\n'));
       this.markOwnWrite(entry.id);
+      const lost = audioFrom ? await this.copyAudio(audioFrom, entry.id) : null;
+      if (lost) this.notify(`${song.meta.title} was copied without all its takes and backing tracks: ${lost}`);
       await this.refreshLibrary();
+      if (!open) return true;
       this.editWhenLoaded = true;
       await this.open(entry);
       return true;
@@ -1988,6 +2020,10 @@ export class App {
   playPause(): void {
     const p = this.player;
     if (!p || !this.score) return;
+    // The Play button waits for the sounds; Space would otherwise show "playing" in silence.
+    if (this.soundFontFailed)
+      return this.notify('The sounds couldn’t be loaded. Check your connection.', { label: 'Try again', run: () => this.retrySounds() });
+    if (!this.soundFontReady) return this.notify('The sounds are still loading. Try again in a moment.');
     if (this.playing) {
       p.pause();
     } else {
@@ -2112,7 +2148,7 @@ export class App {
       return;
     }
     // Looping never starts on its own: a range has to be selected first.
-    this.notify('Pick bars to loop first: click a section at the bottom, or drag across bars in the tab.');
+    this.notify('Pick bars to loop first: pick a section at the bottom, or drag across bars in the tab.');
   }
 
   /**
@@ -2359,7 +2395,11 @@ export class App {
     if (!this.timeline) return;
     // The trainer steps the speed per loop pass; it doesn't turn looping on by itself.
     if (!this.loop?.enabled)
-      return this.notify('The speed trainer runs on a loop: pick bars (click a section at the bottom), then turn on Loop.');
+      return this.notify(
+        this.loop
+          ? 'The speed trainer runs on a loop: turn on Loop first.'
+          : 'The speed trainer runs on a loop: pick bars (a section at the bottom), then turn on Loop.',
+      );
     const cfg = trainerConfig(this.settings.practice.trainer, this.settings.practice.grading, this.songPractice);
     this.trainerCfg = cfg;
     this.trainer = initialState(cfg);
@@ -2828,7 +2868,8 @@ export class App {
         this.toastAction = null;
         expired?.dismiss?.();
       },
-      action ? 8000 : 3500,
+      // Long enough to read: about 15 characters a second.
+      Math.max(action ? 8000 : 3500, message.length * 65),
     );
   }
 
@@ -3683,7 +3724,9 @@ export class App {
       return report(false, `Claude’s change to the shared song couldn’t be applied: ${e instanceof Error ? e.message : String(e)}`);
     }
     if (!ops.length) return report(true, 'No change: the shared song already was like this.');
-    if (!conn.ops(ops, 'claude')) return report(false, 'Claude’s change to the shared song had nothing that could be sent.');
+    const sent = conn.ops(ops, 'claude');
+    if (sent === 'tooBig') return report(false, `Claude’s change to the shared song didn’t go through: ${BATCH_TOO_BIG}`);
+    if (!sent) return report(false, 'Claude’s change to the shared song had nothing that could be sent.');
     const live = conn.doc.song;
     this.showSharedSong(live);
     this.notify('Claude changed the shared song. Everyone sees it now.');
@@ -3810,9 +3853,13 @@ export class App {
       this.notify(`The draft couldn’t be applied: ${e instanceof Error ? e.message : String(e)}`);
       return false;
     }
-    if (ops.length && !conn.ops(ops, 'claude')) {
-      this.notify('The draft had nothing that could be sent.');
-      return false;
+    if (ops.length) {
+      const sent = conn.ops(ops, 'claude');
+      if (sent === 'tooBig') return false; // the connection said why; the draft stays
+      if (!sent) {
+        this.notify('The draft had nothing that could be sent.');
+        return false;
+      }
     }
     this.drafts.remove(d.songId, 'accepted');
     this.remotePending = null;
@@ -3843,28 +3890,67 @@ export class App {
   async moveToShared(entry: SongEntry, sharedId: string): Promise<void> {
     if (this.editing) await this.exitEdit(false);
     if (this.saving) await this.flushSave();
-    await this.copyTakes(entry.id, sharedId);
-    await this.library.remove(entry.id);
-    if (this.saving?.id === entry.id) this.dropUnsaved();
+    await this.backing?.flushSave();
+    // The song is shared by now: from here on nothing may fail the share, or be lost with the library copy.
+    const kept = await this.copyAudio(entry.id, sharedId);
+    try {
+      if (kept) throw new Error(kept);
+      await this.library.remove(entry.id);
+      if (this.saving?.id === entry.id) this.dropUnsaved();
+    } catch (e) {
+      this.notify(`${entry.title} is shared. Your own copy stays in Your songs too: ${(e as Error).message}`);
+    }
     await this.refreshLibrary();
     const shared = this.entries.find((e) => e.id === sharedId);
     if (shared) await this.open(shared);
   }
 
-  /** A song's takes go with it when it becomes shared (they upload once it's open). */
-  private async copyTakes(from: string, to: string): Promise<void> {
-    const backend = this.recorderBackend;
-    const index = await backend?.read(from, 'takes.json').catch(() => null);
-    if (!backend || !index) return;
-    const file = parseTakes(new TextDecoder().decode(index));
+  /**
+   * A song's takes and backing tracks go with it when it becomes shared (the takes upload once it's
+   * open) and when a shared song is copied to the library. What went wrong, or null.
+   */
+  private async copyAudio(from: string, to: string): Promise<string | null> {
     try {
-      for (const t of Object.values(file.tracks).flatMap((tt) => tt.takes)) {
-        const wav = await backend.read(from, t.file);
-        if (wav) await backend.write(to, t.file, wav);
+      const rec = this.recorderBackend;
+      const index = await rec?.read(from, 'takes.json');
+      if (rec && index) {
+        const takes = parseTakes(new TextDecoder().decode(index));
+        for (const [key, tt] of Object.entries(takes.tracks)) {
+          const here: Take[] = [];
+          for (const t of tt.takes) {
+            // A bandmate's take that was never played here has no audio on this device.
+            const audio = await rec.read(from, t.file);
+            if (!audio) continue;
+            await rec.write(to, t.file, audio);
+            const { by: _by, shared: _shared, ...own } = t;
+            here.push(own);
+          }
+          takes.tracks[key] = { active: here.some((t) => t.id === tt.active) ? tt.active : null, takes: here };
+        }
+        await rec.write(to, 'takes.json', new TextEncoder().encode(serializeTakes(takes)));
       }
-      await backend.write(to, 'takes.json', index);
+      const backing = this.backingBackend;
+      const list = await backing?.read(from, 'clips.json');
+      if (backing && list) {
+        const clips = parseClips(new TextDecoder().decode(list));
+        for (const file of clips.clips.flatMap((c) => [c.file, c.peaks]).filter(Boolean)) {
+          const bytes = await backing.read(from, file);
+          if (!bytes) continue;
+          const out = await backing.openWrite(to, file);
+          try {
+            for (let at = 0; at < bytes.length; at += AUDIO_CHUNK) await out.write(bytes.subarray(at, at + AUDIO_CHUNK));
+            await out.close();
+          } catch (e) {
+            await out.abort();
+            throw e;
+          }
+        }
+        await backing.writeIndex(to, serializeClips(clips));
+      }
+      return null;
     } catch (e) {
-      this.notify(`The song’s takes didn’t come along: ${String(e)}. They’re still in the song in the trash.`);
+      console.error('copying takes and backing tracks failed', e);
+      return e instanceof Error ? e.message : String(e);
     }
   }
 
@@ -4199,6 +4285,9 @@ function sharedNote(song: Song, sectionId: string, beatPath: string, trackId: st
   const plays = (song.arrangement ?? song.sections.map((s) => s.id)).filter((id) => id === sectionId).length * (section?.repeat ?? 1);
   return plays > 1 && section ? `Section “${section.name}” plays ${plays} times. Edits change every time it plays.` : null;
 }
+
+/** Bytes of a backing track copied at a time. */
+const AUDIO_CHUNK = 4 << 20;
 
 /** Where the browser build keeps edits a closing tab had no time to save. */
 const UNSAVED_KEY = 'unsaved';

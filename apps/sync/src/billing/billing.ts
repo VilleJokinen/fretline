@@ -155,33 +155,51 @@ export class Billing {
     await this.schema();
     const existing = await this.purchase(u.id);
     if (existing && existing.updated > u.modified) return 'stale';
-    // A refunded Pro stays refunded: only a manual grant gives it back.
-    const status = existing?.product === 'pro' && existing.status === 'refunded' ? 'refunded' : u.status;
     const account = await this.resolve(u, existing);
-    const email = account ? null : normalBillingEmail(u.email);
+    // Events come in parallel and the account may be made meanwhile, so what is stored now is
+    // checked again in the writes: an older event changes nothing, a linked purchase stays linked,
+    // and a refunded Pro stays refunded (only a manual grant gives it back).
     await this.db.batch([
       [
         `INSERT INTO purchases (id, account, product, status, period_end, updated) VALUES (?, ?, ?, ?, ?, ?)
-         ON CONFLICT (id) DO UPDATE SET account = excluded.account, status = excluded.status,
-           period_end = excluded.period_end, updated = excluded.updated`,
+         ON CONFLICT (id) DO UPDATE SET account = COALESCE(account, excluded.account),
+           status = CASE WHEN product = 'pro' AND status = 'refunded' THEN status ELSE excluded.status END,
+           period_end = excluded.period_end, updated = excluded.updated
+         WHERE excluded.updated >= updated`,
         u.id,
         account,
         existing?.product ?? u.product,
-        status,
+        u.status,
         u.periodEnd,
         u.modified,
       ],
       [
-        `INSERT INTO purchase_links (purchase, customer, email) VALUES (?, ?, ?)
+        `INSERT INTO purchase_links (purchase, customer, email)
+         VALUES (?, ?, CASE WHEN (SELECT account FROM purchases WHERE id = ?) IS NULL THEN ? END)
          ON CONFLICT (purchase) DO UPDATE SET customer = COALESCE(excluded.customer, customer), email = excluded.email`,
         u.id,
         u.customer ?? null,
-        email,
+        u.id,
+        normalBillingEmail(u.email),
       ],
     ]);
-    if (existing?.account && existing.account !== account) await this.recompute(existing.account);
-    if (account) await this.recompute(account);
-    return account ? 'linked' : 'unlinked';
+    const stored = (await this.purchase(u.id))!;
+    let owner = stored.account;
+    if (!owner) {
+      // An account made since `resolve` looked, whose sign-in found nothing to claim yet.
+      owner = await this.resolve(u, stored);
+      if (!owner) return 'unlinked';
+      await this.db.batch(this.link(u.id, owner));
+    }
+    await this.recompute(owner);
+    return stored.updated > u.modified ? 'stale' : 'linked';
+  }
+
+  private link(purchase: string, account: string): Stmt[] {
+    return [
+      ['UPDATE purchases SET account = ? WHERE id = ? AND account IS NULL', account, purchase],
+      ['UPDATE purchase_links SET email = NULL WHERE purchase = ?', purchase],
+    ];
   }
 
   /** A purchase's status changes without a full update (a refund naming the order). */
@@ -205,36 +223,28 @@ export class Billing {
       )
     ).map((r) => r.purchase as string);
     if (!ids.length) return 0;
-    await this.db.batch(
-      ids.flatMap((id): Stmt[] => [
-        ['UPDATE purchases SET account = ? WHERE id = ? AND account IS NULL', account, id],
-        ['UPDATE purchase_links SET email = NULL WHERE purchase = ?', id],
-      ]),
-    );
-    await this.recompute(account);
+    // All in one transaction: a claimed purchase isn't looked at again at the next sign-in.
+    await this.db.batch([...ids.flatMap((id) => this.link(id, account)), this.recomputed(account)]);
     return ids.length;
   }
 
-  /** Set `pro` and `bands_until` from the account's purchases; bumps `ent_version` on change. */
-  async recompute(account: string): Promise<{ pro: boolean; bandsUntil: number | null }> {
-    const ps = await this.purchasesOf(account);
-    const pro = ps.some((p) => p.product === 'pro' && p.status === 'paid');
-    let bandsUntil: number | null = null;
-    for (const p of ps) {
-      if (p.product !== 'bands' || p.periodEnd === null) continue;
-      bandsUntil = Math.max(bandsUntil ?? 0, p.periodEnd);
-    }
-    const r = (await this.db.all('SELECT pro, bands_until FROM accounts WHERE id = ?', account))[0];
-    if (!r) return { pro, bandsUntil };
-    if ((r.pro === 1) !== pro || ((r.bands_until as number | null) ?? null) !== bandsUntil) {
-      await this.db.run(
-        'UPDATE accounts SET pro = ?, bands_until = ?, ent_version = ent_version + 1 WHERE id = ?',
-        pro ? 1 : 0,
-        bandsUntil,
-        account,
-      );
-    }
-    return { pro, bandsUntil };
+  /**
+   * Set `pro` and `bands_until` from the account's purchases; bumps `ent_version` on change. One
+   * statement, so two purchases recomputed at once can't write back each other's old answer.
+   */
+  private recomputed(account: string): Stmt {
+    const pro = "EXISTS (SELECT 1 FROM purchases WHERE account = accounts.id AND product = 'pro' AND status = 'paid')";
+    const bands = "(SELECT MAX(period_end) FROM purchases WHERE account = accounts.id AND product = 'bands')";
+    return [
+      `UPDATE accounts SET pro = ${pro}, bands_until = ${bands}, ent_version = ent_version + 1
+       WHERE id = ? AND (pro IS NOT ${pro} OR bands_until IS NOT ${bands})`,
+      account,
+    ];
+  }
+
+  async recompute(account: string): Promise<void> {
+    const [q, ...b] = this.recomputed(account);
+    await this.db.run(q, ...b);
   }
 
   /**

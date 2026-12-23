@@ -94,7 +94,7 @@
   }
   // Opening a song from the library shown over the score puts it away again.
   $effect(() => {
-    void app.current;
+    void app.opens;
     peek = false;
     hintLinger = false;
   });
@@ -196,11 +196,6 @@
         {/if}
       </div>
     {/if}
-    {#if !app.soundFontReady}
-      <div class="status">Loading sounds… {Math.round(app.soundFontProgress * 100)} %</div>
-    {:else if app.rendering && !app.score}
-      <div class="status">Rendering…</div>
-    {/if}
     {#if app.openDraft && !app.practiceMode}
       <DraftStrip {app} />
     {/if}
@@ -211,9 +206,10 @@
       <EditToolbar {app} />
       {#if app.editEmpty && app.settings.display.editorHint}<EditHint {app} />{/if}
       {#if app.inspectorOpen}<Lazy when load={() => import('./components/EditInspector.svelte')} props={{ app }} />{/if}
-    {:else if app.mode === 'play' && app.score && !app.loadError && !app.practiceMode && !phone && (app.settings.display.practiceHint || hintLinger)}
+    {:else if app.mode === 'play' && app.score && !app.loadError && !app.practiceMode && !(phone && height <= 500) && (app.settings.display.practiceHint || hintLinger)}
       <PracticeHint
         {app}
+        {phone}
         onDone={() => {
           hintLinger = true;
           app.updateSettings((s) => (s.display.practiceHint = false));
@@ -222,6 +218,15 @@
       />
     {/if}
     <div class="stage">
+      {#if app.soundFontFailed}
+        <div class="status failed" role="alert">
+          The sounds couldn't be loaded, so nothing can play yet. Check your connection. <button onclick={() => app.retrySounds()}>Try again</button>
+        </div>
+      {:else if !app.soundFontReady}
+        <div class="status">Loading sounds… {Math.round(app.soundFontProgress * 100)} %</div>
+      {:else if app.rendering && !app.score}
+        <div class="status">Rendering…</div>
+      {/if}
       {#if app.practiceMode}<Lazy when load={() => import('./components/StageView.svelte')} props={{ app }} />{/if}
       <ScoreView {app} />
       {#if app.view === 'highway' && !app.editing}
@@ -390,6 +395,13 @@
     background: var(--surface2);
     color: var(--text-dim);
   }
+  .status.failed {
+    left: 14px;
+    width: fit-content;
+    margin-left: auto;
+    color: var(--text);
+    border: 1px solid var(--danger);
+  }
   .problem {
     margin: 16px;
     padding: 12px 16px;
@@ -437,6 +449,7 @@
     gap: 12px;
   }
   .toast-action {
+    flex: none;
     font-weight: 600;
   }
   /* The transport can be two rows tall here, so toasts come from the top. */

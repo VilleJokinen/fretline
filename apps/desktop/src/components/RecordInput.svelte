@@ -58,7 +58,7 @@
   </header>
 
   {#if !rec.available}
-    <p class="hint">Recording works on songs in your library. Built-in examples can't hold takes; import or create a song first.</p>
+    <p class="hint">Demo songs can't hold recordings. Import or create a song first, or right-click this one in the library and make a copy.</p>
   {:else}
     <section>
       <label class="field">

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { Accounts } from '../src/accounts/accounts.ts';
 import { importSigner, newKeyPair } from '../src/accounts/cert.ts';
-import { d1 } from '../src/accounts/db.ts';
+import { d1, type D1Like } from '../src/accounts/db.ts';
 import { DevMailer } from '../src/accounts/mail.ts';
 import { ROOM_LIMITS, RoomIndex } from '../src/accounts/rooms.ts';
 import { Billing } from '../src/billing/billing.ts';
@@ -41,7 +41,7 @@ async function setup() {
   });
   const env = { ACCOUNTS, POLAR_WEBHOOK_SECRET: SECRET, POLAR_PRODUCTS: `${PRO}=pro` };
   let n = 0;
-  const deliver = async (body: string, o: { id?: string; secret?: string; ts?: number; sig?: string } = {}) => {
+  const deliver = async (body: string, o: { id?: string; secret?: string; ts?: number; sig?: string; env?: typeof env } = {}) => {
     const id = o.id ?? `msg_${++n}`;
     const ts = o.ts ?? Math.floor(now / 1000);
     const sig = o.sig ?? (await signWebhook(o.secret ?? SECRET, id, ts, body));
@@ -50,7 +50,7 @@ async function setup() {
       headers: { 'webhook-id': id, 'webhook-timestamp': String(ts), 'webhook-signature': sig, 'Content-Type': 'application/json' },
       body,
     });
-    const res = await handleBilling(req, ['api', 'billing', 'polar'], env, now);
+    const res = await handleBilling(req, ['api', 'billing', 'polar'], o.env ?? env, now);
     return { status: res.status, body: (await res.json()) as Record<string, unknown> };
   };
   const signIn = async (email = 'ville@example.com') => {
@@ -261,6 +261,118 @@ describe('Bands (subscription)', () => {
     const exp = await s.accounts.exportData((await s.accounts.session((await s.signIn()).token))!);
     expect((exp.purchases as unknown[]).length).toBe(2);
   });
+});
+
+describe('deliveries at the same time', () => {
+  /** The same database, with every call finishing after a random wait, as D1's do under parallel requests. */
+  function racyEnv(): typeof s.env {
+    const later = () => new Promise((r) => setTimeout(r, Math.random() * 3));
+    const real = s.env.ACCOUNTS;
+    type Prepared = ReturnType<D1Like['prepare']>;
+    const slow = (st: Prepared): Prepared & { real: Prepared } => ({
+      real: st,
+      bind: (...v) => slow(st.bind(...v)),
+      all: async <T>() => (await later(), st.all<T>()),
+      run: async () => (await later(), st.run()),
+    });
+    const ACCOUNTS = {
+      raw: real.raw,
+      prepare: (q: string) => slow(real.prepare(q)),
+      batch: async (stmts: Prepared[]) => (await later(), real.batch(stmts.map((x) => (x as ReturnType<typeof slow>).real))),
+    };
+    return { ...s.env, ACCOUNTS };
+  }
+  const E2 = at('2029-01-10T10:00:00Z');
+
+  test('a renewal and an older event of the same subscription: the renewal stays', async () => {
+    for (let i = 0; i < 60; i++) {
+      s = await setup();
+      const { account } = await s.signIn();
+      const env = racyEnv();
+      await Promise.all([
+        s.deliver(fixture('subscription.updated.renewal', account.id), { env }),
+        s.deliver(fixture('subscription.active', account.id), { env }),
+      ]);
+      expect((await s.ent(account.id)).bands_until).toBe(E2);
+    }
+  });
+
+  test('Pro and Bands bought together: both count', async () => {
+    for (let i = 0; i < 60; i++) {
+      s = await setup();
+      const { account } = await s.signIn();
+      const env = racyEnv();
+      await Promise.all([
+        s.deliver(fixture('order.paid', account.id), { env }),
+        s.deliver(fixture('subscription.active', account.id), { env }),
+      ]);
+      const e = await s.ent(account.id);
+      expect([e.pro, e.bands_until === null]).toEqual([1, false]);
+    }
+  });
+
+  test('a refund and the payment before it: refunded stays refunded', async () => {
+    for (let i = 0; i < 60; i++) {
+      s = await setup();
+      const { account } = await s.signIn();
+      const env = racyEnv();
+      await Promise.all([s.deliver(fixture('order.refunded', account.id), { env }), s.deliver(fixture('order.paid', account.id), { env })]);
+      expect((await s.ent(account.id)).pro).toBe(0);
+    }
+  });
+
+  test('the first sign-in while the purchase arrives: it is claimed whichever comes first', async () => {
+    for (let i = 0; i < 40; i++) {
+      s = await setup();
+      const env = racyEnv();
+      const account = 'abcdefghijklmnop';
+      const signIn = async () => {
+        await new Promise((r) => setTimeout(r, Math.random() * 6));
+        await s.db.run('INSERT INTO accounts (id, email, created) VALUES (?, ?, 1)', account, 'ville@example.com');
+        await new Billing(d1(env.ACCOUNTS), s.now).claim(account, 'ville@example.com');
+      };
+      await new Billing(s.db).schema();
+      await Promise.all([s.deliver(fixture('order.paid', null), { env }), signIn()]);
+      expect((await s.ent(account)).pro).toBe(1);
+    }
+  });
+});
+
+test('the database fails while a purchase is claimed: the next sign-in still gets Pro', async () => {
+  await s.deliver(fixture('order.paid', null));
+  const real = s.db;
+  await real.run('INSERT INTO accounts (id, email, created) VALUES (?, ?, 1)', 'abcdefghijklmnop', 'ville@example.com');
+  let writes = 0;
+  // Dies after the first write it makes.
+  const dying = {
+    all: async (q: string, ...b: (string | number | null)[]) => {
+      if (writes > 0) throw new Error('D1 is down');
+      return real.all(q, ...b);
+    },
+    run: async (q: string, ...b: (string | number | null)[]) => {
+      if (writes++ > 0) throw new Error('D1 is down');
+      return real.run(q, ...b);
+    },
+    batch: async (stmts: Parameters<typeof real.batch>[0]) => {
+      if (!/CREATE/.test(stmts[0]![0]) && writes++ > 0) throw new Error('D1 is down');
+      return real.batch(stmts);
+    },
+  };
+  await new Billing(dying, s.now).claim('abcdefghijklmnop', 'ville@example.com').catch(() => {});
+  const { account } = await s.signIn('ville@example.com');
+  expect(account.pro).toBe(true);
+});
+
+test('a product the server didn’t know yet: sent again after the fix, it counts', async () => {
+  const { account } = await s.signIn();
+  const products = s.env.POLAR_PRODUCTS;
+  s.env.POLAR_PRODUCTS = '';
+  const body = fixture('order.paid', account.id).replace(/"entitlement": "[a-z]+"/g, '"x": "y"');
+  expect((await s.deliver(body, { id: 'msg_again' })).body.outcome).toBe('ignored:product');
+  s.env.POLAR_PRODUCTS = products;
+  // Polar's "redeliver" sends the same webhook-id.
+  expect((await s.deliver(body, { id: 'msg_again' })).body.outcome).toBe('linked');
+  expect((await s.ent(account.id)).pro).toBe(1);
 });
 
 describe('housekeeping', () => {

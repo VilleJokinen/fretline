@@ -7,6 +7,16 @@ import type { Json } from './keys.ts';
 /** Bumped when the keyed model or its repair changes; older clients may view but not edit. */
 export const LIVE_PROTOCOL = 1;
 
+/** What the server takes in one batch. The app checks it before sending: a longer message has no answer that names its batch. */
+export const BATCH_LIMITS = {
+  ops: 50_000,
+  /** Length of the ops as JSON. */
+  json: 4_000_000,
+} as const;
+
+/** Why a batch over a size limit is refused, for "An edit didn’t go through: …". */
+export const BATCH_TOO_BIG = 'It changes too much at once. Make the change in smaller parts, a few sections or one track at a time.';
+
 export type Role = 'owner' | 'editor' | 'viewer';
 
 export interface Member {

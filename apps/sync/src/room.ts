@@ -7,6 +7,8 @@
 // client flattens the same keys with the same song-core and so shows the same song.
 
 import {
+  BATCH_LIMITS,
+  BATCH_TOO_BIG,
   LIVE_PROTOCOL,
   validOp,
   type Json,
@@ -29,9 +31,9 @@ export interface Sql {
 
 export const LIMITS = {
   /** Ops in one batch (a large paste or a whole-song rewrite by Claude). */
-  batchOps: 50_000,
+  batchOps: BATCH_LIMITS.ops,
   /** Bytes of one batch's ops as JSON. */
-  batchBytes: 4_000_000,
+  batchBytes: BATCH_LIMITS.json,
   /**
    * UTF-8 bytes of one batch's row in the edit log: its ops and what they replace. Cloudflare stores
    * at most 8 MB in a row (https://developers.cloudflare.com/durable-objects/platform/limits/, read
@@ -56,6 +58,9 @@ export const LIMITS = {
   /** The latest batches of a song are always kept, however old: what a reconnecting client catches up from. */
   keepBatches: 2_000,
 } as const;
+
+/** Batches smaller than this in all are always sent as they are, however small the song. */
+const CATCH_UP_BYTES = 100_000;
 
 export interface RoomOptions {
   /** People in the room at most (MEMBERS_PER_ROOM). */
@@ -398,7 +403,11 @@ export class Room {
    */
   accountDeleted(account: string): { member: string | null; owner: string | null; empty: boolean } {
     const m = this.memberByAccount(account);
-    if (!m) return { member: null, owner: null, empty: false };
+    if (!m) {
+      // Already gone (a retry): the accounts index may not have heard who took over.
+      const now = this.sql.exec("SELECT id FROM members WHERE role = 'owner'")[0];
+      return { member: null, owner: (now?.id as string | undefined) ?? null, empty: false };
+    }
     let owner: string | null = null;
     if (m.role === 'owner') {
       const next = this.sql.exec(
@@ -416,11 +425,16 @@ export class Room {
     return { member: m.id, owner, empty: false };
   }
 
-  /** Remove a member (the owner removes anyone else; anyone removes themselves). Their keys stop working. */
+  /**
+   * Remove a member (the owner removes anyone else; anyone removes themselves). Their keys stop
+   * working, and so do the open invites when the owner removed them: a new link lets them back in.
+   */
   removeMember(by: Member, id: string): void {
     if (id !== by.id && by.role !== 'owner') throw new RoomError(403, 'Only the owner can remove others.');
     if (id === by.id && by.role === 'owner') throw new RoomError(400, 'The owner deletes the room instead of leaving.');
     this.sql.tx(() => {
+      // The band's links are in its chat, which the person being put out has read.
+      if (id !== by.id) this.sql.exec('DELETE FROM invites');
       this.sql.exec('DELETE FROM devices WHERE member = ?', id);
       this.sql.exec('DELETE FROM members WHERE id = ?', id);
     });
@@ -432,9 +446,14 @@ export class Room {
     return { ...by, name: profile.name, color: profile.color };
   }
 
+  /** Checked before a room's recordings go, which come first (room-api.ts). */
+  mayDelete(by: Member): void {
+    if (by.role !== 'owner') throw new RoomError(403, 'Only the owner can delete this.');
+  }
+
   /** Delete everything (the owner; null when the Worker deletes a room nobody can take over). */
   deleteAll(by: Member | null): void {
-    if (by && by.role !== 'owner') throw new RoomError(403, 'Only the owner can delete this.');
+    if (by) this.mayDelete(by);
     this.sql.tx(() => {
       for (const t of ['meta', 'members', 'devices', 'invites', 'songs', 'state', 'log']) this.sql.exec(`DELETE FROM ${t}`);
     });
@@ -486,9 +505,14 @@ export class Room {
     });
   }
 
+  /** Checked before a song's recordings go, which come first (room-api.ts). */
+  mayRemoveSong(by: Member | null): void {
+    if (by?.role === 'viewer') throw new RoomError(403, 'Viewers cannot remove songs.');
+  }
+
   /** `by` null: the operator, on a report (docs/36). */
   removeSong(by: Member | null, id: string): void {
-    if (by?.role === 'viewer') throw new RoomError(403, 'Viewers cannot remove songs.');
+    this.mayRemoveSong(by);
     this.sql.tx(() => {
       for (const t of ['state', 'log']) this.sql.exec(`DELETE FROM ${t} WHERE song = ?`, id);
       this.sql.exec('DELETE FROM songs WHERE id = ?', id);
@@ -511,7 +535,7 @@ export class Room {
     if (seq === null) return [{ t: 'song', id: song, removed: true }];
     if (have > 0 && have === seq) return [];
     // Batches older than the floor were pruned: a client further behind gets a snapshot.
-    if (have > 0 && have < seq && seq - have <= LIMITS.catchUpBatches && have >= this.floorOf(song)) {
+    if (have > 0 && have < seq && seq - have <= LIMITS.catchUpBatches && have >= this.floorOf(song) && !this.farBehind(song, have)) {
       return this.sql
         .exec('SELECT * FROM log WHERE song = ? AND seq > ? ORDER BY seq', song, have)
         .map((r) => ({ t: 'batch' as const, song, b: this.toSequenced(r) }));
@@ -520,6 +544,15 @@ export class Room {
     for (const r of this.sql.exec('SELECT k, v FROM state WHERE song = ? ORDER BY k', song))
       keys[r.k as string] = JSON.parse(r.v as string) as Json;
     return [{ t: 'snapshot', song, seq, keys }];
+  }
+
+  /**
+   * Whether the batches since `have` are more to send than the song itself (whole-song rewrites, one
+   * after another). The log can be larger than the memory a room has, and reading it would end it.
+   */
+  private farBehind(song: string, have: number): boolean {
+    const n = Number(this.sql.exec('SELECT SUM(length(ops)) AS n FROM log WHERE song = ? AND seq > ?', song, have)[0]!.n);
+    return n > CATCH_UP_BYTES && n > Number(this.sql.exec('SELECT bytes FROM songs WHERE id = ?', song)[0]!.bytes);
   }
 
   private toSequenced(r: Row): Sequenced {
@@ -553,10 +586,11 @@ export class Room {
       return reject(
         by.role === 'viewer' ? 'Viewers cannot edit.' : !this.writable ? READ_ONLY : `Update ${PRODUCT_NAME} to edit this song.`,
       );
-    if (!Array.isArray(b.ops) || b.ops.length === 0 || b.ops.length > LIMITS.batchOps) return reject('Bad batch size.');
+    if (!Array.isArray(b.ops) || b.ops.length === 0) return reject('Bad batch size.');
+    if (b.ops.length > LIMITS.batchOps) return reject(BATCH_TOO_BIG);
     const ops = b.ops as Op[];
     const text = JSON.stringify(ops);
-    if (text.length > LIMITS.batchBytes) return reject('Batch too large.');
+    if (text.length > LIMITS.batchBytes) return reject(BATCH_TOO_BIG);
     for (const op of ops) {
       if (!op || typeof op !== 'object' || typeof op.k !== 'string' || Object.keys(op).some((x) => x !== 'k' && x !== 'v') || !validOp(op))
         return reject('Bad op.');
@@ -583,8 +617,7 @@ export class Room {
       const prevText = JSON.stringify([...prev]);
       const authorText = JSON.stringify(author);
       // `prev` can be far larger than the ops: deleting a bar is one short op per note it held.
-      if ([song, id, authorText, text, prevText].reduce((n, s) => n + utf8Bytes(s), 0) > LIMITS.logRowBytes)
-        return reject('It changes too much at once. Make the change in smaller parts, a few sections or one track at a time.');
+      if ([song, id, authorText, text, prevText].reduce((n, s) => n + utf8Bytes(s), 0) > LIMITS.logRowBytes) return reject(BATCH_TOO_BIG);
       const logBytes = Number(row.logBytes) + text.length + prevText.length;
       if (logBytes > LIMITS.logBytes) return reject('This song’s history is full. Make a copy and share that instead.');
       for (const op of ops) {
@@ -654,8 +687,12 @@ export class Room {
       throw new RoomError(410, `That version is older than the history kept (${Math.round(this.historyMs / 86_400_000)} days).`);
     const keys = new Map<string, string>();
     for (const r of this.sql.exec('SELECT k, v FROM state WHERE song = ?', song)) keys.set(r.k as string, r.v as string);
-    for (const r of this.sql.exec('SELECT prev FROM log WHERE song = ? AND seq > ? ORDER BY seq DESC', song, seq))
-      for (const [k, v] of JSON.parse(r.prev as string) as [string, string | null][]) {
+    // One batch at a time: a long history doesn't fit in memory.
+    for (let s = now; s > seq; s--)
+      for (const [k, v] of JSON.parse(this.sql.exec('SELECT prev FROM log WHERE song = ? AND seq = ?', song, s)[0]!.prev as string) as [
+        string,
+        string | null,
+      ][]) {
         if (v === null) keys.delete(k);
         else keys.set(k, v);
       }

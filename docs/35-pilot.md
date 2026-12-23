@@ -11,7 +11,7 @@ Thanks for trying this. You write and practise songs together: everyone in the b
 - **Windows 10 or 11:** run the installer you were sent. Windows may warn about a new app: choose **More info → Run anyway**.
 - **Mac, Linux, or nothing to install:** open the browser version from the link you were sent, in a recent Chrome, Edge, Firefox or Safari. It is the same app with [a few limits](32-browser-version.md#what-the-browser-version-cant-do).
 
-Look around with a demo song first: **Space** plays, and clicking a section name (Intro, Verse…) loops it. This needs no account.
+Look around with a demo song first: **Space** plays; click a section name (Intro, Verse…) and press **Loop** to repeat it, and **−** slows it down. This needs no account.
 
 ### 2. Start the band (one person)
 
@@ -27,7 +27,7 @@ To add another song later, use **Make shared** on it and choose your band.
 
 ### 4. Write together
 
-Press **Ctrl+2** (Edit), pick a track, click where the note goes and type the fret. Bandmates see it as you type. The **Band** button at the top shows who is here and what changed lately, and right-clicking a bar lets you leave a note on it. **Ctrl+Z** undoes your own changes, not your bandmates'.
+Press **Ctrl+2** (Edit), pick a track, click where the note goes and type the fret. Bandmates see it as you type. The **Band** button at the top shows who is here and what changed lately, and right-clicking a bar lets you leave a note on it. **Ctrl+Z** undoes your own changes, not your bandmates'. A phone plays the song and takes notes (**⋮ → Notes from the band**); editing needs a tablet or a computer.
 
 ### 5. Record and share a take
 

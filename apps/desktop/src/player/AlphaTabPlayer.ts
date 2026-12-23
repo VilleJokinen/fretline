@@ -454,7 +454,8 @@ export class AlphaTabPlayer {
       void this.swapEngineSoundFont(data);
       return;
     }
-    this.api.resetSoundFonts();
+    // Not `append`, so it replaces the old bank. `resetSoundFonts` first would report "loaded" for the
+    // emptied one, and the app would offer to play before the new sounds are in.
     this.api.loadSoundFont(data ?? SOUNDFONT_URL, false);
   }
 
