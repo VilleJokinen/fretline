@@ -1,3 +1,4 @@
+import { pressesControl } from './platform/focus.ts';
 /**
  * Application controller: owns settings, library, the player and transport
  * state. Svelte components read the reactive fields and call methods.
@@ -9,7 +10,6 @@ import { ContextMenuState } from './menus/contextMenu.svelte.ts';
 import { editBarMenu, editNoteMenu, type EditMenuHost } from './menus/edit.ts';
 import type { MenuItem } from './menus/menu.ts';
 import { setFullscreen } from './platform/fullscreen.ts';
-import { pressesControl } from './platform/focus.ts';
 import { SMALL_SCREEN_EDIT } from './platform/screen.ts';
 import {
   aggregateStats,

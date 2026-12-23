@@ -93,24 +93,6 @@
     if (narrow) peek = !peek;
     else app.run('toggleLibrary');
   }
-  /** Escape puts away the library shown over the score, rather than stopping playback behind it. */
-  function closeDrawer(e: KeyboardEvent): boolean {
-    const el = e.target as HTMLElement | null;
-    if (e.key !== 'Escape' || e.defaultPrevented || !narrow || !peek) return false;
-    if (el?.closest('input, select, textarea, dialog, [data-own-keys], [role="menu"]') || document.querySelector('dialog[open]')) return false;
-    if (app.contextMenu.current) return false;
-    e.preventDefault();
-    peek = false;
-    document.querySelector<HTMLElement>('.topbar button')?.focus();
-    return true;
-  }
-  // Leaving Practice mode or Tracks takes the button that did it away: on to the score.
-  let shownMode = '';
-  $effect(() => {
-    const now = `${app.mode} ${app.practiceMode}`;
-    if (shownMode && now !== shownMode) focusAfterDialog();
-    shownMode = now;
-  });
   // Opening a song from the library shown over the score puts it away again.
   $effect(() => {
     void app.opens;
@@ -133,6 +115,25 @@
     if (e.defaultPrevented || e.shiftKey || keepsNativeMenu(e.target)) return;
     if (isTauri() && !import.meta.env.DEV) e.preventDefault();
   }
+
+  /** Escape puts away the library shown over the score, rather than stopping playback behind it. */
+  function closeDrawer(e: KeyboardEvent): boolean {
+    const el = e.target as HTMLElement | null;
+    if (e.key !== 'Escape' || e.defaultPrevented || !narrow || !peek) return false;
+    if (el?.closest('input, select, textarea, dialog, [data-own-keys], [role="menu"]') || document.querySelector('dialog[open]')) return false;
+    if (app.contextMenu.current) return false;
+    e.preventDefault();
+    peek = false;
+    document.querySelector<HTMLElement>('.topbar button')?.focus();
+    return true;
+  }
+  // Leaving Practice mode or Tracks takes the button that did it away: on to the score.
+  let shownMode = '';
+  $effect(() => {
+    const now = `${app.mode} ${app.practiceMode}`;
+    if (shownMode && now !== shownMode) focusAfterDialog();
+    shownMode = now;
+  });
 
   function onDrop(e: DragEvent) {
     e.preventDefault();
