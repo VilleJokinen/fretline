@@ -70,6 +70,7 @@ export async function accountsFor(env: AccountsEnv, blobs: Blobs | null = null):
     ipSalt: await sha256(`ip:${env.ENTITLEMENT_KEY ?? s.publicKey}`),
     appName: env.APP_NAME || PRODUCT_NAME,
     mailPerDay: Number(env.MAIL_PER_DAY) || undefined,
+    hasPurchase: (email) => new Billing(db).hasUnclaimed(email),
     forgetPurchases: (id) => new Billing(db).forgetAccount(id),
   });
 }

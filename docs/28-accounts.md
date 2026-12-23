@@ -233,6 +233,8 @@ Rooms made before D3 have no owner account. The first time their owner opens one
 |---|---|---|
 | Per email | 3 per 15 minutes, 10 per day | Stops mail-bombing one inbox |
 | Per IP (hashed) | 10 per hour | Stops one machine spraying addresses |
+| Per network (IPv4 /24, IPv6 /48; hashed) | 30 per day, of which 10 for new addresses | One subscriber or host with many addresses counts as one |
+| New addresses, together | Two thirds of the server's day | People with an account or a purchase can still sign in when the rest is used up |
 | Whole server | 90 per day (config `MAIL_PER_DAY`; Resend's free plan stops at 100) | Caps cost and protects the sending domain's reputation if the per-IP limit is dodged with many IPs |
 | Code tries | 5 per code, then the code is dead | 5 guesses in 1,000,000 per code; with 10 codes a day, a guesser's odds are 1 in 20,000 a day per inbox, and they also need the user to keep asking for codes |
 | Verify per IP | 30 per hour | Stops spraying guesses across many emails |
