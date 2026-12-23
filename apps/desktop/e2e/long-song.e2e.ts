@@ -66,6 +66,8 @@ test('Play right after a note plays that note, from the caret', async ({ page })
   await expect.poll(() => app(page, (a) => a.heard.length)).toBeGreaterThan(0);
   expect(await app(page, (a) => a.heard)).toContainEqual([1, pitch.pitch]);
   await app(page, (a) => a.playPause());
+  // The player says it stopped a moment later; before that, playPause pauses again.
+  await expect.poll(() => app(page, (a) => a.playing)).toBe(false);
   // Edited while it plays: every track is there at once, and it plays on.
   await app(page, (a) => a.playPause());
   await expect.poll(() => app(page, (a) => a.playing)).toBe(true);
