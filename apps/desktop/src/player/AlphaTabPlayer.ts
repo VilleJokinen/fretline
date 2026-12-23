@@ -42,6 +42,28 @@ export interface FileInfo {
   artist: string;
 }
 
+/** The file would take longer to play than any song: opening it would fill the memory. */
+export class TooLongError extends Error {}
+
+/** Beats a file may play, repeats included: far above any real song (at 120 bpm, a day and more). */
+const MAX_PLAYED_BEATS = 200_000;
+
+/**
+ * How many beats the score plays with its repeats, or a little more. Counted without playing it
+ * through: a file can ask for any number of repeats, one inside another too, and any beats in a bar.
+ */
+function playedBeats(score: alphaTab.model.Score): number {
+  const groups = new Set(score.masterBars.map((b) => b.repeatGroup).filter((g) => g?.closings.length));
+  const passes = score.masterBars.map(() => 1);
+  for (const g of groups) {
+    const counts = g.closings.map((c) => Math.max(1, c.repeatCount));
+    // Alternate endings share one count; other closings each repeat all that came before them.
+    const times = g.masterBars.some((b) => b.alternateEndings) ? Math.max(...counts) : counts.reduce((n, c) => n * c, 1);
+    for (let i = g.opening!.index; i <= g.closings.at(-1)!.index; i++) passes[i]! *= times;
+  }
+  return score.masterBars.reduce((n, b, i) => n + passes[i]! * Math.max(1, b.timeSignatureNumerator), 0);
+}
+
 /**
  * Parse an import file the way the player will, without rendering it, so a
  * file alphaTab can't read is rejected at the door (docs/01 principle 2)
@@ -59,6 +81,7 @@ export function inspectFile(format: 'atex' | 'gp' | 'musicxml', bytes: Uint8Arra
     score = alphaTab.importer.ScoreLoader.loadScoreFromBytes(bytes, settings);
   }
   if (!score.tracks.length || !score.masterBars.length) throw new Error('the file has no tracks or bars');
+  if (playedBeats(score) > MAX_PLAYED_BEATS) throw new TooLongError('far too long to play: its repeats or bar lengths are damaged');
   return { title: score.title.trim(), artist: score.artist.trim() };
 }
 

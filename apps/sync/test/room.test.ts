@@ -294,6 +294,20 @@ describe('ordering', () => {
     expect(b.take('presence')[0]!.member).toBe(s.owner.id);
   });
 
+  test('an edit whose predecessor the server doesn’t have is dropped, not ordered ahead of it', async () => {
+    const s = await setup();
+    const a = await s.connect(s.ownerKey);
+    a.inbox = [];
+    const send = (id: string, after?: string) =>
+      s.hub.message(a, JSON.stringify({ t: 'ops', song: 'song1', batch: { id, ops: [{ k: 'meta/title', v: id }] }, after }));
+    await send('b2', 'b1');
+    expect(a.take('error').map((e) => e.code)).toEqual(['rate']);
+    expect(s.room.seqOf('song1')).toBe(0);
+    await send('b1');
+    await send('b2', 'b1');
+    expect(a.take('batch').map((m) => m.b.id)).toEqual(['b1', 'b2']);
+  });
+
   test('a flood of messages is rate limited', async () => {
     const s = await setup();
     const a = await s.connect(s.ownerKey);

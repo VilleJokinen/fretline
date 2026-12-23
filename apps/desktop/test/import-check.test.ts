@@ -41,4 +41,32 @@ describe('checkImport', () => {
     expect(await checkImport('empty.gp', new Uint8Array())).toEqual({ ok: false, reason: 'the file is empty' });
     expect((await checkImport('song.mp3', text('x'))).ok).toBe(false);
   });
+
+  describe('files that would play for ever', () => {
+    // Opening such a song fills the memory, and the app opens the last song again at every start.
+    const xml = (times: string, beats = '4', more = '') =>
+      text(
+        `<?xml version="1.0"?><score-partwise version="3.1"><part-list><score-part id="P1"><part-name>G</part-name></score-part></part-list><part id="P1">
+        <measure number="1"><attributes><divisions>1</divisions><time><beats>${beats}</beats><beat-type>4</beat-type></time></attributes>
+        <barline location="left"><repeat direction="forward"/></barline><note><rest/><duration>4</duration></note></measure>${more}
+        <measure number="2"><note><rest/><duration>4</duration></note><barline location="right"><repeat direction="backward" times="${times}"/></barline></measure></part></score-partwise>`,
+      );
+
+    test('a repeat count in the millions, in one repeat or multiplied', async () => {
+      const closing =
+        '<measure number="9"><note><rest/><duration>4</duration></note><barline location="right"><repeat direction="backward" times="250"/></barline></measure>';
+      for (const bytes of [xml('100000000'), xml('250', '4', closing.repeat(3)), text('\\track "G" . \\ro \\rc 100000000 0.1.1')]) {
+        const r = await checkImport(bytes[0] === 60 ? 'x.musicxml' : 'x.atex', bytes);
+        expect(r).toMatchObject({ ok: false, reason: expect.stringContaining('far too long to play') as unknown as string });
+      }
+    });
+
+    test('a bar with millions of beats', async () => {
+      expect(await checkImport('x.musicxml', xml('1', '100000000'))).toMatchObject({ ok: false });
+    });
+
+    test('ordinary repeats, even many, are fine', async () => {
+      expect((await checkImport('x.musicxml', xml('999'))).ok).toBe(true);
+    });
+  });
 });

@@ -271,7 +271,7 @@ function setup() {
       host.entries = await library.list();
     },
   };
-  for (const k of ['backupBundle', 'restoreBundle', 'bundleInMemory', 'importBundle', 'readTakes', 'readBacking'])
+  for (const k of ['backupBundle', 'restoreBundle', 'bundleInMemory', 'importBundle', 'readTakes', 'readBacking', 'audioFiles'])
     host[k] = (...a: unknown[]) => P[k]!.apply(host, a);
   const session = new BackupSession(host as never, new MemoryStore());
   const refresh = async () => void (host.entries = await library.list());
@@ -319,6 +319,30 @@ describe('backing up the library', () => {
     await b.session.restore(new Blob([a.library.saved[0]!.bytes as Uint8Array<ArrayBuffer>]));
     expect(b.messages.at(-1)).toBe('Restored 0 songs, 2 already in the library.');
     expect(await b.library.list()).toHaveLength(2);
+  });
+
+  test('a song the library has without its takes comes back with them', async () => {
+    const a = setup();
+    // The same file imported twice, and played along to in the second one.
+    await addSong(a, 'First');
+    await addSong(a, 'First', ['T1']);
+    await a.refresh();
+    await a.session.backupAll();
+    const file = () => new Blob([a.library.saved[0]!.bytes as Uint8Array<ArrayBuffer>]);
+
+    const b = setup();
+    await b.session.restore(file());
+    expect([...b.recorderBackend.files.keys()].filter((k) => k.endsWith('/T1.wav'))).toHaveLength(1);
+
+    // The browser's data was cleared, and the song imported by hand before the restore.
+    const c = setup();
+    await addSong(c, 'First');
+    await c.refresh();
+    await c.session.restore(file());
+    expect(c.messages.at(-1)).toBe('Restored 1 song, 1 already in the library.');
+    expect([...c.recorderBackend.files.keys()].filter((k) => k.endsWith('/T1.wav'))).toHaveLength(1);
+    await c.session.restore(file());
+    expect(c.messages.at(-1)).toBe('Restored 0 songs, 2 already in the library.');
   });
 
   test('without audio, the backup holds the songs only', async () => {
