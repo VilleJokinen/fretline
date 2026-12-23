@@ -86,6 +86,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 ### Fixed
 
 - Desktop app: a settings file or other saved file that was damaged, or re-saved by an editor that adds a byte order mark, no longer gets silently replaced by defaults: the mark is ignored, and a copy named `.damaged` is kept of anything that still can't be read. Practice recorded right after a crash is no longer lost.
+- A loop cleared right after it was set, for example with Shift+L, no longer comes back.
 - The browser version works offline after one visit: songs play, and Settings, Tracks and the other windows open. If the sounds aren't there yet, it says so instead of showing the song as playing in silence.
 - Shared songs: a very fast burst of edits is no longer partly held back until the next reconnect. What the server turned away goes again by itself a moment later, in the same order.
 - Hints inside empty text boxes and the record dots in Tracks are easier to see, in both themes. Radio buttons and tick boxes use the app's colour.

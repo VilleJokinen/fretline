@@ -14,6 +14,7 @@ import { ScoreBuilder, sendOnlyDrawn } from './scoreBuilder.ts';
 import type { SpessaEngine, EngineTrack } from './spessaEngine.ts';
 import { tabStringColor } from '../views/stringColors.ts';
 import { buildNoteTrack, type NoteTrack, type RawBeat, type RawPlayedBar } from '../views/noteTrack.ts';
+import { SentRanges } from './ownRanges.ts';
 import { buildTimeline, interpolationFraction, tickInPass, type RawBar, type Timeline } from './timeline.ts';
 
 export const SOUNDFONT_URL = '/soundfont/sonivox.sf2';
@@ -224,6 +225,7 @@ export class AlphaTabPlayer {
   private timeline: Timeline | null = null;
   /** Range last set through setLoop, to tell our own range events from user drags. */
   private appliedRange: { startTick: number; endTick: number } | null = null;
+  private sentRanges = new SentRanges();
 
   readonly onReady = new Emitter<void>();
   readonly onSoundFontProgress = new Emitter<number>();
@@ -327,6 +329,7 @@ export class AlphaTabPlayer {
       const r = e.playbackRange ? { startTick: e.playbackRange.startTick, endTick: e.playbackRange.endTick } : null;
       // Setting playbackRange ourselves fires this event too; only report user selections,
       // otherwise loop → setLoop → event → loop spins forever.
+      if (r && this.sentRanges.takeEcho(r)) return;
       const own = this.appliedRange;
       if (r === null ? own === null : own !== null && own.startTick === r.startTick && own.endTick === r.endTick) return;
       this.onRangeSelected.emit(r);
@@ -742,6 +745,7 @@ export class AlphaTabPlayer {
       const r = new alphaTab.synth.PlaybackRange();
       r.startTick = range.startTick;
       r.endTick = range.endTick;
+      this.sentRanges.add(range);
       this.api.playbackRange = r;
     } else {
       this.api.playbackRange = null;
