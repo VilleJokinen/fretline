@@ -29,6 +29,7 @@
   } from '../runtime/connect.ts';
   import AboutSection from './AboutSection.svelte';
   import BackupSection from './BackupSection.svelte';
+  import CloudBackupSection from './CloudBackupSection.svelte';
   import ExtensionHelp from './ExtensionHelp.svelte';
   import HelpSection from './HelpSection.svelte';
   import type { App } from '../app.svelte.ts';
@@ -92,7 +93,6 @@
   // Account forms (docs/28 §10).
   const account = $derived(app.account);
   const cloud = $derived(app.cloudBackup);
-  const fmtBytes = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
   let accountEmail = $state('');
   let accountCode = $state('');
   let deleteCode = $state('');
@@ -799,26 +799,7 @@
             <button onclick={() => void account.signOut(true)} disabled={account.busy}>Sign out everywhere</button>
             <button onclick={() => void account.downloadData()} disabled={account.busy}>Download my data</button>
           </div>
-          <h4>Cloud backup</h4>
-          {#if cloud.available || cloud.lastBackup}
-            <div class="row">
-              <span class="text">
-                <span class="lbl">{cloud.lastBackup ? `Last backup ${new Date(cloud.lastBackup).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}` : 'Not backed up yet'}</span>
-                <span class="sub">
-                  Your own songs are backed up when they change{cloud.quota ? ` · ${fmtBytes(cloud.used)} of ${fmtBytes(cloud.quota)} used` : ''}.
-                  Examples and shared songs are not.
-                </span>
-              </span>
-            </div>
-            <div class="actions">
-              <button onclick={() => void cloud.backupNow()} disabled={cloud.busy || !cloud.available}>Back up now</button>
-              <button onclick={() => void cloud.restore()} disabled={cloud.busy}>Restore</button>
-            </div>
-          {:else}
-            <p class="sub">With Pro or Bands, your own songs are backed up to the server, so a new computer or a cleared browser gets them back.</p>
-          {/if}
-          {#if cloud.error}<p class="warn" role="alert">{cloud.error}</p>{/if}
-          {#if cloud.notice}<p class="ok" role="status">{cloud.notice}</p>{/if}
+          <CloudBackupSection {cloud} open={app.settingsOpen} />
           <h4>Delete account</h4>
           {#if bandsActive}
             <!-- The store bills Bands on its own: deleting the account here doesn't stop the renewal. -->
@@ -892,7 +873,7 @@
         {#if account.notice}<p class="ok" role="status">{account.notice}</p>{/if}
         <h4>Privacy</h4>
         <p class="sub">
-          The server keeps your email address, what you own, the devices you signed in on and, with Pro or Bands, the backup of your songs, in the EU. Sign-in mail is sent through Resend. Download your
+          The server keeps your email address, what you own, the devices you signed in on and, with Pro or Bands and cloud backup on, copies of your songs, in the EU. Sign-in mail is sent through Resend. Download your
           data or delete your account here at any time.
         </p>
       {:else if current === 'sharing'}
@@ -958,7 +939,7 @@
         <p class="sub">
           Shared songs, their takes and edit history are kept on the sync server you set above, in the EU, until the song’s owner deletes it. Your name and
           colour are shown to bandmates. Leaving a shared song takes you out of its band and all the band’s songs; when the owner removes a song, it goes for everyone with its takes and history.
-          Personal songs never leave your device.
+          Your own songs aren’t shared with anyone; with cloud backup on, copies are kept in your account (Settings → Account).
         </p>
       {:else if current === 'shortcuts'}
         <div class="inline">

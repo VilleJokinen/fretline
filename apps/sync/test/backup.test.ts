@@ -85,6 +85,52 @@ describe('songs', () => {
     const got = await backups.getSong(me, 'A1');
     expect(new TextDecoder().decode(got.data)).toBe('{"a":1}');
     expect((await backups.list(me)).canWrite).toBe(false);
+    await backups.deleteSong(me, 'A1');
+    expect((await backups.list(me)).songs[0]!.deleted).toBe(now);
+  });
+
+  test('deleting everything needs no plan, touches one account, and keeps songs restorable for 30 days', async () => {
+    const a = await signIn('a@example.com');
+    const b = await signIn('b@example.com');
+    for (const u of [a, b]) {
+      await grant(await u.me(), { pro: true });
+      await backups.putSong(await u.me(), 'S1', song('one'));
+      await backups.putSong(await u.me(), 'S2', song('two'));
+      await backups.putTake(await u.me(), 'S1', 't1', {}, enc('RIFF'), 4);
+    }
+    await backups.deleteSong(await a.me(), 'S2');
+    const first = now;
+    now += DAY;
+    await grant(await a.me(), { pro: false });
+    await backups.deleteSongs(await a.me());
+    const l = await backups.list(await a.me());
+    // A song deleted earlier keeps its own date.
+    expect(Object.fromEntries(l.songs.map((s) => [s.id, s.deleted]))).toEqual({ S1: now, S2: first });
+    expect(l.takes).toHaveLength(0);
+    expect(new TextDecoder().decode((await backups.getSong(await a.me(), 'S1')).data)).toBe('one');
+    const other = await backups.list(await b.me());
+    expect(other.songs.every((s) => s.deleted === null)).toBe(true);
+    expect(other.takes).toHaveLength(1);
+    now += 31 * DAY;
+    await backups.purge();
+    expect((await backups.list(await a.me())).songs).toHaveLength(0);
+    expect((await backups.list(await b.me())).songs).toHaveLength(2);
+    expect(blobs.map.size).toBe(3);
+  });
+
+  test('the purge clears more than one batch in a run', async () => {
+    const u = await signIn();
+    const me = await u.me();
+    await backups.list(me);
+    for (let i = 0; i < 2300; i++)
+      await db.run(
+        `INSERT INTO backup_songs (account, id, title, format, file_name, hash, bytes, updated, deleted)
+         VALUES (?, ?, 'T', 'json', 't.json', 'h', 1, 1, 1)`,
+        me.account.id,
+        `S${i}`,
+      );
+    await backups.purge();
+    expect((await backups.list(me)).songs).toHaveLength(0);
   });
 
   test('Bands within its 7-day grace can write; after it cannot', async () => {
@@ -214,6 +260,7 @@ describe('HTTP', () => {
   test('every call needs a session', async () => {
     for (const [m, p] of [
       ['GET', ''],
+      ['DELETE', ''],
       ['PUT', '/songs/A1'],
       ['GET', '/songs/A1'],
       ['DELETE', '/songs/A1'],
@@ -258,6 +305,8 @@ describe('HTTP', () => {
     const wav = await call(u.token, 'GET', '/takes/A1/t1');
     expect(new Uint8Array(await wav.res.arrayBuffer())).toEqual(enc('RIFFxxxx'));
     expect(wav.res.headers.get('Content-Type')).toBe('audio/wav');
+    expect((await call(u.token, 'DELETE', '')).status).toBe(200);
+    expect((await backups.list(await u.me())).songs[0]!.deleted).toBe(now);
     const logged = log.mock.calls.flat().join('\n');
     log.mockRestore();
     expect(logged).not.toContain(u.token);

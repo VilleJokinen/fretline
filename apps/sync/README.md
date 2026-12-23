@@ -244,6 +244,7 @@ Signed-in Pro or Bands accounts back up their own library songs (not the example
 | Call | Body | Returns |
 |---|---|---|
 | `GET /api/backup` | | `{ songs, takes, used, quota, canWrite }` |
+| `DELETE /api/backup` | | `{ ok }`: every song deleted, as `DELETE` of each |
 | `PUT /api/backup/songs/:id` | `{ title, artist?, format, fileName, base, data }` (`data` base64; `base` the hash the client last saw, `null` for a new song) | `{ song }`, or `409 { hash }` when the stored song changed since `base` |
 | `GET /api/backup/songs/:id` | | `{ song, data }` |
 | `DELETE /api/backup/songs/:id` | | `{ ok }`: restorable for 30 days, then purged by the daily cron; its takes go at once |
@@ -253,7 +254,9 @@ Signed-in Pro or Bands accounts back up their own library songs (not the example
 
 Writing needs Pro, or Bands within its 7-day grace (`402` otherwise); reading and deleting never do, so a lapsed plan can always restore. Quota: 500 MB with Pro, 5 GB with Bands, counting songs, takes and deleted songs not yet purged (`413` when full). One song at most 10 MB, 5000 songs; one take 90 MB, 200 per song. Song ids are the client's (`[A-Za-z0-9_-]{1,64}`), so they say nothing about the song. The account export includes every backed-up song with its contents and the list of takes; deleting the account deletes the whole backup first.
 
-The app backs up 15 seconds after a library change or an editor save, and on start. A device that has never backed up for the account restores first (new computer, cleared browser). Conflicts keep both: a write based on an old hash gets `409`, the other device's version comes in as "<title> (other device)", and this one goes up as a new song. Songs deleted in the app are deleted from the backup, unless every song disappeared at once (cleared storage). Takes are stored by the server but not yet sent by the app.
+The app backs up 15 seconds after a library change or an editor save, and on start. A device that has never backed up for the account restores first (new computer, cleared browser). Conflicts keep both: a write based on an old hash gets `409`, the other device's version comes in as "<title> (other device)", and this one goes up as a new song. A song here that isn't tied to a copy but has the same title and bytes as one is tied to it instead of being sent or restored again. Songs deleted in the app are deleted from the backup, unless all of them, or more than three and over half, disappeared at once (cleared storage): those copies stay for good, until deleted in the list. Takes are stored by the server but not yet sent by the app.
+
+**The switch** (Settings → Account) is per device and on by default; a notice above the library list says so once per account. Off, the app sends no song and no deletion from that device. Turning it off can also delete every copy (`DELETE /api/backup`); a device that still has the backup on puts its songs back. The app keeps what each song was tied to, so turning it on again uses the same copies, sends what changed meanwhile through the conflict rule above, and leaves the copies of songs deleted here in the meantime alone. **The list** under the switch shows every copy, with Restore and Delete, also without a plan. Deleting the copy of a song that is still on the device keeps that song out of the backup from that device until the user presses Back up again.
 
 ## Payments (Polar)
 
