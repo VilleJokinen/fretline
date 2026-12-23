@@ -3690,7 +3690,7 @@ export class App {
       console.error('shared undo failed', e);
       return this.notify('That step can’t be undone in a shared song.');
     }
-    if (ops.length) conn.ops(ops);
+    if (ops.length) conn.revert(ops);
     const live = conn.doc.song;
     const caret = anchorOf(h.song, h.caret);
     ed.adopt(live, (caret && caretAt(live, caret)) ?? h.caret);

@@ -126,6 +126,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - Songs with a tuning below C0 are refused (they could never be opened), a whammy point with a tiny fraction now opens, and messages about damaged song files say what is missing in plain words.
 - In the browser with its storage full, songs open and bands connect as before.
 - Shared songs: a change too big for the server to store, such as deleting most of a very long song at once or undoing that, is now refused with a message that says to make it in smaller parts. Before, it looked done on your screen but never reached the band.
+- Shared songs: undo and redo no longer write over a bandmate's change that was still on its way to you when you pressed it.
 - Download my data also lists a pending sign-in code, Polar customer ids, a recording quota set by support, and in each room the signed-in devices and the invite links you made.
 - Shared songs: when the owner removes one song, only that song goes for the band, not every song in it, and the question says so. Leaving a band takes all its songs from your list at once.
 - Shared songs: a copy you make, and the copy you keep when you leave the band or a song is taken out of it, has your last edits, and the takes and backing tracks on your computer. A song you share takes its backing tracks along, and your own copy stays if they or the takes can't be copied.

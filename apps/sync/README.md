@@ -386,6 +386,7 @@ Notes:
 Messages are `ClientMsg` and `ServerMsg` in `packages/song-core/src/live/protocol.ts`. The first message is `hello { key, protocol, have }`, where `have` maps the songs to follow to the last sequence seen (0 = none). The server answers `welcome`, then each song's missing batches, or a `snapshot` when the client has nothing or is more than 2000 batches behind. After that:
 
 - `ops { song, batch }` → `batch` to everyone following the song, the sender included (its echo confirms it), or `reject` to the sender alone.
+- An undo or redo sends `since` in its batch (the last `seq` it had seen): ops whose key another member has changed after that are left out, and the batch is still ordered and echoed, even when empty.
 - `presence { song, at }` → to the others following the song.
 - `takes { song, takes }` from the server after catch-up and whenever a take is added, changed or deleted.
 - `note { song, note }` adds or changes a note on a bar, `noteDelete { song, id }` deletes one → `notes { song, notes }` to everyone following the song (also sent after catch-up), or `noteError` to the sender alone. Anyone, viewers too, writes and resolves notes; only the writer edits the text; the writer or the owner deletes.

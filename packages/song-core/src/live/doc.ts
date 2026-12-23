@@ -20,6 +20,12 @@ export interface Batch {
   id: string;
   author: Author;
   ops: Op[];
+  /**
+   * On an undo or redo: the last `seq` this client had seen. The server leaves out ops whose key a
+   * bandmate has changed since (edits it couldn't have known about). Servers that don't know the
+   * field apply everything.
+   */
+  since?: number;
 }
 
 /** A batch as the server broadcasts it. */
@@ -133,6 +139,13 @@ export class LiveDoc {
     return { batch, undo };
   }
 
+  /** `local` for an undo or redo: it must not write over what a bandmate has changed meanwhile. */
+  revert(ops: Op[]): { batch: Batch; undo: UndoStep } | null {
+    const r = this.local(ops);
+    if (r) r.batch.since = this.seq;
+    return r;
+  }
+
   /**
    * Ops that undo `step` where it still holds: a key a bandmate (or a later edit of ours) has
    * changed since is left alone.
@@ -197,12 +210,19 @@ export class LiveDoc {
     }
     if (this.pending[0]?.id === b.id) {
       // Our own oldest batch: shown already holds it.
-      this.pending.shift();
-      for (const op of b.ops) {
+      const sent = this.pending.shift()!.ops;
+      for (const op of sent) {
         const n = (this.pendingKeys.get(op.k) ?? 1) - 1;
         if (n) this.pendingKeys.set(op.k, n);
         else this.pendingKeys.delete(op.k);
       }
+      // The server left ops out of an undo (a bandmate got there first): show what it holds.
+      if (b.ops.length < sent.length)
+        for (const op of sent) {
+          if (this.pendingKeys.has(op.k)) continue;
+          const v = this.confirmed.get(op.k);
+          this.write(v === undefined ? { k: op.k } : { k: op.k, v });
+        }
       return true;
     }
     // Someone else's: shown = confirmed + pending, so our pending writes still win their keys.

@@ -728,6 +728,12 @@ export class SharedConnection {
     return this.push(this.doc.local(ops, agent ? { user: this.profile.id, agent } : undefined));
   }
 
+  /** Send an undo or redo's ops, which give way to a bandmate's change still on its way here. */
+  revert(ops: Op[]): UndoStep | 'tooBig' | null {
+    if (!this.editable || !this.doc) return null;
+    return this.push(this.doc.revert(ops));
+  }
+
   private push(r: { batch: Batch; undo: UndoStep } | null): UndoStep | 'tooBig' | null {
     if (!r) return null;
     const { ops, id } = r.batch;
