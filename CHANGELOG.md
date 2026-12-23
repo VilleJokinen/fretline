@@ -98,6 +98,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - Buying Pro or Bands just after signing in can no longer be undone on screen by an older answer from the server arriving late.
 - Clearer messages when a file can't be imported, the microphone is refused, a demo is recorded over, or a window can't be opened: each says what to do next.
 - First-run tips: they show on phones too, in words that fit a touch screen, and no longer say to press Space while the song is already playing (which paused it). Turning on Trainer or changing speed from the tips no longer makes the app stutter.
+- Shared songs: a connection that died without saying so (a laptop asleep for an hour, a router that dropped it) is noticed within a minute and replaced, instead of showing an old version of the song as online.
 - The section bar says what a click does: it picks the part. The button beside Play then reads Loop Chorus (or whichever part) until looping is on. With a part picked but Loop off, Trainer says to turn on Loop.
 - On a phone, Open a demo song (or tapping the song that is already open) closes the song list, so the tab is no longer left covered. Buttons in messages no longer spill over the edge.
 - Edits that couldn’t be saved when you closed the app (a file held by another program, a slow drive) are saved at the next start. If there is no way to keep them, the window stays open once and says so.
