@@ -14,7 +14,8 @@ async function load(page: Page) {
   const chooser = page.waitForEvent('filechooser');
   await page.locator('.library').getByRole('button', { name: 'Import', exact: true }).click();
   await (await chooser).setFiles({ name: 's.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
-  await expect.poll(async () => page.evaluate(() => !!(window as any).fretline.score), { timeout: 15_000 }).toBe(true);
+  // Not just any score: the song open at start has one too, and the import closes open menus when it lands.
+  await expect.poll(async () => page.evaluate(() => (window as any).fretline.score?.title), { timeout: 15_000 }).toBe('A11y E2E');
 }
 
 const audit = async (page: Page) => {
