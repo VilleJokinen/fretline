@@ -84,7 +84,6 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Fixed
 
-- Sync server: deleting an account also removes its recording quota, the counters that carried its id and the invite links it made, and leaves any room joined or shared while the deletion ran. Restoring a room from a backup no longer brings a deleted account's member back.
 - The browser version works offline after one visit: songs play, and Settings, Tracks and the other windows open. If the sounds aren't there yet, it says so instead of showing the song as playing in silence.
 - Shared songs: a very fast burst of edits is no longer partly held back until the next reconnect. What the server turned away goes again by itself a moment later, in the same order.
 - Hints inside empty text boxes and the record dots in Tracks are easier to see, in both themes. Radio buttons and tick boxes use the app's colour.
@@ -127,6 +126,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - Browser version: renaming a Fretline song renames the song itself, as the desktop app does, so exports, backups and shared copies carry the new title. The rename is a revision in the song's history.
 - Renaming the open song no longer gets undone by the next edit in the tab editor.
 - Sync server: deleting a room, or an account that owns one (Settings → Account → Delete account, or the admin tools), failed with "Something went wrong" since the daily upkeep alarm (D5); and a call to a room that was just deleted answered the same instead of saying the room is gone.
+- Sync server: deleting an account also removes its recording quota, the counters that carried its id and the invite links it made, and leaves any room joined or shared while the deletion ran. Restoring a room from a backup takes a deleted account's member out again when the room keeps an owner with an account, and never deletes the room.
 - Sync server: someone removed from a band can no longer use up its limits for invites, shared takes and old versions for the rest of the day.
 - Song length and bar tempos (validation summary, MCP song review) for a song whose opening part repeats with a tempo change inside it: the repeat now starts at the song's tempo again, as playback does, instead of carrying the changed tempo on.
 - Shared songs: when the app had to catch up with the room (it noticed it had missed an edit), it kept showing "online" until the old connection finished closing, about 10 seconds. Meanwhile your edits waited unsent, bandmates saw you as offline, and their carets didn't reach you. It now goes offline at once and reconnects, as after a dropped connection.
