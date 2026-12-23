@@ -10,6 +10,7 @@
   import type { TokenStore } from './account/account.svelte.ts';
   import RecordStrip from './components/RecordStrip.svelte';
   import Library from './components/Library.svelte';
+  import Fretboard from './components/Fretboard.svelte';
   import ScoreView from './components/ScoreView.svelte';
   import DraftStrip from './components/DraftStrip.svelte';
   import EditToolbar from './components/EditToolbar.svelte';
@@ -238,7 +239,7 @@
     </div>
     <!-- A phone in landscape has no height to spare for it. -->
     {#if app.settings.display.fretboard && !(phone && height <= 500)}
-      <Lazy when load={() => import('./components/Fretboard.svelte')} props={{ app }} />
+      <Fretboard {app} />
     {/if}
     {#if app.statsOpen && !app.practiceMode}
       <Lazy when load={() => import('./components/StatsPanel.svelte')} props={{ app }} />
