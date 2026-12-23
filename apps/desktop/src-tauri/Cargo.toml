@@ -40,7 +40,10 @@ symphonia = { version = "0.5.5", default-features = false, features = ["mp3", "f
 codegen-units = 1
 lto = true
 opt-level = "s"
-panic = "abort"
+# A panic ends the task it happens in, not the app: the audio decoder library can panic on a bad
+# file, and that must be an error for that file (backing.rs, `guarded`). Costs about 1.5 MB of
+# installer.
+panic = "unwind"
 strip = true
 
 [dev-dependencies]

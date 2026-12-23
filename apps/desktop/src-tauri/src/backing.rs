@@ -268,8 +268,14 @@ fn find_box(f: &mut File, from: u64, to: u64, want: &[u8; 4]) -> Option<(u64, u6
     None
 }
 
+/// A panic in the decoder library becomes an error for this file. The crash log still records it.
+fn guarded<T>(f: impl FnOnce() -> Result<T, ImportError>) -> Result<T, ImportError> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f))
+        .unwrap_or_else(|_| Err(failed("the audio decoder could not read this file")))
+}
+
 /// Whether a header gives a sample rate (WAV, FLAC) or a timescale (MP4) of zero. The decoder
-/// library panics on one, and the release build aborts on a panic, so it is refused before that.
+/// library panics on one, so it is refused before that, with a message that says why.
 fn has_zero_rate(path: &Path) -> std::io::Result<bool> {
     // The decoder is chosen by looking for these in the first megabyte, whatever the file is called.
     const HEAD: u64 = 1 << 20;
@@ -309,6 +315,10 @@ fn has_zero_rate(path: &Path) -> std::io::Result<bool> {
 
 impl Stream {
     pub fn open(path: &Path) -> Result<Stream, ImportError> {
+        guarded(|| Self::open_file(path))
+    }
+
+    fn open_file(path: &Path) -> Result<Stream, ImportError> {
         if has_zero_rate(path).map_err(failed)? {
             return Err(ImportError::Unsupported {
                 detail: "the file has no usable sample rate".into(),
@@ -450,6 +460,10 @@ impl Stream {
 
     /// Up to `max` frames, planar (all of channel 0, then channel 1). Empty at the end.
     pub fn next(&mut self, max: usize) -> Result<Vec<Vec<f32>>, ImportError> {
+        guarded(|| self.next_chunk(max))
+    }
+
+    fn next_chunk(&mut self, max: usize) -> Result<Vec<Vec<f32>>, ImportError> {
         while !self.ended && self.pending[0].len() < max {
             if !self.pump()? {
                 self.ended = true;
@@ -1028,5 +1042,13 @@ mod tests {
     fn finds_the_mp4_priming() {
         assert_eq!(mp4_priming(&fixture("tone.m4a"), 44100), Some(1024));
         assert_eq!(mp4_priming(&fixture("tone.mp3"), 44100), None);
+    }
+
+    #[test]
+    fn a_panic_while_decoding_is_an_error_for_that_file() {
+        let got: Result<(), _> = guarded(|| panic!("decoder bug"));
+        assert!(matches!(got, Err(ImportError::Failed { .. })), "{got:?}");
+        // Without this the guard catches nothing in the released app: tests always unwind.
+        assert!(include_str!("../Cargo.toml").contains("\npanic = \"unwind\""));
     }
 }
