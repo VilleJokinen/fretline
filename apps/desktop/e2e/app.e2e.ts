@@ -111,7 +111,8 @@ test('coming back the next day: the song practised last says so, and a click in 
   await practised.click();
   await expect.poll(async () => (await state(page)).title).toBe('Practised song');
   await expect.poll(async () => (await state(page)).speed).toBe(0.8);
-  expect(await page.evaluate(() => (window as any).fretline.loop?.firstBar)).toBe(0);
+  // The loop comes back once the score is loaded, after the title and speed.
+  await expect.poll(() => page.evaluate(() => (window as any).fretline.loop?.firstBar)).toBe(0);
 });
 
 test('search filters the library', async ({ page }) => {
