@@ -2,7 +2,7 @@
  * Theme tokens. The same tokens drive the CSS custom properties and alphaTab's
  * display resources, so both stay in sync (docs/07).
  */
-import type { Theme } from '../settings/settings.ts';
+import type { Theme, ThemeChoice } from '../settings/settings.ts';
 
 export interface ThemeTokens {
   bg: string;
@@ -86,6 +86,20 @@ export const THEMES: Record<Theme, ThemeTokens> = {
   },
 };
 
+/** Where public/theme-boot.js reads the choice from, so the first paint already has the right theme. */
+export const THEME_CHOICE_KEY = 'fretline.themeChoice';
+
+export function rememberThemeChoice(choice: ThemeChoice): void {
+  try {
+    localStorage.setItem(THEME_CHOICE_KEY, choice);
+  } catch {
+    /* blocked or full: the next start may paint the system's theme for a moment */
+  }
+}
+
+export const resolveTheme = (choice: ThemeChoice, systemLight: boolean): Theme =>
+  choice === 'system' ? (systemLight ? 'light' : 'dark') : choice;
+
 /** Okabe–Ito string colours, string 1 (high) → 7. */
 export const STRING_COLORS = ['#E69F00', '#56B4E9', '#F0E442', '#009E73', '#CC79A7', '#D55E00', '#0072B2'] as const;
 
@@ -96,6 +110,7 @@ export function applyThemeCss(theme: Theme, root: HTMLElement = document.documen
     root.style.setProperty(`--${k.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)}`, v);
   }
   root.style.colorScheme = theme;
+  root.ownerDocument?.querySelector('meta[name="theme-color"]')?.setAttribute('content', t.bg);
 }
 
 /** WCAG relative-luminance contrast ratio between two #rrggbb colours. */

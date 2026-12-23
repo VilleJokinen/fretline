@@ -111,6 +111,71 @@ test('an edit made just before the tab closes is saved', async ({ page, context 
   expect(fretOn(await stored(again, 'Closing'), 2)).toBe(9);
 });
 
+/**
+ * As in the desktop app, where the window waits for the app before it closes, and `store.stored` says
+ * whether a value reached the disk. `closeWindow` answers whether the window would close.
+ */
+async function desktopClose(page: Page) {
+  await page.addInitScript(() => {
+    (window as any).__fretlineTestBeforeClose = (fn: () => Promise<boolean>) => ((window as any).closeWindow = fn);
+  });
+}
+const closeWindow = (page: Page) => page.evaluate(() => (window as any).closeWindow());
+
+test('desktop: edits whose save fails as the window closes are back at the next start', async ({ page }) => {
+  await desktopClose(page);
+  await page.goto('/');
+  await importSong(page, 'Closing');
+  await failSaves(page, true);
+  await typeNine(page);
+  expect(await closeWindow(page)).toBe(true);
+  expect(fretOn(await stored(page, 'Closing'), 2)).not.toBe(9);
+  await page.reload();
+  await expect.poll(async () => fretOn(await stored(page, 'Closing'), 2)).toBe(9);
+  expect(await page.evaluate(() => localStorage.getItem('fretline.unsaved'))).toBe('[]');
+});
+
+test('desktop: a save that hangs doesn’t hold the window open or lose the edits', async ({ page }) => {
+  await desktopClose(page);
+  await page.goto('/');
+  await importSong(page, 'Hanging');
+  await page.evaluate(() => ((window as any).fretline.library.saveSong = () => new Promise(() => {})));
+  await typeNine(page);
+  const t0 = Date.now();
+  expect(await closeWindow(page)).toBe(true);
+  expect(Date.now() - t0).toBeLessThan(4000);
+  await page.reload();
+  await expect.poll(async () => fretOn(await stored(page, 'Hanging'), 2)).toBe(9);
+});
+
+test('desktop: with no way to keep the edits, the window stays open once and says why', async ({ page }) => {
+  await desktopClose(page);
+  await page.goto('/');
+  await importSong(page, 'Full disk');
+  await failSaves(page, true);
+  await page.evaluate(() => ((window as any).fretline.store.stored = async () => false));
+  await typeNine(page);
+  expect(await closeWindow(page)).toBe(false);
+  await expect(page.getByText('Close the window again to leave without them')).toBeVisible();
+  // Asked once: the second time it closes. New edits are asked about again.
+  expect(await closeWindow(page)).toBe(true);
+  await page.keyboard.press('8');
+  expect(await closeWindow(page)).toBe(false);
+  await failSaves(page, false);
+  expect(await closeWindow(page)).toBe(true);
+  expect(fretOn(await stored(page, 'Full disk'), 2)).toBe(8);
+});
+
+test('desktop: closing twice in a row doesn’t skip the warning', async ({ page }) => {
+  await desktopClose(page);
+  await page.goto('/');
+  await importSong(page, 'Twice');
+  await failSaves(page, true);
+  await page.evaluate(() => ((window as any).fretline.store.stored = async () => false));
+  await typeNine(page);
+  expect(await page.evaluate(() => Promise.all([(window as any).closeWindow(), (window as any).closeWindow()]))).toEqual([false, false]);
+});
+
 test('a sound picked for a track survives the next edit, and one picked in Edit is kept', async ({ page }) => {
   await page.goto('/');
   await importSong(page, 'Sound');

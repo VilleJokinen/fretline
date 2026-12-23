@@ -4,6 +4,8 @@
 
 mod account;
 mod backing;
+#[cfg(test)]
+mod damaged_tests;
 mod diag;
 mod downloads;
 mod flac;
@@ -24,6 +26,8 @@ mod stats;
 mod store;
 mod transcribe;
 mod updater;
+#[cfg(test)]
+mod upgrade_tests;
 mod upload;
 
 use library::LibraryEntry;

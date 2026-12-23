@@ -94,6 +94,23 @@ export function titleFileName(title: string, ext: string): string {
   return `${base && !/^\.+$/.test(base) ? base : 'Untitled'}${ext}`;
 }
 
+/** What a bundle without a title is called. */
+const UNTITLED_BUNDLE = 'Untitled song';
+
+/**
+ * The name to give a song just imported from a bundle, or null to leave it. A file that isn't Song
+ * JSON has only the bundle's. Song JSON has its own title, but a bundle from a browser build up to
+ * v0.13.0 can hold a song renamed outside its file: the name the sharer saw is the bundle's.
+ */
+export function nameFromBundle(
+  song: BundleSong,
+  entry: { format: string; title: string; artist?: string },
+): { title: string; artist?: string } | null {
+  if (entry.format !== 'json') return song.title !== entry.title || song.artist ? { title: song.title, artist: song.artist } : null;
+  if (song.title === UNTITLED_BUNDLE || song.title === entry.title.trim().slice(0, 120).trim()) return null;
+  return { title: song.title, artist: entry.artist };
+}
+
 /** bundle.json's content. */
 export function bundleManifest(song: BundleSong, takeCount: number, now = new Date(), backingCount = 0) {
   return {
@@ -220,7 +237,7 @@ export async function openBundle(input: Uint8Array | ByteSource): Promise<Opened
   const song: BundleSong = {
     fileName: songEntry.name,
     bytes: songBytes,
-    title: str(meta.title, 120) ?? 'Untitled song',
+    title: str(meta.title, 120) ?? UNTITLED_BUNDLE,
     artist: str(meta.artist, 120),
     tags: Array.isArray(meta.tags) ? meta.tags.filter((t): t is string => typeof t === 'string').slice(0, 50) : undefined,
   };

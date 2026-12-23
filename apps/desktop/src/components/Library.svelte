@@ -83,6 +83,12 @@
   const rowMenu = (e: SongEntry) => ({ state: app.contextMenu, label: e.title, items: () => songRowMenu(buildHost(), e) });
   const listMenu = $derived({ state: app.contextMenu, label: 'Library', items: () => libraryBackgroundMenu(buildHost()) });
 
+  /** The row's ⋮ button: the right-click menu, for touch, the keyboard and anyone who doesn't right-click. */
+  function openRowMenu(e: SongEntry, el: HTMLElement) {
+    const r = el.getBoundingClientRect();
+    app.contextMenu.open({ x: r.left, y: r.bottom, label: e.title, items: songRowMenu(buildHost(), e), opener: el });
+  }
+
   // Your own songs first, then the bundled demos under a heading of their own.
   const own = $derived(app.filtered.filter((e) => e.source !== 'shared' && e.source !== 'builtin'));
   const demos = $derived(app.filtered.filter((e) => e.source === 'builtin'));
@@ -161,6 +167,10 @@
 </script>
 
 <svelte:window onpointerdown={onWindowDown} />
+
+{#snippet more(e: SongEntry)}
+  <button class="ghost row-more" title="More actions" aria-label="More actions for {e.title}" aria-haspopup="menu" onclick={(ev) => openRowMenu(e, ev.currentTarget)}>⋮</button>
+{/snippet}
 
 <aside class="library" aria-label="Library">
   <div class="head">
@@ -294,11 +304,12 @@
                 >✎{app.shared.openNotes.length ? app.shared.openNotes.length : ''}</button
               >
             {/if}
-            <button class="ghost" title="Invite link" aria-label="Share link for {e.title}" onclick={() => void app.shared.invite(e.id)}>⇪</button>
-            <button class="ghost" title="Make a copy in your library" aria-label="Make a copy of {e.title}" onclick={() => void app.shared.copy(e.id)}>⧉</button>
-            <button class="ghost" title={rec?.role === 'owner' ? 'Delete this shared song for everyone' : 'Leave this shared song'} aria-label="Leave {e.title}" onclick={() => (leaving = e.id)}>×</button>
+            <button class="ghost quick" title="Invite link" aria-label="Share link for {e.title}" onclick={() => void app.shared.invite(e.id)}>⇪</button>
+            <button class="ghost quick" title="Make a copy in your library" aria-label="Make a copy of {e.title}" onclick={() => void app.shared.copy(e.id)}>⧉</button>
+            <button class="ghost quick" title={rec?.role === 'owner' ? 'Delete this shared song for everyone' : 'Leave this shared song'} aria-label="Leave {e.title}" onclick={() => (leaving = e.id)}>×</button>
           {/if}
         </span>
+        {@render more(e)}
       </li>
     {/each}
     {:else}
@@ -367,12 +378,13 @@
         </button>
         {#if e.source === 'imported'}
           <span class="actions">
-            <button class="ghost" title="Rename (or double-click the song)" aria-label="Rename {e.title}" onclick={() => startRename(e)}>✎</button>
-            {#if app.library.saveBundle}<button class="ghost" title="Share as one .fretline file, with its takes" aria-label="Share {e.title}" onclick={() => void app.openShare(e)}>⇪</button>{/if}
-            {#if e.format === 'json'}<button class="ghost" title="Make shared: edit it together online" aria-label="Make {e.title} shared" onclick={() => void makeShared(e)}>⇄</button>{/if}
-            <button class="ghost" title="Remove from library" aria-label="Remove {e.title} from library" onclick={() => app.removeSong(e)}>×</button>
+            <button class="ghost quick" title="Rename (or double-click the song)" aria-label="Rename {e.title}" onclick={() => startRename(e)}>✎</button>
+            {#if app.library.saveBundle}<button class="ghost quick" title="Share as one .fretline file, with its takes" aria-label="Share {e.title}" onclick={() => void app.openShare(e)}>⇪</button>{/if}
+            {#if e.format === 'json'}<button class="ghost quick" title="Make shared: edit it together online" aria-label="Make {e.title} shared" onclick={() => void makeShared(e)}>⇄</button>{/if}
+            <button class="ghost quick" title="Remove from library" aria-label="Remove {e.title} from library" onclick={() => app.removeSong(e)}>×</button>
           </span>
         {/if}
+        {@render more(e)}
         {/if}
       </li>
     {:else}
@@ -494,9 +506,16 @@
     letter-spacing: 1px;
     color: var(--text-dim);
   }
+  .row-more {
+    flex: none;
+    width: 24px;
+    padding: 0;
+    color: var(--text-dim);
+    font-size: 16px;
+  }
   .actions {
     position: absolute;
-    right: 4px;
+    right: 26px;
     top: 50%;
     transform: translateY(-50%);
     display: flex;
@@ -508,7 +527,7 @@
   /* These appear under the pointer. Narrow, so that a click in the middle of the row still opens the song. */
   @media (hover: hover) {
     .actions button {
-      width: 25px;
+      width: 22px;
       padding: 5px 0;
       text-align: center;
     }
@@ -743,7 +762,7 @@
       display: none;
     }
   }
-  /* No hover on touch: the row's actions are always there, beside the title. */
+  /* No hover on touch: ⋮ has every action, so the title keeps the room. What isn't in its menu stays. */
   @media (hover: none) {
     .actions {
       position: static;
@@ -751,6 +770,13 @@
       align-self: center;
       opacity: 1;
       background: none;
+    }
+    .actions .quick {
+      display: none;
+    }
+    .row-more {
+      width: 44px;
+      min-height: 44px;
     }
   }
   .band-head {

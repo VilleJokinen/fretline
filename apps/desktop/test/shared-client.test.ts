@@ -134,6 +134,43 @@ describe('shared connection: a gap in the batches', () => {
   });
 });
 
+describe('shared connection: a socket that died without a word', () => {
+  const beat = async (run: () => Promise<void>) => {
+    const was = SharedConnection.heartbeat;
+    SharedConnection.heartbeat = { everyMs: 40, maxMs: 200 };
+    try {
+      await run();
+    } finally {
+      SharedConnection.heartbeat = was;
+    }
+  };
+
+  test('is replaced when a ping goes unanswered, so a stale song is not shown as online', () =>
+    beat(async () => {
+      const { conn, sockets, online } = connect();
+      online(1);
+      await Bun.sleep(100);
+      // Nothing closed it: the app noticed by itself.
+      expect(sockets[0]!.sent).toContainEqual({ t: 'ping' });
+      expect(conn.state).toBe('offline');
+      await Bun.sleep(1100);
+      expect(sockets).toHaveLength(2);
+      conn.close();
+    }));
+
+  test('is kept while the server answers', () =>
+    beat(async () => {
+      const { conn, sockets, online } = connect();
+      online(1);
+      const answer = setInterval(() => sockets[0]!.receive({ t: 'pong' }), 10);
+      await Bun.sleep(200);
+      clearInterval(answer);
+      expect(conn.state).toBe('online');
+      expect(sockets).toHaveLength(1);
+      conn.close();
+    }));
+});
+
 describe('shared connection: leaving a song with edits still unsent', () => {
   const change = (conn: SharedConnection) => conn.edit({ ...conn.doc!.song, tempo: 90 });
   const ops = (s: FakeSocket) => s.sent.filter((m) => m.t === 'ops') as unknown as { batch: { id: string; ops: unknown[] } }[];

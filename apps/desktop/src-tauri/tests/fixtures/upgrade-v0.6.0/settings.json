@@ -1,0 +1,60 @@
+{
+  "audio": {
+    "ampSim": false,
+    "experimentalEngine": true,
+    "latencyOffsetMs": 37,
+    "masterVolume": 0.4,
+    "metronomeVolume": 1.5,
+    "reverb": 0.3,
+    "soundFont": "user-strat.sf2"
+  },
+  "claude": {
+    "defaultTuning": "Drop C#"
+  },
+  "display": {
+    "defaultView": "horizontal",
+    "reducedMotion": true,
+    "showLibrary": false,
+    "showMixer": false,
+    "tabEditor": false,
+    "zoom": 1.3
+  },
+  "library": {
+    "showExamples": false,
+    "sort": "title"
+  },
+  "practice": {
+    "countIn": true,
+    "dailyMinutes": 25,
+    "grading": false,
+    "loopCountIn": "firstPass",
+    "metronome": true,
+    "returnToStart": false,
+    "trainer": {
+      "advance": "everyN",
+      "n": 4,
+      "onBad": "stepBack",
+      "onTarget": "push",
+      "startPercent": 55,
+      "step": 7,
+      "targetPercent": 120
+    }
+  },
+  "recording": {
+    "channel": "right",
+    "device": "wasapi:{g2x}",
+    "offsets": {
+      "wasapi:{g2x}": -12.5
+    }
+  },
+  "shortcuts": {
+    "loop": "Shift+KeyL",
+    "play": "KeyP"
+  },
+  "theme": "light",
+  "updates": {
+    "checkAtStartup": false,
+    "skipVersion": "0.9.9"
+  },
+  "version": 1
+}

@@ -460,6 +460,13 @@ export class SharedConnection {
    * second, and up to 400 at once on a new connection). Tests speed it up.
    */
   static resend = { pauseMs: 1000, batches: 30, onConnect: 200 };
+  /**
+   * A socket can die without a word (asleep for an hour, a router that forgot it): it still looks
+   * open and nothing more arrives. So we ping, and a socket that says nothing until the next ping
+   * is due gets replaced. A large snapshot on a slow line also keeps the answer waiting, so each
+   * replacement doubles the wait, until an answer gets through.
+   */
+  static heartbeat = { everyMs: 30_000, maxMs: 10 * 60_000 };
 
   state: ConnectionState = 'connecting';
   doc: LiveDoc | null = null;
@@ -475,6 +482,10 @@ export class SharedConnection {
   private closed = false;
   /** Set while unconfirmed edits go again bit by bit; a new edit waits its turn behind them. */
   private resending: ReturnType<typeof setTimeout> | null = null;
+  private beating: ReturnType<typeof setTimeout> | null = null;
+  private beatMs = SharedConnection.heartbeat.everyMs;
+  /** A ping went out and nothing has come in since. */
+  private awaiting = false;
   private readonly clientId = randomId(8);
   /** Docs made so far: each new doc numbers its batches from 1, so its ids get their own prefix. */
   private docs = 0;
@@ -548,8 +559,12 @@ export class SharedConnection {
     ws.onopen = () => {
       const have = { [this.shared.song]: this.doc?.seq ?? 0 };
       this.send({ t: 'hello', key: this.shared.key, protocol: LIVE_PROTOCOL, have });
+      this.awaiting = false;
+      this.beatLater();
     };
     ws.onmessage = (e) => {
+      if (this.ws !== ws) return;
+      this.awaiting = false;
       try {
         this.onMessage(JSON.parse(String(e.data)) as ServerMsg);
       } catch (err) {
@@ -575,9 +590,30 @@ export class SharedConnection {
     this.dropped();
   }
 
+  private beatLater(): void {
+    this.stopBeating();
+    this.beating = setTimeout(() => this.beat(), this.beatMs);
+  }
+
+  private beat(): void {
+    if (this.awaiting) {
+      this.beatMs = Math.min(SharedConnection.heartbeat.maxMs, this.beatMs * 2);
+      this.restart();
+      return;
+    }
+    this.awaiting = this.send({ t: 'ping' });
+    this.beatLater();
+  }
+
+  private stopBeating(): void {
+    if (this.beating) clearTimeout(this.beating);
+    this.beating = null;
+  }
+
   private dropped(): void {
     this.ws = null;
     this.stopResending();
+    this.stopBeating();
     if (this.closed || this.state === 'gone') return;
     const wait = Math.min(30_000, 1000 * 2 ** this.retry++);
     this.retryAt = Date.now() + wait;
@@ -702,6 +738,9 @@ export class SharedConnection {
           this.close();
         } else if (m.id !== this.shared.song) this.hooks.roomSong?.(m.id, !!m.removed);
         return;
+      case 'pong':
+        this.beatMs = SharedConnection.heartbeat.everyMs;
+        return;
       case 'error':
         if (m.code === 'auth' || m.code === 'gone') {
           this.setState('gone', m.message);
@@ -728,6 +767,12 @@ export class SharedConnection {
   ops(ops: Op[], agent?: 'claude'): UndoStep | 'tooBig' | null {
     if (!this.editable || !this.doc) return null;
     return this.push(this.doc.local(ops, agent ? { user: this.profile.id, agent } : undefined));
+  }
+
+  /** Send an undo or redo's ops, which give way to a bandmate's change still on its way here. */
+  revert(ops: Op[]): UndoStep | 'tooBig' | null {
+    if (!this.editable || !this.doc) return null;
+    return this.push(this.doc.revert(ops));
   }
 
   private push(r: { batch: Batch; undo: UndoStep } | null): UndoStep | 'tooBig' | null {
@@ -760,6 +805,7 @@ export class SharedConnection {
   close(): void {
     this.closed = true;
     this.stopResending();
+    this.stopBeating();
     if (this.timer) clearTimeout(this.timer);
     const ws = this.ws;
     this.ws = null;
