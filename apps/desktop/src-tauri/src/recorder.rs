@@ -308,10 +308,7 @@ const REPORT_FORMATS: usize = 12;
 fn merge_ranges(ranges: Vec<FormatRange>) -> Vec<FormatRange> {
     let mut out: Vec<FormatRange> = Vec::new();
     for r in ranges {
-        if let Some(m) = out
-            .iter_mut()
-            .find(|m| m.channels == r.channels && m.format == r.format)
-        {
+        if let Some(m) = out.iter_mut().find(|m| m.channels == r.channels && m.format == r.format) {
             m.min_rate = m.min_rate.min(r.min_rate);
             m.max_rate = m.max_rate.max(r.max_rate);
         } else {
@@ -338,12 +335,7 @@ pub fn report_inputs() -> Result<Vec<DeviceReport>, String> {
             .unwrap_or_else(|_| "(no name)".into());
         let (default, buffer) = match d.default_input_config() {
             Ok(c) => (
-                format!(
-                    "{} Hz, {} ch, {}",
-                    c.sample_rate(),
-                    c.channels(),
-                    c.sample_format()
-                ),
+                format!("{} Hz, {} ch, {}", c.sample_rate(), c.channels(), c.sample_format()),
                 match c.buffer_size() {
                     cpal::SupportedBufferSize::Range { min, max } => Some((*min, *max)),
                     cpal::SupportedBufferSize::Unknown => None,
@@ -957,14 +949,7 @@ fn build(
             fallback: i > 0 || default_cand.is_none(),
         };
         let peaks = Arc::new(ChannelPeaks::default());
-        match build_one(
-            &device,
-            *c,
-            pick,
-            on_fault.clone(),
-            glitches.clone(),
-            peaks.clone(),
-        ) {
+        match build_one(&device, *c, pick, on_fault.clone(), glitches.clone(), peaks.clone()) {
             Ok((cons, stamp_cons, overruns, stream)) => {
                 if let Some(e) = &first_err {
                     crate::diag::log(

@@ -184,13 +184,8 @@ mod tests {
         let root = std::env::temp_dir().join(format!("fretline-rec-shared-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         write(&root, "shared-abc-def", "t1.wav", b"RIFF").unwrap();
-        assert!(root
-            .join("shared/shared-abc-def/recordings/t1.wav")
-            .is_file());
-        assert_eq!(
-            read(&root, "shared-abc-def", "t1.wav").unwrap().unwrap(),
-            b"RIFF"
-        );
+        assert!(root.join("shared/shared-abc-def/recordings/t1.wav").is_file());
+        assert_eq!(read(&root, "shared-abc-def", "t1.wav").unwrap().unwrap(), b"RIFF");
         assert!(write(&root, "plain", "t1.wav", b"RIFF").is_err());
         assert!(write(&root, "shared-../x", "t1.wav", b"RIFF").is_err());
         let _ = fs::remove_dir_all(&root);
@@ -198,8 +193,7 @@ mod tests {
 
     #[test]
     fn song_exports_never_replace_a_file_or_leave_the_folder() {
-        let root =
-            std::env::temp_dir().join(format!("fretline-song-export-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("fretline-song-export-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         let a = write_song_export(&root, "My Riff.gp", b"one").unwrap();
         let b = write_song_export(&root, "My Riff.gp", b"two").unwrap();
