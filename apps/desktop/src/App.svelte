@@ -19,7 +19,6 @@
   import NewSongDialog from './components/NewSongDialog.svelte';
   import UpgradeDialog from './components/UpgradeDialog.svelte';
   import ShareDialog from './components/ShareDialog.svelte';
-  import SharedDialogs from './components/SharedDialogs.svelte';
   import SharedBanner from './components/SharedBanner.svelte';
   import ShortcutHelp from './components/ShortcutHelp.svelte';
   import CommandPalette from './components/CommandPalette.svelte';
@@ -53,7 +52,7 @@
     library?: LibraryBackend;
     runtime?: RuntimeBridge;
     stats?: StatsBackend;
-    onBeforeClose?: (fn: () => Promise<void>) => void;
+    onBeforeClose?: (mayClose: () => Promise<boolean>) => void;
     soundFonts?: SoundFontBackend;
     recorder?: RecorderBackend;
     backing?: BackingBackend;
@@ -289,7 +288,7 @@
 <Lazy when={app.shared.notesOpen} keep load={() => import('./components/NotesDialog.svelte')} props={{ app }} />
 <ShareDialog {app} />
 <Lazy when={!!app.exportEntry} keep load={() => import('./components/ExportDialog.svelte')} props={{ app }} />
-<SharedDialogs {app} />
+<Lazy when={app.shared.shareOpen || app.shared.joinOpen} keep load={() => import('./components/SharedDialogs.svelte')} props={{ app }} />
 <Lazy when={!!app.shared.startEntry} keep load={() => import('./components/StartBandDialog.svelte')} props={{ app }} />
 <Lazy when={app.trackSetupOpen} keep load={() => import('./components/TrackSetupDialog.svelte')} props={{ app }} />
 <Lazy when={app.songInfoOpen} keep load={() => import('./components/SongInfoDialog.svelte')} props={{ app }} />

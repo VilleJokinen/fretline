@@ -11,6 +11,9 @@ const email = `buyer-${Date.now().toString(36)}@example.test`;
 
 test('Get Pro, a purchase on the server, Restore purchase: Pro unlocks', async ({ browser }) => {
   const p = await device(browser, 'Buyer');
+  // Answer for the checkout site: the popup event waits for its first response, and on a slow network the
+  // real example.com used up the test's whole time limit.
+  await p.context().route('https://example.com/**', (r) => r.fulfill({ contentType: 'text/html', body: 'checkout' }));
   await signIn(p, email);
   // The e2e build is a production build, which trusts no server key yet (cert.ts). Trust the local
   // server's key the way dev builds do: it is fetched on the next refresh.
