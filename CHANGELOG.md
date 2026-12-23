@@ -57,6 +57,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - A new library opens the Glass Harbor demo instead of a technique sheet, and lists the playable demos before the technique sheets.
 - The desktop welcome dialog starts with opening a demo or importing a file; better sounds and connecting Claude follow, both marked optional.
 - On a phone, the first start offers the better sounds (31 MB) in a row above the transport, with **Not now** and **Download 31 MB**. It waits for an answer instead of disappearing after a few seconds, covers nothing, and downloads nothing until you press Download.
+- On a first start in the browser version, the better sounds are mentioned after the practice tip is done or dismissed, not at the same time.
 - Loop and Trainer pressed with no bars selected now say to click a section at the bottom.
 - No stutter on the first press of Play on a slow computer: the song list's "last practiced" tooltip is written when you point at it, not every time practice is recorded.
 - Typing in the tab editor is much faster on long songs. On a 300-bar song the delay is about halved; in a song of 1000 bars and 8 tracks a note is on screen in about 0.2 s instead of 0.5 s, and a new bar in 0.3 s instead of 0.65 s, with much shorter freezes (while the song is stopped, playback data is now rebuilt after the edit is on screen). In a shared song, bandmates' edits show up about three times sooner.

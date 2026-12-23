@@ -12,6 +12,14 @@ const ready = (page: Page) =>
     .poll(() => page.evaluate(() => !!(window as any).fretline?.score && (window as any).fretline.soundFontReady), { timeout: 20_000 })
     .toBe(true);
 
+/** A first start offers the sounds once the practice tip is out of the way. */
+const gotIt = async (page: Page) => {
+  // On a narrow screen the song list is over the demo at first, and the tip under it.
+  const demo = page.locator('.library').getByRole('button', { name: 'Open a demo song' });
+  if ((page.viewportSize()?.width ?? 1400) < 1100 && (await demo.isVisible())) await demo.click();
+  await page.getByRole('note', { name: 'How to practise a part' }).getByRole('button', { name: 'Got it' }).click();
+};
+
 /** Answer the pack's address and count how often it is asked for. */
 async function pack(page: Page, status = () => 200) {
   const asked: string[] = [];
@@ -34,6 +42,7 @@ for (const [name, width, height] of [
       const asked = await pack(page);
       await page.goto('/');
       await ready(page);
+      if (height > 500) await gotIt(page);
       await expect(offer(page)).toContainText('31 MB');
       const box = (await offer(page).boundingBox())!;
       expect(box.x).toBeGreaterThanOrEqual(0);
@@ -64,6 +73,7 @@ test.describe('answering on a phone', () => {
     const asked = await pack(page);
     await page.goto('/');
     await ready(page);
+    await gotIt(page);
     await offer(page).getByRole('button', { name: 'Not now' }).tap();
     await expect(offer(page)).toHaveCount(0);
     await page.reload();
@@ -78,6 +88,7 @@ test.describe('answering on a phone', () => {
     const asked = await pack(page, () => status);
     await page.goto('/');
     await ready(page);
+    await gotIt(page);
     const download = offer(page).getByRole('button', { name: 'Download 31 MB' });
     await download.tap();
     await expect(page.locator('.toast')).toContainText("Couldn't download the better sounds");
@@ -98,6 +109,7 @@ test('a window made wider with the offer unanswered keeps the library in its own
   await page.setViewportSize({ width: 500, height: 800 });
   await page.goto('/');
   await ready(page);
+  await gotIt(page);
   await expect(offer(page)).toBeVisible();
   await page.setViewportSize({ width: 1400, height: 900 });
   // The new width reaches the layout a moment after the window has it.
@@ -119,7 +131,25 @@ test('a bigger screen gets the message, not the offer, and downloads nothing eit
   const asked = await pack(page);
   await page.goto('/');
   await ready(page);
+  await gotIt(page);
   await expect(page.locator('.toast')).toContainText('31 MB');
   await expect(offer(page)).toHaveCount(0);
   expect(asked).toEqual([]);
 });
+
+for (const [name, width] of [
+  ['phone', 390],
+  ['desktop', 1400],
+] as const) {
+  test(`the sounds wait for the practice tip on a ${name}`, async ({ page }) => {
+    await pack(page);
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/');
+    await ready(page);
+    const message = page.getByText(/Better sounds\?|built-in sounds are basic/);
+    await expect(page.getByRole('note', { name: 'How to practise a part' })).toBeVisible();
+    await expect(message).toHaveCount(0);
+    await gotIt(page);
+    await expect(message.first()).toBeVisible();
+  });
+}
