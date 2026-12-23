@@ -239,7 +239,7 @@ Rooms made before D3 have no owner account. The first time their owner opens one
 | Code tries | 5 per code, then the code is dead | 5 guesses in 1,000,000 per code; with 10 codes a day, a guesser's odds are 1 in 20,000 a day per inbox, and they also need the user to keep asking for codes |
 | Verify per IP | 30 per hour | Stops spraying guesses across many emails |
 
-Over a limit, the server answers `429` with a plain message ("Too many codes asked for. Try again in a few minutes."). The counters live in D1's `rate` table, purged daily by a cron trigger. If abuse appears anyway, Cloudflare Turnstile (free) can be put in front of `start`; not in v1.
+Over a limit, the server answers `429` with a plain message ("Too many codes asked for. Try again in a few minutes."). The two limits on new addresses are the exception, so that they don't show which addresses have an account: once either is used up, every address gets `202 { ok: true, limited: true }`, only those with an account or a purchase are mailed (after the answer has gone), and a wrong code, a new code and the per-address limits behave alike for both. The app says so at the code step: "Sign-in emails are nearly used up for today. If you already have an account, a code is on its way. New here? Try again tomorrow." Under parallel requests at the very moment the last place goes, two answers can still differ. The counters live in D1's `rate` table, purged daily by a cron trigger. If abuse appears anyway, Cloudflare Turnstile (free) can be put in front of `start`; not in v1.
 
 ### Lifetimes
 

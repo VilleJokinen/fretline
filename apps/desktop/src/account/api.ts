@@ -30,7 +30,8 @@ export interface SessionInfo {
 
 export interface AccountApi {
   key(): Promise<{ kid: string; publicKey: string }>;
-  start(email: string, purpose: 'signin' | 'delete', token?: string): Promise<void>;
+  /** `limited`: the server's mail for new addresses is used up; only known ones were mailed. */
+  start(email: string, purpose: 'signin' | 'delete', token?: string): Promise<{ limited?: boolean } | void>;
   verify(email: string, code: string, label: string): Promise<{ token: string; account: AccountInfo; cert: string }>;
   signOut(token: string, all: boolean): Promise<void>;
   me(token: string): Promise<{ account: AccountInfo; sessions: SessionInfo[] }>;
@@ -73,9 +74,7 @@ export function httpAccountApi(base: string, fetcher: Fetcher = (url, init) => f
   }
   return {
     key: () => call('GET', '/api/auth/key'),
-    start: async (email, purpose, token) => {
-      await call('POST', '/api/auth/start', { email, purpose }, token);
-    },
+    start: (email, purpose, token) => call('POST', '/api/auth/start', { email, purpose }, token),
     verify: (email, code, label) => call('POST', '/api/auth/verify', { email, code, device: { label } }),
     signOut: async (token, all) => {
       await call('POST', '/api/auth/signout', { all }, token);

@@ -49,6 +49,9 @@ interface Saved {
 }
 
 const KEY = 'account';
+/** Shown at the code step when the server's mail for new addresses is used up, for every address alike. */
+export const MAIL_LIMITED =
+  'Sign-in emails are nearly used up for today. If you already have an account, a code is on its way. New here? Try again tomorrow.';
 
 function readSaved(v: unknown): Saved | null {
   const r = v as Partial<Saved> | null | undefined;
@@ -86,6 +89,8 @@ export class Account {
   // Sign-in and delete forms.
   step = $state<'email' | 'code'>('email');
   pendingEmail = $state('');
+  /** The code step is under `MAIL_LIMITED`: no code may be coming. */
+  private limited = false;
   deleting = $state(false);
   /** A checkout page was opened and the plan hasn't changed since: the window's focus looks again. */
   awaitingPurchase = $state(false);
@@ -256,10 +261,11 @@ export class Account {
     this.error = this.notice = '';
     this.busy = true;
     try {
-      await this.api(this.serverAddress()).start(email, 'signin');
+      const sent = await this.api(this.serverAddress()).start(email, 'signin');
       this.pendingEmail = email;
       this.step = 'code';
-      this.notice = `We sent a code to ${email}.`;
+      this.limited = !!sent?.limited;
+      this.notice = this.limited ? MAIL_LIMITED : `We sent a code to ${email}.`;
     } catch (e) {
       this.fail(e);
     } finally {
@@ -268,7 +274,9 @@ export class Account {
   }
 
   async verify(code: string): Promise<boolean> {
-    this.error = this.notice = '';
+    this.error = '';
+    // Stays through a wrong code: without it the form would say a code was sent.
+    this.notice = this.limited ? MAIL_LIMITED : '';
     this.busy = true;
     try {
       const server = this.serverAddress();
@@ -283,6 +291,8 @@ export class Account {
       this.status = 'signedIn';
       this.step = 'email';
       this.pendingEmail = '';
+      this.limited = false;
+      this.notice = '';
       void this.refresh(true);
       this.o.signedIn?.();
       return true;
@@ -295,6 +305,7 @@ export class Account {
   }
 
   cancelCode(): void {
+    this.limited = false;
     this.step = 'email';
     this.error = this.notice = '';
   }

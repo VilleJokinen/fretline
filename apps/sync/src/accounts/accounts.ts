@@ -157,6 +157,8 @@ export interface AccountsOptions {
   now?: () => number;
   /** Whether an address without an account has bought something: it may use the reserved mail. */
   hasPurchase?: (email: string) => Promise<boolean>;
+  /** Finish work after the answer has gone (a Worker's `waitUntil`). */
+  defer?: (work: Promise<unknown>) => void;
   /** Before the account row goes: take its address off what billing keeps. */
   forgetPurchases?: (accountId: string) => Promise<void>;
   /** After a sign-in, before the certificate is made (billing claims purchases made with the email). */
@@ -249,8 +251,12 @@ export class Accounts {
 
   // ── Sign-in ──────────────────────────────────────────────────────────────────────────────
 
-  /** Mail a code. Answers the same whether or not an account exists. */
-  async start(emailIn: unknown, purposeIn: unknown, ip: string, me: Me | null): Promise<void> {
+  /**
+   * Mail a code. Answers the same whether or not an account exists, also once the mail for new
+   * addresses is used up (`limited`): then only known addresses are mailed, and nothing else the
+   * caller can see differs.
+   */
+  async start(emailIn: unknown, purposeIn: unknown, ip: string, me: Me | null): Promise<{ limited: boolean }> {
     await this.schema();
     const email = normalEmail(emailIn);
     const purpose: Purpose = purposeIn === 'delete' ? 'delete' : 'signin';
@@ -266,37 +272,53 @@ export class Accounts {
     const full = 'The server can’t send more codes today. Try again tomorrow.';
     const network = 'Too many codes asked for from this network today. Try again tomorrow.';
     // New addresses can't use the whole day's mail: part of it is left for people already here.
-    const forNew: Parameters<Accounts['limit']>[0] = known
-      ? []
-      : [
-          [`mailnewnet:${net}`, DAY, ACCOUNT_LIMITS.mailNewPerNetworkDay, network],
-          ['mailnew', DAY, all - Math.floor(all / ACCOUNT_LIMITS.mailReserveShare), full],
-        ];
+    const newNet = `mailnewnet:${net}`;
+    const newNetMax = ACCOUNT_LIMITS.mailNewPerNetworkDay;
+    const newMax = all - Math.floor(all / ACCOUNT_LIMITS.mailReserveShare);
     await this.limit([
       // The caller's own limit first, so a refused caller doesn't use up the address's codes.
       [`mailip:${i}`, HOUR, ACCOUNT_LIMITS.mailPerIpHour, 'Too many codes asked for. Try again in an hour.'],
       [`mail15:${e}`, 15 * MIN, ACCOUNT_LIMITS.mailPerEmail15m, 'Too many codes asked for. Try again in a few minutes.'],
       [`mailday:${e}`, DAY, ACCOUNT_LIMITS.mailPerEmailDay, 'Too many codes asked for today. Try again tomorrow.'],
       [`mailnet:${net}`, DAY, ACCOUNT_LIMITS.mailPerNetworkDay, network],
-      ...forNew,
-      ['mailall', DAY, all, full],
     ]);
+    // A new address takes one of the new ones' places; a known one only looks whether one is left.
+    // Both come to the same answer, so the answer says nothing about the address.
+    const spent =
+      purpose === 'signin' &&
+      (known
+        ? (await this.atLimit(newNet, DAY, newNetMax)) || (await this.atLimit('mailnew', DAY, newMax))
+        : (await this.hit(newNet, DAY)) > newNetMax || (await this.hit('mailnew', DAY)) > newMax);
+    const send = known || !spent;
+    // What isn't mailed doesn't use the day's mail, but hears the same when that is used up.
+    if (send) await this.limit([['mailall', DAY, all, full]]);
+    else if (await this.atLimit('mailall', DAY, all)) throw new AccountError(429, full);
     const code = randomCode();
     await this.db.run(
       'INSERT INTO codes (email, hash, purpose, expires, tries) VALUES (?, ?, ?, ?, 0) ON CONFLICT (email) DO UPDATE SET hash = excluded.hash, purpose = excluded.purpose, expires = excluded.expires, tries = 0',
       email,
-      await sha256(`${email}:${code}`),
+      // An address that isn't mailed gets a code no one can type, so later steps answer as for any other.
+      await sha256(send ? `${email}:${code}` : randomToken()),
       purpose,
       this.now() + ACCOUNT_LIMITS.codeMs,
     );
+    const mail = async () => {
+      if (send) await this.o.mailer!.send(codeMail(this.o.appName ?? PRODUCT_NAME, email, code, purpose));
+    };
+    const failed = (err: unknown) => console.log(err instanceof MailError ? `account mail failed: ${err.message}` : 'account mail failed');
+    if (spent) {
+      // Answered before the mail goes, and the same if it fails: waiting would tell the two apart.
+      (this.o.defer ?? ((work) => void work))(mail().catch(failed));
+      return { limited: true };
+    }
     try {
-      await this.o.mailer.send(codeMail(this.o.appName ?? PRODUCT_NAME, email, code, purpose));
+      await mail();
     } catch (err) {
       await this.db.run('DELETE FROM codes WHERE email = ?', email);
-      if (err instanceof MailError) console.log(`account mail failed: ${err.message}`);
-      else console.log('account mail failed');
+      failed(err);
       throw new AccountError(502, 'Couldn’t send the mail. Try again later.');
     }
+    return { limited: false };
   }
 
   /** Check a code and use it up. Throws with tries left on a wrong code. */

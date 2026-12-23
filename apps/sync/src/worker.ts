@@ -1,7 +1,7 @@
 // Cloudflare entry point: routes HTTP calls to one Durable Object per room and hands WebSockets
 // to it with the hibernation API (idle connections cost nothing). See README.md for the API.
 
-import { DurableObject } from 'cloudflare:workers';
+import { DurableObject, waitUntil } from 'cloudflare:workers';
 import { expectHello, Hub, type Conn, type ConnState } from './hub.ts';
 import { Room, RoomError, type Sql, type SqlValue } from './room.ts';
 import { RoomApi } from './room-api.ts';
@@ -215,7 +215,7 @@ const app = {
       return handleAccounts(
         req,
         parts,
-        () => accountsFor(env, env.TAKES ? r2(env.TAKES) : null),
+        () => accountsFor(env, env.TAKES ? r2(env.TAKES) : null, waitUntil),
         reply,
         index ? () => roomHooks(index, (room, what, account) => internal(env, room, what, account)) : undefined,
         async (route, accounts) => {

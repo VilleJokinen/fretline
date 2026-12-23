@@ -309,7 +309,7 @@ Optional accounts for Pro and Bands ([docs/28](../../docs/28-accounts.md)). `ses
 | `GET /api/account/rooms` (session) | | `{ rooms: [{ room, member, role }] }`: the rooms the account is in |
 | `DELETE /api/account` (session) | `{ code }` (a delete code) | `{ ok }` |
 
-Codes are 6 digits, last 10 minutes and allow 5 tries. Mail is limited per address (3 per 15 minutes, 10 a day), per IP (10 an hour), per network (IPv4 /24, IPv6 /48: 30 a day, of which 10 for addresses without an account) and for the whole server (`MAIL_PER_DAY`, 90). New addresses can use at most two thirds of the server's day; the rest is for addresses with an account or a purchase. Sessions end after 180 days unused. A daily cron removes expired codes, old counters and idle sessions.
+Codes are 6 digits, last 10 minutes and allow 5 tries. Mail is limited per address (3 per 15 minutes, 10 a day), per IP (10 an hour), per network (IPv4 /24, IPv6 /48: 30 a day, of which 10 for addresses without an account) and for the whole server (`MAIL_PER_DAY`, 90). New addresses can use at most two thirds of the server's day; the rest is for addresses with an account or a purchase. Once new addresses have none left, `start` answers everyone `202 { ok, limited: true }`. Sessions end after 180 days unused. A daily cron removes expired codes, old counters and idle sessions.
 
 ### Rooms with accounts
 
