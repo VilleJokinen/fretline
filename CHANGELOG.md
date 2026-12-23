@@ -82,6 +82,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Fixed
 
+- Download my data also lists a pending sign-in code, Polar customer ids, a recording quota set by support, and in each room the signed-in devices and the invite links you made.
 - Sync server: a purchase event that arrives after an account was deleted no longer stores its email address again.
 - Sync server: deleting an account also removes its recording quota, the counters that carried its id and the invite links it made, and leaves any room joined or shared while the deletion ran. Restoring a room from a backup no longer brings a deleted account's member back.
 - The browser version works offline after one visit: songs play, and Settings, Tracks and the other windows open. If the sounds aren't there yet, it says so instead of showing the song as playing in silence.

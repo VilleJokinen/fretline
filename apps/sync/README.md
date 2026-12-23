@@ -272,7 +272,7 @@ Optional accounts for Pro and Bands ([docs/28](../../docs/28-accounts.md)). `ses
 | `POST /api/auth/signout` (session) | `{ all?: boolean }` | `{ ok }` |
 | `GET /api/account` (session) | | `{ account, sessions }` |
 | `POST /api/account/cert` (session) | | `{ cert }` |
-| `GET /api/account/export` (session) | | everything kept about the account (GDPR), with `rooms`: each room's member, takes recorded, notes written and number of edits, and what the rooms it owns hold |
+| `GET /api/account/export` (session) | | everything kept about the account (GDPR): a pending code's purpose and expiry, Polar customer ids, a recording quota set by support, the cloud backup, and `rooms`: each room's member, takes recorded, notes written, number of edits, devices and invites made, and what the rooms it owns hold |
 | `GET /api/account/rooms` (session) | | `{ rooms: [{ room, member, role }] }`: the rooms the account is in |
 | `DELETE /api/account` (session) | `{ code }` (a delete code) | `{ ok }` |
 

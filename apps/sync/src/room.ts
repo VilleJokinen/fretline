@@ -756,11 +756,26 @@ export class Room {
   }
 
   /** What the room holds about one account's member, for its GDPR export (docs/28 §8). */
-  accountData(account: string): { member: Member & { joined: number }; edits: number } | null {
+  accountData(account: string): {
+    member: Member & { joined: number };
+    edits: number;
+    /** Devices holding a key to the room, and the invite links the member made that are still stored. */
+    devices: { added: number }[];
+    invites: { role: Role; uses: number; expires: number }[];
+  } | null {
     const r = this.sql.exec('SELECT * FROM members WHERE account = ?', account)[0];
     if (!r) return null;
     const m = toMember(r);
     const edits = Number(this.sql.exec("SELECT COUNT(*) AS n FROM log WHERE json_extract(author, '$.user') = ?", m.id)[0]!.n);
-    return { member: { ...m, joined: Number(r.joined) }, edits };
+    return {
+      member: { ...m, joined: Number(r.joined) },
+      edits,
+      devices: this.sql
+        .exec('SELECT created FROM devices WHERE member = ? ORDER BY created', m.id)
+        .map((d) => ({ added: Number(d.created) })),
+      invites: this.sql
+        .exec('SELECT role, uses, expires FROM invites WHERE by = ? ORDER BY expires', m.id)
+        .map((i) => ({ role: i.role as Role, uses: Number(i.uses), expires: Number(i.expires) })),
+    };
   }
 }

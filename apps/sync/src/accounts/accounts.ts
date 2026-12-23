@@ -420,11 +420,14 @@ export class Accounts {
 
   async exportData(me: Me): Promise<Record<string, unknown>> {
     const purchases = await this.db.all('SELECT id, product, status, period_end, updated FROM purchases WHERE account = ?', me.account.id);
+    const code = (await this.db.all('SELECT purpose, expires FROM codes WHERE email = ?', me.account.email))[0];
     return {
       exported: new Date(this.now()).toISOString(),
       account: me.account,
       sessions: (await this.sessions(me)).map(({ label, created, lastUsed }) => ({ label, created, lastUsed })),
       purchases: purchases.map((p) => ({ id: p.id, product: p.product, status: p.status, periodEnd: p.period_end, updated: p.updated })),
+      // The code itself is stored only as a hash.
+      ...(code ? { pendingCode: { purpose: code.purpose, expires: code.expires } } : {}),
       ...(await this.o.exportExtra?.(me.account.id)),
     };
   }

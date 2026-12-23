@@ -204,6 +204,16 @@ export class Billing {
     ];
   }
 
+  /** The customer ids Polar knows the account's purchases by (GDPR export). */
+  async customersOf(account: string): Promise<string[]> {
+    await this.schema();
+    const rows = await this.db.all(
+      'SELECT DISTINCT l.customer FROM purchase_links l JOIN purchases p ON p.id = l.purchase WHERE p.account = ? AND l.customer IS NOT NULL ORDER BY l.customer',
+      account,
+    );
+    return rows.map((r) => r.customer as string);
+  }
+
   /**
    * The account is being deleted: its purchases stay, with Polar's ids only, and no later event
    * stores its address with them.
