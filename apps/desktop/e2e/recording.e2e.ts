@@ -26,6 +26,8 @@ function installFake() {
       const frames = Math.round(ms * 48);
       const samples = new Float32Array(frames);
       const clicks: { when: number; ctx: BaseAudioContext }[] = (window as any).__clicks ?? [];
+      clearInterval((window as any).__heardTimer);
+      (window as any).__heardTimer = 0;
       if (clicks.length) {
         // Calibration: the clicks come back `__fakeLatencyMs` after they are heard. "Heard" uses the
         // app's own mapping (the median of getOutputTimestamp() samples, see outputMap in timing.ts),
@@ -85,7 +87,8 @@ function installFake() {
     if (this.buffer && this.buffer.duration < 0.02) {
       const w = window as any;
       (w.__clicks ??= []).push({ when: when ?? 0, ctx: this.context });
-      // Sample how context time maps to heard host time while the clicks play, as the app does.
+      // Sample how context time maps to heard host time until the recording ends, as the app does: over a
+      // shorter stretch, a step in the output clock (an underrun under load) leaves the two 20 ms apart.
       if (!w.__heardTimer) {
         const ctx = this.context as AudioContext;
         w.__heard = [];
@@ -93,10 +96,6 @@ function installFake() {
           const ts = ctx.getOutputTimestamp?.();
           if (ts?.contextTime && ts.performanceTime) w.__heard.push(ts.performanceTime - ts.contextTime * 1000);
         }, 100);
-        setTimeout(() => {
-          clearInterval(w.__heardTimer);
-          w.__heardTimer = 0;
-        }, 2500);
       }
     }
     return start.call(this, when, ...rest);

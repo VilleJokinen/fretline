@@ -1,0 +1,38 @@
+{
+  "goalBpm": 140,
+  "loop": {
+    "enabled": true,
+    "firstBar": 1,
+    "lastBar": 3
+  },
+  "mute": [
+    1
+  ],
+  "myPartMuted": true,
+  "myTracks": [
+    0
+  ],
+  "pan": {
+    "1": -0.5
+  },
+  "programs": {
+    "0": 30
+  },
+  "reverb": 0.4,
+  "reverbSend": {
+    "0": 0.25
+  },
+  "shown": [
+    0
+  ],
+  "solo": [
+    0
+  ],
+  "speed": 0.75,
+  "view": "horizontal",
+  "volume": {
+    "0": 0.5,
+    "1": 1.2
+  },
+  "zoom": 1.5
+}
