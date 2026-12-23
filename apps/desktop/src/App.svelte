@@ -94,6 +94,8 @@
     if (narrow) peek = !peek;
     else app.run('toggleLibrary');
   }
+  // A phone turned or resized to something bigger keeps the unanswered offer: the row fits any size.
+  const offering = $derived(app.soundOffer && !app.practiceMode);
   // Opening a song from the library shown over the score puts it away again.
   $effect(() => {
     void app.opens;
@@ -165,6 +167,7 @@
   class:narrow
   class:phone
   class:practice={app.practiceMode}
+  class:offering
 >
   {#if !app.practiceMode}
     <TopBar {app} {phone} libraryShown={showLibrary} onToggleLibrary={toggleLibrary} onMore={() => (menuOpen = true)} />
@@ -252,6 +255,9 @@
       <RecordStrip {app} rec={app.rec} />
     {/if}
   </main>
+  {#if offering}
+    <Lazy when load={() => import('./components/SoundOffer.svelte')} props={{ app }} />
+  {/if}
   <Transport {app} />
 </div>
 
@@ -329,6 +335,13 @@
   }
   .app.practice {
     grid-template-rows: 0 1fr auto;
+  }
+  /* Offered to a phone, which is always narrow: no library column. */
+  .app.offering,
+  .app.offering.no-library {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto auto;
+    grid-template-areas: 'top' 'main' 'offer' 'transport';
   }
   .app > :global(.topbar) {
     grid-area: top;

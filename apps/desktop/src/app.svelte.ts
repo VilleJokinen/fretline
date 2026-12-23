@@ -9,7 +9,7 @@ import { ContextMenuState } from './menus/contextMenu.svelte.ts';
 import { editBarMenu, editNoteMenu, type EditMenuHost } from './menus/edit.ts';
 import type { MenuItem } from './menus/menu.ts';
 import { setFullscreen } from './platform/fullscreen.ts';
-import { SMALL_SCREEN_EDIT } from './platform/screen.ts';
+import { isPhone, SMALL_SCREEN_EDIT } from './platform/screen.ts';
 import {
   aggregateStats,
   dailyGoal,
@@ -622,6 +622,15 @@ export class App {
     this.updateSettings((s) => (s.audio.soundFont = name));
   }
 
+  /** A phone's first start offers the better sounds until answered (SoundOffer.svelte). */
+  soundOffer = $state(false);
+
+  /** Answer the offer, for good: "Not now", or the sounds are in. */
+  finishSoundOffer(): void {
+    this.soundOffer = false;
+    this.store.set('welcomeDone', true);
+  }
+
   /** Close the first-run dialog for good. */
   finishWelcome(): void {
     this.welcomeOpen = false;
@@ -665,6 +674,7 @@ export class App {
       const name = await dl((f) => (this.packProgress = f));
       await this.refreshSoundFonts();
       await this.setSoundFont(name);
+      if (this.soundOffer) this.finishSoundOffer();
       this.notify(`${PACK.label.replace(/ \(.*/, '')} is installed.`);
     } catch (e) {
       // What fetch throws offline says nothing useful ("Failed to fetch", "Load failed").
@@ -854,15 +864,18 @@ export class App {
     if (entry && this.openSeq === opensBefore) await this.open(entry);
     if (this.runtime && !this.store.get('welcomeDone')) this.welcomeOpen = true;
     else if (!this.runtime && this.soundFonts.downloadPack && !this.store.get('welcomeDone')) {
-      // Browser build: a modal would get in the way, so offer the sound pack once as a toast.
+      // Browser build: a modal would get in the way. A phone gets an offer that waits for an answer, a
+      // bigger screen a toast, once.
       await this.refreshSoundFonts();
       if (!this.soundFontFiles.some((f) => f.name === PACK.file)) {
-        this.notify('The built-in sounds are basic. Get fuller guitars and drums (31 MB, one time).', {
-          label: 'Download',
-          run: () => void this.downloadSoundPack(),
-        });
+        if (typeof window !== 'undefined' && isPhone(window.innerWidth, window.innerHeight)) this.soundOffer = true;
+        else
+          this.notify(`The built-in sounds are basic. Get fuller guitars and drums (${PACK.sizeMb} MB, one time).`, {
+            label: 'Download',
+            run: () => void this.downloadSoundPack(),
+          });
       }
-      this.store.set('welcomeDone', true);
+      if (!this.soundOffer) this.store.set('welcomeDone', true);
     }
     void this.backup?.start().catch((e) => console.error('checking backups failed', e));
     if (this.runtime) void this.warnOutdatedClaude();
