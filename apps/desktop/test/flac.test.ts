@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { decodeFlac, encodeFlac, flacToWav, isFlac, pcmFromWav, wavFromPcm, wavToFlac, type Pcm } from '../src/recording/flac.ts';
 import { decodeWav, encodeWav } from '../src/recording/wav.ts';
 import type { RecorderBackend } from '../src/recording/backend.ts';
-import { storeTake, takeForUpload, takeFromServer } from '../src/recording/takeCodec.ts';
+import { isRefusedAudio, storeTake, takeForUpload, takeFromServer } from '../src/recording/takeCodec.ts';
 
 const fixture = (name: string) => new Uint8Array(readFileSync(join(import.meta.dir, 'fixtures', 'flac', name)));
 
@@ -25,6 +25,16 @@ function sharedSignal(n: number, channel: number): Int32Array {
 }
 
 const take = (n: number): Pcm => ({ sampleRate: 48_000, bits: 24, channels: [sharedSignal(n, 0)] });
+
+test('the decoders’ refusals are told apart from errors worth another try', () => {
+  for (const e of [
+    'this take is longer than a take can be',
+    'FLAC stream is longer than a take can be',
+    'takes are mono or stereo, not 6 channels',
+  ])
+    expect(isRefusedAudio(e)).toBe(true);
+  for (const e of ['Can’t reach the sync server to fetch the take.', 'the FLAC file is cut short']) expect(isRefusedAudio(e)).toBe(false);
+});
 
 describe('FLAC takes', () => {
   test('a take WAV comes back byte for byte', () => {

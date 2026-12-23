@@ -6,7 +6,7 @@ import { describeInputError } from './webInput.ts';
 import type { App } from '../app.svelte.ts';
 import { tickToMs } from '../player/timeline.ts';
 import { isFlac } from './flac.ts';
-import { storeTake, takeForUpload } from './takeCodec.ts';
+import { isRefusedAudio, storeTake, takeForUpload } from './takeCodec.ts';
 import type { InputDevice, InputFault, InputLevel, OpenedInput, RecorderBackend, RecordingInfo } from './backend.ts';
 import type { InputReport } from '../support/inputReport.ts';
 import { describeFault, inputWarnings, isFatal, parseRecorderError, resolveDevice } from './faults.ts';
@@ -226,6 +226,8 @@ export class RecordSession {
   exportMix = $state(true);
   /** Takes whose audio is loaded (id → samples at TAKE_RATE). */
   private readonly audio = new Map<string, Float32Array>();
+  /** Takes whose audio the decoder refused, and why: not fetched again while the app runs. */
+  private readonly refused = new Map<string, string>();
   private readonly voices = new Map<string, TakeVoice>();
   private songId: string | null = null;
   private loadSeq = 0;
@@ -673,6 +675,11 @@ export class RecordSession {
     for (const tt of Object.values(this.takes.tracks)) {
       const t = tt.takes.find((x) => x.id === tt.active);
       if (!t || this.audio.has(t.id)) continue;
+      const refused = this.refused.get(t.id);
+      if (refused) {
+        this.message = refused;
+        continue;
+      }
       try {
         let bytes = await this.backend.read(id, t.file);
         const shared = !bytes && t.shared ? this.sharedSong(id) : null;
@@ -693,6 +700,7 @@ export class RecordSession {
         this.audio.set(t.id, wav.channels[0]!);
       } catch (e) {
         this.message = `Couldn't load ${t.name}: ${errText(e)}`;
+        if (isRefusedAudio(errText(e))) this.refused.set(t.id, this.message);
       }
     }
     this.apply();

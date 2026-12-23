@@ -19,6 +19,9 @@ export async function takeForUpload(backend: RecorderBackend, songId: string, fi
   }
 }
 
+/** Whether a decoder's error says the audio itself is refused, so fetching it again can't help. */
+export const isRefusedAudio = (error: string): boolean => /longer than a take can be|takes are mono or stereo/.test(error);
+
 /** A take's audio from the server as the WAV it is stored as here (FLAC is decoded, WAV kept). */
 export function takeFromServer(bytes: Uint8Array): Uint8Array {
   return isFlac(bytes) ? flacToWav(bytes) : bytes;
