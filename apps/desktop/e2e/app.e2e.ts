@@ -709,6 +709,18 @@ test.describe('context menus', () => {
     expect(await page.evaluate(() => (window as any).fretline.loop)).toBeNull();
   });
 
+  test('a loop cleared right after it was set stays cleared', async ({ page }) => {
+    await openSong(page, builtins[0]!);
+    // The player reports each range back a moment later; the first report must not restore the loop.
+    await page.evaluate(() => {
+      const app = (window as any).fretline;
+      app.setLoop(0, 1, true);
+      app.clearLoop();
+    });
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => (window as any).fretline.loop)).toBeNull();
+  });
+
   test('right-click in the search box keeps the native menu', async ({ page }) => {
     await library(page).getByRole('searchbox').click({ button: 'right' });
     await expect(menu(page)).toHaveCount(0);

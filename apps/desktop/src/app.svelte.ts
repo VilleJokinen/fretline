@@ -1032,7 +1032,7 @@ export class App {
   private restartBlocker(): string | null {
     if (this.rec && this.rec.status !== 'idle') return 'Stop the recording first, then press Update and restart again.';
     if (this.shared.unsentEdits)
-      return 'Your last edits to the shared song haven’t reached the band yet. Update once they are through (check your connection).';
+      return 'Your last edits to a shared song haven’t reached the band yet. Update once they are through (check your connection).';
     return null;
   }
 
