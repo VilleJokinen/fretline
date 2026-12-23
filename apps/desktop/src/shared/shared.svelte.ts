@@ -56,6 +56,8 @@ import {
   parseInvite,
   SharedConnection,
   ShareError,
+  Unsent,
+  type ConnectionHooks,
   type ConnectionState,
   type SharedSong,
 } from './client.ts';
@@ -148,6 +150,8 @@ export class SharedSongs {
   private cacheTimer: ReturnType<typeof setTimeout> | null = null;
   private cacheNext: { id: string; song: Song } | null = null;
   private sentAt: string | null = null;
+  /** Edits of songs left before the server had them. */
+  private readonly leftUnsent = new Unsent();
 
   constructor(
     private readonly app: App,
@@ -445,7 +449,8 @@ export class SharedSongs {
     this.state = 'connecting';
     // The notes last heard, to tell a bandmate's new note from the list sent on connecting.
     let notesSeen: NoteInfo[] | null = null;
-    this.conn = new SharedConnection(s, app.settings.profile, {
+    const unsent = this.leftUnsent.take(id);
+    const hooks: ConnectionHooks = {
       song: (song, remote) => {
         if (this.conn?.shared.id !== id) return;
         this.writeCache(id, song);
@@ -510,11 +515,13 @@ export class SharedSongs {
         notesSeen = list;
         this.notes = list;
       },
-    });
+    };
+    this.conn = new SharedConnection(s, app.settings.profile, hooks, undefined, unsent);
   }
 
   /** Reconnect the open song now (Try now, or the network came back). */
   reconnectNow(): void {
+    this.leftUnsent.reconnectNow();
     this.conn?.reconnectNow();
   }
 
@@ -527,7 +534,7 @@ export class SharedSongs {
       this.writeCache(c.shared.id, c.doc.song);
       this.flushCache();
     }
-    this.conn?.close();
+    if (c) this.leftUnsent.release(c);
     this.conn = null;
     this.state = null;
     this.members = [];
@@ -1019,6 +1026,7 @@ export class SharedSongs {
   /** Remove a shared song from this device only. */
   forget(id: string): void {
     if (this.conn?.shared.id === id) this.disconnect();
+    this.leftUnsent.take(id);
     this.list = this.list.filter((x) => x.id !== id);
     this.save();
     this.store.set(cacheKey(id), null);
