@@ -35,6 +35,8 @@ Everything lives in one data directory (resolution rules in [05](05-mcp-server.m
 │  ├─ app.log                 # app log, scrubbed (docs/30); app.1.log is the previous MB
 │  ├─ crash.log               # last 20 Rust panics, scrubbed (docs/30)
 │  └─ mcp.log
+├─ state/
+│  └─ unsaved.json             # edits that couldn’t be saved as the app closed; saved at the next start
 └─ settings.json
 ```
 
@@ -138,7 +140,7 @@ The heartbeat's `openSongId` is null for the built-in demo songs, and `position.
 ```jsonc
 {
   "version": 1,
-  "theme": "dark",
+  "theme": "system",
   "audio": { "soundFont": "default", "latencyOffsetMs": 0, "masterVolume": 0.9 },
   "practice": { "countIn": true, "loopCountIn": "everyPass", "grading": true,
                 "trainer": { "startPercent": 60, "targetPercent": 100, "step": 5, "advance": "afterNGood", "n": 2, "onBad": "hold", "onTarget": "keep" } },

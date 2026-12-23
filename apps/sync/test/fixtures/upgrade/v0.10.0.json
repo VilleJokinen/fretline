@@ -1,0 +1,112 @@
+{
+ "tag": "v0.10.0",
+ "ownerKey": "npVaGa8X8p-0liv9kdOLkU7g4MQGF1qr9dFUARoqMpY",
+ "bandKey": "dlwtJ5jkbB7mVlNlhGhBsNP81ODuXlynj_--EUZTty8",
+ "spare": "J4K4Q4xWqg9adCQ7q-fsJMgPwIwgng0HkbuIYEmbjkg",
+ "owner": "ville00000000000",
+ "keys": {
+  "bar/rr4lw85dlm": {
+   "section": "a",
+   "pos": "i"
+  },
+  "beat/rr4lw85dlm/gtr/0": {
+   "d": 4
+  },
+  "beat/rr4lw85dlm/gtr/1209600": {
+   "d": 4
+  },
+  "beat/rr4lw85dlm/gtr/1814400": {
+   "d": 4
+  },
+  "beat/rr4lw85dlm/gtr/604800": {
+   "d": 4
+  },
+  "meta/author": "claude",
+  "meta/license": "original",
+  "meta/title": "Minimal",
+  "note/rr4lw85dlm/gtr/0/6": {
+   "f": 0
+  },
+  "note/rr4lw85dlm/gtr/1209600/6": {
+   "f": 5
+  },
+  "note/rr4lw85dlm/gtr/604800/6": {
+   "f": 3
+  },
+  "section/a": {
+   "name": "A",
+   "pos": "i"
+  },
+  "song/tempo": 100,
+  "song/timeSignature": [
+   4,
+   4
+  ],
+  "track/gtr": {
+   "name": "Guitar",
+   "kind": "guitar",
+   "tuning": [
+    "E4",
+    "B3",
+    "G3",
+    "D3",
+    "A2",
+    "E2"
+   ],
+   "pos": "i"
+  }
+ },
+ "unsent": {
+  "id": "old:2",
+  "author": {
+   "user": "ville00000000000"
+  },
+  "ops": [
+   {
+    "k": "note/rr4lw85dlm/gtr/0/6",
+    "v": {
+     "f": 9
+    }
+   }
+  ]
+ },
+ "sql": [
+  "CREATE TABLE devices (hash TEXT PRIMARY KEY, member TEXT NOT NULL, created INTEGER NOT NULL)",
+  "INSERT INTO devices (hash, member, created) VALUES ('fd9b2f9b1e28c843ebebfe47fa74d06cc97d96ba307f78695012c2f26e305ca7', 'ville00000000000', 1798003080371)",
+  "INSERT INTO devices (hash, member, created) VALUES ('61f31968eea4a067d282df3fe1ffbf98ce18433ad96dbac0106bf8e8e8aaa3e6', 'mikko00000000000', 1798003080373)",
+  "CREATE TABLE invites (hash TEXT PRIMARY KEY, role TEXT NOT NULL, uses INTEGER NOT NULL, expires INTEGER NOT NULL, by TEXT NOT NULL)",
+  "INSERT INTO invites (hash, role, uses, expires, by) VALUES ('1c2c3e3b67bdbf8766dc3d5fdb1afbbdb6e2c23552d7678c73f8b1612121b39b', 'editor', 9, 1798607880371, 'ville00000000000')",
+  "INSERT INTO invites (hash, role, uses, expires, by) VALUES ('d56085aea74e15e0b6455d9c33a5d92d39b3f66567ddb567897ecf65d1844335', 'editor', 10, 1798607880372, 'ville00000000000')",
+  "CREATE TABLE log (song TEXT NOT NULL, seq INTEGER NOT NULL, id TEXT NOT NULL, author TEXT NOT NULL, at INTEGER NOT NULL, ops TEXT NOT NULL, prev TEXT NOT NULL, PRIMARY KEY (song, seq))",
+  "INSERT INTO log (song, seq, id, author, at, ops, prev) VALUES ('song1', 1, 'old:1', '{\"user\":\"ville00000000000\"}', 1798003080407, '[{\"k\":\"note/rr4lw85dlm/gtr/0/6\",\"v\":{\"f\":7}}]', '[[\"note/rr4lw85dlm/gtr/0/6\",\"{\\\"f\\\":0}\"]]')",
+  "CREATE TABLE members (id TEXT PRIMARY KEY, name TEXT NOT NULL, color TEXT NOT NULL, role TEXT NOT NULL, joined INTEGER NOT NULL)",
+  "INSERT INTO members (id, name, color, role, joined) VALUES ('ville00000000000', 'ville', '#4c9be8', 'owner', 1798003080371)",
+  "INSERT INTO members (id, name, color, role, joined) VALUES ('mikko00000000000', 'mikko', '#4c9be8', 'editor', 1798003080373)",
+  "CREATE TABLE meta (k TEXT PRIMARY KEY, v TEXT)",
+  "INSERT INTO meta (k, v) VALUES ('created', '1798003080371')",
+  "INSERT INTO meta (k, v) VALUES ('protocol', '1')",
+  "CREATE TABLE notes (song TEXT NOT NULL, id TEXT NOT NULL, at INTEGER NOT NULL, info TEXT NOT NULL, PRIMARY KEY (song, id))",
+  "INSERT INTO notes (song, id, at, info) VALUES ('song1', 'note00000001', 1798003080407, '{\"id\":\"note00000001\",\"bar\":\"rr4lw85dlm\",\"text\":\"Slower here\",\"by\":\"ville00000000000\",\"at\":1798003080407}')",
+  "CREATE TABLE songs (id TEXT PRIMARY KEY, seq INTEGER NOT NULL, bytes INTEGER NOT NULL, created INTEGER NOT NULL, logBytes INTEGER NOT NULL DEFAULT 0)",
+  "INSERT INTO songs (id, seq, bytes, created, logBytes) VALUES ('song1', 1, 489, 1798003080392, 86)",
+  "CREATE TABLE state (song TEXT NOT NULL, k TEXT NOT NULL, v TEXT NOT NULL, PRIMARY KEY (song, k))",
+  "INSERT INTO state (song, k, v) VALUES ('song1', 'bar/rr4lw85dlm', '{\"section\":\"a\",\"pos\":\"i\"}')",
+  "INSERT INTO state (song, k, v) VALUES ('song1', 'beat/rr4lw85dlm/gtr/0', '{\"d\":4}')",
+  "INSERT INTO state (song, k, v) VALUES ('song1', 'beat/rr4lw85dlm/gtr/1209600', '{\"d\":4}')",
+  "INSERT INTO state (song, k, v) VALUES ('song1', 'beat/rr4lw85dlm/gtr/1814400', '{\"d\":4}')",
+  "INSERT INTO state (song, k, v) VALUES ('song1', 'beat/rr4lw85dlm/gtr/604800', '{\"d\":4}')",
+  "INSERT INTO state (song, k, v) VALUES ('song1', 'meta/author', '\"claude\"')",
+  "INSERT INTO state (song, k, v) VALUES ('song1', 'meta/license', '\"original\"')",
+  "INSERT INTO state (song, k, v) VALUES ('song1', 'meta/title', '\"Minimal\"')",
+  "INSERT INTO state (song, k, v) VALUES ('song1', 'note/rr4lw85dlm/gtr/1209600/6', '{\"f\":5}')",
+  "INSERT INTO state (song, k, v) VALUES ('song1', 'note/rr4lw85dlm/gtr/604800/6', '{\"f\":3}')",
+  "INSERT INTO state (song, k, v) VALUES ('song1', 'section/a', '{\"name\":\"A\",\"pos\":\"i\"}')",
+  "INSERT INTO state (song, k, v) VALUES ('song1', 'song/tempo', '100')",
+  "INSERT INTO state (song, k, v) VALUES ('song1', 'song/timeSignature', '[4,4]')",
+  "INSERT INTO state (song, k, v) VALUES ('song1', 'track/gtr', '{\"name\":\"Guitar\",\"kind\":\"guitar\",\"tuning\":[\"E4\",\"B3\",\"G3\",\"D3\",\"A2\",\"E2\"],\"pos\":\"i\"}')",
+  "INSERT INTO state (song, k, v) VALUES ('song1', 'note/rr4lw85dlm/gtr/0/6', '{\"f\":7}')",
+  "CREATE TABLE takes (song TEXT NOT NULL, id TEXT NOT NULL, by TEXT NOT NULL, bytes INTEGER NOT NULL, at INTEGER NOT NULL, info TEXT NOT NULL, PRIMARY KEY (song, id))",
+  "INSERT INTO takes (song, id, by, bytes, at, info) VALUES ('song1', '01TAKE0000000000000000000A', 'ville00000000000', 52, 1765000000000, '{\"track\":\"gtr\",\"name\":\"Take 1\",\"startMs\":0,\"offsetMs\":5,\"durationMs\":4000}')",
+  "CREATE INDEX log_id ON log (song, id)"
+ ]
+}

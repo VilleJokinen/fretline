@@ -34,3 +34,22 @@ test('a dismissed welcome stays dismissed after a restart', async () => {
   const second = await TauriStore.create([...STARTUP_KEYS]);
   expect(second.get('welcomeDone')).toBe(true);
 });
+
+test('the store says whether a value reached the disk', async () => {
+  const { TauriStore } = await import('../src/platform/tauri.ts');
+  let full = false;
+  mock.module('@tauri-apps/api/core', () => ({
+    isTauri: () => true,
+    invoke: async (cmd: string) => {
+      if (cmd === 'kv_set' && full) throw new Error('There is not enough space on the disk.');
+      return null;
+    },
+  }));
+  const store = await TauriStore.create([]);
+  store.set('unsaved', [1]);
+  expect(await store.stored('unsaved')).toBe(true);
+  full = true;
+  store.set('unsaved', [2]);
+  expect(await store.stored('unsaved')).toBe(false);
+  expect(await store.stored('never set')).toBe(true);
+});

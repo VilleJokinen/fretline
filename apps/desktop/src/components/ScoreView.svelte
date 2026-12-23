@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ScoreDescription from './ScoreDescription.svelte';
   import { onMount } from 'svelte';
   import type { App } from '../app.svelte.ts';
   import { rowCount, spans as selectionSpans, writtenIndexesOf, type NoteInfo } from '@fretline/song-core';
@@ -371,6 +372,7 @@
 
 <svelte:window onkeydown={onMenuKey} />
 
+<ScoreDescription {app} id="score-text" />
 <!-- Focusable so the keyboard can reach and scroll the score (WCAG 2.1.1); the app's keys still work in it. -->
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div
@@ -381,6 +383,7 @@
   bind:this={scroller}
   role="region"
   aria-label="Score"
+  aria-describedby="score-text"
   tabindex="0"
 >
   <!-- svelte-ignore a11y_no_static_element_interactions (the keyboard moves the caret directly) -->
@@ -396,7 +399,7 @@
     <div class="layer" bind:this={draftLayer} aria-hidden="true"></div>
     <div class="tint next" bind:this={nextEl}></div>
     <div class="tint current" bind:this={barEl}></div>
-    <div class="host" bind:this={host}></div>
+    <div class="host" bind:this={host} aria-hidden="true"></div>
     <div class="layer" bind:this={selectionLayer} aria-hidden="true"></div>
     <div class="layer flash" bind:this={flashLayer} aria-hidden="true"></div>
     <div class="cursor" bind:this={cursorEl}></div>
