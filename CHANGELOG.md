@@ -83,6 +83,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Fixed
 
+- Browser version: a take that can't be saved because storage is full is no longer lost. It is kept while the tab is open, with Save again (after freeing space), Download WAV and Discard, and the browser asks before the tab closes. You are also warned before recording when the browser reports very little room.
 - Sign-in mail: part of the day’s codes is kept for people who already have an account, so a rush of new addresses can’t stop everyone else from signing in.
 - A damaged audio file that trips up the decoder no longer closes the app: the import of that file fails with a message and everything else keeps working. The setup download is about 1.5 MB larger.
 - Your edits are harder to lose. When a song can't be saved (a full disk, or a browser out of space), the app says so and keeps your edits: opening another song asks first instead of dropping them, and they are saved once there is room. In the browser, edits made just before the tab closes are saved the next time you open it, two tabs editing one song keep both versions, and closing a tab while a take records asks first.

@@ -26,6 +26,7 @@
   import Transport from './components/Transport.svelte';
   import WelcomeDialog from './components/WelcomeDialog.svelte';
   import UpdateBanner from './components/UpdateBanner.svelte';
+  import UnsavedTake from './components/UnsavedTake.svelte';
   import ZoomControl from './components/ZoomControl.svelte';
   import ContextMenu from './components/ContextMenu.svelte';
   import { focusAfterDialog, focusScore } from './platform/focus.ts';
@@ -294,6 +295,10 @@
 </div>
 
 <ContextMenu menu={app.contextMenu} />
+
+{#if app.rec?.unsaved}
+  <UnsavedTake {app} rec={app.rec} />
+{/if}
 
 {#if dragging}
   <div class="drop">
