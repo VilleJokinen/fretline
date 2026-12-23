@@ -113,12 +113,13 @@ test('on a narrow window Escape closes the library drawer', async ({ page }) => 
 test('closing a panel with the mouse leaves Space playing, however the panel was opened', async ({ page }) => {
   await page.goto('/');
   await ready(page);
-  await app(page, (a) => a.run('toggleMixer'));
-  const mix = page.getByRole('group', { name: 'Mix' });
-  await mix.getByRole('button', { name: 'Close' }).click();
+  await page.keyboard.press('s');
+  const panel = page.getByRole('complementary', { name: 'Practice stats' });
+  await panel.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByRole('button', { name: 'Practice stats' })).toBeFocused();
   await page.keyboard.press('Space');
   await expect.poll(() => app(page, (a) => a.playing)).toBe(true);
-  await expect(mix).toHaveCount(0);
+  await expect(panel).toHaveCount(0);
 });
 
 test('a drawer left open behind Practice mode doesn’t swallow Escape', async ({ page }) => {
