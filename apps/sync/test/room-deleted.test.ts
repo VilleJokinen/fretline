@@ -2,6 +2,7 @@
 // tables. Later calls (a bandmate's stale app, a retry) must get 404, not a crash.
 
 import { describe, expect, test } from 'bun:test';
+import { dumpRoom, restoreRoom } from '../src/backup.ts';
 import { Hub } from '../src/hub.ts';
 import { Notes } from '../src/notes.ts';
 import { RoomApi } from '../src/room-api.ts';
@@ -35,5 +36,16 @@ describe('a deleted room', () => {
     const after = await call('POST', '/members', { key: made.key });
     expect(after.status).toBe(404);
     expect(await after.json()).toEqual({ error: 'No such room.' });
+  });
+
+  test('can be restored from a backup while the Durable Object is still alive', async () => {
+    const sql = roomSql();
+    await new Room(sql).create(profile('ville'));
+    new Notes(sql);
+    new Takes(sql, 'r1', null);
+    const dump = [...dumpRoom(sql, 'r1', 1)].flat().join('\n');
+    for (const { name } of sql.exec("SELECT name FROM sqlite_master WHERE type = 'table'")) sql.exec(`DROP TABLE "${String(name)}"`);
+    restoreRoom(sql, dump);
+    expect(new Room(sql).exists).toBe(true);
   });
 });

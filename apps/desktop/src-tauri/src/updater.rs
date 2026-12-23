@@ -197,17 +197,11 @@ fn unsupported_install() -> Option<&'static str> {
     )
 }
 
-/// Whether the installed standalone server is from another app version and should be replaced.
-/// A server the user never installed stays uninstalled.
-pub fn server_needs_sync(installed: Option<&str>, app_version: &str) -> bool {
-    matches!(installed, Some(v) if v != app_version)
-}
-
 /// Replace an installed MCP server from an older (or newer) version with this version's.
 /// Runs on a background thread at startup; failures leave the old server working and show up
 /// as "Update server" in Settings → Claude.
 pub fn sync_mcp_server(app: &AppHandle, dir: PathBuf, version: String) {
-    if !ENABLED || !server_needs_sync(crate::mcp::installed_version(&dir).as_deref(), &version) {
+    if !ENABLED || !crate::mcp::needs_sync(&dir, &version) {
         return;
     }
     let app = app.clone();
@@ -231,16 +225,3 @@ fn before_exit(root: &Path) -> impl Fn() + Send + Sync + 'static {
 #[cfg(test)]
 #[path = "updater_tests.rs"]
 mod failure_tests;
-
-#[cfg(test)]
-mod tests {
-    use super::server_needs_sync;
-
-    #[test]
-    fn syncs_only_an_installed_server_of_another_version() {
-        assert!(!server_needs_sync(None, "0.2.0"));
-        assert!(!server_needs_sync(Some("0.2.0"), "0.2.0"));
-        assert!(server_needs_sync(Some("0.1.0"), "0.2.0"));
-        assert!(server_needs_sync(Some("0.3.0"), "0.2.0"));
-    }
-}

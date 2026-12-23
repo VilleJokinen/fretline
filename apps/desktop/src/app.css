@@ -52,6 +52,7 @@ button.ghost {
 button.ghost:hover {
   background: var(--surface2);
 }
+input:not([type]),
 input[type='search'],
 input[type='text'],
 input[type='email'],
@@ -97,6 +98,16 @@ input[type='checkbox'] {
   label:has(> input[type='checkbox'], > input[type='radio']) {
     min-height: 44px;
   }
+}
+/* For screen readers only. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 /* Focusable scroll regions (score, timeline): draw the ring inside, where it isn't clipped. */
 .scroller:focus-visible {

@@ -33,11 +33,11 @@ You can export a shared song too, even when you are offline or the band's plan h
 
 ## Audio
 
-Audio is separate from song files: **Tracks → Input… → Export WAV** saves the mix and each track as WAV. The mix and the separate tracks are part of Pro. A take you have already recorded can always be exported on its own.
+Audio is separate from song files: **Tracks → Input… → Export**, or **Export mix incl. backing…** at the bottom of Tracks, saves the mix and each track as WAV (the desktop app can also write FLAC: **Settings → General → Exports**). The mix and the separate tracks are part of Pro. A take you have already recorded can always be exported on its own.
 
 ## In the browser
 
-Exports download like any other file. The browser keeps your songs in its own storage, so also use **Settings → Backup** now and then: it saves all your own songs, with their recordings, in one file.
+Song files download like any other file. For audio, Chrome and Edge can also save into a folder you choose (**Settings → General → Exports**). The browser keeps your songs in its own storage, so also use **Settings → Backup** now and then: it saves all your own songs, with their recordings, in one file.
 
 ## Cloud backup
 
