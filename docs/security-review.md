@@ -11,13 +11,13 @@ Findings are ranked by severity. A fixed finding is described in full. An open f
 | 1 | Critical | Any invite let its holder take over an existing member, the owner included | Fixed (#252) |
 | 2 | High | Sign-in code tries and rate limits didn't hold under parallel requests; IPv6 counted per address | Fixed (#253) |
 | 3 | High | Room routes ran without accounts when accounts couldn't load | Fixed (#254) |
-| 4 | Medium | Anyone with enough addresses can use up the whole server's daily sign-in mail | Open |
+| 4 | Medium | Anyone with enough addresses can use up the whole server's daily sign-in mail | Fixed (#402) |
 | 5 | Medium | GDPR delete leaves the member's takes, notes and edit authorship in band rooms | Open: needs a policy decision |
 | 6 | Medium | Deleted accounts survive in backups and could come back with a restore | Open: noted on #213 |
-| 7 | Medium | A room's allowed size is larger than a Durable Object can store | Open: noted on #213 |
+| 7 | Medium | A room's allowed size is larger than a Durable Object can store | Fixed (#403) |
 | 8 | Low | API responses didn't say `nosniff`; uploaded audio is served from the API origin | Fixed (#256) |
-| 9 | Low | The desktop CSP allows connections to any `*.workers.dev` host and any localhost port | Open |
-| 10 | Low | WebSockets that never say hello stay open | Open |
+| 9 | Low | The desktop CSP allows connections to any `*.workers.dev` host and any localhost port | Accepted: stays for self-hosted servers |
+| 10 | Low | WebSockets that never say hello stay open | Fixed (#404) |
 | 11 | Low | Rate-limit keys hashed email addresses without a salt | Fixed (#263) |
 | 12 | Low | Dependencies with known advisories | Fixed (#260), some accepted |
 
@@ -74,12 +74,12 @@ The server's own dependencies (`@fretline/song-core`, zod 4.6.7) have no open ad
 
 Details for these go into the pull request that fixes each one.
 
-- **Finding 4 (medium).** The whole-server daily sign-in mail cap can be used up by one determined caller, which stops sign-in for everyone until the next day.
+- **Finding 4 (medium).** Fixed in #402: part of the day’s sign-in mail is kept for existing users, with daily limits per network.
 - **Finding 5 (medium).** Deleting an account removes the member from its band rooms, but the takes, notes and edit history they made stay with the band. Decide what GDPR delete means for shared band content and say it in the privacy policy.
 - **Finding 6 (medium).** Backups (#213) and D1 Time Travel keep deleted accounts for up to 35 days, and a restore could bring one back.
-- **Finding 7 (medium).** A room's limits add up to more than a Durable Object's 10 GB storage.
-- **Finding 9 (low).** The desktop CSP's `connect-src` allows any `*.workers.dev` host and any localhost port, which is wider than a release build needs.
-- **Finding 10 (low).** WebSockets that never say hello are kept open.
+- **Finding 7 (medium).** Fixed in #403: a room holds at most 8 GB of songs and history.
+- **Finding 9 (low).** Stays: self-hosted servers live on `*.workers.dev` or localhost, and the app’s script policy runs only its own code.
+- **Finding 10 (low).** Fixed in #404: a socket that hasn’t said hello after 30 seconds is closed.
 
 ## What was checked
 
