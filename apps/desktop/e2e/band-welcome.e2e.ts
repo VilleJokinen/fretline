@@ -1,6 +1,6 @@
 // A phone: the "You're in the band" message gives way to the library and to the offline banner.
 // Needs the local sync server.
-import { expect, test } from '@playwright/test';
+import { expect, test, type WebSocketRoute } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { app, device, shareSong, signIn } from './accounts.ts';
@@ -29,6 +29,16 @@ test('the welcome to a band covers neither the library nor the offline banner', 
 
   for (const what of ['library', 'offline'] as const) {
     const mate = await device(browser, 'Mate');
+    // setOffline doesn't stop a new WebSocket to this machine: hold the room's socket through a route,
+    // so the test can cut it and keep it cut.
+    let cut = false;
+    const sockets: WebSocketRoute[] = [];
+    await mate.routeWebSocket(/\/ws$/, (ws) => {
+      if (cut) return void ws.close();
+      ws.connectToServer();
+      sockets.push(ws);
+    });
+    await mate.reload();
     await signIn(mate, `welcome-${what}-${run}@example.test`);
     await mate.setViewportSize({ width: 390, height: 760 });
     await expect(mate.locator('.library')).toHaveCount(0);
@@ -38,10 +48,14 @@ test('the welcome to a band covers neither the library nor the offline banner', 
     await mate.getByRole('button', { name: 'Join', exact: true }).click();
     const welcome = mate.locator('.toast', { hasText: 'Press play to hear the song' });
     await expect(welcome).toBeVisible({ timeout: 15_000 });
-    if (what === 'library') await mate.locator('.topbar button').first().click();
-    else {
-      await mate.context().setOffline(true);
-      await mate.evaluate(() => (window as any).fretline.shared.conn.ws?.close());
+    if (what === 'library') {
+      // Joining closed the library it was started from: this click opens it again.
+      await expect(mate.locator('.library')).toHaveCount(0);
+      await mate.locator('.topbar button').first().click();
+      await expect(mate.locator('.library')).toBeVisible();
+    } else {
+      cut = true;
+      for (const ws of sockets) await ws.close();
       // Its words depend on whether a try to reconnect is running: "offline" or "Reconnecting".
       await expect(mate.locator('.shared-banner.offline')).toBeVisible({ timeout: 15_000 });
     }

@@ -40,7 +40,10 @@ describe('validateSnapshot', () => {
   test.each(songs)('says what validate says: %s', (_, song) => same(freeze(structuredClone(song))));
 
   test('a changed bar is looked at, among bars seen before', () => {
-    const song = freeze(generateLongSong() as unknown as Song);
+    // The long song's first sections and bars: enough bars to be seen before, and quick to check in full.
+    const long = generateLongSong() as unknown as Song;
+    const song = freeze({ ...long, sections: long.sections.slice(0, 3).map((s) => ({ ...s, bars: s.bars.slice(0, 8) })) } as Song);
+    expect(validate(structuredClone(song)).ok).toBe(true);
     same(song);
     const [first, ...rest] = song.sections;
     const [bar, ...bars] = first!.bars;
