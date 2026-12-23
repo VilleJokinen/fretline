@@ -139,7 +139,8 @@ test('a removed member keeps their last copy as a personal song', async () => {
       timeout: 15_000,
     })
     .toBe(true);
-  expect(await app(guest, (a) => a.shared.list.length)).toBe(0);
+  // The shared song leaves the list once the copy is saved.
+  await expect.poll(() => app(guest, (a) => a.shared.list.length)).toBe(0);
   // They are told what happened and where their copy is.
   await expect(guest.getByText(`You’re no longer in the band for “${TITLE}”`, { exact: false })).toBeVisible();
   // Their copy has the band's edits.

@@ -26,7 +26,9 @@ export default defineConfig({
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1400, height: 900 }, colorScheme: 'dark' } }],
   webServer: [
     {
-      command: `VITE_TEST_SONGS=1 bun run build && bunx vite preview --port ${PORT} --strictPort`,
+      // An `env` entry rather than `VAR=1 cmd`, which the Windows shell can't run.
+      command: `bun run build && bunx vite preview --port ${PORT} --strictPort`,
+      env: { VITE_TEST_SONGS: '1' },
       url: `http://localhost:${PORT}`,
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
