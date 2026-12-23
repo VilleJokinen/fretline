@@ -38,6 +38,7 @@ import {
   writtenBars,
   newSong,
   validate,
+  validateSnapshot,
   compact,
   type NewSongOptions,
   type Beat,
@@ -4286,7 +4287,7 @@ export class App {
       this.checkedSong = song;
       // "Track never plays a note" is noise on a song that has no notes yet.
       const empty = songIsEmpty(song);
-      this.editDiagnostics = validate(song).diagnostics.filter((d) => d.severity !== 'info' && !(empty && d.code === 'W106'));
+      this.editDiagnostics = validateSnapshot(song).diagnostics.filter((d) => d.severity !== 'info' && !(empty && d.code === 'W106'));
     }, 250);
   }
 

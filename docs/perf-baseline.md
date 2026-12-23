@@ -230,3 +230,13 @@ close History. 300 cycles (6 minutes), counted after garbage collection:
 The growth left is one closed context, its two nodes and one listener each time the recording input is opened.
 Chromium keeps a closed `AudioContext` until the page goes (about 0.2–0.45 MB each in headless Chromium, also on a
 blank page), so only reusing one context for the input would avoid it.
+
+### The check looks only at changed bars
+
+The song check now takes the schema's word for bars it has seen (`validateSnapshot`). `bench/edit.ts`, 1000 bars,
+same PC, before and after in turns, ms (three runs each; one further run after was an outlier at 208 / 357):
+
+| Insert a bar | before | after |
+|---|---:|---:|
+| blocked until drawn | 161–166 | 109–111 |
+| drawn after | 236–243 | 179–184 |

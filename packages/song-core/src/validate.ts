@@ -5,7 +5,7 @@ import { chordMismatch, parseChordSymbol } from './chords.ts';
 import { DRUM_PIECES, ID_PATTERNS, LEGATO_TECHNIQUES, LIMITS, TECHNIQUES } from './constants.ts';
 import { DiagnosticBag, type Diagnostic, finalizeDiagnostics, ptr } from './diagnostics.ts';
 import { expand, type Expanded, type ExpandedBar, type ExpandedBeat, playedBarCount } from './expand.ts';
-import { type Beat, type Song, SongSchema, type Track } from './schema.ts';
+import { type Beat, type Song, BarSchema, SongSchema, type Track } from './schema.ts';
 import {
   barUnits,
   beatUnits,
@@ -35,7 +35,44 @@ const FORMAT = 'fretline.song';
 const SUPPORTED_VERSION = 1;
 
 /** Validate raw JSON text or an already-parsed value. */
-export function validate(input: unknown): ValidationResult {
+/** Bars already found to fit the schema, by object: an edit shares every bar it didn't touch. */
+const fitting = new WeakSet<object>();
+/** Stands in for a bar that fits: every field of a bar is optional. */
+const ANY_BAR = {};
+
+/**
+ * Whether `song` fits the schema, looking only into the bars not seen before (the schema is most of
+ * the check of a very long song). False also means "look at it all": the full check names the fault.
+ */
+function fitsSchema(song: Record<string, unknown>): boolean {
+  if (!Array.isArray(song.sections)) return false;
+  const fresh: object[] = [];
+  const stand = (bar: unknown) => {
+    if (typeof bar !== 'object' || bar === null) return bar;
+    if (fitting.has(bar)) return ANY_BAR;
+    if (!BarSchema.safeParse(bar).success) return bar;
+    fresh.push(bar);
+    return ANY_BAR;
+  };
+  const sections = song.sections.map((s: unknown) => {
+    const bars = (s as { bars?: unknown } | null)?.bars;
+    return Array.isArray(bars) ? { ...(s as object), bars: bars.map(stand) } : s;
+  });
+  // A bar that doesn't fit stays in, so this fails on it.
+  if (!SongSchema.safeParse({ ...song, sections }).success) return false;
+  for (const bar of fresh) fitting.add(bar);
+  return true;
+}
+
+/**
+ * `validate` for a song that is never changed in place, as the editor's are: the same diagnostics,
+ * without looking into bars it has seen. The result's `song` is `song` itself, not a copy.
+ */
+export function validateSnapshot(song: Song): ValidationResult {
+  return validate(song, true);
+}
+
+export function validate(input: unknown, snapshot = false): ValidationResult {
   const bag = new DiagnosticBag();
   const done = (extra: Partial<ValidationResult> = {}): ValidationResult => ({
     ok: !bag.hasErrors,
@@ -83,7 +120,7 @@ export function validate(input: unknown): ValidationResult {
   }
   if (bag.hasErrors) return done();
 
-  const parsed = SongSchema.safeParse(raw);
+  const parsed = snapshot && fitsSchema(obj) ? { success: true as const, data: obj as unknown as Song } : SongSchema.safeParse(raw);
   if (!parsed.success) {
     for (const issue of parsed.error.issues) {
       const path = ptr(...(issue.path as (string | number)[]));
