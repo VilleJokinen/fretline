@@ -144,12 +144,12 @@ export interface AccountsOptions {
   now?: () => number;
   /** Before the account row goes: take its address off what billing keeps. */
   forgetPurchases?: (accountId: string) => Promise<void>;
-  /** What billing keeps beside the purchases, for the GDPR export. */
-  exportBilling?: (accountId: string) => Promise<Record<string, unknown>>;
   /** After a sign-in, before the certificate is made (billing claims purchases made with the email). */
   onSignIn?: (accountId: string, email: string) => Promise<void>;
   /** More data for the GDPR export (cloud backup). */
   exportExtra?: (accountId: string) => Promise<Record<string, unknown>>;
+  /** What billing keeps beside the purchases, for the GDPR export. */
+  exportBilling?: (accountId: string) => Promise<Record<string, unknown>>;
   /** Before the account row goes: delete what else is kept for it (cloud backup). */
   beforeDelete?: (accountId: string) => Promise<void>;
 }
