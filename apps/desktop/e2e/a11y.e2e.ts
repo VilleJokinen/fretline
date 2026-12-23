@@ -174,3 +174,21 @@ test('reduced motion: the system preference counts, and Strip follows a page at 
   expect(await page.evaluate(() => (window as any).fretline.reducedMotion)).toBe(true);
   expect(await page.evaluate(() => (window as any).fretline.settings.display.reducedMotion)).toBe(false);
 });
+
+test('screen reader: the tab is described in words and playback is announced', async ({ page }) => {
+  await load(page);
+  const score = page.getByRole('region', { name: 'Score' });
+  await expect(score).toHaveAccessibleDescription(
+    /A11y E2E\. Track: .+, tuned .+\. Bar 1 of \d+, section .+\. Notes in this bar: string \d/,
+  );
+  const announcer = page.getByTestId('announcer');
+  await expect(announcer).toHaveText('');
+  await page.getByRole('button', { name: /^Pick Riff/ }).click();
+  await page.keyboard.press('l');
+  await expect(announcer).toHaveText('Loop on');
+  await expect.poll(() => page.evaluate(() => (window as any).fretline.soundFontReady), { timeout: 15_000 }).toBe(true);
+  await page.keyboard.press('Space');
+  await expect(announcer).toHaveText('Playing');
+  await page.keyboard.press('Escape');
+  await expect(announcer).toHaveText('Playback stopped');
+});

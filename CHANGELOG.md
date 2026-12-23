@@ -140,6 +140,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - Settings → Help → Report a problem: builds a short report (app version, system, audio setup, recent errors, last crash) that you read and can edit, then Copy or Email support. Nothing is sent automatically. The support address is still a placeholder.
 - Crash capture: Rust panics go to `logs/crash.log`, and JS errors, unhandled rejections and console warnings to `logs/app.log` (the browser build keeps recent errors in the browser). Emails, tokens and user names in paths are removed before anything is written. After a crash, the next start offers to report it.
 - Browser version: an Ogg backing clip the browser can't decode (Safari) says so instead of calling the file damaged, and a browser without raw-deflate decompression gets an update-your-browser message for compressed zip files.
+- Screen readers: the tab has a text description (track, tuning, bar, section and the notes in the bar) instead of loose numbers; playing, looping, speed, recording and save failures are announced; messages are read reliably; and the mute and solo buttons in Tracks say which track.
 
 ### Changed
 
