@@ -30,21 +30,21 @@ Unit tests (`bun test apps/sync`) run the room and account logic on bun:sqlite a
 
 `wrangler.jsonc` has two deployable environments, each its own Worker with its own rooms (Durable Objects), D1 database, R2 buckets and secrets, all in the EU jurisdiction:
 
-|              | Worker                     | D1                             | R2                                                         | Used by                                     |
-| ------------ | -------------------------- | ------------------------------ | ---------------------------------------------------------- | ------------------------------------------- |
-| `staging`    | `fretline-sync-staging`    | `fretline-accounts-staging`    | `fretline-takes-staging`, `fretline-backups-staging`       | dev builds, the smoke test, trying a deploy |
-| `production` | `fretline-sync-production` | `fretline-accounts-production` | `fretline-takes-production`, `fretline-backups-production` | release builds                              |
+| | Worker | D1 | R2 | Used by |
+|---|---|---|---|---|
+| `staging` | `fretline-sync-staging` | `fretline-accounts-staging` | `fretline-takes-staging`, `fretline-backups-staging` | dev builds, the smoke test, trying a deploy |
+| `production` | `fretline-sync-production` | `fretline-accounts-production` | `fretline-takes-production`, `fretline-backups-production` | release builds |
 
 The top level of `wrangler.jsonc` is for local development only; its D1 id is a placeholder, so a deploy without `--env` fails. Deploy with `bun run deploy:staging` or `bun run deploy:production`.
 
 Secrets, per environment (`bunx wrangler@4.173.1 secret put <NAME> --env <staging|production>`; never in git):
 
-| Secret                 | What it is for                                                                                 | How to make it                                                                                                                                                                                                                                                |
-| ---------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ENTITLEMENT_KEY`      | Signs the Pro/Bands certificates the app checks offline ([docs/28](../../docs/28-accounts.md)) | `bun scripts/entitlement-key.ts`. A separate key per environment: production's public key goes in `TRUSTED_KEYS` (`apps/desktop/src/account/cert.ts`) as `"prod-1"`; staging's (`staging-1`) never does, so staging certificates don't work in release builds |
-| `RESEND_API_KEY`       | Sends sign-in codes                                                                            | Resend dashboard → API Keys → Create, permission "Sending access", limited to the sending domain. Also set `MAIL_FROM` in that environment's `vars`                                                                                                           |
-| `POLAR_WEBHOOK_SECRET` | Checks a purchase webhook came from Polar                                                      | Polar → Settings → Webhooks → the endpoint's `whsec_…` secret (sandbox for staging, live for production). See [Payments](#payments-polar)                                                                                                                     |
-| `ADMIN_TOKEN`          | Support tools (`scripts/admin.ts`)                                                             | `bun scripts/admin.ts token`; keep it in a password manager                                                                                                                                                                                                   |
+| Secret | What it is for | How to make it |
+|---|---|---|
+| `ENTITLEMENT_KEY` | Signs the Pro/Bands certificates the app checks offline ([docs/28](../../docs/28-accounts.md)) | `bun scripts/entitlement-key.ts`. A separate key per environment: production's public key goes in `TRUSTED_KEYS` (`apps/desktop/src/account/cert.ts`) as `"prod-1"`; staging's (`staging-1`) never does, so staging certificates don't work in release builds |
+| `RESEND_API_KEY` | Sends sign-in codes | Resend dashboard → API Keys → Create, permission "Sending access", limited to the sending domain. Also set `MAIL_FROM` in that environment's `vars` |
+| `POLAR_WEBHOOK_SECRET` | Checks a purchase webhook came from Polar | Polar → Settings → Webhooks → the endpoint's `whsec_…` secret (sandbox for staging, live for production). See [Payments](#payments-polar) |
+| `ADMIN_TOKEN` | Support tools (`scripts/admin.ts`) | `bun scripts/admin.ts token`; keep it in a password manager |
 
 `bun run setup <staging|production>` checks all of this (dry run; `--apply` creates missing databases and buckets and adds the backups bucket's expiry rule below) and lists what is left to do.
 
@@ -139,9 +139,8 @@ Each `secret put` replaces the value at once, without a deploy. Do staging first
   1. `bun scripts/entitlement-key.ts` for a new pair. Add its public key to `TRUSTED_KEYS` as the next id (`"prod-2"`), keeping `"prod-1"`, and ship an app release.
   2. Once most people have updated: set `ENTITLEMENT_KID` to `prod-2` in `env.production.vars`, deploy, then `secret put ENTITLEMENT_KEY --env production` with the new private key. New certificates are signed with `prod-2`; apps refresh theirs within a week.
   3. A release or two later, remove `"prod-1"` from `TRUSTED_KEYS`.
-
+  
   If the private key leaked, skip the waiting: do all three at once. People on the old app version then lose Pro until they update.
-
 - **Staging's** entitlement key is trusted by dev builds only (they ask the server for its key), so rotate it by just making a new pair and `secret put`.
 
 If a secret leaked, rotating it only stops further use. What it could have been used for until then: [Incidents, leaked secret](../../docs/36-incidents.md#leaked-secret).
@@ -180,31 +179,31 @@ What usage costs: [Workers pricing](https://developers.cloudflare.com/workers/pl
 
 All bodies are JSON. `key` is a device key, returned when a room is created or joined. Keep it secret: it is the device's login to the room.
 
-| Call                                                                                                                                              | Body                                                             | Returns                                                                                                                                                                                                                                                                                       |
-| ------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /api/rooms` (with accounts: session with Bands, else `402`; without: header `Authorization: Bearer <CREATE_TOKEN>` if set)                  | `{ profile, song?: { id, keys } }`                               | `{ room, key, member, invite }`                                                                                                                                                                                                                                                               |
-| `POST /api/rooms/:room/join` (with accounts: session)                                                                                             | `{ invite, profile }`                                            | `{ room, key, member, songs, readOnly }`                                                                                                                                                                                                                                                      |
-| `POST /api/rooms/:room/device` (session)                                                                                                          |                                                                  | a new key for the account's member: `{ room, key, member, songs, readOnly }`                                                                                                                                                                                                                  |
-| `POST /api/rooms/:room/link` (session)                                                                                                            | `{ key }`                                                        | ties a member from before accounts to the account: `{ member }`                                                                                                                                                                                                                               |
-| `POST /api/rooms/:room/owner`                                                                                                                     | `{ key, member }` (owner; with accounts the new owner needs one) | `{ members }`                                                                                                                                                                                                                                                                                 |
-| `POST /api/rooms/:room/invites`                                                                                                                   | `{ key, role?, uses?, days? }`                                   | `{ token, expires, uses, role }`                                                                                                                                                                                                                                                              |
-| `POST /api/rooms/:room/invites/list`                                                                                                              | `{ key }` (owner)                                                | `{ invites: [{ id, role, uses, expires }] }`                                                                                                                                                                                                                                                  |
-| `DELETE /api/rooms/:room/invites/:id`                                                                                                             | `{ key }` (owner)                                                | `{ invites }`                                                                                                                                                                                                                                                                                 |
-| `POST /api/rooms/:room/songs`                                                                                                                     | `{ key, id, keys }`                                              | `{ ok }`                                                                                                                                                                                                                                                                                      |
-| `POST /api/rooms/:room/songs/list`                                                                                                                | `{ key }`                                                        | `{ songs, members }`: every song with its newest version (`{ id, seq, user?, agent?, at? }`); `user`, `agent` and `at` say who made it and when, and are missing while nobody has edited the song since it was shared. Reads one log row per song, so it is the cheap way to see what changed |
-| `DELETE /api/rooms/:room/songs/:song`                                                                                                             | `{ key }`                                                        | `{ ok }`                                                                                                                                                                                                                                                                                      |
-| `DELETE /api/rooms/:room/members/:id`                                                                                                             | `{ key }` (the owner removes anyone; anyone removes themselves)  | `{ ok }`                                                                                                                                                                                                                                                                                      |
-| `POST /api/rooms/:room/history/:song`                                                                                                             | `{ key }`                                                        | `{ sessions, members }`: editing sessions, newest first (`{ user, agent?, from, to, start, end, batches }`)                                                                                                                                                                                   |
-| `POST /api/rooms/:room/history/:song/:seq`                                                                                                        | `{ key }`                                                        | `{ keys }`: the song as it was right after batch `seq`                                                                                                                                                                                                                                        |
-| `POST /api/rooms/:room/members`                                                                                                                   | `{ key }`                                                        | `{ members }`                                                                                                                                                                                                                                                                                 |
-| `POST /api/rooms/:room/me`                                                                                                                        | `{ key, profile }` (new name or colour)                          | `{ member }`                                                                                                                                                                                                                                                                                  |
-| `DELETE /api/rooms/:room`                                                                                                                         | `{ key }` (owner)                                                | `{ ok }`                                                                                                                                                                                                                                                                                      |
-| `GET /api/rooms/:room/ws`                                                                                                                         | WebSocket upgrade                                                | see below                                                                                                                                                                                                                                                                                     |
-| `PUT /api/rooms/:room/takes/:song/:take` (header `Authorization: Bearer <key>`, `X-Take: { track, name, startMs, offsetMs, durationMs, punch? }`) | the take's WAV                                                   | the take's info                                                                                                                                                                                                                                                                               |
-| `GET /api/rooms/:room/takes/:song/:take` (header `Authorization: Bearer <key>`)                                                                   |                                                                  | the WAV                                                                                                                                                                                                                                                                                       |
-| `POST /api/rooms/:room/takes/:song/:take`                                                                                                         | `{ key, name?, offsetMs? }` (whoever recorded it, or the owner)  | the take's info                                                                                                                                                                                                                                                                               |
-| `DELETE /api/rooms/:room/takes/:song/:take`                                                                                                       | `{ key }` (whoever recorded it, or the owner)                    | `{ ok }`                                                                                                                                                                                                                                                                                      |
-| `POST /api/rooms/:room/usage`                                                                                                                     | `{ key }`                                                        | `{ scope: 'band' \| 'room', used, limit, takes: { count, bytes }, data }`: recordings against the quota (bytes)                                                                                                                                                                               |
+| Call | Body | Returns |
+|---|---|---|
+| `POST /api/rooms` (with accounts: session with Bands, else `402`; without: header `Authorization: Bearer <CREATE_TOKEN>` if set) | `{ profile, song?: { id, keys } }` | `{ room, key, member, invite }` |
+| `POST /api/rooms/:room/join` (with accounts: session) | `{ invite, profile }` | `{ room, key, member, songs, readOnly }` |
+| `POST /api/rooms/:room/device` (session) | | a new key for the account's member: `{ room, key, member, songs, readOnly }` |
+| `POST /api/rooms/:room/link` (session) | `{ key }` | ties a member from before accounts to the account: `{ member }` |
+| `POST /api/rooms/:room/owner` | `{ key, member }` (owner; with accounts the new owner needs one) | `{ members }` |
+| `POST /api/rooms/:room/invites` | `{ key, role?, uses?, days? }` | `{ token, expires, uses, role }` |
+| `POST /api/rooms/:room/invites/list` | `{ key }` (owner) | `{ invites: [{ id, role, uses, expires }] }` |
+| `DELETE /api/rooms/:room/invites/:id` | `{ key }` (owner) | `{ invites }` |
+| `POST /api/rooms/:room/songs` | `{ key, id, keys }` | `{ ok }` |
+| `POST /api/rooms/:room/songs/list` | `{ key }` | `{ songs, members }`: every song with its newest version (`{ id, seq, user?, agent?, at? }`); `user`, `agent` and `at` say who made it and when, and are missing while nobody has edited the song since it was shared. Reads one log row per song, so it is the cheap way to see what changed |
+| `DELETE /api/rooms/:room/songs/:song` | `{ key }` | `{ ok }` |
+| `DELETE /api/rooms/:room/members/:id` | `{ key }` (the owner removes anyone; anyone removes themselves) | `{ ok }` |
+| `POST /api/rooms/:room/history/:song` | `{ key }` | `{ sessions, members }`: editing sessions, newest first (`{ user, agent?, from, to, start, end, batches }`) |
+| `POST /api/rooms/:room/history/:song/:seq` | `{ key }` | `{ keys }`: the song as it was right after batch `seq` |
+| `POST /api/rooms/:room/members` | `{ key }` | `{ members }` |
+| `POST /api/rooms/:room/me` | `{ key, profile }` (new name or colour) | `{ member }` |
+| `DELETE /api/rooms/:room` | `{ key }` (owner) | `{ ok }` |
+| `GET /api/rooms/:room/ws` | WebSocket upgrade | see below |
+| `PUT /api/rooms/:room/takes/:song/:take` (header `Authorization: Bearer <key>`, `X-Take: { track, name, startMs, offsetMs, durationMs, punch? }`) | the take's WAV | the take's info |
+| `GET /api/rooms/:room/takes/:song/:take` (header `Authorization: Bearer <key>`) | | the WAV |
+| `POST /api/rooms/:room/takes/:song/:take` | `{ key, name?, offsetMs? }` (whoever recorded it, or the owner) | the take's info |
+| `DELETE /api/rooms/:room/takes/:song/:take` | `{ key }` (whoever recorded it, or the owner) | `{ ok }` |
+| `POST /api/rooms/:room/usage` | `{ key }` | `{ scope: 'band' \| 'room', used, limit, takes: { count, bytes }, data }`: recordings against the quota (bytes) |
 
 `profile` is `{ id, name, color }` from settings.json. Invites default to 7 days and 10 uses (at most 30 days and 50 uses). Roles: owner, editor (the default) and viewer.
 
@@ -220,17 +219,17 @@ Every request writes one JSON line: `{ t: "req", method, route, status, ms }`, p
 
 Optional accounts for Pro and Bands ([docs/28](../../docs/28-accounts.md)). `session` is `Authorization: Bearer <session token>`. Without the `ACCOUNTS` database these answer 404; without a signing key or mail transport, 503.
 
-| Call                                | Body                                                                               | Returns                                                                                                                                                        |
-| ----------------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/auth/key`                 |                                                                                    | `{ kid, publicKey }`: the certificate signing key                                                                                                              |
-| `POST /api/auth/start`              | `{ email, purpose?: 'signin' \| 'delete' }` (`delete` needs the account's session) | `202 { ok }`, or `429`                                                                                                                                         |
-| `POST /api/auth/verify`             | `{ email, code, device: { label } }`                                               | `{ token, account, cert }`                                                                                                                                     |
-| `POST /api/auth/signout` (session)  | `{ all?: boolean }`                                                                | `{ ok }`                                                                                                                                                       |
-| `GET /api/account` (session)        |                                                                                    | `{ account, sessions }`                                                                                                                                        |
-| `POST /api/account/cert` (session)  |                                                                                    | `{ cert }`                                                                                                                                                     |
-| `GET /api/account/export` (session) |                                                                                    | everything kept about the account (GDPR), with `rooms`: each room's member, takes recorded, notes written and number of edits, and what the rooms it owns hold |
-| `GET /api/account/rooms` (session)  |                                                                                    | `{ rooms: [{ room, member, role }] }`: the rooms the account is in                                                                                             |
-| `DELETE /api/account` (session)     | `{ code }` (a delete code)                                                         | `{ ok }`                                                                                                                                                       |
+| Call | Body | Returns |
+|---|---|---|
+| `GET /api/auth/key` | | `{ kid, publicKey }`: the certificate signing key |
+| `POST /api/auth/start` | `{ email, purpose?: 'signin' \| 'delete' }` (`delete` needs the account's session) | `202 { ok }`, or `429` |
+| `POST /api/auth/verify` | `{ email, code, device: { label } }` | `{ token, account, cert }` |
+| `POST /api/auth/signout` (session) | `{ all?: boolean }` | `{ ok }` |
+| `GET /api/account` (session) | | `{ account, sessions }` |
+| `POST /api/account/cert` (session) | | `{ cert }` |
+| `GET /api/account/export` (session) | | everything kept about the account (GDPR), with `rooms`: each room's member, takes recorded, notes written and number of edits, and what the rooms it owns hold |
+| `GET /api/account/rooms` (session) | | `{ rooms: [{ room, member, role }] }`: the rooms the account is in |
+| `DELETE /api/account` (session) | `{ code }` (a delete code) | `{ ok }` |
 
 Codes are 6 digits, last 10 minutes and allow 5 tries. Mail is limited per address (3 per 15 minutes, 10 a day), per IP (10 an hour) and for the whole server (`MAIL_PER_DAY`, 90). Sessions end after 180 days unused. A daily cron removes expired codes, old counters and idle sessions.
 
@@ -242,16 +241,16 @@ When the server has accounts, the Worker checks the session before a room sees a
 
 Signed-in Pro or Bands accounts back up their own library songs (not the examples, not shared songs) so a new computer or a cleared browser gets them back. Code: `src/backup/`; the app side is `apps/desktop/src/account/backup.svelte.ts`. The list is in D1 (`backup_songs`, `backup_takes`), the bytes in the takes bucket under `backup/<account>/…`. Every upload is a file of its own there, noted in `backup_files`, and becomes the song's or take's file in one transaction that checks the version, the quota and the song once more: of two devices saving at once, one gets the `409`. Files left by a stopped Worker go with the daily purge. Every call needs the session.
 
-| Call                                   | Body                                                                                                                           | Returns                                                                               |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
-| `GET /api/backup`                      |                                                                                                                                | `{ songs, takes, used, quota, canWrite }`                                             |
-| `DELETE /api/backup`                   |                                                                                                                                | `{ ok }`: every song deleted, as `DELETE` of each                                     |
-| `PUT /api/backup/songs/:id`            | `{ title, artist?, format, fileName, base, data }` (`data` base64; `base` the hash the client last saw, `null` for a new song) | `{ song }`, or `409 { hash }` when the stored song changed since `base`               |
-| `GET /api/backup/songs/:id`            |                                                                                                                                | `{ song, data }`                                                                      |
-| `DELETE /api/backup/songs/:id`         |                                                                                                                                | `{ ok }`: restorable for 30 days, then purged by the daily cron; its takes go at once |
-| `PUT /api/backup/takes/:song/:take`    | the WAV; header `X-Take`: JSON info                                                                                            | `{ take }`                                                                            |
-| `GET /api/backup/takes/:song/:take`    |                                                                                                                                | the WAV                                                                               |
-| `DELETE /api/backup/takes/:song/:take` |                                                                                                                                | `{ ok }`                                                                              |
+| Call | Body | Returns |
+|---|---|---|
+| `GET /api/backup` | | `{ songs, takes, used, quota, canWrite }` |
+| `DELETE /api/backup` | | `{ ok }`: every song deleted, as `DELETE` of each |
+| `PUT /api/backup/songs/:id` | `{ title, artist?, format, fileName, base, data }` (`data` base64; `base` the hash the client last saw, `null` for a new song) | `{ song }`, or `409 { hash }` when the stored song changed since `base` |
+| `GET /api/backup/songs/:id` | | `{ song, data }` |
+| `DELETE /api/backup/songs/:id` | | `{ ok }`: restorable for 30 days, then purged by the daily cron; its takes go at once |
+| `PUT /api/backup/takes/:song/:take` | the WAV; header `X-Take`: JSON info | `{ take }` |
+| `GET /api/backup/takes/:song/:take` | | the WAV |
+| `DELETE /api/backup/takes/:song/:take` | | `{ ok }` |
 
 Writing needs Pro, or Bands within its 7-day grace (`402` otherwise); reading and deleting never do, so a lapsed plan can always restore. Quota: 500 MB with Pro, 5 GB with Bands, counting songs, takes and deleted songs not yet purged (`413` when full). One song at most 10 MB, 5000 songs; one take 90 MB, 200 per song. Song ids are the client's (`[A-Za-z0-9_-]{1,64}`), so they say nothing about the song. The account export includes every backed-up song with its contents and the list of takes; deleting the account deletes the whole backup first.
 
@@ -263,21 +262,21 @@ The app backs up 15 seconds after a library change or an editor save, and on sta
 
 Polar is the merchant of record: it runs checkout, invoices, VAT and refunds, and tells this server what was bought with a webhook. Code: `src/billing/`. Pro is a one-time product, Bands a subscription (yearly and monthly are two products, both Bands).
 
-| Call                      | Auth                                                                                                             | Returns                                                                                                                                                      |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Call | Auth | Returns |
+|---|---|---|
 | `POST /api/billing/polar` | Standard Webhooks signature (`webhook-id`, `webhook-timestamp`, `webhook-signature`) with `POLAR_WEBHOOK_SECRET` | `202 { ok, outcome }`; `403` bad signature or timestamp more than 5 minutes off; `400` not an event; `503` no secret set; `500` server error (Polar retries) |
 
 What each event does:
 
-| Event                                                                                                                         | Effect                                                                                          |
-| ----------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `order.paid` (Pro, `billing_reason: purchase`)                                                                                | Pro on                                                                                          |
-| `order.refunded` with `status: refunded`, or `refund.created`/`.updated` with `status: succeeded` and `revoke_benefits: true` | Pro off, for good (a manual grant can give it back). A partial refund keeps Pro                 |
-| `subscription.active`, `.updated` (renewals), `.uncanceled`                                                                   | Bands until `current_period_end`                                                                |
-| `subscription.canceled`                                                                                                       | Bands stays until the period end                                                                |
-| `subscription.past_due`                                                                                                       | Bands keeps the old period end; rooms stay editable 7 days past it while Polar retries the card |
-| `subscription.revoked`                                                                                                        | Bands ends now (the 7-day room grace still applies)                                             |
-| Orders for subscriptions, other products, other events                                                                        | Acknowledged and ignored                                                                        |
+| Event | Effect |
+|---|---|
+| `order.paid` (Pro, `billing_reason: purchase`) | Pro on |
+| `order.refunded` with `status: refunded`, or `refund.created`/`.updated` with `status: succeeded` and `revoke_benefits: true` | Pro off, for good (a manual grant can give it back). A partial refund keeps Pro |
+| `subscription.active`, `.updated` (renewals), `.uncanceled` | Bands until `current_period_end` |
+| `subscription.canceled` | Bands stays until the period end |
+| `subscription.past_due` | Bands keeps the old period end; rooms stay editable 7 days past it while Polar retries the card |
+| `subscription.revoked` | Bands ends now (the 7-day room grace still applies) |
+| Orders for subscriptions, other products, other events | Acknowledged and ignored |
 
 Each delivery is handled once (by `webhook-id`, kept 30 days). Updates older than the stored one (by `modified_at`) are ignored, so retries and out-of-order deliveries are safe. `pro` and `bands_until` are always recomputed from the account's rows in `purchases`, which also hold manual grants.
 
@@ -317,18 +316,18 @@ bun scripts/admin.ts https://sync.example.com counts 4                          
 
 `signout`, `signout-room` and `remove-song` print what they will do and stop there. Run them again with `--yes` to do it.
 
-| Call (all `POST /api/admin/…`, `Authorization: Bearer <ADMIN_TOKEN>`) | Body                                                      | Returns                                                                                                                                                                                                                                    |
-| --------------------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `lookup`                                                              | `{ email }`                                               | `{ account, purchases, sessions, rooms, backup }` (backup: counts and bytes, no contents)                                                                                                                                                  |
-| `grant`                                                               | `{ email, product: 'pro' \| 'bands', days? }`             | `{ purchase, account }`: a `manual:…` purchase, kept by every recompute                                                                                                                                                                    |
-| `revoke`                                                              | `{ email, product }`                                      | `{ changed, account }`: Pro purchases become refunded and stay so (a new `grant` gives Pro back); Bands ends now with no grace                                                                                                             |
-| `export`                                                              | `{ email }`                                               | the account's own export (`GET /api/account/export`)                                                                                                                                                                                       |
-| `delete`                                                              | `{ email, confirm }` (`confirm` repeats the email)        | `{ ok }`: the same as the user deleting their account (rooms passed on or deleted, backup deleted, purchases kept without the account)                                                                                                     |
-| `signout`                                                             | `{ email }`                                               | `{ sessions, rooms }`: how many devices and rooms the account was signed out of                                                                                                                                                            |
-| `room`                                                                | `{ room }`                                                | `{ songs: [{ id, title, takes, bytes }], members, guests, devices, invites }`: guests are members without an account, the last four are counts                                                                                             |
-| `signout-room`                                                        | `{ room, confirm }` (`confirm` repeats the room)          | `{ members, guests, devices, invites }`, as they were before                                                                                                                                                                               |
-| `remove-song`                                                         | `{ room, song, confirm }` (`confirm` repeats the song id) | `{ removed: { id, title, takes, bytes }, used }`: `used` is what the room's takes hold now                                                                                                                                                 |
-| `counts`                                                              | `{ weeks? }`                                              | `{ weeks: [{ week, bands, rooms, songsEditedTogether, takesShared }], failed, partial }`: totals over all rooms, worked out on request and not stored. What each number means: [docs/35](../../docs/35-pilot.md#part-2-reading-the-counts) |
+| Call (all `POST /api/admin/…`, `Authorization: Bearer <ADMIN_TOKEN>`) | Body | Returns |
+|---|---|---|
+| `lookup` | `{ email }` | `{ account, purchases, sessions, rooms, backup }` (backup: counts and bytes, no contents) |
+| `grant` | `{ email, product: 'pro' \| 'bands', days? }` | `{ purchase, account }`: a `manual:…` purchase, kept by every recompute |
+| `revoke` | `{ email, product }` | `{ changed, account }`: Pro purchases become refunded and stay so (a new `grant` gives Pro back); Bands ends now with no grace |
+| `export` | `{ email }` | the account's own export (`GET /api/account/export`) |
+| `delete` | `{ email, confirm }` (`confirm` repeats the email) | `{ ok }`: the same as the user deleting their account (rooms passed on or deleted, backup deleted, purchases kept without the account) |
+| `signout` | `{ email }` | `{ sessions, rooms }`: how many devices and rooms the account was signed out of |
+| `room` | `{ room }` | `{ songs: [{ id, title, takes, bytes }], members, guests, devices, invites }`: guests are members without an account, the last four are counts |
+| `signout-room` | `{ room, confirm }` (`confirm` repeats the room) | `{ members, guests, devices, invites }`, as they were before |
+| `remove-song` | `{ room, song, confirm }` (`confirm` repeats the song id) | `{ removed: { id, title, takes, bytes }, used }`: `used` is what the room's takes hold now |
+| `counts` | `{ weeks? }` | `{ weeks: [{ week, bands, rooms, songsEditedTogether, takesShared }], failed, partial }`: totals over all rooms, worked out on request and not stored. What each number means: [docs/35](../../docs/35-pilot.md#part-2-reading-the-counts) |
 
 Notes:
 
@@ -353,12 +352,12 @@ Limits: 50,000 ops and 4 MB per batch, 7.5 MB for a batch together with the old 
 
 Recordings are the one cost that grows with use (R2, about $0.015 per GB-month), so they have a quota. Set in `wrangler.jsonc` `vars`:
 
-| Var                | Default | What                                                                                                                                                                                                                                                                                          |
-| ------------------ | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `TAKES_QUOTA_GB`   | 10      | Recordings a **band** keeps. A band is everything its owner shares: the quota covers all the rooms the owner's account owns together, so sharing more songs doesn't multiply it. A room with no owner account (no accounts on the server, or an old unclaimed room) has this much on its own. |
-| `MEMBERS_PER_ROOM` | 16      | People in one shared song (at most 32).                                                                                                                                                                                                                                                       |
-| `ROOMS_PER_OWNER`  | 100     | Shared songs one account owns.                                                                                                                                                                                                                                                                |
-| `HISTORY_DAYS`     | 90      | Edit history kept per song (see Upkeep).                                                                                                                                                                                                                                                      |
+| Var | Default | What |
+|---|---|---|
+| `TAKES_QUOTA_GB` | 10 | Recordings a **band** keeps. A band is everything its owner shares: the quota covers all the rooms the owner's account owns together, so sharing more songs doesn't multiply it. A room with no owner account (no accounts on the server, or an old unclaimed room) has this much on its own. |
+| `MEMBERS_PER_ROOM` | 16 | People in one shared song (at most 32). |
+| `ROOMS_PER_OWNER` | 100 | Shared songs one account owns. |
+| `HISTORY_DAYS` | 90 | Edit history kept per song (see Upkeep). |
 
 - One band gets more room by hand: `bunx wrangler@4.173.1 d1 execute fretline-accounts-production --env production --remote --command "INSERT OR REPLACE INTO quotas (account, takes_bytes) VALUES ('<account id>', 50000000000)"`.
 - Full: the upload answers `507 "Your band has used its 10 GB for recordings. Delete some old takes to share new ones."`, which the app shows on the take. The Share link dialog shows the band's use from `POST …/usage`, and warns from 90 %.
@@ -371,27 +370,27 @@ Recordings are the one cost that grows with use (R2, about $0.015 per GB-month),
 
 **What is backed up, and where.**
 
-| Data                    | First way back                                                            | Second copy                                                                                                                                  |
-| ----------------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| Accounts (D1)           | D1 Time Travel: any minute of the last 30 days, built in                  | The cron's nightly SQL dump: `fretline-backups-<env>/accounts/<date>.sql`                                                                    |
-| Rooms (Durable Objects) | Durable Object point-in-time recovery, 30 days (`/admin/…/rewind`)        | Daily snapshot when the room changed, and weekly when it didn't: `fretline-backups-<env>/rooms/<room>/<time>/` (parts and a `manifest.json`) |
-| Takes' audio (R2)       | Not copied. R2 keeps objects durably; a take deleted by its owner is gone |                                                                                                                                              |
+| Data | First way back | Second copy |
+|---|---|---|
+| Accounts (D1) | D1 Time Travel: any minute of the last 30 days, built in | The cron's nightly SQL dump: `fretline-backups-<env>/accounts/<date>.sql` |
+| Rooms (Durable Objects) | Durable Object point-in-time recovery, 30 days (`/admin/…/rewind`) | Daily snapshot when the room changed, and weekly when it didn't: `fretline-backups-<env>/rooms/<room>/<time>/` (parts and a `manifest.json`) |
+| Takes' audio (R2) | Not copied. R2 keeps objects durably; a take deleted by its owner is gone | |
 
 The lifecycle rule ([Environments and secrets](#environments-and-secrets)) removes copies after 35 days, so deleted rooms and accounts leave the backups within 35 days (docs/28 §8).
 
 **Operator API.** `Authorization: Bearer <ADMIN_TOKEN>`. Not for the app; 404 without the secret.
 
-| Call                                         | Body                        | Returns                                                                        |
-| -------------------------------------------- | --------------------------- | ------------------------------------------------------------------------------ |
-| `GET /admin/rooms/:room/export`              |                             | the room as NDJSON (header, one line per row, end line)                        |
-| `POST /admin/rooms/import`                   | a dump                      | restores it into a **new** room: `{ room, from, rows, members, missingAudio }` |
-| `POST /admin/rooms/:room/import[?replace=1]` | a dump                      | into this room (must be empty unless `replace=1`)                              |
-| `POST /admin/rooms/:room/backups`            | `{}`                        | `{ snapshots }`, newest first                                                  |
-| `POST /admin/rooms/:room/restore`            | `{ snapshot, replace? }`    | restores an R2 snapshot into this room                                         |
-| `POST /admin/rooms/:room/backup`             | `{}`                        | snapshot now                                                                   |
-| `POST /admin/rooms/:room/upkeep`             | `{}`                        | prune and snapshot now (what the alarm does)                                   |
-| `POST /admin/rooms/:room/rewind`             | `{ at }` (ms, last 30 days) | Durable Object point-in-time recovery: the room restarts as it was at `at`     |
-| `POST /admin/accounts/backup`                | `{}`                        | the accounts SQL dump to R2 now                                                |
+| Call | Body | Returns |
+|---|---|---|
+| `GET /admin/rooms/:room/export` | | the room as NDJSON (header, one line per row, end line) |
+| `POST /admin/rooms/import` | a dump | restores it into a **new** room: `{ room, from, rows, members, missingAudio }` |
+| `POST /admin/rooms/:room/import[?replace=1]` | a dump | into this room (must be empty unless `replace=1`) |
+| `POST /admin/rooms/:room/backups` | `{}` | `{ snapshots }`, newest first |
+| `POST /admin/rooms/:room/restore` | `{ snapshot, replace? }` | restores an R2 snapshot into this room |
+| `POST /admin/rooms/:room/backup` | `{}` | snapshot now |
+| `POST /admin/rooms/:room/upkeep` | `{}` | prune and snapshot now (what the alarm does) |
+| `POST /admin/rooms/:room/rewind` | `{ at }` (ms, last 30 days) | Durable Object point-in-time recovery: the room restarts as it was at `at` |
+| `POST /admin/accounts/backup` | `{}` | the accounts SQL dump to R2 now |
 
 A restore keeps members, device keys, invites, songs, history, takes and notes, so every device carries on with its old key. Connected apps are disconnected and catch up from the restored room. Takes whose audio is no longer in R2 are unlisted (`missingAudio`). A room restored under a new id replaces the old one in the accounts index; its takes' audio stays under the old room's R2 prefix, so never restore a copy under a new id while the old room is still in use (deleting one would delete the other's audio).
 
