@@ -49,7 +49,9 @@ async function handle(request, navigate) {
     }
     return response;
   } catch (e) {
-    const kept = await cache.match(key, { ignoreSearch: navigate });
+    // The files are the same whoever asks: a `Vary: Origin` must not hide a copy the page fetched itself
+    // (src/main.ts) from the script tag that needs it, which sends an Origin.
+    const kept = await cache.match(key, { ignoreSearch: navigate, ignoreVary: true });
     if (kept) return kept;
     throw e;
   }

@@ -115,8 +115,25 @@ function thirdPartyNotices(): Plugin {
   };
 }
 
+/**
+ * Browser build: offline.json, the files the offline copy (public/sw.js) needs for everything to open
+ * after one visit; src/main.ts has them fetched. Not the transcription runtime (15 MB, sw.js skips it
+ * too) or the experimental SpessaSynth engine (1.3 MB): those are kept when first used.
+ */
+function offlineList(): Plugin {
+  return {
+    name: 'fretline-offline-list',
+    generateBundle(_options, bundle) {
+      if (process.env.TAURI_ENV_PLATFORM) return;
+      const built = Object.keys(bundle).filter((f) => /\.(js|css)$/.test(f) && !/\/(ort[.-]|spessa)/i.test(f));
+      const files = ['', 'manifest.webmanifest', 'favicon.svg', 'font/Bravura.woff2', 'soundfont/sonivox.sf2', ...built];
+      this.emitFile({ type: 'asset', fileName: 'offline.json', source: JSON.stringify(files) });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [svelte(), alphaTab({ assetOutputDir: false }), alphaTabAssets(), ortAssets(), thirdPartyNotices()],
+  plugins: [svelte(), alphaTab({ assetOutputDir: false }), alphaTabAssets(), ortAssets(), thirdPartyNotices(), offlineList()],
   // Tauri expects a fixed port and doesn't want the screen cleared.
   clearScreen: false,
   server: { port: Number(process.env.PORT) || 5181, strictPort: true, fs: { allow: ['../..'] } },
