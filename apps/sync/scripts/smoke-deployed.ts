@@ -1,6 +1,6 @@
 // Smoke test against a deployed sync server (README, "First deploy"): health, sign-in, a room made
-// by a test account with Bands, a second account joining, live edits both ways, a take uploaded and
-// downloaded, then everything it made deleted again. Run it after each deploy, staging first:
+// by a test account with Bands, a second account joining, live edits both ways and after a reconnect,
+// a take uploaded and downloaded, then everything it made deleted again. Run it after each deploy, staging first:
 //
 //   export FRETLINE_ADMIN_TOKEN=…          # the environment's ADMIN_TOKEN secret
 //   bun scripts/smoke-deployed.ts https://fretline-sync-staging.<you>.workers.dev you@example.com
@@ -157,7 +157,7 @@ export async function smoke(serverUrl: string, baseEmail: string, adminToken: st
       return { key: r.key };
     });
 
-    await step('live sync: edits both ways converge', async () => {
+    await step('live sync: edits both ways converge, also after a reconnect', async () => {
       const a = live(room.id, room.key, { s1: 0 });
       const b = live(room.id, joined.key, { s1: 0 });
       const welcome = await a.hello();
@@ -175,6 +175,16 @@ export async function smoke(serverUrl: string, baseEmail: string, adminToken: st
         docB.receive((await b.next('batch')).b);
       }
       if (JSON.stringify(docA.song) !== JSON.stringify(docB.song)) throw new Error('the two copies differ');
+
+      // b drops, a edits on, b comes back and catches up from the log.
+      made.sockets[made.sockets.length - 1]!.close();
+      const later = docA.edit(setFret(docA.song, { trackId: track, bar: 0, beat: 0, string: 3 }, 9).song)!;
+      a.send({ t: 'ops', song: 's1', batch: later.batch });
+      docA.receive((await a.next('batch')).b);
+      const back = live(room.id, joined.key, { s1: docB.seq });
+      await back.hello();
+      docB.receive((await back.next('batch')).b);
+      if (JSON.stringify(docA.song) !== JSON.stringify(docB.song)) throw new Error('the copies differ after reconnecting');
     });
 
     const audio = new Uint8Array(48_044).map((_, i) => (i * 31) & 0xff);

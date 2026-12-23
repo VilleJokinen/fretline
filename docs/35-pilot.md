@@ -16,7 +16,7 @@ Look around with a demo song first: **Space** plays; click a section name (Intro
 ### 2. Start the band (one person)
 
 1. Sign in once: Settings → Account, type your email and the code you get by mail. Then tell the person running the pilot which address you used. They turn on Bands for it; without that the app asks you to buy it.
-2. Open a song of your own: **Import** a Guitar Pro, MusicXML or alphaTex file, or press **+** for a new one. A demo has to be copied first (right-click → **Make a copy to edit**).
+2. Open a song of your own: **Import** a Guitar Pro, MusicXML or alphaTex file, or press **+** for a new one. A demo or an imported file has to be copied first, because **Make shared** only shows on songs you can edit: for a demo, right-click → **Make a copy to edit**; for an imported file, press **E** and pick a track, which makes the copy.
 3. Right-click the song → **Make shared**. Type your name and press **Share and get invite link**. If it still says you need Bands, press **I have Bands, check again**.
 
 ### 3. Invite the others

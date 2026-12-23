@@ -52,6 +52,7 @@ button.ghost {
 button.ghost:hover {
   background: var(--surface2);
 }
+input:not([type]),
 input[type='search'],
 input[type='text'],
 input[type='email'],

@@ -37,7 +37,7 @@ $env:FRETLINE_ADMIN_TOKEN = Read-Host "Admin token"      # from your password ma
 bun run smoke https://fretline-sync-staging.<you>.workers.dev you@example.com
 ```
 
-It signs in two new accounts (`you+smoke-<time>-a@…` and `-b@…`; it asks for each mailed code), grants the first Bands for a day, makes a room, joins it with the second, edits live both ways, uploads and downloads a take, then deletes the room and both accounts, also when a step fails, and checks nothing is left. Every line starts with ✓ and the last one says `OK` (exit code 0). Your mail provider has to deliver `+` addresses to you.
+It signs in two new accounts (`you+smoke-<time>-a@…` and `-b@…`; it asks for each mailed code), grants the first Bands for a day, makes a room, joins it with the second, edits live both ways, drops the second and lets it catch up, uploads and downloads a take, then deletes the room and both accounts, also when a step fails, and checks nothing is left. Every line starts with ✓ and the last one says `OK` (exit code 0). Your mail provider has to deliver `+` addresses to you.
 
 Unit tests (`bun test apps/sync`) run the room and account logic on bun:sqlite and need no server.
 
@@ -144,7 +144,7 @@ Everything below runs from `apps/sync`. `<env>` is `staging` or `production`; do
 - **Accounts:** Cloudflare, [Resend](https://resend.com) (sends the sign-in codes) and [Polar](https://sandbox.polar.sh) (payments; its sandbox is enough for staging).
 - **A domain whose DNS you can edit**, for the sender address. Resend can't send to other people without one.
 - **A payment card** for Cloudflare: it asks for one before R2 can be switched on, also on the free plan.
-- **What costs money:** the domain (yearly). Cloudflare Workers Free costs nothing and is enough for staging and a pilot; Workers Paid is $5 a month plus usage above its allowance ([cost alerts](#cost-alerts)). R2 is free up to 10 GB, then about $0.015 per GB-month. Resend's free plan sends 100 mails a day. Polar takes a share of each sale. Check the current prices before relying on these.
+- **What costs money:** the domain (yearly). Cloudflare Workers Free is enough for staging and a pilot; Workers Paid is a monthly fee plus usage above what it includes ([cost alerts](#cost-alerts)). R2 and D1 have free allowances and charge beyond them. Resend's free plan limits how many mails go out a day. Polar takes a share of each sale. Prices and free limits change: check them on Cloudflare's pages for [Workers](https://developers.cloudflare.com/workers/platform/pricing/), [R2](https://developers.cloudflare.com/r2/pricing/) and [D1](https://developers.cloudflare.com/d1/platform/pricing/), and on [Resend's](https://resend.com/pricing) and [Polar's](https://polar.sh).
 - **Time:** an hour or two for staging, most of it waiting for DNS.
 
 Wrangler may print advice to install another tool (`cf`) or to update itself; skip both, these commands are written for `wrangler@4.173.1`.
@@ -305,7 +305,7 @@ Optional accounts for Pro and Bands ([docs/28](../../docs/28-accounts.md)). `ses
 | `POST /api/auth/signout` (session) | `{ all?: boolean }` | `{ ok }` |
 | `GET /api/account` (session) | | `{ account, sessions }` |
 | `POST /api/account/cert` (session) | | `{ cert }` |
-| `GET /api/account/export` (session) | | everything kept about the account (GDPR), with `rooms`: each room's member, takes recorded, notes written and number of edits, and what the rooms it owns hold |
+| `GET /api/account/export` (session) | | everything kept about the account (GDPR): a pending code's purpose and expiry, Polar customer ids, a recording quota set by support, the cloud backup, and `rooms`: each room's member, takes recorded, notes written, number of edits, devices and invites made, and what the rooms it owns hold |
 | `GET /api/account/rooms` (session) | | `{ rooms: [{ room, member, role }] }`: the rooms the account is in |
 | `DELETE /api/account` (session) | `{ code }` (a delete code) | `{ ok }` |
 
@@ -313,7 +313,7 @@ Codes are 6 digits, last 10 minutes and allow 5 tries. Mail is limited per addre
 
 ### Rooms with accounts
 
-When the server has accounts, the Worker checks the session before a room sees a call and passes on only what it vouched for (`X-Account`, `X-Accounts-On`, `X-Room-Writable`; a client's own copies are dropped). A room is read-only when its owner's Bands ended more than 7 days ago, or, for a room made before accounts that no Bands owner has claimed, 90 days after accounts went live. Read-only rooms refuse edits, notes, takes, invites and new members, and `welcome` says `readOnly: true`; playing, copying, leaving, removing and handing over still work. Signing out everywhere revokes the account's room keys, and deleting the account passes each room it owns to the longest-standing member with an account (editors first), or deletes the room. Details: [docs/29](../../docs/29-band-rooms.md).
+When the server has accounts, the Worker checks the session before a room sees a call and passes on only what it vouched for (`X-Account`, `X-Accounts-On`, `X-Room-Writable`; a client's own copies are dropped). A room is read-only when its owner's Bands ended more than 7 days ago, or, for a room made before accounts that no Bands owner has claimed, 90 days after accounts went live. Read-only rooms refuse edits, notes, takes, invites and new members, and `welcome` says `readOnly: true`; playing, copying, leaving, removing and handing over still work. Signing out everywhere revokes the account's room keys, and deleting the account passes each room it owns to the longest-standing member with an account (editors first), or deletes the room, and cancels the invite links it made. Details: [docs/29](../../docs/29-band-rooms.md).
 
 ## Cloud backup
 
@@ -492,8 +492,12 @@ $room = "https://<server>/admin/rooms/<room>"                 # `lookup` in the 
 
    ```powershell
    (Invoke-RestMethod -Method Post "$room/backups" -Headers $admin).snapshots
-   Invoke-RestMethod -Method Post "$room/restore" -Headers $admin -Body (@{ snapshot = "rooms/<room>/<time>/"; replace = $true } | ConvertTo-Json)
+   Invoke-RestMethod -Method Post "$room/restore" -Headers $admin -Body (@{ snapshot = "rooms/<room>/<time>/"; replace = $true } | ConvertTo-Json) | ConvertTo-Json -Depth 5
    ```
+
+   **Accounts first:** if the accounts database needs restoring too, do (3) before this. A snapshot from before an account was deleted brings its member back. Restoring over the same room takes them out again when the room keeps an owner who has an account. Otherwise (no restored member has an account, or the owner has none) nothing changes. A restore never deletes the room. The answer then lists them in `accountsMissing`: if the accounts database was behind, restore it and run the restore again; if the people did delete their accounts, decide what happens to the room, and until then `signout-room` ([support tools](#admin-support-tools)) stops every key and invite link to it.
+
+   A **rewind** takes nobody out: it brings back the members, device keys and invite links of that moment, those of accounts deleted since included. Restore such a room from a snapshot instead, or have the owner remove them.
 3. **The accounts database broke**: `bunx wrangler@4.173.1 d1 time-travel restore fretline-accounts-<env> --env <env> --timestamp <ISO time>` (D1 Time Travel; first the three steps under [Rollback](#rollback), and an export of the database as it is now, see [Checking backups](#checking-backups)). Afterwards delete again every account that is in the restored database but not in that export: its owner deleted it in between. Past the Time Travel window, or the database is gone, load the nightly dump (`--remote` matters: without it `r2 object get` reads this computer, not Cloudflare):
 
    ```powershell
