@@ -60,6 +60,15 @@ export function buildManifest(version: string, installers: Installer[], notes: s
   return manifest;
 }
 
+/** The version in a `.sig` file's trusted comment (base64 of a minisign signature), or null. */
+export function signedVersion(signature: string): string | null {
+  return (
+    Buffer.from(signature, 'base64')
+      .toString('utf8')
+      .match(/^trusted comment:.*\tversion:([^\t\r\n]+)/m)?.[1] ?? null
+  );
+}
+
 /** What installer names start with: Tauri uses productName, and GitHub turns spaces in asset names into dots. */
 const PREFIXES = [PRODUCT_NAME, PRODUCT_NAME.replaceAll(' ', '.')];
 
@@ -74,6 +83,8 @@ export async function findInstallers(dir: string, version: string): Promise<Inst
     const sig = found[0];
     if (!sig) continue;
     const signature = (await readFile(join(dir, sig), 'utf8')).trim();
+    if (signedVersion(signature) !== version)
+      throw new Error(`${sig} is not signed for version ${version}: installed apps would refuse the update`);
     for (const target of targets) out.push({ target, file: sig.slice(0, -'.sig'.length), signature });
   }
   return out;
