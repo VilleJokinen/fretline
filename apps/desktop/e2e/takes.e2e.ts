@@ -140,10 +140,45 @@ test('in a shared song a bandmate deletes only their own take, for everyone', as
   await expect.poll(() => takes(owner), { timeout: 15_000 }).toBe(2);
   await app(mate, (a) => (a.takesOpen = true));
   await expect(sheet(mate)).toContainText('Deleting removes it for everyone, with no undo.');
+  // Two steps: the first tap asks, No and Escape back out, and nothing is gone before Yes.
+  const del = sheet(mate).getByRole('button', { name: /^Delete Take/ });
+  const question = sheet(mate).getByRole('group', { name: /^Delete Take \d for everyone\?$/ });
+  const no = sheet(mate).getByRole('button', { name: /^No, keep Take/ });
+  await del.click();
+  await expect(question).toContainText('Delete for everyone?');
+  await expect(no).toBeFocused();
+  await no.click();
+  await expect(question).toHaveCount(0);
+  await expect(del).toBeFocused();
+  await del.click();
+  await mate.keyboard.press('Escape');
+  await expect(question).toHaveCount(0);
+  await expect(sheet(mate)).toBeVisible();
+  await expect(del).toBeFocused();
+  // A question left open is gone the next time the sheet opens.
+  await del.click();
+  await sheet(mate).getByRole('button', { name: 'Close' }).click();
+  await expect(sheet(mate)).toBeHidden();
+  await mate.waitForTimeout(100);
+  await app(mate, (a) => (a.takesOpen = true));
+  await expect(question).toHaveCount(0);
+  expect(await takes(owner)).toBe(2);
+  await del.click();
   await sheet(mate)
-    .getByRole('button', { name: /^Delete/ })
+    .getByRole('button', { name: /^Yes, delete Take/ })
     .click();
   await expect.poll(() => takes(owner), { timeout: 15_000 }).toBe(1);
+  // The Tracks view on a wide screen asks the same.
+  await app(owner, (a) => a.setMode('tracks'));
+  await owner
+    .getByRole('button', { name: /Take \d/ })
+    .first()
+    .click();
+  const inspector = owner.locator('.take-inspector');
+  await inspector.getByRole('button', { name: /^Delete take/ }).click();
+  await expect(inspector.getByRole('group', { name: /for everyone\?$/ })).toBeVisible();
+  await inspector.getByRole('button', { name: /^No, keep/ }).click();
+  expect(await takes(owner)).toBe(1);
   await owner.context().close();
   await mate.context().close();
 });

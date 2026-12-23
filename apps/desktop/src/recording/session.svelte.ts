@@ -563,6 +563,11 @@ export class RecordSession {
     return t.by === (this.sharedSong()?.me ?? this.app.settings.profile.id) || this.sharedSong()?.role === 'owner';
   }
 
+  /** Deleting this take takes it from the whole band, with no Undo: ask before doing it. */
+  deletesForEveryone(t: Take): boolean {
+    return !!(t.shared && this.sharedSong());
+  }
+
   private refuse(t: Take): void {
     const who = this.app.shared.members.find((m) => m.id === t.by)?.name ?? 'a bandmate';
     this.message = `${t.name} is ${who}’s take: only they can change it.`;

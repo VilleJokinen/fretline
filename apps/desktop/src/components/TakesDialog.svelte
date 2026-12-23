@@ -5,6 +5,7 @@
   import type { App } from '../app.svelte.ts';
   import { msToTick } from '../player/timeline.ts';
   import type { Take } from '../recording/takes.ts';
+  import DeleteTake from './DeleteTake.svelte';
   import { isProblem } from '../recording/messages.ts';
 
   let { app }: { app: App } = $props();
@@ -64,7 +65,10 @@
     {/if}
     {#if rec?.message && isProblem(rec.message)}<p class="note" role="status">{rec.message}</p>{/if}
 
-    {#if rows.length}
+    <!-- Built anew at each opening, so a question left open is not there the next time. -->
+    {#if !app.takesOpen}
+      <ul></ul>
+    {:else if rows.length}
       <ul>
         {#each rows as { track, take } (take.id)}
           {@const active = rec!.activeOf(track.index)?.id === take.id}
@@ -87,7 +91,15 @@
                 <button disabled={busy} onclick={() => void rec!.choose(track.index, null)} aria-label="Play the synth instead of {take.name}, {track.name}">Use synth</button>
               {/if}
               {#if rec!.mayChange(take)}
-                <button class="danger" disabled={busy} onclick={() => void remove(track.index, take)} aria-label="Delete {take.name}, {track.name}">Delete</button>
+                <DeleteTake
+                  name={take.name}
+                  label="Delete {take.name}, {track.name}"
+                  everyone={rec!.deletesForEveryone(take)}
+                  disabled={busy}
+                  onDelete={() => void remove(track.index, take)}
+                  text="Delete"
+                  class="danger"
+                />
               {/if}
             </div>
           </li>
@@ -172,11 +184,15 @@
     flex-wrap: wrap;
     gap: 8px;
   }
-  button {
+  button,
+  .buttons :global(button) {
     min-height: 44px;
     min-width: 44px;
   }
-  .buttons button {
+  .buttons :global(button) {
     flex: 1;
+  }
+  .buttons :global(.ask) {
+    flex: 1 1 100%;
   }
 </style>

@@ -8,7 +8,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 - On a phone or tablet, Back closes the open window, menu or sheet instead of leaving Fretline.
 - Export any song as a standard file: Guitar Pro, MIDI, alphaTex or its own file. Open a song’s ⋮ menu in the library and choose Export…, or press Ctrl+Shift+E. It works for your own songs, imported files, demos and shared songs, on your own device, with no account, plan or connection. The dialog says what each format can't hold, and Settings → About says what you can count on. A help page has a table of what each format keeps (`docs/help/exporting-songs.md`).
-- On a phone you can see the open song’s takes, listen to them and delete them: **Takes** in the ⋮ menu, or **Show takes** right after recording.
+- On a phone you can see the open song’s takes, listen to them and delete them: **Takes** in the ⋮ menu, or **Show takes** right after recording. A take shared with the band is deleted for everyone, so it asks first, here and in Tracks.
 - First-run tips in Play mode: how to loop a part and slow it down, one step at a time. They go away for good once you have looped a part at another speed, or with Got it (Settings → General → Loop and speed tips brings them back).
 - The library shows Open a demo song and Import a file while you have no songs of your own, and lists the demos under a Demo songs heading of their own, with Hide.
 - A new user starts in the light or dark theme their computer or phone is set to, and follows it when it changes. Settings → General → Theme has System, Dark and Light; a chosen theme always wins, and anyone who already used the app keeps the look they had. The window no longer flashes a different colour while the app loads.

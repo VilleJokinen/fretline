@@ -33,6 +33,8 @@ export interface TakeInfo {
   name: string;
   offsetMs: number;
   active: boolean;
+  /** Shared with the band: deleting it takes it from everyone. */
+  everyone?: boolean;
 }
 
 export function takeMenu(h: TakeMenuHost, t: TakeInfo): MenuItem[] {
@@ -65,7 +67,14 @@ export function takeMenu(h: TakeMenuHost, t: TakeInfo): MenuItem[] {
     { kind: 'action', label: 'Export as WAV', run: () => h.exportTake(t.id), disabled: h.exporting ? 'An export is running.' : busy },
   );
   if (h.canReveal && h.exportedTo) items.push({ kind: 'action', label: 'Show export folder', run: () => h.showExport() });
-  items.push({ kind: 'separator' }, { kind: 'action', label: 'Delete take', run: () => h.remove(t.id), disabled: busy });
+  // A shared take goes for the whole band with no Undo: a second step asks (the menu's Back row backs out).
+  const remove: MenuItem = {
+    kind: 'action',
+    label: t.everyone ? 'Delete for everyone' : 'Delete take',
+    run: () => h.remove(t.id),
+    disabled: busy,
+  };
+  items.push({ kind: 'separator' }, t.everyone ? { kind: 'submenu', label: 'Delete take…', items: [remove] } : remove);
   return items;
 }
 

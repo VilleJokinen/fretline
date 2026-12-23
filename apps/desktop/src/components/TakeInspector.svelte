@@ -6,6 +6,7 @@
   import type { App } from '../app.svelte.ts';
   import type { RecordSession } from '../recording/session.svelte.ts';
   import { OFFSET_RANGE, type Take } from '../recording/takes.ts';
+  import DeleteTake from './DeleteTake.svelte';
 
   let {
     app,
@@ -98,7 +99,14 @@
           onclick={() => void toClips()}>{copying ? 'Copying…' : 'Copy to clips'}</button
         >
       {/if}
-      <button class="ghost danger" disabled={busy} onclick={() => void rec.remove(index, take.id)}>Delete take</button>
+      {#key take.id}
+        <DeleteTake
+          name={take.name}
+          everyone={rec.deletesForEveryone(take)}
+          disabled={busy}
+          onDelete={() => void rec.remove(index, take.id)}
+        />
+      {/key}
     </div>
     {#if app.speed !== 1 && playing}
       <p class="small dim">Takes play at 100 % speed only. At {Math.round(app.speed * 100)} % you hear the synth part.</p>
