@@ -4,6 +4,7 @@ import { describe, expect, test } from 'bun:test';
 import { parseAlphaTex, roundTrip, validateFull } from '../src/roundtrip.ts';
 import { toAlphaTex } from '../src/to-alphatex.ts';
 import { validate } from '../src/validate.ts';
+import { LiveDoc, shareKeys } from '../src/live/index.ts';
 import { baseSong, loadFixtures } from './helpers.ts';
 
 const fixture = (name: string) => loadFixtures('valid').find((f) => f.name === name)!.json;
@@ -179,5 +180,20 @@ describe('damaged songs', () => {
     });
     expect(r.ok).toBe(true);
     expect(() => parseAlphaTex(toAlphaTex(r.song!).tex)).not.toThrow();
+  });
+});
+
+// What a damaged shared song holds must still come out as a song that opens (docs/22).
+describe('damaged shared songs', () => {
+  test('values no editor writes are left out or put right', () => {
+    const keys = shareKeys(baseSong());
+    keys.set('track/gtr', { ...(keys.get('track/gtr') as object), tuning: ['E4'] });
+    keys.set('meta/author', 'claude');
+    keys.set('meta/tags', { not: 'a list' });
+    keys.delete('meta/license');
+    const beat = [...keys.keys()].find((k) => k.startsWith('beat/'))!;
+    keys.set(beat, { d: 8000001 });
+    const doc = new LiveDoc(keys, 0, { user: 'x' }, 'c');
+    expect(validate(JSON.stringify(doc.song)).diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
   });
 });

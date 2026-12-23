@@ -37,7 +37,7 @@ import {
   type Note,
   type Song,
 } from '../schema.ts';
-import { WHOLE_TICKS, UNITS_PER_TICK, beatUnits } from '../timing.ts';
+import { WHOLE_TICKS, UNITS_PER_TICK, beatUnits, isValidDuration, isValidTuplet } from '../timing.ts';
 import { isPosition, positionsFor } from './position.ts';
 
 export type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
@@ -73,7 +73,12 @@ const SectionValue = z.strictObject({
 const { tracks: _bt, id: _bid, ...barShape } = BarSchema.shape;
 const BarValue = z.strictObject({ ...barShape, section: z.string().regex(ID_PATTERNS.section), pos });
 const { notes: _n, drums: _d, pitches: _p, rest: _r, times: _x, ...beatShape } = BeatSchema.shape;
-const BeatValue = z.strictObject(beatShape);
+// A note value or tuplet that doesn't exist can't be laid out in a bar, so no repair could keep it.
+const BeatValue = z.strictObject({
+  ...beatShape,
+  d: beatShape.d.refine(isValidDuration),
+  tuplet: beatShape.tuplet.refine((t) => !t || isValidTuplet(t)),
+});
 const { s: _s, ...noteShape } = NoteSchema.shape;
 const NoteValue = z.strictObject(noteShape);
 const PatternValue = z.strictObject({ kind: PatternSchema.shape.kind });

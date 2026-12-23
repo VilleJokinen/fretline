@@ -60,10 +60,11 @@ export class LiveDoc {
     readonly author: Author,
     private readonly clientId: string,
   ) {
-    this.confirmed = new Map(snapshot);
+    // The server checks every op, so this only leaves something out when what arrived is damaged.
+    this.confirmed = new Map([...snapshot].filter(([k, v]) => validOp({ k, v })));
     this.seq = seq;
     this.shown = new Map();
-    for (const [k, v] of snapshot) this.put(k, v);
+    for (const [k, v] of this.confirmed) this.put(k, v);
   }
 
   /** The keys shown: confirmed plus pending. Read-only. */

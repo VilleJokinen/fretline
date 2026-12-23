@@ -210,7 +210,8 @@ function paths(x: unknown, at: Path = [], out: Path[] = []): Path[] {
 
 /** Damage a JSON value field by field: missing, wrong type, huge, negative, duplicated, swapped. */
 export function damageJson(rng: Rng, input: unknown): unknown {
-  let root = structuredClone(input);
+  // Through JSON, so an object that appears twice becomes two: a swap could tie it into a loop.
+  let root = JSON.parse(JSON.stringify(input ?? null)) as unknown;
   const times = 1 + rng.int(rng.chance(0.85) ? 2 : 6);
   for (let n = 0; n < times; n++) {
     const all = paths(root);
