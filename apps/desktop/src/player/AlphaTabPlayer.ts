@@ -36,6 +36,23 @@ export interface LoadedScore {
   timeline: Timeline;
 }
 
+/** A file alphaTab parsed into something that can't be played. */
+export class DamagedError extends Error {}
+
+/**
+ * Whether every bar, tempo and beat has a real length. A damaged MusicXML file can give lengths of
+ * NaN or Infinity, and playing those hangs the app or fails half way.
+ */
+function hasRealTimes(score: alphaTab.model.Score): boolean {
+  const real = Number.isFinite;
+  if (!score.masterBars.every((b) => real(b.calculateDuration()) && b.tempoAutomations.every((a) => real(a.value)))) return false;
+  return score.tracks.every((t) =>
+    t.staves.every((s) =>
+      s.bars.every((b) => b.voices.every((v) => v.beats.every((x) => real(x.playbackStart) && real(x.playbackDuration)))),
+    ),
+  );
+}
+
 /** Title and artist read from an import file; see {@link inspectFile}. */
 export interface FileInfo {
   title: string;
@@ -81,6 +98,7 @@ export function inspectFile(format: 'atex' | 'gp' | 'musicxml', bytes: Uint8Arra
     score = alphaTab.importer.ScoreLoader.loadScoreFromBytes(bytes, settings);
   }
   if (!score.tracks.length || !score.masterBars.length) throw new Error('the file has no tracks or bars');
+  if (!hasRealTimes(score)) throw new DamagedError('damaged: some of its bars or notes have no length');
   if (playedBeats(score) > MAX_PLAYED_BEATS) throw new TooLongError('far too long to play: its repeats or bar lengths are damaged');
   return { title: score.title.trim(), artist: score.artist.trim() };
 }

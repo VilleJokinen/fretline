@@ -30,12 +30,12 @@ export async function checkImport(name: string, bytes: Uint8Array): Promise<Impo
     return { ok: false, reason: first ? `${first.message}${more}` : 'not a valid Song JSON file' };
   }
   // alphaTab is loaded lazily (it is large); an import opens the song right after anyway.
-  const { inspectFile, TooLongError } = await import('../player/AlphaTabPlayer.ts');
+  const { inspectFile, TooLongError, DamagedError } = await import('../player/AlphaTabPlayer.ts');
   try {
     const info = inspectFile(format, bytes);
     return { ok: true, title: info.title || undefined, artist: info.artist || undefined };
   } catch (e) {
-    if (e instanceof TooLongError) return { ok: false, reason: e.message };
+    if (e instanceof TooLongError || e instanceof DamagedError) return { ok: false, reason: e.message };
     console.warn(`Import check failed for ${name}:`, e);
     return {
       ok: false,

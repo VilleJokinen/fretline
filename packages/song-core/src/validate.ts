@@ -162,6 +162,7 @@ function schemaIssue(issue: { code: string; message: string; path: PropertyKey[]
     };
   }
   const field = issue.path.length ? `"${String(issue.path[issue.path.length - 1])}"` : 'The song';
+  if (issue.message.endsWith('received undefined')) return { message: `${field}${where} is missing.` };
   return { message: `${field}${where}: ${issue.message}.`.replace(/\.\.$/, '.') };
 }
 
@@ -241,7 +242,8 @@ function checkStructure(song: Song, bag: DiagnosticBag) {
       bag.add('E001', ptr('tracks', i, 'tuning'), `A ${t.kind} tuning needs ${range.min}–${range.max} strings, not ${t.tuning.length}.`);
     }
     t.tuning.forEach((p, k) => {
-      if (parsePitch(p) === null) {
+      // Below C0 (MIDI 12) the score has no way to write the note, and the song would not open.
+      if ((parsePitch(p) ?? 0) < 12) {
         bag.add('E033', ptr('tracks', i, 'tuning', k), `Invalid pitch "${p}" in the tuning.`, {
           hint: 'Use scientific pitch: letter, optional # or b, octave, e.g. "C#2".',
           actual: p,
