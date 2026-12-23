@@ -114,6 +114,7 @@
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions: the menu role handles its own arrow keys. -->
   <div
     class="cm"
+    data-layer
     role="menu"
     aria-label={label}
     tabindex="-1"

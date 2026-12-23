@@ -30,6 +30,25 @@ async function jsonBody(req: Request): Promise<Record<string, unknown>> {
   }
 }
 
+const HOUR = 3600_000;
+const DAY = 24 * HOUR;
+
+/** Count an upload against the account's limits; a refusal says how long to wait. */
+async function countUpload(accounts: Accounts, account: string): Promise<void> {
+  const message = 'Too many uploads to the backup. The rest can be sent later.';
+  for (const [key, window, max] of [
+    [`uploadh:${account}`, HOUR, BACKUP_LIMITS.uploadsPerHour],
+    [`uploadd:${account}`, DAY, BACKUP_LIMITS.uploadsPerDay],
+  ] as const) {
+    try {
+      await accounts.limit([[key, window, max, message]]);
+    } catch (e) {
+      if (!(e instanceof AccountError) || e.status !== 429) throw e;
+      throw new BackupError(429, message, { retryAfter: accounts.retryAfter(window) });
+    }
+  }
+}
+
 export async function handleBackup(
   req: Request,
   parts: string[],
@@ -49,6 +68,7 @@ export async function handleBackup(
         await backups.deleteSongs(me);
         return json({ ok: true });
       case 'PUT songs/:a': {
+        await countUpload(accounts, me.account.id);
         const body = await jsonBody(req);
         if (typeof body.data !== 'string') throw new BackupError(400, 'No song data.');
         let data: Uint8Array;
@@ -67,6 +87,7 @@ export async function handleBackup(
         await backups.deleteSong(me, a);
         return json({ ok: true });
       case 'PUT takes/:a/:b': {
+        await countUpload(accounts, me.account.id);
         let meta: unknown;
         try {
           meta = JSON.parse(req.headers.get('X-Take') ?? '{}');

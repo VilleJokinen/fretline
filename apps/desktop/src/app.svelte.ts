@@ -429,7 +429,7 @@ export class App {
   readonly drafts: ClaudeDrafts;
   /** Optional account (docs/28). Its signed Pro entitlement unlocks the Pro features (docs/31). */
   readonly account: Account;
-  /** Cloud backup of your own songs (Pro or Bands). */
+  /** Cloud backup of your own songs (Bands). */
   readonly cloudBackup: CloudBackup;
   /** Browser build only: backups and storage safety (docs/32-browser-version.md). Null in the desktop app. */
   readonly backup: BackupSession | null;
@@ -638,6 +638,24 @@ export class App {
 
   /** A phone's first start offers the better sounds until answered (SoundOffer.svelte). */
   soundOffer = $state(false);
+  /** A first start that has yet to mention the better sounds. */
+  soundsToOffer = $state(false);
+
+  /** Mention the better sounds: a modal would get in the way. A phone gets an offer that waits for an
+   * answer, a bigger screen a toast, once. */
+  async offerSounds(): Promise<void> {
+    this.soundsToOffer = false;
+    await this.refreshSoundFonts();
+    if (!this.soundFontFiles.some((f) => f.name === PACK.file)) {
+      if (typeof window !== 'undefined' && isPhone(window.innerWidth, window.innerHeight)) this.soundOffer = true;
+      else
+        this.notify(`The built-in sounds are basic. Get fuller guitars and drums (${PACK.sizeMb} MB, one time).`, {
+          label: 'Download',
+          run: () => void this.downloadSoundPack(),
+        });
+    }
+    if (!this.soundOffer) this.store.set('welcomeDone', true);
+  }
 
   /** Answer the offer, for good: "Not now", or the sounds are in. */
   finishSoundOffer(): void {
@@ -877,20 +895,8 @@ export class App {
       this.entries[0];
     if (entry && this.openSeq === opensBefore) await this.open(entry);
     if (this.runtime && !this.store.get('welcomeDone')) this.welcomeOpen = true;
-    else if (!this.runtime && this.soundFonts.downloadPack && !this.store.get('welcomeDone')) {
-      // Browser build: a modal would get in the way. A phone gets an offer that waits for an answer, a
-      // bigger screen a toast, once.
-      await this.refreshSoundFonts();
-      if (!this.soundFontFiles.some((f) => f.name === PACK.file)) {
-        if (typeof window !== 'undefined' && isPhone(window.innerWidth, window.innerHeight)) this.soundOffer = true;
-        else
-          this.notify(`The built-in sounds are basic. Get fuller guitars and drums (${PACK.sizeMb} MB, one time).`, {
-            label: 'Download',
-            run: () => void this.downloadSoundPack(),
-          });
-      }
-      if (!this.soundOffer) this.store.set('welcomeDone', true);
-    }
+    // Browser build: the better sounds are offered once the practice tip is out of the way (App.svelte).
+    else if (!this.runtime && this.soundFonts.downloadPack && !this.store.get('welcomeDone')) this.soundsToOffer = true;
     void this.backup?.start().catch((e) => console.error('checking backups failed', e));
     if (this.runtime) void this.warnOutdatedClaude();
     void this.offerCrashReport();

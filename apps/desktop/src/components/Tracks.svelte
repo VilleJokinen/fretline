@@ -75,7 +75,7 @@
       <span class="long">Mix · {app.mixer.length}</span><span class="sr">Mix</span>
     </button>
     {#if app.tracksOpen}
-      <div class="pop" role="group" aria-label="Mix">
+      <div class="pop" data-layer role="group" aria-label="Mix">
         <div class="head">
           <strong>Mix</strong>
           <span class="dim">{mine.length ? `You play: ${mine.join(', ')}` : 'Star the part you play'}</span>

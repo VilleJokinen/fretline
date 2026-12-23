@@ -1,7 +1,7 @@
-// Cloud backup of personal songs (and optionally their takes) for signed-in Pro or Bands
+// Cloud backup of personal songs (and optionally their takes) for signed-in Bands
 // accounts. The list lives in D1, the bytes in R2 under `backup/<account>/…`, so deleting an
-// account is one prefix. Writing needs Pro or Bands (with the 7-day grace); reading and deleting
-// never do: a lapsed plan must not lock anyone out of their own songs, or keep them here.
+// account is one prefix. Writing needs Bands (with the 7-day grace; Pro is paid once and
+// backup costs money every month); reading and deleting never do: a lapsed plan must not lock anyone out of their own songs, or keep them here.
 //
 // Conflicts: every song carries the SHA-256 of its bytes. A write names the hash it was based on
 // (`base`); if the stored song has changed since, the write is refused with 409 and the stored
@@ -28,10 +28,15 @@ export const BACKUP_LIMITS = {
   takeBytes: 90_000_000,
   takesPerSong: 200,
   /** Everything an account keeps: songs, takes, and deleted songs until they are purged. */
-  quotaPro: 500_000_000,
-  quotaBands: 5_000_000_000,
+  quota: 5_000_000_000,
   /** Song contents included in one account export (the rest are listed). */
   exportInlineBytes: 40_000_000,
+  /**
+   * Uploads (songs and takes) one account may send. A first backup of the most songs there can be
+   * (5000) fits in an hour; a larger one with takes carries on in the next.
+   */
+  uploadsPerHour: 6000,
+  uploadsPerDay: 20_000,
   /** A deleted song can be restored this long, then it is purged. */
   deletedKeepMs: 30 * DAY,
 } as const;
@@ -213,16 +218,14 @@ export class Backups {
     return this.blobs;
   }
 
-  /** Pro, or Bands within its grace. */
+  /** Bands within its grace. Pro alone does not include the backup. */
   canWrite(me: Me): boolean {
     const until = me.account.bandsUntil;
-    return me.account.pro || (until !== null && until + ROOM_LIMITS.bandsGraceMs > this.now());
+    return until !== null && until + ROOM_LIMITS.bandsGraceMs > this.now();
   }
 
   quota(me: Me): number {
-    const until = me.account.bandsUntil;
-    const bands = until !== null && until + ROOM_LIMITS.bandsGraceMs > this.now();
-    return bands ? BACKUP_LIMITS.quotaBands : me.account.pro ? BACKUP_LIMITS.quotaPro : 0;
+    return this.canWrite(me) ? BACKUP_LIMITS.quota : 0;
   }
 
   async used(account: string): Promise<number> {
@@ -233,7 +236,7 @@ export class Backups {
   }
 
   private writable(me: Me): void {
-    if (!this.canWrite(me)) throw new BackupError(402, 'Backup needs Pro or Bands. Your backed-up songs can still be restored.');
+    if (!this.canWrite(me)) throw new BackupError(402, 'Backing up needs Bands. Your backed-up songs can still be restored.');
   }
 
   private async room(me: Me, adding: number, freeing = 0): Promise<void> {

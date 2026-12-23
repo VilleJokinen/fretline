@@ -1,4 +1,4 @@
-// Cloud backup of your own songs (Pro or Bands, signed in). Songs are backed up a few seconds
+// Cloud backup of your own songs (Bands, signed in). Songs are backed up a few seconds
 // after they change, and restored on a new device or after the browser's storage was cleared.
 // Only library songs you added or wrote are backed up: not the built-in examples, not shared songs
 // (those live on the server already). Take recordings are not backed up by the app yet.
@@ -68,9 +68,9 @@ export function httpBackupApi(base: string, fetcher: Fetcher = (url, init) => fe
     } catch {
       throw new AccountApiError('Can’t reach the server. Check your connection.', 0);
     }
-    const json = (await res.json().catch(() => ({}))) as { error?: string; hash?: string };
+    const json = (await res.json().catch(() => ({}))) as { error?: string; hash?: string; retryAfter?: number };
     if (res.status === 409 && typeof json.hash === 'string') throw new BackupConflict(json.hash);
-    if (!res.ok) throw new AccountApiError(json.error ?? `The server said ${res.status}.`, res.status);
+    if (!res.ok) throw new AccountApiError(json.error ?? `The server said ${res.status}.`, res.status, json.retryAfter);
     return json as T;
   }
   return {
@@ -170,6 +170,8 @@ export class CloudBackup {
   lastBackup = $state<number | null>(null);
   used = $state(0);
   quota = $state(0);
+  /** The server refused more uploads for now: nothing is sent before this time. */
+  waitUntil = $state<number | null>(null);
   /** The switch in Settings, for this device. */
   on = $state(true);
   /** The backup's contents, once Settings asked for them. */
@@ -195,12 +197,17 @@ export class CloudBackup {
     this.now = o.now ?? (() => Date.now());
   }
 
-  /** Signed in with Pro, or Bands within its grace period. */
+  /** Signed in with Bands, or within its grace period. Pro alone does not include the backup. */
   get available(): boolean {
     const a = this.o.account;
     if (a.status !== 'signedIn') return false;
     const until = a.bandsUntil;
-    return a.pro || (until !== null && until + GRACE_MS > this.now());
+    return until !== null && until + GRACE_MS > this.now();
+  }
+
+  /** Has Pro but no Bands: Settings says why nothing is backed up. */
+  get proOnly(): boolean {
+    return this.o.account.pro && !this.available;
   }
 
   /** The backup is on and this account's owner hasn't been told so yet. */
@@ -292,10 +299,13 @@ export class CloudBackup {
   schedule(delay = DELAY_MS): void {
     if (!this.on || !this.available) return;
     if (this.timer) clearTimeout(this.timer);
-    this.timer = setTimeout(() => {
-      this.timer = null;
-      void this.backupNow(true);
-    }, delay);
+    this.timer = setTimeout(
+      () => {
+        this.timer = null;
+        void this.backupNow(true);
+      },
+      Math.max(delay, (this.waitUntil ?? 0) - this.now()),
+    );
   }
 
   private async session(): Promise<{ server: string; token: string } | null> {
@@ -349,7 +359,7 @@ export class CloudBackup {
       this.used = remote.used;
       this.quota = remote.quota;
       if (!remote.canWrite) {
-        this.error = 'Backup needs Pro or Bands.';
+        this.error = 'Backing up needs Bands.';
         return;
       }
       const byId = new Map(remote.songs.map((r) => [r.id, r]));
@@ -385,6 +395,9 @@ export class CloudBackup {
           // Changed here and on another device: keep both. Theirs comes in as its own song;
           // ours goes up as a new backed-up song.
           added += await this.bringIn(api, sess.token, m.remote, ' (other device)');
+          // Should the next call be refused, a later run must not bring theirs in a second time.
+          delete s.map[entry.id];
+          this.persist();
           const put = await api.put(sess.token, remoteId(), { ...body, base: null });
           s.map[entry.id] = { remote: put.id, hash: put.hash, title: entry.title };
         }
@@ -411,11 +424,17 @@ export class CloudBackup {
         this.out = new Set([...this.out].filter((id) => here.has(id)));
         this.saveChoices();
       }
+      this.waitUntil = null;
       s.last = this.lastBackup = this.now();
       this.persist();
       if (sent && this.rows) await this.show(await api.list(sess.token));
     } catch (e) {
-      this.fail(e, quiet);
+      if (e instanceof AccountApiError && e.status === 429) {
+        // Not a failure: what was sent is noted, and the next run carries on from there.
+        const wait = (e.retryAfter ?? 3600) * 1000;
+        this.waitUntil = this.now() + wait;
+        this.schedule(wait);
+      } else this.fail(e, quiet);
     } finally {
       if (added) {
         await this.o.refresh();

@@ -29,7 +29,7 @@ jobs:
       R2_BUCKET: ${{ secrets.R2_BUCKET }}
       TAG: ${{ inputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Copy
         run: |
           if [ -z "$R2_BUCKET" ]; then echo "::error::Add the R2_* repository secrets first (docs/12-dev-setup.md#r2-mirror)"; exit 1; fi

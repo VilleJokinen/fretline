@@ -8,9 +8,17 @@ import { buildManifest, findInstallers } from '../scripts/updater-manifest.ts';
 const github = { primary: null, github: 'VilleJokinen/fretline' };
 const base = 'https://github.com/VilleJokinen/fretline/releases/download/v0.2.0/';
 
+/** A `.sig` file as `tauri build` writes it: base64 of a minisign signature whose trusted comment names the version. */
+const sig = (label: string, version = '0.2.0') =>
+  Buffer.from(`untrusted comment: ${label}\ntrusted comment: timestamp:1\tfile:x\tversion:${version}\n`).toString('base64');
+
+/** `.sig` files get `sig()` of their text, for the version in their name. */
 async function sigDir(files: Record<string, string>): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), 'fretline-sigs-'));
-  for (const [name, body] of Object.entries(files)) await writeFile(join(dir, name), body);
+  for (const [name, body] of Object.entries(files)) {
+    const signed = name.endsWith('.sig') ? `${sig(body.trim(), name.match(/_(\d+\.\d+\.\d+)_/)![1])}\n` : body;
+    await writeFile(join(dir, name), signed);
+  }
   return dir;
 }
 
@@ -26,16 +34,16 @@ test('latest.json lists each signed installer and falls back to NSIS', async () 
   });
   try {
     const m = buildManifest('0.2.0', await findInstallers(dir, '0.2.0'), '  notes  ', new Date('2026-12-04T15:00:00.123Z'), github);
-    const nsis = { url: `${base}${PRODUCT_NAME}_0.2.0_x64-setup.exe`, signature: 'NSIS-SIG' };
-    const mac = { url: `${base}${PRODUCT_NAME}_0.2.0_universal.app.tar.gz`, signature: 'MAC-SIG' };
-    const linux = { url: `${base}${PRODUCT_NAME}_0.2.0_amd64.AppImage`, signature: 'LINUX-SIG' };
+    const nsis = { url: `${base}${PRODUCT_NAME}_0.2.0_x64-setup.exe`, signature: sig('NSIS-SIG') };
+    const mac = { url: `${base}${PRODUCT_NAME}_0.2.0_universal.app.tar.gz`, signature: sig('MAC-SIG') };
+    const linux = { url: `${base}${PRODUCT_NAME}_0.2.0_amd64.AppImage`, signature: sig('LINUX-SIG') };
     expect(m).toEqual({
       version: '0.2.0',
       notes: 'notes',
       pub_date: '2026-12-04T15:00:00Z',
       platforms: {
         'windows-x86_64-nsis': nsis,
-        'windows-x86_64-msi': { url: `${base}${PRODUCT_NAME}_0.2.0_x64_en-US.msi`, signature: 'MSI-SIG' },
+        'windows-x86_64-msi': { url: `${base}${PRODUCT_NAME}_0.2.0_x64_en-US.msi`, signature: sig('MSI-SIG') },
         'darwin-aarch64': mac,
         'darwin-x86_64': mac,
         'linux-x86_64-appimage': linux,
@@ -76,7 +84,7 @@ test('an MSI-only release falls back to the MSI', async () => {
   const dir = await sigDir({ [`${PRODUCT_NAME}_0.2.0_x64_en-US.msi.sig`]: 'MSI-SIG' });
   try {
     const m = buildManifest('0.2.0', await findInstallers(dir, '0.2.0'), undefined, new Date());
-    expect(m.platforms['windows-x86_64']).toEqual({ url: `${base}${PRODUCT_NAME}_0.2.0_x64_en-US.msi`, signature: 'MSI-SIG' });
+    expect(m.platforms['windows-x86_64']).toEqual({ url: `${base}${PRODUCT_NAME}_0.2.0_x64_en-US.msi`, signature: sig('MSI-SIG') });
     expect(m).not.toHaveProperty('notes');
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -95,8 +103,8 @@ test('two signatures for one target are refused, not guessed between', async () 
 test('a version that ends like another one is not mixed up with it', async () => {
   const dir = await sigDir({ [`${PRODUCT_NAME}_10.2.0_x64-setup.exe.sig`]: 'TEN', [`${PRODUCT_NAME}_0.2.0_x64-setup.exe.sig`]: 'ZERO' });
   try {
-    expect((await findInstallers(dir, '0.2.0')).map((i) => i.signature)).toEqual(['ZERO']);
-    expect((await findInstallers(dir, '10.2.0')).map((i) => i.signature)).toEqual(['TEN']);
+    expect((await findInstallers(dir, '0.2.0')).map((i) => i.signature)).toEqual([sig('ZERO')]);
+    expect((await findInstallers(dir, '10.2.0')).map((i) => i.signature)).toEqual([sig('TEN', '10.2.0')]);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -112,7 +120,7 @@ test('the command the release workflow runs writes latest.json', async () => {
     const m = JSON.parse(await Bun.file(out).text());
     expect(m.version).toBe('0.2.0');
     expect(m.notes).toBe('## What changed\n\n- things');
-    expect(m.platforms['windows-x86_64'].signature).toBe('NSIS-SIG');
+    expect(m.platforms['windows-x86_64'].signature).toBe(sig('NSIS-SIG'));
     expect(m.pub_date).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
     // Missing arguments: usage and exit code 2, nothing written.
     const bad = Bun.spawnSync(['bun', script, '0.2.0']);
@@ -124,5 +132,18 @@ test('the command the release workflow runs writes latest.json', async () => {
     expect(await Bun.file(join(dir, 'none.json')).exists()).toBe(false);
   } finally {
     await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('an installer signed for another version, or none, fails the release', async () => {
+  const name = `${PRODUCT_NAME}_0.2.0_x64-setup.exe.sig`;
+  for (const signature of [sig('old', '0.1.0'), Buffer.from('trusted comment: timestamp:1\tfile:x\n').toString('base64')]) {
+    const dir = await sigDir({});
+    await writeFile(join(dir, name), signature);
+    try {
+      await expect(findInstallers(dir, '0.2.0')).rejects.toThrow('not signed for version 0.2.0');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   }
 });

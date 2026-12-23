@@ -103,7 +103,7 @@ In **Tracks**, import your own audio (MP3, WAV, FLAC, OGG or M4A, up to 15 minut
 
 - **Shared songs:** open the ⋮ menu of one of your Song JSON songs → **Make shared** (needs Bands), and send your bandmates the invite link. Everyone edits the same tab and hears each other's takes. Bandmates can join from a browser with a free account. See the [pilot guide](docs/35-pilot.md).
 - **Accounts** are optional: you need one only for shared songs, cloud backup, Pro and Bands. You sign in with a code sent to your email (**Settings → Account**).
-- **Cloud backup:** with Pro or Bands and signed in, copies of your own songs (not recordings) are kept in your account. **Settings → Account** restores or deletes them, and turns the backup off.
+- **Cloud backup:** with Bands and signed in, copies of your own songs (not recordings) are kept in your account. Pro does not include it: storing copies costs money every month, and Pro is paid once. **Settings → Account** restores or deletes them, and turns the backup off.
 - All of these need a sync server. If your copy of the app has none set up, **Settings → Account** says that sign-in isn't available yet. To run your own, see [apps/sync](apps/sync/README.md).
 
 ## Install

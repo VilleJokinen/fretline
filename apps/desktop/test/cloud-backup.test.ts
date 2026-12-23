@@ -133,14 +133,14 @@ async function world() {
     });
     return { kv, library, account, backup, refreshed: () => refreshed };
   };
-  const grantPro = async (pro = true) => {
+  const grantBands = async (bands = true) => {
     const id = (await db.all("SELECT id FROM accounts WHERE email = 'ville@example.com'"))[0]!.id as string;
-    await accounts.setEntitlements(id, { pro, bandsUntil: null });
+    await accounts.setEntitlements(id, { pro: false, bandsUntil: bands ? Date.now() + 30 * 24 * 3600_000 : null });
   };
-  return { device, grantPro, blobs, writes, hook };
+  return { device, grantBands, blobs, writes, hook };
 }
 
-test('without Pro nothing is backed up', async () => {
+test('without Bands nothing is backed up', async () => {
   const w = await world();
   const a = await w.device();
   await a.library.add('one.json', new TextEncoder().encode('{"v":1}'));
@@ -152,7 +152,7 @@ test('without Pro nothing is backed up', async () => {
 test('back up on one device, restore on a new one, then changes flow up', async () => {
   const w = await world();
   const a = await w.device();
-  await w.grantPro();
+  await w.grantBands();
   await a.account.refresh(true);
   expect(a.backup.available).toBe(true);
   const s1 = await a.library.add('one.json', new TextEncoder().encode('{"v":1}'));
@@ -179,7 +179,7 @@ test('back up on one device, restore on a new one, then changes flow up', async 
 test('changed on two devices: both versions are kept', async () => {
   const w = await world();
   const a = await w.device();
-  await w.grantPro();
+  await w.grantBands();
   await a.account.refresh(true);
   const s = await a.library.add('song.json', new TextEncoder().encode('{"v":1}'));
   await a.backup.backupNow();
@@ -203,7 +203,7 @@ test('changed on two devices: both versions are kept', async () => {
 test('deleting a song deletes it from the backup; cleared storage does not', async () => {
   const w = await world();
   const a = await w.device();
-  await w.grantPro();
+  await w.grantBands();
   await a.account.refresh(true);
   const one = await a.library.add('one.json', new TextEncoder().encode('1'));
   await a.library.add('two.json', new TextEncoder().encode('2'));
@@ -225,7 +225,7 @@ test('deleting a song deletes it from the backup; cleared storage does not', asy
 test('a copy from another device keeps its title within what a song can store', async () => {
   const w = await world();
   const a = await w.device();
-  await w.grantPro();
+  await w.grantBands();
   await a.account.refresh(true);
   const s = await a.library.add(`${'x'.repeat(120)}.json`, new TextEncoder().encode('{"v":1}'));
   await a.backup.backupNow();
@@ -247,7 +247,7 @@ const enc = (s: string) => new TextEncoder().encode(s);
 async function backedUp(...names: string[]) {
   const w = await world();
   const a = await w.device();
-  await w.grantPro();
+  await w.grantBands();
   await a.account.refresh(true);
   const ids: Record<string, string> = {};
   for (const n of names) ids[n] = (await a.library.add(`${n}.json`, enc(n))).id;
@@ -505,7 +505,7 @@ test('a copy whose song is gone can be deleted, and restored while the server ke
 
 test('the plan has ended: the list, restoring and deleting still work', async () => {
   const { w, a, ids } = await backedUp('one', 'two');
-  await w.grantPro(false);
+  await w.grantBands(false);
   await a.account.refresh(true);
   expect(a.backup.available).toBe(false);
   await a.library.remove(ids.one!);
@@ -525,7 +525,7 @@ test('says once per account that the backup is on', async () => {
   const a = await w.device();
   await a.backup.load();
   expect(a.backup.untold).toBe(false);
-  await w.grantPro();
+  await w.grantBands();
   await a.account.refresh(true);
   expect(a.backup.untold).toBe(true);
   a.backup.dismissTold();
@@ -537,4 +537,26 @@ test('says once per account that the backup is on', async () => {
 
 test('the app says the same days as the server keeps deleted copies', () => {
   expect(bk.DELETED_KEEP_DAYS * 24 * 3600_000).toBe(BACKUP_LIMITS.deletedKeepMs);
+});
+
+test('told to slow down, it waits and then sends the rest', async () => {
+  const w = await world();
+  const a = await w.device();
+  await w.grantBands();
+  await a.account.refresh(true);
+  for (const n of ['one', 'two', 'three']) await a.library.add(`${n}.json`, new TextEncoder().encode(`{"v":"${n}"}`));
+  const limits = BACKUP_LIMITS as { uploadsPerHour: number };
+  const was = limits.uploadsPerHour;
+  limits.uploadsPerHour = 2;
+  try {
+    await a.backup.backupNow();
+    expect(a.backup.error).toBe('');
+    expect(a.backup.waitUntil).toBeGreaterThan(Date.now());
+    expect(w.blobs.size).toBe(2);
+  } finally {
+    limits.uploadsPerHour = was;
+  }
+  await a.backup.backupNow();
+  expect(a.backup.waitUntil).toBeNull();
+  expect(w.blobs.size).toBe(3);
 });

@@ -65,6 +65,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDM0QjNCMTc1REI0MEFBM0EKUldRNnFrRGJkYkd6Tko4N0hYSHhpQlBpcWpsbVFMV29SNGUxSURYYXdQTUhKcFk1SFk4L1A1STQK",
       "endpoints": ["https://github.com/VilleJokinen/fretline/releases/latest/download/latest.json"],
+      "requireSignedVersion": true,
       "windows": {
         "installMode": "passive"
       }

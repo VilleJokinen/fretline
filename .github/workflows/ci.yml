@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 # A pull request that only changes docs, legal text or the changelog skips the steps of `rust`, `e2e`, `build`
 # and `perf` (ci/scope.mjs has the list). The jobs themselves still run and succeed: some are required checks.
 # On main, and whenever `changes` fails or is unsure, everything runs.

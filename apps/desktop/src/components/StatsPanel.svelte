@@ -62,7 +62,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions: Esc closes the panel without reaching the player's Esc (stop). -->
-<aside class="stats" aria-label="Practice stats" onkeydown={onKey}>
+<aside class="stats" data-layer aria-label="Practice stats" onkeydown={onKey}>
   <header>
     <h2>Practice stats</h2>
     <button class="ghost" onclick={close} title="Close ({key('stats')})" aria-label="Close">×</button>
