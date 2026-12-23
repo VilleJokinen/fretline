@@ -4,6 +4,7 @@
 import { AccountError, Accounts, sha256 } from './accounts.ts';
 import { importSigner, newKeyPair, type Signer } from './cert.ts';
 import { d1, type D1Like } from './db.ts';
+import { RoomIndex } from './rooms.ts';
 import { DevMailer, ResendMailer, type Mailer } from './mail.ts';
 import { Billing } from '../billing/billing.ts';
 import { Backups } from '../backup/backup.ts';
@@ -58,7 +59,10 @@ export async function accountsFor(env: AccountsEnv, blobs: Blobs | null = null):
     db,
     onSignIn: async (id, email) => void (await new Billing(db).claim(id, email)),
     exportExtra: async (id) => ({ backup: await new Backups(db, blobs).exportData(id) }),
-    beforeDelete: (id) => new Backups(db, blobs).deleteAll(id),
+    beforeDelete: async (id) => {
+      await new Backups(db, blobs).deleteAll(id);
+      await new RoomIndex(db).forgetAccount(id);
+    },
     mailer: mailer(env),
     signer: s,
     // The signing key doubles as the IP salt, so there is no second secret to keep.

@@ -428,6 +428,8 @@ export class Room {
     this.sql.tx(() => {
       if (owner) this.sql.exec("UPDATE members SET role = 'owner' WHERE id = ?", owner);
       this.sql.exec('DELETE FROM devices WHERE member = ?', m.id);
+      // Links they made stop working: nothing of theirs keeps letting people in.
+      this.sql.exec('DELETE FROM invites WHERE by = ?', m.id);
       this.sql.exec('DELETE FROM members WHERE id = ?', m.id);
     });
     return { member: m.id, owner, empty: false };
