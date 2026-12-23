@@ -809,8 +809,9 @@
             </p>
           {/if}
           <p class="sub">
-            Shared songs you own pass to the bandmate who has been there longest, editors first. One with nobody else in it is deleted, recordings
-            included. What you added stays with the band. To choose who takes over, open the song's invite link first and press Make owner.
+            Shared songs you own pass to the bandmate with an account who has been there longest, editors first. One where nobody else has an
+            account is deleted, recordings included. What you added stays with the band. To choose who takes over, open the song's invite link first
+            and press Make owner.
           </p>
           {#if account.deleting}
             <p class="sub">
