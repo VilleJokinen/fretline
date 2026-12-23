@@ -7,7 +7,7 @@ Mix, Progress and Band share one place on the right. The tab makes room instead 
 | Needs | [4](04-top-bar-and-dock.md) |
 | Size | medium |
 | Target | [play-mix](img/play-mix.webp), [play-progress](img/play-progress.webp), [play-band](img/play-band.webp) |
-| Today | `02-play-mix`, `02-play-stats` |
+| Today | `02-play-mix`, `02-play-stats`, `09-band-people`, `09-band-notes` |
 
 ![Target: play-mix](img/play-mix.webp)
 

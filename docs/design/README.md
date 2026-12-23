@@ -38,7 +38,7 @@ The JavaScript the app loads at start was 271.3 KB of the 271.7 KB allowed when 
 ## What is what
 
 - **Target** pictures (`img/`) show the finished screen at one screen pixel per picture pixel: 1440 px wide, `small` at 1024 px. The songs and people in them are made up. The four pictures named `m1-…` are the real app with step 1's values applied.
-- **Today** names pictures that `bun run design:shots` takes, so it shows the screen as it is on the branch you are on.
+- **Today** names pictures that `bun run design:shots` takes, so it shows the screen as it is on the branch you are on. The script's header says which names are which screen. A step that moves or renames what the script uses updates the script in the same pull request: a picture it can't take is reported by name.
 - **`mockups/`** holds the pages the target pictures were taken from. Look here for an exact size, gap or shade: `look.css` (colours, buttons, top bar, map, dock, panels), `home.css` (start page), `site.css` (website). Open a page in a browser to measure it; the music font needs `bun install`, the typeface and icons load from the internet. They are drawings, not code to copy into the app. Where a drawing and 38 disagree, 38 wins.
 
 ## Settled

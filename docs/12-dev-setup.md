@@ -72,6 +72,7 @@ bun run release:mcp [version]       # MCP release assets → packages/mcp-server
 bun run build                       # tauri build: frontend + installers in src-tauri/target/release/bundle
 bun run package:msix                # Microsoft Store MSIX → src-tauri/target/msix ([33](33-microsoft-store.md)); --test for a signed sideload build
 bun run bench                       # perf benchmarks
+bun run design:shots <folder>       # the same pictures of the app and website every time (docs/design); CHROME_PATH for another Chrome
 ```
 
 The MCP server is not bundled with the app; Settings → Claude downloads it from the GitHub release matching the app version ([05](05-mcp-server.md#installing)). A dev build is `0.0.0`, which has no release: run the server from source or `bun run build:mcp` instead.
