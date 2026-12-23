@@ -22,7 +22,8 @@
     {/if}
     {#if installing}
       <p class="dim">
-        {app.updateProgress ? `Downloading… ${progressLabel(app.updateProgress)}` : 'Starting download…'} {PRODUCT_NAME} restarts when it's done.
+        {app.updateProgress ? `Downloading… ${progressLabel(app.updateProgress)}` : 'Starting download…'} {PRODUCT_NAME} saves your work and restarts when
+        it's done.
       </p>
     {:else}
       {#if app.updateError}

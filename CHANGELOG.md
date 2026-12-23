@@ -136,6 +136,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - Shared songs: a copy you make, and the copy you keep when you leave the band or a song is taken out of it, has your last edits, and the takes and backing tracks on your computer. A song you share takes its backing tracks along, and your own copy stays if they or the takes can't be copied.
 - Share a song you don't have open: it no longer says that only its own songs can be shared.
 - The Claude server (MCP) installs itself again at the next start when the app was closed or the computer lost power in the middle of replacing it.
+- Updates (Windows app): **Update and restart** now saves unsaved edits, practice time and settings before the installer closes the app, and waits while a take is recording. A download that fails or stalls says so and can be tried again, and a download host that is down gives way to the next.
 - Joining a band on a phone: the message after joining says what a phone can do (play, leave a note) instead of pointing at buttons it doesn't have. The band's notes are in the phone's ⋮ menu, and the invitation says that editing needs a tablet or a computer.
 - Text boxes for emails, keys and notes have the same background and readable text as the others, in both themes.
 - After buying Pro or Bands, the app keeps looking for the purchase for a minute when you come back to it, instead of saying at once that there is none. Looking in on the app while you pay is fine too.

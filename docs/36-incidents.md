@@ -42,7 +42,7 @@ This page is public. Never write real incidents, names, addresses or account ids
 
 **First 15 minutes**
 
-1. `curl -i https://<server>/api/health`. `"db":"fail"`: the accounts database. No answer: the Worker or Cloudflare.
+1. `curl.exe -i https://<server>/api/health`. `"db":"fail"`: the accounts database. No answer: the Worker or Cloudflare.
 2. Look at [cloudflarestatus.com](https://www.cloudflarestatus.com). If it is theirs, post the [status message](#status-message) and wait: don't deploy, don't move data.
 3. Did you deploy or change a secret today? → [Bad deploy](#bad-deploy).
 4. Error page 1027, or errors that began at a steady time of day? → [Hosting limits](#hosting-limits).

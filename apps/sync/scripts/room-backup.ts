@@ -48,6 +48,8 @@ interface Imported {
   members: { id: string; role: string; account: string | null }[];
   /** Takes unlisted because their audio isn't in this server's R2. */
   missingAudio: { song: string; id: string; name: string }[];
+  /** Members whose account isn't in this server's database (README, "Restore runbook"). */
+  accountsMissing?: { account: string; role: string }[];
 }
 
 async function importRoom(server: string, token: string, text: string, room?: string, replace = false): Promise<Imported> {
@@ -132,7 +134,16 @@ async function main() {
   if (cmd === 'import') {
     const text = await Bun.file(need(opt('file'), '--file')).text();
     const r = await importRoom(need(opt('server'), '--server'), tokenFrom(), text, opt('room'), flag('replace'));
-    console.log(JSON.stringify({ room: r.room, rows: r.rows, from: r.from, members: r.members.length, takesWithoutAudio: r.missingAudio }));
+    console.log(
+      JSON.stringify({
+        room: r.room,
+        rows: r.rows,
+        from: r.from,
+        members: r.members.length,
+        takesWithoutAudio: r.missingAudio,
+        accountsMissing: r.accountsMissing,
+      }),
+    );
     return;
   }
   if (cmd === 'copy') {

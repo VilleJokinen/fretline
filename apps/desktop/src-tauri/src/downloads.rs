@@ -67,6 +67,28 @@ pub fn asset_urls(tag: &str, file: &str) -> Vec<String> {
         .collect()
 }
 
+/// `url`, then the same file on the other hosts when it sits under one of the release bases.
+/// `latest.json` names one address per installer, so this is what a host being down falls back to.
+pub fn mirrors(url: &str) -> Vec<String> {
+    mirrors_in(&release_bases(), url)
+}
+
+fn mirrors_in(bases: &[String], url: &str) -> Vec<String> {
+    let path = bases
+        .iter()
+        .find_map(|b| url.strip_prefix(b.as_str()).filter(|p| p.starts_with('/')));
+    let mut out = vec![url.to_string()];
+    if let Some(path) = path {
+        out.extend(
+            bases
+                .iter()
+                .map(|b| format!("{b}{path}"))
+                .filter(|u| u != url),
+        );
+    }
+    out
+}
+
 /// The updater's endpoints: the newest release's latest.json, best first.
 pub fn latest_json_urls() -> Vec<String> {
     latest(config())
@@ -132,6 +154,17 @@ mod tests {
         assert_eq!(latest(&c)[0], "https://dl.example.com/latest.json");
         assert!(parse(r#"{"primary": "http://x", "github": "o/r"}"#).is_err());
         assert!(parse(r#"{"primary": "https://x/", "github": "o/r"}"#).is_err());
+    }
+
+    #[test]
+    fn an_installer_address_has_the_other_hosts_as_mirrors() {
+        let c = parse(r#"{"primary": "https://dl.example.com", "github": "o/r"}"#).unwrap();
+        let own = "https://dl.example.com/releases/v1.0.0/a.exe";
+        let github = "https://github.com/o/r/releases/download/v1.0.0/a.exe";
+        assert_eq!(mirrors_in(&bases(&c), own), [own, github]);
+        assert_eq!(mirrors_in(&bases(&c), github), [github, own]);
+        let other = "https://elsewhere.example/a.exe";
+        assert_eq!(mirrors_in(&bases(&c), other), [other]);
     }
 
     #[test]

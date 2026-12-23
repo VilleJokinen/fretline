@@ -45,6 +45,10 @@ strip = true
 
 [dev-dependencies]
 claxon = "0.4"
+# The updater's failure tests: an app without a window, and a signing key made for the test.
+tauri = { version = "2", features = ["test"] }
+minisign = "0.7"
+base64 = "0.22"
 
 # tract 0.21's debug-only consistency checks fail on the Basic Pitch graph (fixed in 0.23, which is
 # ~4 MB bigger). Tests build these crates without debug assertions instead.
