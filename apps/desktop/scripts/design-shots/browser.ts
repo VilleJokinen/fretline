@@ -20,6 +20,9 @@ export const LIGHT: BrowserContextOptions = { colorScheme: 'light' };
 export async function launch(): Promise<Browser> {
   return chromium.launch({
     executablePath: process.env.CHROME_PATH || undefined,
+    handleSIGINT: false,
+    handleSIGTERM: false,
+    handleSIGHUP: false,
     args: [
       '--autoplay-policy=no-user-gesture-required',
       '--use-gl=swiftshader',
@@ -62,11 +65,17 @@ export async function profile(browser: Browser, options: BrowserContextOptions =
 
 /**
  * Runs `code` in the page with the app as `a`. Setting something the app no longer has would do nothing and give
- * a wrong picture without a word, so every `a.something = ` in the code is checked first.
+ * a wrong picture without a word, so every `a.something = ` in the code is checked first, and every
+ * `s.something = ` inside `updateSettings`.
  */
 export function app<T = unknown>(page: Page, code: string): Promise<T> {
-  const checks = [...code.matchAll(/\ba((?:\.\w+)*)\.(\w+) = /g)].map(
-    ([, path, name]) => `if (!('${name}' in a${path})) throw new Error('the app has no a${path}.${name} any more');`,
+  const assigned = (name: string) => [...code.matchAll(new RegExp(`\\b${name}((?:\\.\\w+)*)\\.(\\w+) = `, 'g'))];
+  const targets = [
+    ...assigned('a').map(([, path, key]) => [`a${path}`, key]),
+    ...(code.includes('updateSettings(') ? assigned('s').map(([, path, key]) => [`a.settings${path}`, key]) : []),
+  ];
+  const checks = targets.map(
+    ([object, key]) => `if (!(${object} && '${key}' in ${object})) throw new Error('the app has no ${object}.${key} any more');`,
   );
   return page.evaluate(`(async () => { const a = window.fretline; ${checks.join(' ')} ${code} })()`) as Promise<T>;
 }
@@ -201,7 +210,21 @@ export async function player(browser: Browser, url: string, { options, noTakes }
   await page.goto(url);
   await until(page, "a.current?.title === 'Harbour Lights' && a.score && a.soundFontReady");
   await app(page, 'a.dismissToast();');
+  await scoreOnScreen(page);
   return page;
+}
+
+/** Fails unless a fret number of the song can be seen, so that a picture of another page can't pass for the song. */
+async function scoreOnScreen(page: Page): Promise<void> {
+  const seen = `[...document.querySelectorAll('#score svg text')].some((text) => {
+    if (!/^[0-9]+$/.test(text.textContent.trim())) return false;
+    const box = text.getBoundingClientRect();
+    const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    return !!top && !!top.closest('#score');
+  })`;
+  await until(page, seen, 10_000).catch(() => {
+    throw new Error("the song's score isn't visible on screen");
+  });
 }
 
 /** A tone instead of a microphone. */

@@ -18,6 +18,16 @@
  *   09     the band
  *   10     the website's home and price pages, the whole page
  *
+ * A filter that matches nothing is an error. The temporary folders and servers are put away also when a run fails
+ * or is interrupted.
+ *
+ * Some pictures are identical today, because the app shows the same thing there. A later step may part them.
+ *   02-play-page and 03-own-library, 06-light-play and 06-light-songs: on a wide screen the song list is already
+ *   beside the song
+ *   01-first-run and 01-first-after-close, 08-phone-first and 08-phone-after: the browser version has no welcome
+ * The build knows no sync server, so 04-dialogs-join, 04-dialogs-startband and 05-settings-account show what a
+ * build without one shows. Only the 09 pictures use a server, the local one.
+ *
  * Two runs on one computer give the same files, byte for byte, except 03-own-tracks-recording, which is taken
  * while a take is being recorded. The 09 pictures say "just now" only when the computer's clock is past
  * 23 December 2026, the date the app is shown.
@@ -28,6 +38,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } f
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { startBand, type Band } from './design-shots/band.ts';
+import { cleanUp, interrupted, onEnd } from './design-shots/cleanup.ts';
 import { app, fakeMicrophone, launch, LIGHT, NOW, PHONE, player, profile, SMALL, until, type Visit } from './design-shots/browser.ts';
 
 const DESKTOP = join(import.meta.dirname, '..');
@@ -36,17 +47,10 @@ const OUT = resolve(process.argv[2] ?? '.shots');
 const only = process.argv[3]?.split(',');
 const wanted = (name: string) => !only || only.some((o) => name.startsWith(o));
 
-mkdirSync(OUT, { recursive: true });
-const temp = mkdtempSync(join(tmpdir(), 'design-shots-'));
-const outDir = join(temp, 'app');
-const configFile = join(DESKTOP, 'vite.config.ts');
-// The build must not know a real sync server.
-delete process.env.VITE_SYNC_SERVER;
-process.chdir(DESKTOP);
-await build({ configFile, logLevel: 'error', build: { outDir, emptyOutDir: true } });
-const server = await preview({ configFile, logLevel: 'error', build: { outDir }, preview: { port: 4390 } });
-const URL_ = server.resolvedUrls!.local[0]!;
-const browser: Browser = await launch();
+/** Set once the app is built and served. */
+let URL_ = '';
+let browser: Browser;
+let temp = '';
 
 let taken = 0;
 const failed: string[] = [];
@@ -110,9 +114,9 @@ add('01-first-after-close', () => closedWelcome());
 add('08-phone-first', () => newVisitor(PHONE));
 add('08-phone-after', () => closedWelcome(PHONE));
 
-/** A loop on the first verse, slowed down to 75 %. */
+/** A loop on the first verse, slowed down to 70 %, as in the targets. */
 async function loop(page: Page): Promise<void> {
-  await app(page, 'a.loopSection(1, true); a.setSpeed(0.75);');
+  await app(page, 'a.loopSection(1, true); a.setSpeed(0.7);');
 }
 add('02-play-page', () => visit());
 add('02-play-loop', then(loop));
@@ -153,9 +157,13 @@ add(
 add('03-own-edit', then(edit));
 add(
   '03-own-edit-inspector',
+  // As in m1-edit: the verse looped, the caret on its first bar (bar 3), the details open.
   then(async (page) => {
-    await edit(page);
+    await loop(page);
+    await app(page, "a.setMode('edit', 0);");
+    await page.waitForTimeout(800);
     await app(page, 'a.inspectorOpen = true;');
+    await until(page, 'a.editCaret && a.editCaret.bar === 2', 5000);
   }),
 );
 add(
@@ -191,7 +199,14 @@ add(
   ),
   { moving: true },
 );
-add('03-own-tracks-takes', run("a.setMode('tracks');"));
+// As in m1-tracks: with the same loop.
+add(
+  '03-own-tracks-takes',
+  then(async (page) => {
+    await loop(page);
+    await app(page, "a.setMode('tracks');");
+  }),
+);
 
 const windows: [string, string][] = [
   ['newsong', "a.run('newSong');"],
@@ -233,19 +248,20 @@ add(
   then((page) => page.getByRole('button', { name: /^More/ }).first().click(), { options: PHONE }),
 );
 
+const BAND_VIEWS: [string, string | null][] = [
+  ['09-band-play', ''],
+  ['09-band-people', null],
+  ['09-band-notes', 'a.shared.bandOpen = false; a.shared.showNotes();'],
+  // A link of the server's own would be different every time, and the list of links shows real dates.
+  [
+    '09-band-invite',
+    "a.shared.bandOpen = false; await a.shared.invite(a.shared.conn.shared.id); a.shared.invites = []; a.shared.link = 'https://fretline.villejokinen.fi/#join=demo';",
+  ],
+];
+
 /** The band's pictures, one after another on the same room. */
 async function bandPictures(): Promise<void> {
-  const views: [string, string | null][] = [
-    ['09-band-play', ''],
-    ['09-band-people', null],
-    ['09-band-notes', 'a.shared.bandOpen = false; a.shared.showNotes();'],
-    // A link of the server's own would be different every time, and the list of links shows real dates.
-    [
-      '09-band-invite',
-      "a.shared.bandOpen = false; await a.shared.invite(a.shared.conn.shared.id); a.shared.invites = []; a.shared.link = 'https://fretline.villejokinen.fi/#join=demo';",
-    ],
-  ];
-  const todo = views.filter(([name]) => wanted(name));
+  const todo = BAND_VIEWS.filter(([name]) => wanted(name));
   if (!todo.length) return;
   let band: Band;
   try {
@@ -268,12 +284,14 @@ async function bandPictures(): Promise<void> {
   await band.close();
 }
 
+const SITE_PAGES: [string, string][] = [
+  ['10-site-home', ''],
+  ['10-site-pricing', 'pricing/'],
+];
+
 /** The website, built and served from a temporary folder. */
 async function sitePictures(): Promise<void> {
-  const pages = [
-    ['10-site-home', ''],
-    ['10-site-pricing', 'pricing/'],
-  ].filter(([name]) => wanted(name!)) as [string, string][];
+  const pages = SITE_PAGES.filter(([name]) => wanted(name));
   if (!pages.length) return;
   const dist = join(temp, 'site');
   let files: ReturnType<typeof Bun.serve> | undefined;
@@ -283,6 +301,7 @@ async function sitePictures(): Promise<void> {
       stdout: 'ignore',
       stderr: 'inherit',
     });
+    onEnd(() => built.kill());
     if ((await built.exited) !== 0) throw new Error('the website did not build');
     files = Bun.serve({
       port: 0,
@@ -292,6 +311,8 @@ async function sitePictures(): Promise<void> {
         return existsSync(file) ? new Response(Bun.file(file)) : new Response('not found', { status: 404 });
       },
     });
+    const site = files;
+    onEnd(() => site.stop(true));
   } catch (e) {
     for (const [name] of pages) fail(name, e);
     return;
@@ -313,34 +334,76 @@ async function sitePictures(): Promise<void> {
       fail(name, e);
     }
   }
-  void files.stop(true);
 }
 
-const jobs: (() => Promise<void>)[] = [
-  bandPictures,
-  sitePictures,
-  ...shots
-    .filter((shot) => wanted(shot.name))
-    .map((shot) => async () => {
-      let page: Page | undefined;
-      try {
-        page = await shot.open();
-        await save(page, shot.name, shot);
-      } catch (e) {
-        fail(shot.name, e);
-      }
-      await page?.context().close();
+// A filter that matches nothing is most likely a slip: say which groups there are.
+const names = [...shots.map((shot) => shot.name), ...[...BAND_VIEWS, ...SITE_PAGES].map(([name]) => name)];
+const unmatched = only?.filter((o) => !names.some((name) => name.startsWith(o)));
+if (unmatched?.length) {
+  const groups = [...new Set(names.map((name) => name.split('-').slice(0, 2).join('-')))].sort();
+  console.error(`no picture's name starts with "${unmatched.join('", "')}". The groups are:\n  ${groups.join('\n  ')}`);
+  process.exit(1);
+}
+
+async function takeAll(): Promise<void> {
+  mkdirSync(OUT, { recursive: true });
+  temp = mkdtempSync(join(tmpdir(), 'design-shots-'));
+  const remove = () => rmSync(temp, { recursive: true, force: true });
+  onEnd(remove);
+  // Again at the very end: a build that was still running when it was interrupted may have written more.
+  process.once('exit', remove);
+
+  const outDir = join(temp, 'app');
+  const configFile = join(DESKTOP, 'vite.config.ts');
+  // The build must not know a real sync server.
+  delete process.env.VITE_SYNC_SERVER;
+  process.chdir(DESKTOP);
+  await build({ configFile, logLevel: 'error', build: { outDir, emptyOutDir: true } });
+  const server = await preview({ configFile, logLevel: 'error', build: { outDir }, preview: { port: 4390 } });
+  onEnd(() => server.close());
+  URL_ = server.resolvedUrls!.local[0]!;
+  // Playwright's own folders go inside ours, so they are removed too, also when the browser doesn't start.
+  const tmp = process.env.TMPDIR;
+  process.env.TMPDIR = temp;
+  try {
+    browser = await launch();
+  } finally {
+    if (tmp === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = tmp;
+  }
+  onEnd(() => browser.close());
+
+  const jobs: (() => Promise<void>)[] = [
+    bandPictures,
+    sitePictures,
+    ...shots
+      .filter((shot) => wanted(shot.name))
+      .map((shot) => async () => {
+        let page: Page | undefined;
+        try {
+          page = await shot.open();
+          await save(page, shot.name, shot);
+        } catch (e) {
+          fail(shot.name, e);
+        }
+        await page?.context().close();
+      }),
+  ];
+  // Four pages at a time.
+  await Promise.all(
+    [0, 1, 2, 3].map(async () => {
+      for (let job = jobs.shift(); job && !interrupted; job = jobs.shift()) await job();
     }),
-];
-// Four pages at a time.
-await Promise.all(
-  [0, 1, 2, 3].map(async () => {
-    for (let job = jobs.shift(); job; job = jobs.shift()) await job();
-  }),
-);
-await browser.close();
-await server.close();
-rmSync(temp, { recursive: true, force: true });
+  );
+}
+
+try {
+  await takeAll();
+} finally {
+  await cleanUp();
+}
+// Interrupted: the signal's own handler ends the process, once it has cleaned up.
+if (interrupted) await new Promise(() => {});
 console.log(`${taken} pictures in ${OUT}`);
 if (failed.length) console.error(`failed:\n  ${failed.sort().join('\n  ')}`);
 process.exit(failed.length ? 1 : 0);

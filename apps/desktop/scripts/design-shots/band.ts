@@ -5,8 +5,10 @@
  */
 import type { Browser, Page } from 'playwright';
 import { spawn, spawnSync } from 'node:child_process';
+import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { app, fakeMicrophone, NOW, player, profile, until } from './browser.ts';
+import { onEnd } from './cleanup.ts';
 
 const DESKTOP = join(import.meta.dirname, '../..');
 
@@ -24,26 +26,46 @@ export async function startBand(browser: Browser, url: string): Promise<Band> {
   // Its own process group (not on Windows), so that stopping it also stops what it started.
   const windows = process.platform === 'win32';
   const server = spawn(process.execPath, ['e2e/sync-server.ts'], { cwd: DESKTOP, stdio: 'ignore', detached: !windows });
-  const stop = () => {
-    if (windows) return void spawnSync('taskkill', ['/pid', String(server.pid), '/t', '/f']);
+  /** Signals the server and what it started. False when none of them is left. */
+  const signal = (name: 'SIGTERM' | 'SIGKILL' | 0) => {
+    if (windows) {
+      if (name) spawnSync('taskkill', ['/pid', String(server.pid), '/t', '/f']);
+      return server.exitCode === null;
+    }
     try {
-      process.kill(-server.pid!, 'SIGTERM');
+      return process.kill(-server.pid!, name);
     } catch {
-      // Already gone.
+      return false;
     }
   };
-  process.once('exit', stop);
-  process.once('SIGINT', () => process.exit(130));
+  const remove = () => rmSync(sync.SYNC_DIR, { recursive: true, force: true });
+  // Should the process end without the orderly stop below.
+  const atExit = () => {
+    signal('SIGKILL');
+    remove();
+  };
+  process.once('exit', atExit);
+  /** Stop the server, wait until it has let go of its folder, and remove that. */
+  const stop = async () => {
+    signal('SIGTERM');
+    for (const end = Date.now() + 5000; signal(0) && Date.now() < end;) await Bun.sleep(50);
+    signal('SIGKILL');
+    await Bun.sleep(100);
+    remove();
+    process.off('exit', atExit);
+  };
+  onEnd(stop);
   try {
     for (const end = Date.now() + 120_000; ; await Bun.sleep(200)) {
-      if (
-        await fetch(`${sync.SYNC_URL}/api/auth/key`).then(
-          (r) => r.ok,
-          () => false,
-        )
-      )
-        break;
-      if (Date.now() > end || server.exitCode !== null) throw new Error(`the local sync server didn't start (${sync.SYNC_LOG})`);
+      const up = await fetch(`${sync.SYNC_URL}/api/auth/key`).then(
+        (r) => r.ok,
+        () => false,
+      );
+      if (up) break;
+      if (Date.now() > end || server.exitCode !== null) {
+        const log = readFileSync(sync.SYNC_LOG, { encoding: 'utf8', flag: 'a+' }).trim();
+        throw new Error(`the local sync server didn't start: ${log.split('\n').at(-1)}`);
+      }
     }
 
     /** Point this device at the local server and sign in with the code from its log. */
@@ -100,11 +122,11 @@ export async function startBand(browser: Browser, url: string): Promise<Band> {
       close: async () => {
         await mika.context().close();
         await owner.context().close();
-        stop();
+        await stop();
       },
     };
   } catch (e) {
-    stop();
+    await stop();
     throw e;
   }
 }
