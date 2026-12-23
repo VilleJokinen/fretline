@@ -1,8 +1,11 @@
-/* global document, localStorage, matchMedia */
+/* global document, localStorage, matchMedia, globalThis */
 // The theme before the first paint, so the window doesn't flash the wrong one while the app loads. The
 // app sets every colour once it runs (src/theme/theme.ts); only background and text are needed here.
 // A file of its own because the desktop app's CSP allows no inline scripts.
 (function () {
+  // zod (song validation) tries `new Function` unless told not to. The content security policy refuses
+  // it, and reports that even though zod falls back. Set here, before any module builds a schema.
+  globalThis.__zod_globalConfig = { jitless: true };
   var choice = null;
   try {
     var get = function (key) {

@@ -16,7 +16,10 @@ async function startsAs(page: Page, want: keyof typeof BG) {
     await route.continue();
   });
   await page.goto('/', { waitUntil: 'commit' });
-  await page.waitForFunction(() => !!document.querySelector('#app'));
+  // The stylesheet too: nothing is painted before it has arrived.
+  await page.waitForFunction(
+    () => !!document.querySelector('#app') && !!document.querySelector<HTMLLinkElement>('link[rel="stylesheet"]')?.sheet,
+  );
   expect(await theme(page)).toEqual([want, BG[want]]);
   expect(await page.evaluate(() => 'fretline' in window)).toBe(false);
   release();
