@@ -53,6 +53,12 @@ export const LIMITS = {
   historySessions: 200,
   /** Bytes of one song's edit log (its history). A long band's year of editing is far below this. */
   logBytes: 300_000_000,
+  /**
+   * UTF-8 bytes of all songs and their history in one room. A Durable Object stores at most 10 GB
+   * (https://developers.cloudflare.com/durable-objects/platform/limits/, read 2026-12-23); what is
+   * left holds indexes, notes and the take list. 200 full songs are 4.8 GB.
+   */
+  roomBytes: 8_000_000_000,
   /** Default days of history kept (HISTORY_DAYS); older batches are pruned daily. */
   historyDays: 90,
   /** The latest batches of a song are always kept, however old: what a reconnecting client catches up from. */
@@ -68,6 +74,9 @@ export interface RoomOptions {
   /** How long edit history is kept (HISTORY_DAYS), in ms. */
   historyMs?: number;
 }
+
+export const ROOM_FULL =
+  'This shared band is out of space. Remove a song it no longer needs, or make a copy of this one and share that instead.';
 
 /** Why a room refuses edits when its owner has no Bands (docs/29 §7). */
 export const READ_ONLY = 'This band’s room is read-only: its owner needs Bands to edit again. You can still play and copy its songs.';
@@ -128,6 +137,9 @@ export function checkProfile(p: unknown): ProfileIn {
 
 /** Bytes of a string as SQLite stores it (`length` counts UTF-16 units). */
 const utf8Bytes = (s: string): number => new TextEncoder().encode(s).length;
+
+/** The part of a batch id that names the run of the app that made it (the app's `<run>.<doc>:<n>`). */
+const deviceOf = (batch: string): string => batch.split(/[.:]/, 1)[0]!;
 
 /** 32 random bytes, base64url. */
 export function newToken(): string {
@@ -506,12 +518,13 @@ export class Room {
     let bytes = 0;
     for (const [k, v] of entries) {
       if (!validOp({ k, v })) throw new RoomError(400, `Bad key ${k.slice(0, 80)}.`);
-      bytes += k.length + JSON.stringify(v).length;
+      bytes += utf8Bytes(k) + utf8Bytes(JSON.stringify(v));
     }
     if (bytes > LIMITS.songBytes) throw new RoomError(413, 'Song too large.');
     this.sql.tx(() => {
       if (this.sql.exec('SELECT 1 FROM songs WHERE id = ?', id).length) throw new RoomError(409, 'Song exists.');
       if (this.songs().length >= LIMITS.songs) throw new RoomError(403, 'Too many songs.');
+      if (this.dataBytes() + bytes > LIMITS.roomBytes) throw new RoomError(413, ROOM_FULL);
       this.sql.exec('INSERT INTO songs (id, seq, bytes, created) VALUES (?, 0, ?, ?)', id, bytes, this.now());
       for (const [k, v] of entries) this.sql.exec('INSERT INTO state (song, k, v) VALUES (?, ?, ?)', id, k, JSON.stringify(v));
     });
@@ -617,7 +630,8 @@ export class Room {
         return reject('Bad op.');
     }
     // An undo or redo says what its sender had seen (`Batch.since`).
-    const ops = typeof b.since === 'number' && Number.isInteger(b.since) && b.since >= 0 ? this.stillOwn(song, by.id, b.since, sent) : sent;
+    const ops =
+      typeof b.since === 'number' && Number.isInteger(b.since) && b.since >= 0 ? this.stillOwn(song, by.id, id, b.since, sent) : sent;
     const text = JSON.stringify(ops);
     const author = b.author?.agent === 'claude' ? { user: by.id, agent: 'claude' as const } : { user: by.id };
     return this.sql.tx(() => {
@@ -634,16 +648,18 @@ export class Room {
       for (const op of ops) after.set(op.k, op.v);
       for (const [k, v] of after) {
         const old = prev.get(k);
-        if (old !== null && old !== undefined) bytes -= k.length + old.length;
-        if (v !== undefined) bytes += k.length + JSON.stringify(v).length;
+        if (old !== null && old !== undefined) bytes -= utf8Bytes(k) + utf8Bytes(old);
+        if (v !== undefined) bytes += utf8Bytes(k) + utf8Bytes(JSON.stringify(v));
       }
       if (bytes > LIMITS.songBytes) return reject('The song is at its size limit.');
       const prevText = JSON.stringify([...prev]);
       const authorText = JSON.stringify(author);
       // `prev` can be far larger than the ops: deleting a bar is one short op per note it held.
       if ([song, id, authorText, text, prevText].reduce((n, s) => n + utf8Bytes(s), 0) > LIMITS.logRowBytes) return reject(BATCH_TOO_BIG);
-      const logBytes = Number(row.logBytes) + text.length + prevText.length;
+      const added = utf8Bytes(text) + utf8Bytes(prevText);
+      const logBytes = Number(row.logBytes) + added;
       if (logBytes > LIMITS.logBytes) return reject('This song’s history is full. Make a copy and share that instead.');
+      if (this.dataBytes() + bytes - Number(row.bytes) + added > LIMITS.roomBytes) return reject(ROOM_FULL);
       for (const op of ops) {
         if (op.v === undefined) this.sql.exec('DELETE FROM state WHERE song = ? AND k = ?', song, op.k);
         else this.sql.exec('INSERT OR REPLACE INTO state (song, k, v) VALUES (?, ?, ?)', song, op.k, JSON.stringify(op.v));
@@ -666,19 +682,20 @@ export class Room {
   }
 
   /**
-   * The ops of an undo whose key no bandmate has changed after `since`, newest writer first. The
-   * sender chose them from what it had seen; a change still on its way to it must win. All of them
-   * may go: the batch is still ordered, empty, so the sender hears back.
+   * The ops of an undo whose key nobody else has changed after `since`, newest writer first: not a
+   * bandmate, and not the sender's other device. The sender chose them from what it had seen; a
+   * change still on its way to it must win. All of them may go: the batch is still ordered, empty,
+   * so the sender hears back.
    */
-  private stillOwn(song: string, by: string, since: number, ops: Op[]): Op[] {
+  private stillOwn(song: string, by: string, id: string, since: number, ops: Op[]): Op[] {
     const open = new Set(ops.map((op) => op.k));
     const theirs = new Set<string>();
     const seq = this.seqOf(song)!;
     // One batch at a time, and no further back than a client catches up by batches.
     for (let s = seq; s > Math.max(since, seq - LIMITS.catchUpBatches) && open.size; s--) {
-      const r = this.sql.exec('SELECT author, ops FROM log WHERE song = ? AND seq = ?', song, s)[0];
+      const r = this.sql.exec('SELECT id, author, ops FROM log WHERE song = ? AND seq = ?', song, s)[0];
       if (!r) break;
-      const other = (JSON.parse(r.author as string) as { user: string }).user !== by;
+      const other = (JSON.parse(r.author as string) as { user: string }).user !== by || deviceOf(r.id as string) !== deviceOf(id);
       for (const op of JSON.parse(r.ops as string) as Op[]) if (open.delete(op.k) && other) theirs.add(op.k);
     }
     return theirs.size ? ops.filter((op) => !theirs.has(op.k)) : ops;
@@ -765,7 +782,7 @@ export class Room {
       const p = Number(upTo);
       this.sql.tx(() => {
         const gone = this.sql.exec(
-          'SELECT COUNT(*) AS n, COALESCE(SUM(length(ops) + length(prev)), 0) AS b FROM log WHERE song = ? AND seq <= ?',
+          'SELECT COUNT(*) AS n, COALESCE(SUM(length(CAST(ops AS BLOB)) + length(CAST(prev AS BLOB))), 0) AS b FROM log WHERE song = ? AND seq <= ?',
           song,
           p,
         )[0]!;

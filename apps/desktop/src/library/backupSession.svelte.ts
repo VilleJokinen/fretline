@@ -206,7 +206,9 @@ export class BackupSession {
       if (failed.length) msg += ` Couldn't restore: ${failed.join(', ')}.`;
       this.app.notify(msg);
     } catch (e) {
-      this.app.notify(`Couldn't restore the backup: ${(e as Error).message}`);
+      const why = (e as Error).message;
+      // What the zip reader says of a file that is something else, or cut short.
+      this.app.notify(`Couldn't restore the backup: ${why === 'not a zip file' ? 'this file is not a backup, or it is damaged' : why}`);
     } finally {
       this.busy = null;
       this.progress = '';

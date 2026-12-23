@@ -38,6 +38,7 @@ import {
   writtenBars,
   newSong,
   validate,
+  validateSnapshot,
   compact,
   type NewSongOptions,
   type Beat,
@@ -47,8 +48,6 @@ import {
   type Range,
   anchorOf,
   caretAt,
-  project,
-  revertOps,
   BATCH_TOO_BIG,
   changeOps,
   draftOverlap,
@@ -58,6 +57,7 @@ import {
   EditError,
 } from '@fretline/song-core';
 import { RemoteDraw } from './shared/remote-draw.ts';
+import { sharedStep } from './shared/undo.ts';
 import { SharedSongs } from './shared/shared.svelte.ts';
 import { BackupSession } from './library/backupSession.svelte.ts';
 import { isBackupName } from './library/backup.ts';
@@ -859,13 +859,17 @@ export class App {
     } else {
       // A closing tab doesn't wait for the save: keep the edits in localStorage until the next start.
       window.addEventListener('beforeunload', (e) => {
-        // Nothing can be kept (storage is full, or a take is being recorded): the browser asks first.
-        if (!this.stashUnsaved() || (this.rec && this.rec.status !== 'idle')) e.preventDefault();
+        // Nothing can be kept (storage is full, or a take is being recorded or not saved): the browser asks first.
+        if (!this.stashUnsaved() || (this.rec && (this.rec.status !== 'idle' || this.rec.unsaved))) e.preventDefault();
       });
       window.addEventListener('pagehide', () => {
         this.flushView();
         this.stashUnsaved();
         void beforeClose();
+      });
+      // Edits to a shared song that haven't reached the band live only in this tab.
+      window.addEventListener('beforeunload', (e) => {
+        if (this.shared.unsentEdits) e.preventDefault();
       });
     }
     await Promise.all([this.shared.load(), this.drafts.load()]);
@@ -3732,26 +3736,20 @@ export class App {
     const p = this.player;
     if (!ed || !p) return;
     if (!conn?.editable || !conn.doc) return this.notify(this.shared.blocker ?? 'Not connected.');
-    const h = kind === 'undo' ? ed.history.undo() : ed.history.redo();
-    if (!h) return;
-    let ops;
+    let step;
     try {
-      ops = revertOps(project(h.from, conn.doc.keys), project(h.song, conn.doc.keys), conn.doc.keys);
+      step = sharedStep(ed, conn, kind);
     } catch (e) {
       console.error('shared undo failed', e);
       return this.notify('That step can’t be undone in a shared song.');
     }
-    if (ops.length) conn.revert(ops);
-    const live = conn.doc.song;
-    const caret = anchorOf(h.song, h.caret);
-    ed.adopt(live, (caret && caretAt(live, caret)) ?? h.caret);
-    if (kind === 'undo') ed.history.retargetUndone(live);
-    else ed.history.retarget(live);
-    this.songData = live;
+    if (!step) return;
+    this.songData = step.song;
     this.editCaret = ed.caret;
     this.drawOwn(0);
     this.syncEditState();
-    if (!ops.length) this.notify(kind === 'undo' ? 'Nothing to undo there: a bandmate has changed it since.' : 'Nothing to redo there.');
+    if (!step.changed) this.notify(kind === 'undo' ? 'Nothing to undo there: it has been changed since.' : 'Nothing to redo there.');
+    else if (step.left) this.notify('Part of that step has been changed since and stays as it is.');
   }
 
   /** A bandmate's change (or a resync) to the open shared song. While playing, it waits for a quiet moment. */
@@ -4286,7 +4284,7 @@ export class App {
       this.checkedSong = song;
       // "Track never plays a note" is noise on a song that has no notes yet.
       const empty = songIsEmpty(song);
-      this.editDiagnostics = validate(song).diagnostics.filter((d) => d.severity !== 'info' && !(empty && d.code === 'W106'));
+      this.editDiagnostics = validateSnapshot(song).diagnostics.filter((d) => d.severity !== 'info' && !(empty && d.code === 'W106'));
     }, 250);
   }
 

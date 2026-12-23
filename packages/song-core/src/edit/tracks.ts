@@ -5,7 +5,7 @@
 import { LIMITS } from '../constants.ts';
 import type { Bar, Beat, Note, Song, Track } from '../schema.ts';
 import { GUITAR_TUNINGS, BASS_TUNINGS, STRING_COUNTS, firstAscendingString, parsePitch } from '../tuning.ts';
-import { validate } from '../validate.ts';
+import { validateSnapshot } from '../validate.ts';
 import { repair } from './rhythm.ts';
 import { EditError } from './types.ts';
 
@@ -22,7 +22,7 @@ export type TrackProps = Partial<Pick<Track, 'name' | 'capo' | 'frets' | 'role' 
 
 function finish(song: Song, trackId: string, dropped: number): TrackResult {
   song = repair(song);
-  const err = validate(song).diagnostics.find((d) => d.severity === 'error');
+  const err = validateSnapshot(song).diagnostics.find((d) => d.severity === 'error');
   if (err) throw new EditError(`That would break the song: ${err.message}`);
   return { song, trackId, dropped };
 }

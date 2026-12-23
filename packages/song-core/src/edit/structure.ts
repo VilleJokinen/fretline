@@ -6,7 +6,7 @@
 import type { ExpandedBar } from '../expand.ts';
 import type { Bar, Beat, Section, Song } from '../schema.ts';
 import { TIME_SIGNATURE_DENOMINATORS, barUnits, beatUnits, type TimeSignature } from '../timing.ts';
-import { validate } from '../validate.ts';
+import { validateSnapshot } from '../validate.ts';
 import { clampCaret, writtenBars } from './locate.ts';
 import { explode, fitToBar, repair, sounding } from './rhythm.ts';
 import { getIn, setIn, updateIn } from './tree.ts';
@@ -99,7 +99,7 @@ export function pinMeters(before: Song | null, after: Song, alias: Record<string
 /** Repair ties, refuse a result the validator rejects, and put the caret on a beat that exists. */
 function finish(song: Song, caret: Caret, dropped: number): StructureResult {
   song = repair(pinMeters(null, song));
-  const err = validate(song).diagnostics.find((d) => d.severity === 'error');
+  const err = validateSnapshot(song).diagnostics.find((d) => d.severity === 'error');
   if (err) throw new EditError(`That would break the song: ${err.message}`);
   return { song, caret: clampCaret(song, { ...caret, beat: Math.max(0, caret.beat) }), firstChangedBar: 0, dropped };
 }

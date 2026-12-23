@@ -21,7 +21,7 @@ import { configFrom, sizeText } from '../src/config.ts';
 import { Hub } from '../src/hub.ts';
 import { Notes } from '../src/notes.ts';
 import { RoomApi } from '../src/room-api.ts';
-import { LIMITS, Room, type Sql } from '../src/room.ts';
+import { LIMITS, Room, ROOM_FULL, type Sql } from '../src/room.ts';
 import { removeSong, signOutAll, songsIn } from '../scripts/room-edit.ts';
 import { blobKey, Takes } from '../src/takes.ts';
 import { DAY, MemBlobs, profile, roomSql, songKeys, world } from './rooms-world.ts';
@@ -245,8 +245,33 @@ describe('pruning the edit log (D5)', () => {
     edit();
     expect(room.seqOf('song1')).toBe(LIMITS.keepBatches + 101);
     const logBytes = Number(sql.exec('SELECT logBytes FROM songs')[0]!.logBytes);
-    const real = Number(sql.exec('SELECT SUM(length(ops) + length(prev)) AS n FROM log')[0]!.n);
+    const real = Number(sql.exec('SELECT SUM(length(CAST(ops AS BLOB)) + length(CAST(prev AS BLOB))) AS n FROM log')[0]!.n);
     expect(logBytes).toBe(real);
+  });
+});
+
+describe('the room’s own storage', () => {
+  test('songs and history stop at the room’s limit, and removing a song makes room', async () => {
+    const { room, sql, edit, initial } = await editedRoom();
+    const owner = room.members()[0]!;
+    room.addSong(owner, 'song2', initial);
+    // As if the other song's history had filled the room.
+    const fill = LIMITS.roomBytes - room.dataBytes() - 10;
+    sql.exec("UPDATE songs SET logBytes = ? WHERE id = 'song2'", fill);
+    const seq = room.seqOf('song1');
+    expect(() => edit()).toThrow(ROOM_FULL);
+    expect(room.seqOf('song1')).toBe(seq);
+    expect(() => room.addSong(owner, 'song3', initial)).toThrow(ROOM_FULL);
+    room.removeSong(owner, 'song2');
+    edit();
+    expect(room.seqOf('song1')).toBe(seq! + 1);
+  });
+
+  test('sizes count bytes as stored, not characters', async () => {
+    const { room, sql } = await editedRoom();
+    const owner = room.members()[0]!;
+    room.addSong(owner, 'song2', { 'meta/title': 'ää' });
+    expect(Number(sql.exec("SELECT bytes FROM songs WHERE id = 'song2'")[0]!.bytes)).toBe('meta/title'.length + 6);
   });
 });
 
