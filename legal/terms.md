@@ -75,7 +75,7 @@ The Service is private: there is no public catalogue, and only a room's members 
 ## 8. Payments, subscriptions and when Bands ends
 
 - **Seller.** Pro and Bands are sold by Polar Software, Inc. ("Polar"), as merchant of record. Polar takes the payment, issues receipts, charges VAT, handles renewals, cancellations and refunds, and its [Buyer Terms](https://polar.sh/legal/checkout-buyer-terms) apply to the purchase. Our refund policy is in [Refunds](refunds.md).
-- **Bands** is billed every year in advance and renews automatically until you cancel. You can cancel at any time in Polar's customer portal (linked from Settings → Account and from your receipt). Cancelling stops future renewals; Bands stays active until the end of the period you paid for.
+- **Bands** is billed in advance either yearly or monthly, as you choose at checkout, and renews automatically for the same period, at the price shown to you, until you cancel. You can cancel at any time in Polar's customer portal (linked from Settings → Account and from your receipt). Cancelling stops future renewals; Bands stays active until the end of the period you paid for.
 - **When Bands ends** (you cancel, or a renewal payment fails and is not fixed within a grace period of 7 days):
   - Every room you own becomes **read-only**. All members can still open, play and practise every song, read notes and history, download recordings and **make a personal copy** of any song.
   - Nobody can edit songs, add recordings or notes, or invite new members until the subscription is active again. Removing members, leaving, handing the room over and deleting the room still work.
