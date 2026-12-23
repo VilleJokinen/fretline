@@ -6,6 +6,8 @@ import { normalizeProfile, PROFILE_COLORS, type Profile } from '@fretline/song-c
 import type { AdvanceRule, OnBad, OnTarget } from '../practice/speedTrainer.ts';
 
 export type Theme = 'dark' | 'light';
+/** What Settings holds: a chosen theme, or `system` to follow the computer's light or dark setting. */
+export type ThemeChoice = Theme | 'system';
 export type ViewMode = 'page' | 'horizontal' | 'highway';
 /** When looping with count-in on: count in before the first pass only, or before every pass. */
 export type LoopCountIn = 'firstPass' | 'everyPass';
@@ -27,7 +29,7 @@ export type LibrarySort = (typeof LIBRARY_SORTS)[number];
 
 export interface Settings {
   version: 1;
-  theme: Theme;
+  theme: ThemeChoice;
   audio: {
     soundFont: string;
     latencyOffsetMs: number;
@@ -182,7 +184,7 @@ export const TEST_SONGS_DEFAULT = !!env?.DEV || env?.VITE_TEST_SONGS === '1';
 
 export const DEFAULT_SETTINGS: Settings = {
   version: 1,
-  theme: 'dark',
+  theme: 'system',
   audio: {
     soundFont: 'default',
     latencyOffsetMs: 0,
@@ -293,7 +295,8 @@ export function mergeSettings(stored: unknown): Settings {
 
   return {
     version: 1,
-    theme: pick(s.theme, oneOf('dark', 'light'), d.theme),
+    // Nothing saved yet follows the system. Saved settings without a theme were made when dark was the only default.
+    theme: pick(s.theme, oneOf('dark', 'light', 'system'), isObj(stored) ? 'dark' : d.theme),
     audio: {
       soundFont: pick(audio.soundFont, (x) => typeof x === 'string', d.audio.soundFont),
       latencyOffsetMs: clamp(pick(audio.latencyOffsetMs, isNum, d.audio.latencyOffsetMs), LATENCY_RANGE),
@@ -439,6 +442,8 @@ export interface KeyValueStore {
   set(key: string, value: unknown): void;
   /** Async backends fetch a key before the first `get`. */
   load?(key: string): Promise<void>;
+  /** Async backends: whether the last `set` of a key reached the disk. */
+  stored?(key: string): Promise<boolean>;
 }
 
 /** Copies of shared songs for offline: the server has them, so they give way when storage is full. */

@@ -26,6 +26,51 @@ Unit tests (`bun test apps/sync`) run the room and account logic on bun:sqlite a
 
 `bun run dev` also turns on accounts with a local D1 database and the dev mail transport: sign-in codes are printed in the terminal instead of mailed, and certificates are signed with a throwaway key.
 
+## A band under load
+
+A script plays a band through the app's own `SharedConnection` and the server's `Room`, `Hub` and `RoomApi`: 2, 5 and 10 members editing the same and different songs, slow and dropping connections, members who sleep for an hour and come back (some on a socket the server has already dropped), leaving and joining, notes and takes. Afterwards it checks that every member ends with the server's song, that no edit is applied twice or disappears without a reason, that the server's song is its log played out, and that nobody is left with unsent edits. A seed gives the same run again. `bun test` runs a 20-minute version in a few seconds (`apps/desktop/test/band.test.ts`); the long one:
+
+```sh
+bun apps/desktop/test/band/run.ts              # 2, 5 and 10 members, 4 rough hours each, simulated clock
+bun apps/desktop/test/band/run.ts --calm       # quiet one-hour rehearsals, for the numbers below
+bun apps/desktop/test/band/run.ts --wrangler --calm --minutes 2   # against `wrangler dev` on 127.0.0.1
+# --members 5  --minutes 60  --seed 1
+```
+
+Besides failing on broken songs, it counts three things it does not fail on: edits the app let go of before the server had them (by leaving a song or the band), undo steps that wrote over a bandmate's newer value (both sent at nearly the same time), and members shown as online with an old song.
+
+### Figures for one band
+
+One hour in which every member does something about every 4 seconds, most of it editing: a busy upper end, not a typical rehearsal. Three songs of 32 bars, seed 1.
+
+| Per hour of editing | 2 members | 5 members | 10 members | How |
+| --- | --- | --- | --- | --- |
+| Edit batches | 1,080 | 2,670 | 5,160 | measured (simulation) |
+| Messages app → server | 2,290 | 5,710 | 11,160 | measured (simulation) |
+| Messages server → apps | 1,910 | 11,080 | 43,660 | measured (simulation) |
+| Bytes app → server / server → apps | 0.4 / 1.2 MB | 0.8 / 4.5 MB | 1.6 / 18.5 MB | measured (simulation, JSON only) |
+| Requests as billed (HTTP + connections + messages / 20) | 170 | 420 | 840 | computed |
+| Rows written (per batch: 8.0 / 7.4 / 7.4) | 8,700 | 19,800 | 38,200 | per batch measured in workerd |
+| Rows read (per batch: 35 / 40 / 66) | 38,000 | 107,000 | 340,000 | per batch measured in workerd |
+| Duration (128 MB, the room never idle enough to hibernate) | 461 GB-s | 461 GB-s | 461 GB-s | estimate |
+
+Each batch adds about 300 bytes of SQLite (history included; measured with bun:sqlite). `wrangler dev`'s whole `workerd` process used 256 MB before a run and 300 to 350 MB during one. That is the local runtime, not the room, so it says nothing exact about the 128 MB an isolate may use. A room keeps no song in memory between messages; a snapshot of a very long song is read whole, and its memory was not measured.
+
+**Against Cloudflare's published limits** ([Durable Objects limits and included usage](https://developers.cloudflare.com/durable-objects/platform/pricing/), [Workers limits](https://developers.cloudflare.com/workers/platform/limits/), read 2026-12-23), one band of 5:
+
+| | Free plan, per day | Hours of this editing it allows | Paid plan, included per month | Hours |
+| --- | --- | --- | --- | --- |
+| Rows written | 100,000 | **5** | 50 million | 2,500 |
+| Duration | 13,000 GB-s | 28 | 400,000 GB-s | 870 |
+| Requests | 100,000 | 240 | 1 million | 2,400 |
+| Rows read | 5 million | 47 | 25 billion | far more |
+
+Rows written runs out first, and the free plan's limits are for the whole account, not per room. A room's SQLite may hold 10 GB (paid plan), one row 8 MB, and a received message 32 MiB.
+
+**One active band in a month** (estimate): 5 members, 26 hours of this editing (three two-hour sessions a week). About 11,000 requests, 0.5 million rows written, 3 million rows read, 12,000 GB-s, and 21 MB of new history, so about 65 MB with 90 days kept. Takes are the large part and go to R2: a minute of audio is about 4 MB as FLAC, so 100 takes of 4 minutes are about 1.7 GB.
+
+Only a deployed server can show: real CPU time and memory per room, how often a room hibernates and is billed between messages, network latency and how browsers and proxies treat idle or dead sockets, R2 transfers of real takes, and whether the dashboard's counts match the ones above.
+
 ## Environments and secrets
 
 `wrangler.jsonc` has two deployable environments, each its own Worker with its own rooms (Durable Objects), D1 database, R2 buckets and secrets, all in the EU jurisdiction:
@@ -239,7 +284,7 @@ When the server has accounts, the Worker checks the session before a room sees a
 
 ## Cloud backup
 
-Signed-in Pro or Bands accounts back up their own library songs (not the examples, not shared songs) so a new computer or a cleared browser gets them back. Code: `src/backup/`; the app side is `apps/desktop/src/account/backup.svelte.ts`. The list is in D1 (`backup_songs`, `backup_takes`), the bytes in the takes bucket under `backup/<account>/…`. Every call needs the session.
+Signed-in Pro or Bands accounts back up their own library songs (not the examples, not shared songs) so a new computer or a cleared browser gets them back. Code: `src/backup/`; the app side is `apps/desktop/src/account/backup.svelte.ts`. The list is in D1 (`backup_songs`, `backup_takes`), the bytes in the takes bucket under `backup/<account>/…`. Every upload is a file of its own there, noted in `backup_files`, and becomes the song's or take's file in one transaction that checks the version, the quota and the song once more: of two devices saving at once, one gets the `409`. Files left by a stopped Worker go with the daily purge. Every call needs the session.
 
 | Call | Body | Returns |
 |---|---|---|
@@ -344,7 +389,8 @@ Messages are `ClientMsg` and `ServerMsg` in `packages/song-core/src/live/protoco
 - `presence { song, at }` → to the others following the song.
 - `takes { song, takes }` from the server after catch-up and whenever a take is added, changed or deleted.
 - `note { song, note }` adds or changes a note on a bar, `noteDelete { song, id }` deletes one → `notes { song, notes }` to everyone following the song (also sent after catch-up), or `noteError` to the sender alone. Anyone, viewers too, writes and resolves notes; only the writer edits the text; the writer or the owner deletes.
-- `open` / `close` follow or unfollow a song; `ping` → `pong`.
+- `open` / `close` follow or unfollow a song; `ping` → `pong`. The app pings every 30 s and replaces a socket that has said nothing by the next ping; the room object has the runtime answer `{"t":"ping"}` (that exact text) without waking it.
+- An undo or redo sends `since` in its batch (the last `seq` it had seen): ops whose key another member has changed after that are left out, and the batch is still ordered and echoed, even when empty.
 
 Limits: 50,000 ops and 4 MB per batch, 7.5 MB for a batch together with the old values it replaces (one row of the edit log; Cloudflare stores at most 8 MB per row), 24 MB of keys per song, 200 songs per room, about 40 messages per second per connection. Notes: 500 per song, 2000 characters each. Takes: 90 MB each (about 10 minutes of the app's mono 24-bit WAV), 500 per song. People per room and the recordings quota: see Quotas.
 

@@ -72,13 +72,18 @@ export function exportGuitarPro(score: alphaTab.model.Score): ExportResult {
     track.name = cdata(track.name);
     track.shortName = cdata(track.shortName);
     for (const staff of track.staves)
-      for (const bar of staff.bars)
+      for (const bar of staff.bars) {
+        // Likewise a key signature past seven sharps or flats, which there is no such thing as.
+        if (!(bar.keySignature >= -7 && bar.keySignature <= 7)) bar.keySignature = 0;
         for (const voice of bar.voices)
           for (const beat of voice.beats) {
+            // A damaged file can leave a tuplet half set, which the writer can't put into words.
+            if (!(beat.tupletNumerator > 0 && beat.tupletDenominator > 0)) beat.tupletNumerator = beat.tupletDenominator = -1;
             if (beat.text) beat.text = cdata(beat.text);
             if (beat.whammyBarPoints?.length) beat.whammyBarPoints = fit(beat.whammyBarPoints);
             for (const n of beat.notes) if (n.bendPoints?.length) n.bendPoints = fit(n.bendPoints);
           }
+      }
   }
   const bytes = new alphaTab.exporter.Gp7Exporter().export(score, settings);
   return {

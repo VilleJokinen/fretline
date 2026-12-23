@@ -123,6 +123,10 @@ export class Hub {
       conn.send({ t: 'error', code: 'protocol', message: 'Not JSON.' });
       return;
     }
+    if (!msg || typeof msg !== 'object') {
+      conn.send({ t: 'error', code: 'protocol', message: 'Unknown message.' });
+      return;
+    }
     if (msg?.t === 'ping') {
       conn.send({ t: 'pong' });
       return;

@@ -268,8 +268,52 @@ fn find_box(f: &mut File, from: u64, to: u64, want: &[u8; 4]) -> Option<(u64, u6
     None
 }
 
+/// Whether a header gives a sample rate (WAV, FLAC) or a timescale (MP4) of zero. The decoder
+/// library panics on one, and the release build aborts on a panic, so it is refused before that.
+fn has_zero_rate(path: &Path) -> std::io::Result<bool> {
+    // The decoder is chosen by looking for these in the first megabyte, whatever the file is called.
+    const HEAD: u64 = 1 << 20;
+    let mut head = Vec::new();
+    File::open(path)?.take(HEAD).read_to_end(&mut head)?;
+    let find = |tag: &[u8]| head.windows(tag.len()).position(|w| w == tag);
+    let zero = |at: usize| head.get(at..at + 4) == Some(&[0; 4]);
+    let wav = find(b"WAVE").is_some() && find(b"fmt ").is_some_and(|at| zero(at + 12));
+    // STREAMINFO follows "fLaC" and a block header; the rate is 20 bits, 10 bytes into it.
+    let flac = find(b"fLaC").is_some_and(|at| {
+        head.get(at + 18..at + 21)
+            .is_some_and(|r| r[0] == 0 && r[1] == 0 && r[2] >> 4 == 0)
+    });
+    if wav || flac {
+        return Ok(true);
+    }
+    if find(b"ftyp").is_none() {
+        return Ok(false);
+    }
+    // An MP4's index can be at the end of the file: read it through a piece at a time.
+    let mut file = File::open(path)?;
+    let mut buf = Vec::new();
+    loop {
+        let more = (&mut file).take(HEAD).read_to_end(&mut buf)?;
+        let zero_timescale = buf.windows(28).any(|w| {
+            // "mdhd", version, flags, two times (32 or 64 bits), then the timescale.
+            let at = if w[4] == 1 { 24 } else { 16 };
+            &w[..4] == b"mdhd" && w[4] <= 1 && w[5..8] == [0; 3] && w[at..at + 4] == [0; 4]
+        });
+        if zero_timescale || more == 0 {
+            return Ok(zero_timescale);
+        }
+        // Keep the end, in case a box header lies across two pieces.
+        buf.drain(..buf.len().saturating_sub(27));
+    }
+}
+
 impl Stream {
     pub fn open(path: &Path) -> Result<Stream, ImportError> {
+        if has_zero_rate(path).map_err(failed)? {
+            return Err(ImportError::Unsupported {
+                detail: "the file has no usable sample rate".into(),
+            });
+        }
         let file = File::open(path).map_err(failed)?;
         let mss = MediaSourceStream::new(Box::new(file), Default::default());
         let mut hint = Hint::new();

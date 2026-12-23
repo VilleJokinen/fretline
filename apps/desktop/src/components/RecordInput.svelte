@@ -191,6 +191,7 @@
         <button
           class="record"
           class:live={rec.status === 'recording'}
+          class:still={app.reducedMotion}
           disabled={rec.status === 'saving' || rec.status === 'starting' || (rec.status === 'idle' && !!rec.blocker)}
           onclick={() => void app.toggleRecording()}
           title="{rec.status === 'recording' ? 'Stop' : 'Record'} ({key('record')})"
@@ -260,7 +261,7 @@
     </section>
 
     <section>
-      <h3>Export WAV</h3>
+      <h3>Export {rec.exportExt.toUpperCase()}</h3>
       <div class="row">
         <label class="check small inline"><input type="checkbox" bind:checked={rec.exportTracks} disabled={!!rec.exporting} /> Each track</label>
         <label class="check small inline"><input type="checkbox" bind:checked={rec.exportMix} disabled={!!rec.exporting} /> Mix</label>
@@ -268,7 +269,7 @@
           class="export"
           disabled={!!rec.exporting || busy || (!rec.exportTracks && !rec.exportMix)}
           onclick={() => void rec.exportWav()}
-          title="48 kHz 24-bit WAVs that start at the song's start, to Downloads/{PRODUCT_NAME}">Export</button
+          title="48 kHz 24-bit {rec.exportExt.toUpperCase()} files that start at the song's start">Export</button
         >
       </div>
       {#if rec.exporting}<p class="small dim" role="status">{rec.exporting}</p>{/if}
@@ -551,6 +552,10 @@
   .record.live .dot {
     border-radius: 2px;
     animation: blink 1s steps(2, start) infinite;
+  }
+  /* Still a square: it says recording without blinking. */
+  .record.still.live .dot {
+    animation: none;
   }
   @keyframes blink {
     to {

@@ -586,7 +586,7 @@ export class Room {
     batch: unknown,
     after?: unknown,
   ): { ok: true; msg: ServerMsg } | { ok: false; msg: ServerMsg } {
-    const b = (batch ?? {}) as { id?: unknown; ops?: unknown; author?: { agent?: unknown } };
+    const b = (batch ?? {}) as { id?: unknown; ops?: unknown; author?: { agent?: unknown }; since?: unknown };
     const id = typeof b.id === 'string' && b.id.length <= 80 ? b.id : '';
     const reject = (reason: string) => ({ ok: false as const, msg: { t: 'reject' as const, song: String(song).slice(0, 40), id, reason } });
     if (typeof song !== 'string' || this.seqOf(song) === null) return reject('No such song.');
@@ -601,13 +601,15 @@ export class Room {
     if (b.ops.length > LIMITS.batchOps) return reject(BATCH_TOO_BIG);
     if (after !== undefined && !this.sql.exec('SELECT 1 FROM log WHERE song = ? AND id = ?', song, String(after)).length)
       return { ok: false, msg: SLOW_DOWN };
-    const ops = b.ops as Op[];
-    const text = JSON.stringify(ops);
-    if (text.length > LIMITS.batchBytes) return reject(BATCH_TOO_BIG);
-    for (const op of ops) {
+    const sent = b.ops as Op[];
+    if (JSON.stringify(sent).length > LIMITS.batchBytes) return reject(BATCH_TOO_BIG);
+    for (const op of sent) {
       if (!op || typeof op !== 'object' || typeof op.k !== 'string' || Object.keys(op).some((x) => x !== 'k' && x !== 'v') || !validOp(op))
         return reject('Bad op.');
     }
+    // An undo or redo says what its sender had seen (`Batch.since`).
+    const ops = typeof b.since === 'number' && Number.isInteger(b.since) && b.since >= 0 ? this.stillOwn(song, by.id, b.since, sent) : sent;
+    const text = JSON.stringify(ops);
     const author = b.author?.agent === 'claude' ? { user: by.id, agent: 'claude' as const } : { user: by.id };
     return this.sql.tx(() => {
       const row = this.sql.exec('SELECT seq, bytes, logBytes FROM songs WHERE id = ?', song)[0]!;
@@ -652,6 +654,25 @@ export class Room {
       );
       return { ok: true as const, msg: { t: 'batch' as const, song, b: { seq, id, author, at, ops } } };
     });
+  }
+
+  /**
+   * The ops of an undo whose key no bandmate has changed after `since`, newest writer first. The
+   * sender chose them from what it had seen; a change still on its way to it must win. All of them
+   * may go: the batch is still ordered, empty, so the sender hears back.
+   */
+  private stillOwn(song: string, by: string, since: number, ops: Op[]): Op[] {
+    const open = new Set(ops.map((op) => op.k));
+    const theirs = new Set<string>();
+    const seq = this.seqOf(song)!;
+    // One batch at a time, and no further back than a client catches up by batches.
+    for (let s = seq; s > Math.max(since, seq - LIMITS.catchUpBatches) && open.size; s--) {
+      const r = this.sql.exec('SELECT author, ops FROM log WHERE song = ? AND seq = ?', song, s)[0];
+      if (!r) break;
+      const other = (JSON.parse(r.author as string) as { user: string }).user !== by;
+      for (const op of JSON.parse(r.ops as string) as Op[]) if (open.delete(op.k) && other) theirs.add(op.k);
+    }
+    return theirs.size ? ops.filter((op) => !theirs.has(op.k)) : ops;
   }
 
   // ── History (docs/22#sync-history-undo-autosave) ─────────────────────────────────────────

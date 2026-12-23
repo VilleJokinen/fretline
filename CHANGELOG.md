@@ -6,6 +6,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Added
 
+- A new user starts in the light or dark theme their computer or phone is set to, and follows it when it changes. Settings → General → Theme has System, Dark and Light; a chosen theme always wins, and anyone who already used the app keeps the look they had. The window no longer flashes a different colour while the app loads.
 - Sync server: `bun scripts/admin.ts` can sign an account out everywhere (`signout`), sign everyone out of a room (`signout-room`) and take one song out of a room with its takes' audio (`remove-song`). Each says what it will do and needs `--yes` to do it. The incident runbook uses them.
 - Incident runbook (`docs/36-incidents.md`): what to do first when the sync server is down, a deploy goes wrong, data is lost, a secret leaks, an account is taken over, personal data leaks, content is reported, the payment webhook fails or a hosting limit is hit, with message templates. The server README gains taking the server offline, taking one song out of a room (`scripts/room-edit.ts`) and signing an account or a whole room out.
 - Sync server: `bun scripts/admin.ts <server> counts` shows weekly totals: active bands and rooms, songs edited by two or more people, and takes shared. Worked out on request from what rooms already keep, with no names, emails or titles; the app sends nothing for it. Guide for the first bands and how to read the counts: `docs/35-pilot.md`.
@@ -50,6 +51,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - Sync server upkeep: each song's edit history keeps 90 days (and always its latest 2000 edits) and is pruned daily; rooms snapshot themselves to an R2 backup bucket daily when they changed, and the accounts database is dumped there as SQL every night. An operator API (`/admin/`, behind `ADMIN_TOKEN`), `scripts/room-backup.ts` and a restore runbook in the sync README export, restore and check rooms.
 - The account data export lists each shared song you are in, with what you recorded, the notes you wrote and how many edits you made.
 - Review Claude's edits to shared songs (docs/34): with Settings → Claude → *Review Claude's edits to shared songs* (on by default), Claude's `update_song`, `patch_song` and `upsert_section` on a shared song become a draft in your own app instead of going to the band. A strip above the score lists what changed; Review outlines the changed bars and switches between the draft and the current song; Accept sends it to everyone as one change labelled Claude's, merged with what bandmates did meanwhile (with a warning where it would overwrite their changes); Discard throws it away. Claude is told the edit was drafted, and `get_song` returns the draft (`live: true` for the band's song).
+- Every song in the library has a **⋮** button with the same menu as right-click (Export, Rename, Share, Remove and the rest), so you find it without right-clicking, with touch or the keyboard. On phones and tablets it replaces the row of small buttons, which leaves more room for the title.
 
 ### Changed
 
@@ -58,6 +60,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - MCP tools explain drafts of shared-song edits throughout. A drafted edit tells Claude to say it is ready to review in the strip above the score, not that the band has it. `get_song` says whether the last draft was accepted or discarded (and not to resend a discarded change unasked). `list_songs` and `get_app_status` point out the shared song and a waiting draft. The server instructions say what `status: "drafted"` means. `harmonize` on a shared song now says sent or drafted instead of "Saved revision".
 - MCP server reliability: `get_app_status` says what to do when Fretline isn't running, what still works without it, and whether the app crashed or froze (`lastSeen`). A shared song a crashed app left behind is no longer offered to Claude, so edits to it can't vanish. A shared edit Fretline doesn't confirm in time comes back as `unconfirmed` instead of claiming it landed. `E_CONFLICT` says who changed the song and when, with how to re-apply without undoing their change. Songs over 60,000 characters of JSON come back from `get_song` as an outline, then one section at a time (`section`), so results stay under Claude Code's size limit; `full: true` still gives the whole song.
 - MCP tools: every tool says whether it is read-only and whether it can overwrite song content (`add_note` was missing this). Error messages tell Claude how to recover: `patch_song` path errors show the path layout and an example, `upsert_section` without an id lists the existing section ids, a bar range past the end of the song names the song's length, and importing a Guitar Pro song says how to make an editable copy. `get_practice_stats` without Pro no longer asks Claude to sell Pro to the user.
+- On a phone, the first start offers the better sounds (31 MB) in a row above the transport, with **Not now** and **Download 31 MB**. It waits for an answer instead of disappearing after a few seconds, covers nothing, and downloads nothing until you press Download.
 - Latency calibration plays 10 clicks at uneven gaps (a latency near the click spacing can no longer give a confident wrong answer), finds latencies up to 400 ms, counts the clicks as they play, says why it failed (input silent, no clicks back, too few, inconsistent) and remembers when each input was calibrated. The Input popover has step-by-step instructions.
 - Making a Guitar Pro or MusicXML song editable is faster in the browser version: it no longer downloads a second copy of the score engine (300 KB).
 - Faster startup: the first song shows up to 20 % sooner. The reverb's room is only computed once reverb is turned up, and the history and notes dialogs no longer set up a date formatter at startup.
@@ -81,7 +84,6 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Fixed
 
-- Keyboard: Space and Enter press the button you have moved to (Space still plays after a mouse click and on the section bar), Escape closes the Mix, Tags and Practice stats panels and the library drawer, and the focus stays somewhere useful when a panel or button goes away.
 - The browser version works offline after one visit: songs play, and Settings, Tracks and the other windows open. If the sounds aren't there yet, it says so instead of showing the song as playing in silence.
 - Shared songs: a very fast burst of edits is no longer partly held back until the next reconnect. What the server turned away goes again by itself a moment later, in the same order.
 - Hints inside empty text boxes and the record dots in Tracks are easier to see, in both themes. Radio buttons and tick boxes use the app's colour.
@@ -91,37 +93,53 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - When the sounds can't be downloaded, the app says so and has a Try again button. It used to say "Loading sounds…" for good.
 - Exporting an imported Guitar Pro file now offers the file itself first. MIDI used to be preselected, which loses the tab.
 - Recording: messages no longer cover the recording strip and its Stop button, the strip is readable in the light theme, and the message after a take has a button that shows it in Tracks. A take's panel no longer slides over the transport while recording, and "Take saved" isn't red.
+- Buying Pro or Bands just after signing in can no longer be undone on screen by an older answer from the server arriving late.
 - Clearer messages when a file can't be imported, the microphone is refused, a demo is recorded over, or a window can't be opened: each says what to do next.
 - First-run tips: they show on phones too, in words that fit a touch screen, and no longer say to press Space while the song is already playing (which paused it). Turning on Trainer or changing speed from the tips no longer makes the app stutter.
 - The section bar says what a click does: it picks the part. The button beside Play then reads Loop Chorus (or whichever part) until looping is on. With a part picked but Loop off, Trainer says to turn on Loop.
 - On a phone, Open a demo song (or tapping the song that is already open) closes the song list, so the tab is no longer left covered. Buttons in messages no longer spill over the edge.
+- Shared songs: a connection that died without saying so (a laptop asleep for an hour, a router that dropped it) is noticed within a minute and replaced, instead of showing an old version of the song as online.
+- Edits that couldn’t be saved when you closed the app (a file held by another program, a slow drive) are saved at the next start. If there is no way to keep them, the window stays open once and says so.
 - Changing the speed, loop or mix and opening another song right away no longer forgets the change.
 - Library: a click in the middle of one of your songs opens it. The rename and share buttons that appear there took the click.
 - Browser version: restoring a backup brings back a song's takes and backing tracks when the library already has the song without them. It used to skip the song as already there.
+- Screen readers: the tab has a text description (track, tuning, bar, section and the notes in the bar) instead of loose numbers; playing, looping, speed, recording and save failures are announced; messages are read reliably; and the mute and solo buttons in Tracks say which track.
 - A damaged Guitar Pro, MusicXML or alphaTex file that asks for millions of repeats or beats is refused at import. It could freeze the app, and freeze it again at every start.
 - After buying Pro or Bands, the app keeps looking for the purchase for a minute when you come back to it, instead of saying at once that there is none. Looking in on the app while you pay is fine too.
 - Pro stays on when Windows Credential Manager can't be read at a start, and when the server signs with a newer key than your version of the app knows.
 - Stop goes back to where you pressed Play again: it landed a few beats later each time, so new takes started at odd places. Pausing inside a repeated part stays in the same time through.
+- Browser version: a song you renamed with version 0.13.0 or earlier keeps its new name when you share it, export it as its own file, back it up or restore it, and a shared `.fretline` of one imports under the name you gave it. Before, the old name came back.
 - Pressing Space before the sounds have loaded says so, instead of showing the song as playing in silence. Longer messages stay up long enough to read.
 - Your edits are harder to lose. When a song can't be saved (a full disk, or a browser out of space), the app says so and keeps your edits: opening another song asks first instead of dropping them, and they are saved once there is room. In the browser, edits made just before the tab closes are saved the next time you open it, two tabs editing one song keep both versions, and closing a tab while a take records asks first.
 - Tags or a sound changed on the open song no longer go back to the old ones with the next edit.
+- Easier to read and calmer: the chosen interval in Harmonize (dark theme) and text boxes in the editor's properties have enough contrast, and the blinking record dot holds still with reduced motion.
 - Takes whose name has letters outside Western European ones, curly quotes or emoji can be shared with the band. They used to fail with "Can’t reach the sync server".
 - Removing someone from a band also ends its open invite links, so they can't come straight back with one. Make a new link for anyone still to join.
 - When a song's list of takes or backing tracks can't be read, a new take or import no longer replaces the list, which lost the ones already there.
 - In the browser with its storage full, songs open and bands connect as before.
 - Shared songs: a change too big for the server to store, such as deleting most of a very long song at once or undoing that, is now refused with a message that says to make it in smaller parts. Before, it looked done on your screen but never reached the band.
+- A damaged MusicXML or alphaTex file with an absurd number of strings, note length, fret, bend or tempo is refused with a message instead of freezing the app.
+- A desktop backing track whose header gives a sample rate of zero is refused instead of closing the app.
+- A damaged take download or practice stats file no longer uses up the memory or breaks the stats panel; a section named like a programming object (“constructor”) no longer does either.
+- A damaged shared song is opened with the broken values left out or put right, instead of not opening.
+- Songs with a tuning below C0 are refused (they could never be opened), a whammy point with a tiny fraction now opens, and messages about damaged song files say what is missing in plain words.
 - Shared songs: when the owner removes one song, only that song goes for the band, not every song in it, and the question says so. Leaving a band takes all its songs from your list at once.
 - Shared songs: a copy you make, and the copy you keep when you leave the band or a song is taken out of it, has your last edits, and the takes and backing tracks on your computer. A song you share takes its backing tracks along, and your own copy stays if they or the takes can't be copied.
+- Shared songs: undo and redo no longer write over a bandmate's change that was still on its way to you when you pressed it.
 - Share a song you don't have open: it no longer says that only its own songs can be shared.
 - A backing track that can't be decoded is tried once, instead of again and again while the song is open.
 - Shared songs: with several bandmates typing in a long song, the tab no longer falls further and further behind. Edits that arrive while the score is being drawn are shown together in the next drawing, so with five people in a 300-bar song an edit is on screen in about half a second (it could take 20 seconds).
+- Shared songs: edits typed just before the connection dropped are no longer lost when you open another song before it is back; they are sent when it returns.
 - Shared songs: a very long song (about 1000 bars with 8 tracks) opens for bandmates, instead of "This song does not pass validation."
 - Converting a Guitar Pro file for editing: right-hand taps are no longer lost, piano, string and pad tracks come in as keys instead of guitar tab, and keys tracks keep their chord names.
 - A marker on a bar where the first track is silent shows in the tab.
+- Keyboard: Space and Enter press the button you have moved to (Space still plays after a mouse click and on the section bar), Escape closes the Mix, Tags and Practice stats panels and the library drawer, and the focus stays somewhere useful when a panel or button goes away.
 - Sync server: a room that didn't change is copied to the backups weekly, as intended, not every day. Handing a room over or a rename of the same length now counts as a change.
+- Cloud backup: two devices saving the same song at the same moment keep both versions, instead of one replacing the other without a word. Uploads sent at once stay inside your space, and a take that arrives after its song was deleted is no longer kept.
 - Browser version: renaming a Fretline song renames the song itself, as the desktop app does, so exports, backups and shared copies carry the new title. The rename is a revision in the song's history.
 - Renaming the open song no longer gets undone by the next edit in the tab editor.
 - Sync server: deleting a room, or an account that owns one (Settings → Account → Delete account, or the admin tools), failed with "Something went wrong" since the daily upkeep alarm (D5); and a call to a room that was just deleted answered the same instead of saying the room is gone.
+- Sync server: someone removed from a band can no longer use up its limits for invites, shared takes and old versions for the rest of the day.
 - Song length and bar tempos (validation summary, MCP song review) for a song whose opening part repeats with a tempo change inside it: the repeat now starts at the song's tempo again, as playback does, instead of carrying the changed tempo on.
 - Shared songs: when the app had to catch up with the room (it noticed it had missed an edit), it kept showing "online" until the old connection finished closing, about 10 seconds. Meanwhile your edits waited unsent, bandmates saw you as offline, and their carets didn't reach you. It now goes offline at once and reconnects, as after a dropped connection.
 - Sync server: it answers when an app closes its connection, so the connection is closed at once. Before, the browser waited about 10 seconds for the answer and then counted it as a lost connection.

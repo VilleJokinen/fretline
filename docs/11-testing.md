@@ -15,6 +15,8 @@
 | Performance | custom bench scripts + Chrome tracing | nightly + before release |
 | Manual musical QA | checklist below | before every release |
 
+`bun run test` (what CI runs) runs the test files in parallel, one worker per core, and then `perf.test.ts` on its own, so that its timings are not taken beside other work. A CPU-heavy test therefore gets a timeout with room for a shared core; the timeout only has to catch a hang.
+
 ## Fixtures (`packages/fixtures`)
 
 ```
@@ -52,6 +54,14 @@ The test asserts the exact codes and paths, not message text. That way messages 
 
 **Real-model fixtures:** every Claude-generated song that broke something gets added to `valid/` or `invalid/` with the fix. Over time this becomes the best regression suite.
 
+## Data from earlier releases
+
+Updating must lose nothing. Each release since v0.6.0 has a fixture of what it saved, made by running that release's own code; a fixture is never rewritten.
+
+- `apps/desktop/test/fixtures/upgrade/<tag>.json`: the browser build's library, settings, view state, stats, takes, backing clips and shared-song copy. After a release, add one with `bun apps/desktop/test/upgrade/generate.ts <tag>`. Checked by `test/upgrade.test.ts` and, in a real browser, `e2e/upgrade.e2e.ts`.
+- `apps/desktop/src-tauri/tests/fixtures/upgrade-<tag>/`: desktop data folders (`src/upgrade_tests.rs`). Only needed again when the files on disk change.
+- `apps/sync/test/fixtures/upgrade/v0.10.0.json`: a room's storage and an app's messages (`apps/sync/test/upgrade.test.ts`). `migrations.test.ts` runs the D1 migrations on a database with rows.
+
 ## Property-based tests
 
 With `fast-check`:
@@ -59,6 +69,33 @@ With `fast-check`:
 - Random valid bars (random durations that sum to the bar length) always validate and always round-trip.
 - `expand()` output length equals Σ(section bars × repeat) over the arrangement.
 - `ticks(duration)` is additive and tuplet groups always sum to their nominal span.
+
+## Damaged input
+
+Every way a file or outside data gets into the app is tried with randomly damaged input: bytes cut, flipped, repeated and swapped; fields missing, of the wrong type, huge or negative. The app must open it or refuse it with a message a person understands. It must not hang, take memory without bound, crash, change another song or save something it can't open again.
+
+The seeds are the files in `packages/fixtures`, files the app writes from them, the audio fixtures and the small SoundFont alphaTab ships. Nothing is downloaded.
+
+| Where | What it damages |
+|---|---|
+| `apps/desktop/test/damaged/imports.targets.ts` | Guitar Pro (`.gp`, and noise behind a `.gp3`–`.gp5`, `.gpx` header), MusicXML and `.mxl`, alphaTex, Song JSON: import check, playback, editable copy, export |
+| `apps/desktop/test/damaged/data.targets.ts` | song bundles, library backups, takes and backing indexes, spool, peaks, WAV and FLAC takes, SoundFonts, settings, view state, practice stats, commands from Claude, invite links |
+| `apps/sync/test/damaged.targets.ts` | messages to the sync server, shared songs and take details it is sent, snapshots and messages the app gets back |
+| `apps/desktop/src-tauri/src/damaged_tests.rs` | backing audio (WAV, FLAC, MP3, Ogg, M4A) and take audio through the desktop's decoders |
+
+A small number of cases runs with `bun test` (about 15 seconds) and `cargo test`. The long run:
+
+```bash
+bun run test:damaged                  # 40 times the cases, several minutes
+cd apps/desktop/src-tauri
+DAMAGE_SCALE=1000 cargo test --release damaged
+```
+
+Cases are made from a fixed seed, so a run repeats. A failure names its target and case number; run that one alone with `DAMAGE_ONLY=<target>:<case>` (with the same `DAMAGE_SCALE`). `DAMAGE_SEED=<n>` tries other damage. Each TypeScript case has 10 s (`DAMAGE_LIMIT_MS`), each Rust case 20 s. The TypeScript cases run in a worker (`packages/fixtures/damage/`), which is stopped on a hang.
+
+When a case fails, fix it where the data comes in and add a small test of that case next to the reader's other tests. Don't refuse files that open and work today.
+
+Not covered: real `.gp3`–`.gp5` and `.gpx` files (there are none to start from), and the browser's own audio decoder (backing tracks in the browser build).
 
 ## MCP contract tests
 
@@ -79,7 +116,7 @@ With `fast-check`:
 - play / pause (Space) / stop, speed, zoom, loop toggle, looping a section at 50 %;
 - settings dialog (theme persists across reload; every section fits the dialog at the 1024×640 minimum window with nothing spilling sideways) and the stats panel;
 - tablet and phone layouts (`responsive.e2e.ts`): at widths from 320 to 1440 px no control is clipped or off screen, and touch targets are at least 44 px.
-- accessibility (`a11y.e2e.ts`): axe-core (WCAG 2.1 A and AA) in both themes on Play, Edit (and its track menu), Tracks, the stats panel, every Settings section, the New song, Song info, Shortcuts, command palette and Pro upgrade dialogs and the library row menu; plus keyboard checks (skip link, Tab order, dialogs return focus, the score is a focusable region). Theme contrast is also unit-tested (`views.test.ts`).
+- accessibility (`a11y.e2e.ts`): axe-core (WCAG 2.1 A and AA) in both themes on Play, Edit (and its track menu), Tracks, the stats panel, every Settings section, the New song, Song info, Shortcuts, command palette and Pro upgrade dialogs and the library row menu; on the desktop also Mix, Welcome, the editor's properties, Track setup and Harmonize; at phone size the library drawer, player, ⋮ menu, Mix and Settings; plus keyboard checks (skip link, Tab order, dialogs return focus, the score is a focusable region). Theme contrast is also unit-tested (`views.test.ts`).
 - exporting (`export.e2e.ts`, docs/03#exported-formats): own songs and demos in every format with requests to other servers blocked, the exported Guitar Pro file imported again, and an export with no connection from the offline copy of the app.
 - co-op editing with accounts (`coop.e2e.ts`, docs/28, docs/29), one browser context per account or device: sign-in with an emailed code, making a band room (refused without Bands), an invited account joining, live edits converging, a removed member keeping a personal copy, handing the room over, read-only once the owner's Bands has lapsed (and editable again after renewing), and sign out everywhere ending a second device's access;
 - a band's first time (`band-start.e2e.ts`, docs/29): the Start a band dialog explains sharing, signs the owner in inside it, shows Bands with its price, then shares; the invite dialog copies a group-chat message; a bandmate with nothing set up opens the link in a fresh browser, sees who invited them to which song, gives a name, signs in there and joins. `SCREENSHOTS=<dir>` saves each step;

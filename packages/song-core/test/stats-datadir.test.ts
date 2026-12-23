@@ -174,3 +174,13 @@ test('compaction: since counts compacted days whole', () => {
   const late = tail[Math.floor(tail.length / 2)]!.t;
   expect(aggregateStats(tail, { summary: plan.summary, since: late })).toEqual(aggregateStats(evs, { since: late }));
 });
+
+test('a damaged summary, or a section named like an object method, does not break the stats', () => {
+  const stored = parseStatsSummary(
+    '{"v":1,"through":"2026-12-01T00:00:00.000Z","days":{"2026-12-01":{"sessions":"9","sections":{"a":{"ranges":null}}}},"sections":{"a":{},"b":null}}',
+  );
+  const range = { section: 'constructor', fromBar: 1, toBar: 2 };
+  const stats = aggregateStats([{ t: '2026-12-02T00:00:00.000Z', e: 'pass', range, bpm: 90, grade: 'good' } as never], { summary: stored });
+  expect(stats.sections.map((s) => s.section)).toEqual(['constructor', 'a']);
+  expect(stats.totals.sessions).toBe(0);
+});

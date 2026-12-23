@@ -17,6 +17,7 @@ import { pinMeters } from '../edit/structure.ts';
 import { writtenBars } from '../edit/locate.ts';
 import { DURATIONS, barUnits, beatUnits, restValuesFor } from '../timing.ts';
 import { validate } from '../validate.ts';
+import { BASS_TUNINGS, GUITAR_TUNINGS, parsePitch, STRING_COUNTS } from '../tuning.ts';
 import type { Diagnostic } from '../diagnostics.ts';
 import type { Bar, Beat, Note, Pattern, Section, Song, Track, TrackEntry } from '../schema.ts';
 import { MetaSchema, SongSchema, TrackSchema, BarSchema, BeatSchema, NoteSchema, SectionSchema } from '../schema.ts';
@@ -62,6 +63,17 @@ export interface FlatContext {
   barPath: Map<string, string>;
   /** Written bars of the song (structure only: stays right while only beats change). */
   written: { barPath: string; timeSignature: readonly number[] | number[] }[];
+}
+
+/** A guitar or bass whose tuning the validator would refuse gets the standard one. */
+function tuned(t: Track): Track {
+  if (t.kind !== 'guitar' && t.kind !== 'bass') return t;
+  const range = STRING_COUNTS[t.kind];
+  const ok =
+    !!t.tuning && t.tuning.length >= range.min && t.tuning.length <= range.max && t.tuning.every((p) => (parsePitch(p) ?? 0) >= 12);
+  if (ok) return t;
+  const standard = t.kind === 'guitar' ? GUITAR_TUNINGS['Standard E']! : BASS_TUNINGS['Standard']!;
+  return ordered({ ...t, tuning: [...standard] }, TRACK_FIELDS);
 }
 
 /** Song JSON for a key map. */
@@ -192,6 +204,7 @@ export function flattenFull(keys: KeyMap): { song: Song; ctx: FlatContext } {
   // Tracks.
   tracks.sort(byPosition);
   let trackList: Track[] = tracks.map((t) => ordered({ ...t.v, id: t.id } as unknown as Track, TRACK_FIELDS));
+  trackList = trackList.map(tuned);
   if (!trackList.length) trackList = [{ id: 'gtr', name: 'Guitar', kind: 'guitar', tuning: ['E4', 'B3', 'G3', 'D3', 'A2', 'E2'] }];
 
   // Sections and their bars.
@@ -237,6 +250,9 @@ export function flattenFull(keys: KeyMap): { song: Song; ctx: FlatContext } {
     const implicit = arr.length === sectionList.length && arr.every((id, i) => sectionList[i]!.id === id);
     if (implicit || !arr.length) arr = undefined;
   }
+
+  // Two edits can merge into a Claude song without its licence, which no editor could put back.
+  if (meta.author === 'claude') meta.license = 'original';
 
   const metaOut = ordered({ title: 'Untitled', ...meta } as unknown as Song['meta'], META_FIELDS);
   let song = ordered(
