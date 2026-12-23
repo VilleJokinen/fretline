@@ -29,6 +29,7 @@
   import ZoomControl from './components/ZoomControl.svelte';
   import ContextMenu from './components/ContextMenu.svelte';
   import { focusAfterDialog, focusScore } from './platform/focus.ts';
+  import Announcer from './components/Announcer.svelte';
   import Lazy from './components/Lazy.svelte';
   import { keepsNativeMenu } from './menus/menu.ts';
   import { isTauri } from '@tauri-apps/api/core';
@@ -267,14 +268,18 @@
       .fretline files to import{app.backing ? ', or audio for a backing track' : ''}{/if}
   </div>
 {/if}
-{#if app.toast}
-  <div class="toast" class:over-strip={stripShown} role="status">
-    {app.toast}
-    {#if app.toastAction}
-      <button class="toast-action" onclick={() => app.runToastAction()}>{app.toastAction.label}</button>
-    {/if}
-  </div>
-{/if}
+<Announcer {app} />
+<!-- The live region is always there: one added together with its text often goes unread. -->
+<div role="status">
+  {#if app.toast}
+    <div class="toast" class:over-strip={stripShown}>
+      {app.toast}
+      {#if app.toastAction}
+        <button class="toast-action" onclick={() => app.runToastAction()}>{app.toastAction.label}</button>
+      {/if}
+    </div>
+  {/if}
+</div>
 
 {#if phone}
   <PhoneMenu {app} bind:open={menuOpen} />
