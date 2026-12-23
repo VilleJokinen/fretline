@@ -633,8 +633,25 @@ export class App {
     if (demo) await this.open(demo);
   }
 
+  /** The browser says there is a connection. */
+  private online = $state(typeof navigator === 'undefined' || navigator.onLine);
+  /** The sound output's own module didn't load; browsers remember that, so only a reload gets it. */
+  private outputFailed = $state(false);
+  /** Getting the sounds takes a reload: also for the experimental engine, a module of its own. */
+  private readonly soundsNeedReload = $derived(this.outputFailed || this.settings.audio.experimentalEngine);
+  /** What to say when the sounds didn't load, and the button for it. A browser keeps them after one visit. */
+  readonly soundsProblem = $derived({
+    text: !this.online
+      ? 'You’re offline, and this browser doesn’t have all the sounds yet. Connect to the internet once; after that they play offline too.'
+      : this.soundsNeedReload
+        ? 'The sounds couldn’t be loaded, so nothing can play yet. Reload the page to get them.'
+        : 'The sounds couldn’t be loaded, so nothing can play yet. Check your connection.',
+    label: this.soundsNeedReload ? 'Reload' : 'Try again',
+  });
+
   /** Load the sounds again after a failed download. */
   retrySounds(): void {
+    if (this.soundsNeedReload) return location.reload();
     void this.setSoundFont(this.settings.audio.soundFont);
   }
 
@@ -703,6 +720,18 @@ export class App {
       this.rendering = false;
       this.renderVersion++;
       this.remoteDraw.finished();
+    });
+    p.onOutputFailed.on(() => {
+      p.pause();
+      this.soundFontReady = false;
+      this.soundFontFailed = true;
+      this.outputFailed = true;
+    });
+    window.addEventListener('offline', () => (this.online = false));
+    window.addEventListener('online', () => {
+      this.online = true;
+      // A reload is left to the button: it would interrupt whatever is being done.
+      if (this.soundFontFailed && !this.soundsNeedReload) this.retrySounds();
     });
     p.onError.on((e) => {
       console.error(e);
@@ -2031,7 +2060,7 @@ export class App {
     if (!p || !this.score) return;
     // The Play button waits for the sounds; Space would otherwise show "playing" in silence.
     if (this.soundFontFailed)
-      return this.notify('The sounds couldn’t be loaded. Check your connection.', { label: 'Try again', run: () => this.retrySounds() });
+      return this.notify(this.soundsProblem.text, { label: this.soundsProblem.label, run: () => this.retrySounds() });
     if (!this.soundFontReady) return this.notify('The sounds are still loading. Try again in a moment.');
     if (this.playing) {
       p.pause();

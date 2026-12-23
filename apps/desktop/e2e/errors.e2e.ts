@@ -16,7 +16,7 @@ test('sounds that fail to load can be loaded again', async ({ page }) => {
   await page.route(/sonivox\.sf2/, (route) => (offline ? route.abort() : route.continue()));
   await page.goto('/');
   await ready(page);
-  const alert = page.getByRole('alert').filter({ hasText: "The sounds couldn't be loaded" });
+  const alert = page.getByRole('alert').filter({ hasText: 'The sounds couldn’t be loaded' });
   await expect(alert).toBeVisible();
   await page.keyboard.press('Space');
   expect(await app(page, (a) => a.playing)).toBe(false);
