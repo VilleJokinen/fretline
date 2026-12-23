@@ -808,13 +808,18 @@ export class App {
         this.backing?.flushDeletes(),
         this.shared.flushCache(),
       ]).then(() => {});
-    if (this.onBeforeClose)
-      this.onBeforeClose(async () => {
-        // A failed or slow write doesn't hold the window open: the edits wait for the next start instead.
-        await inTime(beforeClose());
-        return this.keepAtClose();
-      });
-    else {
+    if (this.onBeforeClose) {
+      // A second click on × while the first is still writing gets the same answer: it can't skip the question.
+      let closing: Promise<boolean> | null = null;
+      this.onBeforeClose(
+        () =>
+          (closing ??= (async () => {
+            // A failed or slow write doesn't hold the window open: the edits wait for the next start instead.
+            await inTime(beforeClose());
+            return this.keepAtClose();
+          })().finally(() => (closing = null))),
+      );
+    } else {
       // A closing tab doesn't wait for the save: keep the edits in localStorage until the next start.
       window.addEventListener('beforeunload', (e) => {
         // Nothing can be kept (storage is full, or a take is being recorded): the browser asks first.

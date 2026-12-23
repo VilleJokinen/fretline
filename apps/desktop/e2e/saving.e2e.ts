@@ -166,6 +166,16 @@ test('desktop: with no way to keep the edits, the window stays open once and say
   expect(fretOn(await stored(page, 'Full disk'), 2)).toBe(8);
 });
 
+test('desktop: closing twice in a row doesn’t skip the warning', async ({ page }) => {
+  await desktopClose(page);
+  await page.goto('/');
+  await importSong(page, 'Twice');
+  await failSaves(page, true);
+  await page.evaluate(() => ((window as any).fretline.store.stored = async () => false));
+  await typeNine(page);
+  expect(await page.evaluate(() => Promise.all([(window as any).closeWindow(), (window as any).closeWindow()]))).toEqual([false, false]);
+});
+
 test('a sound picked for a track survives the next edit, and one picked in Edit is kept', async ({ page }) => {
   await page.goto('/');
   await importSong(page, 'Sound');
