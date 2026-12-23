@@ -100,18 +100,19 @@ test('a window made wider with the offer unanswered keeps the library in its own
   await ready(page);
   await expect(offer(page)).toBeVisible();
   await page.setViewportSize({ width: 1400, height: 900 });
-  // The app hears of the new size a moment later; until then the library still has its narrow width.
-  await expect(page.locator('.app')).not.toHaveClass(/narrow/);
-  const library = (await page.locator('.library').boundingBox())!;
-  const main = (await page.locator('main').boundingBox())!;
-  const box = (await offer(page).boundingBox())!;
-  const transport = (await page.locator('.transport').boundingBox())!;
-  expect(library.x).toBe(0);
-  expect(library.x + library.width).toBeLessThanOrEqual(main.x + 1);
-  expect(library.x + library.width).toBeLessThanOrEqual(box.x + 1);
-  expect(main.width).toBeGreaterThan(1000);
-  expect(main.y + main.height).toBeLessThanOrEqual(box.y + 1);
-  expect(box.y + box.height).toBeLessThanOrEqual(transport.y + 1);
+  // The new width reaches the layout a moment after the window has it.
+  await expect(async () => {
+    const library = (await page.locator('.library').boundingBox())!;
+    const main = (await page.locator('main').boundingBox())!;
+    const box = (await offer(page).boundingBox())!;
+    const transport = (await page.locator('.transport').boundingBox())!;
+    expect(library.x).toBe(0);
+    expect(library.x + library.width).toBeLessThanOrEqual(main.x + 1);
+    expect(library.x + library.width).toBeLessThanOrEqual(box.x + 1);
+    expect(main.width).toBeGreaterThan(1000);
+    expect(main.y + main.height).toBeLessThanOrEqual(box.y + 1);
+    expect(box.y + box.height).toBeLessThanOrEqual(transport.y + 1);
+  }).toPass({ timeout: 5000 });
 });
 
 test('a bigger screen gets the message, not the offer, and downloads nothing either', async ({ page }) => {
