@@ -89,6 +89,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - Text boxes for emails, keys and notes have the same background and readable text as the others, in both themes.
 - When the sounds can't be downloaded, the app says so and has a Try again button. It used to say "Loading sounds…" for good.
 - Exporting an imported Guitar Pro file now offers the file itself first. MIDI used to be preselected, which loses the tab.
+- Recording: messages no longer cover the recording strip and its Stop button, the strip is readable in the light theme, and the message after a take has a button that shows it in Tracks. A take's panel no longer slides over the transport while recording, and "Take saved" isn't red.
 - Clearer messages when a file can't be imported, the microphone is refused, a demo is recorded over, or a window can't be opened: each says what to do next.
 - First-run tips: they show on phones too, in words that fit a touch screen, and no longer say to press Space while the song is already playing (which paused it). Turning on Trainer or changing speed from the tips no longer makes the app stutter.
 - The section bar says what a click does: it picks the part. The button beside Play then reads Loop Chorus (or whichever part) until looping is on. With a part picked but Loop off, Trainer says to turn on Loop.

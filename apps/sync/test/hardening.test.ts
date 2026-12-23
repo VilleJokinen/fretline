@@ -6,10 +6,12 @@ import type { Member, ServerMsg } from '@fretline/song-core/live';
 import { dumpAccounts } from '../src/accounts/backup.ts';
 import { indexRestored, roomHooks } from '../src/accounts/rooms.ts';
 import {
+  dumpRoom,
   dumpText,
   fingerprint,
   listSnapshots,
   readSnapshot,
+  restoreFrom,
   restoreRoom,
   snapshotIfDue,
   writeSnapshot,
@@ -19,7 +21,7 @@ import { configFrom, sizeText } from '../src/config.ts';
 import { Hub } from '../src/hub.ts';
 import { Notes } from '../src/notes.ts';
 import { RoomApi } from '../src/room-api.ts';
-import { LIMITS, Room } from '../src/room.ts';
+import { LIMITS, Room, type Sql } from '../src/room.ts';
 import { removeSong, signOutAll, songsIn } from '../scripts/room-edit.ts';
 import { blobKey, Takes } from '../src/takes.ts';
 import { DAY, MemBlobs, profile, roomSql, songKeys, world } from './rooms-world.ts';
@@ -227,6 +229,10 @@ class MemStore implements BackupStore {
   async get(k: string) {
     return this.data.get(k) ?? null;
   }
+  async stream(k: string) {
+    const t = this.data.get(k);
+    return t === undefined ? null : new Blob([t]).stream();
+  }
   async list(prefix: string) {
     return [...this.data.keys()].filter((k) => k.startsWith(prefix)).sort();
   }
@@ -348,9 +354,189 @@ describe('room backup and restore (D5)', () => {
     expect(list).toEqual([`rooms/${src.id}/2026-12-22T00-00-00-000Z/`, dir]);
     const sql = roomSql();
     const room = new Room(sql);
-    restoreRoom(sql, await readSnapshot(store, list[1]!));
+    await restoreFrom(sql, readSnapshot(store, list[1]!));
     expect(room.catchUp('song1', 0)).toEqual(src.room.catchUp('song1', 0));
   });
+
+  /** `src` with `mb` MB of history on song1, 100 kB a version. */
+  function longHistory(src: Awaited<ReturnType<typeof fullRoom>>, mb: number): number {
+    const from = src.room.seqOf('song1')!;
+    const to = from + mb * 10;
+    const big = 'ä'.repeat(50_000);
+    const ops = JSON.stringify([{ k: 'meta/title', v: big }]);
+    const prev = JSON.stringify([['meta/title', JSON.stringify(big)]]);
+    src.sql.tx(() => {
+      for (let seq = from + 1; seq <= to; seq++)
+        src.sql.exec(
+          'INSERT INTO log (song, seq, id, author, at, ops, prev) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          'song1',
+          seq,
+          `long${seq}`,
+          JSON.stringify({ user: src.owner.id }),
+          seq,
+          ops,
+          prev,
+        );
+      src.sql.exec("UPDATE songs SET seq = ?, logBytes = logBytes + ? WHERE id = 'song1'", to, (to - from) * (ops.length + prev.length));
+    });
+    return to;
+  }
+
+  /** The most text one query gave back. */
+  function watched(sql: Sql) {
+    const most = { chars: 0 };
+    const exec: Sql['exec'] = (q, ...b) => {
+      const rows = sql.exec(q, ...b);
+      let n = 0;
+      for (const r of rows) for (const v of Object.values(r)) if (typeof v === 'string') n += v.length;
+      most.chars = Math.max(most.chars, n);
+      return rows;
+    };
+    return { most, sql: { exec, tx: sql.tx } as Sql };
+  }
+
+  test('a long history is copied and restored a few megabytes at a time', async () => {
+    const src = await fullRoom();
+    longHistory(src, 40);
+    const store = new MemStore();
+    const from = watched(src.sql);
+    const dir = await writeSnapshot(from.sql, src.id, 1, store);
+    // A Durable Object has 128 MB for everything, and a song's history can be 300 MB.
+    expect(from.most.chars).toBeLessThan(4e6);
+    const parts = [...store.data.values()].map((t) => t.length);
+    expect(Math.max(...parts)).toBeLessThan(12e6);
+    expect(parts.length).toBeGreaterThan(4);
+
+    const to = roomSql();
+    const room = new Room(to);
+    let waiting = 0;
+    let most = 0;
+    const counted: Sql = {
+      exec: (q, ...b) => {
+        if (q.startsWith('INSERT INTO')) for (const v of b) waiting += String(v).length;
+        return to.exec(q, ...b);
+      },
+      tx: (fn) => {
+        waiting = 0;
+        const r = to.tx(fn);
+        most = Math.max(most, waiting);
+        return r;
+      },
+    };
+    await restoreFrom(counted, readSnapshot(store, dir));
+    expect(most).toBeLessThan(4e6);
+    const all = 'SELECT * FROM log ORDER BY song, seq';
+    expect(Bun.hash(JSON.stringify(to.exec(all)))).toBe(Bun.hash(JSON.stringify(src.sql.exec(all))));
+    expect(room.songs()).toEqual(src.room.songs());
+  }, 30_000);
+
+  test('a snapshot from before histories were split restores', async () => {
+    const src = await fullRoom();
+    longHistory(src, 10);
+    // What the server wrote then: a song's row, keys and whole history in one part, however large.
+    const l = (t: string, q: string, ...b: string[]) => src.sql.exec(q, ...b).map((r) => JSON.stringify({ t, r }));
+    const first = [
+      JSON.stringify({ fretline: 'room-backup', version: 1, room: src.id, exported: 1 }),
+      ...['meta', 'members', 'devices', 'invites', 'takes', 'notes'].flatMap((t) => l(t, `SELECT * FROM ${t}`)),
+    ];
+    const songs = src.room
+      .songs()
+      .flatMap((s) => [
+        ...l('songs', 'SELECT * FROM songs WHERE id = ?', s.id),
+        ...l('state', 'SELECT * FROM state WHERE song = ? ORDER BY k', s.id),
+        ...l('log', 'SELECT * FROM log WHERE song = ? ORDER BY seq', s.id),
+      ]);
+    const end = JSON.stringify({ end: true, rows: first.length - 1 + songs.length });
+    const store = new MemStore();
+    const dir = `rooms/${src.id}/2026-12-01T00-00-00-000Z/`;
+    await store.put(`${dir}part-0000.ndjson`, [...first, ...songs].join('\n') + '\n');
+    await store.put(`${dir}part-0001.ndjson`, end + '\n');
+    await store.put(
+      `${dir}manifest.json`,
+      JSON.stringify({ room: src.id, exported: 1, parts: [`${dir}part-0000.ndjson`, `${dir}part-0001.ndjson`] }),
+    );
+    const sql = roomSql();
+    const room = new Room(sql);
+    await restoreFrom(sql, readSnapshot(store, dir));
+    const takes = new Takes(sql, () => room.blobRoom ?? 'b'.repeat(64), src.blobs);
+    expect(snapshotOf(room, takes, new Notes(sql))).toEqual(snapshotOf(src.room, src.takes, src.notes));
+    expect(room.order(src.owner, 1, 'song1', { id: 'after', ops: [op(99)] }).ok).toBe(true);
+  }, 30_000);
+
+  test('a restore that fails late, or stops half way, changes nothing and can be tried again', async () => {
+    const src = await fullRoom();
+    longHistory(src, 10);
+    const store = new MemStore();
+    const dir = await writeSnapshot(src.sql, src.id, 1, store);
+    const last = [...store.data.keys()]
+      .filter((k) => k.includes('/part-'))
+      .sort()
+      .at(-1)!;
+    const whole = store.data.get(last)!;
+
+    const other = await fullRoom('c'.repeat(64));
+    other.room.order(other.owner, 1, 'song1', { id: 'mine', ops: [op(41)] });
+    const schema = () => other.sql.exec('SELECT type, name, tbl_name FROM sqlite_master ORDER BY type, name');
+    const before = { print: fingerprint(other.sql), schema: schema(), room: snapshotOf(other.room, other.takes, other.notes) };
+    const same = () => {
+      expect(fingerprint(other.sql)).toBe(before.print);
+      expect(schema()).toEqual(before.schema);
+      expect(snapshotOf(other.room, other.takes, other.notes)).toEqual(before.room);
+    };
+    store.data.set(last, whole.trim().split('\n').slice(0, -1).join('\n'));
+    await expect(restoreFrom(other.sql, readSnapshot(store, dir), true)).rejects.toThrow('cut off');
+    same();
+    store.data.delete(last);
+    await expect(restoreFrom(other.sql, readSnapshot(store, dir), true)).rejects.toThrow('missing');
+    same();
+
+    // The server stopped in the middle: what it had read is left over, beside the room.
+    const stuck = (async function* () {
+      yield* readSnapshot(store, dir);
+    })();
+    store.stream = () => new Promise(() => {});
+    void restoreFrom(other.sql, stuck, true);
+    await Bun.sleep(5);
+    expect(fingerprint(other.sql)).toBe(before.print);
+    delete (store as { stream?: unknown }).stream;
+
+    store.data.set(last, whole);
+    await restoreFrom(other.sql, readSnapshot(store, dir), true);
+    expect(schema()).toEqual(before.schema);
+    expect(other.room.catchUp('song1', 0)).toEqual(src.room.catchUp('song1', 0));
+  }, 30_000);
+
+  test('edits during a copy are left for the next one; a song removed during it stops the copy', async () => {
+    const src = await fullRoom();
+    longHistory(src, 10);
+    const seq = src.room.seqOf('song1')!;
+    const chunks = dumpRoom(src.sql, src.id, 1);
+    const lines: string[] = [];
+    let n = 0;
+    for (const c of chunks) {
+      lines.push(...c);
+      const r = src.room.order(src.owner, 1, 'song1', { id: `during${n}`, ops: [op(n++)] });
+      expect(r.ok).toBe(true);
+    }
+    const sql = roomSql();
+    const room = new Room(sql);
+    restoreRoom(sql, lines.join('\n'));
+    // The song as it was when its row was read, with exactly the history up to there.
+    const at = room.seqOf('song1')!;
+    expect(at).toBeGreaterThan(seq);
+    expect(at).toBeLessThan(src.room.seqOf('song1')!);
+    expect(sql.exec("SELECT MAX(seq) AS n FROM log WHERE song = 'song1'")[0]!.n).toBe(at);
+    expect(room.keysAt('song1', at)).toEqual(src.room.keysAt('song1', at));
+
+    const store = new MemStore();
+    const put = store.put.bind(store);
+    store.put = async (k, t) => {
+      if (k.endsWith('part-0000.ndjson')) src.room.removeSong(src.owner, 'song1');
+      await put(k, t);
+    };
+    await expect(writeSnapshot(src.sql, src.id, 2, store)).rejects.toThrow('Try again');
+    expect(await listSnapshots(store, src.id)).toEqual([]);
+  }, 30_000);
 
   test('takes whose audio is gone are unlisted after a restore', async () => {
     const src = await fullRoom();

@@ -16,6 +16,7 @@
   import BackingImport from './BackingImport.svelte';
   import TapAlong from './TapAlong.svelte';
   import TakeInspector from './TakeInspector.svelte';
+  import { isProblem } from '../recording/messages.ts';
   import RecordInput from './RecordInput.svelte';
   import { gridError, snapOffset, type SnapMode } from '../backing/align.ts';
 
@@ -650,8 +651,8 @@
 
   {#if inputOpen && app.rec}<RecordInput {app} rec={app.rec} onClose={() => (inputOpen = false)} />{/if}
   {#if backing.message}<p class="msg" role="status">{backing.message}</p>{/if}
-  {#if app.rec?.message && !app.rec.message.startsWith('Export')}<p class="msg" role="status">{app.rec.message}</p>{/if}
-  {#if app.rec?.message && app.rec.message.startsWith('Export')}
+  {#if app.rec?.message && !app.rec.message.startsWith('Exported')}<p class="msg" class:ok={!isProblem(app.rec.message)} role="status">{app.rec.message}</p>{/if}
+  {#if app.rec?.message && app.rec.message.startsWith('Exported')}
     <p class="msg ok" role="status">
       {app.rec.message}
       {#if app.rec.exportedTo && app.rec.canReveal}<button class="ghost" onclick={() => app.rec?.showExport()}>Show folder</button>{/if}
@@ -952,8 +953,9 @@
     position: absolute;
     inset: 0;
     z-index: 8;
-    display: grid;
-    grid-template-rows: auto auto 1fr auto;
+    /* A column, not grid rows: the messages between the toolbar and the tracks come and go. */
+    display: flex;
+    flex-direction: column;
     background: var(--bg);
     min-height: 0;
   }
@@ -1089,6 +1091,7 @@
     border-bottom: 1px solid var(--border);
   }
   .body {
+    flex: 1 1 0;
     display: grid;
     grid-template-columns: 270px 1fr;
     min-height: 0;
