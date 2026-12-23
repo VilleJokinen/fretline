@@ -77,6 +77,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - Clearer errors when the sync server doesn't explain one: a wrong address or old server (404) says to check Settings → Sharing, an outage (5xx) says to try again later and that songs and Pro are safe, and too many tries says to wait. They replace "The server said 502." In a browser that can't record, Record says why instead of pointing to the desktop app.
 - Settings → Sharing: the Create token field moved under "Own server without accounts" and is hidden once you're signed in, because servers with accounts ignore it (docs/29).
 - Delete account warns while Bands is active that deleting doesn't cancel the subscription, and links to Manage subscription.
+- Delete account now says, before you confirm, what happens to the shared songs you own and how to hand them over first.
 - A new library opens the Glass Harbor demo instead of a technique sheet, and lists the playable demos before the technique sheets.
 - The desktop welcome dialog starts with opening a demo or importing a file; better sounds and connecting Claude follow, both marked optional.
 - Loop and Trainer pressed with no bars selected now say to click a section at the bottom.
@@ -84,7 +85,6 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Fixed
 
-- Delete account now says, before you confirm, what happens to the shared songs you own and how to hand them over first.
 - The browser version works offline after one visit: songs play, and Settings, Tracks and the other windows open. If the sounds aren't there yet, it says so instead of showing the song as playing in silence.
 - Shared songs: a very fast burst of edits is no longer partly held back until the next reconnect. What the server turned away goes again by itself a moment later, in the same order.
 - Hints inside empty text boxes and the record dots in Tracks are easier to see, in both themes. Radio buttons and tick boxes use the app's colour.
