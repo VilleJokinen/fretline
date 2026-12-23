@@ -387,6 +387,8 @@ export class App {
   private newSongs = $state.raw<NewSongs>({ since: 0, opened: [] });
   /** Optional button on the toast, e.g. Undo after removing a song. */
   toastAction = $state<ToastAction | null>(null);
+  /** A message that gives way (App.svelte) to what it would cover on a phone. */
+  yieldingToast = $state<string | null>(null);
 
   // In-app updates (desktop only).
   /** The newer release offered in the update banner. */
@@ -3023,6 +3025,14 @@ export class App {
       // Long enough to read: about 15 characters a second.
       Math.max(action ? 8000 : 3500, message.length * 65),
     );
+  }
+
+  dismissToast(): void {
+    const action = this.toastAction;
+    clearTimeout(this.toastTimer);
+    this.toast = null;
+    this.toastAction = null;
+    action?.dismiss?.();
   }
 
   runToastAction(): void {

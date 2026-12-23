@@ -100,6 +100,15 @@
   $effect(() => {
     if (app.soundsToOffer && !(app.settings.display.practiceHint && !(phone && height <= 500))) untrack(() => void app.offerSounds());
   });
+  // A phone: the message over the top of the screen goes when the library is opened or the connection
+  // drops, so it covers neither the list nor the offline banner.
+  let libraryWas = false;
+  $effect(() => {
+    const opened = showLibrary && !libraryWas;
+    libraryWas = showLibrary;
+    const offline = app.shared.state === 'offline';
+    if (phone && (opened || offline) && app.toast && untrack(() => app.toast === app.yieldingToast)) untrack(() => app.dismissToast());
+  });
   // Opening a song from the library shown over the score puts it away again.
   $effect(() => {
     void app.opens;

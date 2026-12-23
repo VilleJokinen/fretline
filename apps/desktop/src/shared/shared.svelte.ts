@@ -814,12 +814,14 @@ export class SharedSongs {
       const songs = records.length > 1 ? ` (${records.length} songs, all in Shared songs)` : '';
       const band = `You’re in ${inv.from ? `${inv.from}’s band` : 'the band'}${songs}.`;
       // A phone plays and takes notes; it has no Edit mode and no Band button.
-      if (this.app.smallScreen)
+      if (this.app.smallScreen) {
         this.app.notify(`${band} Press play to hear the song, or leave a note on a bar. ${SMALL_SCREEN_EDIT}`, {
           label: 'Add a note',
           run: () => this.app.noteHere(),
         });
-      else
+        // It sits over the top of a phone's screen: it goes when something there needs reading.
+        this.app.yieldingToast = this.app.toast;
+      } else
         this.app.notify(`${band} Press Edit to change the tab together, or ✎ Note to pin a note to a bar.`, {
           label: 'Who’s here',
           run: () => (this.bandOpen = true),
