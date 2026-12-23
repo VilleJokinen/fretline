@@ -105,7 +105,7 @@ test('after Bands ends, sharing into the band says so before the button', async 
   await p.context().close();
 });
 
-test('desktop: closing with an unsent shared edit is refused once, never twice', async ({ browser }) => {
+test('desktop: closing with an unsent shared edit is refused, then let through', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   await context.addInitScript(() => {
     (window as any).__fretlineTestBeforeClose = (fn: () => Promise<boolean>) => ((window as any).closeWindow = fn);
@@ -133,6 +133,11 @@ test('desktop: closing with an unsent shared edit is refused once, never twice',
   await expect.poll(() => app(p, (a) => a.shared.unsentEdits)).toBeGreaterThan(0);
   expect(await close()).toBe(false);
   await expect.poll(() => app(p, (a) => a.toast)).toContain('haven’t reached the band');
+  expect(await close()).toBe(true);
+
+  // Once the message has gone, the next close asks again: the edit at stake may be another one.
+  await app(p, (a) => a.dismissToast());
+  expect(await close()).toBe(false);
   expect(await close()).toBe(true);
   await context.close();
 });
