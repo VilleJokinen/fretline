@@ -199,6 +199,11 @@ export class Accounts {
     await this.hit(k, windowMs);
   }
 
+  /** Seconds until the current window of this length ends, when its counters start again. */
+  retryAfter(windowMs: number): number {
+    return Math.max(1, Math.ceil((this.win(windowMs) + windowMs - this.now()) / 1000));
+  }
+
   /**
    * Count against each limit in order and throw 429 at the first one over. Counting comes first
    * and is atomic, so parallel requests can't all slip under a limit; a refused request counts
@@ -467,7 +472,7 @@ export class Accounts {
       ['DELETE FROM sessions WHERE account = ?', id],
       ['DELETE FROM codes WHERE email = ?', me.account.email],
       // The counters that carry the account id. Those keyed by a hash of the address stay their two days.
-      ['DELETE FROM rate WHERE k IN (?, ?, ?)', `join:${id}`, `device:${id}`, `rooms:${id}`],
+      ['DELETE FROM rate WHERE k IN (?, ?, ?, ?, ?)', `join:${id}`, `device:${id}`, `rooms:${id}`, `uploadh:${id}`, `uploadd:${id}`],
       ['DELETE FROM accounts WHERE id = ?', id],
     ]);
     // Once more: a room joined or shared while the account was going is left too. The account is gone

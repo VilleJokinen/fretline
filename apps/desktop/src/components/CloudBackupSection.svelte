@@ -141,6 +141,12 @@
     {/if}
   </div>
 {/if}
+{#if running && cloud.waitUntil}
+  <p class="sub" role="status">
+    The server limits how fast songs are uploaded. The rest is backed up after
+    {new Date(cloud.waitUntil).toLocaleTimeString(undefined, { timeStyle: 'short' })}.
+  </p>
+{/if}
 {#if cloud.error}<p class="warn" role="alert">{cloud.error}</p>{/if}
 {#if cloud.notice}<p class="ok" role="status">{cloud.notice}</p>{/if}
 

@@ -31,6 +31,12 @@ export const BACKUP_LIMITS = {
   quota: 5_000_000_000,
   /** Song contents included in one account export (the rest are listed). */
   exportInlineBytes: 40_000_000,
+  /**
+   * Uploads (songs and takes) one account may send. A first backup of the most songs there can be
+   * (5000) fits in an hour; a larger one with takes carries on in the next.
+   */
+  uploadsPerHour: 6000,
+  uploadsPerDay: 20_000,
   /** A deleted song can be restored this long, then it is purged. */
   deletedKeepMs: 30 * DAY,
 } as const;

@@ -336,6 +336,8 @@ The app backs up 15 seconds after a library change or an editor save, and on sta
 
 **The switch** (Settings → Account) is per device and on by default; a notice above the library list says so once per account. Off, the app sends no song and no deletion from that device. Turning it off can also delete every copy (`DELETE /api/backup`); a device that still has the backup on puts its songs back. The app keeps what each song was tied to, so turning it on again uses the same copies, sends what changed meanwhile through the conflict rule above, and leaves the copies of songs deleted here in the meantime alone. **The list** under the switch shows every copy, with Restore and Delete, also without a plan. Deleting the copy of a song that is still on the device keeps that song out of the backup from that device until the user presses Back up again.
 
+**Upload limit:** one account may send 6000 uploads (songs and takes) an hour and 20 000 a day. Past that the answer is `429` with `retryAfter` in seconds, and the app waits that long and carries on.
+
 ## Payments (Polar)
 
 Polar is the merchant of record: it runs checkout, invoices, VAT and refunds, and tells this server what was bought with a webhook. Code: `src/billing/`. Pro is a one-time product, Bands a subscription (yearly and monthly are two products, both Bands).

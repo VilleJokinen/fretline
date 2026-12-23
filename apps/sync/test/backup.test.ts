@@ -525,6 +525,37 @@ describe('HTTP', () => {
     }
   });
 
+  test('uploads past the hourly or daily limit are refused with how long to wait', async () => {
+    const u = await signIn();
+    await grant(await u.me(), bands());
+    const limits = BACKUP_LIMITS as { uploadsPerHour: number; uploadsPerDay: number };
+    const was = { ...limits };
+    limits.uploadsPerHour = 2;
+    limits.uploadsPerDay = 3;
+    try {
+      const put = (id: string) =>
+        call(u.token, 'PUT', `/songs/${id}`, { title: 'T', format: 'json', fileName: 't.json', base: null, data: b64(enc(id)) });
+      const wait = async (r: Awaited<ReturnType<typeof put>>) => {
+        expect(r.status).toBe(429);
+        return ((await r.res.json()) as { retryAfter: number }).retryAfter;
+      };
+      expect((await put('A1')).status).toBe(200);
+      expect((await put('A2')).status).toBe(200);
+      const hour = await wait(await put('A3'));
+      expect(hour).toBeGreaterThan(0);
+      expect(hour).toBeLessThanOrEqual(3600);
+      // Takes count with songs, and reading is never limited.
+      expect((await call(u.token, 'PUT', '/takes/A1/t1', enc('RIFF'), { 'Content-Length': '4' })).status).toBe(429);
+      expect((await call(u.token, 'GET', '/songs/A1')).status).toBe(200);
+      // After the time it named, the next hour's uploads go in, until the day is full.
+      now += hour * 1000;
+      expect((await put('A3')).status).toBe(200);
+      expect(await wait(await put('A4'))).toBeGreaterThan(0);
+    } finally {
+      Object.assign(limits, was);
+    }
+  });
+
   test('put, list, get, conflict and a take over HTTP; nothing personal is logged', async () => {
     const log = spyOn(console, 'log').mockImplementation(() => {});
     const u = await signIn();

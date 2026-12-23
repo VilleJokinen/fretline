@@ -538,3 +538,25 @@ test('says once per account that the backup is on', async () => {
 test('the app says the same days as the server keeps deleted copies', () => {
   expect(bk.DELETED_KEEP_DAYS * 24 * 3600_000).toBe(BACKUP_LIMITS.deletedKeepMs);
 });
+
+test('told to slow down, it waits and then sends the rest', async () => {
+  const w = await world();
+  const a = await w.device();
+  await w.grantBands();
+  await a.account.refresh(true);
+  for (const n of ['one', 'two', 'three']) await a.library.add(`${n}.json`, new TextEncoder().encode(`{"v":"${n}"}`));
+  const limits = BACKUP_LIMITS as { uploadsPerHour: number };
+  const was = limits.uploadsPerHour;
+  limits.uploadsPerHour = 2;
+  try {
+    await a.backup.backupNow();
+    expect(a.backup.error).toBe('');
+    expect(a.backup.waitUntil).toBeGreaterThan(Date.now());
+    expect(w.blobs.size).toBe(2);
+  } finally {
+    limits.uploadsPerHour = was;
+  }
+  await a.backup.backupNow();
+  expect(a.backup.waitUntil).toBeNull();
+  expect(w.blobs.size).toBe(3);
+});
