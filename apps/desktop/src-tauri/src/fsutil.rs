@@ -49,6 +49,24 @@ pub fn atomic_write(target: &Path, bytes: &[u8]) -> io::Result<()> {
     Err(last.unwrap_or_else(|| io::Error::other("rename failed")))
 }
 
+/// A JSON file without the byte order mark some editors (Notepad) put first.
+pub fn without_bom(bytes: &[u8]) -> &[u8] {
+    bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes)
+}
+
+/// Copy a file that can't be read to `<name>.damaged`, before something writes
+/// over it: what was in it can then still be recovered by hand.
+pub fn keep_damaged(path: &Path) {
+    let Some(name) = path.file_name() else {
+        return;
+    };
+    let mut copy = name.to_os_string();
+    copy.push(".damaged");
+    if let Err(e) = fs::copy(path, path.with_file_name(copy)) {
+        crate::diag::log("warn", &format!("could not keep a damaged file: {e}"));
+    }
+}
+
 /// Delete stale temp files (older than an hour) left by crashed writers.
 pub fn sweep_tmp(dir: &Path, depth: usize) {
     let Ok(entries) = fs::read_dir(dir) else {

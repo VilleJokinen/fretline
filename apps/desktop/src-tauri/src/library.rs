@@ -1,7 +1,7 @@
 //! `<data dir>/library/<id>/` folders (docs/09). One song per folder: either
 //! `song.json` (Song JSON) or `source.<ext>` plus `meta.json` (imports).
 
-use crate::fsutil::{atomic_write, is_tmp};
+use crate::fsutil::{atomic_write, is_tmp, keep_damaged, without_bom};
 use crate::paths::{is_valid_id, song_dir, PRODUCT_NAME};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -64,7 +64,7 @@ fn song_file(dir: &Path) -> Option<(String, &'static str)> {
 }
 
 fn read_json(path: &Path) -> Option<Value> {
-    serde_json::from_slice(&fs::read(path).ok()?).ok()
+    serde_json::from_slice(without_bom(&fs::read(path).ok()?)).ok()
 }
 
 /// Only `meta` of a song.json: the rest (every bar of every track) is skipped
@@ -74,7 +74,7 @@ fn read_song_meta(path: &Path) -> Option<Value> {
     struct Head {
         meta: Option<Value>,
     }
-    serde_json::from_slice::<Head>(&fs::read(path).ok()?)
+    serde_json::from_slice::<Head>(without_bom(&fs::read(path).ok()?))
         .ok()?
         .meta
 }
@@ -288,7 +288,14 @@ fn parse_iso8601(s: &str) -> Option<u64> {
     let mut t = hms.splitn(3, ':').map(|p| p.parse::<u64>().ok());
     let (hh, mm, ss) = (t.next()??, t.next()??, t.next()??);
     let ms: u64 = format!("{frac:0<3}").get(..3)?.parse().ok()?;
-    if !(1..=12).contains(&m) || !(1..=31).contains(&day) || hh > 23 || mm > 59 || ss > 60 {
+    // A damaged year must not overflow the arithmetic below.
+    if !(1970..=9999).contains(&y)
+        || !(1..=12).contains(&m)
+        || !(1..=31).contains(&day)
+        || hh > 23
+        || mm > 59
+        || ss > 60
+    {
         return None;
     }
     // Howard Hinnant's days_from_civil.
@@ -321,7 +328,7 @@ fn edit_song_json(
     let path = dir.join("song.json");
     let raw = fs::read(&path).map_err(|e| e.to_string())?;
     let mut song: Value =
-        serde_json::from_slice(&raw).map_err(|_| "song.json is not valid JSON")?;
+        serde_json::from_slice(without_bom(&raw)).map_err(|_| "song.json is not valid JSON")?;
     if song.get("meta").and_then(Value::as_object).is_none() {
         return Err("song.json has no meta".into());
     }
@@ -438,7 +445,8 @@ pub fn save_song(
     }
     let path = dir.join("song.json");
     let raw = fs::read(&path).map_err(|e| e.to_string())?;
-    let disk: Value = serde_json::from_slice(&raw).map_err(|_| "song.json is not valid JSON")?;
+    let disk: Value =
+        serde_json::from_slice(without_bom(&raw)).map_err(|_| "song.json is not valid JSON")?;
     let revision = disk
         .pointer("/meta/revision")
         .and_then(Value::as_u64)
@@ -478,7 +486,7 @@ pub struct Revision {
 }
 
 fn revision_of(file: &Path, current: bool) -> Option<Revision> {
-    let v: Value = serde_json::from_slice(&fs::read(file).ok()?).ok()?;
+    let v: Value = serde_json::from_slice(without_bom(&fs::read(file).ok()?)).ok()?;
     let meta = v.get("meta")?;
     let s = |k: &str| meta.get(k).and_then(Value::as_str).map(str::to_owned);
     Some(Revision {
@@ -559,9 +567,15 @@ pub fn rename(root: &Path, id: &str, title: &str, artist: Option<&str>) -> Resul
         return rename_song_json(&dir, title, artist, crate::runtime::now_ms());
     }
     let path = dir.join("meta.json");
-    let mut meta = read_json(&path)
-        .and_then(|v| v.as_object().cloned())
-        .unwrap_or_default();
+    let mut meta = match read_json(&path).and_then(|v| v.as_object().cloned()) {
+        Some(meta) => meta,
+        None => {
+            if path.exists() {
+                keep_damaged(&path);
+            }
+            Default::default()
+        }
+    };
     meta.insert("title".into(), json!(title));
     match artist {
         Some(a) => meta.insert("artist".into(), json!(a)),
@@ -643,6 +657,48 @@ mod tests {
             .join("deleted.json")
             .is_file());
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn damaged_song_and_meta_files_lose_nothing() {
+        let root = temp_root("damaged");
+        let song = br#"{"format":"fretline.song","version":1,"meta":{"title":"Riff","revision":2},"tracks":[]}"#;
+        let a = import(&root, "riff.json", song).unwrap();
+        let dir = song_dir(&root, &a.id).unwrap();
+        for n in 0..song.len() {
+            fs::write(dir.join("song.json"), &song[..n]).unwrap();
+            // Still listed, and nothing writes over what is there.
+            assert_eq!(list(&root).len(), 1);
+            assert!(rename(&root, &a.id, "New", None).is_err());
+            assert!(save_song(&root, &a.id, std::str::from_utf8(song).unwrap(), 2, false).is_err());
+            assert_eq!(fs::read(dir.join("song.json")).unwrap(), &song[..n]);
+        }
+        let marked = [b"\xEF\xBB\xBF".as_slice(), song].concat();
+        fs::write(dir.join("song.json"), marked).unwrap();
+        assert_eq!(entry(&root, &a.id).unwrap().meta["title"], "Riff");
+        rename(&root, &a.id, "New", None).unwrap();
+        assert_eq!(entry(&root, &a.id).unwrap().meta["title"], "New");
+
+        let b = import(&root, "tab.gp5", b"gpdata").unwrap();
+        let dir = song_dir(&root, &b.id).unwrap();
+        let cut = br#"{"title":"Tab","tags":["li"#;
+        fs::write(dir.join("meta.json"), cut).unwrap();
+        rename(&root, &b.id, "New", None).unwrap();
+        assert_eq!(fs::read(dir.join("meta.json.damaged")).unwrap(), cut);
+        assert_eq!(entry(&root, &b.id).unwrap().meta["title"], "New");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_damaged_deletion_date_keeps_the_song() {
+        for date in [
+            "9223372036854775807-01-01T00:00:00Z",
+            "-9223372036854775808-01-01T00:00:00Z",
+            "0001-01-01T00:00:00Z",
+            "2026-13-01T00:00:00Z",
+        ] {
+            assert_eq!(parse_iso8601(date), None, "{date}");
+        }
     }
 
     #[test]
