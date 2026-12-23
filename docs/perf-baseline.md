@@ -211,3 +211,22 @@ VITE_TEST_SONGS=1 bun run build:web && bun bench/library.ts
 
 The library is now read one record at a time, so the page stays responsive. The time itself still grows with the
 library: each record holds the song's old revisions, and reading the list unpacks them all.
+
+## Long sessions
+
+`bench/session.ts` (browser build) repeats in one page: open a song, loop and play, edit, undo, record a take, open and
+close History. 300 cycles (6 minutes), counted after garbage collection:
+
+| | after 4 | after 100 | after 300 |
+|---|---:|---:|---:|
+| JS heap (MB) | 11 | 12.8 | 13.3 |
+| DOM nodes | 3132 | 3379 | 3379 |
+| running intervals / pending timeouts | 4 / 0 | 4 / 0 | 4 / 0 |
+| live observers / open sockets | 6 / 0 | 6 / 0 | 6 / 0 |
+| audio contexts not closed | 2 | 2 | 2 |
+| audio contexts in memory / audio nodes | 6 / 23 | 102 / 220 | 302 / 620 |
+| event listeners | 246 | 342 | 542 |
+
+The growth left is one closed context, its two nodes and one listener each time the recording input is opened.
+Chromium keeps a closed `AudioContext` until the page goes (about 0.2–0.45 MB each in headless Chromium, also on a
+blank page), so only reusing one context for the input would avoid it.
