@@ -209,7 +209,7 @@ describe('guessing codes', () => {
       await accounts.start(`u${i}@example.com`, 'signin', `2001:db8:1:2::${i + 1}`, null);
     await rejects(accounts.start('v@example.com', 'signin', '2001:db8:1:2:ffff::9', null), 429, /hour/);
     // The next /64 has its own hour; it shares the /48's day of new addresses.
-    await rejects(accounts.start('v@example.com', 'signin', '2001:db8:1:3::1', null), 429, /network/);
+    expect(await accounts.start('v@example.com', 'signin', '2001:db8:1:3::1', null)).toEqual({ limited: true });
   });
 
   test('a caller over its own limit doesn’t use up the address’s codes', async () => {
@@ -278,17 +278,74 @@ describe('rate limits', () => {
     await accounts.verify('old@example.com', /(\d{6})/.exec(mailer.sent[0]!.text)![1]!, {}, '10.0.0.1');
     // New addresses get two thirds of the day: 4 of 6, one used by the sign-up above.
     for (let i = 0; i < 3; i++) await accounts.start(`new${i}@example.com`, 'signin', `10.0.${i + 1}.1`, null);
-    await rejects(accounts.start('late@example.com', 'signin', '10.0.9.1', null), 429, /can’t send more/);
+    const mailed = mailer.sent.length;
+    expect(await accounts.start('late@example.com', 'signin', '10.0.9.1', null)).toEqual({ limited: true });
+    expect(mailer.sent).toHaveLength(mailed);
     await accounts.start('old@example.com', 'signin', '10.0.9.2', null);
     await accounts.start('buyer@example.com', 'signin', '10.0.9.3', null);
+    expect(mailer.sent.slice(mailed).map((m) => m.to)).toEqual(['old@example.com', 'buyer@example.com']);
+  });
+
+  /** Everything a caller sees of one address, through to the per-address limit. */
+  async function seen(accounts: Accounts, email: string, ip: string) {
+    const out: unknown[] = [];
+    const note = (p: Promise<unknown>) =>
+      p.then(
+        (v) => out.push(v),
+        (e: AccountError) => out.push([e.status, e.message]),
+      );
+    await note(accounts.start(email, 'signin', ip, null));
+    await note(accounts.verify(email, '000000', {}, ip));
+    await note(accounts.start(email, 'signin', ip, null));
+    for (let i = 0; i < 6; i++) await note(accounts.verify(email, '000000', {}, ip));
+    await note(accounts.start(email, 'signin', ip, null));
+    await note(accounts.start(email, 'signin', ip, null));
+    return out;
+  }
+
+  test('with the new addresses’ mail used up, a new and a known address get the same answers', async () => {
+    // Known by a waiting purchase, so neither address has asked for anything before.
+    const { accounts, mailer } = await small({ mailPerDay: 30, hasPurchase: async (e) => e === 'old@example.com' });
+    for (let i = 0; i < 20; i++) await accounts.start(`n${i}@example.com`, 'signin', `10.1.${i}.1`, null);
+    const known = await seen(accounts, 'old@example.com', '10.2.0.1');
+    const unknown = await seen(accounts, 'nobody@example.com', '10.3.0.1');
+    expect(known[0]).toEqual({ limited: true });
+    expect(unknown).toEqual(known);
+    expect(mailer.sent.some((m) => m.to === 'nobody@example.com')).toBe(false);
+  });
+
+  test('the answer doesn’t wait for the mail once limited, or show that it failed', async () => {
+    const waiting: Promise<unknown>[] = [];
+    let fail = false;
+    const accounts = new Accounts({
+      db: sqlite(),
+      mailer: {
+        send: async () => {
+          if (fail) throw new MailError('down');
+        },
+      },
+      signer: await importSigner('t', keys.privateKey),
+      ipSalt: 's',
+      mailPerDay: 3,
+      hasPurchase: async (e) => e === 'buyer@example.com',
+      defer: (p) => void waiting.push(p),
+      now: () => 1_800_000_000_000,
+    });
+    for (const n of [1, 2]) await accounts.start(`n${n}@example.com`, 'signin', `10.0.${n}.1`, null);
+    fail = true;
+    expect(await accounts.start('buyer@example.com', 'signin', '10.0.9.1', null)).toEqual({ limited: true });
+    await Promise.all(waiting);
+    // The whole day's mail is gone: everyone hears the same.
+    await rejects(accounts.start('buyer@example.com', 'signin', '10.0.9.2', null), 429, /can’t send more/);
+    await rejects(accounts.start('new@example.com', 'signin', '10.0.9.3', null), 429, /can’t send more/);
   });
 
   test('one network gets few codes for new addresses a day, whatever address in it asks', async () => {
     for (const ip of [(i: number) => `203.0.113.${i}`, (i: number) => `2001:db8:1:${i.toString(16)}::1`]) {
       const { accounts } = await small({ mailPerDay: 90 });
       for (let i = 0; i < ACCOUNT_LIMITS.mailNewPerNetworkDay; i++) await accounts.start(`n${i}@example.com`, 'signin', ip(i), null);
-      await rejects(accounts.start('n99@example.com', 'signin', ip(99), null), 429, /network/);
-      await accounts.start('n99@example.com', 'signin', '198.51.100.1', null);
+      expect(await accounts.start('n99@example.com', 'signin', ip(99), null)).toEqual({ limited: true });
+      expect(await accounts.start('n98@example.com', 'signin', '198.51.100.1', null)).toEqual({ limited: false });
     }
   });
 

@@ -269,13 +269,13 @@ Someone says a song or recording infringes their copyright or is illegal. What w
 |---|---|---|
 | Workers Free, [100,000 requests a day](https://developers.cloudflare.com/workers/platform/limits/) (error 1027); Durable Objects and D1 have their own daily limits | Shared songs and sign-in stop until 00:00 UTC | Switch to Workers Paid: at once, and nothing moves |
 | Cost alert on Workers Paid | Nothing, it keeps running | Find the product. Growth: raise the alerts. A loop: roll back. Attack: a Cloudflare rate limiting rule on the route. Don't set a blocking spend limit |
-| Sign-in mail: `MAIL_PER_DAY` and Resend's own daily quota | "The server can’t send more codes today": new addresses get it first (two thirds of the day), then everyone. People already signed in notice nothing. Starts again at 00:00 UTC | [Sign-in mail runs out](#sign-in-mail-runs-out) |
+| Sign-in mail: `MAIL_PER_DAY` and Resend's own daily quota | First new addresses (two thirds of the day): everyone at the code step reads "Sign-in emails are nearly used up for today", and only people with an account or a purchase are mailed. Then everyone: "The server can’t send more codes today". People already signed in notice nothing. Starts again at 00:00 UTC | [Sign-in mail runs out](#sign-in-mail-runs-out) |
 | A band's recordings, `TAKES_QUOTA_GB` | The app says the band's recordings are full | Works as intended. More for one band: [Quotas](../apps/sync/README.md#quotas-d4) |
 | R2 storage | Nothing | It only costs money. Check that the backups bucket's 35-day rule exists |
 
 ### Sign-in mail runs out
 
-1. Resend → Logs: who was mailed today? Real people, or many addresses nobody knows?
+1. Resend → Logs: who was mailed today? Real people, or many addresses nobody knows? A new user who says no code came, while the app showed the notice, was not mailed: that is intended.
 2. Real people: upgrade Resend, raise `MAIL_PER_DAY` in `wrangler.jsonc`, deploy. Both are needed.
 3. Strangers: don't raise it, the extra would go to them too. Cloudflare → Security → a rate limiting rule on `/api/auth/start`, or block the networks in Cloudflare's traffic view. Warn that those mails look like they come from us: check Resend for bounces and complaints, which hurt the sending domain.
 4. Someone real can't get in meanwhile: after 00:00 UTC they can. If it can't wait, raise `MAIL_PER_DAY` for the day within Resend's own quota.

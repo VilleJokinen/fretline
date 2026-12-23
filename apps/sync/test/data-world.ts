@@ -9,6 +9,7 @@ import { fakeD1 } from './d1-shim.ts';
 import { profile, songKeys } from './rooms-world.ts';
 
 void mock.module('cloudflare:workers', () => ({
+  waitUntil: () => {},
   DurableObject: class {
     constructor(
       readonly ctx: unknown,

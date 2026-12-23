@@ -185,6 +185,7 @@ describe('one of an account’s rooms fails', () => {
 
 describe('the Worker', () => {
   void mock.module('cloudflare:workers', () => ({
+    waitUntil: () => {},
     DurableObject: class {
       constructor(
         readonly ctx: unknown,

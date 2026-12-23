@@ -51,7 +51,11 @@ function mailer(env: AccountsEnv): Mailer | null {
 }
 
 /** `blobs`: where cloud backups keep their bytes (R2), so export and delete include them. */
-export async function accountsFor(env: AccountsEnv, blobs: Blobs | null = null): Promise<Accounts | null> {
+export async function accountsFor(
+  env: AccountsEnv,
+  blobs: Blobs | null = null,
+  defer?: (work: Promise<unknown>) => void,
+): Promise<Accounts | null> {
   if (!env.ACCOUNTS) return null;
   const s = await signer(env);
   const db = d1(env.ACCOUNTS);
@@ -65,6 +69,7 @@ export async function accountsFor(env: AccountsEnv, blobs: Blobs | null = null):
       await new RoomIndex(db).forgetAccount(id);
     },
     mailer: mailer(env),
+    defer,
     signer: s,
     // The signing key doubles as the IP salt, so there is no second secret to keep.
     ipSalt: await sha256(`ip:${env.ENTITLEMENT_KEY ?? s.publicKey}`),
@@ -132,8 +137,8 @@ export async function handleAccounts(
       case 'POST auth/start': {
         const b = await body(req);
         const me = b.purpose === 'delete' ? await accounts.session(bearer(req)) : null;
-        await accounts.start(b.email, b.purpose, ip, me);
-        return json({ ok: true }, 202);
+        const { limited } = await accounts.start(b.email, b.purpose, ip, me);
+        return json({ ok: true, ...(limited ? { limited } : {}) }, 202);
       }
       case 'POST auth/verify': {
         const b = await body(req);

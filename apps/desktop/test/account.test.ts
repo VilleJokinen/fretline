@@ -39,11 +39,18 @@ function sqlite(): Db {
 
 const SERVER = 'http://localhost:8787';
 
-async function setup() {
+async function setup(mailPerDay?: number) {
   const keys = await newKeyPair();
   const mailer = new DevMailer();
   let now = 1_800_000_000_000;
-  const accounts = new Accounts({ db: sqlite(), mailer, signer: await importSigner('dev', keys.privateKey), ipSalt: 's', now: () => now });
+  const accounts = new Accounts({
+    db: sqlite(),
+    mailer,
+    signer: await importSigner('dev', keys.privateKey),
+    ipSalt: 's',
+    mailPerDay,
+    now: () => now,
+  });
   let online = true;
   const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s });
   let held: { arrived: () => void; gate: Promise<void> } | null = null;
@@ -101,6 +108,18 @@ async function setup() {
 }
 
 describe('account store', () => {
+  test('mail for new addresses used up: the code step says so, through a wrong code', async () => {
+    // Six codes a day, four of them for new addresses.
+    const d = (await setup(6)).make();
+    for (let n = 0; n < 5; n++) await d.sendCode(`m${n}@example.com`);
+    expect(d.step).toBe('code');
+    expect(d.notice).toBe(mod.MAIL_LIMITED);
+    await d.verify('000000');
+    expect(d.notice).toBe(mod.MAIL_LIMITED);
+    d.cancelCode();
+    expect(d.notice).toBe('');
+  });
+
   test('signed out by default; no server means no sign-in', async () => {
     const store = new MemoryStore();
     const a = new mod.Account(store, new mod.MemoryTokens(), { server: () => '', deviceLabel: 'x' });
