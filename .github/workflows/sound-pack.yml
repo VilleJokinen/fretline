@@ -49,7 +49,7 @@ jobs:
               GeneralUser-GS-2.0.3.sf2 GeneralUser-GS-LICENSE.txt SHA256SUMS
           fi
       # Also to the R2 download bucket when its secrets are set (docs/12-dev-setup.md#r2-mirror).
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         if: env.R2_BUCKET != ''
       - name: Copy the pre-release to R2
         if: env.R2_BUCKET != ''
