@@ -323,7 +323,8 @@ export async function setup(plan: Plan, cf: Cloudflare, opts: SetupOptions): Pro
   log('\nSecrets');
   const have = await cf.secretNames(env);
   if (have === null) {
-    log(`✗ The Worker ${plan.worker} isn't deployed yet, so it has no secrets. Deploy first: bun run deploy:${env}`);
+    log(`✗ The Worker ${plan.worker} doesn't exist yet, so it has no secrets. Set them before the first deploy;`);
+    log(`  the first \`secret put\` asks to create the Worker: answer yes.`);
     for (const s of plan.secrets)
       todo.push(`Set ${s}: bunx wrangler@4.173.1 secret put ${s} --env ${env} (README, "Environments and secrets").`);
   } else

@@ -17,10 +17,38 @@ export interface UpdateProgress {
 export interface UpdateBridge {
   /** The newer release, or null when this is the latest (or a development build). */
   checkForUpdate(): Promise<UpdateInfo | null>;
-  /** Download, verify and install the update found by the last check, then restart. Resolves only on failure paths. */
-  installUpdate(onProgress: (p: UpdateProgress) => void): Promise<void>;
+  /** Download and verify the update found by the last check. The app keeps running. */
+  downloadUpdate(onProgress: (p: UpdateProgress) => void): Promise<void>;
+  /** Install the downloaded update and restart, without any close handler running. Resolves only on failure paths. */
+  installUpdate(): Promise<void>;
   /** Called with the new version after the app replaced an outdated MCP server at startup. */
   onServerUpdated(fn: (version: string) => void): void;
+}
+
+export interface UpdateSteps {
+  /** Why the app must not restart now (a recording is running, say), or null. */
+  blocker(): string | null;
+  download(): Promise<void>;
+  /** Write everything not on disk yet. False when something couldn't be kept. */
+  save(): Promise<boolean>;
+  install(): Promise<void>;
+}
+
+/**
+ * "Update and restart". The installer ends the app without the window's close handlers, so
+ * everything is saved here, after the download: the user can go on working while it runs.
+ */
+export async function runUpdate(steps: UpdateSteps): Promise<void> {
+  const check = () => {
+    const why = steps.blocker();
+    if (why) throw new Error(why);
+  };
+  check();
+  await steps.download();
+  check();
+  if (!(await steps.save())) throw new Error('Your last edits couldn’t be saved, so nothing was installed. Save them, then try again.');
+  check();
+  await steps.install();
 }
 
 /** Offer an update found by an automatic check unless the user skipped that version. A manual check always offers it. */
