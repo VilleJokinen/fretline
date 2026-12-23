@@ -32,6 +32,12 @@ export const ACCOUNT_LIMITS = {
   verifyPerIpHour: 30,
   /** Default whole-server cap; Resend's free plan stops at 100 a day. */
   mailPerDay: 90,
+  /** The part of the daily cap (1 in this many) kept for addresses that have an account or a purchase. */
+  mailReserveShare: 3,
+  /** Codes a day for new addresses asked from one network (IPv4 /24, IPv6 /48). */
+  mailNewPerNetworkDay: 10,
+  /** Codes a day asked from one network, whoever they are for. */
+  mailPerNetworkDay: 30,
 } as const;
 
 const MIN = 60_000;
@@ -105,6 +111,13 @@ export function ipBucket(ip: string): string {
     .join(':')}::/64`;
 }
 
+/** The wider network around an address, for the daily mail limits: IPv4 /24, IPv6 /48. */
+export function ipNetwork(ip: string): string {
+  const b = ipBucket(ip);
+  if (b.endsWith('::/64')) return `${b.slice(0, -5).split(':').slice(0, 3).join(':')}::/48`;
+  return /^\d+\.\d+\.\d+\.\d+$/.test(b) ? `${b.slice(0, b.lastIndexOf('.'))}.0/24` : b;
+}
+
 function sameText(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
   let d = 0;
@@ -142,6 +155,8 @@ export interface AccountsOptions {
   appName?: string;
   mailPerDay?: number;
   now?: () => number;
+  /** Whether an address without an account has bought something: it may use the reserved mail. */
+  hasPurchase?: (email: string) => Promise<boolean>;
   /** Before the account row goes: take its address off what billing keeps. */
   forgetPurchases?: (accountId: string) => Promise<void>;
   /** After a sign-in, before the certificate is made (billing claims purchases made with the email). */
@@ -244,12 +259,27 @@ export class Accounts {
     // Salted, like IP keys: a bare SHA-256 of an address is easy to reverse by guessing addresses.
     const e = await sha256(`${this.o.ipSalt}:email:${email}`);
     const i = await this.ipKey(ip);
+    const net = await sha256(`${this.o.ipSalt}:net:${ipNetwork(ip)}`);
+    const all = this.o.mailPerDay ?? ACCOUNT_LIMITS.mailPerDay;
+    const known =
+      (await this.db.all('SELECT 1 FROM accounts WHERE email = ?', email)).length > 0 || ((await this.o.hasPurchase?.(email)) ?? false);
+    const full = 'The server can’t send more codes today. Try again tomorrow.';
+    const network = 'Too many codes asked for from this network today. Try again tomorrow.';
+    // New addresses can't use the whole day's mail: part of it is left for people already here.
+    const forNew: Parameters<Accounts['limit']>[0] = known
+      ? []
+      : [
+          [`mailnewnet:${net}`, DAY, ACCOUNT_LIMITS.mailNewPerNetworkDay, network],
+          ['mailnew', DAY, all - Math.floor(all / ACCOUNT_LIMITS.mailReserveShare), full],
+        ];
     await this.limit([
       // The caller's own limit first, so a refused caller doesn't use up the address's codes.
       [`mailip:${i}`, HOUR, ACCOUNT_LIMITS.mailPerIpHour, 'Too many codes asked for. Try again in an hour.'],
       [`mail15:${e}`, 15 * MIN, ACCOUNT_LIMITS.mailPerEmail15m, 'Too many codes asked for. Try again in a few minutes.'],
       [`mailday:${e}`, DAY, ACCOUNT_LIMITS.mailPerEmailDay, 'Too many codes asked for today. Try again tomorrow.'],
-      ['mailall', DAY, this.o.mailPerDay ?? ACCOUNT_LIMITS.mailPerDay, 'The server can’t send more codes today. Try again tomorrow.'],
+      [`mailnet:${net}`, DAY, ACCOUNT_LIMITS.mailPerNetworkDay, network],
+      ...forNew,
+      ['mailall', DAY, all, full],
     ]);
     const code = randomCode();
     await this.db.run(

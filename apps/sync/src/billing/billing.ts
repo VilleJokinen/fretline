@@ -116,6 +116,12 @@ export class Billing {
     return r ? toPurchase(r) : null;
   }
 
+  /** Whether a purchase is waiting for this address to sign in. */
+  async hasUnclaimed(email: string): Promise<boolean> {
+    await this.schema();
+    return (await this.db.all('SELECT 1 FROM purchase_links WHERE email = ? LIMIT 1', email)).length > 0;
+  }
+
   async purchasesOf(account: string): Promise<Purchase[]> {
     await this.schema();
     return (await this.db.all('SELECT * FROM purchases WHERE account = ? ORDER BY updated', account)).map(toPurchase);
