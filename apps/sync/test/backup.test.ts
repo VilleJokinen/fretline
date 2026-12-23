@@ -1,6 +1,7 @@
 // Cloud backup of personal songs (server side), on bun:sqlite and an in-memory blob store.
 
 import { beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import { Accounts, type Me } from '../src/accounts/accounts.ts';
 import { importSigner, newKeyPair } from '../src/accounts/cert.ts';
 import { d1, type Db } from '../src/accounts/db.ts';
@@ -214,6 +215,178 @@ describe('takes', () => {
     await backups.deleteTake(me, 'A1', 't1');
     expect((await backups.list(me)).used).toBe(2);
   });
+});
+
+describe('at the same time', () => {
+  /** Holds every write to the store until `release`; `waiting` counts them. */
+  function hold() {
+    let open!: () => void;
+    const gate = new Promise<void>((r) => (open = r));
+    const put = blobs.put;
+    const held = { waiting: 0, release: () => ((blobs.put = put), open()) };
+    blobs.put = async (...a) => {
+      held.waiting++;
+      await gate;
+      await put(...a);
+    };
+    return held;
+  }
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 200 && !ok(); i++) await Bun.sleep(1);
+    expect(ok()).toBe(true);
+  };
+  const settled = async (jobs: Promise<unknown>[]) =>
+    (await Promise.allSettled(jobs)).map((r) => (r.status === 'fulfilled' ? 200 : (r.reason as { status: number }).status));
+  const text = async (me: Me, id: string) => new TextDecoder().decode((await backups.getSong(me, id)).data);
+  const pro = async () => {
+    const u = await signIn();
+    await grant(await u.me(), { pro: true });
+    return u.me();
+  };
+  /** Shrinks the Pro quota for one test. */
+  const withQuota = async (n: number, run: () => Promise<void>) => {
+    const l = BACKUP_LIMITS as { quotaPro: number };
+    const was = l.quotaPro;
+    l.quotaPro = n;
+    await run().finally(() => (l.quotaPro = was));
+  };
+
+  test('two devices saving the same song: one is told, and the stored version is whole', async () => {
+    const me = await pro();
+    for (const base of [null, (await backups.putSong(me, 'B', song('v1'))).hash]) {
+      const id = base ? 'B' : 'A';
+      const h = hold();
+      const jobs = [backups.putSong(me, id, song('from the laptop', base)), backups.putSong(me, id, song('from the phone', base))];
+      await until(() => h.waiting === 2);
+      h.release();
+      expect((await settled(jobs)).sort()).toEqual([200, 409]);
+      const got = await backups.getSong(me, id);
+      expect(await sha256Hex(got.data)).toBe(got.song.hash);
+      // What the winner was told is what is stored.
+      const won = (await Promise.allSettled(jobs)).find((r) => r.status === 'fulfilled') as PromiseFulfilledResult<{ hash: string }>;
+      expect(won.value.hash).toBe(got.song.hash);
+    }
+    expect(blobs.map.size).toBe(2);
+  });
+
+  test('a save that ends after a later one doesn’t undo it', async () => {
+    const me = await pro();
+    const v1 = await backups.putSong(me, 'A', song('v1'));
+    const h = hold();
+    const slow = backups.putSong(me, 'A', song('slow', v1.hash));
+    await until(() => h.waiting === 1);
+    const gated = blobs.put;
+    blobs.put = async (k, b) => void blobs.map.set(k, b as Uint8Array);
+    const v2 = await backups.putSong(me, 'A', song('v2', v1.hash));
+    blobs.put = gated;
+    h.release();
+    expect(await settled([slow])).toEqual([409]);
+    expect(await text(me, 'A')).toBe('v2');
+    expect((await backups.list(me)).songs[0]!.hash).toBe(v2.hash);
+    expect(blobs.map.size).toBe(1);
+  });
+
+  test('uploads at once stay inside the quota', async () => {
+    const me = await pro();
+    await backups.putSong(me, 'A', song('0123456789'));
+    await withQuota(100, async () => {
+      const h = hold();
+      const jobs = [
+        ...Array.from({ length: 5 }, (_, i) => backups.putTake(me, 'A', `t${i}`, {}, enc('x'.repeat(30)), 30)),
+        ...Array.from({ length: 5 }, (_, i) => backups.putSong(me, `S${i}`, song('y'.repeat(30)))),
+      ];
+      await until(() => h.waiting === 10);
+      h.release();
+      const all = await settled(jobs);
+      expect(all.filter((s) => s === 200)).toHaveLength(3);
+      expect(all.filter((s) => s === 413)).toHaveLength(7);
+      const l = await backups.list(me);
+      expect(l.used).toBe(100);
+      expect(l.takes.length + l.songs.length).toBe(4);
+    });
+    expect(blobs.map.size).toBe(4);
+  });
+
+  test('a song deleted while its take uploads leaves no take behind', async () => {
+    const me = await pro();
+    for (const remove of [() => backups.deleteSong(me, 'A'), () => backups.deleteSongs(me)]) {
+      await backups.putSong(me, 'A', song('v1'));
+      const h = hold();
+      const job = backups.putTake(me, 'A', 't1', {}, enc('RIFF'), 4);
+      await until(() => h.waiting === 1);
+      await remove();
+      h.release();
+      expect(await settled([job])).toEqual([404]);
+      const l = await backups.list(me);
+      expect(l.takes).toEqual([]);
+      expect(l.used).toBe(2);
+      expect(blobs.map.size).toBe(1);
+    }
+  });
+
+  test('files a stopped server left behind go with the purge, and nothing else does', async () => {
+    const me = await pro();
+    await backups.putSong(me, 'A', song('v1'));
+    // Stopped between the upload and the list, and before the replaced version was deleted.
+    const store = blobs.delete;
+    blobs.delete = async () => Promise.reject(new Error('stopped'));
+    const batch = db.batch;
+    db.batch = async (s) => (s.some(([q]) => q.includes('INSERT INTO backup_takes')) ? Promise.reject(new Error('stopped')) : batch(s));
+    const log = spyOn(console, 'log').mockImplementation(() => {});
+    await expect(backups.putTake(me, 'A', 't1', {}, enc('RIFF'), 4)).rejects.toThrow('stopped');
+    db.batch = batch;
+    await backups.putSong(me, 'A', song('v2', await sha256Hex(enc('v1'))));
+    log.mockRestore();
+    blobs.delete = store;
+    expect(blobs.map.size).toBe(3);
+    now += 2 * DAY;
+    await backups.purge();
+    expect(blobs.map.size).toBe(1);
+    expect(await text(me, 'A')).toBe('v2');
+  });
+
+  test('an account deleted during an upload keeps nothing', async () => {
+    const me = await pro();
+    await backups.putSong(me, 'A', song('v1'));
+    const h = hold();
+    const jobs = [backups.putTake(me, 'A', 't1', {}, enc('RIFF'), 4), backups.putSong(me, 'B', song('new'))];
+    await until(() => h.waiting === 2);
+    await accounts.removeAccount(me);
+    h.release();
+    await settled(jobs);
+    now += 2 * DAY;
+    await backups.purge();
+    expect(blobs.map.size).toBe(0);
+    expect(await db.all('SELECT * FROM backup_songs')).toEqual([]);
+    expect(await db.all('SELECT * FROM backup_takes')).toEqual([]);
+  });
+});
+
+test('songs and takes backed up before files had their own keys are found, replaced and deleted', async () => {
+  const u = await signIn();
+  await grant(await u.me(), { pro: true });
+  const me = await u.me();
+  const id = me.account.id;
+  await backups.list(me);
+  const v1 = await sha256Hex(enc('v1'));
+  await db.run(
+    `INSERT INTO backup_songs (account, id, title, format, file_name, hash, bytes, updated) VALUES (?, 'A', 'T', 'json', 't.json', ?, 2, 1)`,
+    id,
+    v1,
+  );
+  await db.run(`INSERT INTO backup_takes (account, song, id, meta, bytes, updated) VALUES (?, 'A', 't1', '{}', 4, 1)`, id);
+  blobs.map.set(`backup/${id}/songs/A`, enc('v1'));
+  blobs.map.set(`backup/${id}/takes/A/t1.wav`, enc('RIFF'));
+  const sql = readFileSync(new URL('../migrations/0006_backup_files.sql', import.meta.url), 'utf8').replace(/^--.*$/gm, '');
+  for (const q of sql.split(';').filter((s) => s.trim())) await db.run(q);
+
+  expect((await backups.getSong(me, 'A')).data).toEqual(enc('v1'));
+  expect((await backups.getTake(me, 'A', 't1')).bytes).toBe(4);
+  await backups.putSong(me, 'A', song('v2', v1));
+  expect((await backups.getSong(me, 'A')).data).toEqual(enc('v2'));
+  expect(blobs.map.has(`backup/${id}/songs/A`)).toBe(false);
+  await backups.deleteSong(me, 'A');
+  expect(blobs.map.size).toBe(1);
 });
 
 describe('GDPR', () => {
