@@ -247,7 +247,8 @@ export async function playBand(
       const ops = revertOps(project(h.after, keys), project(h.before, keys), keys);
       if (!ops.length) return void count('undo skipped');
       const wrote = project(h.after, keys);
-      const step = conn.ops(ops);
+      // `revert` where the app has it, as App.sharedUndo does.
+      const step = ((conn as { revert?: typeof conn.ops }).revert ?? conn.ops).call(conn, ops);
       if (!step || step === 'tooBig') return;
       note(m, Object.fromEntries(ops.map((op) => [op.k, wrote.get(op.k)])));
       count('undo');
