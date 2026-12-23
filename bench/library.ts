@@ -93,19 +93,22 @@ async function seed(page: Page, n: number): Promise<void> {
   );
 }
 
-/** Time `fn` in the page, and the longest main-thread task while it ran. */
+/**
+ * Time `body` in the page, and the longest main-thread task while it ran. Sent as source, which Playwright evaluates
+ * past the page's content security policy (the page itself may not build functions from text).
+ */
 const timed = (page: Page, body: string) =>
-  page.evaluate(async (body) => {
+  page.evaluate<{ ms: number; long: number }>(`(async (app) => {
     let long = 0;
     const seen = new PerformanceObserver((l) => l.getEntries().forEach((e) => (long = Math.max(long, e.duration))));
     seen.observe({ type: 'longtask' });
     const from = performance.now();
-    await new Function('app', `return (async () => { ${body} })()`)(window.fretline);
+    ${body}
     const ms = performance.now() - from;
     await new Promise((r) => setTimeout(r, 100));
     seen.disconnect();
     return { ms, long };
-  }, body);
+  })(window.fretline)`);
 
 /** Until the app has drawn what the action changed. */
 const DRAWN = 'await new Promise((r) => requestAnimationFrame(() => setTimeout(r)));';
