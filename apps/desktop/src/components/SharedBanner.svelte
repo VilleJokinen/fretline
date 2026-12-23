@@ -4,6 +4,7 @@
   band's recordings are full. Nothing shows while all is well.
 -->
 <script lang="ts">
+  import { untrack } from 'svelte';
   import type { App } from '../app.svelte.ts';
   import { checkoutUrl } from '../account/checkout.ts';
 
@@ -52,6 +53,12 @@
     else signIn();
   }
   const copy = () => sh.conn && void sh.copy(sh.conn.shared.id);
+
+  // A phone: the message after joining a band sits over the top of the screen, so it goes when this
+  // banner says the connection is down ("Reconnecting" included).
+  $effect(() => {
+    if (kind === 'offline' && app.toast && untrack(() => app.toast === app.yieldingToast)) untrack(() => app.dismissToast());
+  });
 </script>
 
 <svelte:window onoffline={() => (browserOffline = true)} ononline={() => (browserOffline = false)} />
