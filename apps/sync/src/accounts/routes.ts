@@ -57,6 +57,7 @@ export async function accountsFor(env: AccountsEnv, blobs: Blobs | null = null):
   const db = d1(env.ACCOUNTS);
   return new Accounts({
     db,
+    exportBilling: async (id) => ({ polarCustomerIds: await new Billing(db).customersOf(id) }),
     onSignIn: async (id, email) => void (await new Billing(db).claim(id, email)),
     exportExtra: async (id) => ({ backup: await new Backups(db, blobs).exportData(id) }),
     beforeDelete: async (id) => {

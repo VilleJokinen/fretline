@@ -124,6 +124,13 @@ export class RoomIndex {
     await this.db.run('UPDATE rooms SET bytes = ? WHERE id = ?', bytes, room);
   }
 
+  /** A recording quota set by hand for this account, or null (GDPR export). */
+  async ownQuota(account: string): Promise<number | null> {
+    await this.schema();
+    const r = (await this.db.all('SELECT takes_bytes FROM quotas WHERE account = ?', account))[0];
+    return r ? Number(r.takes_bytes) : null;
+  }
+
   /** Rooms an account owns, with what each holds (GDPR export, support). */
   async owned(account: string): Promise<{ room: string; bytes: number; created: number }[]> {
     await this.schema();
@@ -458,7 +465,8 @@ export function roomHooks(index: RoomIndex, internal: RoomInternal) {
         const o = owned.get(r.room);
         rooms.push({ room: r.room, role: r.role, ...(o ? { recordingsBytes: o.bytes, created: o.created } : {}), ...data });
       }
-      return { rooms };
+      const quota = await index.ownQuota(account);
+      return { rooms, ...(quota === null ? {} : { recordingQuotaBytes: quota }) };
     },
     async deleting(account: string): Promise<void> {
       for (const r of await index.roomsOf(account)) await leaveRoom(index, internal, r.room, r.member, account);

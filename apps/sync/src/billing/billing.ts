@@ -197,6 +197,16 @@ export class Billing {
     return stored.updated > u.modified ? 'stale' : 'linked';
   }
 
+  /** The customer ids Polar knows the account's purchases by (GDPR export). */
+  async customersOf(account: string): Promise<string[]> {
+    await this.schema();
+    const rows = await this.db.all(
+      'SELECT DISTINCT l.customer FROM purchase_links l JOIN purchases p ON p.id = l.purchase WHERE p.account = ? AND l.customer IS NOT NULL ORDER BY l.customer',
+      account,
+    );
+    return rows.map((r) => r.customer as string);
+  }
+
   private link(purchase: string, account: string): Stmt[] {
     return [
       ['UPDATE purchases SET account = ? WHERE id = ? AND account IS NULL', account, purchase],
