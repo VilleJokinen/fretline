@@ -138,7 +138,7 @@ The heartbeat's `openSongId` is null for the built-in demo songs, and `position.
 ```jsonc
 {
   "version": 1,
-  "theme": "dark",
+  "theme": "system",
   "audio": { "soundFont": "default", "latencyOffsetMs": 0, "masterVolume": 0.9 },
   "practice": { "countIn": true, "loopCountIn": "everyPass", "grading": true,
                 "trainer": { "startPercent": 60, "targetPercent": 100, "step": 5, "advance": "afterNGood", "n": 2, "onBad": "hold", "onTarget": "keep" } },
