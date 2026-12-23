@@ -6,6 +6,7 @@
 import { deleteBar, deleteNote, EditError, insertBar, setBarMarker, setDuration, setFret, type Caret } from '@fretline/song-core';
 import { flatten, project, revertOps } from '@fretline/song-core/live';
 import { validate, type Profile, type Song } from '@fretline/song-core';
+import * as client from '../../src/shared/client.ts';
 import {
   addToRoom,
   createShared,
@@ -76,6 +77,7 @@ interface Member {
   net: Network;
   records: SharedSong[];
   conn: SharedConnection | null;
+  left: Unsent | null;
   history: Step[];
   asleep: boolean;
   gone: boolean;
@@ -83,6 +85,16 @@ interface Member {
 
 /** A server in this process has no address; the app's calls still need one. */
 const HERE = 'http://127.0.0.1:1';
+
+/** The app's keeper of songs left with unsent edits, where it has one (`SharedSongs.disconnect`). */
+interface Unsent {
+  release(conn: SharedConnection): void;
+  take(id: string): unknown[];
+}
+const Unsent = (client as { Unsent?: new () => Unsent }).Unsent;
+const Connection = SharedConnection as unknown as new (
+  ...args: [...ConstructorParameters<typeof SharedConnection>, carried?: unknown[]]
+) => SharedConnection;
 
 /** A song of `bars` bars of eighth notes, one guitar. */
 function startSong(title: string, bars: number): Song {
@@ -135,6 +147,7 @@ export async function playBand(
       net: new Network(clock, server, random, traffic),
       records: [],
       conn: null,
+      left: Unsent ? new Unsent() : null,
       history: [],
       asleep: false,
       gone: false,
@@ -145,7 +158,7 @@ export async function playBand(
 
   const open = (m: Member, record: SharedSong) => {
     m.history = [];
-    m.conn = new SharedConnection(
+    m.conn = new Connection(
       record,
       m.profile,
       {
@@ -158,13 +171,15 @@ export async function playBand(
         },
       },
       m.net.connect,
+      m.left?.take(record.id),
     );
   };
 
   /** Close the open song, noting what was still unconfirmed. */
   const close = (m: Member, how: string) => {
     for (const b of m.conn?.doc?.pending ?? []) letGo.set(b.id, how);
-    m.conn?.close();
+    if (m.conn && m.left && how === 'switching songs') m.left.release(m.conn);
+    else m.conn?.close();
     m.conn = null;
   };
 
