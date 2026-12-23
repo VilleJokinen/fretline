@@ -142,6 +142,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - Joining a band on a phone: the message after joining says what a phone can do (play, leave a note) instead of pointing at buttons it doesn't have. The band's notes are in the phone's ⋮ menu, and the invitation says that editing needs a tablet or a computer.
 - Text boxes for emails, keys and notes have the same background and readable text as the others, in both themes.
 - After buying Pro or Bands, the app keeps looking for the purchase for a minute when you come back to it, instead of saying at once that there is none. Looking in on the app while you pay is fine too.
+- Updates: an installer is accepted only when its signature names the same version the update announced, as extra protection against a tampered download server.
 - Buying Pro or Bands just after signing in can no longer be undone on screen by an older answer from the server arriving late.
 - Pro stays on when Windows Credential Manager can't be read at a start, and when the server signs with a newer key than your version of the app knows.
 - Restore purchase no longer says "No purchase found" when the purchase is there but this version of the app can't check its signature; it says to update the app.
