@@ -649,7 +649,7 @@
           </select>.
         </div>
       {:else if current === 'backup' && app.backup}
-        <BackupSection backup={app.backup} />
+        <BackupSection backup={app.backup} cloud={app.cloudBackup} />
       {:else if current === 'claude' && !app.claude}
         <p class="sub">Claude can write songs straight into your {PRODUCT_NAME} library, read them back and drive playback.</p>
         <p class="warn-note">
