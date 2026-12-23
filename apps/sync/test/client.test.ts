@@ -1,7 +1,7 @@
 // The app's SharedConnection against the real Room + Hub, over a fake in-memory WebSocket.
 
 import { Database } from 'bun:sqlite';
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, test } from 'bun:test';
 import { insertBar, setFret, validate, type Op } from '@fretline/song-core';
 import { BATCH_LIMITS, BATCH_TOO_BIG, keysToObject, shareKeys, type ServerMsg } from '@fretline/song-core/live';
 import { SharedConnection, type ConnectionState, type SharedSong } from '../../desktop/src/shared/client.ts';
@@ -66,8 +66,9 @@ class FakeSocket {
   }
 }
 
-async function setup() {
-  const room = new Room(sqlite(), () => Date.now());
+async function setup(hubClock?: () => number) {
+  const sql = sqlite();
+  const room = new Room(sql, () => Date.now());
   const ownerKey = await room.create(profile('ville'));
   const owner = (await room.member(ownerKey))!;
   const song = baseSong();
@@ -76,7 +77,7 @@ async function setup() {
   const { token } = await room.invite(owner, { role: 'editor' });
   const { key: bandKey } = await room.join(token, profile('band'));
   FakeSocket.live = [];
-  const hub = new Hub(room, () => FakeSocket.live.filter((s) => s.readyState === 1).map((s) => s.conn));
+  const hub = new Hub(room, () => FakeSocket.live.filter((s) => s.readyState === 1).map((s) => s.conn), hubClock);
   const client = (key: string, name: string) => {
     const shared: SharedSong = {
       id: 'shared-x-song1',
@@ -107,7 +108,7 @@ async function setup() {
     );
     return { c, states, seen, own, notices, socket: () => socket! };
   };
-  return { room, ownerKey, bandKey, client };
+  return { room, sql, ownerKey, bandKey, client };
 }
 
 const fret = (c: SharedConnection, bar: number, fret: number) => {
@@ -209,6 +210,76 @@ describe('SharedConnection with the sync server', () => {
     await until(() => room.seqOf('song1') === 1 && a.c.doc!.pending.length === 0);
     expect(fretAt(a.c, 0)).toBe(9);
     a.c.close();
+  });
+
+  describe('edits past the server’s message limit', () => {
+    const real = { ...SharedConnection.resend };
+    afterEach(() => void Object.assign(SharedConnection.resend, real));
+
+    /** A room whose rate limit runs 20 times as fast, with the app's pauses shortened to match. */
+    async function fast() {
+      SharedConnection.resend.pauseMs = real.pauseMs / 20;
+      const start = Date.now();
+      let extra = 0;
+      const s = await setup(() => start + (Date.now() - start) * 20 + extra);
+      const a = s.client(s.ownerKey, 'ville');
+      const b = s.client(s.bandKey, 'band');
+      await until(() => a.c.editable && b.c.editable);
+      let n = 0;
+      /** Edits as fast as they come, all to the title; partway the limit lets a few more through. */
+      const burst = (count: number) => {
+        for (let i = 0; i < count; i++) {
+          if (i === count - 20) extra += 200;
+          a.c.ops([{ k: 'meta/title', v: `Title ${++n}` }]);
+        }
+      };
+      const titles = () =>
+        s.sql.exec("SELECT ops FROM log WHERE song = 'song1' ORDER BY seq").map((r) => JSON.parse(r.ops as string)[0].v as string);
+      const all = () => Array.from({ length: n }, (_, i) => `Title ${i + 1}`);
+      const settled = () => !a.c.doc!.pending.length && b.c.doc!.seq === n;
+      return { ...s, a, b, burst, titles, all, settled };
+    }
+
+    test('go again by themselves, each once and in order', async () => {
+      const s = await fast();
+      let dropped = 0;
+      const got = s.a.socket().onmessage!;
+      s.a.socket().onmessage = (e) => (e.data.includes('"rate"') && dropped++, got(e));
+      s.burst(600);
+      expect(s.titles().length).toBeLessThan(600);
+      await until(() => dropped > 0);
+      // Typing goes on meanwhile: it waits its turn.
+      s.burst(1);
+      await until(s.settled, 8000);
+      expect(s.titles()).toEqual(s.all());
+      expect(s.b.c.doc!.song.meta.title).toBe('Title 601');
+      expect(s.a.states).toEqual(['connecting', 'online']);
+      expect(s.a.notices).toEqual([]);
+      // Back to normal: the next edit goes at once.
+      s.burst(1);
+      expect(s.titles()).toHaveLength(602);
+      s.a.c.close();
+      s.b.c.close();
+    }, 15_000);
+
+    test('and when the connection drops in the middle of it', async () => {
+      const s = await fast();
+      s.burst(900);
+      s.a.socket().drop();
+      await until(() => s.a.c.state === 'offline');
+      await until(() => s.a.c.editable, 5000);
+      // Over the limit again on the new connection, while the old edits are still going out.
+      expect(s.a.c.doc!.pending.length).toBeGreaterThan(200);
+      s.burst(500);
+      await until(() => s.titles().length > 700, 5000);
+      s.a.socket().drop();
+      await until(s.settled, 12_000);
+      expect(s.titles()).toEqual(s.all());
+      expect(s.a.c.doc!.song.meta.title).toBe('Title 1400');
+      expect(s.a.notices).toEqual([]);
+      s.a.c.close();
+      s.b.c.close();
+    }, 25_000);
   });
 
   test('a bad key ends in gone', async () => {

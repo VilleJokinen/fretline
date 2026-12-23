@@ -96,6 +96,9 @@ export interface SongHead {
   at?: number;
 }
 
+/** The message was dropped: the client sends its unconfirmed edits again, in order, after a pause. */
+export const SLOW_DOWN: ServerMsg = { t: 'error', code: 'rate', message: 'Slow down.' };
+
 export class RoomError extends Error {
   constructor(
     readonly status: number,
@@ -573,8 +576,16 @@ export class Room {
   /**
    * Order a batch: check it, give it the next sequence number, apply it to the song's keys and
    * log it. The author is the member the device key belongs to (an agent label is kept).
+   * `after`: the client's own batch before this one, which must be in the log already, so that a
+   * member's edits keep their order when the rate limit dropped one of them.
    */
-  order(by: Member, protocol: number, song: unknown, batch: unknown): { ok: true; msg: ServerMsg } | { ok: false; msg: ServerMsg } {
+  order(
+    by: Member,
+    protocol: number,
+    song: unknown,
+    batch: unknown,
+    after?: unknown,
+  ): { ok: true; msg: ServerMsg } | { ok: false; msg: ServerMsg } {
     const b = (batch ?? {}) as { id?: unknown; ops?: unknown; author?: { agent?: unknown } };
     const id = typeof b.id === 'string' && b.id.length <= 80 ? b.id : '';
     const reject = (reason: string) => ({ ok: false as const, msg: { t: 'reject' as const, song: String(song).slice(0, 40), id, reason } });
@@ -588,6 +599,8 @@ export class Room {
       );
     if (!Array.isArray(b.ops) || b.ops.length === 0) return reject('Bad batch size.');
     if (b.ops.length > LIMITS.batchOps) return reject(BATCH_TOO_BIG);
+    if (after !== undefined && !this.sql.exec('SELECT 1 FROM log WHERE song = ? AND id = ?', song, String(after)).length)
+      return { ok: false, msg: SLOW_DOWN };
     const ops = b.ops as Op[];
     const text = JSON.stringify(ops);
     if (text.length > LIMITS.batchBytes) return reject(BATCH_TOO_BIG);

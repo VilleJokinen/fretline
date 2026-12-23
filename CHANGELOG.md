@@ -52,6 +52,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Changed
 
+- Typing in very long songs is smooth: in a song of 1000 bars and 8 tracks a note is on screen in about 0.2 s instead of 0.5 s, and a new bar in 0.3 s instead of 0.65 s, with much shorter freezes. In a shared song, bandmates' edits show up about three times sooner.
 - Shared songs: checking which songs bandmates changed is one request per band instead of one per song, so it stays quick with a long set list. Sync servers from before this still work.
 - MCP tools explain drafts of shared-song edits throughout. A drafted edit tells Claude to say it is ready to review in the strip above the score, not that the band has it. `get_song` says whether the last draft was accepted or discarded (and not to resend a discarded change unasked). `list_songs` and `get_app_status` point out the shared song and a waiting draft. The server instructions say what `status: "drafted"` means. `harmonize` on a shared song now says sent or drafted instead of "Saved revision".
 - MCP server reliability: `get_app_status` says what to do when Fretline isn't running, what still works without it, and whether the app crashed or froze (`lastSeen`). A shared song a crashed app left behind is no longer offered to Claude, so edits to it can't vanish. A shared edit Fretline doesn't confirm in time comes back as `unconfirmed` instead of claiming it landed. `E_CONFLICT` says who changed the song and when, with how to re-apply without undoing their change. Songs over 60,000 characters of JSON come back from `get_song` as an outline, then one section at a time (`section`), so results stay under Claude Code's size limit; `full: true` still gives the whole song.
@@ -80,6 +81,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 ### Fixed
 
 - The browser version works offline after one visit: songs play, and Settings, Tracks and the other windows open. If the sounds aren't there yet, it says so instead of showing the song as playing in silence.
+- Shared songs: a very fast burst of edits is no longer partly held back until the next reconnect. What the server turned away goes again by itself a moment later, in the same order.
 - Hints inside empty text boxes and the record dots in Tracks are easier to see, in both themes. Radio buttons and tick boxes use the app's colour.
 - Joining a band on a phone: the message after joining says what a phone can do (play, leave a note) instead of pointing at buttons it doesn't have. The band's notes are in the phone's ⋮ menu, and the invitation says that editing needs a tablet or a computer.
 - Text boxes for emails, keys and notes have the same background and readable text as the others, in both themes.
@@ -89,6 +91,8 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - First-run tips: they show on phones too, in words that fit a touch screen, and no longer say to press Space while the song is already playing (which paused it). Turning on Trainer or changing speed from the tips no longer makes the app stutter.
 - The section bar says what a click does: it picks the part. The button beside Play then reads Loop Chorus (or whichever part) until looping is on. With a part picked but Loop off, Trainer says to turn on Loop.
 - On a phone, Open a demo song (or tapping the song that is already open) closes the song list, so the tab is no longer left covered. Buttons in messages no longer spill over the edge.
+- Browser version: restoring a backup brings back a song's takes and backing tracks when the library already has the song without them. It used to skip the song as already there.
+- A damaged Guitar Pro, MusicXML or alphaTex file that asks for millions of repeats or beats is refused at import. It could freeze the app, and freeze it again at every start.
 - After buying Pro or Bands, the app keeps looking for the purchase for a minute when you come back to it, instead of saying at once that there is none. Looking in on the app while you pay is fine too.
 - Pro stays on when Windows Credential Manager can't be read at a start, and when the server signs with a newer key than your version of the app knows.
 - Pressing Space before the sounds have loaded says so, instead of showing the song as playing in silence. Longer messages stay up long enough to read.

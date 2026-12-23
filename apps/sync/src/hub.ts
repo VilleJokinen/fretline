@@ -4,7 +4,7 @@
 
 import type { ClientMsg, Member, Presence, ServerMsg, TakeInfo } from '@fretline/song-core/live';
 import type { Notes } from './notes.ts';
-import { READ_ONLY, RoomError, type Room } from './room.ts';
+import { READ_ONLY, RoomError, SLOW_DOWN, type Room } from './room.ts';
 
 export interface ConnState {
   member: string;
@@ -113,7 +113,7 @@ export class Hub {
       return;
     }
     if (!this.allow(conn)) {
-      conn.send({ t: 'error', code: 'rate', message: 'Slow down.' });
+      conn.send(SLOW_DOWN);
       return;
     }
     let msg: ClientMsg;
@@ -172,7 +172,7 @@ export class Hub {
         conn.state = { ...conn.state, subs: conn.state.subs.filter((s) => s !== msg.song) };
         return;
       case 'ops': {
-        const r = this.room.order(m, conn.state.protocol, msg.song, msg.batch);
+        const r = this.room.order(m, conn.state.protocol, msg.song, msg.batch, msg.after);
         if (!r.ok) {
           conn.send(r.msg);
           return;

@@ -226,6 +226,8 @@ const UPDATE_CHECK_DELAY_MS = 4000;
 const REMOTE_WHILE_PLAYING_MS = 2000;
 /** A shared song's MIDI is made again once nobody has edited it for this long, or when something needs it. */
 const SHARED_MIDI_DELAY_MS = 1500;
+/** An edited song as alphaTex. The editor has expanded its bars already. */
+const editTex = (song: Song): string => toAlphaTex(song, writtenBars(song)).tex;
 /** Editor commands after which the beat under the caret is played (Settings → Hear notes as you type them). */
 const HEAR_AFTER = new Set<EditCommand['kind']>(['digit', 'dead', 'fretAt', 'transpose', 'moveString']);
 
@@ -1552,7 +1554,7 @@ export class App {
         this.songData = song;
         const st = this.saving;
         if (st) Object.assign(st, { base: next, saved: song, pending: null, squash: false });
-        this.player?.renderEdit(toAlphaTex(song).tex, [this.editTrack], 0);
+        this.player?.renderEdit(editTex(song), [this.editTrack], 0);
         this.editCaret = this.editor.caret;
         this.syncEditState();
         this.saveStatus = 'saved';
@@ -1918,6 +1920,13 @@ export class App {
     return this.bundleInMemory(entry, takes, clips?.clips.length ? clips : null);
   }
 
+  /** The files of a song's takes and backing tracks. */
+  async audioFiles(songId: string): Promise<string[]> {
+    const takes = await this.readTakes(songId).catch(() => null);
+    const clips = await this.readBacking(songId);
+    return [...(takes ? takeFiles(takes) : []), ...(clips?.clips.map((c) => c.file) ?? [])];
+  }
+
   /** Restore one song bundle from a backup as a new library song. */
   async restoreBundle(bytes: Uint8Array): Promise<{ entry: SongEntry; takes: number; clips: number }> {
     return this.importBundle(bytesSource(bytes));
@@ -2056,6 +2065,7 @@ export class App {
     if (this.playing) {
       p.pause();
     } else {
+      p.settle();
       const c = this.editing ? this.editCaret : null;
       const from = c ? p.beatTick(this.editTrack, c.bar, c.beat) : null;
       if (from !== null) p.seekTick(from);
@@ -2075,6 +2085,12 @@ export class App {
     }
   }
 
+  /** The timeline for a command that goes to a place in the song: right after an edit, its MIDI has to be made first. */
+  private settledTimeline(): Timeline | null {
+    this.player?.settle();
+    return this.timeline;
+  }
+
   seekTick(tick: number): void {
     const p = this.player;
     const tl = this.timeline;
@@ -2087,14 +2103,14 @@ export class App {
   }
 
   seekBar(index: number): void {
-    const tl = this.timeline;
+    const tl = this.settledTimeline();
     if (!tl || !tl.bars.length) return;
     const bar = tl.bars[clamp(index, [0, tl.bars.length - 1])]!;
     this.seekTick(bar.startTick);
   }
 
   stepBar(delta: number): void {
-    const tl = this.timeline;
+    const tl = this.settledTimeline();
     if (!tl) return;
     const ms = this.clock.now();
     const i = barIndexAtTick(tl, msToTick(tl, ms));
@@ -2104,7 +2120,7 @@ export class App {
   }
 
   stepSection(delta: number): void {
-    const tl = this.timeline;
+    const tl = this.settledTimeline();
     if (!tl || !tl.sections.length) return this.stepBar(delta);
     const ms = this.clock.now();
     const bar = tl.bars[barIndexAtTick(tl, msToTick(tl, ms))]!;
@@ -2160,7 +2176,7 @@ export class App {
    * (`enable`, e.g. Claude's open command with loop); otherwise it keeps its current state.
    */
   loopSection(sectionIndex: number, enable = false): void {
-    const s = this.timeline?.sections[sectionIndex];
+    const s = this.settledTimeline()?.sections[sectionIndex];
     if (!s) return;
     // A repeated section ("Riff ×4") loops one pass: same music, quicker restart.
     this.setLoop(s.firstBar, s.firstBar + s.repeatBars - 1, enable || !!this.loop?.enabled);
@@ -3279,6 +3295,8 @@ export class App {
     this.harmonizeOpen = false;
     this.harmonizeStrip = null;
     if (ed && ed.song !== this.songData) this.songData = ed.song;
+    // A click in Play goes by the player's own ticks.
+    this.player?.settle();
     this.applyMixer();
     if (wasEditing && reshow) {
       const shown = this.mixer.filter((m) => m.shown).map((m) => m.index);
@@ -3428,7 +3446,7 @@ export class App {
       st.pending = null;
       st.squash = false;
     }
-    this.player?.renderEdit(toAlphaTex(song).tex, [this.editTrack], 0);
+    this.player?.renderEdit(editTex(song), [this.editTrack], 0);
     this.editCaret = ed.caret;
     this.syncEditState();
     this.saveStatus = 'saved';
@@ -3518,7 +3536,7 @@ export class App {
     if (out.changedFrom !== null) {
       if (shared) drawn = this.drawOwn(out.changedFrom, !sameTracks(ed.song, tracksBefore));
       else {
-        p.renderEdit(toAlphaTex(ed.song).tex, [this.editTrack], out.changedFrom);
+        p.renderEdit(editTex(ed.song), [this.editTrack], out.changedFrom);
         this.scheduleSave(ed.song);
       }
     }
@@ -3653,7 +3671,7 @@ export class App {
     const song = this.songData;
     if (!song || this.current?.source !== 'shared') return this.remoteDraw.cancel();
     const shown = this.editing ? [this.editTrack] : this.mixer.filter((m) => m.shown).map((m) => m.index);
-    this.player?.renderEdit(toAlphaTex(song).tex, shown.length ? shown : [0], this.remoteDraw.take(0), SHARED_MIDI_DELAY_MS);
+    this.player?.renderEdit(editTex(song), shown.length ? shown : [0], this.remoteDraw.take(0), SHARED_MIDI_DELAY_MS);
     const hear = this.hearWhenDrawn;
     this.hearWhenDrawn = null;
     if (hear && this.editing) this.player?.auditionBeat(...hear);
@@ -3666,7 +3684,7 @@ export class App {
       this.remoteDraw.request(true);
       return false;
     }
-    this.player?.renderEdit(toAlphaTex(song).tex, [this.editTrack], this.remoteDraw.take(changedFrom), SHARED_MIDI_DELAY_MS);
+    this.player?.renderEdit(editTex(song), [this.editTrack], this.remoteDraw.take(changedFrom), SHARED_MIDI_DELAY_MS);
     return true;
   }
 
@@ -3784,7 +3802,7 @@ export class App {
 
   /** Seek to the first play of written bar `index` (0-based). */
   private seekWritten(index: number): void {
-    const i = this.timeline?.bars.findIndex((b) => b.masterBarIndex === index) ?? -1;
+    const i = this.settledTimeline()?.bars.findIndex((b) => b.masterBarIndex === index) ?? -1;
     if (i >= 0) this.seekBar(i);
   }
 

@@ -94,7 +94,11 @@ export type ClientMsg =
   /** Follow one more song: batches after `have` (or a snapshot) follow. */
   | { t: 'open'; song: string; have: number }
   | { t: 'close'; song: string }
-  | { t: 'ops'; song: string; batch: Batch }
+  /**
+   * An edit. `after` = the id of the edit this client made before it, while that one is unconfirmed: a
+   * server that doesn't have it (dropped by the rate limit) drops this one too, answering `error` 'rate'.
+   */
+  | { t: 'ops'; song: string; batch: Batch; after?: string }
   | { t: 'presence'; song: string; at: Presence | null }
   /** Add or change a note (docs/22#notes). */
   | { t: 'note'; song: string; note: NoteEdit }
