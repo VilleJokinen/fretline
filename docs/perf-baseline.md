@@ -80,7 +80,7 @@ What changed, with each PR's own before/after numbers:
 - #269: dialogs and side panels load the first time they open; startup JavaScript 297 → 247 KB gzipped.
 - Redesign step 1: the everyday windows, the menus and the panels are two files (`components/windows.ts`, `components/panels.ts`),
   fetched when the page is quiet after the first paint, so they still open at once. The harmony and transcription code loads when
-  it is used. Startup JavaScript 271 → 231 KB gzipped.
+  it is used. Startup JavaScript 271 → 237 KB gzipped, with the new icons and parts.
 - #272: going back to a recently opened song skips validating and converting it again.
 - #278: the library's "last practiced" tooltip is formatted on hover, removing a long task on the first Play.
 
