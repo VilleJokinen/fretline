@@ -13,9 +13,15 @@ export async function focusNextStep(dialog: HTMLElement | null | undefined): Pro
   )?.focus();
 }
 
+/** Whether a key was the last thing used, not the mouse or a finger. */
+let keyboard = false;
+
 /** The score, where Skip to score goes too: playing and editing keys work from there. */
 export function focusScore(): void {
-  document.getElementById('score')?.focus({ preventScroll: true });
+  const score = document.getElementById('score');
+  // The browser would draw a ring around it even if no key was ever pressed.
+  score?.toggleAttribute('data-quiet', !keyboard);
+  score?.focus({ preventScroll: true });
 }
 
 /** After a dialog closed and what opened it is gone: the score. */
@@ -40,6 +46,7 @@ if (typeof window !== 'undefined') {
     (e) => {
       tabbed = false;
       mouse = true;
+      keyboard = false;
       const control = (e.target as Element | null)?.closest?.(PRESSABLE);
       if (control) clicked.add(control);
     },
@@ -49,6 +56,7 @@ if (typeof window !== 'undefined') {
     'keydown',
     (e) => {
       mouse = false;
+      keyboard = true;
       if (e.key === 'Tab') tabbed = true;
     },
     true,

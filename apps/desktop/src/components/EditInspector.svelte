@@ -1,6 +1,8 @@
 <script lang="ts">
   import { DYNAMICS, type BeatProps } from '@fretline/song-core';
   import type { App } from '../app.svelte.ts';
+  import CaretLeft from '../ui/icons/CaretLeft.svelte';
+  import CaretRight from '../ui/icons/CaretRight.svelte';
 
   let { app }: { app: App } = $props();
   const info = $derived(app.editInfo);
@@ -232,14 +234,14 @@
     {/if}
     <span class="field actions" role="group" aria-label="Section actions">
       <button title="Move this section earlier" aria-label="Move section earlier" disabled={info.entry === 1} onmousedown={keep} onclick={() => app.runEdit({ kind: 'moveSection', dir: -1 })}
-        >◀</button
+        ><CaretLeft size={12} /></button
       >
       <button
         title="Move this section later"
         aria-label="Move section later"
         disabled={info.entry === info.entries}
         onmousedown={keep}
-        onclick={() => app.runEdit({ kind: 'moveSection', dir: 1 })}>▶</button
+        onclick={() => app.runEdit({ kind: 'moveSection', dir: 1 })}><CaretRight size={12} /></button
       >
       <button title="Add a new 4-bar section after this one" onmousedown={keep} onclick={() => app.runEdit({ kind: 'addSection' })}>Add</button>
       <button title="Play this section again right after (the same bars)" onmousedown={keep} onclick={() => app.runEdit({ kind: 'playSectionAgain' })}
@@ -272,10 +274,10 @@
     flex-wrap: wrap;
     gap: 6px 14px;
     padding: 5px 10px;
-    border-bottom: 1px solid var(--border);
-    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+    background: var(--frame);
     font-size: 13px;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   label,
   .field {
@@ -299,7 +301,7 @@
     min-width: 8em;
   }
   .title {
-    color: var(--text);
+    color: var(--ink);
     font-variant-numeric: tabular-nums;
   }
   input.num {

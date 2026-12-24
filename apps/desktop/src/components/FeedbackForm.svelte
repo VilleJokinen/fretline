@@ -69,24 +69,24 @@
 <style>
   h4 {
     margin: 14px 0 0;
-    font-size: 11px;
+    font-size: 12.5px;
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   p {
     margin: 0;
     font-size: 12px;
   }
   .sub {
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .warn {
     color: var(--danger);
   }
   .ok {
-    color: var(--good);
+    color: var(--ink);
   }
   .field {
     display: flex;
@@ -102,15 +102,10 @@
     box-sizing: border-box;
     resize: vertical;
     padding: 7px 9px;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    background: var(--bg);
-    color: var(--text);
-    font: inherit;
   }
   .preview {
     font-family: var(--mono);
-    font-size: 11px;
+    font-size: 12px;
   }
   .actions {
     display: flex;

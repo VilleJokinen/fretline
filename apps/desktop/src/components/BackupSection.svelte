@@ -5,6 +5,7 @@
   import type { BackupSession } from '../library/backupSession.svelte.ts';
   import type { CloudBackup } from '../account/backup.svelte.ts';
   import { PRODUCT_NAME } from '../product.ts';
+  import Check from '../ui/icons/Check.svelte';
 
   let { backup, cloud }: { backup: BackupSession; cloud: CloudBackup } = $props();
   let picker = $state<HTMLInputElement>();
@@ -87,7 +88,7 @@
     <span class="text">
       <span class="lbl">Keep songs when space runs low</span>
       {#if st.persisted}
-        <span class="ok">● On: the browser won't clear {PRODUCT_NAME}'s data by itself. Clearing browsing data still deletes it.</span>
+        <span class="ok"><Check size={14} /> On: the browser won't clear {PRODUCT_NAME}'s data by itself. Clearing browsing data still deletes it.</span>
       {:else if asked}
         <span class="sub">The browser said no for now. Browsers decide this themselves, often allowing it once a site is bookmarked, installed as an app or used regularly. Back up to be safe.</span>
       {:else}
@@ -108,31 +109,28 @@
 <style>
   h4 {
     margin: 14px 0 0;
-    font-size: 11px;
+    font-size: 12.5px;
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   p {
     margin: 0;
   }
   .warn-box {
     font-size: 13px;
-    padding: 10px 12px;
-    border-radius: 8px;
-    border: 1px solid var(--border);
-    border-left: 3px solid var(--danger);
-    background: var(--surface2);
+    background: var(--key);
+    padding: 11px 13px;
+    border-radius: 12px;
   }
   .card {
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 10px 12px;
-    background: var(--surface2);
+    background: var(--key);
     display: flex;
     flex-direction: column;
     gap: 8px;
+    padding: 11px 13px;
+    border-radius: 12px;
   }
   .head {
     display: flex;
@@ -170,19 +168,10 @@
   }
   .sub {
     font-size: 12px;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .ok {
     font-size: 12px;
-    color: var(--good);
-  }
-  .primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--accent-text);
-    font-weight: 600;
-  }
-  .primary:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--accent) 85%, white);
+    color: var(--ink);
   }
 </style>

@@ -4,6 +4,8 @@
   import { barIndexAtTick, msToTick, sectionLabel, sectionRepeat } from '../player/timeline.ts';
   import { beatInBar, countInAt, countInBeatMs, stageZoom } from '../practice/stage.ts';
   import { bindingLabel, DEFAULT_SHORTCUTS, type Action } from '../shortcuts/shortcuts.ts';
+  import Minus from '../ui/icons/Minus.svelte';
+  import Plus from '../ui/icons/Plus.svelte';
 
   // Practice mode read from about a metre away, hands on the guitar: where am I, how fast,
   // which beat, and the two grade switches. Like the display and footswitches of a pedal.
@@ -154,7 +156,7 @@
   {#if app.view !== 'highway'}
     <div class="zoom" role="group" aria-label="Zoom">
       <button class="ghost" onclick={() => app.setZoom(app.zoom - 0.1)} aria-label="Zoom out">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg>
+        <Minus size={16} />
       </button>
       {#if app.stageZoomManual}
         <button class="ghost fit" onclick={() => app.fitStageZoom()} title="Fit the score to the stage again">Fit</button>
@@ -162,7 +164,7 @@
         <span class="value" title="Fitted to the stage">{Math.round(app.zoom * 100)} %</span>
       {/if}
       <button class="ghost" onclick={() => app.setZoom(app.zoom + 0.1)} aria-label="Zoom in">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14" /></svg>
+        <Plus size={16} />
       </button>
     </div>
   {/if}
@@ -181,10 +183,8 @@
 </div>
 
 <style>
-  /* Numerals of a hardware display: a DIN-like face where the system has one. */
   .band,
   .count {
-    --stage-num: 'Bahnschrift', 'DIN Alternate', 'DIN', 'Roboto Condensed', 'Arial Narrow', system-ui, sans-serif;
     --stage-big: clamp(34px, 3.9vw, 58px);
     --stage-mid: clamp(24px, 2.7vw, 40px);
     --stage-small: clamp(15px, 1.25vw, 19px);
@@ -196,8 +196,8 @@
     align-items: stretch;
     gap: 10px;
     padding: 12px 14px;
-    background: var(--surface);
-    border-bottom: 1px solid var(--border);
+    background: var(--frame);
+    border-bottom: 1px solid var(--line);
     position: relative;
     z-index: 6;
   }
@@ -208,13 +208,11 @@
     gap: 10px;
     padding: 8px 18px 10px;
     border-radius: 10px;
-    background: var(--bg);
-    border: 1px solid var(--border);
-    box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.28);
-    font-family: var(--stage-num);
+    background: var(--page);
     font-variant-numeric: tabular-nums;
     line-height: 1;
     min-width: 0;
+    border: 1px solid transparent;
   }
   .where {
     flex: 1 1 260px;
@@ -230,19 +228,19 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: var(--text);
+    color: var(--ink);
   }
   .sub {
     display: flex;
     gap: 14px;
     font-size: var(--stage-small);
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .sub:empty {
     display: none;
   }
   .loop {
-    color: var(--text);
+    color: var(--ink);
   }
   .loop::before {
     content: '';
@@ -251,30 +249,30 @@
     height: 0.55em;
     margin-right: 0.4em;
     border-radius: 50%;
-    background: var(--accent);
+    background: var(--ink);
     vertical-align: 0.05em;
   }
   .lbl {
     font-size: var(--stage-small);
     font-weight: 600;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .num {
     font-size: var(--stage-big);
     font-weight: 700;
     letter-spacing: -0.01em;
-    color: var(--text);
+    color: var(--ink);
     align-self: center;
   }
   .unit {
     font-size: 0.55em;
     margin-left: 0.08em;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .of {
     font-size: var(--stage-small);
     font-weight: 600;
-    color: var(--text-dim);
+    color: var(--dim);
     white-space: nowrap;
   }
   .stack {
@@ -284,10 +282,10 @@
     align-self: center;
   }
   .trainer {
-    color: var(--text);
+    color: var(--ink);
   }
 
-  /* Beat lamps: the downbeat larger, the lit one in the accent, fading over its beat. */
+  /* Beat lamps: the downbeat larger, the lit one in ink, fading over its beat. */
   .lamps {
     align-items: center;
     gap: clamp(8px, 0.9vw, 14px);
@@ -297,22 +295,14 @@
     width: clamp(16px, 1.5vw, 22px);
     aspect-ratio: 1;
     border-radius: 50%;
-    background: var(--surface2);
-    border: 1px solid var(--border);
-    box-shadow: inset 0 -2px 3px rgb(0 0 0 / 0.25);
+    background: var(--key2);
   }
   .lamp.down {
     width: clamp(22px, 2.1vw, 30px);
   }
   .lamp.on {
-    background: var(--accent);
-    border-color: var(--accent);
-    box-shadow: inset 0 2px 3px rgb(255 255 255 / 0.35);
+    background: var(--ink);
     animation: lamp var(--beat-ms) cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  }
-  .lamp.on.counting {
-    background: var(--text);
-    border-color: var(--text);
   }
   @keyframes lamp {
     from {
@@ -338,62 +328,50 @@
     min-width: clamp(120px, 10vw, 156px);
     padding: 10px 18px;
     border-radius: 12px;
-    background: var(--surface2);
-    border: 1px solid var(--control-border);
-    box-shadow:
-      0 3px 6px rgb(0 0 0 / 0.3),
-      inset 0 1px 0 rgb(255 255 255 / 0.06);
-    font-family: var(--stage-num);
+    background: var(--key);
     transition: transform 80ms ease-out;
+    border: 1px solid transparent;
   }
   .switch:active:not(:disabled) {
     transform: translateY(2px);
-    box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
   }
   /* Waiting switches stay legible: the label dims, no opacity on the text. */
   .switch:disabled {
     opacity: 1;
-    border-color: var(--border);
-    box-shadow: none;
-    background: var(--surface);
+    background: var(--frame);
   }
   .switch:disabled .word {
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .led {
     grid-row: 1 / span 2;
     width: 14px;
     height: 14px;
     border-radius: 50%;
-    background: var(--surface2);
-    border: 1px solid var(--border);
+    background: var(--key2);
   }
   .word {
     font-size: var(--stage-mid);
     font-weight: 700;
     line-height: 1;
-    color: var(--text);
+    color: var(--ink);
   }
   kbd {
     justify-self: start;
     font: 600 13px/1 var(--mono);
     padding: 3px 6px;
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    color: var(--text-dim);
+    border-radius: 5px;
+    color: var(--dim);
   }
   .switch.ask {
-    border-color: var(--accent);
+    background: var(--key2);
   }
-  .good.ask .led,
-  .good.on .led {
-    background: var(--good);
-    border-color: var(--good);
+  .switch.ask kbd {
+    background: var(--key);
   }
-  .again.ask .led,
-  .again.on .led {
-    background: var(--danger);
-    border-color: var(--danger);
+  .switch.ask .led,
+  .switch.on .led {
+    background: var(--ink);
   }
 
   .zoom {
@@ -410,19 +388,11 @@
     place-items: center;
     padding: 0 10px;
   }
-  .zoom svg {
-    width: 18px;
-    height: 18px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-    stroke-linecap: round;
-  }
   .zoom .value {
     min-width: 64px;
     text-align: center;
     font-variant-numeric: tabular-nums;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .zoom .fit {
     min-width: 64px;
@@ -456,17 +426,15 @@
     gap: 18px;
     padding: 18px 48px 26px;
     border-radius: 20px;
-    background: color-mix(in srgb, var(--bg) 92%, transparent);
-    border: 1px solid var(--border);
-    box-shadow: 0 12px 40px rgb(0 0 0 / 0.35);
+    background: var(--page);
+    box-shadow: var(--shadow);
   }
   .numeral {
-    font-family: var(--stage-num);
     font-size: clamp(140px, 26vh, 260px);
     font-weight: 700;
     line-height: 0.9;
     font-variant-numeric: tabular-nums;
-    color: var(--text);
+    color: var(--ink);
     animation: numeral 260ms cubic-bezier(0.16, 1, 0.3, 1);
   }
   @keyframes numeral {
@@ -483,10 +451,10 @@
     width: 40px;
     height: 8px;
     border-radius: 4px;
-    background: var(--surface2);
+    background: var(--key);
   }
   .tick.on {
-    background: var(--accent);
+    background: var(--ink);
   }
 
   .still .numeral,

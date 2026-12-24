@@ -3,6 +3,8 @@
   import type { Diagnostic } from '@fretline/song-core';
   import type { EditCommand } from '../editor/keys.ts';
   import BendPicker from './BendPicker.svelte';
+  import ArrowClockwise from '../ui/icons/ArrowClockwise.svelte';
+  import ArrowCounterClockwise from '../ui/icons/ArrowCounterClockwise.svelte';
 
   let { app }: { app: App } = $props();
   const info = $derived(app.editInfo);
@@ -175,10 +177,10 @@
   {/if}
   <div class="group">
     <button title="Undo (Ctrl+Z)" aria-label="Undo" disabled={!app.editCanUndo} onmousedown={keep} onclick={() => run({ kind: 'undo' })}
-      >↶</button
+      ><ArrowCounterClockwise size={15} /></button
     >
     <button title="Redo (Ctrl+Y)" aria-label="Redo" disabled={!app.editCanRedo} onmousedown={keep} onclick={() => run({ kind: 'redo' })}
-      >↷</button
+      ><ArrowClockwise size={15} /></button
     >
     <button
       class:on={app.inspectorOpen}
@@ -251,7 +253,7 @@
         >{warnings.length ? `⚠ ${warnings.length} warning${warnings.length === 1 ? '' : 's'}` : '✓ No warnings'}</button
       >
       {#if app.diagnosticsOpen && warnings.length}
-        <ul class="diag-list" aria-label="Warnings">
+        <ul class="diag-list float" aria-label="Warnings">
           {#each warnings as d, i (i)}
             <li>
               <button onmousedown={keep} onclick={() => app.goToDiagnostic(d)} disabled={!d.location?.section}>
@@ -274,19 +276,19 @@
     gap: 6px;
     align-items: center;
     padding: 1px 8px;
-    border: 1px solid var(--accent, var(--border));
-    border-radius: 6px;
+    border-radius: 9px;
+    background: var(--key);
   }
   .sel {
-    color: var(--accent);
+    color: var(--ink);
   }
   .pen {
     align-self: center;
     margin-left: 4px;
     padding: 1px 6px;
-    border: 1px dashed var(--border);
-    border-radius: 6px;
-    color: var(--text-dim);
+    border: 1px dashed var(--line);
+    border-radius: 9px;
+    color: var(--dim);
     white-space: nowrap;
   }
   .group .mode {
@@ -294,7 +296,7 @@
     min-width: 76px;
   }
   .pen b {
-    color: var(--accent);
+    color: var(--ink);
     font-weight: 600;
   }
   .edit-toolbar {
@@ -303,8 +305,8 @@
     gap: 8px;
     flex-wrap: wrap;
     padding: 5px 10px;
-    border-bottom: 1px solid var(--border);
-    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+    background: var(--frame);
     font-size: 13px;
   }
   .bend-wrap {
@@ -324,12 +326,12 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    color: var(--text-dim);
+    color: var(--dim);
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
   }
   .fret {
-    color: var(--text);
+    color: var(--ink);
     min-width: 4.5em;
   }
   .diag-wrap {
@@ -339,10 +341,10 @@
     padding: 1px 6px;
     border: none;
     background: none;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .diag.warn {
-    color: var(--accent);
+    color: var(--ink);
   }
   .diag-list {
     position: absolute;
@@ -355,10 +357,6 @@
     margin: 0;
     padding: 4px;
     list-style: none;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    box-shadow: 0 6px 20px rgb(0 0 0 / 0.3);
     white-space: normal;
   }
   .diag-list button {
@@ -371,15 +369,15 @@
     padding: 6px 8px;
     border: none;
     background: none;
-    color: var(--text);
+    color: var(--ink);
   }
   .diag-list button:hover:not(:disabled) {
-    background: var(--surface-2);
+    background: var(--key2);
   }
   .where,
   .hint {
     font-size: 12px;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .save.failed {
     color: var(--danger);
@@ -397,7 +395,7 @@
     align-items: center;
     gap: 5px;
     font-size: 12px;
-    color: var(--text-dim);
+    color: var(--dim);
     white-space: nowrap;
   }
 </style>

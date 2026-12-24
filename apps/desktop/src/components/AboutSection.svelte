@@ -123,11 +123,11 @@
 <style>
   h4 {
     margin: 14px 0 0;
-    font-size: 11px;
+    font-size: 12.5px;
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   h4:first-child {
     margin-top: 0;
@@ -136,7 +136,7 @@
     margin: 10px 0 2px;
     font-size: 12px;
     font-weight: 600;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   p {
     margin: 0;
@@ -150,14 +150,14 @@
   }
   .sub {
     font-size: 12px;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .warn {
     font-size: 12px;
     color: var(--danger);
   }
   a {
-    color: var(--accent);
+    color: var(--ink);
     overflow-wrap: anywhere;
   }
   .filter {
@@ -170,7 +170,7 @@
     padding: 0;
   }
   li {
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--line);
   }
   .item {
     display: flex;
@@ -183,10 +183,10 @@
     border-radius: 0;
     text-align: left;
     font-size: 13px;
-    color: var(--text);
+    color: var(--ink);
   }
   .item:hover {
-    background: var(--surface2);
+    background: var(--key);
   }
   .name {
     min-width: 0;
@@ -197,7 +197,7 @@
   }
   .ver,
   .lic {
-    color: var(--text-dim);
+    color: var(--dim);
     font-size: 12px;
   }
   .lic {
@@ -216,11 +216,10 @@
     max-height: 260px;
     overflow: auto;
     padding: 8px 10px;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    background: var(--bg);
-    font-size: 11px;
+    background: var(--frame);
+    font-size: 12px;
     line-height: 1.45;
     white-space: pre-wrap;
+    border-radius: 9px;
   }
 </style>

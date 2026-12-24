@@ -1,0 +1,198 @@
+<!--
+  One job from start to finish, while the music can wait. It closes with its buttons or Esc. It never opens a second
+  window: it changes its content. `buttons` lie at the bottom right, the main one last, Cancel or Not now as a plain one
+  before it. Without them it has a ×. The focus goes in when it opens, to what has `autofocus` or else the first control,
+  and back to what opened it when it closes.
+-->
+<script lang="ts">
+  import type { Snippet } from 'svelte';
+  import type { HTMLDialogAttributes } from 'svelte/elements';
+  import IconButton from './IconButton.svelte';
+  import X from './icons/X.svelte';
+
+  let {
+    title,
+    sub,
+    open,
+    width = 480,
+    look = 'window',
+    onclose,
+    onkeydown,
+    aside,
+    buttons,
+    children,
+    class: cls,
+    ...rest
+  }: Omit<HTMLDialogAttributes, 'title' | 'open' | 'onclose'> & {
+    title: string;
+    /** A second line under the heading. */
+    sub?: string;
+    open: boolean;
+    width?: number;
+    /**
+     * `sheet` lies at the bottom edge, for a phone, and closes with a tap above it too. `bare` is only the surface: the
+     * content brings its own heading and layout, and `title` names it.
+     */
+    look?: 'window' | 'sheet' | 'bare';
+    onclose: () => void;
+    /** Beside the heading. */
+    aside?: Snippet;
+    buttons?: Snippet;
+    children: Snippet;
+  } = $props();
+
+  const id = $props.id();
+  let dialog: HTMLDialogElement;
+  let body: HTMLElement | undefined = $state();
+  let textOnly = $state(false);
+  $effect(() => {
+    if (open && !dialog.open) {
+      dialog.showModal();
+      if (!body) return;
+      const control = body.querySelector<HTMLElement>(':is(button, input, select, textarea, summary):not(:disabled), a[href]');
+      // Only text: the keyboard can scroll it.
+      textOnly = !control && body.scrollHeight > body.clientHeight;
+      // Browsers that do that by themselves give it the focus also when there are controls in it: they come first.
+      if (control && document.activeElement === body) control.focus();
+    }
+    if (!open && dialog.open) dialog.close();
+  });
+
+  /** Close now instead of when `open` has changed, so that the focus is back before what comes next. */
+  export function close() {
+    dialog.close();
+  }
+</script>
+
+<!-- The keys belong to the window while it is open, not to the player. The close event comes a little later: one from
+     before it was opened again is none of our business. -->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions: Esc is the keyboard way. -->
+<dialog
+  {...rest}
+  bind:this={dialog}
+  class={['window', look, cls]}
+  style:--width="{width}px"
+  aria-label={look === 'bare' ? title : undefined}
+  aria-labelledby={look === 'bare' ? undefined : id}
+  onclose={() => open && !dialog.open && onclose()}
+  onclick={(e) => look === 'sheet' && e.target === dialog && onclose()}
+  onkeydown={(e) => {
+    onkeydown?.(e);
+    e.stopPropagation();
+  }}
+>
+  {#if look === 'bare'}
+    {@render children()}
+  {:else}
+    <header>
+      <div class="heading">
+        <h2 {id}>{title}</h2>
+        {#if sub}<p>{sub}</p>{/if}
+      </div>
+      {@render aside?.()}
+      {#if !buttons}<IconButton icon={X} label="Close" onclick={onclose} />{/if}
+    </header>
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+    <div class="body" tabindex={textOnly ? 0 : undefined} bind:this={body}>{@render children()}</div>
+    {#if buttons}<footer>{@render buttons()}</footer>{/if}
+  {/if}
+</dialog>
+
+<style>
+  .window {
+    width: min(var(--width), calc(100vw - 24px));
+    max-width: none;
+    max-height: calc(100dvh - 24px);
+    padding: 0;
+    border: 0;
+    border-radius: 18px;
+    background: var(--page);
+    color: var(--ink);
+    box-shadow: var(--shadow);
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .window[open] {
+    display: flex;
+  }
+  .window::backdrop {
+    background: var(--scrim);
+  }
+  .sheet {
+    width: min(var(--width), 100vw);
+    margin: auto auto 0;
+    border-radius: 18px 18px 0 0;
+  }
+  header {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    min-height: 54px;
+    padding: 12px 12px 4px 22px;
+  }
+  .heading {
+    flex: 1;
+    min-width: 0;
+  }
+  h2 {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 700;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+  p {
+    margin: 0;
+    color: var(--dim);
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+  }
+  /* 6 px at the top, or the ring around the first control is cut off. */
+  .body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 6px 22px 22px;
+  }
+  .body:not(:last-child) {
+    padding-bottom: 10px;
+  }
+  footer {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 12px 22px 20px;
+  }
+  /* A long word, or large text: a second line instead of a button wider than the window. */
+  footer :global(button) {
+    height: auto;
+    min-height: 36px;
+    max-width: 100%;
+    white-space: normal;
+  }
+  .body:focus-visible {
+    outline-offset: -3px;
+    border-radius: 18px;
+  }
+  .sheet header {
+    padding: 8px 8px 4px 16px;
+  }
+  .sheet h2 {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .sheet .body {
+    padding: 4px 12px max(14px, env(safe-area-inset-bottom));
+  }
+  @media (pointer: coarse) {
+    footer :global(button) {
+      min-height: 44px;
+    }
+  }
+</style>

@@ -4,19 +4,16 @@
   import type { ExtensionResult } from '../runtime/connect.ts';
   import ExtensionHelp from './ExtensionHelp.svelte';
   import { PRODUCT_NAME } from '../product.ts';
+  import Check from '../ui/icons/Check.svelte';
+  import Button from '../ui/Button.svelte';
+  import Window from '../ui/Window.svelte';
 
   let { app }: { app: App } = $props();
-  let dialog: HTMLDialogElement;
   let claudeState = $state<'idle' | 'busy' | 'opened'>('idle');
   let claudeError = $state<string | null>(null);
   let extension = $state<ExtensionResult | null>(null);
   const hasPack = $derived(app.soundFontFiles.some((f) => f.name === PACK.file));
   const canDownload = $derived(!!app.soundFonts.downloadPack);
-
-  $effect(() => {
-    if (app.welcomeOpen && !dialog.open) dialog.showModal();
-    if (!app.welcomeOpen && dialog.open) dialog.close();
-  });
 
   async function connectClaude() {
     if (!app.claude || claudeState === 'busy') return;
@@ -32,8 +29,7 @@
   }
 </script>
 
-<dialog bind:this={dialog} aria-labelledby="welcome-title" oncancel={() => app.finishWelcome()}>
-  <h2 id="welcome-title">Welcome to {PRODUCT_NAME}</h2>
+<Window title="Welcome to {PRODUCT_NAME}" open={app.welcomeOpen} width={520} onclose={() => app.finishWelcome()}>
   <p class="sub">Open a song, loop the hard part and slow it down until it's tight.</p>
 
   <section>
@@ -50,7 +46,7 @@
       <h3>Better sounds <span class="opt">optional</span></h3>
       <p class="sub">Fuller guitars, basses and drums (GeneralUser GS, {PACK.sizeMb} MB download). The built-in sounds are small and thin.</p>
       {#if hasPack}
-        <p class="ok">● Installed</p>
+        <p class="ok"><Check size={14} /> Installed</p>
       {:else}
         <button onclick={() => void app.downloadSoundPack()} disabled={app.packProgress !== null}>
           {app.packProgress !== null ? `Downloading… ${Math.round(app.packProgress * 100)} %` : `Download better sounds (${PACK.sizeMb} MB)`}
@@ -75,27 +71,10 @@
     <p class="sub">Using Claude Code instead? Settings → Claude.</p>
   </section>
 
-  <div class="actions">
-    <button onclick={() => app.finishWelcome()}>Close</button>
-  </div>
-</dialog>
+  {#snippet buttons()}<Button onclick={() => app.finishWelcome()}>Close</Button>{/snippet}
+</Window>
 
 <style>
-  dialog {
-    width: min(520px, 94vw);
-    padding: 20px 24px;
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    background: var(--surface);
-    color: var(--text);
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.5);
-  }
-  h2 {
-    margin: 0 0 4px;
-    font-size: 17px;
-  }
   h3 {
     margin: 0 0 4px;
     font-size: 14px;
@@ -103,7 +82,7 @@
   section {
     margin-top: 16px;
     padding-top: 14px;
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--line);
     display: flex;
     flex-direction: column;
     align-items: flex-start;
@@ -113,19 +92,19 @@
     margin: 0;
   }
   .sub {
-    color: var(--text-dim);
+    color: var(--dim);
     font-size: 13px;
   }
   .ok {
-    color: var(--good, #4caf50);
+    color: var(--ink);
     font-size: 13px;
   }
   .warn {
-    color: var(--danger, #e57373);
+    color: var(--danger);
     font-size: 13px;
   }
   a {
-    color: var(--accent);
+    color: var(--ink);
   }
   .row {
     display: flex;
@@ -134,21 +113,9 @@
   }
   .opt {
     margin-left: 6px;
-    font-size: 11px;
+    font-size: 12.5px;
     font-weight: 400;
-    text-transform: uppercase;
     letter-spacing: 0.04em;
-    color: var(--text-dim);
-  }
-  .actions {
-    margin-top: 18px;
-    display: flex;
-    justify-content: flex-end;
-  }
-  .primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--accent-text);
-    font-weight: 600;
+    color: var(--dim);
   }
 </style>

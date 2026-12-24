@@ -1,14 +1,10 @@
 <script lang="ts">
   import { TIME_SIGNATURE_DENOMINATORS, type TimeSignature } from '@fretline/song-core';
   import type { App } from '../app.svelte.ts';
+  import Button from '../ui/Button.svelte';
+  import Window from '../ui/Window.svelte';
 
   let { app }: { app: App } = $props();
-  let dialog: HTMLDialogElement;
-
-  $effect(() => {
-    if (app.songInfoOpen && !dialog.open) dialog.showModal();
-    if (!app.songInfoOpen && dialog.open) dialog.close();
-  });
 
   const song = $derived(app.editSong);
   const denominators = TIME_SIGNATURE_DENOMINATORS.filter((d) => d <= 16);
@@ -37,8 +33,7 @@
   }
 </script>
 
-<dialog bind:this={dialog} aria-labelledby="song-info-title" oncancel={() => (app.songInfoOpen = false)}>
-  <h2 id="song-info-title">Song info</h2>
+<Window title="Song info" open={app.songInfoOpen} onclose={() => (app.songInfoOpen = false)}>
   <p class="sub">Changes apply right away; Ctrl+Z in the editor undoes them.</p>
   {#if song}
     <label>
@@ -80,31 +75,13 @@
     </div>
     <p class="sub">Tempo and time signature are the song's starting values; a bar with its own tempo or meter keeps it (Props panel).</p>
   {/if}
-  <div class="actions">
-    <button onclick={() => (app.songInfoOpen = false)}>Done</button>
-  </div>
-</dialog>
+  {#snippet buttons()}<Button onclick={() => (app.songInfoOpen = false)}>Done</Button>{/snippet}
+</Window>
 
 <style>
-  dialog {
-    width: min(480px, 94vw);
-    max-height: 90vh;
-    padding: 20px 24px;
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    background: var(--surface);
-    color: var(--text);
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.5);
-  }
-  h2 {
-    margin: 0 0 4px;
-    font-size: 17px;
-  }
   .sub {
     margin: 0 0 8px;
-    color: var(--text-dim);
+    color: var(--dim);
     font-size: 13px;
   }
   label {
@@ -113,17 +90,7 @@
     gap: 4px;
     margin-top: 10px;
     font-size: 13px;
-    color: var(--text-dim);
-  }
-  input,
-  select,
-  textarea {
-    color: var(--text);
-    background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 5px 8px;
-    font: inherit;
+    color: var(--dim);
   }
   textarea {
     resize: vertical;
@@ -141,10 +108,5 @@
   }
   .meter input {
     width: 4em;
-  }
-  .actions {
-    margin-top: 14px;
-    display: flex;
-    justify-content: flex-end;
   }
 </style>

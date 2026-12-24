@@ -7,6 +7,7 @@
   import { followScrollLeft } from '../views/follow.ts';
   import { contextMenu } from '../menus/trigger.ts';
   import { isMenuKey, keepsNativeMenu } from '../menus/menu.ts';
+  import Note from '../ui/icons/Note.svelte';
 
   let { app }: { app: App } = $props();
 
@@ -378,6 +379,7 @@
 <div
   class="scroller"
   class:horizontal={app.view !== 'page'}
+  class:looping={app.loop?.enabled}
   class:editing={app.editing}
   class:centred={app.practiceMode}
   bind:this={scroller}
@@ -396,9 +398,9 @@
     onpointercancel={onPointerUp}
     onpointerleave={onPointerLeave}>
     <div class="layer" bind:this={loopLayer}></div>
-    <div class="layer" bind:this={draftLayer} aria-hidden="true"></div>
     <div class="tint next" bind:this={nextEl}></div>
     <div class="tint current" bind:this={barEl}></div>
+    <div class="layer" bind:this={draftLayer} aria-hidden="true"></div>
     <div class="host" bind:this={host} aria-hidden="true"></div>
     <div class="layer" bind:this={selectionLayer} aria-hidden="true"></div>
     <div class="layer flash" bind:this={flashLayer} aria-hidden="true"></div>
@@ -413,7 +415,7 @@
         title={markLabel(m)}
         aria-label={markLabel(m)}
         onpointerdown={(e) => e.stopPropagation()}
-        onclick={() => app.shared.showNotes(m.bar)}>✎{m.notes.length > 1 ? ` ${m.notes.length}` : ''}</button
+        onclick={() => app.shared.showNotes(m.bar)}><Note size={13} />{m.notes.length > 1 ? ` ${m.notes.length}` : ''}</button
       >
     {/each}
     <div class="caret" bind:this={caretEl} aria-hidden="true"></div>
@@ -467,27 +469,35 @@
     display: none;
     border-radius: 3px;
   }
+  /* The washes are solid, so they don't add up where they meet. The line over a looped bar shows above this one. */
   .tint.current {
     background: var(--bar-tint);
   }
+  .looping .tint.current {
+    clip-path: inset(2px 0 0);
+  }
   .tint.next {
     background: var(--next-bar-tint);
+  }
+  /* Its bars are washed already, and the bar after it isn't next. */
+  .looping .tint.next {
+    visibility: hidden;
   }
   .layer :global(.loop) {
     position: absolute;
     top: 0;
     left: 0;
     background: var(--loop-tint);
-    border-top: 2px solid var(--accent);
+    border-top: 2px solid var(--ink);
   }
   .layer :global(.drafted) {
     position: absolute;
     left: 0;
     top: 0;
     box-sizing: border-box;
-    border: 2px solid #a070d8;
+    border: 2px solid var(--dim);
     border-radius: 4px;
-    background: color-mix(in srgb, #a070d8 10%, transparent);
+    background: color-mix(in srgb, var(--ink) 6%, transparent);
   }
   .layer :global(.loop.off) {
     background: none;
@@ -507,8 +517,8 @@
     top: 0;
     left: 0;
     border-radius: 4px;
-    background: color-mix(in srgb, var(--accent) 22%, transparent);
-    outline: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+    background: color-mix(in srgb, var(--ink) 22%, transparent);
+    outline: 1px solid color-mix(in srgb, var(--ink) 55%, transparent);
     pointer-events: none;
   }
   .layer.flash {
@@ -523,7 +533,7 @@
     line-height: 18px;
     font-size: 12px;
     font-weight: 600;
-    color: #fff;
+    color: var(--on-ink);
     background: var(--danger);
     outline: 2px solid var(--danger);
     text-decoration: line-through;
@@ -545,9 +555,9 @@
   }
   .caret {
     display: none;
-    border: 2px solid var(--accent);
+    border: 2px solid var(--ink);
     border-radius: 4px;
-    background: color-mix(in srgb, var(--accent) 18%, transparent);
+    background: color-mix(in srgb, var(--ink) 18%, transparent);
     z-index: 3;
   }
   .editing .stage {
@@ -556,7 +566,7 @@
   }
   .hover {
     display: none;
-    border: 1px dashed color-mix(in srgb, var(--accent) 70%, transparent);
+    border: 1px dashed color-mix(in srgb, var(--ink) 70%, transparent);
     border-radius: 4px;
     z-index: 2;
   }
@@ -566,7 +576,7 @@
     display: none !important;
   }
   .host :global(.at-selection div) {
-    background: var(--loop-tint) !important;
+    background: color-mix(in srgb, var(--ink) 13%, transparent) !important;
   }
   .note-mark {
     position: absolute;
@@ -579,14 +589,13 @@
     border: none;
     border-radius: 9px 9px 9px 2px;
     background: var(--who);
-    color: #fff;
-    font-size: 11px;
+    color: var(--on-paint);
+    font-size: 12px;
     line-height: 18px;
     cursor: pointer;
-    box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
   }
   .note-mark:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--ink);
     outline-offset: 1px;
   }
   .layer :global(.band) {
@@ -611,10 +620,10 @@
     bottom: calc(100% + var(--lift, 0px));
     left: -2px;
     padding: 0 4px;
-    font-size: 10px;
+    font-size: 12px;
     line-height: 14px;
     white-space: nowrap;
-    color: #fff;
+    color: var(--on-paint);
     background: var(--who);
     border-radius: 3px 3px 3px 0;
   }

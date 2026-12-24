@@ -168,7 +168,7 @@ The tab editor (ADR-0009) autosaves 1.5 s after the last edit, on leaving Edit m
 
 ## Song bundles
 
-A song is shared as one `.fretline` file (Library → ⇪ on a song → Share). It is a zip:
+A song is shared as one `.fretline` file (the **⋮** menu of a song in the library → Share as .fretline…). It is a zip:
 
 | Entry | Content |
 |---|---|

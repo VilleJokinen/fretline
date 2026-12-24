@@ -54,6 +54,8 @@ On a first start the browser version offers the 31 MB sound pack and never downl
 
 `public/manifest.webmanifest` makes the site installable (Chrome and Edge: Install app; Safari on macOS Sonoma: File → Add to Dock). `public/sw.js` is a network-first service worker: online, requests go to the server as usual and a copy is kept; offline, the copy is served, so the app opens and plays the songs in storage. It skips other origins (sync, accounts, sound pack), the transcription runtime and model (`/ort/`), and range requests. Hashed build files not fetched for 30 days are dropped while online. It is registered only in production web builds (`src/main.ts`), never in the desktop app or `vite dev`. A few seconds after start the page fetches every file of the build that isn't kept yet (`offline.json`, written by `vite.config.ts`), so after one visit everything opens, plays and exports offline. Left out, and kept once used: the experimental SpessaSynth engine. If the sounds are missing offline, an alert says that they need one visit online. Playwright blocks service workers (`playwright.config.ts`), except in `export.e2e.ts` and `offline.e2e.ts`.
 
+Windows, menus and panels are files of their own. One that can't be loaded says so, and the same button tries again. Chrome before 159 remembers a failed `import()` until the page is reloaded, also for the files that one imports, so `src/platform/chunks.ts` fetches a part's files first and imports them only when all have arrived. `retryableImports` in `vite.config.ts` ties that to Vite's preload helper, and the build stops if a new Vite no longer has it.
+
 ## Safari audit
 
 Automated tests run in Chromium only. Read from the code, December 2026:

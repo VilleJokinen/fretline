@@ -48,13 +48,13 @@
     margin: 0;
   }
   .sub {
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .ok {
-    color: var(--good, #4caf50);
+    color: var(--ink);
   }
   .warn {
-    color: var(--danger, #e57373);
+    color: var(--danger);
   }
   code {
     word-break: break-all;

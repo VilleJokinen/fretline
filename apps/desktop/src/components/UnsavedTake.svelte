@@ -18,7 +18,7 @@
   }
 </script>
 
-<section class="unsaved" aria-label="Take not saved">
+<section class="unsaved float" aria-label="Take not saved">
   <p role="alert">
     <strong>Your take ({seconds} s, {rec.unsaved?.songTitle}) is not saved.</strong>
     The browser could not store it, usually because storage is full. It is only in this tab: download it, or delete takes you don’t need and save again.
@@ -65,11 +65,6 @@
     display: grid;
     gap: 8px;
     padding: 12px 14px;
-    border: 1px solid var(--danger);
-    border-radius: 10px;
-    background: var(--surface);
-    color: var(--text);
-    box-shadow: 0 6px 24px rgb(0 0 0 / 0.35);
     font-size: 13px;
   }
   p {
@@ -81,9 +76,6 @@
     flex-wrap: wrap;
     gap: 6px;
     align-items: center;
-  }
-  .primary {
-    border-color: var(--accent);
   }
   @media (pointer: coarse) {
     button {

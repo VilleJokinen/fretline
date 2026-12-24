@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { App } from '../app.svelte.ts';
   import { bindingLabel, DEFAULT_SHORTCUTS, type Action } from '../shortcuts/shortcuts.ts';
+  import Minus from '../ui/icons/Minus.svelte';
+  import Plus from '../ui/icons/Plus.svelte';
 
   let { app }: { app: App } = $props();
 
@@ -8,12 +10,12 @@
 </script>
 
 <!-- Zoom lives on the score, not in the transport: it's set once per song, and the transport has to fit one line. -->
-<div class="zoom" role="group" aria-label="Zoom">
-  <button class="ghost" onclick={() => app.setZoom(app.zoom - 0.1)} title={tip('Zoom out', 'zoomOut')} aria-label="Zoom out">−</button>
+<div class="zoom float" role="group" aria-label="Zoom">
+  <button class="ghost" onclick={() => app.setZoom(app.zoom - 0.1)} title={tip('Zoom out', 'zoomOut')} aria-label="Zoom out"><Minus size={14} /></button>
   <button class="ghost value" onclick={() => app.setZoom(1)} title={tip('Reset zoom', 'zoomReset')} aria-label="Zoom {Math.round(app.zoom * 100)} %, reset"
     >{Math.round(app.zoom * 100)} %</button
   >
-  <button class="ghost" onclick={() => app.setZoom(app.zoom + 0.1)} title={tip('Zoom in', 'zoomIn')} aria-label="Zoom in">+</button>
+  <button class="ghost" onclick={() => app.setZoom(app.zoom + 0.1)} title={tip('Zoom in', 'zoomIn')} aria-label="Zoom in"><Plus size={14} /></button>
 </div>
 
 <style>
@@ -25,18 +27,11 @@
     display: flex;
     align-items: center;
     gap: 2px;
-    padding: 2px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    background: var(--surface);
-  }
-  .zoom:hover,
-  .zoom:focus-within {
-    opacity: 1;
+    padding: 3px;
   }
   .value {
     min-width: 56px;
     font-variant-numeric: tabular-nums;
-    color: var(--text-dim);
+    color: var(--dim);
   }
 </style>

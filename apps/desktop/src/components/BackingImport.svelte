@@ -3,6 +3,7 @@
   import type { App } from '../app.svelte.ts';
   import type { BackingSession, ImportStep } from '../backing/session.svelte.ts';
   import { formatDuration, MAX_BACKING_BYTES, MAX_BACKING_MS, formatBytes } from '../backing/clips.ts';
+  import Check from '../ui/icons/Check.svelte';
 
   let { app, backing, onChoose }: { app: App; backing: BackingSession; onChoose: () => void } = $props();
 
@@ -41,7 +42,7 @@
         {@const done = order(s.step) < order(imp.step)}
         {@const now = s.step === imp.step}
         <li class:done class:now>
-          <span class="mark" aria-hidden="true">{done ? '✓' : now ? '•' : ''}</span>
+          <span class="mark" aria-hidden="true">{#if done}<Check size={13} />{:else if now}•{/if}</span>
           {s.label}{#if now && imp.progress > 0 && imp.progress < 1}&nbsp;<span class="dim">{Math.round(imp.progress * 100)} %</span>{/if}
         </li>
       {/each}
@@ -70,25 +71,20 @@
 <style>
   .card {
     width: min(480px, calc(100vw - 48px));
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 10px;
+    background: var(--frame);
+    border-radius: 14px;
     padding: 18px 20px;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
-  }
-  .card.error {
-    border-color: var(--danger);
   }
   h2 {
     margin: 0 0 8px;
-    font-size: 16px;
+    font-size: 17px;
   }
   p {
     margin: 0 0 10px;
-    color: var(--text);
+    color: var(--ink);
   }
   .dim {
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .small {
     font-size: 12px;
@@ -100,11 +96,11 @@
     margin-bottom: 12px;
   }
   .formats span {
-    font-size: 11px;
-    border: 1px solid var(--border);
+    font-size: 12.5px;
     border-radius: 4px;
+    background: var(--key);
     padding: 1px 6px;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .actions {
     display: flex;
@@ -115,12 +111,6 @@
   .empty .actions {
     justify-content: flex-start;
   }
-  .primary {
-    background: var(--accent);
-    color: var(--accent-text);
-    border-color: var(--accent);
-    font-weight: 600;
-  }
   .steps {
     list-style: none;
     padding: 0;
@@ -129,19 +119,19 @@
     gap: 4px;
   }
   .steps li {
-    color: var(--text-dim);
+    color: var(--dim);
     display: flex;
     gap: 8px;
   }
   .steps li.done,
   .steps li.now {
-    color: var(--text);
+    color: var(--ink);
   }
   .mark {
     width: 14px;
-    color: var(--good);
+    color: var(--ink);
   }
   .now .mark {
-    color: var(--accent);
+    color: var(--ink);
   }
 </style>

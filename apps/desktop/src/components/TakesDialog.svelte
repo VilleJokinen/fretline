@@ -7,16 +7,11 @@
   import type { Take } from '../recording/takes.ts';
   import DeleteTake from './DeleteTake.svelte';
   import { isProblem } from '../recording/messages.ts';
+  import Window from '../ui/Window.svelte';
 
   let { app }: { app: App } = $props();
 
-  let dialog: HTMLDialogElement;
-  let closeButton: HTMLButtonElement;
-
-  $effect(() => {
-    if (app.takesOpen && !dialog.open) dialog.showModal();
-    if (!app.takesOpen && dialog.open) dialog.close();
-  });
+  let list: HTMLElement | undefined = $state();
 
   const rec = $derived(app.rec);
   const rows = $derived(
@@ -48,18 +43,12 @@
     await rec!.remove(index, take.id);
     // The button that had the focus went with the take.
     await tick();
-    closeButton.focus();
+    list?.closest('dialog')?.querySelector('button')?.focus();
   }
 </script>
 
-<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions: a backdrop tap closes; Esc is the keyboard way. -->
-<dialog bind:this={dialog} onclose={() => (app.takesOpen = false)} onclick={(e) => e.target === dialog && (app.takesOpen = false)} aria-labelledby="takes-title">
-  <div class="sheet">
-    <header>
-      <h2 id="takes-title">Takes</h2>
-      <button bind:this={closeButton} class="ghost close" onclick={() => (app.takesOpen = false)} aria-label="Close">×</button>
-    </header>
-
+<Window title="Takes" look="sheet" open={app.takesOpen} onclose={() => (app.takesOpen = false)}>
+  <div class="sheet" bind:this={list}>
     {#if app.speed !== 1}
       <p class="note">Takes play at 100 % speed only. At {Math.round(app.speed * 100)} % you hear the synth part.</p>
     {/if}
@@ -117,42 +106,19 @@
       </div>
     {/if}
   </div>
-</dialog>
+</Window>
 
 <style>
-  dialog {
-    width: min(480px, 100vw);
-    max-width: 100vw;
-    max-height: calc(100dvh - 24px);
-    margin: auto auto 0;
-    padding: 0;
-    border: 1px solid var(--control-border);
-    border-bottom: 0;
-    border-radius: 12px 12px 0 0;
-    background: var(--surface);
-    color: var(--text);
-    overflow-y: auto;
-    overscroll-behavior: contain;
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.5);
-  }
   .sheet {
     display: flex;
     flex-direction: column;
     gap: 10px;
-    padding: 10px 12px max(14px, env(safe-area-inset-bottom));
   }
-  header,
   .undo {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-  }
-  h2 {
-    margin: 0;
-    font-size: 16px;
   }
   ul {
     margin: 0;
@@ -164,7 +130,7 @@
     flex-direction: column;
     gap: 6px;
     padding: 10px 0;
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--line);
   }
   .about {
     display: flex;
@@ -173,7 +139,7 @@
   }
   .dim,
   .note {
-    color: var(--text-dim);
+    color: var(--dim);
     font-size: 13px;
   }
   .note {

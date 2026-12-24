@@ -3,6 +3,8 @@
   import type { App } from '../app.svelte.ts';
   import { describeChanges } from '../shared/drafts.svelte.ts';
   import { barRanges } from '@fretline/song-core';
+  import CaretLeft from '../ui/icons/CaretLeft.svelte';
+  import CaretRight from '../ui/icons/CaretRight.svelte';
 
   let { app }: { app: App } = $props();
 
@@ -56,13 +58,13 @@
       </span>
     </span>
     {#if reviewing}
-      <span class="seg" role="group" aria-label="Show">
+      <span class="segmented" role="group" aria-label="Show">
         <button class:on={app.drafts.showDraft} aria-pressed={app.drafts.showDraft} onclick={() => void app.setDraftView(true)}>Draft</button>
         <button class:on={!app.drafts.showDraft} aria-pressed={!app.drafts.showDraft} onclick={() => void app.setDraftView(false)}>Current</button>
       </span>
       {#if changes.bars.length > 1}
-        <button title="Previous changed bar" aria-label="Previous changed bar" onclick={() => app.nextDraftBar(-1)}>‹</button>
-        <button title="Next changed bar" aria-label="Next changed bar" onclick={() => app.nextDraftBar(1)}>›</button>
+        <button title="Previous changed bar" aria-label="Previous changed bar" onclick={() => app.nextDraftBar(-1)}><CaretLeft size={12} /></button>
+        <button title="Next changed bar" aria-label="Next changed bar" onclick={() => app.nextDraftBar(1)}><CaretRight size={12} /></button>
       {/if}
       <button onclick={() => app.endReview()}>Close review</button>
     {:else}
@@ -82,14 +84,13 @@
 
 <style>
   .draft {
-    --claude: #a070d8;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 6px 8px;
     padding: 6px 12px;
-    border-bottom: 1px solid var(--claude);
-    background: color-mix(in srgb, var(--claude) 12%, transparent);
+    border-bottom: 1px solid var(--line);
+    background: var(--key);
     font-size: 13px;
   }
   .what {
@@ -100,30 +101,11 @@
     min-width: 0;
   }
   .dim {
-    color: var(--text-dim);
-  }
-  .seg {
-    display: inline-flex;
-  }
-  .seg button {
-    border-radius: 0;
-  }
-  .seg button:first-child {
-    border-radius: 6px 0 0 6px;
-  }
-  .seg button:last-child {
-    border-radius: 0 6px 6px 0;
-  }
-  .seg .on {
-    border-color: var(--claude);
-    background: color-mix(in srgb, var(--claude) 25%, transparent);
-  }
-  .primary {
-    border-color: var(--accent);
+    color: var(--dim);
   }
   .warn {
     flex-basis: 100%;
     margin: 0;
-    color: var(--danger);
+    color: var(--ink);
   }
 </style>

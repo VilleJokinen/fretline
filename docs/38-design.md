@@ -47,12 +47,11 @@ One set of names for the interface and the score. They live in `src/theme/theme.
 
 | | Dark | Light |
 |---|---|---|
-| Fret numbers, notes, chords | `#f3f3f0` | `#17181a` |
+| Fret numbers, notes, chords, title, artist and tuning | `#f3f3f0` | `#17181a` |
 | Second voice | `#b6b8bc` | `#585b61` |
 | Staff lines | `#5a5d63` | `#a6a9ae` |
 | Bar lines | `#7d8087` | `#6f7278` |
 | Bar numbers | `#a6aab0` | `#606369` |
-| Title, artist and tuning (`dim`) | `#a9abb0` | `#54575d` |
 
 Bar numbers are at least 4.5:1 on `page` and on the loop and current-bar washes of every part colour (below). The beat wash is left out: it only lies around the beat's notes.
 
@@ -124,7 +123,7 @@ Numbers that change while you watch use equal-width digits, but never on the col
 
 ## Parts to build with
 
-All in `src/ui/`. A screen puts these together and adds only layout. If a screen needs something that is not here, add it here first.
+All in `src/ui/`. A screen puts these together and adds only layout. If a screen needs something that is not here, add it here first. `app.css` gives plain elements the same look, for the screens that are not built from them yet. To see them all with their states, in both themes: `bun run dev:web`, then `/parts.html` (`/parts.html?theme=light`). It is not in the shipped build.
 
 | Part | Looks | Use it for |
 |---|---|---|
@@ -156,6 +155,10 @@ All in `src/ui/`. A screen puts these together and adds only layout. If a screen
 
 A side panel is 344 wide, 316 in Edit and Tracks. Only one at a time. A window never opens a second window: it changes its content.
 
+**A window** has no edge, and a `scrim` (black at 50 %) behind it. The heading and the buttons stay while the content scrolls. The main button is at the bottom right, with Cancel or Not now as a plain button beside it. It has a × only when it has no buttons at the bottom. The focus goes to the first control, or to the field or button that most people came for, and back to what opened the window when it closes. The command palette and Settings have the same surface, with a layout of their own. On a phone the player's menu and the takes lie at the bottom edge and close with a tap above them too.
+
+**One chosen among several** (a sound, a file type, an input) is on: `key2` fill and ink text, no edge.
+
 **A button's states**
 
 | | |
@@ -165,6 +168,7 @@ A side panel is 344 wide, 316 in Edit and Tracks. Only one at a time. A window n
 | Pressed | The same as pointer over, no movement |
 | On | `key2` fill, filled icon, ink word, and a 22 × 3 ink bar at a tile's lower edge |
 | Can't be used | 42 % opacity. In a menu full strength `dim`, with the reason in words at the end of the row. |
+| On, and can't be pressed | 80 % opacity, for a button and a switch: it still has to be read, as "Synth" on a track without takes |
 | Working | The word changes ("Saving", "Exporting 40 %"), the width stays, a second press does nothing |
 
 **Messages**
@@ -177,11 +181,11 @@ A side panel is 344 wide, 316 in Edit and Tracks. Only one at a time. A window n
 
 ## Icons
 
-Phosphor (open licence): regular at rest, filled when on, bold under 16 px. 17 px in a button, 18 in a menu, 21 in a tile. Only the icons in use are bundled, as small components in `src/ui/icons/`, made by `scripts/icons.ts` from a list. Drums and bass are our own drawings in the same line width. In the editor a button shows the notation itself (a real quarter note, `5 7` with a slur) with its name under it.
+Phosphor (open licence): regular at rest, filled when on, bold under 16 px. 17 px in a button, 18 in a menu, 21 in a tile. Only the icons in use are bundled, as small components in `src/ui/icons/`, made by `scripts/icons.ts` from a list (`bun run icons`). Drums and bass are our own drawings in the same line width. In the editor a button shows the notation itself (a real quarter note, `5 7` with a slur) with its name under it.
 
 ## Motion
 
-Only motion that tells something: the beat box, the scroll, a panel that slides from the side it lives on (160 ms), a menu that appears (120 ms). Nothing bounces, pulses or loads in one by one. With reduced motion on, panels and menus appear at once.
+Only motion that tells something: the beat box, the scroll, a panel that slides from the side it lives on (160 ms), a menu that appears (120 ms). Nothing bounces, pulses or loads in one by one. With reduced motion on, in the system or in Settings, panels and menus appear at once (`data-still` on the root element).
 
 ## Words
 
@@ -231,6 +235,7 @@ The rows overlap: between 1024 and 1099 both the second and the third apply.
 - Text 4.5:1 or better, fret numbers of the first voice 7:1, edges and icons 3:1. `theme.test.ts` checks every pair in this page in both themes.
 - Everything works from the keyboard, in the order it is seen. Focus is always visible. Esc closes what opened last, and focus goes back to the button that opened it.
 - The axe tests find nothing in either theme.
+- In a Windows contrast theme everything can still be told apart. The system draws all surfaces in one colour there, so each new surface gets an edge, and each new mark that is only a fill a system colour, in `src/forced-colors.css`. Sliders, switches, boxes and lists of choices are the system's own.
 - Nothing is cut off from 320 px up, or at 200 % text size.
 - The speed budgets in [07](07-rendering-and-ui.md#performance-budgets) hold. Nothing that changes on every frame goes through component state.
 

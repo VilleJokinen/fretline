@@ -164,15 +164,15 @@ describe('shortcut cheat sheet', () => {
 describe('theme', () => {
   test('fret numbers meet 7:1 contrast in both themes', () => {
     for (const t of Object.values(THEMES)) {
-      expect(contrastRatio(t.scoreGlyph, t.bg)).toBeGreaterThanOrEqual(7);
-      expect(contrastRatio(t.text, t.bg)).toBeGreaterThanOrEqual(7);
+      expect(contrastRatio(t.scoreGlyph, t.page)).toBeGreaterThanOrEqual(7);
+      expect(contrastRatio(t.ink, t.page)).toBeGreaterThanOrEqual(7);
     }
   });
   test('dim text and input edges meet WCAG AA in both themes', () => {
     for (const t of Object.values(THEMES)) {
-      for (const bg of [t.bg, t.surface, t.surface2]) expect(contrastRatio(t.textDim, bg)).toBeGreaterThanOrEqual(4.5);
-      for (const bg of [t.bg, t.surface]) expect(contrastRatio(t.controlBorder, bg)).toBeGreaterThanOrEqual(3);
-      expect(contrastRatio(t.bg, t.good)).toBeGreaterThanOrEqual(4.5);
+      for (const bg of [t.page, t.frame, t.key]) expect(contrastRatio(t.dim, bg)).toBeGreaterThanOrEqual(4.5);
+      for (const bg of [t.page, t.frame]) expect(contrastRatio(t.field, bg)).toBeGreaterThanOrEqual(3);
+      expect(contrastRatio(t.onInk, t.ink)).toBeGreaterThanOrEqual(4.5);
     }
   });
 });

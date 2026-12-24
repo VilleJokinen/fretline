@@ -1,17 +1,18 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import type { App } from '../app.svelte.ts';
   import { parseInvite } from '../shared/client.ts';
   import SignInForm from './SignInForm.svelte';
   import { SMALL_SCREEN_EDIT } from '../platform/screen.ts';
   import { PRODUCT_NAME } from '../product.ts';
   import { escapeCancels } from '../platform/escape.ts';
+  import Button from '../ui/Button.svelte';
+  import Window from '../ui/Window.svelte';
 
   /** Move the focus to a question's "No" when it replaces the button that was pressed. */
   const focus = (el: HTMLElement) => el.focus();
 
   let { app }: { app: App } = $props();
-  let shareDlg: HTMLDialogElement;
-  let joinDlg: HTMLDialogElement;
   let text = $state('');
   /** Opened from a link (the browser build): the link itself needn't be on show. */
   let fromLink = $state(false);
@@ -35,25 +36,18 @@
   const usage = $derived(app.shared.usage);
   const usedShare = $derived(usage && usage.limit > 0 ? Math.min(1, usage.used / usage.limit) : 0);
 
-  $effect(() => {
-    if (app.shared.shareOpen && !shareDlg.open) {
-      copied = null;
-      removing = null;
-      handing = null;
-      shareDlg.showModal();
-    }
-    if (!app.shared.shareOpen && shareDlg.open) shareDlg.close();
+  $effect.pre(() => {
+    if (app.shared.shareOpen) copied = removing = handing = null;
   });
-  $effect(() => {
-    if (app.shared.joinOpen && !joinDlg.open) {
+  $effect.pre(() => {
+    if (!app.shared.joinOpen) return;
+    untrack(() => {
       text = app.shared.pendingLink;
       fromLink = !!parseInvite(text);
       joinName = app.settings.profile.name;
       app.shared.error = null;
       app.shared.errorNeeds = null;
-      joinDlg.showModal();
-    }
-    if (!app.shared.joinOpen && joinDlg.open) joinDlg.close();
+    });
   });
 
   function closeShare() {
@@ -96,8 +90,7 @@
     `mailto:?subject=${encodeURIComponent(`Join my band on ${PRODUCT_NAME}`)}&body=${encodeURIComponent(message(link))}`;
 </script>
 
-<dialog bind:this={shareDlg} aria-labelledby="sl-title" oncancel={closeShare}>
-  <h2 id="sl-title">Invite your band</h2>
+<Window title="Invite your band" open={app.shared.shareOpen} width={460} onclose={closeShare}>
   <p class="sub">
     Send this link to your bandmates. They open it in any browser (nothing to install), sign in with their email for free, and they're in. A link
     works for a week, for up to 10 people.
@@ -188,15 +181,15 @@
       {/each}
     </ul>
   {/if}
-  <div class="actions">
-    <button class="primary" onclick={closeShare}>Done</button>
-  </div>
-</dialog>
+  {#snippet buttons()}<Button kind="main" onclick={closeShare}>Done</Button>{/snippet}
+</Window>
 
-<dialog bind:this={joinDlg} aria-labelledby="sj-title" oncancel={closeJoin}>
-  <h2 id="sj-title">
-    {#if invite?.from && invite.title}{invite.from} invited you to “{invite.title}”{:else if invite?.title}Join “{invite.title}”{:else}Join a shared song{/if}
-  </h2>
+<Window
+  title={invite?.from && invite.title ? `${invite.from} invited you to “${invite.title}”` : invite?.title ? `Join “${invite.title}”` : 'Join a shared song'}
+  open={app.shared.joinOpen}
+  width={460}
+  onclose={closeJoin}
+>
   {#if fromLink}
     <p class="sub">
       {#if app.smallScreen}
@@ -228,33 +221,18 @@
     <SignInForm {app} why="Sign in with your email to join. It's free, and it gets you back into the band's songs on any device." />
   {/if}
   {#if app.shared.error && app.shared.errorNeeds !== 'signIn'}<p class="err" role="alert">{app.shared.error}</p>{/if}
-  <div class="actions">
-    <button type="button" onclick={closeJoin}>Cancel</button>
+  {#snippet buttons()}
+    <Button kind="plain" onclick={closeJoin}>Cancel</Button>
     {#if signedIn}
-      <button class="primary" onclick={() => void join()} disabled={app.shared.busy || !invite}>{app.shared.busy ? 'Joining…' : 'Join'}</button>
+      <Button kind="main" onclick={() => void join()} disabled={!invite} busy={app.shared.busy} busyWord="Joining">Join</Button>
     {/if}
-  </div>
-</dialog>
+  {/snippet}
+</Window>
 
 <style>
-  dialog {
-    width: min(460px, 94vw);
-    padding: 20px 24px;
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    background: var(--surface);
-    color: var(--text);
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.5);
-  }
-  h2 {
-    margin: 0 0 6px;
-    font-size: 17px;
-  }
   .sub {
     margin: 0 0 12px;
-    color: var(--text-dim);
+    color: var(--dim);
     font-size: 13px;
   }
   .field {
@@ -271,10 +249,10 @@
     background: none;
     border: 0;
     padding: 0;
-    color: var(--accent);
+    color: var(--ink);
     font-size: 13px;
     cursor: pointer;
-    text-decoration: none;
+    text-decoration: underline;
   }
   .name {
     display: grid;
@@ -301,7 +279,7 @@
     align-items: center;
     gap: 8px;
     padding: 5px 0;
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--line);
   }
   .people li.off .dot,
   .people li.off .name {
@@ -315,7 +293,7 @@
   }
   .role,
   .note {
-    color: var(--text-dim);
+    color: var(--dim);
     font-size: 12px;
   }
   .note {
@@ -335,16 +313,16 @@
     margin-top: 5px;
     height: 6px;
     border-radius: 3px;
-    background: var(--border);
+    background: var(--key2);
     overflow: hidden;
   }
   .bar span {
     display: block;
     height: 100%;
-    background: var(--accent);
+    background: var(--ink);
   }
   .bar span.full {
-    background: var(--danger, #e5534b);
+    background: var(--danger);
   }
   .rm {
     margin-left: auto;
@@ -356,18 +334,6 @@
   .err {
     margin: 10px 0 0;
     font-size: 13px;
-    color: var(--danger, #e5534b);
-  }
-  .actions {
-    margin-top: 18px;
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-  }
-  .primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--accent-text);
-    font-weight: 600;
+    color: var(--danger);
   }
 </style>

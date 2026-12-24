@@ -27,27 +27,15 @@
     align-items: center;
     gap: 6px 16px;
     padding: 5px 12px;
-    border-bottom: 1px solid var(--border);
-    background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+    border-bottom: 1px solid var(--line);
+    background: var(--key);
     font-size: 13px;
-  }
-  kbd {
-    display: inline-block;
-    min-width: 18px;
-    padding: 0 5px;
-    border: 1px solid var(--control-border);
-    border-bottom-width: 2px;
-    border-radius: 4px;
-    background: var(--bg);
-    font-family: var(--mono);
-    font-size: 12px;
-    text-align: center;
   }
   .link {
     padding: 0;
     border: none;
     background: none;
-    color: var(--accent);
+    color: var(--ink);
     text-decoration: underline;
     cursor: pointer;
   }

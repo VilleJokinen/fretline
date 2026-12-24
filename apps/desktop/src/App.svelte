@@ -8,33 +8,19 @@
   import type { RecorderBackend } from './recording/backend.ts';
   import type { BackingBackend } from './backing/backend.ts';
   import type { TokenStore } from './account/account.svelte.ts';
-  import RecordStrip from './components/RecordStrip.svelte';
   import Library from './components/Library.svelte';
-  import Fretboard from './components/Fretboard.svelte';
   import ScoreView from './components/ScoreView.svelte';
-  import DraftStrip from './components/DraftStrip.svelte';
-  import EditToolbar from './components/EditToolbar.svelte';
-  import EditHint from './components/EditHint.svelte';
   import PracticeHint from './components/PracticeHint.svelte';
-  import NewSongDialog from './components/NewSongDialog.svelte';
-  import UpgradeDialog from './components/UpgradeDialog.svelte';
-  import ShareDialog from './components/ShareDialog.svelte';
-  import SharedBanner from './components/SharedBanner.svelte';
-  import ShortcutHelp from './components/ShortcutHelp.svelte';
-  import CommandPalette from './components/CommandPalette.svelte';
   import TopBar from './components/TopBar.svelte';
   import Transport from './components/Transport.svelte';
-  import WelcomeDialog from './components/WelcomeDialog.svelte';
-  import UpdateBanner from './components/UpdateBanner.svelte';
-  import UnsavedTake from './components/UnsavedTake.svelte';
   import ZoomControl from './components/ZoomControl.svelte';
-  import ContextMenu from './components/ContextMenu.svelte';
   import { focusAfterDialog, focusScore } from './platform/focus.ts';
   import Announcer from './components/Announcer.svelte';
   import Lazy from './components/Lazy.svelte';
+  import Toast from './ui/Toast.svelte';
+  import * as onDemand from './components/onDemand.ts';
   import { keepsNativeMenu } from './menus/menu.ts';
   import { isTauri } from '@tauri-apps/api/core';
-  import PhoneMenu from './components/PhoneMenu.svelte';
   import { untrack } from 'svelte';
   import { isPhone, NARROW_WIDTH, SMALL_SCREEN_EDIT } from './platform/screen.ts';
   import { backingExt } from './backing/clips.ts';
@@ -74,6 +60,8 @@
   /** The loop-and-speed hint stays up, saying "That's it", after the user has done what it showed (until Got it or another song). */
   let hintLinger = $state(false);
   let menuOpen = $state(false);
+  /** The Tracks view is there, not only on its way. */
+  let tracksShown = $state(false);
   const stripShown = $derived(!!app.rec && app.rec.status !== 'idle' && app.mode !== 'tracks');
   const narrow = $derived(width < NARROW_WIDTH);
   const phone = $derived(isPhone(width, height));
@@ -136,13 +124,15 @@
   function closeDrawer(e: KeyboardEvent): boolean {
     const el = e.target as HTMLElement | null;
     if (e.key !== 'Escape' || e.defaultPrevented || !narrow || !showLibrary) return false;
-    if (el?.closest('input, select, textarea, dialog, [data-own-keys], [role="menu"]') || document.querySelector('dialog[open]')) return false;
+    if (el?.closest('input, select, textarea, dialog, [data-own-keys], [role="menu"]') || document.querySelector('dialog[open], [data-on-the-way]')) return false;
     if (app.contextMenu.current) return false;
     e.preventDefault();
     peek = false;
     document.querySelector<HTMLElement>('.topbar button')?.focus();
     return true;
   }
+  // The parts in ui/ that move or fade stand still then.
+  $effect(() => void document.documentElement.toggleAttribute('data-still', app.reducedMotion));
   // Leaving Practice mode or Tracks takes the button that did it away: on to the score.
   let shownMode = '';
   $effect(() => {
@@ -234,16 +224,12 @@
         {/if}
       </div>
     {/if}
-    {#if app.openDraft && !app.practiceMode}
-      <DraftStrip {app} />
-    {/if}
-    {#if app.current?.source === 'shared' && app.shared.state && !app.practiceMode}
-      <SharedBanner {app} />
-    {/if}
+    <Lazy when={!!app.openDraft && !app.practiceMode} soon load={onDemand.draftStrip} props={{ app }} />
+    <Lazy when={app.current?.source === 'shared' && !!app.shared.state && !app.practiceMode} soon load={onDemand.sharedBanner} props={{ app }} />
+    <Lazy when={app.editing} soon load={onDemand.editToolbar} props={{ app }} />
     {#if app.editing}
-      <EditToolbar {app} />
-      {#if app.editEmpty && app.settings.display.editorHint}<EditHint {app} />{/if}
-      {#if app.inspectorOpen}<Lazy when load={() => import('./components/EditInspector.svelte')} props={{ app }} />{/if}
+      {#if app.editEmpty && app.settings.display.editorHint}<Lazy when load={onDemand.editHint} props={{ app }} />{/if}
+      {#if app.inspectorOpen}<Lazy when undo={() => (app.inspectorOpen = false)} load={() => import('./components/EditInspector.svelte')} props={{ app }} />{/if}
     {:else if app.mode === 'play' && app.score && !app.loadError && !app.practiceMode && !(phone && height <= 500) && (app.settings.display.practiceHint || hintLinger)}
       <PracticeHint
         {app}
@@ -255,7 +241,8 @@
         onClose={() => (hintLinger = false)}
       />
     {/if}
-    <div class="stage">
+    <!-- Tracks lies over the score: the keyboard must not end up behind it. -->
+    <div class="stage" inert={tracksShown && app.mode === 'tracks' && !app.practiceMode}>
       {#if app.soundFontFailed}
         <div class="status failed" role="alert">
           {app.soundsProblem.text} <button onclick={() => (focusScore(), app.retrySounds())}>{app.soundsProblem.label}</button>
@@ -265,27 +252,23 @@
       {:else if app.rendering && !app.score}
         <div class="status">Rendering…</div>
       {/if}
-      {#if app.practiceMode}<Lazy when load={() => import('./components/StageView.svelte')} props={{ app }} />{/if}
+      {#if app.practiceMode}<Lazy when undo={() => app.togglePracticeMode()} load={() => import('./components/StageView.svelte')} props={{ app }} />{/if}
       <ScoreView {app} />
       {#if app.view === 'highway' && !app.editing}
-        <Lazy when load={() => import('./components/Highway.svelte')} props={{ app }} />
+        <Lazy when undo={() => app.setView('page')} load={() => import('./components/Highway.svelte')} props={{ app }} />
       {:else if app.score && !app.practiceMode && !phone}
         <ZoomControl {app} />
       {/if}
     </div>
     <!-- A phone in landscape has no height to spare for it. -->
-    {#if app.settings.display.fretboard && !(phone && height <= 500)}
-      <Fretboard {app} />
-    {/if}
+    <Lazy when={app.settings.display.fretboard && !(phone && height <= 500)} soon load={onDemand.fretboard} props={{ app }} />
     {#if app.statsOpen && !app.practiceMode}
-      <Lazy when load={() => import('./components/StatsPanel.svelte')} props={{ app }} />
+      <Lazy when undo={() => (app.statsOpen = false)} load={() => import('./components/StatsPanel.svelte')} props={{ app }} />
     {/if}
     {#if app.mode === 'tracks' && app.backing && !app.practiceMode}
-      <Lazy when load={() => import('./components/BackingView.svelte')} props={{ app, backing: app.backing }} />
+      <Lazy when bind:shown={tracksShown} undo={() => app.setMode('play')} load={() => import('./components/BackingView.svelte')} props={{ app, backing: app.backing }} />
     {/if}
-    {#if app.rec && stripShown}
-      <RecordStrip {app} rec={app.rec} />
-    {/if}
+    {#if app.rec}<Lazy when={stripShown} soon load={onDemand.recordStrip} props={{ app, rec: app.rec }} />{/if}
   </main>
   {#if offering}
     <Lazy when load={() => import('./components/SoundOffer.svelte')} props={{ app }} />
@@ -293,11 +276,9 @@
   <Transport {app} />
 </div>
 
-<ContextMenu menu={app.contextMenu} />
+<Lazy when={!!app.contextMenu.current} keep soon menu {app} undo={() => app.contextMenu.close(false)} load={onDemand.contextMenu} props={{ menu: app.contextMenu }} />
 
-{#if app.rec?.unsaved}
-  <UnsavedTake {app} rec={app.rec} />
-{/if}
+{#if app.rec}<Lazy when={!!app.rec.unsaved} soon load={onDemand.unsavedTake} props={{ app, rec: app.rec }} />{/if}
 
 {#if dragging}
   <div class="drop">
@@ -309,35 +290,32 @@
 <!-- The live region is always there: one added together with its text often goes unread. -->
 <div role="status">
   {#if app.toast}
-    <div class="toast" class:over-strip={stripShown}>
-      {app.toast}
-      {#if app.toastAction}
-        <button class="toast-action" onclick={() => app.runToastAction()}>{app.toastAction.label}</button>
-      {/if}
+    <div class="at-toast" class:over-strip={stripShown}>
+      <Toast action={app.toastAction?.label} onaction={() => app.runToastAction()}>{app.toast}</Toast>
     </div>
   {/if}
 </div>
 
 {#if phone}
-  <PhoneMenu {app} bind:open={menuOpen} />
-  {#if app.rec}<Lazy when={app.takesOpen} keep load={() => import('./components/TakesDialog.svelte')} props={{ app }} />{/if}
+  <Lazy when={menuOpen} keep soon undo={() => (menuOpen = false)} load={onDemand.phoneMenu} props={{ app, open: menuOpen, onClose: () => (menuOpen = false) }} />
+  {#if app.rec}<Lazy when={app.takesOpen} keep undo={() => (app.takesOpen = false)} load={() => import('./components/TakesDialog.svelte')} props={{ app }} />{/if}
 {/if}
-<UpdateBanner {app} />
-<Lazy when={app.settingsOpen} keep load={() => import('./components/SettingsDialog.svelte')} props={{ app }} />
-<WelcomeDialog {app} />
-<NewSongDialog {app} />
-<Lazy when={app.historyOpen} keep load={() => import('./components/HistoryDialog.svelte')} props={{ app }} />
-<UpgradeDialog {app} />
-<Lazy when={app.shared.notesOpen} keep load={() => import('./components/NotesDialog.svelte')} props={{ app }} />
-<ShareDialog {app} />
-<Lazy when={!!app.exportEntry} keep load={() => import('./components/ExportDialog.svelte')} props={{ app }} />
-<Lazy when={app.shared.shareOpen || app.shared.joinOpen} keep load={() => import('./components/SharedDialogs.svelte')} props={{ app }} />
-<Lazy when={!!app.shared.startEntry} keep load={() => import('./components/StartBandDialog.svelte')} props={{ app }} />
-<Lazy when={app.trackSetupOpen} keep load={() => import('./components/TrackSetupDialog.svelte')} props={{ app }} />
-<Lazy when={app.songInfoOpen} keep load={() => import('./components/SongInfoDialog.svelte')} props={{ app }} />
-<Lazy when={app.harmonizeOpen} keep load={() => import('./components/HarmonizeDialog.svelte')} props={{ app }} />
-<ShortcutHelp {app} />
-<CommandPalette {app} />
+<Lazy when={!!app.update} load={onDemand.updateBanner} props={{ app }} />
+<Lazy when={app.settingsOpen} keep undo={() => (app.settingsOpen = false)} load={() => import('./components/SettingsDialog.svelte')} props={{ app }} />
+<Lazy when={app.welcomeOpen} keep soon undo={() => (app.welcomeOpen = false)} load={onDemand.welcomeDialog} props={{ app }} />
+<Lazy when={app.newSongOpen} keep soon undo={() => (app.newSongOpen = false)} load={onDemand.newSongDialog} props={{ app }} />
+<Lazy when={app.historyOpen} keep undo={() => (app.historyOpen = false)} load={() => import('./components/HistoryDialog.svelte')} props={{ app }} />
+<Lazy when={!!app.upgradeFor} keep soon undo={() => (app.upgradeFor = null)} load={onDemand.upgradeDialog} props={{ app }} />
+<Lazy when={app.shared.notesOpen} keep undo={() => (app.shared.notesOpen = false)} load={() => import('./components/NotesDialog.svelte')} props={{ app }} />
+<Lazy when={!!app.shareEntry} keep soon undo={() => (app.shareEntry = null)} load={onDemand.shareDialog} props={{ app }} />
+<Lazy when={!!app.exportEntry} keep undo={() => (app.exportEntry = null)} load={() => import('./components/ExportDialog.svelte')} props={{ app }} />
+<Lazy when={app.shared.shareOpen || app.shared.joinOpen} keep undo={() => (app.shared.shareOpen = app.shared.joinOpen = false)} load={() => import('./components/SharedDialogs.svelte')} props={{ app }} />
+<Lazy when={!!app.shared.startEntry} keep undo={() => (app.shared.startEntry = null)} load={() => import('./components/StartBandDialog.svelte')} props={{ app }} />
+<Lazy when={app.trackSetupOpen} keep undo={() => (app.trackSetupOpen = false)} load={() => import('./components/TrackSetupDialog.svelte')} props={{ app }} />
+<Lazy when={app.songInfoOpen} keep undo={() => (app.songInfoOpen = false)} load={() => import('./components/SongInfoDialog.svelte')} props={{ app }} />
+<Lazy when={app.harmonizeOpen} keep undo={() => (app.harmonizeOpen = false)} load={() => import('./components/HarmonizeDialog.svelte')} props={{ app }} />
+<Lazy when={app.helpOpen} keep soon undo={() => (app.helpOpen = false)} load={onDemand.shortcutHelp} props={{ app }} />
+<Lazy when={app.paletteOpen} keep soon undo={() => (app.paletteOpen = false)} load={onDemand.commandPalette} props={{ app }} />
 
 <style>
   .skip {
@@ -346,9 +324,9 @@
     left: 8px;
     z-index: 50;
     padding: 6px 12px;
-    border-radius: 6px;
-    background: var(--surface2);
-    border: 1px solid var(--accent);
+    border-radius: 9px;
+    background: var(--ink);
+    color: var(--on-ink);
     transform: translateY(-200%);
   }
   .skip:focus {
@@ -358,7 +336,11 @@
     outline: none;
   }
   main:focus-visible {
-    outline-offset: -2px;
+    outline-offset: -3px;
+  }
+  /* The app puts the focus here when what had it goes away. That shows only to someone who uses the keys. */
+  main:global([data-quiet]):focus-visible {
+    outline: none;
   }
   .app {
     display: grid;
@@ -407,7 +389,7 @@
     justify-self: start;
     width: 256px;
     z-index: 15;
-    box-shadow: 8px 0 24px rgb(0 0 0 / 0.35);
+    box-shadow: var(--shadow);
   }
   .scrim {
     grid-area: main;
@@ -415,10 +397,10 @@
     border: 0;
     border-radius: 0;
     padding: 0;
-    background: rgb(0 0 0 / 0.45);
+    background: var(--scrim);
   }
   .scrim:hover:not(:disabled) {
-    background: rgb(0 0 0 / 0.45);
+    background: var(--scrim);
   }
   .app.phone :global(.stats) {
     width: 100%;
@@ -457,33 +439,31 @@
     padding: 4px 10px;
     border-radius: 6px;
     font-size: 12px;
-    background: var(--surface2);
-    color: var(--text-dim);
+    background: var(--raise);
+    color: var(--dim);
   }
   .status.failed {
     left: 14px;
     width: fit-content;
     margin-left: auto;
-    color: var(--text);
-    border: 1px solid var(--danger);
+    color: var(--ink);
   }
   .problem {
     margin: 16px;
-    padding: 12px 16px;
-    border: 1px solid var(--danger);
-    border-radius: 8px;
-    background: var(--surface);
+    padding: 14px 18px;
+    border-radius: 14px;
+    background: var(--key);
   }
   .problem .next {
     margin: 8px 0;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .problem ul {
     margin: 8px 0 0;
     padding-left: 18px;
   }
   .problem .path {
-    color: var(--text-dim);
+    color: var(--dim);
     font-family: var(--mono);
     font-size: 12px;
   }
@@ -492,40 +472,29 @@
     inset: 12px;
     display: grid;
     place-items: center;
-    border: 2px dashed var(--accent);
+    border: 2px dashed var(--ink);
     border-radius: 12px;
-    background: color-mix(in srgb, var(--bg) 85%, transparent);
+    background: color-mix(in srgb, var(--page) 85%, transparent);
     font-size: 18px;
     pointer-events: none;
     z-index: 20;
   }
-  .toast {
+  .at-toast {
     position: fixed;
     bottom: 112px;
     left: 50%;
     transform: translateX(-50%);
-    padding: 8px 14px;
-    border-radius: 8px;
-    background: var(--surface2);
-    border: 1px solid var(--border);
     z-index: 30;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
-  .toast-action {
-    flex: none;
-    font-weight: 600;
   }
   /* Clear of the recording strip and its Stop button. */
   @media (min-width: 1100px) {
-    .toast.over-strip {
+    .at-toast.over-strip {
       bottom: 162px;
     }
   }
   /* The transport can be two rows tall here, so toasts come from the top. */
   @media (max-width: 1099px) {
-    .toast {
+    .at-toast {
       top: 62px;
       bottom: auto;
       width: max-content;

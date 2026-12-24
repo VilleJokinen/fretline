@@ -67,7 +67,7 @@ import { CloudBackup } from './account/backup.svelte.ts';
 import { planFile, PRO_GATING_ENABLED, proLocked, type ProFeature } from './account/pro.ts';
 import { parseInvite, type ConnectionState } from './shared/client.ts';
 import { EditorSession, songIsEmpty } from './editor/editor.ts';
-import { harmonize, refinePrompt, type HarmonizeRequest } from './editor/harmonize.ts';
+import type { HarmonizeRequest } from './editor/harmonize.ts';
 import { editCommandFor, type EditCommand } from './editor/keys.ts';
 import type { EditRun } from './editor/help.ts';
 import type { RemovedNote } from './editor/removed.ts';
@@ -149,7 +149,7 @@ import {
 } from './runtime/runtime.ts';
 import { runUpdate, shouldOffer, type UpdateBridge, type UpdateInfo, type UpdateProgress } from './runtime/updates.ts';
 import { actionFor, buildKeymap, type Action, type Keymap } from './shortcuts/shortcuts.ts';
-import { applyThemeCss, rememberThemeChoice, resolveTheme } from './theme/theme.ts';
+import { applyThemeCss, fontReady, rememberThemeChoice, resolveTheme } from './theme/theme.ts';
 import { trainerConfig, type SongPractice } from './practice/config.ts';
 import { passRange } from './practice/range.ts';
 import { PracticeRecorder, type Finalized } from './practice/recorder.ts';
@@ -382,6 +382,8 @@ export class App {
   welcomeOpen = $state(false);
   helpOpen = $state(false);
   paletteOpen = $state(false);
+  /** Typed after Ctrl+K while the command palette was still loading: it starts with it. */
+  typedAhead = '';
   toast = $state<string | null>(null);
   /** Which Claude songs were opened since the "new" badge started being tracked. */
   private newSongs = $state.raw<NewSongs>({ since: 0, opened: [] });
@@ -571,7 +573,7 @@ export class App {
    * statically, so the shell and library paint before it is parsed and compiled.
    */
   attach(element: HTMLElement): void {
-    this.playerReady = Promise.all([import('./player/AlphaTabPlayer.ts'), this.chosenSoundFont()]).then(
+    this.playerReady = Promise.all([import('./player/AlphaTabPlayer.ts'), this.chosenSoundFont(), fontReady()]).then(
       ([{ AlphaTabPlayer }, soundFont]) =>
         this.setupPlayer(
           new AlphaTabPlayer(element, {
@@ -2344,6 +2346,8 @@ export class App {
   async applyHarmonize(req: HarmonizeRequest, refine: boolean): Promise<boolean> {
     const ed = this.editor;
     if (!ed) return false;
+    const { harmonize, refinePrompt } = await import('./editor/harmonize.ts');
+    if (this.editor !== ed) return false;
     let out;
     try {
       out = harmonize(ed.song, req);
@@ -3055,6 +3059,16 @@ export class App {
       if (e.key === 'Escape') target.blur();
       return;
     }
+    // A window or menu that was asked for and is still loading (Lazy.svelte): the keys are meant for it, not for the player.
+    if (typeof document !== 'undefined' && document.querySelector('[data-on-the-way]')) {
+      const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
+      if (this.paletteOpen && plain) {
+        if (e.key.length === 1) this.typedAhead += e.key;
+        else if (e.key === 'Backspace') this.typedAhead = this.typedAhead.slice(0, -1);
+      }
+      if ((plain && e.key !== 'Tab') || actionFor(this.keymap, e)) e.preventDefault();
+      return;
+    }
     // A modal dialog (settings, new song) or a popup like the bend picker handles its own keys,
     // also when focus fell back to the page (the focused button went away, e.g. a resolved note).
     if (target?.closest('dialog[open], [data-own-keys]') || (typeof document !== 'undefined' && document.querySelector('dialog[open]')))
@@ -3186,6 +3200,7 @@ export class App {
         return;
       case 'palette':
         this.paletteOpen = !this.paletteOpen;
+        this.typedAhead = '';
         return;
       case 'editMode':
         return this.toggleEdit();

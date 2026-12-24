@@ -1,0 +1,88 @@
+<!--
+  What you need while you play, at the right side: mix, progress, band, details. It closes with its button again, Esc
+  or ×. 344 wide, 316 in Edit and Tracks (`narrow`). Only one at a time: that is the screen's job.
+-->
+<script lang="ts">
+  import type { Snippet } from 'svelte';
+  import type { HTMLAttributes } from 'svelte/elements';
+  import IconButton from './IconButton.svelte';
+  import X from './icons/X.svelte';
+
+  let {
+    title,
+    keys,
+    narrow = false,
+    onclose,
+    children,
+    class: cls,
+    ...rest
+  }: Omit<HTMLAttributes<HTMLElement>, 'title'> & {
+    title: string;
+    /** The shortcut that opens and closes it. */
+    keys?: string;
+    narrow?: boolean;
+    onclose: () => void;
+    children: Snippet;
+  } = $props();
+
+  const id = $props.id();
+  function onkeydown(e: KeyboardEvent) {
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    e.preventDefault();
+    e.stopPropagation();
+    onclose();
+  }
+</script>
+
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions: Esc closes it from anything inside. -->
+<aside {...rest} class={['panel', { narrow }, cls]} aria-labelledby={id} data-layer {onkeydown}>
+  <header>
+    <h2 {id}>{title}</h2>
+    <IconButton icon={X} label="Close" {keys} onclick={onclose} />
+  </header>
+  <div class="body">{@render children()}</div>
+</aside>
+
+<style>
+  .panel {
+    display: flex;
+    flex-direction: column;
+    width: 344px;
+    max-width: 100%;
+    min-height: 0;
+    overflow: hidden;
+    border-radius: 14px;
+    background: var(--page);
+  }
+  .narrow {
+    width: 316px;
+  }
+  header {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    height: 52px;
+    padding: 0 8px 0 18px;
+  }
+  h2 {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 700;
+  }
+  .body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 0 18px 18px;
+  }
+  :global(:root:not([data-still])) .panel {
+    animation: slide 160ms ease-out;
+  }
+  @keyframes slide {
+    from {
+      transform: translateX(24px);
+      opacity: 0;
+    }
+  }
+</style>

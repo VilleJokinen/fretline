@@ -1,10 +1,12 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { analyzeChords, analyzeKeys, hasNotesIn, writtenBars, type ChordSpan, type HarmonyVoice, type Range, type SectionKey } from '@fretline/song-core';
   import type { App } from '../app.svelte.ts';
   import { barsOf, type HarmonizeRequest } from '../editor/harmonize.ts';
+  import Button from '../ui/Button.svelte';
+  import Window from '../ui/Window.svelte';
 
   let { app }: { app: App } = $props();
-  let dialog: HTMLDialogElement;
 
   const PRESETS = [
     { label: '3rd', interval: 3 },
@@ -32,12 +34,8 @@
   let step = $state<'form' | 'save'>('form');
   let busy = $state(false);
 
-  $effect(() => {
-    if (app.harmonizeOpen && !dialog.open) {
-      open();
-      dialog.showModal();
-    }
-    if (!app.harmonizeOpen && dialog.open) dialog.close();
+  $effect.pre(() => {
+    if (app.harmonizeOpen) untrack(open);
   });
 
   const song = $derived(app.editSong);
@@ -121,8 +119,7 @@
   const how = (k: SectionKey) => (k.source === 'inferred' ? `guessed, ${pct(k.inferred?.confidence ?? 0)} sure` : k.source === 'section' ? 'saved in the song' : 'the song’s key');
 </script>
 
-<dialog bind:this={dialog} aria-labelledby="harmonize-title" oncancel={() => (app.harmonizeOpen = false)}>
-  <h2 id="harmonize-title">Harmonize</h2>
+<Window title="Harmonize" open={app.harmonizeOpen} width={540} onclose={() => (app.harmonizeOpen = false)}>
   {#if song && step === 'form'}
     <p class="sub">
       A harmony for {sourceName}, {range ? barText([bars.fromBar, bars.toBar]) : 'the whole song (nothing is selected)'}. Experimental.
@@ -192,73 +189,55 @@
 
     <label class="check"><input type="checkbox" bind:checked={chordAware} /> Chord aware: move notes that clash with the chord to a chord tone</label>
     <label class="check"><input type="checkbox" bind:checked={keepPedalTones} /> Keep pedal tones: repeat a low riff note as it is</label>
-
-    <div class="actions">
-      <button onclick={() => (app.harmonizeOpen = false)}>Cancel</button>
-      <button
-        disabled={busy || hasKeyProblem}
-        title="Write the harmony with the app's own rules, then copy a prompt that asks Claude to refine it"
-        onclick={() => void go(false, true).catch(() => {})}>Refine with Claude</button
-      >
-      {#if busyBars.length}
-        <button disabled={busy || hasKeyProblem} onclick={() => void go(true, false)}>Use a new track instead</button>
-        <button class="primary" disabled={busy || hasKeyProblem} onclick={() => void go(false, false)}>Overwrite</button>
-      {:else}
-        <button class="primary" disabled={busy || hasKeyProblem} onclick={() => void go(false, false)}>Harmonize</button>
-      {/if}
-    </div>
   {:else if song && step === 'save'}
     <p>You changed the key or chords. Save them in the song?</p>
     <p class="sub">
       Saved keys and chords stay with the song (and Claude reads them). Otherwise they only steer this harmony.
     </p>
-    <div class="actions">
-      <button onclick={() => (step = 'form')}>Back</button>
-      <button disabled={busy} onclick={() => void go(pending!.newTrack, pending!.refine, false)}>This harmony only</button>
-      <button class="primary" disabled={busy} onclick={() => void go(pending!.newTrack, pending!.refine, true)}>Save in the song</button>
-    </div>
   {/if}
-</dialog>
+  {#snippet buttons()}
+    {#if step === 'form'}
+      <Button kind="plain" onclick={() => (app.harmonizeOpen = false)}>Cancel</Button>
+      <Button
+        disabled={busy || hasKeyProblem}
+        title="Write the harmony with the app's own rules, then copy a prompt that asks Claude to refine it"
+        onclick={() => void go(false, true).catch(() => {})}>Refine with Claude</Button
+      >
+      {#if busyBars.length}
+        <Button disabled={busy || hasKeyProblem} onclick={() => void go(true, false)}>Use a new track instead</Button>
+        <Button kind="main" disabled={busy || hasKeyProblem} onclick={() => void go(false, false)}>Overwrite</Button>
+      {:else}
+        <Button kind="main" disabled={busy || hasKeyProblem} onclick={() => void go(false, false)}>Harmonize</Button>
+      {/if}
+    {:else}
+      <Button kind="plain" onclick={() => (step = 'form')}>Back</Button>
+      <Button disabled={busy} onclick={() => void go(pending!.newTrack, pending!.refine, false)}>This harmony only</Button>
+      <Button kind="main" disabled={busy} onclick={() => void go(pending!.newTrack, pending!.refine, true)}>Save in the song</Button>
+    {/if}
+  {/snippet}
+</Window>
 
 <style>
-  dialog {
-    width: min(540px, 94vw);
-    max-height: 90vh;
-    overflow: auto;
-    padding: 20px 24px;
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    background: var(--surface);
-    color: var(--text);
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.5);
-  }
-  h2 {
-    margin: 0 0 4px;
-    font-size: 17px;
-  }
   .sub,
   .how {
     margin: 4px 0;
-    color: var(--text-dim);
+    color: var(--dim);
     font-size: 13px;
   }
   .warn {
     margin: 6px 0 0;
     font-size: 13px;
-    color: var(--warn, #e0a030);
+    color: var(--ink);
   }
   fieldset {
     margin: 10px 0 0;
-    padding: 8px 10px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
+    padding: 8px 0;
+    border: 0;
   }
   legend {
     padding: 0 4px;
     font-size: 12px;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .row {
     display: flex;
@@ -266,9 +245,10 @@
     gap: 6px;
     margin: 4px 0;
   }
-  button.on {
-    background: var(--accent, #4a8);
-    color: var(--accent-text, #fff);
+  button.on,
+  button.on:hover:not(:disabled) {
+    background: var(--ink);
+    color: var(--on-ink);
   }
   label.inline {
     display: flex;
@@ -285,15 +265,6 @@
     gap: 8px;
     margin-top: 10px;
     font-size: 13px;
-  }
-  input:not([type='checkbox']),
-  select {
-    color: var(--text);
-    background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 4px 8px;
-    font: inherit;
   }
   details {
     margin-top: 10px;
@@ -316,13 +287,6 @@
     width: 5.5em;
   }
   .chords input.guess {
-    color: var(--text-dim);
-  }
-  .actions {
-    margin-top: 14px;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    justify-content: flex-end;
+    color: var(--dim);
   }
 </style>

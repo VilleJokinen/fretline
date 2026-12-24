@@ -236,13 +236,10 @@
     margin: 0;
   }
   .dim {
-    color: var(--text-dim);
+    color: var(--dim);
     font-weight: 400;
   }
   .bad {
-    color: var(--danger);
-  }
-  .danger {
     color: var(--danger);
   }
   .mono {

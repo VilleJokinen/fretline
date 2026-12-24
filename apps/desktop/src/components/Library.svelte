@@ -3,12 +3,26 @@
   import BackupNotice from './BackupNotice.svelte';
   import { parseQuery, practicedLabel, type SongEntry } from '../library/library.ts';
   import { LIBRARY_SORTS, type LibrarySort } from '../settings/settings.ts';
-  import TagsDialog from './TagsDialog.svelte';
+  import Lazy from './Lazy.svelte';
+  import { tagsDialog } from './onDemand.ts';
   import { contextMenu } from '../menus/trigger.ts';
   import { libraryBackgroundMenu, songRowMenu, SORT_LABELS, type LibraryMenuHost } from '../menus/library.ts';
   import { bandName } from '../shared/shared.svelte.ts';
   import { ago } from '../shared/activity.ts';
   import { escapeCloses, focusAfterDialog } from '../platform/focus.ts';
+  import CaretDown from '../ui/icons/CaretDown.svelte';
+  import Copy from '../ui/icons/Copy.svelte';
+  import DotsThreeVertical from '../ui/icons/DotsThreeVertical.svelte';
+  import LinkSimple from '../ui/icons/LinkSimple.svelte';
+  import Note from '../ui/icons/Note.svelte';
+  import PencilSimple from '../ui/icons/PencilSimple.svelte';
+  import Plus from '../ui/icons/Plus.svelte';
+  import ShareNetwork from '../ui/icons/ShareNetwork.svelte';
+  import SignOut from '../ui/icons/SignOut.svelte';
+  import Trash from '../ui/icons/Trash.svelte';
+  import UsersThree from '../ui/icons/UsersThree.svelte';
+  import X from '../ui/icons/X.svelte';
+  import Avatar from '../ui/Avatar.svelte';
 
   let { app }: { app: App } = $props();
 
@@ -170,7 +184,7 @@
 <svelte:window onpointerdown={onWindowDown} />
 
 {#snippet more(e: SongEntry)}
-  <button class="ghost row-more" title="More actions" aria-label="More actions for {e.title}" aria-haspopup="menu" onclick={(ev) => openRowMenu(e, ev.currentTarget)}>⋮</button>
+  <button class="ghost row-more" title="More actions" aria-label="More actions for {e.title}" aria-haspopup="menu" onclick={(ev) => openRowMenu(e, ev.currentTarget)}><DotsThreeVertical size={18} /></button>
 {/snippet}
 
 <aside class="library" aria-label="Library">
@@ -178,7 +192,7 @@
     <input type="search" placeholder="Search songs" bind:value={app.query} aria-label="Search songs" />
     <button onclick={() => app.pickFile()} title="Import a file (Ctrl+O)">Import</button>
     {#if app.settings.display.tabEditor}
-      <button class="new" onclick={() => app.run('newSong')} title="New song (Ctrl+N)" aria-label="New song">+</button>
+      <button class="new" onclick={() => app.run('newSong')} title="New song (Ctrl+N)" aria-label="New song"><Plus size={13} /></button>
     {/if}
   </div>
   <div class="tools">
@@ -198,10 +212,10 @@
       <div class="tags-box" bind:this={tagsBox} use:escapeCloses={{ open: () => tagsOpen, close: () => (tagsOpen = false) }}>
         <button class="tags-button" class:on={activeTags.length > 0} aria-expanded={tagsOpen} aria-haspopup="true" onclick={toggleTags}>
           Tags{activeTags.length ? ` · ${activeTags.length}` : ''}
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+          <CaretDown size={11} />
         </button>
         {#if tagsOpen}
-          <div class="tags-pop" data-layer role="group" aria-label="Filter by tag">
+          <div class="tags-pop float" data-layer role="group" aria-label="Filter by tag">
             {#if app.tags.length > 8}
               <input type="search" placeholder="Find a tag" aria-label="Find a tag" bind:value={tagFind} />
             {/if}
@@ -229,7 +243,7 @@
   {#if activeTags.length}
     <div class="chips" role="group" aria-label="Active tag filters">
       {#each app.tags.filter((t) => activeTags.includes(t.tag.toLowerCase())) as t (t.tag.toLowerCase())}
-        <button class="chip" onclick={() => app.toggleTag(t.tag)} aria-label="Remove tag filter {t.tag}">#{t.tag} ×</button>
+        <button class="chip" onclick={() => app.toggleTag(t.tag)} aria-label="Remove tag filter {t.tag}">#{t.tag} <X size={10} /></button>
       {/each}
     </div>
   {/if}
@@ -271,10 +285,10 @@
             {@const hidden = app.shared.members.length - shown.length}
             <span class="members" aria-label="{app.shared.online.length} online{hidden ? `, ${hidden} more offline` : ''}">
               {#each shown as m (m.id)}
-                <span class="av" style:background={m.color} title={m.name}>{(m.name || '?').slice(0, 1).toUpperCase()}</span>
+                <Avatar name={m.name || '?'} color={m.color} size={18} />
               {/each}
               {#if hidden > 0}
-                <span class="av more" title="{hidden} offline">+{hidden}</span>
+                <span class="more" title="{hidden} offline">+{hidden}</span>
               {/if}
             </span>
             <span class="conn {app.shared.state}" role="img" aria-label={dotLabel[app.shared.state]} title={dotLabel[app.shared.state]}></span>
@@ -291,12 +305,12 @@
           {:else}
             {#if open && app.shared.state}
               <button class="ghost" title="Notes on bars" aria-label="Notes for {e.title}" onclick={() => app.shared.showNotes()}
-                >✎{app.shared.openNotes.length ? app.shared.openNotes.length : ''}</button
+                ><Note size={15} />{app.shared.openNotes.length ? app.shared.openNotes.length : ''}</button
               >
             {/if}
-            <button class="ghost quick" title="Invite link" aria-label="Share link for {e.title}" onclick={() => void app.shared.invite(e.id)}>⇪</button>
-            <button class="ghost quick" title="Make a copy in your library" aria-label="Make a copy of {e.title}" onclick={() => void app.shared.copy(e.id)}>⧉</button>
-            <button class="ghost quick" title={rec?.role === 'owner' ? 'Delete this shared song for everyone' : 'Leave this shared song'} aria-label="Leave {e.title}" onclick={() => (leaving = e.id)}>×</button>
+            <button class="ghost quick" title="Invite link" aria-label="Share link for {e.title}" onclick={() => void app.shared.invite(e.id)}><LinkSimple size={15} /></button>
+            <button class="ghost quick" title="Make a copy in your library" aria-label="Make a copy of {e.title}" onclick={() => void app.shared.copy(e.id)}><Copy size={15} /></button>
+            <button class="ghost quick" title={rec?.role === 'owner' ? 'Delete this shared song for everyone' : 'Leave this shared song'} aria-label="Leave {e.title}" onclick={() => (leaving = e.id)}>{#if rec?.role === 'owner'}<Trash size={15} />{:else}<SignOut size={15} />{/if}</button>
           {/if}
         </span>
         {@render more(e)}
@@ -308,8 +322,8 @@
         <li class="empty start band-start">
           <span>Write and practise songs with your band: everyone edits the same tab live and hears each other's takes.</span>
           <span class="start-actions">
-            {#if pick}<button onclick={() => app.shared.start(pick)} title="Share “{pick.title}” with your band">Share a song…</button>{/if}
-            <button onclick={() => (app.shared.joinOpen = true)}>Join with a link…</button>
+            {#if pick}<button class="ghost" onclick={() => app.shared.start(pick)} title="Share “{pick.title}” with your band">Share a song…</button>{/if}
+            <button class="ghost" onclick={() => (app.shared.joinOpen = true)}>Join with a link…</button>
           </span>
         </li>
       {/if}
@@ -362,16 +376,16 @@
           </span>
           {#if e.difficulty}
             <span class="dots" title="Difficulty {e.difficulty}/5" role="img" aria-label="Difficulty {e.difficulty} of 5"
-              >{'●'.repeat(e.difficulty)}{'○'.repeat(5 - e.difficulty)}</span
+              >{#each { length: 5 }, i (i)}<i class:full={i < e.difficulty}></i>{/each}</span
             >
           {/if}
         </button>
         {#if e.source === 'imported'}
           <span class="actions">
-            <button class="ghost quick" title="Rename (or double-click the song)" aria-label="Rename {e.title}" onclick={() => startRename(e)}>✎</button>
-            {#if app.library.saveBundle}<button class="ghost quick" title="Share as one .fretline file, with its takes" aria-label="Share {e.title}" onclick={() => void app.openShare(e)}>⇪</button>{/if}
-            {#if e.format === 'json'}<button class="ghost quick" title="Make shared: edit it together online" aria-label="Make {e.title} shared" onclick={() => void makeShared(e)}>⇄</button>{/if}
-            <button class="ghost quick" title="Remove from library" aria-label="Remove {e.title} from library" onclick={() => app.removeSong(e)}>×</button>
+            <button class="ghost quick" title="Rename (or double-click the song)" aria-label="Rename {e.title}" onclick={() => startRename(e)}><PencilSimple size={15} /></button>
+            {#if app.library.saveBundle}<button class="ghost quick" title="Share as one .fretline file, with its takes" aria-label="Share {e.title}" onclick={() => void app.openShare(e)}><ShareNetwork size={15} /></button>{/if}
+            {#if e.format === 'json'}<button class="ghost quick" title="Make shared: edit it together online" aria-label="Make {e.title} shared" onclick={() => void makeShared(e)}><UsersThree size={15} /></button>{/if}
+            <button class="ghost quick" title="Remove from library" aria-label="Remove {e.title} from library" onclick={() => app.removeSong(e)}><Trash size={15} /></button>
           </span>
         {/if}
         {@render more(e)}
@@ -396,15 +410,14 @@
     </div>
   {/if}
 </aside>
-<TagsDialog {app} bind:entry={tagging} />
+<Lazy when={!!tagging} keep soon undo={() => (tagging = null)} load={tagsDialog} props={{ app, entry: tagging, onClose: () => (tagging = null) }} />
 
 <style>
   .library {
     display: flex;
     flex-direction: column;
     min-height: 0;
-    background: var(--surface);
-    border-right: 1px solid var(--border);
+    background: var(--frame);
   }
   .head {
     display: flex;
@@ -417,25 +430,25 @@
     justify-content: space-between;
     gap: 4px 8px;
     padding: 10px 12px;
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--line);
     font-size: 12px;
-    color: var(--text-dim);
+    color: var(--dim);
     font-variant-numeric: tabular-nums;
   }
   .streak.met {
-    color: var(--text);
+    color: var(--ink);
     font-weight: 600;
   }
   .goal .meter {
     flex-basis: 100%;
     height: 4px;
     border-radius: 2px;
-    background: var(--border);
+    background: var(--key2);
     overflow: hidden;
   }
   .goal .fill {
     height: 100%;
-    background: var(--section);
+    background: var(--ink);
   }
   input {
     flex: 1;
@@ -444,7 +457,7 @@
   ul {
     list-style: none;
     margin: 0;
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--line);
     padding: 4px;
     overflow: auto;
     flex: 1;
@@ -452,13 +465,13 @@
   li {
     position: relative;
     display: flex;
-    border-radius: 6px;
+    border-radius: 9px;
     /* Large libraries: skip layout and paint of rows outside the viewport. */
     content-visibility: auto;
     contain-intrinsic-size: auto 52px;
   }
   li.active {
-    background: var(--surface2);
+    background: var(--key);
   }
   .row {
     flex: 1;
@@ -472,7 +485,7 @@
     min-width: 0;
   }
   .row:hover {
-    background: var(--surface2);
+    background: var(--key);
   }
   .text {
     display: flex;
@@ -487,21 +500,28 @@
   }
   .meta {
     font-size: 12px;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .dots {
     margin-left: auto;
     flex: none;
-    font-size: 8px;
-    letter-spacing: 1px;
-    color: var(--text-dim);
+    display: flex;
+    gap: 2px;
+  }
+  .dots i {
+    width: 4px;
+    height: 4px;
+    border: 1px solid var(--dim);
+    border-radius: 50%;
+  }
+  .dots .full {
+    background: var(--dim);
   }
   .row-more {
     flex: none;
     width: 24px;
     padding: 0;
-    color: var(--text-dim);
-    font-size: 16px;
+    color: var(--dim);
   }
   .actions {
     position: absolute;
@@ -511,8 +531,8 @@
     display: flex;
     gap: 2px;
     opacity: 0;
-    background: var(--surface2);
-    border-radius: 6px;
+    background: var(--key);
+    border-radius: 9px;
   }
   /* These appear under the pointer. Narrow, so that a click in the middle of the row still opens the song. */
   @media (hover: hover) {
@@ -557,13 +577,6 @@
     gap: 4px;
     height: 100%;
   }
-  .tags-button svg {
-    width: 16px;
-    height: 16px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-  }
   .tags-pop {
     position: absolute;
     top: calc(100% + 4px);
@@ -571,10 +584,6 @@
     z-index: 20;
     width: 240px;
     padding: 8px;
-    background: var(--surface);
-    border: 1px solid var(--control-border);
-    border-radius: 10px;
-    box-shadow: 0 12px 32px rgb(0 0 0 / 0.4);
   }
   .tags-pop input[type='search'] {
     width: 100%;
@@ -595,12 +604,12 @@
   }
   .tag-row:hover,
   .tag-row.on {
-    background: var(--surface2);
+    --dim: var(--ink);
+    background: var(--key2);
   }
   .tag-row input {
     flex: none;
     margin: 0;
-    accent-color: var(--section);
   }
   .tag-name {
     flex: 1;
@@ -612,7 +621,7 @@
   .none,
   .tags-foot {
     font-size: 12px;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .none {
     margin: 6px;
@@ -624,7 +633,7 @@
     gap: 8px;
     margin-top: 4px;
     padding: 6px 6px 0;
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--line);
   }
   .tags-foot button {
     padding: 2px 6px;
@@ -640,8 +649,7 @@
     padding: 1px 10px;
     border-radius: 12px;
     font-size: 12px;
-    border-color: var(--section);
-    background: color-mix(in srgb, var(--section) 14%, var(--surface));
+    background: var(--key2);
   }
   .sr {
     position: absolute;
@@ -656,7 +664,7 @@
     padding: 0;
     background: none;
     border: none;
-    color: var(--text);
+    color: var(--ink);
     text-decoration: underline;
   }
   .group {
@@ -667,7 +675,7 @@
     font-size: 12px;
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .group button {
     padding: 1px 8px;
@@ -689,42 +697,36 @@
     flex: none;
     margin-left: auto;
   }
-  .av {
-    width: 18px;
-    height: 18px;
+  /* One lies on the next: a line of the list's own colour parts them. */
+  .members > * + :global(*) {
     margin-left: -4px;
-    border-radius: 50%;
-    border: 1px solid var(--surface);
-    font-size: 10px;
-    line-height: 16px;
-    text-align: center;
-    color: #000;
+    box-shadow: 0 0 0 1.5px var(--frame);
   }
-  .av.more {
-    width: auto;
-    min-width: 18px;
-    padding: 0 4px;
-    box-sizing: border-box;
-    background: var(--surface-2, #555);
-    color: var(--text, #fff);
+  .more {
+    padding: 0 5px;
+    border-radius: 9px;
+    background: var(--key2);
+    color: var(--ink);
+    font-size: 12px;
+    line-height: 18px;
   }
   .conn {
     flex: none;
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: #888;
+    background: var(--field);
   }
   .conn.online {
-    background: #3fb950;
+    background: var(--ink);
   }
   .conn.connecting {
-    background: #d9a21b;
+    background: var(--dim);
   }
   .empty,
   .hint {
     padding: 16px 8px;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .start {
     flex-direction: column;
@@ -736,12 +738,6 @@
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
-  }
-  .start .primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--accent-text);
-    font-weight: 600;
   }
   .small-hint {
     font-size: 12px;
@@ -773,20 +769,20 @@
     padding: 6px 8px 0;
     font-size: 12px;
     font-weight: 600;
-    color: var(--text);
+    color: var(--ink);
   }
   .band-head .dim {
     font-weight: 400;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .badge {
     display: inline-block;
     margin-right: 6px;
     padding: 0 5px;
     border-radius: 6px;
-    background: var(--accent);
-    color: var(--accent-text);
-    font-size: 10px;
+    background: var(--ink);
+    color: var(--on-ink);
+    font-size: 12px;
     font-weight: 600;
     line-height: 15px;
     vertical-align: 1px;
@@ -798,7 +794,7 @@
     height: 7px;
     margin-right: 6px;
     border-radius: 50%;
-    background: var(--accent);
+    background: var(--ink);
     vertical-align: 1px;
   }
   /* The editor has no phone layout. */

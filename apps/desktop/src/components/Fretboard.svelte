@@ -7,6 +7,7 @@
   import type { FretRange } from '../views/fretboardGeometry.ts';
   import { beatsAt, rangeAt } from '../views/fretboardState.ts';
   import type { NoteTrack } from '../views/noteTrack.ts';
+  import X from '../ui/icons/X.svelte';
 
   let { app }: { app: App } = $props();
 
@@ -69,7 +70,7 @@
   function colors(): FretboardColors {
     const cs = getComputedStyle(document.documentElement);
     const v = (n: string) => cs.getPropertyValue(n).trim();
-    return { bg: v('--surface'), line: v('--border'), text: v('--text'), dim: v('--text-dim') };
+    return { bg: v('--frame'), line: v('--line'), text: v('--ink'), dim: v('--dim') };
   }
 
   function describe(t: NoteTrack, cur: number, next: number): string {
@@ -146,7 +147,7 @@
       onclick={() => app.updateSettings((s) => (s.display.fretboardFlip = !s.display.fretboardFlip))}
       title="Lowest string on top, as you look down at the guitar">Player's view</button
     >
-    <button class="ghost" onclick={() => app.run('fretboard')} title="Close ({key})" aria-label="Close fretboard">×</button>
+    <button class="ghost" onclick={() => app.run('fretboard')} title="Close ({key})" aria-label="Close fretboard"><X size={14} /></button>
   </header>
   <div class="plot" bind:this={wrap}>
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (the keyboard enters frets directly) -->
@@ -164,8 +165,8 @@
     flex: 0 0 auto;
     display: flex;
     flex-direction: column;
-    border-top: 1px solid var(--border);
-    background: var(--surface);
+    border-top: 1px solid var(--line);
+    background: var(--frame);
   }
   header {
     display: flex;
@@ -178,7 +179,7 @@
     flex: 1;
     font-size: 12px;
     font-weight: 600;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .plot {
     height: 150px;
@@ -200,11 +201,11 @@
   .empty {
     margin: 0;
     padding: 24px 12px;
-    color: var(--text-dim);
+    color: var(--dim);
     font-size: 13px;
   }
   button[aria-pressed='true'] {
-    background: var(--surface2);
-    color: var(--text);
+    background: var(--key);
+    color: var(--ink);
   }
 </style>

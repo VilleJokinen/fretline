@@ -1,16 +1,20 @@
 <script lang="ts">
   import { BASS_TUNINGS, bassPresetFor, bassPresetNames, GUITAR_TUNINGS, LIMITS, STRING_COUNTS, firstAscendingString, parsePitch, type Track } from '@fretline/song-core';
   import type { App } from '../app.svelte.ts';
+  import Minus from '../ui/icons/Minus.svelte';
+  import Plus from '../ui/icons/Plus.svelte';
+  import Button from '../ui/Button.svelte';
+  import Window from '../ui/Window.svelte';
 
   let { app }: { app: App } = $props();
-  let dialog: HTMLDialogElement;
   let keep = $state<'pitches' | 'frets'>('pitches');
 
-  $effect(() => {
-    if (app.trackSetupOpen && !dialog.open) dialog.showModal();
-    if (!app.trackSetupOpen && dialog.open) dialog.close();
-  });
-
+  const ADD = [
+    ['guitar', 'Add guitar'],
+    ['bass', 'Add bass'],
+    ['drums', 'Add drums'],
+    ['keys', 'Add keys'],
+  ] as const;
   const song = $derived(app.editSong);
   const editing = $derived(song?.tracks[app.editTrack]?.id);
   const fretted = (t: Track) => t.kind === 'guitar' || t.kind === 'bass';
@@ -75,8 +79,7 @@
   }
 </script>
 
-<dialog bind:this={dialog} aria-labelledby="tracks-title" oncancel={() => (app.trackSetupOpen = false)}>
-  <h2 id="tracks-title">Track setup</h2>
+<Window title="Track setup" open={app.trackSetupOpen} width={640} onclose={() => (app.trackSetupOpen = false)}>
   <p class="sub">Changes apply right away; Ctrl+Z in the editor undoes them.</p>
   {#if song}
     <ul>
@@ -125,8 +128,8 @@
                     <input aria-label="{t.name} string {k + 1}" maxlength="4" bind:value={custom.pitches[k]} />
                   </label>
                 {/each}
-                <button type="button" aria-label="Add string" title="Add a string" onclick={() => addString(t, 1)}>+</button>
-                <button type="button" aria-label="Remove string" title="Remove the lowest string" onclick={() => addString(t, -1)}>−</button>
+                <button type="button" aria-label="Add string" title="Add a string" onclick={() => addString(t, 1)}><Plus size={14} /></button>
+                <button type="button" aria-label="Remove string" title="Remove the lowest string" onclick={() => addString(t, -1)}><Minus size={14} /></button>
               </div>
               <label class="tname">
                 Name (optional)
@@ -142,42 +145,30 @@
         </li>
       {/each}
     </ul>
-    <fieldset>
+    <fieldset class="card">
       <legend>When the tuning changes</legend>
       <label><input type="radio" bind:group={keep} value="pitches" /> Keep the pitches (frets move)</label>
       <label><input type="radio" bind:group={keep} value="frets" /> Keep the frets (the tab stays, the sound changes)</label>
     </fieldset>
   {/if}
-  <div class="actions">
-    <button disabled={(song?.tracks.length ?? 0) >= LIMITS.maxTracks} onclick={() => app.runEdit({ kind: 'addTrack', trackKind: 'guitar' })}>Add guitar</button>
-    <button disabled={(song?.tracks.length ?? 0) >= LIMITS.maxTracks} onclick={() => app.runEdit({ kind: 'addTrack', trackKind: 'bass' })}>Add bass</button>
-    <button disabled={(song?.tracks.length ?? 0) >= LIMITS.maxTracks} onclick={() => app.runEdit({ kind: 'addTrack', trackKind: 'drums' })}>Add drums</button>
-    <button disabled={(song?.tracks.length ?? 0) >= LIMITS.maxTracks} onclick={() => app.runEdit({ kind: 'addTrack', trackKind: 'keys' })}>Add keys</button>
+  {#snippet buttons()}
+    {#each ADD as [kind, word] (kind)}
+      <Button disabled={(song?.tracks.length ?? 0) >= LIMITS.maxTracks} onclick={() => app.runEdit({ kind: 'addTrack', trackKind: kind })}>{word}</Button>
+    {/each}
     <span class="spacer"></span>
-    <button onclick={() => (app.trackSetupOpen = false)}>Done</button>
-  </div>
-</dialog>
+    <Button onclick={() => (app.trackSetupOpen = false)}>Done</Button>
+  {/snippet}
+</Window>
 
 <style>
-  dialog {
-    width: min(640px, 94vw);
-    max-height: min(600px, 90vh);
-    padding: 20px 24px;
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    background: var(--surface);
-    color: var(--text);
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.5);
-  }
-  h2 {
-    margin: 0 0 4px;
-    font-size: 17px;
+  /* Inside the card, not across its edge. */
+  legend {
+    float: left;
+    padding: 0;
   }
   .sub {
     margin: 0;
-    color: var(--text-dim);
+    color: var(--dim);
     font-size: 13px;
   }
   ul {
@@ -192,7 +183,7 @@
     justify-self: center;
   }
   .dot.on {
-    background: var(--accent);
+    background: var(--ink);
   }
   li {
     display: grid;
@@ -200,7 +191,7 @@
     align-items: center;
     gap: 8px;
     padding: 6px 0;
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--line);
   }
   .name {
     min-width: 0;
@@ -224,7 +215,7 @@
     flex-direction: column;
     gap: 2px;
     font-size: 12px;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .strings input {
     width: 3.6em;
@@ -233,7 +224,7 @@
     margin: 0;
     min-height: 1.2em;
     font-size: 12px;
-    color: var(--error, #e5484d);
+    color: var(--danger);
   }
   .row {
     display: flex;
@@ -244,11 +235,11 @@
     gap: 2px;
   }
   .count button[aria-pressed='true'] {
-    background: var(--accent, #3b82f6);
-    color: #fff;
+    background: var(--ink);
+    color: var(--on-ink);
   }
   .kind {
-    color: var(--text-dim);
+    color: var(--dim);
     font-size: 13px;
   }
   .capo {
@@ -256,7 +247,7 @@
     align-items: center;
     gap: 4px;
     font-size: 13px;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .capo input {
     width: 3.5em;
@@ -264,17 +255,13 @@
   fieldset {
     margin: 12px 0 0;
     padding: 8px 12px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
     font-size: 13px;
     display: flex;
     flex-direction: column;
     gap: 4px;
-  }
-  .actions {
-    margin-top: 14px;
-    display: flex;
-    gap: 8px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--key);
   }
   .spacer {
     flex: 1;

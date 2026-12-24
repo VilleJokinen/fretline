@@ -1,22 +1,17 @@
 <script lang="ts">
   import type { App } from '../app.svelte.ts';
   import { PRODUCT_NAME } from '../product.ts';
+  import Button from '../ui/Button.svelte';
+  import Window from '../ui/Window.svelte';
 
   let { app }: { app: App } = $props();
-  let dialog: HTMLDialogElement;
-
-  $effect(() => {
-    if (app.shareEntry && !dialog.open) dialog.showModal();
-    if (!app.shareEntry && dialog.open) dialog.close();
-  });
 
   const sum = $derived(app.shareSummary);
   const mb = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${Math.round(n / 1e6)} MB` : `${Math.max(1, Math.round(n / 1e3))} kB`);
   const dur = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
 </script>
 
-<dialog bind:this={dialog} aria-labelledby="share-title" oncancel={() => (app.shareEntry = null)}>
-  <h2 id="share-title">Share {app.shareEntry?.title}</h2>
+<Window title="Share {app.shareEntry?.title ?? ''}" open={!!app.shareEntry} width={440} onclose={() => (app.shareEntry = null)}>
   <p class="sub">
     Saves one <code>.fretline</code> file to your export folder. Anyone with {PRODUCT_NAME} can import it like any other song file.
     {#if app.library.saveExport}
@@ -66,32 +61,16 @@
       <span class="dim">{b.clips.clips.length === 1 ? '1 clip' : `${b.clips.clips.length} clips`} · {mb(b.bytes)}</span>
     </label>
   {/if}
-  <div class="actions">
-    <button onclick={() => (app.shareEntry = null)}>Cancel</button>
-    <button class="primary" disabled={app.shareBusy} onclick={() => void app.shareSong()}>{app.shareBusy ? 'Saving…' : 'Share'}</button>
-  </div>
-</dialog>
+  {#snippet buttons()}
+    <Button kind="plain" onclick={() => (app.shareEntry = null)}>Cancel</Button>
+    <Button kind="main" busy={app.shareBusy} busyWord="Saving" onclick={() => void app.shareSong()}>Share</Button>
+  {/snippet}
+</Window>
 
 <style>
-  dialog {
-    width: min(440px, 94vw);
-    padding: 20px 24px;
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    background: var(--surface);
-    color: var(--text);
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.5);
-  }
-  h2 {
-    margin: 0 0 6px;
-    font-size: 17px;
-    overflow-wrap: anywhere;
-  }
   .sub {
     margin: 0;
-    color: var(--text-dim);
+    color: var(--dim);
     font-size: 13px;
   }
   .none {
@@ -118,7 +97,8 @@
     background: none;
     border: 0;
     padding: 0;
-    color: var(--accent);
+    color: var(--ink);
+    text-decoration: underline;
     font-size: 12px;
     cursor: pointer;
   }
@@ -130,15 +110,14 @@
     margin-top: 6px;
     max-height: 240px;
     overflow-y: auto;
-    border: 1px solid var(--border);
-    border-radius: 8px;
     padding: 4px 10px 8px;
+    border-radius: 12px;
+    background: var(--key);
   }
   .track {
     margin-top: 8px;
     font-size: 12px;
-    color: var(--text-dim);
-    text-transform: uppercase;
+    color: var(--dim);
     letter-spacing: 0.04em;
   }
   .check {
@@ -153,23 +132,11 @@
     overflow-wrap: anywhere;
   }
   .dim {
-    color: var(--text-dim);
+    color: var(--dim);
     font-size: 12px;
     white-space: nowrap;
   }
   .size {
     margin-top: 10px;
-  }
-  .actions {
-    margin-top: 18px;
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-  }
-  .primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--accent-text);
-    font-weight: 600;
   }
 </style>

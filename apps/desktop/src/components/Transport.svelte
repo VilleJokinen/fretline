@@ -6,6 +6,17 @@
   import Tracks from './Tracks.svelte';
   import { passesToNext } from '../practice/speedTrainer.ts';
   import { bindingLabel, DEFAULT_SHORTCUTS, type Action } from '../shortcuts/shortcuts.ts';
+  import ChartBar from '../ui/icons/ChartBar.svelte';
+  import Headphones from '../ui/icons/Headphones.svelte';
+  import Metronome from '../ui/icons/Metronome.svelte';
+  import Minus from '../ui/icons/Minus.svelte';
+  import Pause from '../ui/icons/Pause.svelte';
+  import Play from '../ui/icons/Play.svelte';
+  import Plus from '../ui/icons/Plus.svelte';
+  import Record from '../ui/icons/Record.svelte';
+  import Repeat from '../ui/icons/Repeat.svelte';
+  import Stop from '../ui/icons/Stop.svelte';
+  import Timer from '../ui/icons/Timer.svelte';
 
   let { app }: { app: App } = $props();
 
@@ -61,14 +72,14 @@
     <div class="group">
       <button class="play" onclick={() => app.playPause()} title={tip(app.playing ? 'Pause' : 'Play', 'playPause')} disabled={!app.score || !app.soundFontReady}>
         {#if app.playing}
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg>
+          <Pause size={16} />
         {:else}
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l12-7z" /></svg>
+          <Play size={16} />
         {/if}
         <span class="sr">{app.playing ? 'Pause' : 'Play'}</span>
       </button>
       <button class="icon tall" onclick={() => app.stop()} title={tip('Stop and return', 'stop')} disabled={!app.score}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1" /></svg>
+        <Stop size={15} />
         <span class="sr">Stop</span>
       </button>
     </div>
@@ -80,14 +91,14 @@
     <span class="cap">Loop &amp; speed</span>
     <div class="group inner">
     <button class="loop" class:on={app.loop?.enabled} aria-pressed={!!app.loop?.enabled} onclick={() => app.toggleLoop()} title={tip('Toggle loop', 'loopToggle')} disabled={!app.score}>
-      <svg class="line" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2l4 4-4 4" /><path d="M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4" /><path d="M21 13v1a4 4 0 0 1-4 4H3" /></svg>
+      <Repeat size={18} />
       <span class="clip name">{#if loopName && app.loop?.enabled}{loopName.name}{#if loopName.bars}<span class="long">{` · ${loopName.bars}`}</span>{/if}{:else}Loop{#if loopName}<span class="picked">{` ${loopName.name.replace(/^Bar/, 'bar')}`}</span>{/if}{/if}</span>
     </button>
 
     <div class="group speed" role="group" aria-label="Speed" title="Speed (↑/↓ ±5 %, Shift ±1 %)">
-      <button class="ghost" onclick={() => app.setSpeed(app.speed - 0.05)} aria-label="Slower">−</button>
+      <button class="ghost" onclick={() => app.setSpeed(app.speed - 0.05)} aria-label="Slower"><Minus size={14} /></button>
       <span class="value"><strong>{Math.round(app.speed * 100)} %</strong> <small>{app.effectiveBpm() || '–'} BPM</small></span>
-      <button class="ghost" onclick={() => app.setSpeed(app.speed + 0.05)} aria-label="Faster">+</button>
+      <button class="ghost" onclick={() => app.setSpeed(app.speed + 0.05)} aria-label="Faster"><Plus size={14} /></button>
     </div>
 
     <button class="extra" class:on={!!app.trainer} aria-pressed={!!app.trainer} onclick={() => app.toggleTrainer()} title={trainerTip} disabled={!app.score}>
@@ -143,9 +154,7 @@
         title={tip('Count-in', 'countIn')}
         aria-label="Count-in"
       >
-        <svg viewBox="0 0 24 24" aria-hidden="true"
-          ><circle cx="12" cy="13" r="8" fill="none" stroke="currentColor" stroke-width="2" /><path d="M11 2h2v3h-2zM11 8h2v5.5l3 2-1.1 1.6L11 14.5z" /></svg
-        >
+        <Timer size={18} on={app.settings.practice.countIn} />
       </button>
       <button
         class="icon"
@@ -155,9 +164,7 @@
         title={tip('Metronome', 'metronome')}
         aria-label="Metronome"
       >
-        <svg viewBox="0 0 24 24" aria-hidden="true"
-          ><path d="M9.2 3h5.6l4.4 18H4.8zm1.5 2-3.4 14h9.4l-1-4.1-3.1-3.3 1.4-1.4 1.3 1.3-1.7-6.5z" /><path d="m12.3 13.3 6.3-8.9 1.6 1.2-6.3 8.9z" /></svg
-        >
+        <Metronome size={18} on={app.settings.practice.metronome} />
       </button>
       <button
         class="icon"
@@ -167,9 +174,7 @@
         title={tip('Play along: mute my part', 'myPart')}
         aria-label="Play along (mute my part)"
       >
-        <svg viewBox="0 0 24 24" aria-hidden="true"
-          ><path d="M12 3a8 8 0 0 0-8 8v6a3 3 0 0 0 3 3h1v-8H6v-1a6 6 0 0 1 12 0v1h-2v8h1a3 3 0 0 0 3-3v-6a8 8 0 0 0-8-8z" /></svg
-        >
+        <Headphones size={18} on={app.myPartMuted} />
       </button>
     </div>
     </div>
@@ -194,18 +199,19 @@
         title={tip('Practice stats', 'stats')}
         aria-label="Practice stats"
       >
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16v-2H4zM5 16h3V9H5zm5.5 0h3V4h-3zm5.5 0h3v-5h-3z" /></svg>
+        <ChartBar size={18} on={app.statsOpen} />
       </button>
       {#if app.rec}
         <button
           class="icon"
-          class:live={app.rec.status === 'recording'}
+          class:on={app.rec.status === 'recording'}
+          class:live={app.rec.status === 'recording' && app.mode !== 'tracks'}
           disabled={app.rec.status === 'saving' || app.rec.status === 'starting'}
           onclick={() => void app.toggleRecording()}
           title={tip(app.rec.status === 'recording' ? 'Stop recording' : `Record ${app.mixer[app.rec.armed]?.name ?? 'a take'}`, 'record')}
           aria-label={app.rec.status === 'recording' ? 'Stop recording' : 'Record'}
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6" /></svg>
+          <Record size={18} />
         </button>
       {/if}
     </div>
@@ -214,7 +220,8 @@
 
     <div class="readout" aria-label="Position">
       <span class="long">Bar {app.score ? app.bar + 1 : '–'}{tl ? ` / ${tl.bars.length}` : ''} ·</span>
-      <span class="time">{time}</span>
+      <!-- Equal-width digits would put a gap on both sides of the colon. -->
+      <span class="time">{#each time.split(':') as part, i (i)}{#if i}<span class="colon">:</span>{/if}{part}{/each}</span>
     </div>
 
     {#if app.practiceMode}
@@ -226,13 +233,13 @@
 </footer>
 
 <style>
-  .live svg {
-    color: var(--danger);
+  /* Tracks has a Stop button of its own, and only that is red. */
+  .live {
+    color: var(--record);
   }
   .transport {
     padding: 8px 12px 10px;
-    background: var(--surface);
-    border-top: 1px solid var(--border);
+    background: var(--frame);
   }
   .row {
     display: flex;
@@ -257,20 +264,18 @@
   }
   .cap {
     padding-left: 2px;
-    font-size: 10px;
+    font-size: 12px;
     line-height: 1;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--text-dim);
+    color: var(--dim);
     white-space: nowrap;
   }
   .spacer {
     flex: 1;
   }
+  /* Room between the clusters, no line. */
   .sep {
     width: 1px;
     height: 24px;
-    background: var(--border);
   }
   .icon {
     width: 34px;
@@ -307,26 +312,15 @@
     place-items: center;
     width: 44px;
     height: 36px;
-    background: var(--accent);
-    color: var(--accent-text);
+    background: var(--ink);
+    color: var(--on-ink);
     border-color: transparent;
   }
   .play:hover:not(:disabled) {
-    filter: brightness(1.08);
-    background: var(--accent);
+    background: var(--ink-hover);
   }
-  svg {
-    width: 18px;
-    height: 18px;
-    fill: currentColor;
-    display: block;
-  }
-  svg.line {
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
+  .speed .ghost {
+    padding: 5px 8px;
   }
   .value {
     min-width: 96px;
@@ -335,17 +329,17 @@
   }
   .value.small {
     min-width: 44px;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .value small {
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .grade {
     min-width: 32px;
     font-weight: 600;
   }
   .grade.ask {
-    border-color: var(--accent);
+    border-color: var(--ink);
     animation: ask 0.6s ease-out 2;
   }
   .grade.ask.still {
@@ -358,20 +352,17 @@
   }
   @keyframes ask {
     50% {
-      box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 45%, transparent);
     }
   }
   .pass.ask {
-    color: var(--accent);
+    color: var(--ink);
     font-weight: 600;
   }
-  .grade.good.on {
-    background: var(--good);
-    color: var(--bg);
-  }
-  .grade.bad.on {
-    background: var(--danger);
-    color: var(--bg);
+  .grade.on,
+  .grade.on:hover:not(:disabled) {
+    background: var(--ink);
+    color: var(--on-ink);
   }
   .pass {
     min-width: 50px;
@@ -379,20 +370,15 @@
   .readout {
     display: flex;
     gap: 4px;
-    color: var(--text-dim);
+    color: var(--dim);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
+  .colon {
+    font-variant-numeric: normal;
+  }
   .time {
     min-width: 78px;
-  }
-  kbd {
-    font: inherit;
-    font-size: 11px;
-    padding: 0 5px;
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    color: var(--text-dim);
   }
   .sr {
     position: absolute;
@@ -474,7 +460,7 @@
   }
   :global(.app.phone) .value small {
     display: block;
-    font-size: 11px;
+    font-size: 12.5px;
   }
   @media (max-width: 359px) {
     :global(.app.phone) .name {

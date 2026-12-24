@@ -89,7 +89,6 @@
       bind:this={toggle}
       type="checkbox"
       role="switch"
-      class="switch"
       checked={cloud.on}
       onchange={flip}
       disabled={cloud.busy && !cloud.on}
@@ -255,11 +254,11 @@
   h4,
   h5 {
     margin: 14px 0 0;
-    font-size: 11px;
+    font-size: 12.5px;
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   h5 {
     margin-top: 8px;
@@ -281,7 +280,7 @@
     gap: 16px;
     align-items: center;
     padding: 8px 0;
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--line);
   }
   .text {
     display: flex;
@@ -298,10 +297,10 @@
   }
   .sub {
     font-size: 12px;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .dim {
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .warn {
     font-size: 12px;
@@ -309,41 +308,27 @@
   }
   .ok {
     font-size: 12px;
-    color: var(--good);
+    color: var(--ink);
   }
   .card {
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 10px 12px;
-    background: var(--surface2);
+    background: var(--key);
     display: flex;
     flex-direction: column;
     gap: 8px;
     font-size: 13px;
+    padding: 11px 13px;
+    border-radius: 12px;
   }
   .actions {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
   }
-  .primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--accent-text);
-    font-weight: 600;
-  }
-  .primary:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--accent) 85%, white);
-  }
-  .danger {
-    color: var(--danger);
-    border-color: var(--danger);
-  }
   .link {
     padding: 0;
     border: none;
     background: none;
-    color: var(--accent);
+    color: var(--ink);
     font: inherit;
     text-decoration: underline;
     cursor: pointer;
@@ -351,37 +336,7 @@
   summary {
     cursor: pointer;
     font-size: 12px;
-    color: var(--text-dim);
-  }
-  .switch {
-    appearance: none;
-    position: relative;
-    width: 34px;
-    height: 20px;
-    margin: 0;
-    border-radius: 10px;
-    border: 1px solid var(--control-border);
-    background: var(--surface2);
-    cursor: pointer;
-  }
-  .switch::after {
-    content: '';
-    position: absolute;
-    top: 3px;
-    left: 3px;
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
-    background: var(--text-dim);
-    transition: left 0.12s;
-  }
-  .switch:checked {
-    background: var(--accent);
-    border-color: var(--accent);
-  }
-  .switch:checked::after {
-    left: 17px;
-    background: var(--accent-text);
+    color: var(--dim);
   }
   @media (max-width: 699px) {
     li.row {

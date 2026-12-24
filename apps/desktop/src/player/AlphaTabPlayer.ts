@@ -5,7 +5,7 @@
 import * as alphaTab from '@coderline/alphatab';
 import { DRUM_LANES, KEYS_RANGE, pitchRow, rowPitch } from '@fretline/song-core';
 import type { Theme, ViewMode } from '../settings/settings.ts';
-import { THEMES } from '../theme/theme.ts';
+import { SCORE_FONT, THEMES } from '../theme/theme.ts';
 import { AMP_VOICES, type AmpVoice } from './amp.ts';
 import { remapMutedNotes } from './mutedNotes.ts';
 import { reverbFor } from './reverb.ts';
@@ -200,7 +200,27 @@ function resources(theme: Theme) {
     staffLineColor: t.scoreStaffLine,
     barSeparatorColor: t.scoreBarSeparator,
     barNumberColor: t.scoreBarNumber,
-    scoreInfoColor: t.scoreInfo,
+    scoreInfoColor: t.scoreGlyph,
+  };
+}
+
+/** Our typeface for every text of the score, medium and bold, in alphaTab's sizes but none under 12. Notation signs stay in Bravura. */
+function fonts() {
+  const { FontStyle, FontWeight } = alphaTab.model;
+  const font = (size: number, weight = FontWeight.Regular) =>
+    new alphaTab.model.Font(SCORE_FONT, Math.max(12, size), FontStyle.Plain, weight);
+  const { elementFonts, tablatureFont, graceFont, numberedNotationFont, numberedNotationGraceFont } = new alphaTab.RenderingResources();
+  return {
+    elementFonts: new Map(
+      [...elementFonts].map(([element, { size }]) => [
+        element,
+        font(size, element === alphaTab.NotationElement.ScoreTitle ? FontWeight.Bold : undefined),
+      ]),
+    ),
+    tablatureFont: font(tablatureFont.size, FontWeight.Bold),
+    graceFont: font(graceFont.size, FontWeight.Bold),
+    numberedNotationFont: font(numberedNotationFont.size),
+    numberedNotationGraceFont: font(numberedNotationGraceFont.size),
   };
 }
 
@@ -257,7 +277,7 @@ export class AlphaTabPlayer {
         layoutMode: layoutOf(opts.view),
         scale: opts.scale,
         staveProfile: alphaTab.StaveProfile.Default,
-        resources: resources(opts.theme),
+        resources: { ...resources(opts.theme), ...fonts() },
       },
       player: {
         playerMode: this.useSpessa ? alphaTab.PlayerMode.EnabledExternalMedia : alphaTab.PlayerMode.EnabledSynthesizer,

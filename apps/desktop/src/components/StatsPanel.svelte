@@ -4,6 +4,7 @@
   import { WHOLE_SONG } from '../practice/range.ts';
   import { bindingLabel, DEFAULT_SHORTCUTS, type Action } from '../shortcuts/shortcuts.ts';
   import { focusAfterDialog } from '../platform/focus.ts';
+  import X from '../ui/icons/X.svelte';
 
   let { app }: { app: App } = $props();
 
@@ -65,7 +66,7 @@
 <aside class="stats" data-layer aria-label="Practice stats" onkeydown={onKey}>
   <header>
     <h2>Practice stats</h2>
-    <button class="ghost" onclick={close} title="Close ({key('stats')})" aria-label="Close">×</button>
+    <button class="ghost" onclick={close} title="Close ({key('stats')})" aria-label="Close"><X size={15} /></button>
   </header>
 
   {#if !app.recordsStats}
@@ -186,12 +187,6 @@
 </aside>
 
 <style>
-  .primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--accent-text);
-    font-weight: 600;
-  }
   .stats {
     position: absolute;
     top: 0;
@@ -202,9 +197,8 @@
     z-index: 6;
     overflow-y: auto;
     padding: 12px 14px;
-    background: var(--surface);
-    border-left: 1px solid var(--border);
-    box-shadow: -6px 0 16px rgb(0 0 0 / 0.18);
+    background: var(--frame);
+    box-shadow: var(--shadow);
   }
   header {
     display: flex;
@@ -220,7 +214,7 @@
     font-size: 13px;
   }
   .hint {
-    color: var(--text-dim);
+    color: var(--dim);
     font-size: 13px;
   }
   .small {
@@ -228,10 +222,8 @@
   }
   .label {
     display: block;
-    color: var(--text-dim);
-    font-size: 11px;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+    color: var(--dim);
+    font-size: 12.5px;
   }
   .now,
   .totals {
@@ -260,7 +252,7 @@
     padding: 10px;
     margin-bottom: 8px;
     border-radius: 8px;
-    background: var(--surface2);
+    background: var(--key);
   }
   .row {
     display: flex;
@@ -273,7 +265,7 @@
     white-space: nowrap;
   }
   .dim {
-    color: var(--text-dim);
+    color: var(--dim);
     font-size: 12px;
     flex: none;
   }
@@ -281,12 +273,12 @@
     height: 6px;
     margin: 8px 0;
     border-radius: 3px;
-    background: var(--border);
+    background: var(--key2);
     overflow: hidden;
   }
   .fill {
     height: 100%;
-    background: var(--good);
+    background: var(--ink);
   }
   dl {
     display: grid;
@@ -296,8 +288,8 @@
     font-variant-numeric: tabular-nums;
   }
   dt {
-    color: var(--text-dim);
-    font-size: 11px;
+    color: var(--dim);
+    font-size: 12.5px;
   }
   dd {
     margin: 0;
@@ -306,11 +298,11 @@
   .hot {
     margin: 8px 0 0;
     font-size: 12px;
-    color: var(--danger);
+    color: var(--ink);
   }
   .focus li {
     padding: 4px 0;
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--line);
     font-size: 13px;
   }
 </style>

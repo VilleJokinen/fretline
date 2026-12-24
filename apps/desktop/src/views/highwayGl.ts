@@ -10,6 +10,7 @@ import {
   windowMs,
 } from './highwayGeometry.ts';
 import type { NoteTrack } from './noteTrack.ts';
+import { BLACK, FONT, THEMES, WHITE } from '../theme/theme.ts';
 import { STRING_COLORS, onStringColor } from './stringColors.ts';
 import type { Timeline } from '../player/timeline.ts';
 
@@ -17,7 +18,7 @@ export interface HighwayColors {
   bg: string;
   lane: string;
   line: string;
-  accent: string;
+  ink: string;
 }
 
 const PROJECT = /* glsl */ `
@@ -144,7 +145,7 @@ ${PROJECT}
 uniform vec3 uBg;
 uniform vec3 uLane;
 uniform vec3 uLine;
-uniform vec3 uAccent;
+uniform vec3 uInk;
 uniform vec3 uColors[8];
 out vec4 outColor;
 void main() {
@@ -172,7 +173,7 @@ void main() {
   }
   // Strike line.
   float dy = abs(ndc.y - STRIKE);
-  if (yN > -0.03 && yN < 1.0) col = mix(col, uAccent, 1.0 - smoothstep(0.0, 4.0 / uRes.y * 2.0, dy));
+  if (yN > -0.03 && yN < 1.0) col = mix(col, uInk, 1.0 - smoothstep(0.0, 4.0 / uRes.y * 2.0, dy));
   outColor = vec4(col, 1.0);
 }
 `;
@@ -199,12 +200,12 @@ void main() {
 const LINE_FS = /* glsl */ `#version 300 es
 precision highp float;
 uniform vec3 uLine;
-uniform vec3 uText;
+uniform vec3 uInk;
 in float vKind;
 in float vAlpha;
 out vec4 outColor;
 void main() {
-  vec3 c = vKind > 0.5 ? uText : uLine;
+  vec3 c = vKind > 0.5 ? uInk : uLine;
   float a = (vKind > 0.5 ? 0.55 : 0.35) * vAlpha;
   outColor = vec4(c * a, a);
 }
@@ -229,7 +230,6 @@ function program(gl: WebGL2RenderingContext, vs: string, fs: string): WebGLProgr
 
 function rgb(css: string): [number, number, number] {
   const c = document.createElement('canvas').getContext('2d')!;
-  c.fillStyle = '#000';
   c.fillStyle = css;
   const m = /^#([0-9a-f]{6})$/i.exec(c.fillStyle);
   const n = m ? parseInt(m[1]!, 16) : 0;
@@ -250,8 +250,7 @@ export class HighwayRenderer {
   private noteCount = 0;
   private lineCount = 0;
   private strings = 6;
-  private colors: HighwayColors = { bg: '#121417', lane: '#1a1d22', line: '#3a4049', accent: '#8f5600' };
-  private readonly text: [number, number, number] = [1, 1, 1];
+  private colors: HighwayColors = { bg: THEMES.dark.page, lane: THEMES.dark.frame, line: THEMES.dark.line, ink: THEMES.dark.ink };
 
   constructor(readonly canvas: HTMLCanvasElement) {
     const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' });
@@ -302,8 +301,8 @@ export class HighwayRenderer {
     c.width = cell * ATLAS_COLS;
     c.height = cell * ATLAS_ROWS;
     const ctx = c.getContext('2d')!;
-    ctx.fillStyle = '#fff';
-    ctx.font = `bold ${cell * 0.62}px system-ui, sans-serif`;
+    ctx.fillStyle = WHITE;
+    ctx.font = `bold ${cell * 0.62}px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     for (let g = 0; g <= 25; g++) {
@@ -324,7 +323,7 @@ export class HighwayRenderer {
     const gl = this.gl;
     const notes = track ? buildNoteInstances(track) : new Float32Array(0);
     // Dark text on the pale string colours.
-    for (let i = 0; i < notes.length; i += NOTE_STRIDE) notes[i + 6] = onStringColor(notes[i + 4]!) === '#000000' ? 1 : 0;
+    for (let i = 0; i < notes.length; i += NOTE_STRIDE) notes[i + 6] = onStringColor(notes[i + 4]!) === BLACK ? 1 : 0;
     this.noteCount = notes.length / NOTE_STRIDE;
     this.strings = track?.strings ?? 6;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.noteBuf);
@@ -371,7 +370,7 @@ export class HighwayRenderer {
     gl.uniform3fv(u('uBg'), rgb(this.colors.bg));
     gl.uniform3fv(u('uLane'), rgb(this.colors.lane));
     gl.uniform3fv(u('uLine'), rgb(this.colors.line));
-    gl.uniform3fv(u('uAccent'), rgb(this.colors.accent));
+    gl.uniform3fv(u('uInk'), rgb(this.colors.ink));
     gl.uniform3fv(u('uColors[0]'), colors);
     gl.disable(gl.BLEND);
     gl.bindVertexArray(this.emptyVao);
@@ -381,7 +380,7 @@ export class HighwayRenderer {
     if (this.lineCount) {
       u = set(this.lineProg);
       gl.uniform3fv(u('uLine'), rgb(this.colors.line));
-      gl.uniform3fv(u('uText'), this.text);
+      gl.uniform3fv(u('uInk'), rgb(this.colors.ink));
       gl.bindVertexArray(this.lineVao);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.lineCount);
     }

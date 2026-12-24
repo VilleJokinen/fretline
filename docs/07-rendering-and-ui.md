@@ -57,8 +57,8 @@ The tab view must look good and be fast before any other view gets work.
 2. **Contrast.** Dark and light themes. A new user follows the system's light or dark setting (and its changes) until they choose Dark or Light in Settings; saved settings keep their theme. `public/theme-boot.js` sets the background before the first paint. Fret numbers need ≥ 7:1 contrast against the background (WCAG AAA for text).
 3. **Current position.**
    - A beat cursor (alphaTab) shows the exact beat.
-   - The current bar gets a subtle background tint.
-   - The **next bar** gets an even subtler tint, because guitarists read ahead.
+   - The current bar gets a subtle background tint, the bars in the loop a lighter one. Both are solid colours, dark or light enough that fret numbers keep 7:1 and bar numbers 4.5:1 on them.
+   - With no loop, the **next bar** gets the lighter tint too, because guitarists read ahead.
 4. **Techniques always visible.** PM brackets, let-ring brackets, bends, slides, vibrato, harmonics, hammer/pull arcs. Never hidden to save space.
 5. **Section markers** are large, coloured labels at the top of their bar. Repeat counts are shown as `×4` with the current repeat shown during playback (`2/4`). "Pass" is kept for loop passes only, so the two never share a word.
 6. **Chord symbols** above the staff when present.
@@ -78,13 +78,13 @@ The tab view must look good and be fast before any other view gets work.
    In the tab the colours apply to fret numbers (Settings → General → Views). The yellow, and the blue on the dark theme, would fail as text, so `tabStringColor` moves each colour toward the text colour only as far as needed to reach 4.5:1 against the score background. This is the one place rule 2's 7:1 is relaxed (AA, not AAA), because the colour carries the string; turn the option off for 7:1 black or white numbers. The fretboard and highway draw the colours as fills and use them unchanged.
 
 9. **No motion that isn't information.** No decorative animations. Only the cursor, the scroll and the highway move.
-10. **Reduced motion** (Settings → Display, or the system's "reduce motion" preference, which counts too) switches the Strip view from continuous scroll to page-flip: the score stays still until the cursor passes 90 % of the width, then the next page starts with it at 10 %. The page view's smooth scrolling and the Trainer's pulse stop as well. The highway moves by design (the notes are the information), so it is unaffected; use Page view for a still score.
+10. **Reduced motion** (Settings → General, or the system's "reduce motion" preference, which counts too) switches the Strip view from continuous scroll to page-flip: the score stays still until the cursor passes 90 % of the width, then the next page starts with it at 10 %. The page view's smooth scrolling and the Trainer's pulse stop as well. The highway moves by design (the notes are the information), so it is unaffected; use Page view for a still score.
 11. **Keyboard.** Space and Enter press a button the keyboard has moved to; after a mouse click Space plays, and on a section chip Space always plays (Enter picks the section). Escape closes a pop-up panel or the library drawer, leaving the focus on its button.
 12. **Accessibility checks.** `e2e/a11y.e2e.ts` runs axe-core (WCAG 2.1 A/AA) over the main screen, the fretboard and highway, and Settings in both themes, and checks the Tab order (a Skip to score link first, then top bar, library, score, transport), dialog focus and Esc, and the reduced-motion preference. The alphaTab score drawing is excluded: it is notation, not text.
 
 For screen readers the alphaTab drawing is hidden and the score region is described in words instead (track, tuning, bar, section, the bar's notes). One quiet status line (`Announcer.svelte`) says when playback, the loop, the speed, recording or saving changes.
 
-alphaTab styling goes through its display resources (colours, fonts) in `settings.display.resources`. The theme file maps app tokens to alphaTab resources so both themes stay in sync.
+alphaTab styling goes through its display resources (colours, fonts) in `settings.display.resources`. The theme file maps app tokens to alphaTab resources so both themes stay in sync. Every text of the score is in the app's own typeface ([ADR-0016](adr/0016-bundled-font-and-icons.md)); the first drawing waits for it (`fontReady`, at most 3 seconds: then the system's typeface is used), because alphaTab measures the texts before it draws them. Components write no colours of their own and no text under 12 px (`tokens.test.ts`), and `theme.test.ts` checks the contrast of each pair in [38](38-design.md#colours).
 
 ## Fretboard view
 
@@ -103,7 +103,7 @@ alphaTab styling goes through its display resources (colours, fonts) in `setting
 - WebGL2 (raw or a thin helper; PixiJS only if it proves necessary). Instanced quads for notes, one draw call per frame for notes and one for the board.
 - Note geometry built once per song from the expanded timeline (song-core gives `{timeMs, durMs, string, fret, techniques}`), uploaded as a static buffer. Per frame, only a uniform (`currentTimeMs`) changes. CPU cost per frame is essentially zero.
 - Look-ahead window: 3 s at 100 % speed, scaled with speed so note spacing stays readable (0.75–6 s).
-- Pick it with the Highway button, `V` (cycles Page, Strip, Highway) or Settings → Display. It is drawn over a horizontal score that keeps rendering underneath, so the clock, loops and the cursor stay as they are. Edit mode shows the strip score instead.
+- Pick it with the Highway button, `V` (cycles Page, Strip, Highway) or Settings → General. It is drawn over a horizontal score that keeps rendering underneath, so the clock, loops and the cursor stay as they are. Edit mode shows the strip score instead.
 - Lanes run lowest string on the left (the player's view), in the string colours; the strike line is at the bottom. Heads are rounded boxes with the fret number (× for dead notes) from a glyph atlas drawn once. Sustains are a thin bar behind the head, ties continue as a sustain only. Bar lines are bright, beat lines faint. Played notes fade out within 250 ms.
 - The perspective sets `w` per vertex so the number texture is interpolated correctly. Draw calls per frame: board, lines, notes (heads and sustains in one instanced draw).
 - It uses the same latency-compensated clock as the score cursor. If WebGL 2 or the graphics context is lost, a message offers Page view.
@@ -116,7 +116,7 @@ alphaTab styling goes through its display resources (colours, fonts) in `setting
 - Drag-and-drop import of `.gp*`, `.musicxml`/`.xml`/`.mxl`, `.atex`, `.json` (Song JSON). Files alphaTab or the validator can't read are refused with a toast.
 - Sort: newest (default), last practiced, title, difficulty (`settings.library.sort`). Search results with free text are ordered by match.
 - Tag bar under the list; clicking a tag toggles a `#tag` filter in the search box.
-- Rename any library song (✎ or double-click). For Song JSON this writes a new revision of `song.json` (previous one to `history/`), so a pending Claude edit gets `E_CONFLICT`. Remove moves the song to `trash/` with Undo.
+- Rename any library song (the pencil, the ⋮ menu or double-click). For Song JSON this writes a new revision of `song.json` (previous one to `history/`), so a pending Claude edit gets `E_CONFLICT`. Remove moves the song to `trash/` with Undo.
 - The bundled example songs can be hidden (`settings.library.showExamples`).
 
 ## Tab editor (preview)

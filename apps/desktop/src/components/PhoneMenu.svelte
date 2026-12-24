@@ -1,23 +1,25 @@
 <!-- The phone's overflow menu: everything the reduced player doesn't keep on screen, as a bottom sheet. -->
 <script lang="ts">
+  import { untrack } from 'svelte';
   import type { App } from '../app.svelte.ts';
   import { SMALL_SCREEN_EDIT } from '../platform/screen.ts';
   import type { ViewMode } from '../settings/settings.ts';
   import { PRODUCT_NAME } from '../product.ts';
+  import Minus from '../ui/icons/Minus.svelte';
+  import Plus from '../ui/icons/Plus.svelte';
+  import Window from '../ui/Window.svelte';
 
-  let { app, open = $bindable() }: { app: App; open: boolean } = $props();
+  let { app, open, onClose }: { app: App; open: boolean; onClose: () => void } = $props();
 
-  let dialog: HTMLDialogElement;
   // Position when the menu opened; the player is paused or behind the sheet, so it needn't tick.
   let position = $state('');
 
-  $effect(() => {
-    if (open && !dialog.open) {
+  $effect.pre(() => {
+    if (!open) return;
+    untrack(() => {
       const bars = app.timeline?.bars.length;
       position = bars ? `Bar ${app.bar + 1} / ${bars}` : '';
-      dialog.showModal();
-    }
-    if (!open && dialog.open) dialog.close();
+    });
   });
 
   const views: [ViewMode, string][] = [
@@ -31,7 +33,7 @@
 
   /** Close the sheet first, so whatever opens next isn't behind it. */
   function go(fn: () => void) {
-    open = false;
+    onClose();
     fn();
   }
 </script>
@@ -42,17 +44,8 @@
   </button>
 {/snippet}
 
-<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions: a backdrop tap closes; Esc is the keyboard way. -->
-<dialog bind:this={dialog} onclose={() => (open = false)} onclick={(e) => e.target === dialog && (open = false)} aria-labelledby="menu-title">
+<Window {title} sub={position} look="sheet" {open} onclose={onClose}>
   <div class="sheet">
-    <header>
-      <div class="song">
-        <h2 id="menu-title">{title}</h2>
-        {#if position}<span class="dim">{position}</span>{/if}
-      </div>
-      <button class="ghost close" onclick={() => (open = false)} aria-label="Close">×</button>
-    </header>
-
     {#if grading}
       <div class="pair" role="group" aria-label="Grade the last pass">
         <span class="label">{app.awaitingGrade ? `Grade pass ${app.passCount}` : `Pass ${app.passCount}`}</span>
@@ -68,9 +61,9 @@
     </div>
     <div class="pair" role="group" aria-label="Zoom">
       <span class="label">Zoom</span>
-      <button onclick={() => app.setZoom(app.zoom - 0.1)} aria-label="Zoom out">−</button>
+      <button onclick={() => app.setZoom(app.zoom - 0.1)} aria-label="Zoom out"><Minus size={15} /></button>
       <button class="value" onclick={() => app.setZoom(1)} aria-label="Zoom {Math.round(app.zoom * 100)} %, reset">{Math.round(app.zoom * 100)} %</button>
-      <button onclick={() => app.setZoom(app.zoom + 0.1)} aria-label="Zoom in">+</button>
+      <button onclick={() => app.setZoom(app.zoom + 0.1)} aria-label="Zoom in"><Plus size={15} /></button>
     </div>
 
     <div class="list">
@@ -106,76 +99,20 @@
       {/if}
     </div>
   </div>
-</dialog>
+</Window>
 
 <style>
-  dialog {
-    width: min(480px, 100vw);
-    max-width: 100vw;
-    max-height: calc(100dvh - 24px);
-    margin: auto auto 0;
-    padding: 0;
-    border: 1px solid var(--control-border);
-    border-bottom: 0;
-    border-radius: 12px 12px 0 0;
-    background: var(--surface);
-    color: var(--text);
-    overflow-y: auto;
-    overscroll-behavior: contain;
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.5);
-  }
   .sheet {
     display: flex;
     flex-direction: column;
     gap: 12px;
-    padding: 10px 12px max(14px, env(safe-area-inset-bottom));
-  }
-  header {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .song {
-    flex: 1;
-    min-width: 0;
-  }
-  h2 {
-    margin: 0;
-    font-size: 16px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .dim {
-    font-size: 12px;
-    color: var(--text-dim);
-    font-variant-numeric: tabular-nums;
   }
   button {
     min-width: 44px;
     min-height: 44px;
   }
-  .close {
-    font-size: 18px;
-  }
-  .segmented {
-    display: flex;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    overflow: hidden;
-  }
   .segmented button {
     flex: 1;
-    border: 0;
-    border-radius: 0;
-    background: none;
-    color: var(--text-dim);
-  }
-  .segmented button.on {
-    background: var(--border);
-    color: var(--text);
   }
   .pair {
     display: flex;
@@ -206,19 +143,19 @@
     padding: 8px 12px;
   }
   .state {
-    color: var(--text-dim);
+    color: var(--dim);
     font-size: 12px;
   }
   .item.on .state {
-    color: var(--text);
+    color: var(--ink);
     font-weight: 600;
   }
   .state.live {
-    color: var(--danger);
+    color: var(--record);
   }
   .item.edit:disabled {
     opacity: 1;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .why {
     font-size: 12px;

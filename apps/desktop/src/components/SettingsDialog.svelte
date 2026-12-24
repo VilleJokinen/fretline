@@ -17,7 +17,7 @@
 
 <script lang="ts">
   import { GUITAR_TUNINGS, PROFILE_COLORS } from '@fretline/song-core';
-  import { onDestroy } from 'svelte';
+  import { onDestroy, tick } from 'svelte';
   import {
     claudeCodeCommand,
     claudeDesktopSnippet,
@@ -41,12 +41,27 @@
   import { ACTION_GROUPS, ACTION_LABELS, ACTIONS, bindingLabel, bindingOf, DEFAULT_SHORTCUTS, type Action } from '../shortcuts/shortcuts.ts';
   import { PRODUCT_NAME } from '../product.ts';
   import { escapeCancels } from '../platform/escape.ts';
+  import type { IconComponent } from '../ui/Icon.svelte';
+  import ArrowsClockwise from '../ui/icons/ArrowsClockwise.svelte';
+  import Clock from '../ui/icons/Clock.svelte';
+  import DownloadSimple from '../ui/icons/DownloadSimple.svelte';
+  import Info from '../ui/icons/Info.svelte';
+  import Keyboard from '../ui/icons/Keyboard.svelte';
+  import Question from '../ui/icons/Question.svelte';
+  import SlidersHorizontal from '../ui/icons/SlidersHorizontal.svelte';
+  import Sparkle from '../ui/icons/Sparkle.svelte';
+  import SpeakerHigh from '../ui/icons/SpeakerHigh.svelte';
+  import User from '../ui/icons/User.svelte';
+  import Users from '../ui/icons/Users.svelte';
+  import Check from '../ui/icons/Check.svelte';
+  import X from '../ui/icons/X.svelte';
+  import Window from '../ui/Window.svelte';
 
   /** Move the focus into the question that replaced the button that was pressed. */
   const focus = (el: HTMLElement) => el.focus();
 
   let { app }: { app: App } = $props();
-  let dialog: HTMLDialogElement;
+  let nav: HTMLElement | undefined = $state();
   let sfInput = $state<HTMLInputElement>();
   const hasPack = $derived(app.soundFontFiles.some((f) => f.name === PACK.file));
   const mb = (bytes: number) => (bytes / 1048576).toFixed(bytes < 10485760 ? 1 : 0);
@@ -55,24 +70,27 @@
     if (app.settingsOpen) void app.rec?.loadDefaultExportFolder();
   });
 
+  // The focus starts on the open section, unless the page has put it in a form of its own.
   $effect(() => {
-    if (app.settingsOpen && !dialog.open) dialog.showModal();
-    if (!app.settingsOpen && dialog.open) dialog.close();
+    if (!app.settingsOpen) return;
+    void tick().then(() => {
+      if (nav?.contains(document.activeElement)) nav.querySelector<HTMLElement>('[aria-current]')?.focus();
+    });
   });
 
   // ── Sections ───────────────────────────────────────────────────────────
-  const ICONS: Record<SettingsSection, string> = {
-    general: 'M4 6h16M4 12h16M4 18h10',
-    audio: 'M11 5 6 9H3v6h3l5 4V5zM16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12',
-    practice: 'M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
-    backup: 'M12 3v12M7 10l5 5 5-5M4 17v3h16v-3',
-    claude: 'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6',
-    account: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0',
-    sharing: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 19a6 6 0 0 1 12 0M16 6a3 3 0 0 1 0 5M18 14a5 5 0 0 1 3 5',
-    shortcuts: 'M3 7h18v10H3zM7 11h1M11 11h1M15 11h1M8 14h8',
-    updates: 'M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5',
-    help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17h.01',
-    about: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v6M12 7.5v.5',
+  const ICONS: Record<SettingsSection, IconComponent> = {
+    general: SlidersHorizontal,
+    audio: SpeakerHigh,
+    practice: Clock,
+    backup: DownloadSimple,
+    claude: Sparkle,
+    account: User,
+    sharing: Users,
+    shortcuts: Keyboard,
+    updates: ArrowsClockwise,
+    help: Question,
+    about: Info,
   };
   const NAMES: Record<SettingsSection, string> = {
     general: 'General',
@@ -288,7 +306,7 @@
       <span class="lbl">{label}</span>
       {#if sub}<span class="sub">{sub}</span>{/if}
     </span>
-    <input type="checkbox" role="switch" class="switch" {checked} onchange={(e) => set(e.currentTarget.checked)} />
+    <input type="checkbox" role="switch" {checked} onchange={(e) => set(e.currentTarget.checked)} />
   </label>
 {/snippet}
 
@@ -305,12 +323,13 @@
   </label>
 {/snippet}
 
-<dialog bind:this={dialog} onclose={close} onkeydown={(e) => e.stopPropagation()} aria-labelledby="settings-title">
-  <nav aria-label="Settings sections">
-    <h2 id="settings-title">Settings</h2>
+<Window title="Settings" look="bare" class="settings" open={app.settingsOpen} width={760} onclose={close}>
+  <nav aria-label="Settings sections" bind:this={nav}>
+    <h2>Settings</h2>
     {#each sections as s (s)}
+      {@const Icon = ICONS[s]}
       <button class="nav" class:on={current === s} aria-current={current === s ? 'page' : undefined} onclick={() => go(s)}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[s]} /></svg>
+        <Icon />
         {NAMES[s]}
       </button>
     {/each}
@@ -321,7 +340,7 @@
   <div class="main">
     <header>
       <h3>{NAMES[current]}</h3>
-      <button class="ghost close" onclick={close} aria-label="Close">×</button>
+      <button class="ghost close" onclick={close} aria-label="Close"><X size={16} /></button>
     </header>
 
     <div class="body" data-section={current}>
@@ -688,7 +707,7 @@
             <div class="head">
               <span class="lbl strong">Claude Code and other apps</span>
               {#if server === 'current'}
-                <span class="ok">● Server {connect.installedVersion} installed</span>
+                <span class="ok"><Check size={14} /> Server {connect.installedVersion} installed</span>
               {:else if server === 'outdated'}
                 <span class="sub">Installed {connect.installedVersion}, app {connect.appVersion}</span>
               {/if}
@@ -1005,24 +1024,12 @@
       {/if}
     </div>
   </div>
-</dialog>
+</Window>
 
 <style>
-  dialog {
-    width: min(760px, 94vw);
-    height: min(560px, 88vh);
-    padding: 0;
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    background: var(--surface);
-    color: var(--text);
-    overflow: hidden;
-  }
-  dialog[open] {
-    display: flex;
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.5);
+  :global(dialog.window.settings) {
+    flex-direction: row;
+    height: min(560px, calc(100dvh - 24px));
   }
   nav {
     width: 184px;
@@ -1031,12 +1038,13 @@
     flex-direction: column;
     gap: 2px;
     padding: 14px 10px;
-    background: var(--bg);
-    border-right: 1px solid var(--border);
+    background: var(--page);
+    border-right: 1px solid var(--line);
   }
   h2 {
     margin: 2px 10px 12px;
     font-size: 15px;
+    font-weight: 700;
   }
   .nav {
     display: flex;
@@ -1046,28 +1054,16 @@
     padding: 7px 10px;
     text-align: left;
     background: none;
-    border-color: transparent;
-    color: var(--text-dim);
+    color: var(--dim);
+    font-weight: 500;
   }
   .nav:hover:not(:disabled) {
-    background: var(--surface2);
-    color: var(--text);
+    background: var(--key2);
+    color: var(--ink);
   }
   .nav.on {
-    background: var(--surface2);
-    color: var(--text);
-    border-color: transparent;
-    box-shadow: inset 2px 0 0 var(--accent);
-  }
-  .nav svg {
-    width: 16px;
-    height: 16px;
-    flex: none;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.8;
-    stroke-linecap: round;
-    stroke-linejoin: round;
+    background: var(--key2);
+    color: var(--ink);
   }
   .grow {
     flex: 1;
@@ -1075,7 +1071,7 @@
   .version {
     padding: 0 10px;
     font-size: 12px;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .main {
     flex: 1;
@@ -1088,15 +1084,12 @@
     justify-content: space-between;
     align-items: center;
     padding: 12px 16px 10px 20px;
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--line);
   }
   h3 {
     margin: 0;
-    font-size: 16px;
-  }
-  .close {
-    font-size: 16px;
-    padding: 2px 9px;
+    font-size: 17px;
+    font-weight: 700;
   }
   .body {
     flex: 1;
@@ -1109,11 +1102,11 @@
   }
   h4 {
     margin: 14px 0 0;
-    font-size: 11px;
+    font-size: 12.5px;
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   h4:first-child {
     margin-top: 0;
@@ -1124,7 +1117,7 @@
     gap: 16px;
     align-items: center;
     padding: 8px 0;
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--line);
   }
   .text {
     display: flex;
@@ -1144,7 +1137,7 @@
   p.sub {
     margin: 0;
     font-size: 12px;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .warn {
     margin: 0;
@@ -1154,14 +1147,13 @@
   .warn-note {
     margin: 0;
     font-size: 13px;
-    padding: 10px 12px;
-    border-radius: 8px;
-    border: 1px solid var(--border);
-    background: var(--surface2);
+    padding: 11px 13px;
+    border-radius: 12px;
+    background: var(--key);
   }
   .ok {
     font-size: 12px;
-    color: var(--good);
+    color: var(--ink);
   }
   .control {
     display: flex;
@@ -1177,58 +1169,10 @@
     font-size: 13px;
     font-variant-numeric: tabular-nums;
   }
-  .segmented {
-    display: inline-flex;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    overflow: hidden;
-  }
-  .segmented button {
-    border: 0;
-    border-radius: 0;
-    background: none;
-    color: var(--text-dim);
-  }
-  .segmented button.on {
-    background: color-mix(in srgb, var(--accent) 22%, var(--surface2));
-    color: var(--text);
-    box-shadow: inset 0 0 0 1px var(--accent);
-  }
-  .switch {
-    appearance: none;
-    position: relative;
-    width: 34px;
-    height: 20px;
-    margin: 0;
-    border-radius: 10px;
-    border: 1px solid var(--control-border);
-    background: var(--surface2);
-    cursor: pointer;
-  }
-  .switch::after {
-    content: '';
-    position: absolute;
-    top: 3px;
-    left: 3px;
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
-    background: var(--text-dim);
-    transition: left 0.12s;
-  }
-  .switch:checked {
-    background: var(--accent);
-    border-color: var(--accent);
-  }
-  .switch:checked::after {
-    left: 17px;
-    background: var(--accent-text);
-  }
   .card {
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 10px 12px;
-    background: var(--surface2);
+    border-radius: 12px;
+    padding: 11px 13px;
+    background: var(--key);
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -1247,13 +1191,6 @@
   }
   .primary {
     flex: none;
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--accent-text);
-    font-weight: 600;
-  }
-  .primary:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--accent) 85%, white);
   }
   .sounds {
     display: flex;
@@ -1264,17 +1201,16 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 7px 10px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    background: var(--surface2);
+    padding: 8px 11px;
+    border-radius: 9px;
+    background: var(--key);
     min-height: 40px;
   }
   .sound.on {
-    border-color: var(--accent);
+    --dim: var(--ink);
+    background: var(--key2);
   }
   .sound input {
-    accent-color: var(--accent);
     margin: 0;
   }
   .sound .name {
@@ -1298,15 +1234,15 @@
     border-radius: 50%;
     background: var(--swatch);
     border: 2px solid transparent;
-    box-shadow: 0 0 0 1px var(--border);
+    box-shadow: 0 0 0 1px var(--line);
     cursor: pointer;
   }
   .swatch.on {
-    border-color: var(--surface);
-    box-shadow: 0 0 0 2px var(--accent);
+    border-color: var(--frame);
+    box-shadow: 0 0 0 2px var(--ink);
   }
   .swatch:has(input:focus-visible) {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--ink);
     outline-offset: 3px;
   }
   .swatch input {
@@ -1337,15 +1273,11 @@
     width: 9em;
     letter-spacing: 0.15em;
   }
-  .danger {
-    color: var(--danger);
-    border-color: var(--danger);
-  }
   .link {
     padding: 0;
     border: none;
     background: none;
-    color: var(--accent);
+    color: var(--ink);
     font: inherit;
     text-decoration: underline;
     cursor: pointer;
@@ -1370,7 +1302,7 @@
     height: 44px;
     flex: none;
     border-radius: 8px;
-    background: var(--accent);
+    background: var(--ink);
     opacity: 0.08;
   }
   input[type='number'] {
@@ -1385,7 +1317,7 @@
     line-height: 1.4;
   }
   .sentence select {
-    padding: 3px 6px;
+    padding: 3px 24px 3px 8px;
     line-height: 1.4;
   }
   .snippet {
@@ -1398,13 +1330,12 @@
     margin: 0;
     padding: 7px 9px;
     overflow-x: auto;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    background: var(--bg);
+    background: var(--frame);
     font-family: var(--mono);
-    font-size: 11px;
+    font-size: 12px;
     user-select: text;
     white-space: pre;
+    border-radius: 9px;
   }
   .snippet pre.wrap {
     white-space: pre-wrap;
@@ -1422,11 +1353,11 @@
   summary {
     cursor: pointer;
     font-size: 13px;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   code {
     font-family: var(--mono);
-    font-size: 11px;
+    font-size: 12.5px;
     word-break: break-all;
   }
   .keys {
@@ -1440,7 +1371,7 @@
     justify-content: space-between;
     gap: 8px;
     padding: 3px 0;
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--line);
     min-width: 0;
   }
   .keyrow span {
@@ -1457,7 +1388,11 @@
     font-size: 12px;
   }
   .key.capturing {
-    border-color: var(--accent);
+    background: var(--ink);
+    color: var(--on-ink);
+  }
+  .key.capturing:hover:not(:disabled) {
+    background: var(--ink);
   }
   .foot {
     margin-top: 10px;
@@ -1468,13 +1403,11 @@
   }
   /* Small screens: the dialog is the screen. */
   @media (max-width: 699px), (max-height: 500px) {
-    dialog {
+    :global(dialog.window.settings) {
       width: 100vw;
       height: 100dvh;
-      max-width: 100vw;
       max-height: 100dvh;
       margin: 0;
-      border: 0;
       border-radius: 0;
     }
     .keys {
@@ -1491,7 +1424,7 @@
   }
   /* Too narrow for a sidebar: the sections become a scrolling tab strip. */
   @media (max-width: 699px) {
-    dialog[open] {
+    :global(dialog.window.settings) {
       flex-direction: column;
     }
     nav {
@@ -1501,20 +1434,21 @@
       overflow-y: hidden;
       padding: 8px;
       border-right: 0;
-      border-bottom: 1px solid var(--border);
+      border-bottom: 1px solid var(--line);
     }
     h2,
     nav .grow,
     .version {
       display: none;
     }
+    /* The strip clips a ring outside it. */
+    .nav:focus-visible {
+      outline-offset: -3px;
+    }
     .nav {
       flex: none;
       width: auto;
       white-space: nowrap;
-    }
-    .nav.on {
-      box-shadow: inset 0 -2px 0 var(--accent);
     }
     .main {
       min-height: 0;
@@ -1525,7 +1459,7 @@
     .body {
       padding: 12px 14px 20px;
     }
-    .row:not(:has(.switch)) {
+    .row:not(:has([role='switch'])) {
       grid-template-columns: minmax(0, 1fr);
       gap: 6px;
     }
@@ -1536,8 +1470,12 @@
     }
     .card.app,
     .card .head,
+    .sound,
     .inline {
       flex-wrap: wrap;
+    }
+    .sound .name {
+      flex-basis: 160px;
     }
     .calibrate {
       flex-direction: column;
