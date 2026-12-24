@@ -67,9 +67,9 @@
     padding: 12px 14px;
     border: 1px solid var(--danger);
     border-radius: 10px;
-    background: var(--surface);
-    color: var(--text);
-    box-shadow: 0 6px 24px rgb(0 0 0 / 0.35);
+    background: var(--raise);
+    color: var(--ink);
+    box-shadow: var(--shadow);
     font-size: 13px;
   }
   p {
@@ -81,9 +81,6 @@
     flex-wrap: wrap;
     gap: 6px;
     align-items: center;
-  }
-  .primary {
-    border-color: var(--accent);
   }
   @media (pointer: coarse) {
     button {

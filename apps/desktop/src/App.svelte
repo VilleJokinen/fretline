@@ -322,8 +322,8 @@
     z-index: 50;
     padding: 6px 12px;
     border-radius: 6px;
-    background: var(--surface2);
-    border: 1px solid var(--accent);
+    background: var(--raise);
+    border: 1px solid var(--ink);
     transform: translateY(-200%);
   }
   .skip:focus {
@@ -382,7 +382,7 @@
     justify-self: start;
     width: 256px;
     z-index: 15;
-    box-shadow: 8px 0 24px rgb(0 0 0 / 0.35);
+    box-shadow: var(--shadow);
   }
   .scrim {
     grid-area: main;
@@ -390,10 +390,10 @@
     border: 0;
     border-radius: 0;
     padding: 0;
-    background: rgb(0 0 0 / 0.45);
+    background: var(--scrim);
   }
   .scrim:hover:not(:disabled) {
-    background: rgb(0 0 0 / 0.45);
+    background: var(--scrim);
   }
   .app.phone :global(.stats) {
     width: 100%;
@@ -432,14 +432,14 @@
     padding: 4px 10px;
     border-radius: 6px;
     font-size: 12px;
-    background: var(--surface2);
-    color: var(--text-dim);
+    background: var(--raise);
+    color: var(--dim);
   }
   .status.failed {
     left: 14px;
     width: fit-content;
     margin-left: auto;
-    color: var(--text);
+    color: var(--ink);
     border: 1px solid var(--danger);
   }
   .problem {
@@ -447,18 +447,18 @@
     padding: 12px 16px;
     border: 1px solid var(--danger);
     border-radius: 8px;
-    background: var(--surface);
+    background: var(--frame);
   }
   .problem .next {
     margin: 8px 0;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .problem ul {
     margin: 8px 0 0;
     padding-left: 18px;
   }
   .problem .path {
-    color: var(--text-dim);
+    color: var(--dim);
     font-family: var(--mono);
     font-size: 12px;
   }
@@ -467,9 +467,9 @@
     inset: 12px;
     display: grid;
     place-items: center;
-    border: 2px dashed var(--accent);
+    border: 2px dashed var(--ink);
     border-radius: 12px;
-    background: color-mix(in srgb, var(--bg) 85%, transparent);
+    background: color-mix(in srgb, var(--page) 85%, transparent);
     font-size: 18px;
     pointer-events: none;
     z-index: 20;
@@ -481,8 +481,9 @@
     transform: translateX(-50%);
     padding: 8px 14px;
     border-radius: 8px;
-    background: var(--surface2);
-    border: 1px solid var(--border);
+    background: var(--raise);
+    border: 1px solid var(--line);
+    box-shadow: var(--shadow);
     z-index: 30;
     display: flex;
     align-items: center;

@@ -44,22 +44,16 @@
 </dialog>
 
 <style>
-  .primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--accent-text);
-    font-weight: 600;
-  }
   dialog {
     width: min(440px, 94vw);
     padding: 20px 24px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--line);
     border-radius: 12px;
-    background: var(--surface);
-    color: var(--text);
+    background: var(--page);
+    color: var(--ink);
   }
   dialog::backdrop {
-    background: rgb(0 0 0 / 0.5);
+    background: var(--scrim);
   }
   h2 {
     margin: 0 0 8px;
@@ -71,7 +65,7 @@
     line-height: 1.45;
   }
   .dim {
-    color: var(--text-dim);
+    color: var(--dim);
     font-size: 13px;
   }
   .buttons {

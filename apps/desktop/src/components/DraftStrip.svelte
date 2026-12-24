@@ -82,14 +82,13 @@
 
 <style>
   .draft {
-    --claude: #a070d8;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 6px 8px;
     padding: 6px 12px;
-    border-bottom: 1px solid var(--claude);
-    background: color-mix(in srgb, var(--claude) 12%, transparent);
+    border-bottom: 1px solid var(--line);
+    background: var(--key);
     font-size: 13px;
   }
   .what {
@@ -100,7 +99,7 @@
     min-width: 0;
   }
   .dim {
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .seg {
     display: inline-flex;
@@ -115,15 +114,13 @@
     border-radius: 0 6px 6px 0;
   }
   .seg .on {
-    border-color: var(--claude);
-    background: color-mix(in srgb, var(--claude) 25%, transparent);
-  }
-  .primary {
-    border-color: var(--accent);
+    border-color: var(--ink);
+    background: var(--ink);
+    color: var(--on-ink);
   }
   .warn {
     flex-basis: 100%;
     margin: 0;
-    color: var(--danger);
+    color: var(--ink);
   }
 </style>

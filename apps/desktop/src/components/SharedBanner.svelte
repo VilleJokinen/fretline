@@ -118,23 +118,18 @@
     gap: 12px;
     padding: 7px 14px;
     font-size: 13px;
-    border-bottom: 1px solid var(--border);
-    background: color-mix(in srgb, var(--accent) 10%, var(--surface));
-  }
-  .shared-banner.offline,
-  .shared-banner.gone,
-  .shared-banner.quota {
-    background: color-mix(in srgb, #d9a21b 14%, var(--surface));
+    border-bottom: 1px solid var(--line);
+    background: var(--key);
   }
   .shared-banner.viewer {
-    background: var(--surface);
+    background: var(--frame);
   }
   .msg {
     flex: 1;
     min-width: 0;
   }
   .dim {
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .acts {
     display: flex;
@@ -144,11 +139,5 @@
   .acts button {
     padding: 3px 10px;
     font-size: 12px;
-  }
-  .primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--accent-text);
-    font-weight: 600;
   }
 </style>

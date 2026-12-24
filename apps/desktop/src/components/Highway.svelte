@@ -28,7 +28,7 @@
   function colors() {
     const cs = getComputedStyle(document.documentElement);
     const v = (n: string) => cs.getPropertyValue(n).trim();
-    return { bg: v('--bg'), lane: v('--surface'), line: v('--border'), accent: v('--accent') };
+    return { bg: v('--page'), lane: v('--frame'), line: v('--line'), ink: v('--ink') };
   }
 
   function frame() {
@@ -96,7 +96,7 @@
   .highway {
     position: absolute;
     inset: 0;
-    background: var(--bg);
+    background: var(--page);
     z-index: 3;
   }
   canvas {
@@ -115,16 +115,16 @@
     margin: 0;
     padding: 12px 16px;
     border-radius: 8px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    color: var(--text-dim);
+    background: var(--frame);
+    border: 1px solid var(--line);
+    color: var(--dim);
   }
   .problem {
     display: flex;
     flex-direction: column;
     gap: 8px;
     align-items: flex-start;
-    color: var(--text);
+    color: var(--ink);
     border-color: var(--danger);
   }
   .sr-only {

@@ -363,7 +363,7 @@
           </span>
           {#if e.difficulty}
             <span class="dots" title="Difficulty {e.difficulty}/5" role="img" aria-label="Difficulty {e.difficulty} of 5"
-              >{'●'.repeat(e.difficulty)}{'○'.repeat(5 - e.difficulty)}</span
+              >{#each { length: 5 }, i (i)}<i class:full={i < e.difficulty}></i>{/each}</span
             >
           {/if}
         </button>
@@ -404,8 +404,8 @@
     display: flex;
     flex-direction: column;
     min-height: 0;
-    background: var(--surface);
-    border-right: 1px solid var(--border);
+    background: var(--frame);
+    border-right: 1px solid var(--line);
   }
   .head {
     display: flex;
@@ -418,25 +418,25 @@
     justify-content: space-between;
     gap: 4px 8px;
     padding: 10px 12px;
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--line);
     font-size: 12px;
-    color: var(--text-dim);
+    color: var(--dim);
     font-variant-numeric: tabular-nums;
   }
   .streak.met {
-    color: var(--text);
+    color: var(--ink);
     font-weight: 600;
   }
   .goal .meter {
     flex-basis: 100%;
     height: 4px;
     border-radius: 2px;
-    background: var(--border);
+    background: var(--key2);
     overflow: hidden;
   }
   .goal .fill {
     height: 100%;
-    background: var(--section);
+    background: var(--ink);
   }
   input {
     flex: 1;
@@ -445,7 +445,7 @@
   ul {
     list-style: none;
     margin: 0;
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--line);
     padding: 4px;
     overflow: auto;
     flex: 1;
@@ -459,7 +459,7 @@
     contain-intrinsic-size: auto 52px;
   }
   li.active {
-    background: var(--surface2);
+    background: var(--key);
   }
   .row {
     flex: 1;
@@ -473,7 +473,7 @@
     min-width: 0;
   }
   .row:hover {
-    background: var(--surface2);
+    background: var(--key);
   }
   .text {
     display: flex;
@@ -488,20 +488,28 @@
   }
   .meta {
     font-size: 12px;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .dots {
     margin-left: auto;
     flex: none;
-    font-size: 8px;
-    letter-spacing: 1px;
-    color: var(--text-dim);
+    display: flex;
+    gap: 2px;
+  }
+  .dots i {
+    width: 4px;
+    height: 4px;
+    border: 1px solid var(--dim);
+    border-radius: 50%;
+  }
+  .dots .full {
+    background: var(--dim);
   }
   .row-more {
     flex: none;
     width: 24px;
     padding: 0;
-    color: var(--text-dim);
+    color: var(--dim);
     font-size: 16px;
   }
   .actions {
@@ -512,7 +520,7 @@
     display: flex;
     gap: 2px;
     opacity: 0;
-    background: var(--surface2);
+    background: var(--key);
     border-radius: 6px;
   }
   /* These appear under the pointer. Narrow, so that a click in the middle of the row still opens the song. */
@@ -572,10 +580,10 @@
     z-index: 20;
     width: 240px;
     padding: 8px;
-    background: var(--surface);
-    border: 1px solid var(--control-border);
+    background: var(--raise);
+    border: 1px solid var(--field);
     border-radius: 10px;
-    box-shadow: 0 12px 32px rgb(0 0 0 / 0.4);
+    box-shadow: var(--shadow);
   }
   .tags-pop input[type='search'] {
     width: 100%;
@@ -596,12 +604,12 @@
   }
   .tag-row:hover,
   .tag-row.on {
-    background: var(--surface2);
+    --dim: var(--ink);
+    background: var(--key2);
   }
   .tag-row input {
     flex: none;
     margin: 0;
-    accent-color: var(--section);
   }
   .tag-name {
     flex: 1;
@@ -613,7 +621,7 @@
   .none,
   .tags-foot {
     font-size: 12px;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .none {
     margin: 6px;
@@ -625,7 +633,7 @@
     gap: 8px;
     margin-top: 4px;
     padding: 6px 6px 0;
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--line);
   }
   .tags-foot button {
     padding: 2px 6px;
@@ -641,8 +649,7 @@
     padding: 1px 10px;
     border-radius: 12px;
     font-size: 12px;
-    border-color: var(--section);
-    background: color-mix(in srgb, var(--section) 14%, var(--surface));
+    background: var(--key2);
   }
   .sr {
     position: absolute;
@@ -657,7 +664,7 @@
     padding: 0;
     background: none;
     border: none;
-    color: var(--text);
+    color: var(--ink);
     text-decoration: underline;
   }
   .group {
@@ -668,7 +675,7 @@
     font-size: 12px;
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .group button {
     padding: 1px 8px;
@@ -695,37 +702,37 @@
     height: 18px;
     margin-left: -4px;
     border-radius: 50%;
-    border: 1px solid var(--surface);
-    font-size: 10px;
+    border: 1px solid var(--frame);
+    font-size: 12px;
     line-height: 16px;
     text-align: center;
-    color: #000;
+    color: var(--on-paint);
   }
   .av.more {
     width: auto;
     min-width: 18px;
     padding: 0 4px;
     box-sizing: border-box;
-    background: var(--surface-2, #555);
-    color: var(--text, #fff);
+    background: var(--key2);
+    color: var(--ink);
   }
   .conn {
     flex: none;
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: #888;
+    background: var(--field);
   }
   .conn.online {
-    background: #3fb950;
+    background: var(--ink);
   }
   .conn.connecting {
-    background: #d9a21b;
+    background: var(--dim);
   }
   .empty,
   .hint {
     padding: 16px 8px;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .start {
     flex-direction: column;
@@ -737,12 +744,6 @@
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
-  }
-  .start .primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--accent-text);
-    font-weight: 600;
   }
   .small-hint {
     font-size: 12px;
@@ -774,20 +775,20 @@
     padding: 6px 8px 0;
     font-size: 12px;
     font-weight: 600;
-    color: var(--text);
+    color: var(--ink);
   }
   .band-head .dim {
     font-weight: 400;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .badge {
     display: inline-block;
     margin-right: 6px;
     padding: 0 5px;
     border-radius: 6px;
-    background: var(--accent);
-    color: var(--accent-text);
-    font-size: 10px;
+    background: var(--ink);
+    color: var(--on-ink);
+    font-size: 12px;
     font-weight: 600;
     line-height: 15px;
     vertical-align: 1px;
@@ -799,7 +800,7 @@
     height: 7px;
     margin-right: 6px;
     border-radius: 50%;
-    background: var(--accent);
+    background: var(--ink);
     vertical-align: 1px;
   }
   /* The editor has no phone layout. */

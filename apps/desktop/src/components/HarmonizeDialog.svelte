@@ -226,13 +226,13 @@
     max-height: 90vh;
     overflow: auto;
     padding: 20px 24px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--line);
     border-radius: 12px;
-    background: var(--surface);
-    color: var(--text);
+    background: var(--page);
+    color: var(--ink);
   }
   dialog::backdrop {
-    background: rgb(0 0 0 / 0.5);
+    background: var(--scrim);
   }
   h2 {
     margin: 0 0 4px;
@@ -241,24 +241,24 @@
   .sub,
   .how {
     margin: 4px 0;
-    color: var(--text-dim);
+    color: var(--dim);
     font-size: 13px;
   }
   .warn {
     margin: 6px 0 0;
     font-size: 13px;
-    color: var(--warn, #e0a030);
+    color: var(--ink);
   }
   fieldset {
     margin: 10px 0 0;
     padding: 8px 10px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--line);
     border-radius: 8px;
   }
   legend {
     padding: 0 4px;
     font-size: 12px;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .row {
     display: flex;
@@ -266,9 +266,10 @@
     gap: 6px;
     margin: 4px 0;
   }
-  button.on {
-    background: var(--accent, #4a8);
-    color: var(--accent-text, #fff);
+  button.on,
+  button.on:hover:not(:disabled) {
+    background: var(--ink);
+    color: var(--on-ink);
   }
   label.inline {
     display: flex;
@@ -288,9 +289,9 @@
   }
   input:not([type='checkbox']),
   select {
-    color: var(--text);
-    background: var(--bg);
-    border: 1px solid var(--border);
+    color: var(--ink);
+    background: var(--frame);
+    border: 1px solid var(--line);
     border-radius: 6px;
     padding: 4px 8px;
     font: inherit;
@@ -316,7 +317,7 @@
     width: 5.5em;
   }
   .chords input.guess {
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .actions {
     margin-top: 14px;

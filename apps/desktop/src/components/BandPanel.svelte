@@ -105,19 +105,19 @@
     max-height: min(70vh, 560px);
     overflow-y: auto;
     padding: 12px 14px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--line);
     border-radius: 10px;
-    background: var(--surface);
-    color: var(--text);
-    box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+    background: var(--raise);
+    color: var(--ink);
+    box-shadow: var(--shadow);
     font-size: 13px;
   }
   h3 {
     margin: 4px 0 6px;
-    font-size: 11px;
+    font-size: 12.5px;
     text-transform: uppercase;
     letter-spacing: 0.05em;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   h3 + ul,
   h3 + p {
@@ -148,7 +148,7 @@
     font-weight: 600;
   }
   .dim {
-    color: var(--text-dim);
+    color: var(--dim);
     font-size: 12px;
   }
   .line {
@@ -157,19 +157,20 @@
     min-width: 0;
   }
   .quote {
-    color: var(--text-dim);
+    color: var(--dim);
     font-style: italic;
     overflow-wrap: anywhere;
   }
   .hint {
     margin: 0;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .link {
     background: none;
     border: 0;
     padding: 0;
-    color: var(--accent);
+    color: var(--ink);
+    text-decoration: underline;
     font-size: 12px;
     cursor: pointer;
   }
@@ -178,6 +179,6 @@
     gap: 6px;
     margin-top: 6px;
     padding-top: 10px;
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--line);
   }
 </style>

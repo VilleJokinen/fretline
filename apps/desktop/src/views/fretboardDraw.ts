@@ -1,6 +1,7 @@
 /** Canvas drawing for the fretboard panel. Pure of app state: give it a track, a beat pair and a size. */
 import { DOT_FRETS, DOUBLE_DOT_FRETS, fretX, stringY, type FretRange } from './fretboardGeometry.ts';
 import type { NoteTrack } from './noteTrack.ts';
+import { FONT } from '../theme/theme.ts';
 import { onStringColor, stringColor } from './stringColors.ts';
 
 export interface FretboardColors {
@@ -69,7 +70,7 @@ export function drawFretboard(ctx: CanvasRenderingContext2D, w: number, h: numbe
   ctx.fillRect(0, 0, w, h);
   const slots = range.hi - range.lo + 1 + (range.lo === 0 ? 1 : 0);
   const slotW = plotW / slots;
-  ctx.font = '11px system-ui, sans-serif';
+  ctx.font = `500 12px ${FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
 
@@ -153,7 +154,7 @@ export function drawFretboard(ctx: CanvasRenderingContext2D, w: number, h: numbe
       ctx.stroke();
       ctx.globalAlpha = 1;
     }
-    ctx.font = `bold ${Math.round(radius * 1.05)}px system-ui, sans-serif`;
+    ctx.font = `bold ${Math.round(radius * 1.05)}px ${FONT}`;
     ctx.textBaseline = 'middle';
     for (const { n, x, y } of pts) {
       ctx.fillStyle = stringColor(n.string);

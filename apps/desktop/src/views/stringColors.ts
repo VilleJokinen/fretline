@@ -1,6 +1,6 @@
 /** Per-string colours shared by the fretboard, the highway and the tab (docs/07 rule 8). String 1 is the highest. */
 import type { Theme } from '../settings/settings.ts';
-import { STRING_COLORS, THEMES, contrastRatio } from '../theme/theme.ts';
+import { BLACK, STRING_COLORS, THEMES, WHITE, contrastRatio } from '../theme/theme.ts';
 
 export { STRING_COLORS };
 
@@ -9,9 +9,9 @@ export function stringColor(string: number): string {
 }
 
 /** Black or white, whichever reads better on the string's colour. */
-export function onStringColor(string: number): '#000000' | '#ffffff' {
+export function onStringColor(string: number): typeof BLACK | typeof WHITE {
   const c = stringColor(string);
-  return contrastRatio(c, '#000000') >= contrastRatio(c, '#ffffff') ? '#000000' : '#ffffff';
+  return contrastRatio(c, BLACK) >= contrastRatio(c, WHITE) ? BLACK : WHITE;
 }
 
 /** Minimum contrast of a coloured fret number against the score background (WCAG AA for text). */
@@ -29,8 +29,8 @@ function mix(a: string, b: string, t: number): string {
  * so each is moved toward the text colour just far enough to reach {@link TAB_COLOR_CONTRAST}.
  */
 export function tabStringColor(string: number, theme: Theme): string {
-  const bg = THEMES[theme].bg;
-  const toward = theme === 'dark' ? '#ffffff' : '#000000';
+  const bg = THEMES[theme].page;
+  const toward = theme === 'dark' ? WHITE : BLACK;
   const base = stringColor(string);
   for (let t = 0; t <= 1.0001; t += 0.02) {
     const c = mix(base, toward, Math.min(t, 1));

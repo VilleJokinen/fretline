@@ -163,13 +163,13 @@
     width: min(640px, 94vw);
     max-height: min(600px, 90vh);
     padding: 20px 24px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--line);
     border-radius: 12px;
-    background: var(--surface);
-    color: var(--text);
+    background: var(--page);
+    color: var(--ink);
   }
   dialog::backdrop {
-    background: rgb(0 0 0 / 0.5);
+    background: var(--scrim);
   }
   h2 {
     margin: 0 0 4px;
@@ -177,7 +177,7 @@
   }
   .sub {
     margin: 0;
-    color: var(--text-dim);
+    color: var(--dim);
     font-size: 13px;
   }
   ul {
@@ -192,7 +192,7 @@
     justify-self: center;
   }
   .dot.on {
-    background: var(--accent);
+    background: var(--ink);
   }
   li {
     display: grid;
@@ -200,7 +200,7 @@
     align-items: center;
     gap: 8px;
     padding: 6px 0;
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--line);
   }
   .name {
     min-width: 0;
@@ -224,7 +224,7 @@
     flex-direction: column;
     gap: 2px;
     font-size: 12px;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .strings input {
     width: 3.6em;
@@ -233,7 +233,7 @@
     margin: 0;
     min-height: 1.2em;
     font-size: 12px;
-    color: var(--error, #e5484d);
+    color: var(--danger);
   }
   .row {
     display: flex;
@@ -244,11 +244,11 @@
     gap: 2px;
   }
   .count button[aria-pressed='true'] {
-    background: var(--accent, #3b82f6);
-    color: #fff;
+    background: var(--ink);
+    color: var(--on-ink);
   }
   .kind {
-    color: var(--text-dim);
+    color: var(--dim);
     font-size: 13px;
   }
   .capo {
@@ -256,7 +256,7 @@
     align-items: center;
     gap: 4px;
     font-size: 13px;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .capo input {
     width: 3.5em;
@@ -264,7 +264,7 @@
   fieldset {
     margin: 12px 0 0;
     padding: 8px 12px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--line);
     border-radius: 8px;
     font-size: 13px;
     display: flex;

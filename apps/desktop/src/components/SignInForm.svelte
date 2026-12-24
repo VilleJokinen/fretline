@@ -64,7 +64,7 @@
   .signin {
     margin-top: 12px;
     padding: 12px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--line);
     border-radius: 8px;
   }
   .why {
@@ -82,25 +82,20 @@
   .fine {
     margin: 6px 0 0;
     font-size: 12px;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .link {
     background: none;
     border: 0;
     padding: 0;
-    color: var(--accent);
+    color: var(--ink);
+    text-decoration: underline;
     font-size: 12px;
     cursor: pointer;
   }
   .err {
     margin: 8px 0 0;
     font-size: 13px;
-    color: var(--danger, #e5534b);
-  }
-  .primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--accent-text);
-    font-weight: 600;
+    color: var(--danger);
   }
 </style>

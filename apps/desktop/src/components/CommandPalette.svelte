@@ -125,22 +125,22 @@
     width: min(560px, 92vw);
     margin-top: 12vh;
     padding: 0;
-    border: 1px solid var(--border);
+    border: 1px solid var(--line);
     border-radius: 10px;
-    background: var(--surface);
-    color: var(--text);
+    background: var(--page);
+    color: var(--ink);
     overflow: hidden;
   }
   dialog::backdrop {
-    background: rgb(0 0 0 / 0.45);
+    background: var(--scrim);
   }
   input {
     width: 100%;
     padding: 12px 14px;
     border: none;
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--line);
     border-radius: 0;
-    background: var(--surface);
+    background: var(--page);
     font-size: 15px;
     outline: none;
   }
@@ -160,16 +160,17 @@
     cursor: pointer;
   }
   li.active {
-    background: var(--surface2);
-    box-shadow: inset 2px 0 0 var(--accent);
+    --dim: var(--ink);
+    background: var(--key2);
+    box-shadow: inset 2px 0 0 var(--ink);
   }
   .kind {
     flex: none;
     width: 56px;
-    font-size: 11px;
+    font-size: 12.5px;
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .label {
     flex: 1;
@@ -181,17 +182,17 @@
   .hint {
     flex: none;
     font-size: 12px;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   kbd {
     padding: 1px 6px;
-    border: 1px solid var(--control-border);
+    border: 1px solid var(--field);
     border-radius: 4px;
     font-family: var(--mono);
     font-size: 12px;
   }
   .empty {
-    color: var(--text-dim);
+    color: var(--dim);
     cursor: default;
   }
   @media (pointer: coarse) {

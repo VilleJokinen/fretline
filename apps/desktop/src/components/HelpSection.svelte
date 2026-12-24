@@ -106,11 +106,11 @@
 <style>
   h4 {
     margin: 14px 0 0;
-    font-size: 11px;
+    font-size: 12.5px;
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   h4:first-child {
     margin-top: 0;
@@ -118,7 +118,7 @@
   .sub {
     margin: 0;
     font-size: 12px;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .warn {
     margin: 0;
@@ -128,7 +128,7 @@
   .ok {
     margin: 0;
     font-size: 12px;
-    color: var(--good);
+    color: var(--ink);
   }
   .field {
     display: flex;
@@ -143,30 +143,21 @@
     box-sizing: border-box;
     resize: vertical;
     padding: 7px 9px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--line);
     border-radius: 6px;
-    background: var(--bg);
-    color: var(--text);
+    background: var(--frame);
+    color: var(--ink);
     font: inherit;
   }
   textarea.report {
     font-family: var(--mono);
-    font-size: 11px;
+    font-size: 12px;
     white-space: pre;
     overflow-wrap: normal;
   }
   .actions {
     display: flex;
     gap: 6px;
-  }
-  .primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--accent-text);
-    font-weight: 600;
-  }
-  .primary:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--accent) 85%, white);
   }
   .row {
     display: grid;
@@ -177,6 +168,6 @@
   }
   code {
     font-family: var(--mono);
-    font-size: 11px;
+    font-size: 12.5px;
   }
 </style>

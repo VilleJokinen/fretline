@@ -67,7 +67,7 @@
     padding: 3px 8px 3px 4px;
     border-radius: 999px;
     font-size: 12px;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .avs {
     display: flex;
@@ -77,12 +77,12 @@
     height: 20px;
     margin-left: -5px;
     border-radius: 50%;
-    border: 2px solid var(--bg, #111);
+    border: 2px solid var(--frame);
     display: grid;
     place-items: center;
-    font-size: 10px;
+    font-size: 12px;
     font-weight: 700;
-    color: #fff;
+    color: var(--on-paint);
   }
   .av:first-child {
     margin-left: 0;

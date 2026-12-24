@@ -149,7 +149,7 @@ import {
 } from './runtime/runtime.ts';
 import { runUpdate, shouldOffer, type UpdateBridge, type UpdateInfo, type UpdateProgress } from './runtime/updates.ts';
 import { actionFor, buildKeymap, type Action, type Keymap } from './shortcuts/shortcuts.ts';
-import { applyThemeCss, rememberThemeChoice, resolveTheme } from './theme/theme.ts';
+import { applyThemeCss, fontReady, rememberThemeChoice, resolveTheme } from './theme/theme.ts';
 import { trainerConfig, type SongPractice } from './practice/config.ts';
 import { passRange } from './practice/range.ts';
 import { PracticeRecorder, type Finalized } from './practice/recorder.ts';
@@ -571,7 +571,7 @@ export class App {
    * statically, so the shell and library paint before it is parsed and compiled.
    */
   attach(element: HTMLElement): void {
-    this.playerReady = Promise.all([import('./player/AlphaTabPlayer.ts'), this.chosenSoundFont()]).then(
+    this.playerReady = Promise.all([import('./player/AlphaTabPlayer.ts'), this.chosenSoundFont(), fontReady()]).then(
       ([{ AlphaTabPlayer }, soundFont]) =>
         this.setupPlayer(
           new AlphaTabPlayer(element, {

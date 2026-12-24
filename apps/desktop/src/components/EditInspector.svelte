@@ -272,10 +272,10 @@
     flex-wrap: wrap;
     gap: 6px 14px;
     padding: 5px 10px;
-    border-bottom: 1px solid var(--border);
-    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+    background: var(--frame);
     font-size: 13px;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   label,
   .field {
@@ -299,7 +299,7 @@
     min-width: 8em;
   }
   .title {
-    color: var(--text);
+    color: var(--ink);
     font-variant-numeric: tabular-nums;
   }
   input.num {

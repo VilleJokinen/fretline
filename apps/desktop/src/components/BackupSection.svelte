@@ -108,11 +108,11 @@
 <style>
   h4 {
     margin: 14px 0 0;
-    font-size: 11px;
+    font-size: 12.5px;
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   p {
     margin: 0;
@@ -121,15 +121,15 @@
     font-size: 13px;
     padding: 10px 12px;
     border-radius: 8px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--line);
     border-left: 3px solid var(--danger);
-    background: var(--surface2);
+    background: var(--key);
   }
   .card {
-    border: 1px solid var(--border);
+    border: 1px solid var(--line);
     border-radius: 8px;
     padding: 10px 12px;
-    background: var(--surface2);
+    background: var(--key);
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -170,19 +170,10 @@
   }
   .sub {
     font-size: 12px;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .ok {
     font-size: 12px;
-    color: var(--good);
-  }
-  .primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--accent-text);
-    font-weight: 600;
-  }
-  .primary:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--accent) 85%, white);
+    color: var(--ink);
   }
 </style>

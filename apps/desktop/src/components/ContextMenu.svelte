@@ -165,10 +165,10 @@
     max-height: calc(100vh - 8px);
     overflow-y: auto;
     padding: 4px;
-    background: var(--surface);
-    border: 1px solid var(--control-border);
+    background: var(--raise);
+    border: 1px solid var(--field);
     border-radius: 8px;
-    box-shadow: 0 12px 32px rgb(0 0 0 / 0.4);
+    box-shadow: var(--shadow);
     outline: none;
   }
   .item {
@@ -186,14 +186,20 @@
   }
   .item:hover,
   .item:focus-visible {
-    background: var(--surface2);
+    --dim: var(--ink);
+    background: var(--key2);
   }
   .item:focus-visible {
-    outline: 2px solid var(--section);
+    outline: 2px solid var(--ink);
     outline-offset: -2px;
   }
+  .item[aria-disabled='true']:hover,
+  .item[aria-disabled='true']:focus-visible {
+    --dim: inherit;
+    background: var(--key);
+  }
   .item[aria-disabled='true'] {
-    color: var(--text-dim);
+    color: var(--dim);
     cursor: default;
   }
   .tick {
@@ -204,12 +210,12 @@
   .more {
     margin-left: auto;
     padding-left: 16px;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .sep {
     height: 1px;
     margin: 4px 2px;
-    background: var(--border);
+    background: var(--key2);
   }
   @media (pointer: coarse) {
     .item {

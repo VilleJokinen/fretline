@@ -30,31 +30,31 @@
     gap: 10px;
     padding: 6px 8px 6px 12px;
     border-radius: 8px;
-    background: var(--surface);
-    color: var(--text);
-    border: 1px solid var(--border);
-    box-shadow: 0 6px 18px rgb(0 0 0 / 0.35);
+    background: var(--raise);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    box-shadow: var(--shadow);
     font-size: 13px;
   }
   .dot {
     width: 10px;
     height: 10px;
     border-radius: 50%;
-    background: #888;
+    background: var(--dim);
   }
   .dot.live {
-    background: #e5484d;
+    background: var(--record);
   }
   .meter {
     width: 90px;
     height: 6px;
     border-radius: 3px;
-    background: var(--border);
+    background: var(--key2);
     overflow: hidden;
   }
   .meter span {
     display: block;
     height: 100%;
-    background: #46a758;
+    background: var(--ink);
   }
 </style>

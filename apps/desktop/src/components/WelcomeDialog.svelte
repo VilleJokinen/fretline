@@ -84,13 +84,13 @@
   dialog {
     width: min(520px, 94vw);
     padding: 20px 24px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--line);
     border-radius: 12px;
-    background: var(--surface);
-    color: var(--text);
+    background: var(--page);
+    color: var(--ink);
   }
   dialog::backdrop {
-    background: rgb(0 0 0 / 0.5);
+    background: var(--scrim);
   }
   h2 {
     margin: 0 0 4px;
@@ -103,7 +103,7 @@
   section {
     margin-top: 16px;
     padding-top: 14px;
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--line);
     display: flex;
     flex-direction: column;
     align-items: flex-start;
@@ -113,19 +113,19 @@
     margin: 0;
   }
   .sub {
-    color: var(--text-dim);
+    color: var(--dim);
     font-size: 13px;
   }
   .ok {
-    color: var(--good, #4caf50);
+    color: var(--ink);
     font-size: 13px;
   }
   .warn {
-    color: var(--danger, #e57373);
+    color: var(--danger);
     font-size: 13px;
   }
   a {
-    color: var(--accent);
+    color: var(--ink);
   }
   .row {
     display: flex;
@@ -134,21 +134,15 @@
   }
   .opt {
     margin-left: 6px;
-    font-size: 11px;
+    font-size: 12.5px;
     font-weight: 400;
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .actions {
     margin-top: 18px;
     display: flex;
     justify-content: flex-end;
-  }
-  .primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--accent-text);
-    font-weight: 600;
   }
 </style>

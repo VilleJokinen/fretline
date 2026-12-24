@@ -171,13 +171,13 @@
     width: min(520px, 94vw);
     max-height: min(680px, 90vh);
     padding: 20px 24px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--line);
     border-radius: 12px;
-    background: var(--surface);
-    color: var(--text);
+    background: var(--page);
+    color: var(--ink);
   }
   dialog::backdrop {
-    background: rgb(0 0 0 / 0.5);
+    background: var(--scrim);
   }
   h2 {
     margin: 0 0 4px;
@@ -185,7 +185,7 @@
   }
   .sub {
     margin: 0;
-    color: var(--text-dim);
+    color: var(--dim);
     font-size: 13px;
   }
   form {
@@ -225,14 +225,14 @@
   }
   li {
     padding: 8px 6px;
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--line);
     border-radius: 4px;
   }
   li.focus {
-    background: var(--bar-tint, rgb(255 255 255 / 0.05));
+    background: var(--key);
   }
   li.done .text {
-    color: var(--text-dim);
+    color: var(--dim);
   }
   li.empty {
     border-top: none;
@@ -254,7 +254,7 @@
   }
   .at,
   .when {
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .when {
     margin-left: auto;
@@ -271,14 +271,15 @@
     margin: 0 0 6px 18px;
   }
   .danger {
-    color: var(--danger, #e05555);
+    color: var(--danger);
   }
   .link {
     margin-top: 10px;
     padding: 0;
     border: none;
     background: none;
-    color: var(--accent);
+    color: var(--ink);
+    text-decoration: underline;
     cursor: pointer;
   }
   .actions {

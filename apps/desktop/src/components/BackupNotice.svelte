@@ -52,16 +52,16 @@
     margin: 0 10px 8px;
     padding: 8px 10px;
     border-radius: 8px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--line);
     border-left: 3px solid var(--danger);
-    background: var(--surface2);
+    background: var(--key);
     font-size: 12px;
     display: flex;
     flex-direction: column;
     gap: 6px;
   }
   .calm {
-    border-left-color: var(--accent);
+    border-left-color: var(--ink);
   }
   p {
     margin: 0;
@@ -76,7 +76,7 @@
     background: none;
     border: 0;
     padding: 2px 4px;
-    color: var(--text);
+    color: var(--ink);
     text-decoration: underline;
   }
 </style>

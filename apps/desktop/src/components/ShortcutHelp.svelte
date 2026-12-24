@@ -93,13 +93,13 @@
     width: min(760px, 94vw);
     max-height: 88vh;
     padding: 0;
-    border: 1px solid var(--border);
+    border: 1px solid var(--line);
     border-radius: 10px;
-    background: var(--surface);
-    color: var(--text);
+    background: var(--page);
+    color: var(--ink);
   }
   dialog::backdrop {
-    background: rgb(0 0 0 / 0.5);
+    background: var(--scrim);
   }
   header {
     display: flex;
@@ -107,7 +107,7 @@
     justify-content: space-between;
     align-items: center;
     padding: 12px 16px;
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--line);
   }
   .switch {
     margin-left: auto;
@@ -128,7 +128,7 @@
     font-size: 13px;
     text-transform: uppercase;
     letter-spacing: 0.06em;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   dl {
     margin: 0;
@@ -147,10 +147,10 @@
     display: inline-block;
     min-width: 22px;
     padding: 1px 6px;
-    border: 1px solid var(--control-border);
+    border: 1px solid var(--field);
     border-bottom-width: 2px;
     border-radius: 4px;
-    background: var(--bg);
+    background: var(--frame);
     font-family: var(--mono);
     font-size: 12px;
     text-align: center;
@@ -159,6 +159,6 @@
     margin: 0;
     padding: 0 16px 14px;
     font-size: 12px;
-    color: var(--text-dim);
+    color: var(--dim);
   }
 </style>

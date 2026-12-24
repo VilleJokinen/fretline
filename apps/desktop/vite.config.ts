@@ -125,7 +125,7 @@ function offlineList(): Plugin {
     name: 'fretline-offline-list',
     generateBundle(_options, bundle) {
       if (process.env.TAURI_ENV_PLATFORM) return;
-      const built = Object.keys(bundle).filter((f) => /\.(js|css)$/.test(f) && !/\/(ort[.-]|spessa)/i.test(f));
+      const built = Object.keys(bundle).filter((f) => /\.(js|css|woff2)$/.test(f) && !/\/(ort[.-]|spessa)/i.test(f));
       const files = ['', 'manifest.webmanifest', 'favicon.svg', 'theme-boot.js', 'font/Bravura.woff2', 'soundfont/sonivox.sf2', ...built];
       this.emitFile({ type: 'asset', fileName: 'offline.json', source: JSON.stringify(files) });
     },

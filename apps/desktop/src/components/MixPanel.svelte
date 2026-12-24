@@ -175,7 +175,7 @@
     flex: none;
     padding: 1px 6px;
     border-radius: 4px;
-    font-size: 10px;
+    font-size: 12px;
     line-height: 14px;
     letter-spacing: 0.04em;
     text-transform: uppercase;
@@ -201,10 +201,10 @@
     max-width: calc(100vw - 24px);
     box-sizing: border-box;
     padding: 10px;
-    background: var(--surface);
-    border: 1px solid var(--control-border);
+    background: var(--raise);
+    border: 1px solid var(--field);
     border-radius: 10px;
-    box-shadow: 0 12px 32px rgb(0 0 0 / 0.45);
+    box-shadow: var(--shadow);
   }
   .head {
     display: flex;
@@ -215,7 +215,7 @@
   }
   .dim {
     font-size: 12px;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .grid {
     display: grid;
@@ -239,7 +239,7 @@
     text-overflow: ellipsis;
   }
   .name.muted .label {
-    color: var(--text-dim);
+    color: var(--dim);
     text-decoration: line-through;
   }
   .tone {
@@ -255,10 +255,10 @@
   }
   .star {
     padding: 0 4px;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .star.mine {
-    color: var(--accent);
+    color: var(--ink);
   }
   .tiny {
     width: 28px;
@@ -281,13 +281,13 @@
     opacity: 0.5;
   }
   .colhead {
-    font-size: 11px;
+    font-size: 12px;
     text-align: center;
   }
   .mini {
     display: none;
-    font-size: 11px;
-    color: var(--text-dim);
+    font-size: 12px;
+    color: var(--dim);
   }
   .songmix label {
     white-space: nowrap;
@@ -358,7 +358,7 @@
       gap: 6px;
       align-items: center;
       padding: 6px 0;
-      border-top: 1px solid var(--border);
+      border-top: 1px solid var(--line);
     }
     .star {
       grid-area: star;

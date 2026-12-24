@@ -57,8 +57,8 @@ The tab view must look good and be fast before any other view gets work.
 2. **Contrast.** Dark and light themes. A new user follows the system's light or dark setting (and its changes) until they choose Dark or Light in Settings; saved settings keep their theme. `public/theme-boot.js` sets the background before the first paint. Fret numbers need ≥ 7:1 contrast against the background (WCAG AAA for text).
 3. **Current position.**
    - A beat cursor (alphaTab) shows the exact beat.
-   - The current bar gets a subtle background tint.
-   - The **next bar** gets an even subtler tint, because guitarists read ahead.
+   - The current bar gets a subtle background tint, the bars in the loop a lighter one. Both are solid colours, dark or light enough that fret numbers keep 7:1 and bar numbers 4.5:1 on them.
+   - With no loop, the **next bar** gets the lighter tint too, because guitarists read ahead.
 4. **Techniques always visible.** PM brackets, let-ring brackets, bends, slides, vibrato, harmonics, hammer/pull arcs. Never hidden to save space.
 5. **Section markers** are large, coloured labels at the top of their bar. Repeat counts are shown as `×4` with the current repeat shown during playback (`2/4`). "Pass" is kept for loop passes only, so the two never share a word.
 6. **Chord symbols** above the staff when present.
@@ -84,7 +84,7 @@ The tab view must look good and be fast before any other view gets work.
 
 For screen readers the alphaTab drawing is hidden and the score region is described in words instead (track, tuning, bar, section, the bar's notes). One quiet status line (`Announcer.svelte`) says when playback, the loop, the speed, recording or saving changes.
 
-alphaTab styling goes through its display resources (colours, fonts) in `settings.display.resources`. The theme file maps app tokens to alphaTab resources so both themes stay in sync.
+alphaTab styling goes through its display resources (colours, fonts) in `settings.display.resources`. The theme file maps app tokens to alphaTab resources so both themes stay in sync. Every text of the score is in the app's own typeface ([ADR-0016](adr/0016-bundled-font-and-icons.md)); the first drawing waits for it (`fontReady`, at most 3 seconds), because alphaTab measures the texts before it draws them. Components write no colours of their own and no text under 12 px (`tokens.test.ts`), and `theme.test.ts` checks the contrast of each pair in [38](38-design.md#colours).
 
 ## Fretboard view
 

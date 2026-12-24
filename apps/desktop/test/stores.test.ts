@@ -142,7 +142,7 @@ describe('applyThemeCss', () => {
     expect(root.style.colorScheme).toBe('light');
     expect(props.size).toBe(Object.keys(THEMES.light).length);
     expect(props.get('--next-bar-tint')).toBe(THEMES.light.nextBarTint);
-    expect(props.get('--bg')).toBe(THEMES.light.bg);
+    expect(props.get('--page')).toBe(THEMES.light.page);
   });
 });
 

@@ -97,6 +97,18 @@ const EXTRAS: Extra[] = [
   },
   {
     component: {
+      name: 'Schibsted Grotesk',
+      kind: 'asset',
+      license: 'OFL-1.1',
+      chosen: 'OFL-1.1',
+      url: 'https://github.com/schibsted/schibsted-grotesk',
+      note: 'The typeface. Copyright 2023 The Schibsted-Grotesk Project Authors.',
+    },
+    texts: ['apps/desktop/src/theme/fonts/OFL.txt'],
+    flavours: ['desktop', 'web'],
+  },
+  {
+    component: {
       name: 'SONiVOX SoundFont (sonivox.sf2)',
       kind: 'asset',
       license: 'Apache-2.0',

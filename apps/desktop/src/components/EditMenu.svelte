@@ -2,11 +2,11 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { App } from '../app.svelte.ts';
+  import { TRACK_COLORS } from '../theme/theme.ts';
 
   let { app, anchor }: { app: App; anchor: HTMLElement | undefined } = $props();
   let root: HTMLDivElement;
 
-  const PALETTE = ['#e69f00', '#2fbf8f', '#56b4e9', '#cc79a7', '#f0e442', '#d55e00', '#0072b2', '#9aa3ad'];
   const KIND: Record<string, string> = { guitar: 'Guitar', bass: 'Bass', drums: 'Drums', keys: 'Keys' };
   /** The tracks the Edit menu offers, with what kind they are. */
   const items = $derived(
@@ -14,7 +14,7 @@
       const t = (app.editSong ?? app.songData)?.tracks[m.index];
       const kind = t ? (KIND[t.kind] ?? t.kind) : m.isPercussion ? 'Drums' : '';
       const strings = t && 'tuning' in t && Array.isArray(t.tuning) ? `${t.tuning.length} strings` : '';
-      return { index: m.index, name: t?.name ?? m.name, detail: [kind, strings].filter(Boolean).join(' · '), color: PALETTE[m.index % PALETTE.length]! };
+      return { index: m.index, name: t?.name ?? m.name, detail: [kind, strings].filter(Boolean).join(' · '), color: TRACK_COLORS[m.index % TRACK_COLORS.length]! };
     }),
   );
   const menuPos = $derived.by(() => {
@@ -81,22 +81,22 @@
     max-height: calc(100vh - 80px);
     overflow: auto;
     padding: 6px;
-    background: var(--surface);
-    border: 1px solid var(--border);
+    background: var(--raise);
+    border: 1px solid var(--line);
     border-radius: 8px;
-    box-shadow: 0 12px 32px rgb(0 0 0 / 40%);
+    box-shadow: var(--shadow);
   }
   .mh {
     padding: 4px 8px 6px;
-    font-size: 11px;
+    font-size: 12.5px;
     letter-spacing: 0.05em;
     text-transform: uppercase;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .why {
     margin: 2px 8px 6px;
     font-size: 12px;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .mi {
     display: flex;
@@ -109,10 +109,11 @@
     padding: 7px 8px;
   }
   .mi:hover {
-    background: var(--surface2);
+    background: var(--key2);
   }
   .mi.sel {
-    background: color-mix(in srgb, var(--accent) 14%, transparent);
+    --dim: var(--ink);
+    background: var(--key2);
   }
   .mi .sw {
     flex: none;
@@ -137,18 +138,18 @@
   }
   .mi .k {
     font-size: 12px;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .tick {
     font-size: 12px;
-    color: var(--accent);
+    color: var(--ink);
   }
   .tick.dim {
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .edit-menu hr {
     border: 0;
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--line);
     margin: 6px 0;
   }
 </style>

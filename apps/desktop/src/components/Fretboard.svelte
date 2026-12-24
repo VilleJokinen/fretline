@@ -69,7 +69,7 @@
   function colors(): FretboardColors {
     const cs = getComputedStyle(document.documentElement);
     const v = (n: string) => cs.getPropertyValue(n).trim();
-    return { bg: v('--surface'), line: v('--border'), text: v('--text'), dim: v('--text-dim') };
+    return { bg: v('--frame'), line: v('--line'), text: v('--ink'), dim: v('--dim') };
   }
 
   function describe(t: NoteTrack, cur: number, next: number): string {
@@ -164,8 +164,8 @@
     flex: 0 0 auto;
     display: flex;
     flex-direction: column;
-    border-top: 1px solid var(--border);
-    background: var(--surface);
+    border-top: 1px solid var(--line);
+    background: var(--frame);
   }
   header {
     display: flex;
@@ -178,7 +178,7 @@
     flex: 1;
     font-size: 12px;
     font-weight: 600;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .plot {
     height: 150px;
@@ -200,11 +200,11 @@
   .empty {
     margin: 0;
     padding: 24px 12px;
-    color: var(--text-dim);
+    color: var(--dim);
     font-size: 13px;
   }
   button[aria-pressed='true'] {
-    background: var(--surface2);
-    color: var(--text);
+    background: var(--key);
+    color: var(--ink);
   }
 </style>

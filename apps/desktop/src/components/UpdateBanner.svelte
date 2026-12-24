@@ -48,17 +48,17 @@
     display: grid;
     gap: 6px;
     padding: 12px 14px;
-    border: 1px solid var(--accent);
+    border: 1px solid var(--line);
     border-radius: 10px;
-    background: var(--surface);
-    box-shadow: 0 6px 24px rgb(0 0 0 / 0.35);
+    background: var(--raise);
+    box-shadow: var(--shadow);
     font-size: 13px;
   }
   .dim,
   ul {
     margin: 0;
     font-size: 12px;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   ul {
     padding-left: 18px;
@@ -73,8 +73,5 @@
     flex-wrap: wrap;
     gap: 6px;
     margin-top: 4px;
-  }
-  .primary {
-    border-color: var(--accent);
   }
 </style>

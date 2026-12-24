@@ -126,22 +126,22 @@
     bottom: 0;
     padding: 0 8px;
     border: 0;
-    border-left: 2px solid var(--surface);
+    border-left: 2px solid var(--frame);
     border-radius: 4px;
-    background: color-mix(in srgb, var(--section) 14%, var(--surface));
-    color: color-mix(in srgb, var(--section) 55%, var(--text));
+    background: var(--key);
+    color: var(--ink);
     font-size: 12px;
     text-align: left;
     overflow: hidden;
   }
   .span:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--section) 24%, var(--surface));
+    background: var(--key2);
   }
   .span.lead {
-    background: var(--surface2);
+    background: var(--key);
   }
   .span.current {
-    color: var(--text);
+    color: var(--ink);
     font-weight: 600;
   }
   .name {
@@ -154,9 +154,9 @@
     position: absolute;
     top: 0;
     bottom: 0;
-    border: 2px solid var(--accent);
+    border: 2px solid var(--ink);
     border-radius: 5px;
-    background: color-mix(in srgb, var(--accent) 14%, transparent);
+    background: color-mix(in srgb, var(--ink) 8%, transparent);
     pointer-events: none;
   }
   .loop.off {
@@ -183,7 +183,7 @@
     width: 2px;
     margin-left: -1px;
     border-radius: 1px;
-    background: var(--accent);
+    background: var(--ink);
     pointer-events: none;
   }
 </style>

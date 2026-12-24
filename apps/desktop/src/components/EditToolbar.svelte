@@ -274,19 +274,19 @@
     gap: 6px;
     align-items: center;
     padding: 1px 8px;
-    border: 1px solid var(--accent, var(--border));
+    border: 1px solid var(--ink);
     border-radius: 6px;
   }
   .sel {
-    color: var(--accent);
+    color: var(--ink);
   }
   .pen {
     align-self: center;
     margin-left: 4px;
     padding: 1px 6px;
-    border: 1px dashed var(--border);
+    border: 1px dashed var(--line);
     border-radius: 6px;
-    color: var(--text-dim);
+    color: var(--dim);
     white-space: nowrap;
   }
   .group .mode {
@@ -294,7 +294,7 @@
     min-width: 76px;
   }
   .pen b {
-    color: var(--accent);
+    color: var(--ink);
     font-weight: 600;
   }
   .edit-toolbar {
@@ -303,8 +303,8 @@
     gap: 8px;
     flex-wrap: wrap;
     padding: 5px 10px;
-    border-bottom: 1px solid var(--border);
-    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+    background: var(--frame);
     font-size: 13px;
   }
   .bend-wrap {
@@ -324,12 +324,12 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    color: var(--text-dim);
+    color: var(--dim);
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
   }
   .fret {
-    color: var(--text);
+    color: var(--ink);
     min-width: 4.5em;
   }
   .diag-wrap {
@@ -339,10 +339,10 @@
     padding: 1px 6px;
     border: none;
     background: none;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .diag.warn {
-    color: var(--accent);
+    color: var(--ink);
   }
   .diag-list {
     position: absolute;
@@ -355,10 +355,10 @@
     margin: 0;
     padding: 4px;
     list-style: none;
-    background: var(--surface);
-    border: 1px solid var(--border);
+    background: var(--raise);
+    border: 1px solid var(--line);
     border-radius: 8px;
-    box-shadow: 0 6px 20px rgb(0 0 0 / 0.3);
+    box-shadow: var(--shadow);
     white-space: normal;
   }
   .diag-list button {
@@ -371,15 +371,15 @@
     padding: 6px 8px;
     border: none;
     background: none;
-    color: var(--text);
+    color: var(--ink);
   }
   .diag-list button:hover:not(:disabled) {
-    background: var(--surface-2);
+    background: var(--key2);
   }
   .where,
   .hint {
     font-size: 12px;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .save.failed {
     color: var(--danger);
@@ -397,7 +397,7 @@
     align-items: center;
     gap: 5px;
     font-size: 12px;
-    color: var(--text-dim);
+    color: var(--dim);
     white-space: nowrap;
   }
 </style>

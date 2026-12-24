@@ -1012,17 +1012,17 @@
     width: min(760px, 94vw);
     height: min(560px, 88vh);
     padding: 0;
-    border: 1px solid var(--border);
+    border: 1px solid var(--line);
     border-radius: 12px;
-    background: var(--surface);
-    color: var(--text);
+    background: var(--page);
+    color: var(--ink);
     overflow: hidden;
   }
   dialog[open] {
     display: flex;
   }
   dialog::backdrop {
-    background: rgb(0 0 0 / 0.5);
+    background: var(--scrim);
   }
   nav {
     width: 184px;
@@ -1031,8 +1031,8 @@
     flex-direction: column;
     gap: 2px;
     padding: 14px 10px;
-    background: var(--bg);
-    border-right: 1px solid var(--border);
+    background: var(--page);
+    border-right: 1px solid var(--line);
   }
   h2 {
     margin: 2px 10px 12px;
@@ -1047,17 +1047,17 @@
     text-align: left;
     background: none;
     border-color: transparent;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .nav:hover:not(:disabled) {
-    background: var(--surface2);
-    color: var(--text);
+    background: var(--key2);
+    color: var(--ink);
   }
   .nav.on {
-    background: var(--surface2);
-    color: var(--text);
+    background: var(--key2);
+    color: var(--ink);
     border-color: transparent;
-    box-shadow: inset 2px 0 0 var(--accent);
+    box-shadow: inset 2px 0 0 var(--ink);
   }
   .nav svg {
     width: 16px;
@@ -1075,7 +1075,7 @@
   .version {
     padding: 0 10px;
     font-size: 12px;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .main {
     flex: 1;
@@ -1088,7 +1088,7 @@
     justify-content: space-between;
     align-items: center;
     padding: 12px 16px 10px 20px;
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--line);
   }
   h3 {
     margin: 0;
@@ -1109,11 +1109,11 @@
   }
   h4 {
     margin: 14px 0 0;
-    font-size: 11px;
+    font-size: 12.5px;
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   h4:first-child {
     margin-top: 0;
@@ -1124,7 +1124,7 @@
     gap: 16px;
     align-items: center;
     padding: 8px 0;
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--line);
   }
   .text {
     display: flex;
@@ -1144,7 +1144,7 @@
   p.sub {
     margin: 0;
     font-size: 12px;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .warn {
     margin: 0;
@@ -1156,12 +1156,12 @@
     font-size: 13px;
     padding: 10px 12px;
     border-radius: 8px;
-    border: 1px solid var(--border);
-    background: var(--surface2);
+    border: 1px solid var(--line);
+    background: var(--key);
   }
   .ok {
     font-size: 12px;
-    color: var(--good);
+    color: var(--ink);
   }
   .control {
     display: flex;
@@ -1179,7 +1179,7 @@
   }
   .segmented {
     display: inline-flex;
-    border: 1px solid var(--border);
+    border: 1px solid var(--line);
     border-radius: 6px;
     overflow: hidden;
   }
@@ -1187,12 +1187,12 @@
     border: 0;
     border-radius: 0;
     background: none;
-    color: var(--text-dim);
+    color: var(--dim);
   }
-  .segmented button.on {
-    background: color-mix(in srgb, var(--accent) 22%, var(--surface2));
-    color: var(--text);
-    box-shadow: inset 0 0 0 1px var(--accent);
+  .segmented button.on,
+  .segmented button.on:hover:not(:disabled) {
+    background: var(--ink);
+    color: var(--on-ink);
   }
   .switch {
     appearance: none;
@@ -1201,8 +1201,8 @@
     height: 20px;
     margin: 0;
     border-radius: 10px;
-    border: 1px solid var(--control-border);
-    background: var(--surface2);
+    border: 1px solid var(--field);
+    background: var(--key);
     cursor: pointer;
   }
   .switch::after {
@@ -1213,22 +1213,22 @@
     width: 12px;
     height: 12px;
     border-radius: 50%;
-    background: var(--text-dim);
+    background: var(--dim);
     transition: left 0.12s;
   }
   .switch:checked {
-    background: var(--accent);
-    border-color: var(--accent);
+    background: var(--ink);
+    border-color: var(--ink);
   }
   .switch:checked::after {
     left: 17px;
-    background: var(--accent-text);
+    background: var(--on-ink);
   }
   .card {
-    border: 1px solid var(--border);
+    border: 1px solid var(--line);
     border-radius: 8px;
     padding: 10px 12px;
-    background: var(--surface2);
+    background: var(--key);
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -1247,13 +1247,6 @@
   }
   .primary {
     flex: none;
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--accent-text);
-    font-weight: 600;
-  }
-  .primary:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--accent) 85%, white);
   }
   .sounds {
     display: flex;
@@ -1265,16 +1258,16 @@
     align-items: center;
     gap: 10px;
     padding: 7px 10px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--line);
     border-radius: 8px;
-    background: var(--surface2);
+    background: var(--key);
     min-height: 40px;
   }
   .sound.on {
-    border-color: var(--accent);
+    border-color: var(--ink);
   }
   .sound input {
-    accent-color: var(--accent);
+    accent-color: var(--ink);
     margin: 0;
   }
   .sound .name {
@@ -1298,15 +1291,15 @@
     border-radius: 50%;
     background: var(--swatch);
     border: 2px solid transparent;
-    box-shadow: 0 0 0 1px var(--border);
+    box-shadow: 0 0 0 1px var(--line);
     cursor: pointer;
   }
   .swatch.on {
-    border-color: var(--surface);
-    box-shadow: 0 0 0 2px var(--accent);
+    border-color: var(--frame);
+    box-shadow: 0 0 0 2px var(--ink);
   }
   .swatch:has(input:focus-visible) {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--ink);
     outline-offset: 3px;
   }
   .swatch input {
@@ -1345,7 +1338,7 @@
     padding: 0;
     border: none;
     background: none;
-    color: var(--accent);
+    color: var(--ink);
     font: inherit;
     text-decoration: underline;
     cursor: pointer;
@@ -1370,7 +1363,7 @@
     height: 44px;
     flex: none;
     border-radius: 8px;
-    background: var(--accent);
+    background: var(--ink);
     opacity: 0.08;
   }
   input[type='number'] {
@@ -1398,11 +1391,11 @@
     margin: 0;
     padding: 7px 9px;
     overflow-x: auto;
-    border: 1px solid var(--border);
+    border: 1px solid var(--line);
     border-radius: 6px;
-    background: var(--bg);
+    background: var(--frame);
     font-family: var(--mono);
-    font-size: 11px;
+    font-size: 12px;
     user-select: text;
     white-space: pre;
   }
@@ -1422,11 +1415,11 @@
   summary {
     cursor: pointer;
     font-size: 13px;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   code {
     font-family: var(--mono);
-    font-size: 11px;
+    font-size: 12.5px;
     word-break: break-all;
   }
   .keys {
@@ -1440,7 +1433,7 @@
     justify-content: space-between;
     gap: 8px;
     padding: 3px 0;
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--line);
     min-width: 0;
   }
   .keyrow span {
@@ -1457,7 +1450,7 @@
     font-size: 12px;
   }
   .key.capturing {
-    border-color: var(--accent);
+    border-color: var(--ink);
   }
   .foot {
     margin-top: 10px;
@@ -1501,7 +1494,7 @@
       overflow-y: hidden;
       padding: 8px;
       border-right: 0;
-      border-bottom: 1px solid var(--border);
+      border-bottom: 1px solid var(--line);
     }
     h2,
     nav .grow,
@@ -1514,7 +1507,7 @@
       white-space: nowrap;
     }
     .nav.on {
-      box-shadow: inset 0 -2px 0 var(--accent);
+      box-shadow: inset 0 -2px 0 var(--ink);
     }
     .main {
       min-height: 0;

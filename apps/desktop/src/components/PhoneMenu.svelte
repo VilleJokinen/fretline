@@ -115,16 +115,16 @@
     max-height: calc(100dvh - 24px);
     margin: auto auto 0;
     padding: 0;
-    border: 1px solid var(--control-border);
+    border: 1px solid var(--field);
     border-bottom: 0;
     border-radius: 12px 12px 0 0;
-    background: var(--surface);
-    color: var(--text);
+    background: var(--page);
+    color: var(--ink);
     overflow-y: auto;
     overscroll-behavior: contain;
   }
   dialog::backdrop {
-    background: rgb(0 0 0 / 0.5);
+    background: var(--scrim);
   }
   .sheet {
     display: flex;
@@ -150,7 +150,7 @@
   }
   .dim {
     font-size: 12px;
-    color: var(--text-dim);
+    color: var(--dim);
     font-variant-numeric: tabular-nums;
   }
   button {
@@ -162,7 +162,7 @@
   }
   .segmented {
     display: flex;
-    border: 1px solid var(--border);
+    border: 1px solid var(--line);
     border-radius: 6px;
     overflow: hidden;
   }
@@ -171,11 +171,12 @@
     border: 0;
     border-radius: 0;
     background: none;
-    color: var(--text-dim);
+    color: var(--dim);
   }
-  .segmented button.on {
-    background: var(--border);
-    color: var(--text);
+  .segmented button.on,
+  .segmented button.on:hover:not(:disabled) {
+    background: var(--ink);
+    color: var(--on-ink);
   }
   .pair {
     display: flex;
@@ -206,19 +207,19 @@
     padding: 8px 12px;
   }
   .state {
-    color: var(--text-dim);
+    color: var(--dim);
     font-size: 12px;
   }
   .item.on .state {
-    color: var(--text);
+    color: var(--ink);
     font-weight: 600;
   }
   .state.live {
-    color: var(--danger);
+    color: var(--record);
   }
   .item.edit:disabled {
     opacity: 1;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .why {
     font-size: 12px;

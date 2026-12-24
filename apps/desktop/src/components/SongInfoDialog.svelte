@@ -90,13 +90,13 @@
     width: min(480px, 94vw);
     max-height: 90vh;
     padding: 20px 24px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--line);
     border-radius: 12px;
-    background: var(--surface);
-    color: var(--text);
+    background: var(--page);
+    color: var(--ink);
   }
   dialog::backdrop {
-    background: rgb(0 0 0 / 0.5);
+    background: var(--scrim);
   }
   h2 {
     margin: 0 0 4px;
@@ -104,7 +104,7 @@
   }
   .sub {
     margin: 0 0 8px;
-    color: var(--text-dim);
+    color: var(--dim);
     font-size: 13px;
   }
   label {
@@ -113,14 +113,14 @@
     gap: 4px;
     margin-top: 10px;
     font-size: 13px;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   input,
   select,
   textarea {
-    color: var(--text);
-    background: var(--bg);
-    border: 1px solid var(--border);
+    color: var(--ink);
+    background: var(--frame);
+    border: 1px solid var(--line);
     border-radius: 6px;
     padding: 5px 8px;
     font: inherit;

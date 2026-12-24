@@ -114,13 +114,13 @@
   dialog {
     width: min(440px, 94vw);
     padding: 20px 24px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--line);
     border-radius: 12px;
-    background: var(--surface);
-    color: var(--text);
+    background: var(--page);
+    color: var(--ink);
   }
   dialog::backdrop {
-    background: rgb(0 0 0 / 0.5);
+    background: var(--scrim);
   }
   form {
     display: flex;
@@ -136,15 +136,15 @@
     flex-direction: column;
     gap: 4px;
     font-size: 13px;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   input,
   select {
-    color: var(--text);
+    color: var(--ink);
   }
   input {
-    background: var(--bg);
-    border: 1px solid var(--border);
+    background: var(--frame);
+    border: 1px solid var(--line);
     border-radius: 6px;
     padding: 5px 8px;
   }
@@ -168,18 +168,12 @@
   }
   .sub {
     margin: 0;
-    color: var(--text-dim);
+    color: var(--dim);
     font-size: 13px;
   }
   .actions {
     display: flex;
     justify-content: flex-end;
     gap: 8px;
-  }
-  .primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--accent-text);
-    font-weight: 600;
   }
 </style>

@@ -143,8 +143,8 @@
     gap: 10px;
     height: 56px;
     padding: 0 12px;
-    background: var(--surface);
-    border-bottom: 1px solid var(--border);
+    background: var(--frame);
+    border-bottom: 1px solid var(--line);
   }
   .song {
     display: flex;
@@ -172,7 +172,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     font-size: 12px;
-    color: var(--text-dim);
+    color: var(--dim);
     white-space: nowrap;
   }
   .logo {
@@ -188,29 +188,26 @@
   }
   .cap {
     padding-left: 2px;
-    font-size: 10px;
+    font-size: 12px;
     line-height: 1;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: var(--text-dim);
+    color: var(--dim);
     white-space: nowrap;
   }
   .sep {
     flex: none;
     width: 1px;
     height: 28px;
-    background: var(--border);
+    background: var(--key2);
   }
   .modes button {
     font-weight: 600;
   }
-  .modes button.on {
-    box-shadow: inset 0 -2px var(--accent);
-  }
   .dd {
     display: flex;
-    border-left: 1px solid var(--border);
-    border-right: 1px solid var(--border);
+    border-left: 1px solid var(--line);
+    border-right: 1px solid var(--line);
   }
   .modes .edit {
     gap: 0;
@@ -222,7 +219,7 @@
     white-space: nowrap;
   }
   .chev {
-    font-size: 10px;
+    font-size: 12px;
     margin-left: 5px;
     opacity: 0.8;
   }
@@ -260,9 +257,9 @@
     gap: 8px;
     width: 300px;
     height: 32px;
-    background: var(--bg);
-    border-color: var(--control-border);
-    color: var(--text-dim);
+    background: var(--page);
+    border-color: var(--field);
+    color: var(--dim);
     text-align: left;
   }
   .search .label {
@@ -276,15 +273,15 @@
   }
   kbd {
     font: inherit;
-    font-size: 11px;
+    font-size: 12px;
     padding: 0 5px;
     line-height: 16px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--line);
     border-radius: 4px;
   }
   .segmented {
     display: flex;
-    border: 1px solid var(--border);
+    border: 1px solid var(--line);
     border-radius: 6px;
     overflow: hidden;
   }
@@ -292,12 +289,13 @@
     border: 0;
     border-radius: 0;
     background: none;
-    color: var(--text-dim);
+    color: var(--dim);
     height: 30px;
   }
-  .segmented button.on {
-    background: var(--border);
-    color: var(--text);
+  .segmented button.on,
+  .segmented button.on:hover:not(:disabled) {
+    background: var(--ink);
+    color: var(--on-ink);
   }
   @media (max-width: 1180px) {
     .focus .long {
@@ -323,10 +321,10 @@
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: var(--accent);
+    background: var(--ink);
   }
   .badge.recording {
-    background: var(--danger);
+    background: var(--record);
   }
   @media (max-width: 1099px) {
     .topbar {

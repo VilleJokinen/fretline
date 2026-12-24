@@ -18,6 +18,7 @@
   import TakeInspector from './TakeInspector.svelte';
   import { isProblem } from '../recording/messages.ts';
   import RecordInput from './RecordInput.svelte';
+  import { FONT, TRACK_COLORS } from '../theme/theme.ts';
   import { gridError, snapOffset, type SnapMode } from '../backing/align.ts';
 
   let { app, backing }: { app: App; backing: BackingSession } = $props();
@@ -48,7 +49,6 @@
   const recBusy = $derived(!!app.rec && app.rec.status !== 'idle');
   const armedName = $derived(app.rec ? (app.mixer[app.rec.armed]?.name ?? null) : null);
 
-  const PALETTE = ['#e69f00', '#2fbf8f', '#56b4e9', '#cc79a7', '#f0e442', '#d55e00', '#0072b2', '#9aa3ad'];
   const RULER_H = 46;
   const TAB_H = 44;
   const TAKE_H = 48;
@@ -67,7 +67,7 @@
     const out: Lane[] = [];
     // Every song track (docs/27): its tab lane, then its takes, newest first.
     for (const t of app.mixer) {
-      const color = PALETTE[t.index % PALETTE.length]!;
+      const color = TRACK_COLORS[t.index % TRACK_COLORS.length]!;
       out.push({ kind: 'tab', key: `tab${t.index}`, track: t, color, h: TAB_H });
       const active = app.rec?.activeOf(t.index) ?? null;
       const takes = [...(app.rec?.takesOf(t.index) ?? [])].reverse();
@@ -76,7 +76,7 @@
       for (const take of expanded[t.index] ? takes : takes.filter((x) => shown.has(x.id)))
         out.push({ kind: 'take', key: `take${take.id}`, track: t, take, active: take.id === active?.id, color, h: TAKE_H });
     }
-    backing.list.forEach((clip, i) => out.push({ kind: 'clip', key: `clip${clip.id}`, clip, color: PALETTE[(i + 2) % PALETTE.length]!, h: CLIP_H }));
+    backing.list.forEach((clip, i) => out.push({ kind: 'clip', key: `clip${clip.id}`, clip, color: TRACK_COLORS[(i + 2) % TRACK_COLORS.length]!, h: CLIP_H }));
     return out;
   });
   /** Tracks whose every take is listed, not only the one that plays. */
@@ -222,7 +222,9 @@
 
   // ── Drawing ──────────────────────────────────────────────────────────
   let canvas = $state<HTMLCanvasElement>();
-  const css = (name: string, fallback: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+  const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  /** A theme colour at `share` %, over whatever is there. */
+  const faded = (color: string, share: number) => `color-mix(in srgb, ${color} ${share}%, transparent)`;
   const takePeaks = new WeakMap<Float32Array, Peaks>();
   function peaksOfTake(id: string): Peaks | null {
     const s = app.rec?.samplesOf(id);
@@ -276,17 +278,16 @@
     const X = (ms: number) => msToX(scale, ms) - scrollLeft;
     const fromMs = xToMs(scale, scrollLeft);
     const toMs = xToMs(scale, scrollLeft + viewW);
-    const text = css('--text', '#e9ecef');
-    const dim = css('--text-dim', '#9aa3ad');
-    const border = css('--border', '#2f343c');
-    const accent = css('--accent', '#e69f00');
-    const section = css('--section', '#56b4e9');
-    const danger = css('--danger', '#ef6b5b');
-    ctx.font = '11px system-ui, sans-serif';
+    const text = css('--ink');
+    const dim = css('--dim');
+    const border = css('--line');
+    const section = css('--section');
+    const danger = css('--danger');
+    ctx.font = `500 12px ${FONT}`;
     ctx.textBaseline = 'middle';
 
     // Before bar 1 and after the song end: shaded.
-    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.fillStyle = faded(css('--frame'), 60);
     if (X(0) > 0) ctx.fillRect(0, RULER_H, X(0), lanesH);
     if (X(totalMs) < viewW) ctx.fillRect(X(totalMs), RULER_H, viewW - X(totalMs), lanesH);
 
@@ -295,9 +296,9 @@
       const a = t.bars[s.firstBar];
       const b = t.bars[s.lastBar];
       if (!a || !b || b.endMs < fromMs || a.startMs > toMs) continue;
-      ctx.fillStyle = `color-mix(in srgb, ${section} 22%, transparent)`;
-      ctx.fillRect(X(a.startMs) + 1, 2, X(b.endMs) - X(a.startMs) - 2, 16);
       ctx.fillStyle = section;
+      ctx.fillRect(X(a.startMs) + 1, 2, X(b.endMs) - X(a.startMs) - 2, 16);
+      ctx.fillStyle = text;
       ctx.fillText(s.occurrence > 1 ? `${s.name} (${s.occurrence})` : s.name, X(a.startMs) + 6, 10);
     }
     const loop = app.loop;
@@ -305,9 +306,9 @@
       const a = t.bars[loop.firstBar];
       const b = t.bars[loop.lastBar];
       if (a && b) {
-        ctx.fillStyle = loop.enabled ? `color-mix(in srgb, ${accent} 16%, transparent)` : 'rgba(255,255,255,0.04)';
+        ctx.fillStyle = faded(text, loop.enabled ? 14 : 4);
         ctx.fillRect(X(a.startMs), 18, X(b.endMs) - X(a.startMs), H - 18);
-        ctx.strokeStyle = accent;
+        ctx.strokeStyle = text;
         ctx.lineWidth = loop.enabled ? 2 : 1;
         ctx.beginPath();
         ctx.moveTo(X(a.startMs), 18);
@@ -321,7 +322,7 @@
     // Grid over every lane; bar numbers in the ruler.
     for (const g of gridLines(t, scale, fromMs, toMs)) {
       const x = Math.round(X(g.ms)) + 0.5;
-      ctx.strokeStyle = g.bar ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.07)';
+      ctx.strokeStyle = faded(text, g.bar ? 22 : 7);
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(x, g.bar ? 18 : RULER_H);
@@ -349,7 +350,7 @@
       ctx.stroke();
       if (lane.kind === 'tab') {
         // One block per bar, a dot per note onset.
-        ctx.fillStyle = 'rgba(255,255,255,0.05)';
+        ctx.fillStyle = faded(text, 5);
         for (const bar of t.bars) {
           if (bar.endMs < fromMs) continue;
           if (bar.startMs > toMs) break;
@@ -380,7 +381,7 @@
           ctx.strokeRect(x0 + 0.5, top + 4.5, x1 - x0 - 1, h - 9);
         }
         if (selTake?.id === take.id) {
-          ctx.strokeStyle = accent;
+          ctx.strokeStyle = text;
           ctx.lineWidth = 2;
           ctx.strokeRect(x0 + 1, top + 5, x1 - x0 - 2, h - 10);
           ctx.lineWidth = 1;
@@ -429,7 +430,7 @@
           for (let ms = startMs + len; ms < endMs; ms += len) {
             if (ms < fromMs) continue;
             if (ms > toMs) break;
-            ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+            ctx.strokeStyle = faded(text, 35);
             ctx.setLineDash([2, 3]);
             ctx.beginPath();
             ctx.moveTo(X(ms) + 0.5, top + 4);
@@ -597,7 +598,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <section class="bt" class:compact={compact || app.smallScreen} aria-label="Backing tracks" onkeydown={onKey} {@attach () => void (compact = window.innerHeight < 760)}>
   <div class="toolbar">
-    <button class="import" onclick={chooseFile} disabled={!backing.available}>+ Import audio…</button>
+    <button class="primary" onclick={chooseFile} disabled={!backing.available}>+ Import audio…</button>
     <span class="hint">or drop a file anywhere</span>
     <input bind:this={fileInput} type="file" hidden accept={BACKING_EXTS.map((e) => `.${e}`).join(',')} onchange={onFileInput} />
     <span class="sep"></span>
@@ -957,7 +958,7 @@
     /* A column, not grid rows: the messages between the toolbar and the tracks come and go. */
     display: flex;
     flex-direction: column;
-    background: var(--bg);
+    background: var(--page);
     min-height: 0;
   }
   .arm {
@@ -965,40 +966,33 @@
     height: 22px;
     padding: 0;
     border-radius: 50%;
-    font-size: 11px;
+    font-size: 12px;
     line-height: 1;
-    color: var(--text-dim);
+    color: var(--dim);
     flex: none;
   }
   .arm.on {
-    color: var(--danger);
-    border-color: var(--danger);
+    color: var(--ink);
+    border-color: var(--key2);
+    background: var(--key2);
   }
   .record.live {
-    background: #e5484d;
-    color: #fff;
+    background: var(--record);
+    border-color: var(--record);
+    color: var(--on-ink);
   }
   .toolbar {
     display: flex;
     align-items: center;
     gap: 8px;
     padding: 8px 12px;
-    border-bottom: 1px solid var(--border);
-    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+    background: var(--frame);
     flex-wrap: wrap;
-  }
-  .import {
-    background: var(--accent);
-    color: var(--accent-text);
-    border-color: var(--accent);
-    font-weight: 600;
-  }
-  .import:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--accent) 85%, white);
   }
   .hint,
   .dim {
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .hint {
     font-size: 12px;
@@ -1006,7 +1000,7 @@
   .sep {
     width: 1px;
     height: 22px;
-    background: var(--border);
+    background: var(--key2);
   }
   .grow {
     flex: 1;
@@ -1015,15 +1009,15 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .zoom input {
     width: 110px;
   }
   .chip {
-    font-size: 11px;
-    color: var(--text-dim);
-    border: 1px solid var(--border);
+    font-size: 12.5px;
+    color: var(--dim);
+    border: 1px solid var(--line);
     border-radius: 999px;
     padding: 2px 8px;
     white-space: nowrap;
@@ -1032,7 +1026,7 @@
     max-width: 260px;
   }
   .cap {
-    color: var(--text-dim);
+    color: var(--dim);
     display: flex;
     align-items: center;
     gap: 6px;
@@ -1054,13 +1048,13 @@
     cursor: crosshair;
   }
   .accent {
-    color: var(--accent);
+    color: var(--ink);
   }
   .bad {
     color: var(--danger);
   }
   .mode {
-    border: 1px solid var(--border);
+    border: 1px solid var(--line);
     border-radius: 6px;
     padding: 6px 10px;
     display: flex;
@@ -1068,28 +1062,29 @@
     font-size: 12px;
   }
   .mode span {
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .mode.on {
-    border-color: var(--accent);
-    background: color-mix(in srgb, var(--accent) 10%, transparent);
+    --dim: var(--ink);
+    border-color: var(--ink);
+    background: var(--key2);
   }
   .mode.off {
     opacity: 0.6;
   }
   .chip.warn {
-    color: var(--accent);
-    border-color: var(--accent);
+    color: var(--ink);
+    border-color: var(--ink);
   }
   .msg.ok {
-    color: var(--text);
+    color: var(--ink);
   }
   .msg {
     margin: 0;
     padding: 6px 12px;
     color: var(--danger);
-    background: var(--surface);
-    border-bottom: 1px solid var(--border);
+    background: var(--frame);
+    border-bottom: 1px solid var(--line);
   }
   .body {
     flex: 1 1 0;
@@ -1101,8 +1096,8 @@
     align-items: start;
   }
   .heads {
-    border-right: 1px solid var(--border);
-    background: var(--surface);
+    border-right: 1px solid var(--line);
+    background: var(--frame);
     position: sticky;
     left: 0;
   }
@@ -1111,11 +1106,11 @@
     flex-direction: column;
     justify-content: center;
     padding: 0 10px;
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--line);
     font-size: 12px;
   }
   .ruler-head .dim {
-    font-size: 11px;
+    font-size: 12.5px;
   }
   .head {
     position: relative;
@@ -1124,11 +1119,11 @@
     justify-content: center;
     gap: 2px;
     padding: 0 8px;
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--line);
     font-size: 12px;
   }
   .head.sel {
-    background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+    background: var(--key);
   }
   .head .row {
     display: flex;
@@ -1155,15 +1150,15 @@
     border-radius: 50%;
   }
   .tag {
-    font-size: 10px;
-    color: var(--text-dim);
-    border: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--dim);
+    border: 1px solid var(--line);
     border-radius: 999px;
     padding: 0 6px;
   }
   .ms {
-    padding: 0 6px;
-    font-size: 11px;
+    padding: 0 5px;
+    font-size: 12px;
     min-width: 24px;
   }
   .head input[type='range'] {
@@ -1171,8 +1166,8 @@
     height: 14px;
   }
   .head .num {
-    font-size: 10px;
-    color: var(--text-dim);
+    font-size: 12px;
+    color: var(--dim);
     width: 26px;
   }
   .loading {
@@ -1180,7 +1175,7 @@
     left: 0;
     bottom: 0;
     height: 2px;
-    background: var(--accent);
+    background: var(--ink);
   }
   .scroller {
     position: relative;
@@ -1209,7 +1204,7 @@
     cursor: text;
   }
   .ruler:hover:not(:disabled) {
-    background: rgba(255, 255, 255, 0.03);
+    background: color-mix(in srgb, var(--ink) 3%, transparent);
   }
   .take {
     position: absolute;
@@ -1219,13 +1214,13 @@
     border-radius: 4px;
   }
   .take:hover {
-    background: rgba(255, 255, 255, 0.04);
+    background: color-mix(in srgb, var(--ink) 4%, transparent);
   }
   .take-head.sel .name {
-    color: var(--accent);
+    color: var(--ink);
   }
   .small {
-    font-size: 11px;
+    font-size: 12.5px;
   }
   .clip {
     position: absolute;
@@ -1237,10 +1232,10 @@
     overflow: hidden;
   }
   .clip:hover:not(:disabled) {
-    background: rgba(255, 255, 255, 0.04);
+    background: color-mix(in srgb, var(--ink) 4%, transparent);
   }
   .clip.sel {
-    border: 2px solid var(--accent);
+    border: 2px solid var(--ink);
   }
   .clip.muted {
     border-style: dashed;
@@ -1251,8 +1246,8 @@
     display: inline-block;
     margin: 2px 4px;
     padding: 0 4px;
-    font-size: 11px;
-    background: rgba(0, 0, 0, 0.45);
+    font-size: 12.5px;
+    background: var(--page);
     border-radius: 3px;
     white-space: nowrap;
   }
@@ -1262,7 +1257,7 @@
     top: 0;
     width: 2px;
     margin-left: -1px;
-    background: var(--accent);
+    background: var(--ink);
     pointer-events: none;
   }
   /* Below the track lanes (docs/27: the lanes stay visible with no clips yet). */
@@ -1282,12 +1277,12 @@
     inset: 0;
     display: grid;
     place-items: center;
-    background: rgba(0, 0, 0, 0.45);
+    background: var(--scrim);
     z-index: 6;
   }
   .inspector {
-    border-top: 1px solid var(--border);
-    background: var(--surface);
+    border-top: 1px solid var(--line);
+    background: var(--frame);
     min-height: 0;
   }
   .panels {
@@ -1296,7 +1291,7 @@
   }
   .panel {
     padding: 10px 14px;
-    border-right: 1px solid var(--border);
+    border-right: 1px solid var(--line);
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -1306,10 +1301,10 @@
   }
   h3 {
     margin: 0;
-    font-size: 11px;
+    font-size: 12.5px;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: var(--text-dim);
+    color: var(--dim);
     display: flex;
     align-items: center;
     gap: 6px;
@@ -1334,7 +1329,7 @@
     font-family: var(--mono);
   }
   .panel label {
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .nudge {
     padding: 2px 7px;
@@ -1345,7 +1340,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    color: var(--text) !important;
+    color: var(--ink) !important;
   }
   .small {
     font-size: 12px;

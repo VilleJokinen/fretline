@@ -126,16 +126,16 @@
     max-height: calc(100dvh - 24px);
     margin: auto auto 0;
     padding: 0;
-    border: 1px solid var(--control-border);
+    border: 1px solid var(--field);
     border-bottom: 0;
     border-radius: 12px 12px 0 0;
-    background: var(--surface);
-    color: var(--text);
+    background: var(--page);
+    color: var(--ink);
     overflow-y: auto;
     overscroll-behavior: contain;
   }
   dialog::backdrop {
-    background: rgb(0 0 0 / 0.5);
+    background: var(--scrim);
   }
   .sheet {
     display: flex;
@@ -164,7 +164,7 @@
     flex-direction: column;
     gap: 6px;
     padding: 10px 0;
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--line);
   }
   .about {
     display: flex;
@@ -173,7 +173,7 @@
   }
   .dim,
   .note {
-    color: var(--text-dim);
+    color: var(--dim);
     font-size: 13px;
   }
   .note {

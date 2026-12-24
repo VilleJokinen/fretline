@@ -2,7 +2,7 @@
 // theme chosen in Settings wins. The app's script is held back to see the first paint on its own.
 import { expect, test, type Page } from '@playwright/test';
 
-const BG = { dark: 'rgb(18, 20, 23)', light: 'rgb(251, 251, 250)' } as const;
+const BG = { dark: 'rgb(33, 34, 37)', light: 'rgb(255, 255, 255)' } as const;
 const theme = (page: Page) =>
   page.evaluate(() => [document.documentElement.dataset.theme, getComputedStyle(document.body).backgroundColor]);
 const ready = (page: Page) => page.waitForFunction(() => !!(window as any).fretline?.score);

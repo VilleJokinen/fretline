@@ -32,8 +32,8 @@
     align-items: center;
     gap: 8px 12px;
     padding: 8px 12px;
-    background: var(--surface2);
-    border-top: 1px solid var(--border);
+    background: var(--key);
+    border-top: 1px solid var(--line);
     font-size: 13px;
   }
   p {
@@ -51,11 +51,5 @@
   button {
     min-height: 44px;
     min-width: 88px;
-  }
-  .primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--accent-text);
-    font-weight: 600;
   }
 </style>

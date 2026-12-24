@@ -594,7 +594,7 @@ export class SharedSongs {
   who(id: string): { name: string; color: string } {
     const m = this.members.find((x) => x.id === id);
     if (id === this.myId) return { name: 'You', color: m?.color ?? this.app.settings.profile.color };
-    return m ? { name: m.name || 'Bandmate', color: m.color } : { name: 'Someone who left', color: 'var(--border)' };
+    return m ? { name: m.name || 'Bandmate', color: m.color } : { name: 'Someone who left', color: 'var(--key2)' };
   }
 
   private sendNote(ok: boolean | undefined): boolean {

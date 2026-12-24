@@ -297,10 +297,10 @@
     overflow-y: auto;
     padding: 12px 14px;
     box-sizing: border-box;
-    background: var(--surface);
-    border: 1px solid var(--border);
+    background: var(--raise);
+    border: 1px solid var(--line);
     border-radius: 8px;
-    box-shadow: 0 12px 32px rgb(0 0 0 / 40%);
+    box-shadow: var(--shadow);
   }
   header {
     display: flex;
@@ -320,8 +320,8 @@
   }
   .label {
     display: block;
-    color: var(--text-dim);
-    font-size: 11px;
+    color: var(--dim);
+    font-size: 12.5px;
     text-transform: uppercase;
     letter-spacing: 0.04em;
   }
@@ -346,13 +346,13 @@
     white-space: nowrap;
   }
   .dim {
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .small {
     font-size: 12px;
   }
   .hint {
-    color: var(--text-dim);
+    color: var(--dim);
     font-size: 13px;
   }
   .warn {
@@ -368,12 +368,12 @@
     flex: 1;
     height: 10px;
     border-radius: 4px;
-    background: var(--surface2);
+    background: var(--key);
     overflow: hidden;
   }
   .meter .bar {
     height: 100%;
-    background: var(--accent);
+    background: var(--ink);
     transition: width 60ms linear;
   }
   .meter.clip .bar {
@@ -388,10 +388,10 @@
     margin-left: -1px;
   }
   .meter .hold {
-    background: var(--text);
+    background: var(--ink);
   }
   .meter .tick {
-    background: var(--border);
+    background: var(--key2);
     opacity: 0.8;
   }
   .db {
@@ -401,19 +401,19 @@
     text-align: right;
   }
   .clip-light {
-    font-size: 10px;
+    font-size: 12px;
     font-weight: 700;
     letter-spacing: 0.04em;
     padding: 2px 6px;
     border-radius: 4px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--line);
     background: transparent;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .clip-light.on {
     background: var(--danger);
     border-color: var(--danger);
-    color: #fff;
+    color: var(--on-ink);
   }
   .inputs {
     display: flex;
@@ -430,12 +430,12 @@
     border: 1px solid transparent;
     border-radius: 4px;
     background: transparent;
-    color: var(--text-dim);
-    font-size: 10px;
+    color: var(--dim);
+    font-size: 12px;
   }
   .inputs .in.picked {
-    border-color: var(--accent);
-    color: var(--text);
+    border-color: var(--ink);
+    color: var(--ink);
   }
   .inputs .vbar {
     display: flex;
@@ -443,12 +443,12 @@
     width: 8px;
     height: 28px;
     border-radius: 2px;
-    background: var(--surface2);
+    background: var(--key);
     overflow: hidden;
   }
   .inputs .vbar span {
     width: 100%;
-    background: var(--accent);
+    background: var(--ink);
   }
   .inputs .in.hot .vbar span {
     background: var(--danger);
@@ -460,10 +460,10 @@
     margin: 0 0 6px;
   }
   .test .result {
-    color: var(--warning, var(--danger));
+    color: var(--ink);
   }
   .test .result.ok {
-    color: var(--text);
+    color: var(--ink);
   }
   .tuner {
     display: grid;
@@ -487,7 +487,7 @@
     position: relative;
     height: 14px;
     border-radius: 7px;
-    background: var(--surface2);
+    background: var(--key);
   }
   .tuner .mid {
     position: absolute;
@@ -496,7 +496,7 @@
     bottom: 0;
     width: 2px;
     margin-left: -1px;
-    background: var(--border);
+    background: var(--key2);
   }
   .tuner .needle {
     position: absolute;
@@ -505,16 +505,16 @@
     width: 4px;
     margin-left: -2px;
     border-radius: 2px;
-    background: var(--accent);
+    background: var(--ink);
     transition: left 80ms linear;
   }
   .tuner.ok .needle,
   .tuner.ok .note {
-    background: var(--good);
+    background: var(--ink);
   }
   .tuner.ok .note {
     background: none;
-    color: var(--good);
+    color: var(--ink);
   }
   .tuner .cents {
     font-family: var(--mono);
@@ -543,11 +543,11 @@
     width: 10px;
     height: 10px;
     border-radius: 50%;
-    background: var(--danger);
+    background: var(--record);
   }
   .record.live {
-    border-color: var(--danger);
-    background: color-mix(in srgb, var(--danger) 22%, var(--surface2));
+    border-color: var(--record);
+    background: var(--key2);
   }
   .record.live .dot {
     border-radius: 2px;
@@ -579,7 +579,8 @@
     background: none;
     border: none;
     padding: 2px 0;
-    color: var(--accent);
+    color: var(--ink);
+    text-decoration: underline;
     cursor: pointer;
   }
 </style>

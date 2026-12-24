@@ -85,13 +85,13 @@
     width: min(460px, 94vw);
     max-height: min(560px, 90vh);
     padding: 20px 24px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--line);
     border-radius: 12px;
-    background: var(--surface);
-    color: var(--text);
+    background: var(--page);
+    color: var(--ink);
   }
   dialog::backdrop {
-    background: rgb(0 0 0 / 0.5);
+    background: var(--scrim);
   }
   h2 {
     margin: 0 0 4px;
@@ -99,7 +99,7 @@
   }
   .sub {
     margin: 0;
-    color: var(--text-dim);
+    color: var(--dim);
     font-size: 13px;
   }
   ul {
@@ -115,7 +115,7 @@
     align-items: center;
     gap: 8px;
     padding: 6px 0;
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--line);
     font-variant-numeric: tabular-nums;
   }
   li.shared {
@@ -125,17 +125,17 @@
     width: 10px;
     height: 10px;
     border-radius: 50%;
-    background: var(--border);
+    background: var(--key2);
   }
   .rev,
   .when {
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .claude {
-    color: var(--accent);
+    color: var(--ink);
   }
   .now {
-    color: var(--text-dim);
+    color: var(--dim);
     font-size: 12px;
     padding: 0 10px;
   }

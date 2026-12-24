@@ -26,9 +26,9 @@
     align-items: center;
     gap: 2px;
     padding: 2px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--line);
     border-radius: 8px;
-    background: var(--surface);
+    background: var(--raise);
   }
   .zoom:hover,
   .zoom:focus-within {
@@ -37,6 +37,6 @@
   .value {
     min-width: 56px;
     font-variant-numeric: tabular-nums;
-    color: var(--text-dim);
+    color: var(--dim);
   }
 </style>

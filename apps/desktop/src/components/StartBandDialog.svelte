@@ -181,13 +181,13 @@
   dialog {
     width: min(520px, 94vw);
     padding: 20px 24px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--line);
     border-radius: 12px;
-    background: var(--surface);
-    color: var(--text);
+    background: var(--page);
+    color: var(--ink);
   }
   dialog::backdrop {
-    background: rgb(0 0 0 / 0.5);
+    background: var(--scrim);
   }
   h2 {
     margin: 0 0 10px;
@@ -208,7 +208,7 @@
   }
   .sub {
     margin: 0;
-    color: var(--text-dim);
+    color: var(--dim);
     font-size: 13px;
   }
   .steps {
@@ -221,7 +221,7 @@
     counter-increment: step;
     position: relative;
     padding: 10px 0 10px 32px;
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--line);
     font-size: 13px;
   }
   .steps > li::before {
@@ -232,17 +232,17 @@
     width: 20px;
     height: 20px;
     border-radius: 50%;
-    border: 1px solid var(--border);
+    border: 1px solid var(--line);
     display: grid;
     place-items: center;
-    font-size: 11px;
-    color: var(--text-dim);
+    font-size: 12.5px;
+    color: var(--dim);
   }
   .steps > li.done::before {
     content: '✓';
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--accent-text);
+    background: var(--ink);
+    border-color: var(--ink);
+    color: var(--on-ink);
   }
   .step-title {
     display: block;
@@ -278,18 +278,12 @@
   .err {
     margin: 10px 0 0;
     font-size: 13px;
-    color: var(--danger, #e5534b);
+    color: var(--danger);
   }
   .actions {
     margin-top: 16px;
     display: flex;
     justify-content: flex-end;
     gap: 8px;
-  }
-  .primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--accent-text);
-    font-weight: 600;
   }
 </style>

@@ -5,7 +5,7 @@
 import * as alphaTab from '@coderline/alphatab';
 import { DRUM_LANES, KEYS_RANGE, pitchRow, rowPitch } from '@fretline/song-core';
 import type { Theme, ViewMode } from '../settings/settings.ts';
-import { THEMES } from '../theme/theme.ts';
+import { FONT, THEMES } from '../theme/theme.ts';
 import { AMP_VOICES, type AmpVoice } from './amp.ts';
 import { remapMutedNotes } from './mutedNotes.ts';
 import { reverbFor } from './reverb.ts';
@@ -204,6 +204,25 @@ function resources(theme: Theme) {
   };
 }
 
+/** Our typeface for every text of the score, in alphaTab's sizes but none under 12. Notation signs stay in Bravura. */
+function fonts() {
+  const { FontStyle, FontWeight } = alphaTab.model;
+  const font = (size: number, weight = FontWeight.Regular) => new alphaTab.model.Font(FONT, Math.max(12, size), FontStyle.Plain, weight);
+  const { elementFonts, tablatureFont, graceFont, numberedNotationFont, numberedNotationGraceFont } = new alphaTab.RenderingResources();
+  return {
+    elementFonts: new Map(
+      [...elementFonts].map(([element, { size }]) => [
+        element,
+        font(size, element === alphaTab.NotationElement.ScoreTitle ? FontWeight.Bold : undefined),
+      ]),
+    ),
+    tablatureFont: font(tablatureFont.size, FontWeight.Bold),
+    graceFont: font(graceFont.size, FontWeight.Bold),
+    numberedNotationFont: font(numberedNotationFont.size),
+    numberedNotationGraceFont: font(numberedNotationGraceFont.size),
+  };
+}
+
 // The highway view is drawn over a horizontal score: alphaTab keeps rendering underneath for playback and the cursor clock.
 const layoutOf = (view: ViewMode) => (view === 'page' ? alphaTab.LayoutMode.Page : alphaTab.LayoutMode.Horizontal);
 
@@ -257,7 +276,7 @@ export class AlphaTabPlayer {
         layoutMode: layoutOf(opts.view),
         scale: opts.scale,
         staveProfile: alphaTab.StaveProfile.Default,
-        resources: resources(opts.theme),
+        resources: { ...resources(opts.theme), ...fonts() },
       },
       player: {
         playerMode: this.useSpessa ? alphaTab.PlayerMode.EnabledExternalMedia : alphaTab.PlayerMode.EnabledSynthesizer,

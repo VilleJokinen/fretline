@@ -240,13 +240,13 @@
   dialog {
     width: min(460px, 94vw);
     padding: 20px 24px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--line);
     border-radius: 12px;
-    background: var(--surface);
-    color: var(--text);
+    background: var(--page);
+    color: var(--ink);
   }
   dialog::backdrop {
-    background: rgb(0 0 0 / 0.5);
+    background: var(--scrim);
   }
   h2 {
     margin: 0 0 6px;
@@ -254,7 +254,7 @@
   }
   .sub {
     margin: 0 0 12px;
-    color: var(--text-dim);
+    color: var(--dim);
     font-size: 13px;
   }
   .field {
@@ -271,10 +271,10 @@
     background: none;
     border: 0;
     padding: 0;
-    color: var(--accent);
+    color: var(--ink);
     font-size: 13px;
     cursor: pointer;
-    text-decoration: none;
+    text-decoration: underline;
   }
   .name {
     display: grid;
@@ -301,7 +301,7 @@
     align-items: center;
     gap: 8px;
     padding: 5px 0;
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--line);
   }
   .people li.off .dot,
   .people li.off .name {
@@ -315,7 +315,7 @@
   }
   .role,
   .note {
-    color: var(--text-dim);
+    color: var(--dim);
     font-size: 12px;
   }
   .note {
@@ -335,16 +335,16 @@
     margin-top: 5px;
     height: 6px;
     border-radius: 3px;
-    background: var(--border);
+    background: var(--key2);
     overflow: hidden;
   }
   .bar span {
     display: block;
     height: 100%;
-    background: var(--accent);
+    background: var(--ink);
   }
   .bar span.full {
-    background: var(--danger, #e5534b);
+    background: var(--danger);
   }
   .rm {
     margin-left: auto;
@@ -356,18 +356,12 @@
   .err {
     margin: 10px 0 0;
     font-size: 13px;
-    color: var(--danger, #e5534b);
+    color: var(--danger);
   }
   .actions {
     margin-top: 18px;
     display: flex;
     justify-content: flex-end;
     gap: 8px;
-  }
-  .primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--accent-text);
-    font-weight: 600;
   }
 </style>

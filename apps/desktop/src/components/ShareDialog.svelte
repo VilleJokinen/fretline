@@ -76,13 +76,13 @@
   dialog {
     width: min(440px, 94vw);
     padding: 20px 24px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--line);
     border-radius: 12px;
-    background: var(--surface);
-    color: var(--text);
+    background: var(--page);
+    color: var(--ink);
   }
   dialog::backdrop {
-    background: rgb(0 0 0 / 0.5);
+    background: var(--scrim);
   }
   h2 {
     margin: 0 0 6px;
@@ -91,7 +91,7 @@
   }
   .sub {
     margin: 0;
-    color: var(--text-dim);
+    color: var(--dim);
     font-size: 13px;
   }
   .none {
@@ -118,7 +118,8 @@
     background: none;
     border: 0;
     padding: 0;
-    color: var(--accent);
+    color: var(--ink);
+    text-decoration: underline;
     font-size: 12px;
     cursor: pointer;
   }
@@ -130,14 +131,14 @@
     margin-top: 6px;
     max-height: 240px;
     overflow-y: auto;
-    border: 1px solid var(--border);
+    border: 1px solid var(--line);
     border-radius: 8px;
     padding: 4px 10px 8px;
   }
   .track {
     margin-top: 8px;
     font-size: 12px;
-    color: var(--text-dim);
+    color: var(--dim);
     text-transform: uppercase;
     letter-spacing: 0.04em;
   }
@@ -153,7 +154,7 @@
     overflow-wrap: anywhere;
   }
   .dim {
-    color: var(--text-dim);
+    color: var(--dim);
     font-size: 12px;
     white-space: nowrap;
   }
@@ -165,11 +166,5 @@
     display: flex;
     justify-content: flex-end;
     gap: 8px;
-  }
-  .primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--accent-text);
-    font-weight: 600;
   }
 </style>

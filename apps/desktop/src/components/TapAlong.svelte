@@ -80,14 +80,14 @@
 <style>
   .tap {
     width: min(440px, calc(100vw - 32px));
-    background: var(--surface);
-    color: var(--text);
-    border: 1px solid var(--border);
+    background: var(--page);
+    color: var(--ink);
+    border: 1px solid var(--line);
     border-radius: 10px;
     padding: 18px 20px;
   }
   .tap::backdrop {
-    background: rgba(0, 0, 0, 0.45);
+    background: var(--scrim);
   }
   h2 {
     margin: 0 0 8px;
@@ -106,10 +106,10 @@
     margin-bottom: 10px;
   }
   .pad.flash {
-    background: color-mix(in srgb, var(--accent) 35%, var(--surface2));
+    background: color-mix(in srgb, var(--ink) 35%, var(--key));
   }
   .count {
-    color: var(--text-dim);
+    color: var(--dim);
     font-size: 13px;
   }
   .actions {
@@ -118,11 +118,5 @@
   }
   .grow {
     flex: 1;
-  }
-  .primary {
-    background: var(--accent);
-    color: var(--accent-text);
-    border-color: var(--accent);
-    font-weight: 600;
   }
 </style>

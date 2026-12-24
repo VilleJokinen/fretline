@@ -48,13 +48,13 @@
   dialog {
     width: min(480px, 94vw);
     padding: 20px 24px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--line);
     border-radius: 12px;
-    background: var(--surface);
-    color: var(--text);
+    background: var(--page);
+    color: var(--ink);
   }
   dialog::backdrop {
-    background: rgb(0 0 0 / 0.5);
+    background: var(--scrim);
   }
   h2 {
     margin: 0 0 6px;
@@ -63,7 +63,7 @@
   }
   .sub {
     margin: 0;
-    color: var(--text-dim);
+    color: var(--dim);
     font-size: 13px;
   }
   fieldset {
@@ -85,12 +85,12 @@
     gap: 10px;
     align-items: flex-start;
     padding: 8px 10px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--line);
     border-radius: 8px;
     cursor: pointer;
   }
   .option.on {
-    border-color: var(--accent);
+    border-color: var(--ink);
   }
   .text {
     display: grid;
@@ -101,7 +101,7 @@
     font-size: 14px;
   }
   .dim {
-    color: var(--text-dim);
+    color: var(--dim);
     font-weight: 400;
     font-size: 12px;
   }
@@ -110,11 +110,5 @@
     display: flex;
     justify-content: flex-end;
     gap: 8px;
-  }
-  .primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--accent-text);
-    font-weight: 600;
   }
 </style>

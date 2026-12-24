@@ -214,7 +214,8 @@
 
     <div class="readout" aria-label="Position">
       <span class="long">Bar {app.score ? app.bar + 1 : '–'}{tl ? ` / ${tl.bars.length}` : ''} ·</span>
-      <span class="time">{time}</span>
+      <!-- Equal-width digits would put a gap on both sides of the colon. -->
+      <span class="time">{#each time.split(':') as part, i (i)}{#if i}<span class="colon">:</span>{/if}{part}{/each}</span>
     </div>
 
     {#if app.practiceMode}
@@ -227,12 +228,12 @@
 
 <style>
   .live svg {
-    color: var(--danger);
+    color: var(--record);
   }
   .transport {
     padding: 8px 12px 10px;
-    background: var(--surface);
-    border-top: 1px solid var(--border);
+    background: var(--frame);
+    border-top: 1px solid var(--line);
   }
   .row {
     display: flex;
@@ -257,11 +258,11 @@
   }
   .cap {
     padding-left: 2px;
-    font-size: 10px;
+    font-size: 12px;
     line-height: 1;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: var(--text-dim);
+    color: var(--dim);
     white-space: nowrap;
   }
   .spacer {
@@ -270,7 +271,7 @@
   .sep {
     width: 1px;
     height: 24px;
-    background: var(--border);
+    background: var(--key2);
   }
   .icon {
     width: 34px;
@@ -307,13 +308,12 @@
     place-items: center;
     width: 44px;
     height: 36px;
-    background: var(--accent);
-    color: var(--accent-text);
+    background: var(--ink);
+    color: var(--on-ink);
     border-color: transparent;
   }
   .play:hover:not(:disabled) {
-    filter: brightness(1.08);
-    background: var(--accent);
+    background: var(--ink-hover);
   }
   svg {
     width: 18px;
@@ -335,17 +335,17 @@
   }
   .value.small {
     min-width: 44px;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .value small {
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .grade {
     min-width: 32px;
     font-weight: 600;
   }
   .grade.ask {
-    border-color: var(--accent);
+    border-color: var(--ink);
     animation: ask 0.6s ease-out 2;
   }
   .grade.ask.still {
@@ -358,20 +358,17 @@
   }
   @keyframes ask {
     50% {
-      box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 45%, transparent);
     }
   }
   .pass.ask {
-    color: var(--accent);
+    color: var(--ink);
     font-weight: 600;
   }
-  .grade.good.on {
-    background: var(--good);
-    color: var(--bg);
-  }
-  .grade.bad.on {
-    background: var(--danger);
-    color: var(--bg);
+  .grade.on,
+  .grade.on:hover:not(:disabled) {
+    background: var(--ink);
+    color: var(--on-ink);
   }
   .pass {
     min-width: 50px;
@@ -379,20 +376,23 @@
   .readout {
     display: flex;
     gap: 4px;
-    color: var(--text-dim);
+    color: var(--dim);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+  }
+  .colon {
+    font-variant-numeric: normal;
   }
   .time {
     min-width: 78px;
   }
   kbd {
     font: inherit;
-    font-size: 11px;
+    font-size: 12.5px;
     padding: 0 5px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--line);
     border-radius: 4px;
-    color: var(--text-dim);
+    color: var(--dim);
   }
   .sr {
     position: absolute;
@@ -474,7 +474,7 @@
   }
   :global(.app.phone) .value small {
     display: block;
-    font-size: 11px;
+    font-size: 12.5px;
   }
   @media (max-width: 359px) {
     :global(.app.phone) .name {

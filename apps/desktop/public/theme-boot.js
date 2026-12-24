@@ -24,11 +24,11 @@
   }
   var light = choice === 'light' || (choice !== 'dark' && matchMedia('(prefers-color-scheme: light)').matches);
   var root = document.documentElement;
-  var bg = light ? '#fbfbfa' : '#121417';
+  var bg = light ? '#ffffff' : '#212225';
   root.dataset.theme = light ? 'light' : 'dark';
   root.style.colorScheme = root.dataset.theme;
-  root.style.setProperty('--bg', bg);
-  root.style.setProperty('--text', light ? '#16181b' : '#e9ecef');
+  root.style.setProperty('--page', bg);
+  root.style.setProperty('--ink', light ? '#17181a' : '#f4f4f1');
   var meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', bg);
 })();
