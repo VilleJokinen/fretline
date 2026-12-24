@@ -74,7 +74,7 @@ Automated tests run in Chromium only. Read from the code, December 2026:
 | WebAssembly SIMD (Basic Pitch via onnxruntime-web) | Since 16.4                                                                    | One thread, no proxy worker: no SharedArrayBuffer and no cross-origin isolation needed. Model and runtime (~15 MB) load on first use  |
 | SharedArrayBuffer / wasm threads     | Only with cross-origin isolation, which GitHub Pages can't set                             | Not used                                                                                                                              |
 | Autoplay                             | AudioContext starts suspended until a user gesture                                         | Playback resumes it on Play; check the first Play works (checklist)                                                                   |
-| Fullscreen (practice mode)           | Unprefixed on macOS since 16.4; not on iPhone                                              | `requestFullscreen?.()`                                                                                                               |
+| Fullscreen (Focus)                   | Unprefixed on macOS since 16.4; not on iPhone                                              | `requestFullscreen?.()`                                                                                                               |
 | `navigator.clipboard.writeText`      | Needs a user gesture that hasn't been "used up" by an earlier `await`                     | Copy buttons call it directly from the click; check (checklist)                                                                       |
 | Keyboard shortcuts                   | Cmd is the Mac modifier                                                                    | Cmd works wherever Ctrl does; labels still say "Ctrl"                                                                                 |
 | JavaScript and CSS                   | Build target es2022; `structuredClone`, `.at()`, `<dialog>` need 15.4, `color-mix()` 16.2  | **Minimum: Safari 16.4** (macOS 11 Big Sur or later with Safari updated). Older Safari is untested and unsupported                     |
@@ -119,7 +119,7 @@ Run in Safari (latest, and 16.4 if a Mac with it is at hand), then once in Chrom
 - [ ] Share a song as `.fretline` (download) and import it back.
 - [ ] Shared songs: join with an invite link, edit together with a Chrome window, Copy invite link puts the link on the clipboard.
 - [ ] Sign in with an email code; Pro features unlock.
-- [ ] Practice mode goes fullscreen and back with Esc.
+- [ ] Focus goes fullscreen and back with Esc.
 - [ ] Shortcuts with Cmd (Cmd+O import, Cmd+Z undo in the editor); the tab editor works with the Mac keyboard.
 - [ ] Highway and fretboard views render (WebGL) and scroll smoothly; the score renders with the Bravura font.
 - [ ] Trackpad scrolling and pinch in the score; window resized to 1024×640.

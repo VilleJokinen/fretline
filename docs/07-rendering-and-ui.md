@@ -6,25 +6,30 @@
 
 ```
 ┌───────────────────────────────────────────────────────────────────────┐
-│ ▤  Glass Harbor  Claude · 118 BPM · 4/4    [🔍 Songs… Ctrl K] Page|Strip ⛶ ⚙ │  top bar
-├──────────┬────────────────────────────────────────────────────────────┤
-│ Library  │  ┌ Riff ×4 ──────────────────────────────────────────────┐ │
-│ 🔍       │  │ PM╶╶╶╶╶╶╶╶                                            │ │
-│ ● Low    │  │ e|──────────────────────                              │ │
-│   Tide   │  │ ...      tab staff (alphaTab)                         │ │  main view
-│ ○ Speed  │  │                                                       │ │
-│   drill  │  └───────────────────────────────────────────────────────┘ │
-│ [Tags ▾] │                                                            │
-├──────────┴────────────────────────────────────────────────────────────┤
-│ [Intro][[ Verse 1  85 % ]][ Chorus 1  90 % ][ Verse 2 ][ Bridge ][ Solo ] │  section map
-│ ▶ ■ [⟲ Verse 1, Looping bars 3–6] − 80 % + Trainer │ Pass 3 G B  ⏱ 🎚 🎧 Tracks 📊 │ 0:04 │  dock
+│ ‹ Songs  Harbour Lights Night Ferry ⌄      ⌕ ⚙ (V)(M) Share  Play|Edit ⌄|Tracks │  top bar, 56
+│ ┌ songs ┐ ┌ card ───────────────────────────────────────────────────┐ │
+│ │ 🔍    │ │ ┌ Riff ×4 ───────────────────────────────────────────┐  │ │
+│ │ ● Low │ │ │ PM╶╶╶╶╶╶╶╶                                         │  │ │
+│ │  Tide │ │ │ e|──────────────────────                           │  │ │  the tab
+│ │ ○ ... │ │ │ ...      tab staff (alphaTab)                      │  │ │
+│ │       │ │ └────────────────────────────────────────────────────┘  │ │
+│ │       │ │                          [ Page ⌄ │ − 100 % + │ Focus ] │ │  view control
+│ └───────┘ └─────────────────────────────────────────────────────────┘ │
+│ [Intro][[ Verse 1  85 % ]][ Chorus 1  90 % ][ Verse 2 ][ Bridge ][ Solo ] │  section map, 58
+│ ▶ ■ [⟲ Verse 1, Looping bars 3–6] − 80 % + Trainer │ Pass 3 G B  ⏱ 🎚 🎧 Tracks 📊 │ 0:04 │  dock, 86
 └───────────────────────────────────────────────────────────────────────┘
 ```
+
+- `frame` lies behind everything; the tab, and in Edit and Tracks their tools too, lie on one card with a corner of 14 and 10 px around it. The song list lies on `frame` beside it, and the card gets narrower while it is open.
+- **The card can change its width without the tab jumping.** The bars wrap anew, and the first bar in view stays at the same height (`ScoreView.svelte`). It is remembered until someone scrolls, so opening and closing the song list ends exactly where it began. The tab is scrolled to the bar being played only if it was in sight before and no longer is.
+- **Top bar:** Songs shows and hides the song list (`Ctrl+B`). The song's name opens the song's menu: the one of its row in the list, without Open, and with Rename written in the name's own place (`menus/libraryHost.ts` makes both). The tab doesn't draw the title and the artist again; the score still has them, and so does everything exported or shared. Whether the song is saved is said while you edit it, and as long as it isn't. Share has the ways there are: with your band, as a file, for another app; one that can't be used yet says what to do first. The avatars, in a shared song, open the band.
+- **View control**, 16 px from the card's lower right corner: Page, Strip or Highway in a menu, the zoom (a press on the number goes back to 100 %), and Focus. The highway has no zoom. It is the only control over the notes.
+- **Messages** (toasts) appear 16 px above the section map, centred over the card, beside the view control or, where there is no room, above it. On a phone they come from the top.
 
 - The section map draws the song's parts to scale in played time, each in its colour ([38](38-design.md#the-colours-of-song-parts)): in full what is looped or, without a loop, the part being played, the others quiet. With practice history a part shows its clean speed against its own full speed; that is read when the song opens and after each graded pass, and left out where the plan has no practice history. In a shared song an avatar stands where each bandmate's caret is. A song without parts is one grey block with a number every four bars. Clicking a section goes to it and picks one pass of it as the loop range; dragging across the bar picks that range of bars. The Loop button turns looping on and off (picking keeps it as it is). A frame shows the loop, a dashed one a range whose loop is switched off.
 - **What a part is called** is decided in one place (`partLabel` in song-core `sections.ts`, `sectionLabel` in the app): "Bridge", "Verse 2" for the second verse, "Riff ×4" for four times in a row, "Verse 1 (2)" where a number would read as another name. The map, the flags on the tab, the loop button, the Tracks ruler, tooltips, the search, the editor and what screen readers get all use it. **Its colour** comes from `theme/partColor.ts`, from all the names of the song at once (`app.partColors`).
 - The dock fits one line down to the desktop window minimum of 1024 × 640 px; below 1180 px it drops the long labels. See [Screen sizes](#screen-sizes) for narrower screens.
-- The library sidebar collapses (`Ctrl+B`). Practice mode (`F11`) hides the top bar, library and the dock's Tracks and stats buttons, leaving the score, the section map and the playback controls. In practice mode `Esc` still only stops; `F11` or the Exit button leaves it. The desktop app uses the window's own fullscreen so `Esc` reaches the app; the browser build uses Keyboard Lock where available.
+- Focus (`F11`, once called practice mode, `practiceMode` in the code) hides the top bar, the song list, the view control and the dock's Tracks and stats buttons, leaving the score, the section map and the playback controls. In Focus `Esc` still only stops; `F11` or the Exit button leaves it. The desktop app uses the window's own fullscreen so `Esc` reaches the app; the browser build uses Keyboard Lock where available.
 - Tracks (mute, solo, volume, show in score, and ★ for the part you play) open from the dock's Tracks button (`X`) as a popover. Track settings are remembered per song. Play along mutes the ★ part.
 - Library tags are a Tags dropdown next to Sort; checked tags show as removable chips above the list.
 
@@ -35,7 +40,8 @@ The browser build is opened on tablets and phones. Nothing may be clipped or off
 | Screen | Layout |
 |---|---|
 | 1180 px and wider | As drawn above. |
-| Below 1100 px (tablets, small windows) | The library is a drawer over the score. Search is an icon; the dock wraps to a second row; Tracks opens as a sheet at the bottom. |
+| Below 1180 px | The top bar and the rows at the bottom are lower (52, 50 and 74; a touch screen keeps its sizes). Songs and Share are icons, and the map shows names without numbers. |
+| Below 1100 px (tablets, small windows) | The song list is a drawer over the card. The dock wraps to a second row; Tracks opens as a sheet at the bottom. |
 | Phone (below 600 px wide, or at most 500 px high and below 1024 px wide) | Reduced player: score, section map, play, stop, loop and speed. Everything else is in the top bar's overflow menu. Editing is not available, and the menu says so. In landscape the section map and controls share one line. |
 
 On touch screens (`pointer: coarse`) controls are at least 44 px; the blocks of the section map are 48 px high but only as wide as their share of the song.
@@ -104,7 +110,7 @@ alphaTab styling goes through its display resources (colours, fonts) in `setting
 - WebGL2 (raw or a thin helper; PixiJS only if it proves necessary). Instanced quads for notes, one draw call per frame for notes and one for the board.
 - Note geometry built once per song from the expanded timeline (song-core gives `{timeMs, durMs, string, fret, techniques}`), uploaded as a static buffer. Per frame, only a uniform (`currentTimeMs`) changes. CPU cost per frame is essentially zero.
 - Look-ahead window: 3 s at 100 % speed, scaled with speed so note spacing stays readable (0.75–6 s).
-- Pick it with the Highway button, `V` (cycles Page, Strip, Highway) or Settings → General. It is drawn over a horizontal score that keeps rendering underneath, so the clock, loops and the cursor stay as they are. Edit mode shows the strip score instead.
+- Pick it in the view control's menu, with `V` (cycles Page, Strip, Highway) or Settings → General. It is drawn over a horizontal score that keeps rendering underneath, so the clock, loops and the cursor stay as they are. Edit mode shows the strip score instead.
 - Lanes run lowest string on the left (the player's view), in the string colours; the strike line is at the bottom. Heads are rounded boxes with the fret number (× for dead notes) from a glyph atlas drawn once. Sustains are a thin bar behind the head, ties continue as a sustain only. Bar lines are bright, beat lines faint. Played notes fade out within 250 ms.
 - The perspective sets `w` per vertex so the number texture is interpolated correctly. Draw calls per frame: board, lines, notes (heads and sustains in one instanced draw).
 - It uses the same latency-compensated clock as the score cursor. If WebGL 2 or the graphics context is lost, a message offers Page view.
@@ -151,8 +157,8 @@ On by default since 0.6.1; Settings → General → Editor turns it off (ADR-000
 | `Ctrl+Shift+H` | Song history |
 | `Ctrl+O` | Import file |
 | `Ctrl+Shift+E` | Export song |
-| `Ctrl+B` | Toggle library |
-| `F11` | Practice mode |
+| `Ctrl+B` | Songs: show or hide the list |
+| `F11` | Focus: only the tab and the controls |
 
 All shortcuts are remappable (Settings → Shortcuts) and stored in `settings.json`. Edit mode has its own keys, listed in the [tab editor](#tab-editor-preview) section. Design rule: every practice action is one key, reachable with the left hand while the right hand holds a pick. A MIDI/USB foot controller mapping is planned (M6) and reuses the same action ids.
 

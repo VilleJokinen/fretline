@@ -34,7 +34,7 @@
 
 <div class="view float" role="group" aria-label="View">
   <button aria-label="{VIEWS[view]}, score view" title={tip('View', 'cycleView')} {@attach menuButton(app.contextMenu, 'Score view', items)}>
-    <Article size={18} />{VIEWS[view]}<span class="caret"><CaretDown size={10} /></span>
+    <Article size={18} />{VIEWS[view]}<span class="chev"><CaretDown size={10} /></span>
   </button>
   <!-- The highway has a size of its own. -->
   {#if view !== 'highway'}
@@ -74,7 +74,7 @@
     font-weight: 500;
     white-space: nowrap;
   }
-  .caret {
+  .chev {
     display: flex;
     color: var(--dim);
   }

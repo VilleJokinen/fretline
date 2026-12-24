@@ -53,6 +53,8 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Changed
 
+- The window has a new order. The tab lies on one card and starts at its top: the song’s title and artist are in the top bar instead (exported and shared files keep them). The name there opens the song’s menu, and Share has the ways to give a song to someone: with your band, as a file, for another app. How the tab looks is on the tab itself, at its lower right: Page, Strip or Highway, the zoom, and Focus, the new name of practice mode (F11). Search still finds it by the old name. In a shared song the avatars open the band, with its notes. Messages appear above the map of the song’s parts.
+- Opening or closing the song list, or making the window wider or narrower, keeps your place in the tab.
 - A calmer look: black, white and grey instead of orange, and one typeface, Schibsted Grotesk, in the app and in the tab. Buttons, sliders, fields, menus and windows have one form, with one set of icons. Every button is where it was, with the same name and key. The smallest texts are bigger. In a window the heading and the buttons stay in place while the rest scrolls.
 - A song has its colours. Every part (verse, chorus, solo) has one colour, the same on the map at the bottom, on the tab, on the Loop button and along the top of Tracks. The map is taller and shows how close you are to full speed in each part you have practised. On the tab each part starts with a flag, the loop is a soft wash, and a box frames the notes to play now, instead of a line that ran over the fret numbers.
 - Parts are numbered in plain words: “Verse 2” instead of “Verse (2)”. A loop over several parts says so: “Verse 1 to Chorus 1”.

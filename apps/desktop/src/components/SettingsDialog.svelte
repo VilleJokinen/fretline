@@ -357,7 +357,7 @@
         <div class="row">
           <span class="text">
             <span class="lbl" id="view-label">Default view</span>
-            <span class="sub">How a song opens. The top bar switches it any time.</span>
+            <span class="sub">How a song opens. The control on the tab switches it any time.</span>
           </span>
           <div class="segmented" role="group" aria-labelledby="view-label">
             {#each [['page', 'Page'], ['horizontal', 'Strip'], ['highway', 'Highway']] as const as [v, l] (v)}

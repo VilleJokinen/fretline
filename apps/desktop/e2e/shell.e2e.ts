@@ -120,7 +120,7 @@ test('the control on the tab: view, zoom and Focus; in Edit the highway says why
   await view.click();
   const highway = page.getByRole('menuitemcheckbox', { name: /^Highway/ });
   await expect(highway).toHaveText(/only in Play/);
-  await highway.click();
+  await highway.click({ force: true });
   expect(await app(page, (a) => a.view)).toBe('page');
   await page.keyboard.press('Escape');
 

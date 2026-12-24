@@ -84,7 +84,7 @@ for (const size of SIZES) {
     const phone = size.name.startsWith('phone');
     const narrow = size.width < 1100;
 
-    test('player, library drawer and panels fit', async ({ page }) => {
+    test('player, songs drawer and panels fit', async ({ page }) => {
       await open(page);
       expect(await problems(page, size.touch)).toEqual([]);
       for (const name of ['Play', 'Stop'])
@@ -121,7 +121,7 @@ for (const size of SIZES) {
         await page.getByRole('button', { name: 'Songs', exact: true }).click();
         await expect(page.locator('.library')).toBeVisible();
         expect(await problems(page, size.touch)).toEqual([]);
-        await page.getByRole('button', { name: 'Close library' }).click({ position: { x: size.width - 10, y: 10 } });
+        await page.getByRole('button', { name: 'Close the songs' }).click({ position: { x: size.width - 10, y: 10 } });
         await expect(page.locator('.library')).toHaveCount(0);
       }
 

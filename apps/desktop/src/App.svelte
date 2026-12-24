@@ -430,7 +430,10 @@
     background: var(--page);
     overflow: clip;
   }
-  .app:not(.no-library) > main {
+  .app:not(.phone, .practice) > .toasts {
+    margin: 0 10px;
+  }
+  .app:not(.no-library) > :is(main, .toasts) {
     margin-left: 0;
   }
   .app:is(.phone, .practice) > main {
