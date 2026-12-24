@@ -119,20 +119,17 @@
   }
   .warn-box {
     font-size: 13px;
-    padding: 10px 12px;
-    border-radius: 8px;
-    border: 1px solid var(--line);
-    border-left: 3px solid var(--danger);
     background: var(--key);
+    padding: 11px 13px;
+    border-radius: 12px;
   }
   .card {
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 10px 12px;
     background: var(--key);
     display: flex;
     flex-direction: column;
     gap: 8px;
+    padding: 11px 13px;
+    border-radius: 12px;
   }
   .head {
     display: flex;

@@ -4,6 +4,9 @@
   import { tick } from 'svelte';
   import type { ContextMenuState } from '../menus/contextMenu.svelte.ts';
   import { clampPosition, step, typeahead, type MenuItem } from '../menus/menu.ts';
+  import MenuItemRow from '../ui/MenuItem.svelte';
+  import CaretLeft from '../ui/icons/CaretLeft.svelte';
+  import CaretRight from '../ui/icons/CaretRight.svelte';
 
   let { menu }: { menu: ContextMenuState } = $props();
 
@@ -113,7 +116,7 @@
 {#if cur}
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions: the menu role handles its own arrow keys. -->
   <div
-    class="cm"
+    class="cm float"
     data-layer
     role="menu"
     aria-label={label}
@@ -126,31 +129,20 @@
     oncontextmenu={(e) => e.preventDefault()}
   >
     {#if stack.length}
-      <button class="item back" role="menuitem" tabindex="-1" onclick={back}>‹ {label}</button>
+      <MenuItemRow icon={CaretLeft} onclick={back}>{label}</MenuItemRow>
       <div class="sep" role="separator"></div>
     {/if}
     {#each items as item, i (i)}
       {#if item.kind === 'separator'}
         <div class="sep" role="separator"></div>
       {:else if item.kind === 'check'}
-        <button class="item" role="menuitemcheckbox" aria-checked={item.checked} tabindex="-1" data-i={i} onclick={() => activate(item)}>
-          <span class="tick" aria-hidden="true">{item.checked ? '✓' : ''}</span>{item.label}
-        </button>
-      {:else}
-        <button
-          class="item"
-          role="menuitem"
-          tabindex="-1"
-          data-i={i}
-          aria-haspopup={item.kind === 'submenu' ? 'menu' : undefined}
-          aria-disabled={item.kind === 'action' && item.disabled ? 'true' : undefined}
-          title={item.kind === 'action' ? item.disabled : undefined}
-          onclick={() => activate(item)}
+        <MenuItemRow checked={item.checked} data-i={i} onclick={() => activate(item)}>{item.label}</MenuItemRow>
+      {:else if item.kind === 'submenu'}
+        <MenuItemRow data-i={i} aria-haspopup="menu" onclick={() => activate(item)}
+          >{item.label}{#snippet end()}<CaretRight size={12} />{/snippet}</MenuItemRow
         >
-          <span class="tick" aria-hidden="true"></span>{item.label}
-          {#if item.kind === 'submenu'}<span class="more" aria-hidden="true">›</span>{/if}
-          {#if item.kind === 'action' && item.shortcut}<span class="more">{item.shortcut}</span>{/if}
-        </button>
+      {:else}
+        <MenuItemRow data-i={i} keys={item.shortcut} blocked={item.disabled} onclick={() => activate(item)}>{item.label}</MenuItemRow>
       {/if}
     {/each}
   </div>
@@ -161,65 +153,15 @@
     position: fixed;
     z-index: 60;
     min-width: 200px;
-    max-width: min(320px, calc(100vw - 8px));
+    max-width: min(360px, calc(100vw - 8px));
     max-height: calc(100vh - 8px);
     overflow-y: auto;
-    padding: 4px;
-    background: var(--raise);
-    border: 1px solid var(--field);
-    border-radius: 8px;
-    box-shadow: var(--shadow);
+    padding: 6px;
     outline: none;
-  }
-  .item {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    width: 100%;
-    padding: 6px 10px 6px 4px;
-    border: none;
-    border-radius: 5px;
-    background: none;
-    text-align: left;
-    font-size: 13px;
-    white-space: nowrap;
-  }
-  .item:hover,
-  .item:focus-visible {
-    --dim: var(--ink);
-    background: var(--key2);
-  }
-  .item:focus-visible {
-    outline: 2px solid var(--ink);
-    outline-offset: -2px;
-  }
-  .item[aria-disabled='true']:hover,
-  .item[aria-disabled='true']:focus-visible {
-    --dim: inherit;
-    background: var(--key);
-  }
-  .item[aria-disabled='true'] {
-    color: var(--dim);
-    cursor: default;
-  }
-  .tick {
-    flex: none;
-    width: 16px;
-    text-align: center;
-  }
-  .more {
-    margin-left: auto;
-    padding-left: 16px;
-    color: var(--dim);
   }
   .sep {
     height: 1px;
-    margin: 4px 2px;
-    background: var(--key2);
-  }
-  @media (pointer: coarse) {
-    .item {
-      min-height: 44px;
-    }
+    margin: 6px 10px;
+    background: var(--line);
   }
 </style>

@@ -102,11 +102,6 @@
     box-sizing: border-box;
     resize: vertical;
     padding: 7px 9px;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--frame);
-    color: var(--ink);
-    font: inherit;
   }
   .preview {
     font-family: var(--mono);

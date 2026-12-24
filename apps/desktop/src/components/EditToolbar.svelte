@@ -3,6 +3,10 @@
   import type { Diagnostic } from '@fretline/song-core';
   import type { EditCommand } from '../editor/keys.ts';
   import BendPicker from './BendPicker.svelte';
+  import ArrowClockwise from '../ui/icons/ArrowClockwise.svelte';
+  import ArrowCounterClockwise from '../ui/icons/ArrowCounterClockwise.svelte';
+  import Check from '../ui/icons/Check.svelte';
+  import Warning from '../ui/icons/Warning.svelte';
 
   let { app }: { app: App } = $props();
   const info = $derived(app.editInfo);
@@ -175,10 +179,10 @@
   {/if}
   <div class="group">
     <button title="Undo (Ctrl+Z)" aria-label="Undo" disabled={!app.editCanUndo} onmousedown={keep} onclick={() => run({ kind: 'undo' })}
-      >↶</button
+      ><ArrowCounterClockwise size={15} /></button
     >
     <button title="Redo (Ctrl+Y)" aria-label="Redo" disabled={!app.editCanRedo} onmousedown={keep} onclick={() => run({ kind: 'redo' })}
-      >↷</button
+      ><ArrowClockwise size={15} /></button
     >
     <button
       class:on={app.inspectorOpen}
@@ -248,10 +252,10 @@
         disabled={!warnings.length}
         onmousedown={keep}
         onclick={() => (app.diagnosticsOpen = !app.diagnosticsOpen)}
-        >{warnings.length ? `⚠ ${warnings.length} warning${warnings.length === 1 ? '' : 's'}` : '✓ No warnings'}</button
+        >{#if warnings.length}<Warning size={14} /> {warnings.length} warning{warnings.length === 1 ? '' : 's'}{:else}<Check size={13} /> No warnings{/if}</button
       >
       {#if app.diagnosticsOpen && warnings.length}
-        <ul class="diag-list" aria-label="Warnings">
+        <ul class="diag-list float" aria-label="Warnings">
           {#each warnings as d, i (i)}
             <li>
               <button onmousedown={keep} onclick={() => app.goToDiagnostic(d)} disabled={!d.location?.section}>
@@ -274,8 +278,8 @@
     gap: 6px;
     align-items: center;
     padding: 1px 8px;
-    border: 1px solid var(--ink);
-    border-radius: 6px;
+    border-radius: 9px;
+    background: var(--key);
   }
   .sel {
     color: var(--ink);
@@ -285,7 +289,7 @@
     margin-left: 4px;
     padding: 1px 6px;
     border: 1px dashed var(--line);
-    border-radius: 6px;
+    border-radius: 9px;
     color: var(--dim);
     white-space: nowrap;
   }
@@ -355,10 +359,6 @@
     margin: 0;
     padding: 4px;
     list-style: none;
-    background: var(--raise);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    box-shadow: var(--shadow);
     white-space: normal;
   }
   .diag-list button {

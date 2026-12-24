@@ -89,7 +89,6 @@
       bind:this={toggle}
       type="checkbox"
       role="switch"
-      class="switch"
       checked={cloud.on}
       onchange={flip}
       disabled={cloud.busy && !cloud.on}
@@ -312,23 +311,18 @@
     color: var(--ink);
   }
   .card {
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 10px 12px;
     background: var(--key);
     display: flex;
     flex-direction: column;
     gap: 8px;
     font-size: 13px;
+    padding: 11px 13px;
+    border-radius: 12px;
   }
   .actions {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
-  }
-  .danger {
-    color: var(--danger);
-    border-color: var(--danger);
   }
   .link {
     padding: 0;
@@ -343,36 +337,6 @@
     cursor: pointer;
     font-size: 12px;
     color: var(--dim);
-  }
-  .switch {
-    appearance: none;
-    position: relative;
-    width: 34px;
-    height: 20px;
-    margin: 0;
-    border-radius: 10px;
-    border: 1px solid var(--field);
-    background: var(--key);
-    cursor: pointer;
-  }
-  .switch::after {
-    content: '';
-    position: absolute;
-    top: 3px;
-    left: 3px;
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
-    background: var(--dim);
-    transition: left 0.12s;
-  }
-  .switch:checked {
-    background: var(--ink);
-    border-color: var(--ink);
-  }
-  .switch:checked::after {
-    left: 17px;
-    background: var(--on-ink);
   }
   @media (max-width: 699px) {
     li.row {

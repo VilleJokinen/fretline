@@ -131,15 +131,14 @@
     margin-top: 6px;
     max-height: 240px;
     overflow-y: auto;
-    border: 1px solid var(--line);
-    border-radius: 8px;
     padding: 4px 10px 8px;
+    border-radius: 12px;
+    background: var(--key);
   }
   .track {
     margin-top: 8px;
     font-size: 12px;
     color: var(--dim);
-    text-transform: uppercase;
     letter-spacing: 0.04em;
   }
   .check {

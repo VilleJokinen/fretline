@@ -168,8 +168,6 @@
     flex: none;
     width: 56px;
     font-size: 12.5px;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
     color: var(--dim);
   }
   .label {
@@ -183,13 +181,6 @@
     flex: none;
     font-size: 12px;
     color: var(--dim);
-  }
-  kbd {
-    padding: 1px 6px;
-    border: 1px solid var(--field);
-    border-radius: 4px;
-    font-family: var(--mono);
-    font-size: 12px;
   }
   .empty {
     color: var(--dim);

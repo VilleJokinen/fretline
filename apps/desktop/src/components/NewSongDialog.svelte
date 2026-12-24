@@ -142,12 +142,6 @@
   select {
     color: var(--ink);
   }
-  input {
-    background: var(--frame);
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    padding: 5px 8px;
-  }
   .row {
     display: flex;
     gap: 4px;

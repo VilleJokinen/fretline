@@ -73,13 +73,6 @@
     font-size: 13px;
     color: var(--dim);
   }
-  input {
-    color: var(--ink);
-    background: var(--frame);
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    padding: 5px 8px;
-  }
   .buttons {
     display: flex;
     justify-content: flex-end;

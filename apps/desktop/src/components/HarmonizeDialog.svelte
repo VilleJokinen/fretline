@@ -251,9 +251,8 @@
   }
   fieldset {
     margin: 10px 0 0;
-    padding: 8px 10px;
-    border: 1px solid var(--line);
-    border-radius: 8px;
+    padding: 8px 0;
+    border: 0;
   }
   legend {
     padding: 0 4px;
@@ -286,15 +285,6 @@
     gap: 8px;
     margin-top: 10px;
     font-size: 13px;
-  }
-  input:not([type='checkbox']),
-  select {
-    color: var(--ink);
-    background: var(--frame);
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    padding: 4px 8px;
-    font: inherit;
   }
   details {
     margin-top: 10px;

@@ -37,7 +37,7 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="menu-scrim" onpointerdown={() => (app.editMenuOpen = false)}></div>
-<div bind:this={root} class="edit-menu" data-layer role="menu" tabindex="-1" aria-label="Edit which track?" style:top="{menuPos.top}px" style:right="{menuPos.right}px" data-own-keys onkeydown={menuKey}>
+<div bind:this={root} class="edit-menu float" data-layer role="menu" tabindex="-1" aria-label="Edit which track?" style:top="{menuPos.top}px" style:right="{menuPos.right}px" data-own-keys onkeydown={menuKey}>
   <div class="mh">Edit which track?</div>
   {#if app.editBlocker && !app.editing}
     <p class="why">{app.editBlocker}</p>
@@ -81,16 +81,10 @@
     max-height: calc(100vh - 80px);
     overflow: auto;
     padding: 6px;
-    background: var(--raise);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    box-shadow: var(--shadow);
   }
   .mh {
     padding: 4px 8px 6px;
     font-size: 12.5px;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
     color: var(--dim);
   }
   .why {
@@ -107,6 +101,7 @@
     background: none;
     border: 0;
     padding: 7px 8px;
+    border-radius: 8px;
   }
   .mi:hover {
     background: var(--key2);

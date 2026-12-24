@@ -7,6 +7,7 @@
   import { untrack } from 'svelte';
   import { bindingLabel, DEFAULT_SHORTCUTS, type Action } from '../shortcuts/shortcuts.ts';
   import { PRODUCT_NAME } from '../product.ts';
+  import X from '../ui/icons/X.svelte';
 
   let { app, rec, onClose }: { app: App; rec: RecordSession; onClose: () => void } = $props();
 
@@ -51,10 +52,10 @@
   const fmt = (ms: number) => `${ms > 0 ? '+' : ''}${ms.toFixed(ms % 1 ? 1 : 0)} ms`;
 </script>
 
-<div class="rec" role="dialog" aria-label="Recording input" data-own-keys>
+<div class="rec float" role="dialog" aria-label="Recording input" data-own-keys>
   <header>
     <h2>Recording</h2>
-    <button class="ghost" onclick={onClose} aria-label="Close">×</button>
+    <button class="ghost" onclick={onClose} aria-label="Close"><X size={15} /></button>
   </header>
 
   {#if !rec.available}
@@ -297,10 +298,6 @@
     overflow-y: auto;
     padding: 12px 14px;
     box-sizing: border-box;
-    background: var(--raise);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    box-shadow: var(--shadow);
   }
   header {
     display: flex;
@@ -322,8 +319,6 @@
     display: block;
     color: var(--dim);
     font-size: 12.5px;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
   }
   .field {
     display: block;

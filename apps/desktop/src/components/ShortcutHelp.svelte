@@ -3,6 +3,7 @@
   import { ACTION_GROUPS, ACTION_LABELS, bindingLabel, DEFAULT_SHORTCUTS, type Action } from '../shortcuts/shortcuts.ts';
   import { EDIT_HELP } from '../editor/help.ts';
   import { EDIT_PASSTHROUGH } from '../app.svelte.ts';
+  import X from '../ui/icons/X.svelte';
 
   let { app }: { app: App } = $props();
   let dialog: HTMLDialogElement;
@@ -40,7 +41,7 @@
     {#if app.editing}
       <button class="ghost switch" onclick={() => (playerKeys = !playerKeys)}>{editorSheet ? 'Player keys' : 'Editor keys'}</button>
     {/if}
-    <button class="ghost" onclick={() => (app.helpOpen = false)} aria-label="Close">×</button>
+    <button class="ghost" onclick={() => (app.helpOpen = false)} aria-label="Close"><X size={15} /></button>
   </header>
   {#if editorSheet}
     <div class="groups">
@@ -126,8 +127,6 @@
   h3 {
     margin: 8px 0 6px;
     font-size: 13px;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
     color: var(--dim);
   }
   dl {
@@ -142,18 +141,6 @@
   dd {
     margin: 0;
     flex: none;
-  }
-  kbd {
-    display: inline-block;
-    min-width: 22px;
-    padding: 1px 6px;
-    border: 1px solid var(--field);
-    border-bottom-width: 2px;
-    border-radius: 4px;
-    background: var(--frame);
-    font-family: var(--mono);
-    font-size: 12px;
-    text-align: center;
   }
   .hint {
     margin: 0;

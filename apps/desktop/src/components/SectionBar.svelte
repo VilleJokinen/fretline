@@ -92,7 +92,6 @@
       <button
         class="span"
         data-space-plays
-        class:lead={s.sectionIndex < 0}
         class:current={s.sectionIndex === current}
         style:left={pct(s.start)}
         style:width={pct(s.end - s.start)}
@@ -126,19 +125,16 @@
     bottom: 0;
     padding: 0 8px;
     border: 0;
-    border-left: 2px solid var(--frame);
-    border-radius: 4px;
-    background: var(--key);
+    border-left: 2px solid transparent;
+    border-radius: 7px;
+    background: var(--key) padding-box;
     color: var(--ink);
     font-size: 12px;
     text-align: left;
     overflow: hidden;
   }
   .span:hover:not(:disabled) {
-    background: var(--key2);
-  }
-  .span.lead {
-    background: var(--key);
+    background: var(--key2) padding-box;
   }
   .span.current {
     color: var(--ink);
@@ -155,7 +151,7 @@
     top: 0;
     bottom: 0;
     border: 2px solid var(--ink);
-    border-radius: 5px;
+    border-radius: 8px;
     background: color-mix(in srgb, var(--ink) 8%, transparent);
     pointer-events: none;
   }

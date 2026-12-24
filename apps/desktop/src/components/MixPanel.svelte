@@ -5,6 +5,9 @@
   import type { InstrumentName } from '@fretline/song-core';
   import { contextMenu } from '../menus/trigger.ts';
   import { trackMenu } from '../menus/recording.ts';
+  import Eye from '../ui/icons/Eye.svelte';
+  import Star from '../ui/icons/Star.svelte';
+  import X from '../ui/icons/X.svelte';
 
   let { app, onClose }: { app: App; onClose: () => void } = $props();
 
@@ -49,14 +52,14 @@
   });
 </script>
 
-<div class="pop" data-layer role="group" aria-label="Mix">
+<div class="pop float" data-layer role="group" aria-label="Mix">
   <div class="head">
     <strong>Mix</strong>
     <span class="dim">{mine.length ? `You play: ${mine.join(', ')}` : 'Star the part you play'}</span>
     <button
       class="ghost close"
       onclick={onClose}
-      aria-label="Close">×</button
+      aria-label="Close"><X size={15} /></button
     >
   </div>
   <div class="songmix">
@@ -86,11 +89,10 @@
       <div class="trk" use:contextMenu={rowMenu(i)}>
       <button
         class="star ghost"
-        class:mine={t.mine}
         aria-pressed={t.mine}
         onclick={() => app.updateTrack(i, { mine: !t.mine })}
         title="My part: play along mutes it"
-        aria-label="{t.name} is my part">{t.mine ? '★' : '☆'}</button
+        aria-label="{t.name} is my part"><Star on={t.mine} /></button
       >
       <span class="name" class:muted={t.mute || (app.myPartMuted && t.mine)}>
         <span class="label" title={t.name}>{i < 8 ? `${i + 1} ` : ''}{t.name}</span>
@@ -121,7 +123,7 @@
       <button class="tiny" class:on={t.solo} aria-pressed={t.solo} onclick={() => app.toggleSolo(i)} title="Solo ({i + 1})" aria-label="Solo {t.name}">S</button>
       <button class="tiny" class:on={t.mute} aria-pressed={t.mute} onclick={() => app.toggleMute(i)} title="Mute (Shift+{i + 1})" aria-label="Mute {t.name}">M</button>
       <button class="tiny" class:on={t.shown} aria-pressed={t.shown} onclick={() => app.updateTrack(i, { shown: !t.shown })} title="Show in score" aria-label="Show {t.name} in score">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
+        <Eye size={15} on={t.shown} />
       </button>
       <input
         class="vol"
@@ -137,7 +139,7 @@
       />
       <span class="mini pl" aria-hidden="true">Pan</span>
       <input
-        class="pan"
+        class="pan mid"
         type="range"
         min="-1"
         max="1"
@@ -166,7 +168,7 @@
       </div>
     {/each}
   </div>
-  <p class="dim foot">★ marks your part; play along mutes it. 1–8 solo, Shift+1–8 mute. Sound, pan and reverb are kept with the song.</p>
+  <p class="dim foot">The star marks your part; play along mutes it. 1–8 solo, Shift+1–8 mute. Sound, pan and reverb are kept with the song.</p>
 </div>
 
 <style>
@@ -177,20 +179,8 @@
     border-radius: 4px;
     font-size: 12px;
     line-height: 14px;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
     white-space: nowrap;
-    background: color-mix(in srgb, var(--danger) 25%, transparent);
-  }
-  svg {
-    width: 18px;
-    height: 18px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-    display: block;
+    background: var(--key2);
   }
   .pop {
     position: absolute;
@@ -201,10 +191,6 @@
     max-width: calc(100vw - 24px);
     box-sizing: border-box;
     padding: 10px;
-    background: var(--raise);
-    border: 1px solid var(--field);
-    border-radius: 10px;
-    box-shadow: var(--shadow);
   }
   .head {
     display: flex;
@@ -255,10 +241,6 @@
   }
   .star {
     padding: 0 4px;
-    color: var(--dim);
-  }
-  .star.mine {
-    color: var(--ink);
   }
   .tiny {
     width: 28px;
@@ -267,10 +249,6 @@
     display: grid;
     place-items: center;
     font-size: 12px;
-  }
-  .tiny svg {
-    width: 14px;
-    height: 14px;
   }
   input[type='range'] {
     width: 100%;

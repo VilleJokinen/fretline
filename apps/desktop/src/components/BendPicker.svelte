@@ -69,7 +69,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions (arrow keys move between the buttons) -->
-<div class="bend-picker" role="dialog" aria-label="Bend" tabindex="-1" data-own-keys bind:this={root} onkeydown={onKey}>
+<div class="bend-picker float" role="dialog" aria-label="Bend" tabindex="-1" data-own-keys bind:this={root} onkeydown={onKey}>
   <table>
     <tbody>
       {#each KINDS as k, r (k.kind)}
@@ -105,10 +105,6 @@
     left: 0;
     z-index: 20;
     padding: 6px;
-    background: var(--raise);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    box-shadow: var(--shadow);
     white-space: nowrap;
   }
   table {

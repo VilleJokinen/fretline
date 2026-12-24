@@ -32,7 +32,7 @@
 </script>
 
 <div
-  class="pop"
+  class="pop float"
   data-layer
   role="dialog"
   aria-label="Band"
@@ -105,18 +105,11 @@
     max-height: min(70vh, 560px);
     overflow-y: auto;
     padding: 12px 14px;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: var(--raise);
-    color: var(--ink);
-    box-shadow: var(--shadow);
     font-size: 13px;
   }
   h3 {
     margin: 4px 0 6px;
     font-size: 12.5px;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
     color: var(--dim);
   }
   h3 + ul,

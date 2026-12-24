@@ -10,6 +10,18 @@
   import { bandName } from '../shared/shared.svelte.ts';
   import { ago } from '../shared/activity.ts';
   import { escapeCloses, focusAfterDialog } from '../platform/focus.ts';
+  import CaretDown from '../ui/icons/CaretDown.svelte';
+  import Copy from '../ui/icons/Copy.svelte';
+  import DotsThreeVertical from '../ui/icons/DotsThreeVertical.svelte';
+  import LinkSimple from '../ui/icons/LinkSimple.svelte';
+  import Note from '../ui/icons/Note.svelte';
+  import PencilSimple from '../ui/icons/PencilSimple.svelte';
+  import Plus from '../ui/icons/Plus.svelte';
+  import ShareNetwork from '../ui/icons/ShareNetwork.svelte';
+  import SignOut from '../ui/icons/SignOut.svelte';
+  import Trash from '../ui/icons/Trash.svelte';
+  import UsersThree from '../ui/icons/UsersThree.svelte';
+  import X from '../ui/icons/X.svelte';
 
   let { app }: { app: App } = $props();
 
@@ -171,7 +183,7 @@
 <svelte:window onpointerdown={onWindowDown} />
 
 {#snippet more(e: SongEntry)}
-  <button class="ghost row-more" title="More actions" aria-label="More actions for {e.title}" aria-haspopup="menu" onclick={(ev) => openRowMenu(e, ev.currentTarget)}>⋮</button>
+  <button class="ghost row-more" title="More actions" aria-label="More actions for {e.title}" aria-haspopup="menu" onclick={(ev) => openRowMenu(e, ev.currentTarget)}><DotsThreeVertical size={18} /></button>
 {/snippet}
 
 <aside class="library" aria-label="Library">
@@ -179,7 +191,7 @@
     <input type="search" placeholder="Search songs" bind:value={app.query} aria-label="Search songs" />
     <button onclick={() => app.pickFile()} title="Import a file (Ctrl+O)">Import</button>
     {#if app.settings.display.tabEditor}
-      <button class="new" onclick={() => app.run('newSong')} title="New song (Ctrl+N)" aria-label="New song">+</button>
+      <button class="new" onclick={() => app.run('newSong')} title="New song (Ctrl+N)" aria-label="New song"><Plus size={13} /></button>
     {/if}
   </div>
   <div class="tools">
@@ -199,10 +211,10 @@
       <div class="tags-box" bind:this={tagsBox} use:escapeCloses={{ open: () => tagsOpen, close: () => (tagsOpen = false) }}>
         <button class="tags-button" class:on={activeTags.length > 0} aria-expanded={tagsOpen} aria-haspopup="true" onclick={toggleTags}>
           Tags{activeTags.length ? ` · ${activeTags.length}` : ''}
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+          <CaretDown size={11} />
         </button>
         {#if tagsOpen}
-          <div class="tags-pop" data-layer role="group" aria-label="Filter by tag">
+          <div class="tags-pop float" data-layer role="group" aria-label="Filter by tag">
             {#if app.tags.length > 8}
               <input type="search" placeholder="Find a tag" aria-label="Find a tag" bind:value={tagFind} />
             {/if}
@@ -230,7 +242,7 @@
   {#if activeTags.length}
     <div class="chips" role="group" aria-label="Active tag filters">
       {#each app.tags.filter((t) => activeTags.includes(t.tag.toLowerCase())) as t (t.tag.toLowerCase())}
-        <button class="chip" onclick={() => app.toggleTag(t.tag)} aria-label="Remove tag filter {t.tag}">#{t.tag} ×</button>
+        <button class="chip" onclick={() => app.toggleTag(t.tag)} aria-label="Remove tag filter {t.tag}">#{t.tag} <X size={10} /></button>
       {/each}
     </div>
   {/if}
@@ -292,12 +304,12 @@
           {:else}
             {#if open && app.shared.state}
               <button class="ghost" title="Notes on bars" aria-label="Notes for {e.title}" onclick={() => app.shared.showNotes()}
-                >✎{app.shared.openNotes.length ? app.shared.openNotes.length : ''}</button
+                ><Note size={15} />{app.shared.openNotes.length ? app.shared.openNotes.length : ''}</button
               >
             {/if}
-            <button class="ghost quick" title="Invite link" aria-label="Share link for {e.title}" onclick={() => void app.shared.invite(e.id)}>⇪</button>
-            <button class="ghost quick" title="Make a copy in your library" aria-label="Make a copy of {e.title}" onclick={() => void app.shared.copy(e.id)}>⧉</button>
-            <button class="ghost quick" title={rec?.role === 'owner' ? 'Delete this shared song for everyone' : 'Leave this shared song'} aria-label="Leave {e.title}" onclick={() => (leaving = e.id)}>×</button>
+            <button class="ghost quick" title="Invite link" aria-label="Share link for {e.title}" onclick={() => void app.shared.invite(e.id)}><LinkSimple size={15} /></button>
+            <button class="ghost quick" title="Make a copy in your library" aria-label="Make a copy of {e.title}" onclick={() => void app.shared.copy(e.id)}><Copy size={15} /></button>
+            <button class="ghost quick" title={rec?.role === 'owner' ? 'Delete this shared song for everyone' : 'Leave this shared song'} aria-label="Leave {e.title}" onclick={() => (leaving = e.id)}>{#if rec?.role === 'owner'}<Trash size={15} />{:else}<SignOut size={15} />{/if}</button>
           {/if}
         </span>
         {@render more(e)}
@@ -309,8 +321,8 @@
         <li class="empty start band-start">
           <span>Write and practise songs with your band: everyone edits the same tab live and hears each other's takes.</span>
           <span class="start-actions">
-            {#if pick}<button onclick={() => app.shared.start(pick)} title="Share “{pick.title}” with your band">Share a song…</button>{/if}
-            <button onclick={() => (app.shared.joinOpen = true)}>Join with a link…</button>
+            {#if pick}<button class="ghost" onclick={() => app.shared.start(pick)} title="Share “{pick.title}” with your band">Share a song…</button>{/if}
+            <button class="ghost" onclick={() => (app.shared.joinOpen = true)}>Join with a link…</button>
           </span>
         </li>
       {/if}
@@ -369,10 +381,10 @@
         </button>
         {#if e.source === 'imported'}
           <span class="actions">
-            <button class="ghost quick" title="Rename (or double-click the song)" aria-label="Rename {e.title}" onclick={() => startRename(e)}>✎</button>
-            {#if app.library.saveBundle}<button class="ghost quick" title="Share as one .fretline file, with its takes" aria-label="Share {e.title}" onclick={() => void app.openShare(e)}>⇪</button>{/if}
-            {#if e.format === 'json'}<button class="ghost quick" title="Make shared: edit it together online" aria-label="Make {e.title} shared" onclick={() => void makeShared(e)}>⇄</button>{/if}
-            <button class="ghost quick" title="Remove from library" aria-label="Remove {e.title} from library" onclick={() => app.removeSong(e)}>×</button>
+            <button class="ghost quick" title="Rename (or double-click the song)" aria-label="Rename {e.title}" onclick={() => startRename(e)}><PencilSimple size={15} /></button>
+            {#if app.library.saveBundle}<button class="ghost quick" title="Share as one .fretline file, with its takes" aria-label="Share {e.title}" onclick={() => void app.openShare(e)}><ShareNetwork size={15} /></button>{/if}
+            {#if e.format === 'json'}<button class="ghost quick" title="Make shared: edit it together online" aria-label="Make {e.title} shared" onclick={() => void makeShared(e)}><UsersThree size={15} /></button>{/if}
+            <button class="ghost quick" title="Remove from library" aria-label="Remove {e.title} from library" onclick={() => app.removeSong(e)}><Trash size={15} /></button>
           </span>
         {/if}
         {@render more(e)}
@@ -405,7 +417,6 @@
     flex-direction: column;
     min-height: 0;
     background: var(--frame);
-    border-right: 1px solid var(--line);
   }
   .head {
     display: flex;
@@ -453,7 +464,7 @@
   li {
     position: relative;
     display: flex;
-    border-radius: 6px;
+    border-radius: 9px;
     /* Large libraries: skip layout and paint of rows outside the viewport. */
     content-visibility: auto;
     contain-intrinsic-size: auto 52px;
@@ -510,7 +521,6 @@
     width: 24px;
     padding: 0;
     color: var(--dim);
-    font-size: 16px;
   }
   .actions {
     position: absolute;
@@ -521,7 +531,7 @@
     gap: 2px;
     opacity: 0;
     background: var(--key);
-    border-radius: 6px;
+    border-radius: 9px;
   }
   /* These appear under the pointer. Narrow, so that a click in the middle of the row still opens the song. */
   @media (hover: hover) {
@@ -566,13 +576,6 @@
     gap: 4px;
     height: 100%;
   }
-  .tags-button svg {
-    width: 16px;
-    height: 16px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-  }
   .tags-pop {
     position: absolute;
     top: calc(100% + 4px);
@@ -580,10 +583,6 @@
     z-index: 20;
     width: 240px;
     padding: 8px;
-    background: var(--raise);
-    border: 1px solid var(--field);
-    border-radius: 10px;
-    box-shadow: var(--shadow);
   }
   .tags-pop input[type='search'] {
     width: 100%;

@@ -11,7 +11,7 @@
   const fill = $derived(Math.max(0, Math.min(1, (db + 60) / 60)));
 </script>
 
-<div class="rec-strip" role="group" aria-label="Recording">
+<div class="rec-strip float" role="group" aria-label="Recording">
   <span class="dot" class:live={rec.status === 'recording'} aria-hidden="true"></span>
   <span class="what">{label} · {track}</span>
   <span class="meter" aria-hidden="true"><span style:width="{fill * 100}%"></span></span>
@@ -29,11 +29,6 @@
     align-items: center;
     gap: 10px;
     padding: 6px 8px 6px 12px;
-    border-radius: 8px;
-    background: var(--raise);
-    color: var(--ink);
-    border: 1px solid var(--line);
-    box-shadow: var(--shadow);
     font-size: 13px;
   }
   .dot {

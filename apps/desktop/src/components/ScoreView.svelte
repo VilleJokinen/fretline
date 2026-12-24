@@ -7,6 +7,7 @@
   import { followScrollLeft } from '../views/follow.ts';
   import { contextMenu } from '../menus/trigger.ts';
   import { isMenuKey, keepsNativeMenu } from '../menus/menu.ts';
+  import Note from '../ui/icons/Note.svelte';
 
   let { app }: { app: App } = $props();
 
@@ -414,7 +415,7 @@
         title={markLabel(m)}
         aria-label={markLabel(m)}
         onpointerdown={(e) => e.stopPropagation()}
-        onclick={() => app.shared.showNotes(m.bar)}>✎{m.notes.length > 1 ? ` ${m.notes.length}` : ''}</button
+        onclick={() => app.shared.showNotes(m.bar)}><Note size={13} />{m.notes.length > 1 ? ` ${m.notes.length}` : ''}</button
       >
     {/each}
     <div class="caret" bind:this={caretEl} aria-hidden="true"></div>

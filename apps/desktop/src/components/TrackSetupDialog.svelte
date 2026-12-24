@@ -159,6 +159,11 @@
 </dialog>
 
 <style>
+  /* Inside the card, not across its edge. */
+  legend {
+    float: left;
+    padding: 0;
+  }
   dialog {
     width: min(640px, 94vw);
     max-height: min(600px, 90vh);
@@ -264,12 +269,13 @@
   fieldset {
     margin: 12px 0 0;
     padding: 8px 12px;
-    border: 1px solid var(--line);
-    border-radius: 8px;
     font-size: 13px;
     display: flex;
     flex-direction: column;
     gap: 4px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--key);
   }
   .actions {
     margin-top: 14px;

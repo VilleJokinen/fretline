@@ -115,16 +115,6 @@
     font-size: 13px;
     color: var(--dim);
   }
-  input,
-  select,
-  textarea {
-    color: var(--ink);
-    background: var(--frame);
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    padding: 5px 8px;
-    font: inherit;
-  }
   textarea {
     resize: vertical;
   }

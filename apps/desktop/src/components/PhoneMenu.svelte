@@ -4,6 +4,9 @@
   import { SMALL_SCREEN_EDIT } from '../platform/screen.ts';
   import type { ViewMode } from '../settings/settings.ts';
   import { PRODUCT_NAME } from '../product.ts';
+  import Minus from '../ui/icons/Minus.svelte';
+  import Plus from '../ui/icons/Plus.svelte';
+  import X from '../ui/icons/X.svelte';
 
   let { app, open, onClose }: { app: App; open: boolean; onClose: () => void } = $props();
 
@@ -50,7 +53,7 @@
         <h2 id="menu-title">{title}</h2>
         {#if position}<span class="dim">{position}</span>{/if}
       </div>
-      <button class="ghost close" onclick={onClose} aria-label="Close">×</button>
+      <button class="ghost close" onclick={onClose} aria-label="Close"><X size={16} /></button>
     </header>
 
     {#if grading}
@@ -68,9 +71,9 @@
     </div>
     <div class="pair" role="group" aria-label="Zoom">
       <span class="label">Zoom</span>
-      <button onclick={() => app.setZoom(app.zoom - 0.1)} aria-label="Zoom out">−</button>
+      <button onclick={() => app.setZoom(app.zoom - 0.1)} aria-label="Zoom out"><Minus size={15} /></button>
       <button class="value" onclick={() => app.setZoom(1)} aria-label="Zoom {Math.round(app.zoom * 100)} %, reset">{Math.round(app.zoom * 100)} %</button>
-      <button onclick={() => app.setZoom(app.zoom + 0.1)} aria-label="Zoom in">+</button>
+      <button onclick={() => app.setZoom(app.zoom + 0.1)} aria-label="Zoom in"><Plus size={15} /></button>
     </div>
 
     <div class="list">
@@ -157,26 +160,8 @@
     min-width: 44px;
     min-height: 44px;
   }
-  .close {
-    font-size: 18px;
-  }
-  .segmented {
-    display: flex;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    overflow: hidden;
-  }
   .segmented button {
     flex: 1;
-    border: 0;
-    border-radius: 0;
-    background: none;
-    color: var(--dim);
-  }
-  .segmented button.on,
-  .segmented button.on:hover:not(:disabled) {
-    background: var(--ink);
-    color: var(--on-ink);
   }
   .pair {
     display: flex;

@@ -4,6 +4,8 @@
   import { barIndexAtTick, msToTick, sectionLabel, sectionRepeat } from '../player/timeline.ts';
   import { beatInBar, countInAt, countInBeatMs, stageZoom } from '../practice/stage.ts';
   import { bindingLabel, DEFAULT_SHORTCUTS, type Action } from '../shortcuts/shortcuts.ts';
+  import Minus from '../ui/icons/Minus.svelte';
+  import Plus from '../ui/icons/Plus.svelte';
 
   // Practice mode read from about a metre away, hands on the guitar: where am I, how fast,
   // which beat, and the two grade switches. Like the display and footswitches of a pedal.
@@ -154,7 +156,7 @@
   {#if app.view !== 'highway'}
     <div class="zoom" role="group" aria-label="Zoom">
       <button class="ghost" onclick={() => app.setZoom(app.zoom - 0.1)} aria-label="Zoom out">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg>
+        <Minus size={16} />
       </button>
       {#if app.stageZoomManual}
         <button class="ghost fit" onclick={() => app.fitStageZoom()} title="Fit the score to the stage again">Fit</button>
@@ -162,7 +164,7 @@
         <span class="value" title="Fitted to the stage">{Math.round(app.zoom * 100)} %</span>
       {/if}
       <button class="ghost" onclick={() => app.setZoom(app.zoom + 0.1)} aria-label="Zoom in">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14" /></svg>
+        <Plus size={16} />
       </button>
     </div>
   {/if}
@@ -207,10 +209,10 @@
     padding: 8px 18px 10px;
     border-radius: 10px;
     background: var(--page);
-    border: 1px solid var(--line);
     font-variant-numeric: tabular-nums;
     line-height: 1;
     min-width: 0;
+    border: 1px solid transparent;
   }
   .where {
     flex: 1 1 260px;
@@ -333,8 +335,8 @@
     padding: 10px 18px;
     border-radius: 12px;
     background: var(--key);
-    border: 1px solid var(--field);
     transition: transform 80ms ease-out;
+    border: 1px solid transparent;
   }
   .switch:active:not(:disabled) {
     transform: translateY(2px);
@@ -342,7 +344,6 @@
   /* Waiting switches stay legible: the label dims, no opacity on the text. */
   .switch:disabled {
     opacity: 1;
-    border-color: var(--line);
     background: var(--frame);
   }
   .switch:disabled .word {
@@ -398,14 +399,6 @@
     place-items: center;
     padding: 0 10px;
   }
-  .zoom svg {
-    width: 18px;
-    height: 18px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-    stroke-linecap: round;
-  }
   .zoom .value {
     min-width: 64px;
     text-align: center;
@@ -445,7 +438,6 @@
     padding: 18px 48px 26px;
     border-radius: 20px;
     background: var(--page);
-    border: 1px solid var(--line);
     box-shadow: var(--shadow);
   }
   .numeral {

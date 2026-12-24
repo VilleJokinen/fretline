@@ -7,6 +7,7 @@
   import type { Take } from '../recording/takes.ts';
   import DeleteTake from './DeleteTake.svelte';
   import { isProblem } from '../recording/messages.ts';
+  import X from '../ui/icons/X.svelte';
 
   let { app }: { app: App } = $props();
 
@@ -57,7 +58,7 @@
   <div class="sheet">
     <header>
       <h2 id="takes-title">Takes</h2>
-      <button bind:this={closeButton} class="ghost close" onclick={() => (app.takesOpen = false)} aria-label="Close">×</button>
+      <button bind:this={closeButton} class="ghost close" onclick={() => (app.takesOpen = false)} aria-label="Close"><X size={16} /></button>
     </header>
 
     {#if app.speed !== 1}

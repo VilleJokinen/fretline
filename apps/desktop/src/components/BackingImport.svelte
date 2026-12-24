@@ -3,6 +3,7 @@
   import type { App } from '../app.svelte.ts';
   import type { BackingSession, ImportStep } from '../backing/session.svelte.ts';
   import { formatDuration, MAX_BACKING_BYTES, MAX_BACKING_MS, formatBytes } from '../backing/clips.ts';
+  import Check from '../ui/icons/Check.svelte';
 
   let { app, backing, onChoose }: { app: App; backing: BackingSession; onChoose: () => void } = $props();
 
@@ -41,7 +42,7 @@
         {@const done = order(s.step) < order(imp.step)}
         {@const now = s.step === imp.step}
         <li class:done class:now>
-          <span class="mark" aria-hidden="true">{done ? '✓' : now ? '•' : ''}</span>
+          <span class="mark" aria-hidden="true">{#if done}<Check size={13} />{:else if now}•{/if}</span>
           {s.label}{#if now && imp.progress > 0 && imp.progress < 1}&nbsp;<span class="dim">{Math.round(imp.progress * 100)} %</span>{/if}
         </li>
       {/each}
@@ -71,16 +72,12 @@
   .card {
     width: min(480px, calc(100vw - 48px));
     background: var(--frame);
-    border: 1px solid var(--line);
-    border-radius: 10px;
+    border-radius: 14px;
     padding: 18px 20px;
-  }
-  .card.error {
-    border-color: var(--danger);
   }
   h2 {
     margin: 0 0 8px;
-    font-size: 16px;
+    font-size: 17px;
   }
   p {
     margin: 0 0 10px;
@@ -100,8 +97,8 @@
   }
   .formats span {
     font-size: 12.5px;
-    border: 1px solid var(--line);
     border-radius: 4px;
+    background: var(--key);
     padding: 1px 6px;
     color: var(--dim);
   }

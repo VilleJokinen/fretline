@@ -114,10 +114,9 @@
     right: 16px;
     margin: 0;
     padding: 12px 16px;
-    border-radius: 8px;
     background: var(--frame);
-    border: 1px solid var(--line);
     color: var(--dim);
+    border-radius: 14px;
   }
   .problem {
     display: flex;
@@ -125,7 +124,6 @@
     gap: 8px;
     align-items: flex-start;
     color: var(--ink);
-    border-color: var(--danger);
   }
   .sr-only {
     position: absolute;

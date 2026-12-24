@@ -216,11 +216,10 @@
     max-height: 260px;
     overflow: auto;
     padding: 8px 10px;
-    border: 1px solid var(--line);
-    border-radius: 6px;
     background: var(--frame);
     font-size: 12px;
     line-height: 1.45;
     white-space: pre-wrap;
+    border-radius: 9px;
   }
 </style>

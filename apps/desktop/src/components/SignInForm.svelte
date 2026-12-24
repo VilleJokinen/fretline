@@ -64,8 +64,8 @@
   .signin {
     margin-top: 12px;
     padding: 12px;
-    border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: 12px;
+    background: var(--key);
   }
   .why {
     margin: 0 0 8px;

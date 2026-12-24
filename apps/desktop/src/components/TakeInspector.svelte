@@ -242,9 +242,6 @@
   .bad {
     color: var(--danger);
   }
-  .danger {
-    color: var(--danger);
-  }
   .mono {
     font-family: var(--mono);
     font-size: 12px;

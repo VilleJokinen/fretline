@@ -10,7 +10,7 @@
 </script>
 
 {#if info}
-  <div class="update" role="alert">
+  <div class="update float" role="alert">
     <strong>{PRODUCT_NAME} {info.version} is available</strong>
     <span class="dim">You have {info.currentVersion}.</span>
     {#if notes.length}
@@ -48,10 +48,6 @@
     display: grid;
     gap: 6px;
     padding: 12px 14px;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: var(--raise);
-    box-shadow: var(--shadow);
     font-size: 13px;
   }
   .dim,

@@ -20,6 +20,12 @@
   import RecordInput from './RecordInput.svelte';
   import { FONT, TRACK_COLORS } from '../theme/theme.ts';
   import { gridError, snapOffset, type SnapMode } from '../backing/align.ts';
+  import ArrowClockwise from '../ui/icons/ArrowClockwise.svelte';
+  import ArrowCounterClockwise from '../ui/icons/ArrowCounterClockwise.svelte';
+  import CaretDown from '../ui/icons/CaretDown.svelte';
+  import CaretRight from '../ui/icons/CaretRight.svelte';
+  import RecordDot from '../ui/icons/Record.svelte';
+  import Stop from '../ui/icons/Stop.svelte';
 
   let { app, backing }: { app: App; backing: BackingSession } = $props();
 
@@ -621,8 +627,8 @@
         <option value="10ms">10 ms</option>
       </select></label
     >
-    <button class="ghost" onclick={() => backing.undo()} disabled={!backing.canUndo} title="Undo (Ctrl+Z)" aria-label="Undo clip change">↶</button>
-    <button class="ghost" onclick={() => backing.redo()} disabled={!backing.canRedo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo clip change">↷</button>
+    <button class="ghost step" onclick={() => backing.undo()} disabled={!backing.canUndo} title="Undo (Ctrl+Z)" aria-label="Undo clip change"><ArrowCounterClockwise /></button>
+    <button class="ghost step" onclick={() => backing.redo()} disabled={!backing.canRedo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo clip change"><ArrowClockwise /></button>
     <span class="sep"></span>
     <label class="zoom"
       >Zoom <input type="range" min="0" max="1" step="0.001" value={zoomPos} oninput={(e) => setZoom(Number(e.currentTarget.value))} aria-label="Zoom" /></label
@@ -636,7 +642,7 @@
         disabled={app.rec.status === 'starting' || app.rec.status === 'saving' || (!recBusy && !armedName)}
         title={recBusy ? 'Stop recording (Shift+R)' : 'Record a take on the armed track (Shift+R)'}
         onclick={() => void app.toggleRecording()}
-        >{app.rec.status === 'recording' ? '■ Stop' : `● Record${armedName ? ` ${armedName}` : ''}`}</button
+        >{#if app.rec.status === 'recording'}<Stop size={15} /> Stop{:else}<RecordDot size={15} /> Record{armedName ? ` ${armedName}` : ''}{/if}</button
       >
       <button class:on={inputOpen} aria-expanded={inputOpen} onclick={() => (inputOpen = !inputOpen)} title="Input device, level, tuner, latency and export settings">Input…</button>
       <button
@@ -679,7 +685,7 @@
             <div class="row">
               <input type="range" min="0" max="1.5" step="0.01" value={c.volume} aria-label="{c.name} volume" oninput={(e) => backing.update(c.id, { volume: Number(e.currentTarget.value) })} />
               <span class="num">{Math.round(c.volume * 100)}</span>
-              <input type="range" min="-1" max="1" step="0.05" value={c.pan} aria-label="{c.name} pan" class="pan" oninput={(e) => backing.update(c.id, { pan: Number(e.currentTarget.value) })} />
+              <input type="range" min="-1" max="1" step="0.05" value={c.pan} aria-label="{c.name} pan" class="pan mid" oninput={(e) => backing.update(c.id, { pan: Number(e.currentTarget.value) })} />
               <span class="num">{panText(c.pan)}</span>
             </div>
             {#if c.id in backing.loading}<div class="loading" style:width="{(backing.loading[c.id] ?? 0) * 100}%"></div>{/if}
@@ -713,7 +719,7 @@
                   disabled={recBusy}
                   aria-label="Arm {t.name} for recording"
                   title="Record onto this track"
-                  onclick={() => app.rec && (app.rec.armed = t.index)}>●</button
+                  onclick={() => app.rec && (app.rec.armed = t.index)}><RecordDot size={14} /></button
                 >
               {/if}
               <span class="name"><span class="dot" style:background={lane.color}></span>{t.name}</span>
@@ -732,7 +738,7 @@
                     class="ms more"
                     aria-expanded={!!expanded[t.index]}
                     title={expanded[t.index] ? 'Show only the take that plays' : 'Show every take of this track'}
-                    onclick={() => (expanded = { ...expanded, [t.index]: !expanded[t.index] })}>{n} takes {expanded[t.index] ? '▾' : '▸'}</button
+                    onclick={() => (expanded = { ...expanded, [t.index]: !expanded[t.index] })}>{n} takes {#if expanded[t.index]}<CaretDown size={9} />{:else}<CaretRight size={9} />{/if}</button
                   >
                 {/if}
               {:else}
@@ -744,7 +750,7 @@
             <div class="row">
               <input type="range" min="0" max="1.5" step="0.01" value={t.volume} aria-label="{t.name} volume" oninput={(e) => app.updateTrack(t.index, { volume: Number(e.currentTarget.value) })} />
               <span class="num">{Math.round(t.volume * 100)}</span>
-              <input type="range" min="-1" max="1" step="0.05" value={t.pan} aria-label="{t.name} pan" class="pan" oninput={(e) => app.updateTrack(t.index, { pan: Number(e.currentTarget.value) })} />
+              <input type="range" min="-1" max="1" step="0.05" value={t.pan} aria-label="{t.name} pan" class="pan mid" oninput={(e) => app.updateTrack(t.index, { pan: Number(e.currentTarget.value) })} />
               <span class="num">{panText(t.pan)}</span>
             </div>
           {/if}
@@ -973,12 +979,10 @@
   }
   .arm.on {
     color: var(--ink);
-    border-color: var(--key2);
     background: var(--key2);
   }
   .record.live {
     background: var(--record);
-    border-color: var(--record);
     color: var(--on-ink);
   }
   .toolbar {
@@ -997,10 +1001,10 @@
   .hint {
     font-size: 12px;
   }
+  /* Room between the groups, no line. */
   .sep {
     width: 1px;
-    height: 22px;
-    background: var(--key2);
+    margin: 0 -4px;
   }
   .grow {
     flex: 1;
@@ -1011,15 +1015,18 @@
     gap: 6px;
     color: var(--dim);
   }
+  .step {
+    padding: 5px 6px;
+  }
   .zoom input {
-    width: 110px;
+    width: 106px;
   }
   .chip {
     font-size: 12.5px;
     color: var(--dim);
-    border: 1px solid var(--line);
     border-radius: 999px;
-    padding: 2px 8px;
+    background: var(--key);
+    padding: 2px 9px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1031,19 +1038,6 @@
     align-items: center;
     gap: 6px;
   }
-  .segmented {
-    display: flex;
-  }
-  .segmented button {
-    border-radius: 0;
-  }
-  .segmented button:first-child {
-    border-radius: 6px 0 0 6px;
-  }
-  .segmented button:last-child {
-    border-radius: 0 6px 6px 0;
-    margin-left: -1px;
-  }
   .clip.marking {
     cursor: crosshair;
   }
@@ -1054,9 +1048,9 @@
     color: var(--danger);
   }
   .mode {
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    padding: 6px 10px;
+    border-radius: 9px;
+    background: var(--key);
+    padding: 7px 11px;
     display: flex;
     flex-direction: column;
     font-size: 12px;
@@ -1066,7 +1060,6 @@
   }
   .mode.on {
     --dim: var(--ink);
-    border-color: var(--ink);
     background: var(--key2);
   }
   .mode.off {
@@ -1074,7 +1067,6 @@
   }
   .chip.warn {
     color: var(--ink);
-    border-color: var(--ink);
   }
   .msg.ok {
     color: var(--ink);
@@ -1139,6 +1131,8 @@
     white-space: nowrap;
     text-align: left;
     padding: 0;
+    color: var(--ink);
+    font-weight: 500;
     display: flex;
     align-items: center;
     gap: 6px;
@@ -1152,9 +1146,9 @@
   .tag {
     font-size: 12px;
     color: var(--dim);
-    border: 1px solid var(--line);
     border-radius: 999px;
-    padding: 0 6px;
+    background: var(--key);
+    padding: 1px 7px;
   }
   .ms {
     padding: 0 5px;
@@ -1163,7 +1157,6 @@
   }
   .head input[type='range'] {
     width: 62px;
-    height: 14px;
   }
   .head .num {
     font-size: 12px;
@@ -1301,9 +1294,7 @@
   }
   h3 {
     margin: 0;
-    font-size: 12.5px;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    font-size: 13px;
     color: var(--dim);
     display: flex;
     align-items: center;
@@ -1345,9 +1336,6 @@
   .small {
     font-size: 12px;
     margin: 0;
-  }
-  .danger {
-    color: var(--danger);
   }
   .pick {
     margin: 0;

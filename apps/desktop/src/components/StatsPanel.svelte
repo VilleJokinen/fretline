@@ -4,6 +4,7 @@
   import { WHOLE_SONG } from '../practice/range.ts';
   import { bindingLabel, DEFAULT_SHORTCUTS, type Action } from '../shortcuts/shortcuts.ts';
   import { focusAfterDialog } from '../platform/focus.ts';
+  import X from '../ui/icons/X.svelte';
 
   let { app }: { app: App } = $props();
 
@@ -65,7 +66,7 @@
 <aside class="stats" data-layer aria-label="Practice stats" onkeydown={onKey}>
   <header>
     <h2>Practice stats</h2>
-    <button class="ghost" onclick={close} title="Close ({key('stats')})" aria-label="Close">×</button>
+    <button class="ghost" onclick={close} title="Close ({key('stats')})" aria-label="Close"><X size={15} /></button>
   </header>
 
   {#if !app.recordsStats}
@@ -197,7 +198,6 @@
     overflow-y: auto;
     padding: 12px 14px;
     background: var(--frame);
-    border-left: 1px solid var(--line);
     box-shadow: var(--shadow);
   }
   header {
@@ -224,8 +224,6 @@
     display: block;
     color: var(--dim);
     font-size: 12.5px;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
   }
   .now,
   .totals {

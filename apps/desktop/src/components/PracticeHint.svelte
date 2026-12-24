@@ -62,18 +62,6 @@
   .dim {
     color: var(--dim);
   }
-  kbd {
-    display: inline-block;
-    min-width: 18px;
-    padding: 0 5px;
-    border: 1px solid var(--field);
-    border-bottom-width: 2px;
-    border-radius: 4px;
-    background: var(--frame);
-    font-family: var(--mono);
-    font-size: 12px;
-    text-align: center;
-  }
   .hide {
     margin-left: auto;
   }

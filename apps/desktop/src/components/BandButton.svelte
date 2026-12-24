@@ -7,6 +7,7 @@
   import type { App } from '../app.svelte.ts';
   import Lazy from './Lazy.svelte';
   import { bandPanel } from './onDemand.ts';
+  import Note from '../ui/icons/Note.svelte';
 
   let { app }: { app: App } = $props();
   const sh = $derived(app.shared);
@@ -45,7 +46,7 @@
     class="ghost chip notes"
     aria-label={sh.openNotes.length ? `Notes on bars: ${sh.openNotes.length} open` : 'Notes on bars'}
     title="Notes pinned to bars, for the band"
-    onclick={() => app.noteHere()}>✎ {sh.openNotes.length ? sh.openNotes.length : 'Note'}</button
+    onclick={() => app.noteHere()}><Note size={15} /> {sh.openNotes.length ? sh.openNotes.length : 'Note'}</button
   >
   <Lazy when={sh.bandOpen} soon load={bandPanel} props={{ app }} />
 </div>

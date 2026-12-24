@@ -17,6 +17,7 @@
   import { focusAfterDialog, focusScore } from './platform/focus.ts';
   import Announcer from './components/Announcer.svelte';
   import Lazy from './components/Lazy.svelte';
+  import Toast from './ui/Toast.svelte';
   import * as onDemand from './components/onDemand.ts';
   import { keepsNativeMenu } from './menus/menu.ts';
   import { isTauri } from '@tauri-apps/api/core';
@@ -284,11 +285,8 @@
 <!-- The live region is always there: one added together with its text often goes unread. -->
 <div role="status">
   {#if app.toast}
-    <div class="toast" class:over-strip={stripShown}>
-      {app.toast}
-      {#if app.toastAction}
-        <button class="toast-action" onclick={() => app.runToastAction()}>{app.toastAction.label}</button>
-      {/if}
+    <div class="at-toast" class:over-strip={stripShown}>
+      <Toast action={app.toastAction?.label} onaction={() => app.runToastAction()}>{app.toast}</Toast>
     </div>
   {/if}
 </div>
@@ -321,9 +319,9 @@
     left: 8px;
     z-index: 50;
     padding: 6px 12px;
-    border-radius: 6px;
-    background: var(--raise);
-    border: 1px solid var(--ink);
+    border-radius: 9px;
+    background: var(--ink);
+    color: var(--on-ink);
     transform: translateY(-200%);
   }
   .skip:focus {
@@ -333,7 +331,11 @@
     outline: none;
   }
   main:focus-visible {
-    outline-offset: -2px;
+    outline-offset: -3px;
+  }
+  /* The app puts the focus here when what had it goes away. That shows only to someone who uses the keys. */
+  main:global([data-quiet]):focus-visible {
+    outline: none;
   }
   .app {
     display: grid;
@@ -440,14 +442,12 @@
     width: fit-content;
     margin-left: auto;
     color: var(--ink);
-    border: 1px solid var(--danger);
   }
   .problem {
     margin: 16px;
-    padding: 12px 16px;
-    border: 1px solid var(--danger);
-    border-radius: 8px;
-    background: var(--frame);
+    padding: 14px 18px;
+    border-radius: 14px;
+    background: var(--key);
   }
   .problem .next {
     margin: 8px 0;
@@ -474,34 +474,22 @@
     pointer-events: none;
     z-index: 20;
   }
-  .toast {
+  .at-toast {
     position: fixed;
     bottom: 112px;
     left: 50%;
     transform: translateX(-50%);
-    padding: 8px 14px;
-    border-radius: 8px;
-    background: var(--raise);
-    border: 1px solid var(--line);
-    box-shadow: var(--shadow);
     z-index: 30;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
-  .toast-action {
-    flex: none;
-    font-weight: 600;
   }
   /* Clear of the recording strip and its Stop button. */
   @media (min-width: 1100px) {
-    .toast.over-strip {
+    .at-toast.over-strip {
       bottom: 162px;
     }
   }
   /* The transport can be two rows tall here, so toasts come from the top. */
   @media (max-width: 1099px) {
-    .toast {
+    .at-toast {
       top: 62px;
       bottom: auto;
       width: max-content;

@@ -136,7 +136,6 @@
     margin-left: 6px;
     font-size: 12.5px;
     font-weight: 400;
-    text-transform: uppercase;
     letter-spacing: 0.04em;
     color: var(--dim);
   }

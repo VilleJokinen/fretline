@@ -85,9 +85,10 @@
     gap: 10px;
     align-items: flex-start;
     padding: 8px 10px;
-    border: 1px solid var(--line);
-    border-radius: 8px;
     cursor: pointer;
+    border: 1px solid transparent;
+    border-radius: 12px;
+    background: var(--key);
   }
   .option.on {
     border-color: var(--ink);

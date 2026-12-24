@@ -4,6 +4,7 @@
   import { escapeCloses } from '../platform/focus.ts';
   import Lazy from './Lazy.svelte';
   import { mixPanel } from './onDemand.ts';
+  import Faders from '../ui/icons/Faders.svelte';
 
   let { app }: { app: App } = $props();
 
@@ -29,7 +30,7 @@
       onclick={() => (app.tracksOpen = !app.tracksOpen)}
       title="Mix: sound, mute, solo, volume, pan, reverb ({bindingLabel(app.settings.shortcuts.toggleMixer ?? DEFAULT_SHORTCUTS.toggleMixer)})"
     >
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" /></svg>
+      <Faders size={18} on={app.tracksOpen || changed} />
       <span class="long">Mix · {app.mixer.length}</span><span class="sr">Mix</span>
     </button>
     <Lazy
@@ -55,16 +56,6 @@
     display: flex;
     align-items: center;
     gap: 6px;
-  }
-  svg {
-    width: 18px;
-    height: 18px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-    display: block;
   }
   .sr {
     position: absolute;
