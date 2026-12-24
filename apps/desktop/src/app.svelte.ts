@@ -832,7 +832,8 @@ export class App {
         this.backing.player.setPlaying(playing);
       }
       this.playing = playing;
-      this.clock.setPlaying(playing);
+      // It stands still during a count-in, until the song itself moves (onPosition below).
+      this.clock.setPlaying(playing && !p.countingIn);
       this.onPlayingChanged(playing);
       if (!playing && this.restartPending) this.restartPass();
     });
@@ -841,6 +842,7 @@ export class App {
     p.onPosition.on(({ tick, isSeek }) => {
       if (!this.timeline) return;
       const ms = tickToMs(this.timeline, tick);
+      if (this.playing && !this.clock.isPlaying && !p.countingIn) this.clock.setPlaying(true);
       this.clock.sync(ms, isSeek);
       this.rec?.player.position(ms, isSeek, p.countingIn);
       this.backing?.player.position(ms, isSeek, p.countingIn);

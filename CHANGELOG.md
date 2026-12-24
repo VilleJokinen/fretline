@@ -90,6 +90,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Fixed
 
+- During a count-in the tab, the map and the time wait where the song starts. They ran ahead and jumped back.
 - A damaged or oversized shared take is refused with a message instead of using up the computer’s memory.
 - Browser version: a take that can't be saved because storage is full is no longer lost. It is kept while the tab is open, with Save again (after freeing space), Download WAV and Discard, and the browser asks before the tab closes. You are also warned before recording when the browser reports very little room.
 - Sign-in mail: part of the day’s codes is kept for people who already have an account, so a rush of new addresses can’t stop everyone else from signing in.

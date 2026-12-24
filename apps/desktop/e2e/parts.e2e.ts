@@ -102,6 +102,30 @@ test('the box follows playback from beat to beat', async ({ page }) => {
   for (const x of places) expect(beats.some((b: number) => Math.abs(b - x) <= 1)).toBe(true);
 });
 
+test('the box waits on the first beat during a count-in', async ({ page }) => {
+  await openHarbourLights(page);
+  await expect.poll(() => app(page, 'return a.soundFontReady'), { timeout: 20_000 }).toBe(true);
+  await app(page, 'if (!a.settings.practice.countIn) a.toggleCountIn(); a.setSpeed(0.5); a.seekBar(2); a.playPause();');
+  const seen = await page.evaluate(async () => {
+    const a = (window as any).fretline;
+    const places = () => [document.querySelector<HTMLElement>('.beat')!.style.transform, Math.round(a.clock.now())].join(' ');
+    const waiting = new Set<string>();
+    let n = 0;
+    while (!a.playing) await new Promise((r) => setTimeout(r, 10));
+    for (; a.player.countingIn && n < 200; n++) {
+      waiting.add(places());
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    const last = places();
+    await new Promise((r) => setTimeout(r, 1500));
+    return { n, waiting: [...waiting], moved: places() !== last };
+  });
+  // Four beats at half speed are about four seconds.
+  expect(seen.n).toBeGreaterThan(40);
+  expect(seen.waiting).toHaveLength(1);
+  expect(seen.moved).toBe(true);
+});
+
 test('a part has the same name and colour on the map, its flag, the loop button and the Tracks ruler', async ({ page }) => {
   await openHarbourLights(page);
   const names = ['Intro', 'Verse 1', 'Chorus 1', 'Verse 2', 'Bridge', 'Solo', 'Chorus 2'];
