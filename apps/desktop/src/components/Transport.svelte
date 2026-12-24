@@ -86,7 +86,7 @@
     <div class="c-loop">
     <button
       class="loop"
-      class:looping
+      class:on={looping}
       class:ink={looping && !paint}
       style:--paint={paint && `var(${partVar(paint)})`}
       aria-pressed={looping}
@@ -321,8 +321,8 @@
     border-radius: 12px;
     text-align: left;
   }
-  .loop.looping,
-  .loop.looping:hover:not(:disabled) {
+  .loop.on,
+  .loop.on:hover:not(:disabled) {
     background: var(--paint);
     color: var(--on-paint);
   }
@@ -345,7 +345,7 @@
     font-size: 12.5px;
     font-weight: 600;
   }
-  .looping .sub {
+  .on .sub {
     color: inherit;
   }
   /* "Bars 3–6" where there is no room for "Looping bars 3–6". */

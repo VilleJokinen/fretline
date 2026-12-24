@@ -116,7 +116,7 @@ Rules:
 - If an incoming position is **behind** the interpolated time by < 15 ms, ease towards it over ~100 ms instead of jumping, to avoid visible back-steps. Any larger error snaps.
 - Song time ↔ tick conversion uses alphaTab's tempo map (from the loaded MIDI), not the song's base tempo, because tempo changes exist.
 - **Verified in M2 (alphaTab 1.9.0):** `PositionChangedEventArgs.currentTime` is scaled by `playbackSpeed` (at 50 % it reports twice the song time). The clock therefore syncs from `currentTick` mapped through the tempo map (`player/timeline.ts`), never from `currentTime`. Position events arrive about every 10 ms; the interpolation error at sync is ~1 ms median, < 10 ms p95.
-- alphaTab's own cursor is hidden with CSS but left enabled, because click-to-seek and drag-to-select a loop range depend on it. Fretline draws its own beat cursor and current/next-bar tints from `boundsLookup` + `tickCache.findBeat`, at the latency-compensated time.
+- alphaTab's own cursor is hidden with CSS but left enabled, because click-to-seek and drag-to-select a loop range depend on it. Fretline draws its own box around the beat and washes the current and next bar from `boundsLookup` + `tickCache.findBeat`, at the latency-compensated time.
 
 ### Output latency compensation
 

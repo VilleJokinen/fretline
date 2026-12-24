@@ -335,7 +335,7 @@ test('bars: insert, tempo, time signature and marker from the inspector; Ctrl+De
 
   await page.keyboard.press('Enter');
   const bar = page.getByRole('group', { name: 'Bar properties' });
-  await expect(bar.getByText('Bar 2 · Riff 2/2')).toBeVisible();
+  await expect(bar.getByText('Bar 2 · Riff · 2/2')).toBeVisible();
   await bar.getByLabel('Tempo').fill('90');
   await bar.getByLabel('Tempo').press('Enter');
   await bar.getByLabel('Beats per bar').fill('3');

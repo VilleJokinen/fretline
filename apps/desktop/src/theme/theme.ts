@@ -263,5 +263,7 @@ export function mix(a: string, b: string, share: number): string {
 /** Everything a part's colour turns the page into on the tab, for every colour: what the notes must be readable on. */
 export function partWashes(theme: Theme): string[] {
   const { page, washLoop, washBar, washBeat } = THEMES[theme];
-  return Object.values(PART_COLORS[theme]).flatMap((c) => [washLoop, washBar, washBeat].map((share) => mix(c, page, parseFloat(share) / 100)));
+  return Object.values(PART_COLORS[theme]).flatMap((c) =>
+    [washLoop, washBar, washBeat].map((share) => mix(c, page, parseFloat(share) / 100)),
+  );
 }

@@ -73,7 +73,9 @@ export class Flags {
     private readonly layer: HTMLElement,
   ) {
     this.observer = new MutationObserver((changes) => {
-      const rows = new Set(changes.filter((c) => c.addedNodes.length).map((c) => c.target));
+      // alphaTab first adds each row empty, then puts the drawing in it.
+      const drawn = changes.filter((c) => [...c.addedNodes].some((n) => n.nodeName === 'svg'));
+      const rows = new Set(drawn.map((c) => c.target));
       let changed = false;
       for (const row of rows) changed = this.read(row) || changed;
       if (changed) this.fit();
@@ -125,7 +127,13 @@ export class Flags {
       const middle = r.top - origin.top + r.height / 2;
       const start = starts.find((s) => {
         const b = s.bounds();
-        return b && box.x + AROUND >= b.bar.x - 2 && box.x < b.bar.x + b.bar.w && middle >= b.system.y - r.height && middle <= b.system.y + b.system.h;
+        return (
+          b &&
+          box.x + AROUND >= b.bar.x - 2 &&
+          box.x < b.bar.x + b.bar.w &&
+          middle >= b.system.y - r.height &&
+          middle <= b.system.y + b.system.h
+        );
       });
       if (!start) continue;
       const before = this.flags.get(start.bar);

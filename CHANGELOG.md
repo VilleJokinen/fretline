@@ -54,6 +54,9 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 ### Changed
 
 - A calmer look: black, white and grey instead of orange, and one typeface, Schibsted Grotesk, in the app and in the tab. Buttons, sliders, fields, menus and windows have one form, with one set of icons. Every button is where it was, with the same name and key. The smallest texts are bigger. In a window the heading and the buttons stay in place while the rest scrolls.
+- A song has its colours. Every part (verse, chorus, solo) has one colour, the same on the map at the bottom, on the tab, on the Loop button and along the top of Tracks. The map is taller and shows how close you are to full speed in each part you have practised. On the tab each part starts with a flag, the loop is a soft wash, and a box frames the notes to play now, instead of a line that ran over the fret numbers.
+- Parts are numbered in plain words: “Verse 2” instead of “Verse (2)”. A loop over several parts says so: “Verse 1 to Chorus 1”.
+- String colours in the tab are a little stronger, so that they can be read on every part’s colour too.
 - Settings opens with the keyboard on the section that is open.
 - What you type right after Ctrl+K ends up in the search, also when the search window is still loading. A window that couldn't be loaded opens with the same button once the connection is back.
 - In a Windows contrast theme the chosen button, the playback position and what is switched on are easier to see.

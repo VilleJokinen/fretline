@@ -16,14 +16,15 @@
 │   drill  │  └───────────────────────────────────────────────────────┘ │
 │ [Tags ▾] │                                                            │
 ├──────────┴────────────────────────────────────────────────────────────┤
-│ [Intro][ Verse ║══loop══║ ][ Chorus     ][ Verse 2     ][ Chorus 2   ] │  section bar
-│ ▶ ■ │ ⟲ Verse · bars 3–6  − 80 % + Trainer │ Pass 3 G B   ⏱ 🎚 🎧 Tracks 📊 │ 0:04 │  dock
+│ [Intro][[ Verse 1  85 % ]][ Chorus 1  90 % ][ Verse 2 ][ Bridge ][ Solo ] │  section map
+│ ▶ ■ [⟲ Verse 1, Looping bars 3–6] − 80 % + Trainer │ Pass 3 G B  ⏱ 🎚 🎧 Tracks 📊 │ 0:04 │  dock
 └───────────────────────────────────────────────────────────────────────┘
 ```
 
-- The section bar draws the song's sections to scale in played time. Clicking a section goes to it and picks one pass of it as the loop range; dragging across the bar picks that range of bars. The Loop button turns looping on and off (picking keeps it as it is). A dashed outline shows a range whose loop is switched off.
+- The section map draws the song's parts to scale in played time, each in its colour ([38](38-design.md#the-colours-of-song-parts)): in full what is looped or, without a loop, the part being played, the others quiet. With practice history a part shows its clean speed against its own full speed; that is read when the song opens and after each graded pass, and left out where the plan has no practice history. In a shared song an avatar stands where each bandmate's caret is. A song without parts is one grey block with a number every four bars. Clicking a section goes to it and picks one pass of it as the loop range; dragging across the bar picks that range of bars. The Loop button turns looping on and off (picking keeps it as it is). A frame shows the loop, a dashed one a range whose loop is switched off.
+- **What a part is called** is decided in one place (`partLabel` in song-core `sections.ts`, `sectionLabel` in the app): "Bridge", "Verse 2" for the second verse, "Riff ×4" for four times in a row, "Verse 1 (2)" where a number would read as another name. The map, the flags on the tab, the loop button, the Tracks ruler, tooltips, the search, the editor and what screen readers get all use it. **Its colour** comes from `theme/partColor.ts`, from all the names of the song at once (`app.partColors`).
 - The dock fits one line down to the desktop window minimum of 1024 × 640 px; below 1180 px it drops the long labels. See [Screen sizes](#screen-sizes) for narrower screens.
-- The library sidebar collapses (`Ctrl+B`). Practice mode (`F11`) hides the top bar, library and the dock's Tracks and stats buttons, leaving the score, the section bar and the playback controls. In practice mode `Esc` still only stops; `F11` or the Exit button leaves it. The desktop app uses the window's own fullscreen so `Esc` reaches the app; the browser build uses Keyboard Lock where available.
+- The library sidebar collapses (`Ctrl+B`). Practice mode (`F11`) hides the top bar, library and the dock's Tracks and stats buttons, leaving the score, the section map and the playback controls. In practice mode `Esc` still only stops; `F11` or the Exit button leaves it. The desktop app uses the window's own fullscreen so `Esc` reaches the app; the browser build uses Keyboard Lock where available.
 - Tracks (mute, solo, volume, show in score, and ★ for the part you play) open from the dock's Tracks button (`X`) as a popover. Track settings are remembered per song. Play along mutes the ★ part.
 - Library tags are a Tags dropdown next to Sort; checked tags show as removable chips above the list.
 
@@ -35,9 +36,9 @@ The browser build is opened on tablets and phones. Nothing may be clipped or off
 |---|---|
 | 1180 px and wider | As drawn above. |
 | Below 1100 px (tablets, small windows) | The library is a drawer over the score. Search is an icon; the dock wraps to a second row; Tracks opens as a sheet at the bottom. |
-| Phone (below 600 px wide, or at most 500 px high and below 1024 px wide) | Reduced player: score, section bar, play, stop, loop and speed. Everything else is in the top bar's overflow menu. Editing is not available, and the menu says so. In landscape the section bar and controls share one line. |
+| Phone (below 600 px wide, or at most 500 px high and below 1024 px wide) | Reduced player: score, section map, play, stop, loop and speed. Everything else is in the top bar's overflow menu. Editing is not available, and the menu says so. In landscape the section map and controls share one line. |
 
-On touch screens (`pointer: coarse`) controls are at least 44 px; section chips are 44 px high but only as wide as their share of the song.
+On touch screens (`pointer: coarse`) controls are at least 44 px; the blocks of the section map are 48 px high but only as wide as their share of the song.
 
 ## Views
 
@@ -56,11 +57,11 @@ The tab view must look good and be fast before any other view gets work.
 1. **Size.** Default tab font ≥ 14 px at 100 % zoom on 1080p. `Ctrl+=`/`Ctrl+-` zoom 50–250 %, remembered per song.
 2. **Contrast.** Dark and light themes. A new user follows the system's light or dark setting (and its changes) until they choose Dark or Light in Settings; saved settings keep their theme. `public/theme-boot.js` sets the background before the first paint. Fret numbers need ≥ 7:1 contrast against the background (WCAG AAA for text).
 3. **Current position.**
-   - A beat cursor (alphaTab) shows the exact beat.
-   - The current bar gets a subtle background tint, the bars in the loop a lighter one. Both are solid colours, dark or light enough that fret numbers keep 7:1 and bar numbers 4.5:1 on them.
-   - With no loop, the **next bar** gets the lighter tint too, because guitarists read ahead.
+   - A box frames the notes to play now, on every staff shown, from 8 px above the staff to 10 px below (at 100 % zoom). It moves when the beat changes and stays on a rest; during a count-in it waits on the first beat.
+   - The bar being played is washed in its part's colour, the bars in the loop more faintly, each in its own part's colour. The washes are solid and mixed as in [38](38-design.md#the-colours-of-song-parts): fret numbers keep 7:1 and bar numbers 4.5:1 on all of them (`theme.test.ts`).
+   - With no loop, the **next bar** gets the fainter wash too, because guitarists read ahead.
 4. **Techniques always visible.** PM brackets, let-ring brackets, bends, slides, vibrato, harmonics, hammer/pull arcs. Never hidden to save space.
-5. **Section markers** are large, coloured labels at the top of their bar. Repeat counts are shown as `×4` with the current repeat shown during playback (`2/4`). "Pass" is kept for loop passes only, so the two never share a word.
+5. **Section markers** are flags in the part's colour at the top of their bar, over the text alphaTab draws there, which keeps the space (`views/flags.ts`). They grow with the zoom, 22 px high at 112 %, so that they cover neither the tempo above nor the chords below. A flag that would run into the next one or out of its row is cut with an ellipsis. Where a repeat goes over several parts, it names the time through that is playing. Repeat counts are shown as `×4` with the current repeat shown during playback (`2/4`). "Pass" is kept for loop passes only, so the two never share a word.
 6. **Chord symbols** above the staff when present.
 7. **Tuning badge** at the start of every line in horizontal mode: `Drop C#`, or the note letters when there's no name.
 8. **String colours** (fretboard/highway, and optionally fret numbers in tab). Use a colour-blind-safe palette (Okabe–Ito based), one colour per string, consistent across all views:
@@ -75,7 +76,7 @@ The tab view must look good and be fast before any other view gets work.
    | 6 | `#D55E00` vermillion |
    | 7 | `#0072B2` blue |
 
-   In the tab the colours apply to fret numbers (Settings → General → Views). The yellow, and the blue on the dark theme, would fail as text, so `tabStringColor` moves each colour toward the text colour only as far as needed to reach 4.5:1 against the score background. This is the one place rule 2's 7:1 is relaxed (AA, not AAA), because the colour carries the string; turn the option off for 7:1 black or white numbers. The fretboard and highway draw the colours as fills and use them unchanged.
+   In the tab the colours apply to fret numbers (Settings → General → Views). The yellow, and the blue on the dark theme, would fail as text, so `tabStringColor` moves each colour toward the text colour only as far as needed to reach 4.5:1 against the page and every wash of a part's colour. This is the one place rule 2's 7:1 is relaxed (AA, not AAA), because the colour carries the string; turn the option off for 7:1 black or white numbers. The fretboard and highway draw the colours as fills and use them unchanged.
 
 9. **No motion that isn't information.** No decorative animations. Only the cursor, the scroll and the highway move.
 10. **Reduced motion** (Settings → General, or the system's "reduce motion" preference, which counts too) switches the Strip view from continuous scroll to page-flip: the score stays still until the cursor passes 90 % of the width, then the next page starts with it at 10 %. The page view's smooth scrolling and the Trainer's pulse stop as well. The highway moves by design (the notes are the information), so it is unaffected; use Page view for a still score.
@@ -176,5 +177,5 @@ Implementation rules that keep the budgets:
 
 - alphaTab renders in workers, lazy (only visible partials). Verify `display.renderingResources`/`lazy` options in the pinned version.
 - No Svelte reactive state updates during playback for anything per-frame. Per-frame code reads the clock and draws directly.
-- No layout thrash: the cursor and overlays use transforms only.
+- No layout thrash: the beat box, the washes and the playheads move with transforms only, and only when the beat or the bar changes.
 - Large derived data (expanded timeline, note buffers) is computed once per song load and cached by `songId + revision`.

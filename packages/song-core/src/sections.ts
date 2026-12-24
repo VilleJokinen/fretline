@@ -49,7 +49,9 @@ export function partName(sections: readonly SectionRange[], index: number): stri
   if (!s) return '';
   const same = sections.filter((x) => x.name === s.name).length;
   if (same < 2) return s.name;
-  const taken = /\d\s*$/.test(s.name) || sections.some((x) => x.name !== s.name && x.name.startsWith(s.name) && /^\s\d+$/.test(x.name.slice(s.name.length)));
+  const taken =
+    /\d\s*$/.test(s.name) ||
+    sections.some((x) => x.name !== s.name && x.name.startsWith(s.name) && /^\s\d+$/.test(x.name.slice(s.name.length)));
   return taken ? `${s.name} (${s.occurrence})` : `${s.name} ${s.occurrence}`;
 }
 

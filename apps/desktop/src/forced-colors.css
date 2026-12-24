@@ -71,8 +71,8 @@
   }
 
   /* On, or the chosen one of several. */
-  button.on,
-  button[aria-pressed='true']:not(.looping),
+  button.on:not(.loop),
+  button[aria-pressed='true']:not(.loop),
   button[aria-checked='true'],
   [role='tab'][aria-selected='true'],
   [role='option'][aria-selected='true'],
@@ -183,7 +183,7 @@
   .map > span,
   .sections .span,
   .layer .flag,
-  button.loop.looping,
+  button.loop.on,
   .swatch,
   .note-mark,
   .dot[style*='background'] {

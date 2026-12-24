@@ -2,7 +2,18 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { contrastRatio, FONT, mix, PART_COLORS, PART_LINES, partWashes, SCORE_FONT, STRING_COLORS, THEMES, type ThemeTokens } from '../src/theme/theme.ts';
+import {
+  contrastRatio,
+  FONT,
+  mix,
+  PART_COLORS,
+  PART_LINES,
+  partWashes,
+  SCORE_FONT,
+  STRING_COLORS,
+  THEMES,
+  type ThemeTokens,
+} from '../src/theme/theme.ts';
 import { tabStringColor } from '../src/views/stringColors.ts';
 
 const APP = join(import.meta.dir, '..');
