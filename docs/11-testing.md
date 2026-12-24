@@ -2,18 +2,18 @@
 
 ## Pyramid
 
-| Layer                                             | Tooling                                            | Runs                                        |
-| ------------------------------------------------- | -------------------------------------------------- | ------------------------------------------- |
-| Unit (song-core, practice state machines, clock)  | `bun test`                                         | every push                                  |
-| Fixture / golden (validator + converter)          | `bun test`                                         | every push                                  |
-| Round-trip (alphaTex → alphaTab parser, headless) | `bun test`                                         | every push                                  |
-| MCP contract (tool schemas, responses)            | `bun test` with in-memory MCP client               | every push                                  |
-| MCP over stdio (all tools, real process)          | `bun test` with the SDK stdio client               | every push                                  |
-| Rust shell                                        | `cargo test`                                       | every push                                  |
-| E2E UI (browser build: load, play, loop, import)  | Playwright, headless Chromium (`bun run test:e2e`) | every push (CI job `e2e`, not required yet) |
-| E2E app (Tauri shell, MCP open)                   | WebdriverIO + `tauri-driver`                       | nightly / pre-release (not built yet)       |
-| Performance                                       | custom bench scripts + Chrome tracing              | nightly + before release                    |
-| Manual musical QA                                 | checklist below                                    | before every release                        |
+| Layer | Tooling | Runs |
+|---|---|---|
+| Unit (song-core, practice state machines, clock) | `bun test` | every push |
+| Fixture / golden (validator + converter) | `bun test` | every push |
+| Round-trip (alphaTex → alphaTab parser, headless) | `bun test` | every push |
+| MCP contract (tool schemas, responses) | `bun test` with in-memory MCP client | every push |
+| MCP over stdio (all tools, real process) | `bun test` with the SDK stdio client | every push |
+| Rust shell | `cargo test` | every push |
+| E2E UI (browser build: load, play, loop, import) | Playwright, headless Chromium (`bun run test:e2e`) | every push (CI job `e2e`, not required yet) |
+| E2E app (Tauri shell, MCP open) | WebdriverIO + `tauri-driver` | nightly / pre-release (not built yet) |
+| Performance | custom bench scripts + Chrome tracing | nightly + before release |
+| Manual musical QA | checklist below | before every release |
 
 `bun run test` (what CI runs) runs the test files in parallel, one worker per core, and then `perf.test.ts` on its own, so that its timings are not taken beside other work. A CPU-heavy test therefore gets a timeout with room for a shared core; the timeout only has to catch a hang.
 
@@ -76,12 +76,12 @@ Every way a file or outside data gets into the app is tried with randomly damage
 
 The seeds are the files in `packages/fixtures`, files the app writes from them, the audio fixtures and the small SoundFont alphaTab ships. Nothing is downloaded.
 
-| Where                                          | What it damages                                                                                                                                                                  |
-| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apps/desktop/test/damaged/imports.targets.ts` | Guitar Pro (`.gp`, and noise behind a `.gp3`–`.gp5`, `.gpx` header), MusicXML and `.mxl`, alphaTex, Song JSON: song summary, import check, playback, editable copy, export       |
-| `apps/desktop/test/damaged/data.targets.ts`    | song bundles, library backups, takes and backing indexes, spool, peaks, WAV and FLAC takes, SoundFonts, settings, view state, practice stats, commands from Claude, invite links |
-| `apps/sync/test/damaged.targets.ts`            | messages to the sync server, shared songs and take details it is sent, snapshots and messages the app gets back                                                                  |
-| `apps/desktop/src-tauri/src/damaged_tests.rs`  | backing audio (WAV, FLAC, MP3, Ogg, M4A) and take audio through the desktop's decoders                                                                                           |
+| Where | What it damages |
+|---|---|
+| `apps/desktop/test/damaged/imports.targets.ts` | Guitar Pro (`.gp`, and noise behind a `.gp3`–`.gp5`, `.gpx` header), MusicXML and `.mxl`, alphaTex, Song JSON: song summary, import check, playback, editable copy, export |
+| `apps/desktop/test/damaged/data.targets.ts` | song bundles, library backups, takes and backing indexes, spool, peaks, WAV and FLAC takes, SoundFonts, settings, view state, practice stats, commands from Claude, invite links |
+| `apps/sync/test/damaged.targets.ts` | messages to the sync server, shared songs and take details it is sent, snapshots and messages the app gets back |
+| `apps/desktop/src-tauri/src/damaged_tests.rs` | backing audio (WAV, FLAC, MP3, Ogg, M4A) and take audio through the desktop's decoders |
 
 A small number of cases runs with `bun test` (about 15 seconds) and `cargo test`. The long run:
 

@@ -1,123 +1,17 @@
-<!doctype html>
-<html lang="en">
-  <meta charset="utf-8" /><link rel="stylesheet" href="look.css" />
-  <script src="look.js"></script>
-  <script src="geo.js"></script>
-  <style>
-    body {
-      width: 1440px;
-      height: 900px;
-      background: var(--page);
-      padding: 30px 36px;
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 26px 30px;
-      align-content: start;
-    }
-    .cap {
-      font-size: 13px;
-      color: var(--dim);
-      margin-bottom: 9px;
-      height: 18px;
-    }
-    .menu {
-      min-width: 0;
-      width: 100%;
-    }
-    .pop {
-      background: var(--raise);
-      border-radius: 12px;
-      padding: 16px;
-      box-shadow: var(--shadow);
-      --bg: var(--raise);
-    }
-    .pop h4 {
-      font-size: 15px;
-      font-weight: 700;
-      margin-bottom: 10px;
-    }
-    .pop .k {
-      background: var(--key2);
-    }
-    .pop .k.pri {
-      background: var(--ink);
-    }
-    .pop .f {
-      background: var(--page);
-    }
-    .say {
-      line-height: 2.45;
-      font-size: 14.5px;
-    }
-    .say .f {
-      display: inline-flex;
-      height: 30px;
-      padding: 0 9px;
-      vertical-align: middle;
-      margin: 0 2px;
-    }
-    .vw {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 6px;
-      padding: 4px;
-    }
-    .vw div {
-      border-radius: 9px;
-      padding: 8px 8px 7px;
-      text-align: center;
-      font-size: 13px;
-      color: var(--dim);
-    }
-    .vw .on {
-      background: var(--ink);
-      color: var(--on-ink);
-      font-weight: 600;
-    }
-    .vw svg {
-      width: 100%;
-      display: block;
-      margin-bottom: 6px;
-    }
-    .col {
-      display: grid;
-      gap: 24px;
-      align-content: start;
-    }
-  </style>
-  <body>
-    <script>
-      const m = (i, l, k = '', c = '') =>
-        `<button class="m ${c}">${i ? ic(i) : '<i></i>'}${l}${k ? (c === 'dis' ? `<small>${k}</small>` : `<kbd>${k}</kbd>`) : ''}</button>`;
-      const hr = '<hr>';
-      const lines = (n, o = '.5') =>
-        Array.from({ length: n }, (_, i) => `<path d="M6 ${10 + i * 6}H74" stroke="currentColor" stroke-width="1.5" opacity="${o}"/>`).join(
-          '',
-        );
-      const pg =
-        '<svg viewBox="0 0 80 50" fill="currentColor">' +
-        [8, 22, 36]
-          .map(
-            (y) =>
-              `<path d="M8 ${y}h64M8 ${y + 4}h64M8 ${y + 8}h64" stroke="currentColor" stroke-width="1.4" opacity=".5"/><rect x="16" y="${y + 2}" width="5" height="4"/><rect x="34" y="${y - 2}" width="5" height="4"/><rect x="54" y="${y + 4}" width="5" height="4"/>`,
-          )
-          .join('') +
-        '</svg>';
-      const st =
-        '<svg viewBox="0 0 80 50" fill="currentColor"><path d="M4 16h72M4 22h72M4 28h72M4 34h72" stroke="currentColor" stroke-width="1.4" opacity=".5"/><rect x="12" y="19" width="6" height="6"/><rect x="30" y="13" width="6" height="6"/><rect x="48" y="25" width="6" height="6"/><rect x="64" y="31" width="6" height="6"/></svg>';
-      const hw =
-        '<svg viewBox="0 0 80 50" fill="currentColor"><path d="M34 6 10 46M38 6 28 46M42 6 52 46M46 6 70 46" stroke="currentColor" stroke-width="1.5" opacity=".5"/><rect x="14" y="33" width="14" height="6" rx="2"/><rect x="41" y="22" width="9" height="5" rx="2"/><rect x="34" y="12" width="6" height="4" rx="1.5"/></svg>';
-      document.body.innerHTML = `
-<div class="col"><div><div class="cap">Song menu: the title, or ⋯ in a list</div><div class="menu">${m('info', 'Song info')}${m('text-aa', 'Rename')}${m('tag', 'Tags')}${m('guitar', 'Tracks and tuning')}${m('clock-counter-clockwise', 'History', 'Ctrl Shift H')}${hr}${m('share-network', 'Share', '', 'hv')}${m('export', 'Export', 'Ctrl Shift E')}${m('copy', 'Make a copy')}${m('folder-open', 'Show in folder')}${hr}${m('gear-six', 'Settings')}${m('keyboard', 'Shortcuts', 'F1')}${hr}${m('trash', 'Remove from library', '', 'red')}</div></div>
-<div><div class="cap">Guitar ▾: the part you play</div><div class="menu"><div class="hd">You play</div><button class="m hv">${ic('guitar')}Guitar<kbd>E standard</kbd></button><button class="m"><i>${BASS.replace('class="svgi"', 'class="svgi" style="width:18px;height:18px"')}</i>Bass<kbd>E standard</kbd></button><button class="m"><i>${DRUM.replace('class="svgi"', 'class="svgi" style="width:18px;height:18px"')}</i>Drums</button><hr><div class="m">${ic('rows-plus-bottom')}Show bass too<span class="sw" style="margin-left:auto"></span></div><div class="m">${ic('rows-plus-bottom')}Show drums too<span class="sw" style="margin-left:auto"></span></div></div></div><div><div class="cap">Tooltip: the name, the key, never a manual</div><div style="display:flex;gap:10px"><span style="background:var(--ink);color:var(--on-ink);border-radius:8px;padding:7px 11px;font-weight:600">Count-in <span style="opacity:.65;margin-left:8px">C</span></span></div></div></div>
-<div class="col"><div><div class="cap">Right-click on a bar</div><div class="menu"><div class="hd">Bar 8, <span class="tag" style="background:var(--chorus)">Chorus 1</span></div>${m('play', 'Play from here')}${m('repeat', 'Loop this bar')}${m('repeat', 'Loop Chorus 1', 'L')}${m('arrow-line-left', 'Start the loop here', '[')}${m('arrow-line-right', 'End the loop here', ']')}${hr}${m('pencil-simple', 'Edit from here', 'E')}${m('note', 'Add a note for the band')}</div></div>
-<div><div class="cap">Edit ▾: pick the track, one click</div><div class="menu">${m('guitar', 'Guitar', 'last edited', 'hv')}<button class="m"><i>${BASS.replace('class="svgi"', 'class="svgi" style="width:18px;height:18px"')}</i>Bass</button><button class="m"><i>${DRUM.replace('class="svgi"', 'class="svgi" style="width:18px;height:18px"')}</i>Drums</button>${hr}${m('plus', 'Add or change tracks')}</div></div></div>
+<!doctype html><html lang="en"><meta charset="utf-8"><link rel="stylesheet" href="look.css"><script src="look.js"></script><script src="geo.js"></script><style>body{width:1440px;height:900px;background:var(--page);padding:30px 36px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:26px 30px;align-content:start}.cap{font-size:13px;color:var(--dim);margin-bottom:9px;height:18px}.menu{min-width:0;width:100%}.pop{background:var(--raise);border-radius:12px;padding:16px;box-shadow:var(--shadow);--bg:var(--raise)}.pop h4{font-size:15px;font-weight:700;margin-bottom:10px}.pop .k{background:var(--key2)}.pop .k.pri{background:var(--ink)}.pop .f{background:var(--page)}.say{line-height:2.45;font-size:14.5px}.say .f{display:inline-flex;height:30px;padding:0 9px;vertical-align:middle;margin:0 2px}.vw{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:4px}.vw div{border-radius:9px;padding:8px 8px 7px;text-align:center;font-size:13px;color:var(--dim)}.vw .on{background:var(--ink);color:var(--on-ink);font-weight:600}.vw svg{width:100%;display:block;margin-bottom:6px}.col{display:grid;gap:24px;align-content:start}</style><body><script>
+const m=(i,l,k='',c='')=>`<button class="m ${c}">${i?ic(i):'<i></i>'}${l}${k?(c==='dis'?`<small>${k}</small>`:`<kbd>${k}</kbd>`):''}</button>`;const hr='<hr>';
+const lines=(n,o='.5')=>Array.from({length:n},(_,i)=>`<path d="M6 ${10+i*6}H74" stroke="currentColor" stroke-width="1.5" opacity="${o}"/>`).join('');
+const pg='<svg viewBox="0 0 80 50" fill="currentColor">'+[8,22,36].map(y=>`<path d="M8 ${y}h64M8 ${y+4}h64M8 ${y+8}h64" stroke="currentColor" stroke-width="1.4" opacity=".5"/><rect x="16" y="${y+2}" width="5" height="4"/><rect x="34" y="${y-2}" width="5" height="4"/><rect x="54" y="${y+4}" width="5" height="4"/>`).join('')+'</svg>';
+const st='<svg viewBox="0 0 80 50" fill="currentColor"><path d="M4 16h72M4 22h72M4 28h72M4 34h72" stroke="currentColor" stroke-width="1.4" opacity=".5"/><rect x="12" y="19" width="6" height="6"/><rect x="30" y="13" width="6" height="6"/><rect x="48" y="25" width="6" height="6"/><rect x="64" y="31" width="6" height="6"/></svg>';
+const hw='<svg viewBox="0 0 80 50" fill="currentColor"><path d="M34 6 10 46M38 6 28 46M42 6 52 46M46 6 70 46" stroke="currentColor" stroke-width="1.5" opacity=".5"/><rect x="14" y="33" width="14" height="6" rx="2"/><rect x="41" y="22" width="9" height="5" rx="2"/><rect x="34" y="12" width="6" height="4" rx="1.5"/></svg>';
+document.body.innerHTML=`
+<div class="col"><div><div class="cap">Song menu: the title, or ⋯ in a list</div><div class="menu">${m('info','Song info')}${m('text-aa','Rename')}${m('tag','Tags')}${m('guitar','Tracks and tuning')}${m('clock-counter-clockwise','History','Ctrl Shift H')}${hr}${m('share-network','Share','','hv')}${m('export','Export','Ctrl Shift E')}${m('copy','Make a copy')}${m('folder-open','Show in folder')}${hr}${m('gear-six','Settings')}${m('keyboard','Shortcuts','F1')}${hr}${m('trash','Remove from library','','red')}</div></div>
+<div><div class="cap">Guitar ▾: the part you play</div><div class="menu"><div class="hd">You play</div><button class="m hv">${ic('guitar')}Guitar<kbd>E standard</kbd></button><button class="m"><i>${BASS.replace('class="svgi"','class="svgi" style="width:18px;height:18px"')}</i>Bass<kbd>E standard</kbd></button><button class="m"><i>${DRUM.replace('class="svgi"','class="svgi" style="width:18px;height:18px"')}</i>Drums</button><hr><div class="m">${ic('rows-plus-bottom')}Show bass too<span class="sw" style="margin-left:auto"></span></div><div class="m">${ic('rows-plus-bottom')}Show drums too<span class="sw" style="margin-left:auto"></span></div></div></div><div><div class="cap">Tooltip: the name, the key, never a manual</div><div style="display:flex;gap:10px"><span style="background:var(--ink);color:var(--on-ink);border-radius:8px;padding:7px 11px;font-weight:600">Count-in <span style="opacity:.65;margin-left:8px">C</span></span></div></div></div>
+<div class="col"><div><div class="cap">Right-click on a bar</div><div class="menu"><div class="hd">Bar 8, <span class="tag" style="background:var(--chorus)">Chorus 1</span></div>${m('play','Play from here')}${m('repeat','Loop this bar')}${m('repeat','Loop Chorus 1','L')}${m('arrow-line-left','Start the loop here','[')}${m('arrow-line-right','End the loop here',']')}${hr}${m('pencil-simple','Edit from here','E')}${m('note','Add a note for the band')}</div></div>
+<div><div class="cap">Edit ▾: pick the track, one click</div><div class="menu">${m('guitar','Guitar','last edited','hv')}<button class="m"><i>${BASS.replace('class="svgi"','class="svgi" style="width:18px;height:18px"')}</i>Bass</button><button class="m"><i>${DRUM.replace('class="svgi"','class="svgi" style="width:18px;height:18px"')}</i>Drums</button>${hr}${m('plus','Add or change tracks')}</div></div></div>
 <div class="col" id="c3"><div><div class="cap">Page ▾: how the tab looks</div><div class="menu"><div class="vw"><div class="on">${pg}Page</div><div>${st}Strip</div><div>${hw}Highway</div></div>${hr}<div class="m">${ic('piano-keys')}Fretboard<span class="sw on" style="margin-left:auto"></span></div><div class="m">${ic('palette')}String colours<span class="sw" style="margin-left:auto"></span></div></div></div>
 <div><div class="cap">The loop chip opens this</div><div class="pop"><h4>Loop</h4><div style="display:flex;align-items:center;gap:8px"><span class="f" style="width:72px">3</span><span style="color:var(--dim)">to bar</span><span class="f" style="width:72px">6</span></div><div style="display:flex;gap:6px;margin-top:12px"><button class="k sm">Whole Verse 1</button><button class="k sm">Clear loop</button></div><div style="display:flex;align-items:center;margin-top:14px"><span class="sp">Count in before each pass</span><span class="sw on"></span></div></div></div>
 <div><div class="cap">Undo instead of “are you sure?”</div><span class="toast">Removed “Low Ceiling”<button>Undo</button></span></div></div>
 <div class="col"><div><div class="cap">Speed opens this</div><div class="pop"><h4>Speed</h4><div style="display:grid;grid-template-columns:repeat(6,1fr);gap:4px"><button class="k sm" style="padding:0">50</button><button class="k sm" style="padding:0">60</button><button class="k sm pri" style="padding:0">70</button><button class="k sm" style="padding:0">80</button><button class="k sm" style="padding:0">90</button><button class="k sm" style="padding:0">100</button></div><div style="display:flex;margin:16px 0 0"><span class="sl" style="--v:55%"><b></b></span></div><div style="display:flex;align-items:center;gap:8px;margin-top:12px"><span class="f" style="width:84px">70 %</span><span style="color:var(--dim)">is</span><span class="f" style="width:92px">83 BPM</span></div></div></div>
 <div><div class="cap">Trainer: one sentence to fill in</div><div class="pop"><div style="display:flex;align-items:center;margin-bottom:6px"><h4 class="sp" style="margin:0">Trainer</h4><span class="sw on"></span></div><div class="say">Start at <span class="f">60 %</span>, go up <span class="f">5 %</span> after <span class="f">3</span> good passes, stop at <span class="f">100 %</span>.</div><div style="display:flex;align-items:center;margin-top:12px"><span class="sp">Ask me how each pass went</span><span class="sw on"></span></div></div></div>
-<div><div class="cap">A switched-off item says why</div><div class="menu">${m('waveform', 'Line up with the tab')}${m('music-notes-plus', 'Write it as tab', 'no tab on this track', 'dis')}${m('trash', 'Delete take', '', 'red')}</div></div></div>`;
-    </script>
-  </body>
-</html>
+<div><div class="cap">A switched-off item says why</div><div class="menu">${m('waveform','Line up with the tab')}${m('music-notes-plus','Write it as tab','no tab on this track','dis')}${m('trash','Delete take','','red')}</div></div></div>`</script></body></html>

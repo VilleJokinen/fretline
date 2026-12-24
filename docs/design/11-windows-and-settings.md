@@ -2,12 +2,12 @@
 
 Share, export, upgrade, new song, tuning, history and all other windows get one form. Settings becomes a page with plain sections.
 
-|        |                                                                                      |
-| ------ | ------------------------------------------------------------------------------------ |
-| Needs  | [5](05-start-page.md), [6](06-menus.md)                                              |
-| Size   | large                                                                                |
-| Target | [dialogs](img/dialogs.webp), [settings](img/settings.webp)                           |
-| Today  | `04-dialogs-share`, `04-dialogs-export`, `04-dialogs-upgrade`, `05-settings-general` |
+| | |
+|---|---|
+| Needs | [5](05-start-page.md), [6](06-menus.md) |
+| Size | large |
+| Target | [dialogs](img/dialogs.webp), [settings](img/settings.webp) |
+| Today | `04-dialogs-share`, `04-dialogs-export`, `04-dialogs-upgrade`, `05-settings-general` |
 
 ![Target: dialogs](img/dialogs.webp)
 
@@ -30,19 +30,19 @@ One Share window instead of four ways to share. A Pro window that shows what you
 5. **Shortcuts** (F1): grouped as in the app's screens, searchable, with the new names.
 6. **Settings** is a page behind the navigation's Settings, and opens as a window of the same content from inside a song.
 
-| Section           | Holds                                                                                                                          |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Look              | Theme, how songs open, string colours, fretboard, lowest string at the top, less motion, demo songs, tips                      |
-| Sound             | Sounds, master, click and reverb volume, compressor, muted guitar sound                                                        |
-| Practice          | Count-in when looping, ask after each pass, stop returns to where you started, daily goal, trainer defaults                    |
-| Recording         | Input, timing test, latency, export folder and format                                                                          |
-| Shortcuts         | The list, change, reset all                                                                                                    |
-| Account and plan  | Sign in, plan, subscription, restore purchase, devices, download data, delete account                                          |
-| Bands             | Your name and colour, shared songs, open invite links                                                                          |
-| Backup            | Cloud backup, back up all songs, restore, storage                                                                              |
-| Claude            | Connection, default tuning, review edits                                                                                       |
-| About and updates | Version, updates, licences, report a problem                                                                                   |
-| Advanced          | Tab editor, hear notes, key hints, Harmonize, writing takes as tab, new audio engine, amp sim, sync server, tokens, test songs |
+| Section | Holds |
+|---|---|
+| Look | Theme, how songs open, string colours, fretboard, lowest string at the top, less motion, demo songs, tips |
+| Sound | Sounds, master, click and reverb volume, compressor, muted guitar sound |
+| Practice | Count-in when looping, ask after each pass, stop returns to where you started, daily goal, trainer defaults |
+| Recording | Input, timing test, latency, export folder and format |
+| Shortcuts | The list, change, reset all |
+| Account and plan | Sign in, plan, subscription, restore purchase, devices, download data, delete account |
+| Bands | Your name and colour, shared songs, open invite links |
+| Backup | Cloud backup, back up all songs, restore, storage |
+| Claude | Connection, default tuning, review edits |
+| About and updates | Version, updates, licences, report a problem |
+| Advanced | Tab editor, hear notes, key hints, Harmonize, writing takes as tab, new audio engine, amp sim, sync server, tokens, test songs |
 
 7. Help in the navigation opens the guide, the shortcut list and "Report a problem".
 

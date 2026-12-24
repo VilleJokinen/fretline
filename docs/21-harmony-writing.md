@@ -4,14 +4,14 @@ Status: research 2026-12-12; Ville's decisions and the build plan added 2026-12-
 
 **Verdict.** Yes, Fretline can write harmonies automatically, and most of it doesn't need Claude. "Harmony" means two different features, and they need different engines:
 
-|           | (a) Harmony line                                                                                  | (b) Backing parts                                                      |
-| --------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| What      | A second line that follows the melody in 3rds, 6ths, 5ths…, e.g. a twin-guitar lead               | New parts under a melody or riff: rhythm guitar, bass, keys            |
-| Engine    | **Deterministic, in `song-core`.** It's the job a harmonizer pedal does, plus fretboard fingering | **Claude via MCP**, grounded by a deterministic key and chord analysis |
-| Must know | The scale (7 pitch classes), the interval, which track and bars                                   | The chords per bar, the key, the style                                 |
-| Effort    | ~2 weeks to an editor command and an MCP tool (H1–H4)                                             | ~1 week more on top of H1 (H5)                                         |
+| | (a) Harmony line | (b) Backing parts |
+|---|---|---|
+| What | A second line that follows the melody in 3rds, 6ths, 5ths…, e.g. a twin-guitar lead | New parts under a melody or riff: rhythm guitar, bass, keys |
+| Engine | **Deterministic, in `song-core`.** It's the job a harmonizer pedal does, plus fretboard fingering | **Claude via MCP**, grounded by a deterministic key and chord analysis |
+| Must know | The scale (7 pitch classes), the interval, which track and bars | The chords per bar, the key, the style |
+| Effort | ~2 weeks to an editor command and an MCP tool (H1–H4) | ~1 week more on top of H1 (H5) |
 
-**Start with (a).** It's well defined, it runs offline and instantly in the app (and the web build), it's testable with exact expected notes, and it fits a guitar practice app: twin-guitar harmonies are something players want to learn. Claude already writes bass, drums and keys when it creates a song. What (b) is missing is the ability to add parts to a song that _already exists_ (written in the editor, imported from Guitar Pro or transcribed), and that needs the same analysis core that (a) builds first.
+**Start with (a).** It's well defined, it runs offline and instantly in the app (and the web build), it's testable with exact expected notes, and it fits a guitar practice app: twin-guitar harmonies are something players want to learn. Claude already writes bass, drums and keys when it creates a song. What (b) is missing is the ability to add parts to a song that *already exists* (written in the editor, imported from Guitar Pro or transcribed), and that needs the same analysis core that (a) builds first.
 
 ## What Fretline already has
 
@@ -27,7 +27,7 @@ Checked in the code on 2026-12-12:
 
 ## (a) Harmony line: how it works
 
-The model is the "intelligent" harmonizer pedal: the player sets a key, a scale and an interval per voice, and every note is moved that many _scale steps_, so a 3rd is major or minor depending on where it falls (Eventide's Diatonic and Quadravox algorithms work this way, with 2 and 4 voices). Fretline adds what a pedal can't: it sees the whole passage, the chords and the fretboard.
+The model is the "intelligent" harmonizer pedal: the player sets a key, a scale and an interval per voice, and every note is moved that many *scale steps*, so a 3rd is major or minor depending on where it falls (Eventide's Diatonic and Quadravox algorithms work this way, with 2 and 4 voices). Fretline adds what a pedal can't: it sees the whole passage, the chords and the fretboard.
 
 1. **Read the source.** Take the selected bars of the source track, expanded in play order, as `(time, duration, MIDI, techniques)`. Rests stay rests.
 2. **Pick the scale.** From `song.key` if set, else inferred (see below), per section if the key changes.
@@ -54,22 +54,22 @@ A deterministic generator is possible (bass on the root of each chord where the 
 
 ## What it needs beforehand
 
-| Input                                        | (a)                                                       | (b)     | Inferred automatically?                                                                                            | Fallback                                                             |
-| -------------------------------------------- | --------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------- |
-| Which track is the melody                    | yes                                                       | yes     | Mostly: the editor selection's track; else the `role: "lead"` track; else the track with the highest average pitch | Ask when two tracks qualify                                          |
-| Which bars                                   | yes                                                       | yes     | The selection, else the whole track                                                                                | –                                                                    |
-| Scale (7 notes)                              | yes                                                       | yes     | Yes, from `song.key` or the pitch histogram. Reliable on 8+ bars of melody; shaky on a 1–2 bar riff                | Show the inferred key with a confidence mark; one click to change it |
-| Tonic and mode (C major vs A minor, Dorian…) | only chord-aware                                          | yes     | Partly: the last note, the lowest bass note and the chord on strong beats point to it. Wrong on modal music        | Ask for (b) when confidence is low                                   |
-| Key changes                                  | yes                                                       | yes     | Per-section analysis catches them at section boundaries; not mid-section                                           | Per-bar override                                                     |
-| Chords                                       | optional (clash check)                                    | **yes** | Labels if present, else inferred (see above)                                                                       | Show them as editable labels before writing                          |
-| Interval and direction                       | yes                                                       | –       | No: it's a choice. Default 3rd above                                                                               | Dialog with presets                                                  |
-| Number of voices                             | yes                                                       | –       | No. Default 1 (twin guitar); 2 for three-part                                                                      | –                                                                    |
-| Style or genre                               | small: picks the interval (metal 3rds/5ths, country 6ths) | **yes** | Partly from tags (`meta.tags`), tempo and instruments                                                              | Ask Claude, or a style list                                          |
-| Target instrument and tuning                 | yes                                                       | yes     | Default: a copy of the source track (same tuning, instrument)                                                      | Tracks dialog                                                        |
-| Register limits                              | yes                                                       | yes     | From `frets` and the tuning; harmony doesn't cross the melody                                                      | –                                                                    |
-| Playability                                  | yes                                                       | yes     | From `meta.difficulty` and the source's position                                                                   | –                                                                    |
-| Same rhythm or a counter-line                | yes                                                       | –       | Same rhythm is deterministic; a counter-melody needs Claude                                                        | –                                                                    |
-| Where the result goes                        | yes                                                       | yes     | Default: a new track                                                                                               | Option: double stops in the same track                               |
+| Input | (a) | (b) | Inferred automatically? | Fallback |
+|---|---|---|---|---|
+| Which track is the melody | yes | yes | Mostly: the editor selection's track; else the `role: "lead"` track; else the track with the highest average pitch | Ask when two tracks qualify |
+| Which bars | yes | yes | The selection, else the whole track | – |
+| Scale (7 notes) | yes | yes | Yes, from `song.key` or the pitch histogram. Reliable on 8+ bars of melody; shaky on a 1–2 bar riff | Show the inferred key with a confidence mark; one click to change it |
+| Tonic and mode (C major vs A minor, Dorian…) | only chord-aware | yes | Partly: the last note, the lowest bass note and the chord on strong beats point to it. Wrong on modal music | Ask for (b) when confidence is low |
+| Key changes | yes | yes | Per-section analysis catches them at section boundaries; not mid-section | Per-bar override |
+| Chords | optional (clash check) | **yes** | Labels if present, else inferred (see above) | Show them as editable labels before writing |
+| Interval and direction | yes | – | No: it's a choice. Default 3rd above | Dialog with presets |
+| Number of voices | yes | – | No. Default 1 (twin guitar); 2 for three-part | – |
+| Style or genre | small: picks the interval (metal 3rds/5ths, country 6ths) | **yes** | Partly from tags (`meta.tags`), tempo and instruments | Ask Claude, or a style list |
+| Target instrument and tuning | yes | yes | Default: a copy of the source track (same tuning, instrument) | Tracks dialog |
+| Register limits | yes | yes | From `frets` and the tuning; harmony doesn't cross the melody | – |
+| Playability | yes | yes | From `meta.difficulty` and the source's position | – |
+| Same rhythm or a counter-line | yes | – | Same rhythm is deterministic; a counter-melody needs Claude | – |
+| Where the result goes | yes | yes | Default: a new track | Option: double stops in the same track |
 
 The format has one voice per track, so "in the same track" only works as **double stops**: both notes in the same beats, playable by one hand (3rds and 6ths on adjacent strings are a common lead technique). Anything with its own rhythm must be a new track. The 8-track limit means a song that's full can't take a harmony track; the dialog says so.
 
@@ -83,14 +83,14 @@ The format has one voice per track, so "in the same track" only works as **doubl
 
 ## How other tools do it
 
-| Tool                                                                                 | Harmony line                                                                                                                                                                                                                                                  | Backing parts                                                                                                     | Input it requires                                       |
-| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| Guitar Pro 8                                                                         | None. Its assistants are let ring, palm mute, bar arranger, finger positioning, copy/swap voices, bar duration check                                                                                                                                          | None                                                                                                              | –                                                       |
-| Soundslice                                                                           | None found                                                                                                                                                                                                                                                    | None found                                                                                                        | –                                                       |
-| MuseScore 4                                                                          | Not built in. Community plugins: Barbershop Harmonizer, SATB lead-sheet harmonizer, and LLM "plain English" arranging plugins                                                                                                                                 | Plugins only                                                                                                      | The SATB plugin needs chord symbols in a fixed spelling |
-| Band-in-a-Box                                                                        | Harmony menu: pick a harmony from a preset list for the melody or the soloist; with "Change Harmony with New Chords" the notes move to the nearest chord tone. The Guitarist feature turns a melody into a chord-melody guitar part at a chosen fret position | Its core feature: a full band from chord symbols and a style                                                      | Chord symbols typed in by the user, a style             |
-| Logic Pro Session Players                                                            | –                                                                                                                                                                                                                                                             | Bass and keyboard players follow the Chord track or region chords; without chords they play the key's tonic chord | Chords (Chord track), key, style                        |
-| Harmonizer pedals (Eventide H90 Diatonic/Quadravox, EHX Intelligent Harmony Machine) | 2–4 voices, each a diatonic interval                                                                                                                                                                                                                          | –                                                                                                                 | Key, scale, interval per voice                          |
+| Tool | Harmony line | Backing parts | Input it requires |
+|---|---|---|---|
+| Guitar Pro 8 | None. Its assistants are let ring, palm mute, bar arranger, finger positioning, copy/swap voices, bar duration check | None | – |
+| Soundslice | None found | None found | – |
+| MuseScore 4 | Not built in. Community plugins: Barbershop Harmonizer, SATB lead-sheet harmonizer, and LLM "plain English" arranging plugins | Plugins only | The SATB plugin needs chord symbols in a fixed spelling |
+| Band-in-a-Box | Harmony menu: pick a harmony from a preset list for the melody or the soloist; with "Change Harmony with New Chords" the notes move to the nearest chord tone. The Guitarist feature turns a melody into a chord-melody guitar part at a chosen fret position | Its core feature: a full band from chord symbols and a style | Chord symbols typed in by the user, a style |
+| Logic Pro Session Players | – | Bass and keyboard players follow the Chord track or region chords; without chords they play the key's tonic chord | Chords (Chord track), key, style |
+| Harmonizer pedals (Eventide H90 Diatonic/Quadravox, EHX Intelligent Harmony Machine) | 2–4 voices, each a diatonic interval | – | Key, scale, interval per voice |
 
 What this says for Fretline: every tool that is chord-aware makes the user **type the chords first**, and the pedals need only **key and scale**. None infers chords silently. Fretline can do better than "type your chords" by inferring them and showing them for a one-click check, and no guitar tab editor (Guitar Pro, Soundslice) offers harmony generation at all.
 
@@ -108,15 +108,15 @@ What this says for Fretline: every tool that is chord-aware makes the user **typ
 
 ## Ranked plan
 
-| #   | Step                                | What                                                                                                                                                                                        | Effort          |
-| --- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| H1  | Analysis core                       | `song-core/src/harmony/`: pitches from tab, key and scale per section with confidence, chords per bar from labels and notes. Unit tests                                                     | 3–4 days        |
-| H2  | Harmony line op                     | `harmonizeLine`: diatonic intervals, chromatic handling, chord-aware option, octave flip per phrase, pedal tones, fingering, techniques and bends, new track or double stops, clash W codes | 4–5 days        |
-| H3  | Editor UI                           | Harmonize dialog on a selection, inferred key/chords shown and editable, preview, apply as one undo step. Behind the Experimental toggle at first                                           | 3 days          |
-| H4  | MCP                                 | `harmonize` and `analyze_harmony` tools, docs/05 and an authoring-guide section on twin-guitar harmony so Claude can refine                                                                 | 2 days          |
-| H5  | Claude backing parts                | `add_part` prompt for bass/keys/rhythm guitar on an existing song, grounded by `analyze_harmony`, then `critique_song`. Eval cases                                                          | 3–4 days + eval |
-| H6  | Optional: rule-based backing        | "Quick bass from chords" and a pad from chords without Claude                                                                                                                               | ~4 days         |
-| –   | Format change (only if H1 needs it) | Structured key per section, so a corrected key or chords persist                                                                                                                            | 1–2 days        |
+| # | Step | What | Effort |
+|---|---|---|---|
+| H1 | Analysis core | `song-core/src/harmony/`: pitches from tab, key and scale per section with confidence, chords per bar from labels and notes. Unit tests | 3–4 days |
+| H2 | Harmony line op | `harmonizeLine`: diatonic intervals, chromatic handling, chord-aware option, octave flip per phrase, pedal tones, fingering, techniques and bends, new track or double stops, clash W codes | 4–5 days |
+| H3 | Editor UI | Harmonize dialog on a selection, inferred key/chords shown and editable, preview, apply as one undo step. Behind the Experimental toggle at first | 3 days |
+| H4 | MCP | `harmonize` and `analyze_harmony` tools, docs/05 and an authoring-guide section on twin-guitar harmony so Claude can refine | 2 days |
+| H5 | Claude backing parts | `add_part` prompt for bass/keys/rhythm guitar on an existing song, grounded by `analyze_harmony`, then `critique_song`. Eval cases | 3–4 days + eval |
+| H6 | Optional: rule-based backing | "Quick bass from chords" and a pad from chords without Claude | ~4 days |
+| – | Format change (only if H1 needs it) | Structured key per section, so a corrected key or chords persist | 1–2 days |
 
 H1–H4 is about two and a half weeks and gives (a) in both the app and Claude. H5 builds on H1.
 

@@ -2,12 +2,12 @@
 
 The app works out every song's parts, key and speed, and keeps this week's practice ready, so lists can show them at once.
 
-|        |                                                |
-| ------ | ---------------------------------------------- |
-| Needs  | [0](00-rules-and-pictures.md)                  |
-| Size   | small                                          |
+| | |
+|---|---|
+| Needs | [0](00-rules-and-pictures.md) |
+| Size | small |
 | Target | [songs](img/songs.webp), [home](img/home.webp) |
-| Today  | `03-own-library`                               |
+| Today | `03-own-library` |
 
 ![Target: songs](img/songs.webp)
 

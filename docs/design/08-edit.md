@@ -2,12 +2,12 @@
 
 Writing tab gets one toolbar that shows the notation itself, and one details panel for the note, the beat, the bar and the part.
 
-|        |                                         |
-| ------ | --------------------------------------- |
-| Needs  | [6](06-menus.md), [7](07-side-panel.md) |
-| Size   | large                                   |
-| Target | [edit](img/edit.webp)                   |
-| Today  | `03-own-edit`, `03-own-edit-inspector`  |
+| | |
+|---|---|
+| Needs | [6](06-menus.md), [7](07-side-panel.md) |
+| Size | large |
+| Target | [edit](img/edit.webp) |
+| Today | `03-own-edit`, `03-own-edit-inspector` |
 
 ![Target: edit](img/edit.webp)
 

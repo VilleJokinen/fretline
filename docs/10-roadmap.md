@@ -92,14 +92,14 @@ gantt
 
 Built in 0.4.3 and 0.5.0 instead of waiting for M6 ("GUI editing"). Design and measurements: [ADR-0009](adr/0009-editor-render-path.md); the user-facing behaviour is in [07](07-rendering-and-ui.md#tab-editor-preview). On by default since 0.6.1 (Settings → General → Editor turns it off).
 
-| Step | Scope                                                                                                                                              | Shipped      |
-| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
-| E0   | Spike: alphaTab incremental render per keystroke, click → beat mapping                                                                             | ADR-0009     |
-| E1   | Edit core in `song-core`: pure ops on Song JSON, copy-on-write, caret                                                                              | 0.4.3        |
-| E2   | Edit mode UI: caret, keyboard entry, undo, autosave, toolbar, status line, beat inspector, New song                                                | 0.4.3, 0.5.0 |
-| E3   | Claude co-editing: heartbeat `editor` field, `E_EDITING` guard, `updatedBy`/`editedBy`, History dialog and Undo toast, `get_selection`, Ask Claude | 0.5.0        |
-| E4   | Structure: bar, section and track operations; compaction on save                                                                                   | 0.5.0        |
-| E5   | Selection: range selection, clipboard, transpose, string moves, loop selection                                                                     | 0.5.0        |
+| Step | Scope | Shipped |
+|---|---|---|
+| E0 | Spike: alphaTab incremental render per keystroke, click → beat mapping | ADR-0009 |
+| E1 | Edit core in `song-core`: pure ops on Song JSON, copy-on-write, caret | 0.4.3 |
+| E2 | Edit mode UI: caret, keyboard entry, undo, autosave, toolbar, status line, beat inspector, New song | 0.4.3, 0.5.0 |
+| E3 | Claude co-editing: heartbeat `editor` field, `E_EDITING` guard, `updatedBy`/`editedBy`, History dialog and Undo toast, `get_selection`, Ask Claude | 0.5.0 |
+| E4 | Structure: bar, section and track operations; compaction on save | 0.5.0 |
+| E5 | Selection: range selection, clipboard, transpose, string moves, loop selection | 0.5.0 |
 
 Guitar Pro (and MusicXML, alphaTex) songs are edited through a conversion to Song JSON (see [03](03-song-format.md#imported-formats)). Drum and keys tracks are editable (drum lanes per piece, keys rows per semitone). Not done: in-app Claude API integration, and the reference-PC rerun of the edit-latency bench (`bench/editor-e0.ts`).
 
@@ -109,51 +109,51 @@ Guitar Pro (and MusicXML, alphaTex) songs are edited through a conversion to Son
 
 Record your own guitar or bass over a song, use the take in place of the synth part, export WAV. Design: [16](16-recording.md), [ADR-0010](adr/0010-native-recording-and-takes.md). Delivers the recording half of phase A1 in [15](15-audio-input-and-transcription.md).
 
-| Step | Scope                                                                                                | Status                         |
-| ---- | ---------------------------------------------------------------------------------------------------- | ------------------------------ |
-| R1   | Native capture (Rust `cpal`), host clock, recordings files; TS WAV codec, resampler, timing fit      | built                          |
-| R2   | Record panel, takes (several per track, active, offset nudge), takes replace synth parts in playback | built, needs reference-PC test |
-| R3   | Punch-in on the loop range                                                                           | built                          |
-| R4   | WAV export: each track and a combined mix, sample-aligned                                            | built                          |
+| Step | Scope | Status |
+|---|---|---|
+| R1 | Native capture (Rust `cpal`), host clock, recordings files; TS WAV codec, resampler, timing fit | built |
+| R2 | Record panel, takes (several per track, active, offset nudge), takes replace synth parts in playback | built, needs reference-PC test |
+| R3 | Punch-in on the loop range | built |
+| R4 | WAV export: each track and a combined mix, sample-aligned | built |
 
 **Later (decided 2026-12-09, not scheduled; plans in [17](17-recording-later-plans.md)):**
 
-| Item                                                 | Notes                                                                                                                                           |
-| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| Automatic latency calibration                        | Loopback click + cross-correlation sets the device's default offset; auto-align a take to the tab's onsets. Manual offset per take until then   |
-| Tab follows recorded timing                          | Onset detection moves the tab (or writes sync points) to match a loose take. Overlaps phases A2/A3 in [15](15-audio-input-and-transcription.md) |
-| MP3 / FLAC / OGG export                              | WAV only at first                                                                                                                               |
-| Takes at other speeds                                | Time-stretch worklet; until then takes play only at 100 % and the synth fills in                                                                |
-| Comping, waveform view, multi-input recording, drums |                                                                                                                                                 |
+| Item | Notes |
+|---|---|
+| Automatic latency calibration | Loopback click + cross-correlation sets the device's default offset; auto-align a take to the tab's onsets. Manual offset per take until then |
+| Tab follows recorded timing | Onset detection moves the tab (or writes sync points) to match a loose take. Overlaps phases A2/A3 in [15](15-audio-input-and-transcription.md) |
+| MP3 / FLAC / OGG export | WAV only at first |
+| Takes at other speeds | Time-stretch worklet; until then takes play only at 100 % and the synth fills in |
+| Comping, waveform view, multi-input recording, drums | |
 
 **Verify on the reference PC:** G2X Four in WASAPI shared mode, offset spread across takes ±2 ms, no drift over 5 minutes, `getOutputTimestamp()` in WebView2 ([16](16-recording.md#must-be-verified-on-the-reference-pc-cloud-ci-has-no-audio-devices)).
 
 ## M6 — Advanced (pick based on what M2–M5 taught you)
 
-| Feature                                        | Notes                                                                                                                 |
-| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| MIDI + alphaTex export                         | Built, with Guitar Pro ([03](03-song-format.md#exported-formats))                                                     |
-| GP → Song JSON conversion                      | Makes imported songs editable by Claude                                                                               |
-| Better drums                                   | Rust sample engine; needs a clock-sync ADR                                                                            |
-| Audio stem sync                                | Demucs stems + external-media mode + sync-point editor. Phase A4 in [15](15-audio-input-and-transcription.md)         |
-| Pitch/onset detection grading                  | Spike first: DI signal availability. Planned as phases A0–A3 in [15](15-audio-input-and-transcription.md)             |
+| Feature | Notes |
+|---|---|
+| MIDI + alphaTex export | Built, with Guitar Pro ([03](03-song-format.md#exported-formats)) |
+| GP → Song JSON conversion | Makes imported songs editable by Claude |
+| Better drums | Rust sample engine; needs a clock-sync ADR |
+| Audio stem sync | Demucs stems + external-media mode + sync-point editor. Phase A4 in [15](15-audio-input-and-transcription.md) |
+| Pitch/onset detection grading | Spike first: DI signal availability. Planned as phases A0–A3 in [15](15-audio-input-and-transcription.md) |
 | Recording, tuner, transcription of own playing | Recording: [R1–R4](#recording-r1r4). Tuner and transcription: [15](15-audio-input-and-transcription.md), phases A1–A2 |
-| Foot controller / MIDI CC mapping              | Reuses action ids                                                                                                     |
-| Remote MCP + sync                              | Cloudflare Worker + R2/D1, OAuth. Makes the phone app work                                                            |
-| MCP Bundle (`.mcpb`)                           | Done in 0.1.x–0.4: one-click install into Claude Desktop                                                              |
-| GUI editing                                    | Done as the [tab editor](#tab-editor-e0e5) for guitar, bass, drums and keys.                                          |
+| Foot controller / MIDI CC mapping | Reuses action ids |
+| Remote MCP + sync | Cloudflare Worker + R2/D1, OAuth. Makes the phone app work |
+| MCP Bundle (`.mcpb`) | Done in 0.1.x–0.4: one-click install into Claude Desktop |
+| GUI editing | Done as the [tab editor](#tab-editor-e0e5) for guitar, bass, drums and keys. |
 
 ## Releases
 
 Versions did not follow the milestone numbers. What shipped:
 
-| Version     | Date       | Contents                                                                                    |
-| ----------- | ---------- | ------------------------------------------------------------------------------------------- |
-| 0.1.0       | 2026-12-04 | First public release: player, practice tools, MCP server, library                           |
-| 0.2.0       | 2026-12-06 | In-app updates, macOS and Linux builds, `review_song`, song-quality eval                    |
-| 0.3.x       | 2026-12-06 | `critique_song`, UI redesign (top bar, dock, Tracks popover)                                |
+| Version | Date | Contents |
+|---|---|---|
+| 0.1.0 | 2026-12-04 | First public release: player, practice tools, MCP server, library |
+| 0.2.0 | 2026-12-06 | In-app updates, macOS and Linux builds, `review_song`, song-quality eval |
+| 0.3.x | 2026-12-06 | `critique_song`, UI redesign (top bar, dock, Tracks popover) |
 | 0.4.0–0.4.2 | 2026-12-06 | Per-track sounds, SoundFont download, reverb, `set_sound`, sidebar settings, welcome dialog |
-| 0.4.3       | 2026-12-07 | Tab editor preview (E0–E2 core), SpessaSynth engine with amp sim (opt-in)                   |
-| 0.5.0       | 2026-12-07 | Complete tab editor (E2–E5, E3 co-editing), `get_selection`                                 |
+| 0.4.3 | 2026-12-07 | Tab editor preview (E0–E2 core), SpessaSynth engine with amp sim (opt-in) |
+| 0.5.0 | 2026-12-07 | Complete tab editor (E2–E5, E3 co-editing), `get_selection` |
 
 Windows has the most testing. The next milestone is M5, which has not started; M2 and M4 close when their real-use exit runs are done. See the [changelog](../CHANGELOG.md) for details.

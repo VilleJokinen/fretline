@@ -14,20 +14,20 @@ The reason to build this instead of using an existing tab player.
 
 Ramps tempo automatically while looping.
 
-| Setting           | Default                                                   | Source                                                                      |
-| ----------------- | --------------------------------------------------------- | --------------------------------------------------------------------------- |
-| Start speed       | `meta.practice.startTempo` / song tempo, else 60 %        | song, then user                                                             |
-| Target speed      | `meta.practice.targetTempo` / song tempo, else 100 %      | song, then user                                                             |
-| Step              | `meta.practice.stepPercent`, else +5 %                    |                                                                             |
-| Advance rule      | `every pass` \| `every N passes` \| `after N good passes` | user, default `after 2 good passes` if grading is on, else `every 2 passes` |
-| On bad pass       | `hold` \| `step back`                                     | default `hold`                                                              |
-| On target reached | `stop` \| `keep looping at target` \| `push +5 % beyond`  | default `keep looping`                                                      |
+| Setting | Default | Source |
+|---|---|---|
+| Start speed | `meta.practice.startTempo` / song tempo, else 60 % | song, then user |
+| Target speed | `meta.practice.targetTempo` / song tempo, else 100 % | song, then user |
+| Step | `meta.practice.stepPercent`, else +5 % | |
+| Advance rule | `every pass` \| `every N passes` \| `after N good passes` | user, default `after 2 good passes` if grading is on, else `every 2 passes` |
+| On bad pass | `hold` \| `step back` | default `hold` |
+| On target reached | `stop` \| `keep looping at target` \| `push +5 % beyond` | default `keep looping` |
 
 Implementation: listen to the loop wrap, decide, set `playbackSpeed`, resync the clock. In alphaTab 1.9.0 `playerFinished` fires on every wrap while `isLooping` is on, and once at the range end when the app restarts each pass for the count-in, so both modes use the same hook. A grade arrives after its pass has wrapped, while the next pass is already playing. If that pass started less than 2 s ago (or is still counting in), the trainer's new speed applies at once and the pass restarts from the loop start; otherwise it applies at the next wrap. Either way a pass is never played at two speeds, and only passes played at the trainer's current speed count towards its next step. A manual speed change while training restarts the count from the new speed. The step is in percentage points of the song tempo (`+5 %` = +0.05 speed). The trainer is a pure state machine in `practice/speedTrainer.ts`:
 
 ```ts
 type TrainerState = { speed: number; passesAtSpeed: number; goodAtSpeed: number; reachedTarget: boolean };
-function onPass(state: TrainerState, grade: 'good' | 'bad' | 'ungraded', cfg: TrainerConfig): TrainerState;
+function onPass(state: TrainerState, grade: 'good' | 'bad' | 'ungraded', cfg: TrainerConfig): TrainerState
 ```
 
 It's unit-tested without audio.
@@ -64,13 +64,13 @@ Ranges are stored as **section + bar**, not ticks, so they survive tempo edits a
       "section": "riff",
       "passes": 212,
       "goodRate": 0.78,
-      "maxCleanBpm": 152, // highest BPM with ≥ 3 consecutive good passes
+      "maxCleanBpm": 152,          // highest BPM with ≥ 3 consecutive good passes
       "maxAttemptedBpm": 160,
       "trend7d": "+12 bpm",
-      "badHotspots": [{ "fromBar": 3, "toBar": 3, "badRate": 0.41 }],
-    },
+      "badHotspots": [{ "fromBar": 3, "toBar": 3, "badRate": 0.41 }]
+    }
   ],
-  "suggestedFocus": ["riff bar 3 above 140 bpm"],
+  "suggestedFocus": ["riff bar 3 above 140 bpm"]
 }
 ```
 

@@ -2,12 +2,12 @@
 
 The new icon on the desktop, a home page that shows the coloured song, a clear price page, and new pictures everywhere.
 
-|        |                                                                                     |
-| ------ | ----------------------------------------------------------------------------------- |
-| Needs  | all steps before it                                                                 |
-| Size   | medium                                                                              |
+| | |
+|---|---|
+| Needs | all steps before it |
+| Size | medium |
 | Target | [icon](img/icon.webp), [site](img/site.webp), [site-pricing](img/site-pricing.webp) |
-| Today  | `10-site-home`, `10-site-pricing`                                                   |
+| Today | `10-site-home`, `10-site-pricing` |
 
 ![Target: icon](img/icon.webp)
 

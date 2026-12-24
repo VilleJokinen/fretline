@@ -50,16 +50,16 @@ There are two processes and no network sockets. The MCP server and the app commu
 
 The heart of the system, shared by the app and the MCP server.
 
-| Module           | Responsibility                                                                               |
-| ---------------- | -------------------------------------------------------------------------------------------- |
-| `schema.ts`      | Zod schema for Song JSON v1; exports TS types and a JSON Schema (for MCP tool `inputSchema`) |
-| `validate.ts`    | Structural + musical validation → `Diagnostic[]` ([04](04-validation.md))                    |
-| `timing.ts`      | Tick math: durations, dots, tuplets, bar lengths (960 ticks per quarter)                     |
-| `tuning.ts`      | Pitch parsing (`"C#2"` → MIDI 37), tuning presets, string/fret → pitch                       |
-| `expand.ts`      | Resolves `arrangement`, section `repeat`, and `pattern` refs into a flat timeline            |
-| `to-alphatex.ts` | Song JSON → alphaTex string. The **only** module that knows alphaTex syntax                  |
-| `migrate.ts`     | Upgrades older format versions to current                                                    |
-| `ids.ts`         | ULID generation + validation                                                                 |
+| Module | Responsibility |
+|---|---|
+| `schema.ts` | Zod schema for Song JSON v1; exports TS types and a JSON Schema (for MCP tool `inputSchema`) |
+| `validate.ts` | Structural + musical validation → `Diagnostic[]` ([04](04-validation.md)) |
+| `timing.ts` | Tick math: durations, dots, tuplets, bar lengths (960 ticks per quarter) |
+| `tuning.ts` | Pitch parsing (`"C#2"` → MIDI 37), tuning presets, string/fret → pitch |
+| `expand.ts` | Resolves `arrangement`, section `repeat`, and `pattern` refs into a flat timeline |
+| `to-alphatex.ts` | Song JSON → alphaTex string. The **only** module that knows alphaTex syntax |
+| `migrate.ts` | Upgrades older format versions to current |
+| `ids.ts` | ULID generation + validation |
 
 `song-core` MUST be pure: no filesystem, no DOM, no timers. That makes it trivially testable and safe to run in both Bun and the WebView.
 
@@ -87,15 +87,15 @@ Deliberately thin:
 
 ### `apps/desktop/src` (Svelte 5 + TypeScript)
 
-| Area                                 | Notes                                                                               |
-| ------------------------------------ | ----------------------------------------------------------------------------------- |
-| `player/`                            | Wraps the `AlphaTabApi`: load, render, transport, loop, speed, mixer, cursor        |
-| `views/fretboard/`, `views/highway/` | Custom canvas/WebGL2 views driven by the shared playback clock                      |
-| `practice/`                          | Speed trainer, session recorder, stats writer                                       |
-| `library/`                           | Sidebar, search, tags, import                                                       |
-| `settings/`                          | Audio, SoundFonts, tunings, theme, Claude connection                                |
-| `shortcuts/`                         | Central keymap, remappable                                                          |
-| `clock.ts`                           | The **playback clock**: interpolates alphaTab position events into a per-frame time |
+| Area | Notes |
+|---|---|
+| `player/` | Wraps the `AlphaTabApi`: load, render, transport, loop, speed, mixer, cursor |
+| `views/fretboard/`, `views/highway/` | Custom canvas/WebGL2 views driven by the shared playback clock |
+| `practice/` | Speed trainer, session recorder, stats writer |
+| `library/` | Sidebar, search, tags, import |
+| `settings/` | Audio, SoundFonts, tunings, theme, Claude connection |
+| `shortcuts/` | Central keymap, remappable |
+| `clock.ts` | The **playback clock**: interpolates alphaTab position events into a per-frame time |
 
 The UI framework only handles chrome (panels, lists, dialogs). Hot paths (score rendering, cursor, fretboard, highway) run outside Svelte's reactivity, in alphaTab or in `requestAnimationFrame` loops that read the clock directly.
 
@@ -147,13 +147,13 @@ UI → `stats/<songId>.jsonl` (append-only events) → `get_practice_stats` aggr
 
 ## Process model and threading
 
-| Thread / process          | Work                                                    |
-| ------------------------- | ------------------------------------------------------- |
-| Rust main                 | Window, IPC, fs watching, heartbeat                     |
-| WebView main thread       | UI chrome, input, rAF loops for custom views            |
+| Thread / process | Work |
+|---|---|
+| Rust main | Window, IPC, fs watching, heartbeat |
+| WebView main thread | UI chrome, input, rAF loops for custom views |
 | alphaTab render worker(s) | Layout + drawing of the score (`core.useWorkers: true`) |
-| AudioWorklet              | Synthesis. Never blocked by the main thread             |
-| fretline-mcp              | Separate process, lifetime owned by Claude              |
+| AudioWorklet | Synthesis. Never blocked by the main thread |
+| fretline-mcp | Separate process, lifetime owned by Claude |
 
 Rule: **nothing on the WebView main thread may take > 8 ms** during playback. Long work (import parsing, stats aggregation over large logs) goes to a Web Worker or to Rust.
 
@@ -165,14 +165,14 @@ Rule: **nothing on the WebView main thread may take > 8 ms** during playback. Lo
 
 ## Technology choices (summary)
 
-| Decision                                                   | ADR                                          |
-| ---------------------------------------------------------- | -------------------------------------------- |
-| Tauri 2 + alphaTab instead of a native engine              | [0001](adr/0001-tauri-and-alphatab.md)       |
-| Canonical Song JSON, alphaTex as build artifact            | [0002](adr/0002-canonical-json-format.md)    |
-| TypeScript + Bun for core and MCP, Rust only for the shell | [0003](adr/0003-typescript-core-and-bun.md)  |
-| File-based IPC between MCP server and app                  | [0004](adr/0004-file-based-ipc.md)           |
-| Local stdio MCP first, remote later                        | [0005](adr/0005-local-stdio-mcp-first.md)    |
-| Svelte 5 for UI chrome                                     | [0006](adr/0006-svelte-for-ui-chrome.md)     |
-| In-app updates with the Tauri updater                      | [0007](adr/0007-tauri-updater.md)            |
-| SpessaSynth as an opt-in audio engine                      | [0008](adr/0008-spessasynth-audio-engine.md) |
-| Tab editor render path                                     | [0009](adr/0009-editor-render-path.md)       |
+| Decision | ADR |
+|---|---|
+| Tauri 2 + alphaTab instead of a native engine | [0001](adr/0001-tauri-and-alphatab.md) |
+| Canonical Song JSON, alphaTex as build artifact | [0002](adr/0002-canonical-json-format.md) |
+| TypeScript + Bun for core and MCP, Rust only for the shell | [0003](adr/0003-typescript-core-and-bun.md) |
+| File-based IPC between MCP server and app | [0004](adr/0004-file-based-ipc.md) |
+| Local stdio MCP first, remote later | [0005](adr/0005-local-stdio-mcp-first.md) |
+| Svelte 5 for UI chrome | [0006](adr/0006-svelte-for-ui-chrome.md) |
+| In-app updates with the Tauri updater | [0007](adr/0007-tauri-updater.md) |
+| SpessaSynth as an opt-in audio engine | [0008](adr/0008-spessasynth-audio-engine.md) |
+| Tab editor render path | [0009](adr/0009-editor-render-path.md) |

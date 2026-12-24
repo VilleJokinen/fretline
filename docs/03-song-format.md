@@ -30,94 +30,94 @@ If `arrangement` is omitted, sections play once each in array order.
 
 ## `meta`
 
-| Field                     | Type                                            | Req     | Notes                                                                                                                                 |
-| ------------------------- | ----------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                      | ULID string                                     | no      | Assigned by the server on create; ignored on input if it conflicts                                                                    |
-| `title`                   | string ≤ 120                                    | **yes** |                                                                                                                                       |
-| `artist`                  | string ≤ 120                                    | no      | For originals, the user or "Claude"                                                                                                   |
-| `author`                  | `"claude" \| "user" \| "import"`                | no      | Default `"user"` when absent                                                                                                          |
-| `description`             | string ≤ 2000                                   | no      | What this is and how to practice it                                                                                                   |
-| `tags`                    | string[] ≤ 16                                   | no      | Lowercase, kebab-case: `palm-mute`, `alternate-picking`, `drop-c-sharp`                                                               |
-| `difficulty`              | 1–5                                             | no      | 1 = beginner, 5 = advanced                                                                                                            |
-| `practice`                | object                                          | no      | See below                                                                                                                             |
-| `license`                 | `"original" \| "user-owned" \| "public-domain"` | no      | Claude-authored songs MUST use `"original"`                                                                                           |
-| `createdAt` / `updatedAt` | ISO 8601                                        | no      | Set by the server                                                                                                                     |
-| `revision`                | integer ≥ 1                                     | no      | Set by the server: 1 on create, +1 per write. Ignored on input                                                                        |
-| `updatedBy`               | `"claude"` \| `"user"`                          | no      | Who wrote this revision. Set by the writer (MCP server: `claude`; app: `user`)                                                        |
-| `editedBy`                | array of `"claude"` \| `"user"`                 | no      | Others who changed the song after its `author`, e.g. `["user"]` on a Claude song edited in the app (shown as "edited" in the library) |
+| Field | Type | Req | Notes |
+|---|---|---|---|
+| `id` | ULID string | no | Assigned by the server on create; ignored on input if it conflicts |
+| `title` | string ≤ 120 | **yes** | |
+| `artist` | string ≤ 120 | no | For originals, the user or "Claude" |
+| `author` | `"claude" \| "user" \| "import"` | no | Default `"user"` when absent |
+| `description` | string ≤ 2000 | no | What this is and how to practice it |
+| `tags` | string[] ≤ 16 | no | Lowercase, kebab-case: `palm-mute`, `alternate-picking`, `drop-c-sharp` |
+| `difficulty` | 1–5 | no | 1 = beginner, 5 = advanced |
+| `practice` | object | no | See below |
+| `license` | `"original" \| "user-owned" \| "public-domain"` | no | Claude-authored songs MUST use `"original"` |
+| `createdAt` / `updatedAt` | ISO 8601 | no | Set by the server |
+| `revision` | integer ≥ 1 | no | Set by the server: 1 on create, +1 per write. Ignored on input |
+| `updatedBy` | `"claude"` \| `"user"` | no | Who wrote this revision. Set by the writer (MCP server: `claude`; app: `user`) |
+| `editedBy` | array of `"claude"` \| `"user"` | no | Others who changed the song after its `author`, e.g. `["user"]` on a Claude song edited in the app (shown as "edited" in the library) |
 
 `meta.practice`:
 
 ```jsonc
 {
-  "focus": ["speed", "palm-mute"], // free tags, used by stats + Claude
-  "startTempo": 100, // speed trainer start
-  "targetTempo": 160, // speed trainer goal
-  "stepPercent": 5, // OPTIONAL, default 5
-  "notes": "Keep the picking hand loose; accent the chord stabs.",
+  "focus": ["speed", "palm-mute"],  // free tags, used by stats + Claude
+  "startTempo": 100,                // speed trainer start
+  "targetTempo": 160,               // speed trainer goal
+  "stepPercent": 5,                 // OPTIONAL, default 5
+  "notes": "Keep the picking hand loose; accent the chord stabs."
 }
 ```
 
 ## `tracks[]`
 
-| Field        | Type                                      | Req                  | Notes                                                                                                                                            |
-| ------------ | ----------------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `id`         | `[a-z][a-z0-9-]{0,23}`                    | **yes**              | Referenced from bars                                                                                                                             |
-| `name`       | string ≤ 40                               | **yes**              | Displayed                                                                                                                                        |
-| `kind`       | `"guitar" \| "bass" \| "drums" \| "keys"` | **yes**              | Controls which note syntax is valid                                                                                                              |
-| `instrument` | enum                                      | no                   | Sound preset; default per kind (table below). Any preset may be used on any non-drum track. The app's Tracks panel writes the user's choice here |
-| `tuning`     | pitch[]                                   | guitar/bass: **yes** | Ordered **string 1 (highest) → lowest**, same as tab and alphaTex                                                                                |
-| `tuningName` | string                                    | no                   | e.g. `"Drop C#"`, display only                                                                                                                   |
-| `capo`       | 0–12                                      | no                   | Default 0                                                                                                                                        |
-| `frets`      | 12–30                                     | no                   | Max fret for validation, default 24                                                                                                              |
-| `role`       | `"lead" \| "rhythm" \| "backing"`         | no                   | `lead`/`rhythm` = parts the user plays; UI offers "mute my part"                                                                                 |
-| `volume`     | 0–1                                       | no                   | Default 0.8                                                                                                                                      |
-| `pan`        | −1…1                                      | no                   | Default 0                                                                                                                                        |
+| Field | Type | Req | Notes |
+|---|---|---|---|
+| `id` | `[a-z][a-z0-9-]{0,23}` | **yes** | Referenced from bars |
+| `name` | string ≤ 40 | **yes** | Displayed |
+| `kind` | `"guitar" \| "bass" \| "drums" \| "keys"` | **yes** | Controls which note syntax is valid |
+| `instrument` | enum | no | Sound preset; default per kind (table below). Any preset may be used on any non-drum track. The app's Tracks panel writes the user's choice here |
+| `tuning` | pitch[] | guitar/bass: **yes** | Ordered **string 1 (highest) → lowest**, same as tab and alphaTex |
+| `tuningName` | string | no | e.g. `"Drop C#"`, display only |
+| `capo` | 0–12 | no | Default 0 |
+| `frets` | 12–30 | no | Max fret for validation, default 24 |
+| `role` | `"lead" \| "rhythm" \| "backing"` | no | `lead`/`rhythm` = parts the user plays; UI offers "mute my part" |
+| `volume` | 0–1 | no | Default 0.8 |
+| `pan` | −1…1 | no | Default 0 |
 
 **Pitches** are scientific pitch notation: letter, optional `#` or `b`, octave. `C#2`, `Eb4`, `A1`. Middle C = `C4` = MIDI 60.
 
 **Instrument presets** (mapped to General MIDI programs by `to-alphatex.ts`):
 
-| `instrument`        | GM program                 | Default for |
-| ------------------- | -------------------------- | ----------- |
-| `clean_guitar`      | 27 Electric Guitar (clean) |             |
-| `overdrive_guitar`  | 29 Overdriven Guitar       |             |
-| `distortion_guitar` | 30 Distortion Guitar       | `guitar`    |
-| `muted_guitar`      | 28 Electric Guitar (muted) |             |
-| `acoustic_guitar`   | 25 Acoustic Guitar (steel) |             |
-| `nylon_guitar`      | 24 Acoustic Guitar (nylon) |             |
-| `jazz_guitar`       | 26 Electric Guitar (jazz)  |             |
-| `finger_bass`       | 33 Electric Bass (finger)  |             |
-| `pick_bass`         | 34 Electric Bass (pick)    | `bass`      |
-| `acoustic_bass`     | 32 Acoustic Bass           |             |
-| `fretless_bass`     | 35 Fretless Bass           |             |
-| `slap_bass`         | 36 Slap Bass 1             |             |
-| `synth_bass`        | 38 Synth Bass 1            |             |
-| `piano`             | 0 Acoustic Grand Piano     | `keys`      |
-| `electric_piano`    | 4 Electric Piano 1         |             |
-| `organ`             | 16 Drawbar Organ           |             |
-| `synth_lead`        | 81 Lead 2 (sawtooth)       |             |
-| `pad`               | 89 Pad 2 (warm)            |             |
-| `strings`           | 48 String Ensemble 1       |             |
-| `drums`             | percussion channel         | `drums`     |
+| `instrument` | GM program | Default for |
+|---|---|---|
+| `clean_guitar` | 27 Electric Guitar (clean) | |
+| `overdrive_guitar` | 29 Overdriven Guitar | |
+| `distortion_guitar` | 30 Distortion Guitar | `guitar` |
+| `muted_guitar` | 28 Electric Guitar (muted) | |
+| `acoustic_guitar` | 25 Acoustic Guitar (steel) | |
+| `nylon_guitar` | 24 Acoustic Guitar (nylon) | |
+| `jazz_guitar` | 26 Electric Guitar (jazz) | |
+| `finger_bass` | 33 Electric Bass (finger) | |
+| `pick_bass` | 34 Electric Bass (pick) | `bass` |
+| `acoustic_bass` | 32 Acoustic Bass | |
+| `fretless_bass` | 35 Fretless Bass | |
+| `slap_bass` | 36 Slap Bass 1 | |
+| `synth_bass` | 38 Synth Bass 1 | |
+| `piano` | 0 Acoustic Grand Piano | `keys` |
+| `electric_piano` | 4 Electric Piano 1 | |
+| `organ` | 16 Drawbar Organ | |
+| `synth_lead` | 81 Lead 2 (sawtooth) | |
+| `pad` | 89 Pad 2 (warm) | |
+| `strings` | 48 String Ensemble 1 | |
+| `drums` | percussion channel | `drums` |
 
 **Tuning presets** (in `tuning.ts`; Claude can use the name in `tuningName`, but `tuning` must always be explicit):
 
-| Name                  | 6-string, string 1 → 6    |
-| --------------------- | ------------------------- |
-| Standard E            | `E4 B3 G3 D3 A2 E2`       |
-| Eb Standard           | `Eb4 Bb3 Gb3 Db3 Ab2 Eb2` |
-| Drop D                | `E4 B3 G3 D3 A2 D2`       |
-| Drop C#               | `D#4 A#3 F#3 C#3 G#2 C#2` |
-| Drop C                | `D4 A3 F3 C3 G2 C2`       |
-| D Standard            | `D4 A3 F3 C3 G2 D2`       |
-| B Standard (7-string) | `E4 B3 G3 D3 A2 E2 B1`    |
+| Name | 6-string, string 1 → 6 |
+|---|---|
+| Standard E | `E4 B3 G3 D3 A2 E2` |
+| Eb Standard | `Eb4 Bb3 Gb3 Db3 Ab2 Eb2` |
+| Drop D | `E4 B3 G3 D3 A2 D2` |
+| Drop C# | `D#4 A#3 F#3 C#3 G#2 C#2` |
+| Drop C | `D4 A3 F3 C3 G2 C2` |
+| D Standard | `D4 A3 F3 C3 G2 D2` |
+| B Standard (7-string) | `E4 B3 G3 D3 A2 E2 B1` |
 
-| Name     | 4-string bass, string 1 → 4 |
-| -------- | --------------------------- |
-| Standard | `G2 D2 A1 E1`               |
-| Drop C#  | `F#2 C#2 G#1 C#1`           |
-| Drop D   | `G2 D2 A1 D1`               |
+| Name | 4-string bass, string 1 → 4 |
+|---|---|
+| Standard | `G2 D2 A1 E1` |
+| Drop C# | `F#2 C#2 G#1 C#1` |
+| Drop D | `G2 D2 A1 D1` |
 
 ## `sections[]`
 
@@ -226,24 +226,24 @@ Rules: no two notes in one beat on the same string; a `tie` note MUST match a so
 
 ### Technique tokens
 
-| Token                           | Meaning                                                                | alphaTex (alphaTab 1.9.0) |
-| ------------------------------- | ---------------------------------------------------------------------- | ------------------------- |
-| `pm`                            | palm mute                                                              | `pm`                      |
-| `lr`                            | let ring                                                               | `lr`                      |
-| `h`                             | hammer-on / pull-off **from this note to the next** on the same string | `h`                       |
-| `sl`                            | legato slide to next note                                              | `sl`                      |
-| `ss`                            | shift slide to next note                                               | `ss`                      |
-| `slideInBelow` / `slideInAbove` | slide into note                                                        | `sib` / `sia`             |
-| `slideOutDown` / `slideOutUp`   | slide out of note                                                      | `sod` / `sou`             |
-| `v` / `vw`                      | vibrato / wide vibrato                                                 | `v` / `vw`                |
-| `g`                             | ghost note                                                             | `g`                       |
-| `ac` / `hac`                    | accent / heavy accent                                                  | `ac` / `hac`              |
-| `st`                            | staccato                                                               | `st`                      |
-| `nh`                            | natural harmonic                                                       | `nh`                      |
-| `ah`                            | artificial harmonic                                                    | `ah`                      |
-| `ph`                            | pinch harmonic                                                         | `ph`                      |
-| `th`                            | tapped harmonic                                                        | `th`                      |
-| `tap`                           | left/right-hand tap                                                    | `tt`                      |
+| Token | Meaning | alphaTex (alphaTab 1.9.0) |
+|---|---|---|
+| `pm` | palm mute | `pm` |
+| `lr` | let ring | `lr` |
+| `h` | hammer-on / pull-off **from this note to the next** on the same string | `h` |
+| `sl` | legato slide to next note | `sl` |
+| `ss` | shift slide to next note | `ss` |
+| `slideInBelow` / `slideInAbove` | slide into note | `sib` / `sia` |
+| `slideOutDown` / `slideOutUp` | slide out of note | `sod` / `sou` |
+| `v` / `vw` | vibrato / wide vibrato | `v` / `vw` |
+| `g` | ghost note | `g` |
+| `ac` / `hac` | accent / heavy accent | `ac` / `hac` |
+| `st` | staccato | `st` |
+| `nh` | natural harmonic | `nh` |
+| `ah` | artificial harmonic | `ah` |
+| `ph` | pinch harmonic | `ph` |
+| `th` | tapped harmonic | `th` |
+| `tap` | left/right-hand tap | `tt` |
 
 `h` and `sl`/`ss` are written on the **origin** note. The next note on the same string is the destination. The validator warns if the destination doesn't exist.
 
@@ -272,17 +272,17 @@ Maps to alphaTex `tbe` (exact points) ([alphaTab beat properties](https://alphat
 
 `drums` is an array of piece names hit at the same time.
 
-| Name       | GM note |     | Name       | GM note |
-| ---------- | ------- | --- | ---------- | ------- |
-| `kick`     | 36      |     | `ride`     | 51      |
-| `snare`    | 38      |     | `rideBell` | 53      |
-| `snareRim` | 37      |     | `crash`    | 49      |
-| `hhClosed` | 42      |     | `crash2`   | 57      |
-| `hhOpen`   | 46      |     | `china`    | 52      |
-| `hhPedal`  | 44      |     | `splash`   | 55      |
-| `tomHigh`  | 50      |     | `cowbell`  | 56      |
-| `tomMid`   | 47      |     | `tomLow`   | 45      |
-| `tomFloor` | 43      |     |            |         |
+| Name | GM note | | Name | GM note |
+|---|---|---|---|---|
+| `kick` | 36 | | `ride` | 51 |
+| `snare` | 38 | | `rideBell` | 53 |
+| `snareRim` | 37 | | `crash` | 49 |
+| `hhClosed` | 42 | | `crash2` | 57 |
+| `hhOpen` | 46 | | `china` | 52 |
+| `hhPedal` | 44 | | `splash` | 55 |
+| `tomHigh` | 50 | | `cowbell` | 56 |
+| `tomMid` | 47 | | `tomLow` | 45 |
+| `tomFloor` | 43 | | | |
 
 `to-alphatex.ts` declares each name with `\articulation <name> <GM note>` and writes drum hits by name (`(kick hhClosed).8`). alphaTab 1.9 doesn't accept plain GM numbers on a percussion staff.
 
@@ -313,111 +313,57 @@ A short original Drop C# riff: guitar, bass, drums, one repeated section and an 
   "tempo": 140,
   "timeSignature": [4, 4],
   "tracks": [
-    {
-      "id": "gtr",
-      "name": "Rhythm Guitar",
-      "kind": "guitar",
-      "role": "rhythm",
-      "instrument": "distortion_guitar",
-      "tuningName": "Drop C#",
-      "tuning": ["D#4", "A#3", "F#3", "C#3", "G#2", "C#2"]
-    },
-    { "id": "bass", "name": "Bass", "kind": "bass", "role": "backing", "tuning": ["F#2", "C#2", "G#1", "C#1"] },
+    { "id": "gtr", "name": "Rhythm Guitar", "kind": "guitar", "role": "rhythm",
+      "instrument": "distortion_guitar", "tuningName": "Drop C#",
+      "tuning": ["D#4", "A#3", "F#3", "C#3", "G#2", "C#2"] },
+    { "id": "bass", "name": "Bass", "kind": "bass", "role": "backing",
+      "tuning": ["F#2", "C#2", "G#1", "C#1"] },
     { "id": "drums", "name": "Drums", "kind": "drums", "role": "backing" }
   ],
   "patterns": {
-    "beat-8ths": {
-      "kind": "drums",
-      "beats": [
-        { "d": 8, "drums": ["kick", "hhClosed"] },
-        { "d": 8, "drums": ["hhClosed"] },
-        { "d": 8, "drums": ["snare", "hhClosed"] },
-        { "d": 8, "drums": ["hhClosed"] },
-        { "d": 8, "drums": ["kick", "hhClosed"] },
-        { "d": 8, "drums": ["kick", "hhClosed"] },
-        { "d": 8, "drums": ["snare", "hhClosed"] },
-        { "d": 8, "drums": ["hhClosed"] }
-      ]
-    }
+    "beat-8ths": { "kind": "drums", "beats": [
+      { "d": 8, "drums": ["kick", "hhClosed"] },
+      { "d": 8, "drums": ["hhClosed"] },
+      { "d": 8, "drums": ["snare", "hhClosed"] },
+      { "d": 8, "drums": ["hhClosed"] },
+      { "d": 8, "drums": ["kick", "hhClosed"] },
+      { "d": 8, "drums": ["kick", "hhClosed"] },
+      { "d": 8, "drums": ["snare", "hhClosed"] },
+      { "d": 8, "drums": ["hhClosed"] }
+    ] }
   },
   "sections": [
     {
-      "id": "riff",
-      "name": "Riff",
-      "repeat": 4,
+      "id": "riff", "name": "Riff", "repeat": 4,
       "bars": [
-        {
-          "tracks": {
-            "gtr": {
-              "beats": [
-                { "d": 8, "notes": [{ "s": 6, "f": 0, "tech": ["pm"] }], "times": 2 },
-                {
-                  "d": 8,
-                  "chord": "E5",
-                  "notes": [
-                    { "s": 6, "f": 3 },
-                    { "s": 5, "f": 3 },
-                    { "s": 4, "f": 3 }
-                  ]
-                },
-                { "d": 8, "notes": [{ "s": 6, "f": 0, "tech": ["pm"] }], "times": 2 },
-                {
-                  "d": 8,
-                  "chord": "F#5",
-                  "notes": [
-                    { "s": 6, "f": 5 },
-                    { "s": 5, "f": 5 },
-                    { "s": 4, "f": 5 }
-                  ]
-                },
-                {
-                  "d": 4,
-                  "chord": "D#5",
-                  "notes": [
-                    { "s": 6, "f": 2 },
-                    { "s": 5, "f": 2 },
-                    { "s": 4, "f": 2, "tech": ["v"] }
-                  ]
-                }
-              ]
-            },
-            "bass": {
-              "beats": [
-                { "d": 4, "notes": [{ "s": 4, "f": 0 }] },
-                { "d": 4, "notes": [{ "s": 4, "f": 3 }] },
-                { "d": 8, "notes": [{ "s": 4, "f": 0 }] },
-                { "d": 8, "notes": [{ "s": 4, "f": 5 }] },
-                { "d": 4, "notes": [{ "s": 4, "f": 2 }] }
-              ]
-            },
-            "drums": { "pattern": "beat-8ths" }
-          }
-        }
+        { "tracks": {
+          "gtr": { "beats": [
+            { "d": 8, "notes": [{ "s": 6, "f": 0, "tech": ["pm"] }], "times": 2 },
+            { "d": 8, "chord": "E5", "notes": [{ "s": 6, "f": 3 }, { "s": 5, "f": 3 }, { "s": 4, "f": 3 }] },
+            { "d": 8, "notes": [{ "s": 6, "f": 0, "tech": ["pm"] }], "times": 2 },
+            { "d": 8, "chord": "F#5", "notes": [{ "s": 6, "f": 5 }, { "s": 5, "f": 5 }, { "s": 4, "f": 5 }] },
+            { "d": 4, "chord": "D#5", "notes": [{ "s": 6, "f": 2 }, { "s": 5, "f": 2 }, { "s": 4, "f": 2, "tech": ["v"] }] }
+          ] },
+          "bass": { "beats": [
+            { "d": 4, "notes": [{ "s": 4, "f": 0 }] },
+            { "d": 4, "notes": [{ "s": 4, "f": 3 }] },
+            { "d": 8, "notes": [{ "s": 4, "f": 0 }] },
+            { "d": 8, "notes": [{ "s": 4, "f": 5 }] },
+            { "d": 4, "notes": [{ "s": 4, "f": 2 }] }
+          ] },
+          "drums": { "pattern": "beat-8ths" }
+        } }
       ]
     },
     {
-      "id": "end",
-      "name": "Ending",
+      "id": "end", "name": "Ending",
       "bars": [
-        {
-          "tracks": {
-            "gtr": {
-              "beats": [
-                {
-                  "d": 1,
-                  "chord": "C#5",
-                  "notes": [
-                    { "s": 6, "f": 0, "tech": ["lr"] },
-                    { "s": 5, "f": 0, "tech": ["lr"] },
-                    { "s": 4, "f": 0, "tech": ["lr"] }
-                  ]
-                }
-              ]
-            },
-            "bass": { "beats": [{ "d": 1, "notes": [{ "s": 4, "f": 0 }] }] },
-            "drums": { "beats": [{ "d": 1, "drums": ["kick", "crash"] }] }
-          }
-        }
+        { "tracks": {
+          "gtr": { "beats": [ { "d": 1, "chord": "C#5", "notes": [
+            { "s": 6, "f": 0, "tech": ["lr"] }, { "s": 5, "f": 0, "tech": ["lr"] }, { "s": 4, "f": 0, "tech": ["lr"] } ] } ] },
+          "bass": { "beats": [ { "d": 1, "notes": [{ "s": 4, "f": 0 }] } ] },
+          "drums": { "beats": [ { "d": 1, "drums": ["kick", "crash"] } ] }
+        } }
       ]
     }
   ]
@@ -464,16 +410,16 @@ Guitar Pro (`.gp`, `.gp5`, `.gpx`…), MusicXML and `.atex` are stored as-is in 
 
 **Every song exports to a standard file** (Export… on any song in the library, `Ctrl+Shift+E` for the open one): your own songs, imported files, demos and shared songs. It runs on the device, from the library or the last copy of a shared song, with no server, account or plan (`apps/desktop/src/library/exportSong.ts`; Guitar Pro and MIDI are written by alphaTab through `packages/song-core/src/export-score.ts`). A shared song that was never opened on the device has no copy to export.
 
-| Format                                                 | Read             | Written                                     | Survives a round trip                                                                                                                                                                    | Lost                                                                                  |
-| ------------------------------------------------------ | ---------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| Song JSON `.json`                                      | yes              | yes                                         | Everything                                                                                                                                                                               | Nothing (a shared song leaves out its room's bar ids)                                 |
-| Fretline bundle `.fretline`                            | yes              | own songs                                   | The song file byte for byte, takes, backing tracks                                                                                                                                       | Practice stats, song history                                                          |
-| Fretline backup `.fretline-backup`                     | browser build    | browser build                               | Every own song as a bundle                                                                                                                                                               | As above, and settings; shared songs are not in it                                    |
-| Guitar Pro 7 `.gp`                                     | yes              | yes                                         | Notes, ties, rhythm, tuplets, techniques, tunings, capo, tempos, time signatures, repeats, section names, markers, chords, dynamics, text, sounds, volume and pan, title, artist, tracks | See below                                                                             |
-| alphaTex `.atex`                                       | yes              | Song JSON songs                             | As Guitar Pro, with bend curves exact                                                                                                                                                    | See below                                                                             |
-| MIDI `.mid`                                            | no               | yes                                         | One named track per part; every note at its time and pitch; tempos and time signatures; bends as pitch bend; instruments                                                                 | Strings, frets, technique marks, text, sections; repeats are written out as they play |
-| WAV `.wav`                                             | as backing track | mix, stems, single takes                    | Audio (24-bit)                                                                                                                                                                           | Not a score. The mix and stems are Pro ([31](31-pro.md))                              |
-| Older Guitar Pro `.gp3` `.gp4` `.gp5` `.gpx`, MusicXML | yes              | no, but the imported file exports unchanged |                                                                                                                                                                                          |                                                                                       |
+| Format | Read | Written | Survives a round trip | Lost |
+|---|---|---|---|---|
+| Song JSON `.json` | yes | yes | Everything | Nothing (a shared song leaves out its room's bar ids) |
+| Fretline bundle `.fretline` | yes | own songs | The song file byte for byte, takes, backing tracks | Practice stats, song history |
+| Fretline backup `.fretline-backup` | browser build | browser build | Every own song as a bundle | As above, and settings; shared songs are not in it |
+| Guitar Pro 7 `.gp` | yes | yes | Notes, ties, rhythm, tuplets, techniques, tunings, capo, tempos, time signatures, repeats, section names, markers, chords, dynamics, text, sounds, volume and pan, title, artist, tracks | See below |
+| alphaTex `.atex` | yes | Song JSON songs | As Guitar Pro, with bend curves exact | See below |
+| MIDI `.mid` | no | yes | One named track per part; every note at its time and pitch; tempos and time signatures; bends as pitch bend; instruments | Strings, frets, technique marks, text, sections; repeats are written out as they play |
+| WAV `.wav` | as backing track | mix, stems, single takes | Audio (24-bit) | Not a score. The mix and stems are Pro ([31](31-pro.md)) |
+| Older Guitar Pro `.gp3` `.gp4` `.gp5` `.gpx`, MusicXML | yes | no, but the imported file exports unchanged | | |
 
 FLAC is only used between the app and the sync server (shared takes) and for backing tracks; it is not an export.
 

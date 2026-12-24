@@ -1,56 +1,6 @@
-<!doctype html>
-<html lang="en">
-  <meta charset="utf-8" /><link rel="stylesheet" href="look.css" />
-  <script src="look.js"></script>
-  <script src="home.js"></script>
-  <script src="geo.js"></script>
-  <style>
-    body {
-      width: 1440px;
-      height: 900px;
-      display: grid;
-      grid-template-rows: 56px 1fr 58px 86px;
-    }
-  </style>
-  <body>
-    <script>
-      const g = GEO.ah,
-        c = g.cur.find((q) => q.k === 1),
-        SX = 420 - c.x;
-      let u = '';
-      [
-        ['Intro', 0, 1, 'intro'],
-        ['Verse 1', 2, 5, 'verse'],
-      ].forEach(([n, a, b, k]) => {
-        const A = g.bars[a].bar,
-          B = g.bars[b].bar;
-        u += `<div style="position:absolute;left:${A.x + SX}px;width:${B.x + B.w - A.x}px;top:0;height:430px;background:color-mix(in oklab,${col(k)} 13%,var(--page))"></div><div class="flag" style="left:${Math.max(A.x + SX, 0) + 18}px;top:20px;height:32px;line-height:32px;font-size:18px;padding:0 12px;border-radius:7px;background:${col(k)}">${n}</div>`;
-      });
-      u += `<div style="position:absolute;left:${420 - 24}px;top:128px;width:48px;height:246px;border:3.5px solid var(--verse);border-radius:14px;background:color-mix(in oklab,var(--verse) 25%,var(--page))"></div>`;
-      const FW = 1360,
-        FX = 30,
-        fy = (s) => 40 + s * 24,
-        fx = (f) => FX + (FW * (1 - Math.pow(2, -f / 12))) / (1 - Math.pow(2, -15 / 12));
-      let fb = '';
-      for (let f = 0; f <= 15; f++)
-        fb += `<rect x="${fx(f) - 1}" y="38" width="${f ? 2.5 : 7}" height="124" fill="${f ? '#5a5d63' : '#a9abb0'}"/>`;
-      [3, 5, 7, 9, 15].forEach((f) => (fb += `<circle cx="${(fx(f - 1) + fx(f)) / 2}" cy="100" r="6" fill="#3f4247"/>`));
-      [76, 124].forEach((y) => (fb += `<circle cx="${(fx(11) + fx(12)) / 2}" cy="${y}" r="6" fill="#3f4247"/>`));
-      for (let s = 0; s < 6; s++)
-        fb += `<rect x="${FX}" y="${fy(s) - (0.7 + s * 0.25)}" width="${FW}" height="${1.4 + s * 0.5}" fill="#8b8e94"/>`;
-      const dot = (s, f, on) => {
-        const x = (fx(f - 1) + fx(f)) / 2;
-        return `<circle cx="${x}" cy="${fy(s)}" r="13.5" fill="${on ? '#8ec2e0' : '#212225'}" stroke="#8ec2e0" stroke-width="2.5"/><text x="${x}" y="${fy(s) + 5}" text-anchor="middle" font-size="14" font-weight="700" fill="${on ? '#17181a' : '#f4f4f1'}">${f}</text>`;
-      };
-      fb += dot(3, 5, 1) + dot(4, 3, 1) + dot(4, 5, 0) + dot(5, 3, 0);
-      [1, 3, 5, 7, 9, 12, 15].forEach(
-        (f) => (fb += `<text x="${(fx(f - 1) + fx(f)) / 2}" y="190" text-anchor="middle" font-size="12.5" fill="#8b8e94">${f}</text>`),
-      );
-      document.body.innerHTML =
-        top0('play') +
-        `<main class="card" style="margin:0 10px">${u}<img src="score-ah.webp" style="position:absolute;left:${SX}px;top:0;width:2800px;max-width:none;clip-path:inset(138px 0 0 0)"><svg style="position:absolute;left:0;top:446px" width="1420" height="210">${fb}</svg>${view0().replace('ph-article', 'ph-rows').replace('Page', 'Strip').replace('112 %', '175 %')}</main>` +
-        map0() +
-        dock0();
-    </script>
-  </body>
-</html>
+<!doctype html><html lang="en"><meta charset="utf-8"><link rel="stylesheet" href="look.css"><script src="look.js"></script><script src="home.js"></script><script src="geo.js"></script><style>body{width:1440px;height:900px;display:grid;grid-template-rows:56px 1fr 58px 86px}</style><body><script>
+const g=GEO.ah,c=g.cur.find(q=>q.k===1),SX=420-c.x;let u='';[['Intro',0,1,'intro'],['Verse 1',2,5,'verse']].forEach(([n,a,b,k])=>{const A=g.bars[a].bar,B=g.bars[b].bar;u+=`<div style="position:absolute;left:${A.x+SX}px;width:${B.x+B.w-A.x}px;top:0;height:430px;background:color-mix(in oklab,${col(k)} 13%,var(--page))"></div><div class="flag" style="left:${Math.max(A.x+SX,0)+18}px;top:20px;height:32px;line-height:32px;font-size:18px;padding:0 12px;border-radius:7px;background:${col(k)}">${n}</div>`});
+u+=`<div style="position:absolute;left:${420-24}px;top:128px;width:48px;height:246px;border:3.5px solid var(--verse);border-radius:14px;background:color-mix(in oklab,var(--verse) 25%,var(--page))"></div>`;
+const FW=1360,FX=30,fy=s=>40+s*24,fx=f=>FX+FW*(1-Math.pow(2,-f/12))/(1-Math.pow(2,-15/12));let fb='';for(let f=0;f<=15;f++)fb+=`<rect x="${fx(f)-1}" y="38" width="${f?2.5:7}" height="124" fill="${f?'#5a5d63':'#a9abb0'}"/>`;[3,5,7,9,15].forEach(f=>fb+=`<circle cx="${(fx(f-1)+fx(f))/2}" cy="100" r="6" fill="#3f4247"/>`);[76,124].forEach(y=>fb+=`<circle cx="${(fx(11)+fx(12))/2}" cy="${y}" r="6" fill="#3f4247"/>`);for(let s=0;s<6;s++)fb+=`<rect x="${FX}" y="${fy(s)-(.7+s*.25)}" width="${FW}" height="${1.4+s*.5}" fill="#8b8e94"/>`;
+const dot=(s,f,on)=>{const x=(fx(f-1)+fx(f))/2;return `<circle cx="${x}" cy="${fy(s)}" r="13.5" fill="${on?'#8ec2e0':'#212225'}" stroke="#8ec2e0" stroke-width="2.5"/><text x="${x}" y="${fy(s)+5}" text-anchor="middle" font-size="14" font-weight="700" fill="${on?'#17181a':'#f4f4f1'}">${f}</text>`};fb+=dot(3,5,1)+dot(4,3,1)+dot(4,5,0)+dot(5,3,0);[1,3,5,7,9,12,15].forEach(f=>fb+=`<text x="${(fx(f-1)+fx(f))/2}" y="190" text-anchor="middle" font-size="12.5" fill="#8b8e94">${f}</text>`);
+document.body.innerHTML=top0('play')+`<main class="card" style="margin:0 10px">${u}<img src="score-ah.webp" style="position:absolute;left:${SX}px;top:0;width:2800px;max-width:none;clip-path:inset(138px 0 0 0)"><svg style="position:absolute;left:0;top:446px" width="1420" height="210">${fb}</svg>${view0().replace('ph-article','ph-rows').replace('Page','Strip').replace('112 %','175 %')}</main>`+map0()+dock0()</script></body></html>

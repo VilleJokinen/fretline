@@ -21,36 +21,36 @@ On top of that, almost nothing tells you what keys exist. The best fixes are sma
 
 ## What a new user hits (measured)
 
-| #   | What I did                                      | What happened                                                                                                              | Expected (GP / Soundslice)                                                             |
-| --- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| A   | New 4/4 song, typed `5 → 7 → 8 → 5`             | Each fret became a **whole note** in its own bar (bars 1 to 4)                                                             | Four notes in bar 1                                                                    |
-| B   | Pressed Alt+3 (quarter) first, then `5 → 7 → 8` | Bar 1 = **quarter, half, quarter**, because Alt+3 split the whole rest into ¼ + ½ + ¼ and each fret took its rest's length | Four quarters: GP fills a short bar "with a duration matching the previous note value" |
-| C   | Caret on the last beat of bar 16, pressed →     | Nothing (stays 16/16)                                                                                                      | GP and Soundslice add a bar                                                            |
-| D   | F1 in Edit mode                                 | The **player** shortcut sheet; no editor key is listed anywhere in the app except button tooltips                          | Soundslice: shortcut panel plus command search that shows each shortcut                |
-| E   | Ctrl+K, typed "bar"                             | Player actions only (next bar, loop start…); no editor commands                                                            | Soundslice editor search finds every command                                           |
-| F   | Fresh empty song                                | Status line already shows **⚠ 1 warning** (W106 "track never plays a note")                                                | No warning                                                                             |
-| G   | Opened a demo song, looked at Edit              | Greyed out; the tooltip says the example songs can't be edited                                                             | GP opens any file; Songsterr turns any tab into your own draft                         |
-| H   | Typed a fret                                    | Silent                                                                                                                     | GP: Alt+←/→ steps through notes and plays them; most editors sound the note            |
+| # | What I did | What happened | Expected (GP / Soundslice) |
+|---|---|---|---|
+| A | New 4/4 song, typed `5 → 7 → 8 → 5` | Each fret became a **whole note** in its own bar (bars 1 to 4) | Four notes in bar 1 |
+| B | Pressed Alt+3 (quarter) first, then `5 → 7 → 8` | Bar 1 = **quarter, half, quarter**, because Alt+3 split the whole rest into ¼ + ½ + ¼ and each fret took its rest's length | Four quarters: GP fills a short bar "with a duration matching the previous note value" |
+| C | Caret on the last beat of bar 16, pressed → | Nothing (stays 16/16) | GP and Soundslice add a bar |
+| D | F1 in Edit mode | The **player** shortcut sheet; no editor key is listed anywhere in the app except button tooltips | Soundslice: shortcut panel plus command search that shows each shortcut |
+| E | Ctrl+K, typed "bar" | Player actions only (next bar, loop start…); no editor commands | Soundslice editor search finds every command |
+| F | Fresh empty song | Status line already shows **⚠ 1 warning** (W106 "track never plays a note") | No warning |
+| G | Opened a demo song, looked at Edit | Greyed out; the tooltip says the example songs can't be edited | GP opens any file; Songsterr turns any tab into your own draft |
+| H | Typed a fret | Silent | GP: Alt+←/→ steps through notes and plays them; most editors sound the note |
 
 ![Bar 1 after Alt+3 then 5, 7, 8: quarter, half, quarter, plus a whole note in bar 2 from scenario A](img/editor-usability/today-quarter-then-typing.png)
 
-_Bar 1 got quarter, half and quarter rather than three quarters. The toolbar's highlighted length is the caret beat's, so it can't tell you what the next note will get._
+*Bar 1 got quarter, half and quarter rather than three quarters. The toolbar's highlighted length is the caret beat's, so it can't tell you what the next note will get.*
 
 Cause of A and B: the rhythm model keeps bars full by filling freed time with the largest rests that fit (`rhythm.ts`). A fret typed on a rest inherits that rest's length. There is no "current note length" (a pen) that survives between beats. Cause of C: `moveCaret` returns null past the last beat, and its comment says "the UI appends a bar instead", but `editor.ts` never does.
 
 ## Comparison
 
-|                     | Fretline                                                | Guitar Pro 8                                                        | MuseScore 4 tab                                                  | Soundslice                                                                           | Songsterr                                                    |
-| ------------------- | ------------------------------------------------------- | ------------------------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------ |
-| Enter a fret        | Digit at caret, two digits within 600 ms                | Same ("short delay" for two digits)                                 | Digits; two digits in sequence; known bug: first key 7/8 gives 0 | Digit 0–36 at caret                                                                  | Press E, click a note, type digits                           |
-| Note length         | Per beat (Alt+1–7, +/−); **not carried forward**        | +/− and palette; short bar auto-filled with the previous note value | Chosen **before** entry (Shift+digit, numpad) and kept           | +/−, left-panel buttons                                                              | –                                                            |
-| Past the last beat  | Dead end                                                | → adds a bar                                                        | Adds bars                                                        | → creates a bar when the bar is full; in a non-full bar it inserts a rest            | –                                                            |
-| Wrong-length bars   | Impossible (always full, overflow dropped with a toast) | Allowed, drawn **red**                                              | Allowed, flagged                                                 | Allowed                                                                              | –                                                            |
-| Techniques          | 8 letters + B cycles bends; toolbar buttons             | One letter each + Edition palette                                   | Palettes                                                         | Menu panel + search                                                                  | –                                                            |
-| Finding commands    | Tooltips; docs page                                     | Menus + palette + tooltips                                          | Palettes, shortcut list                                          | **Command search showing shortcuts**, shortcut panel, presets (GP, Finale, Sibelius) | –                                                            |
-| Hear while entering | Space plays from caret                                  | Space; Alt+←/→ previews notes                                       | Plays notes as entered                                           | Plays                                                                                | –                                                            |
-| Mouse               | Click = caret, Shift+click = select                     | Click = caret; fretboard/keyboard views **enter notes**             | Click a string = fret 0                                          | Click                                                                                | Click a note                                                 |
-| Save / history      | Autosave + revision history + restore                   | Manual save                                                         | Manual save                                                      | Autosave                                                                             | Autosaved private draft, revisions with before/after compare |
+| | Fretline | Guitar Pro 8 | MuseScore 4 tab | Soundslice | Songsterr |
+|---|---|---|---|---|---|
+| Enter a fret | Digit at caret, two digits within 600 ms | Same ("short delay" for two digits) | Digits; two digits in sequence; known bug: first key 7/8 gives 0 | Digit 0–36 at caret | Press E, click a note, type digits |
+| Note length | Per beat (Alt+1–7, +/−); **not carried forward** | +/− and palette; short bar auto-filled with the previous note value | Chosen **before** entry (Shift+digit, numpad) and kept | +/−, left-panel buttons | – |
+| Past the last beat | Dead end | → adds a bar | Adds bars | → creates a bar when the bar is full; in a non-full bar it inserts a rest | – |
+| Wrong-length bars | Impossible (always full, overflow dropped with a toast) | Allowed, drawn **red** | Allowed, flagged | Allowed | – |
+| Techniques | 8 letters + B cycles bends; toolbar buttons | One letter each + Edition palette | Palettes | Menu panel + search | – |
+| Finding commands | Tooltips; docs page | Menus + palette + tooltips | Palettes, shortcut list | **Command search showing shortcuts**, shortcut panel, presets (GP, Finale, Sibelius) | – |
+| Hear while entering | Space plays from caret | Space; Alt+←/→ previews notes | Plays notes as entered | Plays | – |
+| Mouse | Click = caret, Shift+click = select | Click = caret; fretboard/keyboard views **enter notes** | Click a string = fret 0 | Click | Click a note |
+| Save / history | Autosave + revision history + restore | Manual save | Manual save | Autosave | Autosaved private draft, revisions with before/after compare |
 
 Fretline is already ahead on error prevention (no invalid bars), autosave, history and Claude co-editing. It is behind on entry flow and discoverability.
 
@@ -89,7 +89,6 @@ Size: S ≈ under a day, M ≈ 1–3 days, L ≈ a week. Ranked by how much conf
     - MuseScore picks the length before entry with Shift+digit.
 
     Mostly a table plus settings UI, but every key needs tests. (L)
-
 14. **First-run walkthrough.** A five-step overlay the first time someone opens Edit mode, covering fret, length, next beat, technique and play. Only after 1–6 are done, because those remove most of the need. (M)
 
 ### Not recommended
@@ -101,11 +100,11 @@ Size: S ≈ under a day, M ≈ 1–3 days, L ≈ a week. Ranked by how much conf
 
 ![Hint strip and "Next note" pen indicator on an empty song](img/editor-usability/mock-hint-strip.png)
 
-_Items 1 and 6: a "Next note: ¼" pen next to the length buttons, and a hideable hint strip shown only while the song is empty._
+*Items 1 and 6: a "Next note: ¼" pen next to the length buttons, and a hideable hint strip shown only while the song is empty.*
 
 ![Editor keys sheet opened with F1 in Edit mode](img/editor-usability/mock-editor-keys.png)
 
-_Item 3: F1 in Edit mode lists the editor's keys. Every key in it exists today. The sheet shows how much is already there and hidden._
+*Item 3: F1 in Edit mode lists the editor's keys. Every key in it exists today. The sheet shows how much is already there and hidden.*
 
 ## Sources
 

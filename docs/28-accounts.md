@@ -20,14 +20,14 @@ An optional account, signed in with a one-time code sent by email. The free app 
 
 ### Recommendation: a 6-digit one-time code
 
-|                                                        | One-time code                            | Magic link                                                                                                                                                                                  |
-| ------------------------------------------------------ | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Desktop app                                            | Type the code into the app. Works as-is. | The link opens the default browser, not the app. Needs a custom URL scheme (`tauri-plugin-deep-link`), registry entries, single-instance hand-off, and fails if the mail is read on a phone |
-| Browser build                                          | Same flow                                | Works, but signs in the browser that opened the link, which may not be the tab that asked                                                                                                   |
-| Mail read on another device                            | Works (read on phone, type on PC)        | Doesn't work                                                                                                                                                                                |
-| Mail scanners (Outlook Safe Links, corporate gateways) | Harmless                                 | Pre-fetch links and can use up one-time tokens                                                                                                                                              |
-| Phishing resistance                                    | Weaker: a fake site can ask for the code | Slightly better                                                                                                                                                                             |
-| Effort                                                 | Small                                    | Medium, plus Windows installer work                                                                                                                                                         |
+| | One-time code | Magic link |
+|---|---|---|
+| Desktop app | Type the code into the app. Works as-is. | The link opens the default browser, not the app. Needs a custom URL scheme (`tauri-plugin-deep-link`), registry entries, single-instance hand-off, and fails if the mail is read on a phone |
+| Browser build | Same flow | Works, but signs in the browser that opened the link, which may not be the tab that asked |
+| Mail read on another device | Works (read on phone, type on PC) | Doesn't work |
+| Mail scanners (Outlook Safe Links, corporate gateways) | Harmless | Pre-fetch links and can use up one-time tokens |
+| Phishing resistance | Weaker: a fake site can ask for the code | Slightly better |
+| Effort | Small | Medium, plus Windows installer work |
 
 A code is the only option that works the same in both builds and across devices. The mail can also carry a button for the browser build later (the code in a URL fragment, `#code=…`), but v1 ships the code alone.
 
@@ -122,7 +122,7 @@ CREATE TABLE room_members (
 - **Owner.** Creates the room; needs Bands. The room's quota (D4) and cost count against the owner.
 - **Invited members.** Join with an invite link as today, plus a free account. The room's `members` row gains an `account` column. This is what lets a bandmate get back in from a new device: signed in, the app lists the account's rooms (`GET /api/account/rooms`) and asks each room for a new device key with the session, no new invite needed.
 - **Owner transfer.** `POST /api/rooms/:room/owner { member }` by the owner, to a member who has an account (and Bands, if the room is over the free size). Swaps roles in the room and `rooms.owner` in D1. If the owner deletes their account without transferring, the room offers the transfer to the longest-standing editor with an account; if nobody takes it in 30 days, the room becomes read-only, then is deleted after a warning (D3 decides the exact steps).
-- **Bands lapses.** The room becomes read-only: everyone can still open, play, practise and _make a copy_ of every song. Nothing is deleted while the band can still renew. This keeps the "never locked out of your songs" rule.
+- **Bands lapses.** The room becomes read-only: everyone can still open, play, practise and *make a copy* of every song. Nothing is deleted while the band can still renew. This keeps the "never locked out of your songs" rule.
 
 ## 3. Where it runs
 
@@ -132,16 +132,16 @@ CREATE TABLE room_members (
 
 **D1, not a Durable Object.**
 
-|                                                             | D1 (`ACCOUNTS` binding)                                                         | One "accounts" Durable Object                                               | A Durable Object per account                         |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ---------------------------------------------------- |
-| Find an account by email                                    | Indexed query                                                                   | Indexed query                                                               | `idFromName(email)`, but email change becomes a move |
-| Cross-account queries (Polar by customer, admin, D4 totals) | Yes                                                                             | Yes                                                                         | No                                                   |
-| Ville looking things up (support, GDPR requests)            | `wrangler d1 execute` or the dashboard                                          | Only through code                                                           | Only through code                                    |
-| Backups                                                     | Time Travel: restore to any minute of the last 30 days, built in                | Point-in-time recovery, 30 days                                             | Same, per object                                     |
-| EU data location                                            | `jurisdiction: "eu"` on create                                                  | EU jurisdiction                                                             | EU jurisdiction                                      |
-| Throughput                                                  | Fine far past this app's size                                                   | One single-threaded object: fine for thousands of users, a bottleneck later | Scales                                               |
-| Code style                                                  | Async (`prepare().bind().run()`)                                                | Same sync SQL as rooms                                                      | Same                                                 |
-| Cost                                                        | Free tier: 5M row reads and 100k row writes a day, 5 GB. Workers Paid: far more | DO pricing                                                                  | DO pricing                                           |
+| | D1 (`ACCOUNTS` binding) | One "accounts" Durable Object | A Durable Object per account |
+|---|---|---|---|
+| Find an account by email | Indexed query | Indexed query | `idFromName(email)`, but email change becomes a move |
+| Cross-account queries (Polar by customer, admin, D4 totals) | Yes | Yes | No |
+| Ville looking things up (support, GDPR requests) | `wrangler d1 execute` or the dashboard | Only through code | Only through code |
+| Backups | Time Travel: restore to any minute of the last 30 days, built in | Point-in-time recovery, 30 days | Same, per object |
+| EU data location | `jurisdiction: "eu"` on create | EU jurisdiction | EU jurisdiction |
+| Throughput | Fine far past this app's size | One single-threaded object: fine for thousands of users, a bottleneck later | Scales |
+| Code style | Async (`prepare().bind().run()`) | Same sync SQL as rooms | Same |
+| Cost | Free tier: 5M row reads and 100k row writes a day, 5 GB. Workers Paid: far more | DO pricing | DO pricing |
 
 D1 is the plain fit for "a table of accounts": global lookups, a console for support, and backups without code. The account logic is written against a small async SQL seam (like `Sql` in `room.ts`, but async), so tests run it on `bun:sqlite` exactly as the room tests do, and the store could move to a Durable Object without rewriting it.
 
@@ -151,12 +151,12 @@ Local development: `wrangler dev` runs D1 locally (SQLite on disk under `.wrangl
 
 Few users means a few hundred mails a month at most (one per sign-in on a new device). Any of these is free or nearly free at that size. Prices from the providers' pages in December 2026; check them again before signing up.
 
-| Provider                     | Cost at this size                                                                                    | Setup                                                                                                                    | EU / GDPR                                                                                 | Notes                                                                                                                         |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Provider | Cost at this size | Setup | EU / GDPR | Notes |
+|---|---|---|---|---|
 | **Cloudflare Email Service** | Included in Workers Paid ($5/month, already planned): 3,000 mails a month, then a small per-mail fee | A `send_email` binding in `wrangler.jsonc`, plus SPF/DKIM records on the sending domain in the same Cloudflare dashboard | Cloudflare is already the processor for everything else; no new data processing agreement | No API key to keep, no second vendor. Newest of the four; confirm it is out of beta and sends to any address on the paid plan |
-| Resend                       | Free: 3,000 a month, 100 a day                                                                       | Account, verify domain (DNS), API key as a Worker secret                                                                 | DPA available; check for an EU sending region                                             | Nicest developer experience; the 100/day cap is fine here                                                                     |
-| Postmark                     | Free: 100 a month, hard stop; then $15/month for 10,000                                              | Account, domain, API key; manual approval of new accounts                                                                | US-hosted, DPA available                                                                  | Best deliverability reputation; free tier too small for a launch day                                                          |
-| Amazon SES                   | About €0.10 per 1,000                                                                                | AWS account, leave the sandbox (manual request), domain, IAM keys, SigV4 signing in the Worker                           | EU regions (Stockholm, Frankfurt)                                                         | Cheapest at volume, most setup                                                                                                |
+| Resend | Free: 3,000 a month, 100 a day | Account, verify domain (DNS), API key as a Worker secret | DPA available; check for an EU sending region | Nicest developer experience; the 100/day cap is fine here |
+| Postmark | Free: 100 a month, hard stop; then $15/month for 10,000 | Account, domain, API key; manual approval of new accounts | US-hosted, DPA available | Best deliverability reputation; free tier too small for a launch day |
+| Amazon SES | About €0.10 per 1,000 | AWS account, leave the sandbox (manual request), domain, IAM keys, SigV4 signing in the Worker | EU regions (Stockholm, Frankfurt) | Cheapest at volume, most setup |
 
 **Decision: Resend** (Ville, 2026-12-21). Its free plan covers this size and works on the Workers Free plan, so accounts don't wait for Workers Paid. Cloudflare Email Service is the natural move once the account is on Workers Paid (no second vendor, no API key). The code hides the provider behind one interface:
 
@@ -179,17 +179,9 @@ Sending domain: a subdomain such as `mail.<product domain>`, so its reputation i
 
    ```jsonc
    // payload, then "." and an Ed25519 signature, both base64url
-   {
-     "v": 1,
-     "kid": "2026-1",
-     "sub": "<account id>",
-     "email": "ville@…",
-     "pro": true,
-     "bandsUntil": 1798761600000,
-     "ver": 3,
-     "iat": 1766300000000,
-     "refreshAfter": 1766904800000,
-   }
+   { "v": 1, "kid": "2026-1", "sub": "<account id>", "email": "ville@…",
+     "pro": true, "bandsUntil": 1798761600000, "ver": 3,
+     "iat": 1766300000000, "refreshAfter": 1766904800000 }
    ```
 
    Signed by the server with an Ed25519 private key (a Worker secret, `ENTITLEMENT_KEY`). The app ships the public keys (by `kid`) and checks the signature with WebCrypto, which supports Ed25519 in WebView2, current browsers and Bun. The check lives in shared TypeScript, so both builds use the same code.
@@ -203,11 +195,11 @@ Sending domain: a subdomain such as `mail.<product domain>`, so its reputation i
 
 ### Where the app stores them
 
-|                                 | Desktop (Tauri, Windows)                                                                                                                                                                | Browser build                                                                                                                                                                                              |
-| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Session token                   | Windows Credential Manager via the `keyring` crate (encrypted with the user's Windows login, not readable by other users). Two Tauri commands: `account_token_get`, `account_token_set` | `localStorage`, as shared-song device keys already are. An XSS bug could read it; the app has no third-party scripts and renders no user HTML, and a stolen token can't delete the account or buy anything |
-| Certificate and account summary | `account.json` in the data dir (not secret)                                                                                                                                             | `localStorage`                                                                                                                                                                                             |
-| Account server                  | Settings → Sharing → Server (same Worker as shared songs)                                                                                                                               | Same                                                                                                                                                                                                       |
+| | Desktop (Tauri, Windows) | Browser build |
+|---|---|---|
+| Session token | Windows Credential Manager via the `keyring` crate (encrypted with the user's Windows login, not readable by other users). Two Tauri commands: `account_token_get`, `account_token_set` | `localStorage`, as shared-song device keys already are. An XSS bug could read it; the app has no third-party scripts and renders no user HTML, and a stolen token can't delete the account or buy anything |
+| Certificate and account summary | `account.json` in the data dir (not secret) | `localStorage` |
+| Account server | Settings → Sharing → Server (same Worker as shared songs) | Same |
 
 The web build can't use an HttpOnly cookie: the desktop app's origin (`tauri.localhost`) is cross-site to the server, and the browser build may not be same-site either. A bearer token works the same everywhere.
 
@@ -237,28 +229,28 @@ Rooms made before D3 have no owner account. The first time their owner opens one
 
 ### Rate limits on mail (`POST /api/auth/start`)
 
-| Limit                                    | Value                                                               | Why                                                                                                                                                          |
-| ---------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Per email                                | 3 per 15 minutes, 10 per day                                        | Stops mail-bombing one inbox                                                                                                                                 |
-| Per IP (hashed)                          | 10 per hour                                                         | Stops one machine spraying addresses                                                                                                                         |
-| Per network (IPv4 /24, IPv6 /48; hashed) | 30 per day, of which 10 for new addresses                           | One subscriber or host with many addresses counts as one                                                                                                     |
-| New addresses, together                  | Two thirds of the server's day                                      | People with an account or a purchase can still sign in when the rest is used up                                                                              |
-| Whole server                             | 90 per day (config `MAIL_PER_DAY`; Resend's free plan stops at 100) | Caps cost and protects the sending domain's reputation if the per-IP limit is dodged with many IPs                                                           |
-| Code tries                               | 5 per code, then the code is dead                                   | 5 guesses in 1,000,000 per code; with 10 codes a day, a guesser's odds are 1 in 20,000 a day per inbox, and they also need the user to keep asking for codes |
-| Verify per IP                            | 30 per hour                                                         | Stops spraying guesses across many emails                                                                                                                    |
+| Limit | Value | Why |
+|---|---|---|
+| Per email | 3 per 15 minutes, 10 per day | Stops mail-bombing one inbox |
+| Per IP (hashed) | 10 per hour | Stops one machine spraying addresses |
+| Per network (IPv4 /24, IPv6 /48; hashed) | 30 per day, of which 10 for new addresses | One subscriber or host with many addresses counts as one |
+| New addresses, together | Two thirds of the server's day | People with an account or a purchase can still sign in when the rest is used up |
+| Whole server | 90 per day (config `MAIL_PER_DAY`; Resend's free plan stops at 100) | Caps cost and protects the sending domain's reputation if the per-IP limit is dodged with many IPs |
+| Code tries | 5 per code, then the code is dead | 5 guesses in 1,000,000 per code; with 10 codes a day, a guesser's odds are 1 in 20,000 a day per inbox, and they also need the user to keep asking for codes |
+| Verify per IP | 30 per hour | Stops spraying guesses across many emails |
 
 Over a limit, the server answers `429` with a plain message ("Too many codes asked for. Try again in a few minutes."). The two limits on new addresses are the exception, so that they don't show which addresses have an account: once either is used up, every address gets `202 { ok: true, limited: true }`, only those with an account or a purchase are mailed (after the answer has gone), and a wrong code, a new code and the per-address limits behave alike for both. The app says so at the code step: "Sign-in emails are nearly used up for today. If you already have an account, a code is on its way. New here? Try again tomorrow." Under parallel requests at the very moment the last place goes, two answers can still differ. The counters live in D1's `rate` table, purged daily by a cron trigger. If abuse appears anyway, Cloudflare Turnstile (free) can be put in front of `start`; not in v1.
 
 ### Lifetimes
 
-| Thing                   | Lifetime                                        | Stored as                                          |
-| ----------------------- | ----------------------------------------------- | -------------------------------------------------- |
-| Sign-in code            | 10 minutes, 5 tries, single use                 | SHA-256(email + code)                              |
-| Delete code             | 10 minutes, 5 tries, single use                 | Same                                               |
-| Session token           | Until sign-out; 180 days unused                 | SHA-256                                            |
-| Sessions per account    | 20; the least recently used is dropped          |                                                    |
-| Entitlement certificate | No expiry for Pro; refreshed weekly when online | Signed, not secret                                 |
-| Rate counters           | 24 hours                                        | IP as SHA-256 with a server secret, not the raw IP |
+| Thing | Lifetime | Stored as |
+|---|---|---|
+| Sign-in code | 10 minutes, 5 tries, single use | SHA-256(email + code) |
+| Delete code | 10 minutes, 5 tries, single use | Same |
+| Session token | Until sign-out; 180 days unused | SHA-256 |
+| Sessions per account | 20; the least recently used is dropped | |
+| Entitlement certificate | No expiry for Pro; refreshed weekly when online | Signed, not secret |
+| Rate counters | 24 hours | IP as SHA-256 with a server secret, not the raw IP |
 
 Codes are compared in constant time. A code and its hash are deleted on use.
 
@@ -292,15 +284,15 @@ Data held per account: email, creation time, entitlements, purchases (E3), sessi
 
 All JSON. `session` means `Authorization: Bearer <session token>`.
 
-| Call                                | Body                                                                                  | Returns                                                                                                       |
-| ----------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `POST /api/auth/start`              | `{ email, purpose?: 'signin' \| 'delete' }` (`delete` needs a session for that email) | `202 { ok }`, or `429`                                                                                        |
-| `POST /api/auth/verify`             | `{ email, code, device: { label } }`                                                  | `{ token, account, cert }`                                                                                    |
-| `POST /api/auth/signout` (session)  | `{ all?: boolean }`                                                                   | `{ ok }`                                                                                                      |
-| `GET /api/account` (session)        |                                                                                       | `{ account: { id, email, created, pro, bandsUntil }, sessions: [{ id, label, created, lastUsed, current }] }` |
-| `POST /api/account/cert` (session)  |                                                                                       | `{ cert }`                                                                                                    |
-| `GET /api/account/export` (session) |                                                                                       | the JSON export                                                                                               |
-| `DELETE /api/account` (session)     | `{ code }` (a `delete` code)                                                          | `{ ok }`                                                                                                      |
+| Call | Body | Returns |
+|---|---|---|
+| `POST /api/auth/start` | `{ email, purpose?: 'signin' \| 'delete' }` (`delete` needs a session for that email) | `202 { ok }`, or `429` |
+| `POST /api/auth/verify` | `{ email, code, device: { label } }` | `{ token, account, cert }` |
+| `POST /api/auth/signout` (session) | `{ all?: boolean }` | `{ ok }` |
+| `GET /api/account` (session) | | `{ account: { id, email, created, pro, bandsUntil }, sessions: [{ id, label, created, lastUsed, current }] }` |
+| `POST /api/account/cert` (session) | | `{ cert }` |
+| `GET /api/account/export` (session) | | the JSON export |
+| `DELETE /api/account` (session) | `{ code }` (a `delete` code) | `{ ok }` |
 
 `id` in the `sessions` list is an opaque id (a prefix of the hash) so one session can be revoked later from the list; v1 offers "Sign out everywhere" only.
 
@@ -337,9 +329,9 @@ Decided by Ville 2026-12-21: build as recommended, with Resend for mail.
 
 ## Later steps this leaves room for
 
-| Step                | What it adds                                                                          | Where this design leaves room                                                                                      |
-| ------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| D3 rooms ↔ accounts | Owner and members by account, new-device room access, owner transfer, claim old rooms | `rooms`, `room_members`, `X-Account`, section 6                                                                    |
-| D4 quotas           | Storage per owner                                                                     | `rooms.bytes`, Bands check at the Worker                                                                           |
-| E3 Polar            | Webhook marks purchases                                                               | `purchases`, `pro`, `bands_until`, `ent_version`; Polar checkout passes the account id as the external customer id |
-| Email change        | Self-service                                                                          | `codes.purpose`                                                                                                    |
+| Step | What it adds | Where this design leaves room |
+|---|---|---|
+| D3 rooms ↔ accounts | Owner and members by account, new-device room access, owner transfer, claim old rooms | `rooms`, `room_members`, `X-Account`, section 6 |
+| D4 quotas | Storage per owner | `rooms.bytes`, Bands check at the Worker |
+| E3 Polar | Webhook marks purchases | `purchases`, `pro`, `bands_until`, `ent_version`; Polar checkout passes the account id as the external customer id |
+| Email change | Self-service | `codes.purpose` |

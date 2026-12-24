@@ -33,19 +33,19 @@ Rank: **A** build first, **B** good value, **C** later or only if cheap. "Maps t
 
 ### 1. Library song rows (A) — `components/Library.svelte`
 
-| Item                                     | Maps to                                           | Gap                                                          |
-| ---------------------------------------- | ------------------------------------------------- | ------------------------------------------------------------ |
-| Open                                     | `app.open(e)`                                     | none                                                         |
-| Rename                                   | `startRename` → `app.renameSong`                  | hover/dblclick only; hidden for demos                        |
-| Duplicate                                | `copyExampleToEdit` (demos), `newSong` copy logic | no "duplicate" for imported/Claude songs; **missing, small** |
-| Song info…                               | `app.songInfoOpen`                                | only reachable in edit mode today                            |
-| History…                                 | `app.openHistory`                                 | only global action                                           |
-| Export… (every song: own, shared, demos) | `app.openExport`                                  | none                                                         |
-| Share as .fretline…                      | `app.openShare`                                   | Share button                                                 |
-| Make shared                              | `shared.makeShared`                               | Make shared button                                           |
-| Reveal in folder                         | `backend.reveal` (used for exports)               | **missing for songs**, Tauri only; hide on web               |
-| Copy tags / Edit tags…                   | `app.toggleTag` is filter only                    | **missing**: no per-song tag editing UI at all               |
-| Remove                                   | `app.removeSong` (+ Undo toast)                   | × button                                                     |
+| Item | Maps to | Gap |
+|---|---|---|
+| Open | `app.open(e)` | none |
+| Rename | `startRename` → `app.renameSong` | hover/dblclick only; hidden for demos |
+| Duplicate | `copyExampleToEdit` (demos), `newSong` copy logic | no "duplicate" for imported/Claude songs; **missing, small** |
+| Song info… | `app.songInfoOpen` | only reachable in edit mode today |
+| History… | `app.openHistory` | only global action |
+| Export… (every song: own, shared, demos) | `app.openExport` | none |
+| Share as .fretline… | `app.openShare` | Share button |
+| Make shared | `shared.makeShared` | Make shared button |
+| Reveal in folder | `backend.reveal` (used for exports) | **missing for songs**, Tauri only; hide on web |
+| Copy tags / Edit tags… | `app.toggleTag` is filter only | **missing**: no per-song tag editing UI at all |
+| Remove | `app.removeSong` (+ Undo toast) | × button |
 
 Demo songs: Open, Make a copy to edit, Hide example songs (`settings.library.showExamples`).
 Right-click on the list background: Import…, New song, Sort by ▸, Show example songs.
@@ -62,7 +62,6 @@ Click-to-seek in view mode is alphaTab's; edit-mode pointer handling is in `Scor
 **View mode, on a bar (A):** Play from here, Loop this bar, Set loop start here (`setLoopStart`), Set loop end here (`setLoopEnd`), Clear loop (**missing**: no UI to clear a loop, noted in ui-redesign), Add note to bar (shared songs, `NotesDialog`), Edit this bar (enters Edit mode with caret there, **small**).
 
 **Edit mode, on a note/beat (A):**
-
 - Clipboard: Cut, Copy, Paste, Duplicate selection (`Ctrl+X/C/V/D`, palette).
 - Transpose ▸ semitone up/down, octave up/down (`Ctrl+↑/↓`, `+Shift`).
 - Move to string above/below (`Alt+↑/↓`).
@@ -70,7 +69,7 @@ Click-to-seek in view mode is alphaTab's; edit-mode pointer handling is in `Scor
 - Techniques ▸ hammer, pull, slide, vibrato, palm mute, … (`H/P/S/V/…`, toolbar row); Bend… (`Shift+B`, `BendPicker`); Dead note, Rest.
 - Delete note, Delete beat (`Del`, `Shift+Del`); Properties… (`Enter`, inspector; chord, pick, dynamic, text).
 - Loop selection (`Ctrl+L`), Play from here, Ask Claude about selection (`Ctrl+Shift+C`).
-  Gap: technique keys are not in `editCommandFor`'s shift branch (toolbar only), so the menu is the first discoverable path with keyboard users via Menu key. Menu items run the same `EditCommand`s, no new logic.
+Gap: technique keys are not in `editCommandFor`'s shift branch (toolbar only), so the menu is the first discoverable path with keyboard users via Menu key. Menu items run the same `EditCommand`s, no new logic.
 
 **Edit mode, on a bar (A):** Insert bar before/after (`Ctrl+Ins`, `Ctrl+Shift+Ins`), Duplicate bar (no key today, add one when adding the menu), Delete bar (`Ctrl+Del`), Tempo…, Time signature…, Marker/section start…, Select bar (`Ctrl+A`), Harmonize this bar/selection… (only if `display.harmonize`; maps to `HarmonizeDialog` with the selection preset).
 
@@ -146,15 +145,15 @@ Same component, same registry. Differences: Reveal in folder, Show in folder and
 
 ## Build plan
 
-| Slice | Content                                                                                                                                                                            | Effort                       |
-| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
-| CM0   | `ContextMenu.svelte`, open/close store, positioning, roles, keyboard, data-own-keys, native-menu policy, Menu/Shift+F10 key, long-press helper, unit tests for item model, axe e2e | M (1.5–2 days)               |
-| CM1   | Library rows + list background + demo rows; add Duplicate, Reveal, per-song tags (tags UI is the only new feature)                                                                 | S–M (1 day, +0.5 for tags)   |
-| CM2   | Takes menu (+ keyboard-reachable rename) and Tracks rows                                                                                                                           | S (1 day)                    |
-| CM3   | Section chips + bars in view mode (loop start/end, clear loop, play from here)                                                                                                     | S (1 day)                    |
-| CM4   | Edit-mode note/selection/bar menus from `EDIT_HELP`; duplicate-bar key; selection-aware target logic                                                                               | M (1.5 days)                 |
-| CM5   | Shared rows, transport/top bar menus, fretboard view menu                                                                                                                          | S (1 day)                    |
-| CM6   | Phone: "⋯" affordance, bottom-sheet rendering, long-press QA on a real device                                                                                                      | S (0.5–1 day, needs a phone) |
+| Slice | Content | Effort |
+|---|---|---|
+| CM0 | `ContextMenu.svelte`, open/close store, positioning, roles, keyboard, data-own-keys, native-menu policy, Menu/Shift+F10 key, long-press helper, unit tests for item model, axe e2e | M (1.5–2 days) |
+| CM1 | Library rows + list background + demo rows; add Duplicate, Reveal, per-song tags (tags UI is the only new feature) | S–M (1 day, +0.5 for tags) |
+| CM2 | Takes menu (+ keyboard-reachable rename) and Tracks rows | S (1 day) |
+| CM3 | Section chips + bars in view mode (loop start/end, clear loop, play from here) | S (1 day) |
+| CM4 | Edit-mode note/selection/bar menus from `EDIT_HELP`; duplicate-bar key; selection-aware target logic | M (1.5 days) |
+| CM5 | Shared rows, transport/top bar menus, fretboard view menu | S (1 day) |
+| CM6 | Phone: "⋯" affordance, bottom-sheet rendering, long-press QA on a real device | S (0.5–1 day, needs a phone) |
 
 CM0 plus CM1 is the smallest slice that is visibly useful. Order after that: CM4 (highest daily-use value for editing), CM2, CM3, CM5, CM6. Total about 8–9 working days of agent time if all slices ship. Each slice is its own PR with an e2e test (right-click → item → effect, Esc returns focus) and an update to `docs/07` and the shortcut cheat sheet.
 

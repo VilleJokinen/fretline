@@ -8,7 +8,7 @@ A shared song lives in a **room** on the sync server. Today anyone with the serv
 
 ## What stays the same
 
-- **Device keys.** Each device still holds a room key (32 random bytes, stored hashed). The WebSocket `hello`, takes and every room call keep using it. The account is how a device _gets_ a key, not a replacement for it.
+- **Device keys.** Each device still holds a room key (32 random bytes, stored hashed). The WebSocket `hello`, takes and every room call keep using it. The account is how a device *gets* a key, not a replacement for it.
 - **The live protocol.** No change to ops, batches, snapshots, presence, notes or takes.
 - **Claude's edits (MCP).** The MCP server edits the local app's copy of the open shared song; the app sends the ops with its device key, stamped as "Claude (yours)" ([docs/22](22-shared-projects.md#claude-as-a-collaborator-mcp)). Nothing in that path touches the account, so it keeps working, offline sign-out included. Two consequences, both intended: signing out of the account on a device does not stop that device's rooms (or Claude) from working; **Sign out everywhere** and **Delete account** do, because they revoke the account's device keys in every room.
 - **Self-hosted servers without accounts.** A server with no `ACCOUNTS` database (or no signing key) behaves exactly as today, `CREATE_TOKEN` included. Nothing in D3 is required to run your own server.
@@ -74,11 +74,11 @@ The same happens when a room is deleted by its owner.
 
 The room's state follows its owner's Bands (`bands_until` plus 7 days' grace):
 
-| State         | Who                                                                | What works                                                                                                                                                                                                               |
-| ------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Active        | Owner has Bands                                                    | Everything                                                                                                                                                                                                               |
+| State | Who | What works |
+|---|---|---|
+| Active | Owner has Bands | Everything |
 | **Read-only** | Owner's Bands lapsed, or an old room's grace ended without a claim | Every member can open, play, practise, **make a copy**, download takes and read notes and history. No edits, no new takes or notes, no new invites, no new members. Remove member, leave, transfer and delete still work |
-| Active again  | Owner renews, or the room is transferred to a member with Bands    | Everything, at once                                                                                                                                                                                                      |
+| Active again | Owner renews, or the room is transferred to a member with Bands | Everything, at once |
 
 - Nothing is deleted while a room is read-only. Deleting very old read-only rooms (say after 12 months, with warning mails) is not built: D4 caps cost with the band's recordings quota instead (apps/sync README, "Quotas").
 - **How the room knows.** The Worker reads the owner's entitlement from D1 on every call and passes `X-Room-Writable: 0|1` to the room, after removing any such header from the client, like `X-Account`. A WebSocket gets the state when it connects; a lapse takes effect at the next reconnect. The server answers a write in a read-only room with a `reject` whose reason the app shows ("This band's subscription has ended. You can still play and copy its songs.").
@@ -88,14 +88,14 @@ The room's state follows its owner's Bands (`bands_until` plus 7 days' grace):
 
 On top of docs/28's mail limits, counted in D1's `rate` table:
 
-| What                                 | Limit                                     | Why                                                                                             |
-| ------------------------------------ | ----------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Rooms made                           | 10 a day per account                      | Stops a script from filling storage under one Bands account (real quotas are D4)                |
-| Rooms owned                          | 100 per account                           | Same                                                                                            |
-| Invites made                         | 30 a day per room (and 20 open, as now)   | Stops invite spam from one room                                                                 |
-| Joins                                | 20 an hour per account, 30 an hour per IP | Invite tokens are 32 random bytes, so guessing is hopeless; this limits abuse with leaked links |
-| Failed joins (bad or used-up invite) | 30 an hour per IP                         | Same                                                                                            |
-| New-device keys                      | 50 a day per account                      | A sign-in fetches one key per room                                                              |
+| What | Limit | Why |
+|---|---|---|
+| Rooms made | 10 a day per account | Stops a script from filling storage under one Bands account (real quotas are D4) |
+| Rooms owned | 100 per account | Same |
+| Invites made | 30 a day per room (and 20 open, as now) | Stops invite spam from one room |
+| Joins | 20 an hour per account, 30 an hour per IP | Invite tokens are 32 random bytes, so guessing is hopeless; this limits abuse with leaked links |
+| Failed joins (bad or used-up invite) | 30 an hour per IP | Same |
+| New-device keys | 50 a day per account | A sign-in fetches one key per room |
 
 Over a limit: `429` with a plain message. Rooms keep their existing limits (32 members, 200 songs, message rates).
 

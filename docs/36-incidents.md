@@ -15,17 +15,17 @@ This page is public. Never write real incidents, names, addresses or account ids
 5. **Ask one question every time: did personal data leak, change or vanish?** If yes or maybe, also follow [Personal data breach](#personal-data-breach).
 6. Tell users when it affects them, with the [templates](#templates). Short and true beats complete.
 
-| What you see                                                        | Go to                                         |
-| ------------------------------------------------------------------- | --------------------------------------------- |
-| Uptime alert, shared songs offline for everyone                     | [Server down](#server-down)                   |
-| Errors started right after a deploy                                 | [Bad deploy](#bad-deploy)                     |
-| Songs, takes or accounts missing                                    | [Data loss](#data-loss)                       |
-| A key or token ended up somewhere it shouldn't                      | [Leaked secret](#leaked-secret)               |
-| "Someone is in my account"                                          | [Account takeover](#account-takeover)         |
+| What you see | Go to |
+|---|---|
+| Uptime alert, shared songs offline for everyone | [Server down](#server-down) |
+| Errors started right after a deploy | [Bad deploy](#bad-deploy) |
+| Songs, takes or accounts missing | [Data loss](#data-loss) |
+| A key or token ended up somewhere it shouldn't | [Leaked secret](#leaked-secret) |
+| "Someone is in my account" | [Account takeover](#account-takeover) |
 | Data visible to the wrong person, or a stranger mails you your data | [Personal data breach](#personal-data-breach) |
-| A mail with the subject "Content report"                            | [Content report](#content-report)             |
-| "I paid but don't have Pro"                                         | [Payment webhook](#payment-webhook-failing)   |
-| Errors 1027 or 429, a cost alert, "recordings are full"             | [Hosting limits](#hosting-limits)             |
+| A mail with the subject "Content report" | [Content report](#content-report) |
+| "I paid but don't have Pro" | [Payment webhook](#payment-webhook-failing) |
+| Errors 1027 or 429, a cost alert, "recordings are full" | [Hosting limits](#hosting-limits) |
 
 ### Prepare now
 
@@ -88,13 +88,13 @@ This page is public. Never write real incidents, names, addresses or account ids
 
 **Fix:** the [Restore runbook](../apps/sync/README.md#restore-runbook), smallest step first.
 
-| Lost                             | Use                                                                                                                           |
-| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Edits or songs in one room       | Step 1, rewind the room                                                                                                       |
-| A deleted room                   | Step 2, restore its snapshot                                                                                                  |
-| Accounts or purchases            | Step 3. It undoes everything since, purchases too: redeliver those in Polar, and delete again the accounts deleted in between |
-| Everything                       | Step 4                                                                                                                        |
-| A take's audio or a cloud backup | No copy on the server. Ask whoever recorded it: the original is usually still in their app                                    |
+| Lost | Use |
+|---|---|
+| Edits or songs in one room | Step 1, rewind the room |
+| A deleted room | Step 2, restore its snapshot |
+| Accounts or purchases | Step 3. It undoes everything since, purchases too: redeliver those in Polar, and delete again the accounts deleted in between |
+| Everything | Step 4 |
+| A take's audio or a cloud backup | No copy on the server. Ask whoever recorded it: the original is usually still in their app |
 
 **Check:** open the room and compare with what the user expects; smoke test; `upkeep` for a fresh snapshot.
 
@@ -111,19 +111,19 @@ This page is public. Never write real incidents, names, addresses or account ids
 3. Save the logs since the leak: they are kept for at most 7 days ([Workers Logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/)).
 4. Work out what it could reach, from the table.
 
-| Secret                                                                      | Whoever has it can                                                                                                                       | Replace                                                                                                                                                                                                              | Then look for                                                                                                                                                             |
-| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Cloudflare login or API token                                               | Everything: read, change and delete all data and every secret                                                                            | Change the password, end other sessions, delete API tokens (My Profile → API Tokens), then rotate all four secrets below                                                                                             | Audit log: new tokens, members, deploys. **Treat as a breach of all data**                                                                                                |
-| `ADMIN_TOKEN`                                                               | Read any account and room whose email or id they know, grant or remove plans, sign out or delete accounts, remove songs, restore rooms   | README                                                                                                                                                                                                               | Log lines `admin …` you didn't cause, requests to `/admin/`. **Treat as a breach** unless the logs show no use                                                            |
-| `RESEND_API_KEY`                                                            | Send mail in our name, use up the daily mail                                                                                             | README. Delete the old key at once: a short stop in sign-in mail is fine                                                                                                                                             | Resend → Logs: mail you didn't send. If any went out, warn its recipients about phishing                                                                                  |
-| `POLAR_WEBHOOK_SECRET`                                                      | Forge purchases: give or take away Pro and Bands. No personal data to read                                                               | README                                                                                                                                                                                                               | Purchases on the server that Polar doesn't know: `lookup` the accounts and compare. `revoke` ends all of an account's purchases of that plan, so `grant` a real one again |
-| `ENTITLEMENT_KEY`                                                           | Make certificates that unlock Pro in the app, offline. No access to accounts, rooms or data: the server checks its own database          | README, the leaked-key path. It needs an app release                                                                                                                                                                 | Nothing on the server                                                                                                                                                     |
-| `TAURI_SIGNING_PRIVATE_KEY` (and its password)                              | Sign a false app update. It reaches users only through the release files, so the GitHub login or the download bucket has to be taken too | Make a new pair ([12](12-dev-setup.md#updates)). Ship **one** release with the new public key in `tauri.conf.json`, signed with the old key: installed apps only accept that. Later ones are signed with the new key | Release files you didn't build                                                                                                                                            |
-| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` (release mirror, GitHub Actions) | Replace downloads in that bucket, if one is set up                                                                                       | Cloudflare → R2 → Manage API Tokens: delete, make a new one for that bucket only, update the GitHub secrets                                                                                                          | Compare the files with `SHA256SUMS` of the GitHub release                                                                                                                 |
-| GitHub login or token                                                       | Change the code and the releases, use the Actions secrets                                                                                | Change the password, end sessions, revoke tokens and keys, then replace the Actions secrets                                                                                                                          | Security log, new deploy keys, workflow changes, release files                                                                                                            |
-| Polar login or token                                                        | See customers and orders, refund, change the webhook                                                                                     | Change the password, revoke tokens, rotate the webhook secret                                                                                                                                                        | Polar has the payment data: tell them the same day                                                                                                                        |
-| Mailbox or domain registrar login                                           | Read support mail, take over sign-in to the other services                                                                               | First of all, before the others                                                                                                                                                                                      | Forwarding rules, DNS changes                                                                                                                                             |
-| One user's sign-in or room key                                              | That account or room                                                                                                                     | [Account takeover](#account-takeover)                                                                                                                                                                                |                                                                                                                                                                           |
+| Secret | Whoever has it can | Replace | Then look for |
+|---|---|---|---|
+| Cloudflare login or API token | Everything: read, change and delete all data and every secret | Change the password, end other sessions, delete API tokens (My Profile → API Tokens), then rotate all four secrets below | Audit log: new tokens, members, deploys. **Treat as a breach of all data** |
+| `ADMIN_TOKEN` | Read any account and room whose email or id they know, grant or remove plans, sign out or delete accounts, remove songs, restore rooms | README | Log lines `admin …` you didn't cause, requests to `/admin/`. **Treat as a breach** unless the logs show no use |
+| `RESEND_API_KEY` | Send mail in our name, use up the daily mail | README. Delete the old key at once: a short stop in sign-in mail is fine | Resend → Logs: mail you didn't send. If any went out, warn its recipients about phishing |
+| `POLAR_WEBHOOK_SECRET` | Forge purchases: give or take away Pro and Bands. No personal data to read | README | Purchases on the server that Polar doesn't know: `lookup` the accounts and compare. `revoke` ends all of an account's purchases of that plan, so `grant` a real one again |
+| `ENTITLEMENT_KEY` | Make certificates that unlock Pro in the app, offline. No access to accounts, rooms or data: the server checks its own database | README, the leaked-key path. It needs an app release | Nothing on the server |
+| `TAURI_SIGNING_PRIVATE_KEY` (and its password) | Sign a false app update. It reaches users only through the release files, so the GitHub login or the download bucket has to be taken too | Make a new pair ([12](12-dev-setup.md#updates)). Ship **one** release with the new public key in `tauri.conf.json`, signed with the old key: installed apps only accept that. Later ones are signed with the new key | Release files you didn't build |
+| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` (release mirror, GitHub Actions) | Replace downloads in that bucket, if one is set up | Cloudflare → R2 → Manage API Tokens: delete, make a new one for that bucket only, update the GitHub secrets | Compare the files with `SHA256SUMS` of the GitHub release |
+| GitHub login or token | Change the code and the releases, use the Actions secrets | Change the password, end sessions, revoke tokens and keys, then replace the Actions secrets | Security log, new deploy keys, workflow changes, release files |
+| Polar login or token | See customers and orders, refund, change the webhook | Change the password, revoke tokens, rotate the webhook secret | Polar has the payment data: tell them the same day |
+| Mailbox or domain registrar login | Read support mail, take over sign-in to the other services | First of all, before the others | Forwarding rules, DNS changes |
+| One user's sign-in or room key | That account or room | [Account takeover](#account-takeover) | |
 
 **Check:** the old value no longer works (the old `ADMIN_TOKEN` gets 404), the new one does, smoke test passes. Note how it leaked and close that way.
 
@@ -173,19 +173,19 @@ For the **people**, not for us. Look at: what kind of breach, how sensitive the 
 
 What the server holds:
 
-| Data                                                      | If a stranger gets it                                                     |
-| --------------------------------------------------------- | ------------------------------------------------------------------------- |
-| Email addresses, and that they use the app                | Phishing, spam. An address often is a name                                |
+| Data | If a stranger gets it |
+|---|---|
+| Email addresses, and that they use the app | Phishing, spam. An address often is a name |
 | Songs, notes, names of bandmates, recordings (voices too) | Private work and talk made public; embarrassment, stolen unreleased music |
-| Purchases (product, status, Polar id)                     | Low by itself; makes phishing convincing                                  |
-| Session tokens, room keys, sign-in codes                  | Stored only as hashes, so a copy of the database doesn't open accounts    |
-| Passwords, card numbers, addresses, IP addresses          | We don't have them                                                        |
+| Purchases (product, status, Polar id) | Low by itself; makes phishing convincing |
+| Session tokens, room keys, sign-in codes | Stored only as hashes, so a copy of the database doesn't open accounts |
+| Passwords, card numbers, addresses, IP addresses | We don't have them |
 
-| Risk     | Examples (starting points, not rulings)                                                                                                | Ombudsman     | The people                      | Log     |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------- | ------------------------------- | ------- |
-| Unlikely | An encrypted copy lost with its key safe; server down for hours, nothing lost; a secret leaked and the logs show it was never used     | No            | No                              | **Yes** |
-| Some     | A list of email addresses got out; one export sent to the wrong person; a room's content seen by an outsider; recordings lost for good | **Yes, 72 h** | Not required; often still right | **Yes** |
-| High     | Private recordings or notes made public with names; accounts taken over; a list of addresses already used for phishing                 | **Yes, 72 h** | **Yes, without undue delay**    | **Yes** |
+| Risk | Examples (starting points, not rulings) | Ombudsman | The people | Log |
+|---|---|---|---|---|
+| Unlikely | An encrypted copy lost with its key safe; server down for hours, nothing lost; a secret leaked and the logs show it was never used | No | No | **Yes** |
+| Some | A list of email addresses got out; one export sent to the wrong person; a room's content seen by an outsider; recordings lost for good | **Yes, 72 h** | Not required; often still right | **Yes** |
+| High | Private recordings or notes made public with names; accounts taken over; a list of addresses already used for phishing | **Yes, 72 h** | **Yes, without undue delay** | **Yes** |
 
 The law's default is to notify: you may skip it only when a risk is **unlikely**, and you have to be able to show why. In doubt, notify. Write the reasoning in the log either way.
 
@@ -265,13 +265,13 @@ Someone says a song or recording infringes their copyright or is illegal. What w
 1. See which one: Cloudflare → the account's Usage page, and Resend → Usage.
 2. Ordinary growth or one caller? Metrics by route: a sudden jump on one route is probably abuse or a loop in our own app.
 
-| Limit                                                                                                                                                               | What users see                                                                                                                                                                                                                                                                                                    | Fix                                                                                                                                                   |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Workers Free, [100,000 requests a day](https://developers.cloudflare.com/workers/platform/limits/) (error 1027); Durable Objects and D1 have their own daily limits | Shared songs and sign-in stop until 00:00 UTC                                                                                                                                                                                                                                                                     | Switch to Workers Paid: at once, and nothing moves                                                                                                    |
-| Cost alert on Workers Paid                                                                                                                                          | Nothing, it keeps running                                                                                                                                                                                                                                                                                         | Find the product. Growth: raise the alerts. A loop: roll back. Attack: a Cloudflare rate limiting rule on the route. Don't set a blocking spend limit |
-| Sign-in mail: `MAIL_PER_DAY` and Resend's own daily quota                                                                                                           | First new addresses (two thirds of the day): everyone at the code step reads "Sign-in emails are nearly used up for today", and only people with an account or a purchase are mailed. Then everyone: "The server can’t send more codes today". People already signed in notice nothing. Starts again at 00:00 UTC | [Sign-in mail runs out](#sign-in-mail-runs-out)                                                                                                       |
-| A band's recordings, `TAKES_QUOTA_GB`                                                                                                                               | The app says the band's recordings are full                                                                                                                                                                                                                                                                       | Works as intended. More for one band: [Quotas](../apps/sync/README.md#quotas-d4)                                                                      |
-| R2 storage                                                                                                                                                          | Nothing                                                                                                                                                                                                                                                                                                           | It only costs money. Check that the backups bucket's 35-day rule exists                                                                               |
+| Limit | What users see | Fix |
+|---|---|---|
+| Workers Free, [100,000 requests a day](https://developers.cloudflare.com/workers/platform/limits/) (error 1027); Durable Objects and D1 have their own daily limits | Shared songs and sign-in stop until 00:00 UTC | Switch to Workers Paid: at once, and nothing moves |
+| Cost alert on Workers Paid | Nothing, it keeps running | Find the product. Growth: raise the alerts. A loop: roll back. Attack: a Cloudflare rate limiting rule on the route. Don't set a blocking spend limit |
+| Sign-in mail: `MAIL_PER_DAY` and Resend's own daily quota | First new addresses (two thirds of the day): everyone at the code step reads "Sign-in emails are nearly used up for today", and only people with an account or a purchase are mailed. Then everyone: "The server can’t send more codes today". People already signed in notice nothing. Starts again at 00:00 UTC | [Sign-in mail runs out](#sign-in-mail-runs-out) |
+| A band's recordings, `TAKES_QUOTA_GB` | The app says the band's recordings are full | Works as intended. More for one band: [Quotas](../apps/sync/README.md#quotas-d4) |
+| R2 storage | Nothing | It only costs money. Check that the backups bucket's 35-day rule exists |
 
 ### Sign-in mail runs out
 
@@ -340,9 +340,9 @@ We are sorry. Questions: <support address>, <name>. You can also contact the Dat
 
 One row per breach, notified or not. Private, kept with its evidence.
 
-| No.       | Became aware | Happened    | What happened and why | People and data (kinds, numbers) | Effects | Risk and reasoning                  | Stopped and fixed | Ombudsman (when, reference, or why not) | People told (when, how, or why not) | Closed |
-| --------- | ------------ | ----------- | --------------------- | -------------------------------- | ------- | ----------------------------------- | ----------------- | --------------------------------------- | ----------------------------------- | ------ |
-| [2027-01] | [date, time] | [from – to] | […]                   | […]                              | […]     | [unlikely / some / high, because …] | […]               | […]                                     | […]                                 | [date] |
+| No. | Became aware | Happened | What happened and why | People and data (kinds, numbers) | Effects | Risk and reasoning | Stopped and fixed | Ombudsman (when, reference, or why not) | People told (when, how, or why not) | Closed |
+|---|---|---|---|---|---|---|---|---|---|---|
+| [2027-01] | [date, time] | [from – to] | […] | […] | […] | [unlikely / some / high, because …] | […] | […] | […] | [date] |
 
 ### Post-incident note
 

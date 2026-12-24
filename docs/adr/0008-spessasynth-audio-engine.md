@@ -13,12 +13,12 @@ Add [SpessaSynth](https://github.com/spessasus/spessasynth_lib) (`spessasynth_li
 
 ## Alternatives considered
 
-| Option                                           | Pros                                                                                      | Cons                                                                                                                           |
-| ------------------------------------------------ | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| SpessaSynth via external media (chosen)          | Live per-channel outputs; full SF2 (modulators, SF3, reverb/chorus); native playback rate | +1.3 MB of JS (loaded only when on); transport, metronome and count-in are ours to keep in sync; two seek quirks worked around |
-| Pre-rendered stems (`api.exportAudio` per track) | Stays on alphaSynth                                                                       | ~0.38 MB RAM per second per stem; every speed change and edit re-renders                                                       |
-| Fork alphaSynth's worklet for multiple outputs   | Single engine                                                                             | Fork to maintain on every alphaTab upgrade                                                                                     |
-| Wait for alphaTab upstream                       | No work                                                                                   | Nothing planned in 1.10                                                                                                        |
+| Option | Pros | Cons |
+|---|---|---|
+| SpessaSynth via external media (chosen) | Live per-channel outputs; full SF2 (modulators, SF3, reverb/chorus); native playback rate | +1.3 MB of JS (loaded only when on); transport, metronome and count-in are ours to keep in sync; two seek quirks worked around |
+| Pre-rendered stems (`api.exportAudio` per track) | Stays on alphaSynth | ~0.38 MB RAM per second per stem; every speed change and edit re-renders |
+| Fork alphaSynth's worklet for multiple outputs | Single engine | Fork to maintain on every alphaTab upgrade |
+| Wait for alphaTab upstream | No work | Nothing planned in 1.10 |
 
 ## Consequences
 

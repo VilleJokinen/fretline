@@ -2,12 +2,12 @@
 
 The top bar and the bottom dock are rebuilt in one clear order. The tab lies on one card. View, zoom and Focus move to a small control on the tab.
 
-|        |                                                                           |
-| ------ | ------------------------------------------------------------------------- |
-| Needs  | [3](03-part-colours.md)                                                   |
-| Size   | large                                                                     |
+| | |
+|---|---|
+| Needs | [3](03-part-colours.md) |
+| Size | large |
 | Target | [play](img/play.webp), [small](img/small.webp), [states](img/states.webp) |
-| Today  | `02-play-page`, `07-small-1024`                                           |
+| Today | `02-play-page`, `07-small-1024` |
 
 ![Target: play](img/play.webp)
 

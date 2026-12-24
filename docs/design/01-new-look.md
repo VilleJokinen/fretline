@@ -2,12 +2,12 @@
 
 The whole app gets the new colours, typeface, icons, buttons, sliders and windows at once. Nothing moves.
 
-|        |                                                                                                                                                                                              |
-| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Needs  | [0](00-rules-and-pictures.md)                                                                                                                                                                |
-| Size   | large, mostly mechanical                                                                                                                                                                     |
+| | |
+|---|---|
+| Needs | [0](00-rules-and-pictures.md) |
+| Size | large, mostly mechanical |
 | Target | [m1-play](img/m1-play.webp), [m1-settings](img/m1-settings.webp), [m1-edit](img/m1-edit.webp), [m1-tracks](img/m1-tracks.webp), [parts](img/parts.webp), [parts-light](img/parts-light.webp) |
-| Today  | `02-play-loop`, `05-settings-audio`, `03-own-edit-inspector`, `03-own-tracks-takes`                                                                                                          |
+| Today | `02-play-loop`, `05-settings-audio`, `03-own-edit-inspector`, `03-own-tracks-takes` |
 
 ![Target: m1-play](img/m1-play.webp)
 

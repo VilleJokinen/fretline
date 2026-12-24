@@ -1,6 +1,6 @@
 # Clip 2: Record your part (a take over the song)
 
-**Length:** 40 s · **Message:** plug in, press record, play along with the song; your take replaces the synth guitar and lines up with the band. · **Pitch line:** _Record your part._
+**Length:** 40 s · **Message:** plug in, press record, play along with the song; your take replaces the synth guitar and lines up with the band. · **Pitch line:** *Record your part.*
 
 ## Setup
 
@@ -18,14 +18,14 @@ Desktop app only (the browser version has no recording). One camera angle is opt
 
 ## Shot list
 
-| Time      | Screen                                                                            | Action (exact)                                                                                                                                                                                              | Caption                               | Voice-over (optional)                                   |
-| --------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- | ------------------------------------------------------- |
-| 0:00–0:04 | Camera: guitar cable into the interface, or the screen with the song in Play mode | —                                                                                                                                                                                                           | **Plug in your guitar.**              | "Plug in."                                              |
-| 0:04–0:10 | Screen, Tracks tab                                                                | Press **R** (Tracks opens). The Guitar row is armed (●). Play a chord: the input meter jumps.                                                                                                               | **Pick the track. Check your level.** | "Pick your track. There's your signal."                 |
-| 0:10–0:26 | Screen                                                                            | Press **Shift+R**. Count-in clicks, the song starts from bar 1 with drums and bass, the tab cursor moves, you play the Intro and Verse along (16 s at 118 BPM ≈ 8 bars). At 0:26 press **Shift+R** to stop. | **Press record. Play along.**         | "Hit record and play along with the band."              |
-| 0:26–0:30 | Screen                                                                            | The new take appears as a lane under **Guitar**, active. Hover it for a beat.                                                                                                                               | **Your take, in the song.**           |                                                         |
-| 0:30–0:34 | Screen                                                                            | **Space** from bar 1: your recorded guitar plays with the drums and bass instead of the synth guitar.                                                                                                       | **Hear yourself with the band.**      | "And there it is, with the band, instead of the synth." |
-| 0:34–0:40 | End card                                                                          |                                                                                                                                                                                                             | _{{PRODUCT}} · Record your part._     |                                                         |
+| Time | Screen | Action (exact) | Caption | Voice-over (optional) |
+|---|---|---|---|---|
+| 0:00–0:04 | Camera: guitar cable into the interface, or the screen with the song in Play mode | — | **Plug in your guitar.** | "Plug in." |
+| 0:04–0:10 | Screen, Tracks tab | Press **R** (Tracks opens). The Guitar row is armed (●). Play a chord: the input meter jumps. | **Pick the track. Check your level.** | "Pick your track. There's your signal." |
+| 0:10–0:26 | Screen | Press **Shift+R**. Count-in clicks, the song starts from bar 1 with drums and bass, the tab cursor moves, you play the Intro and Verse along (16 s at 118 BPM ≈ 8 bars). At 0:26 press **Shift+R** to stop. | **Press record. Play along.** | "Hit record and play along with the band." |
+| 0:26–0:30 | Screen | The new take appears as a lane under **Guitar**, active. Hover it for a beat. | **Your take, in the song.** | |
+| 0:30–0:34 | Screen | **Space** from bar 1: your recorded guitar plays with the drums and bass instead of the synth guitar. | **Hear yourself with the band.** | "And there it is, with the band, instead of the synth." |
+| 0:34–0:40 | End card | | *{{PRODUCT}} · Record your part.* | |
 
 ## Check before recording
 

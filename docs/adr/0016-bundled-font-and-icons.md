@@ -19,26 +19,26 @@ Both licences go into the app's notices.
 
 ### What it adds
 
-|                                   | Size                                 |
-| --------------------------------- | ------------------------------------ |
-| Schibsted Grotesk, Latin          | 46.8 KB WOFF2                        |
-| Schibsted Grotesk, Latin Extended | 20.9 KB WOFF2                        |
-| One Phosphor icon                 | 0.3 to 0.4 KB SVG before compression |
+| | Size |
+|---|---|
+| Schibsted Grotesk, Latin | 46.8 KB WOFF2 |
+| Schibsted Grotesk, Latin Extended | 20.9 KB WOFF2 |
+| One Phosphor icon | 0.3 to 0.4 KB SVG before compression |
 
 The fonts are files of their own and do not count towards the start JavaScript. The icons do: the start bundle is close to its limit (271.3 of 271.7 KB allowed, gzipped, on 23 December 2026), so an icon that only a window or a menu needs is loaded with that window or menu.
 
 ## Alternatives considered
 
-| Option                                    | Pros                          | Cons                                                                                      |
-| ----------------------------------------- | ----------------------------- | ----------------------------------------------------------------------------------------- |
-| Keep the system's typeface                | Nothing to download           | A different look on every system; text widths in the score differ too; nothing of our own |
-| Hanken Grotesk, Onest, Host Grotesk (OFL) | Clean, good figures           | Hard to tell from the default of many other apps                                          |
-| Atkinson Hyperlegible Next (OFL)          | Made for low vision           | The slashed zero is hard to tell from 8 on a small fret number                            |
-| Barlow, Sofia Sans Semi Condensed (OFL)   | Narrow, fits more in the dock | Thin at 12.5 px, tiring in longer texts                                                   |
-| Besley (OFL)                              | Has character                 | Serif figures are slower to read on a staff                                               |
-| Draw all icons ourselves                  | Exactly ours                  | About 80 icons in two styles to draw and keep consistent                                  |
-| Lucide (ISC), Tabler (MIT)                | Well made, small              | Filled forms show what is switched on: Lucide has none, Tabler only for part of its icons |
-| An icon font                              | One file                      | Every icon is loaded whether used or not; screen readers may read the characters          |
+| Option | Pros | Cons |
+|---|---|---|
+| Keep the system's typeface | Nothing to download | A different look on every system; text widths in the score differ too; nothing of our own |
+| Hanken Grotesk, Onest, Host Grotesk (OFL) | Clean, good figures | Hard to tell from the default of many other apps |
+| Atkinson Hyperlegible Next (OFL) | Made for low vision | The slashed zero is hard to tell from 8 on a small fret number |
+| Barlow, Sofia Sans Semi Condensed (OFL) | Narrow, fits more in the dock | Thin at 12.5 px, tiring in longer texts |
+| Besley (OFL) | Has character | Serif figures are slower to read on a staff |
+| Draw all icons ourselves | Exactly ours | About 80 icons in two styles to draw and keep consistent |
+| Lucide (ISC), Tabler (MIT) | Well made, small | Filled forms show what is switched on: Lucide has none, Tabler only for part of its icons |
+| An icon font | One file | Every icon is loaded whether used or not; screen readers may read the characters |
 
 ## Consequences
 

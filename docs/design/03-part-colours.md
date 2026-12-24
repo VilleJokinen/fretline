@@ -2,12 +2,12 @@
 
 Every part of the song has its colour on the map, on the tab, in the loop button and in the Tracks ruler. A box marks the notes to play now.
 
-|        |                                                          |
-| ------ | -------------------------------------------------------- |
-| Needs  | [1](01-new-look.md)                                      |
-| Size   | medium                                                   |
+| | |
+|---|---|
+| Needs | [1](01-new-look.md) |
+| Size | medium |
 | Target | [play](img/play.webp), [play-light](img/play-light.webp) |
-| Today  | `02-play-loop`, `06-light-play`                          |
+| Today | `02-play-loop`, `06-light-play` |
 
 ![Target: play](img/play.webp)
 

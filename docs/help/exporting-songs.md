@@ -14,14 +14,14 @@ The file goes to your export folder (**Settings → General → Exports**, norma
 
 ## Which file to pick
 
-| File                        | Good for                                                         | Keeps                                                                                   | Leaves out                                                                                |
-| --------------------------- | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| Guitar Pro (`.gp`)          | Guitar Pro 7 and later, and other tab programs                   | Notes, techniques, tunings, tempos, time signatures, repeats, section names, all tracks | Detailed bend curves are simplified. Key, tags, difficulty, practice notes and drum flams |
-| MIDI (`.mid`)               | A DAW or notation program                                        | Every note as it plays, one track per instrument, tempos, time signatures               | The tab itself: strings, frets, technique marks, sections. Repeats are written out        |
-| alphaTex (`.atex`)          | alphaTab and programs built on it                                | The same as Guitar Pro, with exact bend curves                                          | Key, tags, difficulty, practice notes and drum flams                                      |
-| Song JSON (`.json`)         | Moving a song to another copy of Fretline, or keeping everything | Everything in the song                                                                  | Recordings                                                                                |
-| Original file               | Songs you imported from Guitar Pro, MusicXML or alphaTex         | The file you imported, unchanged                                                        |                                                                                           |
-| Fretline song (`.fretline`) | Sending a song with its recordings to someone who has Fretline   | The song, your takes and backing tracks                                                 |                                                                                           |
+| File | Good for | Keeps | Leaves out |
+|---|---|---|---|
+| Guitar Pro (`.gp`) | Guitar Pro 7 and later, and other tab programs | Notes, techniques, tunings, tempos, time signatures, repeats, section names, all tracks | Detailed bend curves are simplified. Key, tags, difficulty, practice notes and drum flams |
+| MIDI (`.mid`) | A DAW or notation program | Every note as it plays, one track per instrument, tempos, time signatures | The tab itself: strings, frets, technique marks, sections. Repeats are written out |
+| alphaTex (`.atex`) | alphaTab and programs built on it | The same as Guitar Pro, with exact bend curves | Key, tags, difficulty, practice notes and drum flams |
+| Song JSON (`.json`) | Moving a song to another copy of Fretline, or keeping everything | Everything in the song | Recordings |
+| Original file | Songs you imported from Guitar Pro, MusicXML or alphaTex | The file you imported, unchanged | |
+| Fretline song (`.fretline`) | Sending a song with its recordings to someone who has Fretline | The song, your takes and backing tracks | |
 
 You get the last one with **Share as .fretline…** in the same menu. The others are in the Export window, which shows the types that fit the song.
 

@@ -8,7 +8,7 @@ Import your own audio (a song, a stem, a loop), line it up with the tab, and pla
 
 - v1 is **offset only, at 100 % speed**. Time-stretch and tempo mapping come later.
 - The tab is **never rewritten** from audio.
-- **Several clips per song.** A third top-level view, _Backing tracks_, next to Player and Editor.
+- **Several clips per song.** A third top-level view, *Backing tracks*, next to Player and Editor.
 - Backing audio **is included** in `.fretline` bundles, together with takes.
 - Limits: **15 min and 200 MB per file**. Formats: MP3, WAV, FLAC, OGG (Vorbis), M4A (AAC).
 
@@ -21,34 +21,34 @@ library/<song id>/backing/          (shared/<id>/backing/ for a shared song)
 └─ 01JG….peaks        # waveform peaks cache
 ```
 
-Import (B1, `src-tauri/src/backing.rs`): the file is copied in 1 MB chunks into the backing folder under a temp name (from a path for the file picker, or in 4 MB pieces from the webview for a dropped file), then decoded once to check it and write the peaks (min/max of the mono mix per 256 frames, i8). Only then does it get its clip id. Errors come back as JSON with a code: `unsupported` (extension, container or codec), `too-large` (bytes, checked before copying), `too-long` (from the header when it has one, else while decoding), `damaged` (where decoding stopped; the staged file stays so _Keep the first m:ss_ can finish it with `keepPartial`). Temp files left by a crash are swept at start-up. The library watcher ignores the folder, and the folder moves to the trash and back with the song.
+Import (B1, `src-tauri/src/backing.rs`): the file is copied in 1 MB chunks into the backing folder under a temp name (from a path for the file picker, or in 4 MB pieces from the webview for a dropped file), then decoded once to check it and write the peaks (min/max of the mono mix per 256 frames, i8). Only then does it get its clip id. Errors come back as JSON with a code: `unsupported` (extension, container or codec), `too-large` (bytes, checked before copying), `too-long` (from the header when it has one, else while decoding), `damaged` (where decoding stopped; the staged file stays so *Keep the first m:ss* can finish it with `keepPartial`). Temp files left by a crash are swept at start-up. The library watcher ignores the folder, and the folder moves to the trash and back with the song.
 
 Clip (`src/backing/clips.ts`): `{ id, name, file, peaks, codec, sampleRate, channels, frames, durationMs, bytes, addedAt, offsetMs, trimInMs, trimOutMs, gainDb, fadeMs, repeat, mute, solo, volume, pan }`. It lives next to the song like `recordings/`, not in Song JSON, so the song file and its revisions are untouched.
 
 ## Milestones
 
-| Step                | Scope                                                                                                                               | Exit                                       |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| B0 spike            | Decode route, memory, alphaTab sync points                                                                                          | This section                               |
-| B1 import + storage | Rust: copy in chunks, validate type/size/duration, decode, write peaks; `clips.json`; error states; trash with the song             | cargo + bun tests per format and per error |
-| B2 playback         | Clips on the player's AudioContext with the takes' anchor estimator; mute/solo/volume/pan/gain/fade/trim/repeat; silent below 100 % | On the beat over 5 min, loop wrap and seek |
-| B3 view             | Top-level _Backing tracks_ view as in the mock                                                                                      | e2e at 1024×640                            |
-| B4 alignment        | Drag + snap, nudge, Mark beat, Tap along, Auto-detect first beat, grid error, undo                                                  | ±10 ms on test clips                       |
-| B5 export           | `Backing.wav` stem and part of `Mix.wav`                                                                                            | Lines up in a DAW                          |
-| B6 bundles          | Clips in `.fretline`; bundle import streamed through Rust first                                                                     | A 2 GB bundle imports                      |
-| B7 web              | File picker/drop, IndexedDB, `decodeAudioData`                                                                                      | Parity minus what the browser can't decode |
+| Step | Scope | Exit |
+|---|---|---|
+| B0 spike | Decode route, memory, alphaTab sync points | This section |
+| B1 import + storage | Rust: copy in chunks, validate type/size/duration, decode, write peaks; `clips.json`; error states; trash with the song | cargo + bun tests per format and per error |
+| B2 playback | Clips on the player's AudioContext with the takes' anchor estimator; mute/solo/volume/pan/gain/fade/trim/repeat; silent below 100 % | On the beat over 5 min, loop wrap and seek |
+| B3 view | Top-level *Backing tracks* view as in the mock | e2e at 1024×640 |
+| B4 alignment | Drag + snap, nudge, Mark beat, Tap along, Auto-detect first beat, grid error, undo | ±10 ms on test clips |
+| B5 export | `Backing.wav` stem and part of `Mix.wav` | Lines up in a DAW |
+| B6 bundles | Clips in `.fretline`; bundle import streamed through Rust first | A 2 GB bundle imports |
+| B7 web | File picker/drop, IndexedDB, `decodeAudioData` | Parity minus what the browser can't decode |
 
 ## B0 spike: results
 
 Measured on Linux (the cloud dev box), release build, a 15:00 stereo 44.1 kHz test file in each format. **Not yet measured on Windows** (Ville's PC); numbers there should be similar since neither path uses OS codecs, but confirm the M4A row in WebView2.
 
-| Format       | File   | Rust (symphonia 0.5, streaming) | Chromium `decodeAudioData`    |
-| ------------ | ------ | ------------------------------- | ----------------------------- |
-| WAV 16-bit   | 159 MB | 0.9 s, 3 MB peak RSS            | yes                           |
-| FLAC         | 71 MB  | 1.2 s, 4 MB                     | yes                           |
-| MP3 192k     | 22 MB  | 1.8 s, 4 MB                     | 1.9 s                         |
-| OGG Vorbis   | 15 MB  | 1.2 s, 4 MB                     | yes                           |
-| M4A AAC 192k | 22 MB  | 1.0 s, 4 MB                     | 1.7 s (Chrome build with AAC) |
+| Format | File | Rust (symphonia 0.5, streaming) | Chromium `decodeAudioData` |
+|---|---|---|---|
+| WAV 16-bit | 159 MB | 0.9 s, 3 MB peak RSS | yes |
+| FLAC | 71 MB | 1.2 s, 4 MB | yes |
+| MP3 192k | 22 MB | 1.8 s, 4 MB | 1.9 s |
+| OGG Vorbis | 15 MB | 1.2 s, 4 MB | yes |
+| M4A AAC 192k | 22 MB | 1.0 s, 4 MB | 1.7 s (Chrome build with AAC) |
 
 Accuracy against the WAV original, found by cross-correlation: FLAC bit-exact; Vorbis 34 dB SNR, MP3 26 dB (lossy codecs, as expected); AAC 39 dB.
 

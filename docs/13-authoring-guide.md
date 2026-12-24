@@ -98,7 +98,7 @@ When the user wants practice material (or you're responding to practice stats):
 
 - Isolate **one** problem: a chord change, a picking pattern, a string skip, a tapping figure.
 - 2–8 bars, looped via `repeat`. Short loops get more repetitions per minute.
-- Build in progression: version A (simplified) → version B (target) as separate sections, so the user can loop each one. Change **one thing** per step (the rhythm _or_ the notes _or_ the string crossing), and make each step harder than the one before.
+- Build in progression: version A (simplified) → version B (target) as separate sections, so the user can loop each one. Change **one thing** per step (the rhythm *or* the notes *or* the string crossing), and make each step harder than the one before.
 - Set `meta.practice`: `focus`, `startTempo`, `targetTempo`. If the user says what they can play now, start a little below that (about 90 %); otherwise about 60–70 % of target. If `meta.description` mentions a tempo step, make it match `stepPercent`.
 - Write `meta.description` as instructions: what to focus on, what "clean" sounds like, the fingering for the hard spot. Describe only what the notes actually do: check every fret, interval, fingering and pick direction you name against the tab. Mark `pick` directions where the picking changes (gallops, string skips).
 - Give the exercise a groove to play over (a drum track at least) unless the user asks for guitar only.
@@ -156,44 +156,31 @@ When the user asks you to review or improve a song, call `review_song` with its 
 
 ```json
 {
-  "format": "fretline.song",
-  "version": 1,
+  "format": "fretline.song", "version": 1,
   "meta": { "title": "Minimal", "author": "claude", "license": "original" },
-  "tempo": 100,
-  "timeSignature": [4, 4],
-  "tracks": [{ "id": "gtr", "name": "Guitar", "kind": "guitar", "tuning": ["E4", "B3", "G3", "D3", "A2", "E2"] }],
-  "sections": [
-    {
-      "id": "a",
-      "name": "A",
-      "bars": [
-        {
-          "tracks": {
-            "gtr": {
-              "beats": [
-                { "d": 4, "notes": [{ "s": 6, "f": 0 }] },
-                { "d": 4, "notes": [{ "s": 6, "f": 3 }] },
-                { "d": 4, "notes": [{ "s": 6, "f": 5 }] },
-                { "d": 4, "rest": true }
-              ]
-            }
-          }
-        }
-      ]
-    }
-  ]
+  "tempo": 100, "timeSignature": [4, 4],
+  "tracks": [{ "id": "gtr", "name": "Guitar", "kind": "guitar",
+               "tuning": ["E4","B3","G3","D3","A2","E2"] }],
+  "sections": [{ "id": "a", "name": "A", "bars": [
+    { "tracks": { "gtr": { "beats": [
+      { "d": 4, "notes": [{ "s": 6, "f": 0 }] },
+      { "d": 4, "notes": [{ "s": 6, "f": 3 }] },
+      { "d": 4, "notes": [{ "s": 6, "f": 5 }] },
+      { "d": 4, "rest": true }
+    ] } } }
+  ] }]
 }
 ```
 
 ## Common mistakes (and fixes)
 
-| Mistake                                    | Fix                                                              |
-| ------------------------------------------ | ---------------------------------------------------------------- |
-| Bar sums to 4.5 or 3.5                     | Recount. Usually an extra `d:8`, or a `d:4` that should be `d:8` |
-| Tuning written low → high                  | Reverse it: string 1 is the highest                              |
-| Triplets written as `d:8` without `tuplet` | Add `"tuplet": [3,2]` to all three                               |
-| 7-fret chord shapes                        | Re-voice, or move to another position                            |
-| Every note has `v` and `ac`                | Remove; use techniques sparingly                                 |
-| Same drum beat under every riff            | Kick follows the guitar rhythm; groove changes per section       |
-| Bass drones one note under chord changes   | Play each chord's root, with approach notes                      |
-| Drum track with 5 simultaneous pieces      | Max 4 (two hands, two feet)                                      |
+| Mistake | Fix |
+|---|---|
+| Bar sums to 4.5 or 3.5 | Recount. Usually an extra `d:8`, or a `d:4` that should be `d:8` |
+| Tuning written low → high | Reverse it: string 1 is the highest |
+| Triplets written as `d:8` without `tuplet` | Add `"tuplet": [3,2]` to all three |
+| 7-fret chord shapes | Re-voice, or move to another position |
+| Every note has `v` and `ac` | Remove; use techniques sparingly |
+| Same drum beat under every riff | Kick follows the guitar rhythm; groove changes per section |
+| Bass drones one note under chord changes | Play each chord's root, with approach notes |
+| Drum track with 5 simultaneous pieces | Max 4 (two hands, two feet) |

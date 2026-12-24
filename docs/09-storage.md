@@ -58,52 +58,36 @@ A UTF-8 byte order mark (Notepad adds one) is ignored when the app reads a JSON 
 
 ## Ownership
 
-| Path                                                             | Written by                                                           | Read by                         |
-| ---------------------------------------------------------------- | -------------------------------------------------------------------- | ------------------------------- |
-| `library/*/song.json`, `history/`                                | MCP server, app (import, migration, rename, track sound, tab editor) | both                            |
-| `library/*/view.json`                                            | app                                                                  | app; MCP server reads `goalBpm` |
-| `library/*/recordings/`                                          | app                                                                  | app                             |
-| `library/*/backing/`                                             | app                                                                  | app                             |
-| `stats/`                                                         | app                                                                  | both                            |
-| `runtime/app.json`                                               | app                                                                  | MCP server                      |
-| `runtime/commands/`                                              | MCP server                                                           | app (deletes after handling)    |
-| `runtime/shared/`                                                | app                                                                  | MCP server                      |
-| `runtime/mcp/`                                                   | MCP server                                                           | app (Settings → Claude)         |
-| `state/songSummaries.json`                                       | app                                                                  | app                             |
-| `settings.json`, `soundfonts/`, `logs/app.log`, `logs/crash.log` | app                                                                  | app (Report a problem)          |
-| `logs/mcp.log`                                                   | MCP server                                                           | user                            |
+| Path | Written by | Read by |
+|---|---|---|
+| `library/*/song.json`, `history/` | MCP server, app (import, migration, rename, track sound, tab editor) | both |
+| `library/*/view.json` | app | app; MCP server reads `goalBpm` |
+| `library/*/recordings/` | app | app |
+| `library/*/backing/` | app | app |
+| `stats/` | app | both |
+| `runtime/app.json` | app | MCP server |
+| `runtime/commands/` | MCP server | app (deletes after handling) |
+| `runtime/shared/` | app | MCP server |
+| `runtime/mcp/` | MCP server | app (Settings → Claude) |
+| `state/songSummaries.json` | app | app |
+| `settings.json`, `soundfonts/`, `logs/app.log`, `logs/crash.log` | app | app (Report a problem) |
+| `logs/mcp.log` | MCP server | user |
 
 Single-writer-per-file wherever possible. The one shared case (`song.json`) is guarded by `revision` ([05](05-mcp-server.md#concurrency)).
 
 ## Heartbeat (`runtime/app.json`)
 
 ```json
-{
-  "pid": 12345,
-  "version": "0.3.0",
-  "updatedAt": "2026-12-04T09:41:12Z",
-  "openSongId": "01JE8Q…",
-  "position": { "section": "riff", "bar": 1 },
-  "playing": true,
-  "practice": {
-    "speed": 0.75,
-    "loop": { "firstBar": 3, "lastBar": 6, "enabled": true },
-    "metronome": false,
-    "countIn": true,
-    "trainer": null
-  },
+{ "pid": 12345, "version": "0.3.0", "updatedAt": "2026-12-04T09:41:12Z",
+  "openSongId": "01JE8Q…", "position": { "section": "riff", "bar": 1 }, "playing": true,
+  "practice": { "speed": 0.75, "loop": { "firstBar": 3, "lastBar": 6, "enabled": true },
+                "metronome": false, "countIn": true, "trainer": null },
   "tracks": [{ "index": 0, "name": "Lead guitar", "mute": false, "solo": false, "volume": 1, "pan": 0, "reverb": 1 }],
   "reverb": 0.2,
-  "editor": {
-    "songId": "01JE8Q…",
-    "revision": 7,
-    "dirty": true,
-    "caret": { "trackId": "gtr", "bar": 2, "beat": 1, "string": 3 },
-    "selection": null
-  },
+  "editor": { "songId": "01JE8Q…", "revision": 7, "dirty": true,
+              "caret": { "trackId": "gtr", "bar": 2, "beat": 1, "string": 3 }, "selection": null },
   "mode": "edit",
-  "plan": { "gated": false, "pro": false }
-}
+  "plan": { "gated": false, "pro": false } }
 ```
 
 `practice` and `tracks` are `null` until a song is open. `practice.loop` bars are 1-based in played order; `trainer` is `{ speed }` while the speed trainer runs. `tracks` is the mixer; `index` is what the `mixer` command takes (`percussion: true` marks drum tracks).
@@ -117,15 +101,9 @@ Written every 2 s while running. Considered **stale** after 6 s. Deleted on clea
 ## Shared song (`runtime/shared/<id>.json`)
 
 ```json
-{
-  "v": 1,
-  "id": "shared-0123456789abcdef-AbC_-123xyZ0",
-  "title": "Friday jam",
-  "seq": 42,
-  "editable": true,
-  "song": { "format": "fretline.song", "version": 1 },
-  "updatedAt": "2026-12-04T09:41:12.000Z"
-}
+{ "v": 1, "id": "shared-0123456789abcdef-AbC_-123xyZ0", "title": "Friday jam", "seq": 42,
+  "editable": true, "song": { "format": "fretline.song", "version": 1 },
+  "updatedAt": "2026-12-04T09:41:12.000Z" }
 ```
 
 Written by the app (atomic, see above) while a shared song is open, and rewritten as it changes, at most every ~500 ms. `seq` is the song's version on the sync server; `editable` is false while offline or for viewers. `song` is the full Song JSON. `notes` lists the song's notes on bars (docs/22#notes): `{ id, bar (written bar, 1-based, null when deleted), track?, text, by (a name; "You" is the user), claude?, resolved? }`. The file is removed when the song closes and every such file is removed when the app quits. `claudeEdits` lists the outcomes of the latest `sharedEdit` commands that carried an `editId`, newest last (at most 10): `{ id (the editId), ok, message, at }`; absent before app 0.11.1. `claudeEdits` entries carry `drafted: true` when the edit went into a draft for review instead of to the band ([34](34-review-claude-edits.md)). While such a draft exists the file has `draft: { rev, song, bars, removedBars, other, edits, updatedAt }` (`song` stays the band's song); after it is accepted or discarded, `lastDraft: { outcome, at }`. The drafts themselves are kept by the app in its store (`sharedDrafts`, `sharedDraftsLast`), not in this file. The MCP server only reads it; to change the song it queues a `sharedEdit` command.
@@ -141,16 +119,8 @@ Written by the MCP server (from 0.11.0) when a Claude app connects, one file per
 ## Commands (`runtime/commands/<ulid>.json`)
 
 ```json
-{
-  "v": 1,
-  "cmd": "open",
-  "songId": "01JE8Q…",
-  "section": "chorus",
-  "bar": 1,
-  "loop": true,
-  "speed": 0.8,
-  "createdAt": "2026-12-04T09:41:10Z"
-}
+{ "v": 1, "cmd": "open", "songId": "01JE8Q…", "section": "chorus", "bar": 1,
+  "loop": true, "speed": 0.8, "createdAt": "2026-12-04T09:41:10Z" }
 ```
 
 - The app processes commands in ULID order, then deletes them.
@@ -176,27 +146,15 @@ The heartbeat's `openSongId` is null for the built-in demo songs, and `position.
   "version": 1,
   "theme": "system",
   "audio": { "soundFont": "default", "latencyOffsetMs": 0, "masterVolume": 0.9 },
-  "practice": {
-    "countIn": true,
-    "loopCountIn": "everyPass",
-    "grading": true,
-    "trainer": {
-      "startPercent": 60,
-      "targetPercent": 100,
-      "step": 5,
-      "advance": "afterNGood",
-      "n": 2,
-      "onBad": "hold",
-      "onTarget": "keep",
-    },
-  },
+  "practice": { "countIn": true, "loopCountIn": "everyPass", "grading": true,
+                "trainer": { "startPercent": 60, "targetPercent": 100, "step": 5, "advance": "afterNGood", "n": 2, "onBad": "hold", "onTarget": "keep" } },
   "display": { "zoom": 1.0, "defaultView": "page", "stringColorsInTab": false, "reducedMotion": false },
   "library": { "sort": "newest", "showExamples": true },
-  "tunings": [{ "name": "Drop C#", "strings": ["D#4", "A#3", "F#3", "C#3", "G#2", "C#2"] }],
+  "tunings": [ { "name": "Drop C#", "strings": ["D#4","A#3","F#3","C#3","G#2","C#2"] } ],
   "shortcuts": { "play": "Space", "loop": "KeyL" },
   "claude": { "defaultTuning": "Drop C#", "reviewSharedEdits": true },
   "updates": { "checkAtStartup": true, "skipVersion": null },
-  "profile": { "id": "k3v9x0q2m8r1t5ab", "name": "Ville", "color": "#e8a33d" },
+  "profile": { "id": "k3v9x0q2m8r1t5ab", "name": "Ville", "color": "#e8a33d" }
 }
 ```
 
@@ -207,26 +165,13 @@ The heartbeat's `openSongId` is null for the built-in demo songs, and `position.
 `state/songSummaries.json` (in the browser `fretline.songSummaries` in localStorage) holds the shape of every song, so that a list can show it without opening the files:
 
 ```jsonc
-{
-  "v": 1,
+{ "v": 1,
   "songs": {
-    "01JE8Q…": [
-      "7:48211:1798116844807", // stamp of the file it was made from
-      {
-        "parts": [
-          { "name": "Intro", "share": 0.08, "repeats": 1 },
-          { "name": "Verse", "share": 0.31, "repeats": 2 },
-        ], // in playing order; shares of the played time; times in a row
-        "key": "Em",
-        "tempo": 118,
-        "meter": [4, 4],
-        "bars": 48,
-        "lengthMs": 97627,
-      },
-    ],
-    "01JE8R…": ["2:96:1798116850000", null], // a file that can't be summed up: not tried again until it changes
-  },
-}
+    "01JE8Q…": ["7:48211:1798116844807",        // stamp of the file it was made from
+      { "parts": [{ "name": "Intro", "share": 0.08, "repeats": 1 }, { "name": "Verse", "share": 0.31, "repeats": 2 }],   // in playing order; shares of the played time; times in a row
+        "key": "Em", "tempo": 118, "meter": [4, 4], "bars": 48, "lengthMs": 97627 }],
+    "01JE8R…": ["2:96:1798116850000", null]    // a file that can't be summed up: not tried again until it changes
+  } }
 ```
 
 - **Made by** `summaryOf` in song-core (`summary.ts`) for Song JSON, and from the bars alphaTab plays for other files (`apps/desktop/src/library/summary.ts`). Parts and shares are those of the section map of the open song. Bars before the first section, and a file without sections, are a part with an empty name.
@@ -241,21 +186,20 @@ The heartbeat's `openSongId` is null for the built-in demo songs, and `position.
 - `settings.json`: same pattern, with a `settings.v<N>.bak` backup.
 
 The tab editor (ADR-0009) autosaves 1.5 s after the last edit, on leaving Edit mode and before another song opens. Each save is a new revision, but only the first save of an edit session writes `history/<rev>.json` (the song as it was before the session), so one session costs one of the 20 kept history entries. A save based on an old revision is refused (`E_CONFLICT`); the app then saves the user's edits on top, and the other version stays in `history/`. Before writing, the app runs song-core `compact()`: equal neighbouring beats that edits split apart merge back into `times` (a beat with a chord symbol starts a run but never joins one, since the chord prints on the first copy only), so a heavily edited song stays as small as Claude wrote it. The played timeline is unchanged.
-
 - `stats/*.jsonl`: events are versioned by shape. Readers ignore unknown event types, so stats never need migration.
 
 ## Song bundles
 
 A song is shared as one `.fretline` file (the **⋮** menu of a song in the library → Share as .fretline…). It is a zip:
 
-| Entry                                      | Content                                                                                                                                                                     |
-| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `bundle.json`                              | `{ "format": "fretline.bundle", "version": 1, "exportedAt", "song": { "file", "title", "artist?", "tags?" }, "takes": <count>, "backing": <clip count> }`                   |
-| `song.json` or `source.<ext>`              | The song file exactly as stored in the library (GP, MusicXML and alphaTex keep their original bytes).                                                                       |
-| `recordings/takes.json`                    | Optional: the takes index (offsets, active take per track, docs/16) of the takes ticked in the Share dialog. A track whose active take is left out falls back to the synth. |
-| `recordings/<take>.wav`                    | The audio of every take `takes.json` names.                                                                                                                                 |
-| `backing/clips.json`                       | Optional: the song's backing clips (offsets, trim, levels; docs/26).                                                                                                        |
-| `backing/<id>.<ext>`, `backing/<id>.peaks` | The original audio file of every clip, and its waveform peaks (optional: redrawn on import when missing).                                                                   |
+| Entry | Content |
+|---|---|
+| `bundle.json` | `{ "format": "fretline.bundle", "version": 1, "exportedAt", "song": { "file", "title", "artist?", "tags?" }, "takes": <count>, "backing": <clip count> }` |
+| `song.json` or `source.<ext>` | The song file exactly as stored in the library (GP, MusicXML and alphaTex keep their original bytes). |
+| `recordings/takes.json` | Optional: the takes index (offsets, active take per track, docs/16) of the takes ticked in the Share dialog. A track whose active take is left out falls back to the synth. |
+| `recordings/<take>.wav` | The audio of every take `takes.json` names. |
+| `backing/clips.json` | Optional: the song's backing clips (offsets, trim, levels; docs/26). |
+| `backing/<id>.<ext>`, `backing/<id>.peaks` | The original audio file of every clip, and its waveform peaks (optional: redrawn on import when missing). |
 
 The app writes it to the export folder (Settings → General → Exports, default `Downloads/Fretline`) as `<title>.fretline`, adding ` (2)` rather than replacing a file; the browser build downloads it. Entries are stored, not deflated: WAV barely compresses and the song file is small.
 

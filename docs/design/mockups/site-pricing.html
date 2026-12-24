@@ -1,69 +1,7 @@
-<!doctype html>
-<html lang="en">
-  <meta charset="utf-8" /><link rel="stylesheet" href="look.css" />
-  <script src="look.js"></script>
-  <script src="geo.js"></script>
-  <link rel="stylesheet" href="site.css" /><style>
-    body {
-      height: 1000px;
-    }
-    .pl3 {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 10px;
-      margin-top: 44px;
-    }
-    .pl3 > div {
-      background: var(--page);
-      border-radius: 18px;
-      padding: 28px 28px 30px;
-      display: flex;
-      flex-direction: column;
-    }
-    .pl3 h3 {
-      font-size: 22px;
-      font-weight: 700;
-    }
-    .pr {
-      font-size: 60px;
-      font-weight: 800;
-      letter-spacing: -0.03em;
-      line-height: 1;
-      margin: 18px 0 6px;
-    }
-    .pl3 p {
-      color: var(--dim);
-      font-size: 15.5px;
-      min-height: 48px;
-    }
-    .pl3 ul {
-      list-style: none;
-      padding: 0;
-      margin: 22px 0 0;
-      font-size: 15.5px;
-      line-height: 1.4;
-    }
-    .pl3 li {
-      display: flex;
-      gap: 11px;
-      margin-top: 11px;
-    }
-    .pl3 li i {
-      margin-top: 3px;
-    }
-    .pl3 .k {
-      width: 100%;
-      margin-top: 20px;
-    }
-  </style>
-  <body>
-    <script>
-      const li = (t) => `<li>${ic('check', 'bold')}<span>${t}</span></li>`;
-      document.body.innerHTML = `<div class="w"><header class="hd">${mark(40)}<b style="margin-left:-16px">Product</b><span class="sp"></span><a>Guide</a><a style="color:var(--ink)">Pricing</a><a>Help</a><a>Open in the browser</a><button class="k pri" style="height:42px;padding:0 18px">Download for Windows</button></header>
+<!doctype html><html lang="en"><meta charset="utf-8"><link rel="stylesheet" href="look.css"><script src="look.js"></script><script src="geo.js"></script><link rel="stylesheet" href="site.css"><style>body{height:1000px}.pl3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:44px}.pl3>div{background:var(--page);border-radius:18px;padding:28px 28px 30px;display:flex;flex-direction:column}.pl3 h3{font-size:22px;font-weight:700}.pr{font-size:60px;font-weight:800;letter-spacing:-.03em;line-height:1;margin:18px 0 6px}.pl3 p{color:var(--dim);font-size:15.5px;min-height:48px}.pl3 ul{list-style:none;padding:0;margin:22px 0 0;font-size:15.5px;line-height:1.4}.pl3 li{display:flex;gap:11px;margin-top:11px}.pl3 li i{margin-top:3px}.pl3 .k{width:100%;margin-top:20px}</style><body><script>
+const li=t=>`<li>${ic('check','bold')}<span>${t}</span></li>`;
+document.body.innerHTML=`<div class="w"><header class="hd">${mark(40)}<b style="margin-left:-16px">Product</b><span class="sp"></span><a>Guide</a><a style="color:var(--ink)">Pricing</a><a>Help</a><a>Open in the browser</a><button class="k pri" style="height:42px;padding:0 18px">Download for Windows</button></header>
 <h2 style="font-size:68px;margin-top:52px;max-width:1100px">Free to write and practise. <br>Pay once to record.</h2><p style="color:var(--dim);margin-top:18px;font-size:19px">Looping and slowing down are free in every plan, and no plan locks your songs.</p>
 <div class="pl3"><div><h3>Free</h3><div class="pr">€0</div><p>No account, no time limit.</p><button class="k big">Download free</button><ul>${li('Tab editor for guitar, bass, drums and keys')}${li('Opens Guitar Pro and MusicXML, exports Guitar Pro and MIDI')}${li('Loop, slow down, count in, speed trainer')}${li('Mixer with solo and mute for every track')}</ul></div>
 <div style="background:var(--ink);color:var(--on-ink);--dim:#54575d"><h3>Pro</h3><div class="pr">€24</div><p>Once. Launch price, later €29.</p><button class="k big" style="background:#17181a;color:#fff">Get Pro</button><ul>${li('Everything in Free')}${li('Record takes from your audio interface')}${li('Export the mix and each track as WAV')}${li('Turn a take into tab')}${li('Practice history: clean speed for every part')}</ul></div>
-<div><h3>Bands</h3><div class="pr">€36</div><p>A year for the whole band, or €4 a month. Bandmates join free.</p><button class="k big">Start a band</button><ul>${li('Write the same song live')}${li('Hear each other’s takes')}${li('Invite with a link, nothing to install')}${li('Cloud backup of your own songs')}</ul></div></div></div>`;
-    </script>
-  </body>
-</html>
+<div><h3>Bands</h3><div class="pr">€36</div><p>A year for the whole band, or €4 a month. Bandmates join free.</p><button class="k big">Start a band</button><ul>${li('Write the same song live')}${li('Hear each other’s takes')}${li('Invite with a link, nothing to install')}${li('Cloud backup of your own songs')}</ul></div></div></div>`</script></body></html>

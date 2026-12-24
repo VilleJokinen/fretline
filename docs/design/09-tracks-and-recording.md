@@ -2,12 +2,12 @@
 
 Recording becomes the main thing in Tracks. Lanes are quiet, the song's parts are the ruler, and the chosen take has its own panel.
 
-|        |                                                                         |
-| ------ | ----------------------------------------------------------------------- |
-| Needs  | [7](07-side-panel.md)                                                   |
-| Size   | large                                                                   |
-| Target | [tracks](img/tracks.webp), [states](img/states.webp)                    |
-| Today  | `03-own-tracks-empty`, `03-own-tracks-recording`, `03-own-tracks-takes` |
+| | |
+|---|---|
+| Needs | [7](07-side-panel.md) |
+| Size | large |
+| Target | [tracks](img/tracks.webp), [states](img/states.webp) |
+| Today | `03-own-tracks-empty`, `03-own-tracks-recording`, `03-own-tracks-takes` |
 
 ![Target: tracks](img/tracks.webp)
 

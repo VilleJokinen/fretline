@@ -2,12 +2,12 @@
 
 The app opens on a start page with your last song, all songs, your bands and this week's practice. In a song, the tab gets the full width.
 
-|        |                                                                                                                                             |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Needs  | [2](02-song-shapes.md), [4](04-top-bar-and-dock.md)                                                                                         |
-| Size   | large                                                                                                                                       |
+| | |
+|---|---|
+| Needs | [2](02-song-shapes.md), [4](04-top-bar-and-dock.md) |
+| Size | large |
 | Target | [home](img/home.webp), [home-light](img/home-light.webp), [home-first](img/home-first.webp), [songs](img/songs.webp), [band](img/band.webp) |
-| Today  | `01-first-run`, `03-own-library`, `01-first-after-close`                                                                                    |
+| Today | `01-first-run`, `03-own-library`, `01-first-after-close` |
 
 ![Target: home](img/home.webp)
 

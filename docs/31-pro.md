@@ -4,14 +4,14 @@ Status: built behind `PRO_GATING_ENABLED = false` (`apps/desktop/src/account/pro
 
 ## What is Pro
 
-| Pro (one-time purchase, needs an account)                                                                                        | Free (no account)                                                                                                |
-| -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Recording and takes (Record, Shift+R)                                                                                            | Player, import, loop, speed trainer, count-in                                                                    |
-| Transcribe a take to tab                                                                                                         | Tab editor                                                                                                       |
-| WAV export of the mix and stems                                                                                                  | Claude connection (MCP), except the stats tool                                                                   |
-| Practice history and stats (the stats panel)                                                                                     | Daily goal and streak in the library                                                                             |
-| Exercises from practice stats (`get_practice_stats`, the `from_practice_stats` prompt)                                           | Playing, exporting and deleting existing takes; exporting any song as Guitar Pro, MIDI, alphaTex or its own file |
-| Cloud backup of personal songs (`account/backup.svelte.ts`; the server checks Bands, not Pro, separately from the launch switch) |                                                                                                                  |
+| Pro (one-time purchase, needs an account) | Free (no account) |
+|---|---|
+| Recording and takes (Record, Shift+R) | Player, import, loop, speed trainer, count-in |
+| Transcribe a take to tab | Tab editor |
+| WAV export of the mix and stems | Claude connection (MCP), except the stats tool |
+| Practice history and stats (the stats panel) | Daily goal and streak in the library |
+| Exercises from practice stats (`get_practice_stats`, the `from_practice_stats` prompt) | Playing, exporting and deleting existing takes; exporting any song as Guitar Pro, MIDI, alphaTex or its own file |
+| Cloud backup of personal songs (`account/backup.svelte.ts`; the server checks Bands, not Pro, separately from the launch switch) | |
 
 Pro is read from the account's signed entitlement certificate (docs/28 §5): `app.account.pro`. It works offline.
 

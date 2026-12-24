@@ -2,12 +2,12 @@
 
 Every menu gets icons, keys and plain words: the song menu, the part you play, Edit, Page, loop, speed, trainer, right-click and search.
 
-|        |                                                                                   |
-| ------ | --------------------------------------------------------------------------------- |
-| Needs  | [4](04-top-bar-and-dock.md)                                                       |
-| Size   | medium                                                                            |
-| Target | [menus](img/menus.webp), [palette](img/palette.webp)                              |
-| Today  | `03-own-songmenu`, `03-own-editmenu`, `04-dialogs-palette`, `03-own-edit-context` |
+| | |
+|---|---|
+| Needs | [4](04-top-bar-and-dock.md) |
+| Size | medium |
+| Target | [menus](img/menus.webp), [palette](img/palette.webp) |
+| Today | `03-own-songmenu`, `03-own-editmenu`, `04-dialogs-palette`, `03-own-edit-context` |
 
 ![Target: menus](img/menus.webp)
 

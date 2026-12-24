@@ -6,14 +6,14 @@ The browser build is the same free app as the desktop app; Pro unlocks by signin
 
 Everything is in the browser's storage for the site:
 
-| What                          | Where                                       |
-| ----------------------------- | ------------------------------------------- |
-| Songs and their history       | IndexedDB `fretline` (`library/library.ts`) |
-| Takes (WAV)                   | IndexedDB `fretline-recordings`             |
-| Backing clips and peaks       | IndexedDB (`backing/webBacking.ts`)         |
-| Extra SoundFonts, sound pack  | IndexedDB (`player/soundfonts.ts`)          |
-| Settings, practice stats      | localStorage                                |
-| Offline copy of the app files | Cache Storage `fretline-shell-v1` (`sw.js`) |
+| What                          | Where                                         |
+| ----------------------------- | --------------------------------------------- |
+| Songs and their history       | IndexedDB `fretline` (`library/library.ts`)   |
+| Takes (WAV)                   | IndexedDB `fretline-recordings`               |
+| Backing clips and peaks       | IndexedDB (`backing/webBacking.ts`)           |
+| Extra SoundFonts, sound pack  | IndexedDB (`player/soundfonts.ts`)            |
+| Settings, practice stats      | localStorage                                  |
+| Offline copy of the app files | Cache Storage `fretline-shell-v1` (`sw.js`)   |
 
 Clearing browsing data (cookies and site data) deletes all of it. So can the browser itself:
 
@@ -60,25 +60,25 @@ Windows, menus and panels are files of their own. One that can't be loaded says 
 
 Automated tests run in Chromium only. Read from the code, December 2026:
 
-| Area                                               | Safari                                                                                        | What the app does                                                                                                                    |
-| -------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Site storage                                       | 7-day purge in a tab; quota up to a share of the disk in Safari 17+, 1 GB with prompts before | Backups, the reminder, the Safari note in Settings → Backup recommending Add to Dock                                                 |
-| `navigator.storage.persist()`                      | Since 15.2; granted by Safari's own rules (installed web apps)                                | Feature-checked; the status is shown, a refusal is explained                                                                         |
-| AudioWorklet (recording, SpessaSynth)              | Since 14.1                                                                                    | `canRecordInBrowser()` checks it; the capture worklet loads from a blob URL                                                          |
-| `AudioContext.outputLatency`                       | Not implemented (undefined)                                                                   | Read as 0: automatic output latency compensation is off in Safari, so playback/visual sync and take placement rely on calibration    |
-| MediaRecorder                                      | Not used                                                                                      | Takes are raw samples from the worklet, encoded to WAV in JS                                                                         |
-| `decodeAudioData` (backing clips)                  | MP3, AAC/M4A, WAV, FLAC yes; Ogg Vorbis not reliably                                          | An Ogg file that fails to decode now says "this browser can't decode Ogg audio; convert it" instead of "damaged"                     |
-| File System Access (`showDirectoryPicker`)         | Missing                                                                                       | Feature-checked; WAV exports and shares download instead. `showSaveFilePicker` is not used                                           |
-| File input `accept` with own extensions            | May grey out files it has no type for                                                         | Restore uses no filter and checks the file's content; Import still filters (see checklist)                                           |
-| `DecompressionStream('deflate-raw')`               | Since 16.4                                                                                    | Needed for compressed zips (`.mxl`, bundles made by other zip tools); older browsers now get "update the browser" instead of a crash |
-| WebAssembly SIMD (Basic Pitch via onnxruntime-web) | Since 16.4                                                                                    | One thread, no proxy worker: no SharedArrayBuffer and no cross-origin isolation needed. Model and runtime (~15 MB) load on first use |
-| SharedArrayBuffer / wasm threads                   | Only with cross-origin isolation, which GitHub Pages can't set                                | Not used                                                                                                                             |
-| Autoplay                                           | AudioContext starts suspended until a user gesture                                            | Playback resumes it on Play; check the first Play works (checklist)                                                                  |
-| Fullscreen (Focus)                                 | Unprefixed on macOS since 16.4; not on iPhone                                                 | `requestFullscreen?.()`                                                                                                              |
-| `navigator.clipboard.writeText`                    | Needs a user gesture that hasn't been "used up" by an earlier `await`                         | Copy buttons call it directly from the click; check (checklist)                                                                      |
-| Keyboard shortcuts                                 | Cmd is the Mac modifier                                                                       | Cmd works wherever Ctrl does; labels still say "Ctrl"                                                                                |
-| JavaScript and CSS                                 | Build target es2022; `structuredClone`, `.at()`, `<dialog>` need 15.4, `color-mix()` 16.2     | **Minimum: Safari 16.4** (macOS 11 Big Sur or later with Safari updated). Older Safari is untested and unsupported                   |
-| Service worker, web app manifest                   | Supported; Add to Dock from macOS 14 Sonoma                                                   | See Install and offline                                                                                                              |
+| Area                                 | Safari                                                                                     | What the app does                                                                                                                     |
+| ------------------------------------ | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Site storage                         | 7-day purge in a tab; quota up to a share of the disk in Safari 17+, 1 GB with prompts before | Backups, the reminder, the Safari note in Settings → Backup recommending Add to Dock                                                  |
+| `navigator.storage.persist()`        | Since 15.2; granted by Safari's own rules (installed web apps)                             | Feature-checked; the status is shown, a refusal is explained                                                                          |
+| AudioWorklet (recording, SpessaSynth) | Since 14.1                                                                                 | `canRecordInBrowser()` checks it; the capture worklet loads from a blob URL                                                           |
+| `AudioContext.outputLatency`         | Not implemented (undefined)                                                                | Read as 0: automatic output latency compensation is off in Safari, so playback/visual sync and take placement rely on calibration      |
+| MediaRecorder                        | Not used                                                                                   | Takes are raw samples from the worklet, encoded to WAV in JS                                                                          |
+| `decodeAudioData` (backing clips)    | MP3, AAC/M4A, WAV, FLAC yes; Ogg Vorbis not reliably                                       | An Ogg file that fails to decode now says "this browser can't decode Ogg audio; convert it" instead of "damaged"                       |
+| File System Access (`showDirectoryPicker`) | Missing                                                                              | Feature-checked; WAV exports and shares download instead. `showSaveFilePicker` is not used                                            |
+| File input `accept` with own extensions | May grey out files it has no type for                                                   | Restore uses no filter and checks the file's content; Import still filters (see checklist)                                            |
+| `DecompressionStream('deflate-raw')` | Since 16.4                                                                                 | Needed for compressed zips (`.mxl`, bundles made by other zip tools); older browsers now get "update the browser" instead of a crash   |
+| WebAssembly SIMD (Basic Pitch via onnxruntime-web) | Since 16.4                                                                    | One thread, no proxy worker: no SharedArrayBuffer and no cross-origin isolation needed. Model and runtime (~15 MB) load on first use  |
+| SharedArrayBuffer / wasm threads     | Only with cross-origin isolation, which GitHub Pages can't set                             | Not used                                                                                                                              |
+| Autoplay                             | AudioContext starts suspended until a user gesture                                         | Playback resumes it on Play; check the first Play works (checklist)                                                                   |
+| Fullscreen (Focus)                   | Unprefixed on macOS since 16.4; not on iPhone                                              | `requestFullscreen?.()`                                                                                                               |
+| `navigator.clipboard.writeText`      | Needs a user gesture that hasn't been "used up" by an earlier `await`                     | Copy buttons call it directly from the click; check (checklist)                                                                       |
+| Keyboard shortcuts                   | Cmd is the Mac modifier                                                                    | Cmd works wherever Ctrl does; labels still say "Ctrl"                                                                                 |
+| JavaScript and CSS                   | Build target es2022; `structuredClone`, `.at()`, `<dialog>` need 15.4, `color-mix()` 16.2  | **Minimum: Safari 16.4** (macOS 11 Big Sur or later with Safari updated). Older Safari is untested and unsupported                     |
+| Service worker, web app manifest     | Supported; Add to Dock from macOS 14 Sonoma                                                | See Install and offline                                                                                                               |
 
 ### Mac test checklist
 

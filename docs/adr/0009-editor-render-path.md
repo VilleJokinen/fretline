@@ -18,16 +18,16 @@ alphaTab 1.9.0 offers `renderScore(score, tracks, renderHints)` with `RenderHint
 
 Cloud container, 4 vCPU (slower than the reference PC), ms:
 
-| Bars | Layout | Lazy    | Tracks rendered | Incremental p50 (p95 sum) | Full `tex` p50 (p95) |
-| ---- | ------ | ------- | --------------- | ------------------------- | -------------------- |
-| 10   | Page   | on      | 1               | 8 (34)                    | 6 (14)               |
-| 100  | Page   | on      | 1               | 30 (71)                   | 30 (31)              |
-| 100  | Page   | **off** | 1               | 66 (106)                  | 79 (99)              |
-| 100  | Page   | on      | all 3           | 30 (86)                   | 38 (61)              |
-| 100  | Strip  | on      | 1               | 25 (66)                   | 18 (30)              |
-| 300  | Page   | on      | 1               | 55 (89)                   | 72 (93)              |
-| 300  | Page   | on      | all 3           | 96 (151)                  | 113 (170)            |
-| 300  | Strip  | on      | all 3           | 107 (142)                 | 110 (128)            |
+| Bars | Layout | Lazy | Tracks rendered | Incremental p50 (p95 sum) | Full `tex` p50 (p95) |
+|---|---|---|---|---|---|
+| 10 | Page | on | 1 | 8 (34) | 6 (14) |
+| 100 | Page | on | 1 | 30 (71) | 30 (31) |
+| 100 | Page | **off** | 1 | 66 (106) | 79 (99) |
+| 100 | Page | on | all 3 | 30 (86) | 38 (61) |
+| 100 | Strip | on | 1 | 25 (66) | 18 (30) |
+| 300 | Page | on | 1 | 55 (89) | 72 (93) |
+| 300 | Page | on | all 3 | 96 (151) | 113 (170) |
+| 300 | Strip | on | all 3 | 107 (142) | 110 (128) |
 
 The incremental p95 is the sum of the stage p95s, so it overstates the true p95. Convert is at most 5 ms, and parse is 2–21 ms.
 
@@ -58,12 +58,12 @@ Correctness checks:
 
 ## Alternatives considered
 
-| Option                                        | Pros                                                                  | Cons                                                                                    |
-| --------------------------------------------- | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| Own parse + `renderScore` with hints (chosen) | Fastest on long songs, no viewport clear, Score available for mapping | Relies on RenderHints (new in 1.8.3); `api.tex` is the fallback                         |
-| `api.tex` per edit                            | Already used by the player, simplest                                  | Clears the viewport; slower above ~100 bars                                             |
-| Mutate alphaTab's Score in place              | Skips convert + parse (≤ 26 ms)                                       | alphaTab warns direct changes can break rendering; two models to sync                   |
-| Custom SVG tab surface                        | Full control                                                          | Months of work; editor would look different from the player. Not needed per the numbers |
+| Option | Pros | Cons |
+|---|---|---|
+| Own parse + `renderScore` with hints (chosen) | Fastest on long songs, no viewport clear, Score available for mapping | Relies on RenderHints (new in 1.8.3); `api.tex` is the fallback |
+| `api.tex` per edit | Already used by the player, simplest | Clears the viewport; slower above ~100 bars |
+| Mutate alphaTab's Score in place | Skips convert + parse (≤ 26 ms) | alphaTab warns direct changes can break rendering; two models to sync |
+| Custom SVG tab surface | Full control | Months of work; editor would look different from the player. Not needed per the numbers |
 
 ## Consequences
 

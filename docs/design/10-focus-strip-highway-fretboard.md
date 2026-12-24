@@ -2,12 +2,12 @@
 
 The four other ways to see the song get the same colours and the same calm, and fill the space they have.
 
-|        |                                                                             |
-| ------ | --------------------------------------------------------------------------- |
-| Needs  | [4](04-top-bar-and-dock.md)                                                 |
-| Size   | medium                                                                      |
-| Target | [focus](img/focus.webp), [strip](img/strip.webp)                            |
-| Today  | `02-play-practice`, `02-play-strip`, `02-play-highway`, `02-play-fretboard` |
+| | |
+|---|---|
+| Needs | [4](04-top-bar-and-dock.md) |
+| Size | medium |
+| Target | [focus](img/focus.webp), [strip](img/strip.webp) |
+| Today | `02-play-practice`, `02-play-strip`, `02-play-highway`, `02-play-fretboard` |
 
 ![Target: focus](img/focus.webp)
 
