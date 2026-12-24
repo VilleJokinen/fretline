@@ -18,12 +18,12 @@ The hard part is timing: the input is captured in one place and the backing is p
 
 ## Alternatives considered
 
-| Option | Pros | Cons |
-|---|---|---|
-| Native `cpal` capture (chosen) | Pick any input device and channel; no permission prompt in the WebView; independent of WebView audio processing; later ASIO/exclusive mode possible | New Rust dependency and a timing bridge to the WebView; needs `libasound2-dev` on Linux builds and a microphone usage string on macOS |
-| WebAudio `getUserMedia` in the WebView | Same clock as playback; no Rust | WebView2 device selection is by opaque id and permission prompt; echo cancellation, noise suppression and AGC must be turned off and are not always honoured; WebKitGTK support varies |
-| Record in a DAW, import WAV | No work in Fretline | The whole point is recording against the tab without a DAW |
-| Play takes in Rust too (one audio engine for takes and capture) | Shared clock for capture and take playback | Two outputs to sync with the WebView synth instead of one; the problem moves rather than goes away |
+| Option                                                          | Pros                                                                                                                                                | Cons                                                                                                                                                                                   |
+| --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Native `cpal` capture (chosen)                                  | Pick any input device and channel; no permission prompt in the WebView; independent of WebView audio processing; later ASIO/exclusive mode possible | New Rust dependency and a timing bridge to the WebView; needs `libasound2-dev` on Linux builds and a microphone usage string on macOS                                                  |
+| WebAudio `getUserMedia` in the WebView                          | Same clock as playback; no Rust                                                                                                                     | WebView2 device selection is by opaque id and permission prompt; echo cancellation, noise suppression and AGC must be turned off and are not always honoured; WebKitGTK support varies |
+| Record in a DAW, import WAV                                     | No work in Fretline                                                                                                                                 | The whole point is recording against the tab without a DAW                                                                                                                             |
+| Play takes in Rust too (one audio engine for takes and capture) | Shared clock for capture and take playback                                                                                                          | Two outputs to sync with the WebView synth instead of one; the problem moves rather than goes away                                                                                     |
 
 ## Consequences
 

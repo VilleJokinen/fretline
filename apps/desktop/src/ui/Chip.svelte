@@ -45,7 +45,7 @@
     flex: none;
     align-items: center;
     gap: 11px;
-    width: 176px;
+    width: 192px;
     height: 52px;
     padding: 0 12px;
     border-radius: 12px;

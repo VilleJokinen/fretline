@@ -27,13 +27,13 @@ Packaged desktop apps run with package identity, which changes two things the ap
 
 ## Alternatives considered
 
-| Option | Pros | Cons |
-|---|---|---|
-| `makeappx` + hand-written manifest (chosen) | Windows SDK only, already needed for Tauri builds; every step visible in one script; no new tool | We maintain the manifest; no `resources.pri`, so logos have no scale variants |
-| winapp CLI (`winapp init`, `winapp pack`) | Microsoft's documented route for Tauri; makes the manifest, assets and a dev cert | Another tool to install from winget (0.8, young); writes its own manifest and cert files into the repo; `pack` would wrap the same makeappx step |
-| MSIX Packaging Tool on the MSI | No manifest to write | GUI-first, records an install in a clean VM; hard to script; repackages the MSI's updater wiring |
-| Flexible virtualization (`unvirtualizedResources`, excluded AppData folders) instead of package paths | App and server keep the usual `%APPDATA%` path | Restricted capability that Microsoft says is meant for some games; Store approval unlikely |
-| A separate Store build with the updater compiled out | Updater code absent | Two exes to test; the run-time check already covers it |
+| Option                                                                                                | Pros                                                                                             | Cons                                                                                                                                             |
+| ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `makeappx` + hand-written manifest (chosen)                                                           | Windows SDK only, already needed for Tauri builds; every step visible in one script; no new tool | We maintain the manifest; no `resources.pri`, so logos have no scale variants                                                                    |
+| winapp CLI (`winapp init`, `winapp pack`)                                                             | Microsoft's documented route for Tauri; makes the manifest, assets and a dev cert                | Another tool to install from winget (0.8, young); writes its own manifest and cert files into the repo; `pack` would wrap the same makeappx step |
+| MSIX Packaging Tool on the MSI                                                                        | No manifest to write                                                                             | GUI-first, records an install in a clean VM; hard to script; repackages the MSI's updater wiring                                                 |
+| Flexible virtualization (`unvirtualizedResources`, excluded AppData folders) instead of package paths | App and server keep the usual `%APPDATA%` path                                                   | Restricted capability that Microsoft says is meant for some games; Store approval unlikely                                                       |
+| A separate Store build with the updater compiled out                                                  | Updater code absent                                                                              | Two exes to test; the run-time check already covers it                                                                                           |
 
 ## Consequences
 

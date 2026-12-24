@@ -13,12 +13,12 @@ Use `tauri-plugin-updater` from the Rust shell (two commands, `update_check` and
 
 ## Alternatives considered
 
-| Option | Pros | Cons |
-|---|---|---|
-| Tauri updater, static `latest.json` on GitHub releases | No server; signature check built in; picks MSI or NSIS to match the install | A lost key strands installed apps; GitHub's `latest` must only point at complete releases |
-| `tauri-action` to build and publish | Writes `latest.json` itself | Replaces our release workflow, which also publishes the MCP assets in the same draft |
-| Notify only (link to the release page) | Trivial | Users must download and run installers by hand; the MCP server still drifts |
-| Updater from the JS side (`@tauri-apps/plugin-updater`) | Standard examples | Extra package and capability; the restart, heartbeat cleanup and MCP sync live in Rust anyway |
+| Option                                                  | Pros                                                                        | Cons                                                                                          |
+| ------------------------------------------------------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Tauri updater, static `latest.json` on GitHub releases  | No server; signature check built in; picks MSI or NSIS to match the install | A lost key strands installed apps; GitHub's `latest` must only point at complete releases     |
+| `tauri-action` to build and publish                     | Writes `latest.json` itself                                                 | Replaces our release workflow, which also publishes the MCP assets in the same draft          |
+| Notify only (link to the release page)                  | Trivial                                                                     | Users must download and run installers by hand; the MCP server still drifts                   |
+| Updater from the JS side (`@tauri-apps/plugin-updater`) | Standard examples                                                           | Extra package and capability; the restart, heartbeat cleanup and MCP sync live in Rust anyway |
 
 ## Consequences
 

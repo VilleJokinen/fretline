@@ -1,3 +1,86 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><link rel="stylesheet" href="look.css"><script src="look.js"></script><script src="home.js"></script><script src="geo.js"></script><style>body{width:1440px;height:900px;display:grid;grid-template-rows:56px 1fr 58px 86px}.veil{position:absolute;inset:0;background:rgba(8,9,10,.6)}.pal{position:absolute;left:50%;top:92px;width:680px;margin-left:-340px;background:var(--raise);border-radius:16px;box-shadow:0 30px 90px rgba(0,0,0,.6);padding:8px;--bg:var(--raise)}.q{height:56px;display:flex;align-items:center;gap:13px;padding:0 14px;font-size:19px}.q i{font-size:22px;color:var(--dim)}.pal .m{height:46px}.pal .mini{display:flex;gap:2px;height:12px;width:190px;margin-left:auto}.pal .mini i{border-radius:3px;width:auto!important}.menu{box-shadow:none;padding:0}.m span{color:var(--dim)}.m.hv span{color:inherit;opacity:.7}</style><body><script>
-const mm=s=>'<div class="mini">'+s.split(' ').map(x=>`<b style="flex:${+x.slice(1)};border-radius:3px;background:${col(KM[x[0]])}"></b>`).join('')+'</div>';
-document.body.innerHTML=top0('play')+`<main class="card" style="margin:0 10px">${score0('a',{loop:[2,5],bar:3,cur:[3,3]})}</main>`+map0()+dock0()+`<div class="veil"></div><div class="pal"><div class="q">${ic('magnifying-glass')}<span>ch<span style="display:inline-block;width:2px;height:22px;background:var(--ink);vertical-align:-4px;margin-left:1px"></span></span><span class="sp"></span><span style="font-size:13px;color:var(--dim)">Esc closes</span></div><div class="menu"><div class="hd">In this song</div><button class="m hv">${ic('repeat')}Loop <b class="tag" style="background:var(--chorus);line-height:20px">Chorus 1</b><kbd>Enter</kbd></button><button class="m">${ic('repeat')}Loop <b class="tag" style="background:var(--chorus);line-height:20px">Chorus 2</b></button><div class="hd">Songs</div><button class="m">${ic('music-notes')}Church Street<span>Cellar Trio</span>${mm('r4 v8 c8 v8 c8 s8 c8')}</button><button class="m">${ic('music-notes')}Chalk Line<span>Night Ferry</span>${mm('i2 v8 p4 c8 v8 c8')}</button><div class="hd">Do</div><button class="m">${ic('metronome')}Change the click volume</button><button class="m">${ic('download-simple')}Check for updates</button><button class="m">${ic('guitar')}Change tracks and tuning</button></div></div>`</script></body></html>
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><link rel="stylesheet" href="look.css" />
+  <script src="look.js"></script>
+  <script src="home.js"></script>
+  <script src="geo.js"></script>
+  <style>
+    body {
+      width: 1440px;
+      height: 900px;
+      display: grid;
+      grid-template-rows: 56px 1fr 58px 86px;
+    }
+    .veil {
+      position: absolute;
+      inset: 0;
+      background: rgba(8, 9, 10, 0.6);
+    }
+    .pal {
+      position: absolute;
+      left: 50%;
+      top: 92px;
+      width: 680px;
+      margin-left: -340px;
+      background: var(--raise);
+      border-radius: 16px;
+      box-shadow: 0 30px 90px rgba(0, 0, 0, 0.6);
+      padding: 8px;
+      --bg: var(--raise);
+    }
+    .q {
+      height: 56px;
+      display: flex;
+      align-items: center;
+      gap: 13px;
+      padding: 0 14px;
+      font-size: 19px;
+    }
+    .q i {
+      font-size: 22px;
+      color: var(--dim);
+    }
+    .pal .m {
+      height: 46px;
+    }
+    .pal .mini {
+      display: flex;
+      gap: 2px;
+      height: 12px;
+      width: 190px;
+      margin-left: auto;
+    }
+    .pal .mini i {
+      border-radius: 3px;
+      width: auto !important;
+    }
+    .menu {
+      box-shadow: none;
+      padding: 0;
+    }
+    .m span {
+      color: var(--dim);
+    }
+    .m.hv span {
+      color: inherit;
+      opacity: 0.7;
+    }
+  </style>
+  <body>
+    <script>
+      const mm = (s) =>
+        '<div class="mini">' +
+        s
+          .split(' ')
+          .map((x) => `<b style="flex:${+x.slice(1)};border-radius:3px;background:${col(KM[x[0]])}"></b>`)
+          .join('') +
+        '</div>';
+      document.body.innerHTML =
+        top0('play') +
+        `<main class="card" style="margin:0 10px">${score0('a', { loop: [2, 5], bar: 3, cur: [3, 3] })}</main>` +
+        map0() +
+        dock0() +
+        `<div class="veil"></div><div class="pal"><div class="q">${ic('magnifying-glass')}<span>ch<span style="display:inline-block;width:2px;height:22px;background:var(--ink);vertical-align:-4px;margin-left:1px"></span></span><span class="sp"></span><span style="font-size:13px;color:var(--dim)">Esc closes</span></div><div class="menu"><div class="hd">In this song</div><button class="m hv">${ic('repeat')}Loop <b class="tag" style="background:var(--chorus);line-height:20px">Chorus 1</b><kbd>Enter</kbd></button><button class="m">${ic('repeat')}Loop <b class="tag" style="background:var(--chorus);line-height:20px">Chorus 2</b></button><div class="hd">Songs</div><button class="m">${ic('music-notes')}Church Street<span>Cellar Trio</span>${mm('r4 v8 c8 v8 c8 s8 c8')}</button><button class="m">${ic('music-notes')}Chalk Line<span>Night Ferry</span>${mm('i2 v8 p4 c8 v8 c8')}</button><div class="hd">Do</div><button class="m">${ic('metronome')}Change the click volume</button><button class="m">${ic('download-simple')}Check for updates</button><button class="m">${ic('guitar')}Change tracks and tuning</button></div></div>`;
+    </script>
+  </body>
+</html>

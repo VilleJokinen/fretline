@@ -1,6 +1,6 @@
 # Clip 1: Write the song together (co-op editing)
 
-**Length:** 45 s · **Message:** two people edit the same tab at the same time and see each other's changes live, like a shared doc. · **Pitch line:** *Write the song together.*
+**Length:** 45 s · **Message:** two people edit the same tab at the same time and see each other's changes live, like a shared doc. · **Pitch line:** _Write the song together._
 
 ## Setup
 
@@ -20,15 +20,15 @@ Two people on one screen: **you** in the desktop app on the left half, **the ban
 
 ## Shot list
 
-| Time | Screen | Action (exact) | Caption | Voice-over (optional) |
-|---|---|---|---|---|
-| 0:00–0:05 | Desktop left, song open in Play mode (Ctrl+1); browser right, library | Nothing moves. Hold 1 s, then the pointer moves to the browser window. | **Your song. Your bandmate.** | "Here's our song, and here's Mikko." |
-| 0:05–0:12 | Browser | Library → **Join…** → paste the invite link (Ctrl+V) → **Join**. The song opens in the bandmate's window. | **Join with a link. No install.** | "He joins with a link, straight from the browser." |
-| 0:12–0:14 | Both | Desktop: **Ctrl+2** (Edit), pick **Guitar** when asked which track. Browser: **Ctrl+2**, pick **Guitar** too. | | |
-| 0:14–0:25 | Browser (right) is the focus, desktop visible | Bandmate clicks the first beat of the **Chorus** (bar 7), low E string, and types the chorus riff: `0` → `0` → `3` → `5` (→ after each fret, or as the editor needs). **On the left, the notes appear in the desktop window as he types**, with his coloured caret. | **See every change as it happens.** | "He writes the chorus, and I see it land as he types." |
-| 0:25–0:33 | Desktop (left) is the focus | You click bar 8, A string, type a short answer phrase (3–4 notes). The bandmate's window shows your caret in your colour. | **Both of you, at once.** | "I answer in the next bar. No sending files back and forth." |
-| 0:33–0:38 | Both | Desktop: **Ctrl+1** (Play), click **Chorus 1** in the section bar, **Space**. Both windows play the new chorus (only the desktop's audio is recorded). | **Everyone has the latest version.** | "And it's already the latest version, for both of us." |
-| 0:38–0:45 | End card | | *{{PRODUCT}} · Write the song together.* | |
+| Time      | Screen                                                                | Action (exact)                                                                                                                                                                                                                                                      | Caption                                  | Voice-over (optional)                                        |
+| --------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------ |
+| 0:00–0:05 | Desktop left, song open in Play mode (Ctrl+1); browser right, library | Nothing moves. Hold 1 s, then the pointer moves to the browser window.                                                                                                                                                                                              | **Your song. Your bandmate.**            | "Here's our song, and here's Mikko."                         |
+| 0:05–0:12 | Browser                                                               | Library → **Join…** → paste the invite link (Ctrl+V) → **Join**. The song opens in the bandmate's window.                                                                                                                                                           | **Join with a link. No install.**        | "He joins with a link, straight from the browser."           |
+| 0:12–0:14 | Both                                                                  | Desktop: **Ctrl+2** (Edit), pick **Guitar** when asked which track. Browser: **Ctrl+2**, pick **Guitar** too.                                                                                                                                                       |                                          |                                                              |
+| 0:14–0:25 | Browser (right) is the focus, desktop visible                         | Bandmate clicks the first beat of the **Chorus** (bar 7), low E string, and types the chorus riff: `0` → `0` → `3` → `5` (→ after each fret, or as the editor needs). **On the left, the notes appear in the desktop window as he types**, with his coloured caret. | **See every change as it happens.**      | "He writes the chorus, and I see it land as he types."       |
+| 0:25–0:33 | Desktop (left) is the focus                                           | You click bar 8, A string, type a short answer phrase (3–4 notes). The bandmate's window shows your caret in your colour.                                                                                                                                           | **Both of you, at once.**                | "I answer in the next bar. No sending files back and forth." |
+| 0:33–0:38 | Both                                                                  | Desktop: **Ctrl+1** (Play), click **Chorus 1** in the section bar, **Space**. Both windows play the new chorus (only the desktop's audio is recorded).                                                                                                              | **Everyone has the latest version.**     | "And it's already the latest version, for both of us."       |
+| 0:38–0:45 | End card                                                              |                                                                                                                                                                                                                                                                     | _{{PRODUCT}} · Write the song together._ |                                                              |
 
 ## Check before recording
 

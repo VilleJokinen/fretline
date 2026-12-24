@@ -75,7 +75,7 @@ test('forced colours: windows, menus, pop-ups and cards have an edge, and what i
 
 test('forced colours: the loop, the bar and the beat being played and the parts are still told apart', async ({ page }) => {
   const [highlight, text] = [await system(page, 'Highlight'), await system(page, 'CanvasText')];
-  await app(page, 'a.loopSection(1, true);');
+  await app(page, "Object.defineProperty(a, 'recordsStats', { value: true }); a.loopSection(1, true);");
   // On the tab: a line over the loop, a frame around the bar, and the beat's own box.
   await expect(page.locator('.layer .loop').first()).toBeVisible();
   expect(await css(page.locator('.layer .loop').first(), 'border-top')).toBe(`3px solid ${text}`);
@@ -88,6 +88,11 @@ test('forced colours: the loop, the bar and the beat being played and the parts 
   expect(await css(page.locator('.sections .loop'), 'border-top')).toBe(`3px solid ${text}`);
   expect(await css(page.locator('.sections .head'), 'background-color')).toBe(highlight);
   expect(await css(page.locator('button.loop'), 'background-color')).toBe(await css(verse, 'background-color'));
+  // The question after a pass: Good stands out from Again.
+  await app(page, 'a.passCount = 4; a.awaitingGrade = true;');
+  const answer = (name: string) => page.locator('.transport').getByRole('button', { name });
+  expect(await css(answer('Good'), 'background-color')).not.toBe(await css(answer('Again'), 'background-color'));
+  await app(page, 'a.awaitingGrade = false;');
   // Without a loop the part being played is the one in full colour.
   await app(page, 'a.toggleLoop(); a.seekBar(0);');
   await expect.poll(async () => (await css(verse, 'background-color')) === (await css(intro, 'background-color'))).toBe(false);

@@ -20,22 +20,22 @@ You know where you are in the song without reading. One look at the song list sh
 
 One set of names for the interface and the score. They live in `src/theme/theme.ts` and nowhere else: no raw colours in components.
 
-| Name | Dark | Light | Used for |
-|---|---|---|---|
-| `frame` | `#161719` | `#e2e3e5` | The window behind everything: top bar, map, dock, side navigation |
-| `page` | `#212225` | `#ffffff` | The card the tab lies on, panels, pages, windows |
-| `raise` | `#2e3035` | `#ffffff` | Menus, pop-ups, the view control: things that float |
-| `key` | `#2a2c30` | `#d3d5d8` | A quiet button, a chip in the dock |
-| `key2` | `#3a3d42` | `#c3c6ca` | The same button under the pointer, or switched on |
-| `line` | `#3a3d42` | `#d3d5d8` | Dividing lines |
-| `field` | `#6d7076` | `#7e8187` | The edge of a text field |
-| `ink` | `#f4f4f1` | `#17181a` | Text, icons, main button, "on" |
-| `dim` | `#a9abb0` | `#54575d` | Second-line text, resting icons |
-| `faint` | `#8b8e94` | `#62656b` | Small headings and bar numbers outside the score, only on `frame` and `page` |
-| `on-ink` | `#17181a` | `#ffffff` | Text on ink |
-| `on-paint` | `#17181a` | `#17181a` | Text on a part colour, in both themes |
-| `record` | `#ff5a4f` | `#cf2e22` | The record dot and the Stop button |
-| `danger` | `#ff8a80` | `#b2251a` | The words "Delete", "Remove", "Leave", and error text |
+| Name       | Dark      | Light     | Used for                                                                     |
+| ---------- | --------- | --------- | ---------------------------------------------------------------------------- |
+| `frame`    | `#161719` | `#e2e3e5` | The window behind everything: top bar, map, dock, side navigation            |
+| `page`     | `#212225` | `#ffffff` | The card the tab lies on, panels, pages, windows                             |
+| `raise`    | `#2e3035` | `#ffffff` | Menus, pop-ups, the view control: things that float                          |
+| `key`      | `#2a2c30` | `#d3d5d8` | A quiet button, a chip in the dock                                           |
+| `key2`     | `#3a3d42` | `#c3c6ca` | The same button under the pointer, or switched on                            |
+| `line`     | `#3a3d42` | `#d3d5d8` | Dividing lines                                                               |
+| `field`    | `#6d7076` | `#7e8187` | The edge of a text field                                                     |
+| `ink`      | `#f4f4f1` | `#17181a` | Text, icons, main button, "on"                                               |
+| `dim`      | `#a9abb0` | `#54575d` | Second-line text, resting icons                                              |
+| `faint`    | `#8b8e94` | `#62656b` | Small headings and bar numbers outside the score, only on `frame` and `page` |
+| `on-ink`   | `#17181a` | `#ffffff` | Text on ink                                                                  |
+| `on-paint` | `#17181a` | `#17181a` | Text on a part colour, in both themes                                        |
+| `record`   | `#ff5a4f` | `#cf2e22` | The record dot and the Stop button                                           |
+| `danger`   | `#ff8a80` | `#b2251a` | The words "Delete", "Remove", "Leave", and error text                        |
 
 - Text is `ink` or `dim`. `dim` never goes on `key2` in the light theme (4.23:1).
 - A field's edge is at least 3:1 against both its own fill (`frame`) and the `page` around it.
@@ -45,27 +45,27 @@ One set of names for the interface and the score. They live in `src/theme/theme.
 
 ### Score colours
 
-| | Dark | Light |
-|---|---|---|
+|                                                       | Dark      | Light     |
+| ----------------------------------------------------- | --------- | --------- |
 | Fret numbers, notes, chords, title, artist and tuning | `#f3f3f0` | `#17181a` |
-| Second voice | `#b6b8bc` | `#585b61` |
-| Staff lines | `#5a5d63` | `#a6a9ae` |
-| Bar lines | `#7d8087` | `#6f7278` |
-| Bar numbers | `#a6aab0` | `#606369` |
+| Second voice                                          | `#b6b8bc` | `#585b61` |
+| Staff lines                                           | `#5a5d63` | `#a6a9ae` |
+| Bar lines                                             | `#7d8087` | `#6f7278` |
+| Bar numbers                                           | `#a6aab0` | `#606369` |
 
 Bar numbers are at least 4.5:1 on `page` and on the loop and current-bar washes of every part colour (below). The beat wash is left out: it only lies around the beat's notes.
 
 ## The colours of song parts
 
-| Colour | Dark | Light | Line on white | Names that get it |
-|---|---|---|---|---|
-| Sand | `#d9d3c4` | `#cfc7b2` | `#7d735c` | intro, outro, ending, coda, count-in, lead-in |
-| Blue | `#8ec2e0` | `#7fbbde` | `#2878a6` | verse |
-| Violet | `#bda7e8` | `#b49ce6` | `#7452bd` | pre-chorus, pre |
-| Coral | `#f28b6c` | `#f0805e` | `#c2482a` | chorus, refrain, hook |
-| Green | `#92d0ab` | `#83c99f` | `#28804f` | bridge, middle, interlude, breakdown |
-| Yellow | `#ecc65f` | `#e9bd4c` | `#8f6800` | solo, lead |
-| Pink | `#f0a9bb` | `#ee9ab0` | `#b83e61` | riff, groove, vamp, break |
+| Colour | Dark      | Light     | Line on white | Names that get it                             |
+| ------ | --------- | --------- | ------------- | --------------------------------------------- |
+| Sand   | `#d9d3c4` | `#cfc7b2` | `#7d735c`     | intro, outro, ending, coda, count-in, lead-in |
+| Blue   | `#8ec2e0` | `#7fbbde` | `#2878a6`     | verse                                         |
+| Violet | `#bda7e8` | `#b49ce6` | `#7452bd`     | pre-chorus, pre                               |
+| Coral  | `#f28b6c` | `#f0805e` | `#c2482a`     | chorus, refrain, hook                         |
+| Green  | `#92d0ab` | `#83c99f` | `#28804f`     | bridge, middle, interlude, breakdown          |
+| Yellow | `#ecc65f` | `#e9bd4c` | `#8f6800`     | solo, lead                                    |
+| Pink   | `#f0a9bb` | `#ee9ab0` | `#b83e61`     | riff, groove, vamp, break                     |
 
 How a name finds its colour (`src/theme/partColor.ts`):
 
@@ -81,11 +81,11 @@ These shares, and the washes below, are mixed in OKLab, as CSS `color-mix(in okl
 
 On the tab a part colour is laid over `page`:
 
-| | Dark | Light |
-|---|---|---|
-| Bars in the loop; with no loop, the next bar | 13 % | 20 % |
-| The bar being played | 19 % | 32 % |
-| The beat being played: a box with a 2 px edge around its notes, stems and beams | 25 % | 46 % |
+|                                                                                 | Dark | Light |
+| ------------------------------------------------------------------------------- | ---- | ----- |
+| Bars in the loop; with no loop, the next bar                                    | 13 % | 20 %  |
+| The bar being played                                                            | 19 % | 32 %  |
+| The beat being played: a box with a 2 px edge around its notes, stems and beams | 25 % | 46 %  |
 
 On all three, the fret numbers of the first voice stay at 7:1 or better, and those of the second voice at 4.5:1 or better. String colours, when switched on, stay at 4.5:1 or better on all three.
 
@@ -93,16 +93,16 @@ On all three, the fret numbers of the first voice stay at 7:1 or better, and tho
 
 One typeface, **Schibsted Grotesk** (open licence), bundled as a variable font (Latin and Latin Extended). The score uses it too for titles, chords and fret numbers. Notation signs stay in Bravura.
 
-| Size | Weight | For |
-|---|---|---|
-| 12.5 | 500 | Second lines, key names, units. Tile labels are 12. Nothing is smaller. |
-| 13.5 | 500 | Explanations under a setting, news lines |
-| 14 | 500, buttons 600 | Everything else |
-| 15 | 600 | The title of a row, the name on a chip |
-| 17 | 700 | Panel and window headings, the song title in the top bar |
-| 21 | 700 | The time |
-| 26 | 700 | Page heading |
-| 34 | 700 | The song on the start page. Focus uses 52. |
+| Size | Weight           | For                                                                     |
+| ---- | ---------------- | ----------------------------------------------------------------------- |
+| 12.5 | 500              | Second lines, key names, units. Tile labels are 12. Nothing is smaller. |
+| 13.5 | 500              | Explanations under a setting, news lines                                |
+| 14   | 500, buttons 600 | Everything else                                                         |
+| 15   | 600              | The title of a row, the name on a chip                                  |
+| 17   | 700              | Panel and window headings, the song title in the top bar                |
+| 21   | 700              | The time                                                                |
+| 26   | 700              | Page heading                                                            |
+| 34   | 700              | The song on the start page. Focus uses 52.                              |
 
 Numbers that change while you watch use equal-width digits, but never on the colon: put it in its own span, or it gets a gap on both sides.
 
@@ -111,47 +111,47 @@ Numbers that change while you watch use equal-width digits, but never on the col
 - Everything sits on a 4 px grid. The window has a 10 px edge of `frame` around the card.
 - Corners: card 14, window 18, dock chip and menu 12, button 9 (large 10, small 8), map block 7, flag 5, tag 4.
 
-| Height | |
-|---|---|
-| Top bar | 56 |
-| Button | 36, large 40, small 30 |
-| Section map | 48 plus 10 above |
-| Dock | 86, with 52 px chips and 66 × 58 px tiles |
-| Play | 56 round; back to the start 44 round |
-| Menu row | 36 |
-| Touch screen | nothing under 44 |
+| Height       |                                           |
+| ------------ | ----------------------------------------- |
+| Top bar      | 56                                        |
+| Button       | 36, large 40, small 30                    |
+| Section map  | 48 plus 10 above                          |
+| Dock         | 86, with 52 px chips and 66 × 58 px tiles |
+| Play         | 56 round; back to the start 44 round      |
+| Menu row     | 36                                        |
+| Touch screen | nothing under 44                          |
 
 ## Parts to build with
 
 All in `src/ui/`. A screen puts these together and adds only layout. If a screen needs something that is not here, add it here first. `app.css` gives plain elements the same look, for the screens that are not built from them yet. To see them all with their states, in both themes: `bun run dev:web`, then `/parts.html` (`/parts.html?theme=light`). It is not in the shipped build.
 
-| Part | Looks | Use it for |
-|---|---|---|
-| Main button | Ink fill | The one thing most people came to do here |
-| Quiet button | `key` fill | Other things you can do |
-| Plain button | No fill, `dim` | Cancel, Not now, links to somewhere else |
-| Danger button | No fill, `danger` text | Delete, remove, leave |
-| Tile | Icon over a word, 66 × 58 | Tools that switch on and off, in the dock and the toolbars |
-| Chip | 52 high, icon, two lines | The dock's loop, speed and trainer |
-| Choice bar | 2 to 4 words in one trough, one filled with ink | One of a few: Play, Edit, Tracks; Dark, Light, Same as system |
-| Switch | Ink when on | Takes effect at once |
-| Checkbox | | Part of a form that ends in a button |
-| Slider | 4 px line, 16 px knob, number to its right | Volume, reverb, zoom. Double-click goes back to normal. |
-| Field, select | `frame` fill, `field` edge | Typing, long lists of choices |
-| Tag | Part colour, 18 high | Naming a song part inside text |
-| Flag | Part colour, 22 high at 112 % zoom, growing and shrinking with the score | Naming a song part on the tab |
-| Mini map | 16 high blocks | A song's shape in a list |
-| Avatar | 28 round, initial | A person |
+| Part          | Looks                                                                    | Use it for                                                    |
+| ------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------- |
+| Main button   | Ink fill                                                                 | The one thing most people came to do here                     |
+| Quiet button  | `key` fill                                                               | Other things you can do                                       |
+| Plain button  | No fill, `dim`                                                           | Cancel, Not now, links to somewhere else                      |
+| Danger button | No fill, `danger` text                                                   | Delete, remove, leave                                         |
+| Tile          | Icon over a word, 66 × 58                                                | Tools that switch on and off, in the dock and the toolbars    |
+| Chip          | 52 high, icon, two lines                                                 | The dock's loop, speed and trainer                            |
+| Choice bar    | 2 to 4 words in one trough, one filled with ink                          | One of a few: Play, Edit, Tracks; Dark, Light, Same as system |
+| Switch        | Ink when on                                                              | Takes effect at once                                          |
+| Checkbox      |                                                                          | Part of a form that ends in a button                          |
+| Slider        | 4 px line, 16 px knob, number to its right                               | Volume, reverb, zoom. Double-click goes back to normal.       |
+| Field, select | `frame` fill, `field` edge                                               | Typing, long lists of choices                                 |
+| Tag           | Part colour, 18 high                                                     | Naming a song part inside text                                |
+| Flag          | Part colour, 22 high at 112 % zoom, growing and shrinking with the score | Naming a song part on the tab                                 |
+| Mini map      | 16 high blocks                                                           | A song's shape in a list                                      |
+| Avatar        | 28 round, initial                                                        | A person                                                      |
 
 **Which kind of surface:**
 
-| | When | Closes with |
-|---|---|---|
-| Menu | A list of things to do or pick from | A click, Esc, click outside |
-| Pop-up | Two or three settings of the button it hangs from | Esc, click outside |
-| Side panel | You need it while you play: mix, progress, band, details | Its button again, Esc, × |
-| Window | One job from start to finish, and the music can wait | Its buttons, Esc |
-| Page | Somewhere you go: Home, All songs, a band, Settings | The navigation |
+|            | When                                                     | Closes with                 |
+| ---------- | -------------------------------------------------------- | --------------------------- |
+| Menu       | A list of things to do or pick from                      | A click, Esc, click outside |
+| Pop-up     | Two or three settings of the button it hangs from        | Esc, click outside          |
+| Side panel | You need it while you play: mix, progress, band, details | Its button again, Esc, ×    |
+| Window     | One job from start to finish, and the music can wait     | Its buttons, Esc            |
+| Page       | Somewhere you go: Home, All songs, a band, Settings      | The navigation              |
 
 A side panel is 344 wide, 316 in Edit and Tracks. Only one at a time. A window never opens a second window: it changes its content.
 
@@ -161,15 +161,15 @@ A side panel is 344 wide, 316 in Edit and Tracks. Only one at a time. A window n
 
 **A button's states**
 
-| | |
-|---|---|
-| Pointer over | One step lighter: none to `key`, `key` to `key2`. The main button is 84 % ink. |
-| Focus from the keyboard | 2.5 px ink ring, 2 px away |
-| Pressed | The same as pointer over, no movement |
-| On | `key2` fill, filled icon, ink word, and a 22 × 3 ink bar at a tile's lower edge |
-| Can't be used | 42 % opacity. In a menu full strength `dim`, with the reason in words at the end of the row. |
+|                          |                                                                                                       |
+| ------------------------ | ----------------------------------------------------------------------------------------------------- |
+| Pointer over             | One step lighter: none to `key`, `key` to `key2`. The main button is 84 % ink.                        |
+| Focus from the keyboard  | 2.5 px ink ring, 2 px away                                                                            |
+| Pressed                  | The same as pointer over, no movement                                                                 |
+| On                       | `key2` fill, filled icon, ink word, and a 22 × 3 ink bar at a tile's lower edge                       |
+| Can't be used            | 42 % opacity. In a menu full strength `dim`, with the reason in words at the end of the row.          |
 | On, and can't be pressed | 80 % opacity, for a button and a switch: it still has to be read, as "Synth" on a track without takes |
-| Working | The word changes ("Saving", "Exporting 40 %"), the width stays, a second press does nothing |
+| Working                  | The word changes ("Saving", "Exporting 40 %"), the width stays, a second press does nothing           |
 
 **Messages**
 
@@ -189,22 +189,22 @@ Only motion that tells something: the beat box, the scroll, a panel that slides 
 
 ## Words
 
-Say what happens, in as few words as possible. A button starts with a verb or is the name of the thing it opens. Capital only on the first word. No "…" at the end. British spelling: you *practise* (verb), you have *practice* (noun).
+Say what happens, in as few words as possible. A button starts with a verb or is the name of the thing it opens. Capital only on the first word. No "…" at the end. British spelling: you _practise_ (verb), you have _practice_ (noun).
 
 One name for each thing:
 
-| Name | Instead of | Accessible name |
-|---|---|---|
-| Songs | Library | Songs |
-| Click | Metronome | Click, metronome |
-| Mute me | Play along | Mute me, play along |
-| Focus | Practice mode | Focus, practice mode |
-| Progress | Practice stats | Progress, practice stats |
-| Share | Make shared, Invite your band, Share as .fretline | Share |
-| Verse 2 | Verse (2), except where a part is itself written "Verse 1" and comes twice: "Verse 1 (2)" | Verse 2 |
-| Line up with the tab | Auto-align | Line up with the tab |
-| Write it as tab | Transcribe to tab | Write it as tab |
-| Tracks and tuning | Track setup | Tracks and tuning, track setup |
+| Name                 | Instead of                                                                                | Accessible name                |
+| -------------------- | ----------------------------------------------------------------------------------------- | ------------------------------ |
+| Songs                | Library                                                                                   | Songs                          |
+| Click                | Metronome                                                                                 | Click, metronome               |
+| Mute me              | Play along                                                                                | Mute me, play along            |
+| Focus                | Practice mode                                                                             | Focus, practice mode           |
+| Progress             | Practice stats                                                                            | Progress, practice stats       |
+| Share                | Make shared, Invite your band, Share as .fretline                                         | Share                          |
+| Verse 2              | Verse (2), except where a part is itself written "Verse 1" and comes twice: "Verse 1 (2)" | Verse 2                        |
+| Line up with the tab | Auto-align                                                                                | Line up with the tab           |
+| Write it as tab      | Transcribe to tab                                                                         | Write it as tab                |
+| Tracks and tuning    | Track setup                                                                               | Tracks and tuning, track setup |
 
 The accessible name always contains the word on the button, so voice control works. Where the old word explains the new one it stays in the accessible name. Search finds both.
 
@@ -221,13 +221,13 @@ The accessible name always contains the word on the button, so voice control wor
 └─────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-| Width | What changes |
-|---|---|
-| 1280 and up | As drawn |
-| 1180 to 1279 | The trainer is a tile, first of the group on the right, as in every window below this |
-| 1024 to 1179 | "Songs" is only the arrow, the tuning and the word Share go, the map shows names without numbers, the total time goes |
-| 600 to 1099 | A side panel lies over the card instead of beside it. Below 900 (a touch screen: below 1024) the dock has two rows. |
-| Under 600, or at most 500 high | The phone player |
+| Width                          | What changes                                                                                                          |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| 1280 and up                    | As drawn                                                                                                              |
+| 1180 to 1279                   | The trainer is a tile, first of the group on the right, as in every window below this                                 |
+| 1024 to 1179                   | "Songs" is only the arrow, the tuning and the word Share go, the map shows names without numbers, the total time goes |
+| 600 to 1099                    | A side panel lies over the card instead of beside it. Below 900 (a touch screen: below 1024) the dock has two rows.   |
+| Under 600, or at most 500 high | The phone player                                                                                                      |
 
 The rows overlap: between 1024 and 1099 both the second and the third apply.
 

@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
   import type { App } from '../app.svelte.ts';
+  import { escapeCloses } from '../platform/focus.ts';
   import Lazy from './Lazy.svelte';
   import { bandPanel } from './onDemand.ts';
   import Avatar from '../ui/Avatar.svelte';
@@ -26,7 +27,7 @@
 
 <svelte:window onpointerdown={onWindowDown} />
 
-<div class="bandbox" bind:this={box}>
+<div class="bandbox" bind:this={box} use:escapeCloses={{ open: () => sh.bandOpen, close: () => (sh.bandOpen = false) }}>
   <button
     class="ghost"
     class:on={sh.bandOpen}
@@ -48,6 +49,11 @@
 <style>
   .bandbox {
     position: relative;
+  }
+  @media (max-width: 899px) {
+    .bandbox {
+      position: static;
+    }
   }
   button {
     display: flex;

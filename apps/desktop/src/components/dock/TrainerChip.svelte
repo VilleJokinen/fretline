@@ -29,6 +29,16 @@
   /** The keys that grade, on the buttons where they work: in Edit they type into the tab. A long binding is only in the tooltip. */
   const letter = (a: 'gradeGood' | 'gradeBad') => (!app.editing && keyLabel(app, a).length < 3 ? keyLabel(app, a) : null);
 
+  // The trainer comes back under the pointer: the second press of a double-click isn't meant for it.
+  let answeredAt = -Infinity;
+  const toggle = () => {
+    if (performance.now() - answeredAt > 600) app.toggleTrainer();
+  };
+  const grade = (g: 'good' | 'bad') => {
+    answeredAt = performance.now();
+    app.grade(g);
+  };
+
   let slot = $state<HTMLElement>();
   let had = false;
   $effect.pre(() => {
@@ -43,8 +53,8 @@
   });
 </script>
 
-{#snippet answer(word: string, a: 'gradeGood' | 'gradeBad', grade: 'good' | 'bad', what: string)}
-  <button class={{ primary: grade === 'good' }} onclick={() => app.grade(grade)} title={keyTip(app, what, a)}
+{#snippet answer(word: string, a: 'gradeGood' | 'gradeBad', g: 'good' | 'bad', what: string)}
+  <button class={{ primary: g === 'good' }} onclick={() => grade(g)} title={keyTip(app, what, a)}
     >{word}{#if letter(a)}<span class="letter" aria-hidden="true">{letter(a)}</span>{/if}</button
   >
 {/snippet}
@@ -56,9 +66,9 @@
       {@render answer('Good', 'gradeGood', 'good', 'It was clean')}
     </div>
   {:else if tile}
-    <Tile icon={TrendUp} on={!!app.trainer} onclick={() => app.toggleTrainer()} {title} disabled={!app.score}>Trainer</Tile>
+    <Tile icon={TrendUp} on={!!app.trainer} onclick={toggle} {title} disabled={!app.score}>Trainer</Tile>
   {:else}
-    <Chip icon={TrendUp} name="Trainer" on={!!app.trainer} onclick={() => app.toggleTrainer()} {title} disabled={!app.score}>{words}</Chip>
+    <Chip icon={TrendUp} name="Trainer" on={!!app.trainer} onclick={toggle} {title} disabled={!app.score}>{words}</Chip>
   {/if}
 </div>
 
@@ -66,7 +76,7 @@
   .trainer {
     position: relative;
     flex: none;
-    width: 176px;
+    width: 192px;
     height: 52px;
   }
   .trainer.tile {
@@ -82,7 +92,7 @@
     align-items: center;
     justify-content: center;
     gap: 8px;
-    width: 86px;
+    width: 94px;
     height: 52px;
     padding: 0;
     border-radius: 12px;

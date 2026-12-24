@@ -4,7 +4,7 @@
 -->
 <script lang="ts">
   import { tick } from 'svelte';
-  import { focusAfterDialog } from '../platform/focus.ts';
+  import { focusAfterDialog, nameField } from '../platform/focus.ts';
   import type { App } from '../app.svelte.ts';
   import BandButton from './BandButton.svelte';
   import Lazy from './Lazy.svelte';
@@ -65,11 +65,6 @@
     if (back) void tick().then(() => nameButton?.focus());
     if (save && app.current) void app.renameSong(app.current, to);
   }
-  const focusSelect = (el: HTMLInputElement) => {
-    el.focus();
-    el.select();
-  };
-
   const host = () =>
     libraryMenuHost(app, {
       startRename: () => (draft = title),
@@ -80,7 +75,7 @@
     if (!e) return [];
     const songs = app.shared.roomSize(e.id);
     const leave = app.shared.byId(e.id)?.role === 'owner' ? 'Delete it for everyone' : songs > 1 ? `Leave the band (${songs} songs)` : 'Leave it';
-    return songRowMenu(host(), e, { leave });
+    return songRowMenu(host(), e, { leave, list: libraryShown });
   };
   const shareItems = () => (app.current ? shareMenu(host(), app.current) : []);
 
@@ -110,7 +105,7 @@
   {:else if draft !== null}
     <form class="rename" onsubmit={(e) => (e.preventDefault(), finishRename(true, true))}>
       <input
-        use:focusSelect
+        use:nameField
         bind:value={draft}
         maxlength="120"
         aria-label="New title for {title}"
@@ -129,7 +124,7 @@
   {/if}
   <div class="spacer"></div>
   {#if saved && !phone}
-    <span class="saved" class:failed={saved === 'Not saved'}>{#if saved === 'Saved'}<Check size={15} />{/if}{saved}</span>
+    <span class="saved" class:failed={saved === 'Not saved'} class:quiet={saved !== 'Not saved' && saved !== 'Offline'}>{#if saved === 'Saved'}<Check size={15} />{/if}{saved}</span>
   {/if}
   <IconButton icon={MagnifyingGlass} label="Search" keys={phone ? undefined : key('palette')} onclick={() => (app.paletteOpen = true)} />
   {#if phone}
@@ -173,6 +168,7 @@
 
 <style>
   .topbar {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 6px;
@@ -320,6 +316,13 @@
     }
     .edit .which {
       max-width: 80px;
+    }
+  }
+  /* The title keeps the room: that all is well, and the track's name, give way. The tab still says the name. */
+  @media (max-width: 767px) {
+    .saved.quiet,
+    .edit .which {
+      display: none;
     }
   }
   @media (pointer: coarse) {

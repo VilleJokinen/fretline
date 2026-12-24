@@ -4,7 +4,7 @@
 
 Practicing guitar with AI help currently looks like this: ask a chatbot for a riff, get ASCII tab with no rhythm information, squint at it, guess the timing, and play along to nothing. ASCII tab can't be played back, can't be looped, and usually has the wrong rhythm.
 
-Dedicated tab players fix playback but have no way to *receive* material from an AI, and their practice tooling is thin.
+Dedicated tab players fix playback but have no way to _receive_ material from an AI, and their practice tooling is thin.
 
 ## Product statement
 
@@ -32,7 +32,7 @@ A self-taught electric guitarist who:
 
 - **A full notation editor.** Claude writes songs; the in-app tab editor (preview since 0.4.3, complete in 0.5.0, on by default since 0.6.1) is for fixing and extending them by hand: guitar and bass tabs only, no drums or keys editing, no staff notation, no Guitar Pro import into the editor yet.
 - **Transcribing commercial songs.** Claude is not reliable at reproducing real songs and must not reproduce copyrighted transcriptions. Fretline's AI path targets original riffs, exercises, arrangements and backing tracks. Users can still import their own legally obtained GP files. Transcribing the user's own recordings is planned separately ([15](15-audio-input-and-transcription.md)).
-- **Live guitar processing.** The user's hardware already does that. Fretline never sits in the guitar's monitoring path in v1. (The experimental SpessaSynth engine does include an amp sim, but only on the *played-back* distortion and overdrive tracks, see [06](06-playback-and-audio.md#spessasynth-engine-experimental).)
+- **Live guitar processing.** The user's hardware already does that. Fretline never sits in the guitar's monitoring path in v1. (The experimental SpessaSynth engine does include an amp sim, but only on the _played-back_ distortion and overdrive tracks, see [06](06-playback-and-audio.md#spessasynth-engine-experimental).)
 - **Mobile app.** The Claude phone app can't reach a local MCP server. A remote MCP + sync path is a post-v1 option (see roadmap M6).
 - **Realistic audio.** SoundFont playback is a practice aid, not a production mix. Export MIDI to a DAW for that.
 
@@ -54,10 +54,10 @@ A self-taught electric guitarist who:
 
 ## Risks
 
-| Risk | Impact | Mitigation |
-|---|---|---|
-| Claude writes rhythmically broken or unplayable tabs | Core value fails | M0 spike before building; strict validator; authoring guide; playability warnings |
-| SoundFont backing tracks sound bad | Low motivation to use | Allow user SoundFonts; MIDI export; later sample-based drums or stem sync |
-| alphaTex syntax changes between alphaTab versions | Converter breaks | Pin version; golden tests; converter isolated in one module ([ADR-0002](adr/0002-canonical-json-format.md)) |
-| Large songs exceed comfortable LLM output size | Truncated or failed tool calls | Sections + arrangement reuse, patterns, `upsert_section` chunked authoring |
-| Local MCP only works on desktop Claude | No phone workflow | Accept for v1; remote MCP is an M6 option |
+| Risk                                                 | Impact                         | Mitigation                                                                                                  |
+| ---------------------------------------------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| Claude writes rhythmically broken or unplayable tabs | Core value fails               | M0 spike before building; strict validator; authoring guide; playability warnings                           |
+| SoundFont backing tracks sound bad                   | Low motivation to use          | Allow user SoundFonts; MIDI export; later sample-based drums or stem sync                                   |
+| alphaTex syntax changes between alphaTab versions    | Converter breaks               | Pin version; golden tests; converter isolated in one module ([ADR-0002](adr/0002-canonical-json-format.md)) |
+| Large songs exceed comfortable LLM output size       | Truncated or failed tool calls | Sections + arrangement reuse, patterns, `upsert_section` chunked authoring                                  |
+| Local MCP only works on desktop Claude               | No phone workflow              | Accept for v1; remote MCP is an M6 option                                                                   |

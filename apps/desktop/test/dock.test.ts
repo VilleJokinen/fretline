@@ -13,7 +13,8 @@ test('the trainer says its rule in a few words', () => {
   expect(words({ n: 1 })).toBe('+5 % each pass');
   expect(words({ advance: 'everyPass' })).toBe('+5 % each pass');
   expect(words({ advance: 'afterNGood', n: 2, step: 0.1 })).toBe('+10 % after 2 good');
-  expect(words({}, 1)).toBe('At 100 %, the target');
+  expect(words({}, 1)).toBe('At the target');
+  expect(words({}, 1.5)).toBe('Past the target');
   // It still goes one step on.
   expect(words({ onTarget: 'push' }, 1)).toBe('+5 % each 3 passes');
 });

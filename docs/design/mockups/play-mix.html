@@ -1,9 +1,104 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><link rel="stylesheet" href="look.css"><script src="look.js"></script><script src="geo.js"></script><style>body{width:1440px;height:900px;display:grid;grid-template-rows:56px 1fr 58px 86px}main{display:grid;grid-template-columns:1fr 344px;gap:10px;margin:0 10px;min-height:0}
-.tk{border-radius:12px;padding:12px 12px 12px;background:var(--key);margin-bottom:8px;--bg:var(--key)}.tk.q{background:none;padding:10px 12px;--bg:var(--page)}.r{display:flex;align-items:center;gap:8px}.r+.r{margin-top:11px}.nm{font-size:15px;font-weight:700;flex:1;display:flex;align-items:center;gap:9px}.nm i{font-size:20px}.nm svg{font-size:21px}.mine{font-size:12.5px;font-weight:600;color:var(--dim);display:flex;gap:5px;align-items:center}.lb{width:52px;color:var(--dim);font-size:13px}.vl{width:34px;text-align:right;font-size:13px;color:var(--dim)}.tk .k{background:var(--page)}.tk.q .k{background:var(--key)}.tk .k.on,.tk.q .k.on{background:var(--ink);color:var(--on-ink)}.f{background:var(--page);flex:1}</style><body><script>
-const sl=(v,x='')=>`<span class="sl ${x}" style="--v:${v}%"><b></b></span>`;
-document.body.innerHTML=top0('play')+`<main><section class="card">${score0('ap',{x:35,loop:[2,5],bar:3,cur:[3,3]})}${view0()}</section><aside class="card panel"><div class="ph0"><h2>Mix</h2><button class="k ic q">${ic('x','bold','font-size:15px')}</button></div><div class="bd" style="padding:0 10px 12px">
-<div class="tk"><div class="r"><span class="nm">${ic('guitar')}Guitar</span><span class="mine">${ic('star','fill','font-size:14px')}You play this</span></div><div class="r"><button class="k sm">Mute</button><button class="k sm">Solo</button>${sl(72)}<span class="vl">100</span></div><div class="r"><span class="lb">Sound</span><span class="f" style="height:34px">Overdriven guitar${car}</span></div><div class="r"><span class="lb">Pan</span>${sl(50,'mid')}<span class="vl">C</span></div><div class="r"><span class="lb">Reverb</span>${sl(35)}<span class="vl">35</span></div><div class="r"><span class="lb" style="flex:1">Show in the tab</span><span class="sw on"></span></div></div>
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><link rel="stylesheet" href="look.css" />
+  <script src="look.js"></script>
+  <script src="geo.js"></script>
+  <style>
+    body {
+      width: 1440px;
+      height: 900px;
+      display: grid;
+      grid-template-rows: 56px 1fr 58px 86px;
+    }
+    main {
+      display: grid;
+      grid-template-columns: 1fr 344px;
+      gap: 10px;
+      margin: 0 10px;
+      min-height: 0;
+    }
+    .tk {
+      border-radius: 12px;
+      padding: 12px 12px 12px;
+      background: var(--key);
+      margin-bottom: 8px;
+      --bg: var(--key);
+    }
+    .tk.q {
+      background: none;
+      padding: 10px 12px;
+      --bg: var(--page);
+    }
+    .r {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .r + .r {
+      margin-top: 11px;
+    }
+    .nm {
+      font-size: 15px;
+      font-weight: 700;
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+    .nm i {
+      font-size: 20px;
+    }
+    .nm svg {
+      font-size: 21px;
+    }
+    .mine {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--dim);
+      display: flex;
+      gap: 5px;
+      align-items: center;
+    }
+    .lb {
+      width: 52px;
+      color: var(--dim);
+      font-size: 13px;
+    }
+    .vl {
+      width: 34px;
+      text-align: right;
+      font-size: 13px;
+      color: var(--dim);
+    }
+    .tk .k {
+      background: var(--page);
+    }
+    .tk.q .k {
+      background: var(--key);
+    }
+    .tk .k.on,
+    .tk.q .k.on {
+      background: var(--ink);
+      color: var(--on-ink);
+    }
+    .f {
+      background: var(--page);
+      flex: 1;
+    }
+  </style>
+  <body>
+    <script>
+      const sl = (v, x = '') => `<span class="sl ${x}" style="--v:${v}%"><b></b></span>`;
+      document.body.innerHTML =
+        top0('play') +
+        `<main><section class="card">${score0('ap', { x: 35, loop: [2, 5], bar: 3, cur: [3, 3] })}${view0()}</section><aside class="card panel"><div class="ph0"><h2>Mix</h2><button class="k ic q">${ic('x', 'bold', 'font-size:15px')}</button></div><div class="bd" style="padding:0 10px 12px">
+<div class="tk"><div class="r"><span class="nm">${ic('guitar')}Guitar</span><span class="mine">${ic('star', 'fill', 'font-size:14px')}You play this</span></div><div class="r"><button class="k sm">Mute</button><button class="k sm">Solo</button>${sl(72)}<span class="vl">100</span></div><div class="r"><span class="lb">Sound</span><span class="f" style="height:34px">Overdriven guitar${car}</span></div><div class="r"><span class="lb">Pan</span>${sl(50, 'mid')}<span class="vl">C</span></div><div class="r"><span class="lb">Reverb</span>${sl(35)}<span class="vl">35</span></div><div class="r"><span class="lb" style="flex:1">Show in the tab</span><span class="sw on"></span></div></div>
 <div class="tk q"><div class="r"><span class="nm">${BASS}Bass</span><span class="mine">Joni, take 3${car}</span></div><div class="r"><button class="k sm">Mute</button><button class="k sm on">Solo</button>${sl(66)}<span class="vl">92</span></div></div>
 <div class="tk q"><div class="r"><span class="nm">${DRUM}Drums</span><span class="mine">Synth${car}</span></div><div class="r"><button class="k sm">Mute</button><button class="k sm">Solo</button>${sl(58)}<span class="vl">80</span></div></div>
 <div style="height:1px;background:var(--line);margin:10px 12px 14px"></div><div class="tk q" style="padding-top:0"><div class="r"><span class="lb" style="width:92px">Song reverb</span>${sl(20)}<span class="vl">20</span></div><p style="color:var(--dim);font-size:13px;margin-top:12px">Saved with the song. Your bandmates keep their own mix.</p></div>
-</div></aside></main>`+map0()+dock0({panel:'mix'})</script></body></html>
+</div></aside></main>` +
+        map0() +
+        dock0({ panel: 'mix' });
+    </script>
+  </body>
+</html>

@@ -1,7 +1,136 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><link rel="stylesheet" href="look.css"><script src="look.js"></script><script src="geo.js"></script><style>body{width:1440px;height:900px;background:#0f1011;display:grid;place-items:center}.dlg{width:980px;height:700px;background:var(--page);border-radius:18px;box-shadow:0 24px 70px rgba(0,0,0,.6);display:grid;grid-template-columns:226px 1fr;overflow:hidden}.nav{background:var(--frame);padding:18px 10px;display:flex;flex-direction:column;gap:2px}.nav h2{font-size:20px;padding:2px 12px 14px;letter-spacing:-.01em}.nav button{justify-content:flex-start;height:38px;border-radius:9px;padding:0 11px;gap:11px;color:var(--dim)}.nav button i{font-size:19px}.nav .on{background:var(--key);color:var(--ink);font-weight:600}.nav hr{border:0;height:14px;margin:0}
-.bd{padding:22px 30px 0;overflow:hidden}.bd h3{font-size:20px;font-weight:700;letter-spacing:-.01em;display:flex;align-items:center;margin-bottom:6px;height:36px}.bd h4{font-size:14px;font-weight:700;margin:22px 0 2px}.ln{display:flex;align-items:center;gap:16px;min-height:52px;border-bottom:1px solid var(--line)}.ln div:first-child{flex:1}.ln small{display:block;color:var(--dim);font-size:13px}.th{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}.th div{border-radius:12px;padding:10px 12px;border:2.5px solid transparent;background:var(--key);font-weight:600}.th .on{border-color:var(--ink)}.pv{height:74px;border-radius:7px;margin-bottom:9px;padding:9px;display:flex;flex-direction:column;justify-content:flex-end;gap:3px}.pv span{display:flex;gap:3px;height:13px}.pv i{border-radius:3px}</style><body><script>
-const n=(i,l,on)=>`<button class="${on?'on':''}">${ic(i,on?'fill':'')}${l}</button>`;const blocks='<span><i style="flex:2;background:#d9d3c4"></i><i style="flex:4;background:#8ec2e0"></i><i style="flex:4;background:#f28b6c"></i><i style="flex:3;background:#ecc65f"></i></span>';
-document.body.innerHTML=`<section class="dlg"><nav class="nav"><h2>Settings</h2>${n('paint-brush','Look',1)}${n('speaker-high','Sound')}${n('metronome','Practice')}${n('microphone','Recording')}${n('keyboard','Shortcuts')}<hr>${n('user-circle','Account and plan')}${n('users-three','Bands')}${n('cloud-arrow-up','Backup')}${n('plugs-connected','Claude')}<hr>${n('info','About and updates')}${n('wrench','Advanced')}</nav><div class="bd"><h3><span class="sp">Look</span><button class="k ic q">${ic('x','bold','font-size:15px')}</button></h3>
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><link rel="stylesheet" href="look.css" />
+  <script src="look.js"></script>
+  <script src="geo.js"></script>
+  <style>
+    body {
+      width: 1440px;
+      height: 900px;
+      background: #0f1011;
+      display: grid;
+      place-items: center;
+    }
+    .dlg {
+      width: 980px;
+      height: 700px;
+      background: var(--page);
+      border-radius: 18px;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6);
+      display: grid;
+      grid-template-columns: 226px 1fr;
+      overflow: hidden;
+    }
+    .nav {
+      background: var(--frame);
+      padding: 18px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .nav h2 {
+      font-size: 20px;
+      padding: 2px 12px 14px;
+      letter-spacing: -0.01em;
+    }
+    .nav button {
+      justify-content: flex-start;
+      height: 38px;
+      border-radius: 9px;
+      padding: 0 11px;
+      gap: 11px;
+      color: var(--dim);
+    }
+    .nav button i {
+      font-size: 19px;
+    }
+    .nav .on {
+      background: var(--key);
+      color: var(--ink);
+      font-weight: 600;
+    }
+    .nav hr {
+      border: 0;
+      height: 14px;
+      margin: 0;
+    }
+    .bd {
+      padding: 22px 30px 0;
+      overflow: hidden;
+    }
+    .bd h3 {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      display: flex;
+      align-items: center;
+      margin-bottom: 6px;
+      height: 36px;
+    }
+    .bd h4 {
+      font-size: 14px;
+      font-weight: 700;
+      margin: 22px 0 2px;
+    }
+    .ln {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      min-height: 52px;
+      border-bottom: 1px solid var(--line);
+    }
+    .ln div:first-child {
+      flex: 1;
+    }
+    .ln small {
+      display: block;
+      color: var(--dim);
+      font-size: 13px;
+    }
+    .th {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .th div {
+      border-radius: 12px;
+      padding: 10px 12px;
+      border: 2.5px solid transparent;
+      background: var(--key);
+      font-weight: 600;
+    }
+    .th .on {
+      border-color: var(--ink);
+    }
+    .pv {
+      height: 74px;
+      border-radius: 7px;
+      margin-bottom: 9px;
+      padding: 9px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      gap: 3px;
+    }
+    .pv span {
+      display: flex;
+      gap: 3px;
+      height: 13px;
+    }
+    .pv i {
+      border-radius: 3px;
+    }
+  </style>
+  <body>
+    <script>
+      const n = (i, l, on) => `<button class="${on ? 'on' : ''}">${ic(i, on ? 'fill' : '')}${l}</button>`;
+      const blocks =
+        '<span><i style="flex:2;background:#d9d3c4"></i><i style="flex:4;background:#8ec2e0"></i><i style="flex:4;background:#f28b6c"></i><i style="flex:3;background:#ecc65f"></i></span>';
+      document.body.innerHTML = `<section class="dlg"><nav class="nav"><h2>Settings</h2>${n('paint-brush', 'Look', 1)}${n('speaker-high', 'Sound')}${n('metronome', 'Practice')}${n('microphone', 'Recording')}${n('keyboard', 'Shortcuts')}<hr>${n('user-circle', 'Account and plan')}${n('users-three', 'Bands')}${n('cloud-arrow-up', 'Backup')}${n('plugs-connected', 'Claude')}<hr>${n('info', 'About and updates')}${n('wrench', 'Advanced')}</nav><div class="bd"><h3><span class="sp">Look</span><button class="k ic q">${ic('x', 'bold', 'font-size:15px')}</button></h3>
 <div class="th"><div class="on"><div class="pv" style="background:#212225;border:0;border-radius:7px;padding:9px">${blocks}</div>Dark</div><div><div class="pv" style="background:#fff;border:0;border-radius:7px;padding:9px">${blocks}</div>Light</div><div><div class="pv" style="background:linear-gradient(105deg,#212225 50%,#fff 50%);border:0;border-radius:7px;padding:9px">${blocks}</div>Same as system</div></div>
 <h4>The tab</h4><div class="ln"><div>Open songs as</div><span class="f" style="width:170px">Page${car}</span></div><div class="ln"><div>Colour the fret numbers by string<small>Six colours that stay apart for colour-blind eyes too</small></div><span class="sw"></span></div><div class="ln"><div>Fretboard under the tab</div><span class="sw on"></span></div><div class="ln"><div>Draw the fretboard as you look down on it<small>Lowest string at the top</small></div><span class="sw"></span></div>
-<h4>Comfort</h4><div class="ln"><div>Less motion<small>Panels appear at once instead of sliding in</small></div><span class="sw"></span></div><div class="ln" style="border:0"><div>Show the demo songs</div><span class="sw on"></span></div></div></section>`</script></body></html>
+<h4>Comfort</h4><div class="ln"><div>Less motion<small>Panels appear at once instead of sliding in</small></div><span class="sw"></span></div><div class="ln" style="border:0"><div>Show the demo songs</div><span class="sw on"></span></div></div></section>`;
+    </script>
+  </body>
+</html>

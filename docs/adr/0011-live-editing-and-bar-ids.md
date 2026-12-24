@@ -20,12 +20,12 @@ Ville wants shared projects that behave like Google Docs: about five bandmates e
 
 ## Alternatives considered
 
-| Option | Pros | Cons |
-|---|---|---|
-| Server-ordered key ops (chosen) | Docs behaviour; no new dependency; Song JSON, validator, editor and MCP unchanged | Needs a server to order edits (needed anyway for "latest automatically"); repair rules decide how concurrent bar edits feel |
-| CRDT library (Automerge, Yjs, Loro) | Merges without a central order | ~1 MB wasm in app, server and MCP; the CRDT doc replaces Song JSON as the truth; bars still need Fretline's repair |
-| Revision files + three-way merge | No server | Conflict prompts, seconds of delay: not what Ville asked for |
-| Bars addressed by index plus op transformation (OT) | No format change | Every op type needs transform rules against every other; fragile |
+| Option                                              | Pros                                                                              | Cons                                                                                                                        |
+| --------------------------------------------------- | --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Server-ordered key ops (chosen)                     | Docs behaviour; no new dependency; Song JSON, validator, editor and MCP unchanged | Needs a server to order edits (needed anyway for "latest automatically"); repair rules decide how concurrent bar edits feel |
+| CRDT library (Automerge, Yjs, Loro)                 | Merges without a central order                                                    | ~1 MB wasm in app, server and MCP; the CRDT doc replaces Song JSON as the truth; bars still need Fretline's repair          |
+| Revision files + three-way merge                    | No server                                                                         | Conflict prompts, seconds of delay: not what Ville asked for                                                                |
+| Bars addressed by index plus op transformation (OT) | No format change                                                                  | Every op type needs transform rules against every other; fragile                                                            |
 
 ## Consequences
 

@@ -24,12 +24,12 @@ Licence and size: both encoders and the TS decoder are our own code under the pr
 
 A 4-minute mono 48 kHz 24-bit take (plucked-string notes with a −90 dBFS noise floor, synthetic: real recordings will differ), on the development PC:
 
-| | Size | Encode | Decode |
-|---|---|---|---|
-| WAV | 34.6 MB | | |
-| FLAC, desktop (Rust, release profile) | 22.2 MB (64 %) | 0.37 s | 0.20 s |
-| FLAC, browser build (TS, run in Bun) | 22.2 MB (same bytes) | 0.68 s | 0.46 s |
-| `flacenc` 0.5.1, default settings | 9.4 GB | | |
+|                                       | Size                 | Encode | Decode |
+| ------------------------------------- | -------------------- | ------ | ------ |
+| WAV                                   | 34.6 MB              |        |        |
+| FLAC, desktop (Rust, release profile) | 22.2 MB (64 %)       | 0.37 s | 0.20 s |
+| FLAC, browser build (TS, run in Bun)  | 22.2 MB (same bytes) | 0.68 s | 0.46 s |
+| `flacenc` 0.5.1, default settings     | 9.4 GB               |        |        |
 
 The 24-bit noise floor sets the ratio: a recording's lowest bits are noise that no lossless coder can shrink. LPC (`flac -5` and up) would save a few more percent; not worth a bigger encoder.
 
@@ -43,14 +43,14 @@ The sync server (`apps/sync`, not changed here) works as it is. Optional follow-
 
 ## Alternatives considered
 
-| Option | Pros | Cons |
-|---|---|---|
-| Keep `flacenc` on desktop (Apache-2.0) | Already a dependency, LPC | The Rice-parameter bug above makes loud 24-bit takes enormous; STREAMINFO quirk breaks symphonia |
-| libFLAC through `libflac-sys` (BSD-3-Clause) | Reference encoder, best ratio | C build in CI (CMake), bigger binary, and the browser still needs a second codec |
-| libflac.js / a WASM build of libFLAC in the browser | Reference encoder | Several hundred KB of WASM to load for the web build |
-| `decodeAudioData` in the browser for download | Built in | Resamples to the audio context's rate and returns floats: not the stored samples. No encoder in the platform |
-| `claxon` (Apache-2.0) to decode on desktop | Small, used in tests already | Symphonia already ships and decodes FLAC |
-| Opus or another lossy codec | Far smaller | Takes are recordings people mix and export; lossy upload means the bandmate's copy differs from the original |
+| Option                                              | Pros                          | Cons                                                                                                         |
+| --------------------------------------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Keep `flacenc` on desktop (Apache-2.0)              | Already a dependency, LPC     | The Rice-parameter bug above makes loud 24-bit takes enormous; STREAMINFO quirk breaks symphonia             |
+| libFLAC through `libflac-sys` (BSD-3-Clause)        | Reference encoder, best ratio | C build in CI (CMake), bigger binary, and the browser still needs a second codec                             |
+| libflac.js / a WASM build of libFLAC in the browser | Reference encoder             | Several hundred KB of WASM to load for the web build                                                         |
+| `decodeAudioData` in the browser for download       | Built in                      | Resamples to the audio context's rate and returns floats: not the stored samples. No encoder in the platform |
+| `claxon` (Apache-2.0) to decode on desktop          | Small, used in tests already  | Symphonia already ships and decodes FLAC                                                                     |
+| Opus or another lossy codec                         | Far smaller                   | Takes are recordings people mix and export; lossy upload means the bandmate's copy differs from the original |
 
 ## Consequences
 

@@ -8,17 +8,17 @@ Facts about the installers were read from the Tauri 2.13.0 bundler's templates (
 
 `product-name.ts` at the repository root sets `PRODUCT_NAME`, like `support-address.ts` does for the support address.
 
-| Where | How it follows |
-|---|---|
-| App, song-core, MCP server, `.mcpb` manifest, sync server, notices | Import it |
-| Rust (`paths::PRODUCT_NAME`) | `build.rs` reads `productName` from `tauri.conf.json` |
-| Window title, installers, file type, web page title, web manifest, macOS microphone text | `bun run rename` writes it; `product-name.test.ts` fails when one differs |
-| MSIX package | `package-msix.ts` fills it in from `tauri.conf.json` |
-| Release title | The release workflow reads `tauri.conf.json` |
-| Website and Claude plugin | Show a placeholder while the name is still `WORKING_NAME`, then follow |
-| Legal pages | `{{PRODUCT_NAME}}`, filled in by the website |
-| README, setup guide, help pages, and docs/03 and docs/13 (the MCP server hands these to Claude) | `bun run rename` rewrites them |
-| Old CHANGELOG entries | Never changed. The website swaps `WORKING_NAME` for the new name |
+| Where                                                                                           | How it follows                                                            |
+| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| App, song-core, MCP server, `.mcpb` manifest, sync server, notices                              | Import it                                                                 |
+| Rust (`paths::PRODUCT_NAME`)                                                                    | `build.rs` reads `productName` from `tauri.conf.json`                     |
+| Window title, installers, file type, web page title, web manifest, macOS microphone text        | `bun run rename` writes it; `product-name.test.ts` fails when one differs |
+| MSIX package                                                                                    | `package-msix.ts` fills it in from `tauri.conf.json`                      |
+| Release title                                                                                   | The release workflow reads `tauri.conf.json`                              |
+| Website and Claude plugin                                                                       | Show a placeholder while the name is still `WORKING_NAME`, then follow    |
+| Legal pages                                                                                     | `{{PRODUCT_NAME}}`, filled in by the website                              |
+| README, setup guide, help pages, and docs/03 and docs/13 (the MCP server hands these to Claude) | `bun run rename` rewrites them                                            |
+| Old CHANGELOG entries                                                                           | Never changed. The website swaps `WORKING_NAME` for the new name          |
 
 `product-name-guard.test.ts` fails when somebody types the name into a shipped text. Its allow list holds the few identifiers that look like the name. Internal names stay: `@fretline/*` packages, the crate, `window.fretline` in tests, comments, the other docs.
 
@@ -28,36 +28,36 @@ Facts about the installers were read from the Tauri 2.13.0 bundler's templates (
 
 ### On the user's computer
 
-| Identifier | Decision | What changing it would cost |
-|---|---|---|
-| App identifier `fi.villejokinen.fretline` (`tauri.conf.json`, `paths.rs`, `data-dir.ts`) | **Keep** | See [below](#the-app-identifier) |
-| `fretline.exe` (the crate name) | **Keep** | The installer looks for a running app and points shortcuts by this name. Task Manager's details tab is the only place it shows. Could change later with `mainBinaryName`; the installer deletes the old exe in the same folder |
-| `productName` (install folder, Start menu, Apps list, uninstall entry, installer file name) | **Change** with the name, with the installer step | [Installed copies](#installed-copies-windows) |
-| MSI upgrade code | **Keep**: written down in `tauri.conf.json`, so it no longer follows `productName` | Otherwise Windows sees a different product and installs next to the old one |
-| Credential Manager service `Fretline account` | **Keep** | Everybody signed in would be signed out. It shows only inside Windows' Credential Manager |
-| `FRETLINE_HOME`, `FRETLINE_ADMIN_TOKEN` | **Keep** | The app and the MCP server would look in different folders; people set it by hand |
-| `Downloads\<name>` export folder | **Change** (it follows the name already) | Nothing is lost: old exports stay in the old folder, new ones go to the new. A folder picked in Settings is untouched |
+| Identifier                                                                                  | Decision                                                                           | What changing it would cost                                                                                                                                                                                                    |
+| ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| App identifier `fi.villejokinen.fretline` (`tauri.conf.json`, `paths.rs`, `data-dir.ts`)    | **Keep**                                                                           | See [below](#the-app-identifier)                                                                                                                                                                                               |
+| `fretline.exe` (the crate name)                                                             | **Keep**                                                                           | The installer looks for a running app and points shortcuts by this name. Task Manager's details tab is the only place it shows. Could change later with `mainBinaryName`; the installer deletes the old exe in the same folder |
+| `productName` (install folder, Start menu, Apps list, uninstall entry, installer file name) | **Change** with the name, with the installer step                                  | [Installed copies](#installed-copies-windows)                                                                                                                                                                                  |
+| MSI upgrade code                                                                            | **Keep**: written down in `tauri.conf.json`, so it no longer follows `productName` | Otherwise Windows sees a different product and installs next to the old one                                                                                                                                                    |
+| Credential Manager service `Fretline account`                                               | **Keep**                                                                           | Everybody signed in would be signed out. It shows only inside Windows' Credential Manager                                                                                                                                      |
+| `FRETLINE_HOME`, `FRETLINE_ADMIN_TOKEN`                                                     | **Keep**                                                                           | The app and the MCP server would look in different folders; people set it by hand                                                                                                                                              |
+| `Downloads\<name>` export folder                                                            | **Change** (it follows the name already)                                           | Nothing is lost: old exports stay in the old folder, new ones go to the new. A folder picked in Settings is untouched                                                                                                          |
 
 ### Files
 
-| Identifier | Decision | What changing it would cost |
-|---|---|---|
-| `"format": "fretline.song"`, `fretline.bundle`, `fretline.backup` inside files | **Keep forever** | Every song, bundle and backup ever saved carries it, and older app versions refuse anything else. People don't see it |
-| Extension `.fretline` | **Keep for the rename release**, then decide | It is visible (Explorer, Share, help texts). A new extension for new files means bandmates on an older version can't open them by double-click or in the file picker. If it changes: read both forever, write the new one, register both in `tauri.conf.json` and `AppxManifest.xml`, and update every text that says `.fretline` |
-| Extension `.fretline-backup` | As `.fretline` | Same |
-| Room backup marker `"fretline":"room-backup"` | **Keep forever** | Server backups made before the change could not be restored |
-| MIME type `application/x-fretline` | **Keep** | Invisible |
+| Identifier                                                                     | Decision                                     | What changing it would cost                                                                                                                                                                                                                                                                                                       |
+| ------------------------------------------------------------------------------ | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `"format": "fretline.song"`, `fretline.bundle`, `fretline.backup` inside files | **Keep forever**                             | Every song, bundle and backup ever saved carries it, and older app versions refuse anything else. People don't see it                                                                                                                                                                                                             |
+| Extension `.fretline`                                                          | **Keep for the rename release**, then decide | It is visible (Explorer, Share, help texts). A new extension for new files means bandmates on an older version can't open them by double-click or in the file picker. If it changes: read both forever, write the new one, register both in `tauri.conf.json` and `AppxManifest.xml`, and update every text that says `.fretline` |
+| Extension `.fretline-backup`                                                   | As `.fretline`                               | Same                                                                                                                                                                                                                                                                                                                              |
+| Room backup marker `"fretline":"room-backup"`                                  | **Keep forever**                             | Server backups made before the change could not be restored                                                                                                                                                                                                                                                                       |
+| MIME type `application/x-fretline`                                             | **Keep**                                     | Invisible                                                                                                                                                                                                                                                                                                                         |
 
 Old files stay readable because nothing above changes in the rename release. A rename must never touch `BUNDLE_FORMAT`, `BACKUP_FORMAT` or the `fretline.song` checks. The fixtures in `packages/fixtures` and the bundle and backup tests fail if one does.
 
 ### In the browser version
 
-| Identifier | Decision | What changing it would cost |
-|---|---|---|
-| Databases `fretline`, `fretline-recordings`, `fretline-backing`, `fretline-soundfonts` | **Keep** | The library, takes and backing tracks would look empty |
-| localStorage keys `fretline.*` | **Keep** | Settings, practice stats and the sign-in would be lost |
-| Service worker cache `fretline-shell-v1` | **Keep** | Only a cache |
-| **The address `fretline.villejokinen.fi`** | Changes when the web app moves. **Needs its own migration** | Browsers keep data per address. On a new address everybody starts with an empty library, whatever the databases are called |
+| Identifier                                                                             | Decision                                                    | What changing it would cost                                                                                                |
+| -------------------------------------------------------------------------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Databases `fretline`, `fretline-recordings`, `fretline-backing`, `fretline-soundfonts` | **Keep**                                                    | The library, takes and backing tracks would look empty                                                                     |
+| localStorage keys `fretline.*`                                                         | **Keep**                                                    | Settings, practice stats and the sign-in would be lost                                                                     |
+| Service worker cache `fretline-shell-v1`                                               | **Keep**                                                    | Only a cache                                                                                                               |
+| **The address `fretline.villejokinen.fi`**                                             | Changes when the web app moves. **Needs its own migration** | Browsers keep data per address. On a new address everybody starts with an empty library, whatever the databases are called |
 
 Moving the web app, when it happens:
 
@@ -68,24 +68,24 @@ Moving the web app, when it happens:
 
 ### Claude
 
-| Identifier | Decision | What changing it would cost |
-|---|---|---|
+| Identifier                                                                                        | Decision                       | What changing it would cost                                                                                                                                                                                                                       |
+| ------------------------------------------------------------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | MCP server name `fretline` (extension manifest, `claude mcp add fretline`, `mcpServers.fretline`) | **Keep** in the rename release | It sits in each user's Claude config. With another name the old entry stays and runs beside the new one: two copies of every tool. People see `fretline` only in config and logs; the extension's title (`display_name`) follows the product name |
-| `fretline://` resource addresses | **Keep** | Invisible; saved prompts may name them |
-| `fretline.mcpb`, `fretline-mcp-*` download names | **Keep** | The app downloads them by name from the release with its own version |
-| Installed server path `%LOCALAPPDATA%\fi.villejokinen.fretline\mcp\fretline-mcp.exe` | **Keep** | Claude Code's config holds this path |
-| Plugin slug | New from the start | Not published yet: use the final name |
+| `fretline://` resource addresses                                                                  | **Keep**                       | Invisible; saved prompts may name them                                                                                                                                                                                                            |
+| `fretline.mcpb`, `fretline-mcp-*` download names                                                  | **Keep**                       | The app downloads them by name from the release with its own version                                                                                                                                                                              |
+| Installed server path `%LOCALAPPDATA%\fi.villejokinen.fretline\mcp\fretline-mcp.exe`              | **Keep**                       | Claude Code's config holds this path                                                                                                                                                                                                              |
+| Plugin slug                                                                                       | New from the start             | Not published yet: use the final name                                                                                                                                                                                                             |
 
 ### Updates and servers
 
-| Identifier | Decision | What changing it would cost |
-|---|---|---|
-| Updater key pair | **Keep** | Installed apps accept only updates signed with it. With a new key they can never update again |
-| Update address `github.com/VilleJokinen/fretline/releases` | **Keep it answering** | Installed apps have it built in. The last release there must point to the new place before anything moves; `downloads.json` → `primary` does that ([12](12-dev-setup.md#download-hosts)). GitHub redirects a renamed repository until another one takes the old name |
-| Protocol messages, `x-…` headers, entitlement certificates | **Keep** | None carries the product name. Old apps must keep talking to the server |
-| Cloudflare Worker, D1 and R2 names | **Free to change before the first production deploy, keep after** | Another Worker name is another Worker: it starts with no rooms. Buckets and databases can't be renamed, only copied. People see the Worker name in the server address unless it has its own domain |
-| Server address in the app (`SYNC_SERVER_PRODUCTION`) | Use a domain of the final product from the first deploy | Changing it later strands older apps unless the old address keeps answering. A new domain also has to be in the CSP in `tauri.conf.json` |
-| `MAIL_FROM`, `APP_NAME` | Change with the name | `MAIL_FROM` is set by hand per environment. `APP_NAME` isn't set, so mails follow `PRODUCT_NAME` |
+| Identifier                                                 | Decision                                                          | What changing it would cost                                                                                                                                                                                                                                          |
+| ---------------------------------------------------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Updater key pair                                           | **Keep**                                                          | Installed apps accept only updates signed with it. With a new key they can never update again                                                                                                                                                                        |
+| Update address `github.com/VilleJokinen/fretline/releases` | **Keep it answering**                                             | Installed apps have it built in. The last release there must point to the new place before anything moves; `downloads.json` → `primary` does that ([12](12-dev-setup.md#download-hosts)). GitHub redirects a renamed repository until another one takes the old name |
+| Protocol messages, `x-…` headers, entitlement certificates | **Keep**                                                          | None carries the product name. Old apps must keep talking to the server                                                                                                                                                                                              |
+| Cloudflare Worker, D1 and R2 names                         | **Free to change before the first production deploy, keep after** | Another Worker name is another Worker: it starts with no rooms. Buckets and databases can't be renamed, only copied. People see the Worker name in the server address unless it has its own domain                                                                   |
+| Server address in the app (`SYNC_SERVER_PRODUCTION`)       | Use a domain of the final product from the first deploy           | Changing it later strands older apps unless the old address keeps answering. A new domain also has to be in the CSP in `tauri.conf.json`                                                                                                                             |
+| `MAIL_FROM`, `APP_NAME`                                    | Change with the name                                              | `MAIL_FROM` is set by hand per environment. `APP_NAME` isn't set, so mails follow `PRODUCT_NAME`                                                                                                                                                                     |
 
 ## The app identifier
 
@@ -93,17 +93,17 @@ Moving the web app, when it happens:
 
 What hangs on it:
 
-| | If it changed |
-|---|---|
-| **Library and settings**: `%APPDATA%\fi.villejokinen.fretline` | The app would open an empty library. Songs, takes, stats, sounds and settings would have to be moved at first start, for gigabytes of takes, safely against a crash halfway and an old copy still running |
-| **MCP server**: finds the same folder by the same constant (`data-dir.ts`) | A Claude Desktop extension doesn't update itself. Until each user reinstalls it, the old one keeps writing songs into the old folder, where the app no longer looks |
-| **WebView2 profile and Claude Code server**: `%LOCALAPPDATA%\fi.villejokinen.fretline` | The profile would start fresh (little is kept there on desktop); the path in Claude Code's config would point at nothing |
-| **Updater** | Works either way: it checks version and signature, not the identifier |
-| **NSIS installer** | Its memory of the install folder is under `Software\villejokinen\<productName>`, where `villejokinen` comes from the identifier. A change loses a custom install folder. The uninstaller's "delete app data" would clear the new folder only |
-| **MSI** | Same registry key. Upgrades go by the upgrade code, which comes from `productName` |
-| **Credential Manager** | Not affected: the entry has its own service name |
-| **One running copy** | The lock is named after the identifier. With a new one, the old and new app could run at once on the same songs |
-| **MSIX (Store)** | The package has its own identity from Partner Center. The identifier only names the folder inside the package |
+|                                                                                        | If it changed                                                                                                                                                                                                                                |
+| -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Library and settings**: `%APPDATA%\fi.villejokinen.fretline`                         | The app would open an empty library. Songs, takes, stats, sounds and settings would have to be moved at first start, for gigabytes of takes, safely against a crash halfway and an old copy still running                                    |
+| **MCP server**: finds the same folder by the same constant (`data-dir.ts`)             | A Claude Desktop extension doesn't update itself. Until each user reinstalls it, the old one keeps writing songs into the old folder, where the app no longer looks                                                                          |
+| **WebView2 profile and Claude Code server**: `%LOCALAPPDATA%\fi.villejokinen.fretline` | The profile would start fresh (little is kept there on desktop); the path in Claude Code's config would point at nothing                                                                                                                     |
+| **Updater**                                                                            | Works either way: it checks version and signature, not the identifier                                                                                                                                                                        |
+| **NSIS installer**                                                                     | Its memory of the install folder is under `Software\villejokinen\<productName>`, where `villejokinen` comes from the identifier. A change loses a custom install folder. The uninstaller's "delete app data" would clear the new folder only |
+| **MSI**                                                                                | Same registry key. Upgrades go by the upgrade code, which comes from `productName`                                                                                                                                                           |
+| **Credential Manager**                                                                 | Not affected: the entry has its own service name                                                                                                                                                                                             |
+| **One running copy**                                                                   | The lock is named after the identifier. With a new one, the old and new app could run at once on the same songs                                                                                                                              |
+| **MSIX (Store)**                                                                       | The package has its own identity from Partner Center. The identifier only names the folder inside the package                                                                                                                                |
 
 Options considered: **keep** (nothing to build, no risk; the old name stays in a folder path), **change and move the data** (weeks of care for something invisible, and old extensions still break), **change for new installs only** (two layouts to support and find forever). Keep wins.
 
@@ -205,17 +205,17 @@ The installers came out as `Testname_0.13.0_x64-setup.exe` and `.msi`. They conf
 
 Run on 2026-12-23 on clean GitHub Windows runners, with installers built as "Fretline" and "Testname", version 0.99.0. All cases passed:
 
-| Case | Installed first | Then |
-|---|---|---|
-| `same-name` | v0.13.0 | An ordinary update. The uninstaller didn't run |
-| `rename` | v0.13.0 | The renamed update, with the updater's arguments; one more update; uninstall; install again |
-| `custom-folder` | v0.13.0 in a folder with a space, holding a file of the user's | The renamed update. Only the user's file stayed there |
-| `app-running` | v0.13.0, open | The renamed update. The old app was closed and the new one started |
-| `uninstaller-fails` | v0.13.0 with a broken, then a missing uninstaller | The renamed update installed next to a whole old copy. With the uninstaller back, the next update removed it |
-| `two-versions-back` | v0.11.0 | The renamed installer, silently |
-| `msi-same-name` | v0.13.0 MSI | An ordinary MSI update |
-| `msi-rename` | v0.13.0 MSI | The renamed MSI |
-| `msi-custom-folder` | v0.13.0 MSI in another folder, desktop shortcut removed | The renamed MSI |
+| Case                | Installed first                                                | Then                                                                                                         |
+| ------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `same-name`         | v0.13.0                                                        | An ordinary update. The uninstaller didn't run                                                               |
+| `rename`            | v0.13.0                                                        | The renamed update, with the updater's arguments; one more update; uninstall; install again                  |
+| `custom-folder`     | v0.13.0 in a folder with a space, holding a file of the user's | The renamed update. Only the user's file stayed there                                                        |
+| `app-running`       | v0.13.0, open                                                  | The renamed update. The old app was closed and the new one started                                           |
+| `uninstaller-fails` | v0.13.0 with a broken, then a missing uninstaller              | The renamed update installed next to a whole old copy. With the uninstaller back, the next update removed it |
+| `two-versions-back` | v0.11.0                                                        | The renamed installer, silently                                                                              |
+| `msi-same-name`     | v0.13.0 MSI                                                    | An ordinary MSI update                                                                                       |
+| `msi-rename`        | v0.13.0 MSI                                                    | The renamed MSI                                                                                              |
+| `msi-custom-folder` | v0.13.0 MSI in another folder, desktop shortcut removed        | The renamed MSI                                                                                              |
 
 Each case checked the entries in Apps, that no shortcut is dead, that the desktop shortcut is there only if it was before, that `.fretline` opens the installed app, and that a song, a take and other files in both data folders are unchanged byte for byte. The renamed cases also checked that the old folder is gone. The MSIs of v0.13.0 and v0.11.0 carry the upgrade code written down in `tauri.conf.json`.
 

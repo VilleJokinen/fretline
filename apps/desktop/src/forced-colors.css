@@ -113,6 +113,13 @@
     outline-offset: 2px;
   }
 
+  /* Good is the answer that goes on: it stands out from Again. */
+  .ask button.primary {
+    forced-color-adjust: none;
+    background: ButtonText !important;
+    color: ButtonFace !important;
+  }
+
   /* The parts of the song. Their colours stay on the map, the flags and the loop button (below); the washes on the tab
      would lie over the system's page, so there the loop is a line over its bars and the bar being played has a frame. */
   .scroller .loop {

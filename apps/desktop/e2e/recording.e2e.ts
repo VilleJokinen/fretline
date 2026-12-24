@@ -250,6 +250,9 @@ test('recording from Play turns Record into Stop, and stays in Play (docs/27 M3)
   await expect(page.locator('.transport').getByRole('button', { name: /^(Record|Mix|Progress|Trainer|Mute me)/ })).toHaveCount(0);
   await expect(view(page)).toHaveCount(0);
   await expect(stop).toHaveText('Stop, 0:01');
+  // The take goes straight on, so a loop that is on says that it waits.
+  await page.evaluate(() => (window as any).fretline.setLoop(1, 2, true));
+  await expect(page.locator('button.loop')).toContainText('Waits while recording');
   // Only Stop is red.
   const red = await page.evaluate(() => {
     const probe = document.body.appendChild(document.createElement('i'));
@@ -284,6 +287,23 @@ test('recording from Play turns Record into Stop, and stays in Play (docs/27 M3)
   const panel = await page.locator('.take-inspector').boundingBox();
   const bar = await page.locator('.play').boundingBox();
   expect(panel!.y + panel!.height).toBeLessThan(bar!.y);
+});
+
+test('a take that ends by itself in Play says what became of it: a lost input, a jump', async ({ page }) => {
+  await importSong(page);
+  const start = async () => {
+    await page.keyboard.press('Shift+R');
+    await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status)).toBe('recording');
+    await page.waitForTimeout(900);
+  };
+  await start();
+  await page.evaluate(() => (window as any).fretline.rec.onFault({ kind: 'deviceLost', message: 'gone', atMs: 0 }));
+  await expect(page.locator('.toast')).toContainText(/was disconnected, so the recording stopped there\. Take 1 saved/);
+  await page.evaluate(() => (window as any).fretline.dismissToast());
+  await start();
+  await page.keyboard.press('Space');
+  await expect(page.locator('.toast')).toContainText('Take 2 saved');
+  await expect(page.locator('.toast').getByRole('button', { name: 'Show in Tracks' })).toBeVisible();
 });
 
 test('punch-in replaces the loop range in a new take', async ({ page }) => {

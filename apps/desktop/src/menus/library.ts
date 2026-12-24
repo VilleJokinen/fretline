@@ -43,9 +43,9 @@ export interface LibraryMenuHost {
 
 /**
  * A song's menu, from its row in the list or, with `bar`, from its name in the top bar. There it is open already, and there
- * is no row to ask "Leave?" in: a second step of the menu says what leaving does (`bar.leave`).
+ * is no row to ask "Leave?" in: a second step of the menu says what leaving does (`bar.leave`), and what is about the list is there only while the list is (`bar.list`).
  */
-export function songRowMenu(h: LibraryMenuHost, e: SongEntry, bar?: { leave: string }): MenuItem[] {
+export function songRowMenu(h: LibraryMenuHost, e: SongEntry, bar?: { leave: string; list: boolean }): MenuItem[] {
   const items: MenuItem[] = bar ? [] : [{ kind: 'action', label: 'Open', run: () => void h.open(e) }];
   const leave = () => h.askLeave(e);
   const exportItem: MenuItem[] = h.openExport ? [{ kind: 'action', label: 'Export…', run: () => h.openExport!(e) }] : [];
@@ -64,7 +64,9 @@ export function songRowMenu(h: LibraryMenuHost, e: SongEntry, bar?: { leave: str
   }
   if (e.source === 'builtin') {
     if (h.copyDemo) items.push({ kind: 'action', label: 'Make a copy to edit', run: () => void h.copyDemo!(e) });
-    items.push(...exportItem, { kind: 'separator' }, { kind: 'action', label: 'Hide demo songs', run: () => h.setShowExamples(false) });
+    items.push(...exportItem);
+    if (!bar || bar.list)
+      items.push({ kind: 'separator' }, { kind: 'action', label: 'Hide demo songs', run: () => h.setShowExamples(false) });
     return items;
   }
   items.push({ kind: 'action', label: 'Rename…', run: () => h.startRename(e) });

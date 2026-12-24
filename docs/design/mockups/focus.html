@@ -1,4 +1,95 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><link rel="stylesheet" href="look.css"><script src="look.js"></script><script src="geo.js"></script><style>body{width:1440px;height:900px;display:grid;grid-template-rows:112px 1fr 46px 92px;background:var(--page)}.band{background:var(--verse);color:var(--on-paint);display:flex;align-items:center;padding:0 28px;gap:44px}.band h1{font-size:54px;font-weight:800;letter-spacing:-.025em;line-height:1}.band .c b{display:block;font-size:40px;font-weight:800;line-height:1;letter-spacing:-.02em}.band .c small{font-size:15px;font-weight:600}.beats{display:flex;gap:9px}.beats i{width:30px;height:30px;border-radius:50%;background:rgba(20,22,24,.2)}.beats i.on{background:#17181a}
-.map{height:26px;margin:14px 18px 0}.map .s{padding:2px 10px;font-size:13px;border-radius:6px}.dock{height:92px;background:none;padding:0 20px 0 18px}.g{height:60px;border-radius:14px;padding:0 24px;font-size:17px;font-weight:700;background:var(--key)}.g kbd{font:inherit;font-size:13px;font-weight:600;opacity:.7;margin-left:4px}.g.p{background:var(--ink);color:var(--on-ink)}</style><body><script>
-const s=score0('af',{x:40,y:-452,loop:[2,5],bar:3,cur:[3,3],scale:1.74,crop:470});
-document.body.innerHTML=`<header class="band"><div style="flex:1"><h1>Verse 1</h1><div style="font-size:16px;font-weight:600;margin-top:7px">Looping, pass 4. Then <span class="tag" style="background:var(--chorus);font-size:15px;line-height:22px;padding:0 8px">Chorus 1</span></div></div><div class="beats"><i class="on"></i><i class="on"></i><i></i><i></i></div><div class="c"><b>4</b><small>of 26 bars</small></div><div class="c"><b>70 %</b><small>83 BPM</small></div></header><main style="position:relative;overflow:hidden">${s}</main>`+map0({plain:true,width:1404,mate:false})+`<footer class="dock"><div><button class="play" style="width:64px;height:64px">${ic('pause','fill')}</button><button class="rnd">${ic('skip-back','fill')}</button><div class="speed" style="margin-left:14px"><button>${ic('minus','bold')}</button><div class="v">70 %<small>83 BPM</small></div><button>${ic('plus','bold')}</button></div></div><div style="gap:10px"><span style="color:var(--dim);margin-right:8px;font-size:15px">How was that pass?</span><button class="g">Again<kbd>B</kbd></button><button class="g p">Good<kbd>G</kbd></button></div><div><button class="k q">${ic('minus','bold')}</button><span style="color:var(--dim)">Size</span><button class="k q">${ic('plus','bold')}</button><button class="k lg">${ic('corners-in')}Leave focus<span style="color:var(--dim)">F11</span></button></div></footer>`</script></body></html>
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><link rel="stylesheet" href="look.css" />
+  <script src="look.js"></script>
+  <script src="geo.js"></script>
+  <style>
+    body {
+      width: 1440px;
+      height: 900px;
+      display: grid;
+      grid-template-rows: 112px 1fr 46px 92px;
+      background: var(--page);
+    }
+    .band {
+      background: var(--verse);
+      color: var(--on-paint);
+      display: flex;
+      align-items: center;
+      padding: 0 28px;
+      gap: 44px;
+    }
+    .band h1 {
+      font-size: 54px;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      line-height: 1;
+    }
+    .band .c b {
+      display: block;
+      font-size: 40px;
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: -0.02em;
+    }
+    .band .c small {
+      font-size: 15px;
+      font-weight: 600;
+    }
+    .beats {
+      display: flex;
+      gap: 9px;
+    }
+    .beats i {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: rgba(20, 22, 24, 0.2);
+    }
+    .beats i.on {
+      background: #17181a;
+    }
+    .map {
+      height: 26px;
+      margin: 14px 18px 0;
+    }
+    .map .s {
+      padding: 2px 10px;
+      font-size: 13px;
+      border-radius: 6px;
+    }
+    .dock {
+      height: 92px;
+      background: none;
+      padding: 0 20px 0 18px;
+    }
+    .g {
+      height: 60px;
+      border-radius: 14px;
+      padding: 0 24px;
+      font-size: 17px;
+      font-weight: 700;
+      background: var(--key);
+    }
+    .g kbd {
+      font: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      opacity: 0.7;
+      margin-left: 4px;
+    }
+    .g.p {
+      background: var(--ink);
+      color: var(--on-ink);
+    }
+  </style>
+  <body>
+    <script>
+      const s = score0('af', { x: 40, y: -452, loop: [2, 5], bar: 3, cur: [3, 3], scale: 1.74, crop: 470 });
+      document.body.innerHTML =
+        `<header class="band"><div style="flex:1"><h1>Verse 1</h1><div style="font-size:16px;font-weight:600;margin-top:7px">Looping, pass 4. Then <span class="tag" style="background:var(--chorus);font-size:15px;line-height:22px;padding:0 8px">Chorus 1</span></div></div><div class="beats"><i class="on"></i><i class="on"></i><i></i><i></i></div><div class="c"><b>4</b><small>of 26 bars</small></div><div class="c"><b>70 %</b><small>83 BPM</small></div></header><main style="position:relative;overflow:hidden">${s}</main>` +
+        map0({ plain: true, width: 1404, mate: false }) +
+        `<footer class="dock"><div><button class="play" style="width:64px;height:64px">${ic('pause', 'fill')}</button><button class="rnd">${ic('skip-back', 'fill')}</button><div class="speed" style="margin-left:14px"><button>${ic('minus', 'bold')}</button><div class="v">70 %<small>83 BPM</small></div><button>${ic('plus', 'bold')}</button></div></div><div style="gap:10px"><span style="color:var(--dim);margin-right:8px;font-size:15px">How was that pass?</span><button class="g">Again<kbd>B</kbd></button><button class="g p">Good<kbd>G</kbd></button></div><div><button class="k q">${ic('minus', 'bold')}</button><span style="color:var(--dim)">Size</span><button class="k q">${ic('plus', 'bold')}</button><button class="k lg">${ic('corners-in')}Leave focus<span style="color:var(--dim)">F11</span></button></div></footer>`;
+    </script>
+  </body>
+</html>

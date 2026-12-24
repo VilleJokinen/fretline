@@ -238,6 +238,8 @@ export class RecordSession {
   private run: Run | null = null;
   private unlisten: (() => void)[] = [];
   readonly player = new TakePlayer();
+  /** A take has ended, in whatever way; `message` says what became of it. */
+  onEnded: () => void = () => {};
 
   constructor(
     private readonly app: App,
@@ -1624,6 +1626,7 @@ export class RecordSession {
       if (saved) void this.backend.spoolDiscard?.(run.takeId).catch(() => {});
       await this.cleanup();
     }
+    this.onEnded();
   }
 
   /** Store a new take: its audio, then its entry in its own song's takes (the open song may be another). */
@@ -1794,6 +1797,7 @@ export class RecordSession {
     // The spool still holds it: add it to the song it was recorded on.
     const found = await this.recoverSpools();
     if (found) this.message = `Recording stopped: the song changed. ${found}`;
+    this.onEnded();
   }
 
   private async cleanup(): Promise<void> {

@@ -88,13 +88,13 @@ Week from   Bands  Rooms  Songs edited together  Takes shared
 2027-01-11  2      2      3                      6
 ```
 
-| Column | What it counts |
-|---|---|
-| Week from | The Monday the week starts on, 00:00 UTC. The top row is the current week, so far |
-| Bands | Owners with at least one active room. A band is everything one person shares ([docs/29](29-band-rooms.md)) |
-| Rooms | Rooms where someone made an edit or shared a take. Opening or playing a song doesn't count |
+| Column                | What it counts                                                                                                                                                |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Week from             | The Monday the week starts on, 00:00 UTC. The top row is the current week, so far                                                                             |
+| Bands                 | Owners with at least one active room. A band is everything one person shares ([docs/29](29-band-rooms.md))                                                    |
+| Rooms                 | Rooms where someone made an edit or shared a take. Opening or playing a song doesn't count                                                                    |
 | Songs edited together | Songs that two or more members edited in that week, not necessarily at the same moment. Edits through the Claude connection count as the person who made them |
-| Takes shared | Takes recorded into shared songs in that week that are still there |
+| Takes shared          | Takes recorded into shared songs in that week that are still there                                                                                            |
 
 **How it works.** Nothing extra is collected or stored. When you run the command, each room works out its own numbers from the edit log and take list it keeps anyway, the server adds them up, and only the totals leave it (`apps/sync/src/counts.ts`). So:
 

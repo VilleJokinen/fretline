@@ -88,6 +88,85 @@ for (const width of [1440, 1280, 1180, 1024, 900, 600]) {
   });
 }
 
+for (const width of [1180, 1280, 1440, 1024])
+  test(`the loop and the trainer show their words whole in every state (${width} px)`, async ({ page }) => {
+    await open(page, width);
+    /** The chips whose text is wider than its place, by the text's own width: scrollWidth hides a cut of under a pixel. */
+    const cut = () =>
+      dock(page)
+        .locator('.chip .words > span')
+        .evaluateAll((els) =>
+          els.flatMap((e) => {
+            const range = document.createRange();
+            range.selectNodeContents(e);
+            const chip = e.closest('.chip')!;
+            const text = range.getBoundingClientRect().width;
+            const room =
+              chip.getBoundingClientRect().right - parseFloat(getComputedStyle(chip).paddingRight) - 1 - e.getBoundingClientRect().left;
+            // A pixel to spare.
+            return text > room - 1 ? [`${e.textContent!.trim()}: ${text} in ${room}`] : [];
+          }),
+        );
+    const wrong: string[] = [];
+    const look = async (code: string) => {
+      await page.evaluate(`(() => { const a = window.fretline; ${code} })()`);
+      await page.waitForTimeout(50);
+      wrong.push(...(await cut()));
+    };
+    const steps = (max: number) =>
+      [
+        'a.clearLoop();',
+        'a.setLoop(2, 5, false);',
+        'a.setLoop(2, 5, true);',
+        'a.setLoop(18, 21, true);',
+        `a.setLoop(${max - 3}, ${max - 1}, true);`,
+        ...(width >= 1180 ? [`a.setLoop(0, ${max - 1}, true);`] : []),
+      ] as string[];
+    for (const step of steps(26)) await look(step);
+    for (const n of [4, 12, 100]) {
+      await look(`a.setLoop(2, 5, true); a.passCount = ${n}; a.awaitingGrade = true;`);
+    }
+    await look('a.awaitingGrade = false; a.toggleTrainer();');
+    for (const cfg of ["advance: 'afterNGood', n: 10, step: 0.25", "advance: 'everyN', n: 10, step: 0.25", "advance: 'everyPass'"])
+      await look(`a.trainerCfg = { ...a.trainerCfg, ${cfg} };`);
+    await look('a.trainerCfg = { ...a.trainerCfg, onTarget: "keep" }; a.setSpeed(1);');
+    await look('a.setSpeed(1.5);');
+    // More than two hundred bars.
+    await page.evaluate(async (song) => {
+      const s = JSON.parse(song);
+      s.meta.title = 'Long';
+      s.arrangement = Array.from({ length: 9 }, () => s.arrangement).flat();
+      await (window as any).fretline.importFiles([new File([JSON.stringify(s)], 'long.json')]);
+    }, HARBOUR_LIGHTS);
+    await expect.poll(() => app(page, (a) => a.current?.title === 'Long' && a.timeline?.bars.length)).toBe(234);
+    for (const code of ['a.setLoop(210, 213, true);', 'a.setLoop(210, 210, true);', 'a.passCount = 100; a.awaitingGrade = true;'])
+      await look(code);
+    expect(wrong).toEqual([]);
+  });
+
+test('a double-click on an answer doesn’t press the trainer that comes back', async ({ page }) => {
+  await open(page);
+  await app(page, (a) => a.loopSection(1, true));
+  for (const [width, name] of [
+    [1440, 'Good'],
+    [1440, 'Again'],
+    [1024, 'Good'],
+  ] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    await app(page, (a) => ((a.passCount = 4), (a.awaitingGrade = true)));
+    // Its grade isn't waited for in the recorder here, so the question goes away by hand between the two presses.
+    await app(page, (a) => (a.grade = () => (a.awaitingGrade = false)));
+    await dock(page).getByRole('button', { name }).dblclick();
+    await expect(dock(page).getByRole('button', { name: /^Trainer/ })).toBeVisible();
+    expect(await app(page, (a) => !!a.trainer)).toBe(false);
+  }
+  await page.waitForTimeout(700);
+  await dock(page)
+    .getByRole('button', { name: /^Trainer/ })
+    .click();
+  expect(await app(page, (a) => !!a.trainer)).toBe(true);
+});
+
 test('a real pass is asked about once, B and G answer it, and the focus goes on to the trainer', async ({ page }) => {
   await open(page);
   // What the live region says, each time it changes.

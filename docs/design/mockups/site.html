@@ -1,10 +1,20 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><link rel="stylesheet" href="look.css"><script src="look.js"></script><script src="geo.js"></script><link rel="stylesheet" href="site.css"><body><script>
-const li=t=>`<li>${ic('check','bold')}${t}</li>`;
-document.body.innerHTML=`<div class="w"><header class="hd">${mark(40)}<b style="margin-left:-16px">Product</b><span class="sp"></span><a>Guide</a><a>Pricing</a><a>Help</a><a>Open in the browser</a><button class="k pri" style="height:42px;padding:0 18px">Download for Windows</button></header>
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><link rel="stylesheet" href="look.css" />
+  <script src="look.js"></script>
+  <script src="geo.js"></script>
+  <link rel="stylesheet" href="site.css" />
+  <body>
+    <script>
+      const li = (t) => `<li>${ic('check', 'bold')}${t}</li>`;
+      document.body.innerHTML = `<div class="w"><header class="hd">${mark(40)}<b style="margin-left:-16px">Product</b><span class="sp"></span><a>Guide</a><a>Pricing</a><a>Help</a><a>Open in the browser</a><button class="k pri" style="height:42px;padding:0 18px">Download for Windows</button></header>
 <h1 class="st" style="font-size:inherit"><div style="background:var(--verse)">Write the song together,</div><div style="background:var(--chorus);margin-left:216px">record your part,</div><div style="background:var(--solo);margin-left:340px">practise it until it’s tight.</div></h1>
-<div style="display:flex;align-items:center;gap:14px;margin:38px 0 46px"><p style="flex:1;max-width:560px;font-size:19px;color:var(--ink)">A tab editor and practice player your whole band can work in at once. Guitar, bass, drums and keys.</p><span class="sp"></span><button class="k big">${ic('globe')}Try it in the browser</button><button class="k big pri">${ic('windows-logo','fill')}Download free</button></div>
+<div style="display:flex;align-items:center;gap:14px;margin:38px 0 46px"><p style="flex:1;max-width:560px;font-size:19px;color:var(--ink)">A tab editor and practice player your whole band can work in at once. Guitar, bass, drums and keys.</p><span class="sp"></span><button class="k big">${ic('globe')}Try it in the browser</button><button class="k big pri">${ic('windows-logo', 'fill')}Download free</button></div>
 <div class="win"><img src="../img/play.webp"></div>
 <section class="step"><div><span class="lab" style="background:var(--verse)">Write</span><h2>One tab, the whole band in it</h2><p>Type frets from the keyboard or open a Guitar Pro file. Bandmates join from a link and you see each other’s changes bar by bar.</p><ul>${li('Every technique has its own button and key')}${li('Notes pinned to the bar they are about')}${li('A history of who changed what')}</ul></div><div class="win" style="margin-right:-160px"><img src="../img/edit.webp"></div></section>
 <section class="step" style="grid-template-columns:1fr 430px"><div class="win" style="margin-left:-160px"><img src="../img/tracks.webp"></div><div><span class="lab" style="background:var(--chorus)">Record</span><h2>Your take, on its track</h2><p>Plug in, press Record, play. The take lands in time with the tab and your band hears it in the mix.</p></div></section>
 <section class="step"><div><span class="lab" style="background:var(--solo)">Practise</span><h2>See which part isn’t there yet</h2><p>Click a part to loop it and slow it down. The trainer brings the tempo back up as your passes get clean.</p></div><div class="win" style="margin-right:-160px"><img src="../img/focus.webp"></div></section>
-<section style="margin:140px 0 90px;display:flex;align-items:flex-end;gap:14px"><div class="sp"><h2>Free to start. Your songs stay yours.</h2><p style="color:var(--dim);margin-top:14px">Pro is €24 once at launch. Bands is €36 a year for the whole band. No plan ever locks your songs.</p></div><button class="k big">See pricing</button><button class="k big pri">Download free</button></section></div>`</script></body></html>
+<section style="margin:140px 0 90px;display:flex;align-items:flex-end;gap:14px"><div class="sp"><h2>Free to start. Your songs stay yours.</h2><p style="color:var(--dim);margin-top:14px">Pro is €24 once at launch. Bands is €36 a year for the whole band. No plan ever locks your songs.</p></div><button class="k big">See pricing</button><button class="k big pri">Download free</button></section></div>`;
+    </script>
+  </body>
+</html>

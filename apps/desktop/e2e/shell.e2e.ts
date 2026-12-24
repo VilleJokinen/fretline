@@ -77,6 +77,44 @@ test('the song’s name opens its menu, and Rename writes in its place', async (
   expect(await app(page, (a) => a.current.title)).toBe('Pier Lights');
 });
 
+test('Rename selects the old name, and a press on the tab ends it, in the top bar and in the list', async ({ page }) => {
+  await open(page);
+  const field = page.getByRole('textbox', { name: /^New title for/ });
+  await songMenu(page).click();
+  await page.getByRole('menuitem', { name: 'Rename…' }).click();
+  await expect(field).toBeFocused();
+  await page.keyboard.type('Pier Lights');
+  await page.locator('.scroller').click({ position: { x: 300, y: 300 } });
+  await expect(field).toHaveCount(0);
+  await expect(songMenu(page)).toContainText('Pier Lights');
+  await page.getByRole('button', { name: 'More actions for Pier Lights' }).click();
+  await page.getByRole('menuitem', { name: 'Rename…' }).click();
+  await expect(field).toBeFocused();
+  await page.keyboard.type('Quay Lights');
+  await page.locator('.scroller').click({ position: { x: 300, y: 300 } });
+  await expect(field).toHaveCount(0);
+  await expect(songMenu(page)).toContainText('Quay Lights');
+});
+
+for (const touch of [false, true])
+  test.describe(touch ? 'on a touch screen' : 'with a mouse', () => {
+    test.use({ hasTouch: touch, isMobile: touch });
+    test('in Edit the title keeps a readable width in a narrow window', async ({ page }) => {
+      for (const width of [600, 700, 768, 800, 899]) {
+        await open(page, width);
+        await editTrack(page);
+        await expect(page.locator('.edit-toolbar')).toBeVisible();
+        const right = (sel: string) =>
+          page.locator(sel).evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => [r.left, r.right]));
+        const [title] = await right('.topbar .title');
+        expect(title![1]! - title![0]!, `${width}`).toBeGreaterThanOrEqual(90);
+        const next = (await right('.topbar > *')).filter(([l, r]) => r! > l! && l! > title![0]!);
+        for (const [l] of next) expect(l!, `${width}`).toBeGreaterThanOrEqual(title![1]!);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      }
+    });
+  });
+
 test('Share has the ways there are, and gives the focus back', async ({ page }) => {
   await open(page);
   const share = page.getByRole('button', { name: 'Share', exact: true });
@@ -144,6 +182,11 @@ for (const width of [1440, 1024, 800]) {
     const beside = toast.x + toast.width < control.x;
     if (width === 1440) expect(map.y - toast.y - toast.height).toBe(16);
     expect(beside || toast.y + toast.height < control.y).toBe(true);
+    // Tracks has no such control: straight above the map.
+    await app(page, (a) => a.setMode('tracks'));
+    await expect
+      .poll(async () => (await box(page, '.sections')).y - (await box(page, '.toast')).y - (await box(page, '.toast')).height)
+      .toBe(16);
   });
 }
 

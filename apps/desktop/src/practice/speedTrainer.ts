@@ -105,7 +105,7 @@ export function passesToNext(state: TrainerState, cfg: TrainerConfig): number | 
 
 /** The rule in a few words, for the trainer's button: "+5 % each 3 passes". */
 export function stepWords(state: TrainerState, cfg: TrainerConfig): string {
-  if (passesToNext(state, cfg) === null) return `At ${Math.round(cfg.target * 100)} %, the target`;
+  if (passesToNext(state, cfg) === null) return state.speed > cfg.target ? 'Past the target' : 'At the target';
   const step = `+${Math.round(cfg.step * 100)} %`;
   if (cfg.advance === 'afterNGood') return `${step} after ${cfg.n} good`;
   return cfg.advance === 'everyPass' || cfg.n === 1 ? `${step} each pass` : `${step} each ${cfg.n} passes`;

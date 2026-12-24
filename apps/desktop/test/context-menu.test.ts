@@ -124,6 +124,9 @@ describe('library menus', () => {
     expect(labels(items)).toEqual(['Open', 'Make a copy to edit', 'Hide demo songs']);
     run(items, 'Hide demo songs');
     expect(h.calls).toEqual(['examples false']);
+    // In the top bar, only while the list it is about is there.
+    expect(labels(songRowMenu(h, demo, { leave: '', list: false }))).toEqual(['Make a copy to edit']);
+    expect(labels(songRowMenu(h, demo, { leave: '', list: true }))).toEqual(['Make a copy to edit', 'Hide demo songs']);
   });
 
   test('every song can be exported: own songs of any format, demos and shared songs', () => {
@@ -143,8 +146,8 @@ describe('library menus', () => {
 
   test('from the name in the top bar: no Open, and leaving is a second step that says what it does', () => {
     const h = host();
-    expect(labels(songRowMenu(h, entry({}), { leave: '' }))).toEqual(['Rename…', 'Make shared', 'Remove from library']);
-    const items = songRowMenu(h, entry({ id: 's', source: 'shared' }), { leave: 'Leave the band (2 songs)' });
+    expect(labels(songRowMenu(h, entry({}), { leave: '', list: false }))).toEqual(['Rename…', 'Make shared', 'Remove from library']);
+    const items = songRowMenu(h, entry({ id: 's', source: 'shared' }), { leave: 'Leave the band (2 songs)', list: false });
     expect(labels(items)).toEqual(['Copy invite link', 'Make a copy in my library', 'Leave shared song…']);
     const leave = items.at(-1)!;
     expect(h.calls).toEqual([]);

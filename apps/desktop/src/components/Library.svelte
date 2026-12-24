@@ -8,7 +8,7 @@
   import { libraryMenuHost } from '../menus/libraryHost.ts';
   import { bandName } from '../shared/shared.svelte.ts';
   import { ago } from '../shared/activity.ts';
-  import { escapeCloses, focusAfterDialog } from '../platform/focus.ts';
+  import { escapeCloses, focusAfterDialog, nameField } from '../platform/focus.ts';
   import CaretDown from '../ui/icons/CaretDown.svelte';
   import Copy from '../ui/icons/Copy.svelte';
   import DotsThreeVertical from '../ui/icons/DotsThreeVertical.svelte';
@@ -38,10 +38,6 @@
     editing = null;
     if (save) void app.renameSong(e, draft);
   }
-  const focusSelect = (el: HTMLInputElement) => {
-    el.focus();
-    el.select();
-  };
 
   // Right-click menus (docs/23): the same commands the row buttons and the palette run.
   // Built when a menu opens, so it reflects the settings at that moment.
@@ -307,7 +303,7 @@
         {#if editing === e.id}
           <form class="rename" onsubmit={(ev) => (ev.preventDefault(), finishRename(e, true))}>
             <input
-              use:focusSelect
+              use:nameField
               bind:value={draft}
               maxlength="120"
               aria-label="New title for {e.title}"

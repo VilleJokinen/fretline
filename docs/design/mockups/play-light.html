@@ -1,1 +1,23 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><link rel="stylesheet" href="look.css"><script src="look.js"></script><script src="geo.js"></script><style>body{width:1440px;height:900px;display:grid;grid-template-rows:56px 1fr 58px 86px}</style><body class="light"><script>document.body.innerHTML=top0('play')+`<main class="card" style="margin:0 10px;padding:0">${score0("al",{loop:[2,5],bar:3,cur:[3,3]})}${view0()}</main>`+map0()+dock0()</script></body></html>
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><link rel="stylesheet" href="look.css" />
+  <script src="look.js"></script>
+  <script src="geo.js"></script>
+  <style>
+    body {
+      width: 1440px;
+      height: 900px;
+      display: grid;
+      grid-template-rows: 56px 1fr 58px 86px;
+    }
+  </style>
+  <body class="light">
+    <script>
+      document.body.innerHTML =
+        top0('play') +
+        `<main class="card" style="margin:0 10px;padding:0">${score0('al', { loop: [2, 5], bar: 3, cur: [3, 3] })}${view0()}</main>` +
+        map0() +
+        dock0();
+    </script>
+  </body>
+</html>

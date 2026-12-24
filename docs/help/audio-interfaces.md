@@ -9,9 +9,9 @@ Fretline records from any input Windows lists under **Settings → System → So
 
 ## Tried so far
 
-| Interface | Status | Shows up as | Pick in Fretline | Notes |
-|---|---|---|---|---|
-| Zoom G2X Four (guitar multi-effects, USB-C) | Reference device: being checked | "Zoom G2X Four" (Windows may add a number, e.g. "Microphone (2- Zoom G2X Four)") | The device; channel *All inputs mixed* or *Input 1* | Sends only the processed patch over USB, not the dry guitar: record on a clean patch if you want to transcribe the take. The spec sheet lists 2 in / 2 out at 44.1 kHz; Fretline converts to 48 kHz itself, so leave Windows' format as it is. Use its headphone output to hear yourself without delay. |
+| Interface                                   | Status                          | Shows up as                                                                      | Pick in Fretline                                    | Notes                                                                                                                                                                                                                                                                                                   |
+| ------------------------------------------- | ------------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Zoom G2X Four (guitar multi-effects, USB-C) | Reference device: being checked | "Zoom G2X Four" (Windows may add a number, e.g. "Microphone (2- Zoom G2X Four)") | The device; channel _All inputs mixed_ or _Input 1_ | Sends only the processed patch over USB, not the dry guitar: record on a clean patch if you want to transcribe the take. The spec sheet lists 2 in / 2 out at 44.1 kHz; Fretline converts to 48 kHz itself, so leave Windows' format as it is. Use its headphone output to hear yourself without delay. |
 
 **Status** means:
 
@@ -26,10 +26,10 @@ This list is short because it only holds interfaces someone has actually recorde
 
 Open a song, go to **Tracks → Input…**.
 
-1. **Input**: your interface. *System default* follows whatever Windows uses, which can change when you plug in headphones; picking the interface by name is safer.
+1. **Input**: your interface. _System default_ follows whatever Windows uses, which can change when you plug in headphones; picking the interface by name is safer.
 2. **Channel**: which of the interface's inputs to record.
-   - *All inputs mixed* records every input together. Fine for one guitar into a 2-input interface.
-   - *Input 1*, *Input 2*, … record just that input. Pick the one your guitar cable is plugged into. On an interface with a guitar input and a microphone input, this keeps the mic's room noise out of the take.
+   - _All inputs mixed_ records every input together. Fine for one guitar into a 2-input interface.
+   - _Input 1_, _Input 2_, … record just that input. Pick the one your guitar cable is plugged into. On an interface with a guitar input and a microphone input, this keeps the mic's room noise out of the take.
    - The small meters under the level meter show every input at once: play, see which one moves, click it.
 3. Press **Test your input** and follow it (7 seconds). It tells you if the guitar is on another input, or if the level is too low, too high or noisy.
 4. Press **Calibrate** once per interface, so takes start in time. See [Recording troubleshooting → Calibration](recording-troubleshooting.md#calibration).
@@ -51,4 +51,4 @@ Whether it works or not, a report helps the next person with the same interface:
 
 1. Record a short take, run **Test your input** and **Calibrate** once.
 2. Open **Settings → Help → Report a problem**, write the interface's name and how it went, and press **Prepare report**.
-3. The report includes a *Recording input* section: your inputs, the formats they support, the one Fretline chose, the calibration, and any recent input problems. Names in Bluetooth device names are replaced with `<name>`. Read it, then press **Email support** (or **Copy**, while support by email isn't set up).
+3. The report includes a _Recording input_ section: your inputs, the formats they support, the one Fretline chose, the calibration, and any recent input problems. Names in Bluetooth device names are replaced with `<name>`. Read it, then press **Email support** (or **Copy**, while support by email isn't set up).

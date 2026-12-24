@@ -2,13 +2,13 @@
 
 ## Prerequisites
 
-| Tool | Version | Why |
-|---|---|---|
-| Bun | latest 1.x, the version CI uses | Workspaces, scripts, tests, MCP binary compile. Bundle sizes differ between versions: 1.4.5 builds a start bundle 2.5 KB bigger than 1.5.0, over the budget |
-| Rust | stable (via rustup) | Tauri shell |
-| Tauri 2 prerequisites | see tauri.app "Prerequisites" | WebView2 (preinstalled on Windows 11) and MSVC build tools on Windows; Xcode command line tools on macOS; `libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev patchelf libasound2-dev` (ALSA, for recording) on Debian/Ubuntu |
-| Node.js | LTS (optional) | Only if a tool refuses to run under Bun |
-| Claude Desktop and/or Claude Code | latest | MCP testing |
+| Tool                              | Version                         | Why                                                                                                                                                                                                                                                     |
+| --------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Bun                               | latest 1.x, the version CI uses | Workspaces, scripts, tests, MCP binary compile. Bundle sizes differ between versions: 1.4.5 builds a start bundle 2.5 KB bigger than 1.5.0, over the budget                                                                                             |
+| Rust                              | stable (via rustup)             | Tauri shell                                                                                                                                                                                                                                             |
+| Tauri 2 prerequisites             | see tauri.app "Prerequisites"   | WebView2 (preinstalled on Windows 11) and MSVC build tools on Windows; Xcode command line tools on macOS; `libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev patchelf libasound2-dev` (ALSA, for recording) on Debian/Ubuntu |
+| Node.js                           | LTS (optional)                  | Only if a tool refuses to run under Bun                                                                                                                                                                                                                 |
+| Claude Desktop and/or Claude Code | latest                          | MCP testing                                                                                                                                                                                                                                             |
 
 ## Repo layout
 
@@ -101,14 +101,14 @@ Point the dev MCP server at the same folder in Claude Desktop's config (`env.FRE
 
 ## CI (`.github/workflows/ci.yml`)
 
-| Job | OS | Steps |
-|---|---|---|
-| `changes` | ubuntu-latest | decides whether the pull request only changes docs |
-| `ts` | ubuntu-latest | install, lint, typecheck, test |
-| `rust` | windows-latest | clippy, cargo test |
-| `build` | windows-latest | tauri build, upload artifacts |
-| `e2e` | ubuntu-latest | Playwright against the browser build |
-| `perf` | ubuntu-latest | performance against the base commit, bundle budget |
+| Job       | OS             | Steps                                              |
+| --------- | -------------- | -------------------------------------------------- |
+| `changes` | ubuntu-latest  | decides whether the pull request only changes docs |
+| `ts`      | ubuntu-latest  | install, lint, typecheck, test                     |
+| `rust`    | windows-latest | clippy, cargo test                                 |
+| `build`   | windows-latest | tauri build, upload artifacts                      |
+| `e2e`     | ubuntu-latest  | Playwright against the browser build               |
+| `perf`    | ubuntu-latest  | performance against the base commit, bundle budget |
 
 A pull request that only changes docs, `legal/`, the changelog or READMEs on the list in `ci/scope.mjs` runs `ts` in full (it has the tests that read those files) and skips every step of the other jobs. The jobs still start, on Linux, and report success, because some are required checks. [03](03-song-format.md) and [13](13-authoring-guide.md) are built into the MCP server, so they run everything, as does any file not on the list. On `main` everything always runs.
 
@@ -145,12 +145,12 @@ Every address the app downloads from is built from `downloads.json` at the repo 
 { "primary": null, "github": "VilleJokinen/fretline" }
 ```
 
-| What | Path below a host's base | Used by |
-|---|---|---|
-| `latest.json` | GitHub: `releases/latest/download/latest.json`; own host: `latest.json` | updater (`updater.rs`) |
-| Installers named in `latest.json` | `<tag>/<file>` | updater |
-| MCP server, `.mcpb`, `SHA256SUMS` | `v<version>/<file>` | Settings → Claude (`mcp.rs`) |
-| Sound pack | `soundfont-generaluser-gs-2.0.3/GeneralUser-GS-2.0.3.sf2` | Settings → Sounds (`soundfonts.rs`), `pages.yml` |
+| What                              | Path below a host's base                                                | Used by                                          |
+| --------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------ |
+| `latest.json`                     | GitHub: `releases/latest/download/latest.json`; own host: `latest.json` | updater (`updater.rs`)                           |
+| Installers named in `latest.json` | `<tag>/<file>`                                                          | updater                                          |
+| MCP server, `.mcpb`, `SHA256SUMS` | `v<version>/<file>`                                                     | Settings → Claude (`mcp.rs`)                     |
+| Sound pack                        | `soundfont-generaluser-gs-2.0.3/GeneralUser-GS-2.0.3.sf2`               | Settings → Sounds (`soundfonts.rs`), `pages.yml` |
 
 The base for `<tag>/<file>` is `https://github.com/<github>/releases/download` on GitHub and `<primary>/releases` on the own host, so a GitHub release maps one to one onto a folder in the bucket. While `primary` is `null` nothing changes: GitHub is the only host. Once it is set:
 
@@ -170,11 +170,11 @@ Moving off GitHub, in order:
 
 Releases up to 0.13.0 predate `downloads.json` and have GitHub addresses of `VilleJokinen/fretline` built in. Nothing in them can be changed, so these have to keep answering without a login:
 
-| Old copies ask for | Without it |
-|---|---|
-| `releases/latest/download/latest.json` | they never update again, and nothing tells the user |
-| `releases/download/soundfont-generaluser-gs-2.0.3/GeneralUser-GS-2.0.3.sf2` | "better sounds" fails to download |
-| `releases/download/v<their version>/SHA256SUMS`, `fretline.mcpb`, `fretline-mcp-*.gz` | connecting Claude fails |
+| Old copies ask for                                                                    | Without it                                          |
+| ------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `releases/latest/download/latest.json`                                                | they never update again, and nothing tells the user |
+| `releases/download/soundfont-generaluser-gs-2.0.3/GeneralUser-GS-2.0.3.sf2`           | "better sounds" fails to download                   |
+| `releases/download/v<their version>/SHA256SUMS`, `fretline.mcpb`, `fretline-mcp-*.gz` | connecting Claude fails                             |
 
 The **last public release** is the one that moves them. It has `primary` set, so its `latest.json` names installers on the own host for `windows-x86_64`, `windows-x86_64-nsis` and `windows-x86_64-msi`, and it is signed with the same updater key. After the repo goes private, rename it, create a public repo under the old name and give it: that release, marked latest, with its `latest.json`; the sound pack release under its tag; and the MCP assets of each older version that should still be able to connect Claude. The release workflow publishes to the repo it runs in, so this public copy is made by hand, once; later releases reach moved copies through the own host.
 
@@ -182,12 +182,12 @@ The **last public release** is the one that moves them. It has `primary` set, so
 
 With four repository secrets set, the release workflows also copy every release to a Cloudflare R2 bucket, in the layout [Download hosts](#download-hosts) expects. Without them those steps are skipped and nothing else changes. No job runs on its own: the copy is a step in workflows that already run.
 
-| Secret | Value |
-|---|---|
-| `R2_ACCOUNT_ID` | Cloudflare account ID (R2 overview page). The S3 endpoint is `https://<id>.r2.cloudflarestorage.com`. |
-| `R2_ACCESS_KEY_ID` | Access key of an R2 API token with **Object Read & Write** on this bucket only |
-| `R2_SECRET_ACCESS_KEY` | Its secret |
-| `R2_BUCKET` | Bucket name |
+| Secret                 | Value                                                                                                 |
+| ---------------------- | ----------------------------------------------------------------------------------------------------- |
+| `R2_ACCOUNT_ID`        | Cloudflare account ID (R2 overview page). The S3 endpoint is `https://<id>.r2.cloudflarestorage.com`. |
+| `R2_ACCESS_KEY_ID`     | Access key of an R2 API token with **Object Read & Write** on this bucket only                        |
+| `R2_SECRET_ACCESS_KEY` | Its secret                                                                                            |
+| `R2_BUCKET`            | Bucket name                                                                                           |
 
 Bucket layout:
 

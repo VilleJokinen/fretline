@@ -62,7 +62,7 @@
   let menuOpen = $state(false);
   /** The Tracks view is there, not only on its way. */
   let tracksShown = $state(false);
-    const narrow = $derived(width < NARROW_WIDTH);
+  const narrow = $derived(width < NARROW_WIDTH);
   const phone = $derived(isPhone(width, height));
   /** A phone's dock has no room for Record, which turns into Stop elsewhere: the strip has it there. */
   const stripShown = $derived(phone && !!app.rec && app.rec.status !== 'idle' && app.mode !== 'tracks');
@@ -274,7 +274,7 @@
   <!-- The live region is always there: one added together with its text often goes unread. -->
   <div class="toasts" role="status">
     {#if app.toast}
-      <div class="at-toast" class:over-view={viewShown}>
+      <div class="at-toast" class:over-view={viewShown && app.mode !== 'tracks'}>
         <Toast action={app.toastAction?.label} onaction={() => app.runToastAction()}>{app.toast}</Toast>
       </div>
     {/if}
@@ -508,6 +508,11 @@
     padding: 0 16px 6px;
     container-type: inline-size;
     pointer-events: none;
+  }
+  @media (max-width: 1179px) {
+    .toasts {
+      padding-bottom: 8px;
+    }
   }
   .at-toast {
     max-width: 100%;

@@ -4,11 +4,11 @@ Three short clips for the website, the store page and social posts. Together the
 
 > **Write the song together, record your part, practise it until it's tight.**
 
-| # | Clip | Length | Says | Script |
-|---|---|---|---|---|
-| 1 | Co-op editing with a bandmate | 45 s | Write the song together | [01-coop-editing.md](01-coop-editing.md) |
-| 2 | Recording a take over the song | 40 s | Record your part | [02-record-a-take.md](02-record-a-take.md) |
-| 3 | Loop plus speed trainer | 35 s | Practise it until it's tight | [03-loop-speed-trainer.md](03-loop-speed-trainer.md) |
+| #   | Clip                           | Length | Says                         | Script                                               |
+| --- | ------------------------------ | ------ | ---------------------------- | ---------------------------------------------------- |
+| 1   | Co-op editing with a bandmate  | 45 s   | Write the song together      | [01-coop-editing.md](01-coop-editing.md)             |
+| 2   | Recording a take over the song | 40 s   | Record your part             | [02-record-a-take.md](02-record-a-take.md)           |
+| 3   | Loop plus speed trainer        | 35 s   | Practise it until it's tight | [03-loop-speed-trainer.md](03-loop-speed-trainer.md) |
 
 Each script has a prep list, a shot list with the exact clicks and keys, the on-screen captions, an optional voice-over, and what to check before you hit record. Claude is not in any clip: it is an optional helper and gets its own material later.
 

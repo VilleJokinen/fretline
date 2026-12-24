@@ -2,10 +2,10 @@
 
 The design rules, these briefs and the target pictures go into the project, with a script that takes the same before and after pictures every time.
 
-| | |
-|---|---|
-| Needs | nothing |
-| Size | small |
+|        |                                                              |
+| ------ | ------------------------------------------------------------ |
+| Needs  | nothing                                                      |
+| Size   | small                                                        |
 | Target | [parts](img/parts.webp), [parts-light](img/parts-light.webp) |
 
 ![Target: parts](img/parts.webp)

@@ -1,4 +1,50 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><link rel="stylesheet" href="look.css"><link rel="stylesheet" href="home.css"><script src="look.js"></script><script src="home.js"></script><script src="geo.js"></script><style>.go{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:24px}.go button{height:auto;padding:18px 18px 18px;border-radius:14px;background:var(--key);display:grid;grid-template-columns:34px 1fr;gap:0 12px;justify-items:start;text-align:left;white-space:normal;align-items:start}.go i{font-size:27px;grid-row:1/3}.go b{font-size:16px;font-weight:700}.go span{color:var(--dim);font-size:13.5px;margin-top:3px}</style><body><script>
-document.body.innerHTML=side('home',{nobands:1})+`<main class="card">${bar0('Home')}<section class="hero"><div class="h"><div class="sp"><h2>Harbour Lights</h2><p>A demo song. Every part of a song has its own colour, here and on the tab.</p></div><button class="k lg pri">${ic('play','fill')}Play it</button></div>${bigmap(1106,false)}<p class="foot">Click a part to loop it, then slow it down until your hands have it.</p></section>
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><link rel="stylesheet" href="look.css" /><link rel="stylesheet" href="home.css" />
+  <script src="look.js"></script>
+  <script src="home.js"></script>
+  <script src="geo.js"></script>
+  <style>
+    .go {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-top: 24px;
+    }
+    .go button {
+      height: auto;
+      padding: 18px 18px 18px;
+      border-radius: 14px;
+      background: var(--key);
+      display: grid;
+      grid-template-columns: 34px 1fr;
+      gap: 0 12px;
+      justify-items: start;
+      text-align: left;
+      white-space: normal;
+      align-items: start;
+    }
+    .go i {
+      font-size: 27px;
+      grid-row: 1/3;
+    }
+    .go b {
+      font-size: 16px;
+      font-weight: 700;
+    }
+    .go span {
+      color: var(--dim);
+      font-size: 13.5px;
+      margin-top: 3px;
+    }
+  </style>
+  <body>
+    <script>
+      document.body.innerHTML =
+        side('home', { nobands: 1 }) +
+        `<main class="card">${bar0('Home')}<section class="hero"><div class="h"><div class="sp"><h2>Harbour Lights</h2><p>A demo song. Every part of a song has its own colour, here and on the tab.</p></div><button class="k lg pri">${ic('play', 'fill')}Play it</button></div>${bigmap(1106, false)}<p class="foot">Click a part to loop it, then slow it down until your hands have it.</p></section>
 <div class="go"><button>${ic('file-arrow-up')}<b>Bring your own tab</b><span>Guitar Pro, MusicXML or alphaTex. Or drop the file anywhere.</span></button><button>${ic('pencil-line')}<b>Write a new song</b><span>Start from an empty tab for guitar or bass. Add drums or keys to it any time.</span></button><button>${ic('users-three')}<b>Join your band</b><span>Open the invite link a bandmate sent you. Joining is free.</span></button></div>
-<section style="margin-top:26px"><div class="hh"><h3>Demo songs</h3><button class="chip">Hide</button></div>${[songs[2],songs[4],songs[7]].map((s,i)=>rowOf([s[0],['For slow blues phrasing','For fast palm mutes','For odd meters'][i],s[2],s[3],s[4],''],i===0)).join('')}</section></main>`</script></body></html>
+<section style="margin-top:26px"><div class="hh"><h3>Demo songs</h3><button class="chip">Hide</button></div>${[songs[2], songs[4], songs[7]].map((s, i) => rowOf([s[0], ['For slow blues phrasing', 'For fast palm mutes', 'For odd meters'][i], s[2], s[3], s[4], ''], i === 0)).join('')}</section></main>`;
+    </script>
+  </body>
+</html>

@@ -1,2 +1,59 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><link rel="stylesheet" href="look.css"><link rel="stylesheet" href="home.css"><script src="look.js"></script><script src="home.js"></script><script src="geo.js"></script><style>.mem{display:flex;align-items:center;gap:11px;padding:8px 0}.mem small{display:block;color:var(--dim);font-size:13px}.mem .av{width:34px;height:34px;font-size:13.5px}</style><body><script>
-document.body.innerHTML=side('band').replace('<button><span class="b" style="background:#8ec2e0">','<button class="on"><span class="b" style="background:#8ec2e0">')+`<main class="card"><div class="bar"><h1>Night Ferry</h1><button class="k lg">${ic('plus','bold','font-size:15px')}Add a song</button><button class="k lg pri">${ic('user-plus')}Invite</button></div><div class="cols" style="margin-top:0"><section><div class="hh"><h3>Songs</h3><button class="chip on">Last changed</button><button class="chip">Name</button></div>${more.filter(s=>s[1]==='Night Ferry').map((s,i)=>rowOf([s[0],['Mika changed it 2 hours ago','Joni changed it yesterday','You changed it last week','You changed it in October','New: Mika added it on Monday','You changed it in August'][i],s[2],s[3],s[4],s[5]],i===0)).join('')}</section><aside><div class="hh"><h3>Members</h3></div><div class="mem">${av('V')}<span>You<small>Owner</small></span></div><div class="mem">${av('M')}<span>Mika<small>Changed Harbour Lights 2 hours ago</small></span></div><div class="mem">${av('J')}<span>Joni<small>Changed Low Ceiling yesterday</small></span></div><div class="hh" style="margin-top:20px"><h3>Invite</h3></div><p style="color:var(--dim);font-size:13.5px;margin-bottom:12px">Anyone with the link can join from a browser. Nothing to install.</p><button class="k" style="width:100%;justify-content:flex-start">${ic("link-simple")}<span class="sp" style="text-align:left;overflow:hidden;text-overflow:ellipsis">Copy invite link</span></button><div class="hh" style="margin-top:20px"><h3>Manage</h3></div><button class="k q" style="margin-left:-13px">${ic("pencil-simple")}Rename the band</button><br><button class="k q" style="margin-left:-13px">${ic("users-three")}Members and links</button><br><button class="k q red" style="margin-left:-13px">${ic("sign-out")}Leave the band</button></aside></div></main>`</script></body></html>
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><link rel="stylesheet" href="look.css" /><link rel="stylesheet" href="home.css" />
+  <script src="look.js"></script>
+  <script src="home.js"></script>
+  <script src="geo.js"></script>
+  <style>
+    .mem {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 8px 0;
+    }
+    .mem small {
+      display: block;
+      color: var(--dim);
+      font-size: 13px;
+    }
+    .mem .av {
+      width: 34px;
+      height: 34px;
+      font-size: 13.5px;
+    }
+  </style>
+  <body>
+    <script>
+      document.body.innerHTML =
+        side('band').replace(
+          '<button><span class="b" style="background:#8ec2e0">',
+          '<button class="on"><span class="b" style="background:#8ec2e0">',
+        ) +
+        `<main class="card"><div class="bar"><h1>Night Ferry</h1><button class="k lg">${ic('plus', 'bold', 'font-size:15px')}Add a song</button><button class="k lg pri">${ic('user-plus')}Invite</button></div><div class="cols" style="margin-top:0"><section><div class="hh"><h3>Songs</h3><button class="chip on">Last changed</button><button class="chip">Name</button></div>${more
+          .filter((s) => s[1] === 'Night Ferry')
+          .map((s, i) =>
+            rowOf(
+              [
+                s[0],
+                [
+                  'Mika changed it 2 hours ago',
+                  'Joni changed it yesterday',
+                  'You changed it last week',
+                  'You changed it in October',
+                  'New: Mika added it on Monday',
+                  'You changed it in August',
+                ][i],
+                s[2],
+                s[3],
+                s[4],
+                s[5],
+              ],
+              i === 0,
+            ),
+          )
+          .join(
+            '',
+          )}</section><aside><div class="hh"><h3>Members</h3></div><div class="mem">${av('V')}<span>You<small>Owner</small></span></div><div class="mem">${av('M')}<span>Mika<small>Changed Harbour Lights 2 hours ago</small></span></div><div class="mem">${av('J')}<span>Joni<small>Changed Low Ceiling yesterday</small></span></div><div class="hh" style="margin-top:20px"><h3>Invite</h3></div><p style="color:var(--dim);font-size:13.5px;margin-bottom:12px">Anyone with the link can join from a browser. Nothing to install.</p><button class="k" style="width:100%;justify-content:flex-start">${ic('link-simple')}<span class="sp" style="text-align:left;overflow:hidden;text-overflow:ellipsis">Copy invite link</span></button><div class="hh" style="margin-top:20px"><h3>Manage</h3></div><button class="k q" style="margin-left:-13px">${ic('pencil-simple')}Rename the band</button><br><button class="k q" style="margin-left:-13px">${ic('users-three')}Members and links</button><br><button class="k q red" style="margin-left:-13px">${ic('sign-out')}Leave the band</button></aside></div></main>`;
+    </script>
+  </body>
+</html>

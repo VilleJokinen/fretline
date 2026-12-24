@@ -46,7 +46,7 @@
   <SectionBar {app} />
   <div class="row" class:recording class:far={(app.timeline?.bars.length ?? 0) > 99} bind:this={row}>
     <PlayCluster {app} {says} />
-    <div class="loop-part"><LoopChip {app} {asking} /></div>
+    <div class="loop-part"><LoopChip {app} {asking} waits={!!app.rec && app.rec.status !== 'idle'} /></div>
     <SpeedChip {app} />
     <div class="break"></div>
     {#if !recording}<div class="trainer-part"><TrainerChip {app} {asking} /></div>{/if}
@@ -101,8 +101,11 @@
   /* No room for the trainer's chip: it is a tile, first of the group on the right (dock/TrainerChip.svelte). */
   @media (max-width: 1279px) {
     .row {
-      --tile: 60px;
+      --tile: 58px;
       --apart: 8px;
+    }
+    .row :global(.chip) {
+      width: 184px;
     }
     .trainer-part {
       margin-left: auto;
@@ -166,10 +169,22 @@
       flex-basis: 100%;
     }
   }
-  /* Room for "Looping bars 103–106"; in a small window the longer "Bar 103 of 126" takes it from the tiles. */
+  /* As narrow as the trainer's chip fits. */
+  @media (min-width: 1280px) and (max-width: 1379px) {
+    .row {
+      --tile: 60px;
+      --apart: 8px;
+    }
+  }
+  /* Room for "Looping bars 103–106"; in a smaller window the longer "Bar 103 of 126" takes it from the tiles. */
   @media (min-width: 1280px) {
     .far :global(.chip.loop) {
-      width: 192px;
+      width: 206px;
+    }
+  }
+  @media (min-width: 1180px) and (max-width: 1279px) {
+    .far {
+      --tile: 56px;
     }
   }
   @media (min-width: 1024px) and (max-width: 1179px) {

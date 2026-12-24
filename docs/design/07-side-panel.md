@@ -2,12 +2,12 @@
 
 Mix, Progress and Band share one place on the right. The tab makes room instead of being covered, so you can play while they are open.
 
-| | |
-|---|---|
-| Needs | [4](04-top-bar-and-dock.md) |
-| Size | medium |
+|        |                                                                                                         |
+| ------ | ------------------------------------------------------------------------------------------------------- |
+| Needs  | [4](04-top-bar-and-dock.md)                                                                             |
+| Size   | medium                                                                                                  |
 | Target | [play-mix](img/play-mix.webp), [play-progress](img/play-progress.webp), [play-band](img/play-band.webp) |
-| Today | `02-play-mix`, `02-play-stats`, `09-band-people`, `09-band-notes` |
+| Today  | `02-play-mix`, `02-play-stats`, `09-band-people`, `09-band-notes`                                       |
 
 ![Target: play-mix](img/play-mix.webp)
 

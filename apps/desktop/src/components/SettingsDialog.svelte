@@ -1376,9 +1376,7 @@
   }
   .keyrow span {
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.3;
   }
   .key {
     flex: none;

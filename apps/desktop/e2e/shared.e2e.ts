@@ -192,6 +192,20 @@ test('presence: who is here, their selection, and what changed lately', async ()
   await expect(feed.getByText('left a note on bar 1')).toBeVisible();
   await expect(feed.getByText('resolved a note on bar 1')).toBeVisible();
   await shot(b, 'band-popover');
+  // It fits a narrow window too, and Escape gives the focus back to its button.
+  const wide = b.viewportSize()!;
+  for (const width of [600, 690, 899, 900]) {
+    await b.setViewportSize({ width, height: 800 });
+    const at = (await pop.boundingBox())!;
+    expect(at.x).toBeGreaterThanOrEqual(0);
+    expect(at.x + at.width).toBeLessThanOrEqual(width);
+  }
+  await b.setViewportSize(wide);
+  await pop.press('Escape');
+  await expect(pop).toHaveCount(0);
+  await expect(b.getByRole('button', { name: /^Band: / })).toBeFocused();
+  await b.keyboard.press('Enter');
+  await expect(pop).toBeVisible();
   await pop.getByRole('button', { name: 'Go to bar 1' }).first().click();
   await expect(pop).toHaveCount(0);
   await toPlay(a);

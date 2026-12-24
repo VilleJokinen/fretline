@@ -2,12 +2,12 @@
 
 On a phone the browser version gets its own start page, a player with thumb-sized buttons, and one sheet for the rest.
 
-| | |
-|---|---|
-| Needs | [5](05-start-page.md), [7](07-side-panel.md), [10](10-focus-strip-highway-fretboard.md) |
-| Size | medium |
-| Target | [phone](img/phone.webp) |
-| Today | `08-phone-first`, `08-phone-after`, `08-phone-play`, `08-phone-menu` |
+|        |                                                                                         |
+| ------ | --------------------------------------------------------------------------------------- |
+| Needs  | [5](05-start-page.md), [7](07-side-panel.md), [10](10-focus-strip-highway-fretboard.md) |
+| Size   | medium                                                                                  |
+| Target | [phone](img/phone.webp)                                                                 |
+| Today  | `08-phone-first`, `08-phone-after`, `08-phone-play`, `08-phone-menu`                    |
 
 ![Target: phone](img/phone.webp)
 

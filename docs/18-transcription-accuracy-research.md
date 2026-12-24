@@ -4,7 +4,7 @@ Status: research, 2026-12-10. No code yet. Follows [15](15-audio-input-and-trans
 
 **Problem:** on real takes from the Zoom G2X Four (processed patch only, no dry DI), Transcribe to tab is still very bad, though it adds fewer wrong notes since the filters (PR 110) and the tab guide (PR 111).
 
-**Short answer:** the biggest gains are not a better model. They are (1) measuring on real takes, which has never been done, (2) treating a take of a known song as *alignment and verification against the tab* instead of blind transcription, and (3) recording on a clean patch. A model fine-tuned on amp-rendered guitar is the right fix for distorted takes, but it costs one to two weeks and some GPU time, so it comes after the numbers.
+**Short answer:** the biggest gains are not a better model. They are (1) measuring on real takes, which has never been done, (2) treating a take of a known song as _alignment and verification against the tab_ instead of blind transcription, and (3) recording on a clean patch. A model fine-tuned on amp-rendered guitar is the right fix for distorted takes, but it costs one to two weeks and some GPU time, so it comes after the numbers.
 
 ## What we know and what we don't
 
@@ -17,17 +17,17 @@ Status: research, 2026-12-10. No code yet. Follows [15](15-audio-input-and-trans
 
 Gain is relative to today on Ville's real takes. Effort: S ≈ a day, M ≈ 2–5 days, L ≈ 1–2 weeks.
 
-| # | Step | Expected gain | Effort | Risk |
-|---|---|---|---|---|
-| 1 | Real-take eval set, ground truth from the tab | None by itself; makes every other step measurable and tells which failure dominates | S | Low |
-| 2 | Clean patch vs his usual patch, A/B on the eval set | Large if he records distorted today | Zero code | None |
-| 3 | Align the tab to the take (global offset + DTW) before guide matching | Large for tab-known takes | S–M | Low |
-| 4 | Verify-against-tab mode: output the tab with played / missed / wrong / extra marked | Very large for the practice case; it is the A3 scorer run offline | M | Low; changes what the output is |
-| 5 | Per-take threshold fitting from the aligned tab | Moderate, for the notes the tab doesn't have | S once 1 and 3 exist | Overfit to one take (acceptable, it is per take) |
-| 6 | Cheap preprocessing experiments: loudness normalization, low-pass before the model | Small to moderate, unknown | S | Low |
-| 7 | Fine-tune Basic Pitch on amp-rendered guitar plus his own aligned takes | Moderate to large on distorted takes, small on clean | L, plus GPU cost | Medium: the model is tiny and may not have the capacity |
-| 8 | Try a heavier model offline (YourMT3+) to see the ceiling | Unknown on distorted guitar | M | High effort to integrate (Python sidecar) |
-| 9 | Better blind fingering: position prior learned from his own tabs | Moderate on how the tab looks, none on pitches | S–M | Low |
+| #   | Step                                                                                | Expected gain                                                                       | Effort               | Risk                                                    |
+| --- | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | -------------------- | ------------------------------------------------------- |
+| 1   | Real-take eval set, ground truth from the tab                                       | None by itself; makes every other step measurable and tells which failure dominates | S                    | Low                                                     |
+| 2   | Clean patch vs his usual patch, A/B on the eval set                                 | Large if he records distorted today                                                 | Zero code            | None                                                    |
+| 3   | Align the tab to the take (global offset + DTW) before guide matching               | Large for tab-known takes                                                           | S–M                  | Low                                                     |
+| 4   | Verify-against-tab mode: output the tab with played / missed / wrong / extra marked | Very large for the practice case; it is the A3 scorer run offline                   | M                    | Low; changes what the output is                         |
+| 5   | Per-take threshold fitting from the aligned tab                                     | Moderate, for the notes the tab doesn't have                                        | S once 1 and 3 exist | Overfit to one take (acceptable, it is per take)        |
+| 6   | Cheap preprocessing experiments: loudness normalization, low-pass before the model  | Small to moderate, unknown                                                          | S                    | Low                                                     |
+| 7   | Fine-tune Basic Pitch on amp-rendered guitar plus his own aligned takes             | Moderate to large on distorted takes, small on clean                                | L, plus GPU cost     | Medium: the model is tiny and may not have the capacity |
+| 8   | Try a heavier model offline (YourMT3+) to see the ceiling                           | Unknown on distorted guitar                                                         | M                    | High effort to integrate (Python sidecar)               |
+| 9   | Better blind fingering: position prior learned from his own tabs                    | Moderate on how the tab looks, none on pitches                                      | S–M                  | Low                                                     |
 
 ### 1. Real-take eval set (do this first)
 
@@ -83,13 +83,13 @@ The approach with the best published evidence for distorted guitar: re-render cl
 
 ### 8. Heavier models: test offline, integrate only with a big win
 
-| Model | Weights license | Fit |
-|---|---|---|
-| [YourMT3+](https://huggingface.co/mimbres/YourMT3) | Apache-2.0 | Usable. Large PyTorch model with an autoregressive decoder, so a Python sidecar download, not tract. Run it in the eval harness on his takes first. |
-| hFT-Transformer / TIT (EGDB-PG paper) | TIT weights not released | Best published distorted-guitar numbers, but nothing to download. |
-| [Guitab](https://huggingface.co/danmor/guitab) | CC BY-NC-SA 4.0 | Can't ship in a GPL app (non-commercial terms). Trained for acoustic fingerstyle; standard tuning only. Skip. |
-| MuScriptor | CC BY-NC | Same license problem. Skip. |
-| TART, Noise2Fret ([2608.30854](https://arxiv.org/abs/2608.30854)) | No code released | Skip for now. |
+| Model                                                             | Weights license          | Fit                                                                                                                                                 |
+| ----------------------------------------------------------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [YourMT3+](https://huggingface.co/mimbres/YourMT3)                | Apache-2.0               | Usable. Large PyTorch model with an autoregressive decoder, so a Python sidecar download, not tract. Run it in the eval harness on his takes first. |
+| hFT-Transformer / TIT (EGDB-PG paper)                             | TIT weights not released | Best published distorted-guitar numbers, but nothing to download.                                                                                   |
+| [Guitab](https://huggingface.co/danmor/guitab)                    | CC BY-NC-SA 4.0          | Can't ship in a GPL app (non-commercial terms). Trained for acoustic fingerstyle; standard tuning only. Skip.                                       |
+| MuScriptor                                                        | CC BY-NC                 | Same license problem. Skip.                                                                                                                         |
+| TART, Noise2Fret ([2608.30854](https://arxiv.org/abs/2608.30854)) | No code released         | Skip for now.                                                                                                                                       |
 
 Commercial reference: [Klangio Guitar2Tabs](https://klang.io/blog/solo-electric-guita/) claims distorted electric support and gives a free 20 s preview. Uploading one 20 s distorted take there is a cheap way to see whether a distortion-trained model does much better on his gear. It sends his audio to a third party, so it's his choice; no integration planned.
 

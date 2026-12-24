@@ -17,11 +17,11 @@ const api = new AlphaTabApi(el, {
   core: { useWorkers: true, fontDirectory: '/font/' },
   display: { layoutMode: LayoutMode.Page /* or Horizontal */, scale: 1.0 },
   player: {
-    playerMode: PlayerMode.EnabledSynthesizer,   // verify enum name in pinned version
+    playerMode: PlayerMode.EnabledSynthesizer, // verify enum name in pinned version
     soundFont: '/soundfont/default.sf2',
     enableCursor: true,
     enableAnimatedBeatCursor: true,
-    enableUserInteraction: true,                 // click-to-seek
+    enableUserInteraction: true, // click-to-seek
     scrollMode: ScrollMode.Continuous,
   },
 });
@@ -29,17 +29,17 @@ const api = new AlphaTabApi(el, {
 
 APIs used (from the [alphaTab API reference](https://alphatab.net/docs/reference/types/alphatabapi/)):
 
-| Need | API |
-|---|---|
-| Load song | `api.tex(alphaTexString)` or `api.load(arrayBuffer)` for GP/MusicXML |
-| Play / pause / stop | `play()`, `pause()`, `playPause()`, `stop()` |
-| Seek | `tickPosition` / `timePosition` |
-| Speed | `playbackSpeed` (0.125–8.0) |
-| Loop | `isLooping` + `playbackRange = { startTick, endTick }` |
-| Count-in / metronome | `countInVolume`, `metronomeVolume` |
-| Mixer | `changeTrackMute`, `changeTrackSolo`, `changeTrackVolume` |
-| Position events | `playerPositionChanged`, `playedBeatChanged`, `playerFinished` |
-| Range events | `playbackRangeChanged` |
+| Need                 | API                                                                  |
+| -------------------- | -------------------------------------------------------------------- |
+| Load song            | `api.tex(alphaTexString)` or `api.load(arrayBuffer)` for GP/MusicXML |
+| Play / pause / stop  | `play()`, `pause()`, `playPause()`, `stop()`                         |
+| Seek                 | `tickPosition` / `timePosition`                                      |
+| Speed                | `playbackSpeed` (0.125–8.0)                                          |
+| Loop                 | `isLooping` + `playbackRange = { startTick, endTick }`               |
+| Count-in / metronome | `countInVolume`, `metronomeVolume`                                   |
+| Mixer                | `changeTrackMute`, `changeTrackSolo`, `changeTrackVolume`            |
+| Position events      | `playerPositionChanged`, `playedBeatChanged`, `playerFinished`       |
+| Range events         | `playbackRangeChanged`                                               |
 
 All alphaTab calls go through `player/AlphaTabPlayer.ts`. No other module imports alphaTab directly, so an alphaTab upgrade touches one file plus the converter.
 
@@ -94,14 +94,23 @@ alphaTab's `playerPositionChanged` reports the current time and tick, but not on
 
 ```ts
 class PlaybackClock {
-  private anchorAudioMs = 0;     // song time at last sync
-  private anchorPerfMs = 0;      // performance.now() at last sync
+  private anchorAudioMs = 0; // song time at last sync
+  private anchorPerfMs = 0; // performance.now() at last sync
   private speed = 1;
   private playing = false;
 
-  sync(audioMs: number) { this.anchorAudioMs = audioMs; this.anchorPerfMs = performance.now(); }
-  setSpeed(s: number)   { this.sync(this.now()); this.speed = s; }
-  setPlaying(p: boolean){ this.sync(this.now()); this.playing = p; }
+  sync(audioMs: number) {
+    this.anchorAudioMs = audioMs;
+    this.anchorPerfMs = performance.now();
+  }
+  setSpeed(s: number) {
+    this.sync(this.now());
+    this.speed = s;
+  }
+  setPlaying(p: boolean) {
+    this.sync(this.now());
+    this.playing = p;
+  }
 
   now(): number {
     if (!this.playing) return this.anchorAudioMs;
@@ -135,17 +144,17 @@ The reference user plays through a multi-effects unit that is also the PC's USB 
 
 ## Transport features
 
-| Feature | Behaviour |
-|---|---|
-| Play / pause | `Space`. Resumes from cursor |
-| Count-in | Toggle `C`. 1 bar at current speed, before play and before each loop pass (configurable: first pass only / every pass) |
-| Click | Toggle `M` (the metronome). A tick on every beat, accent on downbeat, own volume |
-| Speed | `↑`/`↓` ±5 %, `Shift+↑/↓` ±1 %. Range 25–200 %. Shown as % and effective BPM |
-| Loop | Select bars first (drag in the tab or on the progress bar, click a part, or `[` / `]` at the cursor bar), then `L` or the Loop button turns looping on and off. Selecting never turns looping on by itself, and neither do the speed trainer or Claude's `open_song` |
-| Seek | `←`/`→` previous/next bar; `Shift+←/→` previous/next section; `Home` or the button beside Play goes back to the start of the loop, or of the song without one |
-| Mixer | Per track: mute, solo, volume. `1`–`8` solo track N, `Shift+1–8` mute |
-| Mute me | `P` toggles muting your own part (★ in Mix; at first all `lead`/`rhythm` tracks), so the band plays without it |
-| Stop | `Esc` stops. The cursor returns to where playback started (configurable) |
+| Feature      | Behaviour                                                                                                                                                                                                                                                            |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Play / pause | `Space`. Resumes from cursor                                                                                                                                                                                                                                         |
+| Count-in     | Toggle `C`. 1 bar at current speed, before play and before each loop pass (configurable: first pass only / every pass)                                                                                                                                               |
+| Click        | Toggle `M` (the metronome). A tick on every beat, accent on downbeat, own volume                                                                                                                                                                                     |
+| Speed        | `↑`/`↓` ±5 %, `Shift+↑/↓` ±1 %. Range 25–200 %. Shown as % and effective BPM                                                                                                                                                                                         |
+| Loop         | Select bars first (drag in the tab or on the progress bar, click a part, or `[` / `]` at the cursor bar), then `L` or the Loop button turns looping on and off. Selecting never turns looping on by itself, and neither do the speed trainer or Claude's `open_song` |
+| Seek         | `←`/`→` previous/next bar; `Shift+←/→` previous/next section; `Home` or the button beside Play goes back to the start of the loop, or of the song without one                                                                                                        |
+| Mixer        | Per track: mute, solo, volume. `1`–`8` solo track N, `Shift+1–8` mute                                                                                                                                                                                                |
+| Mute me      | `P` toggles muting your own part (★ in Mix; at first all `lead`/`rhythm` tracks), so the band plays without it                                                                                                                                                       |
+| Stop         | `Esc` stops. The cursor returns to where playback started (configurable)                                                                                                                                                                                             |
 
 ## Loop edge cases
 

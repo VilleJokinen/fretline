@@ -1,10 +1,71 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><link rel="stylesheet" href="look.css"><script src="look.js"></script><script src="geo.js"></script><style>body{width:1440px;height:900px;display:grid;grid-template-rows:56px 1fr 58px 86px}main{display:grid;grid-template-columns:1fr 344px;gap:10px;margin:0 10px;min-height:0}
-.big{font-size:34px;font-weight:700;line-height:1;letter-spacing:-.015em}.row{display:grid;grid-template-columns:82px 1fr 62px;gap:10px;align-items:center;height:38px}.bar{height:8px;border-radius:4px;background:var(--trough);position:relative}.bar i{position:absolute;inset:0 auto 0 0;border-radius:4px}.row>span:last-child{text-align:right;font-size:13px;color:var(--dim)}</style><body><script>
-const rows=SECS.filter((s,i)=>i!==3&&i!==6).map(s=>`<div class="row"><span><span class="tag" style="background:${col(s.k)}">${s.n.replace(/ \d/,'')}</span></span><div class="bar"><i style="width:${s.clean}%;background:${lin(s.k)}"></i></div><span>${Math.round(118*s.clean/100)} BPM</span></div>`).join('');
-document.body.innerHTML=top0('play')+`<main><section class="card">${score0('ap',{x:35,loop:[2,5],bar:3,cur:[3,3]})}${view0()}</section><aside class="card panel"><div class="ph0"><h2>Progress</h2><button class="k ic q">${ic('x','bold','font-size:15px')}</button></div><div class="bd">
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><link rel="stylesheet" href="look.css" />
+  <script src="look.js"></script>
+  <script src="geo.js"></script>
+  <style>
+    body {
+      width: 1440px;
+      height: 900px;
+      display: grid;
+      grid-template-rows: 56px 1fr 58px 86px;
+    }
+    main {
+      display: grid;
+      grid-template-columns: 1fr 344px;
+      gap: 10px;
+      margin: 0 10px;
+      min-height: 0;
+    }
+    .big {
+      font-size: 34px;
+      font-weight: 700;
+      line-height: 1;
+      letter-spacing: -0.015em;
+    }
+    .row {
+      display: grid;
+      grid-template-columns: 82px 1fr 62px;
+      gap: 10px;
+      align-items: center;
+      height: 38px;
+    }
+    .bar {
+      height: 8px;
+      border-radius: 4px;
+      background: var(--trough);
+      position: relative;
+    }
+    .bar i {
+      position: absolute;
+      inset: 0 auto 0 0;
+      border-radius: 4px;
+    }
+    .row > span:last-child {
+      text-align: right;
+      font-size: 13px;
+      color: var(--dim);
+    }
+  </style>
+  <body>
+    <script>
+      const rows = SECS.filter((s, i) => i !== 3 && i !== 6)
+        .map(
+          (s) =>
+            `<div class="row"><span><span class="tag" style="background:${col(s.k)}">${s.n.replace(/ \d/, '')}</span></span><div class="bar"><i style="width:${s.clean}%;background:${lin(s.k)}"></i></div><span>${Math.round((118 * s.clean) / 100)} BPM</span></div>`,
+        )
+        .join('');
+      document.body.innerHTML =
+        top0('play') +
+        `<main><section class="card">${score0('ap', { x: 35, loop: [2, 5], bar: 3, cur: [3, 3] })}${view0()}</section><aside class="card panel"><div class="ph0"><h2>Progress</h2><button class="k ic q">${ic('x', 'bold', 'font-size:15px')}</button></div><div class="bd">
 <div style="display:flex;align-items:flex-end;gap:10px;margin-top:4px"><span class="big">53</span><span style="color:var(--dim);flex:1">of 118 BPM, clean all the way through</span></div>
 <div style="display:flex;align-items:center;margin-top:12px;color:var(--dim);font-size:13px"><span style="flex:1">Goal: full speed</span><button class="k sm q">Change</button></div>
 <h3 style="margin:16px 0 4px;color:var(--ink);font-size:14px">Clean speed by section</h3>${rows}
-<div style="background:var(--key);border-radius:12px;padding:14px;margin-top:16px"><h3 style="color:var(--ink);font-size:15px;margin-bottom:3px">Next: the solo, bars 19–20</h3><p style="color:var(--dim);font-size:13.5px">4 of your last 6 passes stumbled here. Start at 50 BPM and let the trainer raise it.</p><button class="k pri" style="margin-top:12px">${ic('repeat','bold')}Loop bars 19–20</button></div>
+<div style="background:var(--key);border-radius:12px;padding:14px;margin-top:16px"><h3 style="color:var(--ink);font-size:15px;margin-bottom:3px">Next: the solo, bars 19–20</h3><p style="color:var(--dim);font-size:13.5px">4 of your last 6 passes stumbled here. Start at 50 BPM and let the trainer raise it.</p><button class="k pri" style="margin-top:12px">${ic('repeat', 'bold')}Loop bars 19–20</button></div>
 <div style="display:grid;grid-template-columns:1fr 1fr 1fr;margin-top:18px;gap:8px"><div><b style="font-size:17px">14</b><p class="sub">sessions</p></div><div><b style="font-size:17px">3 h 20</b><p class="sub">played</p></div><div><b style="font-size:17px">Today</b><p class="sub">last time</p></div></div>
-<p style="color:var(--dim);font-size:13px;margin-top:16px">Clean means three good passes in a row.</p></div></aside></main>`+map0()+dock0({panel:'progress'})</script></body></html>
+<p style="color:var(--dim);font-size:13px;margin-top:16px">Clean means three good passes in a row.</p></div></aside></main>` +
+        map0() +
+        dock0({ panel: 'progress' });
+    </script>
+  </body>
+</html>

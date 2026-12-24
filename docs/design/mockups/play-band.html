@@ -1,8 +1,93 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><link rel="stylesheet" href="look.css"><script src="look.js"></script><script src="geo.js"></script><style>body{width:1440px;height:900px;display:grid;grid-template-rows:56px 1fr 58px 86px}main{display:grid;grid-template-columns:1fr 344px;gap:10px;margin:0 10px;min-height:0}.mem{display:flex;align-items:center;gap:11px;padding:7px 0}.mem .av{width:32px;height:32px;font-size:13px}.mem small{display:block;color:var(--dim);font-size:13px}.mem .k{margin-left:auto}.sech{display:flex;align-items:center;margin:20px 0 6px}.sech h3{flex:1;font-size:15px;font-weight:700;color:var(--ink)}.nt{background:var(--key);border-radius:11px;padding:12px 13px;margin-top:8px;font-size:14px;line-height:1.4}.nt .w{display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:13px;color:var(--dim)}.nt .w b{color:var(--ink)}.nt .av{width:22px;height:22px;font-size:10.5px}</style><body><script>
-const mem=(l,n,w,b='')=>`<div class="mem">${av(l)}<span>${n}<small>${w}</small></span>${b}</div>`;
-document.body.innerHTML=top0('play').replace('<div class="avs">','<div class="avs" style="outline:0;border-radius:18px;background:var(--key2);padding:4px 5px;margin-right:2px">')+`<main><section class="card">${score0('ap',{x:28,loop:[2,5],bar:3,cur:[3,3]})}${view0()}</section><aside class="card panel"><div class="ph0"><h2>Night Ferry</h2><button class="k sm q">${ic('link-simple')}Copy invite link</button><button class="k sm ic q">${ic('x')}</button></div><div class="bd">${mem('V','You','Verse 1, bar 4')}${mem('M','Mika','Editing Bridge, bar 17','<button class="k sm">Go there</button>')}${mem('J','Joni','Yesterday')}
-<div class="sech"><h3>Notes</h3><button class="k sm">${ic('plus','bold','font-size:13px')}Add at bar 4</button></div>
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><link rel="stylesheet" href="look.css" />
+  <script src="look.js"></script>
+  <script src="geo.js"></script>
+  <style>
+    body {
+      width: 1440px;
+      height: 900px;
+      display: grid;
+      grid-template-rows: 56px 1fr 58px 86px;
+    }
+    main {
+      display: grid;
+      grid-template-columns: 1fr 344px;
+      gap: 10px;
+      margin: 0 10px;
+      min-height: 0;
+    }
+    .mem {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 7px 0;
+    }
+    .mem .av {
+      width: 32px;
+      height: 32px;
+      font-size: 13px;
+    }
+    .mem small {
+      display: block;
+      color: var(--dim);
+      font-size: 13px;
+    }
+    .mem .k {
+      margin-left: auto;
+    }
+    .sech {
+      display: flex;
+      align-items: center;
+      margin: 20px 0 6px;
+    }
+    .sech h3 {
+      flex: 1;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .nt {
+      background: var(--key);
+      border-radius: 11px;
+      padding: 12px 13px;
+      margin-top: 8px;
+      font-size: 14px;
+      line-height: 1.4;
+    }
+    .nt .w {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+      font-size: 13px;
+      color: var(--dim);
+    }
+    .nt .w b {
+      color: var(--ink);
+    }
+    .nt .av {
+      width: 22px;
+      height: 22px;
+      font-size: 10.5px;
+    }
+  </style>
+  <body>
+    <script>
+      const mem = (l, n, w, b = '') => `<div class="mem">${av(l)}<span>${n}<small>${w}</small></span>${b}</div>`;
+      document.body.innerHTML =
+        top0('play').replace(
+          '<div class="avs">',
+          '<div class="avs" style="outline:0;border-radius:18px;background:var(--key2);padding:4px 5px;margin-right:2px">',
+        ) +
+        `<main><section class="card">${score0('ap', { x: 28, loop: [2, 5], bar: 3, cur: [3, 3] })}${view0()}</section><aside class="card panel"><div class="ph0"><h2>Night Ferry</h2><button class="k sm q">${ic('link-simple')}Copy invite link</button><button class="k sm ic q">${ic('x')}</button></div><div class="bd">${mem('V', 'You', 'Verse 1, bar 4')}${mem('M', 'Mika', 'Editing Bridge, bar 17', '<button class="k sm">Go there</button>')}${mem('J', 'Joni', 'Yesterday')}
+<div class="sech"><h3>Notes</h3><button class="k sm">${ic('plus', 'bold', 'font-size:13px')}Add at bar 4</button></div>
 <div class="nt"><div class="w">${av('M')}<b>Mika</b> yesterday<span class="sp"></span><span class="tag" style="background:var(--bridge)">Bridge, bar 17</span></div>Let the last chord ring into the solo.<div style="display:flex;gap:6px;margin-top:10px"><button class="k sm" style="background:var(--key2)">Done</button><button class="k sm q">Go there</button></div></div>
 <div class="nt"><div class="w">${av('J')}<b>Joni</b> Monday<span class="sp"></span><span class="tag" style="background:var(--chorus)">Chorus 1, bar 7</span></div>I play the root on 7 here, can you leave the low D out?<div style="display:flex;gap:6px;margin-top:10px"><button class="k sm" style="background:var(--key2)">Done</button><button class="k sm q">Go there</button></div></div>
 <button class="k sm q" style="margin:10px 0 0 -10px">3 done</button>
-<div class="sech"><h3>Changes</h3><button class="k sm q">History</button></div><p style="color:var(--dim);font-size:13.5px;margin:0;line-height:1.7"><b style="color:var(--ink)">Mika</b> made 5 changes, 2 hours ago<br><b style="color:var(--ink)">Joni</b> recorded “Take 3” on Bass, yesterday</p></div></aside></main>`+map0()+dock0()</script></body></html>
+<div class="sech"><h3>Changes</h3><button class="k sm q">History</button></div><p style="color:var(--dim);font-size:13.5px;margin:0;line-height:1.7"><b style="color:var(--ink)">Mika</b> made 5 changes, 2 hours ago<br><b style="color:var(--ink)">Joni</b> recorded “Take 3” on Bass, yesterday</p></div></aside></main>` +
+        map0() +
+        dock0();
+    </script>
+  </body>
+</html>

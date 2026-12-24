@@ -25,26 +25,27 @@ flowchart LR
 
 Severity:
 
-| Level | Prefix | Effect |
-|---|---|---|
-| Error | `E` | Song is rejected; nothing is written |
-| Warning | `W` | Song is written; warnings returned so Claude can mention or fix them |
-| Info | `I` | Notes, e.g. "expanded to 212 bars" |
+| Level   | Prefix | Effect                                                               |
+| ------- | ------ | -------------------------------------------------------------------- |
+| Error   | `E`    | Song is rejected; nothing is written                                 |
+| Warning | `W`    | Song is written; warnings returned so Claude can mention or fix them |
+| Info    | `I`    | Notes, e.g. "expanded to 212 bars"                                   |
 
 ## Diagnostic shape
 
 ```ts
 interface Diagnostic {
-  code: string;                 // "E010"
-  severity: "error" | "warning" | "info";
-  message: string;              // one sentence, human + LLM readable
-  hint?: string;                // concrete fix suggestion
-  path: string;                 // JSON pointer into the *input* document
-  location?: {                  // musical location, when applicable
-    section?: string;           // section id
-    bar?: number;               // 1-based within the section
+  code: string; // "E010"
+  severity: 'error' | 'warning' | 'info';
+  message: string; // one sentence, human + LLM readable
+  hint?: string; // concrete fix suggestion
+  path: string; // JSON pointer into the *input* document
+  location?: {
+    // musical location, when applicable
+    section?: string; // section id
+    bar?: number; // 1-based within the section
     track?: string;
-    beat?: number;              // 1-based within the bar, before `times` expansion
+    beat?: number; // 1-based within the bar, before `times` expansion
   };
   expected?: string | number;
   actual?: string | number;
@@ -74,65 +75,65 @@ Messages express durations in **quarter notes** (people and LLMs think in beats)
 
 ### Errors
 
-| Code | Rule |
-|---|---|
-| `E001` | Invalid JSON or schema violation (Zod issue translated into a path + message) |
-| `E002` | `format` ≠ `"fretline.song"` or unsupported `version` |
-| `E003` | Size limits exceeded: > 2 MB raw, > 2000 expanded bars, > 8 tracks, > 64 sections |
-| `E004` | Duplicate id (track, section or pattern) |
-| `E005` | Invalid id syntax |
-| `E006` | `meta.license` missing or not `"original"` when `meta.author` is `"claude"` |
-| `E020` | Bar references unknown track id |
-| `E021` | `arrangement` references unknown section id |
-| `E022` | Unknown pattern id |
-| `E023` | Pattern `kind` doesn't match the track `kind` |
-| `E024` | Track entry has both or neither of `beats` / `pattern` |
-| `E010` | Bar duration mismatch: sum of beat ticks ≠ bar ticks |
-| `E011` | Incomplete tuplet group |
-| `E012` | Unsupported tuplet ratio or duration value |
+| Code   | Rule                                                                                               |
+| ------ | -------------------------------------------------------------------------------------------------- |
+| `E001` | Invalid JSON or schema violation (Zod issue translated into a path + message)                      |
+| `E002` | `format` ≠ `"fretline.song"` or unsupported `version`                                              |
+| `E003` | Size limits exceeded: > 2 MB raw, > 2000 expanded bars, > 8 tracks, > 64 sections                  |
+| `E004` | Duplicate id (track, section or pattern)                                                           |
+| `E005` | Invalid id syntax                                                                                  |
+| `E006` | `meta.license` missing or not `"original"` when `meta.author` is `"claude"`                        |
+| `E020` | Bar references unknown track id                                                                    |
+| `E021` | `arrangement` references unknown section id                                                        |
+| `E022` | Unknown pattern id                                                                                 |
+| `E023` | Pattern `kind` doesn't match the track `kind`                                                      |
+| `E024` | Track entry has both or neither of `beats` / `pattern`                                             |
+| `E010` | Bar duration mismatch: sum of beat ticks ≠ bar ticks                                               |
+| `E011` | Incomplete tuplet group                                                                            |
+| `E012` | Unsupported tuplet ratio or duration value                                                         |
 | `E013` | Pattern doesn't fit the time signature of a bar that uses it (path: the bar's `pattern` reference) |
-| `E030` | String number out of range for the track's tuning |
-| `E031` | Fret out of range (`< 0` or `> frets`) |
-| `E032` | Two notes on the same string in one beat |
-| `E033` | Invalid pitch name, or pitch outside the instrument range |
-| `E034` | Wrong note kind for the track (`drums` on a guitar track, `notes` on keys…) |
-| `E035` | Unknown drum piece |
-| `E036` | `rest: true` together with notes / drums / pitches |
-| `E037` | Empty beat: no notes and not a rest |
-| `E040` | Unknown technique token |
-| `E041` | Technique invalid for the track kind (e.g. `pm` on keys) |
-| `E042` | `tie` with no matching note in the previous beat |
-| `E043` | Bend or whammy values out of range |
-| `E900` | Internal: generated alphaTex failed to parse (converter bug) |
+| `E030` | String number out of range for the track's tuning                                                  |
+| `E031` | Fret out of range (`< 0` or `> frets`)                                                             |
+| `E032` | Two notes on the same string in one beat                                                           |
+| `E033` | Invalid pitch name, or pitch outside the instrument range                                          |
+| `E034` | Wrong note kind for the track (`drums` on a guitar track, `notes` on keys…)                        |
+| `E035` | Unknown drum piece                                                                                 |
+| `E036` | `rest: true` together with notes / drums / pitches                                                 |
+| `E037` | Empty beat: no notes and not a rest                                                                |
+| `E040` | Unknown technique token                                                                            |
+| `E041` | Technique invalid for the track kind (e.g. `pm` on keys)                                           |
+| `E042` | `tie` with no matching note in the previous beat                                                   |
+| `E043` | Bend or whammy values out of range                                                                 |
+| `E900` | Internal: generated alphaTex failed to parse (converter bug)                                       |
 
 ### Warnings
 
-| Code | Rule |
-|---|---|
-| `W100` | Tuning not in descending pitch order (string 1 should be highest). Usually means the array is reversed |
-| `W101` | Fret stretch > 5 frets within one beat (ignoring open strings) |
-| `W102` | Position jump > 7 frets between consecutive 16th notes or faster on one track |
-| `W103` | `h` / `sl` / `ss` has no destination note on the same string in the next beat |
-| `W104` | Hammer-on destination is the same fret as the origin. A lower destination is a pull-off, which `h` covers, so it is not reported |
-| `W105` | Tempo outside 40–300 BPM |
-| `W106` | Track never plays a note |
-| `W107` | Guitar/bass note below the instrument's open-string range after capo. *Not implemented: frets are written relative to the capo, so this can't happen as specified. Revisit or drop.* |
-| `W108` | Drum beat with > 4 simultaneous pieces, or > 2 hand-played pieces (anything but `kick` and `hhPedal`): a drummer has two hands and two feet |
-| `W109` | `meta.practice.startTempo` > `targetTempo` |
+| Code   | Rule                                                                                                                                                                                                                                                                                                                                         |
+| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `W100` | Tuning not in descending pitch order (string 1 should be highest). Usually means the array is reversed                                                                                                                                                                                                                                       |
+| `W101` | Fret stretch > 5 frets within one beat (ignoring open strings)                                                                                                                                                                                                                                                                               |
+| `W102` | Position jump > 7 frets between consecutive 16th notes or faster on one track                                                                                                                                                                                                                                                                |
+| `W103` | `h` / `sl` / `ss` has no destination note on the same string in the next beat                                                                                                                                                                                                                                                                |
+| `W104` | Hammer-on destination is the same fret as the origin. A lower destination is a pull-off, which `h` covers, so it is not reported                                                                                                                                                                                                             |
+| `W105` | Tempo outside 40–300 BPM                                                                                                                                                                                                                                                                                                                     |
+| `W106` | Track never plays a note                                                                                                                                                                                                                                                                                                                     |
+| `W107` | Guitar/bass note below the instrument's open-string range after capo. _Not implemented: frets are written relative to the capo, so this can't happen as specified. Revisit or drop._                                                                                                                                                         |
+| `W108` | Drum beat with > 4 simultaneous pieces, or > 2 hand-played pieces (anything but `kick` and `hhPedal`): a drummer has two hands and two feet                                                                                                                                                                                                  |
+| `W109` | `meta.practice.startTempo` > `targetTempo`                                                                                                                                                                                                                                                                                                   |
 | `W110` | Chord symbol doesn't match the notes under it: a power chord (`E5`) over other notes or not on its root, a missing root (unless the symbol has a 7th or extension, where rootless voicings are normal), or a third of the wrong quality. With a capo, either the sounding chord or the shape name is accepted. Unknown spellings are skipped |
-| `W111` | Very dense part: > 16 notes per second at the authored tempo on a `lead`/`rhythm` track |
-| `W112` | Vibrato (`v`, `vw`) or a bend on an open string (fret 0): it can't be done without a whammy bar |
-| `W113` | `key` (song or section) isn't a key the harmony tools can read, e.g. `"H minor"` or `"Am/C"`. Write a tonic and a mode: `"Am"`, `"F#"`, `"E dorian"` ([03](03-song-format.md#sections)) |
-| `W114` | *Harmonize op only, not the validator.* A harmony note a minor 2nd or 9th from the chord or the melody on a strong beat ([21](21-harmony-writing.md)). Path: the harmony note |
-| `W115` | *Harmonize op only, not the validator.* A harmony note left out because the target track can't play it (out of range after the octave flip). Path: the harmony beat |
+| `W111` | Very dense part: > 16 notes per second at the authored tempo on a `lead`/`rhythm` track                                                                                                                                                                                                                                                      |
+| `W112` | Vibrato (`v`, `vw`) or a bend on an open string (fret 0): it can't be done without a whammy bar                                                                                                                                                                                                                                              |
+| `W113` | `key` (song or section) isn't a key the harmony tools can read, e.g. `"H minor"` or `"Am/C"`. Write a tonic and a mode: `"Am"`, `"F#"`, `"E dorian"` ([03](03-song-format.md#sections))                                                                                                                                                      |
+| `W114` | _Harmonize op only, not the validator._ A harmony note a minor 2nd or 9th from the chord or the melody on a strong beat ([21](21-harmony-writing.md)). Path: the harmony note                                                                                                                                                                |
+| `W115` | _Harmonize op only, not the validator._ A harmony note left out because the target track can't play it (out of range after the octave flip). Path: the harmony beat                                                                                                                                                                          |
 
 ### Info
 
-| Code | Meaning |
-|---|---|
+| Code   | Meaning                                     |
+| ------ | ------------------------------------------- |
 | `I001` | Expanded length (bars, duration in seconds) |
-| `I002` | Applied migration from version N |
-| `I999` | Diagnostics truncated |
+| `I002` | Applied migration from version N            |
+| `I999` | Diagnostics truncated                       |
 
 ## Playability heuristics (W101, W102, W111)
 

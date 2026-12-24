@@ -6,20 +6,20 @@ Findings are ranked by severity. A fixed finding is described in full. An open f
 
 ## Summary
 
-| # | Severity | Finding | Status |
-|---|---|---|---|
-| 1 | Critical | Any invite let its holder take over an existing member, the owner included | Fixed (#252) |
-| 2 | High | Sign-in code tries and rate limits didn't hold under parallel requests; IPv6 counted per address | Fixed (#253) |
-| 3 | High | Room routes ran without accounts when accounts couldn't load | Fixed (#254) |
-| 4 | Medium | Anyone with enough addresses can use up the whole server's daily sign-in mail | Fixed (#402) |
-| 5 | Medium | GDPR delete leaves the member's takes, notes and edit authorship in band rooms | Open: needs a policy decision |
-| 6 | Medium | Deleted accounts survive in backups and could come back with a restore | Open: noted on #213 |
-| 7 | Medium | A room's allowed size is larger than a Durable Object can store | Fixed (#403) |
-| 8 | Low | API responses didn't say `nosniff`; uploaded audio is served from the API origin | Fixed (#256) |
-| 9 | Low | The desktop CSP allows connections to any `*.workers.dev` host and any localhost port | Accepted: stays for self-hosted servers |
-| 10 | Low | WebSockets that never say hello stay open | Fixed (#404) |
-| 11 | Low | Rate-limit keys hashed email addresses without a salt | Fixed (#263) |
-| 12 | Low | Dependencies with known advisories | Fixed (#260), some accepted |
+| #   | Severity | Finding                                                                                          | Status                                  |
+| --- | -------- | ------------------------------------------------------------------------------------------------ | --------------------------------------- |
+| 1   | Critical | Any invite let its holder take over an existing member, the owner included                       | Fixed (#252)                            |
+| 2   | High     | Sign-in code tries and rate limits didn't hold under parallel requests; IPv6 counted per address | Fixed (#253)                            |
+| 3   | High     | Room routes ran without accounts when accounts couldn't load                                     | Fixed (#254)                            |
+| 4   | Medium   | Anyone with enough addresses can use up the whole server's daily sign-in mail                    | Fixed (#402)                            |
+| 5   | Medium   | GDPR delete leaves the member's takes, notes and edit authorship in band rooms                   | Open: needs a policy decision           |
+| 6   | Medium   | Deleted accounts survive in backups and could come back with a restore                           | Open: noted on #213                     |
+| 7   | Medium   | A room's allowed size is larger than a Durable Object can store                                  | Fixed (#403)                            |
+| 8   | Low      | API responses didn't say `nosniff`; uploaded audio is served from the API origin                 | Fixed (#256)                            |
+| 9   | Low      | The desktop CSP allows connections to any `*.workers.dev` host and any localhost port            | Accepted: stays for self-hosted servers |
+| 10  | Low      | WebSockets that never say hello stay open                                                        | Fixed (#404)                            |
+| 11  | Low      | Rate-limit keys hashed email addresses without a salt                                            | Fixed (#263)                            |
+| 12  | Low      | Dependencies with known advisories                                                               | Fixed (#260), some accepted             |
 
 Checked and found sound: SQL injection, CORS, webhook signatures and idempotency, entitlement signatures, token storage, logging, secrets in the repository and its history, the Tauri capabilities and commands, and the authorization of room, takes, notes, backup and admin routes. See [What was checked](#what-was-checked).
 
@@ -29,7 +29,7 @@ Checked and found sound: SQL injection, CORS, webhook signatures and idempotency
 
 `Room.join()` looked up the profile id sent with the join. When a member with that id already existed, it gave the caller a new device key **for that member**, with that member's role. Every member sees every profile id, in the members list and the WebSocket `welcome`. So anyone with any invite, a viewer invite included, could join with the owner's profile id and become the owner: delete the room, remove members, hand the room to themselves.
 
-With accounts on, the only check was that the existing member wasn't tied to a *different* account. Members of rooms made before accounts are tied to none, so they were all exposed for the 90-day legacy grace. A server without accounts had no check at all.
+With accounts on, the only check was that the existing member wasn't tied to a _different_ account. Members of rooms made before accounts are tied to none, so they were all exposed for the 90-day legacy grace. A server without accounts had no check at all.
 
 Fix: a join whose profile id is already in the room is refused (409). The same account on a new device still gets its member back, matched by account. A member from before accounts links from the device they joined with.
 
@@ -57,16 +57,16 @@ The per-address sign-in limits keyed their D1 counters on a bare SHA-256 of the 
 
 `bun audit` and `cargo audit`, 2026-12-22:
 
-| Package | Advisory | Where | Done |
-|---|---|---|---|
-| serde_json 1.0.154 | RUSTSEC-2026-0649, -0650, -0659 | desktop | → 1.0.157 |
-| serde 1.0.229 | yanked | desktop | → 1.0.230 |
-| tmp 0.0.33 | GHSA-ph9p-34f9-6g65, GHSA-7c78-jf6q-g5cm | MCP bundle CLI (build only) | override → 0.2.7 |
-| css-what 7.0.0 | GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff | site build (svgo) | override → 8.1.0 |
-| zod 3.25.76 | GHSA-mrhx-c7xc-m3w5 | `@anthropic-ai/mcpb` (build only) | accepted: no fixed 3.x, mcpb needs v3, and it only validates our own manifest |
-| time 0.3.41 | RUSTSEC-2026-0009 | desktop, via tauri (cookie, plist) | accepted: tract-onnx 0.21 pins `time < 0.3.42`; tract 0.23 is the planned way out (see `Cargo.toml`). The app parses no untrusted time strings |
-| quick-xml 0.38.4 | RUSTSEC-2026-0194, -0195 | desktop, via plist (tauri) | accepted: needs plist ≥ 1.11, which needs the newer `time`. plist only reads the app's own Info.plist |
-| heapless 0.8.0 | unsound warnings | desktop, via flacenc | goes away with #220, which removes flacenc |
+| Package            | Advisory                                                      | Where                              | Done                                                                                                                                           |
+| ------------------ | ------------------------------------------------------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| serde_json 1.0.154 | RUSTSEC-2026-0649, -0650, -0659                               | desktop                            | → 1.0.157                                                                                                                                      |
+| serde 1.0.229      | yanked                                                        | desktop                            | → 1.0.230                                                                                                                                      |
+| tmp 0.0.33         | GHSA-ph9p-34f9-6g65, GHSA-7c78-jf6q-g5cm                      | MCP bundle CLI (build only)        | override → 0.2.7                                                                                                                               |
+| css-what 7.0.0     | GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff | site build (svgo)                  | override → 8.1.0                                                                                                                               |
+| zod 3.25.76        | GHSA-mrhx-c7xc-m3w5                                           | `@anthropic-ai/mcpb` (build only)  | accepted: no fixed 3.x, mcpb needs v3, and it only validates our own manifest                                                                  |
+| time 0.3.41        | RUSTSEC-2026-0009                                             | desktop, via tauri (cookie, plist) | accepted: tract-onnx 0.21 pins `time < 0.3.42`; tract 0.23 is the planned way out (see `Cargo.toml`). The app parses no untrusted time strings |
+| quick-xml 0.38.4   | RUSTSEC-2026-0194, -0195                                      | desktop, via plist (tauri)         | accepted: needs plist ≥ 1.11, which needs the newer `time`. plist only reads the app's own Info.plist                                          |
+| heapless 0.8.0     | unsound warnings                                              | desktop, via flacenc               | goes away with #220, which removes flacenc                                                                                                     |
 
 The server's own dependencies (`@fretline/song-core`, zod 4.6.7) have no open advisories.
 
@@ -84,6 +84,7 @@ Details for these go into the pull request that fixes each one.
 ## What was checked
 
 **Authentication and authorization.** Every route in `worker.ts`, `accounts/routes.ts`, `backup/routes.ts`, `admin/admin.ts` and `billing/routes.ts`, and every path of `RoomApi.handle`, `Hub.message` and the Durable Object's `/internal/` paths:
+
 - Room calls need a device key, except `join` (needs an invite, and with accounts a session) and `device` (needs a session whose account is a member).
 - The headers only the Worker may set (`X-Room`, `X-Account`, `X-Accounts-On`, `X-Room-Writable`) are stripped from client requests before forwarding.
 - `/internal/` paths can't be reached from outside: the Worker forwards only paths under `/api/rooms`.
