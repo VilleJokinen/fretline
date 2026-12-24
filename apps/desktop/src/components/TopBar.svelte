@@ -207,6 +207,8 @@
   .plain h1 {
     flex: 0 1 auto;
     min-width: 0;
+    /* Its own width is rounded down: without this the last letters can be cut. */
+    padding-right: 1px;
     overflow: hidden;
     color: var(--ink);
     font-size: 17px;
@@ -215,9 +217,9 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  /* The artist gives way first. */
+  /* The artist gives way first, all of it: a share of a pixel taken from the title would cut its last letters. */
   .artist {
-    flex: 0 1000 auto;
+    flex: 0 1000000 auto;
     min-width: 0;
     margin-top: 2px;
     overflow: hidden;
@@ -318,9 +320,10 @@
       max-width: 80px;
     }
   }
-  /* The title keeps the room: that all is well, and the track's name, give way. The tab still says the name. */
+  /* The title keeps the room: that all is well, the artist and the track's name give way. The tab still says the name. */
   @media (max-width: 767px) {
     .saved.quiet,
+    h1 .artist,
     .edit .which {
       display: none;
     }

@@ -108,6 +108,15 @@ for (const touch of [false, true])
           page.locator(sel).evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => [r.left, r.right]));
         const [title] = await right('.topbar .title');
         expect(title![1]! - title![0]!, `${width}`).toBeGreaterThanOrEqual(90);
+        // "Harbour Lights" is whole.
+        expect(
+          await page.locator('.topbar .title').evaluate((e) => {
+            const range = document.createRange();
+            range.selectNodeContents(e);
+            return e.getBoundingClientRect().width - range.getBoundingClientRect().width;
+          }),
+          `${width}`,
+        ).toBeGreaterThan(0.5);
         const next = (await right('.topbar > *')).filter(([l, r]) => r! > l! && l! > title![0]!);
         for (const [l] of next) expect(l!, `${width}`).toBeGreaterThanOrEqual(title![1]!);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
