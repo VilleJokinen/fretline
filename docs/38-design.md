@@ -223,9 +223,10 @@ The accessible name always contains the word on the button, so voice control wor
 
 | Width | What changes |
 |---|---|
-| 1180 and up | As drawn |
+| 1280 and up | As drawn |
+| 1180 to 1279 | The trainer is a tile, first of the group on the right, as in every window below this |
 | 1024 to 1179 | "Songs" is only the arrow, the tuning and the word Share go, the map shows names without numbers, the total time goes |
-| 600 to 1099 | A side panel lies over the card instead of beside it. Below 900 the dock has two rows. |
+| 600 to 1099 | A side panel lies over the card instead of beside it. Below 900 (a touch screen: below 1024) the dock has two rows. |
 | Under 600, or at most 500 high | The phone player |
 
 The rows overlap: between 1024 and 1099 both the second and the third apply.

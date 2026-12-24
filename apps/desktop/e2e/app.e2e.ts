@@ -146,7 +146,7 @@ test('plays, pauses and stops', async ({ page }) => {
   await expect.poll(() => page.evaluate(() => (window as any).fretline.currentTick()), { timeout: 10_000 }).toBeGreaterThan(0);
   await page.keyboard.press('Space');
   await expect.poll(async () => (await state(page)).playing).toBe(false);
-  await page.getByTitle(/^Stop and return/).click();
+  await page.getByTitle(/^Back to the start/).click();
   await expect.poll(async () => (await state(page)).bar).toBe(0);
 });
 
@@ -297,7 +297,7 @@ test('every settings section fits the dialog at the minimum window size', async 
 
 test('stats panel opens and closes', async ({ page }) => {
   await openSong(page, 'Minimal');
-  await page.getByTitle(/^Practice stats/).click();
+  await page.getByTitle(/^Progress/).click();
   const panel = page.getByRole('complementary', { name: 'Practice stats' });
   await expect(panel).toBeVisible();
   await panel.getByRole('button', { name: 'Close' }).click();

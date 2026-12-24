@@ -1,4 +1,5 @@
 // The dock (docs/38-design.md#the-window): what its buttons say, and that nothing moves while it says it.
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -67,15 +68,16 @@ for (const width of [1440, 1280, 1180, 1024, 900, 600]) {
         .evaluateAll((els) =>
           els.map((e) => {
             const r = e.getBoundingClientRect();
-            return { name: e.getAttribute('aria-label') ?? e.textContent!, left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+            const name = (e.getAttribute('aria-label') ?? e.textContent!).trim().replace(/^Verse 1.*/, 'the loop');
+            return { name, left: r.left, top: r.top, right: r.right, bottom: r.bottom };
           }),
         );
-    const others = (list: Awaited<ReturnType<typeof places>>) => list.filter((p) => !/^(Trainer|Again|Good|Verse 1)/.test(p.name));
+    const others = (list: Awaited<ReturnType<typeof places>>) => list.filter((p) => !/^(Trainer|Again|Good)/.test(p.name));
     const before = await places();
     await app(page, (a) => ((a.passCount = 4), (a.awaitingGrade = true)));
     const ask = page.getByRole('group', { name: 'How was pass 4?' });
     await expect(ask.getByRole('button')).toHaveCount(2);
-    await expect(dock(page).locator('.loop')).toContainText('pass 4?');
+    await expect(dock(page).locator('button.loop')).toContainText('pass 4?');
     const after = await places();
     expect(others(after)).toEqual(others(before));
     // Again and Good lie on nothing.
@@ -116,6 +118,18 @@ test('a real pass is asked about once, B and G answer it, and the focus goes on 
   await app(page, (a) => (a.updateSettings((s: any) => (s.practice.grading = false)), (a.passCount = 5), (a.awaitingGrade = true)));
   await expect(page.getByRole('group', { name: /How was/ })).toHaveCount(0);
 });
+
+for (const theme of ['dark', 'light'] as const)
+  test(`the question and the trainer can be read (${theme})`, async ({ page }) => {
+    await open(page);
+    await app(page, (a) => (a.loopSection(1, true), a.toggleTrainer()));
+    await page.evaluate((t) => (window as any).fretline.updateSettings((s: any) => (s.theme = t)), theme);
+    const check = async () => (await new AxeBuilder({ page }).include('.transport').analyze()).violations.map((v) => v.id);
+    expect(await check()).toEqual([]);
+    await app(page, (a) => ((a.passCount = 4), (a.awaitingGrade = true)));
+    await expect(page.getByRole('group', { name: 'How was pass 4?' })).toBeVisible();
+    expect(await check()).toEqual([]);
+  });
 
 test('the time is written four times a second, not on every frame', async ({ page }) => {
   await open(page);
