@@ -1,5 +1,6 @@
 import { mount } from 'svelte';
 import '../../app.css';
+import '../../forced-colors.css';
 import { applyThemeCss } from '../../theme/theme.ts';
 import Parts from './Parts.svelte';
 

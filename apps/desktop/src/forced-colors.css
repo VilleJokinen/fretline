@@ -1,0 +1,180 @@
+/*
+ * Windows contrast themes, and other forced colours. The system then draws every surface in one colour and takes the
+ * shadows away, so all that is told apart by its shade here gets an edge or a system colour. System colours are the only
+ * ones that are kept. In one place for the whole app, because it is one look of its own: a new surface, or a new mark that
+ * is only a fill, goes on a list below. !important, because the components' own rules are more exact than these.
+ * Checked by e2e/forced-colors.e2e.ts.
+ */
+@media (forced-colors: active) {
+  /* The system's own controls, without the marks app.css draws. */
+  input[type='range'],
+  input[type='checkbox'],
+  input[type='radio'],
+  select {
+    appearance: auto;
+  }
+  input[type='range'] {
+    height: auto;
+    overflow: visible;
+  }
+  input[type='range']::-webkit-slider-thumb {
+    appearance: auto;
+    border-image: none;
+    clip-path: none;
+  }
+  select {
+    background-image: none;
+    padding-right: 4px;
+  }
+  input[type='checkbox'],
+  input[type='radio'],
+  input[role='switch'] {
+    width: 18px;
+    height: 18px;
+  }
+  input[type='checkbox']::after,
+  input[type='radio']::after,
+  input[role='switch']::after,
+  input[role='switch']:checked::after {
+    content: none;
+  }
+
+  /* Surfaces: what floats, windows, panels, cards and notes. */
+  .float,
+  dialog.window,
+  .panel,
+  .toast,
+  .tip,
+  .note[role],
+  .stats,
+  .card,
+  .sound,
+  .option,
+  .takes,
+  .chip,
+  .formats span,
+  .inspector .mode,
+  .warn-note,
+  .warn-box,
+  .signin,
+  .problem,
+  .stage > .status,
+  .steps .mark,
+  .band .window,
+  .band .switch,
+  .over .count,
+  .segmented,
+  .sections li,
+  kbd,
+  pre {
+    border: 1px solid CanvasText !important;
+  }
+
+  /* On, or the chosen one of several. */
+  button.on,
+  button[aria-pressed='true'],
+  button[aria-checked='true'],
+  [role='tab'][aria-selected='true'],
+  [role='option'][aria-selected='true'],
+  button[aria-current]:not([aria-current='false']),
+  .in.picked,
+  .clip-light.on,
+  .key.capturing,
+  .steps .mark.done {
+    forced-color-adjust: none;
+    background: Highlight !important;
+    border-color: Highlight !important;
+    color: HighlightText !important;
+  }
+  :is(
+      button.on,
+      button[aria-current],
+      button[aria-checked='true'],
+      button[aria-pressed='true'],
+      [role='tab'][aria-selected='true'],
+      [role='option'][aria-selected='true']
+    )
+    * {
+    background: none !important;
+    border-color: currentColor !important;
+    color: inherit !important;
+  }
+  .sound.on,
+  .option.on,
+  .inspector .mode.on,
+  .switch.ask {
+    border-color: Highlight !important;
+    outline: 1px solid Highlight;
+  }
+  .swatch:has(:checked) {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  /* Marks that are only a fill: meters, lamps, the playhead and the cursor. */
+  .meter:not([role='group']),
+  .scale,
+  .vbar,
+  .usage .bar {
+    outline: 1px solid CanvasText;
+  }
+  .lamp,
+  .led,
+  .over .tick {
+    border: 1px solid CanvasText !important;
+  }
+  .meter:not([role='group']) > *:not(.tick),
+  .meter .hold,
+  .vbar span,
+  .usage .bar span,
+  .needle,
+  .lamp.on,
+  .switch.on .led,
+  .switch.ask .led,
+  .over .tick.on,
+  .where .loop::before,
+  .calibrate .flash,
+  .playhead,
+  .sections .head,
+  .stage .cursor,
+  .pad.flash,
+  .dot.on,
+  .dot.live,
+  .record .dot,
+  .badge,
+  .changed-dot,
+  .conn.online,
+  .dots .full {
+    background: Highlight !important;
+  }
+  .meter .tick,
+  .scale .mid {
+    background: CanvasText !important;
+  }
+  .badge {
+    color: HighlightText !important;
+  }
+  .tile.on::after,
+  button[aria-current] :is(.full, .conn, .changed-dot, .badge) {
+    background: currentColor !important;
+  }
+  button[aria-current] .badge {
+    background: none !important;
+  }
+
+  /* A colour that says who or which part: it stays, always beside a name or an initial. */
+  .avatar,
+  .tag[style],
+  .map > span,
+  .swatch,
+  .note-mark,
+  .dot[style*='background'] {
+    forced-color-adjust: none;
+  }
+  .avatar,
+  .tag[style],
+  .map > span {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+}

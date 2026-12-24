@@ -235,6 +235,7 @@ The rows overlap: between 1024 and 1099 both the second and the third apply.
 - Text 4.5:1 or better, fret numbers of the first voice 7:1, edges and icons 3:1. `theme.test.ts` checks every pair in this page in both themes.
 - Everything works from the keyboard, in the order it is seen. Focus is always visible. Esc closes what opened last, and focus goes back to the button that opened it.
 - The axe tests find nothing in either theme.
+- In a Windows contrast theme everything can still be told apart. The system draws all surfaces in one colour there, so each new surface gets an edge, and each new mark that is only a fill a system colour, in `src/forced-colors.css`. Sliders, switches, boxes and lists of choices are the system's own.
 - Nothing is cut off from 320 px up, or at 200 % text size.
 - The speed budgets in [07](07-rendering-and-ui.md#performance-budgets) hold. Nothing that changes on every frame goes through component state.
 

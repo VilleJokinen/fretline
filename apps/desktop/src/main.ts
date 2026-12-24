@@ -2,6 +2,7 @@ import { mount } from 'svelte';
 import { backCloses } from './platform/backCloses.ts';
 import App from './App.svelte';
 import './app.css';
+import './forced-colors.css';
 import {
   beforeClose,
   isTauri,

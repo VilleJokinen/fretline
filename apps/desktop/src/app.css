@@ -357,12 +357,6 @@ input[role='switch']:checked::after {
 input[role='switch']:checked:disabled {
   opacity: 0.8;
 }
-@media (forced-colors: active) {
-  input[type='checkbox'],
-  input[type='radio'] {
-    appearance: auto;
-  }
-}
 
 /* Touch screens: every control is at least 44 px. */
 @media (pointer: coarse) {

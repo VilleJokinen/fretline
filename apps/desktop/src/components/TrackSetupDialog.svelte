@@ -145,7 +145,7 @@
         </li>
       {/each}
     </ul>
-    <fieldset>
+    <fieldset class="card">
       <legend>When the tuning changes</legend>
       <label><input type="radio" bind:group={keep} value="pitches" /> Keep the pitches (frets move)</label>
       <label><input type="radio" bind:group={keep} value="frets" /> Keep the frets (the tab stays, the sound changes)</label>
