@@ -3534,7 +3534,12 @@ export class App {
       this.markOwnWrite(st.id);
       st.base = await this.library.saveSong(st.id, json, st.base, st.squash);
       this.markOwnWrite(st.id);
-      this.summaries.changed(st.id);
+      const saved = `${st.base}:`;
+      const stamp = this.library.stamp?.(st.id).then(
+        (s) => (s?.startsWith(saved) ? s : undefined),
+        () => undefined,
+      );
+      this.summaries.changed(st.id, stamp && { song, stamp });
       st.squash = true;
       st.saved = song;
       this.cloudBackup.schedule();

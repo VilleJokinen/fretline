@@ -168,17 +168,17 @@ The heartbeat's `openSongId` is null for the built-in demo songs, and `position.
 { "v": 1,
   "songs": {
     "01JE8Q…": ["7:48211:1798116844807",        // stamp of the file it was made from
-      { "parts": [{ "name": "Intro", "share": 0.08 }, { "name": "Verse", "share": 0.31 }],   // in playing order, shares of the played time
+      { "parts": [{ "name": "Intro", "share": 0.08, "repeats": 1 }, { "name": "Verse", "share": 0.31, "repeats": 2 }],   // in playing order; shares of the played time; times in a row
         "key": "Em", "tempo": 118, "meter": [4, 4], "bars": 48, "lengthMs": 97627 }],
     "01JE8R…": ["2:96:1798116850000", null]    // a file that can't be summed up: not tried again until it changes
   } }
 ```
 
 - **Made by** `summaryOf` in song-core (`summary.ts`) for Song JSON, and from the bars alphaTab plays for other files (`apps/desktop/src/library/summary.ts`). Parts and shares are those of the section map of the open song. Bars before the first section, and a file without sections, are a part with an empty name.
-- **Key:** the song's own `key`, or the one all its sections name. Without one, what the key finder ([21](21-harmony-writing.md)) finds, but only when it is sure: its confidence is at least 0.9 and the music starts and ends on the key's tonic (`sureKey`). A found key is only ever major or minor. Otherwise `null`.
+- **Key:** the song's own `key`, or the one all its sections name. Without one, what the key finder ([21](21-harmony-writing.md)) finds, but only when it is sure: its confidence is at least 0.9, at least 8 bars are played, the lowest note at the start, at the end and in half of the bars is the key's tonic, and all seven notes of the scale are heard with next to nothing else (`sureKey`). That is seldom so: most songs without a `key` of their own have `null`. A found key is only ever major or minor.
 - **Stamp:** a summary counts only while the stamp is that of the song's file. Desktop: revision, size and date, since another program can change a file without a new revision. Browser: revision and size (nothing else can write there). Bundled demos: a number made from their text. Shared songs: `copy` in the `shared` record, a new random value for each version of the offline copy. A shared song without an offline copy has no summary.
-- **When:** on import, after a save, when a song opens, and when a shared song changes. Songs without a current one are filled in after startup, one at a time while the app is idle: not while music plays, a take is recorded or an input is calibrated, and not within 0.3 s of a scroll, a key or a click.
-- **It can always be made again**, so it is in no backup and not synced. When the browser's storage is full it goes before anything else, including for practice logs. A damaged entry, or a file of another `v`, is ignored and made again.
+- **When:** on import, after a save, when a song opens, and when a shared song changes. Songs without a current one are filled in after startup, one at a time while the app is idle: not while music plays, a take is recorded or an input is calibrated, and not within 0.3 s of a scroll, a key or a click. A song just saved is summed up from the editor's copy between two frames, and keeps its old shape until then.
+- **It can always be made again**, so it is in no backup and not synced. When the browser's storage is full it goes first, before settings, view states, offline copies, practice logs or the sign-in token are given up. Only the copy of the theme choice for the first paint and the kept error lines don't ask for that room: they are left out. A damaged entry (a share outside 0 to 1, say), or a file of another `v`, is ignored and made again.
 
 ## Migrations
 

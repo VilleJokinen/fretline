@@ -159,6 +159,9 @@ describe('BrowserLibrary', () => {
     expect(await stamps()).toEqual(before);
     await lib.saveSong(e.id, songJson('B', 1), 1, false);
     const after = await stamps();
+    expect(await lib.stamp(e.id)).toBe(after[e.id]!);
+    expect(after[e.id]).toStartWith('2:');
+    expect(await lib.stamp('NOPE')).toBeUndefined();
     expect(after[e.id]).not.toBe(before[e.id]);
     expect(after).toEqual({ ...before, [e.id]: after[e.id] });
     expect((await lib.read(gp.id))!.entry.stamp).toBe(after[gp.id]!);

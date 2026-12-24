@@ -16,18 +16,24 @@ const VERSION = 1;
 const SAVE_MS = 3000;
 /** How long the user must have left the page alone: a song may take longer than a frame. */
 const QUIET_MS = 300;
-/** How long a song that is changing may show its shape from before the change, when the new one is on its way. */
-const LAG_MS = 1000;
+/** With the Highway or the Fretboard open every frame is taken, and the browser would never call the app idle. */
+const IDLE_TIMEOUT_MS = 250;
 
 /** The stamp of the file it was made from, and the summary: null when that file has none (it is damaged, or plays nothing). */
 type Kept = [stamp: string, summary: SongSummary | null];
 
+export interface SongAtHand {
+  song: Song;
+  /** The stamp of its file. Of a file just written it takes a moment to get; undefined when the file is another version already. */
+  stamp: string | Promise<string | undefined>;
+}
+
 interface Job {
   id: string;
-  /** The song itself, when the app has it at hand, with its stamp; else the file is read. */
-  have?: { song: Song; stamp: string };
-  /** With `have`: since when the shape on show is out of date. */
-  since?: number;
+  /** The song itself, when the app has it at hand; else the file is read. */
+  have?: SongAtHand;
+  /** The stamp a listing gave while that of `have` wasn't known yet. */
+  listed?: string;
   /** The song changed while this was on its way. */
   stale?: boolean;
 }
@@ -44,11 +50,14 @@ export interface SummaryHost {
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 
+const isPart = (p: unknown) =>
+  isObj(p) && typeof p.name === 'string' && isNum(p.share) && p.share >= 0 && p.share <= 1 && isNum(p.repeats) && p.repeats >= 1;
+
 function isSummary(x: unknown): x is SongSummary {
   return (
     isObj(x) &&
     Array.isArray(x.parts) &&
-    x.parts.every((p) => isObj(p) && typeof p.name === 'string' && isNum(p.share)) &&
+    x.parts.every((p) => isPart(p)) &&
     (x.key === null || typeof x.key === 'string') &&
     Array.isArray(x.meter) &&
     x.meter.length === 2 &&
@@ -70,7 +79,9 @@ export function parseSummaries(stored: unknown): Map<string, Kept> {
 const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 /** WebKit (macOS, Linux) has no requestIdleCallback. */
 const idle = () =>
-  new Promise<void>((done) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(() => done()) : setTimeout(done, 50)));
+  new Promise<void>((done) =>
+    typeof requestIdleCallback === 'function' ? requestIdleCallback(() => done(), { timeout: IDLE_TIMEOUT_MS }) : setTimeout(done, 50),
+  );
 
 export class SongSummaries {
   /** Only summaries of the songs as they are now. Reading one is reactive for that song. */
@@ -130,6 +141,10 @@ export class SongSummaries {
     for (const { id, stamp } of all) {
       // On its way already, from this very version of the song.
       const job = this.first.get(id) ?? (this.now?.id === id && !this.now.stale ? this.now : undefined);
+      if (job?.have && typeof job.have.stamp !== 'string') {
+        job.listed = stamp;
+        continue;
+      }
       if (stamp && job?.have?.stamp === stamp) continue;
       const kept = this.kept.get(id);
       if (stamp && kept?.[0] === stamp) this.show(id, kept[1]);
@@ -154,15 +169,12 @@ export class SongSummaries {
    * The song changed. Its old summary goes at once, except when the new song comes along (`have`):
    * then the new one is a moment away and takes the old one's place, unless music plays meanwhile.
    */
-  changed(id: string, have?: Job['have']): void {
+  changed(id: string, have?: SongAtHand): void {
     if (this.now?.id === id) this.now.stale = true;
     this.rest.delete(id);
-    const since = this.first.get(id)?.since ?? performance.now();
-    this.first.set(id, { id, have, since });
+    this.first.set(id, { id, have });
     if (this.kept.delete(id)) this.saveSoon(id);
     if (!have || this.host.busy()) this.shown.delete(id);
-    // The user may be typing or scrolling for as long as they like.
-    else setTimeout(() => performance.now() - (this.first.get(id)?.since ?? Infinity) >= LAG_MS && this.shown.delete(id), LAG_MS);
     void this.run();
   }
 
@@ -179,15 +191,26 @@ export class SongSummaries {
     else if (this.shown.get(id) !== summary) this.shown.set(id, summary);
   }
 
-  /** Playing may go on for long: nothing old stays on show till it ends. */
+  /** What waits may wait for long: nothing old stays on show till then. */
   private hideWaiting(): void {
     for (const id of [...this.first.keys(), ...(this.now ? [this.now.id] : [])]) this.shown.delete(id);
   }
 
-  /** Waits until the app has nothing to do. False when music started meanwhile. */
+  /** The next moment between two frames, for work shorter than one. False when music plays. */
+  private async pause(): Promise<boolean> {
+    if (this.host.busy()) return false;
+    await idle();
+    return !this.host.busy();
+  }
+
+  private atHand(): Job | undefined {
+    return [...this.first.values()].find((j) => j.have);
+  }
+
+  /** Waits until the app has nothing to do. False when music started meanwhile, or a song at hand came in, which goes first. */
   private readonly quiet = async (): Promise<boolean> => {
     for (;;) {
-      if (this.host.busy()) return false;
+      if (this.host.busy() || this.atHand()) return false;
       await idle();
       const wait = QUIET_MS - (performance.now() - this.touchedAt);
       if (wait > 0) await sleep(wait);
@@ -200,9 +223,14 @@ export class SongSummaries {
     if (this.running || !this.started) return;
     this.running = true;
     try {
-      while ((this.first.size || this.rest.size) && (await this.quiet())) {
+      while (this.first.size || this.rest.size) {
+        // A song at hand takes about a millisecond: it needn't wait for the user to stop typing.
+        if (!(await (this.atHand() ? this.pause() : this.quiet()))) {
+          if (this.host.busy()) break;
+          continue;
+        }
         const queue = this.first.size ? this.first : this.rest;
-        const [job] = queue.values();
+        const job = this.atHand() ?? [...queue.values()][0];
         if (!job) continue;
         queue.delete(job.id);
         this.now = job;
@@ -210,7 +238,9 @@ export class SongSummaries {
         this.now = null;
         // Changed or gone meanwhile: a new job is waiting, or none is needed.
         if (job.stale) continue;
-        if (made) this.keep(job.id, made);
+        // Listed meanwhile with another stamp: another program was there too, so the file decides.
+        if (made && job.listed && job.listed !== made[0]) this.changed(job.id);
+        else if (made) this.keep(job.id, made);
         else if (made === undefined) queue.set(job.id, job);
         else this.shown.delete(job.id);
         // A song being edited by the band changes many times a second.
@@ -220,17 +250,24 @@ export class SongSummaries {
       // The part of the app that does this didn't load (offline): the next change or listing tries again.
       if (this.now && !this.now.stale) this.first.set(this.now.id, this.now);
       this.now = null;
+      this.hideWaiting();
       console.warn('song summaries are put off', e);
     } finally {
       this.running = false;
     }
   }
 
-  /** Null: there is nothing to make it from now. Undefined: music started. */
+  /** Null: there is nothing to make it from now. Undefined: it has to wait. */
   private async make(job: Job): Promise<Kept | null | undefined> {
     const { summaryOfSong, summaryOfFile } = await loadable(() => import('./summary.ts'));
-    if (!(await this.quiet())) return undefined;
-    if (job.have) return [job.have.stamp, summaryOfSong(job.have.song)];
+    if (job.have) {
+      const stamp = await job.have.stamp;
+      if (this.host.busy()) return undefined;
+      if (stamp) return [stamp, summaryOfSong(job.have.song)];
+      job.have = undefined;
+      this.shown.delete(job.id);
+    }
+    if (this.host.busy()) return undefined;
     const entry = this.entries.get(job.id);
     const file = entry && (await this.host.read(entry).catch((e) => void console.warn('no summary: the song can’t be read', e)));
     if (!file?.entry.stamp) return null;

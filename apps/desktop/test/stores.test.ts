@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { PlaybackClock } from '../src/player/clock.ts';
 import { BrowserStats, MemoryStats, StatsWriter, toLines } from '../src/practice/stats.ts';
+import { LocalTokens } from '../src/account/account.svelte.ts';
 import { LocalStore, mergeViewState } from '../src/settings/settings.ts';
 import { applyThemeCss, THEMES } from '../src/theme/theme.ts';
 
@@ -98,6 +99,14 @@ describe('song summaries give way first when storage is full', () => {
     expect(storage.getItem(KEY)).toBeNull();
     // With nothing left to give way it fails, as before.
     expect(stats.append('song', 'l'.repeat(900))).rejects.toThrow('full');
+  });
+
+  test('to the sign-in token', async () => {
+    const { storage } = full();
+    const tokens = new LocalTokens(storage);
+    await tokens.set('session', 't'.repeat(200));
+    expect(await tokens.get('session')).toBe('t'.repeat(200));
+    expect(storage.getItem(KEY)).toBeNull();
   });
 
   test('and never push anything out themselves', () => {

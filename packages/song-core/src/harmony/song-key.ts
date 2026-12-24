@@ -67,16 +67,36 @@ export function songHistogram(song: Song): Histogram {
 
 /** From here up the finder's `confidence` counts as sure. */
 const SURE = 0.9;
+/** Fewer bars than this are an excerpt or an exercise: too little to know the key of. */
+const MIN_BARS = 8;
+/** Share of the bars whose lowest first note must be the tonic. */
+const HOME = 0.5;
+/** A scale note counts as played from this share of all notes up, not when it only passes by. */
+const HEARD = 0.01;
+/** Notes outside the scale may be this share of all notes. */
+const OUTSIDE = 0.05;
 
 /**
- * The key a histogram gives when there is no real doubt, as "Am" or "D", else null. Sure means the
- * confidence is at least 0.9 (the runner-up and the relative key are far behind, and there are enough
- * notes) and the music both starts and ends on the key's tonic. The confidence alone isn't enough: a
- * piece that rests on another chord can score full marks for that chord's key (harmony-corpus.test.ts).
- * Only major or minor is claimed: which mode (Dorian, harmonic minor) hangs on a few notes.
+ * The key a histogram gives when there is no real doubt, as "Am" or "D", else null. The finder's
+ * confidence alone isn't enough: music that rests on another chord for a while can score full marks for
+ * that chord's key. Keys a fifth apart share six of their seven notes, so all seven must be heard, and a
+ * minor key shares all of them with its relative major, so the bass must be at home. Sure means all of this:
+ * - the confidence is at least 0.9 (the runner-up and the relative key are far behind);
+ * - at least 8 bars have a note on their first beat;
+ * - the lowest note at the start and at the end is the key's tonic, and so is that of half the bars;
+ * - all seven notes of the scale are played, and next to nothing else.
+ *
+ * Most songs get no key this way, which is meant: a wrong one is worse (summary.test.ts tries it on
+ * every cut of the tunes in harmony-corpus.ts and of the demo songs). Only major or minor is claimed, never a mode.
  */
 export function sureKey(h: Histogram): string | null {
   const k = estimateKey(h);
-  if (!k || k.confidence < SURE || h.first !== k.key.tonic || h.last !== k.key.tonic) return null;
-  return keyName({ tonic: k.key.tonic, mode: MODES[k.key.mode][2] === 4 ? 'major' : 'minor' });
+  if (!k || k.confidence < SURE) return null;
+  const { tonic } = k.key;
+  const bars = h.bass.reduce((n, x) => n + x, 0);
+  if (h.first !== tonic || h.last !== tonic || bars < MIN_BARS || h.bass[tonic]! < HOME * bars) return null;
+  const mode = MODES[k.key.mode][2] === 4 ? 'major' : 'minor';
+  const scale = MODES[mode].map((i) => h.pcs[(tonic + i) % 12]! / h.total);
+  if (Math.min(...scale) < HEARD || 1 - scale.reduce((n, x) => n + x, 0) > OUTSIDE) return null;
+  return keyName({ tonic, mode });
 }

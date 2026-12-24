@@ -23,14 +23,18 @@ function map(score: alphaTab.model.Score) {
   g.generate();
   const tl = buildTimeline(playedBars(g.tickLookup));
   return {
-    parts: sectionSpans(tl).map((s) => ({ name: tl.sections[s.sectionIndex]?.name ?? '', share: s.end - s.start })),
+    parts: sectionSpans(tl).map((s) => ({
+      name: tl.sections[s.sectionIndex]?.name ?? '',
+      share: s.end - s.start,
+      repeats: tl.sections[s.sectionIndex]?.repeats ?? 1,
+    })),
     bars: tl.bars.length,
     lengthMs: tl.totalMs,
   };
 }
 
 function same(got: Awaited<ReturnType<typeof summaryOfFile>>, want: ReturnType<typeof map>) {
-  expect(got!.parts.map((p) => p.name)).toEqual(want.parts.map((p) => p.name));
+  expect(got!.parts.map((p) => [p.name, p.repeats])).toEqual(want.parts.map((p) => [p.name, p.repeats]));
   got!.parts.forEach((p, i) => expect(Math.abs(p.share - want.parts[i]!.share)).toBeLessThan(2e-5));
   expect(got!.parts.reduce((n, p) => n + p.share, 0)).toBeCloseTo(1, 10);
   expect(got!.bars).toBe(want.bars);
@@ -70,7 +74,7 @@ describe('a summary is the same as the map of the open song', () => {
 
   test('a file without parts is one part without a name', async () => {
     const got = await summaryOfFile('atex', bytes('\\track "G" 0.6.1 | 0.6.1'), go);
-    expect(got!.parts).toEqual([{ name: '', share: 1 }]);
+    expect(got!.parts).toEqual([{ name: '', share: 1, repeats: 1 }]);
   });
 });
 

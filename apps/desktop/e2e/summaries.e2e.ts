@@ -62,8 +62,31 @@ test('none is made while music plays; an imported and an edited song get theirs'
   await app(page, (a) => a.enterEdit(0));
   await expect.poll(() => app(page, (a) => a.editing)).toBe(true);
   await app(page, (a) => a.runEdit({ kind: 'insertBar', where: 'after' }));
-  await app(page, (a) => a.flushSave());
-  await expect.poll(bars).toBeGreaterThan(before);
+  // It keeps its shape through the save, while the user goes on typing.
+  const gone = await page.evaluate(
+    async ([id, before]) => {
+      const a = (window as any).fretline;
+      let gone = 0;
+      a.flushSave();
+      for (let i = 0; i < 300 && a.summaries.of(id)?.bars === before; i++) {
+        if (i % 5 === 0) window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Shift' }));
+        await new Promise((r) => setTimeout(r, 10));
+        if (!a.summaries.of(id)) gone++;
+      }
+      return gone;
+    },
+    [id, before] as const,
+  );
+  expect(gone).toBe(0);
+  expect((await bars())!).toBeGreaterThan(before);
+});
+
+test('the songs get their shape with the Highway open too, which draws all the time', async ({ page }) => {
+  await start(page);
+  await app(page, (a) => a.setView('highway'));
+  await expect(page.locator('canvas').first()).toBeVisible();
+  await app(page, (a) => a.entries.forEach((e: any) => a.summaries.changed(e.id)));
+  await allKnown(page);
 });
 
 test('with full storage the songs still get their shape, and everything else still saves', async ({ page }) => {

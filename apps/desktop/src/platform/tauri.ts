@@ -116,6 +116,11 @@ export class TauriLibrary implements LibraryBackend {
     await invoke('library_set_instrument', { id, track, instrument });
   }
 
+  async stamp(id: string): Promise<string | undefined> {
+    const raw = await invoke<RawEntry | null>('library_entry', { id });
+    return raw ? toEntry(raw).stamp : undefined;
+  }
+
   async history(id: string): Promise<Revision[]> {
     const rs = await invoke<{ revision: number; updatedAt: string | null; updatedBy: string | null; current: boolean }[]>(
       'library_history',

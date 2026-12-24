@@ -65,6 +65,8 @@ export interface LibraryBackend {
   /** Show the song's file in the file manager (desktop only). */
   reveal?(id: string): Promise<void>;
   saveSong?(id: string, json: string, baseRevision: number, squash: boolean): Promise<number>;
+  /** `SongEntry.stamp` of the song as it is stored now; for Song JSON it starts with `<revision>:`. */
+  stamp?(id: string): Promise<string | undefined>;
   /** A Song JSON song's revisions, newest first (the current file, then history/). Missing without history. */
   history?(id: string): Promise<Revision[]>;
   /** The text of an earlier revision from history/. */
@@ -637,6 +639,11 @@ export class BrowserLibrary implements LibraryBackend {
       return { ...f, title, history, bytes: new TextEncoder().encode(JSON.stringify(song, null, 2) + '\n') };
     });
     return baseRevision + 1;
+  }
+
+  async stamp(id: string): Promise<string | undefined> {
+    const f = await idb<StoredFile | undefined>('readonly', (s) => s.get(id));
+    return f && this.entryOf(f).stamp;
   }
 
   async history(id: string): Promise<Revision[]> {

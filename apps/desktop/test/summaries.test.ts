@@ -218,18 +218,22 @@ describe('song summaries', () => {
     await until(() => w.parts()[0] === 'Solo');
   });
 
-  test('while the user types, a song that changed doesn’t keep its old shape for long', async () => {
-    const w = await begin(world({ s: { part: 'Verse', stamp: 'x1' } }));
-    await until(() => !!w.parts()[0]);
-    const typing = setInterval(() => page.dispatchEvent(new Event('keydown')), 50);
+  test('a song that changes under the user’s hands doesn’t wait for them, nor for the songs that do', async () => {
+    const w = await begin(world({ s: { part: 'Verse', stamp: 'x1' }, b: { part: 'Other', stamp: '1' } }));
+    await until(() => w.parts().every(Boolean));
     page.dispatchEvent(new Event('keydown'));
-    w.summaries.changed('s', { song: song('Chorus'), stamp: 'x2' });
-    await Bun.sleep(600);
-    // More changes don't put it off.
-    w.summaries.changed('s', { song: song('Solo'), stamp: 'x3' });
-    await until(() => w.parts()[0] === null);
-    clearInterval(typing);
-    await until(() => w.parts()[0] === 'Solo');
+    const typing = setInterval(() => page.dispatchEvent(new Event('keydown')), 50);
+    try {
+      w.summaries.changed('b');
+      await Bun.sleep(150);
+      w.summaries.changed('s', { song: song('Chorus'), stamp: 'x2' });
+      await until(() => w.parts()[0] === 'Chorus');
+      await Bun.sleep(400);
+      expect(w.parts()).toEqual(['Chorus', null]);
+    } finally {
+      clearInterval(typing);
+    }
+    await until(() => w.parts()[1] === 'Other');
   });
 
   test('a file newer than the song at hand counts, not the song', async () => {
@@ -270,8 +274,67 @@ describe('song summaries', () => {
     }
   });
 
+  test('with the Highway open the browser is never idle, and the songs still get done', async () => {
+    const g = globalThis as { requestIdleCallback?: unknown };
+    g.requestIdleCallback = (fn: () => void, o?: { timeout?: number }) => o?.timeout && setTimeout(fn, o.timeout);
+    try {
+      const w = await begin(world({ a: { part: 'Verse', stamp: '1' }, b: { part: 'Solo', stamp: '1' } }));
+      await until(() => w.parts().every(Boolean));
+      // Playing still stops it.
+      w.playing.set(true);
+      w.summaries.changed('a');
+      await Bun.sleep(700);
+      expect(w.parts()).toEqual([null, 'Solo']);
+    } finally {
+      delete g.requestIdleCallback;
+    }
+  });
+
+  test('a saved song keeps its shape until the new one is there, also while the user goes on typing', async () => {
+    const w = await begin(world({ a: { part: 'Verse', stamp: '1:9' } }));
+    await until(() => !!w.parts()[0]);
+    const typing = setInterval(() => page.dispatchEvent(new Event('keydown')), 50);
+    try {
+      let stamped = (_s: string | undefined) => {};
+      w.files = { a: { part: 'Verse and more', stamp: '2:9' } };
+      w.summaries.changed('a', { song: song('Verse and more'), stamp: new Promise((r) => (stamped = r)) });
+      const seen = new Set<string | null>();
+      const look = setInterval(() => seen.add(w.parts()[0]!), 5);
+      // The watcher tells of the new file before its stamp is known here.
+      w.list();
+      await Bun.sleep(150);
+      stamped('2:9');
+      await until(() => w.parts()[0] === 'Verse and more');
+      clearInterval(look);
+      expect([...seen].slice(0, 2)).toEqual(['Verse', 'Verse and more'].slice(0, seen.size));
+      expect(seen.has(null)).toBe(false);
+      // Not read again.
+      expect(w.reads).toEqual(['a']);
+      await until(() => w.summaries['kept'].get('a')?.[0] === '2:9');
+    } finally {
+      clearInterval(typing);
+    }
+  });
+
+  test('a file another program wrote right after a save decides', async () => {
+    const w = await begin(world({ a: { part: 'Verse', stamp: '1:9' } }));
+    await until(() => !!w.parts()[0]);
+    w.files = { a: { part: 'Theirs', stamp: '3:9' } };
+    // The file isn't at the saved revision any more.
+    w.summaries.changed('a', { song: song('Mine'), stamp: Promise.resolve(undefined) });
+    await until(() => w.parts()[0] === 'Theirs');
+    // It was, but a listing tells of a newer one.
+    let stamped = (_s: string | undefined) => {};
+    w.summaries.changed('a', { song: song('Mine'), stamp: new Promise((r) => (stamped = r)) });
+    w.files = { a: { part: 'Theirs again', stamp: '5:9' } };
+    w.list();
+    stamped('4:9');
+    await until(() => w.parts()[0] === 'Theirs again');
+    expect(w.summaries['kept'].get('a')?.[0]).toBe('5:9');
+  });
+
   test('damaged and foreign entries are ignored and made again', async () => {
-    const good = { parts: [{ name: 'Verse', share: 1 }], key: null, tempo: 120, meter: [4, 4], bars: 1, lengthMs: 2000 };
+    const good = { parts: [{ name: 'Verse', share: 1, repeats: 1 }], key: null, tempo: 120, meter: [4, 4], bars: 1, lengthMs: 2000 };
     const songs = (a: unknown) => ({ v: 1, songs: { a, b: ['1', good] } });
     expect([...mod.parseSummaries(songs(['1', good])).keys()]).toEqual(['a', 'b']);
     for (const bad of [
@@ -283,6 +346,10 @@ describe('song summaries', () => {
       ['1', { ...good, tempo: '120' }],
       ['1', { ...good, meter: [4] }],
       ['1', { ...good, parts: [{ name: 'x' }] }],
+      ['1', { ...good, parts: [{ name: 'x', share: 1 }] }],
+      ['1', { ...good, parts: [{ name: 'x', share: -0.1, repeats: 1 }] }],
+      ['1', { ...good, parts: [{ name: 'x', share: 1.1, repeats: 1 }] }],
+      ['1', { ...good, parts: [{ name: 'x', share: 1, repeats: 0 }] }],
       ['1', { ...good, key: 3 }],
     ])
       expect([...mod.parseSummaries(songs(bad)).keys()]).toEqual(['b']);

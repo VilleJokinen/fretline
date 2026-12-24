@@ -98,7 +98,8 @@ export async function summaryOfFile(
 ): Promise<SongSummary | null | undefined> {
   try {
     if (format === 'json') {
-      // Without the full check (validate): it takes four times as long as the rest together, and the file passed it when it came in.
+      // Without the full check (validate), which takes far longer than the summary. What comes in through the app has passed
+      // it, but another program may have changed the file since: `summaryOf` and the catch below bear with that.
       const song = JSON.parse(typeof data === 'string' ? data : new TextDecoder().decode(data)) as Song;
       return song.format === 'fretline.song' && song.version === 1 ? summaryOf(song) : null;
     }

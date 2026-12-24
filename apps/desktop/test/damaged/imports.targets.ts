@@ -60,7 +60,6 @@ export function openSong(song: Song): void {
   play(loadScore('atex', utf8.encode(toAlphaTex(again.song!).tex)));
 }
 
-/** Import, then everything a library song can be asked to do. */
 /** Damaged files are told to the log one by one, which is thousands here. */
 async function quietly<T>(fn: () => Promise<T>): Promise<T> {
   const { warn } = console;
@@ -72,6 +71,7 @@ async function quietly<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
+/** Import, then everything a library song can be asked to do. */
 export async function useImport(name: string, bytes: Uint8Array): Promise<void> {
   // The song list sums up what is in the library in the background, checked or not: never an error, never a hang.
   const summary = await quietly(() => summaryOfFile(formatOf(name)!, bytes, async () => true));

@@ -14,6 +14,8 @@ export interface SongPart {
   name: string;
   /** Share of the played time, repeats included. The shares of a song add up to 1. */
   share: number;
+  /** How many times in a row it is played, for "×4"; 1 when once. */
+  repeats: number;
 }
 
 export interface SongSummary {
@@ -54,6 +56,7 @@ export function summarize(bars: readonly SummaryBar[], key: string | null): Song
   const parts = spansOf(sections, ends).map((s) => ({
     name: sections[s.sectionIndex]?.name ?? '',
     share: round5(round5(s.end) - round5(s.start)),
+    repeats: sections[s.sectionIndex]?.repeats ?? 1,
   }));
   return { parts, key, tempo: first.tempo, meter: [first.meter[0]!, first.meter[1]!], bars: bars.length, lengthMs: Math.round(ms) };
 }
