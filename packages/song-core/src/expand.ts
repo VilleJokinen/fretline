@@ -74,6 +74,8 @@ export interface Expanded {
 
 export interface ExpandOptions {
   unrollRepeats?: boolean;
+  /** False leaves every bar's `tracks` empty: enough for lengths, tempos and sections, and much faster. */
+  beats?: boolean;
 }
 
 /** Arrangement order, falling back to section order. */
@@ -184,7 +186,7 @@ export function expand(song: Song, options: ExpandOptions = {}): Expanded {
         else if (w === written[0]) tempo = song.tempo;
         const units = barUnits(w.ts);
         const tracks: Record<string, ExpandedTrackBar> = {};
-        for (const [tid, entry] of Object.entries(bar.tracks ?? {})) {
+        for (const [tid, entry] of Object.entries((options.beats !== false && bar.tracks) || {})) {
           if (!trackIds.has(tid)) continue;
           const tb = trackBar(`${barPath}/tracks/${ptr(tid).slice(1)}`, entry);
           if (tb) tracks[tid] = tb;

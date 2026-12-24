@@ -446,13 +446,28 @@ export interface KeyValueStore {
   stored?(key: string): Promise<boolean>;
 }
 
+/** Every song's shape (library/summaries.svelte.ts). Made again when it is missing, so it gives way first when storage is full. */
+export const SUMMARIES_KEY = 'songSummaries';
+
 /** Copies of shared songs for offline: the server has them, so they give way when storage is full. */
 const CACHE_PREFIX = 'shared.cache.';
 
+/** `setItem` that lets the song summaries (`summaries` is their full key) go before it gives up. Throws when it is full even so. */
+export function setItemMakingRoom(storage: Storage, key: string, text: string, summaries = `fretline.${SUMMARIES_KEY}`): void {
+  try {
+    storage.setItem(key, text);
+  } catch (e) {
+    if (key === summaries || storage.getItem(summaries) === null) throw e;
+    storage.removeItem(summaries);
+    storage.setItem(key, text);
+  }
+}
+
 /**
  * localStorage holds about 5 MB. When it is full, a value that doesn't fit is logged and left out,
- * never thrown: the callers are in the middle of opening a song or connecting to a band. Before
- * giving up on anything else (settings, the keys to shared songs) the offline copies of shared songs go.
+ * never thrown: the callers are in the middle of opening a song or connecting to a band. Before that,
+ * the song summaries go, and for anything else (settings, the keys to shared songs) then the offline
+ * copies of shared songs.
  */
 export class LocalStore implements KeyValueStore {
   constructor(
@@ -470,10 +485,10 @@ export class LocalStore implements KeyValueStore {
   set(key: string, value: unknown): void {
     const text = JSON.stringify(value);
     try {
-      this.storage.setItem(this.prefix + key, text);
+      setItemMakingRoom(this.storage, this.prefix + key, text, this.prefix + SUMMARIES_KEY);
       return;
     } catch {
-      if (key.startsWith(CACHE_PREFIX)) {
+      if (key === SUMMARIES_KEY || key.startsWith(CACHE_PREFIX)) {
         // An old copy is better than none, and it is still there.
         console.warn(`no room to store ${key}`);
         return;

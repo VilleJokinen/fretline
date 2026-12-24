@@ -155,7 +155,7 @@ export function noteWeight(units: number): number {
 }
 
 /** Add beats to a histogram. Tied notes add their length to the note they continue. */
-export function addToHistogram(h: Histogram, beats: SoundingBeat[]): void {
+export function addToHistogram(h: Histogram, beats: Pick<SoundingBeat, 'units' | 'notes'>[]): void {
   for (const b of beats) {
     const w = noteWeight(b.units);
     for (const n of b.notes) {

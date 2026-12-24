@@ -4,6 +4,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { plugin } from 'bun';
 import { compileModule } from 'svelte/compiler';
+import type { Song } from '@fretline/song-core';
 import { LIVE_PROTOCOL } from '@fretline/song-core/live';
 import { baseSong } from '../../../packages/song-core/test/helpers.ts';
 import { DAY, world } from '../../sync/test/rooms-world.ts';
@@ -124,8 +125,10 @@ describe('client', () => {
 function fakeApp(session: () => Session | null, p = profile('mikko')) {
   const notices: string[] = [];
   const added: { title: string }[] = [];
+  const summed: { id: string; song?: Song; stamp?: string }[] = [];
   const app = {
     settings: { profile: p, sharing: { server: SERVER, createToken: '' } },
+    summaries: { changed: (id: string, have?: { song: Song; stamp: string }) => void summed.push({ id, ...have }) },
     account: { session: async () => session() },
     editing: false,
     current: null,
@@ -138,7 +141,7 @@ function fakeApp(session: () => Session | null, p = profile('mikko')) {
     sharedForgotten: async () => {},
     sharedStateChanged: (_s: string, why?: string) => void (why && notices.push(why)),
   };
-  return { app, notices, added };
+  return { app, notices, added, summed };
 }
 
 describe('shared-songs store', () => {
@@ -283,6 +286,32 @@ describe('shared-songs store', () => {
     t.store.conn = { shared: t.joined, doc: { seq: 4, song }, close() {} } as never;
     t.store.disconnect();
     expect(JSON.parse((await t.store.cached(t.joined.id))!).meta.title).toBe('Edited');
+  });
+
+  test('the offline copy has a stamp of its own for each version, which the song’s summary goes by', async () => {
+    const t = await twoSongs();
+    const stamp = (id: string) => t.store.entries().find((e) => e.id === id)!.stamp;
+    // Copies from before there were stamps: one is given when the summary is first made.
+    expect(stamp(t.joined.id)).toBeUndefined();
+    const read = (await t.store.stampedCopy(t.store.entries()[0]!))!;
+    expect(read.entry.stamp).toBe(stamp(t.joined.id)!);
+    expect(JSON.parse(read.data).meta.title).toBe('Test');
+    expect((await t.store.stampedCopy(t.store.entries()[0]!))!.entry.stamp).toBe(read.entry.stamp!);
+
+    const song = { ...baseSong(), tempo: 90 };
+    t.store.conn = { shared: t.joined, doc: { seq: 4, song }, close() {} } as never;
+    t.store['writeCache'](t.joined.id, song);
+    expect(stamp(t.joined.id)).not.toBe(read.entry.stamp);
+    expect(t.summed).toEqual([{ id: t.joined.id, song, stamp: stamp(t.joined.id)! }]);
+    // Not written yet, but the stamp is never handed out with the version before.
+    expect(JSON.parse((await t.store.stampedCopy(t.store.entries()[0]!))!.data).tempo).toBe(90);
+    // Leaving it stores the version that was summed up already.
+    t.store.disconnect();
+    expect(t.summed).toHaveLength(1);
+    expect(t.mem.get('shared')).toContainEqual(expect.objectContaining({ id: t.joined.id, copy: t.summed[0]!.stamp }));
+    // Without a copy there is nothing to go by.
+    t.mem.set(`shared.cache.${t.second.id}`, null);
+    expect(await t.store.stampedCopy(t.store.entries()[1]!)).toBeNull();
   });
 
   /** Two bands (two songs and one) in Mikko's list, all seen; Ville then edits one song of the first. Counts the calls. */

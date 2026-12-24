@@ -24,6 +24,8 @@ pub struct LibraryEntry {
     /// Milliseconds since the epoch.
     pub added_at: u64,
     pub modified_at: u64,
+    /// Bytes in the song file.
+    pub size: u64,
 }
 
 pub fn format_of(file_name: &str) -> Option<&'static str> {
@@ -97,13 +99,16 @@ fn entry_in(dir: &Path, id: &str, file: String, format: &str) -> Option<LibraryE
     let added_at = ulid::Ulid::from_string(id)
         .map(|u| u.timestamp_ms())
         .unwrap_or_else(|_| millis(fs::metadata(dir).and_then(|m| m.created())));
+    let stat = fs::metadata(&path);
+    let size = stat.as_ref().map(|m| m.len()).unwrap_or(0);
     Some(LibraryEntry {
         id: id.to_string(),
         file,
         format: format.to_string(),
         meta,
         added_at,
-        modified_at: millis(fs::metadata(&path).and_then(|m| m.modified())),
+        modified_at: millis(stat.and_then(|m| m.modified())),
+        size,
     })
 }
 
@@ -746,6 +751,8 @@ mod tests {
         assert_eq!(title(&a.id), Some(json!("A2")));
         assert_eq!(title(&b.id), Some(json!("B2")));
         assert_eq!(title(&c.id), Some(json!("C")));
+        // The UI tells by size and date that a file was changed by another program.
+        assert_ne!(all.iter().find(|e| e.id == a.id).unwrap().size, a.size);
 
         remove(&root, &c.id, 0).unwrap();
         assert_eq!(list_cached(&root, &cache).len(), 2);

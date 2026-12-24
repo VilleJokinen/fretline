@@ -9,7 +9,8 @@ import { damageBytes, damageJson, damageText, type Rng } from '../../../../packa
 import type { Targets } from '../../../../packages/fixtures/damage/runner.ts';
 import { checkImport } from '../../src/library/importCheck.ts';
 import { convertToSong } from '../../src/library/convert.ts';
-import { entryFromMeta, prepare } from '../../src/library/library.ts';
+import { entryFromMeta, formatOf, prepare } from '../../src/library/library.ts';
+import { summaryOfFile } from '../../src/library/summary.ts';
 import { readZip, writeZip } from '../../src/library/zip.ts';
 import { inspectFile } from '../../src/player/AlphaTabPlayer.ts';
 
@@ -59,8 +60,23 @@ export function openSong(song: Song): void {
   play(loadScore('atex', utf8.encode(toAlphaTex(again.song!).tex)));
 }
 
+/** Damaged files are told to the log one by one, which is thousands here. */
+async function quietly<T>(fn: () => Promise<T>): Promise<T> {
+  const { warn } = console;
+  console.warn = () => {};
+  try {
+    return await fn();
+  } finally {
+    console.warn = warn;
+  }
+}
+
 /** Import, then everything a library song can be asked to do. */
 export async function useImport(name: string, bytes: Uint8Array): Promise<void> {
+  // The song list sums up what is in the library in the background, checked or not: never an error, never a hang.
+  const summary = await quietly(() => summaryOfFile(formatOf(name)!, bytes, async () => true));
+  if (summary && ![summary.lengthMs, summary.tempo, ...summary.parts.map((p) => p.share)].every(Number.isFinite))
+    throw new Error('summary: a number that is none');
   const check = await checkImport(name, bytes);
   if (!check.ok) return readable(check.reason, 'import');
   if (name.endsWith('.json')) {

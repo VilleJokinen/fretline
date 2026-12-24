@@ -4,6 +4,7 @@
  * (platform/tauri.ts), localStorage in the browser build.
  */
 import { COMPACT_AT_BYTES, parseStatsSummary, planCompaction, type StatsEvent } from '@fretline/song-core';
+import { setItemMakingRoom } from '../settings/settings.ts';
 
 export interface StatsBackend {
   /** Append whole lines (each ends with "\n"). Resolves to the log's size in bytes afterwards. */
@@ -32,7 +33,7 @@ export class BrowserStats implements StatsBackend {
   async append(songId: string, text: string): Promise<number> {
     const key = this.prefix + songId;
     const log = (this.storage.getItem(key) ?? '') + text;
-    this.storage.setItem(key, log);
+    setItemMakingRoom(this.storage, key, log);
     return enc.encode(log).length;
   }
   async read(songId: string): Promise<string> {
@@ -42,8 +43,8 @@ export class BrowserStats implements StatsBackend {
     return this.storage.getItem(`${this.prefix}${songId}.summary`) ?? '';
   }
   async compact(songId: string, summary: string, dropBytes: number): Promise<void> {
-    this.storage.setItem(`${this.prefix}${songId}.summary`, summary);
-    this.storage.setItem(this.prefix + songId, dropHead(await this.read(songId), dropBytes));
+    setItemMakingRoom(this.storage, `${this.prefix}${songId}.summary`, summary);
+    setItemMakingRoom(this.storage, this.prefix + songId, dropHead(await this.read(songId), dropBytes));
   }
   async lastPracticed(): Promise<Record<string, number>> {
     const out: Record<string, number> = {};

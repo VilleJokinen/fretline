@@ -22,6 +22,12 @@ export interface SongEntry {
   difficulty?: number;
   /** Someone other than the author changed it (meta.editedBy), e.g. you edited a Claude song. */
   edited?: boolean;
+  /**
+   * Changes whenever the song's file does: its revision, size and date, as far as they are known. Missing
+   * for a shared song without an offline copy. The entries on show may be older than their file, so only
+   * library/summaries.svelte.ts goes by it.
+   */
+  stamp?: string;
   /** Stored file name (song.json, source.gp5, or the imported name in the browser build). */
   fileName?: string;
 }
@@ -59,6 +65,8 @@ export interface LibraryBackend {
   /** Show the song's file in the file manager (desktop only). */
   reveal?(id: string): Promise<void>;
   saveSong?(id: string, json: string, baseRevision: number, squash: boolean): Promise<number>;
+  /** `SongEntry.stamp` of the song as it is stored now; for Song JSON it starts with `<revision>:`. */
+  stamp?(id: string): Promise<string | undefined>;
   /** A Song JSON song's revisions, newest first (the current file, then history/). Missing without history. */
   history?(id: string): Promise<Revision[]>;
   /** The text of an earlier revision from history/. */
@@ -177,7 +185,8 @@ function entryFromSongJson(id: string, text: string, source: SongEntry['source']
   } catch {
     /* listed anyway; the validator reports it on open */
   }
-  return entryFromMeta(id, meta, 'json', source, addedAt, fallbackTitle);
+  const revision = typeof meta.revision === 'number' ? meta.revision : '';
+  return { ...entryFromMeta(id, meta, 'json', source, addedAt, fallbackTitle), stamp: `${revision}:${text.length}` };
 }
 
 const baseName = (name: string) => name.replace(/\.[^.]+$/, '');
@@ -498,6 +507,13 @@ function newId(): string {
   return Date.now().toString(36).toUpperCase().padStart(10, '0') + Math.random().toString(36).slice(2, 10).toUpperCase();
 }
 
+/** A short number for a text, another one for nearly any other text (32-bit FNV-1a). */
+function textStamp(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(36);
+}
+
 /** Example songs bundled with the app (the fixtures), read-only. */
 let builtinCache: Promise<Map<string, { entry: SongEntry; text: string }>> | null = null;
 export function loadBuiltins(): Promise<Map<string, { entry: SongEntry; text: string }>> {
@@ -508,7 +524,8 @@ export function loadBuiltins(): Promise<Map<string, { entry: SongEntry; text: st
     const map = new Map<string, { entry: SongEntry; text: string }>();
     for (const [path, text] of Object.entries(BUILTIN_FILES)) {
       const id = 'builtin:' + baseName(path.slice(path.lastIndexOf('/') + 1));
-      map.set(id, { entry: entryFromSongJson(id, text, 'builtin', 0), text });
+      // They change with the app, without a new revision.
+      map.set(id, { entry: { ...entryFromSongJson(id, text, 'builtin', 0), stamp: textStamp(text) }, text });
     }
     return map;
   })();
@@ -561,6 +578,8 @@ export class BrowserLibrary implements LibraryBackend {
       source: 'imported',
       addedAt: f.addedAt,
       fileName: f.name,
+      // The file itself never changes.
+      stamp: String(f.bytes.length),
     };
   }
 
@@ -620,6 +639,11 @@ export class BrowserLibrary implements LibraryBackend {
       return { ...f, title, history, bytes: new TextEncoder().encode(JSON.stringify(song, null, 2) + '\n') };
     });
     return baseRevision + 1;
+  }
+
+  async stamp(id: string): Promise<string | undefined> {
+    const f = await idb<StoredFile | undefined>('readonly', (s) => s.get(id));
+    return f && this.entryOf(f).stamp;
   }
 
   async history(id: string): Promise<Revision[]> {

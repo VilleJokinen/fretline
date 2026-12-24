@@ -1,7 +1,7 @@
 // The signed-in state (docs/28 §5, §10). Optional: nothing in the app needs it yet. `pro` is what
 // paid features will check; it comes from a signed certificate, so it works offline.
 
-import type { KeyValueStore } from '../settings/settings.ts';
+import { setItemMakingRoom, type KeyValueStore } from '../settings/settings.ts';
 import { serverUrl, type Session } from '../shared/client.ts';
 import { AccountApiError, httpAccountApi, type AccountApi, type SessionInfo } from './api.ts';
 import { peekCert, TRUSTED_KEYS, verifyCert, type CertPayload } from './cert.ts';
@@ -23,7 +23,7 @@ export class LocalTokens implements TokenStore {
   }
   async set(name: 'session' | 'revoke', value: string | null): Promise<void> {
     if (value === null) this.storage.removeItem(`fretline.account.${name}`);
-    else this.storage.setItem(`fretline.account.${name}`, value);
+    else setItemMakingRoom(this.storage, `fretline.account.${name}`, value);
   }
 }
 

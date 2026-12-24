@@ -68,9 +68,15 @@ interface RawEntry {
   meta: Record<string, unknown>;
   addedAt: number;
   modifiedAt: number;
+  size: number;
 }
 
-const toEntry = (r: RawEntry): SongEntry => ({ ...entryFromMeta(r.id, r.meta, r.format, 'imported', r.addedAt), fileName: r.file });
+const toEntry = (r: RawEntry): SongEntry => ({
+  ...entryFromMeta(r.id, r.meta, r.format, 'imported', r.addedAt),
+  fileName: r.file,
+  // Size and date too: another program can change the file without giving it a new revision.
+  stamp: `${typeof r.meta.revision === 'number' ? r.meta.revision : ''}:${r.size}:${r.modifiedAt}`,
+});
 
 export class TauriLibrary implements LibraryBackend {
   async list(): Promise<SongEntry[]> {
@@ -108,6 +114,11 @@ export class TauriLibrary implements LibraryBackend {
 
   async setInstrument(id: string, track: number, instrument: string): Promise<void> {
     await invoke('library_set_instrument', { id, track, instrument });
+  }
+
+  async stamp(id: string): Promise<string | undefined> {
+    const raw = await invoke<RawEntry | null>('library_entry', { id });
+    return raw ? toEntry(raw).stamp : undefined;
   }
 
   async history(id: string): Promise<Revision[]> {

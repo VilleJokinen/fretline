@@ -106,6 +106,16 @@ export function songTooLarge(size: number): string | null {
   return `the file is ${mb(size)} MB, and a song file can be at most ${mb(LIMITS.song)} MB`;
 }
 
+/**
+ * Whether alphaTab can be given the file at all: `large` unpacks to too much, `damaged` can't be
+ * followed, `counts` asks for more strings or staves than fit in memory.
+ */
+export async function fileProblem(format: 'atex' | 'gp' | 'musicxml', bytes: Uint8Array): Promise<'large' | 'damaged' | 'counts' | null> {
+  // Not for alphaTex: it is read as text, never unzipped.
+  const zip = format === 'atex' ? null : await unpackProblem(bytes);
+  return zip ?? (format === 'musicxml' && (await hasHugeCount(bytes)) ? 'counts' : null);
+}
+
 export async function checkImport(name: string, bytes: Uint8Array): Promise<ImportCheck> {
   const format = formatOf(name);
   if (!format)
@@ -121,17 +131,15 @@ export async function checkImport(name: string, bytes: Uint8Array): Promise<Impo
     const more = errors.length > 1 ? ` (and ${errors.length - 1} more)` : '';
     return { ok: false, reason: first ? `${first.message}${more}` : 'not a valid Song JSON file' };
   }
-  // Not for alphaTex: it is read as text, never unzipped.
-  const zipProblem = format === 'atex' ? null : await unpackProblem(bytes);
-  if (zipProblem === 'large')
+  const problem = await fileProblem(format, bytes);
+  if (problem === 'large')
     return { ok: false, reason: `it unpacks to more than ${MAX_UNPACKED / (1024 * 1024)} MB, far more than a song holds` };
   const unreadable: ImportCheck = {
     ok: false,
     reason: `not ${KIND[format]} ${PRODUCT_NAME} can read. It may be damaged: open it in the program it came from and save it again`,
   };
-  if (zipProblem === 'damaged') return unreadable;
-  if (format === 'musicxml' && (await hasHugeCount(bytes)))
-    return { ok: false, reason: 'damaged: it asks for more strings or staves than any instrument has' };
+  if (problem === 'damaged') return unreadable;
+  if (problem === 'counts') return { ok: false, reason: 'damaged: it asks for more strings or staves than any instrument has' };
   // alphaTab is loaded lazily (it is large); an import opens the song right after anyway.
   const { inspectFile, TooLongError, DamagedError } = await import('../player/AlphaTabPlayer.ts');
   try {

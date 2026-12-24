@@ -94,6 +94,19 @@ function isPlayable(score: alphaTab.model.Score): boolean {
   );
 }
 
+/** The bars in the order they play, from the ticks alphaTab made with the song's MIDI. */
+export function playedBars(ticks: alphaTab.midi.MidiTickLookup): RawBar[] {
+  return ticks.masterBars.map((mb) => ({
+    masterBarIndex: mb.masterBar.index,
+    startTick: mb.start,
+    endTick: mb.end,
+    tempo: mb.tempo,
+    tempoChanges: mb.tempoChanges.map((c) => ({ tick: c.tick < mb.start ? mb.start + c.tick : c.tick, tempo: c.tempo })),
+    section: mb.masterBar.section ? mb.masterBar.section.text || mb.masterBar.section.marker || null : null,
+    timeSignature: [mb.masterBar.timeSignatureNumerator, mb.masterBar.timeSignatureDenominator],
+  }));
+}
+
 /** Title and artist read from an import file; see {@link inspectFile}. */
 export interface FileInfo {
   title: string;
@@ -122,12 +135,8 @@ function playedBeats(score: alphaTab.model.Score): number {
   return score.masterBars.reduce((n, b, i) => n + passes[i]! * Math.max(1, b.timeSignatureNumerator), 0);
 }
 
-/**
- * Parse an import file the way the player will, without rendering it, so a
- * file alphaTab can't read is rejected at the door (docs/01 principle 2)
- * instead of entering the library and failing on open. Throws on failure.
- */
-export function inspectFile(format: 'atex' | 'gp' | 'musicxml', bytes: Uint8Array): FileInfo {
+/** Parse a file the way the player will, without rendering it. Throws when it can't be read or played. */
+export function readScore(format: 'atex' | 'gp' | 'musicxml', bytes: Uint8Array): alphaTab.model.Score {
   const settings = new alphaTab.Settings();
   settings.core.logLevel = alphaTab.LogLevel.None;
   let score: alphaTab.model.Score;
@@ -141,6 +150,15 @@ export function inspectFile(format: 'atex' | 'gp' | 'musicxml', bytes: Uint8Arra
   if (!score.tracks.length || !score.masterBars.length) throw new Error('the file has no tracks or bars');
   if (!isPlayable(score)) throw new DamagedError('damaged: some of its bars, notes or tempos can’t be played');
   if (playedBeats(score) > MAX_PLAYED_BEATS) throw new TooLongError('far too long to play: its repeats or bar lengths are damaged');
+  return score;
+}
+
+/**
+ * Read an import file, so that one alphaTab can't read is rejected at the door (docs/01 principle 2)
+ * instead of entering the library and failing on open. Throws on failure.
+ */
+export function inspectFile(format: 'atex' | 'gp' | 'musicxml', bytes: Uint8Array): FileInfo {
+  const score = readScore(format, bytes);
   return { title: score.title.trim(), artist: score.artist.trim() };
 }
 
@@ -618,16 +636,7 @@ export class AlphaTabPlayer {
     const score = this.score;
     const cache = this.api.tickCache;
     if (!score || !cache) return;
-    const raw: RawBar[] = cache.masterBars.map((mb) => ({
-      masterBarIndex: mb.masterBar.index,
-      startTick: mb.start,
-      endTick: mb.end,
-      tempo: mb.tempo,
-      tempoChanges: mb.tempoChanges.map((c) => ({ tick: c.tick < mb.start ? mb.start + c.tick : c.tick, tempo: c.tempo })),
-      section: mb.masterBar.section ? mb.masterBar.section.text || mb.masterBar.section.marker || null : null,
-      timeSignature: [mb.masterBar.timeSignatureNumerator, mb.masterBar.timeSignatureDenominator],
-    }));
-    this.timeline = buildTimeline(raw);
+    this.timeline = buildTimeline(playedBars(cache));
     this.onLoaded.emit({
       title: score.title,
       artist: score.artist,

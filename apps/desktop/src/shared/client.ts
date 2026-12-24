@@ -51,6 +51,8 @@ export interface SharedSong {
   /** Who changed it last and when (from the history), for "Mikko changed it · 5 min ago". */
   changedBy?: string;
   changedAt?: number;
+  /** Another value each time the offline copy is another version of the song (`SongEntry.stamp`). Missing without a copy. */
+  copy?: string;
   /** The band (room) as last seen: its owner, for the library's group heading. */
   band?: { owner: string; color: string; members: number };
 }
@@ -249,7 +251,7 @@ export async function addToRoom(base: SharedSong, song: Song, songId = randomId(
 
 /** Another song of a room this device has a key for: a record for it, same key and role. */
 export function sibling(base: SharedSong, song: string, seq: number): SharedSong {
-  const { seen: _s, changedBy: _b, changedAt: _a, artist: _r, ...rest } = base;
+  const { seen: _s, changedBy: _b, changedAt: _a, artist: _r, copy: _c, ...rest } = base;
   return { ...rest, id: sharedId(base.room, song), song, title: UNTITLED, addedAt: Date.now(), latest: seq };
 }
 
