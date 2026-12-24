@@ -238,6 +238,8 @@ export class RecordSession {
   private run: Run | null = null;
   private unlisten: (() => void)[] = [];
   readonly player = new TakePlayer();
+  /** A take has ended, in whatever way; `message` says what became of it. */
+  onEnded: () => void = () => {};
 
   constructor(
     private readonly app: App,
@@ -284,6 +286,11 @@ export class RecordSession {
   /** Offset new takes on the current input start with. */
   get defaultOffset(): number {
     return this.app.settings.recording.offsets[this.deviceKey] ?? 0;
+  }
+
+  /** How long the take being recorded is, in ms of the song. Not reactive: ask again. */
+  get takeMs(): number {
+    return this.run && this.status === 'recording' ? Math.max(0, this.app.clock.now() - this.run.playFromMs) : 0;
   }
 
   // ── Panel and input ──────────────────────────────────────────────────
@@ -1619,6 +1626,7 @@ export class RecordSession {
       if (saved) void this.backend.spoolDiscard?.(run.takeId).catch(() => {});
       await this.cleanup();
     }
+    this.onEnded();
   }
 
   /** Store a new take: its audio, then its entry in its own song's takes (the open song may be another). */
@@ -1789,6 +1797,7 @@ export class RecordSession {
     // The spool still holds it: add it to the song it was recorded on.
     const found = await this.recoverSpools();
     if (found) this.message = `Recording stopped: the song changed. ${found}`;
+    this.onEnded();
   }
 
   private async cleanup(): Promise<void> {

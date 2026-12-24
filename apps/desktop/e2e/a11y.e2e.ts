@@ -4,6 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { editTrack } from './modes.ts';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pickView } from './modes.ts';
 
 const FIXTURE = join(import.meta.dirname, '../../../packages/fixtures/valid/riff-drop-c-sharp.json');
 
@@ -44,7 +45,7 @@ for (const theme of ['dark', 'light'] as const) {
     await load(page);
     await page.evaluate((t) => (window as any).fretline.setTheme(t), theme);
     await page.keyboard.press('f');
-    await page.getByRole('button', { name: 'Highway', exact: true }).click();
+    await pickView(page, 'Highway');
     expect(await audit(page)).toEqual([]);
   });
 
@@ -141,7 +142,7 @@ for (const theme of ['dark', 'light'] as const) {
       for (const v of await audit(page)) bad.push(`${name}: ${v}`);
     };
     await check('Library drawer');
-    await page.getByRole('button', { name: 'Library', exact: true }).click();
+    await page.getByRole('button', { name: 'Songs', exact: true }).click();
     await check('Player');
     await page.getByRole('button', { name: /^More/ }).click();
     await check('Menu');

@@ -176,7 +176,7 @@ The first finding that applies is shown, with what to do:
 
 ## Recording controls
 
-Since docs/27 M3 there is no Record panel: takes live in the **Tracks** tab. **R** opens Tracks (R again goes back to Play); **Shift+R**, the ● button in the transport or Tracks' **Record** button starts and stops a recording of the armed track, from Play or Tracks. Recording from Play stays in Play and shows a small strip with the level and **Stop**. In Tracks:
+Since docs/27 M3 there is no Record panel: takes live in the **Tracks** tab. **R** opens Tracks (R again goes back to Play); **Shift+R**, **Record** in the dock or Tracks' **Record** button starts and stops a recording of the armed track, from Play or Tracks. Recording from Play stays in Play: Record in the dock turns into a red **Stop** with the take's length and the input's level beside it (on a phone a small strip has them). Going back to the start, like any other jump, ends the take and keeps what was recorded. In Tracks:
 
 - **●** on a track row arms it for recording. **Input…** opens a popover with the rest:
 - **Input** device (system default or a named one) and **Channel**: *All inputs mixed* or *Input 1* … *Input N* for every input the device has ("Input 1 (left)" on a 2-in interface), with a level meter and a tuner ([15](15-audio-input-and-transcription.md#tuner-a1-built)). Stored in `settings.json` under `recording` (`channel` is `"mix"` or the input number; `"left"`/`"right"` from older versions read as 1 and 2). The browser build offers inputs 1 and 2.

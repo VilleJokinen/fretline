@@ -197,6 +197,12 @@ export function bindingLabel(binding: string): string {
     .join('+');
 }
 
+type HasShortcuts = { settings: { shortcuts: Partial<Record<string, string>> } };
+/** The key an action has now, for people. */
+export const keyLabel = (app: HasShortcuts, a: Action): string => bindingLabel(app.settings.shortcuts[a] ?? DEFAULT_SHORTCUTS[a]);
+/** A button's tooltip: its name and its key. */
+export const keyTip = (app: HasShortcuts, label: string, a: Action): string => `${label} (${keyLabel(app, a)})`;
+
 /** Names for the shortcut list in Settings and the cheat sheet (solo/mute 1–8 are described together). */
 export const ACTION_LABELS: Partial<Record<Action, string>> = {
   playPause: 'Play / pause',
@@ -209,28 +215,28 @@ export const ACTION_LABELS: Partial<Record<Action, string>> = {
   nextBar: 'Next bar',
   prevSection: 'Previous section',
   nextSection: 'Next section',
-  home: 'To start',
+  home: 'Back to the start of the loop or the song',
   speedUp: 'Speed +5 %',
   speedDown: 'Speed −5 %',
   speedUpFine: 'Speed +1 %',
   speedDownFine: 'Speed −1 %',
   countIn: 'Count-in',
-  metronome: 'Metronome',
-  myPart: 'Mute my part',
+  metronome: 'Click: a tick on every beat',
+  myPart: 'Mute me: the band plays without my part',
   cycleView: 'Cycle views',
   fretboard: 'Fretboard panel',
-  toggleLibrary: 'Toggle library',
+  toggleLibrary: 'Songs: show or hide the list',
   toggleMixer: 'Mix: mute, solo, volume',
   importFile: 'Import file',
   exportSong: 'Export song: Guitar Pro, MIDI and more',
-  practiceMode: 'Practice mode',
+  practiceMode: 'Focus: only the tab and the controls',
   zoomIn: 'Zoom in',
   zoomOut: 'Zoom out',
   zoomReset: 'Reset zoom',
   gradeGood: 'Grade pass good',
   gradeBad: 'Grade pass bad',
   trainer: 'Speed trainer',
-  stats: 'Practice stats',
+  stats: 'Progress: passes, clean speed and goal',
   recordPanel: 'Tracks: record and manage takes',
   record: 'Record the armed track, or stop',
   help: 'Keyboard shortcuts',
@@ -241,6 +247,15 @@ export const ACTION_LABELS: Partial<Record<Action, string>> = {
   modeTracks: 'Tracks: takes, backing audio and mixer',
   newSong: 'New song',
   history: 'Song history: restore an earlier version',
+};
+
+/** What an action was called before (docs/38-design.md#words): the search finds that too. */
+export const OLD_LABELS: Partial<Record<Action, string>> = {
+  toggleLibrary: 'library',
+  practiceMode: 'practice mode',
+  metronome: 'metronome',
+  myPart: 'play along, mute my part',
+  stats: 'practice stats',
 };
 
 /** Cheat-sheet groups, in the order a player reaches for them. */

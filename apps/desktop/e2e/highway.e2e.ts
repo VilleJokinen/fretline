@@ -2,6 +2,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pickView } from './modes.ts';
 
 const FIXTURE = join(import.meta.dirname, '../../../packages/fixtures/valid/riff-drop-c-sharp.json');
 
@@ -49,7 +50,7 @@ const coloured = (page: Page, ms: number) =>
 test('Highway view draws the notes, and nothing when no note is in the window', async ({ page }) => {
   const errors = watchErrors(page);
   await load(page);
-  await page.getByRole('button', { name: 'Highway', exact: true }).click();
+  await pickView(page, 'Highway');
   await expect(page.locator('.highway canvas')).toBeVisible();
   expect(await page.evaluate(() => (window as any).highway.notes)).toBeGreaterThan(10);
   const withNotes = await coloured(page, 0);
@@ -76,7 +77,7 @@ test('V cycles Page, Strip, Highway and the choice is remembered per song', asyn
 
 test('the highway follows playback', async ({ page }) => {
   await load(page);
-  await page.getByRole('button', { name: 'Highway', exact: true }).click();
+  await pickView(page, 'Highway');
   await page.keyboard.press('Space');
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.playing)).toBe(true);
   // The clock moves on. Polled rather than read after a fixed wait: starting the audio can take
@@ -87,7 +88,7 @@ test('the highway follows playback', async ({ page }) => {
 
 test('highway and fretboard show together', async ({ page }) => {
   await load(page);
-  await page.getByRole('button', { name: 'Highway', exact: true }).click();
+  await pickView(page, 'Highway');
   await page.keyboard.press('f');
   await expect(page.locator('.fretboard')).toBeVisible();
   await expect(page.locator('.highway')).toBeVisible();

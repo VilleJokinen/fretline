@@ -84,6 +84,21 @@ export function pressesControl(e: KeyboardEvent): boolean {
 }
 
 /**
+ * A field where a name is written in the name's own place: the old name is selected, and a press anywhere else ends it.
+ * (A press on the tab moves no focus by itself, so the field would stay.)
+ */
+export function nameField(node: HTMLInputElement) {
+  node.focus();
+  // Its value is written after this.
+  void tick().then(() => node.select());
+  const away = (e: PointerEvent) => {
+    if (e.target !== node) node.blur();
+  };
+  window.addEventListener('pointerdown', away, true);
+  return { destroy: () => window.removeEventListener('pointerdown', away, true) };
+}
+
+/**
  * For a pop-up that is not a dialog, on the element holding both it and its button: Escape closes it
  * (instead of stopping playback) and leaves the focus on the button.
  */

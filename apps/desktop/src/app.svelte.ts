@@ -196,7 +196,7 @@ export interface MixerTrack {
   mute: boolean;
   solo: boolean;
   volume: number;
-  /** Part of "my part" (muted by P in play-along mode). */
+  /** Part of "my part" (muted by P, Mute me). */
   mine: boolean;
   /** Drawn in the score. */
   shown: boolean;
@@ -527,6 +527,7 @@ export class App {
     tokens: TokenStore = typeof localStorage !== 'undefined' ? new LocalTokens() : new MemoryTokens(),
   ) {
     this.rec = recorderBackend ? new RecordSession(this, recorderBackend) : null;
+    if (this.rec) this.rec.onEnded = () => this.takeEnded();
     this.backing = backingBackend ? new BackingSession(this, backingBackend) : null;
     this.summaries = new SongSummaries(store, {
       read: (entry) => (entry.source === 'shared' ? this.shared.stampedCopy(entry) : library.read(entry.id)),
@@ -1223,7 +1224,7 @@ export class App {
     }
     if (cmd.metronome !== undefined && cmd.metronome !== this.settings.practice.metronome) {
       this.toggleMetronome();
-      said.push(cmd.metronome ? 'metronome on' : 'metronome off');
+      said.push(cmd.metronome ? 'click on' : 'click off');
     }
     if (cmd.countIn !== undefined && cmd.countIn !== this.settings.practice.countIn) {
       this.toggleCountIn();
@@ -1952,6 +1953,9 @@ export class App {
     }
   }
 
+  /** The song whose tags are being edited (components/TagsDialog.svelte). */
+  tagsEntry = $state.raw<SongEntry | null>(null);
+
   /** The song the Export dialog is for (components/ExportDialog.svelte). */
   exportEntry = $state<SongEntry | null>(null);
   exportBusy = $state(false);
@@ -2052,6 +2056,15 @@ export class App {
   /** Restore one song bundle from a backup as a new library song. */
   async restoreBundle(bytes: Uint8Array): Promise<{ entry: SongEntry; takes: number; clips: number }> {
     return this.importBundle(bytesSource(bytes));
+  }
+
+  /** What the open song is called now: a file that isn't ours keeps its old title inside after a rename. */
+  get songTitle(): string {
+    return (this.editSong ?? this.songData)?.meta.title || this.current?.title || this.score?.title || '';
+  }
+  get songArtist(): string {
+    const song = this.editSong ?? this.songData;
+    return (song ? song.meta.artist : this.current?.artist || this.score?.artist) ?? '';
   }
 
   /** Rename a library song (any format; bundled examples are read-only). */
@@ -2317,7 +2330,7 @@ export class App {
       return;
     }
     // Looping never starts on its own: a range has to be selected first.
-    this.notify('Pick bars to loop first: pick a section at the bottom, or drag across bars in the tab.');
+    this.notify('Pick bars to loop first: pick a part at the bottom, or drag across bars in the tab.');
   }
 
   /**
@@ -2570,7 +2583,7 @@ export class App {
       return this.notify(
         this.loop
           ? 'The speed trainer runs on a loop: turn on Loop first.'
-          : 'The speed trainer runs on a loop: pick bars (a section at the bottom), then turn on Loop.',
+          : 'The speed trainer runs on a loop: pick bars (a part at the bottom), then turn on Loop.',
       );
     const cfg = trainerConfig(this.settings.practice.trainer, this.settings.practice.grading, this.songPractice);
     this.trainerCfg = cfg;
@@ -2709,7 +2722,7 @@ export class App {
     this.lastGrade = this.recorder.lastGrade;
   }
 
-  // ── Count-in / metronome ───────────────────────────────────────────────
+  // ── Count-in / click (metronome) ───────────────────────────────────────────────
 
   toggleCountIn(): void {
     this.updateSettings((s) => (s.practice.countIn = !s.practice.countIn));
@@ -3286,6 +3299,21 @@ export class App {
     }
   }
 
+  /** A take ended, by Stop, a jump, the end of the song or a lost input: outside Tracks, which says it itself, say what became of it. */
+  private takeEnded(): void {
+    const message = this.rec?.message;
+    if (!message || this.mode === 'tracks') return;
+    // A take is managed in Tracks, which a phone doesn't have: it has a list of its own.
+    const action = isProblem(message)
+      ? undefined
+      : this.smallScreen
+        ? { label: 'Show takes', run: () => (this.takesOpen = true) }
+        : this.backing
+          ? { label: 'Show in Tracks', run: () => this.setMode('tracks') }
+          : undefined;
+    this.notify(message, action);
+  }
+
   /**
    * Shift+R and the Rec buttons (docs/27 M3): record the armed track, from Play (with the score in
    * view) or from Tracks. The input opens for the take; outside Tracks it closes once the take is saved.
@@ -3299,16 +3327,6 @@ export class App {
       );
     if (rec.status === 'recording') {
       await rec.finish();
-      // A take is managed in Tracks, which a phone doesn't have: it has a list of its own.
-      const show = rec.message && !isProblem(rec.message);
-      const action = !show
-        ? undefined
-        : this.smallScreen
-          ? { label: 'Show takes', run: () => (this.takesOpen = true) }
-          : this.backing
-            ? { label: 'Show in Tracks', run: () => this.setMode('tracks') }
-            : undefined;
-      if (this.mode !== 'tracks' && rec.message) this.notify(rec.message, action);
       return;
     }
     if (rec.status !== 'idle') return;

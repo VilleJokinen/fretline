@@ -206,7 +206,7 @@ test('toolbar: buttons edit the beat under the caret, the status line follows', 
 
   await bar.getByRole('button', { name: 'Undo' }).click();
   expect(firstBeat(await editSong(page)).d).toBe(8);
-  await expect(bar.getByText('Saved')).toBeVisible({ timeout: 5_000 });
+  await expect(page.locator('.topbar').getByText('Saved', { exact: true })).toBeVisible({ timeout: 5_000 });
 
   await toPlay(page);
   await expect(bar).toBeHidden();

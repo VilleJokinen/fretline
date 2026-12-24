@@ -47,53 +47,54 @@ const toc = [
       In the library on the left, open <strong>Glass Harbor</strong> (a short demo in E minor) or any song of your own.
     </li>
     <li>
-      Press <kbd>Space</kbd> to play and again to pause. <strong>Stop</strong> returns to where you started.
+      Press <kbd>Space</kbd> to play and again to pause. <kbd>Esc</kbd> stops and returns to where you started, and the button beside Play
+      goes back to the start.
     </li>
     <li>
       Have a Guitar Pro, MusicXML or alphaTex file? Press <strong>Import</strong> in the library, or drop the file onto the window.
     </li>
     <li>
-      <strong>Mix</strong> in the bottom bar (<kbd>X</kbd>) has mute, solo and volume per track. Press <kbd>P</kbd> to mute your own part
-      and play it yourself.
+      <strong>Mix</strong> in the bottom bar (<kbd>X</kbd>) has mute, solo and volume per track. <strong>Mute me</strong> (<kbd>P</kbd>)
+      silences your own part, so you play it yourself.
     </li>
   </ol>
-  <Shot src="/screenshots/play.png" alt="A song playing: the tab score with the section bar and transport at the bottom." />
+  <Shot src="/screenshots/play.png" alt="A song playing: the tab, with the map of its parts and the controls at the bottom." />
 
   <h2 id="practise">3. Loop and slow down</h2>
   <ol>
     <li>
-      Click a section name (Intro, Verse, Chorus…) in the bar under the score to pick it, or drag across bars to pick any range. Then press
-      Loop or <kbd>L</kbd>: it repeats until you turn it off.
+      Click a part (Intro, Verse, Chorus…) in the bar under the score to pick it, or drag across bars to pick any range. Then press Loop or{' '}
+      <kbd>L</kbd>: it repeats until you turn it off.
     </li>
     <li>
       Slow down with <strong>−</strong> or <kbd>↓</kbd>, speed up with <strong>+</strong> or <kbd>↑</kbd>: 5 % a step, 1 % with{' '}
       <kbd>Shift</kbd>.
     </li>
     <li>
-      Turn on the <strong>count-in</strong> (<kbd>C</kbd>) so every pass starts on time, and the <strong>metronome</strong> if you want a
-      click.
+      Turn on the <strong>count-in</strong> (<kbd>C</kbd>) so every pass starts on time, and the <strong>Click</strong> (<kbd>M</kbd>) if
+      you want a tick on every beat.
     </li>
     <li>
-      Press <kbd>F11</kbd> for practice mode: big bar and speed readouts, nothing else on screen.
+      Press <kbd>F11</kbd> for Focus: big bar and speed readouts, nothing else on screen.
     </li>
   </ol>
-  <Shot src="/screenshots/practice.png" alt="Practice mode: large bar and speed readouts over the looped verse at 70 %." />
+  <Shot src="/screenshots/practice.png" alt="Focus: large bar and speed readouts over the looped verse at 70 %." />
 
   <h2 id="trainer">4. Speed trainer and grading</h2>
   <p>The trainer starts the loop slow and raises the speed as you get it right.</p>
   <ol>
     <li>
-      Loop a section, then press <strong>Trainer</strong> (<kbd>T</kbd>). The speed drops to the start speed.
+      Loop a part, then press <strong>Trainer</strong> (<kbd>T</kbd>). The speed drops to the start speed.
     </li>
     <li>
-      After each pass, press <kbd>G</kbd> if it was clean and <kbd>B</kbd> if it wasn't. After two good passes the speed goes up 5 %. A bad
-      pass holds it.
+      After each pass the dock asks how it went: press <strong>Good</strong> (<kbd>G</kbd>) if it was clean and <strong>Again</strong> (
+      <kbd>B</kbd>) if it wasn't. After two good passes the speed goes up 5 %. A bad pass holds it.
     </li>
     <li>
       Change the start and target speed, the step and the rule in <strong>Settings → Practice</strong>. Songs can bring their own range.
     </li>
     <li>
-      <strong>Practice stats</strong> (<kbd>S</kbd>) show your minutes, the clean tempo per section and the bars that still trip you up.
+      <strong>Progress</strong> (<kbd>S</kbd>) shows your minutes, the clean tempo per part and the bars that still trip you up.
     </li>
   </ol>
 
@@ -204,13 +205,13 @@ const toc = [
         <td>
           <kbd>P</kbd>
         </td>
-        <td>Mute my part</td>
+        <td>Mute me</td>
       </tr>
       <tr>
         <td>
           <kbd>S</kbd>
         </td>
-        <td>Practice stats</td>
+        <td>Progress</td>
       </tr>
       <tr>
         <td>
@@ -228,7 +229,7 @@ const toc = [
         <td>
           <kbd>F11</kbd>
         </td>
-        <td>Practice mode</td>
+        <td>Focus</td>
       </tr>
       <tr>
         <td>

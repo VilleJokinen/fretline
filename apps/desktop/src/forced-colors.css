@@ -52,6 +52,7 @@
   .option,
   .takes,
   .chip,
+  .speed[role='group'],
   .formats span,
   .inspector .mode,
   .warn-note,
@@ -59,6 +60,7 @@
   .signin,
   .problem,
   .stage > .status,
+  .app:not(.phone, .practice) > main,
   .steps .mark,
   .band .window,
   .band .switch,
@@ -109,6 +111,13 @@
   .swatch:has(:checked) {
     outline: 2px solid Highlight;
     outline-offset: 2px;
+  }
+
+  /* Good is the answer that goes on: it stands out from Again. */
+  .ask button.primary {
+    forced-color-adjust: none;
+    background: ButtonText !important;
+    color: ButtonFace !important;
   }
 
   /* The parts of the song. Their colours stay on the map, the flags and the loop button (below); the washes on the tab

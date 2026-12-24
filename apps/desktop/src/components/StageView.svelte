@@ -112,7 +112,7 @@
     <span class="name" title={section?.name}>{section?.name || '–'}</span>
     <span class="sub">
       {#if section?.repeat}<span>×{section.repeat.of} · {section.repeat.repeat}/{section.repeat.of}</span>{/if}
-      {#if looping}<span class="loop">Looping{#if app.recordsStats && app.passCount} · {app.passCount} {app.passCount === 1 ? 'pass' : 'passes'}{/if}</span>{/if}
+      {#if looping}<span class="loop">{app.rec && app.rec.status !== 'idle' ? 'The loop waits while recording' : 'Looping'}{#if app.recordsStats && app.passCount} · {app.passCount} {app.passCount === 1 ? 'pass' : 'passes'}{/if}</span>{/if}
     </span>
   </div>
 

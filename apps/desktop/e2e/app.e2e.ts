@@ -52,7 +52,7 @@ test.beforeEach(async ({ page }) => {
   await expect(library(page).locator('li').first()).toBeVisible();
 });
 
-test('Stop goes back to where Play was pressed, and pausing keeps the place in a repeat', async ({ page }) => {
+test('Escape stops and goes back to where Play was pressed, and pausing keeps the place in a repeat', async ({ page }) => {
   const at = () => page.evaluate(() => [(window as any).fretline.bar, (window as any).fretline.player.tickPosition] as [number, number]);
   const play = page.locator('.play');
   await openSong(page, 'Low Tide Chug'); // Its first bar is played four times.
@@ -60,7 +60,7 @@ test('Stop goes back to where Play was pressed, and pausing keeps the place in a
   for (let i = 0; i < 2; i++) {
     await play.click();
     await expect.poll(async () => (await at())[1]).toBeGreaterThan(1500);
-    await page.getByRole('button', { name: 'Stop', exact: true }).click();
+    await page.keyboard.press('Escape');
     await expect.poll(async () => (await state(page)).playing).toBe(false);
     // Longer than the synth takes to answer, which used to move it on again.
     await page.waitForTimeout(300);
@@ -146,7 +146,7 @@ test('plays, pauses and stops', async ({ page }) => {
   await expect.poll(() => page.evaluate(() => (window as any).fretline.currentTick()), { timeout: 10_000 }).toBeGreaterThan(0);
   await page.keyboard.press('Space');
   await expect.poll(async () => (await state(page)).playing).toBe(false);
-  await page.getByTitle(/^Stop and return/).click();
+  await page.getByTitle(/^Back to the start/).click();
   await expect.poll(async () => (await state(page)).bar).toBe(0);
 });
 
@@ -243,7 +243,7 @@ test('a narrow window hides the library; the top bar button shows it over the sc
   await expect.poll(async () => (await state(page)).score, { timeout: 15_000 }).toBe(true);
   await page.setViewportSize({ width: 1024, height: 640 });
   await expect(library(page)).toHaveCount(0);
-  await page.getByRole('button', { name: 'Library', exact: true }).click();
+  await page.getByRole('button', { name: 'Songs', exact: true }).click();
   await expect(library(page)).toBeVisible();
   await openSong(page, 'Glass Harbor');
   await expect(library(page)).toHaveCount(0);
@@ -297,7 +297,7 @@ test('every settings section fits the dialog at the minimum window size', async 
 
 test('stats panel opens and closes', async ({ page }) => {
   await openSong(page, 'Minimal');
-  await page.getByTitle(/^Practice stats/).click();
+  await page.getByTitle(/^Progress/).click();
   const panel = page.getByRole('complementary', { name: 'Practice stats' });
   await expect(panel).toBeVisible();
   await panel.getByRole('button', { name: 'Close' }).click();

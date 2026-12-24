@@ -289,14 +289,31 @@
       text-overflow: clip;
     }
   }
+  @media (max-width: 1179px) {
+    :global(.app:not(.phone)) .top small {
+      display: none;
+    }
+  }
+  /* Lower in a small window. Fingers keep their 48. */
+  @media (max-width: 1179px) and (pointer: fine) {
+    :global(.app:not(.phone)) .sections {
+      height: 42px;
+    }
+    :global(.app:not(.phone)) .span {
+      gap: 4px;
+      font-size: 13px;
+    }
+  }
   .number {
     position: absolute;
     top: 0;
+    bottom: 0;
+    display: grid;
+    align-items: center;
     padding-left: 8px;
     color: var(--ink);
     font-size: 12px;
     font-weight: 600;
-    line-height: 48px;
     pointer-events: none;
   }
   .loop {

@@ -29,7 +29,7 @@
   {#if step === 'pick'}
     <span
       ><b>Practise a part:</b>
-      {phone ? 'tap' : 'click'} a section at the bottom{section ? ` (like ${section})` : ''}{phone ? '.' : ', or drag across bars in the tab.'}</span
+      {phone ? 'tap' : 'click'} a part at the bottom{section ? ` (like ${section})` : ''}{phone ? '.' : ', or drag across bars in the tab.'}</span
     >
   {:else if step === 'loop'}
     <!-- Already playing: Space would pause it. -->

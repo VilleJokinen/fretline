@@ -3,7 +3,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import type { ContextMenuState } from '../menus/contextMenu.svelte.ts';
-  import { clampPosition, step, typeahead, type MenuItem } from '../menus/menu.ts';
+  import { clampPosition, hangFrom, step, typeahead, type MenuItem } from '../menus/menu.ts';
   import MenuItemRow from '../ui/MenuItem.svelte';
   import CaretLeft from '../ui/icons/CaretLeft.svelte';
   import CaretRight from '../ui/icons/CaretRight.svelte';
@@ -38,7 +38,9 @@
     void tick().then(() => {
       if (!root || !cur) return;
       const r = root.getBoundingClientRect();
-      pos = clampPosition(cur.x, cur.y, r.width, r.height, window.innerWidth, window.innerHeight);
+      pos = cur.box
+        ? hangFrom(cur.box, r.width, r.height, window.innerWidth, window.innerHeight)
+        : clampPosition(cur.x, cur.y, r.width, r.height, window.innerWidth, window.innerHeight);
       focusAt(step(items, -1, 1));
     });
   });
@@ -49,7 +51,7 @@
       stack = [...stack, { label: item.label, items: item.items }];
       return;
     }
-    if (item.kind === 'action' && item.disabled) return;
+    if (item.disabled) return;
     const opener = cur?.opener;
     menu.close(false);
     // Back to where the user was before the action runs: a dialog it opens gives focus back there when it
@@ -136,7 +138,7 @@
       {#if item.kind === 'separator'}
         <div class="sep" role="separator"></div>
       {:else if item.kind === 'check'}
-        <MenuItemRow checked={item.checked} data-i={i} onclick={() => activate(item)}>{item.label}</MenuItemRow>
+        <MenuItemRow checked={item.checked} data-i={i} blocked={item.disabled} onclick={() => activate(item)}>{item.label}</MenuItemRow>
       {:else if item.kind === 'submenu'}
         <MenuItemRow data-i={i} aria-haspopup="menu" onclick={() => activate(item)}
           >{item.label}{#snippet end()}<CaretRight size={12} />{/snippet}</MenuItemRow

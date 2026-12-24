@@ -37,12 +37,6 @@
   role="dialog"
   aria-label="Band"
   tabindex="-1"
-  onkeydown={(e) => {
-    if (e.key === 'Escape') {
-      e.stopPropagation();
-      sh.bandOpen = false;
-    }
-  }}
 >
   <h3>Here now</h3>
   <ul class="people" aria-label="Here now">
@@ -99,13 +93,19 @@
   .pop {
     position: absolute;
     top: calc(100% + 6px);
-    left: 0;
+    right: 0;
     z-index: 30;
     width: 340px;
     max-height: min(70vh, 560px);
     overflow-y: auto;
     padding: 12px 14px;
     font-size: 13px;
+  }
+  /* It hangs from the top bar here (BandButton.svelte), at the window's edge: beside its button it would be cut off. */
+  @media (max-width: 899px) {
+    .pop {
+      right: 10px;
+    }
   }
   h3 {
     margin: 4px 0 6px;

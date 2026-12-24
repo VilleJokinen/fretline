@@ -37,7 +37,7 @@ You sit two metres away with a guitar. The four things you reach for (play, loop
    - Speed: `70 %` with "83 BPM" between − and +. Clicking the middle opens the speed pop-up (step 6; until then today's field).
    - Trainer: "+5 % each 3 passes" or "Off".
 4. **After a loop pass:** the loop chip's second line asks "How was pass 4?" and the trainer chip's place shows two buttons, **Again B** and **Good G**. Nothing else moves and the music goes on. They go away when answered or when the next pass ends.
-5. **Record** turns into a red "Stop, 0:12" in the same place. The time's second line says "Recording guitar".
+5. **Record** turns into a red "Stop, 0:12" in the same place. The time's second line says "Recording guitar". A loop that is on waits while recording, and its chip says so (the picture has "Looping bars 3–6").
 6. **View control** replaces `ZoomControl.svelte`, the View buttons in the top bar and the Practice button.
 7. **Toast** 16 px above the map, centred over the card.
 8. **At 1024:** as in the picture `small`. Between 600 and 899 the dock has two rows.

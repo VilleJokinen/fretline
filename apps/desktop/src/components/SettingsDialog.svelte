@@ -357,7 +357,7 @@
         <div class="row">
           <span class="text">
             <span class="lbl" id="view-label">Default view</span>
-            <span class="sub">How a song opens. The top bar switches it any time.</span>
+            <span class="sub">How a song opens. The control on the tab switches it any time.</span>
           </span>
           <div class="segmented" role="group" aria-labelledby="view-label">
             {#each [['page', 'Page'], ['horizontal', 'Strip'], ['highway', 'Highway']] as const as [v, l] (v)}
@@ -524,7 +524,7 @@
           app.updateSettings((s) => (s.audio.masterVolume = v)),
         )}
         {@render slider(
-          'Metronome volume',
+          'Click volume',
           app.settings.audio.metronomeVolume,
           0.1,
           2,
@@ -1376,9 +1376,7 @@
   }
   .keyrow span {
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.3;
   }
   .key {
     flex: none;

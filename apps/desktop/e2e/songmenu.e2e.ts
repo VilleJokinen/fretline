@@ -69,7 +69,7 @@ test.describe('on a phone', () => {
     await page.goto('/');
     await importSong(page);
     // Opening a song closed the library over the score.
-    await page.getByRole('button', { name: 'Library', exact: true }).tap();
+    await page.getByRole('button', { name: 'Songs', exact: true }).tap();
     const button = more(page, TITLE);
     await expect(button).toBeVisible();
     await expect(row(page, TITLE).locator('.quick')).toHaveCount(4);

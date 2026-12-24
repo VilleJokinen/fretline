@@ -15,7 +15,7 @@ Two people on one screen: **you** in the desktop app on the left half, **the ban
 5. Library → right-click the copy → **Make shared**. It moves to **Shared songs** and opens.
 6. Right-click it → **Copy invite link**. Keep the link in the clipboard (or in a text file off screen) for take 2 onwards.
 7. **Browser, account B:** open the browser version, sign in as B. Don't join yet: joining is on camera.
-8. Turn off notifications, close every other tab, set both windows to the same zoom (the app's zoom control at the top right).
+8. Turn off notifications, close every other tab, set both windows to the same zoom (the zoom at the lower right of the tab).
 9. Rehearse the riff you'll type in step 4 below twice. Typos on camera read as lag.
 
 ## Shot list

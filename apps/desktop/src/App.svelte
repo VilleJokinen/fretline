@@ -13,7 +13,7 @@
   import PracticeHint from './components/PracticeHint.svelte';
   import TopBar from './components/TopBar.svelte';
   import Transport from './components/Transport.svelte';
-  import ZoomControl from './components/ZoomControl.svelte';
+  import ViewControl from './components/ViewControl.svelte';
   import { focusAfterDialog, focusScore } from './platform/focus.ts';
   import Announcer from './components/Announcer.svelte';
   import Lazy from './components/Lazy.svelte';
@@ -62,9 +62,11 @@
   let menuOpen = $state(false);
   /** The Tracks view is there, not only on its way. */
   let tracksShown = $state(false);
-  const stripShown = $derived(!!app.rec && app.rec.status !== 'idle' && app.mode !== 'tracks');
   const narrow = $derived(width < NARROW_WIDTH);
   const phone = $derived(isPhone(width, height));
+  /** A phone's dock has no room for Record, which turns into Stop elsewhere: the strip has it there. */
+  const stripShown = $derived(phone && !!app.rec && app.rec.status !== 'idle' && app.mode !== 'tracks');
+  const viewShown = $derived(!!app.score && !app.practiceMode && !phone);
   $effect(() => {
     app.smallScreen = phone;
     if (!phone) menuOpen = false;
@@ -133,7 +135,7 @@
   }
   // The parts in ui/ that move or fade stand still then.
   $effect(() => void document.documentElement.toggleAttribute('data-still', app.reducedMotion));
-  // Leaving Practice mode or Tracks takes the button that did it away: on to the score.
+  // Leaving Focus or Tracks takes the button that did it away: on to the score.
   let shownMode = '';
   $effect(() => {
     const now = `${app.mode} ${app.practiceMode}`;
@@ -197,7 +199,7 @@
   {#if showLibrary}
     <Library {app} />
     {#if narrow}
-      <button class="scrim" data-layer="click" aria-label="Close library" tabindex="-1" onclick={() => (peek = false)}></button>
+      <button class="scrim" data-layer="click" aria-label="Close the songs" tabindex="-1" onclick={() => (peek = false)}></button>
     {/if}
   {/if}
   <!-- The previous song's score stays in the alphaTab host until another one renders; hide it behind a load error. -->
@@ -256,9 +258,8 @@
       <ScoreView {app} />
       {#if app.view === 'highway' && !app.editing}
         <Lazy when undo={() => app.setView('page')} load={() => import('./components/Highway.svelte')} props={{ app }} />
-      {:else if app.score && !app.practiceMode && !phone}
-        <ZoomControl {app} />
       {/if}
+      {#if viewShown}<ViewControl {app} />{/if}
     </div>
     <!-- A phone in landscape has no height to spare for it. -->
     <Lazy when={app.settings.display.fretboard && !(phone && height <= 500)} soon load={onDemand.fretboard} props={{ app }} />
@@ -270,6 +271,14 @@
     {/if}
     {#if app.rec}<Lazy when={stripShown} soon load={onDemand.recordStrip} props={{ app, rec: app.rec }} />{/if}
   </main>
+  <!-- The live region is always there: one added together with its text often goes unread. -->
+  <div class="toasts" role="status">
+    {#if app.toast}
+      <div class="at-toast" class:over-view={viewShown && app.mode !== 'tracks'}>
+        <Toast action={app.toastAction?.label} onaction={() => app.runToastAction()}>{app.toast}</Toast>
+      </div>
+    {/if}
+  </div>
   {#if offering}
     <Lazy when load={() => import('./components/SoundOffer.svelte')} props={{ app }} />
   {/if}
@@ -287,14 +296,6 @@
   </div>
 {/if}
 <Announcer {app} />
-<!-- The live region is always there: one added together with its text often goes unread. -->
-<div role="status">
-  {#if app.toast}
-    <div class="at-toast" class:over-strip={stripShown}>
-      <Toast action={app.toastAction?.label} onaction={() => app.runToastAction()}>{app.toast}</Toast>
-    </div>
-  {/if}
-</div>
 
 {#if phone}
   <Lazy when={menuOpen} keep soon undo={() => (menuOpen = false)} load={onDemand.phoneMenu} props={{ app, open: menuOpen, onClose: () => (menuOpen = false) }} />
@@ -308,6 +309,7 @@
 <Lazy when={!!app.upgradeFor} keep soon undo={() => (app.upgradeFor = null)} load={onDemand.upgradeDialog} props={{ app }} />
 <Lazy when={app.shared.notesOpen} keep undo={() => (app.shared.notesOpen = false)} load={() => import('./components/NotesDialog.svelte')} props={{ app }} />
 <Lazy when={!!app.shareEntry} keep soon undo={() => (app.shareEntry = null)} load={onDemand.shareDialog} props={{ app }} />
+<Lazy when={!!app.tagsEntry} keep soon undo={() => (app.tagsEntry = null)} load={onDemand.tagsDialog} props={{ app, entry: app.tagsEntry, onClose: () => (app.tagsEntry = null) }} />
 <Lazy when={!!app.exportEntry} keep undo={() => (app.exportEntry = null)} load={() => import('./components/ExportDialog.svelte')} props={{ app }} />
 <Lazy when={app.shared.shareOpen || app.shared.joinOpen} keep undo={() => (app.shared.shareOpen = app.shared.joinOpen = false)} load={() => import('./components/SharedDialogs.svelte')} props={{ app }} />
 <Lazy when={!!app.shared.startEntry} keep undo={() => (app.shared.startEntry = null)} load={() => import('./components/StartBandDialog.svelte')} props={{ app }} />
@@ -344,7 +346,7 @@
   }
   .app {
     display: grid;
-    grid-template-columns: 256px 1fr;
+    grid-template-columns: 256px minmax(0, 1fr);
     grid-template-rows: auto 1fr auto;
     grid-template-areas:
       'top top'
@@ -352,6 +354,7 @@
       'transport transport';
     height: 100vh;
     height: 100dvh;
+    background: var(--frame);
     padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
     position: relative;
   }
@@ -421,6 +424,22 @@
     min-height: 0;
     min-width: 0;
   }
+  /* The card the tab lies on. On a phone and in Focus it fills the width, as there is nothing beside it. */
+  .app:not(.phone, .practice) > main {
+    margin: 0 10px;
+    border-radius: 14px;
+    background: var(--page);
+    overflow: clip;
+  }
+  .app:not(.phone, .practice) > .toasts {
+    margin: 0 10px;
+  }
+  .app:not(.no-library) > :is(main, .toasts) {
+    margin-left: 0;
+  }
+  .app:is(.phone, .practice) > main {
+    background: var(--page);
+  }
   .stage {
     position: relative;
     flex: 1 1 auto;
@@ -479,26 +498,42 @@
     pointer-events: none;
     z-index: 20;
   }
-  .at-toast {
-    position: fixed;
-    bottom: 112px;
-    left: 50%;
-    transform: translateX(-50%);
+  /* Over the card: its lower edge is 10 px above the map, and a toast 16. */
+  .toasts {
+    grid-area: main;
+    align-self: end;
     z-index: 30;
+    display: grid;
+    justify-items: center;
+    padding: 0 16px 6px;
+    container-type: inline-size;
+    pointer-events: none;
   }
-  /* Clear of the recording strip and its Stop button. */
-  @media (min-width: 1100px) {
-    .at-toast.over-strip {
-      bottom: 162px;
+  @media (max-width: 1179px) {
+    .toasts {
+      padding-bottom: 8px;
     }
   }
-  /* The transport can be two rows tall here, so toasts come from the top. */
-  @media (max-width: 1099px) {
-    .at-toast {
-      top: 62px;
-      bottom: auto;
-      width: max-content;
-      max-width: calc(100vw - 24px);
+  .at-toast {
+    max-width: 100%;
+    pointer-events: auto;
+  }
+  /* It leaves the view control in its corner free: beside it, or above it where there is no room. */
+  .at-toast.over-view {
+    max-width: calc(100% - 720px);
+  }
+  @container (max-width: 1080px) {
+    .at-toast.over-view {
+      max-width: 100%;
+      margin-bottom: 56px;
     }
+  }
+  /* On a phone the thumb is at the bottom, so it comes from the top. */
+  .app.phone .toasts {
+    align-self: start;
+    padding: 10px 12px 0;
+  }
+  .app.phone .at-toast {
+    margin: 0;
   }
 </style>

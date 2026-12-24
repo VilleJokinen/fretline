@@ -29,7 +29,7 @@
   ];
   const takes = $derived(app.mixer.reduce((n, t) => n + (app.rec?.takesOf(t.index).length ?? 0), 0));
   const grading = $derived(!!app.loop?.enabled && app.recordsStats && app.settings.practice.grading);
-  const title = $derived(app.score?.title || app.current?.title || PRODUCT_NAME);
+  const title = $derived(app.songTitle || PRODUCT_NAME);
 
   /** Close the sheet first, so whatever opens next isn't behind it. */
   function go(fn: () => void) {
@@ -38,8 +38,8 @@
   }
 </script>
 
-{#snippet toggle(label: string, on: boolean, flip: () => void, disabled: boolean = false)}
-  <button class="item" class:on aria-pressed={on} onclick={flip} {disabled}>
+{#snippet toggle(label: string, on: boolean, flip: () => void, disabled: boolean = false, was?: string)}
+  <button class="item" class:on aria-pressed={on} aria-label={was && `${label}, ${was}`} onclick={flip} {disabled}>
     <span>{label}</span><span class="state">{on ? 'On' : 'Off'}</span>
   </button>
 {/snippet}
@@ -68,8 +68,8 @@
 
     <div class="list">
       {@render toggle('Count-in', app.settings.practice.countIn, () => app.toggleCountIn())}
-      {@render toggle('Metronome', app.settings.practice.metronome, () => app.toggleMetronome())}
-      {@render toggle('Play along (mute my part)', app.myPartMuted, () => app.toggleMyPart())}
+      {@render toggle('Click', app.settings.practice.metronome, () => app.toggleMetronome(), false, 'metronome')}
+      {@render toggle('Mute me', app.myPartMuted, () => app.toggleMyPart(), false, 'play along')}
       {@render toggle('Speed trainer', !!app.trainer, () => app.toggleTrainer(), !app.score)}
       {@render toggle('Fretboard', app.settings.display.fretboard, () => app.run('fretboard'))}
     </div>
@@ -83,16 +83,16 @@
       {#if app.mixer.length}
         <button class="item" onclick={() => go(() => (app.tracksOpen = true))}><span>Mix</span></button>
       {/if}
-      <button class="item" onclick={() => go(() => app.run('stats'))}><span>Practice stats</span></button>
+      <button class="item" aria-label="Progress, practice stats" onclick={() => go(() => app.run('stats'))}><span>Progress</span></button>
       {#if app.rec}
         <button class="item" onclick={() => go(() => void app.toggleRecording())}>
-          <span>{app.rec.status === 'recording' ? 'Stop recording' : 'Record a take'}</span>{#if app.rec.status === 'recording'}<span class="state live">Recording</span>{/if}
+          <span>{app.rec.status === 'recording' ? 'Stop recording' : 'Record a take'}</span>{#if app.rec.status === 'recording'}<span class="state">Recording</span>{/if}
         </button>
         {#if takes}
           <button class="item" onclick={() => go(() => (app.takesOpen = true))}><span>Takes</span><span class="state">{takes}</span></button>
         {/if}
       {/if}
-      <button class="item" onclick={() => go(() => app.togglePracticeMode())}><span>Practice mode</span></button>
+      <button class="item" aria-label="Focus, practice mode" onclick={() => go(() => app.togglePracticeMode())}><span>Focus</span></button>
       <button class="item" onclick={() => go(() => (app.settingsOpen = true))}><span>Settings</span></button>
       {#if app.settings.display.tabEditor}
         <button class="item edit" disabled><span>Edit</span><span class="why">{SMALL_SCREEN_EDIT}</span></button>
@@ -149,9 +149,6 @@
   .item.on .state {
     color: var(--ink);
     font-weight: 600;
-  }
-  .state.live {
-    color: var(--record);
   }
   .item.edit:disabled {
     opacity: 1;

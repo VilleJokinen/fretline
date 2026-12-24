@@ -2,7 +2,7 @@
   import type { App } from '../app.svelte.ts';
   import type { RecordSession } from '../recording/session.svelte.ts';
 
-  // Shown while a take records outside Tracks, so Play and Edit always say what is happening and how to stop.
+  // A phone, while a take records: its dock has no Record button that could turn into Stop.
   let { app, rec }: { app: App; rec: RecordSession } = $props();
 
   const track = $derived(app.mixer[rec.armed]?.name ?? 'track');
@@ -12,7 +12,6 @@
 </script>
 
 <div class="rec-strip float" role="group" aria-label="Recording">
-  <span class="dot" class:live={rec.status === 'recording'} aria-hidden="true"></span>
   <span class="what">{label} · {track}</span>
   <span class="meter" aria-hidden="true"><span style:width="{fill * 100}%"></span></span>
   <button type="button" class="stop" disabled={rec.status !== 'recording'} onclick={() => void app.toggleRecording()}>Stop</button>
@@ -31,14 +30,10 @@
     padding: 6px 8px 6px 12px;
     font-size: 13px;
   }
-  .dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    background: var(--dim);
-  }
-  .dot.live {
+  .stop:not(:disabled),
+  .stop:hover:not(:disabled) {
     background: var(--record);
+    color: var(--on-ink);
   }
   .meter {
     width: 90px;

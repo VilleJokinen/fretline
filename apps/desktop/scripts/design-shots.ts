@@ -118,16 +118,49 @@ add('08-phone-after', () => closedWelcome(PHONE));
 async function loop(page: Page): Promise<void> {
   await app(page, 'a.loopSection(1, true); a.setSpeed(0.7);');
 }
-/** As the targets play and play-light are: the song list away, the zoom 110 %, the fourth eighth of bar 4. */
-async function target(page: Page): Promise<void> {
-  await loop(page);
-  await app(page, "a.run('toggleLibrary'); a.setZoom(1.1); a.seekTick(a.timeline.bars[3].startTick + 1440);");
+/** The song list away where it is beside the song, the zoom 110 %, the fourth eighth of bar 4. */
+async function place(page: Page): Promise<void> {
+  await app(page, "if (innerWidth >= 1100) a.run('toggleLibrary'); a.setZoom(1.1); a.seekTick(a.timeline.bars[3].startTick + 1440);");
   await page.waitForTimeout(800);
+}
+/**
+ * As the targets play, play-light and small are: with the count-in and the trainer on. The app only says that it plays,
+ * so that every picture shows the same beat.
+ */
+async function target(page: Page): Promise<void> {
+  await app(
+    page,
+    "a.updateSettings((s) => { s.practice.countIn = true; s.practice.trainer = { ...s.practice.trainer, advance: 'everyN', n: 3 }; });",
+  );
+  await loop(page);
+  await app(page, 'a.toggleTrainer(); a.setSpeed(0.7); a.dismissToast();');
+  await place(page);
+  // Last: what the player still says after a seek would start the clock.
+  await app(page, 'a.playing = true;');
+}
+/** As in states: the fourth pass is over and waits for its grade. */
+async function ask(page: Page): Promise<void> {
+  await target(page);
+  await app(page, 'a.passCount = 4; a.awaitingGrade = true;');
+}
+/** As in states: a take of the guitar is being recorded in Play, with the click on. */
+async function record(page: Page): Promise<void> {
+  await app(page, 'a.updateSettings((s) => { s.practice.metronome = true; s.practice.countIn = false; });');
+  await loop(page);
+  await place(page);
+  await page.keyboard.press('Shift+R');
+  await until(page, "a.rec.status === 'recording'", 15_000);
+  await page.waitForTimeout(3000);
 }
 add('02-play-page', () => visit());
 add('02-play-loop', then(loop));
 add('02-play-target', then(target));
+add('02-play-ask', then(ask));
+add('02-play-recording', then(record, { noTakes: true }), { moving: true });
 add('06-light-target', then(target, { options: LIGHT }));
+add('07-small-target', then(target, { options: SMALL }));
+add('07-small-ask', then(ask, { options: SMALL }));
+add('07-small-recording', then(record, { options: SMALL, noTakes: true }), { moving: true });
 /** The looped song with `code` run on it, and `ms` for what that loads. */
 const looped = (code: string, ms = 0) =>
   then(async (page) => {
@@ -150,8 +183,8 @@ async function edit(page: Page): Promise<void> {
 }
 /** The song list: beside the song on a wide screen, over it on a narrower one. */
 async function songs(page: Page): Promise<void> {
-  const button = page.getByRole('button', { name: /^(Library|Songs)$/ }).first();
-  if ((await button.getAttribute('aria-pressed')) !== 'true') await button.click();
+  const button = page.getByRole('button', { name: 'Songs', exact: true });
+  if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click();
 }
 add('03-own-library', () => visit());
 add(

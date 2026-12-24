@@ -9,7 +9,7 @@ Status: **M0–M5 built** (modes, Edit track menu, Ctrl+1/2/3; caret per track, 
 ## Summary
 
 - One **mode switch** in the top right: `Play | Edit ▾ | Tracks`. It replaces the *Work* cluster (Edit and Backing buttons). `Ctrl+1/2/3` switch modes; `E` still opens Edit.
-- **Play** is the score as it is today minus every edit affordance: shown tracks, Page/Strip/Highway, practice mode, loop, trainer, and a Record button in the transport.
+- **Play** is the score as it is today minus every edit affordance: shown tracks, Page/Strip/Highway, Focus (once practice mode), loop, trainer, and a Record button in the transport.
 - **Edit** always shows exactly **one track**, picked from the Edit dropdown. It has its own state (track, caret per track, zoom, scroll) and never touches Play's shown tracks, so there is nothing to restore on leaving.
 - **Tracks** is today's Backing view grown into the home of all audio: every song track as a row with its mixer controls and **all** its takes, then the imported audio clips. It replaces the Record panel and the backing view; the mixer's full controls move here.
 - **Storage doesn't change** in v1: `recordings/takes.json` and `backing/clips.json` stay as they are. The merge is in the UI and one in-app model over both. No data migration, bundles, sync server, web IndexedDB and MCP keep working. (A real one-file model is possible later; see *Alternative*.)
@@ -36,8 +36,8 @@ Ville: if you've seen behaviour that isn't in this list, tell me and I'll add an
 | Main area | Score (Page / Strip / Highway), fretboard | Score of one track (Page / Strip), edit toolbar, inspector | Timeline: ruler, sections, loop, track rows with takes, audio clips, inspector |
 | Tracks shown | Play's own set (Show in score) | The edited track only | All, as rows |
 | Click on score | Seek, notes | Caret | (no score) |
-| Transport | Full: loop, speed, trainer, metronome, **Record** | Play from caret, stop, metronome, speed | Full, minus trainer; Record |
-| Practice mode (F11) | Yes | Switches to Play first | Switches to Play first |
+| Dock | Full: loop, speed, trainer, Click, **Record** | Play from caret, Click, speed | Full, minus trainer; Record |
+| Focus (F11) | Yes | Switches to Play first | Switches to Play first |
 | Undo (Ctrl+Z) | Claude-change toast only | Song edits (as today) | Audio edits (offsets, trims, takes) |
 | Phone / small screen | Yes | Hidden (as today) | Read-only list (mixer + active take) |
 
@@ -69,7 +69,7 @@ Today's Backing view, grown:
 - **Toolbar:** *Import audio…*, *Record* (armed track), *Input…* popover (device, channel, level meter, latency offset and *Calibrate…*, tuner), zoom, snap, export stems/mix.
 - Drop audio anywhere in the app: it lands in Tracks as a clip (as now).
 
-**Recording.** You need the score in front of you while you record, so Record stays reachable from **Play**: the transport's Record button (Shift+R) records the armed track while the score plays, with the count-in and punch-in as today. A small strip above the transport shows the level and *Recording · Lead · take 4*. The take then shows up in Tracks. The side Record panel is removed; its setup moves to the Input popover, its take list to Tracks. `R` opens Tracks; Shift+R records from Play or Tracks.
+**Recording.** You need the score in front of you while you record, so Record stays reachable from **Play**: the dock's Record button (Shift+R) records the armed track while the score plays, with the count-in and punch-in as today. Its place in the dock then has **Stop** with the take's length, and the level beside it. The take then shows up in Tracks. The side Record panel is removed; its setup moves to the Input popover, its take list to Tracks. `R` opens Tracks; Shift+R records from Play or Tracks.
 
 **Mixer.** Full mixer controls live in Tracks. Play keeps a compact **Mix** popover (mute, solo, volume, *Show in score*, ★) for quick changes mid-practice, renamed from *Tracks* so it doesn't clash with the tab. Pan, reverb, sound and take choice are Tracks only.
 

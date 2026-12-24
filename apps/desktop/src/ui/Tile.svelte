@@ -20,7 +20,7 @@
   } = $props();
 </script>
 
-<button type="button" {...rest} class={['ghost', 'tile', { on, record }, cls]} aria-pressed={on}>
+<button type="button" {...rest} class={['ghost', 'tile', { on, record }, cls]} aria-pressed={'aria-expanded' in rest ? undefined : on}>
   <Icon {on} size={21} /><span>{@render children()}</span>
 </button>
 
@@ -33,8 +33,9 @@
     align-items: center;
     justify-content: center;
     gap: 4px;
-    width: 66px;
-    height: 58px;
+    /* The dock sets its own size in a small window. */
+    width: var(--tile, 66px);
+    height: var(--tile-high, 58px);
     padding: 0;
     border-radius: 12px;
     font-size: 12px;

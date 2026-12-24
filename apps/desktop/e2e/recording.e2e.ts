@@ -235,26 +235,46 @@ test('at other speeds the synth plays', async ({ page }) => {
   await expect(page.getByText('Takes play at 100 % speed only')).toBeVisible();
 });
 
-test('recording from Play shows a strip with Stop, and stays in Play (docs/27 M3)', async ({ page }) => {
+test('recording from Play turns Record into Stop, and stays in Play (docs/27 M3)', async ({ page }) => {
   await importSong(page);
-  await page.keyboard.press('Shift+R');
+  const record = page.locator('.transport').getByRole('button', { name: 'Record', exact: true });
+  await record.focus();
+  await page.keyboard.press('Enter');
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status)).toBe('recording');
   expect(await page.evaluate(() => (window as any).fretline.mode)).toBe('play');
   const strip = page.getByRole('group', { name: 'Recording' });
-  await expect(strip).toContainText('Recording ·');
+  const stop = strip.getByRole('button', { name: 'Stop' });
+  // The keyboard goes along with the button.
+  await expect(stop).toBeFocused();
+  await expect(page.getByRole('group', { name: 'Position' })).toContainText(/Recording \w/);
+  await expect(page.locator('.transport').getByRole('button', { name: /^(Record|Mix|Progress|Trainer|Mute me)/ })).toHaveCount(0);
   await expect(view(page)).toHaveCount(0);
-  await page.waitForTimeout(500);
-  // A message (the offer of better sounds, say) stays clear of the strip: a real click reaches Stop.
+  await expect(stop).toHaveText('Stop, 0:01');
+  // The take goes straight on, so a loop that is on says that it waits.
+  await page.evaluate(() => (window as any).fretline.setLoop(1, 2, true));
+  await expect(page.locator('button.loop')).toContainText('Waits while recording');
+  // Only Stop is red.
+  const red = await page.evaluate(() => {
+    const probe = document.body.appendChild(document.createElement('i'));
+    probe.style.color = 'var(--record)';
+    const record = getComputedStyle(probe).color;
+    probe.remove();
+    return [...document.querySelectorAll('body *')]
+      .filter((e) => e.checkVisibility() && [getComputedStyle(e).backgroundColor, getComputedStyle(e).color].includes(record))
+      .map((e) => e.textContent!.slice(0, 5));
+  });
+  expect(red).toEqual(['Stop,']);
+  // A message (the offer of better sounds, say) stays clear of the dock: a real click reaches Stop.
   await page.evaluate(() => (window as any).fretline.notify('A long message. '.repeat(6), { label: 'Download', run: () => {} }));
   await expect(page.locator('.toast')).toBeVisible();
-  // In a narrow window messages come from the top, at their own height.
   const wide = page.viewportSize()!;
   await page.setViewportSize({ width: 800, height: 700 });
   expect((await page.locator('.toast').boundingBox())!.height).toBeLessThan(120);
   await page.setViewportSize(wide);
-  await strip.getByRole('button', { name: 'Stop' }).click();
+  await stop.click();
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status), { timeout: 10_000 }).toBe('idle');
   await expect(strip).toHaveCount(0);
+  await expect(record).toBeFocused();
   expect(await page.evaluate(() => (window as any).fretline.rec.message)).toContain('saved');
   expect(await page.evaluate(() => (window as any).fretline.mode)).toBe('play');
   // What to do with it: the take is in Tracks.
@@ -267,6 +287,23 @@ test('recording from Play shows a strip with Stop, and stays in Play (docs/27 M3
   const panel = await page.locator('.take-inspector').boundingBox();
   const bar = await page.locator('.play').boundingBox();
   expect(panel!.y + panel!.height).toBeLessThan(bar!.y);
+});
+
+test('a take that ends by itself in Play says what became of it: a lost input, a jump', async ({ page }) => {
+  await importSong(page);
+  const start = async () => {
+    await page.keyboard.press('Shift+R');
+    await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status)).toBe('recording');
+    await page.waitForTimeout(900);
+  };
+  await start();
+  await page.evaluate(() => (window as any).fretline.rec.onFault({ kind: 'deviceLost', message: 'gone', atMs: 0 }));
+  await expect(page.locator('.toast')).toContainText(/was disconnected, so the recording stopped there\. Take 1 saved/);
+  await page.evaluate(() => (window as any).fretline.dismissToast());
+  await start();
+  await page.keyboard.press('Space');
+  await expect(page.locator('.toast')).toContainText('Take 2 saved');
+  await expect(page.locator('.toast').getByRole('button', { name: 'Show in Tracks' })).toBeVisible();
 });
 
 test('punch-in replaces the loop range in a new take', async ({ page }) => {

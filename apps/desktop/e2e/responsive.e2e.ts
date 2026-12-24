@@ -84,13 +84,13 @@ for (const size of SIZES) {
     const phone = size.name.startsWith('phone');
     const narrow = size.width < 1100;
 
-    test('player, library drawer and panels fit', async ({ page }) => {
+    test('player, songs drawer and panels fit', async ({ page }) => {
       await open(page);
       expect(await problems(page, size.touch)).toEqual([]);
-      for (const name of ['Play', 'Stop'])
+      for (const name of ['Play', 'Back to the start'])
         await expect(page.locator('.transport').getByRole('button', { name, exact: true })).toBeInViewport();
 
-      // Phone: play, stop, loop and speed share one line.
+      // Phone: play, back to the start, loop and speed share one line.
       if (size.width < 600) {
         const tops = await page.locator('.transport').evaluate((t) =>
           ['.play', '.loop', '.speed'].map((s) => {
@@ -101,7 +101,7 @@ for (const size of SIZES) {
         expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(2);
       }
 
-      // The widest transport: an imported song (it records stats) with a loop on adds the pass counter and grades.
+      // The widest transport: an imported song (it records stats) with a loop on asks how each pass went.
       await page.evaluate(async (song) => {
         const app = (window as any).fretline;
         await app.importFiles([new File([song], 'loop-test.json')]);
@@ -112,16 +112,18 @@ for (const size of SIZES) {
       await page.evaluate(() => {
         const app = (window as any).fretline;
         app.setLoop(0, 1, true);
+        app.passCount = 4;
+        app.awaitingGrade = true;
         app.toast = null;
       });
-      if (!phone) await expect(page.locator('.transport .grade').first()).toBeVisible();
+      if (!phone) await expect(page.locator('.transport').getByRole('button', { name: 'Again' })).toBeVisible();
       expect(await problems(page, size.touch)).toEqual([]);
 
       if (narrow) {
-        await page.getByRole('button', { name: 'Library', exact: true }).click();
+        await page.getByRole('button', { name: 'Songs', exact: true }).click();
         await expect(page.locator('.library')).toBeVisible();
         expect(await problems(page, size.touch)).toEqual([]);
-        await page.getByRole('button', { name: 'Close library' }).click({ position: { x: size.width - 10, y: 10 } });
+        await page.getByRole('button', { name: 'Close the songs' }).click({ position: { x: size.width - 10, y: 10 } });
         await expect(page.locator('.library')).toHaveCount(0);
       }
 

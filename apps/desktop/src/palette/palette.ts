@@ -5,7 +5,8 @@
 import { fuzzyScore } from '../library/library.ts';
 
 export type PaletteItem =
-  | { kind: 'action'; id: string; label: string; hint?: string }
+  /** `also`: an older name it is found by. */
+  | { kind: 'action'; id: string; label: string; hint?: string; also?: string }
   | { kind: 'song'; id: string; label: string; hint?: string }
   | { kind: 'section'; id: number; label: string; hint?: string }
   /** An editor command (index into EDIT_PALETTE), listed only in Edit mode. */
@@ -21,7 +22,11 @@ export const PALETTE_LIMIT = 30;
 export function rankPalette(query: string, items: PaletteItem[], limit = PALETTE_LIMIT): PaletteItem[] {
   const q = query.trim();
   return items
-    .map((item, i) => ({ item, i, s: q ? fuzzyScore(q, `${item.label} ${item.hint ?? ''}`) : 0 }))
+    .map((item, i) => ({
+      item,
+      i,
+      s: q ? fuzzyScore(q, `${item.label} ${item.hint ?? ''} ${'also' in item ? (item.also ?? '') : ''}`) : 0,
+    }))
     .filter((r) => r.s >= 0)
     .sort((a, b) => b.s - a.s || KIND_ORDER[a.item.kind] - KIND_ORDER[b.item.kind] || a.i - b.i)
     .slice(0, limit)

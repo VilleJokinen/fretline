@@ -473,9 +473,12 @@ describe('the input fails', () => {
     t.spools.set('TR', spool('song', 'TR'));
     (t.rec as unknown as { run: unknown }).run = run;
     t.rec.status = 'recording';
+    let ended = 0;
+    t.rec.onEnded = () => ended++;
     t.fault({ kind: 'deviceLost', message: 'gone', atMs: 0 });
     await Bun.sleep(50);
     expect(t.rec.status as string).toBe('idle');
+    expect(ended).toBe(1);
     expect(t.rec.message).toContain('“Zoom G2X Four” was disconnected, so the recording stopped there.');
     expect(t.rec.message).toContain('Take 1 saved');
     const saved = parseTakes(new TextDecoder().decode(t.files.get('song/takes.json'))).tracks['#0']!;

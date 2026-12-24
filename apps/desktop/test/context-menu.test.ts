@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { clampPosition, isMenuKey, keepsNativeMenu, step, tidy, typeahead, type MenuItem } from '../src/menus/menu.ts';
-import { libraryBackgroundMenu, songRowMenu, type LibraryMenuHost } from '../src/menus/library.ts';
+import { clampPosition, hangFrom, isMenuKey, keepsNativeMenu, step, tidy, typeahead, type MenuItem } from '../src/menus/menu.ts';
+import { libraryBackgroundMenu, shareMenu, songRowMenu, type LibraryMenuHost } from '../src/menus/library.ts';
 import { parseTagInput, type SongEntry } from '../src/library/library.ts';
 import { editCommandFor } from '../src/editor/keys.ts';
 import { editBarMenu, editNoteMenu, editRow, type EditMenuHost } from '../src/menus/edit.ts';
@@ -36,6 +36,14 @@ describe('menu model', () => {
     expect(clampPosition(10, 10, 100, 50, 800, 600)).toEqual({ left: 10, top: 10 });
     expect(clampPosition(790, 590, 100, 50, 800, 600)).toEqual({ left: 690, top: 540 });
     expect(clampPosition(5, 5, 900, 700, 800, 600)).toEqual({ left: 4, top: 4 });
+  });
+
+  test('a menu hangs under its button, and over it or from its right edge where there is no room', () => {
+    const button = (left: number, top: number) => ({ left, top, right: left + 60, bottom: top + 30 });
+    expect(hangFrom(button(10, 10), 100, 50, 800, 600)).toEqual({ left: 10, top: 46 });
+    expect(hangFrom(button(730, 10), 100, 50, 800, 600)).toEqual({ left: 690, top: 46 });
+    expect(hangFrom(button(10, 560), 100, 50, 800, 600)).toEqual({ left: 10, top: 504 });
+    expect(hangFrom(button(10, 10), 900, 700, 800, 600)).toEqual({ left: 4, top: 4 });
   });
 
   test('native menu is kept for text fields and contentEditable, not for buttons', () => {
@@ -116,6 +124,9 @@ describe('library menus', () => {
     expect(labels(items)).toEqual(['Open', 'Make a copy to edit', 'Hide demo songs']);
     run(items, 'Hide demo songs');
     expect(h.calls).toEqual(['examples false']);
+    // In the top bar, only while the list it is about is there.
+    expect(labels(songRowMenu(h, demo, { leave: '', list: false }))).toEqual(['Make a copy to edit']);
+    expect(labels(songRowMenu(h, demo, { leave: '', list: true }))).toEqual(['Make a copy to edit', 'Hide demo songs']);
   });
 
   test('every song can be exported: own songs of any format, demos and shared songs', () => {
@@ -131,6 +142,29 @@ describe('library menus', () => {
     expect(labels(items)).toEqual(['Open', 'Copy invite link', 'Make a copy in my library', 'Leave shared song…']);
     run(items, 'Leave shared song…');
     expect(h.calls).toEqual(['leave s']);
+  });
+
+  test('from the name in the top bar: no Open, and leaving is a second step that says what it does', () => {
+    const h = host();
+    expect(labels(songRowMenu(h, entry({}), { leave: '', list: false }))).toEqual(['Rename…', 'Make shared', 'Remove from library']);
+    const items = songRowMenu(h, entry({ id: 's', source: 'shared' }), { leave: 'Leave the band (2 songs)', list: false });
+    expect(labels(items)).toEqual(['Copy invite link', 'Make a copy in my library', 'Leave shared song…']);
+    const leave = items.at(-1)!;
+    expect(h.calls).toEqual([]);
+    run(leave.kind === 'submenu' ? leave.items : [], 'Leave the band (2 songs)');
+    expect(h.calls).toEqual(['leave s']);
+  });
+
+  test('Share: with the band, as a file, for another app; one that can’t be used says what to do first', () => {
+    const h = host({ openShare: () => {}, openExport: () => {} });
+    const ways = (e: SongEntry) => shareMenu(h, e).map((i) => (i.kind === 'action' ? [i.label, i.disabled ?? 'yes'] : []));
+    expect(ways(entry({}))).toEqual([['With your band', 'yes'], ['As a file', 'yes'], ['For another app', 'yes']]); // prettier-ignore
+    expect(ways(entry({ source: 'shared' }))).toEqual([['With your band', 'yes'], ['As a file', 'make a copy first'], ['For another app', 'yes']]); // prettier-ignore
+    expect(ways(entry({ source: 'builtin' }))).toEqual([['With your band', 'make a copy first'], ['As a file', 'make a copy first'], ['For another app', 'yes']]); // prettier-ignore
+    expect(ways(entry({ format: 'gp' }))).toEqual([['With your band', 'edit it once first'], ['As a file', 'yes'], ['For another app', 'yes']]); // prettier-ignore
+    run(shareMenu(h, entry({ id: 'a' })), 'With your band');
+    run(shareMenu(h, entry({ id: 's', source: 'shared' })), 'With your band');
+    expect(h.calls).toEqual(['share-online a', 'invite s']);
   });
 
   test('background menu: import, optional new song, sort radios, example toggle', () => {

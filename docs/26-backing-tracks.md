@@ -2,7 +2,7 @@
 
 Status: **B0–B7 done** (decode, import and storage, playback, the Backing view, alignment, export, bundles, browser build). Next: stretch / slowed practice (needs a time-stretcher). Mock: the project's backing-track mock (2026-12-18).
 
-Import your own audio (a song, a stem, a loop), line it up with the tab, and play it with the tab, your takes and the metronome.
+Import your own audio (a song, a stem, a loop), line it up with the tab, and play it with the tab, your takes and the click.
 
 ## Decisions (Ville, 2026-12-18)
 
