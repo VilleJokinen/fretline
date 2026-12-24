@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { App } from '../app.svelte.ts';
-  import { sectionLabel } from '../player/timeline.ts';
+  import { loopName } from '../player/timeline.ts';
+  import { partVar } from '../theme/partColor.ts';
   import SectionBar from './SectionBar.svelte';
   import Tracks from './Tracks.svelte';
   import { passesToNext } from '../practice/speedTrainer.ts';
@@ -38,16 +39,11 @@
   });
 
   const tl = $derived(app.score ? app.timeline : null);
-  // The loop button names what it loops: a section, or a bar range. Off, it says "Loop" first: what a press does.
-  const loopName = $derived.by(() => {
-    const l = app.loop;
-    if (!l || !tl) return null;
-    const a = tl.bars[l.firstBar];
-    const s = a && a.sectionIndex >= 0 ? tl.sections[a.sectionIndex] : undefined;
-    const bars = l.firstBar === l.lastBar ? `bar ${l.firstBar + 1}` : `bars ${l.firstBar + 1}–${l.lastBar + 1}`;
-    if (s && s.firstBar === l.firstBar && s.firstBar + s.repeatBars - 1 === l.lastBar) return { name: sectionLabel(tl, a!.sectionIndex), bars };
-    return { name: bars.replace(/^b/, 'B'), bars: null };
-  });
+  // The loop button names what it loops, in the part's colour; in ink when that is more than one part, or none. Off, it
+  // says "Loop" first: what a press does.
+  const picked = $derived(app.loop && tl ? loopName(tl, app.loop.firstBar, app.loop.lastBar) : null);
+  const looping = $derived(!!app.loop?.enabled);
+  const paint = $derived(looping && picked ? app.partColors[picked.sectionIndex] : null);
 
   const trainerLabel = $derived.by(() => {
     const t = app.trainer;
@@ -87,14 +83,32 @@
     <div class="sep"></div>
 
     <!-- On a phone only play, stop, loop and speed stay; `.extra` is in the overflow menu (PhoneMenu). -->
-    <div class="cluster c-loop">
-    <span class="cap">Loop &amp; speed</span>
-    <div class="group inner">
-    <button class="loop" class:on={app.loop?.enabled} aria-pressed={!!app.loop?.enabled} onclick={() => app.toggleLoop()} title={tip('Toggle loop', 'loopToggle')} disabled={!app.score}>
-      <Repeat size={18} />
-      <span class="clip name">{#if loopName && app.loop?.enabled}{loopName.name}{#if loopName.bars}<span class="long">{` · ${loopName.bars}`}</span>{/if}{:else}Loop{#if loopName}<span class="picked">{` ${loopName.name.replace(/^Bar/, 'bar')}`}</span>{/if}{/if}</span>
+    <div class="c-loop">
+    <button
+      class="loop"
+      class:looping
+      class:ink={looping && !paint}
+      style:--paint={paint && `var(${partVar(paint)})`}
+      aria-pressed={looping}
+      onclick={() => app.toggleLoop()}
+      title={tip('Toggle loop', 'loopToggle')}
+      disabled={!app.score}
+    >
+      <Repeat size={21} />
+      <span class="words">
+        {#if looping && picked}
+          <span class="clip name">{picked.name}</span>
+          <span class="clip sub"><span class="long">Looping </span>{picked.bars ?? 'these bars'}</span>
+        {:else}
+          <span class="name">Loop</span>
+          <span class="clip sub">{picked?.name ?? 'Click a section above'}</span>
+        {/if}
+      </span>
     </button>
 
+    <div class="cluster">
+    <span class="cap">Speed</span>
+    <div class="group inner">
     <div class="group speed" role="group" aria-label="Speed" title="Speed (↑/↓ ±5 %, Shift ±1 %)">
       <button class="ghost" onclick={() => app.setSpeed(app.speed - 0.05)} aria-label="Slower"><Minus size={14} /></button>
       <span class="value"><strong>{Math.round(app.speed * 100)} %</strong> <small>{app.effectiveBpm() || '–'} BPM</small></span>
@@ -104,6 +118,7 @@
     <button class="extra" class:on={!!app.trainer} aria-pressed={!!app.trainer} onclick={() => app.toggleTrainer()} title={trainerTip} disabled={!app.score}>
       Trainer{#if trainerLabel}<span class="long">{` ${trainerLabel}`}</span>{/if}
     </button>
+    </div>
     </div>
     </div>
 
@@ -237,8 +252,9 @@
   .live {
     color: var(--record);
   }
+  /* The map has 10 px around it, for the playhead, the frame and bandmates that stand out of it. */
   .transport {
-    padding: 8px 12px 10px;
+    padding: 10px 10px;
     background: var(--frame);
   }
   .row {
@@ -287,14 +303,54 @@
   .tall {
     height: 36px;
   }
+  .c-loop {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+  }
   /* A fixed width, so selecting a part (the label grows from "Loop" to its name) doesn't shift the
      controls after it. */
   .loop {
     display: flex;
     align-items: center;
-    justify-content: center;
-    gap: 6px;
+    gap: 11px;
     width: 200px;
+    height: 52px;
+    padding: 0 13px;
+    border-radius: 12px;
+    text-align: left;
+  }
+  .loop.looping,
+  .loop.looping:hover:not(:disabled) {
+    background: var(--paint);
+    color: var(--on-paint);
+  }
+  .loop.ink,
+  .loop.ink:hover:not(:disabled) {
+    background: var(--ink);
+    color: var(--on-ink);
+  }
+  .words {
+    display: grid;
+    min-width: 0;
+    line-height: 1.2;
+  }
+  .loop .name {
+    font-size: 15px;
+    font-weight: 700;
+  }
+  .sub {
+    color: var(--dim);
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+  .looping .sub {
+    color: inherit;
+  }
+  /* "Bars 3–6" where there is no room for "Looping bars 3–6". */
+  .sub::first-letter {
+    text-transform: uppercase;
   }
   /* Long section names must not push the dock onto a second line mid-practice. */
   .clip {
@@ -409,7 +465,7 @@
     }
   }
   :global(.app.phone) .transport {
-    padding: 6px 8px max(8px, env(safe-area-inset-bottom));
+    padding: 10px 8px max(8px, env(safe-area-inset-bottom));
   }
   :global(.app.phone) .row {
     justify-content: space-between;
@@ -428,12 +484,13 @@
   :global(.app.phone) .secondary,
   :global(.app.phone) .secondary .group,
   :global(.app.phone) .c-play,
-  :global(.app.phone) .c-loop {
+  :global(.app.phone) .c-loop,
+  :global(.app.phone) .c-loop .cluster {
     display: contents;
   }
   :global(.app.phone) .c-loop .group.inner {
     display: flex;
-    flex: 1 1 auto;
+    flex: none;
     min-width: 0;
     gap: 6px;
   }
@@ -445,9 +502,12 @@
     flex: 1 1 44px;
     justify-content: center;
     width: auto;
+    height: 48px;
     min-width: 44px;
+    padding: 0 10px;
+    gap: 8px;
   }
-  :global(.app.phone) .picked {
+  :global(.app.phone) .loop .long {
     display: none;
   }
   :global(.app.phone) .clip {
@@ -463,7 +523,7 @@
     font-size: 12.5px;
   }
   @media (max-width: 359px) {
-    :global(.app.phone) .name {
+    :global(.app.phone) .words {
       display: none;
     }
     :global(.app.phone) .row {
@@ -498,7 +558,7 @@
       display: none;
     }
     .loop {
-      width: 140px;
+      width: 150px;
     }
   }
 </style>

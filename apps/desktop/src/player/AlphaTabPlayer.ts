@@ -170,9 +170,10 @@ export interface Rect {
 }
 
 export interface CursorPos {
+  /** Between the beat's notes and the next beat's, by how much of the beat has been played. */
   x: number;
-  y: number;
-  h: number;
+  /** The drawn beat being played: another object when the beat or the drawing changes. For {@link AlphaTabPlayer.beatBox}. */
+  beat: alphaTab.rendering.BeatBounds;
   /** Written bar index the cursor is in. */
   masterBarIndex: number;
 }
@@ -244,6 +245,9 @@ function fonts() {
 
 // The highway view is drawn over a horizontal score: alphaTab keeps rendering underneath for playback and the cursor clock.
 const layoutOf = (view: ViewMode) => (view === 'page' ? alphaTab.LayoutMode.Page : alphaTab.LayoutMode.Horizontal);
+
+/** The box around the beat being played, at 100 % zoom: px above and below the staff, width, and least half width. */
+const BEAT_BOX = { above: 8, below: 10, width: 27, least: 7 } as const;
 
 /** Seeking by tick goes through ms and back; the reported tick can be off by a little. */
 const RESTORE_TOLERANCE_TICKS = 10;
@@ -1022,7 +1026,6 @@ export class AlphaTabPlayer {
     const bb = bounds.findBeat(found.beat);
     if (!bb) return null;
     const mbb = bb.barBounds.masterBarBounds;
-    const line = mbb.visualBounds;
     const startX = bb.onNotesX;
     // found.start/end are absolute ticks; found.beatLookup.start/end are relative to the bar.
     const frac = interpolationFraction(tick, found.start, found.end);
@@ -1034,10 +1037,50 @@ export class AlphaTabPlayer {
     }
     return {
       x: startX + (endX - startX) * frac,
-      y: line.y,
-      h: line.h,
+      beat: bb,
       masterBarIndex: found.masterBar.masterBar.index,
     };
+  }
+
+  /**
+   * The box around the notes of a beat: from a little above the first staff shown to a little below the last, and over
+   * notes on ledger lines too. Not over the notes beside it, however close they are.
+   */
+  beatBox(beat: alphaTab.rendering.BeatBounds): Rect {
+    const scale = this.api.settings.display.scale;
+    const staves = beat.barBounds.masterBarBounds.bars;
+    const x = beat.onNotesX;
+    let top = Infinity;
+    let bottom = -Infinity;
+    let room = Infinity;
+    for (const staff of staves) {
+      const { y, h } = staff.realBounds;
+      top = Math.min(top, y - BEAT_BOX.above * scale);
+      bottom = Math.max(bottom, y + h + BEAT_BOX.below * scale);
+      const { isPercussion, showTablature } = staff.bar.staff;
+      for (const b of staff.beats) {
+        const away = Math.abs(b.onNotesX - x);
+        if (away > 1) room = Math.min(room, away);
+        else if (!showTablature || isPercussion)
+          for (const n of b.beat.notes) {
+            // Cymbals are drawn on a line above the drum staff.
+            const at = y + ((isPercussion ? -2 : staffLineOf(n)) * h) / 8;
+            top = Math.min(top, at - h / 8 - 3 * scale);
+            bottom = Math.max(bottom, at + h / 8 + 3 * scale);
+          }
+      }
+    }
+    const half = Math.max(BEAT_BOX.least, Math.min(BEAT_BOX.width / 2, room / scale - BEAT_BOX.least)) * scale;
+    return { x: x - half, y: top, w: half * 2, h: bottom - top };
+  }
+
+  /** The written bars a part starts on, with the text the score draws there. */
+  sectionStarts(): { bar: number; text: string }[] {
+    return (this.api.score?.masterBars ?? []).flatMap(({ index, section }) =>
+      section?.text || section?.marker
+        ? [{ bar: index, text: (section.marker ? `[${section.marker}] ${section.text}` : section.text).trim() }]
+        : [],
+    );
   }
 
   // ── Audio export (docs/16#export) ──────────────────────────────────────
@@ -1456,6 +1499,15 @@ const NATURAL_SEMITONE = [0, 2, 4, 5, 7, 9, 11];
 const diatonic = (midi: number) => Math.floor(midi / 12) * 7 + NATURAL_STEP[midi % 12]!;
 /** F5, the treble clef's top line: keys tracks are written in treble clef (to-alphatex writes no clef). */
 const TREBLE_TOP = diatonic(77);
+
+/** A clef's top line, as a diatonic index. Without one on the list: treble. */
+const CLEF_TOP = new Map([
+  [alphaTab.model.Clef.F4, diatonic(57)],
+  [alphaTab.model.Clef.C3, diatonic(67)],
+  [alphaTab.model.Clef.C4, diatonic(64)],
+]);
+/** Staff position of a note in standard notation. */
+const staffLineOf = (n: alphaTab.model.Note) => (CLEF_TOP.get(n.beat.voice.bar.clef) ?? TREBLE_TOP) - diatonic(n.displayValue);
 
 /** Staff position of a keys row (row 1 = C8, see song-core rowPitch). */
 export const keyStaffLine = (row: number): number => TREBLE_TOP - diatonic(rowPitch(row));

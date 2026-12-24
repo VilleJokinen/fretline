@@ -5,6 +5,7 @@ import type { Song, Track } from '../schema.ts';
 import { barUnits, beatUnits, restValuesFor } from '../timing.ts';
 import { EditError, type Caret } from './types.ts';
 import { DRUM_LANES } from '../constants.ts';
+import { partName, sectionRanges } from '../sections.ts';
 import { KEYS_RANGE } from '../tuning.ts';
 
 const memo = new WeakMap<Song, ExpandedBar[]>();
@@ -17,6 +18,15 @@ export function writtenBars(song: Song): ExpandedBar[] {
   let bars = memo.get(song);
   if (!bars) memo.set(song, (bars = expand(song, { unrollRepeats: false }).bars));
   return bars;
+}
+
+/** The part a written bar is in, named as on the map: "Verse 2". Empty outside every part. */
+export function partNameAt(song: Song, bar: number): string {
+  const parts = sectionRanges(writtenBars(song).map((b) => (b.sectionStart ? b.sectionName : null)));
+  return partName(
+    parts,
+    parts.findIndex((p) => bar >= p.firstBar && bar <= p.lastBar),
+  );
 }
 
 export interface Located {

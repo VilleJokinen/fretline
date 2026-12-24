@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import type { App } from '../app.svelte.ts';
+  import { sectionLabel } from '../player/timeline.ts';
   import { focusAfterDialog } from '../platform/focus.ts';
 
   /** onDone: the user looped a part at another speed (the hint is turned off for good, but stays up to say so). */
@@ -8,7 +9,7 @@
   const keep = (e: MouseEvent) => e.preventDefault();
 
   // One step at a time, following what the user has done so far.
-  const section = $derived(app.timeline?.sections[1] ?? app.timeline?.sections[0]);
+  const section = $derived(app.timeline && (sectionLabel(app.timeline, 1) || sectionLabel(app.timeline, 0)));
   const step = $derived(!app.loop ? 'pick' : !app.loop.enabled ? 'loop' : app.speed === 1 && !app.trainer ? 'speed' : 'done');
 
   // Looped a part at another speed once: the hint has done its job, for good.
@@ -28,7 +29,7 @@
   {#if step === 'pick'}
     <span
       ><b>Practise a part:</b>
-      {phone ? 'tap' : 'click'} a section at the bottom{section ? ` (like ${section.name})` : ''}{phone ? '.' : ', or drag across bars in the tab.'}</span
+      {phone ? 'tap' : 'click'} a section at the bottom{section ? ` (like ${section})` : ''}{phone ? '.' : ', or drag across bars in the tab.'}</span
     >
   {:else if step === 'loop'}
     <!-- Already playing: Space would pause it. -->

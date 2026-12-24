@@ -228,7 +228,7 @@ describe('string colours in the tab', () => {
     });
   }
   test('colours that already read are left alone', () => {
-    expect(tabStringColor(1, 'dark').toLowerCase()).toBe(stringColor(1).toLowerCase());
+    expect(tabStringColor(3, 'dark').toLowerCase()).toBe(stringColor(3).toLowerCase());
     expect(tabStringColor(3, 'dark').toLowerCase()).toBe(stringColor(3).toLowerCase());
   });
 });

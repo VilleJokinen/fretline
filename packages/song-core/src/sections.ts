@@ -7,7 +7,7 @@ export interface SectionRange {
   /** Played bar indices, inclusive, over all passes. */
   firstBar: number;
   lastBar: number;
-  /** Which occurrence of this name this is (1-based), for labels like "Riff (2)". */
+  /** Which occurrence of this name this is (1-based), for labels like "Riff 2" ({@link partName}). */
   occurrence: number;
   /** Back-to-back repeats of the same section (a "Riff ×4") are one range with several repeats. */
   repeats: number;
@@ -38,6 +38,25 @@ export function sectionRanges(starts: readonly (string | null)[]): SectionRange[
   if (last) last.lastBar = starts.length - 1;
   for (const sec of sections) if (sec.repeats === 1) sec.repeatBars = sec.lastBar - sec.firstBar + 1;
   return sections;
+}
+
+/**
+ * What a part is called, everywhere a part is named: "Bridge" when the song has one, else "Verse 2" for the second
+ * verse. Where that would read as another name ("Verse 1 2", or a part written as "Verse 2") it is "Verse 1 (2)".
+ */
+export function partName(sections: readonly SectionRange[], index: number): string {
+  const s = sections[index];
+  if (!s) return '';
+  const same = sections.filter((x) => x.name === s.name).length;
+  if (same < 2) return s.name;
+  const taken = /\d\s*$/.test(s.name) || sections.some((x) => x.name !== s.name && x.name.startsWith(s.name) && /^\s\d+$/.test(x.name.slice(s.name.length)));
+  return taken ? `${s.name} (${s.occurrence})` : `${s.name} ${s.occurrence}`;
+}
+
+/** {@link partName} with how often the part is played in a row: "Riff ×4". */
+export function partLabel(sections: readonly SectionRange[], index: number): string {
+  const s = sections[index];
+  return s && s.repeats > 1 ? `${partName(sections, index)} ×${s.repeats}` : partName(sections, index);
 }
 
 /** One stretch of the section map: a section, or the unmarked bars before the first one (`sectionIndex` -1). */

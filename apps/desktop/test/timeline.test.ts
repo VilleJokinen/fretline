@@ -94,9 +94,9 @@ describe('timeline', () => {
       ['Verse', 4, 5, 1, 2],
       ['Riff', 6, 6, 1, 1],
     ]);
-    expect(sectionLabel(tl, 1)).toBe('Riff (1) ×3');
+    expect(sectionLabel(tl, 1)).toBe('Riff 1 ×3');
     expect(sectionLabel(tl, 2)).toBe('Verse');
-    expect(sectionLabel(tl, 3)).toBe('Riff (2)');
+    expect(sectionLabel(tl, 3)).toBe('Riff 2');
     expect(sectionRepeat(tl, 2)).toEqual({ repeat: 2, of: 3 });
     expect(sectionRepeat(tl, 5)).toBeNull();
     expect(tl.bars[5]!.sectionIndex).toBe(2);

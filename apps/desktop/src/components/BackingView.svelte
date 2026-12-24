@@ -9,7 +9,7 @@
   import { BACKING_EXTS, clipSpan, formatBytes, formatDuration, GAIN_RANGE, playedLength, type Clip } from '../backing/clips.ts';
   import { computePeaks, type Peaks } from '../backing/backend.ts';
   import { fitZoom, gridLines, LEAD_MS, msToX, peakRange, xToMs, ZOOM_RANGE, type Scale } from '../backing/scale.ts';
-  import { msToTick } from '../player/timeline.ts';
+  import { msToTick, sectionLabel } from '../player/timeline.ts';
   import { OFFSET_RANGE, TAKE_RATE, type Take } from '../recording/takes.ts';
   import { contextMenu } from '../menus/trigger.ts';
   import { takeMenu, type TakeMenuHost } from '../menus/recording.ts';
@@ -18,6 +18,7 @@
   import TakeInspector from './TakeInspector.svelte';
   import { isProblem } from '../recording/messages.ts';
   import RecordInput from './RecordInput.svelte';
+  import { partVar } from '../theme/partColor.ts';
   import { FONT, TRACK_COLORS } from '../theme/theme.ts';
   import { gridError, snapOffset, type SnapMode } from '../backing/align.ts';
   import ArrowClockwise from '../ui/icons/ArrowClockwise.svelte';
@@ -285,7 +286,7 @@
     const text = css('--ink');
     const dim = css('--dim');
     const border = css('--line');
-    const section = css('--section');
+    const onPaint = css('--on-paint');
     const danger = css('--danger');
     ctx.font = `500 12px ${FONT}`;
     ctx.textBaseline = 'middle';
@@ -296,14 +297,22 @@
     if (X(totalMs) < viewW) ctx.fillRect(X(totalMs), RULER_H, viewW - X(totalMs), lanesH);
 
     // Sections and the loop range in the ruler.
-    for (const s of t.sections) {
+    for (const [i, s] of t.sections.entries()) {
       const a = t.bars[s.firstBar];
       const b = t.bars[s.lastBar];
       if (!a || !b || b.endMs < fromMs || a.startMs > toMs) continue;
-      ctx.fillStyle = section;
-      ctx.fillRect(X(a.startMs) + 1, 2, X(b.endMs) - X(a.startMs) - 2, 16);
-      ctx.fillStyle = text;
-      ctx.fillText(s.occurrence > 1 ? `${s.name} (${s.occurrence})` : s.name, X(a.startMs) + 6, 10);
+      const x = X(a.startMs);
+      const w = Math.max(2, X(b.endMs) - x - 3);
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(x, 1, w, 17, 5);
+      ctx.clip();
+      ctx.fillStyle = css(partVar(app.partColors[i]));
+      ctx.fillRect(x, 1, w, 17);
+      ctx.fillStyle = onPaint;
+      ctx.font = `700 12px ${FONT}`;
+      ctx.fillText(sectionLabel(t, i), x + 7, 10);
+      ctx.restore();
     }
     const loop = app.loop;
     if (loop) {

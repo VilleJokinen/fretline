@@ -3,7 +3,7 @@ import { PlaybackClock } from '../src/player/clock.ts';
 import { BrowserStats, MemoryStats, StatsWriter, toLines } from '../src/practice/stats.ts';
 import { LocalTokens } from '../src/account/account.svelte.ts';
 import { LocalStore, mergeViewState } from '../src/settings/settings.ts';
-import { applyThemeCss, THEMES } from '../src/theme/theme.ts';
+import { applyThemeCss, PART_COLORS, PART_LINES, THEMES } from '../src/theme/theme.ts';
 
 /** Just enough of the Web Storage API. */
 class FakeStorage implements Storage {
@@ -193,8 +193,11 @@ describe('applyThemeCss', () => {
     applyThemeCss('light', root as unknown as HTMLElement);
     expect(root.dataset.theme).toBe('light');
     expect(root.style.colorScheme).toBe('light');
-    expect(props.size).toBe(Object.keys(THEMES.light).length);
-    expect(props.get('--next-bar-tint')).toBe(THEMES.light.nextBarTint);
+    // Every token, and the parts' colours as fills and as lines.
+    expect(props.size).toBe(Object.keys(THEMES.light).length + 2 * Object.keys(PART_COLORS.light).length);
+    expect(props.get('--wash-loop')).toBe(THEMES.light.washLoop);
+    expect(props.get('--part-blue')).toBe(PART_COLORS.light.blue);
+    expect(props.get('--part-line-blue')).toBe(PART_LINES.light.blue);
     expect(props.get('--page')).toBe(THEMES.light.page);
   });
 });

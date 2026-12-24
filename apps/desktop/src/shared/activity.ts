@@ -1,7 +1,7 @@
 // Band activity for the open shared song (docs/22): who changed it, recorded a take or wrote a note
 // lately, newest first, from what the app already has (editing sessions from the server's history,
 // the takes and notes lists). Also where a bandmate is working, in words.
-import { PROFILE_COLORS, writtenBars, writtenIndexesOf, type NoteInfo, type Song, type TakeInfo } from '@fretline/song-core';
+import { partNameAt, PROFILE_COLORS, writtenIndexesOf, type NoteInfo, type Song, type TakeInfo } from '@fretline/song-core';
 import type { HistorySession } from './client.ts';
 
 export interface Who {
@@ -81,11 +81,10 @@ export function ago(at: number, now = Date.now()): string {
   return new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 }
 
-/** Where a caret is, in words: "Verse, bar 5". */
+/** Where a caret is, in words: "Verse 2, bar 5", with the part named as on the map. */
 export function placeOf(song: Song, bar: number): string {
-  const b = writtenBars(song)[bar];
-  if (!b) return `bar ${bar + 1}`;
-  return b.sectionName ? `${b.sectionName}, bar ${bar + 1}` : `bar ${bar + 1}`;
+  const part = partNameAt(song, bar);
+  return part ? `${part}, bar ${bar + 1}` : `bar ${bar + 1}`;
 }
 
 /**

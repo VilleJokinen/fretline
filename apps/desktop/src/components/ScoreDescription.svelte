@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { App } from '../app.svelte.ts';
   import { barNotes, tuningWords } from '../player/describe.ts';
+  import { sectionLabel } from '../player/timeline.ts';
 
   // Read on demand (the score points at it), never announced: it changes with every bar.
   let { app, id }: { app: App; id: string } = $props();
@@ -20,7 +21,7 @@
     const bars = app.timeline?.bars;
     const bar = bars?.[app.bar];
     if (!app.score || !bars || !bar) return 'No song is open.';
-    const section = app.timeline?.sections[bar.sectionIndex]?.name;
+    const section = sectionLabel(app.timeline!, bar.sectionIndex);
     const parts = [app.score.title || app.current?.title || 'Untitled'];
     if (shown) parts.push(`Track: ${shown.name}${tuning.length ? `, tuned ${tuningWords(tuning)}` : ''}`);
     parts.push(`Bar ${app.bar + 1} of ${bars.length}${section ? `, section ${section}` : ''}`);

@@ -3,7 +3,9 @@
   import { onMount } from 'svelte';
   import type { App } from '../app.svelte.ts';
   import { rowCount, spans as selectionSpans, writtenIndexesOf, type NoteInfo } from '@fretline/song-core';
-  import { barIndexAtTick, msToTick } from '../player/timeline.ts';
+  import { barIndexAtTick, msToTick, sectionLabel } from '../player/timeline.ts';
+  import { partLineVar, partVar } from '../theme/partColor.ts';
+  import { Flags } from '../views/flags.ts';
   import { followScrollLeft } from '../views/follow.ts';
   import { contextMenu } from '../menus/trigger.ts';
   import { isMenuKey, keepsNativeMenu } from '../menus/menu.ts';
@@ -13,7 +15,8 @@
 
   let scroller: HTMLDivElement;
   let host: HTMLDivElement;
-  let cursorEl: HTMLDivElement;
+  let beatEl: HTMLDivElement;
+  let flagLayer: HTMLDivElement;
   let barEl: HTMLDivElement;
   let nextEl: HTMLDivElement;
   let loopLayer: HTMLDivElement;
@@ -29,6 +32,10 @@
   let horizontal = false;
   let reducedMotion = false;
   let forceRemeasure = true;
+  /** A loop is on: its bars are washed, and the next bar isn't. */
+  let looping = false;
+  /** Where the loop's wash is rounded, by written bar. */
+  let loopEdges = new Map<number, Edges>();
 
   $effect(() => {
     latency = app.autoLatencyMs + app.settings.audio.latencyOffsetMs;
@@ -49,30 +56,92 @@
     el.style.height = `${r.h}px`;
   }
 
-  // Loop range tint: one rectangle per written bar in the range.
+  /** Which ends of a bar's wash are the end of the whole wash in that row. */
+  interface Edges {
+    left: boolean;
+    right: boolean;
+  }
+
+  /** A bar's wash: its part's colour, a little lower than the row, round where the wash ends. */
+  function wash(el: HTMLElement, b: ReturnType<NonNullable<App['player']>['barBounds']>, bar: number, edges: Edges) {
+    if (!b) return place(el, null);
+    const [above, below] = [12 * app.zoom, 9 * app.zoom];
+    place(el, { x: b.bar.x, y: b.system.y + above, w: b.bar.w, h: b.system.h - above - below });
+    const [l, r] = [edges.left ? 8 : 0, edges.right ? 8 : 0];
+    el.style.borderRadius = `${l}px ${r}px ${r}px ${l}px`;
+    paint(el, bar);
+  }
+
+  /** The colour of the part a played bar is in. */
+  function paint(el: HTMLElement, bar: number) {
+    const color = app.partColors[app.timeline?.bars[bar]?.sectionIndex ?? -1];
+    el.style.setProperty('--paint', `var(${partVar(color)})`);
+    el.style.setProperty('--paint-line', `var(${partLineVar(color)})`);
+  }
+
+  // The loop: one wash per written bar in the range, each in its own part's colour. A range whose loop is off is a
+  // dashed line over its bars.
   $effect(() => {
     const loop = app.loop;
     void app.renderVersion;
     const tl = app.timeline;
     const p = app.player;
     loopLayer.replaceChildren();
+    loopEdges = new Map();
+    looping = !!loop?.enabled;
+    forceRemeasure = true;
     if (!loop || !tl || !p) return;
-    const seen = new Set<number>();
+    const played = new Map<number, number>();
     for (let i = loop.firstBar; i <= loop.lastBar; i++) {
       const mb = tl.bars[i]?.masterBarIndex;
-      if (mb === undefined || seen.has(mb)) continue;
-      seen.add(mb);
+      if (mb !== undefined && !played.has(mb)) played.set(mb, i);
+    }
+    const row = (mb: number) => (played.has(mb) ? p.barBounds(mb)?.system.y : undefined);
+    for (const [mb, bar] of played) {
       const b = p.barBounds(mb);
       if (!b) continue;
+      const edges = { left: row(mb - 1) !== b.system.y, right: row(mb + 1) !== b.system.y };
+      loopEdges.set(mb, edges);
       const el = document.createElement('div');
       el.className = loop.enabled ? 'loop' : 'loop off';
-      place(el, { x: b.bar.x, y: b.system.y, w: b.bar.w, h: b.system.h });
+      wash(el, b, bar, loop.enabled ? edges : { left: false, right: false });
       loopLayer.append(el);
     }
   });
 
+  // The flags: a part's name and colour where it starts, the same as on the map.
+  let flags = $state.raw<Flags | null>(null);
   $effect(() => {
     void app.renderVersion;
+    const p = app.player;
+    flags?.reset(app.score && p ? p.sectionStarts().map((s) => ({ ...s, bounds: () => p.barBounds(s.bar) })) : []);
+  });
+  /** The parts that start on each written bar: more than one where a repeat goes over several parts. */
+  const startsAt = $derived.by(() => {
+    const at = new Map<number, number[]>();
+    for (const b of app.timeline?.bars ?? []) {
+      if (!b.section) continue;
+      const list = at.get(b.masterBarIndex) ?? [];
+      if (!list.includes(b.sectionIndex)) at.set(b.masterBarIndex, [...list, b.sectionIndex]);
+    }
+    return at;
+  });
+  const several = $derived([...startsAt.values()].some((list) => list.length > 1));
+  // Such a flag names the time through that is playing, or the last one that was.
+  const playedPart = $derived(several ? (app.timeline?.bars[app.bar]?.sectionIndex ?? -1) : 0);
+  $effect(() => {
+    const tl = app.timeline;
+    const [at, now, colors] = [startsAt, playedPart, app.partColors];
+    flags?.name((bar) => {
+      const list = at.get(bar) ?? [];
+      const i = list.length > 1 ? (list.findLast((x) => x <= now) ?? list[0]!) : (list[0] ?? -1);
+      return { label: tl && i >= 0 ? sectionLabel(tl, i) : '', color: colors[i] ?? null };
+    });
+  });
+
+  $effect(() => {
+    void app.renderVersion;
+    void app.partColors;
     forceRemeasure = true;
   });
 
@@ -310,6 +379,7 @@
   }
 
   onMount(() => {
+    flags = new Flags(host, flagLayer);
     app.attach(host);
     void app.start();
 
@@ -317,36 +387,40 @@
     let lastBar = -1;
     let lastSystemY = -1;
     let lastFollowTick = -1;
+    let lastBeat: unknown = null;
 
+    const hide = () => {
+      lastBeat = null;
+      beatEl.style.display = 'none';
+    };
     const frame = () => {
       raf = requestAnimationFrame(frame);
       const tl = app.timeline;
       const p = app.player;
-      if (!tl || !p || !tl.bars.length) {
-        cursorEl.style.display = 'none';
-        return;
-      }
+      if (!tl || !p || !tl.bars.length) return hide();
       const ms = Math.max(0, app.clock.now() - (app.clock.isPlaying ? latency : 0));
       const tick = msToTick(tl, ms);
       const c = p.cursorAt(tick);
-      if (!c) {
-        cursorEl.style.display = 'none';
-        return;
+      if (!c) return hide();
+      // The box moves only when the beat does.
+      if (c.beat !== lastBeat) {
+        lastBeat = c.beat;
+        place(beatEl, p.beatBox(c.beat));
       }
-      cursorEl.style.display = 'block';
-      cursorEl.style.transform = `translate(${c.x}px, ${c.y}px)`;
-      cursorEl.style.height = `${c.h}px`;
 
       const bi = barIndexAtTick(tl, tick);
       if (bi !== lastBar || forceRemeasure) {
         forceRemeasure = false;
         lastBar = bi;
         if (app.bar !== bi) app.bar = bi;
-        const cur = p.barBounds(tl.bars[bi]!.masterBarIndex);
-        const nextBar = tl.bars[bi + 1];
-        const nxt = nextBar ? p.barBounds(nextBar.masterBarIndex) : null;
-        place(barEl, cur && { x: cur.bar.x, y: cur.system.y, w: cur.bar.w, h: cur.system.h });
-        place(nextEl, nxt && { x: nxt.bar.x, y: nxt.system.y, w: nxt.bar.w, h: nxt.system.h });
+        const at = tl.bars[bi]!.masterBarIndex;
+        const cur = p.barBounds(at);
+        const then = looping ? undefined : tl.bars[bi + 1]?.masterBarIndex;
+        const nxt = then === undefined ? null : p.barBounds(then);
+        const joined = !!nxt && then === at + 1 && nxt.system.y === cur?.system.y;
+        wash(barEl, cur, bi, (looping && loopEdges.get(at)) || { left: true, right: !joined });
+        wash(nextEl, then === at ? null : nxt, bi + 1, { left: !joined, right: true });
+        paint(beatEl, bi);
         if (cur && !horizontal && cur.system.y !== lastSystemY) {
           lastSystemY = cur.system.y;
           ensureVisible(cur.system);
@@ -366,6 +440,7 @@
     raf = requestAnimationFrame(frame);
     return () => {
       cancelAnimationFrame(raf);
+      flags?.destroy();
       app.player?.destroy();
     };
   });
@@ -379,7 +454,6 @@
 <div
   class="scroller"
   class:horizontal={app.view !== 'page'}
-  class:looping={app.loop?.enabled}
   class:editing={app.editing}
   class:centred={app.practiceMode}
   bind:this={scroller}
@@ -400,13 +474,14 @@
     <div class="layer" bind:this={loopLayer}></div>
     <div class="tint next" bind:this={nextEl}></div>
     <div class="tint current" bind:this={barEl}></div>
+    <div class="beat" bind:this={beatEl}></div>
     <div class="layer" bind:this={draftLayer} aria-hidden="true"></div>
     <div class="host" bind:this={host} aria-hidden="true"></div>
+    <div class="layer flags" bind:this={flagLayer} aria-hidden="true"></div>
     <div class="layer" bind:this={selectionLayer} aria-hidden="true"></div>
     <div class="layer flash" bind:this={flashLayer} aria-hidden="true"></div>
-    <div class="cursor" bind:this={cursorEl}></div>
     <div class="hover" bind:this={hoverEl} aria-hidden="true"></div>
-    <div class="layer" bind:this={bandLayer} aria-hidden="true"></div>
+    <div class="layer mates" bind:this={bandLayer} aria-hidden="true"></div>
     {#each noteMarks as m (m.key)}
       <button
         class="note-mark"
@@ -453,7 +528,7 @@
   }
   .layer,
   .tint,
-  .cursor,
+  .beat,
   .hover,
   .caret {
     position: absolute;
@@ -465,30 +540,49 @@
   .layer {
     inset: 0;
   }
+  /* The washes are solid, so they don't add up where they meet. */
   .tint {
     display: none;
-    border-radius: 3px;
-  }
-  /* The washes are solid, so they don't add up where they meet. The line over a looped bar shows above this one. */
-  .tint.current {
-    background: var(--bar-tint);
-  }
-  .looping .tint.current {
-    clip-path: inset(2px 0 0);
   }
   .tint.next {
-    background: var(--next-bar-tint);
+    background: color-mix(in oklab, var(--paint) var(--wash-loop), var(--page));
   }
-  /* Its bars are washed already, and the bar after it isn't next. */
-  .looping .tint.next {
-    visibility: hidden;
+  .tint.current {
+    background: color-mix(in oklab, var(--paint) var(--wash-bar), var(--page));
   }
   .layer :global(.loop) {
     position: absolute;
     top: 0;
     left: 0;
-    background: var(--loop-tint);
-    border-top: 2px solid var(--ink);
+    background: color-mix(in oklab, var(--paint) var(--wash-loop), var(--page));
+  }
+  .beat {
+    display: none;
+    box-sizing: border-box;
+    border: 2px solid var(--paint-line);
+    border-radius: 6px;
+    background: color-mix(in oklab, var(--paint) var(--wash-beat), var(--page));
+  }
+  /* Above the score's texts, below what the editor and bandmates mark. */
+  .layer.flags {
+    z-index: 1;
+    overflow: hidden;
+  }
+  .layer :global(.flag) {
+    position: absolute;
+    top: 0;
+    left: 0;
+    box-sizing: border-box;
+    padding: 0 0.7em;
+    border-radius: 5px;
+    color: var(--on-paint);
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .layer.mates {
+    z-index: 2;
   }
   .layer :global(.drafted) {
     position: absolute;
@@ -501,16 +595,8 @@
   }
   .layer :global(.loop.off) {
     background: none;
-    border-top-style: dashed;
+    border-top: 2px dashed var(--ink);
     opacity: 0.6;
-  }
-  .cursor {
-    display: none;
-    width: 3px;
-    margin-left: -1px;
-    background: var(--cursor);
-    border-radius: 2px;
-    z-index: 2;
   }
   .layer :global(.selection) {
     position: absolute;

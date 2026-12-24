@@ -39,6 +39,7 @@ import {
   DRUM_LANE_NAMES,
   keyAt,
   parsePitch,
+  partNameAt,
   writtenBars,
   newSong,
   validate,
@@ -154,6 +155,7 @@ import {
 } from './runtime/runtime.ts';
 import { runUpdate, shouldOffer, type UpdateBridge, type UpdateInfo, type UpdateProgress } from './runtime/updates.ts';
 import { actionFor, buildKeymap, type Action, type Keymap } from './shortcuts/shortcuts.ts';
+import { partColors } from './theme/partColor.ts';
 import { applyThemeCss, fontReady, rememberThemeChoice, resolveTheme } from './theme/theme.ts';
 import { trainerConfig, type SongPractice } from './practice/config.ts';
 import { passRange } from './practice/range.ts';
@@ -416,6 +418,8 @@ export class App {
   tracksOpen = $state(false);
   /** Bumped after every stats write, so the stats panel re-reads. */
   statsVersion = $state(0);
+  /** Bumped by each graded pass. */
+  gradedVersion = $state(0);
   passCount = $state(0);
   awaitingGrade = $state(false);
   lastGrade = $state<Grade | null>(null);
@@ -482,6 +486,8 @@ export class App {
   /** Outcomes of Claude's latest shared-song edits, for the shared song file (newest last). */
   claudeEdits = $state<{ id: string; ok: boolean; message: string; at: string; drafted?: true }[]>([]);
   timeline = $state.raw<Timeline | null>(null);
+  /** The colour of each of `timeline.sections`; whatever draws a part takes it from here (theme/partColor.ts). */
+  readonly partColors = $derived(partColors((this.timeline?.sections ?? []).map((s) => s.name)));
 
   private keymap: Keymap = buildKeymap();
   private playStartTick = 0;
@@ -2505,6 +2511,7 @@ export class App {
     if (!this.settings.practice.grading) return this.notify('Grading is off (Settings → Practice).');
     const done = this.recorder.grade(grade);
     if (!done) return this.notify('No loop pass to grade yet.');
+    this.gradedVersion++;
     this.feedTrainer([done]);
     this.applyTrainerStepEarly();
     this.syncPractice();
@@ -2591,6 +2598,21 @@ export class App {
     const { log, summary } = await this.stats.read(cur.id);
     const stats = aggregateStats(parseStatsLog(log), { summary: parseStatsSummary(summary) });
     return { ...stats, focus: practiceFocus(stats) };
+  }
+
+  /** The clean BPM of each part that has one, under the name the log has for the part. */
+  async loadCleanSpeeds(): Promise<Map<string, number>> {
+    const stats = await this.loadStats();
+    return new Map(stats?.sections.flatMap((s) => (s.maxCleanBpm ? [[s.section, s.maxCleanBpm] as const] : [])));
+  }
+
+  /** How close a part is to its own full speed in `loadCleanSpeeds`' answer, 1 = there; null without a clean run. */
+  cleanShare(clean: ReadonlyMap<string, number>, sectionIndex: number): number | null {
+    const tl = this.timeline;
+    const first = tl?.sections[sectionIndex]?.firstBar;
+    if (!tl || first === undefined || !clean.size) return null;
+    const bpm = clean.get(positionOf(tl, this.songSections, first)?.section ?? '');
+    return bpm ? bpm / tempoAtTick(tl, tl.bars[first]!.startTick) : null;
   }
 
   // ── Practice goals (docs/08#practice-goals) ───────────────────────────
@@ -4316,6 +4338,7 @@ export class App {
         text: at.beat.text,
         shared: sharedNote(song, at.bar.sectionId, at.beat.src.path, c.trackId),
         section: at.bar.sectionName,
+        part: partNameAt(song, at.bar.index),
         sectionBar: at.bar.sectionBar + 1,
         sectionBars: song.sections[at.bar.sectionIndex]?.bars.length ?? 1,
         tempo: at.bar.tempo,
@@ -4527,6 +4550,8 @@ export interface EditInfo {
   shared: string | null;
   section: string;
   /** 1-based bar in the section, and the section's bar count. */
+  /** The same, as the map names this place: "Verse 2". */
+  part: string;
   sectionBar: number;
   sectionBars: number;
   /** Tempo in effect, and the tempo change set on this bar, if any. */
