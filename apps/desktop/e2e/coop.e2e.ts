@@ -124,6 +124,18 @@ test('live edits converge', async () => {
   await toPlay(band);
 });
 
+test('the song list’s summary of a shared song follows a bandmate’s edits', async () => {
+  const bars = (p: Page) => app<number | null>(p, (a) => a.summaries.of(a.current.id)?.bars ?? null);
+  await expect.poll(() => bars(owner)).toBeGreaterThan(0);
+  const before = (await bars(owner))!;
+  await editTrack(band);
+  await app(band, (a) => a.runEdit({ kind: 'insertBar', where: 'after' }));
+  await expect.poll(() => bars(owner)).toBeGreaterThan(before);
+  await app(band, (a) => a.runEdit({ kind: 'undo' }));
+  await expect.poll(() => bars(owner)).toBe(before);
+  await toPlay(band);
+});
+
 test('a removed member keeps their last copy as a personal song', async () => {
   await joinWith(guest, await inviteLink(owner));
   await expect.poll(() => app(owner, (a) => a.shared.online.length)).toBe(3);

@@ -78,7 +78,7 @@ The seeds are the files in `packages/fixtures`, files the app writes from them, 
 
 | Where | What it damages |
 |---|---|
-| `apps/desktop/test/damaged/imports.targets.ts` | Guitar Pro (`.gp`, and noise behind a `.gp3`–`.gp5`, `.gpx` header), MusicXML and `.mxl`, alphaTex, Song JSON: import check, playback, editable copy, export |
+| `apps/desktop/test/damaged/imports.targets.ts` | Guitar Pro (`.gp`, and noise behind a `.gp3`–`.gp5`, `.gpx` header), MusicXML and `.mxl`, alphaTex, Song JSON: song summary, import check, playback, editable copy, export |
 | `apps/desktop/test/damaged/data.targets.ts` | song bundles, library backups, takes and backing indexes, spool, peaks, WAV and FLAC takes, SoundFonts, settings, view state, practice stats, commands from Claude, invite links |
 | `apps/sync/test/damaged.targets.ts` | messages to the sync server, shared songs and take details it is sent, snapshots and messages the app gets back |
 | `apps/desktop/src-tauri/src/damaged_tests.rs` | backing audio (WAV, FLAC, MP3, Ogg, M4A) and take audio through the desktop's decoders |

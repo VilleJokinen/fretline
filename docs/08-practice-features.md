@@ -74,6 +74,8 @@ Ranges are stored as **section + bar**, not ticks, so they survive tempo edits a
 }
 ```
 
+The app also wants the first thing to practise as data: `practiceFocus(stats)` in song-core gives `{ part, firstBar, lastBar, cleanBpm }`, or null when nothing is suggested. It is the worst hotspot of the part that is furthest behind: one without a clean run, else the one with the slowest. `part` is the section as the log names it, the bars are 1-based inside it, and `cleanBpm` is null without a clean run. `loadStats` in the app returns it as `focus`; `get_practice_stats` doesn't have it.
+
 Aggregation is linear in log size. Logs are compacted when > 5 MB: old events are rolled into a `stats/<songId>.summary.json` and the newest ~1 MB of the log is kept.
 
 - The summary holds per-UTC-day counts (sessions, played time, passes, good/bad per section and bar range, max BPM), each section's clean-BPM milestones (time + BPM each time `maxCleanBpm` rose) and its open run of good passes, so every aggregate above comes out the same after compaction. With `since`, compacted days count whole (day granularity); the raw tail is exact.
@@ -99,6 +101,7 @@ The MCP prompt `from_practice_stats` encodes this flow. The authoring guide ([13
 ## Practice goals (M4 stretch)
 
 - Per song: target BPM with a progress bar (`maxCleanBpm / targetTempo`) in the stats panel. The target is the user's own (set in the stats panel, stored as `goalBpm` in the song's `view.json`), else `meta.practice.targetTempo`. Progress uses the **slowest section with a clean run**, since the song is only as fast as its hardest part; per-section progress is listed too. `get_practice_stats` returns the same as `goal: { targetBpm, source: 'user' | 'song', cleanBpm, progress, sections }` (omitted without a target), computed by `goalProgress` in song-core.
+- The last seven days: minutes per local day, today last (`lastWeek` in song-core, `app.week`), counted like the daily goal below and read just after the first paint. Without a daily goal only the logs of songs practised in that time are read.
 - Daily minutes goal (Settings → Practice, 0 = off, the default), with today's minutes and a streak shown in the library header. Minutes come from `session_end` events across all library songs, counted on the local day the session ended, plus the session in progress. Compacted history only has UTC days and is used as is. The streak counts days in a row that met the goal, ending today, or yesterday while today isn't met yet. No notifications, no nagging.
 
 ## Later: automatic grading (M6)

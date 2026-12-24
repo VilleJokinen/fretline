@@ -12,6 +12,8 @@
 import { describe, expect, test } from 'bun:test';
 import baseline from '../../../bench/baseline.json';
 import { generateLongSong } from '../../fixtures/scripts/generate-long.ts';
+import type { Song } from '../src/schema.ts';
+import { summaryOf } from '../src/summary.ts';
 import { validate } from '../src/validate.ts';
 import { loadFixtures } from './helpers.ts';
 
@@ -65,6 +67,15 @@ describe('performance', () => {
     const json = JSON.stringify(loadFixtures('valid').find((f) => f.name === 'riff-drop-c-sharp')!.json);
     const ms = median(() => validate(json), 100, 15);
     console.info(`perf: validate:example median ${ms.toFixed(2)} ms (doc 04 target 5 ms)`);
+    expect(ms).toBeLessThan(5);
+  });
+
+  // Under 1 ms on a laptop, so the target itself has room for a slow machine too.
+  test('the summary of a 200-bar, 8-track song takes < 5 ms', () => {
+    const song = { ...long, sections: (long.sections as unknown[]).slice(0, 4) } as unknown as Song;
+    expect(summaryOf(song)!.bars).toBe(200);
+    const ms = median(() => summaryOf(song), 10, 15);
+    console.info(`perf: summary:200-bars median ${ms.toFixed(2)} ms (target 5 ms)`);
     expect(ms).toBeLessThan(5);
   });
 
