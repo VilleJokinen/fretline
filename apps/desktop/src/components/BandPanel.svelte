@@ -99,7 +99,7 @@
   .pop {
     position: absolute;
     top: calc(100% + 6px);
-    left: 0;
+    right: 0;
     z-index: 30;
     width: 340px;
     max-height: min(70vh, 560px);

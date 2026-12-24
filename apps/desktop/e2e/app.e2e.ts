@@ -243,7 +243,7 @@ test('a narrow window hides the library; the top bar button shows it over the sc
   await expect.poll(async () => (await state(page)).score, { timeout: 15_000 }).toBe(true);
   await page.setViewportSize({ width: 1024, height: 640 });
   await expect(library(page)).toHaveCount(0);
-  await page.getByRole('button', { name: 'Library', exact: true }).click();
+  await page.getByRole('button', { name: 'Songs', exact: true }).click();
   await expect(library(page)).toBeVisible();
   await openSong(page, 'Glass Harbor');
   await expect(library(page)).toHaveCount(0);

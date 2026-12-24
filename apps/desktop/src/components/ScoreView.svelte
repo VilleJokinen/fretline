@@ -1,6 +1,6 @@
 <script lang="ts">
   import ScoreDescription from './ScoreDescription.svelte';
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import type { App } from '../app.svelte.ts';
   import { rowCount, spans as selectionSpans, writtenIndexesOf, type NoteInfo } from '@fretline/song-core';
   import { barIndexAtTick, msToTick, sectionLabel } from '../player/timeline.ts';
@@ -379,14 +379,67 @@
     }
   }
 
+  // The card got wider or narrower, so the bars wrap elsewhere: the row that was at the top stays there, by its first bar.
+  // That bar is kept until someone scrolls, so that opening and closing the song list ends where it began.
+  let topBar: { bar: number; above: number } | null = null;
+  let drawnWidth = 0;
+  let placedAt = -1;
+  /** The row of the bar being played. A new one is scrolled to. */
+  let lastSystemY = -1;
+  /** The bar being played was in sight before the bars moved. */
+  let followed = false;
+
+  const inSight = (sys: { y: number; h: number }) => sys.y >= scroller.scrollTop && sys.y + sys.h <= scroller.scrollTop + scroller.clientHeight;
+  const playedRow = () => app.player?.barBounds(app.timeline?.bars[app.bar]?.masterBarIndex ?? 0)?.system;
+
+  /** The width changed and the old drawing is still there. */
+  function beforeRewrap() {
+    if (horizontal || !drawnWidth || scroller.clientWidth === drawnWidth) return;
+    const row = playedRow();
+    followed = !!row && inSight(row);
+    if (topBar) return;
+    for (let bar = 0; ; bar++) {
+      const sys = app.player?.barBounds(bar)?.system;
+      if (!sys) return;
+      if (sys.y + sys.h / 2 < scroller.scrollTop) continue;
+      topBar = { bar, above: scroller.scrollTop - sys.y };
+      return;
+    }
+  }
+  function afterRewrap() {
+    const rewrapped = !!drawnWidth && scroller.clientWidth !== drawnWidth;
+    drawnWidth = scroller.clientWidth;
+    const sys = rewrapped && !horizontal && topBar ? app.player?.barBounds(topBar.bar)?.system : undefined;
+    if (!sys) return;
+    scroller.scrollTop = Math.max(0, sys.y + topBar!.above);
+    placedAt = scroller.scrollTop;
+    // It is scrolled to only if this took it out of sight.
+    const row = playedRow();
+    lastSystemY = row && (!followed || inSight(row)) ? row.y : -1;
+  }
+  function onScroll() {
+    // The new drawing can be shorter for a moment, which scrolls too.
+    if (scroller.clientWidth === drawnWidth && Math.abs(scroller.scrollTop - placedAt) >= 1) topBar = null;
+  }
+  $effect(() => {
+    void app.opens;
+    topBar = null;
+    drawnWidth = 0;
+  });
+  $effect(() => {
+    void app.renderVersion;
+    if (untrack(() => app.score)) untrack(afterRewrap);
+  });
+
   onMount(() => {
+    const widths = new ResizeObserver(beforeRewrap);
+    widths.observe(scroller);
     flags = new Flags(host, flagLayer);
     app.attach(host);
     void app.start();
 
     let raf = 0;
     let lastBar = -1;
-    let lastSystemY = -1;
     let lastFollowTick = -1;
     let lastBeat: unknown = null;
 
@@ -441,6 +494,7 @@
     raf = requestAnimationFrame(frame);
     return () => {
       cancelAnimationFrame(raf);
+      widths.disconnect();
       flags?.destroy();
       app.player?.destroy();
     };
@@ -458,6 +512,7 @@
   class:editing={app.editing}
   class:centred={app.practiceMode}
   bind:this={scroller}
+  onscroll={onScroll}
   role="region"
   aria-label="Score"
   aria-describedby="score-text"
@@ -516,7 +571,7 @@
   .host {
     position: relative;
   }
-  /* Practice mode (stage view): a score shorter than the view sits in its middle, not at the top.
+  /* Focus (stage view): a score shorter than the view sits in its middle, not at the top.
      Auto margins centre it and still let a taller one scroll from its first line. */
   .scroller.centred {
     display: flex;

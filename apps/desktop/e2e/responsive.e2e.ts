@@ -118,7 +118,7 @@ for (const size of SIZES) {
       expect(await problems(page, size.touch)).toEqual([]);
 
       if (narrow) {
-        await page.getByRole('button', { name: 'Library', exact: true }).click();
+        await page.getByRole('button', { name: 'Songs', exact: true }).click();
         await expect(page.locator('.library')).toBeVisible();
         expect(await problems(page, size.touch)).toEqual([]);
         await page.getByRole('button', { name: 'Close library' }).click({ position: { x: size.width - 10, y: 10 } });

@@ -31,8 +31,6 @@
 
   const penLabel = $derived(`${DURATIONS.find((x) => x.d === app.editPen.d)?.label ?? app.editPen.d}${'.'.repeat(app.editPen.dots)}`);
 
-  const SAVE_TEXT = { saved: 'Saved', pending: 'Unsaved', saving: 'Saving…', failed: 'Not saved' } as const;
-
   const run = (cmd: EditCommand) => app.runEdit(cmd);
   const caret = $derived.by(() => {
     if (!info) return '';
@@ -266,7 +264,6 @@
         </ul>
       {/if}
     </span>
-    <span class="save" class:failed={app.saveStatus === 'failed'}>{app.current?.source === 'shared' ? (app.shared.state === 'online' ? 'Live' : 'Offline') : SAVE_TEXT[app.saveStatus]}</span>
   </div>
 </div>
 
@@ -306,7 +303,6 @@
     flex-wrap: wrap;
     padding: 5px 10px;
     border-bottom: 1px solid var(--line);
-    background: var(--frame);
     font-size: 13px;
   }
   .bend-wrap {
@@ -378,9 +374,6 @@
   .hint {
     font-size: 12px;
     color: var(--dim);
-  }
-  .save.failed {
-    color: var(--danger);
   }
   @media (pointer: coarse) {
     .group button {

@@ -41,8 +41,13 @@ export interface LibraryMenuHost {
   setShowExamples(on: boolean): void;
 }
 
-export function songRowMenu(h: LibraryMenuHost, e: SongEntry): MenuItem[] {
-  const items: MenuItem[] = [{ kind: 'action', label: 'Open', run: () => void h.open(e) }];
+/**
+ * A song's menu, from its row in the list or, with `bar`, from its name in the top bar. There it is open already, and there
+ * is no row to ask "Leave?" in: a second step of the menu says what leaving does (`bar.leave`).
+ */
+export function songRowMenu(h: LibraryMenuHost, e: SongEntry, bar?: { leave: string }): MenuItem[] {
+  const items: MenuItem[] = bar ? [] : [{ kind: 'action', label: 'Open', run: () => void h.open(e) }];
+  const leave = () => h.askLeave(e);
   const exportItem: MenuItem[] = h.openExport ? [{ kind: 'action', label: 'Export…', run: () => h.openExport!(e) }] : [];
   if (e.source === 'shared') {
     items.push(
@@ -51,7 +56,9 @@ export function songRowMenu(h: LibraryMenuHost, e: SongEntry): MenuItem[] {
       { kind: 'action', label: 'Make a copy in my library', run: () => void h.copyShared(e) },
       ...exportItem,
       { kind: 'separator' },
-      { kind: 'action', label: 'Leave shared song…', run: () => h.askLeave(e) },
+      bar
+        ? { kind: 'submenu', label: 'Leave shared song…', items: [{ kind: 'action', label: bar.leave, run: leave }] }
+        : { kind: 'action', label: 'Leave shared song…', run: leave },
     );
     return items;
   }
@@ -69,6 +76,25 @@ export function songRowMenu(h: LibraryMenuHost, e: SongEntry): MenuItem[] {
   if (h.openShare) items.push({ kind: 'action', label: 'Share as .fretline…', run: () => void h.openShare!(e) });
   if (e.format === 'json') items.push({ kind: 'action', label: 'Make shared', run: () => void h.makeShared(e) });
   items.push({ kind: 'separator' }, { kind: 'action', label: 'Remove from library', run: () => void h.removeSong(e) });
+  return items;
+}
+
+/** Share in the top bar: the ways there are to give the open song to someone. One that can't be used yet says what to do first. */
+export function shareMenu(h: LibraryMenuHost, e: SongEntry): MenuItem[] {
+  const shared = e.source === 'shared';
+  const demo = e.source === 'builtin';
+  const copyFirst = 'make a copy first';
+  const items: MenuItem[] = [
+    {
+      kind: 'action',
+      label: 'With your band',
+      disabled: demo ? copyFirst : shared || e.format === 'json' ? undefined : 'edit it once first',
+      run: () => void (shared ? h.invite(e) : h.makeShared(e)),
+    },
+  ];
+  if (h.openShare)
+    items.push({ kind: 'action', label: 'As a file', disabled: demo || shared ? copyFirst : undefined, run: () => void h.openShare!(e) });
+  if (h.openExport) items.push({ kind: 'action', label: 'For another app', run: () => h.openExport!(e) });
   return items;
 }
 

@@ -240,7 +240,7 @@
     </div>
 
     {#if app.practiceMode}
-      <button class="ghost" onclick={() => app.togglePracticeMode()} title={tip('Leave practice mode', 'practiceMode')}>
+      <button class="ghost" onclick={() => app.togglePracticeMode()} title={tip('Leave Focus', 'practiceMode')}>
         Exit <kbd>{key('practiceMode')}</kbd>
       </button>
     {/if}
@@ -254,14 +254,13 @@
   }
   /* The map has 10 px around it, for the playhead, the frame and bandmates that stand out of it. */
   .transport {
-    padding: 10px 10px;
-    background: var(--frame);
+    padding: 10px 10px 0;
   }
   .row {
     display: flex;
     align-items: center;
     gap: 8px;
-    margin-top: 8px;
+    min-height: 86px;
   }
   .group {
     display: flex;
@@ -444,9 +443,18 @@
     clip: rect(0 0 0 0);
   }
   /* Narrow screens get a second row instead of overflowing. */
+  @media (max-width: 1179px) {
+    .transport {
+      padding-top: 8px;
+    }
+    .row {
+      min-height: 74px;
+    }
+  }
   @media (max-width: 1099px) {
     .row {
       flex-wrap: wrap;
+      padding: 8px 0;
     }
     .sep {
       display: none;
@@ -470,7 +478,9 @@
   :global(.app.phone) .row {
     justify-content: space-between;
     gap: 6px;
+    min-height: 0;
     margin-top: 6px;
+    padding: 0;
   }
   :global(.app.phone) .extra,
   :global(.app.phone) .sep,

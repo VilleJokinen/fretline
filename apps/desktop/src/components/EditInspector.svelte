@@ -275,7 +275,6 @@
     gap: 6px 14px;
     padding: 5px 10px;
     border-bottom: 1px solid var(--line);
-    background: var(--frame);
     font-size: 13px;
     color: var(--dim);
   }

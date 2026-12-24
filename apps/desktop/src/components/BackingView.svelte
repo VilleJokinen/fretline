@@ -998,7 +998,6 @@
     gap: 8px;
     padding: 8px 12px;
     border-bottom: 1px solid var(--line);
-    background: var(--frame);
     flex-wrap: wrap;
   }
   .hint,
@@ -1082,7 +1081,6 @@
     margin: 0;
     padding: 6px 12px;
     color: var(--danger);
-    background: var(--frame);
     border-bottom: 1px solid var(--line);
   }
   .body {
@@ -1284,6 +1282,9 @@
     border-top: 1px solid var(--line);
     background: var(--frame);
     min-height: 0;
+  }
+  .inspector:not(:has(*)) {
+    display: none;
   }
   .panels {
     display: grid;

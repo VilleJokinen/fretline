@@ -150,8 +150,8 @@ async function edit(page: Page): Promise<void> {
 }
 /** The song list: beside the song on a wide screen, over it on a narrower one. */
 async function songs(page: Page): Promise<void> {
-  const button = page.getByRole('button', { name: /^(Library|Songs)$/ }).first();
-  if ((await button.getAttribute('aria-pressed')) !== 'true') await button.click();
+  const button = page.getByRole('button', { name: 'Songs', exact: true });
+  if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click();
 }
 add('03-own-library', () => visit());
 add(

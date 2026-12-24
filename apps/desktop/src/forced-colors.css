@@ -59,6 +59,7 @@
   .signin,
   .problem,
   .stage > .status,
+  .app:not(.phone, .practice) > main,
   .steps .mark,
   .band .window,
   .band .switch,

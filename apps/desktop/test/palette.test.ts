@@ -22,6 +22,10 @@ describe('command palette ranking', () => {
     expect(rankPalette('svnlk', items).map((i) => i.id)).toEqual(['s2']);
     expect(rankPalette('zzz', items)).toEqual([]);
   });
+  test('an action is found by its old name too', () => {
+    const focus: PaletteItem = { kind: 'action', id: 'practiceMode', label: 'Focus', hint: 'F11', also: 'practice mode' };
+    expect(rankPalette('practice', [...items, focus]).map((i) => i.id)).toEqual(['practiceMode']);
+  });
   test('limit caps the list', () => {
     expect(rankPalette('', items, 2)).toHaveLength(2);
   });

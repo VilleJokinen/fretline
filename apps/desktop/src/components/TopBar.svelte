@@ -1,17 +1,28 @@
+<!--
+  The top bar: the way to the songs, the open song's name with its menu, whether it is saved, search, Settings, the band,
+  Share, and Play, Edit and Tracks in the corner. A phone keeps the name, search and one menu for the rest (PhoneMenu).
+-->
 <script lang="ts">
+  import { tick } from 'svelte';
   import { focusAfterDialog } from '../platform/focus.ts';
   import type { App } from '../app.svelte.ts';
   import BandButton from './BandButton.svelte';
   import Lazy from './Lazy.svelte';
   import { editMenu } from './onDemand.ts';
+  import { menuButton } from '../menus/contextMenu.svelte.ts';
+  import { shareMenu, songRowMenu } from '../menus/library.ts';
+  import { libraryMenuHost } from '../menus/libraryHost.ts';
   import { bindingLabel, DEFAULT_SHORTCUTS, type Action } from '../shortcuts/shortcuts.ts';
   import { PRODUCT_NAME } from '../product.ts';
+  import Button from '../ui/Button.svelte';
+  import IconButton from '../ui/IconButton.svelte';
   import CaretDown from '../ui/icons/CaretDown.svelte';
-  import CornersOut from '../ui/icons/CornersOut.svelte';
+  import CaretLeft from '../ui/icons/CaretLeft.svelte';
+  import Check from '../ui/icons/Check.svelte';
   import DotsThreeVertical from '../ui/icons/DotsThreeVertical.svelte';
   import GearSix from '../ui/icons/GearSix.svelte';
   import MagnifyingGlass from '../ui/icons/MagnifyingGlass.svelte';
-  import SidebarSimple from '../ui/icons/SidebarSimple.svelte';
+  import UserPlus from '../ui/icons/UserPlus.svelte';
 
   let {
     app,
@@ -37,72 +48,99 @@
     menuWasOpen = app.editMenuOpen;
   });
 
-  const title = $derived(app.score?.title || app.current?.title || PRODUCT_NAME);
-  const meta = $derived.by(() => {
-    const parts: string[] = [];
-    const artist = app.score?.artist || app.current?.artist;
-    if (artist) parts.push(artist);
-    const first = app.score ? app.timeline?.bars[0] : undefined;
-    if (first) {
-      parts.push(`${Math.round(first.tempo)} BPM`);
-      parts.push(first.timeSignature.join('/'));
-    }
-    return parts.join(' · ');
+  const title = $derived(app.songTitle || PRODUCT_NAME);
+
+  /** The name being written, after Rename in the song's menu. */
+  let draft = $state<string | null>(null);
+  $effect(() => {
+    void app.current?.id;
+    draft = null;
+  });
+  let nameButton = $state<HTMLButtonElement>();
+  /** `back`: ended with a key, so the focus goes to the name again. */
+  function finishRename(save: boolean, back = false) {
+    if (draft === null) return;
+    const to = draft;
+    draft = null;
+    if (back) void tick().then(() => nameButton?.focus());
+    if (save && app.current) void app.renameSong(app.current, to);
+  }
+  const focusSelect = (el: HTMLInputElement) => {
+    el.focus();
+    el.select();
+  };
+
+  const host = () =>
+    libraryMenuHost(app, {
+      startRename: () => (draft = title),
+      askLeave: (e) => void app.shared.leave(e.id),
+    });
+  const songItems = () => {
+    const e = app.current;
+    if (!e) return [];
+    const songs = app.shared.roomSize(e.id);
+    const leave = app.shared.byId(e.id)?.role === 'owner' ? 'Delete it for everyone' : songs > 1 ? `Leave the band (${songs} songs)` : 'Leave it';
+    return songRowMenu(host(), e, { leave });
+  };
+  const shareItems = () => (app.current ? shareMenu(host(), app.current) : []);
+
+  const SAVE_TEXT = { saved: 'Saved', pending: 'Unsaved', saving: 'Saving', failed: 'Not saved' } as const;
+  /** While editing, and as long as something isn't saved. In a band what you write goes out live. */
+  const saved = $derived.by(() => {
+    if (!app.editing && app.saveStatus === 'saved') return null;
+    if (app.current?.source === 'shared') return app.shared.state === 'online' ? 'Live' : 'Offline';
+    return SAVE_TEXT[app.saveStatus];
   });
 </script>
 
 <header class="topbar">
-  <button
-    class="ghost icon"
-    class:on={libraryShown}
-    aria-pressed={libraryShown}
-    onclick={onToggleLibrary}
-    title={tip(libraryShown ? 'Hide library' : 'Show library', 'toggleLibrary')}
-    aria-label="Library"
+  <Button
+    kind="plain"
+    class="songs"
+    aria-label="Songs"
+    aria-expanded={libraryShown}
+    title={tip(libraryShown ? 'Hide the songs' : 'Show the songs', 'toggleLibrary')}
+    onclick={onToggleLibrary}><CaretLeft size={18} /><span class="word">Songs</span></Button
   >
-    <SidebarSimple size={18} on={libraryShown} />
-  </button>
-  <img class="logo" src="/favicon.svg" alt="" width="26" height="26" />
-  <div class="song">
-    <h1>{title}</h1>
-    {#if meta}<span class="meta">{meta}</span>{/if}
-  </div>
-  {#if app.current?.source === 'shared' && app.shared.state && !phone}<BandButton {app} />{/if}
+  {#if phone || !app.current}
+    <div class="name plain">
+      <h1>{title}</h1>
+      {#if app.songArtist}<span class="artist">{app.songArtist}</span>{/if}
+    </div>
+  {:else if draft !== null}
+    <form class="rename" onsubmit={(e) => (e.preventDefault(), finishRename(true, true))}>
+      <input
+        use:focusSelect
+        bind:value={draft}
+        maxlength="120"
+        aria-label="New title for {title}"
+        onkeydown={(e) => e.key === 'Escape' && (e.stopPropagation(), finishRename(false, true))}
+        onblur={() => finishRename(true)}
+      />
+    </form>
+  {:else}
+    <h1>
+      <button class="ghost name" bind:this={nameButton} title="Song menu" {@attach menuButton(app.contextMenu, title, songItems)}>
+        <span class="title">{title}</span>
+        {#if app.songArtist}<span class="artist">{app.songArtist}</span>{/if}
+        <CaretDown size={10} />
+      </button>
+    </h1>
+  {/if}
   <div class="spacer"></div>
-  <button class="search" onclick={() => (app.paletteOpen = true)} title={tip('Search songs, sections and commands', 'palette')} aria-label="Search">
-    <MagnifyingGlass size={18} />
-    <span class="label long">Songs, sections, commands</span><span class="label short">Search</span>
-    <kbd>{key('palette')}</kbd>
-  </button>
+  {#if saved && !phone}
+    <span class="saved" class:failed={saved === 'Not saved'}>{#if saved === 'Saved'}<Check size={15} />{/if}{saved}</span>
+  {/if}
+  <IconButton icon={MagnifyingGlass} label="Search" keys={phone ? undefined : key('palette')} onclick={() => (app.paletteOpen = true)} />
   {#if phone}
-    <button class="ghost icon more" onclick={onMore} title="More" aria-label={askGrade ? 'More: grade the last pass' : recording ? 'More: recording' : 'More'}>
+    <button class="ghost more" onclick={onMore} title="More" aria-label={askGrade ? 'More: grade the last pass' : recording ? 'More: recording' : 'More'}>
       <DotsThreeVertical size={20} />
       {#if askGrade || recording}<span class="badge" class:recording></span>{/if}
     </button>
   {:else}
-  {#if app.mode !== 'tracks'}
-    <div class="cluster">
-      <span class="cap">View</span>
-      <div class="segmented" role="group" aria-label="Score view" title={tip('Switch view', 'cycleView')}>
-        <button class:on={app.view === 'page'} aria-pressed={app.view === 'page'} onclick={() => app.setView('page')}>Page</button>
-        <button class:on={app.view === 'horizontal'} aria-pressed={app.view === 'horizontal'} onclick={() => app.setView('horizontal')}>Strip</button>
-        <button
-          class:on={app.view === 'highway'}
-          aria-pressed={app.view === 'highway'}
-          disabled={app.editing}
-          title={app.editing ? 'Highway is for playing: switch to Play' : undefined}
-          onclick={() => app.setView('highway')}>Highway</button
-        >
-      </div>
-    </div>
-  {/if}
-  <button class="focus" onclick={() => app.togglePracticeMode()} title={tip('Practice mode: just the score and the controls', 'practiceMode')} aria-label="Practice mode">
-    <CornersOut size={18} />
-    <span class="long">Practice</span>
-  </button>
-  <div class="sep"></div>
-  <div class="cluster">
-    <span class="cap">Mode</span>
+    <IconButton icon={GearSix} label="Settings" onclick={() => (app.settingsOpen = true)} />
+    {#if app.current?.source === 'shared' && app.shared.state}<BandButton {app} />{/if}
+    <Button class="share" icon={UserPlus} aria-label="Share" disabled={!app.current} {@attach menuButton(app.contextMenu, 'Share', shareItems)}>Share</Button>
     <div class="segmented modes" role="tablist" aria-label="Mode">
       <button role="tab" class:on={app.mode === 'play'} aria-selected={app.mode === 'play'} onclick={() => app.setMode('play')} title={tip('Play', 'modePlay')}>Play</button>
       {#if app.settings.display.tabEditor}
@@ -128,11 +166,6 @@
         >
       {/if}
     </div>
-  </div>
-  <div class="sep"></div>
-  <button class="ghost icon" onclick={() => (app.settingsOpen = true)} title="Settings" aria-label="Settings">
-    <GearSix size={20} />
-  </button>
   {/if}
 </header>
 
@@ -142,139 +175,117 @@
   .topbar {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 6px;
     height: 56px;
-    padding: 0 12px;
-    background: var(--frame);
+    padding: 0 12px 0 10px;
   }
-  .song {
+  .topbar > :global(*) {
+    flex: none;
+  }
+  .topbar > :global(.songs) {
+    padding: 0 11px 0 7px;
+  }
+  .topbar :global(.songs .words > span) {
     display: flex;
-    align-items: baseline;
-    gap: 10px;
-    min-width: 0;
+    align-items: center;
+    gap: 8px;
   }
   h1 {
     margin: 0;
-    font-size: 17px;
-    font-weight: 700;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    font: inherit;
   }
-  /* On a wide window the details beside the title give way first; a very long title still ends in "…". */
-  @media (min-width: 900px) {
-    h1 {
-      flex: 0 0 auto;
-      max-width: 30vw;
-    }
+  .topbar > h1,
+  .topbar > .name {
+    flex: 0 1 auto;
+    min-width: 0;
   }
-  .meta {
+  .name {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    max-width: 100%;
+    height: 36px;
+    padding: 0 9px;
+  }
+  .title,
+  .plain h1 {
+    flex: 0 1 auto;
     min-width: 0;
     overflow: hidden;
+    color: var(--ink);
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: -0.005em;
     text-overflow: ellipsis;
-    font-size: 12.5px;
-    color: var(--dim);
     white-space: nowrap;
   }
-  .logo {
-    flex: none;
-    display: block;
-    border-radius: 6px;
+  /* The artist gives way first. */
+  .artist {
+    flex: 0 1000 auto;
+    min-width: 0;
+    margin-top: 2px;
+    overflow: hidden;
+    color: var(--dim);
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
-  .cluster {
+  .name :global(.icon) {
+    flex: none;
+  }
+  .topbar > .rename {
+    flex: 0 1 320px;
+    min-width: 0;
+  }
+  .rename input {
+    width: 100%;
+    height: 36px;
+    font-size: 17px;
+    font-weight: 700;
+  }
+  .topbar > .spacer {
+    flex: 1;
+  }
+  .saved {
     display: flex;
-    flex-direction: column;
-    gap: 2px;
-    flex: none;
-  }
-  .cap {
-    padding-left: 2px;
-    font-size: 12px;
-    line-height: 1;
+    align-items: center;
+    gap: 6px;
+    margin-right: 6px;
     color: var(--dim);
-    white-space: nowrap;
   }
-  /* Room between the groups, no line. */
-  .sep {
-    flex: none;
-    width: 1px;
+  .saved.failed {
+    color: var(--danger);
+  }
+  .modes {
+    margin-left: 8px;
+  }
+  .modes button {
+    height: 32px;
+    padding: 0 15px;
+    white-space: nowrap;
   }
   .dd {
     display: flex;
   }
-  .modes .edit {
-    gap: 0;
+  .edit {
+    display: flex;
+    align-items: center;
   }
   .edit .which {
     max-width: 120px;
     overflow: hidden;
     text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .chev {
     display: flex;
-    margin-left: 5px;
-  }
-  .edit,
-  .focus {
-    height: 30px;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    white-space: nowrap;
-  }
-  .spacer {
-    flex: 1;
-  }
-  .icon {
-    width: 34px;
-    height: 32px;
-    padding: 0;
-    display: grid;
-    place-items: center;
-  }
-  .search {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    width: 300px;
-    height: 32px;
-    color: var(--dim);
-    font-weight: 500;
-    text-align: left;
-  }
-  .search .label {
-    flex: 1;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .search .short {
-    display: none;
-  }
-  kbd {
-    background: none;
-    color: inherit;
-  }
-  .segmented button {
-    height: 30px;
-  }
-  @media (max-width: 1180px) {
-    .focus .long {
-      display: none;
-    }
-    .search {
-      width: 200px;
-    }
-    .search .long {
-      display: none;
-    }
-    .search .short {
-      display: block;
-    }
+    margin-left: 8px;
   }
   .more {
     position: relative;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    padding: 0;
+    color: var(--ink);
   }
   .badge {
     position: absolute;
@@ -288,48 +299,51 @@
   .badge.recording {
     background: var(--record);
   }
-  @media (max-width: 1099px) {
+  @media (max-width: 1179px) {
     .topbar {
-      gap: 8px;
+      height: 52px;
     }
-    .song {
-      flex: 1;
-    }
-    h1 {
-      min-width: 0;
-    }
-    .spacer {
+    .word,
+    .topbar :global(.share .words) {
       display: none;
     }
-    .search {
-      flex: none;
-      justify-content: center;
-      width: 36px;
-      padding: 0;
-      background: none;
-    }
-    .search .short,
-    .search .long,
-    .search kbd {
-      display: none;
+    .topbar > :global(.songs) {
+      padding: 0 9px;
     }
   }
   @media (max-width: 899px) {
-    .meta {
-      display: none;
+    .modes {
+      margin-left: 2px;
+    }
+    .modes button {
+      padding: 0 10px;
+    }
+    .name {
+      padding: 0 5px;
+    }
+    .edit .which {
+      max-width: 80px;
     }
   }
   @media (pointer: coarse) {
     .topbar {
       height: 60px;
     }
-    kbd {
-      display: none;
-    }
   }
   :global(.app.phone) .topbar {
     height: 52px;
     padding: 0 6px;
     gap: 4px;
+  }
+  /* The artist under the title: there is no width for both. */
+  :global(.app.phone) .plain {
+    display: block;
+    height: auto;
+    line-height: 1.25;
+  }
+  :global(.app.phone) .artist {
+    display: block;
+    margin: 0;
+    font-size: 12.5px;
   }
 </style>

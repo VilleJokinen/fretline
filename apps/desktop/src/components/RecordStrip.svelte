@@ -31,6 +31,12 @@
     padding: 6px 8px 6px 12px;
     font-size: 13px;
   }
+  /* Above the view control, which takes the width there. */
+  @media (max-width: 1099px) {
+    :global(.app:not(.phone, .practice)) .rec-strip {
+      bottom: 66px;
+    }
+  }
   .dot {
     width: 10px;
     height: 10px;

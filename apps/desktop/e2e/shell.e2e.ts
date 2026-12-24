@@ -1,0 +1,186 @@
+// The window around the tab (docs/38-design.md#the-window): the top bar, the card, the control on it, and messages.
+import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { editTrack } from './modes.ts';
+
+const HARBOUR_LIGHTS = readFileSync(join(import.meta.dirname, '../scripts/design-shots/harbour-lights.json'), 'utf8');
+
+const app = <T>(page: Page, fn: (a: any) => T) => page.evaluate(`(${fn.toString()})(window.fretline)`) as Promise<T>;
+const box = async (page: Page, sel: string) => (await page.locator(sel).first().boundingBox())!;
+
+/** Harbour Lights, open in a window of this size. */
+async function open(page: Page, width = 1440, height = 900) {
+  await page.setViewportSize({ width, height });
+  await page.goto('/');
+  await expect.poll(() => app(page, (a) => !!a.score && a.soundFontReady), { timeout: 20_000 }).toBe(true);
+  await page.evaluate(async (song) => (window as any).fretline.importFiles([new File([song], 'harbour-lights.json')]), HARBOUR_LIGHTS);
+  await expect.poll(() => app(page, (a) => a.current?.title === 'Harbour Lights' && !!a.score && !a.rendering)).toBe(true);
+  await app(page, (a) => a.dismissToast());
+}
+
+const songMenu = (page: Page) => page.getByRole('heading', { level: 1 }).getByRole('button');
+
+test('the rows are 56, the card, 58 and 86; the card has 10 px around it', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: 'Songs', exact: true }).click();
+  await expect(page.locator('.library')).toHaveCount(0);
+  expect(await box(page, '.topbar')).toMatchObject({ y: 0, height: 56 });
+  expect(await box(page, 'main')).toEqual({ x: 10, y: 56, width: 1420, height: 700 });
+  expect(await box(page, '.sections')).toMatchObject({ x: 10, y: 766, height: 48 });
+  expect(await box(page, '.transport .row')).toMatchObject({ y: 814, height: 86 });
+  expect(await page.locator('main').evaluate((m) => getComputedStyle(m).borderRadius)).toBe('14px');
+  // With the songs beside it, it is narrower.
+  await page.getByRole('button', { name: 'Songs', exact: true }).click();
+  expect(await box(page, 'main')).toEqual({ x: 256, y: 56, width: 1174, height: 700 });
+});
+
+test('the top bar names the song, the tab doesn’t; what is exported still has both', async ({ page }) => {
+  await open(page);
+  await expect(songMenu(page)).toHaveAccessibleName('Harbour Lights Night Ferry');
+  await expect(page.locator('#score svg text', { hasText: 'Guitar Standard Tuning' })).toHaveCount(1);
+  await expect(page.locator('#score svg text', { hasText: /Harbour Lights|Night Ferry/ })).toHaveCount(0);
+  expect(await app(page, (a) => [a.player.api.score.title, a.player.api.score.artist])).toEqual(['Harbour Lights', 'Night Ferry']);
+});
+
+test('the song’s name opens its menu, and Rename writes in its place', async ({ page }) => {
+  await open(page);
+  // Without the list: nothing in the menu needs it.
+  await page.keyboard.press('Control+b');
+  const menu = page.getByRole('menu', { name: 'Harbour Lights' });
+  await songMenu(page).click();
+  await expect(menu.getByRole('menuitem', { name: 'Export…' })).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: 'Open', exact: true })).toHaveCount(0);
+  // Pressed again, it closes.
+  await songMenu(page).click();
+  await expect(menu).toHaveCount(0);
+
+  await songMenu(page).press('Enter');
+  await menu.getByRole('menuitem', { name: 'Edit tags…' }).click();
+  await expect(page.getByRole('dialog', { name: 'Tags for Harbour Lights' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(songMenu(page)).toBeFocused();
+
+  const field = page.getByRole('textbox', { name: 'New title for Harbour Lights' });
+  await songMenu(page).press('Enter');
+  await menu.getByRole('menuitem', { name: 'Rename…' }).press('Enter');
+  await expect(field).toBeFocused();
+  await page.keyboard.type('Not this');
+  await page.keyboard.press('Escape');
+  await expect(songMenu(page)).toBeFocused();
+  await expect(songMenu(page)).toContainText('Harbour Lights');
+  await songMenu(page).press('Enter');
+  await menu.getByRole('menuitem', { name: 'Rename…' }).press('Enter');
+  await field.fill('Pier Lights');
+  await page.keyboard.press('Enter');
+  await expect(songMenu(page)).toContainText('Pier Lights');
+  expect(await app(page, (a) => a.current.title)).toBe('Pier Lights');
+});
+
+test('Share has the ways there are, and gives the focus back', async ({ page }) => {
+  await open(page);
+  const share = page.getByRole('button', { name: 'Share', exact: true });
+  await share.press('Enter');
+  const menu = page.getByRole('menu', { name: 'Share' });
+  await expect(menu.getByRole('menuitem')).toHaveText(['With your band', 'As a file', 'For another app']);
+  for (const [way, window] of [
+    ['With your band', /with your band/],
+    ['As a file', 'Share Harbour Lights'],
+    ['For another app', 'Export Harbour Lights'],
+  ] as const) {
+    if (!(await menu.isVisible())) await share.press('Enter');
+    await menu.getByRole('menuitem', { name: way }).press('Enter');
+    await expect(page.getByRole('dialog', { name: window })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(share).toBeFocused();
+  }
+});
+
+test('the control on the tab: view, zoom and Focus; in Edit the highway says why it can’t', async ({ page }) => {
+  await open(page);
+  const control = page.getByRole('group', { name: 'View' });
+  const [card, at] = [await box(page, 'main'), (await control.boundingBox())!];
+  expect([card.x + card.width - at.x - at.width, card.y + card.height - at.y - at.height]).toEqual([16, 16]);
+
+  const view = control.getByRole('button', { name: /score view$/ });
+  await view.press('Enter');
+  await page.getByRole('menuitemcheckbox', { name: 'Highway' }).press('Enter');
+  await expect(page.locator('.highway')).toBeVisible();
+  await expect(view).toBeFocused();
+  // The way back is there too.
+  await expect(view).toHaveAccessibleName('Highway, score view');
+  await expect(control.getByRole('button', { name: 'Zoom in' })).toHaveCount(0);
+  await view.press('Enter');
+  await page.getByRole('menuitemcheckbox', { name: 'Page' }).press('Enter');
+  await expect(page.locator('.highway')).toHaveCount(0);
+
+  await editTrack(page);
+  await expect(page.locator('.edit-toolbar')).toBeVisible();
+  await expect(page.locator('.topbar').getByText('Saved', { exact: true })).toBeVisible();
+  await view.click();
+  const highway = page.getByRole('menuitemcheckbox', { name: /^Highway/ });
+  await expect(highway).toHaveText(/only in Play/);
+  await highway.click();
+  expect(await app(page, (a) => a.view)).toBe('page');
+  await page.keyboard.press('Escape');
+
+  await control.getByRole('button', { name: 'Focus, practice mode' }).click();
+  await expect.poll(() => app(page, (a) => [a.mode, a.practiceMode].join())).toBe('play,true');
+});
+
+for (const width of [1440, 1024, 800]) {
+  test(`a message is centred over the card and leaves the control on the tab free (${width} px)`, async ({ page }) => {
+    await open(page, width);
+    await app(page, (a) =>
+      a.notify('Removed “A Song With Quite a Long Name” from the library. It is in the trash for now.', { label: 'Undo', run() {} }),
+    );
+    const [toast, card, map, control] = [
+      await box(page, '.toast'),
+      await box(page, 'main'),
+      await box(page, '.sections'),
+      await box(page, '.view'),
+    ];
+    expect(Math.abs(toast.x + toast.width / 2 - card.x - card.width / 2)).toBeLessThanOrEqual(1);
+    const beside = toast.x + toast.width < control.x;
+    if (width === 1440) expect(map.y - toast.y - toast.height).toBe(16);
+    expect(beside || toast.y + toast.height < control.y).toBe(true);
+  });
+}
+
+test('opening and closing the songs doesn’t make the tab jump', async ({ page }) => {
+  await open(page);
+  await app(page, (a) => a.setZoom(1.5));
+  const scroller = page.locator('.scroller');
+  /** The first row that is in view, by its first bar, and how far down it is. */
+  const top = () =>
+    app(page, (a) => {
+      const el = document.querySelector('.scroller')!;
+      for (let bar = 0; ; bar++) {
+        const s = a.player.barBounds(bar)?.system;
+        if (!s) return null;
+        if (s.y + s.h / 2 >= el.scrollTop) return { bar, at: Math.round(s.y - el.scrollTop), width: Math.round(s.w) };
+      }
+    });
+  await expect.poll(async () => scroller.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(900);
+  await page.waitForTimeout(300);
+  await scroller.evaluate((el) => (el.scrollTop = 620));
+  await page.waitForTimeout(200);
+  const before = (await top())!;
+  const scrolled = await scroller.evaluate((el) => el.scrollTop);
+  for (let i = 0; i < 2; i++) {
+    await page.keyboard.press('Control+b');
+    await expect.poll(async () => (await top())!.width).toBeGreaterThan(before.width + 100);
+    await page.waitForTimeout(400);
+    const wide = (await top())!;
+    // The row now holds more bars, so it may begin earlier, but it has the same bar in it at the same height.
+    expect(Math.abs(wide.at - before.at)).toBeLessThanOrEqual(1);
+    expect(await app(page, (a) => a.player.barBounds(0) !== null)).toBe(true);
+    const row = await page.evaluate((bar) => (window as any).fretline.player.barBounds(bar).system.y, before.bar);
+    expect(Math.abs(row - (await scroller.evaluate((el) => el.scrollTop)) - before.at)).toBeLessThanOrEqual(1);
+    await page.keyboard.press('Control+b');
+    await expect.poll(async () => (await top())!.width).toBe(before.width);
+    await page.waitForTimeout(400);
+    expect(await top()).toEqual(before);
+    expect(Math.abs((await scroller.evaluate((el) => el.scrollTop)) - scrolled)).toBeLessThanOrEqual(1);
+  }
+});

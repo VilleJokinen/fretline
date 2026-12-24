@@ -8,7 +8,7 @@ export type MenuItem =
       shortcut?: string;
       /** Reason it can't run now; the item stays focusable. */ disabled?: string;
     }
-  | { kind: 'check'; label: string; checked: boolean; run: () => void }
+  | { kind: 'check'; label: string; checked: boolean; run: () => void; /** As for an action. */ disabled?: string }
   | { kind: 'submenu'; label: string; items: MenuItem[] }
   | { kind: 'separator' };
 
@@ -59,6 +59,15 @@ export function clampPosition(x: number, y: number, w: number, h: number, vw: nu
   left = Math.max(margin, Math.min(left, vw - w - margin));
   top = Math.max(margin, Math.min(top, vh - h - margin));
   return { left, top };
+}
+
+export type Box = { left: number; top: number; right: number; bottom: number };
+
+/** Where a w×h menu goes that hangs from a button: under it from its left edge, over it or from its right edge where there is no room. */
+export function hangFrom(box: Box, w: number, h: number, vw: number, vh: number, margin = 4, gap = 6) {
+  const left = box.left + w + margin > vw ? box.right - w : box.left;
+  const top = box.bottom + gap + h + margin > vh ? box.top - gap - h : box.bottom + gap;
+  return { left: Math.max(margin, Math.min(left, vw - w - margin)), top: Math.max(margin, Math.min(top, vh - h - margin)) };
 }
 
 /** Targets that keep the browser's own menu (cut/copy/paste, spell-check). */

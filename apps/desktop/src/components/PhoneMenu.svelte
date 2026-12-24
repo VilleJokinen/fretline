@@ -92,7 +92,7 @@
           <button class="item" onclick={() => go(() => (app.takesOpen = true))}><span>Takes</span><span class="state">{takes}</span></button>
         {/if}
       {/if}
-      <button class="item" onclick={() => go(() => app.togglePracticeMode())}><span>Practice mode</span></button>
+      <button class="item" aria-label="Focus, practice mode" onclick={() => go(() => app.togglePracticeMode())}><span>Focus</span></button>
       <button class="item" onclick={() => go(() => (app.settingsOpen = true))}><span>Settings</span></button>
       {#if app.settings.display.tabEditor}
         <button class="item edit" disabled><span>Edit</span><span class="why">{SMALL_SCREEN_EDIT}</span></button>

@@ -1952,6 +1952,9 @@ export class App {
     }
   }
 
+  /** The song whose tags are being edited (components/TagsDialog.svelte). */
+  tagsEntry = $state.raw<SongEntry | null>(null);
+
   /** The song the Export dialog is for (components/ExportDialog.svelte). */
   exportEntry = $state<SongEntry | null>(null);
   exportBusy = $state(false);
@@ -2052,6 +2055,15 @@ export class App {
   /** Restore one song bundle from a backup as a new library song. */
   async restoreBundle(bytes: Uint8Array): Promise<{ entry: SongEntry; takes: number; clips: number }> {
     return this.importBundle(bytesSource(bytes));
+  }
+
+  /** What the open song is called now: a file that isn't ours keeps its old title inside after a rename. */
+  get songTitle(): string {
+    return (this.editSong ?? this.songData)?.meta.title || this.current?.title || this.score?.title || '';
+  }
+  get songArtist(): string {
+    const song = this.editSong ?? this.songData;
+    return (song ? song.meta.artist : this.current?.artist || this.score?.artist) ?? '';
   }
 
   /** Rename a library song (any format; bundled examples are read-only). */

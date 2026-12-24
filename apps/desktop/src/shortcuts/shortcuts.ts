@@ -219,11 +219,11 @@ export const ACTION_LABELS: Partial<Record<Action, string>> = {
   myPart: 'Mute my part',
   cycleView: 'Cycle views',
   fretboard: 'Fretboard panel',
-  toggleLibrary: 'Toggle library',
+  toggleLibrary: 'Songs: show or hide the list',
   toggleMixer: 'Mix: mute, solo, volume',
   importFile: 'Import file',
   exportSong: 'Export song: Guitar Pro, MIDI and more',
-  practiceMode: 'Practice mode',
+  practiceMode: 'Focus: only the tab and the controls',
   zoomIn: 'Zoom in',
   zoomOut: 'Zoom out',
   zoomReset: 'Reset zoom',
@@ -241,6 +241,12 @@ export const ACTION_LABELS: Partial<Record<Action, string>> = {
   modeTracks: 'Tracks: takes, backing audio and mixer',
   newSong: 'New song',
   history: 'Song history: restore an earlier version',
+};
+
+/** What an action was called before (docs/38-design.md#words): the search finds that too. */
+export const OLD_LABELS: Partial<Record<Action, string>> = {
+  toggleLibrary: 'library',
+  practiceMode: 'practice mode',
 };
 
 /** Cheat-sheet groups, in the order a player reaches for them. */

@@ -309,6 +309,13 @@ export class AlphaTabPlayer {
         staveProfile: alphaTab.StaveProfile.Default,
         resources: { ...resources(opts.theme), ...fonts() },
       },
+      // The top bar names the song. This is only about the drawing: the score keeps both, and so does what is exported or shared.
+      notation: {
+        elements: new Map([
+          [alphaTab.NotationElement.ScoreTitle, false],
+          [alphaTab.NotationElement.ScoreArtist, false],
+        ]),
+      },
       player: {
         playerMode: this.useSpessa ? alphaTab.PlayerMode.EnabledExternalMedia : alphaTab.PlayerMode.EnabledSynthesizer,
         // A SoundFont from the data dir is passed as bytes below instead; SpessaSynth loads its own.

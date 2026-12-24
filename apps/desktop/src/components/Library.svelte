@@ -3,10 +3,9 @@
   import BackupNotice from './BackupNotice.svelte';
   import { parseQuery, practicedLabel, type SongEntry } from '../library/library.ts';
   import { LIBRARY_SORTS, type LibrarySort } from '../settings/settings.ts';
-  import Lazy from './Lazy.svelte';
-  import { tagsDialog } from './onDemand.ts';
   import { contextMenu } from '../menus/trigger.ts';
-  import { libraryBackgroundMenu, songRowMenu, SORT_LABELS, type LibraryMenuHost } from '../menus/library.ts';
+  import { libraryBackgroundMenu, songRowMenu, SORT_LABELS } from '../menus/library.ts';
+  import { libraryMenuHost } from '../menus/libraryHost.ts';
   import { bandName } from '../shared/shared.svelte.ts';
   import { ago } from '../shared/activity.ts';
   import { escapeCloses, focusAfterDialog } from '../platform/focus.ts';
@@ -25,10 +24,6 @@
   import Avatar from '../ui/Avatar.svelte';
 
   let { app }: { app: App } = $props();
-
-
-  /** Song whose tags are being edited. */
-  let tagging = $state<SongEntry | null>(null);
 
   /** Song being renamed inline, and the draft title. */
   let editing = $state<string | null>(null);
@@ -58,45 +53,9 @@
     app.settingsPage = 'account';
     app.settingsOpen = true;
   }
-  const buildHost = (): LibraryMenuHost => ({
-    open: (e) => app.open(e),
-    startRename,
-    removeSong: (e) => app.removeSong(e),
-    openShare: app.library.saveBundle ? (e) => app.openShare(e) : undefined,
-    openExport: app.library.saveExport ? (e) => app.openExport(e) : undefined,
-    makeShared: (e) => makeShared(e),
-    showHistory:
-      app.library.history && app.library.readRevision
-        ? async (e) => {
-            await app.open(e);
-            if (app.current?.id === e.id) await app.openHistory();
-          }
-        : undefined,
-    copyDemo: app.settings.display.tabEditor
-      ? async (e) => {
-          await app.open(e);
-          if (app.current?.id === e.id && app.songData) await app.copyExampleToEdit(e.title, app.songData);
-        }
-      : undefined,
-    editTags: app.library.saveSong ? (e) => (tagging = e) : undefined,
-    reveal: app.library.reveal ? (e) => app.library.reveal!(e.id) : undefined,
-    invite: (e) => app.shared.invite(e.id),
-    copyShared: (e) => app.shared.copy(e.id),
-    askLeave: (e) => (leaving = e.id),
-    pickFile: () => app.pickFile(),
-    backup: app.backup ? openBackupSettings : undefined,
-    newSong: app.settings.display.tabEditor ? () => app.run('newSong') : undefined,
-    get sort() {
-      return app.settings.library.sort;
-    },
-    setSort: (s) => app.setLibrarySort(s),
-    get showExamples() {
-      return app.settings.library.showExamples;
-    },
-    setShowExamples: (on) => app.updateSettings((st) => (st.library.showExamples = on)),
-  });
+  const buildHost = () => libraryMenuHost(app, { startRename, askLeave: (e) => (leaving = e.id) });
   const rowMenu = (e: SongEntry) => ({ state: app.contextMenu, label: e.title, items: () => songRowMenu(buildHost(), e) });
-  const listMenu = $derived({ state: app.contextMenu, label: 'Library', items: () => libraryBackgroundMenu(buildHost()) });
+  const listMenu = $derived({ state: app.contextMenu, label: 'Songs', items: () => libraryBackgroundMenu(buildHost()) });
 
   /** The row's ⋮ button: the right-click menu, for touch, the keyboard and anyone who doesn't right-click. */
   function openRowMenu(e: SongEntry, el: HTMLElement) {
@@ -124,10 +83,6 @@
   /** Shared row asking "Leave?" before it does. */
   let leaving = $state<string | null>(null);
   const dotLabel = { online: 'Online', connecting: 'Connecting', offline: 'Offline', gone: 'No longer shared' } as const;
-
-  function makeShared(e: SongEntry) {
-    app.shared.start(e);
-  }
 
   // Built-in songs are test fixtures and demos shipped with the app, whatever their meta.author says.
   const sourceLabel = (e: SongEntry) =>
@@ -187,7 +142,7 @@
   <button class="ghost row-more" title="More actions" aria-label="More actions for {e.title}" aria-haspopup="menu" onclick={(ev) => openRowMenu(e, ev.currentTarget)}><DotsThreeVertical size={18} /></button>
 {/snippet}
 
-<aside class="library" aria-label="Library">
+<aside class="library" aria-label="Songs">
   <div class="head">
     <input type="search" placeholder="Search songs" bind:value={app.query} aria-label="Search songs" />
     <button onclick={() => app.pickFile()} title="Import a file (Ctrl+O)">Import</button>
@@ -384,7 +339,7 @@
           <span class="actions">
             <button class="ghost quick" title="Rename (or double-click the song)" aria-label="Rename {e.title}" onclick={() => startRename(e)}><PencilSimple size={15} /></button>
             {#if app.library.saveBundle}<button class="ghost quick" title="Share as one .fretline file, with its takes" aria-label="Share {e.title}" onclick={() => void app.openShare(e)}><ShareNetwork size={15} /></button>{/if}
-            {#if e.format === 'json'}<button class="ghost quick" title="Make shared: edit it together online" aria-label="Make {e.title} shared" onclick={() => void makeShared(e)}><UsersThree size={15} /></button>{/if}
+            {#if e.format === 'json'}<button class="ghost quick" title="Make shared: edit it together online" aria-label="Make {e.title} shared" onclick={() => app.shared.start(e)}><UsersThree size={15} /></button>{/if}
             <button class="ghost quick" title="Remove from library" aria-label="Remove {e.title} from library" onclick={() => app.removeSong(e)}><Trash size={15} /></button>
           </span>
         {/if}
@@ -410,7 +365,6 @@
     </div>
   {/if}
 </aside>
-<Lazy when={!!tagging} keep soon undo={() => (tagging = null)} load={tagsDialog} props={{ app, entry: tagging, onClose: () => (tagging = null) }} />
 
 <style>
   .library {
