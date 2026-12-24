@@ -65,7 +65,7 @@
       }
       countFrom = null;
       if (!app.clock.isPlaying) return show(null);
-      const tick = msToTick(t, Math.max(0, app.clock.now() - latency));
+      const tick = msToTick(t, app.clock.heard(latency));
       const b = t.bars[barIndexAtTick(t, tick)]!;
       const at = beatInBar(b, tick);
       beatMs = countInBeatMs(b.tempo, b.timeSignature[1], app.clock.playbackSpeed);

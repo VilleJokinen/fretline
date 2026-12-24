@@ -78,6 +78,14 @@ for (const theme of ['dark', 'light'] as const) {
       });
     }
 
+    test('a draft is an edge without a fill, which shows on every wash', () => {
+      // A fill over the washes takes string colours and bar numbers under 4.5:1.
+      const rule = /:global\(\.drafted\) \{([^}]*)\}/.exec(read('src/components/ScoreView.svelte'))![1]!;
+      expect(rule).toContain('border: 2px solid var(--ink);');
+      expect(rule).not.toContain('background');
+      for (const wash of [t.page, ...partWashes(theme)]) expect(contrastRatio(t.ink, wash)).toBeGreaterThanOrEqual(3);
+    });
+
     test('the first paint has the same background and text', () => {
       const boot = read('public/theme-boot.js');
       expect(boot).toContain(t.page);

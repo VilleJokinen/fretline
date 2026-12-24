@@ -101,7 +101,7 @@
           <span class="clip sub">{#if picked.bars}<span class="long">{'Looping '}</span>{picked.bars}{:else}Looping{/if}</span>
         {:else}
           <span class="name">Loop</span>
-          <span class="clip sub" class:hint={!picked}>{picked?.name ?? 'Click a section'}{#if !picked}<span class="long">{' above'}</span>{/if}</span>
+          <span class="clip sub" class:hint={!picked}>{picked ? (picked.whole ? picked.name : (picked.bars ?? picked.name)) : 'Click a section'}{#if !picked}<span class="long">{' above'}</span>{/if}</span>
         {/if}
       </span>
     </button>

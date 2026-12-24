@@ -62,16 +62,10 @@
     right: boolean;
   }
 
-  /**
-   * A bar's wash: its part's colour, round where the wash ends. A little lower than the row, so that rows don't touch,
-   * but always around the beat box and the beams.
-   */
+  /** A bar's wash: its part's colour, round where the wash ends. */
   function wash(el: HTMLElement, b: ReturnType<NonNullable<App['player']>['barBounds']>, bar: number, edges: Edges) {
     if (!b) return place(el, null);
-    const { system, staff } = b;
-    const top = Math.min(system.y + 12 * app.zoom, staff.y - 12 * app.zoom);
-    const bottom = Math.max(system.y + system.h - 9 * app.zoom, staff.y + staff.h + 28 * app.zoom);
-    place(el, { x: b.bar.x, y: top, w: b.bar.w, h: bottom - top });
+    place(el, b.wash);
     const [l, r] = [edges.left ? 8 : 0, edges.right ? 8 : 0];
     el.style.borderRadius = `${l}px ${r}px ${r}px ${l}px`;
     paint(el, bar);
@@ -240,10 +234,12 @@
       for (const written of writtenIndexesOf(song, n.bar)) {
         const box = p.barBox(ti >= 0 ? ti : null, written);
         if (!box) continue;
+        // Where a part starts, its flag and often a chord are above the first beat: there it goes to the bar's end.
+        const x = startsAt.has(written) ? box.x + Math.max(10, box.w - 40) : box.x + 10;
         const key = `${written}:${Math.round(box.y)}`;
         const m = marks.get(key);
         if (m) m.notes.push(n);
-        else marks.set(key, { key, x: box.x + 10, y: box.y - 24, bar: n.bar, notes: [n] });
+        else marks.set(key, { key, x, y: box.y - 24, bar: n.bar, notes: [n] });
       }
     }
     return [...marks.values()];
@@ -403,7 +399,7 @@
       const tl = app.timeline;
       const p = app.player;
       if (!tl || !p || !tl.bars.length) return hide();
-      const ms = Math.max(0, app.clock.now() - (app.clock.isPlaying ? latency : 0));
+      const ms = app.clock.heard(latency);
       const tick = msToTick(tl, ms);
       const c = p.cursorAt(tick);
       if (!c) return hide();
@@ -593,9 +589,9 @@
     left: 0;
     top: 0;
     box-sizing: border-box;
-    border: 2px solid var(--dim);
+    border: 2px solid var(--ink);
     border-radius: 4px;
-    background: color-mix(in srgb, var(--ink) 5%, transparent);
+    /* No fill: the notes must stay readable on the washes under it (theme.test.ts). */
   }
   /* Just above the washes of the bar being played and the next one. */
   .layer :global(.loop.off) {

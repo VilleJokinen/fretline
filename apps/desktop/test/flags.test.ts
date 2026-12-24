@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { flagBox, flagFont, flagRoom } from '../src/views/flags.ts';
+import { flagBox, flagFont, placeFlags } from '../src/views/flags.ts';
 
 const box = (x: number, w: number, y = 0) => ({ x, y, w, h: 22 });
 
@@ -16,16 +16,26 @@ describe('flags', () => {
   test('it never starts left of the page', () => {
     expect(flagBox({ x: 3, y: 0, w: 40, h: 19 }).x).toBe(0);
   });
-  test('as wide as there is room for: to the next flag, to the end of the row, and over its own text', () => {
-    const rowEnd = 1000;
-    const flags = [
-      { box: box(0, 50), rowEnd },
-      { box: box(200, 50), rowEnd },
-      // At the end of a row, with a text that goes over it.
-      { box: box(960, 80), rowEnd },
-      // The next row doesn't count.
-      { box: box(300, 50, 200), rowEnd },
-    ];
-    expect(flagRoom(flags, 1020)).toEqual([197, 757, 60, 700]);
+  const at = (x: number, w: number, wide: number, y = 0) => ({ box: box(x, w, y), wide, rowEnd: 1000 });
+  test('as wide as the label, and at least as its text', () => {
+    expect(placeFlags([at(100, 50, 70), at(300, 90, 70)], [], 1020)).toEqual([
+      { x: 100, w: 70 },
+      { x: 300, w: 90 },
+    ]);
+  });
+  test('it never runs into the next flag in its row: a long name is cut, also when its own text goes on', () => {
+    expect(placeFlags([at(100, 300, 280), at(250, 50, 60), at(200, 50, 60, 100)], [], 1020)[0]).toEqual({ x: 92, w: 155 });
+  });
+  test('it stays off the other texts beside it, and moves a little to the left for that', () => {
+    const bend = { x: 142, y: 2, w: 20, h: 17 };
+    expect(placeFlags([at(100, 40, 45)], [bend], 1020)).toEqual([{ x: 95, w: 45 }]);
+    expect(placeFlags([at(100, 40, 45)], [{ ...bend, x: 78 }], 1020)).toEqual([{ x: 100, w: 45 }]);
+    expect(placeFlags([at(100, 40, 45)], [{ ...bend, x: 85 }], 1020)).toEqual([{ x: 107, w: 45 }]);
+    // What is above or below doesn't count, also when the lines of text just meet.
+    expect(placeFlags([at(100, 40, 45)], [{ ...bend, y: 20 }], 1020)).toEqual([{ x: 100, w: 45 }]);
+  });
+  test('at the end of a row it goes on only as far as its text, and never out of the score', () => {
+    expect(placeFlags([at(960, 30, 90)], [], 1100)).toEqual([{ x: 952, w: 48 }]);
+    expect(placeFlags([at(960, 200, 90)], [], 1020)).toEqual([{ x: 952, w: 68 }]);
   });
 });

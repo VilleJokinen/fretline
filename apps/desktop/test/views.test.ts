@@ -15,7 +15,7 @@ import {
   windowMs,
 } from '../src/views/highwayGeometry.ts';
 import { STRING_COLORS, TAB_COLOR_CONTRAST, onStringColor, stringColor, tabStringColor } from '../src/views/stringColors.ts';
-import { THEMES, contrastRatio } from '../src/theme/theme.ts';
+import { THEMES, contrastRatio, partWashes } from '../src/theme/theme.ts';
 
 // 4/4 at 120 BPM: a bar is 2000 ms; 960 ticks per quarter, 3840 per bar.
 const bar = (i: number, section: string | null = null): RawBar => ({
@@ -229,7 +229,17 @@ describe('string colours in the tab', () => {
   }
   test('colours that already read are left alone', () => {
     expect(tabStringColor(3, 'dark').toLowerCase()).toBe(stringColor(3).toLowerCase());
-    expect(tabStringColor(3, 'dark').toLowerCase()).toBe(stringColor(3).toLowerCase());
+  });
+  test('the others are moved only as far as they have to be', () => {
+    // On the dark theme's washes no other string can stay as it is.
+    for (const theme of ['dark', 'light'] as const)
+      for (const s of [1, 2, 4, 5, 6, 7]) {
+        const color = tabStringColor(s, theme);
+        const least = Math.min(...partWashes(theme).map((wash) => contrastRatio(color, wash)));
+        expect(color.toLowerCase()).not.toBe(stringColor(s).toLowerCase());
+        expect(least).toBeGreaterThanOrEqual(TAB_COLOR_CONTRAST);
+        expect(least).toBeLessThan(TAB_COLOR_CONTRAST + 0.25);
+      }
   });
 });
 

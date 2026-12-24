@@ -246,8 +246,16 @@ function fonts() {
 // The highway view is drawn over a horizontal score: alphaTab keeps rendering underneath for playback and the cursor clock.
 const layoutOf = (view: ViewMode) => (view === 'page' ? alphaTab.LayoutMode.Page : alphaTab.LayoutMode.Horizontal);
 
-/** The box around the beat being played, at 100 % zoom: px above and below the staff, width, and least half width. */
-const BEAT_BOX = { above: 8, below: 10, width: 27, least: 7 } as const;
+/**
+ * At 100 % zoom, in px. The box around the beat being played: how far it goes above and below the staff, so that the
+ * notes stand in it with their stems and beams, its width, and its least half width.
+ */
+const BEAT_BOX = { above: 43, below: 38, width: 27, least: 7 } as const;
+/**
+ * A bar's wash is this much lower than its row, so that rows don't touch, but goes at least this far above and below the
+ * staff, where a row has nothing there. The beams end 26 below the staff.
+ */
+const WASH = { inTop: 12, inBottom: 9, above: 14, below: 34 } as const;
 
 /** Seeking by tick goes through ms and back; the reported tick can be off by a little. */
 const RESTORE_TOLERANCE_TICKS = 10;
@@ -1004,18 +1012,27 @@ export class AlphaTabPlayer {
     this.beatHint = null;
   }
 
-  /** Visual bounds of a written bar and its row; `staff` runs from the first staff's top line to the last one's bottom line. */
-  barBounds(masterBarIndex: number): { bar: Rect; system: Rect; staff: Rect } | null {
+  /** Visual bounds of a written bar and its row, and of the wash that lies over the bar while it is played or looped. */
+  barBounds(masterBarIndex: number): { bar: Rect; system: Rect; wash: Rect } | null {
     const mb = this.api.boundsLookup?.findMasterBarByIndex(masterBarIndex);
     if (!mb) return null;
     const sys = mb.staffSystemBounds?.visualBounds ?? mb.visualBounds;
     const b = mb.visualBounds;
-    const s = mb.lineAlignedBounds;
     return {
       bar: { x: b.x, y: b.y, w: b.w, h: b.h },
       system: { x: sys.x, y: sys.y, w: sys.w, h: sys.h },
-      staff: { x: s.x, y: s.y, w: s.w, h: s.h },
+      wash: this.washOf(mb),
     };
+  }
+
+  private washOf(mb: alphaTab.rendering.MasterBarBounds): Rect {
+    const scale = this.api.settings.display.scale;
+    const sys = mb.staffSystemBounds?.visualBounds ?? mb.visualBounds;
+    // From the first staff's top line to the last one's bottom line.
+    const staff = mb.lineAlignedBounds;
+    const top = Math.min(sys.y + WASH.inTop * scale, staff.y - WASH.above * scale);
+    const bottom = Math.max(sys.y + sys.h - WASH.inBottom * scale, staff.y + staff.h + WASH.below * scale);
+    return { x: mb.visualBounds.x, y: top, w: mb.visualBounds.w, h: bottom - top };
   }
 
   /** Beat cursor position at a (played) tick, interpolated towards the next beat. */
@@ -1048,28 +1065,28 @@ export class AlphaTabPlayer {
   }
 
   /**
-   * The box around the notes of a beat: from a little above the first staff shown to a little below the last, and over
-   * notes on ledger lines too. Not over the notes beside it, however close they are.
+   * The box around the notes of a beat: over all the staves shown, with room for stems and beams, and over notes on
+   * ledger lines. It has the same height for every beat of a row, also for a rest or a note without a stem, and stays
+   * inside the bar's wash. Not over the notes beside it, however close they are.
    */
   beatBox(beat: alphaTab.rendering.BeatBounds): Rect {
     const scale = this.api.settings.display.scale;
-    const staves = beat.barBounds.masterBarBounds.bars;
+    const mb = beat.barBounds.masterBarBounds;
+    const staffs = mb.lineAlignedBounds;
+    const wash = this.washOf(mb);
     const x = beat.onNotesX;
-    let top = Infinity;
-    let bottom = -Infinity;
+    let top = Math.max(staffs.y - BEAT_BOX.above * scale, wash.y + 3 * scale);
+    let bottom = Math.min(staffs.y + staffs.h + BEAT_BOX.below * scale, wash.y + wash.h - 2 * scale);
     let room = Infinity;
-    for (const staff of staves) {
+    for (const staff of mb.bars) {
       const { y, h } = staff.realBounds;
-      top = Math.min(top, y - BEAT_BOX.above * scale);
-      bottom = Math.max(bottom, y + h + BEAT_BOX.below * scale);
       const { isPercussion, showTablature } = staff.bar.staff;
       for (const b of staff.beats) {
         const away = Math.abs(b.onNotesX - x);
         if (away > 1) room = Math.min(room, away);
-        else if (!showTablature || isPercussion)
+        else if (!showTablature && !isPercussion)
           for (const n of b.beat.notes) {
-            // Cymbals are drawn on a line above the drum staff.
-            const at = y + ((isPercussion ? -2 : staffLineOf(n)) * h) / 8;
+            const at = y + (staffLineOf(n) * h) / 8;
             top = Math.min(top, at - h / 8 - 3 * scale);
             bottom = Math.max(bottom, at + h / 8 + 3 * scale);
           }

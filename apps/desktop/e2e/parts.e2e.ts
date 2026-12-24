@@ -51,6 +51,19 @@ async function inBox(page: Page, bar: number, tick: number) {
   });
 }
 
+/** Waits until the box is on the first beat of a bar: it moves with the next frame, not with the seek. */
+const boxAtBar = (page: Page, bar: number) =>
+  expect
+    .poll(() =>
+      app(
+        page,
+        `const { beat } = a.player.cursorAt(a.timeline.bars[${bar}].startTick);
+         const x = new DOMMatrix(getComputedStyle(document.querySelector('.beat')).transform).e;
+         return Math.abs(x - a.player.beatBox(beat).x) < 0.5 && a.bar === ${bar};`,
+      ),
+    )
+    .toBe(true);
+
 for (const view of ['page', 'horizontal'] as const)
   test(`the box is around the beat being played, in ${view === 'page' ? 'Page' : 'Strip'}`, async ({ page }) => {
     // Two-digit frets, a rest, sixteenths close together, and a repeated bar.
@@ -105,7 +118,9 @@ test('the box follows playback from beat to beat', async ({ page }) => {
 test('the box waits on the first beat during a count-in', async ({ page }) => {
   await openHarbourLights(page);
   await expect.poll(() => app(page, 'return a.soundFontReady'), { timeout: 20_000 }).toBe(true);
-  await app(page, 'if (!a.settings.practice.countIn) a.toggleCountIn(); a.setSpeed(0.5); a.seekBar(2); a.playPause();');
+  await app(page, 'if (!a.settings.practice.countIn) a.toggleCountIn(); a.setSpeed(0.5); a.seekBar(2);');
+  await boxAtBar(page, 2);
+  await app(page, 'a.playPause();');
   const seen = await page.evaluate(async () => {
     const a = (window as any).fretline;
     const places = () => [document.querySelector<HTMLElement>('.beat')!.style.transform, Math.round(a.clock.now())].join(' ');
@@ -124,6 +139,89 @@ test('the box waits on the first beat during a count-in', async ({ page }) => {
   expect(seen.n).toBeGreaterThan(40);
   expect(seen.waiting).toHaveLength(1);
   expect(seen.moved).toBe(true);
+});
+
+test('a late sound never shows the part before the loop: not after the count-in, nor when it starts again', async ({ page }) => {
+  await openHarbourLights(page);
+  await expect.poll(() => app(page, 'return a.soundFontReady'), { timeout: 20_000 }).toBe(true);
+  // As late as Bluetooth headphones. Bar 7 is the first of a part, and comes round every second.
+  await app(page, 'a.updateSettings((s) => { s.audio.latencyOffsetMs = 234; s.practice.countIn = true; }); a.setSpeed(2);');
+  await app(page, 'a.setLoop(6, 6, true); a.seekBar(6);');
+  await boxAtBar(page, 6);
+  const seen = await page.evaluate(async () => {
+    const a = (window as any).fretline;
+    const x = () => new DOMMatrix(getComputedStyle(document.querySelector('.beat')!).transform).e;
+    const first = x();
+    const bars = new Set<number>();
+    let least = first;
+    let starts = 0;
+    let last = first;
+    a.playPause();
+    const until = performance.now() + 6000;
+    while (performance.now() < until) {
+      await new Promise((r) => requestAnimationFrame(r));
+      const now = x();
+      if (now === first && last !== first) starts++;
+      last = now;
+      least = Math.min(least, now);
+      bars.add(a.bar);
+    }
+    return { bars: [...bars], before: first - least, starts };
+  });
+  expect(seen.starts).toBeGreaterThan(1);
+  expect(seen.bars).toEqual([6]);
+  expect(seen.before).toBe(0);
+});
+
+test('flags keep off the bend labels and off each other, and the box holds the notes with their beams', async ({ page }) => {
+  await openHarbourLights(page);
+  await app(page, 'a.seekBar(18);');
+  const flags = page.locator('.flag');
+  await expect(flags.filter({ hasText: 'Chorus 2' })).toBeVisible();
+  const hits = await page.evaluate(() => {
+    const boxes = [...document.querySelectorAll('.flag')].map((f) => f.getBoundingClientRect());
+    const bends = [...document.querySelectorAll('.scroller svg text')]
+      .filter((t) => t.textContent === 'full')
+      .map((t) => t.getBoundingClientRect());
+    const over = (a: DOMRect, b: DOMRect) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+    return {
+      bends: bends.length,
+      over: boxes.filter((f, i) => bends.some((b) => over(f, b)) || boxes.some((g, j) => j > i && over(f, g))).length,
+      cut: [...document.querySelectorAll<HTMLElement>('.flag')].filter((f) => f.scrollWidth > f.clientWidth).map((f) => f.textContent),
+    };
+  });
+  expect(hits.bends).toBeGreaterThan(1);
+  expect(hits).toMatchObject({ over: 0, cut: [] });
+
+  // From above the palm mute line to below the beams, which end 26 px under the staff.
+  const reach = await app<number[]>(
+    page,
+    `a.seekBar(3);
+     const { beat } = a.player.cursorAt(a.timeline.bars[3].startTick);
+     const box = a.player.beatBox(beat);
+     const { y, h } = beat.barBounds.realBounds;
+     const { wash } = a.player.barBounds(3);
+     return [y - box.y, box.y + box.h - y - h, box.y - wash.y, wash.y + wash.h - box.y - box.h];`,
+  );
+  expect(reach[0]).toBeGreaterThan(16);
+  expect(reach[1]).toBeGreaterThan(28);
+  expect(reach[2]).toBeGreaterThan(0);
+  expect(reach[3]).toBeGreaterThan(0);
+});
+
+test('the keyboard focus on the map is a ring inside the block, and the loop button says which bars are picked', async ({ page }) => {
+  await openHarbourLights(page);
+  const loop = page.getByTitle(/^Toggle loop/);
+  await app(page, 'a.setLoop(3, 5, false);');
+  await expect(loop).toHaveText(/Loop\s*Bars 4–6/i);
+  await app(page, 'a.setLoop(2, 5, false);');
+  await expect(loop).toHaveText(/Loop\s*Verse 1/);
+  const verse = page.getByRole('button', { name: /^Pick Verse 1/ });
+  for (let i = 0; i < 80 && !(await verse.evaluate((e) => e === document.activeElement)); i++) await page.keyboard.press('Tab');
+  await expect(verse).toBeFocused();
+  const ring = await verse.evaluate((e) => [getComputedStyle(e).outlineStyle, parseFloat(getComputedStyle(e).outlineOffset)] as const);
+  expect(ring[0]).toBe('solid');
+  expect(ring[1]).toBeLessThan(-3);
 });
 
 test('a part has the same name and colour on the map, its flag, the loop button and the Tracks ruler', async ({ page }) => {

@@ -85,7 +85,9 @@
     if (!tl || tl.sections.length) return [];
     let step = 4;
     while (width && (tl.bars.length / step) * 32 > width) step *= 2;
-    return tl.bars.filter((_, i) => i % step === 0).map((b) => ({ bar: b.index + 1, at: b.startMs / (tl.totalMs || 1) }));
+    const all = tl.bars.filter((_, i) => i % step === 0).map((b) => ({ bar: b.index + 1, at: b.startMs / (tl.totalMs || 1) }));
+    // The last one can start too close to the end to fit.
+    return all.filter((n) => !width || n.bar === 1 || n.at * width + 34 <= width);
   });
 
   // Click a section to pick it as the loop; drag across the bar to pick any range. The Loop button turns looping on.
@@ -230,6 +232,11 @@
   .clean {
     margin: 0 10px;
   }
+  /* Inside the block: outside it, the frame of the loop would hide the ring or look like it. */
+  .span:focus-visible {
+    outline: 2.5px solid currentColor;
+    outline-offset: -5.5px;
+  }
   .top {
     display: flex;
     align-items: baseline;
@@ -246,6 +253,7 @@
     font-size: 12px;
     font-weight: 600;
     white-space: nowrap;
+    opacity: 0.8;
   }
   .clean {
     height: 4px;

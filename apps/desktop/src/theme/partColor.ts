@@ -6,8 +6,9 @@ import { PART_COLORS } from './theme.ts';
 
 export type PartColor = Exclude<keyof typeof PART_COLORS.dark, 'none'>;
 
-/** Looked up in this order: a "Pre-chorus" isn't a chorus, and a "Chorus solo" is a solo. Two words are also tried as one. */
+/** Looked up in this order: a "Lead-in" isn't a lead, a "Pre-chorus" isn't a chorus, and a "Chorus solo" is a solo. Two words are also tried as one. */
 const WORDS: readonly (readonly [PartColor, readonly string[]])[] = [
+  ['sand', ['leadin']],
   ['violet', ['pre', 'prechorus']],
   ['yellow', ['solo', 'lead']],
   ['coral', ['chorus', 'refrain', 'hook', 'postchorus']],

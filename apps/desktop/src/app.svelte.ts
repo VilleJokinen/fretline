@@ -4551,9 +4551,9 @@ export interface EditInfo {
   /** How far an edit here reaches, when the beat is shared (a pattern, a section played more than once). */
   shared: string | null;
   section: string;
-  /** 1-based bar in the section, and the section's bar count. */
   /** The same, as the map names this place: "Verse 2". */
   part: string;
+  /** 1-based bar in the section, and the section's bar count. */
   sectionBar: number;
   sectionBars: number;
   /** Tempo in effect, and the tempo change set on this bar, if any. */

@@ -8,6 +8,8 @@ describe('which colour a part has', () => {
   const NAMES: [string, PartColor][] = [
     ['Intro', 'sand'],
     ['Count-in', 'sand'],
+    ['Lead-in', 'sand'],
+    ['Lead in 2', 'sand'],
     ['Outro (fade)', 'sand'],
     ['Ending', 'sand'],
     ['Coda', 'sand'],
@@ -30,6 +32,7 @@ describe('which colour a part has', () => {
     ['Breakdown', 'green'],
     ['Guitar solo', 'yellow'],
     ['Lead', 'yellow'],
+    ['Lead guitar', 'yellow'],
     ['Solo over chorus', 'yellow'],
     ['Main riff', 'pink'],
     ['Riff x4', 'pink'],

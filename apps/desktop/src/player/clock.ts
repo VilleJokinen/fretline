@@ -17,6 +17,8 @@ export class PlaybackClock {
   private anchorPerfMs = 0;
   private speed = 1;
   private playing = false;
+  /** Where the music being played began: at the last start, seek or loop wrap. */
+  private startedAt = 0;
   /** Remaining visual offset (ms of song time) being eased out after a small back-step. */
   private easeMs = 0;
   private easeStartPerf = 0;
@@ -38,6 +40,15 @@ export class PlaybackClock {
   }
 
   /**
+   * Song time as it is heard: `latencyMs` behind while playing, when the sound takes that long to come out. Never before
+   * the place where the music began, so a start or a loop wrap waits there instead of showing the bar before it.
+   */
+  heard(latencyMs: number): number {
+    const ms = this.now();
+    return this.playing ? Math.max(this.startedAt, ms - latencyMs) : ms;
+  }
+
+  /**
    * Re-anchor to an authoritative song time from the audio engine.
    * `jump` marks seeks and loop wraps, which always snap.
    */
@@ -47,6 +58,7 @@ export class PlaybackClock {
     const behind = shown - songMs;
     this.anchorSongMs = songMs;
     this.anchorPerfMs = t;
+    if (jump) this.startedAt = songMs;
     if (!jump && this.playing && behind > 0 && behind < EASE_MAX_BEHIND_MS) {
       this.easeMs = behind;
       this.easeStartPerf = t;
@@ -62,6 +74,7 @@ export class PlaybackClock {
 
   setPlaying(playing: boolean): void {
     this.rebase();
+    if (playing && !this.playing) this.startedAt = this.anchorSongMs;
     this.playing = playing;
   }
 
