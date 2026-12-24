@@ -170,9 +170,10 @@ export interface Rect {
 }
 
 export interface CursorPos {
+  /** Between the beat's notes and the next beat's, by how much of the beat has been played. */
   x: number;
-  y: number;
-  h: number;
+  /** The drawn beat being played: another object when the beat or the drawing changes. For {@link AlphaTabPlayer.beatBox}. */
+  beat: alphaTab.rendering.BeatBounds;
   /** Written bar index the cursor is in. */
   masterBarIndex: number;
 }
@@ -244,6 +245,17 @@ function fonts() {
 
 // The highway view is drawn over a horizontal score: alphaTab keeps rendering underneath for playback and the cursor clock.
 const layoutOf = (view: ViewMode) => (view === 'page' ? alphaTab.LayoutMode.Page : alphaTab.LayoutMode.Horizontal);
+
+/**
+ * At 100 % zoom, in px. The box around the beat being played: how far it goes above and below the staff, so that the
+ * notes stand in it with their stems and beams, its width, and its least half width.
+ */
+const BEAT_BOX = { above: 43, below: 38, width: 27, least: 7 } as const;
+/**
+ * A bar's wash is this much lower than its row, so that rows don't touch, but goes at least this far above and below the
+ * staff, where a row has nothing there. The beams end 26 below the staff.
+ */
+const WASH = { inTop: 12, inBottom: 9, above: 14, below: 34 } as const;
 
 /** Seeking by tick goes through ms and back; the reported tick can be off by a little. */
 const RESTORE_TOLERANCE_TICKS = 10;
@@ -1000,13 +1012,27 @@ export class AlphaTabPlayer {
     this.beatHint = null;
   }
 
-  /** Visual bounds of a written bar on the first rendered staff system it appears in. */
-  barBounds(masterBarIndex: number): { bar: Rect; system: Rect } | null {
+  /** Visual bounds of a written bar and its row, and of the wash that lies over the bar while it is played or looped. */
+  barBounds(masterBarIndex: number): { bar: Rect; system: Rect; wash: Rect } | null {
     const mb = this.api.boundsLookup?.findMasterBarByIndex(masterBarIndex);
     if (!mb) return null;
     const sys = mb.staffSystemBounds?.visualBounds ?? mb.visualBounds;
     const b = mb.visualBounds;
-    return { bar: { x: b.x, y: b.y, w: b.w, h: b.h }, system: { x: sys.x, y: sys.y, w: sys.w, h: sys.h } };
+    return {
+      bar: { x: b.x, y: b.y, w: b.w, h: b.h },
+      system: { x: sys.x, y: sys.y, w: sys.w, h: sys.h },
+      wash: this.washOf(mb),
+    };
+  }
+
+  private washOf(mb: alphaTab.rendering.MasterBarBounds): Rect {
+    const scale = this.api.settings.display.scale;
+    const sys = mb.staffSystemBounds?.visualBounds ?? mb.visualBounds;
+    // From the first staff's top line to the last one's bottom line.
+    const staff = mb.lineAlignedBounds;
+    const top = Math.min(sys.y + WASH.inTop * scale, staff.y - WASH.above * scale);
+    const bottom = Math.max(sys.y + sys.h - WASH.inBottom * scale, staff.y + staff.h + WASH.below * scale);
+    return { x: mb.visualBounds.x, y: top, w: mb.visualBounds.w, h: bottom - top };
   }
 
   /** Beat cursor position at a (played) tick, interpolated towards the next beat. */
@@ -1022,7 +1048,6 @@ export class AlphaTabPlayer {
     const bb = bounds.findBeat(found.beat);
     if (!bb) return null;
     const mbb = bb.barBounds.masterBarBounds;
-    const line = mbb.visualBounds;
     const startX = bb.onNotesX;
     // found.start/end are absolute ticks; found.beatLookup.start/end are relative to the bar.
     const frac = interpolationFraction(tick, found.start, found.end);
@@ -1034,10 +1059,50 @@ export class AlphaTabPlayer {
     }
     return {
       x: startX + (endX - startX) * frac,
-      y: line.y,
-      h: line.h,
+      beat: bb,
       masterBarIndex: found.masterBar.masterBar.index,
     };
+  }
+
+  /**
+   * The box around the notes of a beat: over all the staves shown, with room for stems and beams, and over notes on
+   * ledger lines. It has the same height for every beat of a row, also for a rest or a note without a stem, and stays
+   * inside the bar's wash. Not over the notes beside it, however close they are.
+   */
+  beatBox(beat: alphaTab.rendering.BeatBounds): Rect {
+    const scale = this.api.settings.display.scale;
+    const mb = beat.barBounds.masterBarBounds;
+    const staffs = mb.lineAlignedBounds;
+    const wash = this.washOf(mb);
+    const x = beat.onNotesX;
+    let top = Math.max(staffs.y - BEAT_BOX.above * scale, wash.y + 3 * scale);
+    let bottom = Math.min(staffs.y + staffs.h + BEAT_BOX.below * scale, wash.y + wash.h - 2 * scale);
+    let room = Infinity;
+    for (const staff of mb.bars) {
+      const { y, h } = staff.realBounds;
+      const { isPercussion, showTablature } = staff.bar.staff;
+      for (const b of staff.beats) {
+        const away = Math.abs(b.onNotesX - x);
+        if (away > 1) room = Math.min(room, away);
+        else if (!showTablature && !isPercussion)
+          for (const n of b.beat.notes) {
+            const at = y + (staffLineOf(n) * h) / 8;
+            top = Math.min(top, at - h / 8 - 3 * scale);
+            bottom = Math.max(bottom, at + h / 8 + 3 * scale);
+          }
+      }
+    }
+    const half = Math.max(BEAT_BOX.least, Math.min(BEAT_BOX.width / 2, room / scale - BEAT_BOX.least)) * scale;
+    return { x: x - half, y: top, w: half * 2, h: bottom - top };
+  }
+
+  /** The written bars a part starts on, with the text the score draws there. */
+  sectionStarts(): { bar: number; text: string }[] {
+    return (this.api.score?.masterBars ?? []).flatMap(({ index, section }) =>
+      section?.text || section?.marker
+        ? [{ bar: index, text: (section.marker ? `[${section.marker}] ${section.text}` : section.text).trim() }]
+        : [],
+    );
   }
 
   // ── Audio export (docs/16#export) ──────────────────────────────────────
@@ -1456,6 +1521,15 @@ const NATURAL_SEMITONE = [0, 2, 4, 5, 7, 9, 11];
 const diatonic = (midi: number) => Math.floor(midi / 12) * 7 + NATURAL_STEP[midi % 12]!;
 /** F5, the treble clef's top line: keys tracks are written in treble clef (to-alphatex writes no clef). */
 const TREBLE_TOP = diatonic(77);
+
+/** A clef's top line, as a diatonic index. Without one on the list: treble. */
+const CLEF_TOP = new Map([
+  [alphaTab.model.Clef.F4, diatonic(57)],
+  [alphaTab.model.Clef.C3, diatonic(67)],
+  [alphaTab.model.Clef.C4, diatonic(64)],
+]);
+/** Staff position of a note in standard notation. */
+const staffLineOf = (n: alphaTab.model.Note) => (CLEF_TOP.get(n.beat.voice.bar.clef) ?? TREBLE_TOP) - diatonic(n.displayValue);
 
 /** Staff position of a keys row (row 1 = C8, see song-core rowPitch). */
 export const keyStaffLine = (row: number): number => TREBLE_TOP - diatonic(rowPitch(row));

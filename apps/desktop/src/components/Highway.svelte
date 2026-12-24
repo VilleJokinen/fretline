@@ -45,7 +45,7 @@
         themeKey = theme;
         r.setColors(colors());
       }
-      const ms = Math.max(0, app.clock.now() - (app.clock.isPlaying ? latency : 0));
+      const ms = app.clock.heard(latency);
       r.draw(ms, app.speed);
     }
     raf = requestAnimationFrame(frame);

@@ -295,10 +295,7 @@ export class RecordSession {
     if (!open && this.status !== 'idle') return;
     if (open && this.input) return;
     if (open) {
-      if (this.armed < 0 || !this.recordable.includes(this.armed)) {
-        const mine = this.app.mixer.find((t) => t.mine && !t.isPercussion); // prefer a pitched track
-        this.armed = mine?.index ?? this.recordable[0] ?? -1;
-      }
+      this.arm();
       this.unlisten.push(await this.backend.onLevel((l) => this.onLevel(l)), await this.backend.onError((f) => this.onFault(f)));
       await this.openInput();
       void this.recoverSpools().then((m) => m && (this.message = m));
@@ -312,6 +309,13 @@ export class RecordSession {
       this.tunerHz = null;
       await this.backend.close().catch(() => {});
     }
+  }
+
+  /** Pick the track to record on, unless one of this song's is picked already: your own part, a pitched one if there is. */
+  private arm(): void {
+    if (this.recordable.includes(this.armed)) return;
+    const mine = this.app.mixer.find((t) => t.mine && !t.isPercussion);
+    this.armed = mine?.index ?? this.recordable[0] ?? -1;
   }
 
   private onLevel(l: InputLevel): void {
@@ -542,6 +546,8 @@ export class RecordSession {
     }
     this.songId = id;
     if (this.armed >= this.app.mixer.length) this.armed = -1;
+    // Tracks can be open already, from before the song had its tracks: with none picked, Record would do nothing.
+    if (this.open) this.arm();
     if (!id) return this.apply();
     try {
       const read = this.backend.read(id, INDEX);
@@ -1368,6 +1374,11 @@ export class RecordSession {
 
   /** Why Record can't start now, or null. */
   get blocker(): string | null {
+    const cur = this.app.current;
+    if (cur && cur.source !== 'builtin' && !this.app.score)
+      return this.app.loadError
+        ? 'This song couldn’t be opened, so there is nothing to record on.'
+        : 'The song is still loading. Record again in a moment.';
     if (!this.available)
       return 'Demo songs can’t hold recordings. Record on a song of your own, or on a copy of this one: from its ⋮ menu in the library.';
     if (this.unsaved) return 'Save, download or discard the take that is not saved yet first.';

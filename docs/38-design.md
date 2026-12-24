@@ -59,7 +59,7 @@ Bar numbers are at least 4.5:1 on `page` and on the loop and current-bar washes 
 
 | Colour | Dark | Light | Line on white | Names that get it |
 |---|---|---|---|---|
-| Sand | `#d9d3c4` | `#cfc7b2` | `#7d735c` | intro, outro, ending, coda, count-in |
+| Sand | `#d9d3c4` | `#cfc7b2` | `#7d735c` | intro, outro, ending, coda, count-in, lead-in |
 | Blue | `#8ec2e0` | `#7fbbde` | `#2878a6` | verse |
 | Violet | `#bda7e8` | `#b49ce6` | `#7452bd` | pre-chorus, pre |
 | Coral | `#f28b6c` | `#f0805e` | `#c2482a` | chorus, refrain, hook |
@@ -70,10 +70,10 @@ Bar numbers are at least 4.5:1 on `page` and on the loop and current-bar washes 
 How a name finds its colour (`src/theme/partColor.ts`):
 
 1. Lower case, trim, drop a number, `×4`, `(2)` and punctuation at the end. "Verse 2" and "verse" are the same part.
-2. If a word from the table is in the name, that colour. Looked up in this order: pre-chorus, solo, chorus, verse, bridge, intro, riff. "Guitar solo" is yellow, "Pre chorus" is violet, not coral.
+2. If a word from the table is in the name, that colour. Looked up in this order: lead-in, pre-chorus, solo, chorus, verse, bridge, intro, riff. "Guitar solo" is yellow, "Pre chorus" is violet, not coral.
 3. Any other name takes the next colour the song has not used yet, in the order green, pink, violet, yellow, blue, coral, sand. This also covers names in other languages. The same name keeps its colour through the song.
 4. More names than colours: begin again. The name is always written, so nothing depends on colour alone.
-5. A song without parts has no colour. It gets one grey block with its bar numbers.
+5. A song without parts has no colour. It gets one grey block with its bar numbers. Bars before the first part are grey too (`none` in `theme.ts`, `#bdbec2` dark and `#b4b6ba` light).
 
 Text on a part colour is `on-paint` (6.7:1 or better). On the map, the loop (or with no loop, the part being played) has the full colour. The other blocks are the colour at 26 % over `frame` (42 % in the light theme) with `ink` text.
 
@@ -85,7 +85,7 @@ On the tab a part colour is laid over `page`:
 |---|---|---|
 | Bars in the loop; with no loop, the next bar | 13 % | 20 % |
 | The bar being played | 19 % | 32 % |
-| The beat being played, with a 2 px edge | 25 % | 46 % |
+| The beat being played: a box with a 2 px edge around its notes, stems and beams | 25 % | 46 % |
 
 On all three, the fret numbers of the first voice stay at 7:1 or better, and those of the second voice at 4.5:1 or better. String colours, when switched on, stay at 4.5:1 or better on all three.
 
@@ -139,7 +139,7 @@ All in `src/ui/`. A screen puts these together and adds only layout. If a screen
 | Slider | 4 px line, 16 px knob, number to its right | Volume, reverb, zoom. Double-click goes back to normal. |
 | Field, select | `frame` fill, `field` edge | Typing, long lists of choices |
 | Tag | Part colour, 18 high | Naming a song part inside text |
-| Flag | Part colour, 22 high | Naming a song part on the tab |
+| Flag | Part colour, 22 high at 112 % zoom, growing and shrinking with the score | Naming a song part on the tab |
 | Mini map | 16 high blocks | A song's shape in a list |
 | Avatar | 28 round, initial | A person |
 
@@ -201,7 +201,7 @@ One name for each thing:
 | Focus | Practice mode | Focus, practice mode |
 | Progress | Practice stats | Progress, practice stats |
 | Share | Make shared, Invite your band, Share as .fretline | Share |
-| Verse 2 | Verse (2) | Verse 2 |
+| Verse 2 | Verse (2), except where a part is itself written "Verse 1" and comes twice: "Verse 1 (2)" | Verse 2 |
 | Line up with the tab | Auto-align | Line up with the tab |
 | Write it as tab | Transcribe to tab | Write it as tab |
 | Tracks and tuning | Track setup | Tracks and tuning, track setup |

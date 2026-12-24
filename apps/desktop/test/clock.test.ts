@@ -35,6 +35,31 @@ describe('PlaybackClock', () => {
     expect(clock.now()).toBe(250);
   });
 
+  test('what is heard is late, but never before where the music began', () => {
+    const { clock, advance } = fakeClock();
+    clock.sync(4000, true);
+    expect(clock.heard(234)).toBe(4000);
+    clock.setPlaying(true);
+    advance(100);
+    expect(clock.heard(234)).toBe(4000);
+    advance(900);
+    expect(clock.heard(234)).toBe(4766);
+    // The loop wraps: it waits at the loop's start, and a small correction later changes nothing about that.
+    clock.sync(4000, true);
+    expect(clock.heard(234)).toBe(4000);
+    advance(110);
+    clock.sync(4100);
+    expect(clock.heard(234)).toBe(4000);
+    advance(500);
+    expect(clock.heard(234)).toBeCloseTo(4366);
+    // Stopped, there is no sound to wait for.
+    clock.setPlaying(false);
+    expect(clock.heard(234)).toBeCloseTo(4600);
+    // Going on from there starts there.
+    clock.setPlaying(true);
+    expect(clock.heard(234)).toBeCloseTo(4600);
+  });
+
   test('small back-step is eased out, never shown as a jump back', () => {
     const { clock, advance } = fakeClock();
     clock.setPlaying(true);

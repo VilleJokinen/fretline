@@ -66,3 +66,25 @@ test('forced colours: windows, menus, pop-ups and cards have an edge, and what i
   expect(await css(views.getByRole('button', { name: 'Strip' }), 'background-color')).not.toBe(highlight);
   expect(await css(page.getByRole('tab', { name: 'Play', exact: true }), 'background-color')).toBe(highlight);
 });
+
+test('forced colours: the loop, the bar and the beat being played and the parts are still told apart', async ({ page }) => {
+  const [highlight, text] = [await system(page, 'Highlight'), await system(page, 'CanvasText')];
+  await app(page, 'a.loopSection(1, true);');
+  // On the tab: a line over the loop, a frame around the bar, and the beat's own box.
+  await expect(page.locator('.layer .loop').first()).toBeVisible();
+  expect(await css(page.locator('.layer .loop').first(), 'border-top')).toBe(`3px solid ${text}`);
+  expect(await css(page.locator('.tint.current'), 'border-top')).toBe(`2px solid ${highlight}`);
+  expect(await css(page.locator('.beat'), 'border-top')).toBe(`2px solid ${highlight}`);
+  // On the map: the parts keep their colours, always beside their names, and the loop its frame.
+  const [intro, verse] = [page.locator('.sections .span').nth(0), page.locator('.sections .span').nth(1)];
+  expect(await css(verse, 'background-color')).not.toBe(await css(intro, 'background-color'));
+  expect(await css(intro, 'outline-style')).toBe('solid');
+  expect(await css(page.locator('.sections .loop'), 'border-top')).toBe(`3px solid ${text}`);
+  expect(await css(page.locator('.sections .head'), 'background-color')).toBe(highlight);
+  expect(await css(page.locator('button.loop'), 'background-color')).toBe(await css(verse, 'background-color'));
+  // Without a loop the part being played is the one in full colour.
+  await app(page, 'a.toggleLoop(); a.seekBar(0);');
+  await expect.poll(async () => (await css(verse, 'background-color')) === (await css(intro, 'background-color'))).toBe(false);
+  await expect(intro).toHaveClass(/full/);
+  await expect(verse).not.toHaveClass(/full/);
+});

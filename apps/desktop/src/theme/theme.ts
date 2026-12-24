@@ -44,16 +44,14 @@ export interface ThemeTokens {
   scoreBarSeparator: string;
   scoreBarNumber: string;
   /**
-   * Playback marks. The washes are a grey as light as the part colours, at the strengths 38 gives for a
-   * part colour over the page (loop and next bar 13 and 20 %, the bar being played 19 and 32 %), until the
-   * parts have their colours (docs/design/03-part-colours.md). In ink the bar numbers couldn't be read on them.
+   * How much of a part's colour lies over what is under it, mixed in OKLab (`mix`): over `page` the bars in the loop
+   * (with no loop, the next bar), the bar being played and the beat being played; over `frame` a part on the map that
+   * isn't the one meant.
    */
-  cursor: string;
-  barTint: string;
-  nextBarTint: string;
-  loopTint: string;
-  /** A part of the song in the Tracks ruler. */
-  section: string;
+  washLoop: string;
+  washBar: string;
+  washBeat: string;
+  mapQuiet: string;
 }
 
 export const THEMES: Record<Theme, ThemeTokens> = {
@@ -79,11 +77,10 @@ export const THEMES: Record<Theme, ThemeTokens> = {
     scoreStaffLine: '#5a5d63',
     scoreBarSeparator: '#7d8087',
     scoreBarNumber: '#a6aab0',
-    cursor: '#f4f4f1',
-    barTint: '#3b3c3f',
-    nextBarTint: '#333437',
-    loopTint: '#333437',
-    section: '#3a3d42',
+    washLoop: '13%',
+    washBar: '19%',
+    washBeat: '25%',
+    mapQuiet: '26%',
   },
   light: {
     frame: '#e2e3e5',
@@ -107,11 +104,10 @@ export const THEMES: Record<Theme, ThemeTokens> = {
     scoreStaffLine: '#a6a9ae',
     scoreBarSeparator: '#6f7278',
     scoreBarNumber: '#606369',
-    cursor: '#17181a',
-    barTint: '#e6e7e8',
-    nextBarTint: '#f0f0f1',
-    loopTint: '#f0f0f1',
-    section: '#c3c6ca',
+    washLoop: '20%',
+    washBar: '32%',
+    washBeat: '46%',
+    mapQuiet: '42%',
   },
 };
 
@@ -156,10 +152,46 @@ export const resolveTheme = (choice: ThemeChoice, systemLight: boolean): Theme =
 export const BLACK = '#000000';
 export const WHITE = '#ffffff';
 
-/** The colours of song parts, for nothing else (docs/38-design.md#the-colours-of-song-parts). Text on them is onPaint. */
-export const PART_COLORS: Record<Theme, Record<'sand' | 'blue' | 'violet' | 'coral' | 'green' | 'yellow' | 'pink', string>> = {
-  dark: { sand: '#d9d3c4', blue: '#8ec2e0', violet: '#bda7e8', coral: '#f28b6c', green: '#92d0ab', yellow: '#ecc65f', pink: '#f0a9bb' },
-  light: { sand: '#cfc7b2', blue: '#7fbbde', violet: '#b49ce6', coral: '#f0805e', green: '#83c99f', yellow: '#e9bd4c', pink: '#ee9ab0' },
+/**
+ * The colours of song parts, for nothing else (docs/38-design.md#the-colours-of-song-parts). Text on them is onPaint.
+ * `none` is the grey of bars that belong to no part. Which part has which colour: partColor.ts.
+ */
+export const PART_COLORS = {
+  dark: {
+    sand: '#d9d3c4',
+    blue: '#8ec2e0',
+    violet: '#bda7e8',
+    coral: '#f28b6c',
+    green: '#92d0ab',
+    yellow: '#ecc65f',
+    pink: '#f0a9bb',
+    none: '#bdbec2',
+  },
+  light: {
+    sand: '#cfc7b2',
+    blue: '#7fbbde',
+    violet: '#b49ce6',
+    coral: '#f0805e',
+    green: '#83c99f',
+    yellow: '#e9bd4c',
+    pink: '#ee9ab0',
+    none: '#b4b6ba',
+  },
+} as const satisfies Record<Theme, Record<string, string>>;
+
+/** The same colours as thin lines: dark enough on white in the light theme, unchanged in the dark one. */
+export const PART_LINES: Record<Theme, Record<keyof typeof PART_COLORS.dark, string>> = {
+  dark: PART_COLORS.dark,
+  light: {
+    sand: '#7d735c',
+    blue: '#2878a6',
+    violet: '#7452bd',
+    coral: '#c2482a',
+    green: '#28804f',
+    yellow: '#8f6800',
+    pink: '#b83e61',
+    none: '#62656b',
+  },
 };
 
 /** Track colours in Tracks and the Edit menu. They go with steps 6 and 9 of the redesign: colour is a song part. */
@@ -174,6 +206,8 @@ export function applyThemeCss(theme: Theme, root: HTMLElement = document.documen
   for (const [k, v] of Object.entries(t)) {
     root.style.setProperty(`--${k.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)}`, v);
   }
+  for (const [k, v] of Object.entries(PART_COLORS[theme])) root.style.setProperty(`--part-${k}`, v);
+  for (const [k, v] of Object.entries(PART_LINES[theme])) root.style.setProperty(`--part-line-${k}`, v);
   root.style.colorScheme = theme;
   root.ownerDocument?.querySelector('meta[name="theme-color"]')?.setAttribute('content', t.page);
 }
@@ -190,4 +224,46 @@ export function contrastRatio(a: string, b: string): number {
   };
   const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p) as [number, number];
   return (x + 0.05) / (y + 0.05);
+}
+
+/** `share` of `a` over `b`, mixed as CSS `color-mix(in oklab, …)` does. */
+export function mix(a: string, b: string, share: number): string {
+  const lab = (hex: string) => {
+    const [r, g, bl] = [1, 3, 5].map((i) => {
+      const v = parseInt(hex.slice(i, i + 2), 16) / 255;
+      return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    }) as [number, number, number];
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * bl);
+    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * bl);
+    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * bl);
+    return [
+      0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+      1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+      0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+    ];
+  };
+  const [x, y] = [lab(a), lab(b)];
+  const [L, A, B] = x.map((v, i) => v * share + y[i]! * (1 - share)) as [number, number, number];
+  const l = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3;
+  const m = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3;
+  const s = (L - 0.0894841775 * A - 1.291485548 * B) ** 3;
+  const out = [
+    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+  ].map((c) => {
+    const v = c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055;
+    return Math.round(Math.min(1, Math.max(0, v)) * 255)
+      .toString(16)
+      .padStart(2, '0');
+  });
+  return `#${out.join('')}`;
+}
+
+/** Everything a part's colour turns the page into on the tab, for every colour: what the notes must be readable on. */
+export function partWashes(theme: Theme): string[] {
+  const { page, washLoop, washBar, washBeat } = THEMES[theme];
+  return Object.values(PART_COLORS[theme]).flatMap((c) =>
+    [washLoop, washBar, washBeat].map((share) => mix(c, page, parseFloat(share) / 100)),
+  );
 }

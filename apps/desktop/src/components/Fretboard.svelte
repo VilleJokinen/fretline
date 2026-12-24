@@ -87,7 +87,7 @@
     const tl = app.timeline;
     if (canvas && t && tl && w > 0 && h > 0) {
       // Same latency compensation as the score cursor, so the notes light up when you hear them.
-      const ms = Math.max(0, app.clock.now() - (app.clock.isPlaying ? latency : 0));
+      const ms = app.clock.heard(latency);
       const { cur, next } = editBeat ? { cur: 0, next: -1 } : beatsAt(t, ms);
       const range = editBeat ? editRange : rangeAt(t, tl, ms, ranges);
       const theme = document.documentElement.dataset.theme ?? '';

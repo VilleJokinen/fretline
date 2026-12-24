@@ -118,8 +118,16 @@ add('08-phone-after', () => closedWelcome(PHONE));
 async function loop(page: Page): Promise<void> {
   await app(page, 'a.loopSection(1, true); a.setSpeed(0.7);');
 }
+/** As the targets play and play-light are: the song list away, the zoom 110 %, the fourth eighth of bar 4. */
+async function target(page: Page): Promise<void> {
+  await loop(page);
+  await app(page, "a.run('toggleLibrary'); a.setZoom(1.1); a.seekTick(a.timeline.bars[3].startTick + 1440);");
+  await page.waitForTimeout(800);
+}
 add('02-play-page', () => visit());
 add('02-play-loop', then(loop));
+add('02-play-target', then(target));
+add('06-light-target', then(target, { options: LIGHT }));
 /** The looped song with `code` run on it, and `ms` for what that loads. */
 const looped = (code: string, ms = 0) =>
   then(async (page) => {

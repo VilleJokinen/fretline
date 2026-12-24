@@ -6,7 +6,7 @@
  * kept free of alphaTab types so it can be unit tested.
  */
 
-import { sectionRanges, spansOf, type SectionRange, type SectionSpan } from '@fretline/song-core';
+import { partLabel, partName, sectionRanges, spansOf, type SectionRange, type SectionSpan } from '@fretline/song-core';
 
 export type { SectionRange, SectionSpan };
 
@@ -149,12 +149,32 @@ export function tempoAtTick(tl: Timeline, tick: number): number {
   return bar.segments[search(bar.segments, (s) => s.tick, tick)]!.tempo;
 }
 
+/** A part's name wherever the app shows one: "Verse 2", "Riff ×4" (song-core `partLabel`). */
 export function sectionLabel(tl: Timeline, sectionIndex: number): string {
-  const s = tl.sections[sectionIndex];
-  if (!s) return '';
-  const total = tl.sections.filter((x) => x.name === s.name).length;
-  const name = total > 1 ? `${s.name} (${s.occurrence})` : s.name;
-  return s.repeats > 1 ? `${name} ×${s.repeats}` : name;
+  return partLabel(tl.sections, sectionIndex);
+}
+
+/** What a loop over played bars covers: the part it lies in, or the first and last part of several. */
+export interface LoopName {
+  /** "Verse 1", "Verse 1 to Chorus 1", or "Bars 3–6" where the bars belong to no part. */
+  name: string;
+  /** "bars 3–6"; null when the name says it already. */
+  bars: string | null;
+  /** The part all of it lies in, or -1. */
+  sectionIndex: number;
+  /** From the start of a part to the end of one, or of one time through it. */
+  whole: boolean;
+}
+
+export function loopName(tl: Timeline, firstBar: number, lastBar: number): LoopName {
+  const bars = firstBar === lastBar ? `bar ${firstBar + 1}` : `bars ${firstBar + 1}–${lastBar + 1}`;
+  const a = tl.bars[firstBar]?.sectionIndex ?? -1;
+  const b = tl.bars[lastBar]?.sectionIndex ?? -1;
+  if (a < 0 || b < 0) return { name: bars.replace(/^b/, 'B'), bars: null, sectionIndex: -1, whole: false };
+  const end = tl.sections[b]!;
+  const whole = tl.sections[a]!.firstBar === firstBar && (end.lastBar === lastBar || end.firstBar + end.repeatBars - 1 === lastBar);
+  if (a !== b) return { name: `${partName(tl.sections, a)} to ${partName(tl.sections, b)}`, bars, sectionIndex: -1, whole };
+  return { name: sectionLabel(tl, a), bars, sectionIndex: a, whole };
 }
 
 /** The song as consecutive spans in played time, for drawing sections to scale. */

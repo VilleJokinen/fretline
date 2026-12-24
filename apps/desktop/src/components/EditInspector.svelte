@@ -135,7 +135,7 @@
     {/if}
   </div>
   <div class="inspector" role="group" aria-label="Bar properties">
-    <span class="title">Bar {info.bar} · {info.section} {info.sectionBar}/{info.sectionBars}</span>
+    <span class="title">Bar {info.bar} · {info.part} · {info.sectionBar}/{info.sectionBars}</span>
     <label>
       Tempo
       <input

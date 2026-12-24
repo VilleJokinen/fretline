@@ -54,6 +54,9 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 ### Changed
 
 - A calmer look: black, white and grey instead of orange, and one typeface, Schibsted Grotesk, in the app and in the tab. Buttons, sliders, fields, menus and windows have one form, with one set of icons. Every button is where it was, with the same name and key. The smallest texts are bigger. In a window the heading and the buttons stay in place while the rest scrolls.
+- A song has its colours. Every part (verse, chorus, solo) has one colour, the same on the map at the bottom, on the tab, on the Loop button and along the top of Tracks. The map is taller and shows how close you are to full speed in each part you have practised. On the tab each part starts with a flag, the loop is a soft wash, and a box frames the notes to play now, instead of a line that ran over the fret numbers.
+- Parts are numbered in plain words: “Verse 2” instead of “Verse (2)”. A loop over several parts says so: “Verse 1 to Chorus 1”.
+- String colours in the tab are a little stronger, so that they can be read on every part’s colour too.
 - Settings opens with the keyboard on the section that is open.
 - What you type right after Ctrl+K ends up in the search, also when the search window is still loading. A window that couldn't be loaded opens with the same button once the connection is back.
 - In a Windows contrast theme the chosen button, the playback position and what is switched on are easier to see.
@@ -87,6 +90,8 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Fixed
 
+- Record works when Tracks was opened while the song was still loading, or when the next song has fewer tracks. It had no track to record on and did nothing until you picked one. While a song is still loading, Record says so.
+- During a count-in the tab, the map and the time wait where the song starts. They ran ahead and jumped back.
 - A damaged or oversized shared take is refused with a message instead of using up the computer’s memory.
 - Browser version: a take that can't be saved because storage is full is no longer lost. It is kept while the tab is open, with Save again (after freeing space), Download WAV and Discard, and the browser asks before the tab closes. You are also warned before recording when the browser reports very little room.
 - Sign-in mail: part of the day’s codes is kept for people who already have an account, so a rush of new addresses can’t stop everyone else from signing in.

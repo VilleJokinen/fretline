@@ -71,8 +71,8 @@
   }
 
   /* On, or the chosen one of several. */
-  button.on,
-  button[aria-pressed='true'],
+  button.on:not(.loop),
+  button[aria-pressed='true']:not(.loop),
   button[aria-checked='true'],
   [role='tab'][aria-selected='true'],
   [role='option'][aria-selected='true'],
@@ -111,6 +111,22 @@
     outline-offset: 2px;
   }
 
+  /* The parts of the song. Their colours stay on the map, the flags and the loop button (below); the washes on the tab
+     would lie over the system's page, so there the loop is a line over its bars and the bar being played has a frame. */
+  .scroller .loop {
+    border-top: 3px solid CanvasText;
+  }
+  .scroller .loop.off {
+    border-top-style: dashed;
+  }
+  .scroller .tint.current {
+    box-sizing: border-box;
+    border: 2px solid Highlight;
+  }
+  .scroller .beat {
+    border-color: Highlight !important;
+  }
+
   /* Marks that are only a fill: meters, lamps, the playhead and the cursor. */
   .meter:not([role='group']),
   .scale,
@@ -136,7 +152,6 @@
   .calibrate .flash,
   .playhead,
   .sections .head,
-  .stage .cursor,
   .pad.flash,
   .dot.on,
   .dot.live,
@@ -166,6 +181,9 @@
   .avatar,
   .tag[style],
   .map > span,
+  .sections .span,
+  .layer .flag,
+  button.loop.on,
   .swatch,
   .note-mark,
   .dot[style*='background'] {
@@ -173,7 +191,9 @@
   }
   .avatar,
   .tag[style],
-  .map > span {
+  .map > span,
+  .sections .span,
+  .layer .flag {
     outline: 1px solid CanvasText;
     outline-offset: -1px;
   }

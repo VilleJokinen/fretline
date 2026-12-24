@@ -19,12 +19,12 @@ test('a new user plays, loops a part and turns on the trainer, with the next ste
   await ready(page);
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect.poll(() => app(page, (a) => a.playing)).toBe(true);
-  await page.getByRole('button', { name: /^Pick Chorus \(1\)/ }).click();
+  await page.getByRole('button', { name: /^Pick Chorus 1/ }).click();
   // Space would pause the song now, so the hint doesn't ask for it.
   await expect(hint(page)).toContainText('Now loop it');
   await expect(hint(page)).not.toContainText('Space');
   await page.getByTitle(/^Toggle loop/).click();
-  await expect(page.getByRole('button', { name: /^Loop Chorus \(1\)/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Loop Chorus 1/ })).toBeVisible();
   await page.getByRole('button', { name: 'Trainer' }).click();
   await expect(hint(page)).toContainText("That's it");
   await expect.poll(() => app(page, (a) => [a.playing, a.loop.enabled, !!a.trainer, a.speed < 1])).toEqual([true, true, true, true]);
@@ -40,7 +40,7 @@ test('the same with the keyboard only', async ({ page }) => {
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: 'Skip to score' })).toBeFocused();
   await page.keyboard.press('Enter');
-  const chorus = page.getByRole('button', { name: /^(Pick|Loop) Chorus \(1\)/ });
+  const chorus = page.getByRole('button', { name: /^(Pick|Loop) Chorus 1/ });
   for (let i = 0; i < 12 && !(await chorus.evaluate((e) => e === document.activeElement)); i++) await page.keyboard.press('Tab');
   await expect(chorus).toBeFocused();
   await page.keyboard.press('Enter');
@@ -68,7 +68,7 @@ test.describe('on a phone', () => {
     await expect(library).toHaveCount(0);
     await ready(page);
     await expect(hint(page)).toContainText('tap a section');
-    await page.getByRole('button', { name: /^Pick Verse \(1\)/ }).click();
+    await page.getByRole('button', { name: /^Pick Verse 1/ }).click();
     await expect(hint(page)).toContainText('press Loop, then play');
     await page.getByTitle(/^Toggle loop/).click();
     await expect(hint(page)).toContainText('⋮ menu');
