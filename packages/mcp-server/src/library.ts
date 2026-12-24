@@ -475,7 +475,10 @@ export class Library {
   /** Move to trash/ (recoverable for 30 days). */
   async delete(id: string): Promise<{ id: string; title: string }> {
     if (isSharedId(id))
-      throw new ToolError('E_INVALID', `Shared songs are left or deleted in ${PRODUCT_NAME} (under Songs, among the band’s songs), not by Claude.`);
+      throw new ToolError(
+        'E_INVALID',
+        `Shared songs are left or deleted in ${PRODUCT_NAME} (under Songs, among the band’s songs), not by Claude.`,
+      );
     const dir = songDir(this.root, id);
     const s = await this.summary(id);
     if (!s) throw notFound(id);

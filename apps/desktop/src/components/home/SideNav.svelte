@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
   import type { App } from '../../app.svelte.ts';
+  import { partVar } from '../../theme/partColor.ts';
   import { menuButton } from '../../menus/contextMenu.svelte.ts';
   import { bandMenu } from '../../menus/library.ts';
   import GearSix from '../../ui/icons/GearSix.svelte';
@@ -48,7 +49,7 @@
         aria-current={band === b.room ? 'page' : undefined}
         title={b.members > 1 ? `${b.members} people` : undefined}
         onclick={pick(() => app.showSongs({ room: b.room }))}
-        ><span class="initial" style:background={b.color || null} aria-hidden="true">{([...b.name][0] ?? '?').toUpperCase()}</span><span class="name">{b.name}</span
+        ><span class="initial" style:background={b.color || `var(${partVar(null)})`} aria-hidden="true">{([...b.name][0] ?? '?').toUpperCase()}</span><span class="name">{b.name}</span
         ></button
       >
     {/each}
@@ -118,7 +119,6 @@
     width: 19px;
     height: 19px;
     border-radius: 6px;
-    background: var(--part-none);
     color: var(--on-paint);
     font-size: 12px;
     font-weight: 700;

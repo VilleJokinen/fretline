@@ -157,7 +157,8 @@ test('history: restore how it was shared', async () => {
 
 test('notes on bars', async () => {
   // Notes on bars: Ville pins one, the bandmate sees its marker, can't edit it, and resolves it.
-  await a.getByRole('button', { name: 'Notes for Shared E2E' }).click({ force: true });
+  await a.getByRole('button', { name: /^Band:/ }).click();
+  await a.getByRole('button', { name: 'Notes', exact: true }).click();
   const notes = a.locator('dialog[open]');
   await notes.getByLabel('New note').fill('Palm-mute this bar');
   await notes.getByRole('button', { name: 'Add note' }).click();

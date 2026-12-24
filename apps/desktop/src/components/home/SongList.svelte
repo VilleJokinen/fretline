@@ -234,6 +234,9 @@
     }
   }
   @media (pointer: coarse) {
+    .head button {
+      min-width: 44px;
+    }
     .songs {
       --play: 44px;
       --more: 44px;

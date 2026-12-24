@@ -197,8 +197,8 @@ for (const width of [1440, 1024, 800]) {
   });
 }
 
-test('opening and closing the songs doesn’t make the tab jump', async ({ page }) => {
-  await open(page);
+test('a window made wider and narrower again doesn’t make the tab jump, nor does a visit to the songs', async ({ page }) => {
+  await open(page, 1200);
   await app(page, (a) => a.setZoom(1.5));
   const scroller = page.locator('.scroller');
   /** The first row that is in view, by its first bar, and how far down it is. */
@@ -217,8 +217,14 @@ test('opening and closing the songs doesn’t make the tab jump', async ({ page 
   await page.waitForTimeout(200);
   const before = (await top())!;
   const scrolled = await scroller.evaluate((el) => el.scrollTop);
+  await page.keyboard.press('Control+b');
+  await page.waitForTimeout(200);
+  await page.keyboard.press('Control+b');
+  await page.waitForTimeout(200);
+  expect(await top()).toEqual(before);
+  expect(await scroller.evaluate((el) => el.scrollTop)).toBe(scrolled);
   for (let i = 0; i < 2; i++) {
-    await page.keyboard.press('Control+b');
+    await page.setViewportSize({ width: 1440, height: 900 });
     await expect.poll(async () => (await top())!.width).toBeGreaterThan(before.width + 100);
     await page.waitForTimeout(400);
     const wide = (await top())!;
@@ -227,7 +233,7 @@ test('opening and closing the songs doesn’t make the tab jump', async ({ page 
     expect(await app(page, (a) => a.player.barBounds(0) !== null)).toBe(true);
     const row = await page.evaluate((bar) => (window as any).fretline.player.barBounds(bar).system.y, before.bar);
     expect(Math.abs(row - (await scroller.evaluate((el) => el.scrollTop)) - before.at)).toBeLessThanOrEqual(1);
-    await page.keyboard.press('Control+b');
+    await page.setViewportSize({ width: 1200, height: 900 });
     await expect.poll(async () => (await top())!.width).toBe(before.width);
     await page.waitForTimeout(400);
     expect(await top()).toEqual(before);

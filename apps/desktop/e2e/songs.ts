@@ -88,6 +88,12 @@ export async function rename(page: Page, from: string, to: string): Promise<void
 /** Open the window that joins a band with an invite link. */
 export async function join(page: Page): Promise<void> {
   await show(page);
+  // On a phone both ways are in the sheet with the navigation.
+  if (await page.locator('.pages.phone').count()) {
+    await list(page).getByRole('button', { name: 'Menu', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Join with a link' }).click();
+    return;
+  }
   await page.getByRole('button', { name: 'Start or join a band' }).click();
   await page.getByRole('menuitem', { name: 'Join with a link' }).click();
 }

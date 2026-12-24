@@ -60,6 +60,7 @@ declare const window: Window & { fretline: any; __edit: Log }; // eslint-disable
 
 await page.goto(`http://localhost:${server.port}/`);
 await page.waitForFunction(() => window.fretline?.renderVersion > 0 && window.fretline.soundFontReady);
+await page.evaluate(() => window.fretline.showSong?.());
 await page.evaluate(async (text) => {
   const app = window.fretline;
   const log: Log = (window.__edit = { long: [], drawn: 0 });

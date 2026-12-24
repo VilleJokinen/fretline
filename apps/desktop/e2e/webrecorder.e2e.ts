@@ -28,6 +28,7 @@ test('records a take from the browser microphone and the tuner reads the pitch',
   const song = JSON.parse(readFileSync(FIXTURE, 'utf8'));
   song.meta.title = 'Web recording E2E';
   await songs.importFile(page, { name: 'rec.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
+  await expect.poll(() => page.evaluate(() => (window as any).fretline.current?.title)).toBe('Web recording E2E');
   await expect
     .poll(async () => page.evaluate(() => !!(window as any).fretline.score && (window as any).fretline.soundFontReady), { timeout: 20_000 })
     .toBe(true);

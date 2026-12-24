@@ -287,7 +287,7 @@ describe('reading', () => {
   test('a shared id that is not open says what to do', async () => {
     const r = await s.call('get_song', { id: 'shared-5f0e655b' });
     expect(r.data.code).toBe('E_NOT_FOUND');
-    expect(JSON.stringify(r.data)).toContain('Shared songs');
+    expect(JSON.stringify(r.data)).toContain('among its band’s songs');
   });
 
   test('get_song of a shared song with a pending draft says it is a draft (docs/34)', async () => {

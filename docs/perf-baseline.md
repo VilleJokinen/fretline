@@ -20,7 +20,7 @@ same machine in one sitting.
 
 | Metric | What | local | slow |
 |---|---|---:|---:|
-| `libraryVisible` | navigation → first library row | 549 | 2633 |
+| `libraryVisible` | navigation → Home with its first songs (before: first library row) | 549 | 2633 |
 | `firstRender` | navigation → first song shown (cold start) | 926 | 3260 |
 | `soundFontReady` | navigation → SoundFont loaded | 999 | 3746 |
 | `startupKB` | bytes over the wire until the first song is shown and playable, workers included | 2263 | 2263 |

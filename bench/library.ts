@@ -142,7 +142,7 @@ for (const n of SIZES) {
 
   for (let run = 0; run < RUNS; run++) {
     await page.reload({ waitUntil: 'commit' });
-    await page.waitForFunction((n) => window.fretline?.entries.length >= n && document.querySelector('button.row'), n, {
+    await page.waitForFunction((n) => window.fretline?.entries.length >= n && document.querySelector('.songs .rows .row, button.row'), n, {
       polling: 'raf',
       timeout: 120_000,
     });
@@ -156,17 +156,18 @@ for (const n of SIZES) {
     add('heap', await heap());
     add('DOM nodes', (await cdp.send('Performance.getMetrics')).metrics.find((m) => m.name === 'Nodes')!.value);
 
+    await page.evaluate(() => window.fretline.go?.('songs'));
     await act('list', 'await app.library.list();');
     await act('refresh', `await app.refreshLibrary(); ${DRAWN}`);
     await act(
       'open song',
-      `const v = app.renderVersion; await app.open(app.entries.find((e) => e.id === 'BENCH${String(10 + run).padStart(5, '0')}'));
+      `const v = app.renderVersion; await app.open(app.entries.find((e) => e.id === 'BENCH${String(10 + run).padStart(5, '0')}'), false);
        while (app.renderVersion === v) await new Promise((r) => setTimeout(r, 10)); ${SHOWN}`,
     );
     await act('search key', `for (const q of ['s', 'so', 'song 00']) { app.query = q; ${DRAWN} } app.query = ''; ${DRAWN}`);
     await act(
       'scroll list',
-      `let el = document.querySelector('button.row'); while (el && el.scrollHeight <= el.clientHeight) el = el.parentElement;
+      `let el = document.querySelector('.songs .rows .row, button.row'); while (el && el.scrollHeight <= el.clientHeight) el = el.parentElement;
        if (el) { for (let y = 0; y <= el.scrollHeight; y += Math.max(400, el.scrollHeight / 40)) { el.scrollTop = y; ${DRAWN} } el.scrollTop = 0; }`,
     );
     await act(

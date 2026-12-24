@@ -179,6 +179,8 @@ A side panel is 344 wide, 316 in Edit and Tracks. Only one at a time. A window n
 - **Failed:** what is wrong, then what to do, then a button that does it.
 - **Empty:** what goes here and the button that puts it there.
 
+**On a page** (Home, All songs, a band, Settings) the navigation is 212 wide on `frame`, 38 a row, and the page lies on one card with 24 above and 32 at the sides (20 below 1180). A song's row is 54 high; under the pointer it is `key`, its round play button is filled with ink and its ⋯ shows. The rows and what lies around them are in `src/components/home/`.
+
 ## Icons
 
 Phosphor (open licence): regular at rest, filled when on, bold under 16 px. 17 px in a button, 18 in a menu, 21 in a tile. Only the icons in use are bundled, as small components in `src/ui/icons/`, made by `scripts/icons.ts` from a list (`bun run icons`). Drums and bass are our own drawings in the same line width. In the editor a button shows the notation itself (a real quarter note, `5 7` with a slur) with its name under it.
