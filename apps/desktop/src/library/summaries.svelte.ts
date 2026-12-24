@@ -16,6 +16,8 @@ const VERSION = 1;
 const SAVE_MS = 3000;
 /** How long the user must have left the page alone: a song may take longer than a frame. */
 const QUIET_MS = 300;
+/** How long a song that is changing may show its shape from before the change, when the new one is on its way. */
+const LAG_MS = 1000;
 
 /** The stamp of the file it was made from, and the summary: null when that file has none (it is damaged, or plays nothing). */
 type Kept = [stamp: string, summary: SongSummary | null];
@@ -24,6 +26,8 @@ interface Job {
   id: string;
   /** The song itself, when the app has it at hand, with its stamp; else the file is read. */
   have?: { song: Song; stamp: string };
+  /** With `have`: since when the shape on show is out of date. */
+  since?: number;
   /** The song changed while this was on its way. */
   stale?: boolean;
 }
@@ -97,7 +101,7 @@ export class SongSummaries {
 
   /** Read what is stored. Before the first `listed`, so that a list shows it from its first paint. */
   async load(): Promise<void> {
-    await this.store.load?.(SUMMARIES_KEY);
+    await this.store.load?.(SUMMARIES_KEY).catch((e) => console.warn('no stored summaries', e));
     this.kept = parseSummaries(this.store.get(SUMMARIES_KEY));
   }
 
@@ -124,14 +128,16 @@ export class SongSummaries {
     const queue = this.entries.size ? this.first : this.rest;
     this.entries = new Map(all.map((e) => [e.id, e]));
     for (const { id, stamp } of all) {
-      // On its way with the song as it is in the app, newer than any file.
-      if (this.first.get(id)?.have) continue;
+      // On its way already, from this very version of the song.
+      const job = this.first.get(id) ?? (this.now?.id === id && !this.now.stale ? this.now : undefined);
+      if (stamp && job?.have?.stamp === stamp) continue;
       const kept = this.kept.get(id);
       if (stamp && kept?.[0] === stamp) this.show(id, kept[1]);
       else {
         this.shown.delete(id);
         if (this.now?.id === id) this.now.stale = true;
-        if (!this.first.has(id) && !this.rest.has(id)) queue.set(id, { id });
+        if (this.first.has(id)) this.first.set(id, { id });
+        else if (!this.rest.has(id)) queue.set(id, { id });
       }
     }
     for (const id of [...this.kept.keys(), ...this.shown.keys(), ...this.first.keys(), ...this.rest.keys()])
@@ -151,9 +157,12 @@ export class SongSummaries {
   changed(id: string, have?: Job['have']): void {
     if (this.now?.id === id) this.now.stale = true;
     this.rest.delete(id);
-    this.first.set(id, { id, have });
+    const since = this.first.get(id)?.since ?? performance.now();
+    this.first.set(id, { id, have, since });
     if (this.kept.delete(id)) this.saveSoon(id);
     if (!have || this.host.busy()) this.shown.delete(id);
+    // The user may be typing or scrolling for as long as they like.
+    else setTimeout(() => performance.now() - (this.first.get(id)?.since ?? Infinity) >= LAG_MS && this.shown.delete(id), LAG_MS);
     void this.run();
   }
 
@@ -209,7 +218,7 @@ export class SongSummaries {
       }
     } catch (e) {
       // The part of the app that does this didn't load (offline): the next change or listing tries again.
-      if (this.now && !this.now.stale) this.rest.set(this.now.id, this.now);
+      if (this.now && !this.now.stale) this.first.set(this.now.id, this.now);
       this.now = null;
       console.warn('song summaries are put off', e);
     } finally {

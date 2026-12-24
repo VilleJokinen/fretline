@@ -303,6 +303,8 @@ describe('shared-songs store', () => {
     t.store['writeCache'](t.joined.id, song);
     expect(stamp(t.joined.id)).not.toBe(read.entry.stamp);
     expect(t.summed).toEqual([{ id: t.joined.id, song, stamp: stamp(t.joined.id)! }]);
+    // Not written yet, but the stamp is never handed out with the version before.
+    expect(JSON.parse((await t.store.stampedCopy(t.store.entries()[0]!))!.data).tempo).toBe(90);
     // Leaving it stores the version that was summed up already.
     t.store.disconnect();
     expect(t.summed).toHaveLength(1);

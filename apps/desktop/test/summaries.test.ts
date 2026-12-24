@@ -218,6 +218,31 @@ describe('song summaries', () => {
     await until(() => w.parts()[0] === 'Solo');
   });
 
+  test('while the user types, a song that changed doesn’t keep its old shape for long', async () => {
+    const w = await begin(world({ s: { part: 'Verse', stamp: 'x1' } }));
+    await until(() => !!w.parts()[0]);
+    const typing = setInterval(() => page.dispatchEvent(new Event('keydown')), 50);
+    page.dispatchEvent(new Event('keydown'));
+    w.summaries.changed('s', { song: song('Chorus'), stamp: 'x2' });
+    await Bun.sleep(600);
+    // More changes don't put it off.
+    w.summaries.changed('s', { song: song('Solo'), stamp: 'x3' });
+    await until(() => w.parts()[0] === null);
+    clearInterval(typing);
+    await until(() => w.parts()[0] === 'Solo');
+  });
+
+  test('a file newer than the song at hand counts, not the song', async () => {
+    const w = await begin(world({ a: { part: 'Verse', stamp: '1' } }));
+    await until(() => !!w.parts()[0]);
+    w.summaries.changed('a', { song: song('Opened'), stamp: '2' });
+    w.files = { a: { part: 'Newer', stamp: '3' } };
+    w.list();
+    expect(w.parts()).toEqual([null]);
+    await until(() => !!w.parts()[0]);
+    expect(w.parts()).toEqual(['Newer']);
+  });
+
   test('an unreadable song is left out, and not read again at the next start', async () => {
     const warn = console.warn;
     console.warn = () => {};

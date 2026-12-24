@@ -525,7 +525,8 @@ export class App {
     this.summaries = new SongSummaries(store, {
       read: (entry) => (entry.source === 'shared' ? this.shared.stampedCopy(entry) : library.read(entry.id)),
       busy: () => this.playing || (!!this.rec && (this.rec.status !== 'idle' || this.rec.calibrating)),
-      drawing: () => this.rendering,
+      // The first song counts as being drawn from the moment it is opened.
+      drawing: () => this.rendering || (!!this.current && !this.renderVersion && !this.loadError),
     });
     this.shared = new SharedSongs(this, store);
     this.backup = runtime ? null : new BackupSession(this, store);

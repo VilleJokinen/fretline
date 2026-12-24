@@ -276,7 +276,9 @@ export class SharedSongs {
 
   /** The offline copy with its stamp, for the song's summary. A copy from before there were stamps gets one. */
   async stampedCopy(entry: SongEntry): Promise<{ entry: SongEntry; data: string } | null> {
-    const data = await this.cached(entry.id);
+    const stored = await this.cached(entry.id);
+    // The version the stamp is of may still be waiting to be written.
+    const data = this.cacheNext?.id === entry.id ? JSON.stringify(this.cacheNext.song) : stored;
     const s = this.byId(entry.id);
     if (data === null || !s) return null;
     if (!s.copy) this.update(s.id, { copy: randomId(8) });
