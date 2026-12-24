@@ -1,7 +1,15 @@
 import { expect, test } from 'bun:test';
 import { join } from 'node:path';
 import { resolveDataDir } from '../src/data-dir.ts';
-import { aggregateStats, parseStatsLog, parseStatsSummary, planCompaction, type StatsEvent, type StatsSummary } from '../src/stats.ts';
+import {
+  aggregateStats,
+  parseStatsLog,
+  practiceFocus,
+  parseStatsSummary,
+  planCompaction,
+  type StatsEvent,
+  type StatsSummary,
+} from '../src/stats.ts';
 
 test('resolveDataDir matches the Tauri rules', () => {
   expect(resolveDataDir({ env: { FRETLINE_HOME: 'X:/lib' }, platform: 'win32', home: 'H' })).toBe('X:/lib');
@@ -51,6 +59,29 @@ test('aggregateStats: clean runs, hotspots, trend, since', () => {
   expect(a.suggestedFocus).toEqual(['riff bar 3 above 113 bpm']);
   expect(aggregateStats(evs, { since: '2026-12-05' }).sections[0]!.passes).toBe(5);
   expect(aggregateStats([]).totals).toEqual({ sessions: 0, playedMinutes: 0, lastPracticed: null });
+});
+
+test('practiceFocus: the part furthest behind, as data, and not in the output for other programs', () => {
+  const at = (n: number) => new Date(Date.UTC(2026, 11, 1) + n * 60_000).toISOString();
+  let n = 0;
+  const play = (section: string, bpm: number, grades: string, fromBar = 1, toBar = 4): StatsEvent[] =>
+    [...grades].map((g) => ({ t: at(n++), e: 'pass', range: { section, fromBar, toBar }, bpm, grade: g === 'g' ? 'good' : 'bad' }));
+  const verse = play('verse', 110, 'gggbbbb');
+  const solo = [...play('solo', 60, 'ggg'), ...play('solo', 80, 'gbgb', 3, 4)];
+  const stats = aggregateStats([...verse, ...solo]);
+  expect(practiceFocus(stats)).toEqual({ part: 'solo', firstBar: 3, lastBar: 4, cleanBpm: 60 });
+  expect(stats.suggestedFocus).toContain('solo bars 3-4 above 60 bpm');
+  expect(Object.keys(stats)).toEqual(['totals', 'sections', 'suggestedFocus']);
+  // No clean run at all is further behind than any.
+  expect(practiceFocus(aggregateStats([...verse, ...solo, ...play('outro', 100, 'gbgb', 2, 2)]))).toEqual({
+    part: 'outro',
+    firstBar: 2,
+    lastBar: 2,
+    cleanBpm: null,
+  });
+  // Nothing to suggest: no practice, or no bars that go wrong.
+  expect(practiceFocus(aggregateStats([]))).toBeNull();
+  expect(practiceFocus(aggregateStats(play('verse', 100, 'gggg')))).toBeNull();
 });
 
 test('aggregateStats: an explicit "ungraded" pass is not a graded one', () => {

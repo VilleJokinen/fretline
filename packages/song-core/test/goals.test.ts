@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { dailyGoal, goalProgress, playedByDay, sumByDay } from '../src/goals.ts';
+import { dailyGoal, goalProgress, lastWeek, playedByDay, sumByDay } from '../src/goals.ts';
 import { aggregateStats, foldStats, emptySummary, type PracticeStats, type StatsEvent } from '../src/stats.ts';
 
 const stats = (clean: Record<string, number | null>): PracticeStats => ({
@@ -62,4 +62,23 @@ test('playedByDay reads compacted days and skips log lines already in the summar
   const byDay = playedByDay(evs, summary, utc);
   expect([...byDay.values()].reduce((a, b) => a + b)).toBe(35 * 60_000);
   expect(aggregateStats(evs, { summary }).totals.playedMinutes).toBe(35);
+});
+
+test('lastWeek: seven local days, today last, over the turn of a month, with the session in progress', () => {
+  const min = 60_000;
+  const days = new Map([
+    ['2026-11-24', 90 * min],
+    ['2026-11-28', 10.9 * min],
+    ['2026-12-03', 5 * min],
+  ]);
+  expect(lastWeek(days, '2026-12-03', 2 * min)).toEqual([
+    { day: '2026-11-27', minutes: 0 },
+    { day: '2026-11-28', minutes: 10 },
+    { day: '2026-11-29', minutes: 0 },
+    { day: '2026-11-30', minutes: 0 },
+    { day: '2026-12-01', minutes: 0 },
+    { day: '2026-12-02', minutes: 0 },
+    { day: '2026-12-03', minutes: 7 },
+  ]);
+  expect(lastWeek(new Map(), '2026-12-03').every((d) => d.minutes === 0)).toBe(true);
 });

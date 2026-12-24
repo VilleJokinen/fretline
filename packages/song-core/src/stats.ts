@@ -303,6 +303,31 @@ export function aggregateStats(events: StatsEvent[], options: AggregateOptions =
   };
 }
 
+/** The bars to practise next. */
+export interface PracticeFocus {
+  /** The part as the log names it (`SectionStats.section`): a section id for Song JSON, a name for other files. */
+  part: string;
+  /** 1-based bars inside the part, both included. */
+  firstBar: number;
+  lastBar: number;
+  /** The part's `maxCleanBpm`: null while it has no clean run at any speed. */
+  cleanBpm: number | null;
+}
+
+/**
+ * `suggestedFocus` as data, and only one: the worst bars of the part that is furthest behind (no clean
+ * run yet, then the slowest clean run). Null when there is nothing to suggest. Not a field of
+ * `PracticeStats`, because `get_practice_stats` passes all of that on.
+ */
+export function practiceFocus(stats: Pick<PracticeStats, 'sections'>): PracticeFocus | null {
+  const [first] = stats.sections
+    .filter((s) => s.badHotspots.length)
+    .sort((a, b) => (a.maxCleanBpm ?? 0) - (b.maxCleanBpm ?? 0) || b.badHotspots[0]!.badRate - a.badHotspots[0]!.badRate);
+  if (!first) return null;
+  const { fromBar, toBar } = first.badHotspots[0]!;
+  return { part: first.section, firstBar: fromBar, lastBar: toBar, cleanBpm: first.maxCleanBpm };
+}
+
 // ── Compaction (docs/08#aggregates-computed-on-demand) ─────────────────
 
 /** Compact a log once it is bigger than this. */

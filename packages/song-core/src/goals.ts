@@ -92,8 +92,25 @@ export function sumByDay(maps: Iterable<Map<string, number>>): Map<string, numbe
   return out;
 }
 
+/** Whole minutes played on a day; `extraTodayMs` is the session in progress. */
+const minutesOn = (byDay: Map<string, number>, day: string, today: string, extraTodayMs: number): number =>
+  Math.floor(((byDay.get(day) ?? 0) + (day === today ? extraTodayMs : 0)) / 60_000);
+
+export interface PracticeDay {
+  /** `YYYY-MM-DD`, local. */
+  day: string;
+  minutes: number;
+}
+
+/** The last seven days, oldest first; `today` is the last one. Days without practice have 0. */
+export function lastWeek(byDay: Map<string, number>, today: string, extraTodayMs = 0): PracticeDay[] {
+  const days = [today];
+  while (days.length < 7) days.unshift(prevDay(days[0]!));
+  return days.map((day) => ({ day, minutes: minutesOn(byDay, day, today, extraTodayMs) }));
+}
+
 export function dailyGoal(byDay: Map<string, number>, goalMinutes: number, today: string, extraTodayMs = 0): DailyGoal {
-  const minutes = (day: string) => Math.floor(((byDay.get(day) ?? 0) + (day === today ? extraTodayMs : 0)) / 60_000);
+  const minutes = (day: string) => minutesOn(byDay, day, today, extraTodayMs);
   const met = (day: string) => goalMinutes > 0 && minutes(day) >= goalMinutes;
   let streak = 0;
   let day = met(today) ? today : prevDay(today);
