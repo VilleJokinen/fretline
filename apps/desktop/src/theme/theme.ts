@@ -123,16 +123,19 @@ export const SCORE_FONT = "'Schibsted Grotesk Score', system-ui, 'Segoe UI', Rob
 
 /**
  * Resolves once the typeface is there: the score measures its texts with it before the first drawing. It is
- * preloaded (index.html), so this seldom waits. A missing or slow file doesn't hold the score back for long:
- * the system's typeface takes over.
+ * preloaded (index.html), so this seldom waits. A missing or slow file holds the score back for `patience` at most:
+ * then the system's typeface takes over. alphaTab would go on waiting, because before it draws it asks for
+ * `document.fonts.ready`, which comes only when nothing is loading any more; so that is answered for it. When the file
+ * arrives later the texts change to it, with the widths they were given until the score is drawn again.
  */
 export async function fontReady(patience = 3000): Promise<void> {
   if (typeof document === 'undefined' || !document.fonts) return;
-  const late = new Promise((done) => setTimeout(done, patience));
-  await Promise.race([
+  const late = new Promise((done) => setTimeout(done, patience, 'late'));
+  const first = await Promise.race([
     Promise.all([document.fonts.load(`400 14px ${SCORE_FONT}`), document.fonts.load(`700 14px ${SCORE_FONT}`)]).catch(() => {}),
     late,
   ]);
+  if (first === 'late') Object.defineProperty(document.fonts, 'ready', { configurable: true, value: Promise.resolve(document.fonts) });
 }
 
 /** Where public/theme-boot.js reads the choice from, so the first paint already has the right theme. */

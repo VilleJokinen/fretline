@@ -49,7 +49,7 @@
     title="Notes pinned to bars, for the band"
     onclick={() => app.noteHere()}><Note size={15} /> {sh.openNotes.length ? sh.openNotes.length : 'Note'}</button
   >
-  <Lazy when={sh.bandOpen} soon load={bandPanel} props={{ app }} />
+  <Lazy when={sh.bandOpen} soon undo={() => (sh.bandOpen = false)} load={bandPanel} props={{ app }} />
 </div>
 
 <style>

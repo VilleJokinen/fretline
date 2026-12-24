@@ -382,6 +382,8 @@ export class App {
   welcomeOpen = $state(false);
   helpOpen = $state(false);
   paletteOpen = $state(false);
+  /** Typed after Ctrl+K while the command palette was still loading: it starts with it. */
+  typedAhead = '';
   toast = $state<string | null>(null);
   /** Which Claude songs were opened since the "new" badge started being tracked. */
   private newSongs = $state.raw<NewSongs>({ since: 0, opened: [] });
@@ -3057,6 +3059,16 @@ export class App {
       if (e.key === 'Escape') target.blur();
       return;
     }
+    // A window or menu that was asked for and is still loading (Lazy.svelte): the keys are meant for it, not for the player.
+    if (typeof document !== 'undefined' && document.querySelector('[data-on-the-way]')) {
+      const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
+      if (this.paletteOpen && plain) {
+        if (e.key.length === 1) this.typedAhead += e.key;
+        else if (e.key === 'Backspace') this.typedAhead = this.typedAhead.slice(0, -1);
+      }
+      if ((plain && e.key !== 'Tab') || actionFor(this.keymap, e)) e.preventDefault();
+      return;
+    }
     // A modal dialog (settings, new song) or a popup like the bend picker handles its own keys,
     // also when focus fell back to the page (the focused button went away, e.g. a resolved note).
     if (target?.closest('dialog[open], [data-own-keys]') || (typeof document !== 'undefined' && document.querySelector('dialog[open]')))
@@ -3188,6 +3200,7 @@ export class App {
         return;
       case 'palette':
         this.paletteOpen = !this.paletteOpen;
+        this.typedAhead = '';
         return;
       case 'editMode':
         return this.toggleEdit();

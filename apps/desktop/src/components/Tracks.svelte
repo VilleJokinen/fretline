@@ -36,6 +36,7 @@
     <Lazy
       when={app.tracksOpen}
       soon
+      undo={() => (app.tracksOpen = false)}
       load={mixPanel}
       props={{
         app,

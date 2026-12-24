@@ -410,7 +410,7 @@
     </div>
   {/if}
 </aside>
-<Lazy when={!!tagging} keep soon load={tagsDialog} props={{ app, entry: tagging, onClose: () => (tagging = null) }} />
+<Lazy when={!!tagging} keep soon undo={() => (tagging = null)} load={tagsDialog} props={{ app, entry: tagging, onClose: () => (tagging = null) }} />
 
 <style>
   .library {

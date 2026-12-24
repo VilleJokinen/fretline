@@ -15,7 +15,8 @@
 
   $effect(() => {
     if (!app.paletteOpen) return;
-    query = '';
+    query = app.typedAhead;
+    app.typedAhead = '';
     active = 0;
     input?.focus();
   });

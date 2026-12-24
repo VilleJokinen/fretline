@@ -84,7 +84,7 @@ The tab view must look good and be fast before any other view gets work.
 
 For screen readers the alphaTab drawing is hidden and the score region is described in words instead (track, tuning, bar, section, the bar's notes). One quiet status line (`Announcer.svelte`) says when playback, the loop, the speed, recording or saving changes.
 
-alphaTab styling goes through its display resources (colours, fonts) in `settings.display.resources`. The theme file maps app tokens to alphaTab resources so both themes stay in sync. Every text of the score is in the app's own typeface ([ADR-0016](adr/0016-bundled-font-and-icons.md)); the first drawing waits for it (`fontReady`, at most 3 seconds), because alphaTab measures the texts before it draws them. Components write no colours of their own and no text under 12 px (`tokens.test.ts`), and `theme.test.ts` checks the contrast of each pair in [38](38-design.md#colours).
+alphaTab styling goes through its display resources (colours, fonts) in `settings.display.resources`. The theme file maps app tokens to alphaTab resources so both themes stay in sync. Every text of the score is in the app's own typeface ([ADR-0016](adr/0016-bundled-font-and-icons.md)); the first drawing waits for it (`fontReady`, at most 3 seconds: then the system's typeface is used), because alphaTab measures the texts before it draws them. Components write no colours of their own and no text under 12 px (`tokens.test.ts`), and `theme.test.ts` checks the contrast of each pair in [38](38-design.md#colours).
 
 ## Fretboard view
 
@@ -116,7 +116,7 @@ alphaTab styling goes through its display resources (colours, fonts) in `setting
 - Drag-and-drop import of `.gp*`, `.musicxml`/`.xml`/`.mxl`, `.atex`, `.json` (Song JSON). Files alphaTab or the validator can't read are refused with a toast.
 - Sort: newest (default), last practiced, title, difficulty (`settings.library.sort`). Search results with free text are ordered by match.
 - Tag bar under the list; clicking a tag toggles a `#tag` filter in the search box.
-- Rename any library song (✎ or double-click). For Song JSON this writes a new revision of `song.json` (previous one to `history/`), so a pending Claude edit gets `E_CONFLICT`. Remove moves the song to `trash/` with Undo.
+- Rename any library song (the pencil, the ⋮ menu or double-click). For Song JSON this writes a new revision of `song.json` (previous one to `history/`), so a pending Claude edit gets `E_CONFLICT`. Remove moves the song to `trash/` with Undo.
 - The bundled example songs can be hidden (`settings.library.showExamples`).
 
 ## Tab editor (preview)

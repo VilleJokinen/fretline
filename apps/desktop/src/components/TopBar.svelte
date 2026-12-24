@@ -136,7 +136,7 @@
   {/if}
 </header>
 
-<Lazy when={app.editMenuOpen} soon load={editMenu} props={{ app, anchor: dd }} />
+<Lazy when={app.editMenuOpen} soon waits undo={() => (app.editMenuOpen = false)} load={editMenu} props={{ app, anchor: dd }} />
 
 <style>
   .topbar {

@@ -60,6 +60,8 @@
   /** The loop-and-speed hint stays up, saying "That's it", after the user has done what it showed (until Got it or another song). */
   let hintLinger = $state(false);
   let menuOpen = $state(false);
+  /** The Tracks view is there, not only on its way. */
+  let tracksShown = $state(false);
   const stripShown = $derived(!!app.rec && app.rec.status !== 'idle' && app.mode !== 'tracks');
   const narrow = $derived(width < NARROW_WIDTH);
   const phone = $derived(isPhone(width, height));
@@ -122,7 +124,7 @@
   function closeDrawer(e: KeyboardEvent): boolean {
     const el = e.target as HTMLElement | null;
     if (e.key !== 'Escape' || e.defaultPrevented || !narrow || !showLibrary) return false;
-    if (el?.closest('input, select, textarea, dialog, [data-own-keys], [role="menu"]') || document.querySelector('dialog[open]')) return false;
+    if (el?.closest('input, select, textarea, dialog, [data-own-keys], [role="menu"]') || document.querySelector('dialog[open], [data-on-the-way]')) return false;
     if (app.contextMenu.current) return false;
     e.preventDefault();
     peek = false;
@@ -227,7 +229,7 @@
     <Lazy when={app.editing} soon load={onDemand.editToolbar} props={{ app }} />
     {#if app.editing}
       {#if app.editEmpty && app.settings.display.editorHint}<Lazy when load={onDemand.editHint} props={{ app }} />{/if}
-      {#if app.inspectorOpen}<Lazy when load={() => import('./components/EditInspector.svelte')} props={{ app }} />{/if}
+      {#if app.inspectorOpen}<Lazy when undo={() => (app.inspectorOpen = false)} load={() => import('./components/EditInspector.svelte')} props={{ app }} />{/if}
     {:else if app.mode === 'play' && app.score && !app.loadError && !app.practiceMode && !(phone && height <= 500) && (app.settings.display.practiceHint || hintLinger)}
       <PracticeHint
         {app}
@@ -240,7 +242,7 @@
       />
     {/if}
     <!-- Tracks lies over the score: the keyboard must not end up behind it. -->
-    <div class="stage" inert={app.mode === 'tracks' && !!app.backing && !app.practiceMode}>
+    <div class="stage" inert={tracksShown && app.mode === 'tracks' && !app.practiceMode}>
       {#if app.soundFontFailed}
         <div class="status failed" role="alert">
           {app.soundsProblem.text} <button onclick={() => (focusScore(), app.retrySounds())}>{app.soundsProblem.label}</button>
@@ -250,10 +252,10 @@
       {:else if app.rendering && !app.score}
         <div class="status">Rendering…</div>
       {/if}
-      {#if app.practiceMode}<Lazy when load={() => import('./components/StageView.svelte')} props={{ app }} />{/if}
+      {#if app.practiceMode}<Lazy when undo={() => app.togglePracticeMode()} load={() => import('./components/StageView.svelte')} props={{ app }} />{/if}
       <ScoreView {app} />
       {#if app.view === 'highway' && !app.editing}
-        <Lazy when load={() => import('./components/Highway.svelte')} props={{ app }} />
+        <Lazy when undo={() => app.setView('page')} load={() => import('./components/Highway.svelte')} props={{ app }} />
       {:else if app.score && !app.practiceMode && !phone}
         <ZoomControl {app} />
       {/if}
@@ -261,10 +263,10 @@
     <!-- A phone in landscape has no height to spare for it. -->
     <Lazy when={app.settings.display.fretboard && !(phone && height <= 500)} soon load={onDemand.fretboard} props={{ app }} />
     {#if app.statsOpen && !app.practiceMode}
-      <Lazy when load={() => import('./components/StatsPanel.svelte')} props={{ app }} />
+      <Lazy when undo={() => (app.statsOpen = false)} load={() => import('./components/StatsPanel.svelte')} props={{ app }} />
     {/if}
     {#if app.mode === 'tracks' && app.backing && !app.practiceMode}
-      <Lazy when load={() => import('./components/BackingView.svelte')} props={{ app, backing: app.backing }} />
+      <Lazy when bind:shown={tracksShown} undo={() => app.setMode('play')} load={() => import('./components/BackingView.svelte')} props={{ app, backing: app.backing }} />
     {/if}
     {#if app.rec}<Lazy when={stripShown} soon load={onDemand.recordStrip} props={{ app, rec: app.rec }} />{/if}
   </main>
@@ -274,7 +276,7 @@
   <Transport {app} />
 </div>
 
-<Lazy when={!!app.contextMenu.current} keep soon load={onDemand.contextMenu} props={{ menu: app.contextMenu }} />
+<Lazy when={!!app.contextMenu.current} keep soon menu {app} undo={() => app.contextMenu.close(false)} load={onDemand.contextMenu} props={{ menu: app.contextMenu }} />
 
 {#if app.rec}<Lazy when={!!app.rec.unsaved} soon load={onDemand.unsavedTake} props={{ app, rec: app.rec }} />{/if}
 
@@ -295,25 +297,25 @@
 </div>
 
 {#if phone}
-  <Lazy when={menuOpen} keep soon load={onDemand.phoneMenu} props={{ app, open: menuOpen, onClose: () => (menuOpen = false) }} />
-  {#if app.rec}<Lazy when={app.takesOpen} keep load={() => import('./components/TakesDialog.svelte')} props={{ app }} />{/if}
+  <Lazy when={menuOpen} keep soon undo={() => (menuOpen = false)} load={onDemand.phoneMenu} props={{ app, open: menuOpen, onClose: () => (menuOpen = false) }} />
+  {#if app.rec}<Lazy when={app.takesOpen} keep undo={() => (app.takesOpen = false)} load={() => import('./components/TakesDialog.svelte')} props={{ app }} />{/if}
 {/if}
 <Lazy when={!!app.update} load={onDemand.updateBanner} props={{ app }} />
-<Lazy when={app.settingsOpen} keep load={() => import('./components/SettingsDialog.svelte')} props={{ app }} />
-<Lazy when={app.welcomeOpen} keep soon load={onDemand.welcomeDialog} props={{ app }} />
-<Lazy when={app.newSongOpen} keep soon load={onDemand.newSongDialog} props={{ app }} />
-<Lazy when={app.historyOpen} keep load={() => import('./components/HistoryDialog.svelte')} props={{ app }} />
-<Lazy when={!!app.upgradeFor} keep soon load={onDemand.upgradeDialog} props={{ app }} />
-<Lazy when={app.shared.notesOpen} keep load={() => import('./components/NotesDialog.svelte')} props={{ app }} />
-<Lazy when={!!app.shareEntry} keep soon load={onDemand.shareDialog} props={{ app }} />
-<Lazy when={!!app.exportEntry} keep load={() => import('./components/ExportDialog.svelte')} props={{ app }} />
-<Lazy when={app.shared.shareOpen || app.shared.joinOpen} keep load={() => import('./components/SharedDialogs.svelte')} props={{ app }} />
-<Lazy when={!!app.shared.startEntry} keep load={() => import('./components/StartBandDialog.svelte')} props={{ app }} />
-<Lazy when={app.trackSetupOpen} keep load={() => import('./components/TrackSetupDialog.svelte')} props={{ app }} />
-<Lazy when={app.songInfoOpen} keep load={() => import('./components/SongInfoDialog.svelte')} props={{ app }} />
-<Lazy when={app.harmonizeOpen} keep load={() => import('./components/HarmonizeDialog.svelte')} props={{ app }} />
-<Lazy when={app.helpOpen} keep soon load={onDemand.shortcutHelp} props={{ app }} />
-<Lazy when={app.paletteOpen} keep soon load={onDemand.commandPalette} props={{ app }} />
+<Lazy when={app.settingsOpen} keep undo={() => (app.settingsOpen = false)} load={() => import('./components/SettingsDialog.svelte')} props={{ app }} />
+<Lazy when={app.welcomeOpen} keep soon undo={() => (app.welcomeOpen = false)} load={onDemand.welcomeDialog} props={{ app }} />
+<Lazy when={app.newSongOpen} keep soon undo={() => (app.newSongOpen = false)} load={onDemand.newSongDialog} props={{ app }} />
+<Lazy when={app.historyOpen} keep undo={() => (app.historyOpen = false)} load={() => import('./components/HistoryDialog.svelte')} props={{ app }} />
+<Lazy when={!!app.upgradeFor} keep soon undo={() => (app.upgradeFor = null)} load={onDemand.upgradeDialog} props={{ app }} />
+<Lazy when={app.shared.notesOpen} keep undo={() => (app.shared.notesOpen = false)} load={() => import('./components/NotesDialog.svelte')} props={{ app }} />
+<Lazy when={!!app.shareEntry} keep soon undo={() => (app.shareEntry = null)} load={onDemand.shareDialog} props={{ app }} />
+<Lazy when={!!app.exportEntry} keep undo={() => (app.exportEntry = null)} load={() => import('./components/ExportDialog.svelte')} props={{ app }} />
+<Lazy when={app.shared.shareOpen || app.shared.joinOpen} keep undo={() => (app.shared.shareOpen = app.shared.joinOpen = false)} load={() => import('./components/SharedDialogs.svelte')} props={{ app }} />
+<Lazy when={!!app.shared.startEntry} keep undo={() => (app.shared.startEntry = null)} load={() => import('./components/StartBandDialog.svelte')} props={{ app }} />
+<Lazy when={app.trackSetupOpen} keep undo={() => (app.trackSetupOpen = false)} load={() => import('./components/TrackSetupDialog.svelte')} props={{ app }} />
+<Lazy when={app.songInfoOpen} keep undo={() => (app.songInfoOpen = false)} load={() => import('./components/SongInfoDialog.svelte')} props={{ app }} />
+<Lazy when={app.harmonizeOpen} keep undo={() => (app.harmonizeOpen = false)} load={() => import('./components/HarmonizeDialog.svelte')} props={{ app }} />
+<Lazy when={app.helpOpen} keep soon undo={() => (app.helpOpen = false)} load={onDemand.shortcutHelp} props={{ app }} />
+<Lazy when={app.paletteOpen} keep soon undo={() => (app.paletteOpen = false)} load={onDemand.commandPalette} props={{ app }} />
 
 <style>
   .skip {
