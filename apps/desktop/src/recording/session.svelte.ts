@@ -28,7 +28,7 @@ import {
 } from './calibrate.ts';
 import { autoAlign as alignOnsets } from './autoAlign.ts';
 import { TunerSmoother, tuningMidis } from './tuner.ts';
-import { checkShift, sensitivityCounts, takeActivations, transcribeTake, type TranscribeTakeInput } from './transcribe.ts';
+import type { TranscribeTakeInput } from './transcribe.ts';
 import { pitchName, type Activations, type Sensitivity } from '@fretline/song-core';
 import { alignTake, exportStamp, fit, MixAccumulator, stemFileName, type Stem } from './mix.ts';
 import { addReverbOffline } from '../player/reverb.ts';
@@ -1031,7 +1031,8 @@ export class RecordSession {
     useShift: boolean;
   } | null>(null);
   /** The model's output for `transcription`, and the input it was made with. */
-  private transcribeRun: { input: TranscribeTakeInput; act: Activations } | null = null;
+  /** `lib`: transcribe.ts, loaded with the first take that is transcribed. */
+  private transcribeRun: { input: TranscribeTakeInput; act: Activations; lib: typeof import('./transcribe.ts') } | null = null;
 
   /** Inputs for transcribing a take of track `index` with the current settings. */
   private transcribeInput(index: number, take: Take, samples: Float32Array, shift = 0): TranscribeTakeInput {
@@ -1084,16 +1085,17 @@ export class RecordSession {
       }
       await new Promise((r) => setTimeout(r, 30));
       let input = this.transcribeInput(index, take, samples);
-      const act = await takeActivations(input);
+      const lib = await import('./transcribe.ts');
+      const act = await lib.takeActivations(input);
       if (id !== this.songId) return;
       // Checked against the tab even when the guide is off: a tuned-down guitar is worth knowing.
-      const shift = checkShift(input.guide ? input : { ...input, guide: this.app.player?.trackNotes(index) }, act)?.shift ?? null;
+      const shift = lib.checkShift(input.guide ? input : { ...input, guide: this.app.player?.trackNotes(index) }, act)?.shift ?? null;
       if (shift) input = this.transcribeInput(index, take, samples, shift);
-      this.transcribeRun = { input, act };
+      this.transcribeRun = { input, act, lib };
       this.transcription = {
         takeId: take.id,
         index,
-        counts: sensitivityCounts(input, act),
+        counts: lib.sensitivityCounts(input, act),
         guided: !!input.guide,
         shift,
         useShift: !!shift,
@@ -1120,8 +1122,8 @@ export class RecordSession {
     if (!take) return;
     const useShift = o.useShift ?? t.useShift;
     const input = this.transcribeInput(t.index, take, run.input.samples, useShift ? (t.shift ?? 0) : 0);
-    this.transcribeRun = { input, act: run.act };
-    this.transcription = { ...t, useShift, counts: sensitivityCounts(input, run.act), guided: !!input.guide };
+    this.transcribeRun = { ...run, input };
+    this.transcription = { ...t, useShift, counts: run.lib.sensitivityCounts(input, run.act), guided: !!input.guide };
   }
 
   cancelTranscription(): void {
@@ -1137,7 +1139,7 @@ export class RecordSession {
     const id = this.songId;
     const sensitivity = this.app.settings.recording.transcribeSensitivity;
     try {
-      const res = await transcribeTake({ ...run.input, sensitivity }, run.act);
+      const res = await run.lib.transcribeTake({ ...run.input, sensitivity }, run.act);
       const name = run.input.title;
       if (!res.written) {
         this.message = `No notes at this sensitivity. Try Loose, or a clean patch and single notes.`;

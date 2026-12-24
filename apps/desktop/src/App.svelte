@@ -8,33 +8,18 @@
   import type { RecorderBackend } from './recording/backend.ts';
   import type { BackingBackend } from './backing/backend.ts';
   import type { TokenStore } from './account/account.svelte.ts';
-  import RecordStrip from './components/RecordStrip.svelte';
   import Library from './components/Library.svelte';
-  import Fretboard from './components/Fretboard.svelte';
   import ScoreView from './components/ScoreView.svelte';
-  import DraftStrip from './components/DraftStrip.svelte';
-  import EditToolbar from './components/EditToolbar.svelte';
-  import EditHint from './components/EditHint.svelte';
   import PracticeHint from './components/PracticeHint.svelte';
-  import NewSongDialog from './components/NewSongDialog.svelte';
-  import UpgradeDialog from './components/UpgradeDialog.svelte';
-  import ShareDialog from './components/ShareDialog.svelte';
-  import SharedBanner from './components/SharedBanner.svelte';
-  import ShortcutHelp from './components/ShortcutHelp.svelte';
-  import CommandPalette from './components/CommandPalette.svelte';
   import TopBar from './components/TopBar.svelte';
   import Transport from './components/Transport.svelte';
-  import WelcomeDialog from './components/WelcomeDialog.svelte';
-  import UpdateBanner from './components/UpdateBanner.svelte';
-  import UnsavedTake from './components/UnsavedTake.svelte';
   import ZoomControl from './components/ZoomControl.svelte';
-  import ContextMenu from './components/ContextMenu.svelte';
   import { focusAfterDialog, focusScore } from './platform/focus.ts';
   import Announcer from './components/Announcer.svelte';
   import Lazy from './components/Lazy.svelte';
+  import * as onDemand from './components/onDemand.ts';
   import { keepsNativeMenu } from './menus/menu.ts';
   import { isTauri } from '@tauri-apps/api/core';
-  import PhoneMenu from './components/PhoneMenu.svelte';
   import { untrack } from 'svelte';
   import { isPhone, NARROW_WIDTH, SMALL_SCREEN_EDIT } from './platform/screen.ts';
   import { backingExt } from './backing/clips.ts';
@@ -234,15 +219,11 @@
         {/if}
       </div>
     {/if}
-    {#if app.openDraft && !app.practiceMode}
-      <DraftStrip {app} />
-    {/if}
-    {#if app.current?.source === 'shared' && app.shared.state && !app.practiceMode}
-      <SharedBanner {app} />
-    {/if}
+    <Lazy when={!!app.openDraft && !app.practiceMode} soon load={onDemand.draftStrip} props={{ app }} />
+    <Lazy when={app.current?.source === 'shared' && !!app.shared.state && !app.practiceMode} soon load={onDemand.sharedBanner} props={{ app }} />
+    <Lazy when={app.editing} soon load={onDemand.editToolbar} props={{ app }} />
     {#if app.editing}
-      <EditToolbar {app} />
-      {#if app.editEmpty && app.settings.display.editorHint}<EditHint {app} />{/if}
+      {#if app.editEmpty && app.settings.display.editorHint}<Lazy when load={onDemand.editHint} props={{ app }} />{/if}
       {#if app.inspectorOpen}<Lazy when load={() => import('./components/EditInspector.svelte')} props={{ app }} />{/if}
     {:else if app.mode === 'play' && app.score && !app.loadError && !app.practiceMode && !(phone && height <= 500) && (app.settings.display.practiceHint || hintLinger)}
       <PracticeHint
@@ -274,18 +255,14 @@
       {/if}
     </div>
     <!-- A phone in landscape has no height to spare for it. -->
-    {#if app.settings.display.fretboard && !(phone && height <= 500)}
-      <Fretboard {app} />
-    {/if}
+    <Lazy when={app.settings.display.fretboard && !(phone && height <= 500)} soon load={onDemand.fretboard} props={{ app }} />
     {#if app.statsOpen && !app.practiceMode}
       <Lazy when load={() => import('./components/StatsPanel.svelte')} props={{ app }} />
     {/if}
     {#if app.mode === 'tracks' && app.backing && !app.practiceMode}
       <Lazy when load={() => import('./components/BackingView.svelte')} props={{ app, backing: app.backing }} />
     {/if}
-    {#if app.rec && stripShown}
-      <RecordStrip {app} rec={app.rec} />
-    {/if}
+    {#if app.rec}<Lazy when={stripShown} soon load={onDemand.recordStrip} props={{ app, rec: app.rec }} />{/if}
   </main>
   {#if offering}
     <Lazy when load={() => import('./components/SoundOffer.svelte')} props={{ app }} />
@@ -293,11 +270,9 @@
   <Transport {app} />
 </div>
 
-<ContextMenu menu={app.contextMenu} />
+<Lazy when={!!app.contextMenu.current} keep soon load={onDemand.contextMenu} props={{ menu: app.contextMenu }} />
 
-{#if app.rec?.unsaved}
-  <UnsavedTake {app} rec={app.rec} />
-{/if}
+{#if app.rec}<Lazy when={!!app.rec.unsaved} soon load={onDemand.unsavedTake} props={{ app, rec: app.rec }} />{/if}
 
 {#if dragging}
   <div class="drop">
@@ -319,25 +294,25 @@
 </div>
 
 {#if phone}
-  <PhoneMenu {app} bind:open={menuOpen} />
+  <Lazy when={menuOpen} keep soon load={onDemand.phoneMenu} props={{ app, open: menuOpen, onClose: () => (menuOpen = false) }} />
   {#if app.rec}<Lazy when={app.takesOpen} keep load={() => import('./components/TakesDialog.svelte')} props={{ app }} />{/if}
 {/if}
-<UpdateBanner {app} />
+<Lazy when={!!app.update} load={onDemand.updateBanner} props={{ app }} />
 <Lazy when={app.settingsOpen} keep load={() => import('./components/SettingsDialog.svelte')} props={{ app }} />
-<WelcomeDialog {app} />
-<NewSongDialog {app} />
+<Lazy when={app.welcomeOpen} keep soon load={onDemand.welcomeDialog} props={{ app }} />
+<Lazy when={app.newSongOpen} keep soon load={onDemand.newSongDialog} props={{ app }} />
 <Lazy when={app.historyOpen} keep load={() => import('./components/HistoryDialog.svelte')} props={{ app }} />
-<UpgradeDialog {app} />
+<Lazy when={!!app.upgradeFor} keep soon load={onDemand.upgradeDialog} props={{ app }} />
 <Lazy when={app.shared.notesOpen} keep load={() => import('./components/NotesDialog.svelte')} props={{ app }} />
-<ShareDialog {app} />
+<Lazy when={!!app.shareEntry} keep soon load={onDemand.shareDialog} props={{ app }} />
 <Lazy when={!!app.exportEntry} keep load={() => import('./components/ExportDialog.svelte')} props={{ app }} />
 <Lazy when={app.shared.shareOpen || app.shared.joinOpen} keep load={() => import('./components/SharedDialogs.svelte')} props={{ app }} />
 <Lazy when={!!app.shared.startEntry} keep load={() => import('./components/StartBandDialog.svelte')} props={{ app }} />
 <Lazy when={app.trackSetupOpen} keep load={() => import('./components/TrackSetupDialog.svelte')} props={{ app }} />
 <Lazy when={app.songInfoOpen} keep load={() => import('./components/SongInfoDialog.svelte')} props={{ app }} />
 <Lazy when={app.harmonizeOpen} keep load={() => import('./components/HarmonizeDialog.svelte')} props={{ app }} />
-<ShortcutHelp {app} />
-<CommandPalette {app} />
+<Lazy when={app.helpOpen} keep soon load={onDemand.shortcutHelp} props={{ app }} />
+<Lazy when={app.paletteOpen} keep soon load={onDemand.commandPalette} props={{ app }} />
 
 <style>
   .skip {

@@ -3,7 +3,7 @@
   import type { App } from '../app.svelte.ts';
   import { parseTagInput, type SongEntry } from '../library/library.ts';
 
-  let { app, entry = $bindable() }: { app: App; entry: SongEntry | null } = $props();
+  let { app, entry, onClose }: { app: App; entry: SongEntry | null; onClose: () => void } = $props();
 
   let dialog: HTMLDialogElement;
   let text = $state('');
@@ -21,12 +21,12 @@
   function save(e: SubmitEvent) {
     e.preventDefault();
     const target = entry;
-    entry = null;
+    onClose();
     if (target) void app.setSongTags(target, parseTagInput(text));
   }
 </script>
 
-<dialog bind:this={dialog} aria-labelledby="tags-title" oncancel={() => (entry = null)}>
+<dialog bind:this={dialog} aria-labelledby="tags-title" oncancel={onClose}>
   <form onsubmit={save}>
     <h2 id="tags-title">Tags for {entry?.title ?? ''}</h2>
     <label>
@@ -38,7 +38,7 @@
       {#each suggestions as s (s)}<option value={s}></option>{/each}
     </datalist>
     <div class="buttons">
-      <button type="button" onclick={() => (entry = null)}>Cancel</button>
+      <button type="button" onclick={onClose}>Cancel</button>
       <button type="submit" class="primary">Save</button>
     </div>
   </form>

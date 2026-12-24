@@ -5,7 +5,7 @@
   import type { ViewMode } from '../settings/settings.ts';
   import { PRODUCT_NAME } from '../product.ts';
 
-  let { app, open = $bindable() }: { app: App; open: boolean } = $props();
+  let { app, open, onClose }: { app: App; open: boolean; onClose: () => void } = $props();
 
   let dialog: HTMLDialogElement;
   // Position when the menu opened; the player is paused or behind the sheet, so it needn't tick.
@@ -31,7 +31,7 @@
 
   /** Close the sheet first, so whatever opens next isn't behind it. */
   function go(fn: () => void) {
-    open = false;
+    onClose();
     fn();
   }
 </script>
@@ -43,14 +43,14 @@
 {/snippet}
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions: a backdrop tap closes; Esc is the keyboard way. -->
-<dialog bind:this={dialog} onclose={() => (open = false)} onclick={(e) => e.target === dialog && (open = false)} aria-labelledby="menu-title">
+<dialog bind:this={dialog} onclose={onClose} onclick={(e) => e.target === dialog && onClose()} aria-labelledby="menu-title">
   <div class="sheet">
     <header>
       <div class="song">
         <h2 id="menu-title">{title}</h2>
         {#if position}<span class="dim">{position}</span>{/if}
       </div>
-      <button class="ghost close" onclick={() => (open = false)} aria-label="Close">×</button>
+      <button class="ghost close" onclick={onClose} aria-label="Close">×</button>
     </header>
 
     {#if grading}

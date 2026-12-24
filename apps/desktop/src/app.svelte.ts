@@ -67,7 +67,7 @@ import { CloudBackup } from './account/backup.svelte.ts';
 import { planFile, PRO_GATING_ENABLED, proLocked, type ProFeature } from './account/pro.ts';
 import { parseInvite, type ConnectionState } from './shared/client.ts';
 import { EditorSession, songIsEmpty } from './editor/editor.ts';
-import { harmonize, refinePrompt, type HarmonizeRequest } from './editor/harmonize.ts';
+import type { HarmonizeRequest } from './editor/harmonize.ts';
 import { editCommandFor, type EditCommand } from './editor/keys.ts';
 import type { EditRun } from './editor/help.ts';
 import type { RemovedNote } from './editor/removed.ts';
@@ -2344,6 +2344,8 @@ export class App {
   async applyHarmonize(req: HarmonizeRequest, refine: boolean): Promise<boolean> {
     const ed = this.editor;
     if (!ed) return false;
+    const { harmonize, refinePrompt } = await import('./editor/harmonize.ts');
+    if (this.editor !== ed) return false;
     let out;
     try {
       out = harmonize(ed.song, req);

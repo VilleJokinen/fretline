@@ -3,7 +3,8 @@
   import BackupNotice from './BackupNotice.svelte';
   import { parseQuery, practicedLabel, type SongEntry } from '../library/library.ts';
   import { LIBRARY_SORTS, type LibrarySort } from '../settings/settings.ts';
-  import TagsDialog from './TagsDialog.svelte';
+  import Lazy from './Lazy.svelte';
+  import { tagsDialog } from './onDemand.ts';
   import { contextMenu } from '../menus/trigger.ts';
   import { libraryBackgroundMenu, songRowMenu, SORT_LABELS, type LibraryMenuHost } from '../menus/library.ts';
   import { bandName } from '../shared/shared.svelte.ts';
@@ -396,7 +397,7 @@
     </div>
   {/if}
 </aside>
-<TagsDialog {app} bind:entry={tagging} />
+<Lazy when={!!tagging} keep soon load={tagsDialog} props={{ app, entry: tagging, onClose: () => (tagging = null) }} />
 
 <style>
   .library {
