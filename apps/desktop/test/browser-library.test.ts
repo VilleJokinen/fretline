@@ -147,6 +147,23 @@ describe('BrowserLibrary', () => {
     expect((await lib.list()).map((e) => e.title)).toContain('A');
   });
 
+  test('an entry’s stamp changes with its file, and only then', async () => {
+    const lib = new BrowserLibrary();
+    const e = await lib.add('a.json', bytes(songJson('A', 1)));
+    const gp = await lib.add('b.gp5', new Uint8Array([1, 2]));
+    const stamps = async () => Object.fromEntries((await lib.list()).map((x) => [x.id, x.stamp]));
+    const before = await stamps();
+    expect(Object.values(before).every(Boolean)).toBe(true);
+    expect(e.stamp).toBe(before[e.id]!);
+    expect((await lib.read(e.id))!.entry.stamp).toBe(before[e.id]!);
+    expect(await stamps()).toEqual(before);
+    await lib.saveSong(e.id, songJson('B', 1), 1, false);
+    const after = await stamps();
+    expect(after[e.id]).not.toBe(before[e.id]);
+    expect(after).toEqual({ ...before, [e.id]: after[e.id] });
+    expect((await lib.read(gp.id))!.entry.stamp).toBe(after[gp.id]!);
+  });
+
   test('refuses an unsupported file type and stores nothing', async () => {
     const lib = new BrowserLibrary();
     await expect(lib.add('notes.txt', bytes('hello'))).rejects.toThrow('Unsupported file type: notes.txt');

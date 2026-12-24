@@ -259,6 +259,7 @@ export class SharedSongs {
       format: 'json',
       source: 'shared',
       addedAt: s.addedAt,
+      ...(s.copy ? { stamp: s.copy } : {}),
     }));
   }
 
@@ -273,7 +274,36 @@ export class SharedSongs {
     return typeof v === 'string' ? v : null;
   }
 
+  /** The offline copy with its stamp, for the song's summary. A copy from before there were stamps gets one. */
+  async stampedCopy(entry: SongEntry): Promise<{ entry: SongEntry; data: string } | null> {
+    const data = await this.cached(entry.id);
+    const s = this.byId(entry.id);
+    if (data === null || !s) return null;
+    if (!s.copy) this.update(s.id, { copy: randomId(8) });
+    return { entry: { ...entry, stamp: this.byId(s.id)!.copy! }, data };
+  }
+
+  /** The song last given to `copyIs`: leaving a song hands over the one that is there already. */
+  private copied: Song | null = null;
+
+  /** The offline copy is, or is about to be, `song`: it gets a new stamp and a new summary. */
+  private copyIs(id: string, song: Song): void {
+    if (this.copied === song || !this.byId(id)) return;
+    this.copied = song;
+    const copy = randomId(8);
+    this.list = this.list.map((x) => (x.id === id ? { ...x, copy } : x));
+    this.app.summaries.changed(id, { song, stamp: copy });
+  }
+
+  /** Keep `song` as the offline copy now. */
+  private putCopy(id: string, song: Song): void {
+    this.copyIs(id, song);
+    this.store.set(cacheKey(id), JSON.stringify(compact(song)));
+    this.save();
+  }
+
   private writeCache(id: string, song: Song): void {
+    this.copyIs(id, song);
     const s = this.byId(id);
     if (s && (s.title !== song.meta.title || s.artist !== song.meta.artist)) {
       this.update(id, { title: song.meta.title, artist: song.meta.artist });
@@ -292,8 +322,7 @@ export class SharedSongs {
     if (this.cacheTimer) clearTimeout(this.cacheTimer);
     this.cacheTimer = null;
     if (!next || !this.byId(next.id)) return;
-    this.store.set(cacheKey(next.id), JSON.stringify(compact(next.song)));
-    this.save();
+    this.putCopy(next.id, next.song);
   }
 
   // ── The band's other songs, and what changed (library) ──────────────────
@@ -359,7 +388,7 @@ export class SharedSongs {
         const { keys } = await keysAt(r, r.latest ?? 0);
         const song = flatten(new Map(Object.entries(keys)));
         this.update(r.id, { title: song.meta.title, ...(song.meta.artist ? { artist: song.meta.artist } : {}) });
-        if (!(await this.cached(r.id))) this.store.set(cacheKey(r.id), JSON.stringify(compact(song)));
+        if (!(await this.cached(r.id))) this.putCopy(r.id, song);
       } catch (e) {
         console.warn('shared: no title for a band song yet', e);
       }
@@ -695,7 +724,7 @@ export class SharedSongs {
         await this.app.account.session(),
       );
       this.add([shared]);
-      this.store.set(cacheKey(shared.id), JSON.stringify(compact(song)));
+      this.putCopy(shared.id, song);
       await this.app.moveToShared(entry, shared.id);
       this.link = link;
       this.startEntry = null;
@@ -764,7 +793,7 @@ export class SharedSongs {
       this.ownAdds.add(songId);
       const rec = await addToRoom(band.base, song, songId);
       this.add([rec]);
-      this.store.set(cacheKey(rec.id), JSON.stringify(compact(song)));
+      this.putCopy(rec.id, song);
       await this.app.moveToShared(entry, rec.id);
       this.startEntry = null;
       this.app.notify(`“${rec.title}” is in ${band.name === 'Your band' ? 'your band' : band.name} now. Bandmates see it in Shared songs.`);

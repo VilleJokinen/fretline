@@ -64,6 +64,50 @@ describe('LocalStore', () => {
   });
 });
 
+describe('song summaries give way first when storage is full', () => {
+  const KEY = 'fretline.songSummaries';
+  function full() {
+    const storage = new FakeStorage();
+    const s = new LocalStore('fretline.', storage);
+    s.set('shared.cache.one', 'x'.repeat(300));
+    s.set('songSummaries', 'x'.repeat(300));
+    storage.limit = 700;
+    return { storage, s };
+  }
+
+  test('to settings, before the offline copies of shared songs do', () => {
+    const { storage, s } = full();
+    s.set('settings', 'z'.repeat(200));
+    expect(s.get('settings')).toBe('z'.repeat(200));
+    expect(storage.getItem(KEY)).toBeNull();
+    expect(s.get('shared.cache.one')).toBeDefined();
+  });
+
+  test('to an offline copy too', () => {
+    const { storage, s } = full();
+    s.set('shared.cache.one', 'y'.repeat(500));
+    expect(s.get('shared.cache.one')).toBe('y'.repeat(500));
+    expect(storage.getItem(KEY)).toBeNull();
+  });
+
+  test('to practice logs', async () => {
+    const { storage } = full();
+    const stats = new BrowserStats(storage);
+    await stats.append('song', 'l'.repeat(200) + '\n');
+    expect((await stats.read('song')).length).toBe(201);
+    expect(storage.getItem(KEY)).toBeNull();
+    // With nothing left to give way it fails, as before.
+    expect(stats.append('song', 'l'.repeat(900))).rejects.toThrow('full');
+  });
+
+  test('and never push anything out themselves', () => {
+    const { storage, s } = full();
+    s.set('songSummaries', 'x'.repeat(5000));
+    expect(s.get('shared.cache.one')).toBeDefined();
+    expect(storage.getItem(KEY)).toBe(JSON.stringify('x'.repeat(300)));
+  });
+});
+
 describe('mergeViewState loop', () => {
   test('a reversed loop is reordered', () => {
     expect(mergeViewState({ loop: { firstBar: 7, lastBar: 3, enabled: true } }).loop).toEqual({ firstBar: 3, lastBar: 7, enabled: true });

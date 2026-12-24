@@ -6,6 +6,10 @@
  * kept free of alphaTab types so it can be unit tested.
  */
 
+import { sectionRanges, spansOf, type SectionRange, type SectionSpan } from '@fretline/song-core';
+
+export type { SectionRange, SectionSpan };
+
 export const TICKS_PER_QUARTER = 960;
 
 export interface RawBar {
@@ -33,19 +37,6 @@ export interface TimelineBar extends RawBar {
   segments: { tick: number; ms: number; tempo: number }[];
 }
 
-export interface SectionRange {
-  name: string;
-  /** Played bar indices, inclusive, over all passes. */
-  firstBar: number;
-  lastBar: number;
-  /** Which occurrence of this name this is (1-based), for labels like "Riff (2)". */
-  occurrence: number;
-  /** Back-to-back repeats of the same section (a "Riff ×4") are one range with several repeats. */
-  repeats: number;
-  /** Bars in one pass. */
-  repeatBars: number;
-}
-
 export interface Timeline {
   bars: TimelineBar[];
   sections: SectionRange[];
@@ -59,8 +50,8 @@ const msToTicks = (ms: number, tempo: number) => (ms * tempo * TICKS_PER_QUARTER
 
 export function buildTimeline(raw: RawBar[]): Timeline {
   const bars: TimelineBar[] = [];
-  const sections: SectionRange[] = [];
-  const seen = new Map<string, number>();
+  const sections = sectionRanges(raw.map((b) => b.section));
+  let sectionIndex = -1;
   let ms = 0;
   let tempo = raw[0]?.tempo ?? 120;
 
@@ -84,28 +75,10 @@ export function buildTimeline(raw: RawBar[]): Timeline {
     }
     const endMs = segMs + ticksToMs(rb.endTick - segTick, tempo);
 
-    if (rb.section) {
-      const prev = sections[sections.length - 1];
-      if (prev) prev.lastBar = index - 1;
-      // A pass of the same section starting exactly where the next pass is due.
-      const repeatLen = prev ? (prev.repeats === 1 ? index - prev.firstBar : prev.repeatBars) : 0;
-      if (prev && prev.name === rb.section && index === prev.firstBar + repeatLen * prev.repeats) {
-        prev.repeatBars = repeatLen;
-        prev.repeats++;
-      } else {
-        const occurrence = (seen.get(rb.section) ?? 0) + 1;
-        seen.set(rb.section, occurrence);
-        sections.push({ name: rb.section, firstBar: index, lastBar: index, occurrence, repeats: 1, repeatBars: 1 });
-      }
-    }
-
-    bars.push({ ...rb, index, startMs: ms, endMs, sectionIndex: sections.length - 1, segments });
+    if (sections[sectionIndex + 1]?.firstBar === index) sectionIndex++;
+    bars.push({ ...rb, index, startMs: ms, endMs, sectionIndex, segments });
     ms = endMs;
   });
-
-  const last = sections[sections.length - 1];
-  if (last) last.lastBar = bars.length - 1;
-  for (const sec of sections) if (sec.repeats === 1) sec.repeatBars = sec.lastBar - sec.firstBar + 1;
 
   return {
     bars,
@@ -184,35 +157,12 @@ export function sectionLabel(tl: Timeline, sectionIndex: number): string {
   return s.repeats > 1 ? `${name} ×${s.repeats}` : name;
 }
 
-/** One stretch of the section bar: a section, or the unmarked bars before the first one (`sectionIndex` -1). */
-export interface SectionSpan {
-  sectionIndex: number;
-  firstBar: number;
-  lastBar: number;
-  /** Share of the song's played time, 0..1. */
-  start: number;
-  end: number;
-}
-
 /** The song as consecutive spans in played time, for drawing sections to scale. */
 export function sectionSpans(tl: Timeline): SectionSpan[] {
-  const total = tl.totalMs;
-  if (!tl.bars.length || total <= 0) return [];
-  const frac = (ms: number) => ms / total;
-  const spans: SectionSpan[] = [];
-  const first = tl.sections[0];
-  const lead = first ? first.firstBar : tl.bars.length;
-  if (lead > 0) spans.push({ sectionIndex: -1, firstBar: 0, lastBar: lead - 1, start: 0, end: frac(tl.bars[lead - 1]!.endMs) });
-  tl.sections.forEach((s, i) =>
-    spans.push({
-      sectionIndex: i,
-      firstBar: s.firstBar,
-      lastBar: s.lastBar,
-      start: frac(tl.bars[s.firstBar]!.startMs),
-      end: frac(tl.bars[s.lastBar]!.endMs),
-    }),
+  return spansOf(
+    tl.sections,
+    tl.bars.map((b) => b.endMs),
   );
-  return spans;
 }
 
 /** Pass counter inside a repeated section, e.g. "Riff ×4" playing pass 2. */

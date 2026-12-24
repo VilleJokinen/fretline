@@ -15,16 +15,20 @@ import {
   aggregateStats,
   dailyGoal,
   goalProgress,
+  lastWeek,
   localDay,
   parseStatsLog,
   parseStatsSummary,
   playedByDay,
+  practiceFocus,
   sumByDay,
   INSTRUMENTS,
   type DailyGoal,
   type Diagnostic,
   type InstrumentName,
   type GoalProgress,
+  type PracticeDay,
+  type PracticeFocus,
   type PracticeStats,
   toAlphaTex,
   type Caret,
@@ -59,6 +63,7 @@ import {
 import { RemoteDraw } from './shared/remote-draw.ts';
 import { sharedStep } from './shared/undo.ts';
 import { SharedSongs } from './shared/shared.svelte.ts';
+import { SongSummaries } from './library/summaries.svelte.ts';
 import { BackupSession } from './library/backupSession.svelte.ts';
 import { isBackupName } from './library/backup.ts';
 import { ClaudeDrafts, describeChanges, type ClaudeDraft } from './shared/drafts.svelte.ts';
@@ -223,6 +228,10 @@ function sameEntry(a: SongEntry, b: SongEntry): boolean {
 const GUITAR_PROGRAMS = { min: 24, max: 31 };
 const PREV_BAR_GRACE_MS = 600;
 const IDLE_CHECK_MS = 30_000;
+/** Long enough for the song list to be drawn before the practice logs are read. */
+const AFTER_PAINT_MS = 100;
+/** Eight days: the last seven calendar days in any time zone. */
+const WEEK_MS = 8 * 86_400_000;
 /** Startup update check waits until the song is open and sounds are loading. */
 const UPDATE_CHECK_DELAY_MS = 4000;
 
@@ -416,6 +425,10 @@ export class App {
   goalBpm = $state<number | null>(null);
   /** Daily minutes goal and streak, null while the goal is off. */
   daily = $state.raw<DailyGoal | null>(null);
+  /** Minutes practised on each of the last seven days, today last. Null until it is read, just after the first paint. */
+  week = $state.raw<PracticeDay[] | null>(null);
+  /** Every song's parts, key, tempo and length, for lists: `summaries.of(id)`. */
+  readonly summaries: SongSummaries;
 
   readonly clock = new PlaybackClock();
   /** The system's "reduce motion" preference; see {@link reducedMotion}. */
@@ -491,6 +504,8 @@ export class App {
   private trainerStopPending = false;
   /** Played ms per local day, per song, for the daily goal. */
   private readonly playedDays = new Map<string, Map<string, number>>();
+  /** Every log the week needs has been read once. */
+  private practiceRead = false;
   private dailyTimer = 0;
   private readonly dailyPending = new Set<string>();
 
@@ -507,6 +522,11 @@ export class App {
   ) {
     this.rec = recorderBackend ? new RecordSession(this, recorderBackend) : null;
     this.backing = backingBackend ? new BackingSession(this, backingBackend) : null;
+    this.summaries = new SongSummaries(store, {
+      read: (entry) => (entry.source === 'shared' ? this.shared.stampedCopy(entry) : library.read(entry.id)),
+      busy: () => this.playing || (!!this.rec && (this.rec.status !== 'idle' || this.rec.calibrating)),
+      drawing: () => this.rendering,
+    });
     this.shared = new SharedSongs(this, store);
     this.backup = runtime ? null : new BackupSession(this, store);
     this.drafts = new ClaudeDrafts(store);
@@ -825,7 +845,9 @@ export class App {
   async refreshLibrary(): Promise<void> {
     const prev = new Map(this.entries.map((e) => [e.id, e]));
     // Keep unchanged entries as the same objects, so the list only re-renders the rows that changed.
-    this.entries = [...(await this.library.list()), ...this.shared.entries()].map((e) => {
+    const all = [...(await this.library.list()), ...this.shared.entries()];
+    this.summaries.listed(all);
+    this.entries = all.map((e) => {
       const old = prev.get(e.id);
       return old && sameEntry(old, e) ? old : e;
     });
@@ -874,7 +896,7 @@ export class App {
         if (this.shared.unsentEdits) e.preventDefault();
       });
     }
-    await Promise.all([this.shared.load(), this.drafts.load()]);
+    await Promise.all([this.shared.load(), this.drafts.load(), this.summaries.load()]);
     void this.account
       .load()
       .then(() => this.cloudBackup.load())
@@ -887,11 +909,7 @@ export class App {
       this.shared.joinOpen = true;
       history.replaceState(null, '', location.pathname + location.search);
     }
-    void this.refreshDaily();
-    this.statsBackend
-      .lastPracticed?.()
-      .then((m) => (this.lastPracticed = { ...m, ...this.lastPracticed }))
-      .catch((e) => console.error('reading last practiced failed', e));
+    void this.readPractice();
     const opensBefore = this.openSeq;
     await this.playerReady;
     // Skip the startup song if the user picked one while the player was loading.
@@ -904,6 +922,7 @@ export class App {
       this.listed[0] ??
       this.entries[0];
     if (entry && this.openSeq === opensBefore) await this.open(entry);
+    this.summaries.start();
     if (this.runtime && !this.store.get('welcomeDone')) this.welcomeOpen = true;
     // Browser build: the better sounds are offered once the practice tip is out of the way (App.svelte).
     else if (!this.runtime && this.soundFonts.downloadPack && !this.store.get('welcomeDone')) this.soundsToOffer = true;
@@ -1307,6 +1326,8 @@ export class App {
     const song = src.kind === 'tex' ? src.song : undefined;
     this.songData = song ?? null;
     this.songPractice = song ? { tempo: song.tempo, ...song.meta.practice } : null;
+    // A shared song's summary goes by its offline copy (shared.svelte.ts), which may not be there.
+    if (entry.source !== 'shared') this.summaries.opened(stored.entry, song);
     // Built-in demos aren't in the data dir, so the MCP server couldn't read their stats.
     this.recorder.openSong(entry.source === 'builtin' || src.kind === 'invalid' ? null : entry.id, song?.meta.revision);
     this.stopTrainer();
@@ -2562,12 +2583,13 @@ export class App {
     await this.stats.flush();
   }
 
-  /** Aggregated stats for the open song, or null when it isn't recorded. */
-  async loadStats(): Promise<PracticeStats | null> {
+  /** Aggregated stats for the open song, with what to practise next, or null when it isn't recorded. */
+  async loadStats(): Promise<(PracticeStats & { focus: PracticeFocus | null }) | null> {
     const cur = this.current;
     if (!cur || cur.source === 'builtin') return null;
     const { log, summary } = await this.stats.read(cur.id);
-    return aggregateStats(parseStatsLog(log), { summary: parseStatsSummary(summary) });
+    const stats = aggregateStats(parseStatsLog(log), { summary: parseStatsSummary(summary) });
+    return { ...stats, focus: practiceFocus(stats) };
   }
 
   // ── Practice goals (docs/08#practice-goals) ───────────────────────────
@@ -2592,13 +2614,24 @@ export class App {
     void this.refreshDaily();
   }
 
-  /** Re-read the logs of `ids` (default: every library song) and recompute the daily goal. */
+  /** At startup, once the library is on screen: when each song was last practised, then the week and the daily goal. */
+  private async readPractice(): Promise<void> {
+    const last = this.statsBackend
+      .lastPracticed?.()
+      .then((m) => (this.lastPracticed = { ...m, ...this.lastPracticed }))
+      .catch((e) => console.error('reading last practiced failed', e));
+    await Promise.all([last, new Promise((done) => setTimeout(done, AFTER_PAINT_MS))]);
+    await this.refreshDaily();
+  }
+
+  /**
+   * Re-read the logs of `ids` (default: every library song) and recompute the week and the daily goal.
+   * The streak goes back as far as it goes; without a goal only the songs practised this week are read.
+   */
   async refreshDaily(ids?: string[]): Promise<void> {
-    if (!this.settings.practice.dailyMinutes) {
-      this.daily = null;
-      return;
-    }
-    const todo = ids ?? this.entries.filter((e) => e.source !== 'builtin').map((e) => e.id);
+    const since = this.settings.practice.dailyMinutes || !this.statsBackend.lastPracticed ? -Infinity : Date.now() - WEEK_MS;
+    const todo =
+      ids ?? this.entries.filter((e) => e.source !== 'builtin' && (since < 0 || (this.lastPracticed[e.id] ?? 0) >= since)).map((e) => e.id);
     if (!ids) this.playedDays.clear();
     await Promise.all(
       todo.map(async (id) => {
@@ -2610,11 +2643,11 @@ export class App {
         }
       }),
     );
+    if (!ids) this.practiceRead = true;
     this.updateDaily();
   }
 
   private scheduleDaily(ids: string[]): void {
-    if (!this.settings.practice.dailyMinutes) return;
     for (const id of ids) this.dailyPending.add(id);
     clearTimeout(this.dailyTimer);
     this.dailyTimer = window.setTimeout(() => {
@@ -2627,7 +2660,13 @@ export class App {
   /** Recompute from what's already read, plus the live session. */
   private updateDaily(): void {
     const goal = this.settings.practice.dailyMinutes;
-    this.daily = goal ? dailyGoal(sumByDay(this.playedDays.values()), goal, localDay(Date.now()), this.recorder.sessionPlayedMs) : null;
+    const days = sumByDay(this.playedDays.values());
+    const today = localDay(Date.now());
+    const now = this.recorder.sessionPlayedMs;
+    this.daily = goal ? dailyGoal(days, goal, today, now) : null;
+    if (!this.practiceRead) return;
+    const week = lastWeek(days, today, now);
+    if (JSON.stringify(week) !== JSON.stringify(this.week)) this.week = week;
   }
 
   /** Section id → display name for Song JSON; imports already use names. */
@@ -3494,6 +3533,7 @@ export class App {
       this.markOwnWrite(st.id);
       st.base = await this.library.saveSong(st.id, json, st.base, st.squash);
       this.markOwnWrite(st.id);
+      this.summaries.changed(st.id);
       st.squash = true;
       st.saved = song;
       this.cloudBackup.schedule();
