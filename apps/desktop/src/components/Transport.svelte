@@ -523,6 +523,12 @@
     display: block;
     font-size: 12.5px;
   }
+  /* The part's colour and name say it; there is no room for the icon too. */
+  @media (min-width: 360px) and (max-width: 479px) {
+    :global(.app.phone) .loop.on > :global(svg) {
+      display: none;
+    }
+  }
   @media (max-width: 359px) {
     :global(.app.phone) .words {
       display: none;

@@ -21,7 +21,7 @@ Claude (Desktop / Code) ──MCP──▶ fretline-mcp ──files──▶ Fre
 
 **Player**
 
-- Tab rendering with a smooth playback cursor, in a **Page**, **Strip** or **Highway** view (**V** cycles them; powered by [alphaTab](https://alphatab.net)).
+- Tab rendering with a box around the notes to play now and a colour for each part of the song, in a **Page**, **Strip** or **Highway** view (**V** cycles them; powered by [alphaTab](https://alphatab.net)).
 - Multi-track playback: guitar, bass, drums, keys. The **Mix** popover (**X**) sets solo, mute, volume, pan, reverb and sound, and marks your own part (★) so **play along** (**P**) mutes it. **F** shows a fretboard under the score.
 - Speed from 25 % to 200 % with no pitch change (it's synthesized from notes, not stretched audio).
 - Alternate tunings (Drop D, Drop C#, Eb, 7-string and others).
