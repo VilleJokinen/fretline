@@ -221,10 +221,10 @@ library: each record holds the song's old revisions, and reading the list unpack
 ([09](09-storage.md#song-summaries)), browser build, 4-core Linux container, Chrome 159 without a display:
 
 - About 19 songs a second; all of them within a minute. 171 kB in storage, read in 1.5 ms at the next start.
-- Frames at 60 Hz while they fill in and nobody touches the page: p95 17.1 ms, p99 27 ms, 3 of 600 over 34 ms, the
-  longest task 66 ms (89 ms in another run): reading a Guitar Pro file.
-- While the list scrolls the work waits: p95 19.8 ms, the longest frame 21.5 ms, no long task (before this: 19.3 ms and
-  21.2 ms).
+- Frames at 60 Hz while they fill in and nobody touches the page: p95 17.1 ms, p99 27–31 ms, 2 or 3 of 600 over 34 ms.
+  The longest task was 60–130 ms in different runs: reading a Guitar Pro file.
+- While the list scrolls the work waits: p95 19.8–20.1 ms, the longest frame 22 ms, no long task (before this: 19.3 ms
+  and 21.2 ms).
 - `summaryOf` for 200 bars × 8 tracks: 0.6 ms in Chrome, 0.4 ms in Bun; 2000 bars: 3 ms.
 
 ## Long sessions
