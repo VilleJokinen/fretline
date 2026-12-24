@@ -10,6 +10,8 @@ apps/desktop/src-tauri/binaries/
 .env.*.local
 test-results/
 playwright-report/
+# Pictures from bun run design:shots
+.shots/
 # Copied from @coderline/alphatab by vite.config.ts
 apps/desktop/public/font/
 apps/desktop/public/soundfont/

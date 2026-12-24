@@ -4,7 +4,7 @@
 
 | Tool | Version | Why |
 |---|---|---|
-| Bun | latest 1.x | Workspaces, scripts, tests, MCP binary compile |
+| Bun | latest 1.x, the version CI uses | Workspaces, scripts, tests, MCP binary compile. Bundle sizes differ between versions: 1.4.5 builds a start bundle 2.5 KB bigger than 1.5.0, over the budget |
 | Rust | stable (via rustup) | Tauri shell |
 | Tauri 2 prerequisites | see tauri.app "Prerequisites" | WebView2 (preinstalled on Windows 11) and MSVC build tools on Windows; Xcode command line tools on macOS; `libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev patchelf libasound2-dev` (ALSA, for recording) on Debian/Ubuntu |
 | Node.js | LTS (optional) | Only if a tool refuses to run under Bun |
@@ -72,6 +72,7 @@ bun run release:mcp [version]       # MCP release assets → packages/mcp-server
 bun run build                       # tauri build: frontend + installers in src-tauri/target/release/bundle
 bun run package:msix                # Microsoft Store MSIX → src-tauri/target/msix ([33](33-microsoft-store.md)); --test for a signed sideload build
 bun run bench                       # perf benchmarks
+bun run design:shots <folder>       # the same pictures of the app and website every time (docs/design); CHROME_PATH for another Chrome
 ```
 
 The MCP server is not bundled with the app; Settings → Claude downloads it from the GitHub release matching the app version ([05](05-mcp-server.md#installing)). A dev build is `0.0.0`, which has no release: run the server from source or `bun run build:mcp` instead.
