@@ -109,6 +109,18 @@ const EXTRAS: Extra[] = [
   },
   {
     component: {
+      name: 'Phosphor Icons',
+      kind: 'asset',
+      license: 'MIT',
+      chosen: 'MIT',
+      url: 'https://github.com/phosphor-icons/core',
+      note: 'Most of the icons. Copyright (c) 2023 Phosphor Icons.',
+    },
+    texts: ['apps/desktop/src/ui/icons/LICENSE.txt'],
+    flavours: ['desktop', 'web'],
+  },
+  {
+    component: {
       name: 'SONiVOX SoundFont (sonivox.sf2)',
       kind: 'asset',
       license: 'Apache-2.0',

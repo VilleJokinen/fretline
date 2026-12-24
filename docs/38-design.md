@@ -47,12 +47,11 @@ One set of names for the interface and the score. They live in `src/theme/theme.
 
 | | Dark | Light |
 |---|---|---|
-| Fret numbers, notes, chords | `#f3f3f0` | `#17181a` |
+| Fret numbers, notes, chords, title, artist and tuning | `#f3f3f0` | `#17181a` |
 | Second voice | `#b6b8bc` | `#585b61` |
 | Staff lines | `#5a5d63` | `#a6a9ae` |
 | Bar lines | `#7d8087` | `#6f7278` |
 | Bar numbers | `#a6aab0` | `#606369` |
-| Title, artist and tuning (`dim`) | `#a9abb0` | `#54575d` |
 
 Bar numbers are at least 4.5:1 on `page` and on the loop and current-bar washes of every part colour (below). The beat wash is left out: it only lies around the beat's notes.
 
@@ -124,7 +123,7 @@ Numbers that change while you watch use equal-width digits, but never on the col
 
 ## Parts to build with
 
-All in `src/ui/`. A screen puts these together and adds only layout. If a screen needs something that is not here, add it here first.
+All in `src/ui/`. A screen puts these together and adds only layout. If a screen needs something that is not here, add it here first. `app.css` gives plain elements the same look, for the screens that are not built from them yet. To see them all with their states, in both themes: `bun run dev:web`, then `/parts.html` (`/parts.html?theme=light`). It is not in the shipped build.
 
 | Part | Looks | Use it for |
 |---|---|---|
@@ -177,7 +176,7 @@ A side panel is 344 wide, 316 in Edit and Tracks. Only one at a time. A window n
 
 ## Icons
 
-Phosphor (open licence): regular at rest, filled when on, bold under 16 px. 17 px in a button, 18 in a menu, 21 in a tile. Only the icons in use are bundled, as small components in `src/ui/icons/`, made by `scripts/icons.ts` from a list. Drums and bass are our own drawings in the same line width. In the editor a button shows the notation itself (a real quarter note, `5 7` with a slur) with its name under it.
+Phosphor (open licence): regular at rest, filled when on, bold under 16 px. 17 px in a button, 18 in a menu, 21 in a tile. Only the icons in use are bundled, as small components in `src/ui/icons/`, made by `scripts/icons.ts` from a list (`bun run icons`). Drums and bass are our own drawings in the same line width. In the editor a button shows the notation itself (a real quarter note, `5 7` with a slur) with its name under it.
 
 ## Motion
 

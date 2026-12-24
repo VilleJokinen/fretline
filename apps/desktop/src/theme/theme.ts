@@ -37,13 +37,12 @@ export interface ThemeTokens {
   shadow: string;
   /** Over the app behind a window or a drawer. */
   scrim: string;
-  /** Score colours. */
+  /** Score colours. The first is for notes, fret numbers, chords, title, artist and tuning. */
   scoreGlyph: string;
   scoreSecondary: string;
   scoreStaffLine: string;
   scoreBarSeparator: string;
   scoreBarNumber: string;
-  scoreInfo: string;
   /**
    * Playback marks. The washes are a grey as light as the part colours, at the strengths 38 gives for a
    * part colour over the page (loop and next bar 13 and 20 %, the bar being played 19 and 32 %), until the
@@ -80,7 +79,6 @@ export const THEMES: Record<Theme, ThemeTokens> = {
     scoreStaffLine: '#5a5d63',
     scoreBarSeparator: '#7d8087',
     scoreBarNumber: '#a6aab0',
-    scoreInfo: '#a9abb0',
     cursor: '#f4f4f1',
     barTint: '#3b3c3f',
     nextBarTint: '#333437',
@@ -109,7 +107,6 @@ export const THEMES: Record<Theme, ThemeTokens> = {
     scoreStaffLine: '#a6a9ae',
     scoreBarSeparator: '#6f7278',
     scoreBarNumber: '#606369',
-    scoreInfo: '#54575d',
     cursor: '#17181a',
     barTint: '#e6e7e8',
     nextBarTint: '#f0f0f1',
@@ -121,6 +118,9 @@ export const THEMES: Record<Theme, ThemeTokens> = {
 /** The typeface, for what is drawn rather than styled: the score and the canvases. app.css sets the same one. */
 export const FONT = "'Schibsted Grotesk', system-ui, 'Segoe UI', Roboto, sans-serif";
 
+/** The same with medium as its normal weight, for the score, which knows only normal and bold (app.css). */
+export const SCORE_FONT = "'Schibsted Grotesk Score', system-ui, 'Segoe UI', Roboto, sans-serif";
+
 /**
  * Resolves once the typeface is there: the score measures its texts with it before the first drawing. It is
  * preloaded (index.html), so this seldom waits. A missing or slow file doesn't hold the score back for long:
@@ -130,7 +130,7 @@ export async function fontReady(patience = 3000): Promise<void> {
   if (typeof document === 'undefined' || !document.fonts) return;
   const late = new Promise((done) => setTimeout(done, patience));
   await Promise.race([
-    Promise.all([document.fonts.load(`400 14px ${FONT}`), document.fonts.load(`700 14px ${FONT}`)]).catch(() => {}),
+    Promise.all([document.fonts.load(`400 14px ${SCORE_FONT}`), document.fonts.load(`700 14px ${SCORE_FONT}`)]).catch(() => {}),
     late,
   ]);
 }
@@ -152,6 +152,12 @@ export const resolveTheme = (choice: ThemeChoice, systemLight: boolean): Theme =
 /** Text on a string's colour: whichever of the two reads better (views/stringColors.ts). */
 export const BLACK = '#000000';
 export const WHITE = '#ffffff';
+
+/** The colours of song parts, for nothing else (docs/38-design.md#the-colours-of-song-parts). Text on them is onPaint. */
+export const PART_COLORS: Record<Theme, Record<'sand' | 'blue' | 'violet' | 'coral' | 'green' | 'yellow' | 'pink', string>> = {
+  dark: { sand: '#d9d3c4', blue: '#8ec2e0', violet: '#bda7e8', coral: '#f28b6c', green: '#92d0ab', yellow: '#ecc65f', pink: '#f0a9bb' },
+  light: { sand: '#cfc7b2', blue: '#7fbbde', violet: '#b49ce6', coral: '#f0805e', green: '#83c99f', yellow: '#e9bd4c', pink: '#ee9ab0' },
+};
 
 /** Track colours in Tracks and the Edit menu. They go with steps 6 and 9 of the redesign: colour is a song part. */
 export const TRACK_COLORS = ['#e69f00', '#2fbf8f', '#56b4e9', '#cc79a7', '#f0e442', '#d55e00', '#0072b2', '#9aa3ad'] as const;

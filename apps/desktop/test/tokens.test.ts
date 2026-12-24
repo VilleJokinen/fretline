@@ -38,7 +38,7 @@ test('no raw colours', () => {
   const functions = /\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(\s*[\d.]/gi;
   const names = 'white|black|gray|grey|silver|red|green|blue|orange|yellow|purple|pink|brown|navy|teal|gold';
   const named = new RegExp(
-    `(?:color|background|fill|stroke|border|outline|shadow|fillStyle|strokeStyle)[\\w-]*\\s*[:=][^;{}\\n]*?(?<![\\w-])(?:${names})(?![\\w-])`,
+    `(?:color|background|fill|stroke|border|outline|shadow|fillStyle|strokeStyle)[\\w-]*\\s*[:=][^;{}\\n]*?(?<![\\w.-])(?:${names})(?![\\w-])`,
     'g',
   );
   expect([...found(hex), ...found(functions), ...found(named)]).toEqual([]);

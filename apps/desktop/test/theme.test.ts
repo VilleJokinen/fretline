@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { contrastRatio, FONT, THEMES, type ThemeTokens } from '../src/theme/theme.ts';
+import { contrastRatio, FONT, PART_COLORS, SCORE_FONT, THEMES, type ThemeTokens } from '../src/theme/theme.ts';
 
 const APP = join(import.meta.dir, '..');
 const read = (file: string) => readFileSync(join(APP, file), 'utf8');
@@ -57,7 +57,6 @@ const PAIRS: [Name, Name[], number][] = [
   ['scoreGlyph', ['page', 'loopTint', 'nextBarTint', 'barTint'], 7],
   ['scoreSecondary', ['page', 'loopTint', 'nextBarTint', 'barTint'], 4.5],
   ['scoreBarNumber', ['page', 'loopTint', 'nextBarTint', 'barTint'], 4.5],
-  ['scoreInfo', ['page'], 4.5],
 ];
 
 for (const theme of ['dark', 'light'] as const) {
@@ -81,6 +80,10 @@ for (const theme of ['dark', 'light'] as const) {
       expect(t.barTint).toBe(mix(paint as string, t.page, bar as number));
     });
 
+    test('text on the colours of song parts', () => {
+      for (const paint of Object.values(PART_COLORS[theme])) expect(contrastRatio(t.onPaint, paint)).toBeGreaterThanOrEqual(6.7);
+    });
+
     test('the first paint has the same background and text', () => {
       const boot = read('public/theme-boot.js');
       expect(boot).toContain(t.page);
@@ -101,5 +104,8 @@ test('the window, the installed app and the browser bar start in the dark page c
 });
 
 test('the score and the interface name the same typeface', () => {
-  expect(read('src/app.css')).toContain(`--font: ${FONT};`);
+  const css = read('src/app.css');
+  expect(css).toContain(`--font: ${FONT};`);
+  expect(SCORE_FONT).toBe(FONT.replace("Grotesk'", "Grotesk Score'"));
+  expect(css).toContain(`font-family: ${SCORE_FONT.split(',')[0]};`);
 });
