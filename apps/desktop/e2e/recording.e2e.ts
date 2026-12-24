@@ -130,6 +130,31 @@ async function importSong(page: Page, spessa = false) {
     .toBe(true);
 }
 
+test('Record works on a song whose tracks came after Tracks was opened', async ({ page }) => {
+  await importSong(page);
+  // Another song, and back: Tracks opens while the song is being read, before it has any tracks.
+  await page.evaluate(async () => {
+    const a = (window as any).fretline;
+    const song = a.current;
+    await a.open(a.entries.find((e: any) => e.source === 'builtin'));
+    while (!a.score) await new Promise((r) => setTimeout(r, 10));
+    const load = a.player.loadTex.bind(a.player);
+    a.player.loadTex = (...args: unknown[]) => {
+      a.setMode('tracks');
+      load(...args);
+    };
+    await a.open(song);
+    delete a.player.loadTex;
+  });
+  await expect.poll(async () => page.evaluate(() => !!(window as any).fretline.score)).toBe(true);
+  await expect(view(page).locator('.toolbar button.record')).toHaveText(/Record Rhythm Guitar/);
+  await page.keyboard.press('Shift+R');
+  await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status)).toBe('recording');
+  await page.waitForTimeout(1000);
+  await page.keyboard.press('Shift+R');
+  await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.message)).toContain('Take 1 saved');
+});
+
 for (const engine of ['alphasynth', 'spessasynth'])
   test(`records a take, plays it instead of the synth, nudges and deletes it (${engine})`, async ({ page }) => {
     const errors: string[] = [];
