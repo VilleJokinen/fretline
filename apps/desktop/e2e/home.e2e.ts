@@ -192,6 +192,12 @@ test('leaving while a take is recorded asks first', async ({ page }) => {
   await ask.getByRole('button', { name: 'Stop and leave' }).click();
   await expect(heading(page, 'Home')).toBeVisible({ timeout: 10_000 });
   expect(await app(page, (a) => [a.rec.status, a.rec.takesOf(0).length])).toEqual(['idle', 1]);
+  // Nothing listens on a page, and the message leads back to the take.
+  expect(await app(page, (a) => a.rec.input)).toBe(null);
+  await page.locator('.toast').getByRole('button', { name: 'Show in Tracks' }).click();
+  await expect.poll(() => app(page, (a) => [a.place, a.mode, !!a.rec.input])).toEqual(['song', 'tracks', true]);
+  await page.keyboard.press('Control+b');
+  await expect.poll(() => app(page, (a) => [a.place, a.mode, !!a.rec.input])).toEqual(['home', 'tracks', false]);
 });
 
 test('what leads straight into the song: an invite link, a dropped file, a connected program', async ({ page }) => {

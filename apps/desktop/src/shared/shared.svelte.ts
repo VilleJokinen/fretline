@@ -891,7 +891,7 @@ export class SharedSongs {
       } else
         this.app.notify(`${band} Press Edit to change the tab together, or Note to pin a note to a bar.`, {
           label: 'Who’s here',
-          run: () => (this.bandOpen = true),
+          run: () => (this.app.showSong(), (this.bandOpen = true)),
         });
       // The band's other songs: their titles, so the library lists them by name.
       void this.fillTitles(records.slice(1)).then(() => this.app.refreshLibrary());

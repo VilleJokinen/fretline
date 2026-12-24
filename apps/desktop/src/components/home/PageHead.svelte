@@ -89,13 +89,23 @@
     font-size: 12.5px;
     white-space: nowrap;
   }
+  /* No room for all of it: the search gets a line of its own, on a phone with Import beside it. */
+  @media (max-width: 899px) {
+    .find {
+      order: 1;
+      flex: 1 0 100%;
+    }
+  }
   .phone {
     gap: 8px;
     margin-bottom: 16px;
   }
-  /* Its own line: Menu and the page's name above, Import beside the name. */
+  .phone h1 {
+    flex-basis: calc(100% - 110px);
+  }
   .phone .find {
-    order: 1;
-    flex: 1 0 100%;
+    order: 0;
+    flex: 1 0 150px;
+    min-width: 0;
   }
 </style>

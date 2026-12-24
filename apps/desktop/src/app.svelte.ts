@@ -3508,9 +3508,9 @@ export class App {
     const action = isProblem(message)
       ? undefined
       : this.smallScreen
-        ? { label: 'Show takes', run: () => (this.takesOpen = true) }
+        ? { label: 'Show takes', run: () => (this.showSong(), (this.takesOpen = true)) }
         : this.backing
-          ? { label: 'Show in Tracks', run: () => this.setMode('tracks') }
+          ? { label: 'Show in Tracks', run: () => (this.showSong(), this.setMode('tracks')) }
           : undefined;
     this.notify(message, action);
   }
@@ -3931,6 +3931,7 @@ export class App {
 
   /** Write a note on the bar at the caret (or the play position) of a shared song: the Notes dialog, ready to type. */
   noteHere(): void {
+    this.showSong();
     if (this.current?.source !== 'shared') return this.notify('Notes on bars are for shared songs: share the song with your band first.');
     this.shared.notesCompose = true;
     this.shared.showNotes();
