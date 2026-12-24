@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { app, device, shareSong, signIn } from './accounts.ts';
 import { editTrack } from './modes.ts';
 import { setBands, SYNC_E2E, SYNC_URL } from './sync.ts';
+import * as songs from './songs.ts';
 
 test.skip(!SYNC_E2E, 'needs the local sync server: E2E_SYNC=1');
 // One at a time: each test reads and writes the server's database from outside.
@@ -19,9 +20,7 @@ const mail = (who: string) => `${who}-${Date.now().toString(36)}@example.test`;
 async function importSong(p: Page, title: string) {
   const song = JSON.parse(readFileSync(FIXTURE, 'utf8'));
   song.meta.title = title;
-  const chooser = p.waitForEvent('filechooser');
-  await p.locator('.library').getByRole('button', { name: 'Import', exact: true }).click();
-  await (await chooser).setFiles({ name: `${title}.json`, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
+  await songs.importFile(p, { name: `${title}.json`, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
   await expect.poll(() => app(p, (a) => a.current?.title)).toBe(title);
 }
 
@@ -94,7 +93,7 @@ test('after Bands ends, sharing into the band says so before the button', async 
   setBands(email, null);
   await app(p, (a) => a.account.refresh(true));
   await importSong(p, 'Second');
-  await p.getByRole('button', { name: 'Make Second shared' }).click({ force: true });
+  await songs.menu(p, 'Second', 'Make shared');
   const dialog = p.locator('dialog[open]');
   await expect(dialog.getByText('Your Bands has ended, so this band is read-only.')).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Add to your band' })).toBeDisabled();
@@ -111,7 +110,7 @@ test('desktop: closing with an unsent shared edit is refused, then let through',
     (window as any).__fretlineTestBeforeClose = (fn: () => Promise<boolean>) => ((window as any).closeWindow = fn);
   });
   const p = await context.newPage();
-  await p.goto('/');
+  await songs.start(p);
   await p.evaluate(
     (url) =>
       (window as any).fretline.updateSettings(
@@ -152,7 +151,7 @@ test('Escape on removing a bandmate keeps the invite window open', async ({ brow
   await share(owner, 'Together');
   await expect.poll(() => app(owner, (a) => a.shared.link)).toBeTruthy();
   const link = await app<string>(owner, (a) => a.shared.link);
-  await mate.locator('.library').getByRole('button', { name: 'Join…' }).click();
+  await songs.join(mate);
   await mate.getByRole('textbox', { name: 'Invite link' }).fill(link);
   await mate.getByRole('button', { name: 'Join', exact: true }).click();
   const dialog = owner.locator('dialog[open]');

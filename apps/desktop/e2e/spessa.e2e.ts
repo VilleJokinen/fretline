@@ -1,6 +1,7 @@
 // Spike checks for the experimental SpessaSynth engine (docs/06#spessasynth-engine):
 // alphaTab in external-media mode follows SpessaSynth's clock, and each track has its own channel output.
 import { expect, test, type Page } from '@playwright/test';
+import * as songs from './songs.ts';
 
 const app = (page: Page) =>
   page.evaluate(() => {
@@ -44,10 +45,10 @@ const channelPeaks = (page: Page) =>
   });
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/');
+  await songs.start(page);
   await page.evaluate(() => (window as any).fretline.updateSettings((s: any) => (s.audio.experimentalEngine = true)));
-  await page.reload();
-  await page.locator('.library li', { hasText: 'Low Tide Chug' }).locator('.row').click();
+  await songs.reload(page);
+  await songs.open(page, 'Low Tide Chug');
   await expect.poll(async () => (await app(page)).score, { timeout: 15_000 }).toBeTruthy();
   await expect.poll(() => page.evaluate(() => (window as any).fretline.soundFontReady), { timeout: 30_000 }).toBe(true);
   expect(await page.evaluate(() => !!(window as any).fretline.player.engine.seq)).toBe(true);

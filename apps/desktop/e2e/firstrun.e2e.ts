@@ -1,6 +1,7 @@
 // First run without Claude (fresh profile): open a demo, loop a part and slow it down, guided by the
 // loop-and-speed hint, which then stays away. Each Playwright test starts with empty storage.
 import { expect, test, type Page } from '@playwright/test';
+import * as songs from './songs.ts';
 
 const app = <T>(page: Page, fn: (a: any) => T) => page.evaluate(`(${fn.toString()})(window.fretline)`) as Promise<T>;
 const hint = (page: Page) => page.getByRole('note', { name: 'How to practise a part' });
@@ -15,7 +16,7 @@ const ready = (page: Page) => expect.poll(() => app(page, (a) => !!a.score && a.
 
 test('a new user plays, loops a part and turns on the trainer, with the next step always on screen', async ({ page }) => {
   const thrown = errors(page);
-  await page.goto('/');
+  await songs.start(page);
   await ready(page);
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect.poll(() => app(page, (a) => a.playing)).toBe(true);
@@ -35,7 +36,7 @@ test('a new user plays, loops a part and turns on the trainer, with the next ste
 
 test('the same with the keyboard only', async ({ page }) => {
   const thrown = errors(page);
-  await page.goto('/');
+  await songs.start(page);
   await ready(page);
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: 'Skip to score' })).toBeFocused();
@@ -58,7 +59,7 @@ test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true });
 
   test('the demo button uncovers the score, and the tips are there in words that fit a phone', async ({ page }) => {
-    await page.goto('/');
+    await songs.start(page);
     await ready(page);
     const library = page.locator('.library');
     await expect(library).toBeVisible();
@@ -78,7 +79,7 @@ test.describe('on a phone', () => {
   });
 
   test('a message with a button fits the screen', async ({ page }) => {
-    await page.goto('/');
+    await songs.start(page);
     await ready(page);
     await app(page, (a) =>
       a.notify('The built-in sounds are basic. Get fuller guitars and drums (31 MB, one time).', { label: 'Download', run: () => {} }),
@@ -98,7 +99,7 @@ test('Space before the sounds are in says so instead of playing silence', async 
     await held;
     await route.continue();
   });
-  await page.goto('/');
+  await songs.start(page);
   await expect.poll(() => app(page, (a) => !!a.score), { timeout: 15_000 }).toBe(true);
   await page.keyboard.press('Space');
   await expect(page.getByText('The sounds are still loading')).toBeVisible();
@@ -110,7 +111,7 @@ test('Space before the sounds are in says so instead of playing silence', async 
 });
 
 test('a new user loops a section at 70 % in a few clicks, and the hint goes for good', async ({ page }) => {
-  await page.goto('/');
+  await songs.start(page);
   // The starter demo opens, not a technique sheet.
   await expect.poll(() => app(page, (a) => a.current?.title)).toBe('Glass Harbor');
   await expect.poll(() => app(page, (a) => !!a.score), { timeout: 15_000 }).toBe(true);
@@ -129,13 +130,13 @@ test('a new user loops a section at 70 % in a few clicks, and the hint goes for 
   expect(await app(page, (a) => [a.speed, a.loop.enabled])).toEqual([0.7, true]);
 
   // Done once: not shown again, on this song or after a restart.
-  await page.reload();
+  await songs.reload(page);
   await expect.poll(() => app(page, (a) => !!a.score), { timeout: 15_000 }).toBe(true);
   await expect(hint(page)).toHaveCount(0);
 });
 
 test('Got it hides the hint for good', async ({ page }) => {
-  await page.goto('/');
+  await songs.start(page);
   await expect(hint(page)).toBeVisible({ timeout: 15_000 });
   await hint(page).getByRole('button', { name: 'Got it' }).click();
   await expect(hint(page)).toHaveCount(0);
@@ -143,7 +144,7 @@ test('Got it hides the hint for good', async ({ page }) => {
 });
 
 test('the library starts with Open a demo song and Import a file, demos listed apart', async ({ page }) => {
-  await page.goto('/');
+  await songs.start(page);
   const library = page.locator('.library');
   await expect(library.getByText('Demo songs')).toBeVisible();
   await app(page, (a) => a.updateSettings((s: any) => (s.library.showExamples = false)));
@@ -157,7 +158,7 @@ test('the library starts with Open a demo song and Import a file, demos listed a
 
 test('a new user in a narrow window still sees the song list, over the demo', async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 700 });
-  await page.goto('/');
+  await songs.start(page);
   await expect.poll(() => app(page, (a) => !!a.score), { timeout: 15_000 }).toBe(true);
   const library = page.locator('.library');
   await expect(library).toBeVisible();
@@ -165,7 +166,7 @@ test('a new user in a narrow window still sees the song list, over the demo', as
   // Opening a song puts it away; it doesn't come back by itself.
   await library.locator('li', { hasText: 'Iron Gate Gallop' }).locator('.row').click();
   await expect(library).toHaveCount(0);
-  await page.reload();
+  await songs.reload(page);
   await expect.poll(() => app(page, (a) => !!a.score), { timeout: 15_000 }).toBe(true);
   await expect(library).toBeVisible(); // still no songs of their own: shown again at start
 });

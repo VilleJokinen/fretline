@@ -1,20 +1,19 @@
 // When something goes wrong, the message says what to do next, and doing it works.
 import { expect, test, type Page } from '@playwright/test';
 import { join } from 'node:path';
+import * as songs from './songs.ts';
 
 const FIXTURES = join(import.meta.dirname, '../../../packages/fixtures');
 const app = <T>(page: Page, fn: (a: any) => T) => page.evaluate(`(${fn.toString()})(window.fretline)`) as Promise<T>;
 const ready = (page: Page) => expect.poll(() => app(page, (a) => !!a.score), { timeout: 15_000 }).toBe(true);
 async function importFile(page: Page, file: string | { name: string; mimeType: string; buffer: Buffer }) {
-  const chooser = page.waitForEvent('filechooser');
-  await page.locator('.library').getByRole('button', { name: 'Import', exact: true }).click();
-  await (await chooser).setFiles(file);
+  await songs.importFile(page, file);
 }
 
 test('sounds that fail to load can be loaded again', async ({ page }) => {
   let offline = true;
   await page.route(/sonivox\.sf2/, (route) => (offline ? route.abort() : route.continue()));
-  await page.goto('/');
+  await songs.start(page);
   await ready(page);
   const alert = page.getByRole('alert').filter({ hasText: 'The sounds couldn’t be loaded' });
   await expect(alert).toBeVisible();
@@ -34,7 +33,7 @@ test('sounds that fail to load can be loaded again', async ({ page }) => {
 test('a dialog that fails to load says so and opens after a reload', async ({ page }) => {
   let offline = true;
   await page.route(/SettingsDialog-.*\.js/, (route) => (offline ? route.abort() : route.continue()));
-  await page.goto('/');
+  await songs.start(page);
   await ready(page);
   await page.getByRole('button', { name: 'Settings' }).click();
   const toast = page.locator('.toast');
@@ -49,7 +48,7 @@ test('a dialog that fails to load says so and opens after a reload', async ({ pa
 });
 
 test('files that can’t be imported: what opens, and what to try', async ({ page }) => {
-  await page.goto('/');
+  await songs.start(page);
   await ready(page);
   const toast = page.locator('.toast');
   await importFile(page, { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') });
@@ -60,7 +59,7 @@ test('files that can’t be imported: what opens, and what to try', async ({ pag
 });
 
 test('an imported Guitar Pro file exports as itself unless you pick MIDI', async ({ page }) => {
-  await page.goto('/');
+  await songs.start(page);
   await ready(page);
   await importFile(page, join(FIXTURES, 'import/three-section-song.gp'));
   await expect.poll(() => app(page, (a) => `${a.current?.source} ${!!a.score}`)).toBe('imported true');
@@ -76,7 +75,7 @@ test('a refused microphone: allow it, then try again', async ({ page }) => {
   await page.addInitScript(() => {
     navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('Permission denied', 'NotAllowedError'));
   });
-  await page.goto('/');
+  await songs.start(page);
   await ready(page);
   const toast = page.locator('.toast');
   await page.getByRole('button', { name: 'Record', exact: true }).click();

@@ -1,6 +1,7 @@
 // Windows contrast themes (src/forced-colors.css): the system takes our colours away, so what is told apart by its shade
 // needs an edge, what is on a system colour, and the controls are the system's own.
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import * as songs from './songs.ts';
 
 const app = (page: Page, code: string) => page.evaluate(`(() => { const a = window.fretline; ${code} })()`);
 const css = (at: Locator, property: string, pseudo?: string) =>
@@ -9,7 +10,7 @@ const css = (at: Locator, property: string, pseudo?: string) =>
 test.use({ contextOptions: { forcedColors: 'active' } });
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/');
+  await songs.start(page);
   await expect.poll(() => page.evaluate(() => !!(window as any).fretline?.score), { timeout: 15_000 }).toBe(true);
   expect(await page.evaluate(() => matchMedia('(forced-colors: active)').matches)).toBe(true);
 });

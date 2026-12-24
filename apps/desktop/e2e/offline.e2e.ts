@@ -1,6 +1,7 @@
 // The browser version without a connection (docs/32): everything works after one visit, and what is
 // missing before that says so and recovers. The only file besides export.e2e.ts with the service worker on.
 import { expect, test, type Page } from '@playwright/test';
+import * as songs from './songs.ts';
 
 test.use({ serviceWorkers: 'allow' });
 
@@ -18,11 +19,11 @@ const missing = (page: Page) =>
   });
 
 test('after one visit, songs play and windows open with no connection', async ({ page, context }) => {
-  await page.goto('/');
+  await songs.start(page);
   await ready(page);
   await expect.poll(() => missing(page), { timeout: 20_000 }).toEqual([]);
   await context.setOffline(true);
-  await page.reload();
+  await songs.reload(page);
   await ready(page);
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect.poll(() => app(page, (a) => a.bar), { timeout: 10_000 }).toBeGreaterThan(0);
@@ -35,7 +36,7 @@ test('after one visit, songs play and windows open with no connection', async ({
 });
 
 test('sound output missing offline: says why instead of playing silence, and recovers', async ({ page, context }) => {
-  await page.goto('/');
+  await songs.start(page);
   await ready(page);
   await expect.poll(() => missing(page), { timeout: 20_000 }).toEqual([]);
   const dropped = await page.evaluate(async () => {

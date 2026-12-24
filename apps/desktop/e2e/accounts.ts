@@ -2,13 +2,14 @@
 // signing in with the code from its dev mail log (e2e/sync.ts).
 import { expect, type Browser, type Page } from '@playwright/test';
 import { clearRateLimits, lastCode, SYNC_URL } from './sync.ts';
+import * as songs from './songs.ts';
 
 /** Run `f` on the page's `window.fretline` (the App). `f` is sent as source: it can't use outer variables. */
 export const app = <T = any>(p: Page, f: (a: any) => unknown): Promise<T> => p.evaluate(`(${f.toString()})(window.fretline)`) as Promise<T>;
 /** A fresh browser context: one device, set up for the local sync server. */
 export async function device(browser: Browser, name: string): Promise<Page> {
   const page = await (await browser.newContext({ viewport: { width: 1400, height: 900 } })).newPage();
-  await page.goto('/');
+  await songs.start(page);
   await page.evaluate(
     ([n, url]) =>
       (window as any).fretline.updateSettings((s: any) => {
@@ -45,6 +46,6 @@ export async function signIn(p: Page, email: string) {
 
 /** Make a library song shared through the Start a band dialog (signed in, with Bands). */
 export async function shareSong(p: Page, title: string) {
-  await p.getByRole('button', { name: `Make ${title} shared` }).click({ force: true });
+  await songs.menu(p, title, 'Make shared');
   await p.locator('dialog[open]').getByRole('button', { name: 'Share and get invite link' }).click();
 }

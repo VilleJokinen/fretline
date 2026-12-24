@@ -3,6 +3,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import * as songs from './songs.ts';
 
 const SF2 = readFileSync(fileURLToPath(new URL('../public/soundfont/sonivox.sf2', import.meta.url)));
 const PACK = '**/soundfonts/GeneralUser-GS-*.sf2';
@@ -40,7 +41,7 @@ for (const [name, width, height] of [
 
     test('the offer says the size, waits for an answer and covers nothing', async ({ page }) => {
       const asked = await pack(page);
-      await page.goto('/');
+      await songs.start(page);
       await ready(page);
       if (height > 500) await gotIt(page);
       await expect(offer(page)).toContainText('31 MB');
@@ -58,7 +59,7 @@ for (const [name, width, height] of [
         expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       }
       // Unanswered, it is there again next time.
-      await page.reload();
+      await songs.reload(page);
       await ready(page);
       await expect(offer(page)).toBeVisible();
       expect(asked).toEqual([]);
@@ -71,12 +72,12 @@ test.describe('answering on a phone', () => {
 
   test('"Not now" closes it for good and downloads nothing', async ({ page }) => {
     const asked = await pack(page);
-    await page.goto('/');
+    await songs.start(page);
     await ready(page);
     await gotIt(page);
     await offer(page).getByRole('button', { name: 'Not now' }).tap();
     await expect(offer(page)).toHaveCount(0);
-    await page.reload();
+    await songs.reload(page);
     await ready(page);
     await expect(offer(page)).toHaveCount(0);
     await expect(page.locator('.toast')).toHaveCount(0);
@@ -86,7 +87,7 @@ test.describe('answering on a phone', () => {
   test('a tap on Download fetches the sounds once and uses them; a failure keeps the offer', async ({ page }) => {
     let status = 500;
     const asked = await pack(page, () => status);
-    await page.goto('/');
+    await songs.start(page);
     await ready(page);
     await gotIt(page);
     const download = offer(page).getByRole('button', { name: 'Download 31 MB' });
@@ -98,7 +99,7 @@ test.describe('answering on a phone', () => {
     await expect(offer(page)).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => (window as any).fretline.settings.audio.soundFont)).toContain('GeneralUser');
     expect(asked).toHaveLength(2);
-    await page.reload();
+    await songs.reload(page);
     await ready(page);
     await expect(offer(page)).toHaveCount(0);
   });
@@ -107,7 +108,7 @@ test.describe('answering on a phone', () => {
 test('a window made wider with the offer unanswered keeps the library in its own column', async ({ page }) => {
   await pack(page);
   await page.setViewportSize({ width: 500, height: 800 });
-  await page.goto('/');
+  await songs.start(page);
   await ready(page);
   await gotIt(page);
   await expect(offer(page)).toBeVisible();
@@ -129,7 +130,7 @@ test('a window made wider with the offer unanswered keeps the library in its own
 
 test('a bigger screen gets the message, not the offer, and downloads nothing either', async ({ page }) => {
   const asked = await pack(page);
-  await page.goto('/');
+  await songs.start(page);
   await ready(page);
   await gotIt(page);
   await expect(page.locator('.toast')).toContainText('31 MB');
@@ -144,7 +145,7 @@ for (const [name, width] of [
   test(`the sounds wait for the practice tip on a ${name}`, async ({ page }) => {
     await pack(page);
     await page.setViewportSize({ width, height: 800 });
-    await page.goto('/');
+    await songs.start(page);
     await ready(page);
     const message = page.getByText(/Better sounds\?|built-in sounds are basic/);
     await expect(page.getByRole('note', { name: 'How to practise a part' })).toBeVisible();

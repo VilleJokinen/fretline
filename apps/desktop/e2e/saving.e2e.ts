@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { editTrack, toPlay } from './modes.ts';
+import * as songs from './songs.ts';
 
 const FIXTURE = join(import.meta.dirname, '../../../packages/fixtures/valid/riff-drop-c-sharp.json');
 const app = <T = any>(p: Page, f: (a: any) => unknown): Promise<T> => p.evaluate(`(${f.toString()})(window.fretline)`) as Promise<T>;
@@ -10,9 +11,7 @@ const app = <T = any>(p: Page, f: (a: any) => unknown): Promise<T> => p.evaluate
 async function importSong(page: Page, title: string) {
   const song = JSON.parse(readFileSync(FIXTURE, 'utf8'));
   song.meta.title = title;
-  const chooser = page.waitForEvent('filechooser');
-  await page.locator('.library').getByRole('button', { name: 'Import', exact: true }).click();
-  await (await chooser).setFiles({ name: 'edit.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
+  await songs.importFile(page, { name: 'edit.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
   await expect.poll(() => app(page, (a) => a.current?.title)).toBe(title);
   await expect.poll(() => app(page, (a) => !!a.score), { timeout: 15_000 }).toBe(true);
 }
@@ -46,7 +45,7 @@ test('a save the browser has no room for is reported, not taken for saved', asyn
   const cdp = await context.newCDPSession(page);
   // Before the first write: the browser keeps the free space it saw for a while.
   await cdp.send('Storage.overrideQuotaForOrigin', { origin: test.info().project.use.baseURL!, quotaSize: 3 << 20 });
-  await page.goto('/');
+  await songs.start(page);
   await importSong(page, 'Full');
   await page.evaluate(async () => {
     const open = indexedDB.open('filler', 1);
@@ -70,7 +69,7 @@ test('a save the browser has no room for is reported, not taken for saved', asyn
 });
 
 test('edits that couldn’t be saved survive leaving Edit and are kept when another song is opened', async ({ page }) => {
-  await page.goto('/');
+  await songs.start(page);
   await importSong(page, 'Other');
   await importSong(page, 'Mine');
   await failSaves(page, true);
@@ -90,7 +89,7 @@ test('edits that couldn’t be saved survive leaving Edit and are kept when anot
 });
 
 test('tags set on the open song survive the next edit', async ({ page }) => {
-  await page.goto('/');
+  await songs.start(page);
   await importSong(page, 'Tagged');
   await app(page, (a) => a.setSongTags(a.current, ['warmup']));
   expect((await stored(page, 'Tagged')).meta.tags).toEqual(['warmup']);
@@ -101,12 +100,12 @@ test('tags set on the open song survive the next edit', async ({ page }) => {
 });
 
 test('an edit made just before the tab closes is saved', async ({ page, context }) => {
-  await page.goto('/');
+  await songs.start(page);
   await importSong(page, 'Closing');
   await typeNine(page);
   await page.close({ runBeforeUnload: false });
   const again = await context.newPage();
-  await again.goto('/');
+  await songs.start(again);
   await expect.poll(() => app(again, (a) => a.entries.some((e: any) => e.title === 'Closing'))).toBe(true);
   expect(fretOn(await stored(again, 'Closing'), 2)).toBe(9);
 });
@@ -124,33 +123,33 @@ const closeWindow = (page: Page) => page.evaluate(() => (window as any).closeWin
 
 test('desktop: edits whose save fails as the window closes are back at the next start', async ({ page }) => {
   await desktopClose(page);
-  await page.goto('/');
+  await songs.start(page);
   await importSong(page, 'Closing');
   await failSaves(page, true);
   await typeNine(page);
   expect(await closeWindow(page)).toBe(true);
   expect(fretOn(await stored(page, 'Closing'), 2)).not.toBe(9);
-  await page.reload();
+  await songs.reload(page);
   await expect.poll(async () => fretOn(await stored(page, 'Closing'), 2)).toBe(9);
   expect(await page.evaluate(() => localStorage.getItem('fretline.unsaved'))).toBe('[]');
 });
 
 test('desktop: a save that hangs doesn’t hold the window open or lose the edits', async ({ page }) => {
   await desktopClose(page);
-  await page.goto('/');
+  await songs.start(page);
   await importSong(page, 'Hanging');
   await page.evaluate(() => ((window as any).fretline.library.saveSong = () => new Promise(() => {})));
   await typeNine(page);
   const t0 = Date.now();
   expect(await closeWindow(page)).toBe(true);
   expect(Date.now() - t0).toBeLessThan(4000);
-  await page.reload();
+  await songs.reload(page);
   await expect.poll(async () => fretOn(await stored(page, 'Hanging'), 2)).toBe(9);
 });
 
 test('desktop: with no way to keep the edits, the window stays open once and says why', async ({ page }) => {
   await desktopClose(page);
-  await page.goto('/');
+  await songs.start(page);
   await importSong(page, 'Full disk');
   await failSaves(page, true);
   await page.evaluate(() => ((window as any).fretline.store.stored = async () => false));
@@ -168,7 +167,7 @@ test('desktop: with no way to keep the edits, the window stays open once and say
 
 test('desktop: closing twice in a row doesn’t skip the warning', async ({ page }) => {
   await desktopClose(page);
-  await page.goto('/');
+  await songs.start(page);
   await importSong(page, 'Twice');
   await failSaves(page, true);
   await page.evaluate(() => ((window as any).fretline.store.stored = async () => false));
@@ -177,7 +176,7 @@ test('desktop: closing twice in a row doesn’t skip the warning', async ({ page
 });
 
 test('a sound picked for a track survives the next edit, and one picked in Edit is kept', async ({ page }) => {
-  await page.goto('/');
+  await songs.start(page);
   await importSong(page, 'Sound');
   // Only the desktop library stores sounds in the song: give the browser one the same way.
   await page.evaluate(() => {
@@ -202,7 +201,7 @@ test('a sound picked for a track survives the next edit, and one picked in Edit 
 });
 
 test('songs still open and edits are saved with localStorage full', async ({ page }) => {
-  await page.goto('/');
+  await songs.start(page);
   await importSong(page, 'One');
   await importSong(page, 'Two');
   await page.evaluate(() => {
@@ -215,7 +214,7 @@ test('songs still open and edits are saved with localStorage full', async ({ pag
       }
     }
   });
-  await page.locator('.library').getByText('One', { exact: true }).click();
+  await songs.open(page, 'One');
   await expect.poll(() => app(page, (a) => a.current?.title)).toBe('One');
   await expect.poll(() => app(page, (a) => !!a.score)).toBe(true);
   await typeNine(page);

@@ -1,17 +1,16 @@
 // Keyboard only: after each step the focus is on something useful, never lost to <body>.
 import { expect, test, type Page } from '@playwright/test';
 import { join } from 'node:path';
+import * as songs from './songs.ts';
 
 const FIXTURES = join(import.meta.dirname, '../../../packages/fixtures');
 const app = <T>(page: Page, fn: (a: any) => T) => page.evaluate(`(${fn.toString()})(window.fretline)`) as Promise<T>;
 const ready = (page: Page) => expect.poll(() => app(page, (a) => !!a.score && a.soundFontReady), { timeout: 15_000 }).toBe(true);
 
 test('export from the song menu gives focus back to the song', async ({ page }) => {
-  await page.goto('/');
+  await songs.start(page);
   await ready(page);
-  const chooser = page.waitForEvent('filechooser');
-  await page.locator('.library').getByRole('button', { name: 'Import', exact: true }).click();
-  await (await chooser).setFiles(join(FIXTURES, 'import/three-section-song.gp'));
+  await songs.importFile(page, join(FIXTURES, 'import/three-section-song.gp'));
   await expect.poll(() => app(page, (a) => a.current?.source)).toBe('imported');
   const song = page.locator('.library').getByRole('button', { name: /^Glass Harbor Imported/ });
   await song.focus();
@@ -25,7 +24,7 @@ test('export from the song menu gives focus back to the song', async ({ page }) 
 });
 
 test('a new song: from the + button to a saved riff', async ({ page }) => {
-  await page.goto('/');
+  await songs.start(page);
   await ready(page);
   await page.getByRole('button', { name: 'New song' }).focus();
   await page.keyboard.press('Enter');
@@ -46,7 +45,7 @@ test('a new song: from the + button to a saved riff', async ({ page }) => {
 });
 
 test('recording on a demo offers a copy that can hold it', async ({ page }) => {
-  await page.goto('/');
+  await songs.start(page);
   await ready(page);
   await page.keyboard.press('Shift+R');
   const toast = page.locator('.toast');
@@ -56,7 +55,7 @@ test('recording on a demo offers a copy that can hold it', async ({ page }) => {
 });
 
 test('Space presses the button the keyboard is on, and still plays after a mouse click', async ({ page }) => {
-  await page.goto('/');
+  await songs.start(page);
   await ready(page);
   const state = () => app(page, (a) => `${a.settings.practice.metronome} ${a.playing}`);
   const metronome = page.getByRole('button', { name: 'Metronome' });
@@ -69,7 +68,7 @@ test('Space presses the button the keyboard is on, and still plays after a mouse
 });
 
 test('Escape closes the Mix and stats panels from their buttons, and × gives the button back', async ({ page }) => {
-  await page.goto('/');
+  await songs.start(page);
   await ready(page);
   const mix = page.locator('.tracks > button');
   await mix.focus();
@@ -90,7 +89,7 @@ test('Escape closes the Mix and stats panels from their buttons, and × gives th
 });
 
 test('a button that goes away leaves the focus on the score', async ({ page }) => {
-  await page.goto('/');
+  await songs.start(page);
   await ready(page);
   await page.getByRole('button', { name: 'Focus, practice mode' }).press('Enter');
   await expect(page.locator('#score')).toBeFocused();
@@ -102,7 +101,7 @@ test('a button that goes away leaves the focus on the score', async ({ page }) =
 
 test('on a narrow window Escape closes the library drawer', async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 900 });
-  await page.goto('/');
+  await songs.start(page);
   await ready(page);
   await expect(page.locator('.library')).toBeVisible();
   await page.keyboard.press('Escape');
@@ -111,7 +110,7 @@ test('on a narrow window Escape closes the library drawer', async ({ page }) => 
 });
 
 test('closing a panel with the mouse leaves Space playing, however the panel was opened', async ({ page }) => {
-  await page.goto('/');
+  await songs.start(page);
   await ready(page);
   await page.keyboard.press('s');
   const panel = page.getByRole('complementary', { name: 'Practice stats' });
@@ -124,7 +123,7 @@ test('closing a panel with the mouse leaves Space playing, however the panel was
 
 test('a drawer left open behind Focus doesn’t swallow Escape', async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 900 });
-  await page.goto('/');
+  await songs.start(page);
   await ready(page);
   await expect(page.locator('.library')).toBeVisible();
   await app(page, (a) => a.togglePracticeMode());

@@ -2,16 +2,15 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import * as songs from './songs.ts';
 
 const FIXTURE = join(import.meta.dirname, '../../../packages/fixtures/valid/riff-drop-c-sharp.json');
 
 async function load(page: Page) {
-  await page.goto('/');
+  await songs.start(page);
   const song = JSON.parse(readFileSync(FIXTURE, 'utf8'));
   song.meta.title = 'Fretboard E2E';
-  const chooser = page.waitForEvent('filechooser');
-  await page.locator('.library').getByRole('button', { name: 'Import', exact: true }).click();
-  await (await chooser).setFiles({ name: 's.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
+  await songs.importFile(page, { name: 's.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.current?.title)).toBe('Fretboard E2E');
   await expect.poll(async () => page.evaluate(() => !!(window as any).fretline.score), { timeout: 15_000 }).toBe(true);
 }
@@ -64,7 +63,7 @@ test("Player's view flips the strings and the choice is remembered", async ({ pa
   await page.keyboard.press('f');
   await page.getByRole('button', { name: "Player's view" }).click();
   expect(await page.evaluate(() => (window as any).fretline.settings.display.fretboardFlip)).toBe(true);
-  await page.reload();
+  await songs.reload(page);
   expect(await page.evaluate(() => (window as any).fretline.settings.display.fretboardFlip)).toBe(true);
   expect(await page.evaluate(() => (window as any).fretline.settings.display.fretboard)).toBe(true);
 });

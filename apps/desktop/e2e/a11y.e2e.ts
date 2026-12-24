@@ -5,16 +5,15 @@ import { editTrack } from './modes.ts';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pickView } from './modes.ts';
+import * as songs from './songs.ts';
 
 const FIXTURE = join(import.meta.dirname, '../../../packages/fixtures/valid/riff-drop-c-sharp.json');
 
 async function load(page: Page) {
-  await page.goto('/');
+  await songs.start(page);
   const song = JSON.parse(readFileSync(FIXTURE, 'utf8'));
   song.meta.title = 'A11y E2E';
-  const chooser = page.waitForEvent('filechooser');
-  await page.locator('.library').getByRole('button', { name: 'Import', exact: true }).click();
-  await (await chooser).setFiles({ name: 's.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
+  await songs.importFile(page, { name: 's.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
   // Not just any score: the song open at start has one too, and the import closes open menus when it lands.
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.score?.title), { timeout: 15_000 }).toBe('A11y E2E');
 }
@@ -118,11 +117,8 @@ for (const theme of ['dark', 'light'] as const) {
     await check('Command palette', 'window.fretline.paletteOpen = true');
     await check('Upgrade prompt', "window.fretline.upgradeFor = 'recording'");
     await check('Send feedback', "window.fretline.openHelp('feedback')");
-    // The library row menu (right-click).
-    await page
-      .locator('.library li', { hasText: 'A11y E2E' })
-      .locator('.row')
-      .click({ button: 'right', position: { x: 12, y: 8 } });
+    // A song's menu.
+    await songs.menu(page, 'A11y E2E');
     await expect(page.getByRole('menu')).toBeVisible();
     for (const v of await audit(page)) bad.push(`Library menu: ${v}`);
     await page.keyboard.press('Escape');
@@ -134,7 +130,7 @@ for (const theme of ['dark', 'light'] as const) {
 for (const theme of ['dark', 'light'] as const) {
   test(`${theme}: phone windows and menu have no axe violations`, async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
-    await page.goto('/');
+    await songs.start(page);
     await expect.poll(() => page.evaluate(() => !!(window as any).fretline?.score), { timeout: 15_000 }).toBe(true);
     await page.evaluate((t) => (window as any).fretline.setTheme(t), theme);
     const bad: string[] = [];
@@ -196,7 +192,7 @@ for (const theme of ['dark', 'light'] as const) {
 }
 
 test('keyboard: the first Tab stop skips to the score, and Tab order follows the screen', async ({ page }) => {
-  await page.goto('/');
+  await songs.start(page);
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: 'Skip to score' })).toBeFocused();
   await page.keyboard.press('Enter');

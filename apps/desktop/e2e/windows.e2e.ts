@@ -1,11 +1,12 @@
 // The one form every window has (src/ui/Window.svelte, docs/38-design.md): where the focus goes, what stays while the
 // content scrolls, and the app's own reduced motion switch.
 import { expect, test, type Page } from '@playwright/test';
+import * as songs from './songs.ts';
 
 const app = (page: Page, code: string) => page.evaluate(`(() => { const a = window.fretline; ${code} })()`);
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/');
+  await songs.start(page);
   await expect.poll(() => page.evaluate(() => !!(window as any).fretline?.score), { timeout: 15_000 }).toBe(true);
 });
 

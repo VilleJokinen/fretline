@@ -4,6 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { app } from './accounts.ts';
+import * as songs from './songs.ts';
 
 const FIXTURE = join(import.meta.dirname, '../../../packages/fixtures/valid/riff-drop-c-sharp.json');
 test.use({
@@ -14,12 +15,9 @@ test.use({
 });
 
 async function importSong(page: Page) {
-  await page.goto('/');
+  await songs.start(page);
   await page.waitForFunction(() => (window as any).fretline?.score);
-  const chooser = page.waitForEvent('filechooser');
-  if (!(await page.locator('.library').isVisible())) await page.locator('.topbar button').first().click();
-  await page.locator('.library').getByRole('button', { name: 'Import', exact: true }).click();
-  await (await chooser).setFiles({ name: 'full.json', mimeType: 'application/json', buffer: readFileSync(FIXTURE) });
+  await songs.importFile(page, { name: 'full.json', mimeType: 'application/json', buffer: readFileSync(FIXTURE) });
   await expect.poll(() => app(page, (a) => a.current?.source === 'imported' && !!a.score && a.soundFontReady)).toBe(true);
 }
 

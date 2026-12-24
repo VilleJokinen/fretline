@@ -1,10 +1,11 @@
 // Windows and menus are files of their own (components/onDemand.ts). While one is on its way, or when it doesn't come,
 // the keys and buttons still do what they say. And the score doesn't wait for ever for its typeface.
 import { expect, test, type Page, type Route } from '@playwright/test';
+import * as songs from './songs.ts';
 
 const app = <T>(page: Page, code: string) => page.evaluate(`(() => { const a = window.fretline; return ${code} })()`) as Promise<T>;
 const open = async (page: Page) => {
-  await page.goto('/');
+  await songs.start(page);
   await expect.poll(() => app(page, '!!a?.score'), { timeout: 15_000 }).toBe(true);
 };
 /** Holds a file back until `release`. */

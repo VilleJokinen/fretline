@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { app, device, shareSong, signIn } from './accounts.ts';
 import { setBands, SYNC_E2E } from './sync.ts';
+import * as songs from './songs.ts';
 
 const FIXTURE = join(import.meta.dirname, '../../../packages/fixtures/valid/riff-drop-c-sharp.json');
 
@@ -14,9 +15,7 @@ test('the welcome to a band covers neither the library nor the offline banner', 
   test.setTimeout(90_000);
   const run = Date.now().toString(36);
   const owner = await device(browser, 'Olli');
-  const chooser = owner.waitForEvent('filechooser');
-  await owner.locator('.library').getByRole('button', { name: 'Import', exact: true }).click();
-  await (await chooser).setFiles({ name: 'band.json', mimeType: 'application/json', buffer: readFileSync(FIXTURE) });
+  await songs.importFile(owner, { name: 'band.json', mimeType: 'application/json', buffer: readFileSync(FIXTURE) });
   await expect.poll(() => app(owner, (a) => a.current?.source)).toBe('imported');
   await signIn(owner, `welcome-owner-${run}@example.test`);
   setBands(`welcome-owner-${run}@example.test`, Date.now() + 864e5);
@@ -38,12 +37,11 @@ test('the welcome to a band covers neither the library nor the offline banner', 
       ws.connectToServer();
       sockets.push(ws);
     });
-    await mate.reload();
+    await songs.reload(mate);
     await signIn(mate, `welcome-${what}-${run}@example.test`);
     await mate.setViewportSize({ width: 390, height: 760 });
     await expect(mate.locator('.library')).toHaveCount(0);
-    await mate.locator('.topbar button').first().click();
-    await mate.locator('.library').getByRole('button', { name: 'Join…' }).click();
+    await songs.join(mate);
     await mate.getByRole('textbox', { name: 'Invite link' }).fill(link);
     await mate.getByRole('button', { name: 'Join', exact: true }).click();
     const welcome = mate.locator('.toast', { hasText: 'Press play to hear the song' });

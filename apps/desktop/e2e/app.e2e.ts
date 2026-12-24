@@ -3,6 +3,7 @@ import { PRODUCT_NAME } from '../../../product-name.ts';
 import { SUPPORT_EMAIL } from '../../../support-address.ts';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import * as songs from './songs.ts';
 
 const FIXTURES = join(import.meta.dirname, '../../../packages/fixtures');
 const builtins = readdirSync(join(FIXTURES, 'valid'))
@@ -32,23 +33,21 @@ const state = (page: Page) =>
     };
   });
 
-const library = (page: Page) => page.locator('.library');
-const row = (page: Page, title: string) => library(page).locator('li', { hasText: title });
+const library = songs.list;
+const row = songs.row;
 
 async function openSong(page: Page, title: string) {
-  await row(page, title).locator('.row').click();
+  await songs.open(page, title);
   await expect.poll(async () => (await state(page)).title).toBe(title);
   await expect.poll(async () => (await state(page)).score, { timeout: 15_000 }).toBe(true);
 }
 
 async function importFile(page: Page, name: string, contents: string) {
-  const chooser = page.waitForEvent('filechooser');
-  await library(page).getByRole('button', { name: 'Import', exact: true }).click();
-  await (await chooser).setFiles({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(contents) });
+  await songs.importFile(page, { name, mimeType: 'application/octet-stream', buffer: Buffer.from(contents) });
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/');
+  await songs.start(page);
   await expect(library(page).locator('li').first()).toBeVisible();
 });
 
@@ -105,7 +104,7 @@ test('coming back the next day: the song practised last says so, and a click in 
     const now = Date.now.bind(Date);
     Date.now = () => now() + 86_400_000;
   });
-  await page.reload();
+  await songs.reload(page);
   await expect(practised).toContainText('yesterday');
   // Its buttons appear under the pointer, but not in the middle, where Rename used to take the click.
   await practised.click();
@@ -257,7 +256,7 @@ test('settings dialog switches theme and persists it across reload', async ({ pa
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await dialog.getByRole('button', { name: 'Close' }).click();
   await expect(dialog).toBeHidden();
-  await page.reload();
+  await songs.reload(page);
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 });
 
@@ -311,12 +310,12 @@ test('imports a song, keeps it across reload, and removes it', async ({ page }) 
   await expect.poll(async () => (await state(page)).title).toBe('Imported In E2E');
   await expect(row(page, 'Imported In E2E')).toBeVisible();
 
-  await page.reload();
+  await songs.reload(page);
   const r = row(page, 'Imported In E2E');
   await expect(r).toBeVisible();
   await r.getByTitle('Remove from library').click();
   await expect(r).toHaveCount(0);
-  await page.reload();
+  await songs.reload(page);
   await expect(library(page).locator('.title')).toHaveCount(builtins.length);
 });
 
@@ -337,7 +336,7 @@ test('removing the open song opens another, and Undo brings it back open', async
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(r).toBeVisible();
   await expect.poll(async () => (await state(page)).title).toBe('Undo Remove E2E');
-  await page.reload();
+  await songs.reload(page);
   await expect(row(page, 'Undo Remove E2E')).toBeVisible();
 });
 
@@ -373,7 +372,7 @@ test('renames a song, sorts by title and hides the demos', async ({ page }) => {
 
   await page.evaluate(() => (window as any).fretline.updateSettings((s: any) => (s.library.showExamples = false)));
   await expect(library(page).locator('.title')).toHaveCount(1);
-  await page.reload();
+  await songs.reload(page);
   await expect(library(page).locator('.title')).toHaveText(['Aaa Renamed']);
   await expect(library(page).locator('.tools select')).toHaveValue('title');
 });
@@ -416,7 +415,7 @@ test('renaming the open song sticks through later edits', async ({ page }) => {
   await edit({ description: 'two' });
   expect(await storedMeta()).toMatchObject({ title: 'In Edit', description: 'two' });
   await expect(conflict).toBeHidden();
-  await page.reload();
+  await songs.reload(page);
   await expect(row(page, 'In Edit')).toBeVisible();
 });
 
@@ -516,7 +515,7 @@ test('the Tracks popover changes a sound and keeps it across reload', async ({ p
   await page.keyboard.press('Space');
   // A built-in demo can't be rewritten, so the choice lives in view state.
   await page.waitForTimeout(400);
-  await page.reload();
+  await songs.reload(page);
   await openSong(page, 'Glass Harbor');
   await expect.poll(program).toBe(24);
   expect(errors).toEqual([]);
@@ -526,9 +525,9 @@ for (const engine of ['alphaSynth', 'SpessaSynth'])
   test(`changing a sound while playing keeps playing from the same place (${engine})`, async ({ page }) => {
     const errors = watchErrors(page);
     if (engine === 'SpessaSynth') {
-      await page.goto('/');
+      await songs.start(page);
       await page.evaluate(() => (window as any).fretline.updateSettings((s: any) => (s.audio.experimentalEngine = true)));
-      await page.reload();
+      await songs.reload(page);
     }
     await openSong(page, 'Glass Harbor');
     await expect.poll(() => page.evaluate(() => (window as any).fretline.soundFontReady), { timeout: 15_000 }).toBe(true);
@@ -571,7 +570,7 @@ test('the Tracks popover pans a track and sets reverb, while playing, and keeps 
   await page.keyboard.press('Escape');
   await page.keyboard.press('Space');
   await page.waitForTimeout(400);
-  await page.reload();
+  await songs.reload(page);
   await openSong(page, 'Glass Harbor');
   await expect.poll(mix).toEqual({ pan: -0.5, reverb: 0.25, song: 0.4 });
   expect(errors).toEqual([]);

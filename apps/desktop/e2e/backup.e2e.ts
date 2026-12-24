@@ -5,6 +5,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PRODUCT_NAME } from '../../../product-name.ts';
+import * as songs from './songs.ts';
 
 const FIXTURE = join(import.meta.dirname, '../../../packages/fixtures/valid/riff-drop-c-sharp.json');
 const app = (page: Page, fn: string) => page.evaluate(`(() => { const a = window.fretline; return ${fn}; })()`);
@@ -12,9 +13,7 @@ const app = (page: Page, fn: string) => page.evaluate(`(() => { const a = window
 async function importSong(page: Page, title: string) {
   const song = JSON.parse(readFileSync(FIXTURE, 'utf8'));
   song.meta.title = title;
-  const chooser = page.waitForEvent('filechooser');
-  await page.locator('.library').getByRole('button', { name: 'Import', exact: true }).click();
-  await (await chooser).setFiles({ name: `${title}.json`, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
+  await songs.importFile(page, { name: `${title}.json`, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
   await expect.poll(() => app(page, 'a.current?.title')).toBe(title);
 }
 
@@ -28,7 +27,7 @@ async function openBackupSettings(page: Page) {
 test('warns once, backs every song up to one file and restores it into an empty browser', async ({ page, browser }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/');
+  await songs.start(page);
   await importSong(page, 'Backup One');
   // The warning sits above the library list until dismissed or backed up.
   const notice = page.getByTestId('backup-notice');
@@ -53,7 +52,7 @@ test('warns once, backs every song up to one file and restores it into an empty 
   const context = await browser.newContext({ serviceWorkers: 'block' });
   const fresh = await context.newPage();
   fresh.on('pageerror', (e) => errors.push(e.message));
-  await fresh.goto('/');
+  await songs.start(fresh);
   await expect.poll(() => app(fresh, 'a.entries.filter((e) => e.source === "imported").length')).toBe(0);
   const restore = await openBackupSettings(fresh);
   const chooser = fresh.waitForEvent('filechooser');
@@ -73,19 +72,19 @@ test('warns once, backs every song up to one file and restores it into an empty 
 });
 
 test('the warning stays dismissed after Got it', async ({ page }) => {
-  await page.goto('/');
+  await songs.start(page);
   await importSong(page, 'Dismiss Me');
   const notice = page.getByTestId('backup-notice');
   await notice.getByRole('button', { name: 'Got it' }).click();
   await expect(notice).toBeHidden();
-  await page.reload();
+  await songs.reload(page);
   await expect.poll(() => app(page, 'a.entries.some((e) => e.title === "Dismiss Me")')).toBe(true);
   await importSong(page, 'Another');
   await expect(notice).toBeHidden();
 });
 
 test('says the browser version cannot connect to Claude', async ({ page }) => {
-  await page.goto('/');
+  await songs.start(page);
   await page.getByRole('button', { name: 'Settings' }).click();
   const dialog = page.locator('dialog[open]');
   await dialog.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Claude', exact: true }).click();

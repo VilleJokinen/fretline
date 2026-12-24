@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { app, device, shareSong, signIn } from './accounts.ts';
 import { editTrack } from './modes.ts';
 import { setBands, SYNC_E2E } from './sync.ts';
+import * as songs from './songs.ts';
 
 test.skip(!SYNC_E2E, 'needs the local sync server: E2E_SYNC=1');
 
@@ -16,9 +17,7 @@ test('closing the tab asks while an edit is unsent', async ({ browser }) => {
   const p = await device(browser, 'Ville');
   await signIn(p, email);
   setBands(email, Date.now() + 30 * 86_400_000);
-  const chooser = p.waitForEvent('filechooser');
-  await p.locator('.library').getByRole('button', { name: 'Import', exact: true }).click();
-  await (await chooser).setFiles({ name: 'unsent.json', mimeType: 'application/json', buffer: readFileSync(FIXTURE) });
+  await songs.importFile(p, { name: 'unsent.json', mimeType: 'application/json', buffer: readFileSync(FIXTURE) });
   await expect.poll(() => app(p, (a) => a.current?.source)).toBe('imported');
   await shareSong(p, await app(p, (a) => a.current.title));
   await expect.poll(() => app(p, (a) => `${a.current?.source} ${a.shared.state}`), { timeout: 15_000 }).toBe('shared online');

@@ -3,6 +3,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import * as songs from './songs.ts';
 
 const SIZES = [
   { name: 'phone 320', width: 320, height: 640, touch: true },
@@ -61,7 +62,7 @@ const problems = (page: Page, touch: boolean, root = '.app') =>
 const SONG = readFileSync(join(import.meta.dirname, '../../../packages/fixtures/valid/all-techniques.json'), 'utf8');
 
 const open = async (page: Page) => {
-  await page.goto('/');
+  await songs.start(page);
   await expect
     .poll(() => page.evaluate(() => !!(window as any).fretline?.score && (window as any).fretline.soundFontReady), { timeout: 20_000 })
     .toBe(true);

@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { app, device } from './accounts.ts';
 import { clearRateLimits, lastCode, setBands, SYNC_E2E, SYNC_URL } from './sync.ts';
+import * as songs from './songs.ts';
 
 test.skip(!SYNC_E2E, 'needs the local sync server: E2E_SYNC=1');
 
@@ -41,9 +42,7 @@ test('start a band: explain, sign in, Bands, invite; the bandmate joins from the
 
   const song = JSON.parse(readFileSync(FIXTURE, 'utf8'));
   song.meta.title = TITLE;
-  const chooser = owner.waitForEvent('filechooser');
-  await owner.locator('.library').getByRole('button', { name: 'Import', exact: true }).click();
-  await (await chooser).setFiles({ name: 'first.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
+  await songs.importFile(owner, { name: 'first.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
   await expect.poll(() => app(owner, (a) => a.current?.title)).toBe(TITLE);
 
   // Start from the empty group's button: the dialog explains first and sends nothing yet.
@@ -90,7 +89,7 @@ test('start a band: explain, sign in, Bands, invite; the bandmate joins from the
 
   // The bandmate has never used the app: a fresh browser, no name, signed out, opens the link.
   const band = await (await browser.newContext({ viewport: { width: 1400, height: 900 } })).newPage();
-  await band.goto('/');
+  await songs.start(band);
   await band.evaluate((url) => (window as any).fretline.updateSettings((s: any) => (s.sharing.server = url)), SYNC_URL);
   await band.goto(`/?invite${link.slice(link.indexOf('#'))}`);
   const join = band.locator('dialog[open]');
@@ -112,7 +111,7 @@ test('start a band: explain, sign in, Bands, invite; the bandmate joins from the
   // Another bandmate opens the same link on a phone. It can't edit, so nothing promises that; it plays
   // the song and leaves a note, which the others see.
   const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })).newPage();
-  await phone.goto('/');
+  await songs.start(phone);
   await phone.evaluate((url) => (window as any).fretline.updateSettings((s: any) => (s.sharing.server = url)), SYNC_URL);
   await phone.goto(`/?invite${link.slice(link.indexOf('#'))}`);
   const phoneJoin = phone.locator('dialog[open]');

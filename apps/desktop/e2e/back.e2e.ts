@@ -1,5 +1,6 @@
 // On a phone, Back closes the top window, menu or sheet and leaves no history entries behind.
 import { expect, test, type Page } from '@playwright/test';
+import * as songs from './songs.ts';
 
 test.use({ viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true });
 
@@ -13,7 +14,7 @@ const dialog = (page: Page) => page.locator('dialog[open]');
 /** Start with the library over the demo put away. */
 async function start(page: Page) {
   await page.goto('about:blank');
-  await page.goto('/');
+  await songs.start(page);
   await ready(page);
   await page.locator('.library').getByRole('button', { name: 'Open a demo song' }).click();
   await expect(page.locator('.library')).toHaveCount(0);

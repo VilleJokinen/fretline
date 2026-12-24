@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { app, device, openSettings, signIn } from './accounts.ts';
 import { sql, SYNC_E2E } from './sync.ts';
+import * as songs from './songs.ts';
 
 test.skip(!SYNC_E2E, 'needs the local sync server: E2E_SYNC=1');
 
@@ -19,9 +20,7 @@ const setBands = (on: boolean) =>
 async function importSong(page: Page, title: string) {
   const song = JSON.parse(readFileSync(FIXTURE, 'utf8'));
   song.meta.title = title;
-  const chooser = page.waitForEvent('filechooser');
-  await page.locator('.library').getByRole('button', { name: 'Import', exact: true }).click();
-  await (await chooser).setFiles({ name: `${title}.json`, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
+  await songs.importFile(page, { name: `${title}.json`, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
   await expect.poll(() => app(page, (a) => a.current?.title)).toBe(title);
 }
 
@@ -72,7 +71,7 @@ test('the switch, the list, and a plan that ended', async ({ browser }) => {
   p.on('request', (r) => {
     if (r.url().includes('/api/backup') && !['GET', 'OPTIONS'].includes(r.method())) sent.push(r.method());
   });
-  await p.reload();
+  await songs.reload(p);
   await expect.poll(() => app(p, (a) => a.account.status)).toBe('signedIn');
   await app(p, (a) => ((a.account.o.dev = true), a.account.refresh(true)));
   await app(p, (a) => a.removeSong(a.entries.find((e: any) => e.title === 'Harbor Riff')));

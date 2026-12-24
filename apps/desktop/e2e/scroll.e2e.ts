@@ -3,14 +3,15 @@ import { expect, test, type Page } from '@playwright/test';
 import { editTrack } from './modes.ts';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import * as songs from './songs.ts';
 
 const FIXTURE = join(import.meta.dirname, '../../../packages/fixtures/valid/riff-drop-c-sharp.json');
 
 async function load(page: Page, view: 'page' | 'horizontal', engine = false) {
-  await page.goto('/');
+  await songs.start(page);
   if (engine) {
     await page.evaluate(() => (window as any).fretline.updateSettings((s: any) => (s.audio.experimentalEngine = true)));
-    await page.reload();
+    await songs.reload(page);
   }
   await page.evaluate(
     (v) => (window as any).fretline.updateSettings((s: any) => ((s.display.tabEditor = true), (s.display.defaultView = v))),
@@ -21,9 +22,7 @@ async function load(page: Page, view: 'page' | 'horizontal', engine = false) {
   const sec = song.sections[0];
   const bars = sec.bars;
   while (sec.bars.length < 60) sec.bars.push(structuredClone(bars[sec.bars.length % bars.length]));
-  const chooser = page.waitForEvent('filechooser');
-  await page.locator('.library').getByRole('button', { name: 'Import', exact: true }).click();
-  await (await chooser).setFiles({ name: 's.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
+  await songs.importFile(page, { name: 's.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.current?.title)).toBe('Scroll E2E');
   await expect.poll(async () => page.evaluate(() => !!(window as any).fretline.score), { timeout: 15_000 }).toBe(true);
 }

@@ -3,6 +3,7 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import * as songs from './songs.ts';
 
 const FIXTURE = join(import.meta.dirname, '../../../packages/fixtures/valid/riff-drop-c-sharp.json');
 
@@ -23,12 +24,10 @@ test('records a take from the browser microphone and the tuner reads the pitch',
   });
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/');
+  await songs.start(page);
   const song = JSON.parse(readFileSync(FIXTURE, 'utf8'));
   song.meta.title = 'Web recording E2E';
-  const chooser = page.waitForEvent('filechooser');
-  await page.locator('.library').getByRole('button', { name: 'Import', exact: true }).click();
-  await (await chooser).setFiles({ name: 'rec.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
+  await songs.importFile(page, { name: 'rec.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
   await expect
     .poll(async () => page.evaluate(() => !!(window as any).fretline.score && (window as any).fretline.soundFontReady), { timeout: 20_000 })
     .toBe(true);
@@ -56,7 +55,7 @@ test('records a take from the browser microphone and the tuner reads the pitch',
   console.log('transcription preview:', JSON.stringify(t.counts));
 
   // Takes survive a reload (IndexedDB).
-  await page.reload();
+  await songs.reload(page);
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.current?.title)).toBe('Web recording E2E');
   await expect
     .poll(async () =>

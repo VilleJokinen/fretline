@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { editTrack, toPlay } from './modes.ts';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import * as songs from './songs.ts';
 
 const FIXTURE = join(import.meta.dirname, '../../../packages/fixtures/valid/riff-drop-c-sharp.json');
 
@@ -12,13 +13,11 @@ const caret = (page: Page) => page.evaluate(() => (window as any).fretline.editC
 async function importAndEdit(page: Page) {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/');
+  await songs.start(page);
   await page.evaluate(() => (window as any).fretline.updateSettings((s: any) => (s.display.tabEditor = true)));
   const song = JSON.parse(readFileSync(FIXTURE, 'utf8'));
   song.meta.title = 'Editor E2E';
-  const chooser = page.waitForEvent('filechooser');
-  await page.locator('.library').getByRole('button', { name: 'Import', exact: true }).click();
-  await (await chooser).setFiles({ name: 'edit.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
+  await songs.importFile(page, { name: 'edit.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
   await expect.poll(async () => await page.evaluate(() => (window as any).fretline.current?.title)).toBe('Editor E2E');
   await expect.poll(async () => page.evaluate(() => !!(window as any).fretline.score), { timeout: 15_000 }).toBe(true);
   await editTrack(page);
@@ -216,7 +215,7 @@ test('toolbar: buttons edit the beat under the caret, the status line follows', 
 test('New song: the dialog creates a blank song and opens it in Edit mode', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/');
+  await songs.start(page);
   await page.evaluate(() => (window as any).fretline.updateSettings((s: any) => (s.display.tabEditor = true)));
   await page.getByRole('button', { name: 'New song' }).click();
   const dialog = page.getByRole('dialog', { name: 'New song' });

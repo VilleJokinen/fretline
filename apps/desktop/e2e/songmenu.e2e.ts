@@ -2,12 +2,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import * as songs from './songs.ts';
 
 const RIFF = fileURLToPath(new URL('../../../packages/fixtures/valid/riff-drop-c-sharp.json', import.meta.url));
 const TITLE = 'A song with a long title that needs the room';
 
-const library = (page: Page) => page.locator('.library');
-const row = (page: Page, title: string) => library(page).locator('li', { hasText: title });
+const library = songs.list;
+const row = songs.row;
 const more = (page: Page, title: string) => library(page).getByRole('button', { name: `More actions for ${title}` });
 const menu = (page: Page) => page.getByRole('menu');
 const items = (page: Page) => menu(page).getByRole('menuitem').allInnerTexts();
@@ -15,14 +16,12 @@ const items = (page: Page) => menu(page).getByRole('menuitem').allInnerTexts();
 async function importSong(page: Page) {
   const song = JSON.parse(readFileSync(RIFF, 'utf8'));
   song.meta.title = TITLE;
-  const chooser = page.waitForEvent('filechooser');
-  await library(page).getByRole('button', { name: 'Import', exact: true }).click();
-  await (await chooser).setFiles({ name: 'long.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
+  await songs.importFile(page, { name: 'long.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
   await expect.poll(() => page.evaluate(() => (window as any).fretline.current?.title)).toBe(TITLE);
 }
 
 test('opens the same menu as right-click, without hovering first, and leaves the middle of the row alone', async ({ page }) => {
-  await page.goto('/');
+  await songs.start(page);
   await importSong(page);
   const button = more(page, TITLE);
   await expect(button).toBeVisible();
@@ -47,7 +46,7 @@ test('opens the same menu as right-click, without hovering first, and leaves the
 });
 
 test('works from the keyboard and gives focus back', async ({ page }) => {
-  await page.goto('/');
+  await songs.start(page);
   await importSong(page);
   const button = more(page, TITLE);
   await button.focus();
@@ -66,7 +65,7 @@ test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true });
 
   test('one ⋮ per song is all there is beside the title, and a tap on it opens the menu', async ({ page }) => {
-    await page.goto('/');
+    await songs.start(page);
     await importSong(page);
     // Opening a song closed the library over the score.
     await page.getByRole('button', { name: 'Songs', exact: true }).tap();
