@@ -37,7 +37,7 @@ export const PRO_FEATURES: Readonly<Record<ProFeature, ProFeatureInfo>> = {
   },
   statsExercises: {
     name: 'Exercises from your stats',
-    blurb: 'Let Claude read your practice stats and write exercises for your weak spots.',
+    blurb: 'Let Claude read your progress and write exercises for your weak spots.',
   },
 };
 

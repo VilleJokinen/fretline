@@ -524,7 +524,7 @@
           app.updateSettings((s) => (s.audio.masterVolume = v)),
         )}
         {@render slider(
-          'Metronome volume',
+          'Click volume',
           app.settings.audio.metronomeVolume,
           0.1,
           2,

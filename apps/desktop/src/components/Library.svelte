@@ -89,7 +89,7 @@
     e.source === 'builtin' ? 'Demo' : e.author === 'claude' ? (e.edited ? 'Claude · edited' : 'Claude') : e.author === 'import' ? 'Imported' : 'You';
   const sourceTitle = (e: SongEntry) =>
     e.source === 'builtin'
-      ? 'Built-in demo (practice stats are not kept)'
+      ? 'Built-in demo (your progress is not kept)'
       : e.author === 'claude'
         ? e.edited
           ? 'Written by Claude, edited by you'

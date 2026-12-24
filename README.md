@@ -22,7 +22,7 @@ Claude (Desktop / Code) ──MCP──▶ fretline-mcp ──files──▶ Fre
 **Player**
 
 - Tab rendering with a box around the notes to play now and a colour for each part of the song, in a **Page**, **Strip** or **Highway** view (**V** cycles them; powered by [alphaTab](https://alphatab.net)).
-- Multi-track playback: guitar, bass, drums, keys. The **Mix** popover (**X**) sets solo, mute, volume, pan, reverb and sound, and marks your own part (★) so **play along** (**P**) mutes it. **F** shows a fretboard under the score.
+- Multi-track playback: guitar, bass, drums, keys. The **Mix** popover (**X**) sets solo, mute, volume, pan, reverb and sound, and marks your own part (★) so **Mute me** (**P**) silences it. **F** shows a fretboard under the score.
 - Speed from 25 % to 200 % with no pitch change (it's synthesized from notes, not stretched audio).
 - Alternate tunings (Drop D, Drop C#, Eb, 7-string and others).
 - A section timeline under the score: click a section to go there and pick it for the loop.
@@ -30,11 +30,11 @@ Claude (Desktop / Code) ──MCP──▶ fretline-mcp ──files──▶ Fre
 
 **Practice**
 
-- A-B and section loops, count-in, metronome and a speed trainer (**T**) that raises the tempo pass by pass.
+- A-B and section loops, count-in, a click and a speed trainer (**T**) that raises the tempo pass by pass.
 - Loops never turn on by themselves: dragging across bars or clicking a section only picks it, and the Loop button (**L**, or **Loop <section>** in the palette) turns looping on. The speed trainer needs a loop that's already on.
 - Grade each loop pass good or bad (**G** / **B**).
-- Practice stats per song (**S**), a target BPM per song, and an optional daily minutes goal with a streak.
-- Focus (**F11**) fills the screen with the score and a minimal transport.
+- Progress per song (**S**), a target BPM per song, and an optional daily minutes goal with a streak.
+- Focus (**F11**) fills the screen with the score and only the controls.
 
 **Sounds**
 
@@ -97,7 +97,7 @@ Play along with a song and record your guitar in the app. Press **R** (or the **
 
 ### Backing tracks
 
-In **Tracks**, import your own audio (MP3, WAV, FLAC, OGG or M4A, up to 15 minutes and 200 MB per file) and line it up with the tab. It plays with the tab, your takes and the metronome.
+In **Tracks**, import your own audio (MP3, WAV, FLAC, OGG or M4A, up to 15 minutes and 200 MB per file) and line it up with the tab. It plays with the tab, your takes and the click.
 
 ### Shared songs, accounts and backup
 

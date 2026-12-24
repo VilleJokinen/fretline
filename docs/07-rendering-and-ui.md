@@ -16,7 +16,7 @@
 │ │       │ │                          [ Page ⌄ │ − 100 % + │ Focus ] │ │  view control
 │ └───────┘ └─────────────────────────────────────────────────────────┘ │
 │ [Intro][[ Verse 1  85 % ]][ Chorus 1  90 % ][ Verse 2 ][ Bridge ][ Solo ] │  section map, 58
-│ ▶ ■ [⟲ Verse 1, Looping bars 3–6] − 80 % + Trainer │ Pass 3 G B  ⏱ 🎚 🎧 Tracks 📊 │ 0:04 │  dock, 86
+│ ▶ ⏮ 0:07 / 0:53   [⟲ Verse 1][− 70 % +][Trainer]   Count-in Click Mute me  Mix Progress ● │  dock, 86
 └───────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -28,9 +28,12 @@
 
 - The section map draws the song's parts to scale in played time, each in its colour ([38](38-design.md#the-colours-of-song-parts)): in full what is looped or, without a loop, the part being played, the others quiet. With practice history a part shows its clean speed against its own full speed; that is read when the song opens and after each graded pass, and left out where the plan has no practice history. In a shared song an avatar stands where each bandmate's caret is. A song without parts is one grey block with a number every four bars. Clicking a section goes to it and picks one pass of it as the loop range; dragging across the bar picks that range of bars. The Loop button turns looping on and off (picking keeps it as it is). A frame shows the loop, a dashed one a range whose loop is switched off.
 - **What a part is called** is decided in one place (`partLabel` in song-core `sections.ts`, `sectionLabel` in the app): "Bridge", "Verse 2" for the second verse, "Riff ×4" for four times in a row, "Verse 1 (2)" where a number would read as another name. The map, the flags on the tab, the loop button, the Tracks ruler, tooltips, the search, the editor and what screen readers get all use it. **Its colour** comes from `theme/partColor.ts`, from all the names of the song at once (`app.partColors`).
-- The dock fits one line down to the desktop window minimum of 1024 × 640 px; below 1180 px it drops the long labels. See [Screen sizes](#screen-sizes) for narrower screens.
-- Focus (`F11`, once called practice mode, `practiceMode` in the code) hides the top bar, the song list, the view control and the dock's Tracks and stats buttons, leaving the score, the section map and the playback controls. In Focus `Esc` still only stops; `F11` or the Exit button leaves it. The desktop app uses the window's own fullscreen so `Esc` reaches the app; the browser build uses Keyboard Lock where available.
-- Tracks (mute, solo, volume, show in score, and ★ for the part you play) open from the dock's Tracks button (`X`) as a popover. Track settings are remembered per song. Play along mutes the ★ part.
+- **Dock** (`Transport.svelte`, its parts in `components/dock/`): play or pause, back to the start (what `Home` does), the time and the bar; then the loop, the speed and the trainer; then Count-in, Click and Mute me, Mix and Progress, and Record. Every button says in words what it is, and the loop and the trainer also what they are doing. Their widths are fixed, so nothing moves while the song plays or when another part is picked. The time is read four times a second.
+- **After a loop pass**, when grading is on (Settings → Practice), the loop's second line asks "How was pass 4?" and Again (`B`) and Good (`G`) stand in the trainer's place until one is pressed; the next pass asks about itself. A screen reader hears the question once. Focus asks in its own larger way, and a phone in its menu. How many passes there have been is in the loop button's tooltip and in Progress.
+- **While a take is recorded** in Play, Record becomes a red Stop with the take's length, with the input's level beside it, the time's second line says what is recorded, and the trainer, Mute me, Mix and Progress step aside (their keys still work). It is the only red thing on the screen. In Tracks the toolbar has that button, so the dock's stays grey. On a phone, whose dock has no Record, a strip over the tab has Stop.
+- The dock fits one line down to the desktop window minimum of 1024 × 640 px. Below 1280 px the trainer is a tile, first of the group on the right. See [Screen sizes](#screen-sizes) for narrower screens.
+- Focus (`F11`, once called practice mode, `practiceMode` in the code) hides the top bar, the song list, the view control and the dock's Mix, Progress and Record, leaving the score, the section map and the playback controls. In Focus `Esc` still only stops; `F11` or the Exit button leaves it. The desktop app uses the window's own fullscreen so `Esc` reaches the app; the browser build uses Keyboard Lock where available.
+- Mix (mute, solo, volume, show in score, and ★ for the part you play) opens from the dock (`X`) as a popover. Track settings are remembered per song. Mute me silences the ★ part.
 - Library tags are a Tags dropdown next to Sort; checked tags show as removable chips above the list.
 
 ## Screen sizes
@@ -40,9 +43,10 @@ The browser build is opened on tablets and phones. Nothing may be clipped or off
 | Screen | Layout |
 |---|---|
 | 1180 px and wider | As drawn above. |
-| Below 1180 px | The top bar and the rows at the bottom are lower (52, 50 and 74; a touch screen keeps its sizes). Songs and Share are icons, and the map shows names without numbers. |
-| Below 1100 px (tablets, small windows) | The song list is a drawer over the card. The dock wraps to a second row; Tracks opens as a sheet at the bottom. |
-| Phone (below 600 px wide, or at most 500 px high and below 1024 px wide) | Reduced player: score, section map, play, stop, loop and speed. Everything else is in the top bar's overflow menu. Editing is not available, and the menu says so. In landscape the section map and controls share one line. |
+| Below 1180 px | The top bar and the rows at the bottom are lower (52, 50 and 74; a touch screen keeps its sizes). Songs and Share are icons, the map shows names without numbers, and the total time goes. |
+| Below 1100 px (tablets, small windows) | The song list is a drawer over the card. Mix opens as a sheet at the bottom. Below 1024 px the loop says only "Bars 3–6". |
+| Below 900 px (a touch screen: below 1024 px) | The dock has two rows: play, loop and speed, then the tiles. |
+| Phone (below 600 px wide, or at most 500 px high and below 1024 px wide) | Reduced player: score, section map, play, back to the start, loop and speed. Everything else is in the top bar's overflow menu. Editing is not available, and the menu says so. In landscape the section map and controls share one line. |
 
 On touch screens (`pointer: coarse`) controls are at least 44 px; the blocks of the section map are 48 px high but only as wide as their share of the song.
 
@@ -85,7 +89,7 @@ The tab view must look good and be fast before any other view gets work.
    In the tab the colours apply to fret numbers (Settings → General → Views). The yellow, and the blue on the dark theme, would fail as text, so `tabStringColor` moves each colour toward the text colour only as far as needed to reach 4.5:1 against the page and every wash of a part's colour. This is the one place rule 2's 7:1 is relaxed (AA, not AAA), because the colour carries the string; turn the option off for 7:1 black or white numbers. The fretboard and highway draw the colours as fills and use them unchanged.
 
 9. **No motion that isn't information.** No decorative animations. Only the cursor, the scroll and the highway move.
-10. **Reduced motion** (Settings → General, or the system's "reduce motion" preference, which counts too) switches the Strip view from continuous scroll to page-flip: the score stays still until the cursor passes 90 % of the width, then the next page starts with it at 10 %. The page view's smooth scrolling and the Trainer's pulse stop as well. The highway moves by design (the notes are the information), so it is unaffected; use Page view for a still score.
+10. **Reduced motion** (Settings → General, or the system's "reduce motion" preference, which counts too) switches the Strip view from continuous scroll to page-flip: the score stays still until the cursor passes 90 % of the width, then the next page starts with it at 10 %. The page view's smooth scrolling stops as well. The highway moves by design (the notes are the information), so it is unaffected; use Page view for a still score.
 11. **Keyboard.** Space and Enter press a button the keyboard has moved to; after a mouse click Space plays, and on a section chip Space always plays (Enter picks the section). Escape closes a pop-up panel or the library drawer, leaving the focus on its button.
 12. **Accessibility checks.** `e2e/a11y.e2e.ts` runs axe-core (WCAG 2.1 A/AA) over the main screen, the fretboard and highway, and Settings in both themes, and checks the Tab order (a Skip to score link first, then top bar, library, score, transport), dialog focus and Esc, and the reduced-motion preference. The alphaTab score drawing is excluded: it is notation, not text.
 
@@ -136,20 +140,21 @@ On by default since 0.6.1; Settings → General → Editor turns it off (ADR-000
 |---|---|
 | `Space` | Play / pause |
 | `Esc` | Stop and return to start point |
+| `Home` | Back to the start of the loop, or of the song |
 | `L` | Toggle loop |
 | `[` / `]` | Loop start / end at current bar |
 | `←` / `→` | Previous / next bar |
 | `Shift+←` / `Shift+→` | Previous / next section |
 | `↑` / `↓` | Speed ±5 % |
 | `T` | Toggle speed trainer |
-| `C` / `M` | Count-in / metronome |
-| `P` | Mute my part(s) |
+| `C` / `M` | Count-in / Click (a tick on every beat) |
+| `P` | Mute me: the band plays without my part |
 | `1`–`8` / `Shift+1`–`8` | Solo / mute track |
 | `V` | Cycle views (Page ↔ Strip; highway comes with M5) |
 | `F` | Toggle fretboard panel |
-| `G` / `B` | Mark loop pass **G**ood / **B**ad (practice stats) |
-| `S` | Toggle practice stats panel |
-| `X` | Tracks popover |
+| `G` / `B` | Mark a loop pass Good / Again |
+| `S` | Progress |
+| `X` | Mix |
 | `Ctrl+K` | Command palette |
 | `F1` | Shortcut cheat sheet |
 | `E` | Edit mode (tab editor, if enabled) |

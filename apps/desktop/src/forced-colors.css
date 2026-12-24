@@ -52,6 +52,7 @@
   .option,
   .takes,
   .chip,
+  .speed[role='group'],
   .formats span,
   .inspector .mode,
   .warn-note,

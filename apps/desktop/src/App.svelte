@@ -62,9 +62,10 @@
   let menuOpen = $state(false);
   /** The Tracks view is there, not only on its way. */
   let tracksShown = $state(false);
-  const stripShown = $derived(!!app.rec && app.rec.status !== 'idle' && app.mode !== 'tracks');
-  const narrow = $derived(width < NARROW_WIDTH);
+    const narrow = $derived(width < NARROW_WIDTH);
   const phone = $derived(isPhone(width, height));
+  /** A phone's dock has no room for Record, which turns into Stop elsewhere: the strip has it there. */
+  const stripShown = $derived(phone && !!app.rec && app.rec.status !== 'idle' && app.mode !== 'tracks');
   const viewShown = $derived(!!app.score && !app.practiceMode && !phone);
   $effect(() => {
     app.smallScreen = phone;
@@ -273,7 +274,7 @@
   <!-- The live region is always there: one added together with its text often goes unread. -->
   <div class="toasts" role="status">
     {#if app.toast}
-      <div class="at-toast" class:over-strip={stripShown} class:over-view={viewShown}>
+      <div class="at-toast" class:over-view={viewShown}>
         <Toast action={app.toastAction?.label} onaction={() => app.runToastAction()}>{app.toast}</Toast>
       </div>
     {/if}
@@ -520,15 +521,6 @@
     .at-toast.over-view {
       max-width: 100%;
       margin-bottom: 56px;
-    }
-  }
-  /* Clear of the recording strip and its Stop button. */
-  .at-toast.over-strip {
-    margin-bottom: 56px;
-  }
-  @container (max-width: 1080px) {
-    .at-toast.over-strip.over-view {
-      margin-bottom: 112px;
     }
   }
   /* On a phone the thumb is at the bottom, so it comes from the top. */

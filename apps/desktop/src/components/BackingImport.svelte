@@ -52,7 +52,7 @@
 {:else if backing.available}
   <div class="card empty">
     <h2>Add a backing track</h2>
-    <p>Import a song, a stem or a loop you own, then line it up with this tab. It stays on your computer and plays with the tab, your takes and the metronome.</p>
+    <p>Import a song, a stem or a loop you own, then line it up with this tab. It stays on your computer and plays with the tab, your takes and the click.</p>
     <div class="formats" aria-label="Formats">
       {#each ['MP3', 'WAV', 'FLAC', 'OGG', 'M4A'] as f (f)}<span>{f}</span>{/each}
     </div>

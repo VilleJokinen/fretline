@@ -91,7 +91,7 @@
         class="star ghost"
         aria-pressed={t.mine}
         onclick={() => app.updateTrack(i, { mine: !t.mine })}
-        title="My part: play along mutes it"
+        title="My part: Mute me silences it"
         aria-label="{t.name} is my part"><Star on={t.mine} /></button
       >
       <span class="name" class:muted={t.mute || (app.myPartMuted && t.mine)}>
@@ -168,7 +168,7 @@
       </div>
     {/each}
   </div>
-  <p class="dim foot">The star marks your part; play along mutes it. 1–8 solo, Shift+1–8 mute. Sound, pan and reverb are kept with the song.</p>
+  <p class="dim foot">The star marks your part; Mute me silences it. 1–8 solo, Shift+1–8 mute. Sound, pan and reverb are kept with the song.</p>
 </div>
 
 <style>

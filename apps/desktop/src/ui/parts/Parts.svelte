@@ -4,6 +4,8 @@
   import { applyThemeCss, PART_COLORS } from '../../theme/theme.ts';
   import type { Theme } from '../../settings/settings.ts';
   import Avatar from '../Avatar.svelte';
+  import { partVar } from '../../theme/partColor.ts';
+  import Chip from '../Chip.svelte';
   import Button from '../Button.svelte';
   import ChoiceBar from '../ChoiceBar.svelte';
   import Field from '../Field.svelte';
@@ -29,6 +31,7 @@
   import Guitar from '../icons/Guitar.svelte';
   import HandTap from '../icons/HandTap.svelte';
   import MagnifyingGlass from '../icons/MagnifyingGlass.svelte';
+  import TrendUp from '../icons/TrendUp.svelte';
   import Metronome from '../icons/Metronome.svelte';
   import RecordDot from '../icons/Record.svelte';
   import Repeat from '../icons/Repeat.svelte';
@@ -148,6 +151,14 @@
       <Tile icon={RecordDot} record>Record</Tile>
       <Tile icon={Faders} disabled>Mix</Tile>
       <span class="lab end">on, rest, hover, focus, record, off</span>
+    </div>
+    <h4 class="next">Chips: what it is and what it is doing</h4>
+    <div class="r dock">
+      <Chip icon={Repeat} name="Verse 1" on paint={partVar('blue')}>Looping bars 3–6</Chip>
+      <Chip icon={Repeat} name="Verse 1 to Solo" on paint="ink">Looping bars 3–22</Chip>
+      <Chip icon={Repeat} name="Loop">Click a part above</Chip>
+      <Chip icon={TrendUp} name="Trainer" on>+5 % each 3 passes</Chip>
+      <Chip icon={TrendUp} name="Trainer" disabled>Off</Chip>
     </div>
     <h4 class="next">Sizes, on, working (press it)</h4>
     <div class="r">

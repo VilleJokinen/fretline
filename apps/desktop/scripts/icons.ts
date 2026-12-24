@@ -39,8 +39,8 @@ const PHOSPHOR: Record<'regular' | 'toggles' | 'fill' | 'bold', string[]> = {
     'users',
     'users-three',
   ],
-  toggles: ['chart-bar', 'eye', 'faders', 'hand-tap', 'headphones', 'metronome', 'star', 'timer'],
-  fill: ['pause', 'play', 'record', 'stop', 'warning'],
+  toggles: ['chart-line-up', 'eye', 'faders', 'hand-tap', 'metronome', 'speaker-slash', 'star', 'trend-up'],
+  fill: ['pause', 'play', 'record', 'skip-back', 'stop', 'warning'],
   bold: ['caret-down', 'caret-left', 'caret-right', 'check', 'dots-three-vertical', 'minus', 'plus', 'x'],
 };
 

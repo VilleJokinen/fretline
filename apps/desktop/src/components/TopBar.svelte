@@ -135,7 +135,7 @@
   {#if phone}
     <button class="ghost more" onclick={onMore} title="More" aria-label={askGrade ? 'More: grade the last pass' : recording ? 'More: recording' : 'More'}>
       <DotsThreeVertical size={20} />
-      {#if askGrade || recording}<span class="badge" class:recording></span>{/if}
+      {#if askGrade || recording}<span class="badge"></span>{/if}
     </button>
   {:else}
     <IconButton icon={GearSix} label="Settings" onclick={() => (app.settingsOpen = true)} />
@@ -295,9 +295,6 @@
     height: 8px;
     border-radius: 50%;
     background: var(--ink);
-  }
-  .badge.recording {
-    background: var(--record);
   }
   @media (max-width: 1179px) {
     .topbar {

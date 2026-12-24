@@ -12,7 +12,7 @@ Desktop app only (the browser version has no recording). One camera angle is opt
 2. Library → right-click **Glass Harbor** → **Make a copy to edit**, open it, **Ctrl+2** → **Info** → Artist: your band's name → Save. **Ctrl+1** back to Play.
 3. Press **R** to open **Tracks**. On the **Guitar** row press **●** to arm it. Open **Input…**: choose the interface and the channel your guitar is on; play a few notes and check the meter moves and the tuner reads right. Tune up.
 4. Still in **Input…**, run **Calibrate** if it has not been done on this PC, or set the input latency you know. A take that is late on camera undoes the whole message.
-5. Turn **Count-in** on (C, or the clock icon in Practice aids) and the **Metronome** off (it would end up in the screen recording).
+5. Turn **Count-in** on (C) and the **Click** off (it would end up in the screen recording).
 6. Do a practice take, listen back, delete it (take inspector → Delete). Record the real one only when the practice take sat on the beat.
 7. Press **R** to go back to Play. Leave the cursor at bar 1.
 

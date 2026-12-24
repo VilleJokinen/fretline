@@ -81,7 +81,7 @@ Today click loops the section, drag sets a range, and there is no rename or repe
 
 ### 5. Tracks and mixer (A) — `Tracks.svelte`, `TrackSetupDialog.svelte`
 
-Rows in the Tracks popover and track names in the score gutter: Solo, Mute, Star as my part (play-along mutes it), Show in score, Sound ▸ (tones list), Volume… (no pan exists anywhere; **missing**, not proposed here), Tuning/Capo…, Rename…, Edit this track (when editor is on), Remove track. Solo/mute are digit shortcuts but invisible; the menu shows them.
+Rows in the Mix popover and track names in the score gutter: Solo, Mute, Star as my part (Mute me silences it), Show in score, Sound ▸ (tones list), Volume… (no pan exists anywhere; **missing**, not proposed here), Tuning/Capo…, Rename…, Edit this track (when editor is on), Remove track. Solo/mute are digit shortcuts but invisible; the menu shows them.
 
 ### 6. Takes (A) — `RecordPanel.svelte`, `recording/session.svelte.ts`
 
@@ -98,7 +98,7 @@ Only shown with Settings > Experimental on. Take menu already carries Transcribe
 ### 9. Global and chrome (B)
 
 - Top bar title: Song info…, History…, Copy title, Reveal in folder.
-- Transport buttons (loop, count-in, metronome): Loop ▸ Clear loop / Loop count; Count-in ▸ first pass / every pass (`practice.loopCountIn`); Metronome ▸ volume. Right-click here is a nice discovery path for settings that currently live only in Settings.
+- Dock buttons (loop, Count-in, Click): Loop ▸ Clear loop / Loop count; Count-in ▸ first pass / every pass (`practice.loopCountIn`); Click ▸ volume. Right-click here is a nice discovery path for settings that currently live only in Settings.
 - Toast: no menu.
 - Empty app area: nothing (native menu suppressed only where we own a menu, see below).
 

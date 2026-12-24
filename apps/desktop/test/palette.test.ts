@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { rankPalette, type PaletteItem } from '../src/palette/palette.ts';
 
 const items: PaletteItem[] = [
-  { kind: 'action', id: 'metronome', label: 'Metronome', hint: 'M' },
+  { kind: 'action', id: 'metronome', label: 'Click', hint: 'M', also: 'metronome' },
   { kind: 'action', id: 'loopToggle', label: 'Toggle loop', hint: 'L' },
   { kind: 'song', id: 's1', label: 'Open Low Tide Chug' },
   { kind: 'song', id: 's2', label: 'Open Seven Locks' },

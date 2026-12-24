@@ -286,6 +286,11 @@ export class RecordSession {
     return this.app.settings.recording.offsets[this.deviceKey] ?? 0;
   }
 
+  /** How long the take being recorded is, in ms of the song. Not reactive: ask again. */
+  get takeMs(): number {
+    return this.run && this.status === 'recording' ? Math.max(0, this.app.clock.now() - this.run.playFromMs) : 0;
+  }
+
   // ── Panel and input ──────────────────────────────────────────────────
 
   async setOpen(open: boolean): Promise<void> {

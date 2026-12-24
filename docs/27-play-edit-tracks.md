@@ -36,7 +36,7 @@ Ville: if you've seen behaviour that isn't in this list, tell me and I'll add an
 | Main area | Score (Page / Strip / Highway), fretboard | Score of one track (Page / Strip), edit toolbar, inspector | Timeline: ruler, sections, loop, track rows with takes, audio clips, inspector |
 | Tracks shown | Play's own set (Show in score) | The edited track only | All, as rows |
 | Click on score | Seek, notes | Caret | (no score) |
-| Transport | Full: loop, speed, trainer, metronome, **Record** | Play from caret, stop, metronome, speed | Full, minus trainer; Record |
+| Dock | Full: loop, speed, trainer, Click, **Record** | Play from caret, Click, speed | Full, minus trainer; Record |
 | Focus (F11) | Yes | Switches to Play first | Switches to Play first |
 | Undo (Ctrl+Z) | Claude-change toast only | Song edits (as today) | Audio edits (offsets, trims, takes) |
 | Phone / small screen | Yes | Hidden (as today) | Read-only list (mixer + active take) |
@@ -69,7 +69,7 @@ Today's Backing view, grown:
 - **Toolbar:** *Import audio…*, *Record* (armed track), *Input…* popover (device, channel, level meter, latency offset and *Calibrate…*, tuner), zoom, snap, export stems/mix.
 - Drop audio anywhere in the app: it lands in Tracks as a clip (as now).
 
-**Recording.** You need the score in front of you while you record, so Record stays reachable from **Play**: the transport's Record button (Shift+R) records the armed track while the score plays, with the count-in and punch-in as today. A small strip above the transport shows the level and *Recording · Lead · take 4*. The take then shows up in Tracks. The side Record panel is removed; its setup moves to the Input popover, its take list to Tracks. `R` opens Tracks; Shift+R records from Play or Tracks.
+**Recording.** You need the score in front of you while you record, so Record stays reachable from **Play**: the dock's Record button (Shift+R) records the armed track while the score plays, with the count-in and punch-in as today. Its place in the dock then has **Stop** with the take's length, and the level beside it. The take then shows up in Tracks. The side Record panel is removed; its setup moves to the Input popover, its take list to Tracks. `R` opens Tracks; Shift+R records from Play or Tracks.
 
 **Mixer.** Full mixer controls live in Tracks. Play keeps a compact **Mix** popover (mute, solo, volume, *Show in score*, ★) for quick changes mid-practice, renamed from *Tracks* so it doesn't clash with the tab. Pan, reverb, sound and take choice are Tracks only.
 

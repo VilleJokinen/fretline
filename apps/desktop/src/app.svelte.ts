@@ -196,7 +196,7 @@ export interface MixerTrack {
   mute: boolean;
   solo: boolean;
   volume: number;
-  /** Part of "my part" (muted by P in play-along mode). */
+  /** Part of "my part" (muted by P, Mute me). */
   mine: boolean;
   /** Drawn in the score. */
   shown: boolean;
@@ -1223,7 +1223,7 @@ export class App {
     }
     if (cmd.metronome !== undefined && cmd.metronome !== this.settings.practice.metronome) {
       this.toggleMetronome();
-      said.push(cmd.metronome ? 'metronome on' : 'metronome off');
+      said.push(cmd.metronome ? 'click on' : 'click off');
     }
     if (cmd.countIn !== undefined && cmd.countIn !== this.settings.practice.countIn) {
       this.toggleCountIn();
@@ -2721,7 +2721,7 @@ export class App {
     this.lastGrade = this.recorder.lastGrade;
   }
 
-  // ── Count-in / metronome ───────────────────────────────────────────────
+  // ── Count-in / click (metronome) ───────────────────────────────────────────────
 
   toggleCountIn(): void {
     this.updateSettings((s) => (s.practice.countIn = !s.practice.countIn));

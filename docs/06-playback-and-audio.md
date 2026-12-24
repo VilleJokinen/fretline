@@ -139,13 +139,13 @@ The reference user plays through a multi-effects unit that is also the PC's USB 
 |---|---|
 | Play / pause | `Space`. Resumes from cursor |
 | Count-in | Toggle `C`. 1 bar at current speed, before play and before each loop pass (configurable: first pass only / every pass) |
-| Metronome | Toggle `M`. Click on beats, accent on downbeat, own volume |
+| Click | Toggle `M` (the metronome). A tick on every beat, accent on downbeat, own volume |
 | Speed | `↑`/`↓` ±5 %, `Shift+↑/↓` ±1 %. Range 25–200 %. Shown as % and effective BPM |
-| Loop | Select bars first (drag in the tab or on the progress bar, click a section, or `[` / `]` at the cursor bar), then `L` or the Loop button turns looping on and off. Selecting never turns looping on by itself, and neither do the speed trainer or Claude's `open_song` |
-| Seek | `←`/`→` previous/next bar; `Shift+←/→` previous/next section; `Home` to start |
+| Loop | Select bars first (drag in the tab or on the progress bar, click a part, or `[` / `]` at the cursor bar), then `L` or the Loop button turns looping on and off. Selecting never turns looping on by itself, and neither do the speed trainer or Claude's `open_song` |
+| Seek | `←`/`→` previous/next bar; `Shift+←/→` previous/next section; `Home` or the button beside Play goes back to the start of the loop, or of the song without one |
 | Mixer | Per track: mute, solo, volume. `1`–`8` solo track N, `Shift+1–8` mute |
-| My part | `P` toggles muting all `lead`/`rhythm` tracks (play-along mode) |
-| Return-to-start | On stop, cursor returns to where playback started (configurable) |
+| Mute me | `P` toggles muting your own part (★ in Mix; at first all `lead`/`rhythm` tracks), so the band plays without it |
+| Stop | `Esc` stops. The cursor returns to where playback started (configurable) |
 
 ## Loop edge cases
 

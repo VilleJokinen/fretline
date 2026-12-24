@@ -38,8 +38,8 @@
   }
 </script>
 
-{#snippet toggle(label: string, on: boolean, flip: () => void, disabled: boolean = false)}
-  <button class="item" class:on aria-pressed={on} onclick={flip} {disabled}>
+{#snippet toggle(label: string, on: boolean, flip: () => void, disabled: boolean = false, was?: string)}
+  <button class="item" class:on aria-pressed={on} aria-label={was && `${label}, ${was}`} onclick={flip} {disabled}>
     <span>{label}</span><span class="state">{on ? 'On' : 'Off'}</span>
   </button>
 {/snippet}
@@ -68,8 +68,8 @@
 
     <div class="list">
       {@render toggle('Count-in', app.settings.practice.countIn, () => app.toggleCountIn())}
-      {@render toggle('Metronome', app.settings.practice.metronome, () => app.toggleMetronome())}
-      {@render toggle('Play along (mute my part)', app.myPartMuted, () => app.toggleMyPart())}
+      {@render toggle('Click', app.settings.practice.metronome, () => app.toggleMetronome(), false, 'metronome')}
+      {@render toggle('Mute me', app.myPartMuted, () => app.toggleMyPart(), false, 'play along')}
       {@render toggle('Speed trainer', !!app.trainer, () => app.toggleTrainer(), !app.score)}
       {@render toggle('Fretboard', app.settings.display.fretboard, () => app.run('fretboard'))}
     </div>
@@ -83,10 +83,10 @@
       {#if app.mixer.length}
         <button class="item" onclick={() => go(() => (app.tracksOpen = true))}><span>Mix</span></button>
       {/if}
-      <button class="item" onclick={() => go(() => app.run('stats'))}><span>Practice stats</span></button>
+      <button class="item" aria-label="Progress, practice stats" onclick={() => go(() => app.run('stats'))}><span>Progress</span></button>
       {#if app.rec}
         <button class="item" onclick={() => go(() => void app.toggleRecording())}>
-          <span>{app.rec.status === 'recording' ? 'Stop recording' : 'Record a take'}</span>{#if app.rec.status === 'recording'}<span class="state live">Recording</span>{/if}
+          <span>{app.rec.status === 'recording' ? 'Stop recording' : 'Record a take'}</span>{#if app.rec.status === 'recording'}<span class="state">Recording</span>{/if}
         </button>
         {#if takes}
           <button class="item" onclick={() => go(() => (app.takesOpen = true))}><span>Takes</span><span class="state">{takes}</span></button>
@@ -149,9 +149,6 @@
   .item.on .state {
     color: var(--ink);
     font-weight: 600;
-  }
-  .state.live {
-    color: var(--record);
   }
   .item.edit:disabled {
     opacity: 1;
