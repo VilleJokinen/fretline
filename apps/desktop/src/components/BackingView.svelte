@@ -22,8 +22,6 @@
   import { gridError, snapOffset, type SnapMode } from '../backing/align.ts';
   import ArrowClockwise from '../ui/icons/ArrowClockwise.svelte';
   import ArrowCounterClockwise from '../ui/icons/ArrowCounterClockwise.svelte';
-  import CaretDown from '../ui/icons/CaretDown.svelte';
-  import CaretRight from '../ui/icons/CaretRight.svelte';
   import RecordDot from '../ui/icons/Record.svelte';
   import Stop from '../ui/icons/Stop.svelte';
 
@@ -738,7 +736,7 @@
                     class="ms more"
                     aria-expanded={!!expanded[t.index]}
                     title={expanded[t.index] ? 'Show only the take that plays' : 'Show every take of this track'}
-                    onclick={() => (expanded = { ...expanded, [t.index]: !expanded[t.index] })}>{n} takes {#if expanded[t.index]}<CaretDown size={9} />{:else}<CaretRight size={9} />{/if}</button
+                    onclick={() => (expanded = { ...expanded, [t.index]: !expanded[t.index] })}>{n} takes {expanded[t.index] ? '▾' : '▸'}</button
                   >
                 {/if}
               {:else}

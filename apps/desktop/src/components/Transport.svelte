@@ -317,6 +317,9 @@
   .play:hover:not(:disabled) {
     background: var(--ink-hover);
   }
+  .speed .ghost {
+    padding: 5px 8px;
+  }
   .value {
     min-width: 96px;
     text-align: center;

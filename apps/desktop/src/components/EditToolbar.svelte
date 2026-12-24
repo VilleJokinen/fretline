@@ -5,8 +5,6 @@
   import BendPicker from './BendPicker.svelte';
   import ArrowClockwise from '../ui/icons/ArrowClockwise.svelte';
   import ArrowCounterClockwise from '../ui/icons/ArrowCounterClockwise.svelte';
-  import Check from '../ui/icons/Check.svelte';
-  import Warning from '../ui/icons/Warning.svelte';
 
   let { app }: { app: App } = $props();
   const info = $derived(app.editInfo);
@@ -252,7 +250,7 @@
         disabled={!warnings.length}
         onmousedown={keep}
         onclick={() => (app.diagnosticsOpen = !app.diagnosticsOpen)}
-        >{#if warnings.length}<Warning size={14} /> {warnings.length} warning{warnings.length === 1 ? '' : 's'}{:else}<Check size={13} /> No warnings{/if}</button
+        >{warnings.length ? `⚠ ${warnings.length} warning${warnings.length === 1 ? '' : 's'}` : '✓ No warnings'}</button
       >
       {#if app.diagnosticsOpen && warnings.length}
         <ul class="diag-list float" aria-label="Warnings">
