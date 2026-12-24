@@ -67,7 +67,7 @@ test.describe('on a phone', () => {
     await library.getByRole('button', { name: 'Open a demo song' }).click();
     await expect(library).toHaveCount(0);
     await ready(page);
-    await expect(hint(page)).toContainText('tap a section');
+    await expect(hint(page)).toContainText('tap a part');
     await page.getByRole('button', { name: /^Pick Verse 1/ }).click();
     await expect(hint(page)).toContainText('press Loop, then play');
     await page.getByTitle(/^Toggle loop/).click();
