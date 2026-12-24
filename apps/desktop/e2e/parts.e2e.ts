@@ -183,15 +183,20 @@ test('flags keep off the bend labels and off each other, and the box holds the n
     const bends = [...document.querySelectorAll('.scroller svg text')]
       .filter((t) => t.textContent === 'full')
       .map((t) => t.getBoundingClientRect());
-    const over = (a: DOMRect, b: DOMRect) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+    // A line of text has room above and below its letters: two lines right under each other meet a little.
+    const over = (a: DOMRect, b: DOMRect) => a.left < b.right && a.right > b.left && a.top + 3 < b.bottom && a.bottom > b.top + 3;
     return {
       bends: bends.length,
-      over: boxes.filter((f, i) => bends.some((b) => over(f, b)) || boxes.some((g, j) => j > i && over(f, g))).length,
+      over: boxes.flatMap((f, i) => {
+        const at = (r: DOMRect) => [r.left, r.top, r.width, r.height].map(Math.round).join(' ');
+        const others = [...bends, ...boxes.slice(i + 1)].filter((o) => over(f, o));
+        return others.map((o) => `${document.querySelectorAll('.flag')[i]!.textContent} at ${at(f)} is over ${at(o)}`);
+      }),
       cut: [...document.querySelectorAll<HTMLElement>('.flag')].filter((f) => f.scrollWidth > f.clientWidth).map((f) => f.textContent),
     };
   });
   expect(hits.bends).toBeGreaterThan(1);
-  expect(hits).toMatchObject({ over: 0, cut: [] });
+  expect(hits).toMatchObject({ over: [], cut: [] });
 
   // From above the palm mute line to below the beams, which end 26 px under the staff.
   const reach = await app<number[]>(
