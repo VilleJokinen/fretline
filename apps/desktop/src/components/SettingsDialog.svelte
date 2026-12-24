@@ -1470,8 +1470,12 @@
     }
     .card.app,
     .card .head,
+    .sound,
     .inline {
       flex-wrap: wrap;
+    }
+    .sound .name {
+      flex-basis: 160px;
     }
     .calibrate {
       flex-direction: column;

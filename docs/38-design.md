@@ -155,6 +155,10 @@ All in `src/ui/`. A screen puts these together and adds only layout. If a screen
 
 A side panel is 344 wide, 316 in Edit and Tracks. Only one at a time. A window never opens a second window: it changes its content.
 
+**A window** has no edge, and a `scrim` (black at 50 %) behind it. The heading and the buttons stay while the content scrolls. The main button is at the bottom right, with Cancel or Not now as a plain button beside it. It has a × only when it has no buttons at the bottom. The focus goes to the first control, or to the field or button that most people came for, and back to what opened the window when it closes. The command palette and Settings have the same surface, with a layout of their own. On a phone the player's menu and the takes lie at the bottom edge and close with a tap above them too.
+
+**One chosen among several** (a sound, a file type, an input) is on: `key2` fill and ink text, no edge.
+
 **A button's states**
 
 | | |
@@ -164,6 +168,7 @@ A side panel is 344 wide, 316 in Edit and Tracks. Only one at a time. A window n
 | Pressed | The same as pointer over, no movement |
 | On | `key2` fill, filled icon, ink word, and a 22 × 3 ink bar at a tile's lower edge |
 | Can't be used | 42 % opacity. In a menu full strength `dim`, with the reason in words at the end of the row. |
+| On, and can't be pressed | 80 % opacity, for a button and a switch: it still has to be read, as "Synth" on a track without takes |
 | Working | The word changes ("Saving", "Exporting 40 %"), the width stays, a second press does nothing |
 
 **Messages**
@@ -180,7 +185,7 @@ Phosphor (open licence): regular at rest, filled when on, bold under 16 px. 17 p
 
 ## Motion
 
-Only motion that tells something: the beat box, the scroll, a panel that slides from the side it lives on (160 ms), a menu that appears (120 ms). Nothing bounces, pulses or loads in one by one. With reduced motion on, panels and menus appear at once.
+Only motion that tells something: the beat box, the scroll, a panel that slides from the side it lives on (160 ms), a menu that appears (120 ms). Nothing bounces, pulses or loads in one by one. With reduced motion on, in the system or in Settings, panels and menus appear at once (`data-still` on the root element).
 
 ## Words
 

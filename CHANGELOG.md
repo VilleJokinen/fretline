@@ -53,7 +53,8 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Changed
 
-- A calmer look: black, white and grey instead of orange, and one typeface, Schibsted Grotesk, in the app and in the tab. Buttons, sliders, fields and menus have one form, with one set of icons. Every button is where it was, with the same name and key. The smallest texts are bigger.
+- A calmer look: black, white and grey instead of orange, and one typeface, Schibsted Grotesk, in the app and in the tab. Buttons, sliders, fields, menus and windows have one form, with one set of icons. Every button is where it was, with the same name and key. The smallest texts are bigger. In a window the heading and the buttons stay in place while the rest scrolls.
+- Settings opens with the keyboard on the section that is open.
 - Importing a song file over 32 MB is refused with a message, the same limit as for the song inside a `.fretline` file.
 - Importing a Guitar Pro or MusicXML file that unpacks to more than 128 MB is refused with a message.
 - Browser version: a content security policy now limits what the page may load and run.

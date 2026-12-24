@@ -43,8 +43,18 @@
 
   const id = $props.id();
   let dialog: HTMLDialogElement;
+  let body: HTMLElement | undefined = $state();
+  let textOnly = $state(false);
   $effect(() => {
-    if (open && !dialog.open) dialog.showModal();
+    if (open && !dialog.open) {
+      dialog.showModal();
+      if (!body) return;
+      const control = body.querySelector<HTMLElement>(':is(button, input, select, textarea, summary):not(:disabled), a[href]');
+      // Only text: the keyboard can scroll it.
+      textOnly = !control && body.scrollHeight > body.clientHeight;
+      // Browsers that do that by themselves give it the focus also when there are controls in it: they come first.
+      if (control && document.activeElement === body) control.focus();
+    }
     if (!open && dialog.open) dialog.close();
   });
 
@@ -82,7 +92,8 @@
       {@render aside?.()}
       {#if !buttons}<IconButton icon={X} label="Close" onclick={onclose} />{/if}
     </header>
-    <div class="body">{@render children()}</div>
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+    <div class="body" tabindex={textOnly ? 0 : undefined} bind:this={body}>{@render children()}</div>
     {#if buttons}<footer>{@render buttons()}</footer>{/if}
   {/if}
 </dialog>
@@ -98,11 +109,11 @@
     background: var(--page);
     color: var(--ink);
     box-shadow: var(--shadow);
+    flex-direction: column;
     overflow: hidden;
   }
   .window[open] {
     display: flex;
-    flex-direction: column;
   }
   .window::backdrop {
     background: var(--scrim);
@@ -145,6 +156,9 @@
     overscroll-behavior: contain;
     padding: 6px 22px 22px;
   }
+  .body:not(:last-child) {
+    padding-bottom: 10px;
+  }
   footer {
     display: flex;
     flex: none;
@@ -152,7 +166,7 @@
     align-items: center;
     justify-content: flex-end;
     gap: 8px;
-    padding: 0 22px 20px;
+    padding: 12px 22px 20px;
   }
   /* A long word, or large text: a second line instead of a button wider than the window. */
   footer :global(button) {
@@ -160,6 +174,10 @@
     min-height: 36px;
     max-width: 100%;
     white-space: normal;
+  }
+  .body:focus-visible {
+    outline-offset: -3px;
+    border-radius: 18px;
   }
   .sheet header {
     padding: 8px 8px 4px 16px;
