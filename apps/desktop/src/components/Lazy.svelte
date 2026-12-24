@@ -14,6 +14,7 @@
   // `undo` takes back what turned it on: when it can't be loaded, so that the same button tries again.
   import { untrack, type Component } from 'svelte';
   import type { App } from '../app.svelte.ts';
+  import { loadable } from '../platform/chunks.ts';
 
   let {
     when,
@@ -48,7 +49,7 @@
   function open() {
     if (started || Loaded) return;
     started = true;
-    load().then(
+    loadable(load).then(
       (m) => (Loaded = m.default),
       (e: unknown) => {
         started = false;
@@ -56,9 +57,8 @@
         if (!when) return;
         console.error('failed to load a component', e);
         undo?.();
-        // Offline: the same button fetches it once the connection is back. If the browser version was updated since this
-        // page opened, the file is gone and only a reload helps (edits are kept: `stashUnsaved`), as in a browser that
-        // remembers a failed import.
+        // The same button fetches it once the connection is back (platform/chunks.ts). If the browser version was updated
+        // since this page opened, the file is gone and only a reload helps (edits are kept: `stashUnsaved`).
         const why = navigator.onLine
           ? 'Couldn’t open that. Check your connection and try again, or reload the page.'
           : 'You’re offline, and this browser doesn’t have that part yet. Connect to the internet, then try again.';
@@ -90,10 +90,12 @@
   $effect(() => {
     if (!soon) return;
     // One that fails here is tried again, and reported, when it is opened.
-    void quiet.then(load).then(
-      (m) => (Loaded ??= m.default),
-      () => {},
-    );
+    void quiet
+      .then(() => loadable(load))
+      .then(
+        (m) => (Loaded ??= m.default),
+        () => {},
+      );
   });
 </script>
 

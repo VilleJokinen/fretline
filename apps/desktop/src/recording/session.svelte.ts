@@ -2,6 +2,7 @@
  * Recording takes over the open song (docs/16): the Record panel's state, the
  * recording run, the song's takes and which of them replace synth parts.
  */
+import { loadable } from '../platform/chunks.ts';
 import { describeInputError } from './webInput.ts';
 import type { App } from '../app.svelte.ts';
 import { tickToMs } from '../player/timeline.ts';
@@ -1084,7 +1085,7 @@ export class RecordSession {
       }
       await new Promise((r) => setTimeout(r, 30));
       let input = this.transcribeInput(index, take, samples);
-      const lib = await import('./transcribe.ts');
+      const lib = await loadable(() => import('./transcribe.ts'));
       const act = await lib.takeActivations(input);
       if (id !== this.songId) return;
       // Checked against the tab even when the guide is off: a tuned-down guitar is worth knowing.

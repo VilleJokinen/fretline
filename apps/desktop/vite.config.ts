@@ -165,8 +165,50 @@ function webCsp(): Plugin {
   };
 }
 
+/**
+ * Browser build: a part of the app that didn't load can be asked for again (src/platform/chunks.ts). Vite puts a helper
+ * around every `import()`, which knows the files it needs; this puts `arrived` in front of it. Not in the desktop app,
+ * whose files are on the disk.
+ */
+function retryableImports(): Plugin {
+  let wrapped = false;
+  return {
+    name: 'fretline-retryable-imports',
+    apply: 'build',
+    transform(code, id) {
+      if (id !== '\0vite/preload-helper.js' || process.env.TAURI_ENV_PLATFORM) return;
+      const name = 'export const __vitePreload =';
+      if (!code.includes(name)) return;
+      wrapped = true;
+      const chunks = JSON.stringify(join(import.meta.dirname, 'src/platform/chunks.ts').replaceAll('\\', '/'));
+      return {
+        code: `import { arrived } from ${chunks};
+${code.replace(name, 'const preload =')}
+export const __vitePreload = (load, files, importer) => {
+  const first = arrived(files);
+  return first ? first.then(() => preload(load, files, importer)) : preload(load, files, importer);
+};`,
+        map: null,
+      };
+    },
+    generateBundle() {
+      if (!wrapped && !process.env.TAURI_ENV_PLATFORM)
+        this.error("Vite's preload helper has changed: retryableImports in vite.config.ts no longer finds it.");
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [svelte(), alphaTab({ assetOutputDir: false }), alphaTabAssets(), ortAssets(), thirdPartyNotices(), offlineList(), webCsp()],
+  plugins: [
+    svelte(),
+    alphaTab({ assetOutputDir: false }),
+    alphaTabAssets(),
+    ortAssets(),
+    thirdPartyNotices(),
+    offlineList(),
+    retryableImports(),
+    webCsp(),
+  ],
   // Tauri expects a fixed port and doesn't want the screen cleared.
   clearScreen: false,
   server: { port: Number(process.env.PORT) || 5181, strictPort: true, fs: { allow: ['../..'] } },

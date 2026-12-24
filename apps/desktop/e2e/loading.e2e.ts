@@ -67,7 +67,8 @@ test('a menu that comes after a click elsewhere stays away', async ({ page }) =>
 
 test('what can’t be loaded says so, and the same button works once the connection is back', async ({ page }) => {
   let offline = true;
-  await page.route(/assets\/(panels|SettingsDialog|BackingView)-.*\.js/, (route) => (offline ? route.abort() : route.continue()));
+  // Window: a file that others import. A browser may remember that one too when it fails (platform/chunks.ts).
+  await page.route(/assets\/(panels|SettingsDialog|BackingView|Window)-.*\.js/, (route) => (offline ? route.abort() : route.continue()));
   await open(page);
   const toast = page.locator('.toast');
   const said = async () => {
