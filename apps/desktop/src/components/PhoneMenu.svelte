@@ -29,7 +29,7 @@
   ];
   const takes = $derived(app.mixer.reduce((n, t) => n + (app.rec?.takesOf(t.index).length ?? 0), 0));
   const grading = $derived(!!app.loop?.enabled && app.recordsStats && app.settings.practice.grading);
-  const title = $derived(app.score?.title || app.current?.title || PRODUCT_NAME);
+  const title = $derived(app.songTitle || PRODUCT_NAME);
 
   /** Close the sheet first, so whatever opens next isn't behind it. */
   function go(fn: () => void) {

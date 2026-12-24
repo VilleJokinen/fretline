@@ -382,6 +382,8 @@
   // The card got wider or narrower, so the bars wrap elsewhere: the row that was at the top stays there, by its first bar.
   // That bar is kept until someone scrolls, so that opening and closing the song list ends where it began.
   let topBar: { bar: number; above: number } | null = null;
+  /** Measured only when it changes: reading it after a drawing would lay the whole score out. */
+  let width = 0;
   let drawnWidth = 0;
   let placedAt = -1;
   /** The row of the bar being played. A new one is scrolled to. */
@@ -394,7 +396,8 @@
 
   /** The width changed and the old drawing is still there. */
   function beforeRewrap() {
-    if (horizontal || !drawnWidth || scroller.clientWidth === drawnWidth) return;
+    width = scroller.clientWidth;
+    if (horizontal || !drawnWidth || width === drawnWidth) return;
     const row = playedRow();
     followed = !!row && inSight(row);
     if (topBar) return;
@@ -407,8 +410,8 @@
     }
   }
   function afterRewrap() {
-    const rewrapped = !!drawnWidth && scroller.clientWidth !== drawnWidth;
-    drawnWidth = scroller.clientWidth;
+    const rewrapped = !!drawnWidth && width !== drawnWidth;
+    drawnWidth = width;
     const sys = rewrapped && !horizontal && topBar ? app.player?.barBounds(topBar.bar)?.system : undefined;
     if (!sys) return;
     scroller.scrollTop = Math.max(0, sys.y + topBar!.above);
@@ -419,7 +422,7 @@
   }
   function onScroll() {
     // The new drawing can be shorter for a moment, which scrolls too.
-    if (scroller.clientWidth === drawnWidth && Math.abs(scroller.scrollTop - placedAt) >= 1) topBar = null;
+    if (width === drawnWidth && Math.abs(scroller.scrollTop - placedAt) >= 1) topBar = null;
   }
   $effect(() => {
     void app.opens;
