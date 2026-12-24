@@ -11,6 +11,8 @@ export type TriggerOptions = {
 
 const LONG_PRESS_MS = 500;
 const MOVE_TOLERANCE = 10;
+/** Touches an inner element waits on already. */
+const claimed = new WeakSet<Event>();
 
 /**
  * Svelte action: opens a context menu on right-click, the Menu key / Shift+F10 (anchored at the
@@ -51,7 +53,8 @@ export function contextMenu(node: HTMLElement, options: TriggerOptions) {
     timer = undefined;
   }
   function onDown(e: PointerEvent) {
-    if (e.pointerType !== 'touch' || !e.isPrimary) return;
+    if (e.pointerType !== 'touch' || !e.isPrimary || claimed.has(e) || keepsNativeMenu(e.target)) return;
+    claimed.add(e);
     longPressed = false;
     start = { x: e.clientX, y: e.clientY };
     cancel();

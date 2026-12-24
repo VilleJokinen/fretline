@@ -16,15 +16,15 @@ export async function focusNextStep(dialog: HTMLElement | null | undefined): Pro
 /** Whether a key was the last thing used, not the mouse or a finger. */
 let keyboard = false;
 
-/** The score, where Skip to score goes too: playing and editing keys work from there. */
+/** The page on screen, or else the score, where Skip to score goes too: playing and editing keys work from there. */
 export function focusScore(): void {
-  const score = document.getElementById('score');
+  const score = document.getElementById('page') ?? document.getElementById('score');
   // The browser would draw a ring around it even if no key was ever pressed.
   score?.toggleAttribute('data-quiet', !keyboard);
   score?.focus({ preventScroll: true });
 }
 
-/** After a dialog closed and what opened it is gone: the score. */
+/** After a dialog closed and what opened it is gone: the page or the score. */
 export function focusAfterDialog(): void {
   setTimeout(() => {
     if (nowhere() && !document.querySelector('dialog[open]')) focusScore();

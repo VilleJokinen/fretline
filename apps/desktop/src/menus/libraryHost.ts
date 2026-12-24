@@ -1,11 +1,12 @@
 import type { App } from '../app.svelte.ts';
+import type { SongEntry } from '../library/library.ts';
 import type { LibraryMenuHost } from './library.ts';
 
-/** The songs' menus wired to the app. Renaming and "Leave?" happen where the menu was opened: a row of the list, or the top bar. */
-export function libraryMenuHost(app: App, local: Pick<LibraryMenuHost, 'startRename' | 'askLeave'>): LibraryMenuHost {
+/** The songs' menus wired to the app. Renaming happens where the menu was opened: a row of a list, or the top bar. `home`: the order is that of Home's list. */
+export function libraryMenuHost(app: App, startRename: (e: SongEntry) => void, home = false): LibraryMenuHost {
   return {
-    ...local,
-    open: (e) => app.open(e),
+    startRename,
+    open: (e) => app.openSong(e),
     removeSong: (e) => app.removeSong(e),
     openShare: app.library.saveBundle ? (e) => app.openShare(e) : undefined,
     openExport: app.library.saveExport ? (e) => app.openExport(e) : undefined,
@@ -27,6 +28,15 @@ export function libraryMenuHost(app: App, local: Pick<LibraryMenuHost, 'startRen
     reveal: app.library.reveal ? (e) => app.library.reveal!(e.id) : undefined,
     invite: (e) => app.shared.invite(e.id),
     copyShared: (e) => app.shared.copy(e.id),
+    leave: (e) => app.shared.leave(e.id),
+    leaveWords: (e) => {
+      const songs = app.shared.roomSize(e.id);
+      return app.shared.byId(e.id)?.role === 'owner'
+        ? 'Delete it for everyone'
+        : songs > 1
+          ? `Leave the band (${songs} songs)`
+          : 'Leave it';
+    },
     pickFile: () => app.pickFile(),
     backup: app.backup
       ? () => {
@@ -36,9 +46,9 @@ export function libraryMenuHost(app: App, local: Pick<LibraryMenuHost, 'startRen
       : undefined,
     newSong: app.settings.display.tabEditor ? () => app.run('newSong') : undefined,
     get sort() {
-      return app.settings.library.sort;
+      return home ? app.settings.library.homeSort : app.settings.library.sort;
     },
-    setSort: (s) => app.setLibrarySort(s),
+    setSort: (s) => (home ? app.updateSettings((st) => (st.library.homeSort = s)) : app.setLibrarySort(s)),
     get showExamples() {
       return app.settings.library.showExamples;
     },

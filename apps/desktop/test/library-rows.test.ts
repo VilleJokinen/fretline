@@ -68,16 +68,21 @@ describe('new badge', () => {
 });
 
 describe('last practiced', () => {
-  test('practicedLabel', async () => {
-    const { practicedLabel } = await import('../src/library/library.ts');
+  test('playedLabel', async () => {
+    const { playedLabel } = await import('../src/library/library.ts');
     const now = new Date(2026, 11, 4, 18, 0).getTime();
     const ago = (d: number, h = 0) => new Date(2026, 11, 4 - d, 18 - h).getTime();
-    expect(practicedLabel(ago(0, 17), now)).toBe('today');
-    expect(practicedLabel(ago(1), now)).toBe('yesterday');
-    expect(practicedLabel(ago(5), now)).toBe('5d ago');
-    expect(practicedLabel(ago(20), now)).toBe('2w ago');
-    expect(practicedLabel(ago(400), now)).toMatch(/2025/);
-    expect(practicedLabel(now + 5000, now)).toBe('today');
+    expect(playedLabel(ago(0, 17), now)).toBe('today');
+    expect(playedLabel(ago(1), now)).toBe('yesterday');
+    // 4 December 2026 is a Friday.
+    expect(playedLabel(ago(4), now)).toBe('Monday');
+    expect(playedLabel(ago(6), now)).toBe('Saturday');
+    expect(playedLabel(ago(7), now)).toBe('last week');
+    expect(playedLabel(ago(20), now)).toBe('2 weeks ago');
+    expect(playedLabel(ago(40), now)).toBe('October');
+    expect(playedLabel(ago(330), now)).toBe('January 2026');
+    expect(playedLabel(ago(400), now)).toBe('October 2025');
+    expect(playedLabel(now + 5000, now)).toBe('today');
   });
 
   test('lastEventTime skips a torn last line', async () => {
@@ -104,17 +109,51 @@ describe('sort and settings', () => {
     expect(list[0]!.id).toBe('builtin:x');
   });
 
+  test('sortEntries the other way round, and by what the shapes say: what isn’t known stays last', async () => {
+    const { latestEntries, sortEntries } = await import('../src/library/library.ts');
+    const list = ['a', 'b', 'c', 'd', 'e'].map((id, i) => song(id, { addedAt: i, difficulty: id === 'd' ? undefined : i + 1 }));
+    const ids = (l: SongEntry[]) => l.map((e) => e.id).join('');
+    const shapes: Record<string, { key: string | null; tempo: number }> = {
+      a: { key: 'Bb', tempo: 90 },
+      b: { key: 'Am', tempo: 140 },
+      c: { key: 'A', tempo: 90 },
+      d: { key: null, tempo: 60 },
+    };
+    const shape = (id: string) => shapes[id] ?? null;
+    expect(ids(sortEntries(list, 'tempo', {}, { shape }))).toBe('dcabe');
+    expect(ids(sortEntries(list, 'tempo', {}, { shape, reverse: true }))).toBe('bcade');
+    expect(ids(sortEntries(list, 'key', {}, { shape }))).toBe('cbaed');
+    expect(ids(sortEntries(list, 'key', {}, { shape, reverse: true }))).toBe('abced');
+    expect(ids(sortEntries(list, 'difficulty', {}, { reverse: true }))).toBe('ecbad');
+    expect(ids(sortEntries(list, 'practiced', { a: 5, b: 9 }, { reverse: true }))).toBe('abedc');
+    expect(ids(sortEntries(list, 'newest', {}, { reverse: true }))).toBe('abcde');
+    // A song just added is among the latest, played or not.
+    expect(ids(latestEntries(list, { a: 3.5 }))).toBe('eadcb');
+  });
+
   test('library settings merge', async () => {
     const { mergeSettings, TEST_SONGS_DEFAULT } = await import('../src/settings/settings.ts');
     // On in dev and VITE_TEST_SONGS=1 builds (Bun's import.meta.env is the process environment).
-    expect(mergeSettings(undefined).library).toEqual({ sort: 'newest', showExamples: true, showTestSongs: TEST_SONGS_DEFAULT });
-    expect(mergeSettings({ library: { sort: 'title', showExamples: false, showTestSongs: true } }).library).toEqual({
+    expect(mergeSettings(undefined).library).toEqual({
+      sort: 'practiced',
+      reverse: false,
+      homeSort: 'practiced',
+      showExamples: true,
+      showTestSongs: TEST_SONGS_DEFAULT,
+    });
+    expect(
+      mergeSettings({ library: { sort: 'title', reverse: true, homeSort: 'key', showExamples: false, showTestSongs: true } }).library,
+    ).toEqual({
       sort: 'title',
+      reverse: true,
+      homeSort: 'key',
       showExamples: false,
       showTestSongs: true,
     });
-    expect(mergeSettings({ library: { sort: 'size', showExamples: 'no' } }).library).toEqual({
-      sort: 'newest',
+    expect(mergeSettings({ library: { sort: 'size', reverse: 1, homeSort: 'size', showExamples: 'no' } }).library).toEqual({
+      sort: 'practiced',
+      reverse: false,
+      homeSort: 'practiced',
       showExamples: true,
       showTestSongs: TEST_SONGS_DEFAULT,
     });

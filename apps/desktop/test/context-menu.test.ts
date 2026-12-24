@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { clampPosition, hangFrom, isMenuKey, keepsNativeMenu, step, tidy, typeahead, type MenuItem } from '../src/menus/menu.ts';
-import { libraryBackgroundMenu, shareMenu, songRowMenu, type LibraryMenuHost } from '../src/menus/library.ts';
+import { bandMenu, homeSortMenu, libraryBackgroundMenu, shareMenu, songRowMenu, type LibraryMenuHost } from '../src/menus/library.ts';
 import { parseTagInput, type SongEntry } from '../src/library/library.ts';
 import { editCommandFor } from '../src/editor/keys.ts';
 import { editBarMenu, editNoteMenu, editRow, type EditMenuHost } from '../src/menus/edit.ts';
@@ -86,7 +86,8 @@ function host(over: Partial<LibraryMenuHost> = {}): LibraryMenuHost & { calls: s
     makeShared: (e) => void calls.push(`share-online ${e.id}`),
     invite: (e) => void calls.push(`invite ${e.id}`),
     copyShared: (e) => void calls.push(`copy-shared ${e.id}`),
-    askLeave: (e) => void calls.push(`leave ${e.id}`),
+    leave: (e) => void calls.push(`leave ${e.id}`),
+    leaveWords: () => 'Leave the band (2 songs)',
     pickFile: () => void calls.push('import'),
     sort: 'newest',
     setSort: (s) => void calls.push(`sort ${s}`),
@@ -124,9 +125,8 @@ describe('library menus', () => {
     expect(labels(items)).toEqual(['Open', 'Make a copy to edit', 'Hide demo songs']);
     run(items, 'Hide demo songs');
     expect(h.calls).toEqual(['examples false']);
-    // In the top bar, only while the list it is about is there.
-    expect(labels(songRowMenu(h, demo, { leave: '', list: false }))).toEqual(['Make a copy to edit']);
-    expect(labels(songRowMenu(h, demo, { leave: '', list: true }))).toEqual(['Make a copy to edit', 'Hide demo songs']);
+    // Not from the song itself: the list it is about isn't there.
+    expect(labels(songRowMenu(h, demo, true))).toEqual(['Make a copy to edit']);
   });
 
   test('every song can be exported: own songs of any format, demos and shared songs', () => {
@@ -136,19 +136,15 @@ describe('library menus', () => {
     expect(h.calls).toEqual(['export own', 'export gp', 'export demo', 'export shared']);
   });
 
-  test('a shared song asks before leaving', () => {
+  test('from the name in the top bar there is no Open', () => {
+    expect(labels(songRowMenu(host(), entry({}), true))).toEqual(['Rename…', 'Make shared', 'Remove from library']);
+    expect(labels(songRowMenu(host(), entry({ source: 'shared' }), true))).toEqual(['Copy invite link', 'Make a copy in my library', 'Leave shared song…']); // prettier-ignore
+  });
+
+  test('leaving a shared song is a second step that says what it does', () => {
     const h = host();
     const items = songRowMenu(h, entry({ id: 's', source: 'shared' }));
     expect(labels(items)).toEqual(['Open', 'Copy invite link', 'Make a copy in my library', 'Leave shared song…']);
-    run(items, 'Leave shared song…');
-    expect(h.calls).toEqual(['leave s']);
-  });
-
-  test('from the name in the top bar: no Open, and leaving is a second step that says what it does', () => {
-    const h = host();
-    expect(labels(songRowMenu(h, entry({}), { leave: '', list: false }))).toEqual(['Rename…', 'Make shared', 'Remove from library']);
-    const items = songRowMenu(h, entry({ id: 's', source: 'shared' }), { leave: 'Leave the band (2 songs)', list: false });
-    expect(labels(items)).toEqual(['Copy invite link', 'Make a copy in my library', 'Leave shared song…']);
     const leave = items.at(-1)!;
     expect(h.calls).toEqual([]);
     run(leave.kind === 'submenu' ? leave.items : [], 'Leave the band (2 songs)');
@@ -172,10 +168,30 @@ describe('library menus', () => {
     const items = libraryBackgroundMenu(h);
     expect(labels(items)).toEqual(['Import…', 'New song', 'Sort by', 'Show demo songs']);
     const sort = items.find((i) => i.kind === 'submenu');
-    expect(sort?.kind === 'submenu' && sort.items.map((i) => i.kind === 'check' && i.checked)).toEqual([false, false, true, false]);
+    expect(sort?.kind === 'submenu' && sort.items.map((i) => i.kind === 'check' && i.checked)).toEqual([
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+    ]);
     run(items, 'Show demo songs');
     expect(h.calls).toEqual(['examples false']);
     expect(labels(libraryBackgroundMenu(host()))).not.toContain('New song');
+  });
+
+  test('Sort on Home has every order and the demos; a band starts with a song, or says what it needs first', () => {
+    const h = host({ sort: 'practiced' });
+    expect(labels(homeSortMenu(h))).toEqual(['Newest', 'Last played', 'Title', 'Key', 'Tempo', 'Level', 'Show demo songs']);
+    run(homeSortMenu(h), 'Tempo');
+    const band = bandMenu({ makeShared: h.makeShared, join: () => void h.calls.push('join') }, entry({ id: 'a', title: 'Undertow' }));
+    expect(labels(band)).toEqual(['Start a band with Undertow', 'Join with a link']);
+    run(band, 'Start a band with Undertow');
+    run(band, 'Join with a link');
+    expect(h.calls).toEqual(['sort tempo', 'share-online a', 'join']);
+    const [start] = bandMenu({ makeShared: h.makeShared, join: () => {} }, undefined);
+    expect(start?.kind === 'action' && start.disabled).toBe('write or import a song first');
   });
 });
 

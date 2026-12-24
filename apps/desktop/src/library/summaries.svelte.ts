@@ -93,6 +93,8 @@ export class SongSummaries {
   private readonly first = new Map<string, Job>();
   private readonly rest = new Map<string, Job>();
   private now: Job | null = null;
+  /** Counts the times all summaries were made that could be. A list sorted by them goes by this, so that no row moves with each one. */
+  settled = $state(0);
   private started = false;
   private running = false;
   private readonly unsaved = new Set<string>();
@@ -254,6 +256,7 @@ export class SongSummaries {
       console.warn('song summaries are put off', e);
     } finally {
       this.running = false;
+      if (!this.first.size && !this.rest.size) this.settled++;
     }
   }
 

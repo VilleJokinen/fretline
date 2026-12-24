@@ -8,6 +8,8 @@ const panels = () => import('./panels.ts');
 
 export const welcomeDialog = () => windows().then((m) => ({ default: m.WelcomeDialog }));
 export const newSongDialog = () => windows().then((m) => ({ default: m.NewSongDialog }));
+export const navSheet = () => windows().then((m) => ({ default: m.NavSheet }));
+export const stopRecording = () => windows().then((m) => ({ default: m.StopRecording }));
 export const upgradeDialog = () => windows().then((m) => ({ default: m.UpgradeDialog }));
 export const shareDialog = () => windows().then((m) => ({ default: m.ShareDialog }));
 export const tagsDialog = () => windows().then((m) => ({ default: m.TagsDialog }));

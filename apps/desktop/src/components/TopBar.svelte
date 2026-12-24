@@ -1,5 +1,5 @@
 <!--
-  The top bar: the way to the songs, the open song's name with its menu, whether it is saved, search, Settings, the band,
+  The top bar: the way back to the songs, the open song's name with its menu, whether it is saved, search, Settings, the band,
   Share, and Play, Edit and Tracks in the corner. A phone keeps the name, search and one menu for the rest (PhoneMenu).
 -->
 <script lang="ts">
@@ -27,10 +27,8 @@
   let {
     app,
     phone,
-    libraryShown,
-    onToggleLibrary,
     onMore,
-  }: { app: App; phone: boolean; libraryShown: boolean; onToggleLibrary: () => void; onMore: () => void } = $props();
+  }: { app: App; phone: boolean; onMore: () => void } = $props();
 
   // Things in the overflow menu that need attention while it is closed.
   const recording = $derived(app.rec?.status === 'recording');
@@ -65,18 +63,8 @@
     if (back) void tick().then(() => nameButton?.focus());
     if (save && app.current) void app.renameSong(app.current, to);
   }
-  const host = () =>
-    libraryMenuHost(app, {
-      startRename: () => (draft = title),
-      askLeave: (e) => void app.shared.leave(e.id),
-    });
-  const songItems = () => {
-    const e = app.current;
-    if (!e) return [];
-    const songs = app.shared.roomSize(e.id);
-    const leave = app.shared.byId(e.id)?.role === 'owner' ? 'Delete it for everyone' : songs > 1 ? `Leave the band (${songs} songs)` : 'Leave it';
-    return songRowMenu(host(), e, { leave, list: libraryShown });
-  };
+  const host = () => libraryMenuHost(app, () => (draft = title));
+  const songItems = () => (app.current ? songRowMenu(host(), app.current, true) : []);
   const shareItems = () => (app.current ? shareMenu(host(), app.current) : []);
 
   const SAVE_TEXT = { saved: 'Saved', pending: 'Unsaved', saving: 'Saving', failed: 'Not saved' } as const;
@@ -93,9 +81,9 @@
     kind="plain"
     class="songs"
     aria-label="Songs"
-    aria-expanded={libraryShown}
-    title={tip(libraryShown ? 'Hide the songs' : 'Show the songs', 'toggleLibrary')}
-    onclick={onToggleLibrary}><CaretLeft size={18} /><span class="word">Songs</span></Button
+    title={tip('Songs', 'toggleLibrary')}
+    data-layer={app.place === 'song' ? 'click' : undefined}
+    onclick={() => app.go()}><CaretLeft size={18} /><span class="word">Songs</span></Button
   >
   {#if phone || !app.current}
     <div class="name plain">

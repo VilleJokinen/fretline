@@ -4,12 +4,14 @@ import type { MenuItem } from './menu.ts';
 
 export const SORT_LABELS: Record<LibrarySort, string> = {
   newest: 'Newest',
-  practiced: 'Last practiced',
+  practiced: 'Last played',
   title: 'Title',
-  difficulty: 'Difficulty',
+  key: 'Key',
+  tempo: 'Tempo',
+  difficulty: 'Level',
 };
 
-/** What the library menus need from the app and the Library component (kept small so tests can fake it). */
+/** What the songs' menus need from the app and from where they are opened (kept small so tests can fake it). */
 export interface LibraryMenuHost {
   open(e: SongEntry): void | Promise<unknown>;
   startRename(e: SongEntry): void;
@@ -29,7 +31,9 @@ export interface LibraryMenuHost {
   reveal?: (e: SongEntry) => void | Promise<unknown>;
   invite(e: SongEntry): void | Promise<unknown>;
   copyShared(e: SongEntry): void | Promise<unknown>;
-  askLeave(e: SongEntry): void;
+  leave(e: SongEntry): void | Promise<unknown>;
+  /** What leaving the song does: "Leave the band (3 songs)", "Delete it for everyone". */
+  leaveWords(e: SongEntry): string;
   pickFile(): void;
   /** Browser build: back up every song to one file (Settings → Backup). */
   backup?: () => void;
@@ -42,12 +46,11 @@ export interface LibraryMenuHost {
 }
 
 /**
- * A song's menu, from its row in the list or, with `bar`, from its name in the top bar. There it is open already, and there
- * is no row to ask "Leave?" in: a second step of the menu says what leaving does (`bar.leave`), and what is about the list is there only while the list is (`bar.list`).
+ * A song's menu, from its row in a list or, with `inSong`, from its name in the top bar. There it is open already, and what
+ * is about the list is left out. Leaving can't be undone: a second step of the menu says what it does.
  */
-export function songRowMenu(h: LibraryMenuHost, e: SongEntry, bar?: { leave: string; list: boolean }): MenuItem[] {
-  const items: MenuItem[] = bar ? [] : [{ kind: 'action', label: 'Open', run: () => void h.open(e) }];
-  const leave = () => h.askLeave(e);
+export function songRowMenu(h: LibraryMenuHost, e: SongEntry, inSong = false): MenuItem[] {
+  const items: MenuItem[] = inSong ? [] : [{ kind: 'action', label: 'Open', run: () => void h.open(e) }];
   const exportItem: MenuItem[] = h.openExport ? [{ kind: 'action', label: 'Export…', run: () => h.openExport!(e) }] : [];
   if (e.source === 'shared') {
     items.push(
@@ -56,17 +59,14 @@ export function songRowMenu(h: LibraryMenuHost, e: SongEntry, bar?: { leave: str
       { kind: 'action', label: 'Make a copy in my library', run: () => void h.copyShared(e) },
       ...exportItem,
       { kind: 'separator' },
-      bar
-        ? { kind: 'submenu', label: 'Leave shared song…', items: [{ kind: 'action', label: bar.leave, run: leave }] }
-        : { kind: 'action', label: 'Leave shared song…', run: leave },
+      { kind: 'submenu', label: 'Leave shared song…', items: [{ kind: 'action', label: h.leaveWords(e), run: () => void h.leave(e) }] },
     );
     return items;
   }
   if (e.source === 'builtin') {
     if (h.copyDemo) items.push({ kind: 'action', label: 'Make a copy to edit', run: () => void h.copyDemo!(e) });
     items.push(...exportItem);
-    if (!bar || bar.list)
-      items.push({ kind: 'separator' }, { kind: 'action', label: 'Hide demo songs', run: () => h.setShowExamples(false) });
+    if (!inSong) items.push({ kind: 'separator' }, { kind: 'action', label: 'Hide demo songs', run: () => h.setShowExamples(false) });
     return items;
   }
   items.push({ kind: 'action', label: 'Rename…', run: () => h.startRename(e) });
@@ -100,19 +100,38 @@ export function shareMenu(h: LibraryMenuHost, e: SongEntry): MenuItem[] {
   return items;
 }
 
-/** Right-click on the list background. */
+/** Right-click beside the songs, and the ⋯ button of All songs. */
 export function libraryBackgroundMenu(h: LibraryMenuHost): MenuItem[] {
   const items: MenuItem[] = [{ kind: 'action', label: 'Import…', shortcut: undefined, run: () => h.pickFile() }];
   if (h.newSong) items.push({ kind: 'action', label: 'New song', run: () => h.newSong!() });
   if (h.backup) items.push({ kind: 'action', label: 'Back up all songs…', run: () => h.backup!() });
-  items.push(
-    { kind: 'separator' },
-    {
-      kind: 'submenu',
-      label: 'Sort by',
-      items: LIBRARY_SORTS.map((s): MenuItem => ({ kind: 'check', label: SORT_LABELS[s], checked: h.sort === s, run: () => h.setSort(s) })),
-    },
-    { kind: 'check', label: 'Show demo songs', checked: h.showExamples, run: () => h.setShowExamples(!h.showExamples) },
-  );
+  items.push({ kind: 'separator' }, { kind: 'submenu', label: 'Sort by', items: sortItems(h) }, demosItem(h));
   return items;
+}
+
+/** The Sort button of Home. */
+export function homeSortMenu(h: LibraryMenuHost): MenuItem[] {
+  return [...sortItems(h), { kind: 'separator' }, demosItem(h)];
+}
+
+const sortItems = (h: LibraryMenuHost): MenuItem[] =>
+  LIBRARY_SORTS.map((s) => ({ kind: 'check', label: SORT_LABELS[s], checked: h.sort === s, run: () => h.setSort(s) }));
+const demosItem = (h: LibraryMenuHost): MenuItem => ({
+  kind: 'check',
+  label: 'Show demo songs',
+  checked: h.showExamples,
+  run: () => h.setShowExamples(!h.showExamples),
+});
+
+/** Start or join a band, in the navigation. `song`: the one a new band would start with. */
+export function bandMenu(h: Pick<LibraryMenuHost, 'makeShared'> & { join: () => void }, song: SongEntry | undefined): MenuItem[] {
+  return [
+    {
+      kind: 'action',
+      label: song ? `Start a band with ${song.title}` : 'Start a band',
+      disabled: song ? undefined : 'write or import a song first',
+      run: () => song && void h.makeShared(song),
+    },
+    { kind: 'action', label: 'Join with a link', run: () => h.join() },
+  ];
 }

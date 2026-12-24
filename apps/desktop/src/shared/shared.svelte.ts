@@ -101,6 +101,13 @@ export function bandName(x: Pick<SharedSong, 'band' | 'role'>): string {
   return x.band?.owner ? `${x.band.owner}’s band` : 'A band';
 }
 
+export interface Band {
+  room: string;
+  name: string;
+  color: string;
+  members: number;
+}
+
 export class SharedSongs {
   /** Shared songs on this device, oldest first. */
   list = $state.raw<SharedSong[]>([]);
@@ -183,7 +190,8 @@ export class SharedSongs {
     }
     // Tell bandmates where our caret is (Edit mode in the open shared song), at most every 100 ms.
     // The caret is read when the window closes, so a move made inside the window is never lost.
-    const ownCaret = () => (app.editing && app.current?.source === 'shared' && this.state === 'online' ? app.editCaret : null);
+    const ownCaret = () =>
+      app.editing && app.place === 'song' && app.current?.source === 'shared' && this.state === 'online' ? app.editCaret : null;
     const presence = latestEvery(PRESENCE_MS, () => this.sendPresence(ownCaret()));
     $effect.root(() => {
       $effect(() => {
@@ -198,7 +206,7 @@ export class SharedSongs {
   private sendPresence(caret: Caret | null, force = false): void {
     const song = this.app.songData;
     const c = this.app.editCaret ?? caret;
-    let at: Presence | null = caret && c && song && this.app.editing ? anchorOf(song, c) : null;
+    let at: Presence | null = caret && c && song && this.app.editing && this.app.place === 'song' ? anchorOf(song, c) : null;
     // A selection goes along as its other end, so bandmates see what is selected, not only the caret.
     const sel = this.app.editSelection;
     if (at && c && song && sel && sel.trackId === c.trackId) {
@@ -328,6 +336,16 @@ export class SharedSongs {
   }
 
   // ── The band's other songs, and what changed (library) ──────────────────
+
+  /** The open song is on screen: what it is now counts as seen. */
+  shown(): void {
+    this.news = false;
+    const c = this.conn;
+    if (c?.doc) this.seenAt(c.shared.id, c.doc.seq);
+  }
+
+  /** The open song changed while it was only loaded behind a page: that is news until the song is on screen (`shown`). */
+  private news = false;
 
   /** This device has shown the song at `seq`. Saved with the cache, not on every batch. */
   private seenAt(id: string, seq: number): void {
@@ -489,9 +507,13 @@ export class SharedSongs {
       song: (song, remote) => {
         if (this.conn?.shared.id !== id) return;
         this.writeCache(id, song);
-        // On screen is seen: the library's "changed" marker goes.
+        // On screen is seen: the list's "changed" marker goes.
         const seq = this.conn?.doc?.seq;
-        if (seq !== undefined) this.seenAt(id, seq);
+        const known = this.byId(id);
+        if (seq !== undefined && known && app.place !== 'song' && seq > (known.seen ?? -1)) {
+          this.news = true;
+          if (seq > (known.latest ?? -1)) this.list = this.list.map((r) => (r.id === id ? { ...r, latest: seq } : r));
+        } else if (seq !== undefined) this.seenAt(id, seq);
         if (remote) app.applySharedSong(song);
       },
       state: (st, why) => {
@@ -565,11 +587,12 @@ export class SharedSongs {
     // new song): leaving the song marks it seen, so it doesn't show as changed by us.
     const c = this.conn;
     if (c?.doc && this.byId(c.shared.id)) {
-      this.seenAt(c.shared.id, c.doc.seq);
+      if (!this.news) this.seenAt(c.shared.id, c.doc.seq);
       this.writeCache(c.shared.id, c.doc.song);
       this.flushCache();
     }
     if (c) this.leftUnsent.release(c);
+    this.news = false;
     this.conn = null;
     this.state = null;
     this.members = [];
@@ -766,6 +789,17 @@ export class SharedSongs {
     if (room) await this.addToBand(e, song, room);
     else await this.makeShared(e, song);
   }
+
+  /** Every band this device is in, the one it owns first: for the navigation and the filters. `color` is its owner's. */
+  readonly rooms = $derived.by((): Band[] => {
+    const out = new Map<string, Band>();
+    for (const x of this.list) {
+      const name = bandName(x);
+      const color = name === 'Your band' ? this.app.settings.profile.color : (x.band?.color ?? '');
+      if (!out.has(x.room)) out.set(x.room, { room: x.room, name, color, members: x.band?.members ?? 0 });
+    }
+    return [...out.values()].sort((a, b) => Number(b.name === 'Your band') - Number(a.name === 'Your band'));
+  });
 
   /**
    * The bands this device can add songs to: one per room where it is an owner or editor, with a

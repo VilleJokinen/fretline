@@ -6,6 +6,7 @@ import { pressesControl } from './platform/focus.ts';
  * Per-frame work (cursor, tints, scrolling) never goes through here: ScoreView
  * reads `clock` directly and only writes `bar` when the bar changes.
  */
+import { untrack } from 'svelte';
 import { ContextMenuState } from './menus/contextMenu.svelte.ts';
 import { editBarMenu, editNoteMenu, type EditMenuHost } from './menus/edit.ts';
 import type { MenuItem } from './menus/menu.ts';
@@ -100,6 +101,7 @@ import {
   BrowserLibrary,
   isNewSong,
   isTestSong,
+  latestEntries,
   markOpened,
   prepare,
   searchLibrary,
@@ -158,7 +160,7 @@ import { actionFor, buildKeymap, type Action, type Keymap } from './shortcuts/sh
 import { partColors } from './theme/partColor.ts';
 import { applyThemeCss, fontReady, rememberThemeChoice, resolveTheme } from './theme/theme.ts';
 import { trainerConfig, type SongPractice } from './practice/config.ts';
-import { passRange } from './practice/range.ts';
+import { passRange, WHOLE_SONG } from './practice/range.ts';
 import { PracticeRecorder, type Finalized } from './practice/recorder.ts';
 import { initialState, onPass, stepTiming, type Grade, type TrainerConfig, type TrainerState } from './practice/speedTrainer.ts';
 import { MemoryStats, StatsWriter, type StatsBackend } from './practice/stats.ts';
@@ -185,6 +187,13 @@ export interface ShareTrack {
   active: string | null;
   takes: { take: Take; bytes: number }[];
 }
+
+/** Where the user is (docs/07#places): on a page, or in the open song. */
+export type Page = 'home' | 'songs';
+export type Place = Page | 'song';
+
+/** Which songs All songs lists: every song, the user's own, the demos, or a band's (its room). */
+export type SongFilter = 'all' | 'yours' | 'demos' | { room: string };
 
 /** The three modes in the top bar (docs/27). */
 export type Mode = 'play' | 'edit' | 'tracks';
@@ -252,24 +261,44 @@ const sameTracks = (song: Song, tracks: Song['tracks']): boolean =>
 
 export class App {
   settings = $state<Settings>(mergeSettings(undefined));
+  /** An invite link leads straight to the song, with the window that joins over it. */
+  place = $state<Place>(typeof location !== 'undefined' && parseInvite(location.hash) ? 'song' : 'home');
+  /** The page last seen, for the way back from a song. */
+  page = $state<Page>('home');
+  /** A take is being recorded and the user wants to go here: asked first (StopRecording.svelte). */
+  leavingTo = $state<Page | null>(null);
+  songFilter = $state.raw<SongFilter>('all');
+  /** How far All songs was scrolled, for coming back to it. */
+  songsScroll = 0;
   /** Replaced wholesale on every refresh, never mutated: no deep proxy needed. */
   entries = $state.raw<SongEntry[]>([]);
   query = $state('');
   /** Song id → last practiced (ms); see {@link StatsBackend.lastPracticed}. */
   lastPracticed = $state.raw<Record<string, number>>({});
-  /** Entries the list shows: without the bundled examples if hidden, in the chosen order. */
-  readonly listed = $derived(
-    sortEntries(
-      this.entries.filter((e) =>
-        e.source !== 'builtin' ? true : this.settings.library.showExamples && (this.settings.library.showTestSongs || !isTestSong(e)),
-      ),
-      this.settings.library.sort,
-      this.lastPracticed,
+  /** `lastPracticed` has been read: a song that isn't in it hasn't been played. */
+  playedKnown = $state(false);
+  /** Without the bundled examples if hidden. */
+  private readonly visible = $derived(
+    this.entries.filter((e) =>
+      e.source !== 'builtin' ? true : this.settings.library.showExamples && (this.settings.library.showTestSongs || !isTestSong(e)),
     ),
   );
-  readonly filtered = $derived(searchLibrary(this.listed, this.query));
-  /** Tags across the listed songs, for the tag bar under the list. */
-  readonly tags = $derived(tagCounts(this.listed));
+  /** Every song there is to list, in the order of All songs. */
+  readonly listed = $derived(this.sorted(this.visible, this.settings.library.sort, this.settings.library.reverse));
+  /** The songs of the chosen filter, before the search. */
+  readonly inFilter = $derived.by(() => {
+    const f = this.songFilter;
+    if (f === 'all') return this.listed;
+    if (f === 'yours') return this.listed.filter((e) => e.source === 'imported');
+    if (f === 'demos') return this.listed.filter((e) => e.source === 'builtin');
+    return this.ofBand(this.listed, f.room);
+  });
+  /** What All songs shows. */
+  readonly filtered = $derived(searchLibrary(this.inFilter, this.query));
+  /** Tags across the listed songs, most used first. */
+  readonly tags = $derived(tagCounts(this.visible));
+  /** Those on the user's own songs: the demos' tags are not theirs. */
+  readonly ownTags = $derived(tagCounts(this.visible.filter((e) => e.source !== 'builtin')));
   current = $state<SongEntry | null>(null);
   /** The open song's Song JSON (null for imports and invalid songs). */
   songData = $state.raw<Song | null>(null);
@@ -587,6 +616,127 @@ export class App {
     this.query = toggleTagInQuery(this.query, tag);
   }
 
+  /** Songs in one of the orders. By key or tempo it is made anew once all shapes are known, not with each one: no row moves meanwhile. */
+  private sorted(entries: SongEntry[], sort: LibrarySort, reverse: boolean): SongEntry[] {
+    if (sort !== 'key' && sort !== 'tempo') return sortEntries(entries, sort, sort === 'practiced' ? this.lastPracticed : {}, { reverse });
+    void this.summaries.settled;
+    return untrack(() => sortEntries(entries, sort, {}, { reverse, shape: (id) => this.summaries.of(id) }));
+  }
+
+  private ofBand(entries: SongEntry[], room: string): SongEntry[] {
+    const ids = new Set(this.shared.list.filter((s) => s.room === room).map((s) => s.id));
+    return entries.filter((e) => ids.has(e.id));
+  }
+
+  /** The songs of Home's list: the latest without the one shown large, a band's, or those with a tag. */
+  homeSongs(filter: 'recent' | { room: string } | { tag: string }): SongEntry[] {
+    const sort = this.settings.library.homeSort;
+    const entries =
+      filter === 'recent'
+        ? this.visible.filter((e) => e.id !== this.startEntry?.id)
+        : 'room' in filter
+          ? this.ofBand(this.visible, filter.room)
+          : this.visible.filter((e) => e.tags.some((t) => t.trim().toLowerCase() === filter.tag.toLowerCase()));
+    // Last played, and what has just come: a new song is among the latest although it hasn't been played.
+    return sort === 'practiced' ? latestEntries(entries, this.lastPracticed) : this.sorted(entries, sort, false);
+  }
+
+  // ── Places (docs/07#places) ────────────────────────────────────────────
+
+  /** Go to a page. A song that is left pauses and stays loaded, as it is. Its recording is stopped first, if the user says so. */
+  go(page: Page = this.page): void {
+    if (this.place === 'song') {
+      if (this.rec && this.rec.status !== 'idle') {
+        this.leavingTo = page;
+        return;
+      }
+      if (this.practiceMode) this.togglePracticeMode();
+      if (this.playing) this.player?.pause();
+      if (this.editing) void this.flushSave();
+      // The input is only open where its level can be seen.
+      if (this.mode === 'tracks') void this.rec?.setOpen(false);
+      this.contextMenu.close(false);
+      this.editMenuOpen = this.tracksOpen = this.statsOpen = this.takesOpen = this.shared.bandOpen = false;
+      if (this.toast && this.toast === this.yieldingToast) this.dismissToast();
+    }
+    this.toPlay = null;
+    this.page = page;
+    this.place = page;
+  }
+
+  /** All songs, with these and nothing searched for. */
+  showSongs(filter: SongFilter = 'all'): void {
+    this.songFilter = filter;
+    this.query = '';
+    this.songsScroll = 0;
+    this.go('songs');
+  }
+
+  /** Go to the open song, or to the one that is on its way. */
+  showSong(): void {
+    if (this.place === 'song') return;
+    this.place = 'song';
+    if (this.mode === 'tracks') void this.rec?.setOpen(true);
+    this.shared.shown();
+  }
+
+  /** Stop the take that is being recorded, keep it, and go where the user wanted. */
+  async stopAndLeave(): Promise<void> {
+    const page = this.leavingTo;
+    const rec = this.rec;
+    while (rec && rec.status !== 'idle') {
+      if (rec.status === 'recording') await rec.finish();
+      else await new Promise((done) => setTimeout(done, 50));
+    }
+    this.leavingTo = null;
+    if (page) this.go(page);
+  }
+
+  /** Go to a song from a list. The one that is loaded is there as it was left. */
+  async openSong(entry: SongEntry): Promise<void> {
+    const there = this.opening ? this.opening === entry.id : this.current?.id === entry.id && !this.loadError;
+    if (there) this.showSong();
+    else await this.open(entry);
+  }
+
+  /** The song that should start to play once it can. */
+  private toPlay: { id: string } | null = null;
+
+  /**
+   * Go to a song and play it as soon as its score and the sounds are in, unless the user goes elsewhere meanwhile.
+   * `first` is run on the loaded song before that.
+   */
+  async playSong(entry: SongEntry, first?: () => void): Promise<void> {
+    const wish = { id: entry.id };
+    const opened = this.openSong(entry);
+    this.toPlay = wish;
+    await opened;
+    const could = await new Promise<boolean>((done) => {
+      const stop = $effect.root(() => {
+        $effect(() => {
+          const loading = this.opening === wish.id;
+          const gone = this.place !== 'song' || (!loading && (!!this.opening || this.current?.id !== wish.id || !!this.loadError));
+          const ready = !loading && !!this.score && !!this.timeline && (this.soundFontReady || this.soundFontFailed);
+          if (!gone && !ready) return;
+          queueMicrotask(() => stop());
+          done(!gone);
+        });
+      });
+    });
+    if (!could || this.toPlay !== wish) return;
+    this.toPlay = null;
+    first?.();
+    if (!this.playing) this.playPause();
+  }
+
+  /** Loop played bars, with the trainer on from `speed` when there is still something to gain. */
+  practise(firstBar: number, lastBar: number, speed: number | null = null): void {
+    this.stopTrainer();
+    this.setLoop(firstBar, lastBar, true);
+    this.seekBar(firstBar);
+    if (speed !== null && speed < 1) this.startTrainer(speed);
+  }
+
   isNew(e: SongEntry): boolean {
     return isNewSong(e, this.newSongs);
   }
@@ -706,7 +856,7 @@ export class App {
   /** Open the starter demo, even when the examples are hidden from the list. */
   async openStarterDemo(): Promise<void> {
     const demo = this.entries.find((e) => e.id === STARTER_DEMO_ID) ?? this.entries.find((e) => e.source === 'builtin');
-    if (demo) await this.open(demo);
+    if (demo) await this.openSong(demo);
   }
 
   /** The browser says there is a connection. */
@@ -870,6 +1020,20 @@ export class App {
     }
   }
 
+  /** The song the app starts with, and Home shows large: the open one, else the last one, else one of the user's own, else the starter demo. */
+  readonly startEntry = $derived.by((): SongEntry | undefined => {
+    if (this.current) return this.current;
+    const last = this.store.get('lastSong');
+    // First run: the starter demo rather than whichever example sorts first (a technique sheet).
+    return (
+      this.entries.find((e) => e.id === last) ??
+      latestEntries(this.visible, {}).find((e) => e.source !== 'builtin') ??
+      this.visible.find((e) => e.id === STARTER_DEMO_ID) ??
+      this.visible[0] ??
+      this.entries[0]
+    );
+  });
+
   async start(): Promise<void> {
     this.library.onChange?.((ids) => void this.onLibraryChanged(ids));
     setInterval(() => {
@@ -923,15 +1087,8 @@ export class App {
     const opensBefore = this.openSeq;
     await this.playerReady;
     // Skip the startup song if the user picked one while the player was loading.
-    const last = this.store.get('lastSong');
-    // First run: the starter demo rather than whichever example sorts first (a technique sheet).
-    const entry =
-      this.entries.find((e) => e.id === last) ??
-      this.listed.find((e) => e.source !== 'builtin') ??
-      this.listed.find((e) => e.id === STARTER_DEMO_ID) ??
-      this.listed[0] ??
-      this.entries[0];
-    if (entry && this.openSeq === opensBefore) await this.open(entry);
+    const entry = this.startEntry;
+    if (entry && this.openSeq === opensBefore) await this.open(entry, false);
     this.summaries.start();
     if (this.runtime && !this.store.get('welcomeDone')) this.welcomeOpen = true;
     // Browser build: the better sounds are offered once the practice tip is out of the way (App.svelte).
@@ -1166,6 +1323,7 @@ export class App {
     const entry = this.entries.find((e) => e.id === cmd.songId);
     if (!entry) return this.notify('Claude asked to open a song that is not in the library.');
     if (this.current?.id === entry.id && this.timeline && !this.initPending) {
+      this.showSong();
       this.applyOpenCommand(cmd);
     } else {
       this.pendingCommand = cmd;
@@ -1235,6 +1393,8 @@ export class App {
       if (!!this.trainer === cmd.trainer) said.push(cmd.trainer ? 'speed trainer on' : 'speed trainer off');
     }
     if (cmd.playing !== undefined && cmd.playing !== this.playing) {
+      // Music never plays behind a page.
+      if (cmd.playing) this.showSong();
       this.playPause();
       said.push(cmd.playing ? 'play' : 'pause');
     }
@@ -1283,18 +1443,26 @@ export class App {
     return fresh;
   }
 
+  /** The song that is on its way (its id), until it is the current one. */
+  private opening = $state<string | null>(null);
   /** Bumped by every open(); an open that resumes after a newer one started gives way to it. */
   private openSeq = 0;
 
-  async open(entry: SongEntry): Promise<void> {
+  /** Load a song, and go to it; with `show` false only behind the page the user is on. */
+  async open(entry: SongEntry, show = true): Promise<void> {
     const seq = ++this.openSeq;
+    this.opening = entry.id;
+    if (show) this.showSong();
     await this.playerReady;
     const p = this.player;
     if (!p || seq !== this.openSeq) return;
     if (this.unsavedEdits) {
       await this.flushSave();
       if (seq !== this.openSeq) return;
-      if (this.unsavedEdits) return this.keepUnsaved(entry);
+      if (this.unsavedEdits) {
+        this.opening = null;
+        return this.keepUnsaved(entry);
+      }
     }
     if (this.editing) await this.exitEdit(false);
     if (this.saving) await this.flushSave();
@@ -1306,6 +1474,7 @@ export class App {
       this.store.load?.(`view.${entry.id}`),
     ]);
     if (seq !== this.openSeq) return;
+    this.opening = null;
     if (!stored) {
       this.loadError = `Song ${entry.title} is no longer in the library.`;
       return;
@@ -1612,7 +1781,7 @@ export class App {
     // Edited outside the app (e.g. by Claude through the MCP server): reload in place.
     this.pendingBar = this.bar;
     const wasPlaying = this.playing;
-    await this.open(updated);
+    await this.open(updated, false);
     const by = this.songData?.meta.updatedBy === 'claude' ? ' by Claude' : '';
     this.notify(`${updated.title} was updated${by}${wasPlaying ? '; press Space to resume' : ''}.`, this.undoClaudeAction());
   }
@@ -1678,7 +1847,7 @@ export class App {
       } else {
         this.pendingBar = this.bar;
         await this.refreshLibrary();
-        await this.open(this.entries.find((e) => e.id === cur.id) ?? cur);
+        await this.open(this.entries.find((e) => e.id === cur.id) ?? cur, false);
       }
       this.notify(`Restored revision ${revision}.`);
     } catch (e) {
@@ -2131,8 +2300,12 @@ export class App {
     await this.refreshLibrary();
   }
 
-  setLibrarySort(sort: LibrarySort): void {
-    this.updateSettings((s) => (s.library.sort = sort));
+  /** Sort All songs; the order it has already turns round. */
+  setLibrarySort(sort: LibrarySort, turn = false): void {
+    this.updateSettings(({ library }) => {
+      library.reverse = turn && library.sort === sort && !library.reverse;
+      library.sort = sort;
+    });
   }
 
   async removeSong(entry: SongEntry): Promise<void> {
@@ -2150,7 +2323,7 @@ export class App {
     await this.refreshLibrary();
     // Don't leave a deleted song on screen.
     const wasOpen = this.current?.id === entry.id;
-    if (wasOpen && this.entries[0]) await this.open(this.entries[0]);
+    if (wasOpen && this.entries[0]) await this.open(this.entries[0], false);
     if (!undo) return;
     const restore = undo;
     this.notify(`Moved ${entry.title} to the trash.`, {
@@ -2161,7 +2334,7 @@ export class App {
           .then(() => this.refreshLibrary())
           .then(() => {
             const back = this.entries.find((e) => e.id === entry.id);
-            if (wasOpen && back) return this.open(back);
+            if (wasOpen && back) return this.open(back, false);
           })
           .catch((e: Error) => this.notify(`Couldn't restore ${entry.title}: ${e.message}`));
       },
@@ -2585,7 +2758,16 @@ export class App {
           ? 'The speed trainer runs on a loop: turn on Loop first.'
           : 'The speed trainer runs on a loop: pick bars (a part at the bottom), then turn on Loop.',
       );
+    this.startTrainer();
+  }
+
+  /** Start the trainer on the loop that is on, from the speed in the settings or from `from`. */
+  private startTrainer(from?: number): void {
     const cfg = trainerConfig(this.settings.practice.trainer, this.settings.practice.grading, this.songPractice);
+    if (from !== undefined) {
+      cfg.start = Math.round(clamp(from, SPEED_RANGE) * 100) / 100;
+      cfg.target = Math.max(cfg.target, cfg.start);
+    }
     this.trainerCfg = cfg;
     this.trainer = initialState(cfg);
     this.setSpeed(cfg.start, 'trainer');
@@ -2630,6 +2812,15 @@ export class App {
     return bpm ? bpm / tempoAtTick(tl, tl.bars[first]!.startTick) : null;
   }
 
+  /** The played bars of a part as the practice log names it, or of some bars in it (from 1). Null when the song has no such part. */
+  partBars(part: string, bars: [first: number, last: number] | null): [first: number, last: number] | null {
+    const tl = this.timeline;
+    if (!tl?.bars.length) return null;
+    const range = bars ? { fromBar: bars[0], toBar: bars[1] } : {};
+    if (part === WHOLE_SONG) return loopRange(tl, null, range) ?? [0, tl.bars.length - 1];
+    return loopRange(tl, this.songSections, { section: part, ...range });
+  }
+
   // ── Practice goals (docs/08#practice-goals) ───────────────────────────
 
   /** The song's own target (`meta.practice.targetTempo`), if Claude set one. */
@@ -2656,7 +2847,10 @@ export class App {
   private async readPractice(): Promise<void> {
     const last = this.statsBackend
       .lastPracticed?.()
-      .then((m) => (this.lastPracticed = { ...m, ...this.lastPracticed }))
+      .then((m) => {
+        this.lastPracticed = { ...m, ...this.lastPracticed };
+        this.playedKnown = true;
+      })
       .catch((e) => console.error('reading last practiced failed', e));
     await Promise.all([last, new Promise((done) => setTimeout(done, AFTER_PAINT_MS))]);
     await this.refreshDaily();
@@ -3151,6 +3345,13 @@ export class App {
     if (target?.closest('dialog[open], [data-own-keys]') || (typeof document !== 'undefined' && document.querySelector('dialog[open]')))
       return;
     if (pressesControl(e)) return;
+    // The player's and the editor's keys do nothing on a page, and the browser keeps its own there.
+    if (this.place !== 'song') {
+      const a = actionFor(this.keymap, e) ?? (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey ? 'help' : undefined);
+      if (!a || !PAGE_ACTIONS.has(a)) return;
+      e.preventDefault();
+      return this.run(a);
+    }
     if (this.editMenuOpen && e.key === 'Escape') {
       e.preventDefault();
       this.editMenuOpen = false;
@@ -3242,7 +3443,7 @@ export class App {
       case 'fretboard':
         return this.updateSettings((s) => (s.display.fretboard = !s.display.fretboard));
       case 'toggleLibrary':
-        return this.updateSettings((s) => (s.display.showLibrary = !s.display.showLibrary));
+        return this.place === 'song' ? this.go() : this.showSong();
       case 'toggleMixer':
         this.tracksOpen = !this.tracksOpen && this.mixer.length > 0;
         return;
@@ -3922,7 +4123,7 @@ export class App {
     if (this.mixer.length !== song.tracks.length) {
       // Tracks were added or removed: load it like a new song (keeps the position).
       this.pendingBar = this.bar;
-      void this.open(this.current);
+      void this.open(this.current, false);
       return;
     }
     if (paced) this.remoteDraw.request();
@@ -4212,7 +4413,7 @@ export class App {
     }
     await this.refreshLibrary();
     const shared = this.entries.find((e) => e.id === sharedId);
-    if (shared) await this.open(shared);
+    if (shared) await this.open(shared, false);
   }
 
   /**
@@ -4270,7 +4471,7 @@ export class App {
     await this.refreshLibrary();
     if (this.current?.id !== id) return;
     const next = this.listed[0];
-    if (next) await this.open(next);
+    if (next) await this.open(next, false);
   }
 
   /**
@@ -4519,6 +4720,9 @@ export class App {
     return `${n} beat${n === 1 ? '' : 's'} selected`;
   });
 }
+
+/** The shortcuts that work on a page too, where there is no song to play or to edit. */
+export const PAGE_ACTIONS = new Set<Action>(['toggleLibrary', 'importFile', 'newSong', 'help', 'palette']);
 
 /** App shortcuts that keep working in edit mode; every other key goes to the editor. */
 /** Player actions whose keys still work in Edit mode. */

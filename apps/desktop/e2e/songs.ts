@@ -1,37 +1,59 @@
-// The way to the songs, for every test: starting in a song, opening one, importing, and a song's menu.
+// The way to the songs, for every test: starting in a song, opening one, importing, and a song's menu. The app starts on
+// Home with the last song loaded behind it (e2e/home.e2e.ts); most tests are about the song, so `start` goes to it.
 import { expect, type Locator, type Page } from '@playwright/test';
+
+/** Into the loaded song, or the one that is on its way. */
+export async function toSong(page: Page): Promise<void> {
+  await page.waitForFunction(() => !!(window as any).fretline);
+  await page.evaluate(() => (window as any).fretline.showSong());
+}
 
 /** Open the app and be in the song it starts with. */
 export async function start(page: Page): Promise<void> {
   await page.goto('/');
+  await toSong(page);
 }
 
 /** Load the page again and be in the song. */
 export async function reload(page: Page): Promise<void> {
   await page.reload();
+  await toSong(page);
 }
 
-/** Where the songs are listed. */
-export const list = (page: Page): Locator => page.locator('.library');
+/** Where the songs are listed: All songs, or Home. */
+export const list = (page: Page): Locator => page.locator('#page');
 
-/** Bring the songs on screen. */
+/** From wherever the app is to All songs, as a user goes there. */
 export async function show(page: Page): Promise<void> {
-  if (!(await list(page).isVisible())) await page.locator('.topbar .songs').click();
-  await expect(list(page)).toBeVisible();
+  const place = () => page.evaluate(() => (window as any).fretline.place as string);
+  if ((await place()) === 'song') await page.locator('.topbar .songs').click();
+  if ((await place()) !== 'songs') {
+    // On a phone the navigation is in a sheet.
+    if (await page.locator('.pages.phone').count()) await list(page).getByRole('button', { name: 'Menu', exact: true }).click();
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'All songs' }).click();
+  }
+  await expect(list(page).getByRole('heading', { level: 1, name: 'All songs' })).toBeVisible();
 }
 
 /** A song's row in the list. */
-export const row = (page: Page, title: string): Locator => list(page).locator('li', { hasText: title });
+export const row = (page: Page, title: string): Locator => list(page).locator('.songs .row', { hasText: title });
 
 /** The names of the songs listed. */
-export const titles = (page: Page): Locator => list(page).locator('.title');
+export const titles = (page: Page): Locator => list(page).locator('.songs .title');
 
 /** What a click on a song's row presses. */
-export const opener = (page: Page, title: string): Locator => row(page, title).locator('.row');
+export const opener = (page: Page, title: string): Locator => row(page, title).locator('.open');
+
+/** Only the rows in view are drawn: search for one that may be further down. */
+async function find(page: Page, title: string): Promise<void> {
+  await show(page);
+  await expect(titles(page).first()).toBeVisible();
+  if (!(await row(page, title).count())) await list(page).getByRole('searchbox', { name: 'Find a song' }).fill(title);
+}
 
 /** Click a song in the list. The app is in it when `current` is it: wait for that, or for its score. */
 export async function open(page: Page, title: string): Promise<void> {
-  await show(page);
+  await find(page, title);
   await opener(page, title).first().click();
 }
 
@@ -45,7 +67,7 @@ export async function importFile(page: Page, file: Parameters<Locator['setInputF
 
 /** Open a song's menu with its ⋯ button, and pick `item` when it is given. */
 export async function menu(page: Page, title: string, item?: string): Promise<void> {
-  await show(page);
+  await find(page, title);
   await list(page)
     .getByRole('button', { name: `More actions for ${title}`, exact: true })
     .first()
@@ -56,5 +78,6 @@ export async function menu(page: Page, title: string, item?: string): Promise<vo
 /** Open the window that joins a band with an invite link. */
 export async function join(page: Page): Promise<void> {
   await show(page);
-  await list(page).getByRole('button', { name: 'Join…' }).click();
+  await page.getByRole('button', { name: 'Start or join a band' }).click();
+  await page.getByRole('menuitem', { name: 'Join with a link' }).click();
 }

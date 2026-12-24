@@ -8,7 +8,7 @@
   import type { RecorderBackend } from './recording/backend.ts';
   import type { BackingBackend } from './backing/backend.ts';
   import type { TokenStore } from './account/account.svelte.ts';
-  import Library from './components/Library.svelte';
+  import Pages from './components/home/Pages.svelte';
   import ScoreView from './components/ScoreView.svelte';
   import PracticeHint from './components/PracticeHint.svelte';
   import TopBar from './components/TopBar.svelte';
@@ -21,7 +21,7 @@
   import * as onDemand from './components/onDemand.ts';
   import { keepsNativeMenu } from './menus/menu.ts';
   import { isTauri } from '@tauri-apps/api/core';
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { isPhone, NARROW_WIDTH, SMALL_SCREEN_EDIT } from './platform/screen.ts';
   import { backingExt } from './backing/clips.ts';
 
@@ -52,11 +52,10 @@
   (window as unknown as { fretline: App }).fretline = app;
 
   let dragging = $state(false);
-  // Narrow (tablets, small windows): the library and Record panel open over the score instead of beside it.
+  // Narrow (tablets, small windows): panels open over the score instead of beside it.
   // Phone: a reduced player; the rest moves into the overflow menu.
   let width = $state(window.innerWidth);
   let height = $state(window.innerHeight);
-  let peek = $state(false);
   /** The loop-and-speed hint stays up, saying "That's it", after the user has done what it showed (until Got it or another song). */
   let hintLinger = $state(false);
   let menuOpen = $state(false);
@@ -66,6 +65,8 @@
   const phone = $derived(isPhone(width, height));
   /** A phone's dock has no room for Record, which turns into Stop elsewhere: the strip has it there. */
   const stripShown = $derived(phone && !!app.rec && app.rec.status !== 'idle' && app.mode !== 'tracks');
+  /** On a page the song stays loaded behind it, unseen. */
+  const behind = $derived(app.place !== 'song');
   const viewShown = $derived(!!app.score && !app.practiceMode && !phone);
   $effect(() => {
     app.smallScreen = phone;
@@ -78,40 +79,16 @@
         app.notify(SMALL_SCREEN_EDIT);
       });
   });
-  // On a wide window the Record panel is a column of its own, so the score narrows instead of being covered.
-  const showLibrary = $derived(!app.practiceMode && (narrow ? peek : app.settings.display.showLibrary));
-  function toggleLibrary() {
-    if (narrow) peek = !peek;
-    else app.run('toggleLibrary');
-  }
   // A phone turned or resized to something bigger keeps the unanswered offer: the row fits any size.
   const offering = $derived(app.soundOffer && !app.practiceMode);
-  // One thing at a time on a first start: the better sounds wait for the practice tip, unless the
+  // One thing at a time on a first start: the better sounds wait for the song to be opened and for the practice tip, unless the
   // screen is too short to show it.
   $effect(() => {
-    if (app.soundsToOffer && !(app.settings.display.practiceHint && !(phone && height <= 500))) untrack(() => void app.offerSounds());
+    if (app.soundsToOffer && !behind && !(app.settings.display.practiceHint && !(phone && height <= 500))) untrack(() => void app.offerSounds());
   });
-  // A phone: the message over the top of the screen goes when the library is opened, so it doesn't cover
-  // the list. SharedBanner does the same for the offline banner.
-  let libraryWas = false;
-  $effect(() => {
-    const opened = showLibrary && !libraryWas;
-    libraryWas = showLibrary;
-    if (phone && opened && app.toast && untrack(() => app.toast === app.yieldingToast)) untrack(() => app.dismissToast());
-  });
-  // Opening a song from the library shown over the score puts it away again.
   $effect(() => {
     void app.opens;
-    peek = false;
     hintLinger = false;
-  });
-  // A new user starting in a narrow window would see no song list at all: once the startup song is
-  // in, show the library over it, until they open a song or close it.
-  let startupChecked = false;
-  $effect(() => {
-    if (startupChecked || !app.score) return;
-    startupChecked = true;
-    if (narrow && !app.entries.some((e) => e.source !== 'shared' && e.source !== 'builtin')) peek = true;
   });
 
   // Our own menus call preventDefault first. Elsewhere in the packaged desktop app the webview's
@@ -122,17 +99,6 @@
     if (isTauri() && !import.meta.env.DEV) e.preventDefault();
   }
 
-  /** Escape puts away the library shown over the score, rather than stopping playback behind it. */
-  function closeDrawer(e: KeyboardEvent): boolean {
-    const el = e.target as HTMLElement | null;
-    if (e.key !== 'Escape' || e.defaultPrevented || !narrow || !showLibrary) return false;
-    if (el?.closest('input, select, textarea, dialog, [data-own-keys], [role="menu"]') || document.querySelector('dialog[open], [data-on-the-way]')) return false;
-    if (app.contextMenu.current) return false;
-    e.preventDefault();
-    peek = false;
-    document.querySelector<HTMLElement>('.topbar button')?.focus();
-    return true;
-  }
   // The parts in ui/ that move or fade stand still then.
   $effect(() => void document.documentElement.toggleAttribute('data-still', app.reducedMotion));
   // Leaving Focus or Tracks takes the button that did it away: on to the score.
@@ -142,13 +108,21 @@
     if (shownMode && now !== shownMode) focusAfterDialog();
     shownMode = now;
   });
+  // From place to place the focus goes to where the user went, not to a control that is hidden or gone.
+  let shownPlace = untrack(() => app.place);
+  $effect(() => {
+    const now = app.place;
+    if (now === shownPlace) return;
+    shownPlace = now;
+    void tick().then(focusScore);
+  });
 
   function onDrop(e: DragEvent) {
     e.preventDefault();
     dragging = false;
     const files = [...(e.dataTransfer?.files ?? [])];
-    // Audio goes to the open song's backing tracks (docs/26); everything else is a song import.
-    const audio = app.backing ? files.filter((f) => backingExt(f.name)) : [];
+    // Audio goes to the backing tracks of the song on screen (docs/26); everything else is a song import.
+    const audio = app.backing && !behind ? files.filter((f) => backingExt(f.name)) : [];
     const songs = files.filter((f) => !audio.includes(f));
     if (audio[0] && app.backing) {
       app.setMode('tracks');
@@ -170,7 +144,7 @@
 <svelte:window
   bind:innerWidth={width}
   bind:innerHeight={height}
-  onkeydown={(e) => (closeDrawer(e) ? undefined : app.handleKey(e))}
+  onkeydown={(e) => app.handleKey(e)}
   onfocus={() => void app.account.backFromCheckout()}
   oncontextmenu={onContextMenu}
   ondragover={(e) => {
@@ -183,24 +157,18 @@
   ondrop={onDrop}
 />
 
-<a class="skip" href="#score" onclick={(e) => { e.preventDefault(); focusScore(); }}>Skip to score</a>
+<a class="skip" href={behind ? '#page' : '#score'} onclick={(e) => { e.preventDefault(); focusScore(); }}>{behind ? 'Skip to the page' : 'Skip to score'}</a>
+{#if behind}<Pages {app} {phone} />{/if}
 <div
   class="app"
-  class:no-library={!showLibrary || narrow}
-  class:peek={narrow && showLibrary}
+  class:behind
   class:narrow
   class:phone
   class:practice={app.practiceMode}
   class:offering
 >
   {#if !app.practiceMode}
-    <TopBar {app} {phone} libraryShown={showLibrary} onToggleLibrary={toggleLibrary} onMore={() => (menuOpen = true)} />
-  {/if}
-  {#if showLibrary}
-    <Library {app} />
-    {#if narrow}
-      <button class="scrim" data-layer="click" aria-label="Close the songs" tabindex="-1" onclick={() => (peek = false)}></button>
-    {/if}
+    <TopBar {app} {phone} onMore={() => (menuOpen = true)} />
   {/if}
   <!-- The previous song's score stays in the alphaTab host until another one renders; hide it behind a load error. -->
   <main id="score" tabindex="-1" class:stale={!!app.loadError && !app.score}>
@@ -274,7 +242,7 @@
   <!-- The live region is always there: one added together with its text often goes unread. -->
   <div class="toasts" role="status">
     {#if app.toast}
-      <div class="at-toast" class:over-view={viewShown && app.mode !== 'tracks'}>
+      <div class="at-toast" class:over-view={viewShown && !behind && app.mode !== 'tracks'}>
         <Toast action={app.toastAction?.label} onaction={() => app.runToastAction()}>{app.toast}</Toast>
       </div>
     {/if}
@@ -291,8 +259,8 @@
 
 {#if dragging}
   <div class="drop">
-    {#if app.mode === 'tracks'}Drop to import · MP3, WAV, FLAC, OGG or M4A · it opens here for alignment{:else}Drop Guitar Pro, MusicXML, alphaTex, Song JSON or
-      .fretline files to import{app.backing ? ', or audio for a backing track' : ''}{/if}
+    {#if app.mode === 'tracks' && !behind}Drop to import · MP3, WAV, FLAC, OGG or M4A · it opens here for alignment{:else}Drop Guitar Pro, MusicXML, alphaTex, Song JSON or
+      .fretline files to import{app.backing && !behind ? ', or audio for a backing track' : ''}{/if}
   </div>
 {/if}
 <Announcer {app} />
@@ -301,6 +269,7 @@
   <Lazy when={menuOpen} keep soon undo={() => (menuOpen = false)} load={onDemand.phoneMenu} props={{ app, open: menuOpen, onClose: () => (menuOpen = false) }} />
   {#if app.rec}<Lazy when={app.takesOpen} keep undo={() => (app.takesOpen = false)} load={() => import('./components/TakesDialog.svelte')} props={{ app }} />{/if}
 {/if}
+<Lazy when={!!app.leavingTo} keep soon undo={() => (app.leavingTo = null)} load={onDemand.stopRecording} props={{ app }} />
 <Lazy when={!!app.update} load={onDemand.updateBanner} props={{ app }} />
 <Lazy when={app.settingsOpen} keep undo={() => (app.settingsOpen = false)} load={() => import('./components/SettingsDialog.svelte')} props={{ app }} />
 <Lazy when={app.welcomeOpen} keep soon undo={() => (app.welcomeOpen = false)} load={onDemand.welcomeDialog} props={{ app }} />
@@ -346,35 +315,25 @@
   }
   .app {
     display: grid;
-    grid-template-columns: 256px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto 1fr auto;
-    grid-template-areas:
-      'top top'
-      'library main'
-      'transport transport';
+    grid-template-areas: 'top' 'main' 'transport';
     height: 100vh;
     height: 100dvh;
     background: var(--frame);
     padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
     position: relative;
   }
-  .app.no-library {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: 'top' 'main' 'transport';
+  /* Its size stays, so that the song is drawn once. What is hidden can't be reached or read out either. */
+  .app.behind {
+    visibility: hidden;
   }
   .app.practice {
     grid-template-rows: 0 1fr auto;
   }
-  /* The sound offer's own row. The library keeps its column if the window has grown since it was offered. */
+  /* The sound offer's own row. */
   .app.offering {
     grid-template-rows: auto 1fr auto auto;
-    grid-template-areas:
-      'top top'
-      'library main'
-      'library offer'
-      'transport transport';
-  }
-  .app.offering.no-library {
     grid-template-areas: 'top' 'main' 'offer' 'transport';
   }
   .app > :global(.topbar) {
@@ -383,38 +342,8 @@
   .app > :global(.transport) {
     grid-area: transport;
   }
-  .app > :global(.library) {
-    grid-area: library;
-  }
-  /* Narrow window: the library opens over the score instead of beside it. */
-  .app.peek > :global(.library) {
-    grid-area: main;
-    justify-self: start;
-    width: 256px;
-    z-index: 15;
-    box-shadow: var(--shadow);
-  }
-  .scrim {
-    grid-area: main;
-    z-index: 14;
-    border: 0;
-    border-radius: 0;
-    padding: 0;
-    background: var(--scrim);
-  }
-  .scrim:hover:not(:disabled) {
-    background: var(--scrim);
-  }
   .app.phone :global(.stats) {
     width: 100%;
-  }
-  .app.phone.peek > :global(.library) {
-    width: min(320px, 85%);
-  }
-  @media (pointer: coarse) {
-    .app.peek > :global(.library) {
-      width: min(320px, 85%);
-    }
   }
   main {
     grid-area: main;
@@ -433,9 +362,6 @@
   }
   .app:not(.phone, .practice) > .toasts {
     margin: 0 10px;
-  }
-  .app:not(.no-library) > :is(main, .toasts) {
-    margin-left: 0;
   }
   .app:is(.phone, .practice) > main {
     background: var(--page);
@@ -513,6 +439,18 @@
     .toasts {
       padding-bottom: 8px;
     }
+  }
+  /* On a page: at the bottom of its card. */
+  .app.behind > .toasts {
+    position: fixed;
+    inset: auto 0 0 212px;
+    margin: 0;
+    padding: 0 16px 26px;
+    visibility: visible;
+  }
+  .app.behind.phone > .toasts {
+    inset: 0 0 auto;
+    padding: 10px 12px 0;
   }
   .at-toast {
     max-width: 100%;

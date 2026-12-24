@@ -24,7 +24,7 @@ export interface TrainerSettings {
   onTarget: OnTarget;
 }
 
-export const LIBRARY_SORTS = ['newest', 'practiced', 'title', 'difficulty'] as const;
+export const LIBRARY_SORTS = ['newest', 'practiced', 'title', 'key', 'tempo', 'difficulty'] as const;
 export type LibrarySort = (typeof LIBRARY_SORTS)[number];
 
 export interface Settings {
@@ -60,6 +60,7 @@ export interface Settings {
     zoom: number;
     defaultView: ViewMode;
     reducedMotion: boolean;
+    /** Not used any more: the song list is a page of its own. Kept so that an older version finds its setting. */
     showLibrary: boolean;
     showMixer: boolean;
     /** The tab editor (Edit mode, E). On by default since 0.6.1. */
@@ -82,10 +83,10 @@ export interface Settings {
     tabStringColors: boolean;
   };
   /**
-   * Library list order, whether the bundled example songs are listed, and whether the test songs
+   * The order of All songs (`reverse`: the other way round) and of the songs on Home, whether the bundled example songs are listed, and whether the test songs
    * among them (technique sheets with no difficulty) are: a developer setting, off in release builds.
    */
-  library: { sort: LibrarySort; showExamples: boolean; showTestSongs: boolean };
+  library: { sort: LibrarySort; reverse: boolean; homeSort: LibrarySort; showExamples: boolean; showTestSongs: boolean };
   shortcuts: Partial<Record<string, string>>;
   /** Who you are in shared projects (docs/22#identity): made on first run, no account. */
   profile: Profile;
@@ -221,7 +222,7 @@ export const DEFAULT_SETTINGS: Settings = {
     harmonize: false,
     tabStringColors: false,
   },
-  library: { sort: 'newest', showExamples: true, showTestSongs: TEST_SONGS_DEFAULT },
+  library: { sort: 'practiced', reverse: false, homeSort: 'practiced', showExamples: true, showTestSongs: TEST_SONGS_DEFAULT },
   shortcuts: {},
   // Placeholder: mergeSettings makes the real id (random) the first time.
   profile: { id: '', name: '', color: PROFILE_COLORS[0] },
@@ -344,6 +345,8 @@ export function mergeSettings(stored: unknown): Settings {
     },
     library: {
       sort: pick(library.sort, oneOf(...LIBRARY_SORTS), d.library.sort),
+      reverse: pick(library.reverse, isBool, d.library.reverse),
+      homeSort: pick(library.homeSort, oneOf(...LIBRARY_SORTS), d.library.homeSort),
       showExamples: pick(library.showExamples, isBool, d.library.showExamples),
       showTestSongs: pick(library.showTestSongs, isBool, d.library.showTestSongs),
     },

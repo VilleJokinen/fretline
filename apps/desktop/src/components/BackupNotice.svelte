@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Above the library list. Browser build only (docs/32-browser-version.md): the warning that songs
+  // At the top of a page, above the songs. Browser build only (docs/32-browser-version.md): the warning that songs
   // live in this browser, until dismissed or backed up, and the occasional backup reminder. In both
   // builds: once per account, that the cloud backup is on and where to turn it off.
   import type { CloudBackup } from '../account/backup.svelte.ts';
@@ -7,16 +7,17 @@
   import Notice from '../ui/Notice.svelte';
 
   let {
+    phone,
     backup,
     cloud,
     openSettings,
     openAccount,
-  }: { backup: BackupSession | null; cloud: CloudBackup; openSettings: () => void; openAccount: () => void } = $props();
+  }: { phone: boolean; backup: BackupSession | null; cloud: CloudBackup; openSettings: () => void; openAccount: () => void } = $props();
 </script>
 
 {#if cloud.untold}
   <div class="at">
-    <Notice stacked data-testid="cloud-backup-notice">
+    <Notice stacked={phone} data-testid="cloud-backup-notice">
       <strong>Cloud backup is on.</strong> Copies of your own songs are kept in your account, so you can get them back on another device.
       You can turn it off in Settings → Account.
       {#snippet actions()}
@@ -33,7 +34,7 @@
   </div>
 {:else if backup?.notice && !cloud.keeping}
   <div class="at">
-    <Notice stacked data-testid="backup-notice">
+    <Notice stacked={phone} data-testid="backup-notice">
       {#if backup.notice === 'warn'}
         <strong>Songs are saved in this browser only.</strong> Clearing its browsing data deletes them. Back up now and then.
       {:else}
@@ -52,7 +53,7 @@
 
 <style>
   .at {
-    margin: 0 10px 8px;
+    margin-bottom: 16px;
   }
   .link {
     padding: 2px 4px;
