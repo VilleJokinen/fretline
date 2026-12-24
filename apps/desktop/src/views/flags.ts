@@ -23,27 +23,34 @@ export interface Box {
 
 /** Room for the text underneath, on each side. */
 const AROUND = 8;
-/** A flag's size as designed: 22 px with 13 px text, over a text as high as the score draws it at 100 %. */
+/** A flag's size as designed: 22 px with 13 px text, over a text of 19 px, which is what 112 % zoom draws. */
 const HEIGHT = 22;
-const TEXT_AT_100 = 17;
+const FONT_SIZE = 13;
+const TEXT = 19;
 
-/** A flag over a text: 22 high, and with the text when the zoom makes that larger or smaller. */
+/** A flag over a text, as large as the zoom makes the score. It ends where the text does: the chord names are right below it. */
 export function flagBox(text: Box): Box {
-  const h = text.h >= TEXT_AT_100 ? Math.max(HEIGHT, text.h + 3) : text.h * (HEIGHT / TEXT_AT_100);
-  return { x: Math.max(0, text.x - AROUND), y: text.y + (text.h - h) / 2, w: text.w + 2 * AROUND, h };
+  const k = text.h / TEXT;
+  return { x: Math.max(0, text.x - AROUND), y: text.y - 3 * k, w: text.w + 2 * AROUND, h: HEIGHT * k };
+}
+
+/** Its text: no smaller than 12 px, until the zoom makes the score's own texts smaller too. */
+export function flagFont(h: number): number {
+  const size = (FONT_SIZE * h) / HEIGHT;
+  return size > 11.5 ? Math.max(12, size) : size;
 }
 
 /**
- * How wide each flag may be: up to the next flag in its row, else to the end of the row, but always over its own text.
- * A longer name is cut with an ellipsis.
+ * How wide each flag may be: up to the next flag in its row, else to the end of the row, but always over its own text as
+ * far as the score goes (`width`). A longer name is cut with an ellipsis.
  */
-export function flagRoom(flags: readonly { box: Box; rowEnd: number }[]): number[] {
+export function flagRoom(flags: readonly { box: Box; rowEnd: number }[], width: number): number[] {
   return flags.map(({ box, rowEnd }) => {
     const next = flags.reduce(
       (x, { box: o }) => (o.x > box.x && o.y < box.y + box.h && o.y + o.h > box.y ? Math.min(x, o.x - 3) : x),
       rowEnd,
     );
-    return Math.max(box.w, next - box.x);
+    return Math.min(Math.max(box.w, next - box.x), Math.max(0, width - box.x));
   });
 }
 
@@ -130,8 +137,7 @@ export class Flags {
       this.dress(el, start.bar);
       el.style.transform = `translate(${box.x}px, ${box.y}px)`;
       el.style.height = el.style.lineHeight = `${box.h}px`;
-      el.style.fontSize = `${(13 * box.h) / HEIGHT}px`;
-      el.style.minWidth = `${box.w}px`;
+      el.style.fontSize = `${flagFont(box.h)}px`;
       this.layer.append(el);
       this.flags.set(start.bar, { el, row, box, rowEnd: system.x + system.w });
       changed = true;
@@ -141,7 +147,11 @@ export class Flags {
 
   private fit(): void {
     const all = [...this.flags.values()];
-    flagRoom(all).forEach((w, i) => (all[i]!.el.style.maxWidth = `${w}px`));
+    // In Strip view the score is wider than its element.
+    flagRoom(all, this.host.scrollWidth).forEach((w, i) => {
+      all[i]!.el.style.minWidth = `${Math.min(w, all[i]!.box.w)}px`;
+      all[i]!.el.style.maxWidth = `${w}px`;
+    });
   }
 
   destroy(): void {

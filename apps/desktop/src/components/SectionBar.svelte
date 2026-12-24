@@ -203,7 +203,7 @@
     gap: 6px;
     width: max(2px, var(--share) - 3px);
     min-width: 0;
-    padding: 0 10px;
+    padding: 0;
     border: 0;
     border-radius: 7px;
     background: color-mix(in oklab, var(--paint) var(--map-quiet), var(--frame));
@@ -225,6 +225,10 @@
   .span.full:hover:not(:disabled) {
     background: var(--paint);
     color: var(--on-paint);
+  }
+  .top,
+  .clean {
+    margin: 0 10px;
   }
   .top {
     display: flex;
@@ -261,10 +265,20 @@
   .full .clean > span {
     background: color-mix(in oklab, var(--on-paint) 78%, transparent);
   }
-  /* A narrow block keeps its name; the bar under it still shows how far it is. */
-  @container (max-width: 80px) {
+  /* A narrow block keeps as much of its name as there is room for; the bar under it still shows how far it is. */
+  @container (max-width: 90px) {
     .top small {
       display: none;
+    }
+  }
+  @container (max-width: 64px) {
+    .top,
+    .clean {
+      margin: 0 5px;
+    }
+    .name {
+      font-size: 12.5px;
+      text-overflow: clip;
     }
   }
   .number {

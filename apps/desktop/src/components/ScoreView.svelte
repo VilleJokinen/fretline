@@ -62,11 +62,16 @@
     right: boolean;
   }
 
-  /** A bar's wash: its part's colour, a little lower than the row, round where the wash ends. */
+  /**
+   * A bar's wash: its part's colour, round where the wash ends. A little lower than the row, so that rows don't touch,
+   * but always around the beat box and the beams.
+   */
   function wash(el: HTMLElement, b: ReturnType<NonNullable<App['player']>['barBounds']>, bar: number, edges: Edges) {
     if (!b) return place(el, null);
-    const [above, below] = [12 * app.zoom, 9 * app.zoom];
-    place(el, { x: b.bar.x, y: b.system.y + above, w: b.bar.w, h: b.system.h - above - below });
+    const { system, staff } = b;
+    const top = Math.min(system.y + 12 * app.zoom, staff.y - 12 * app.zoom);
+    const bottom = Math.max(system.y + system.h - 9 * app.zoom, staff.y + staff.h + 28 * app.zoom);
+    place(el, { x: b.bar.x, y: top, w: b.bar.w, h: bottom - top });
     const [l, r] = [edges.left ? 8 : 0, edges.right ? 8 : 0];
     el.style.borderRadius = `${l}px ${r}px ${r}px ${l}px`;
     paint(el, bar);
@@ -566,7 +571,6 @@
   /* Above the score's texts, below what the editor and bandmates mark. */
   .layer.flags {
     z-index: 1;
-    overflow: hidden;
   }
   .layer :global(.flag) {
     position: absolute;
@@ -591,9 +595,11 @@
     box-sizing: border-box;
     border: 2px solid var(--dim);
     border-radius: 4px;
-    background: color-mix(in srgb, var(--ink) 6%, transparent);
+    background: color-mix(in srgb, var(--ink) 5%, transparent);
   }
+  /* Just above the washes of the bar being played and the next one. */
   .layer :global(.loop.off) {
+    margin-top: -4px;
     background: none;
     border-top: 2px dashed var(--ink);
     opacity: 0.6;

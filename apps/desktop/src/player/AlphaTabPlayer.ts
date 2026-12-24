@@ -1004,13 +1004,18 @@ export class AlphaTabPlayer {
     this.beatHint = null;
   }
 
-  /** Visual bounds of a written bar on the first rendered staff system it appears in. */
-  barBounds(masterBarIndex: number): { bar: Rect; system: Rect } | null {
+  /** Visual bounds of a written bar and its row; `staff` runs from the first staff's top line to the last one's bottom line. */
+  barBounds(masterBarIndex: number): { bar: Rect; system: Rect; staff: Rect } | null {
     const mb = this.api.boundsLookup?.findMasterBarByIndex(masterBarIndex);
     if (!mb) return null;
     const sys = mb.staffSystemBounds?.visualBounds ?? mb.visualBounds;
     const b = mb.visualBounds;
-    return { bar: { x: b.x, y: b.y, w: b.w, h: b.h }, system: { x: sys.x, y: sys.y, w: sys.w, h: sys.h } };
+    const s = mb.lineAlignedBounds;
+    return {
+      bar: { x: b.x, y: b.y, w: b.w, h: b.h },
+      system: { x: sys.x, y: sys.y, w: sys.w, h: sys.h },
+      staff: { x: s.x, y: s.y, w: s.w, h: s.h },
+    };
   }
 
   /** Beat cursor position at a (played) tick, interpolated towards the next beat. */

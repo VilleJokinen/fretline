@@ -98,10 +98,10 @@
       <span class="words">
         {#if looping && picked}
           <span class="clip name">{picked.name}</span>
-          <span class="clip sub"><span class="long">Looping </span>{picked.bars ?? 'these bars'}</span>
+          <span class="clip sub">{#if picked.bars}<span class="long">{'Looping '}</span>{picked.bars}{:else}Looping{/if}</span>
         {:else}
           <span class="name">Loop</span>
-          <span class="clip sub">{picked?.name ?? 'Click a section above'}</span>
+          <span class="clip sub" class:hint={!picked}>{picked?.name ?? 'Click a section'}{#if !picked}<span class="long">{' above'}</span>{/if}</span>
         {/if}
       </span>
     </button>
@@ -507,6 +507,7 @@
     padding: 0 10px;
     gap: 8px;
   }
+  :global(.app.phone) .loop .hint,
   :global(.app.phone) .loop .long {
     display: none;
   }
@@ -558,7 +559,7 @@
       display: none;
     }
     .loop {
-      width: 150px;
+      width: 160px;
     }
   }
 </style>
