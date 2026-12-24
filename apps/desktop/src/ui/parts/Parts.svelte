@@ -179,7 +179,7 @@
           { value: 'highway', label: 'Highway' },
         ]}
       />
-      <Switch bind:checked={on} aria-label="On" /><Switch aria-label="Off" /><Switch disabled aria-label="Can’t be used" />
+      <Switch bind:checked={on} aria-label="On" /><Switch aria-label="Off" /><Switch disabled aria-label="Can’t be used" /><Switch disabled checked aria-label="On, can’t be pressed" />
     </div>
     <div class="r">
       <span style:width="190px"

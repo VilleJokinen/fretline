@@ -209,6 +209,9 @@
     gap: 6px;
     align-items: center;
     max-height: 50vh;
+    /* Room for the focus ring at its edges. */
+    margin: -5px;
+    padding: 5px;
     overflow-x: hidden;
     overflow-y: auto;
   }

@@ -239,7 +239,8 @@
         onClose={() => (hintLinger = false)}
       />
     {/if}
-    <div class="stage">
+    <!-- Tracks lies over the score: the keyboard must not end up behind it. -->
+    <div class="stage" inert={app.mode === 'tracks' && !!app.backing && !app.practiceMode}>
       {#if app.soundFontFailed}
         <div class="status failed" role="alert">
           {app.soundsProblem.text} <button onclick={() => (focusScore(), app.retrySounds())}>{app.soundsProblem.label}</button>
