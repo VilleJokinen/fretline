@@ -9,6 +9,7 @@ import { analyzeKeys, type HarmonyOptions, type KeyAnalysis } from './key.ts';
 import { trackPitches } from './pitches.ts';
 
 export * from './pitches.ts';
+export * from './song-key.ts';
 export * from './key.ts';
 export * from './chords.ts';
 

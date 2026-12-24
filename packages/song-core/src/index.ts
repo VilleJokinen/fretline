@@ -3,6 +3,7 @@ export * from './diagnostics.ts';
 export * from './expand.ts';
 export * from './goals.ts';
 export * from './schema.ts';
+export * from './sections.ts';
 export * from './stats.ts';
 export * from './summary.ts';
 export * from './timing.ts';
