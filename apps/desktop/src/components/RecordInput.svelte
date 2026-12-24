@@ -400,14 +400,13 @@
     font-weight: 700;
     letter-spacing: 0.04em;
     padding: 2px 6px;
-    border-radius: 4px;
-    border: 1px solid var(--line);
-    background: transparent;
+    border-radius: 5px;
+    background: var(--key);
     color: var(--dim);
   }
-  .clip-light.on {
+  .clip-light.on,
+  .clip-light.on:hover:not(:disabled) {
     background: var(--danger);
-    border-color: var(--danger);
     color: var(--on-ink);
   }
   .inputs {
@@ -422,14 +421,13 @@
     align-items: center;
     gap: 2px;
     padding: 2px 3px;
-    border: 1px solid transparent;
-    border-radius: 4px;
-    background: transparent;
+    border-radius: 5px;
+    background: none;
     color: var(--dim);
     font-size: 12px;
   }
   .inputs .in.picked {
-    border-color: var(--ink);
+    background: var(--key2);
     color: var(--ink);
   }
   .inputs .vbar {
@@ -541,7 +539,6 @@
     background: var(--record);
   }
   .record.live {
-    border-color: var(--record);
     background: var(--key2);
   }
   .record.live .dot {

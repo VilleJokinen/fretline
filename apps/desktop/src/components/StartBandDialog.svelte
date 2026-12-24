@@ -3,14 +3,18 @@
   sees, an account (signed in here), Bands for the owner. Nothing is sent until the last step.
 -->
 <script lang="ts">
+  import { untrack } from 'svelte';
   import type { App } from '../app.svelte.ts';
   import { checkoutUrl } from '../account/checkout.ts';
   import { bandsPriceText, hasBands } from '../account/prices.ts';
   import { focusNextStep } from '../platform/focus.ts';
   import SignInForm from './SignInForm.svelte';
+  import Check from '../ui/icons/Check.svelte';
+  import Button from '../ui/Button.svelte';
+  import Window from '../ui/Window.svelte';
 
   let { app }: { app: App } = $props();
-  let dlg: HTMLDialogElement;
+  let steps: HTMLElement | undefined = $state();
   const shared = $derived(app.shared);
   const account = $derived(app.account);
   const entry = $derived(shared.startEntry);
@@ -34,14 +38,13 @@
   const ownerLapsed = $derived(into?.base.role === 'owner' && account.cert !== null && !hasBands(account.bandsUntil));
   const closed = $derived(ownerLapsed || (!!into && into.base.role !== 'owner' && shared.readOnly && shared.conn?.shared.room === into.room));
 
-  $effect(() => {
-    if (entry && !dlg.open) {
+  $effect.pre(() => {
+    if (!entry) return;
+    untrack(() => {
       name = app.settings.profile.name;
       // Most first bands are one band: the song goes with the others unless asked otherwise.
       band = bands[0]?.room ?? '';
-      dlg.showModal();
-    }
-    if (!entry && dlg.open) dlg.close();
+    });
   });
   // Signing in here clears an earlier "sign in first".
   $effect(() => {
@@ -70,13 +73,16 @@
     shared.errorNeeds = null;
     shared.error = null;
     await account.restore();
-    await focusNextStep(dlg);
+    await focusNextStep(steps?.closest('dialog'));
   }
 </script>
 
-<dialog bind:this={dlg} aria-labelledby="sb-title" oncancel={close} class="start-band">
-  <h2 id="sb-title">Share “{entry?.title}” with your band</h2>
-  <ul class="what">
+{#snippet mark(n: number, done: boolean)}
+  <span class="mark" class:done aria-hidden="true">{#if done}<Check size={12} />{:else}{n}{/if}</span>{#if done}<span class="sr-only">Done.</span>{/if}
+{/snippet}
+
+<Window title="Share “{entry?.title ?? ''}” with your band" open={!!entry} width={520} onclose={close}>
+  <ul class="what" bind:this={steps}>
     <li><strong>Edit together, live.</strong> Everyone in the band changes the same tab and sees each other's cursors, like a shared doc.</li>
     <li><strong>Record your part.</strong> Takes you record and notes you pin to bars reach the whole band.</li>
     <li>
@@ -106,13 +112,15 @@
 
   {#if !into}
   <ol class="steps">
-    <li class:done={!!name.trim()}>
+    <li>
+      {@render mark(1, !!name.trim())}
       <label>
         <span class="step-title">Your name in the band</span>
         <input type="text" maxlength="40" placeholder="Shown to bandmates" bind:value={name} onchange={saveName} aria-label="Your name in the band" />
       </label>
     </li>
-    <li class:done={signedIn}>
+    <li>
+      {@render mark(2, signedIn)}
       <span class="step-title">Account</span>
       {#if signedIn}
         <span class="sub">Signed in as {account.email}</span>
@@ -120,7 +128,8 @@
         <SignInForm {app} why="Sign in so the band's songs follow you to any computer. It's free." />
       {/if}
     </li>
-    <li class:done={signedIn && !needsBands}>
+    <li>
+      {@render mark(3, signedIn && !needsBands)}
       <span class="step-title">Bands</span>
       {#if !signedIn}
         <span class="sub">Sharing needs Bands: {bandsPriceText()} for the whole band. Only you pay; bandmates join free.</span>
@@ -163,37 +172,21 @@
   {/if}
 
   {#if shared.error && !shared.errorNeeds && !closed}<p class="err" role="alert">{shared.error}</p>{/if}
-  <div class="actions">
-    <button onclick={close}>Cancel</button>
+  {#snippet buttons()}
+    <Button kind="plain" onclick={close}>Cancel</Button>
     {#if into}
-      <button class="primary" disabled={shared.busy || closed} onclick={() => void share()}>
-        {shared.busy ? 'Adding…' : into.name === 'Your band' ? 'Add to your band' : `Add to ${into.name}`}
-      </button>
+      <Button kind="main" disabled={closed} busy={shared.busy} busyWord="Adding" onclick={() => void share()}>
+        {into.name === 'Your band' ? 'Add to your band' : `Add to ${into.name}`}
+      </Button>
     {:else}
-      <button class="primary" disabled={!signedIn || needsBands || shared.busy} onclick={() => void share()}>
-        {shared.busy ? 'Sharing…' : 'Share and get invite link'}
-      </button>
+      <Button kind="main" disabled={!signedIn || needsBands} busy={shared.busy} busyWord="Sharing" onclick={() => void share()}>
+        Share and get invite link
+      </Button>
     {/if}
-  </div>
-</dialog>
+  {/snippet}
+</Window>
 
 <style>
-  dialog {
-    width: min(520px, 94vw);
-    padding: 20px 24px;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    background: var(--page);
-    color: var(--ink);
-  }
-  dialog::backdrop {
-    background: var(--scrim);
-  }
-  h2 {
-    margin: 0 0 10px;
-    font-size: 17px;
-    overflow-wrap: anywhere;
-  }
   .what {
     margin: 0 0 8px;
     padding-left: 18px;
@@ -215,33 +208,29 @@
     list-style: none;
     margin: 14px 0 0;
     padding: 0;
-    counter-reset: step;
   }
   .steps > li {
-    counter-increment: step;
     position: relative;
     padding: 10px 0 10px 32px;
     border-top: 1px solid var(--line);
     font-size: 13px;
   }
-  .steps > li::before {
-    content: counter(step);
+  .mark {
     position: absolute;
     left: 0;
-    top: 10px;
-    width: 20px;
-    height: 20px;
-    border-radius: 50%;
-    border: 1px solid var(--line);
+    top: 9px;
     display: grid;
     place-items: center;
-    font-size: 12.5px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--key);
     color: var(--dim);
+    font-size: 12.5px;
+    font-weight: 600;
   }
-  .steps > li.done::before {
-    content: '✓';
+  .mark.done {
     background: var(--ink);
-    border-color: var(--ink);
     color: var(--on-ink);
   }
   .step-title {
@@ -279,11 +268,5 @@
     margin: 10px 0 0;
     font-size: 13px;
     color: var(--danger);
-  }
-  .actions {
-    margin-top: 16px;
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
   }
 </style>

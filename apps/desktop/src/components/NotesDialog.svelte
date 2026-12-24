@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { writtenBars, writtenIndexesOf, type NoteInfo } from '@fretline/song-core';
   import type { App } from '../app.svelte.ts';
+  import Button from '../ui/Button.svelte';
+  import Window from '../ui/Window.svelte';
 
   let { app }: { app: App } = $props();
-  let dialog: HTMLDialogElement;
   let input: HTMLTextAreaElement | undefined = $state();
 
   const sh = $derived(app.shared);
@@ -31,15 +33,14 @@
     editing = null;
   }
 
+  $effect.pre(() => {
+    if (sh.notesOpen) untrack(defaults);
+  });
   $effect(() => {
-    if (sh.notesOpen && !dialog.open) {
-      defaults();
-      dialog.showModal();
-      // Note on this bar…: straight to typing.
-      if (sh.notesCompose) queueMicrotask(() => input?.focus());
-      sh.notesCompose = false;
-    }
-    if (!sh.notesOpen && dialog.open) dialog.close();
+    if (!sh.notesOpen || !sh.notesCompose) return;
+    // Note on this bar…: straight to typing.
+    input?.focus();
+    sh.notesCompose = false;
   });
 
   function close() {
@@ -119,8 +120,7 @@
   </li>
 {/snippet}
 
-<dialog bind:this={dialog} aria-labelledby="notes-title" oncancel={close}>
-  <h2 id="notes-title">Notes: {app.current?.title}</h2>
+<Window title="Notes: {app.current?.title ?? ''}" open={sh.notesOpen} width={520} onclose={close}>
   <p class="sub">Notes pinned to bars, for everyone in this shared song. Resolve a note when it’s done.</p>
   <form onsubmit={add}>
     <div class="row">
@@ -161,28 +161,10 @@
       </ul>
     {/if}
   {/if}
-  <div class="actions">
-    <button onclick={close}>Close</button>
-  </div>
-</dialog>
+  {#snippet buttons()}<Button onclick={close}>Close</Button>{/snippet}
+</Window>
 
 <style>
-  dialog {
-    width: min(520px, 94vw);
-    max-height: min(680px, 90vh);
-    padding: 20px 24px;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    background: var(--page);
-    color: var(--ink);
-  }
-  dialog::backdrop {
-    background: var(--scrim);
-  }
-  h2 {
-    margin: 0 0 4px;
-    font-size: 17px;
-  }
   .sub {
     margin: 0;
     color: var(--dim);
@@ -281,10 +263,5 @@
     color: var(--ink);
     text-decoration: underline;
     cursor: pointer;
-  }
-  .actions {
-    margin-top: 14px;
-    display: flex;
-    justify-content: flex-end;
   }
 </style>

@@ -1,26 +1,25 @@
 <!-- The phone's overflow menu: everything the reduced player doesn't keep on screen, as a bottom sheet. -->
 <script lang="ts">
+  import { untrack } from 'svelte';
   import type { App } from '../app.svelte.ts';
   import { SMALL_SCREEN_EDIT } from '../platform/screen.ts';
   import type { ViewMode } from '../settings/settings.ts';
   import { PRODUCT_NAME } from '../product.ts';
   import Minus from '../ui/icons/Minus.svelte';
   import Plus from '../ui/icons/Plus.svelte';
-  import X from '../ui/icons/X.svelte';
+  import Window from '../ui/Window.svelte';
 
   let { app, open, onClose }: { app: App; open: boolean; onClose: () => void } = $props();
 
-  let dialog: HTMLDialogElement;
   // Position when the menu opened; the player is paused or behind the sheet, so it needn't tick.
   let position = $state('');
 
-  $effect(() => {
-    if (open && !dialog.open) {
+  $effect.pre(() => {
+    if (!open) return;
+    untrack(() => {
       const bars = app.timeline?.bars.length;
       position = bars ? `Bar ${app.bar + 1} / ${bars}` : '';
-      dialog.showModal();
-    }
-    if (!open && dialog.open) dialog.close();
+    });
   });
 
   const views: [ViewMode, string][] = [
@@ -45,17 +44,8 @@
   </button>
 {/snippet}
 
-<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions: a backdrop tap closes; Esc is the keyboard way. -->
-<dialog bind:this={dialog} onclose={onClose} onclick={(e) => e.target === dialog && onClose()} aria-labelledby="menu-title">
+<Window {title} sub={position} look="sheet" {open} onclose={onClose}>
   <div class="sheet">
-    <header>
-      <div class="song">
-        <h2 id="menu-title">{title}</h2>
-        {#if position}<span class="dim">{position}</span>{/if}
-      </div>
-      <button class="ghost close" onclick={onClose} aria-label="Close"><X size={16} /></button>
-    </header>
-
     {#if grading}
       <div class="pair" role="group" aria-label="Grade the last pass">
         <span class="label">{app.awaitingGrade ? `Grade pass ${app.passCount}` : `Pass ${app.passCount}`}</span>
@@ -109,52 +99,13 @@
       {/if}
     </div>
   </div>
-</dialog>
+</Window>
 
 <style>
-  dialog {
-    width: min(480px, 100vw);
-    max-width: 100vw;
-    max-height: calc(100dvh - 24px);
-    margin: auto auto 0;
-    padding: 0;
-    border: 1px solid var(--field);
-    border-bottom: 0;
-    border-radius: 12px 12px 0 0;
-    background: var(--page);
-    color: var(--ink);
-    overflow-y: auto;
-    overscroll-behavior: contain;
-  }
-  dialog::backdrop {
-    background: var(--scrim);
-  }
   .sheet {
     display: flex;
     flex-direction: column;
     gap: 12px;
-    padding: 10px 12px max(14px, env(safe-area-inset-bottom));
-  }
-  header {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .song {
-    flex: 1;
-    min-width: 0;
-  }
-  h2 {
-    margin: 0;
-    font-size: 16px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .dim {
-    font-size: 12px;
-    color: var(--dim);
-    font-variant-numeric: tabular-nums;
   }
   button {
     min-width: 44px;

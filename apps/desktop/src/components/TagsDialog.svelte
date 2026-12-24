@@ -2,18 +2,15 @@
 <script lang="ts">
   import type { App } from '../app.svelte.ts';
   import { parseTagInput, type SongEntry } from '../library/library.ts';
+  import Button from '../ui/Button.svelte';
+  import Window from '../ui/Window.svelte';
 
   let { app, entry, onClose }: { app: App; entry: SongEntry | null; onClose: () => void } = $props();
 
-  let dialog: HTMLDialogElement;
   let text = $state('');
 
-  $effect(() => {
-    if (entry && !dialog.open) {
-      text = entry.tags.join(', ');
-      dialog.showModal();
-    }
-    if (!entry && dialog.open) dialog.close();
+  $effect.pre(() => {
+    if (entry) text = entry.tags.join(', ');
   });
 
   const suggestions = $derived(app.tags.map((t) => t.tag));
@@ -26,9 +23,8 @@
   }
 </script>
 
-<dialog bind:this={dialog} aria-labelledby="tags-title" oncancel={onClose}>
-  <form onsubmit={save}>
-    <h2 id="tags-title">Tags for {entry?.title ?? ''}</h2>
+<Window title="Tags for {entry?.title ?? ''}" open={!!entry} width={420} onclose={onClose}>
+  <form id="tags" onsubmit={save}>
     <label>
       Tags, separated by commas
       <!-- svelte-ignore a11y_autofocus -->
@@ -37,34 +33,18 @@
     <datalist id="known-tags">
       {#each suggestions as s (s)}<option value={s}></option>{/each}
     </datalist>
-    <div class="buttons">
-      <button type="button" onclick={onClose}>Cancel</button>
-      <button type="submit" class="primary">Save</button>
-    </div>
   </form>
-</dialog>
+  {#snippet buttons()}
+    <Button kind="plain" onclick={onClose}>Cancel</Button>
+    <Button kind="main" type="submit" form="tags">Save</Button>
+  {/snippet}
+</Window>
 
 <style>
-  dialog {
-    width: min(420px, 94vw);
-    padding: 20px 24px;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    background: var(--page);
-    color: var(--ink);
-  }
-  dialog::backdrop {
-    background: var(--scrim);
-  }
   form {
     display: flex;
     flex-direction: column;
     gap: 12px;
-  }
-  h2 {
-    margin: 0;
-    font-size: 17px;
-    overflow-wrap: anywhere;
   }
   label {
     display: flex;
@@ -72,10 +52,5 @@
     gap: 4px;
     font-size: 13px;
     color: var(--dim);
-  }
-  .buttons {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
   }
 </style>

@@ -1,10 +1,13 @@
 <script lang="ts">
   import { BASS_FOR_GUITAR, BASS_TUNINGS, bassPresetFor, bassPresetNames, GUITAR_TUNINGS, NEW_SONG_LIMITS } from '@fretline/song-core';
+  import { untrack } from 'svelte';
   import { focusScore } from '../platform/focus.ts';
   import type { App } from '../app.svelte.ts';
+  import Button from '../ui/Button.svelte';
+  import Window from '../ui/Window.svelte';
 
   let { app }: { app: App } = $props();
-  let dialog: HTMLDialogElement;
+  let win: Window;
 
   const TIME_SIGNATURES: [number, number][] = [
     [4, 4],
@@ -31,14 +34,13 @@
     tuning = bassPresetFor(tuning, n);
   }
 
-  $effect(() => {
-    if (app.newSongOpen && !dialog.open) {
+  $effect.pre(() => {
+    if (!app.newSongOpen) return;
+    untrack(() => {
       // Start from the tuning Claude is told to use, so new songs match the player's guitar.
       const g = app.settings.claude.defaultTuning;
       tuning = kind === 'bass' ? (BASS_FOR_GUITAR[g] ?? 'Standard') : g in GUITAR_TUNINGS ? g : 'Standard E';
-      dialog.showModal();
-    }
-    if (!app.newSongOpen && dialog.open) dialog.close();
+    });
   });
 
   function setKind(k: 'guitar' | 'bass') {
@@ -53,14 +55,13 @@
     void app.createSong({ title, kind, tuning: tunings[tuning] ?? Object.values(tunings)[0]!, tempo, timeSignature: [n, d], bars });
     title = '';
     // Not back on the + button, which Enter would press again: on to the score.
-    dialog.close();
+    win.close();
     focusScore();
   }
 </script>
 
-<dialog bind:this={dialog} aria-labelledby="new-song-title" oncancel={() => (app.newSongOpen = false)}>
-  <form onsubmit={create}>
-    <h2 id="new-song-title">New song</h2>
+<Window bind:this={win} title="New song" open={app.newSongOpen} width={440} onclose={() => (app.newSongOpen = false)}>
+  <form id="new-song" onsubmit={create}>
     <label>
       Title
       <!-- svelte-ignore a11y_autofocus -->
@@ -103,33 +104,18 @@
       </label>
     </div>
     <p class="sub">Opens in Edit mode. Add drums and more parts any time in Track setup{app.claude ? ', or ask Claude to write them' : ''}.</p>
-    <div class="actions">
-      <button type="button" onclick={() => (app.newSongOpen = false)}>Cancel</button>
-      <button type="submit" class="primary">Create</button>
-    </div>
   </form>
-</dialog>
+  {#snippet buttons()}
+    <Button kind="plain" onclick={() => (app.newSongOpen = false)}>Cancel</Button>
+    <Button kind="main" type="submit" form="new-song">Create</Button>
+  {/snippet}
+</Window>
 
 <style>
-  dialog {
-    width: min(440px, 94vw);
-    padding: 20px 24px;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    background: var(--page);
-    color: var(--ink);
-  }
-  dialog::backdrop {
-    background: var(--scrim);
-  }
   form {
     display: flex;
     flex-direction: column;
     gap: 12px;
-  }
-  h2 {
-    margin: 0;
-    font-size: 17px;
   }
   label {
     display: flex;
@@ -164,10 +150,5 @@
     margin: 0;
     color: var(--dim);
     font-size: 13px;
-  }
-  .actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
   }
 </style>

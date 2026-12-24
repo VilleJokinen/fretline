@@ -19,7 +19,7 @@
   style:width="{size}px"
   style:height="{size}px"
   style:background={color}
-  title={name}
+  title={said ? undefined : name}
   role={said ? undefined : 'img'}
   aria-label={said ? undefined : name}
   aria-hidden={said ? 'true' : undefined}>{([...name.trim()][0] ?? '?').toUpperCase()}</span

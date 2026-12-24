@@ -1,16 +1,20 @@
 <script lang="ts">
   import { BASS_TUNINGS, bassPresetFor, bassPresetNames, GUITAR_TUNINGS, LIMITS, STRING_COUNTS, firstAscendingString, parsePitch, type Track } from '@fretline/song-core';
   import type { App } from '../app.svelte.ts';
+  import Minus from '../ui/icons/Minus.svelte';
+  import Plus from '../ui/icons/Plus.svelte';
+  import Button from '../ui/Button.svelte';
+  import Window from '../ui/Window.svelte';
 
   let { app }: { app: App } = $props();
-  let dialog: HTMLDialogElement;
   let keep = $state<'pitches' | 'frets'>('pitches');
 
-  $effect(() => {
-    if (app.trackSetupOpen && !dialog.open) dialog.showModal();
-    if (!app.trackSetupOpen && dialog.open) dialog.close();
-  });
-
+  const ADD = [
+    ['guitar', 'Add guitar'],
+    ['bass', 'Add bass'],
+    ['drums', 'Add drums'],
+    ['keys', 'Add keys'],
+  ] as const;
   const song = $derived(app.editSong);
   const editing = $derived(song?.tracks[app.editTrack]?.id);
   const fretted = (t: Track) => t.kind === 'guitar' || t.kind === 'bass';
@@ -75,8 +79,7 @@
   }
 </script>
 
-<dialog bind:this={dialog} aria-labelledby="tracks-title" oncancel={() => (app.trackSetupOpen = false)}>
-  <h2 id="tracks-title">Track setup</h2>
+<Window title="Track setup" open={app.trackSetupOpen} width={640} onclose={() => (app.trackSetupOpen = false)}>
   <p class="sub">Changes apply right away; Ctrl+Z in the editor undoes them.</p>
   {#if song}
     <ul>
@@ -125,8 +128,8 @@
                     <input aria-label="{t.name} string {k + 1}" maxlength="4" bind:value={custom.pitches[k]} />
                   </label>
                 {/each}
-                <button type="button" aria-label="Add string" title="Add a string" onclick={() => addString(t, 1)}>+</button>
-                <button type="button" aria-label="Remove string" title="Remove the lowest string" onclick={() => addString(t, -1)}>−</button>
+                <button type="button" aria-label="Add string" title="Add a string" onclick={() => addString(t, 1)}><Plus size={14} /></button>
+                <button type="button" aria-label="Remove string" title="Remove the lowest string" onclick={() => addString(t, -1)}><Minus size={14} /></button>
               </div>
               <label class="tname">
                 Name (optional)
@@ -148,37 +151,20 @@
       <label><input type="radio" bind:group={keep} value="frets" /> Keep the frets (the tab stays, the sound changes)</label>
     </fieldset>
   {/if}
-  <div class="actions">
-    <button disabled={(song?.tracks.length ?? 0) >= LIMITS.maxTracks} onclick={() => app.runEdit({ kind: 'addTrack', trackKind: 'guitar' })}>Add guitar</button>
-    <button disabled={(song?.tracks.length ?? 0) >= LIMITS.maxTracks} onclick={() => app.runEdit({ kind: 'addTrack', trackKind: 'bass' })}>Add bass</button>
-    <button disabled={(song?.tracks.length ?? 0) >= LIMITS.maxTracks} onclick={() => app.runEdit({ kind: 'addTrack', trackKind: 'drums' })}>Add drums</button>
-    <button disabled={(song?.tracks.length ?? 0) >= LIMITS.maxTracks} onclick={() => app.runEdit({ kind: 'addTrack', trackKind: 'keys' })}>Add keys</button>
+  {#snippet buttons()}
+    {#each ADD as [kind, word] (kind)}
+      <Button disabled={(song?.tracks.length ?? 0) >= LIMITS.maxTracks} onclick={() => app.runEdit({ kind: 'addTrack', trackKind: kind })}>{word}</Button>
+    {/each}
     <span class="spacer"></span>
-    <button onclick={() => (app.trackSetupOpen = false)}>Done</button>
-  </div>
-</dialog>
+    <Button onclick={() => (app.trackSetupOpen = false)}>Done</Button>
+  {/snippet}
+</Window>
 
 <style>
   /* Inside the card, not across its edge. */
   legend {
     float: left;
     padding: 0;
-  }
-  dialog {
-    width: min(640px, 94vw);
-    max-height: min(600px, 90vh);
-    padding: 20px 24px;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    background: var(--page);
-    color: var(--ink);
-  }
-  dialog::backdrop {
-    background: var(--scrim);
-  }
-  h2 {
-    margin: 0 0 4px;
-    font-size: 17px;
   }
   .sub {
     margin: 0;
@@ -276,11 +262,6 @@
     border: 0;
     border-radius: 12px;
     background: var(--key);
-  }
-  .actions {
-    margin-top: 14px;
-    display: flex;
-    gap: 8px;
   }
   .spacer {
     flex: 1;

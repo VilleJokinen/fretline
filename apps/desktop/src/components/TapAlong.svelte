@@ -5,17 +5,18 @@
   import type { BackingSession } from '../backing/session.svelte.ts';
   import type { Clip } from '../backing/clips.ts';
   import { tapAlign } from '../backing/align.ts';
+  import Button from '../ui/Button.svelte';
+  import Window from '../ui/Window.svelte';
 
   let { app, backing, clip, onClose }: { app: App; backing: BackingSession; clip: Clip; onClose: () => void } = $props();
 
   const MIN_TAPS = 8;
-  let dialog = $state<HTMLDialogElement>();
+  let win: Window;
   let taps = $state<number[]>([]);
   let flash = $state(false);
   const result = $derived(app.timeline ? tapAlign(taps, app.timeline, MIN_TAPS) : null);
 
   onMount(() => {
-    dialog?.showModal();
     // Play from the start of the clip's first bar the tab has, or from the cursor if already playing.
     if (!app.playing) {
       const start = Math.max(0, clip.offsetMs + (clip.firstBeatMs ?? clip.trimInMs));
@@ -40,25 +41,16 @@
     if (e.key === ' ' || e.key.toLowerCase() === 't') {
       e.preventDefault();
       if (!e.repeat) tap();
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      close();
     }
-  }
-
-  function close() {
-    dialog?.close();
-    onClose();
   }
 
   function use() {
     if (result) backing.applyTaps(clip.id, result);
-    close();
+    win.close();
   }
 </script>
 
-<dialog bind:this={dialog} class="tap" aria-labelledby="tap-title" onkeydown={onKey} oncancel={(e) => (e.preventDefault(), close())}>
-  <h2 id="tap-title">Tap along to the beat</h2>
+<Window bind:this={win} title="Tap along to the beat" open width={440} onkeydown={onKey} onclose={onClose}>
   <p>
     The song plays. Tap <kbd>Space</kbd> (or the pad) on every beat of <strong>{clip.name}</strong>, at least {MIN_TAPS} times. Count bar 1 as 1 2 3 4.
   </p>
@@ -69,30 +61,15 @@
         · {Math.round(result.bpm * 10) / 10} BPM{/if}
       · taps agree within {Math.round(result.spreadMs)} ms{/if}
   </p>
-  <div class="actions">
-    <button onclick={() => (taps = [])} disabled={!taps.length}>Start over</button>
+  {#snippet buttons()}
+    <Button onclick={() => (taps = [])} disabled={!taps.length}>Start over</Button>
     <span class="grow"></span>
-    <button onclick={close}>Cancel</button>
-    <button class="primary" onclick={use} disabled={!result}>Use taps</button>
-  </div>
-</dialog>
+    <Button kind="plain" onclick={() => win.close()}>Cancel</Button>
+    <Button kind="main" onclick={use} disabled={!result}>Use taps</Button>
+  {/snippet}
+</Window>
 
 <style>
-  .tap {
-    width: min(440px, calc(100vw - 32px));
-    background: var(--page);
-    color: var(--ink);
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    padding: 18px 20px;
-  }
-  .tap::backdrop {
-    background: var(--scrim);
-  }
-  h2 {
-    margin: 0 0 8px;
-    font-size: 16px;
-  }
   p {
     margin: 0 0 12px;
   }
@@ -109,12 +86,9 @@
     background: color-mix(in srgb, var(--ink) 35%, var(--key));
   }
   .count {
+    margin: 0;
     color: var(--dim);
     font-size: 13px;
-  }
-  .actions {
-    display: flex;
-    gap: 8px;
   }
   .grow {
     flex: 1;

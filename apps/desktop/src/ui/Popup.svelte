@@ -49,10 +49,8 @@
     font-size: 15px;
     font-weight: 600;
   }
-  @media (prefers-reduced-motion: no-preference) {
-    .pop {
-      animation: appear 120ms ease-out;
-    }
+  :global(:root:not([data-still])) .pop {
+    animation: appear 120ms ease-out;
   }
   @keyframes appear {
     from {

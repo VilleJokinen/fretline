@@ -1,13 +1,9 @@
 <script lang="ts">
   import type { App } from '../app.svelte.ts';
+  import Button from '../ui/Button.svelte';
+  import Window from '../ui/Window.svelte';
 
   let { app }: { app: App } = $props();
-  let dialog: HTMLDialogElement;
-
-  $effect(() => {
-    if (app.historyOpen && !dialog.open) dialog.showModal();
-    if (!app.historyOpen && dialog.open) dialog.close();
-  });
 
   // Made on first use: creating a date formatter costs tens of ms, and the dialog is mounted at startup.
   let fmt: Intl.DateTimeFormat | undefined;
@@ -23,8 +19,7 @@
   const who = (by: string | undefined) => (by === 'claude' ? 'Claude' : by === 'user' ? 'You' : '');
 </script>
 
-<dialog bind:this={dialog} aria-labelledby="history-title" oncancel={() => (app.historyOpen = false)}>
-  <h2 id="history-title">History: {app.current?.title}</h2>
+<Window title="History: {app.current?.title ?? ''}" open={app.historyOpen} width={460} onclose={() => (app.historyOpen = false)}>
   {#if app.current?.source === 'shared'}
     <p class="sub">
       Who changed what, in editing sessions. Restoring brings the song back to how it was after that session, for everyone; you can restore away from it
@@ -75,28 +70,10 @@
       {/each}
     </ul>
   {/if}
-  <div class="actions">
-    <button onclick={() => (app.historyOpen = false)}>Close</button>
-  </div>
-</dialog>
+  {#snippet buttons()}<Button onclick={() => (app.historyOpen = false)}>Close</Button>{/snippet}
+</Window>
 
 <style>
-  dialog {
-    width: min(460px, 94vw);
-    max-height: min(560px, 90vh);
-    padding: 20px 24px;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    background: var(--page);
-    color: var(--ink);
-  }
-  dialog::backdrop {
-    background: var(--scrim);
-  }
-  h2 {
-    margin: 0 0 4px;
-    font-size: 17px;
-  }
   .sub {
     margin: 0;
     color: var(--dim);
@@ -106,8 +83,6 @@
     list-style: none;
     margin: 14px 0 0;
     padding: 0;
-    max-height: 360px;
-    overflow: auto;
   }
   li {
     display: grid;
@@ -138,10 +113,5 @@
     color: var(--dim);
     font-size: 12px;
     padding: 0 10px;
-  }
-  .actions {
-    margin-top: 14px;
-    display: flex;
-    justify-content: flex-end;
   }
 </style>

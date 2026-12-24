@@ -17,7 +17,7 @@
 
 <script lang="ts">
   import { GUITAR_TUNINGS, PROFILE_COLORS } from '@fretline/song-core';
-  import { onDestroy } from 'svelte';
+  import { onDestroy, tick } from 'svelte';
   import {
     claudeCodeCommand,
     claudeDesktopSnippet,
@@ -53,13 +53,15 @@
   import SpeakerHigh from '../ui/icons/SpeakerHigh.svelte';
   import User from '../ui/icons/User.svelte';
   import Users from '../ui/icons/Users.svelte';
+  import Check from '../ui/icons/Check.svelte';
   import X from '../ui/icons/X.svelte';
+  import Window from '../ui/Window.svelte';
 
   /** Move the focus into the question that replaced the button that was pressed. */
   const focus = (el: HTMLElement) => el.focus();
 
   let { app }: { app: App } = $props();
-  let dialog: HTMLDialogElement;
+  let nav: HTMLElement | undefined = $state();
   let sfInput = $state<HTMLInputElement>();
   const hasPack = $derived(app.soundFontFiles.some((f) => f.name === PACK.file));
   const mb = (bytes: number) => (bytes / 1048576).toFixed(bytes < 10485760 ? 1 : 0);
@@ -68,9 +70,12 @@
     if (app.settingsOpen) void app.rec?.loadDefaultExportFolder();
   });
 
+  // The focus starts on the open section, unless the page has put it in a form of its own.
   $effect(() => {
-    if (app.settingsOpen && !dialog.open) dialog.showModal();
-    if (!app.settingsOpen && dialog.open) dialog.close();
+    if (!app.settingsOpen) return;
+    void tick().then(() => {
+      if (nav?.contains(document.activeElement)) nav.querySelector<HTMLElement>('[aria-current]')?.focus();
+    });
   });
 
   // ── Sections ───────────────────────────────────────────────────────────
@@ -318,9 +323,9 @@
   </label>
 {/snippet}
 
-<dialog bind:this={dialog} onclose={close} onkeydown={(e) => e.stopPropagation()} aria-labelledby="settings-title">
-  <nav aria-label="Settings sections">
-    <h2 id="settings-title">Settings</h2>
+<Window title="Settings" look="bare" class="settings" open={app.settingsOpen} width={760} onclose={close}>
+  <nav aria-label="Settings sections" bind:this={nav}>
+    <h2>Settings</h2>
     {#each sections as s (s)}
       {@const Icon = ICONS[s]}
       <button class="nav" class:on={current === s} aria-current={current === s ? 'page' : undefined} onclick={() => go(s)}>
@@ -702,7 +707,7 @@
             <div class="head">
               <span class="lbl strong">Claude Code and other apps</span>
               {#if server === 'current'}
-                <span class="ok">● Server {connect.installedVersion} installed</span>
+                <span class="ok"><Check size={14} /> Server {connect.installedVersion} installed</span>
               {:else if server === 'outdated'}
                 <span class="sub">Installed {connect.installedVersion}, app {connect.appVersion}</span>
               {/if}
@@ -1019,24 +1024,12 @@
       {/if}
     </div>
   </div>
-</dialog>
+</Window>
 
 <style>
-  dialog {
-    width: min(760px, 94vw);
-    height: min(560px, 88vh);
-    padding: 0;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    background: var(--page);
-    color: var(--ink);
-    overflow: hidden;
-  }
-  dialog[open] {
-    display: flex;
-  }
-  dialog::backdrop {
-    background: var(--scrim);
+  :global(dialog.window.settings) {
+    flex-direction: row;
+    height: min(560px, calc(100dvh - 24px));
   }
   nav {
     width: 184px;
@@ -1208,14 +1201,14 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 7px 10px;
-    border: 1px solid transparent;
+    padding: 8px 11px;
     border-radius: 9px;
     background: var(--key);
     min-height: 40px;
   }
   .sound.on {
-    border-color: var(--ink);
+    --dim: var(--ink);
+    background: var(--key2);
   }
   .sound input {
     margin: 0;
@@ -1395,7 +1388,11 @@
     font-size: 12px;
   }
   .key.capturing {
-    border-color: var(--ink);
+    background: var(--ink);
+    color: var(--on-ink);
+  }
+  .key.capturing:hover:not(:disabled) {
+    background: var(--ink);
   }
   .foot {
     margin-top: 10px;
@@ -1406,13 +1403,11 @@
   }
   /* Small screens: the dialog is the screen. */
   @media (max-width: 699px), (max-height: 500px) {
-    dialog {
+    :global(dialog.window.settings) {
       width: 100vw;
       height: 100dvh;
-      max-width: 100vw;
       max-height: 100dvh;
       margin: 0;
-      border: 0;
       border-radius: 0;
     }
     .keys {
@@ -1429,7 +1424,7 @@
   }
   /* Too narrow for a sidebar: the sections become a scrolling tab strip. */
   @media (max-width: 699px) {
-    dialog[open] {
+    :global(dialog.window.settings) {
       flex-direction: column;
     }
     nav {

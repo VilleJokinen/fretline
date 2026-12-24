@@ -129,6 +129,8 @@
     document.querySelector<HTMLElement>('.topbar button')?.focus();
     return true;
   }
+  // Menus, pop-ups and panels appear at once then (ui/).
+  $effect(() => void document.documentElement.toggleAttribute('data-still', app.reducedMotion));
   // Leaving Practice mode or Tracks takes the button that did it away: on to the score.
   let shownMode = '';
   $effect(() => {

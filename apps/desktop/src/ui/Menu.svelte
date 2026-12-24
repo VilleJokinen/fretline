@@ -82,10 +82,8 @@
     padding: 6px;
     outline: none;
   }
-  @media (prefers-reduced-motion: no-preference) {
-    .menu {
-      animation: appear 120ms ease-out;
-    }
+  :global(:root:not([data-still])) .menu {
+    animation: appear 120ms ease-out;
   }
   @keyframes appear {
     from {

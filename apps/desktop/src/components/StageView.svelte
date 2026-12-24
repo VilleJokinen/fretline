@@ -295,20 +295,14 @@
     width: clamp(16px, 1.5vw, 22px);
     aspect-ratio: 1;
     border-radius: 50%;
-    background: var(--key);
-    border: 1px solid var(--line);
+    background: var(--key2);
   }
   .lamp.down {
     width: clamp(22px, 2.1vw, 30px);
   }
   .lamp.on {
     background: var(--ink);
-    border-color: var(--ink);
     animation: lamp var(--beat-ms) cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  }
-  .lamp.on.counting {
-    background: var(--ink);
-    border-color: var(--ink);
   }
   @keyframes lamp {
     from {
@@ -354,8 +348,7 @@
     width: 14px;
     height: 14px;
     border-radius: 50%;
-    background: var(--key);
-    border: 1px solid var(--line);
+    background: var(--key2);
   }
   .word {
     font-size: var(--stage-mid);
@@ -367,22 +360,18 @@
     justify-self: start;
     font: 600 13px/1 var(--mono);
     padding: 3px 6px;
-    border: 1px solid var(--line);
-    border-radius: 4px;
+    border-radius: 5px;
     color: var(--dim);
   }
   .switch.ask {
-    border-color: var(--ink);
+    background: var(--key2);
   }
-  .good.ask .led,
-  .good.on .led {
-    background: var(--ink);
-    border-color: var(--ink);
+  .switch.ask kbd {
+    background: var(--key);
   }
-  .again.ask .led,
-  .again.on .led {
+  .switch.ask .led,
+  .switch.on .led {
     background: var(--ink);
-    border-color: var(--ink);
   }
 
   .zoom {

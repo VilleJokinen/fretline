@@ -5,21 +5,19 @@
   import { ACTION_LABELS, ACTIONS, bindingLabel, DEFAULT_SHORTCUTS, type Action } from '../shortcuts/shortcuts.ts';
   import { EDIT_PALETTE } from '../editor/help.ts';
   import { EDIT_PASSTHROUGH } from '../app.svelte.ts';
+  import Window from '../ui/Window.svelte';
 
   let { app }: { app: App } = $props();
-  let dialog: HTMLDialogElement;
+  let win: Window;
   let input: HTMLInputElement | undefined = $state();
   let query = $state('');
   let active = $state(0);
 
   $effect(() => {
-    if (app.paletteOpen && !dialog.open) {
-      query = '';
-      active = 0;
-      dialog.showModal();
-      input?.focus();
-    }
-    if (!app.paletteOpen && dialog.open) dialog.close();
+    if (!app.paletteOpen) return;
+    query = '';
+    active = 0;
+    input?.focus();
   });
 
   const key = (a: Action) => bindingLabel(app.settings.shortcuts[a] ?? DEFAULT_SHORTCUTS[a]);
@@ -49,7 +47,7 @@
   function choose(item: PaletteItem | undefined) {
     if (!item) return;
     // Close now, not on the next effect run, so a quick Ctrl+K after Enter reopens instead of closing.
-    dialog.close();
+    win.close();
     app.paletteOpen = false;
     if (item.kind === 'action') app.run(item.id as Action);
     else if (item.kind === 'edit') app.runEditRow(EDIT_PALETTE[item.id]!.run);
@@ -62,7 +60,6 @@
   }
 
   function onKey(e: KeyboardEvent) {
-    e.stopPropagation();
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       const n = results.length;
@@ -80,12 +77,7 @@
   const kindLabel = { edit: 'Edit', action: 'Action', help: 'Help', song: 'Song', section: 'Section' } as const;
 </script>
 
-<!-- The close event is queued; if the palette was reopened before it fired, ignore it. -->
-<dialog
-  bind:this={dialog}
-  onclose={() => {
-    if (!dialog.open) app.paletteOpen = false;
-  }} onkeydown={onKey} aria-label="Command palette">
+<Window bind:this={win} title="Command palette" look="bare" class="palette" open={app.paletteOpen} width={560} onclose={() => (app.paletteOpen = false)} onkeydown={onKey}>
   <input
     bind:this={input}
     bind:value={query}
@@ -118,21 +110,11 @@
       <li class="empty">No matches.</li>
     {/each}
   </ul>
-</dialog>
+</Window>
 
 <style>
-  dialog {
-    width: min(560px, 92vw);
+  :global(dialog.window.palette) {
     margin-top: 12vh;
-    padding: 0;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: var(--page);
-    color: var(--ink);
-    overflow: hidden;
-  }
-  dialog::backdrop {
-    background: var(--scrim);
   }
   input {
     width: 100%;
@@ -162,7 +144,6 @@
   li.active {
     --dim: var(--ink);
     background: var(--key2);
-    box-shadow: inset 2px 0 0 var(--ink);
   }
   .kind {
     flex: none;
@@ -195,7 +176,7 @@
     }
   }
   @media (max-width: 599px), (max-height: 500px) {
-    dialog {
+    :global(dialog.window.palette) {
       margin-top: 8px;
     }
     ul {

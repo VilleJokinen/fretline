@@ -5,6 +5,7 @@
   import type { BackupSession } from '../library/backupSession.svelte.ts';
   import type { CloudBackup } from '../account/backup.svelte.ts';
   import { PRODUCT_NAME } from '../product.ts';
+  import Check from '../ui/icons/Check.svelte';
 
   let { backup, cloud }: { backup: BackupSession; cloud: CloudBackup } = $props();
   let picker = $state<HTMLInputElement>();
@@ -87,7 +88,7 @@
     <span class="text">
       <span class="lbl">Keep songs when space runs low</span>
       {#if st.persisted}
-        <span class="ok">● On: the browser won't clear {PRODUCT_NAME}'s data by itself. Clearing browsing data still deletes it.</span>
+        <span class="ok"><Check size={14} /> On: the browser won't clear {PRODUCT_NAME}'s data by itself. Clearing browsing data still deletes it.</span>
       {:else if asked}
         <span class="sub">The browser said no for now. Browsers decide this themselves, often allowing it once a site is bookmarked, installed as an app or used regularly. Back up to be safe.</span>
       {:else}

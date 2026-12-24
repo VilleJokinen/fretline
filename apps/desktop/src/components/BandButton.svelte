@@ -7,6 +7,7 @@
   import type { App } from '../app.svelte.ts';
   import Lazy from './Lazy.svelte';
   import { bandPanel } from './onDemand.ts';
+  import Avatar from '../ui/Avatar.svelte';
   import Note from '../ui/icons/Note.svelte';
 
   let { app }: { app: App } = $props();
@@ -37,7 +38,7 @@
   >
     <span class="avs">
       {#each online.slice(0, 4) as m (m.id)}
-        <span class="av" style:background={m.color}>{(m.name || '?').slice(0, 1).toUpperCase()}</span>
+        <Avatar name={m.name} color={m.color} size={20} said />
       {/each}
     </span>
     <span class="lbl">{label}</span>
@@ -73,19 +74,9 @@
   .avs {
     display: flex;
   }
-  .av {
-    width: 20px;
-    height: 20px;
-    margin-left: -5px;
-    border-radius: 50%;
-    border: 2px solid var(--frame);
-    display: grid;
-    place-items: center;
-    font-size: 12px;
-    font-weight: 700;
-    color: var(--on-paint);
-  }
-  .av:first-child {
-    margin-left: 0;
+  /* One lies on the next: a line of the bar's own colour parts them. */
+  .avs > :global(.avatar + .avatar) {
+    margin-left: -4px;
+    box-shadow: 0 0 0 1.5px var(--frame);
   }
 </style>

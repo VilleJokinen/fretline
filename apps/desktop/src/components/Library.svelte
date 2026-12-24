@@ -22,6 +22,7 @@
   import Trash from '../ui/icons/Trash.svelte';
   import UsersThree from '../ui/icons/UsersThree.svelte';
   import X from '../ui/icons/X.svelte';
+  import Avatar from '../ui/Avatar.svelte';
 
   let { app }: { app: App } = $props();
 
@@ -284,10 +285,10 @@
             {@const hidden = app.shared.members.length - shown.length}
             <span class="members" aria-label="{app.shared.online.length} online{hidden ? `, ${hidden} more offline` : ''}">
               {#each shown as m (m.id)}
-                <span class="av" style:background={m.color} title={m.name}>{(m.name || '?').slice(0, 1).toUpperCase()}</span>
+                <Avatar name={m.name || '?'} color={m.color} size={18} />
               {/each}
               {#if hidden > 0}
-                <span class="av more" title="{hidden} offline">+{hidden}</span>
+                <span class="more" title="{hidden} offline">+{hidden}</span>
               {/if}
             </span>
             <span class="conn {app.shared.state}" role="img" aria-label={dotLabel[app.shared.state]} title={dotLabel[app.shared.state]}></span>
@@ -696,24 +697,18 @@
     flex: none;
     margin-left: auto;
   }
-  .av {
-    width: 18px;
-    height: 18px;
+  /* One lies on the next: a line of the list's own colour parts them. */
+  .members > * + :global(*) {
     margin-left: -4px;
-    border-radius: 50%;
-    border: 1px solid var(--frame);
-    font-size: 12px;
-    line-height: 16px;
-    text-align: center;
-    color: var(--on-paint);
+    box-shadow: 0 0 0 1.5px var(--frame);
   }
-  .av.more {
-    width: auto;
-    min-width: 18px;
-    padding: 0 4px;
-    box-sizing: border-box;
+  .more {
+    padding: 0 5px;
+    border-radius: 9px;
     background: var(--key2);
     color: var(--ink);
+    font-size: 12px;
+    line-height: 18px;
   }
   .conn {
     flex: none;

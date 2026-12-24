@@ -76,10 +76,8 @@
     overflow-y: auto;
     padding: 0 18px 18px;
   }
-  @media (prefers-reduced-motion: no-preference) {
-    .panel {
-      animation: slide 160ms ease-out;
-    }
+  :global(:root:not([data-still])) .panel {
+    animation: slide 160ms ease-out;
   }
   @keyframes slide {
     from {
