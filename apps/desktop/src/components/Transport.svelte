@@ -204,7 +204,8 @@
       {#if app.rec}
         <button
           class="icon"
-          class:live={app.rec.status === 'recording'}
+          class:on={app.rec.status === 'recording'}
+          class:live={app.rec.status === 'recording' && app.mode !== 'tracks'}
           disabled={app.rec.status === 'saving' || app.rec.status === 'starting'}
           onclick={() => void app.toggleRecording()}
           title={tip(app.rec.status === 'recording' ? 'Stop recording' : `Record ${app.mixer[app.rec.armed]?.name ?? 'a take'}`, 'record')}
@@ -232,6 +233,7 @@
 </footer>
 
 <style>
+  /* Tracks has a Stop button of its own, and only that is red. */
   .live {
     color: var(--record);
   }

@@ -1030,8 +1030,7 @@ export class RecordSession {
     /** Transcribe for the shifted tuning (on by default when a shift is found; shown in the panel). */
     useShift: boolean;
   } | null>(null);
-  /** The model's output for `transcription`, and the input it was made with. */
-  /** `lib`: transcribe.ts, loaded with the first take that is transcribed. */
+  /** The model's output for `transcription`, and the input it was made with. `lib`: transcribe.ts, loaded with the first take that is transcribed. */
   private transcribeRun: { input: TranscribeTakeInput; act: Activations; lib: typeof import('./transcribe.ts') } | null = null;
 
   /** Inputs for transcribing a take of track `index` with the current settings. */

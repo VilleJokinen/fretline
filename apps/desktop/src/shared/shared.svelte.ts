@@ -822,7 +822,7 @@ export class SharedSongs {
         // It sits over the top of a phone's screen: it goes when something there needs reading.
         this.app.yieldingToast = this.app.toast;
       } else
-        this.app.notify(`${band} Press Edit to change the tab together, or ✎ Note to pin a note to a bar.`, {
+        this.app.notify(`${band} Press Edit to change the tab together, or Note to pin a note to a bar.`, {
           label: 'Who’s here',
           run: () => (this.bandOpen = true),
         });

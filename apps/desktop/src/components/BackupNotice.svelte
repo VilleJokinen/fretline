@@ -12,8 +12,6 @@
     openSettings,
     openAccount,
   }: { backup: BackupSession | null; cloud: CloudBackup; openSettings: () => void; openAccount: () => void } = $props();
-
-
 </script>
 
 {#if cloud.untold}
