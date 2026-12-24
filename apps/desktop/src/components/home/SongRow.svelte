@@ -177,9 +177,11 @@
     overflow: visible;
   }
   .open {
-    display: block;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
     width: 100%;
-    min-height: 0;
+    height: 54px;
     padding: 0;
     border: 0;
     border-radius: 0;

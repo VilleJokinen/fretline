@@ -137,9 +137,17 @@ for (const theme of ['dark', 'light'] as const) {
     const check = async (name: string) => {
       for (const v of await audit(page)) bad.push(`${name}: ${v}`);
     };
-    await check('Library drawer');
-    await page.getByRole('button', { name: 'Songs', exact: true }).click();
     await check('Player');
+    await page.getByRole('button', { name: 'Songs', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
+    await check('Home');
+    await page.getByRole('button', { name: 'Menu', exact: true }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await check('Navigation');
+    await page.keyboard.press('Escape');
+    await songs.show(page);
+    await check('All songs');
+    await songs.toSong(page);
     await page.getByRole('button', { name: /^More/ }).click();
     await check('Menu');
     await page.keyboard.press('Escape');
@@ -191,21 +199,33 @@ for (const theme of ['dark', 'light'] as const) {
   });
 }
 
-test('keyboard: the first Tab stop skips to the score, and Tab order follows the screen', async ({ page }) => {
-  await songs.start(page);
+test('keyboard: the first Tab stop skips to the score, and Tab order follows the screen, in a song and on a page', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('link', { name: 'Skip to score' })).toBeFocused();
-  await page.keyboard.press('Enter');
+  await expect(page.getByRole('link', { name: 'Skip to the page' })).toBeFocused();
+  await songs.toSong(page);
+  await page.getByRole('link', { name: 'Skip to score' }).press('Enter');
   expect(await page.evaluate(() => document.activeElement?.id)).toBe('score');
-  // From the top: top bar controls come before the library, which comes before the transport.
+  // From the top: top bar controls come before the tab, which comes before the transport.
   await page.evaluate(() => (document.activeElement as HTMLElement).blur());
   const order = await page.evaluate(() => {
     const els = [...document.querySelectorAll<HTMLElement>('button, a[href], input, select, [tabindex="0"]')].filter((e) => e.offsetParent);
     const pos = (sel: string) => els.findIndex((e) => e.closest(sel));
-    return [pos('.topbar'), pos('.library'), pos('.transport')];
+    return [pos('.topbar'), pos('main'), pos('.transport')];
   });
   expect(order[0]).toBeLessThan(order[1]!);
   expect(order[1]).toBeLessThan(order[2]!);
+
+  // On a page: the way past the navigation, the navigation, the page.
+  await songs.show(page);
+  await page.getByRole('link', { name: 'Skip to the page' }).focus();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Home' })).toBeFocused();
+  await page.getByRole('link', { name: 'Skip to the page' }).press('Enter');
+  await expect(page.locator('#page')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('searchbox', { name: 'Find a song' })).toBeFocused();
 });
 
 test('keyboard: the score is a focusable region, and Tab moves on from it', async ({ page }) => {
@@ -271,3 +291,31 @@ test('screen reader: a failed save is not called saved until it is', async ({ pa
   await status('saved');
   await expect(announcer).toHaveText('Changes saved');
 });
+
+for (const theme of ['dark', 'light'] as const) {
+  test(`${theme}: Home, All songs and their menus have no axe violations`, async ({ page }) => {
+    await load(page);
+    await page.evaluate((t) => (window as any).fretline.setTheme(t), theme);
+    const bad: string[] = [];
+    const check = async (name: string) => {
+      for (const v of await audit(page)) bad.push(`${name}: ${v}`);
+    };
+    await page.getByRole('button', { name: 'Songs', exact: true }).click();
+    await page.evaluate(() => (window as any).fretline.go('home'));
+    await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
+    await check('Home');
+    await page.getByRole('button', { name: 'Sort' }).click();
+    await expect(page.getByRole('menu')).toBeVisible();
+    await check('Sort');
+    await page.keyboard.press('Escape');
+    await songs.show(page);
+    await songs.row(page, 'A11y E2E').hover();
+    await check('All songs');
+    await page.getByRole('button', { name: /^Tags/ }).click();
+    await check('Tags');
+    await page.keyboard.press('Escape');
+    await songs.menu(page, 'A11y E2E', 'Rename…');
+    await check('Renaming');
+    expect(bad).toEqual([]);
+  });
+}

@@ -32,11 +32,15 @@ test('forced colours: sliders, lists, switches and radios are the system’s own
   const slider = dialog.getByRole('slider').first();
   const radio = dialog.getByRole('radio', { checked: true });
   const toggle = dialog.getByRole('switch').first();
-  for (const control of [slider, radio, toggle, page.locator('.library select')]) expect(await css(control, 'appearance')).toBe('auto');
+  for (const control of [slider, radio, toggle]) expect(await css(control, 'appearance')).toBe('auto');
   expect(await css(slider, 'clip-path', '::-webkit-slider-thumb')).toBe('none');
-  expect(await css(page.locator('.library select'), 'background-image')).toBe('none');
   // Our marks are not laid over them.
   for (const control of [radio, toggle]) expect(await css(control, 'content', '::after')).toBe('none');
+  await page.keyboard.press('Escape');
+  await app(page, 'a.tracksOpen = true;');
+  const list = page.getByRole('group', { name: 'Mix' }).getByRole('combobox').first();
+  expect(await css(list, 'appearance')).toBe('auto');
+  expect(await css(list, 'background-image')).toBe('none');
 });
 
 test('forced colours: windows, menus, pop-ups and cards have an edge, and what is chosen stands out', async ({ page }) => {
@@ -55,12 +59,17 @@ test('forced colours: windows, menus, pop-ups and cards have an edge, and what i
   await app(page, 'a.tracksOpen = true;');
   await edge(page.getByRole('group', { name: 'Mix' }));
   await page.keyboard.press('Escape');
-  await page
-    .getByRole('button', { name: /^More actions for / })
-    .first()
-    .click();
+  await songs.menu(page, 'Glass Harbor');
   await edge(page.getByRole('menu'));
   await page.keyboard.press('Escape');
+  // The page's card, and the page and the filter that are chosen.
+  await edge(page.locator('#page'));
+  const chosen = [
+    page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'All songs' }),
+    page.getByRole('button', { name: 'Everything' }),
+  ];
+  for (const it of chosen) expect(await css(it, 'background-color')).toBe(highlight);
+  await page.keyboard.press('Control+b');
 
   const views = page.getByRole('group', { name: 'View' });
   await edge(views);

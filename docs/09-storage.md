@@ -149,7 +149,7 @@ The heartbeat's `openSongId` is null for the built-in demo songs, and `position.
   "practice": { "countIn": true, "loopCountIn": "everyPass", "grading": true,
                 "trainer": { "startPercent": 60, "targetPercent": 100, "step": 5, "advance": "afterNGood", "n": 2, "onBad": "hold", "onTarget": "keep" } },
   "display": { "zoom": 1.0, "defaultView": "page", "stringColorsInTab": false, "reducedMotion": false },
-  "library": { "sort": "newest", "showExamples": true },
+  "library": { "sort": "practiced", "reverse": false, "homeSort": "practiced", "showExamples": true },
   "tunings": [ { "name": "Drop C#", "strings": ["D#4","A#3","F#3","C#3","G#2","C#2"] } ],
   "shortcuts": { "play": "Space", "loop": "KeyL" },
   "claude": { "defaultTuning": "Drop C#", "reviewSharedEdits": true },
@@ -190,7 +190,7 @@ The tab editor (ADR-0009) autosaves 1.5 s after the last edit, on leaving Edit m
 
 ## Song bundles
 
-A song is shared as one `.fretline` file (the **⋮** menu of a song in the library → Share as .fretline…). It is a zip:
+A song is shared as one `.fretline` file (the **⋮** menu of a song → Share as .fretline…). It is a zip:
 
 | Entry | Content |
 |---|---|

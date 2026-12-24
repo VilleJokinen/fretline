@@ -38,6 +38,7 @@ test('the switch, the list, and a plan that ended', async ({ browser }) => {
   await app(p, (a) => a.account.refresh(true));
 
   // Told once, without blocking anything.
+  await songs.show(p);
   await expect(notice).toContainText('Cloud backup is on.');
   await notice.getByRole('button', { name: 'Backup settings' }).click();
   await expect(notice).toBeHidden();

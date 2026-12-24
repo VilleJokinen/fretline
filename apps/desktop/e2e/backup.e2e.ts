@@ -29,8 +29,9 @@ test('warns once, backs every song up to one file and restores it into an empty 
   page.on('pageerror', (e) => errors.push(e.message));
   await songs.start(page);
   await importSong(page, 'Backup One');
-  // The warning sits above the library list until dismissed or backed up.
+  // The warning sits above the songs until dismissed or backed up.
   const notice = page.getByTestId('backup-notice');
+  await songs.show(page);
   await expect(notice).toContainText('Songs are saved in this browser only');
   await importSong(page, 'Backup Two');
 
@@ -75,6 +76,7 @@ test('the warning stays dismissed after Got it', async ({ page }) => {
   await songs.start(page);
   await importSong(page, 'Dismiss Me');
   const notice = page.getByTestId('backup-notice');
+  await songs.show(page);
   await notice.getByRole('button', { name: 'Got it' }).click();
   await expect(notice).toBeHidden();
   await songs.reload(page);

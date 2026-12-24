@@ -76,12 +76,12 @@ await page.addInitScript(() => {
 });
 
 await page.goto(APP_URL);
-await page.locator('.library li').first().waitFor();
+await page.locator('.songs .row').first().waitFor();
 await ready(page);
 await page.keyboard.press('Escape'); // welcome dialog, if any
 
 // 1. Play: a demo song, a section looped at 70 %.
-await page.locator('.library li', { hasText: 'Glass Harbor' }).locator('.row').click();
+await page.getByRole('region', { name: 'The last song' }).getByRole('button', { name: 'Open', exact: true }).click();
 await page.getByRole('heading', { name: 'Glass Harbor' }).waitFor();
 await ready(page);
 await page.getByRole('button', { name: /^(Pick|Loop) Verse \(1\)/ }).click();
@@ -97,12 +97,12 @@ await page.waitForTimeout(1000);
 await shot(page, 'practice');
 await page.getByRole('button', { name: /^Exit/ }).first().click();
 
-// 3. Takes: import a song into the library, record a short take, open Tracks.
+// 3. Takes: import a song, record a short take, open Tracks.
 const song = JSON.parse(readFileSync(FIXTURE, 'utf8'));
 song.meta.title = 'Harbour Lights';
 song.meta.artist = 'Your band';
 const chooser = page.waitForEvent('filechooser');
-await page.locator('.library').getByRole('button', { name: 'Import' }).click();
+await page.keyboard.press('Control+o');
 await (await chooser).setFiles({ name: 'song.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
 await page.waitForFunction((t) => document.querySelector('h1, [role=heading]')?.textContent?.includes(t), song.meta.title as string);
 await ready(page);

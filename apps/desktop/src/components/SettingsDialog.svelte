@@ -455,7 +455,7 @@
           (v) => app.updateSettings((s) => (s.display.transcription = v)),
           'Adds Transcribe to tab on recorded takes. Rough drafts only; the results are often wrong.',
         )}
-        <h4>Library</h4>
+        <h4>Songs</h4>
         {@render toggle('Show the demo songs', app.settings.library.showExamples, (v) =>
           app.updateSettings((s) => (s.library.showExamples = v)),
         )}
@@ -629,7 +629,7 @@
         <label class="row">
           <span class="text">
             <span class="lbl">Daily goal</span>
-            <span class="sub">Minutes a day, shown in the library. 0 turns it off.</span>
+            <span class="sub">Minutes a day, shown on Home. 0 turns it off.</span>
           </span>
           <span class="control">
             <input

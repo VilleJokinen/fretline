@@ -217,6 +217,7 @@ test('New song: the dialog creates a blank song and opens it in Edit mode', asyn
   page.on('pageerror', (e) => errors.push(e.message));
   await songs.start(page);
   await page.evaluate(() => (window as any).fretline.updateSettings((s: any) => (s.display.tabEditor = true)));
+  await songs.show(page);
   await page.getByRole('button', { name: 'New song' }).click();
   const dialog = page.getByRole('dialog', { name: 'New song' });
   await expect(dialog).toBeVisible();

@@ -150,6 +150,7 @@ test('history: restore how it was shared', async () => {
   await a.keyboard.press('Escape');
   // The owner sees the bandmate in People.
   await songs.menu(a, 'Shared E2E', 'Copy invite link');
+  await songs.toSong(a);
   await expect(a.locator('dialog[open]').getByText('Bandmate', { exact: true })).toBeVisible();
   await a.keyboard.press('Escape');
 });
@@ -237,7 +238,7 @@ test('make a copy', async () => {
   await expect.poll(() => audioOf(b, 'imported')).toEqual({ takes: ['My solo'], plays: true, clips: ['Drums'] });
 });
 
-test('add a song to the band: new and changed in the library', async () => {
+test('add a song to the band: new and changed in the list', async () => {
   // The bandmate shares their copy: it goes into Ville's band with no new invite link or sign-up.
   await songs.menu(b, 'Shared E2E (copy)', 'Make shared');
   const dlg = b.getByRole('dialog', { name: 'Share “Shared E2E (copy)” with your band' });
@@ -249,27 +250,31 @@ test('add a song to the band: new and changed in the library', async () => {
   await expect.poll(() => app(b, (x) => `${x.current?.title} ${x.current?.source}`)).toBe('Shared E2E (copy) shared');
   await expect.poll(() => audioOf(b, 'shared')).toEqual({ takes: ['My solo'], plays: true, clips: ['Drums'] });
 
-  // Ville is told and sees it in Shared songs, marked new.
+  // Ville is told and sees it in the list, marked new.
   await expect(a.getByText('New in your band: “Shared E2E (copy)”.')).toBeVisible();
   const row = (p: Page, title: string) =>
     songs
       .list(p)
-      .locator('li')
-      .filter({ has: p.locator('.title', { hasText: new RegExp(`^(new)?${title.replace(/[()]/g, '\\$&')}$`) }) });
+      .locator('.songs .row')
+      .filter({ has: p.getByText(title, { exact: true }) });
+  await songs.show(a);
   await expect(row(a, 'Shared E2E (copy)').locator('.badge')).toHaveText('new');
   await shot(a, 'library-new');
 
   // Opened once, it's seen. Back on the first song, the bandmate changes the copy: Ville's library says who.
   await app(a, (x) => x.open(x.entries.find((e: any) => e.title === 'Shared E2E (copy)')));
   await expect.poll(() => app(a, (x) => `${x.current?.title} ${x.shared.state}`)).toBe('Shared E2E (copy) online');
+  await songs.show(a);
   await expect(row(a, 'Shared E2E (copy)').locator('.badge')).toHaveCount(0);
   // The song Ville was just in, edits and all, isn't "changed": Ville has seen every version of it.
   await app(a, (x) => x.shared.checkChanges(true));
   await expect(row(a, 'Shared E2E').getByRole('img', { name: 'Changed' })).toHaveCount(0);
   await app(a, (x) => x.open(x.entries.find((e: any) => e.title === 'Shared E2E')));
   await app(a, (x) => x.shared.checkChanges(true));
+  await songs.show(a);
   await expect(row(a, 'Shared E2E (copy)').getByRole('img', { name: 'Changed' })).toHaveCount(0);
   await expect.poll(() => app(a, (x) => `${x.current?.title} ${x.shared.state}`)).toBe('Shared E2E online');
+  await songs.toSong(b);
   await editTrack(b);
   await b.keyboard.press('ArrowDown');
   await b.keyboard.press('7');
@@ -279,7 +284,7 @@ test('add a song to the band: new and changed in the library', async () => {
       await app(a, (x) => x.shared.checkChanges(true));
       return row(a, 'Shared E2E (copy)').locator('.meta').textContent();
     })
-    .toMatch(/^Bandmate changed it · (just now|\d+ min ago)$/);
+    .toMatch(/^Bandmate changed it (just now|\d+ min ago)$/);
   await expect(row(a, 'Shared E2E (copy)').getByRole('img', { name: 'Changed' })).toBeVisible();
   await shot(a, 'library-changed');
 
@@ -290,7 +295,7 @@ test('add a song to the band: new and changed in the library', async () => {
   await expect.poll(() => app(a, (x) => x.current?.title)).toBe('Third E2E');
   await songs.menu(a, 'Third E2E', 'Make shared');
   await a.getByRole('dialog', { name: 'Share “Third E2E” with your band' }).getByRole('button', { name: 'Add to your band' }).click();
-  await expect(a.getByText('“Third E2E” is in your band now. Bandmates see it in Shared songs.')).toBeVisible();
+  await expect(a.getByText('“Third E2E” is in your band now. Bandmates see it among the band’s songs.')).toBeVisible();
   await expect(b.getByText('New in your band: “Third E2E”.')).toBeVisible();
   await a.waitForTimeout(500);
   await expect(a.getByText('New in your band: “Third E2E”.')).toHaveCount(0);

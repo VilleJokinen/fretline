@@ -1,4 +1,4 @@
-// The ⋮ button on a song in the library: the right-click menu, for a pointer, the keyboard and touch.
+// The ⋯ button on a song in the list: the right-click menu, for a pointer, the keyboard and touch.
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -20,12 +20,12 @@ async function importSong(page: Page) {
   await expect.poll(() => page.evaluate(() => (window as any).fretline.current?.title)).toBe(TITLE);
 }
 
-test('opens the same menu as right-click, without hovering first, and leaves the middle of the row alone', async ({ page }) => {
+test('opens the same menu as right-click, and is clear of the rest of the row', async ({ page }) => {
   await songs.start(page);
   await importSong(page);
+  await songs.show(page);
   const button = more(page, TITLE);
-  await expect(button).toBeVisible();
-  await row(page, TITLE).locator('.row').click({ button: 'right' });
+  await row(page, TITLE).click({ button: 'right' });
   const fromRightClick = await items(page);
   expect(fromRightClick).toContain('Export…');
   await page.keyboard.press('Escape');
@@ -35,19 +35,17 @@ test('opens the same menu as right-click, without hovering first, and leaves the
   await expect(page.getByRole('dialog')).toContainText('Guitar Pro');
   await page.keyboard.press('Escape');
 
-  // Under the pointer the quick buttons show beside ⋮, clear of it and of the middle of the row.
-  await row(page, TITLE).hover();
-  const li = (await row(page, TITLE).boundingBox())!;
-  const main = (await row(page, TITLE).locator('.row').boundingBox())!;
-  const quick = (await row(page, TITLE).locator('.actions').boundingBox())!;
-  expect(quick.x).toBeGreaterThan(main.x + main.width / 2);
-  expect(quick.x + quick.width).toBeLessThanOrEqual((await button.boundingBox())!.x);
-  expect(li.height).toBeLessThan(60);
+  // Play and ⋯ are at the ends; everything between them goes to the song.
+  const box = (await row(page, TITLE).boundingBox())!;
+  expect(box.height).toBe(54);
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect.poll(() => page.evaluate(() => (window as any).fretline.place)).toBe('song');
 });
 
 test('works from the keyboard and gives focus back', async ({ page }) => {
   await songs.start(page);
   await importSong(page);
+  await songs.show(page);
   const button = more(page, TITLE);
   await button.focus();
   await page.keyboard.press('Enter');
@@ -64,15 +62,12 @@ test('works from the keyboard and gives focus back', async ({ page }) => {
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true });
 
-  test('one ⋮ per song is all there is beside the title, and a tap on it opens the menu', async ({ page }) => {
+  test('⋯ is big enough for a finger, and a tap on it opens the menu', async ({ page }) => {
     await songs.start(page);
     await importSong(page);
-    // Opening a song closed the library over the score.
-    await page.getByRole('button', { name: 'Songs', exact: true }).tap();
+    await songs.show(page);
     const button = more(page, TITLE);
     await expect(button).toBeVisible();
-    await expect(row(page, TITLE).locator('.quick')).toHaveCount(4);
-    for (const quick of await row(page, TITLE).locator('.quick').all()) await expect(quick).toBeHidden();
     const box = (await button.boundingBox())!;
     expect(box.width).toBeGreaterThanOrEqual(44);
     expect(box.height).toBeGreaterThanOrEqual(44);

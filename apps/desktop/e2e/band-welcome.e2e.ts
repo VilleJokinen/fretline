@@ -1,4 +1,4 @@
-// A phone: the "You're in the band" message gives way to the library and to the offline banner.
+// A phone: the "You're in the band" message gives way to the songs and to the offline banner.
 // Needs the local sync server.
 import { expect, test, type WebSocketRoute } from '@playwright/test';
 import { readFileSync } from 'node:fs';
@@ -11,7 +11,7 @@ const FIXTURE = join(import.meta.dirname, '../../../packages/fixtures/valid/riff
 
 test.skip(!SYNC_E2E, 'needs the local sync server: E2E_SYNC=1');
 
-test('the welcome to a band covers neither the library nor the offline banner', async ({ browser }) => {
+test('the welcome to a band covers neither the songs nor the offline banner', async ({ browser }) => {
   test.setTimeout(90_000);
   const run = Date.now().toString(36);
   const owner = await device(browser, 'Olli');
@@ -26,7 +26,7 @@ test('the welcome to a band covers neither the library nor the offline banner', 
   await expect.poll(() => app(owner, (a) => a.shared.link)).toBeTruthy();
   const link = await app<string>(owner, (a) => a.shared.link);
 
-  for (const what of ['library', 'offline'] as const) {
+  for (const what of ['songs', 'offline'] as const) {
     const mate = await device(browser, 'Mate');
     // setOffline doesn't stop a new WebSocket to this machine: hold the room's socket through a route,
     // so the test can cut it and keep it cut.
@@ -40,17 +40,15 @@ test('the welcome to a band covers neither the library nor the offline banner', 
     await songs.reload(mate);
     await signIn(mate, `welcome-${what}-${run}@example.test`);
     await mate.setViewportSize({ width: 390, height: 760 });
-    await expect(mate.locator('.library')).toHaveCount(0);
     await songs.join(mate);
     await mate.getByRole('textbox', { name: 'Invite link' }).fill(link);
     await mate.getByRole('button', { name: 'Join', exact: true }).click();
     const welcome = mate.locator('.toast', { hasText: 'Press play to hear the song' });
     await expect(welcome).toBeVisible({ timeout: 15_000 });
-    if (what === 'library') {
-      // Joining closed the library it was started from: this click opens it again.
-      await expect(mate.locator('.library')).toHaveCount(0);
-      await mate.locator('.topbar button').first().click();
-      await expect(mate.locator('.library')).toBeVisible();
+    if (what === 'songs') {
+      // Joining led into the song: this goes back to the songs.
+      await mate.locator('.topbar .songs').click();
+      await expect(songs.list(mate)).toBeVisible();
     } else {
       cut = true;
       for (const ws of sockets) await ws.close();

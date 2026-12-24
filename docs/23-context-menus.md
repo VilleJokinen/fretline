@@ -2,7 +2,7 @@
 
 Status: proposal (2026-12-13). Docs only, no code. Normative words follow RFC 2119.
 
-Each library song row also has a **⋮** button ("More actions for …") that opens the same menu, for touch, the keyboard and anyone who doesn't right-click. On touch screens it takes the place of the row's quick buttons. The rest of this page is the original proposal.
+Each song's row on [Home and All songs](07-rendering-and-ui.md#a-songs-row) also has a **⋯** button ("More actions for …") that opens the same menu, for touch, the keyboard and anyone who doesn't right-click. Leaving a shared song can't be undone, so it is a second step of the menu that says what it does. Right-click beside the songs, and the ⋯ button of All songs, open the menu about all of them. The rest of this page is the original proposal; its `Library.svelte` is now `components/home/`.
 
 ## Summary
 

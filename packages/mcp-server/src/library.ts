@@ -187,8 +187,8 @@ export class Library {
         : `Shared song ${id} isn't open in ${PRODUCT_NAME}. ${what}`,
       {
         hint: gone
-          ? `Ask the user to restart ${PRODUCT_NAME} and open the song (Library → Shared songs), then call get_song again.`
-          : `Ask the user to open it in ${PRODUCT_NAME} (Library → Shared songs) and stay online, then call get_song again.`,
+          ? `Ask the user to restart ${PRODUCT_NAME} and open the song (under Songs, among its band’s songs), then call get_song again.`
+          : `Ask the user to open it in ${PRODUCT_NAME} (under Songs, among its band’s songs) and stay online, then call get_song again.`,
       },
     );
   }
@@ -475,7 +475,7 @@ export class Library {
   /** Move to trash/ (recoverable for 30 days). */
   async delete(id: string): Promise<{ id: string; title: string }> {
     if (isSharedId(id))
-      throw new ToolError('E_INVALID', `Shared songs are left or deleted in ${PRODUCT_NAME} (Library → Shared songs), not by Claude.`);
+      throw new ToolError('E_INVALID', `Shared songs are left or deleted in ${PRODUCT_NAME} (under Songs, among the band’s songs), not by Claude.`);
     const dir = songDir(this.root, id);
     const s = await this.summary(id);
     if (!s) throw notFound(id);

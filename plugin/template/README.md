@@ -72,7 +72,7 @@ The full policy is at [{{PRIVACY_URL}}]({{PRIVACY_URL}}). In short:
 | `node` not found / the server doesn't start | Install Node.js 20 or newer and restart Claude Code. |
 | "the app is newer than this server" | Update the plugin (`claude plugin update {{PRODUCT_SLUG}}@{{PRODUCT_SLUG}}`), then restart Claude Code. |
 | `E_CONFLICT` or `E_EDITING` | The song changed in the app. Claude reads it again and re-applies its change; if you are mid-edit, let the autosave land. |
-| A shared song can't be edited | Open it in the app (Library → Shared songs) and stay online. |
+| A shared song can't be edited | Open it in the app (under Songs, among its band’s songs) and stay online. |
 
 Problems or questions: [{{SUPPORT_URL}}]({{SUPPORT_URL}}) or {{SUPPORT_EMAIL}}.
 

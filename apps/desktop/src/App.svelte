@@ -158,6 +158,10 @@
 />
 
 <a class="skip" href={behind ? '#page' : '#score'} onclick={(e) => { e.preventDefault(); focusScore(); }}>{behind ? 'Skip to the page' : 'Skip to score'}</a>
+{#if app.page !== 'home'}
+  <!-- For a phone's Back (platform/backCloses.ts): from All songs, also from a song opened there, it goes to Home. -->
+  <button hidden data-layer="click" aria-label="Home" onclick={() => app.go('home')}></button>
+{/if}
 {#if behind}<Pages {app} {phone} />{/if}
 <div
   class="app"

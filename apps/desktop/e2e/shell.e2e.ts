@@ -24,16 +24,14 @@ const songMenu = (page: Page) => page.getByRole('heading', { level: 1 }).getByRo
 
 test('the rows are 56, the card, 58 and 86; the card has 10 px around it', async ({ page }) => {
   await open(page);
-  await page.getByRole('button', { name: 'Songs', exact: true }).click();
-  await expect(page.locator('.library')).toHaveCount(0);
   expect(await box(page, '.topbar')).toMatchObject({ y: 0, height: 56 });
   expect(await box(page, 'main')).toEqual({ x: 10, y: 56, width: 1420, height: 700 });
   expect(await box(page, '.sections')).toMatchObject({ x: 10, y: 766, height: 48 });
   expect(await box(page, '.transport .row')).toMatchObject({ y: 814, height: 86 });
   expect(await page.locator('main').evaluate((m) => getComputedStyle(m).borderRadius)).toBe('14px');
-  // With the songs beside it, it is narrower.
+  // A page has the navigation beside it, and the card is as high as the window.
   await page.getByRole('button', { name: 'Songs', exact: true }).click();
-  expect(await box(page, 'main')).toEqual({ x: 256, y: 56, width: 1174, height: 700 });
+  expect(await box(page, '#page')).toEqual({ x: 212, y: 10, width: 1218, height: 880 });
 });
 
 test('the top bar names the song, the tab doesn’t; what is exported still has both', async ({ page }) => {
@@ -46,8 +44,6 @@ test('the top bar names the song, the tab doesn’t; what is exported still has 
 
 test('the song’s name opens its menu, and Rename writes in its place', async ({ page }) => {
   await open(page);
-  // Without the list: nothing in the menu needs it.
-  await page.keyboard.press('Control+b');
   const menu = page.getByRole('menu', { name: 'Harbour Lights' });
   await songMenu(page).click();
   await expect(menu.getByRole('menuitem', { name: 'Export…' })).toBeVisible();
@@ -78,7 +74,7 @@ test('the song’s name opens its menu, and Rename writes in its place', async (
   expect(await app(page, (a) => a.current.title)).toBe('Pier Lights');
 });
 
-test('Rename selects the old name, and a press on the tab ends it, in the top bar and in the list', async ({ page }) => {
+test('Rename selects the old name, and a press elsewhere ends it, in the top bar and in the list', async ({ page }) => {
   await open(page);
   const field = page.getByRole('textbox', { name: /^New title for/ });
   await songMenu(page).click();
@@ -88,12 +84,13 @@ test('Rename selects the old name, and a press on the tab ends it, in the top ba
   await page.locator('.scroller').click({ position: { x: 300, y: 300 } });
   await expect(field).toHaveCount(0);
   await expect(songMenu(page)).toContainText('Pier Lights');
-  await page.getByRole('button', { name: 'More actions for Pier Lights' }).click();
-  await page.getByRole('menuitem', { name: 'Rename…' }).click();
+  await songs.menu(page, 'Pier Lights', 'Rename…');
   await expect(field).toBeFocused();
   await page.keyboard.type('Quay Lights');
-  await page.locator('.scroller').click({ position: { x: 300, y: 300 } });
+  await page.getByRole('heading', { level: 1 }).click();
   await expect(field).toHaveCount(0);
+  await expect(songs.row(page, 'Quay Lights')).toBeVisible();
+  await songs.toSong(page);
   await expect(songMenu(page)).toContainText('Quay Lights');
 });
 

@@ -44,8 +44,9 @@ export async function signIn(p: Page, email: string) {
   await p.keyboard.press('Escape');
 }
 
-/** Make a library song shared through the Start a band dialog (signed in, with Bands). */
+/** Make a song shared through the Start a band dialog (signed in, with Bands), and be in it. */
 export async function shareSong(p: Page, title: string) {
   await songs.menu(p, title, 'Make shared');
   await p.locator('dialog[open]').getByRole('button', { name: 'Share and get invite link' }).click();
+  await songs.toSong(p);
 }

@@ -75,6 +75,16 @@ export async function menu(page: Page, title: string, item?: string): Promise<vo
   if (item) await page.getByRole('menu').getByRole('menuitem', { name: item, exact: true }).click();
 }
 
+/** Rename a song in its row. */
+export async function rename(page: Page, from: string, to: string): Promise<void> {
+  await menu(page, from, 'Rename…');
+  await list(page)
+    .getByRole('textbox', { name: `New title for ${from}` })
+    .fill(to);
+  await page.keyboard.press('Enter');
+  await expect(row(page, to)).toBeVisible();
+}
+
 /** Open the window that joins a band with an invite link. */
 export async function join(page: Page): Promise<void> {
   await show(page);

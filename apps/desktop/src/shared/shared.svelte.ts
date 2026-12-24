@@ -1,5 +1,5 @@
 /**
- * Shared songs (docs/22): the Shared songs group in the library, making a song shared, joining
+ * Shared songs (docs/22): the bands' songs in the lists, making a song shared, joining
  * with a link, the live connection to the open shared song, and its bandmates.
  *
  * Shared songs are edited online only. This device keeps the last version it saw of each one
@@ -92,10 +92,10 @@ function rangeTo(song: Song, caret: Caret, to: { barId: string; unit: number }):
   return { trackId: caret.trackId, from: forward ? a : b, to: forward ? b : a };
 }
 
-/** How often the library looks for bandmates' changes to songs not open here. */
+/** How often the app looks for bandmates' changes to songs not open here. */
 const CHANGES_MS = 5 * 60_000;
 
-/** A band's name in the library and the Start a band dialog. */
+/** A band's name in the navigation, the lists and the Start a band dialog. */
 export function bandName(x: Pick<SharedSong, 'band' | 'role'>): string {
   if (x.band ? !x.band.owner : x.role === 'owner') return 'Your band';
   return x.band?.owner ? `${x.band.owner}’s band` : 'A band';
@@ -256,7 +256,7 @@ export class SharedSongs {
     this.store.set(INDEX, this.list);
   }
 
-  /** Library entries for the Shared songs group. */
+  /** The bands' songs, for the lists. */
   entries(): SongEntry[] {
     return this.list.map((s) => ({
       id: s.id,
@@ -388,7 +388,7 @@ export class SharedSongs {
       // The copy here is the last one: when it can't be kept as a song, it stays where it is.
       if (kept === false) return;
       this.forget(known.id);
-      this.app.notify(`“${known.title}” was removed from the band.${kept ? ' Your last copy is in Your songs.' : ''}`);
+      this.app.notify(`“${known.title}” was removed from the band.${kept ? ' Your last copy is among your own songs.' : ''}`);
       return;
     }
     // Our own song, added from this device: its record is on the way (addToBand), with no news to tell.
@@ -543,7 +543,7 @@ export class SharedSongs {
         this.readOnly = !!this.conn?.readOnly;
         const me = members.find((m) => m.id === (s.me ?? app.settings.profile.id));
         if (me && me.role !== s.role) for (const x of this.list) if (x.room === s.room) this.update(x.id, { role: me.role });
-        // The band's heading in the library: its owner, and how many are in it.
+        // The band in the navigation: its owner, and how many are in it.
         const owner = members.find((m) => m.role === 'owner');
         if (owner) {
           const band = {
@@ -832,7 +832,9 @@ export class SharedSongs {
       this.putCopy(rec.id, song);
       await this.app.moveToShared(entry, rec.id);
       this.startEntry = null;
-      this.app.notify(`“${rec.title}” is in ${band.name === 'Your band' ? 'your band' : band.name} now. Bandmates see it in Shared songs.`);
+      this.app.notify(
+        `“${rec.title}” is in ${band.name === 'Your band' ? 'your band' : band.name} now. Bandmates see it among the band’s songs.`,
+      );
     } catch (e) {
       this.fail(e, 'Couldn’t add the song to the band');
     } finally {
@@ -876,7 +878,7 @@ export class SharedSongs {
       if (first) await this.app.open(first);
       this.joinOpen = false;
       // What now: whose band this is, and where editing and notes are.
-      const songs = records.length > 1 ? ` (${records.length} songs, all in Shared songs)` : '';
+      const songs = records.length > 1 ? ` (${records.length} songs)` : '';
       const band = `You’re in ${inv.from ? `${inv.from}’s band` : 'the band'}${songs}.`;
       // A phone plays and takes notes; it has no Edit mode and no Band button.
       if (this.app.smallScreen) {
@@ -995,11 +997,13 @@ export class SharedSongs {
     const kept = await this.copy(id, '(from shared)');
     // Not saved (a full disk, say): the last copy stays in Shared songs, to copy when there is room.
     if (kept === false)
-      return this.gone('You’re no longer in this band. Your last copy couldn’t be saved to Your songs yet: make a copy to keep it.');
+      return this.gone(
+        'You’re no longer in this band. Your last copy couldn’t be saved as a song of your own yet: make a copy to keep it.',
+      );
     this.forget(id);
     this.app.notify(
       kept
-        ? `You’re no longer in the band for “${s.title}”: the owner removed you or stopped sharing it. Your last copy is open, and kept in Your songs.`
+        ? `You’re no longer in the band for “${s.title}”: the owner removed you or stopped sharing it. Your last copy is open, and kept among your own songs.`
         : (why ?? 'This song is no longer shared with you.'),
     );
   }

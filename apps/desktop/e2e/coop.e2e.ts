@@ -99,6 +99,7 @@ test('an invited account joins', async () => {
   expect(await role(band)).toBe('editor');
   // The owner sees them in People.
   await songs.menu(owner, TITLE, 'Copy invite link');
+  await songs.toSong(owner);
   await expect(owner.locator('dialog[open]').getByText('Bandmate', { exact: true })).toBeVisible();
   await owner.keyboard.press('Escape');
 });
@@ -139,6 +140,7 @@ test('a removed member keeps their last copy as a personal song', async () => {
   await joinWith(guest, await inviteLink(owner));
   await expect.poll(() => app(owner, (a) => a.shared.online.length)).toBe(3);
   await songs.menu(owner, TITLE, 'Copy invite link');
+  await songs.toSong(owner);
   const dialog = owner.locator('dialog[open]');
   await dialog.getByRole('button', { name: 'Remove Guest' }).click();
   await dialog.getByRole('button', { name: 'Yes' }).click();
@@ -162,6 +164,7 @@ test('a removed member keeps their last copy as a personal song', async () => {
 test('the owner hands the room over', async () => {
   setBands(mail('band'), Date.now() + 30 * DAY);
   await songs.menu(owner, TITLE, 'Copy invite link');
+  await songs.toSong(owner);
   const dialog = owner.locator('dialog[open]');
   await dialog.getByRole('button', { name: 'Make Bandmate the owner' }).click();
   await dialog.getByRole('button', { name: 'Yes' }).click();
@@ -173,6 +176,7 @@ test('the owner hands the room over', async () => {
   // The new owner can invite; the old one no longer can remove anyone.
   expect(await inviteLink(band)).toContain('http');
   await songs.menu(owner, TITLE, 'Copy invite link');
+  await songs.toSong(owner);
   await expect(owner.locator('dialog[open]').getByRole('button', { name: /^Remove / })).toHaveCount(0);
   await owner.keyboard.press('Escape');
 });

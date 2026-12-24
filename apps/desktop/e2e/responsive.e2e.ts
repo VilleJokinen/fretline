@@ -19,7 +19,7 @@ const SIZES = [
 /**
  * Visible controls that are cut off or off screen (inside something that scrolls, only the
  * scroller has to fit), and, on touch, those under 44 px. Section chips are sized to the
- * song's timing, so only their height counts.
+ * song's timing, so only their height counts, as with the map on Home.
  */
 const problems = (page: Page, touch: boolean, root = '.app') =>
   page.evaluate(
@@ -50,7 +50,7 @@ const problems = (page: Page, touch: boolean, root = '.app') =>
           out.push(`clipped: ${name} (${Math.round(r.left)}..${Math.round(r.right)} × ${Math.round(r.top)}..${Math.round(r.bottom)})`);
         const type = (el as HTMLInputElement).type;
         if (touch && type !== 'checkbox' && type !== 'radio') {
-          const narrowOk = el.classList.contains('span');
+          const narrowOk = el.matches('.span, .part[title]');
           if (r.height < 43.5 || (!narrowOk && r.width < 43.5)) out.push(`small: ${name} ${Math.round(r.width)}×${Math.round(r.height)}`);
         }
       }
@@ -83,9 +83,8 @@ for (const size of SIZES) {
   test.describe(`${size.name} (${size.width}×${size.height})`, () => {
     test.use({ viewport: { width: size.width, height: size.height }, hasTouch: size.touch, isMobile: size.touch });
     const phone = size.name.startsWith('phone');
-    const narrow = size.width < 1100;
 
-    test('player, songs drawer and panels fit', async ({ page }) => {
+    test('player, pages and panels fit', async ({ page }) => {
       await open(page);
       expect(await problems(page, size.touch)).toEqual([]);
       for (const name of ['Play', 'Back to the start'])
@@ -120,13 +119,19 @@ for (const size of SIZES) {
       if (!phone) await expect(page.locator('.transport').getByRole('button', { name: 'Again' })).toBeVisible();
       expect(await problems(page, size.touch)).toEqual([]);
 
-      if (narrow) {
-        await page.getByRole('button', { name: 'Songs', exact: true }).click();
-        await expect(page.locator('.library')).toBeVisible();
-        expect(await problems(page, size.touch)).toEqual([]);
-        await page.getByRole('button', { name: 'Close the songs' }).click({ position: { x: size.width - 10, y: 10 } });
-        await expect(page.locator('.library')).toHaveCount(0);
+      // The pages, and on a phone the sheet with the navigation.
+      await page.getByRole('button', { name: 'Songs', exact: true }).click();
+      await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
+      expect(await problems(page, size.touch, '.pages')).toEqual([]);
+      await songs.show(page);
+      expect(await problems(page, size.touch, '.pages')).toEqual([]);
+      if (phone) {
+        await page.getByRole('button', { name: 'Menu', exact: true }).click();
+        await expect(page.getByRole('dialog')).toBeVisible();
+        expect(await problems(page, size.touch, 'dialog[open]')).toEqual([]);
+        await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
       }
+      await songs.toSong(page);
 
       await page.evaluate(() => (window as any).fretline.run('stats'));
       await expect(page.locator('.stats')).toBeVisible();

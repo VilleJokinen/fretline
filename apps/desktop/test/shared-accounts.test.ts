@@ -228,7 +228,7 @@ describe('shared-songs store', () => {
     await t.store['roomSongChanged'](t.joined, t.second.song, true);
     expect(t.store.list.map((x) => x.title)).toEqual(['One']);
     expect(t.added).toHaveLength(1);
-    expect(t.notices).toEqual(['“Two” was removed from the band. Your last copy is in Your songs.']);
+    expect(t.notices).toEqual(['“Two” was removed from the band. Your last copy is among your own songs.']);
   });
 
   test('the owner removes one song, not the band; the last one takes the room with it', async () => {

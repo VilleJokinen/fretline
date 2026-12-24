@@ -38,9 +38,8 @@ test('the same with the keyboard only', async ({ page }) => {
   const thrown = errors(page);
   await songs.start(page);
   await ready(page);
-  await page.keyboard.press('Tab');
-  await expect(page.getByRole('link', { name: 'Skip to score' })).toBeFocused();
-  await page.keyboard.press('Enter');
+  // Going to the song put the focus on the score.
+  await expect(page.locator('#score')).toBeFocused();
   const chorus = page.getByRole('button', { name: /^(Pick|Loop) Chorus 1/ });
   for (let i = 0; i < 12 && !(await chorus.evaluate((e) => e === document.activeElement)); i++) await page.keyboard.press('Tab');
   await expect(chorus).toBeFocused();
@@ -58,15 +57,8 @@ test('the same with the keyboard only', async ({ page }) => {
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true });
 
-  test('the demo button uncovers the score, and the tips are there in words that fit a phone', async ({ page }) => {
+  test('the tips are there in words that fit a phone', async ({ page }) => {
     await songs.start(page);
-    await ready(page);
-    const library = page.locator('.library');
-    await expect(library).toBeVisible();
-    await expect(library.getByText('Or drop files')).toBeHidden();
-    // The starter demo is already open behind the library: the button still has to do something.
-    await library.getByRole('button', { name: 'Open a demo song' }).click();
-    await expect(library).toHaveCount(0);
     await ready(page);
     await expect(hint(page)).toContainText('tap a part');
     await page.getByRole('button', { name: /^Pick Verse 1/ }).click();
@@ -143,30 +135,26 @@ test('Got it hides the hint for good', async ({ page }) => {
   expect(await app(page, (a) => a.settings.display.practiceHint)).toBe(false);
 });
 
-test('the library starts with Open a demo song and Import a file, demos listed apart', async ({ page }) => {
-  await songs.start(page);
-  const library = page.locator('.library');
-  await expect(library.getByText('Demo songs')).toBeVisible();
+test('with no song of their own and the demos hidden, a new user still finds a demo, Import and the way back', async ({ page }) => {
+  await page.goto('/');
+  const home = songs.list(page);
+  // The starter demo is shown large, the others under it.
+  await expect(home.getByRole('region', { name: 'The last song' }).getByRole('heading', { name: 'Glass Harbor' })).toBeVisible();
+  await expect(songs.row(page, 'Iron Gate Gallop')).toBeVisible();
   await app(page, (a) => a.updateSettings((s: any) => (s.library.showExamples = false)));
-  await expect(library.locator('.row')).toHaveCount(0);
-  await expect(library.getByRole('button', { name: 'Import a file', exact: true })).toBeVisible();
+  await expect(home.locator('.songs .title')).toHaveCount(0);
+  await expect(home.getByRole('button', { name: 'Import a file', exact: true })).toBeVisible();
+  await home.getByRole('button', { name: 'Show the demo songs' }).click();
+  await expect(songs.row(page, 'Iron Gate Gallop')).toBeVisible();
   // A demo opens even with the demos hidden from the list.
-  await app(page, (a) => a.open(a.entries.find((e: any) => e.title === 'Minimal')));
-  await library.getByRole('button', { name: 'Open a demo song' }).click();
-  await expect.poll(() => app(page, (a) => a.current?.title)).toBe('Glass Harbor');
-});
-
-test('a new user in a narrow window still sees the song list, over the demo', async ({ page }) => {
-  await page.setViewportSize({ width: 1024, height: 700 });
-  await songs.start(page);
-  await expect.poll(() => app(page, (a) => !!a.score), { timeout: 15_000 }).toBe(true);
-  const library = page.locator('.library');
-  await expect(library).toBeVisible();
-  await expect(library.getByRole('button', { name: 'Open a demo song' })).toBeVisible();
-  // Opening a song puts it away; it doesn't come back by itself.
-  await library.locator('li', { hasText: 'Iron Gate Gallop' }).locator('.row').click();
-  await expect(library).toHaveCount(0);
-  await songs.reload(page);
-  await expect.poll(() => app(page, (a) => !!a.score), { timeout: 15_000 }).toBe(true);
-  await expect(library).toBeVisible(); // still no songs of their own: shown again at start
+  await app(page, (a) => a.updateSettings((s: any) => (s.library.showExamples = false)));
+  await app(page, (a) =>
+    a.open(
+      a.entries.find((e: any) => e.title === 'Minimal'),
+      false,
+    ),
+  );
+  await expect.poll(() => app(page, (a) => a.current?.title)).toBe('Minimal');
+  await home.getByRole('button', { name: 'Open a demo song' }).click();
+  await expect.poll(() => app(page, (a) => `${a.place} ${a.current?.title}`)).toBe('song Glass Harbor');
 });

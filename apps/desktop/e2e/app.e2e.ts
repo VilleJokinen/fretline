@@ -48,7 +48,7 @@ async function importFile(page: Page, name: string, contents: string) {
 
 test.beforeEach(async ({ page }) => {
   await songs.start(page);
-  await expect(library(page).locator('li').first()).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window as any).fretline.entries.length)).toBeGreaterThan(0);
 });
 
 test('Escape stops and goes back to where Play was pressed, and pausing keeps the place in a repeat', async ({ page }) => {
@@ -75,6 +75,8 @@ test('Escape stops and goes back to where Play was pressed, and pausing keeps th
 });
 
 test('lists every bundled example song', async ({ page }) => {
+  await songs.show(page);
+  await expect(library(page).locator('.title').first()).toBeVisible();
   const titles = await library(page).locator('.title').allInnerTexts();
   expect(titles.sort()).toEqual([...builtins].sort());
 });
@@ -88,16 +90,15 @@ test('coming back the next day: the song practised last says so, and a click in 
     await importFile(page, `${title}.json`, JSON.stringify(song));
     await expect.poll(async () => (await state(page)).title).toBe(title);
   }
-  const practised = library(page).getByRole('button', { name: /^Practised song/ });
+  const practised = row(page, 'Practised song');
   await expect.poll(() => page.evaluate(() => (window as any).fretline.soundFontReady), { timeout: 15_000 }).toBe(true);
   await page.getByRole('button', { name: /^Pick Riff/ }).click();
   await page.evaluate(() => (window as any).fretline.setSpeed(0.8));
   await page.keyboard.press('Space');
+  await expect.poll(async () => (await state(page)).playing).toBe(true);
+  await songs.show(page);
   await expect(practised).toContainText('today');
-  await page.keyboard.press('Space');
-  await library(page)
-    .getByRole('button', { name: /^Older song/ })
-    .click({ position: { x: 20, y: 10 } });
+  await songs.open(page, 'Older song');
   await expect.poll(async () => (await state(page)).title).toBe('Older song');
 
   await page.addInitScript(() => {
@@ -105,8 +106,9 @@ test('coming back the next day: the song practised last says so, and a click in 
     Date.now = () => now() + 86_400_000;
   });
   await songs.reload(page);
+  await songs.show(page);
   await expect(practised).toContainText('yesterday');
-  // Its buttons appear under the pointer, but not in the middle, where Rename used to take the click.
+  // Its buttons are at the ends of the row.
   await practised.click();
   await expect.poll(async () => (await state(page)).title).toBe('Practised song');
   await expect.poll(async () => (await state(page)).speed).toBe(0.8);
@@ -114,12 +116,15 @@ test('coming back the next day: the song practised last says so, and a click in 
   await expect.poll(() => page.evaluate(() => (window as any).fretline.loop?.firstBar)).toBe(0);
 });
 
-test('search filters the library', async ({ page }) => {
-  const search = page.getByRole('searchbox', { name: 'Search songs' });
+test('the field narrows the list, also by tag', async ({ page }) => {
+  await songs.show(page);
+  const search = page.getByRole('searchbox', { name: 'Find a song' });
   await search.fill('gallop');
   await expect(library(page).locator('.title')).toHaveText(['Iron Gate Gallop']);
   await search.fill('zzzz-nothing');
-  await expect(library(page).locator('.empty')).toHaveText('No matches.');
+  await expect(library(page).locator('.empty')).toContainText('No matches.');
+  await search.fill('#gallop');
+  await expect(library(page).locator('.title')).toHaveText(['Iron Gate Gallop']);
   await search.fill('');
   await expect(library(page).locator('.title')).toHaveCount(builtins.length);
 });
@@ -225,7 +230,9 @@ test('dragging across the section bar selects that range of bars without looping
   expect(loop.lastBar).toBeGreaterThan(loop.firstBar);
 });
 
-test('the tag dropdown filters the library and the chip clears it', async ({ page }) => {
+test('the tag dropdown filters the list and the chip clears it', async ({ page }) => {
+  await songs.show(page);
+  await expect(library(page).locator('.title').first()).toBeVisible();
   const all = await library(page).locator('.title').count();
   await library(page).getByRole('button', { name: /^Tags/ }).click();
   const pop = page.getByRole('group', { name: 'Filter by tag' });
@@ -235,17 +242,6 @@ test('the tag dropdown filters the library and the chip clears it', async ({ pag
   await expect(pop).toHaveCount(0);
   await library(page).getByRole('button', { name: 'Remove tag filter gallop' }).click();
   await expect(library(page).locator('.title')).toHaveCount(all);
-});
-
-test('a narrow window hides the library; the top bar button shows it over the score', async ({ page }) => {
-  // Opening a song puts the library away again: let the startup song open first, or it can close the library under the click.
-  await expect.poll(async () => (await state(page)).score, { timeout: 15_000 }).toBe(true);
-  await page.setViewportSize({ width: 1024, height: 640 });
-  await expect(library(page)).toHaveCount(0);
-  await page.getByRole('button', { name: 'Songs', exact: true }).click();
-  await expect(library(page)).toBeVisible();
-  await openSong(page, 'Glass Harbor');
-  await expect(library(page)).toHaveCount(0);
 });
 
 test('settings dialog switches theme and persists it across reload', async ({ page }) => {
@@ -308,14 +304,12 @@ test('imports a song, keeps it across reload, and removes it', async ({ page }) 
   song.meta.title = 'Imported In E2E';
   await importFile(page, 'e2e.json', JSON.stringify(song));
   await expect.poll(async () => (await state(page)).title).toBe('Imported In E2E');
-  await expect(row(page, 'Imported In E2E')).toBeVisible();
 
   await songs.reload(page);
-  const r = row(page, 'Imported In E2E');
-  await expect(r).toBeVisible();
-  await r.getByTitle('Remove from library').click();
-  await expect(r).toHaveCount(0);
+  await songs.menu(page, 'Imported In E2E', 'Remove from library');
+  await expect(row(page, 'Imported In E2E')).toHaveCount(0);
   await songs.reload(page);
+  await songs.show(page);
   await expect(library(page).locator('.title')).toHaveCount(builtins.length);
 });
 
@@ -326,8 +320,7 @@ test('removing the open song opens another, and Undo brings it back open', async
   await expect.poll(async () => (await state(page)).title).toBe('Undo Remove E2E');
 
   const r = row(page, 'Undo Remove E2E');
-  await r.hover();
-  await r.getByTitle('Remove from library').click();
+  await songs.menu(page, 'Undo Remove E2E', 'Remove from library');
   await expect(r).toHaveCount(0);
   await expect(page.locator('.toast')).toContainText('Moved Undo Remove E2E to the trash.');
   // The removed song isn't left on screen.
@@ -337,6 +330,7 @@ test('removing the open song opens another, and Undo brings it back open', async
   await expect(r).toBeVisible();
   await expect.poll(async () => (await state(page)).title).toBe('Undo Remove E2E');
   await songs.reload(page);
+  await songs.show(page);
   await expect(row(page, 'Undo Remove E2E')).toBeVisible();
 });
 
@@ -345,36 +339,36 @@ test('an invalid song is refused at import and stays out of the library', async 
   delete bad.$expect;
   bad.meta.title = 'Broken Song';
   await importFile(page, 'broken.json', JSON.stringify(bad));
-  await expect(page.getByRole('status')).toContainText("Can't import broken.json");
+  await expect(page.locator('.toasts')).toContainText("Can't import broken.json");
   await expect(row(page, 'Broken Song')).toHaveCount(0);
   await expect(library(page).locator('.title')).toHaveCount(builtins.length);
 });
 
 test('an unsupported file is refused with a message', async ({ page }) => {
   await importFile(page, 'notes.txt', 'hello');
-  await expect(page.getByRole('status')).toContainText("Can't import notes.txt");
+  await expect(page.locator('.toasts')).toContainText("Can't import notes.txt");
 });
 
 test('renames a song, sorts by title and hides the demos', async ({ page }) => {
   const song = JSON.parse(readFileSync(join(FIXTURES, 'valid/minimal.json'), 'utf8'));
   song.meta.title = 'Zz Rename Me';
   await importFile(page, 'rename.json', JSON.stringify(song));
-  const r = row(page, 'Zz Rename Me');
-  await r.hover();
-  await r.getByTitle(/^Rename/).click();
-  await library(page).locator('.rename input').fill('Aaa Renamed');
-  await library(page).locator('.rename input').press('Enter');
+  await expect.poll(async () => (await state(page)).title).toBe('Zz Rename Me');
+  await songs.rename(page, 'Zz Rename Me', 'Aaa Renamed');
   await expect(row(page, 'Aaa Renamed')).toBeVisible();
   await expect.poll(async () => (await state(page)).title).toBe('Aaa Renamed');
 
-  await library(page).locator('.tools select').selectOption('title');
+  const byName = library(page).getByRole('columnheader', { name: 'Song', exact: true });
+  await byName.getByRole('button').click();
+  await expect(byName).toHaveAttribute('aria-sort', 'ascending');
   await expect(library(page).locator('.title').first()).toHaveText('Aaa Renamed');
 
   await page.evaluate(() => (window as any).fretline.updateSettings((s: any) => (s.library.showExamples = false)));
   await expect(library(page).locator('.title')).toHaveCount(1);
   await songs.reload(page);
+  await songs.show(page);
   await expect(library(page).locator('.title')).toHaveText(['Aaa Renamed']);
-  await expect(library(page).locator('.tools select')).toHaveValue('title');
+  await expect(byName).toHaveAttribute('aria-sort', 'ascending');
 });
 
 test('renaming the open song sticks through later edits', async ({ page }) => {
@@ -383,12 +377,8 @@ test('renaming the open song sticks through later edits', async ({ page }) => {
   await importFile(page, 'open.json', JSON.stringify(song));
   await expect.poll(async () => (await state(page)).title).toBe('Before');
   const rename = async (from: string, to: string) => {
-    const r = row(page, from);
-    await r.hover();
-    await r.getByTitle(/^Rename/).click();
-    await library(page).locator('.rename input').fill(to);
-    await library(page).locator('.rename input').press('Enter');
-    await expect(row(page, to)).toBeVisible();
+    await songs.rename(page, from, to);
+    await songs.toSong(page);
   };
   const storedMeta = () =>
     page.evaluate(async () => {
@@ -416,6 +406,7 @@ test('renaming the open song sticks through later edits', async ({ page }) => {
   expect(await storedMeta()).toMatchObject({ title: 'In Edit', description: 'two' });
   await expect(conflict).toBeHidden();
   await songs.reload(page);
+  await songs.show(page);
   await expect(row(page, 'In Edit')).toBeVisible();
 });
 
@@ -633,12 +624,14 @@ test('the reverb setting routes playback through the reverb bus', async ({ page 
 test.describe('context menus', () => {
   const menu = (page: Page) => page.getByRole('menu');
 
-  test('right-click on a library row opens its menu; Esc closes it and returns focus', async ({ page }) => {
+  test('right-click on a song’s row opens its menu; Esc closes it and returns focus', async ({ page }) => {
     const song = JSON.parse(readFileSync(join(FIXTURES, 'valid/minimal.json'), 'utf8'));
     song.meta.title = 'Zz Menu Song';
     await importFile(page, 'menu.json', JSON.stringify(song));
+    await expect.poll(async () => (await state(page)).title).toBe('Zz Menu Song');
+    await songs.show(page);
     const r = row(page, 'Zz Menu Song');
-    await r.locator('.row').click({ button: 'right', position: { x: 20, y: 10 } });
+    await r.click({ button: 'right' });
     await expect(menu(page)).toBeVisible();
     await expect(menu(page)).toHaveAttribute('aria-label', 'Zz Menu Song');
     await expect(menu(page).getByRole('menuitem', { name: 'Open' })).toBeFocused();
@@ -646,38 +639,37 @@ test.describe('context menus', () => {
     await expect(menu(page).getByRole('menuitem', { name: 'Rename…' })).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(menu(page)).toHaveCount(0);
-    await expect(r.locator('.row')).toBeFocused();
+    await expect(songs.opener(page, 'Zz Menu Song')).toBeFocused();
   });
 
   test('Rename from the menu, via the Menu key', async ({ page }) => {
     const song = JSON.parse(readFileSync(join(FIXTURES, 'valid/minimal.json'), 'utf8'));
     song.meta.title = 'Zz Key Menu';
     await importFile(page, 'keymenu.json', JSON.stringify(song));
-    await row(page, 'Zz Key Menu').locator('.row').focus();
+    await expect.poll(async () => (await state(page)).title).toBe('Zz Key Menu');
+    await songs.show(page);
+    await songs.opener(page, 'Zz Key Menu').focus();
     await page.keyboard.press('ContextMenu');
     await menu(page).getByRole('menuitem', { name: 'Rename…' }).click();
-    await library(page).locator('.rename input').fill('Zz Keyed');
-    await library(page).locator('.rename input').press('Enter');
+    await page.getByRole('textbox', { name: 'New title for Zz Key Menu' }).fill('Zz Keyed');
+    await page.keyboard.press('Enter');
     await expect(row(page, 'Zz Keyed')).toBeVisible();
+    await expect(songs.opener(page, 'Zz Keyed')).toBeFocused();
   });
 
   test('Shift+right-click leaves the native menu alone', async ({ page }) => {
-    await row(page, builtins[0]!)
-      .locator('.row')
-      .click({ button: 'right', modifiers: ['Shift'] });
+    await songs.show(page);
+    await row(page, builtins[0]!).click({ button: 'right', modifiers: ['Shift'] });
     await expect(menu(page)).toHaveCount(0);
   });
 
-  test('the list background menu sorts and toggles the demos', async ({ page }) => {
-    await library(page)
-      .locator('ul')
-      .click({ button: 'right', position: { x: 4, y: 2 } });
+  test('the menu beside the songs, and its button, sort and toggle the demos', async ({ page }) => {
+    await songs.show(page);
+    await library(page).click({ button: 'right', position: { x: 40, y: 4 } });
     await menu(page).getByRole('menuitem', { name: 'Sort by' }).click();
     await menu(page).getByRole('menuitemcheckbox', { name: 'Title' }).click();
-    await expect(library(page).locator('.tools select')).toHaveValue('title');
-    await library(page)
-      .locator('ul')
-      .click({ button: 'right', position: { x: 4, y: 2 } });
+    await expect(library(page).getByRole('columnheader', { name: 'Song', exact: true })).toHaveAttribute('aria-sort', 'ascending');
+    await library(page).getByRole('button', { name: 'More for all songs' }).click();
     await menu(page).getByRole('menuitemcheckbox', { name: 'Show demo songs' }).click();
     await expect(library(page).locator('.title')).toHaveCount(0);
   });
@@ -686,10 +678,8 @@ test.describe('context menus', () => {
     const song = JSON.parse(readFileSync(join(FIXTURES, 'valid/minimal.json'), 'utf8'));
     song.meta.title = 'Zz Tag Me';
     await importFile(page, 'tagme.json', JSON.stringify(song));
-    await row(page, 'Zz Tag Me')
-      .locator('.row')
-      .click({ button: 'right', position: { x: 20, y: 10 } });
-    await menu(page).getByRole('menuitem', { name: 'Edit tags…' }).click();
+    await expect.poll(async () => (await state(page)).title).toBe('Zz Tag Me');
+    await songs.menu(page, 'Zz Tag Me', 'Edit tags…');
     await page.getByRole('dialog').getByRole('combobox').fill('Zz Riff, zz-slow');
     await page.keyboard.press('Enter');
     await expect
@@ -721,6 +711,7 @@ test.describe('context menus', () => {
   });
 
   test('right-click in the search box keeps the native menu', async ({ page }) => {
+    await songs.show(page);
     await library(page).getByRole('searchbox').click({ button: 'right' });
     await expect(menu(page)).toHaveCount(0);
   });

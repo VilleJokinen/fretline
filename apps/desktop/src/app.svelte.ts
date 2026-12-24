@@ -4409,7 +4409,7 @@ export class App {
       await this.library.remove(entry.id);
       if (this.saving?.id === entry.id) this.dropUnsaved();
     } catch (e) {
-      this.notify(`${entry.title} is shared. Your own copy stays in Your songs too: ${(e as Error).message}`);
+      this.notify(`${entry.title} is shared. Your own copy stays too: ${(e as Error).message}`);
     }
     await this.refreshLibrary();
     const shared = this.entries.find((e) => e.id === sharedId);

@@ -39,7 +39,7 @@ interface ClaudeDraft {
 
 The changed bars are derived from the keys: every op on `bar/<id>`, `beat/<id>/…` or `note/<id>/…` names a bar id; `writtenIndexesOf` turns ids into written bar numbers. Track, section, tempo and title changes are listed by name ("new track: Keys pad", "tempo 120 → 132", "section Bridge added").
 
-- **Draft strip** above the score while a draft exists: "Claude drafted changes to 6 bars (5–8, 13, 14) · Review · Accept · Discard". The Library shows a small *draft* badge on the song.
+- **Draft strip** above the score while a draft exists: "Claude drafted changes to 6 bars (5–8, 13, 14) · Review · Accept · Discard". The song lists show a small *draft* badge on the song.
 - **Review mode** (like the editor's read-only preview): the score shows the draft song, read-only, with each changed bar outlined and tinted in Claude's caret colour (the overlay layer that already draws edit flashes and note markers). Arrows / `[` `]` jump to the previous or next changed bar. A **Draft | Current** toggle swaps the score between the two; playback, loop and speed work on whichever is shown, so you can hear the change before accepting. A *What changed* list beside it names the non-bar changes and the bars per track.
 - Editing is off while reviewing; leaving Review returns to the live song.
 

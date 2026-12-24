@@ -12,7 +12,8 @@ test('export from the song menu gives focus back to the song', async ({ page }) 
   await ready(page);
   await songs.importFile(page, join(FIXTURES, 'import/three-section-song.gp'));
   await expect.poll(() => app(page, (a) => a.current?.source)).toBe('imported');
-  const song = page.locator('.library').getByRole('button', { name: /^Glass Harbor Imported/ });
+  await songs.show(page);
+  const song = songs.list(page).getByRole('button', { name: /^Glass Harbor (?!Demo)/ });
   await song.focus();
   await page.keyboard.press('Shift+F10');
   await expect(page.getByRole('menuitem', { name: 'Open' })).toBeFocused();
@@ -23,16 +24,17 @@ test('export from the song menu gives focus back to the song', async ({ page }) 
   await expect(song).toBeFocused();
 });
 
-test('a new song: from the + button to a saved riff', async ({ page }) => {
+test('a new song: from the New song button to a saved riff', async ({ page }) => {
   await songs.start(page);
   await ready(page);
+  await songs.show(page);
   await page.getByRole('button', { name: 'New song' }).focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('textbox', { name: 'Title' })).toBeFocused();
   await page.keyboard.type('Keys only');
   await page.keyboard.press('Enter');
   await expect.poll(() => app(page, (a) => `${a.current?.title} ${a.editing}`)).toBe('Keys only true');
-  // Not on the + button, which the next Enter would press.
+  // Not on the New song button, which the next Enter would press.
   await expect(page.locator('#score')).toBeFocused();
   for (const key of ['0', 'ArrowRight', '3', 'ArrowRight', '5']) await page.keyboard.press(key);
   const frets = () =>
@@ -99,16 +101,6 @@ test('a button that goes away leaves the focus on the score', async ({ page }) =
   await expect(page.locator('#score')).toBeFocused();
 });
 
-test('on a narrow window Escape closes the library drawer', async ({ page }) => {
-  await page.setViewportSize({ width: 800, height: 900 });
-  await songs.start(page);
-  await ready(page);
-  await expect(page.locator('.library')).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(page.locator('.library')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Songs', exact: true })).toBeFocused();
-});
-
 test('closing a panel with the mouse leaves Space playing, however the panel was opened', async ({ page }) => {
   await songs.start(page);
   await ready(page);
@@ -119,17 +111,4 @@ test('closing a panel with the mouse leaves Space playing, however the panel was
   await page.keyboard.press('Space');
   await expect.poll(() => app(page, (a) => a.playing)).toBe(true);
   await expect(panel).toHaveCount(0);
-});
-
-test('a drawer left open behind Focus doesn’t swallow Escape', async ({ page }) => {
-  await page.setViewportSize({ width: 800, height: 900 });
-  await songs.start(page);
-  await ready(page);
-  await expect(page.locator('.library')).toBeVisible();
-  await app(page, (a) => a.togglePracticeMode());
-  await expect(page.locator('#score')).toBeFocused();
-  await page.keyboard.press('Space');
-  await expect.poll(() => app(page, (a) => a.playing)).toBe(true);
-  await page.keyboard.press('Escape');
-  await expect.poll(() => app(page, (a) => a.playing)).toBe(false);
 });

@@ -61,6 +61,9 @@
   .problem,
   .stage > .status,
   .app:not(.phone, .practice) > main,
+  .pages > main,
+  .hero,
+  button.search,
   .steps .mark,
   .band .window,
   .band .switch,
@@ -189,7 +192,8 @@
   /* A colour that says who or which part: it stays, always beside a name or an initial. */
   .avatar,
   .tag[style],
-  .map > span,
+  .map > *,
+  .initial,
   .sections .span,
   .layer .flag,
   button.loop.on,
@@ -200,7 +204,8 @@
   }
   .avatar,
   .tag[style],
-  .map > span,
+  .map > *,
+  .initial,
   .sections .span,
   .layer .flag {
     outline: 1px solid CanvasText;

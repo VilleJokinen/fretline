@@ -11,29 +11,39 @@ const ready = (page: Page) =>
 const layer = (page: Page) => page.evaluate(() => history.state?.layer ?? 0);
 const dialog = (page: Page) => page.locator('dialog[open]');
 
-/** Start with the library over the demo put away. */
+/** On Home, with the last song loaded behind it. */
 async function start(page: Page) {
   await page.goto('about:blank');
-  await songs.start(page);
+  await page.goto('/');
   await ready(page);
-  await page.locator('.library').getByRole('button', { name: 'Open a demo song' }).click();
-  await expect(page.locator('.library')).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
   await expect.poll(() => layer(page)).toBe(0);
 }
 const settings = (page: Page) => page.evaluate(() => ((window as any).fretline.settingsOpen = true));
 
-test('Back closes one layer at a time, then leaves as before', async ({ page }) => {
+test('Back goes from the song to the page, from All songs to Home, one step at a time, then leaves as before', async ({ page }) => {
   await start(page);
-  await page.locator('.topbar button').first().click();
+  const name = (n: string) => page.getByRole('heading', { level: 1, name: n });
+  await page.getByRole('button', { name: 'Menu', exact: true }).tap();
   await expect.poll(() => layer(page)).toBe(1);
-  await settings(page);
-  await expect.poll(() => layer(page)).toBe(2);
   await page.goBack();
   await expect(dialog(page)).toHaveCount(0);
-  await expect(page.locator('.library')).toBeVisible();
+  await expect.poll(() => layer(page)).toBe(0);
+  await songs.show(page);
+  await expect.poll(() => layer(page)).toBe(1);
+  await songs.opener(page, 'Iron Gate Gallop').tap();
+  await expect(page.locator('.topbar')).toBeVisible();
+  await expect.poll(() => layer(page)).toBe(2);
+  await settings(page);
+  await expect.poll(() => layer(page)).toBe(3);
   await page.goBack();
-  await expect(page.locator('.library')).toHaveCount(0);
-  expect(await layer(page)).toBe(0);
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(page.locator('.topbar')).toBeVisible();
+  await page.goBack();
+  await expect(name('All songs')).toBeVisible();
+  await page.goBack();
+  await expect(name('Home')).toBeVisible();
+  await expect.poll(() => layer(page)).toBe(0);
   await page.goBack();
   await expect(page).toHaveURL('about:blank');
 });

@@ -15,9 +15,6 @@ const ready = (page: Page) =>
 
 /** A first start offers the sounds once the practice tip is out of the way. */
 const gotIt = async (page: Page) => {
-  // On a narrow screen the song list is over the demo at first, and the tip under it.
-  const demo = page.locator('.library').getByRole('button', { name: 'Open a demo song' });
-  if ((page.viewportSize()?.width ?? 1400) < 1100 && (await demo.isVisible())) await demo.click();
   await page.getByRole('note', { name: 'How to practise a part' }).getByRole('button', { name: 'Got it' }).click();
 };
 
@@ -105,7 +102,7 @@ test.describe('answering on a phone', () => {
   });
 });
 
-test('a window made wider with the offer unanswered keeps the library in its own column', async ({ page }) => {
+test('a window made wider with the offer unanswered keeps the offer in its own row', async ({ page }) => {
   await pack(page);
   await page.setViewportSize({ width: 500, height: 800 });
   await songs.start(page);
@@ -115,13 +112,9 @@ test('a window made wider with the offer unanswered keeps the library in its own
   await page.setViewportSize({ width: 1400, height: 900 });
   // The new width reaches the layout a moment after the window has it.
   await expect(async () => {
-    const library = (await page.locator('.library').boundingBox())!;
     const main = (await page.locator('main').boundingBox())!;
     const box = (await offer(page).boundingBox())!;
     const transport = (await page.locator('.transport').boundingBox())!;
-    expect(library.x).toBe(0);
-    expect(library.x + library.width).toBeLessThanOrEqual(main.x + 1);
-    expect(library.x + library.width).toBeLessThanOrEqual(box.x + 1);
     expect(main.width).toBeGreaterThan(1000);
     expect(main.y + main.height).toBeLessThanOrEqual(box.y + 1);
     expect(box.y + box.height).toBeLessThanOrEqual(transport.y + 1);
