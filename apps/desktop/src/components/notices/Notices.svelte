@@ -256,18 +256,16 @@
 </div>
 
 <style>
-  .notices:not(:empty) {
+  /* Nothing to say: no room for it. */
+  .notices:has(> *) {
     margin-bottom: 16px;
   }
   .notices.song {
     flex: none;
     margin: 0;
-    padding: 10px 10px 0;
   }
-  /* Nothing to say: no room for it. */
-  .notices:not(:has(> *)) {
-    margin: 0;
-    padding: 0;
+  .notices.song:has(> *) {
+    padding: 10px 10px 0;
   }
   .count {
     font-variant-numeric: tabular-nums;

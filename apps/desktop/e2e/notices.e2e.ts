@@ -22,6 +22,13 @@ const update = (page: Page) => page.evaluate((u) => ((window as any).fretline.up
 test('one at a time, and each one answered lets the next through', async ({ page }) => {
   await inSong(page);
   await kind(page).toEqual([]);
+  // Nothing to say takes no room from the tab.
+  const top = (at: string) =>
+    page
+      .locator(at)
+      .first()
+      .evaluate((el) => el.getBoundingClientRect().top);
+  expect(await top('#score .stage')).toBe(await top('#score'));
   await update(page);
   await kind(page).toEqual(['update']);
   await app(page, (a) => (a.saveError = 'The disk is full.'));
