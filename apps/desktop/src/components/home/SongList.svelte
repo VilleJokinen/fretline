@@ -129,6 +129,7 @@
 <div
   class="songs"
   class:all
+  class:told={!!about}
   role="grid"
   tabindex="-1"
   aria-label={label}
@@ -228,6 +229,10 @@
     .rows,
     .all > * {
       --columns: var(--play) minmax(0, 1.4fr) minmax(0, 1fr) var(--more);
+    }
+    /* What the second line says needs the room more. */
+    .told > * {
+      --columns: var(--play) minmax(0, 1fr) 64px var(--more);
     }
     .songs :global(:is(.key, .tempo, .played)) {
       display: none;

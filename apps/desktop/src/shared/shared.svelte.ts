@@ -492,7 +492,9 @@ export class SharedSongs {
         if (!r) changed = (await this.checkBySong(records)) || changed;
         else {
           this.setPeople(records[0]!.room, r.members);
-          for (const x of records) {
+          // The open one too, now that the answer is here.
+          for (const x of this.list) {
+            if (x.room !== records[0]!.room) continue;
             const h = r.songs.find((y) => y.id === x.song);
             if (h?.user !== undefined && h.at !== undefined)
               changed = this.changedTo(x.id, { seq: h.seq, user: h.user, agent: h.agent, at: h.at }, r.members) || changed;
@@ -974,7 +976,7 @@ export class SharedSongs {
   }
   /** The people in the invite window's band, and which of them is this device's user. */
   get targetPeople(): Member[] {
-    return this.targetOpen ? this.members : distinctColors(this.people[this.target?.room ?? ''] ?? []);
+    return this.targetOpen && this.members.length ? this.members : distinctColors(this.people[this.target?.room ?? ''] ?? []);
   }
   get targetMe(): string {
     return this.target?.me ?? this.app.settings.profile.id;

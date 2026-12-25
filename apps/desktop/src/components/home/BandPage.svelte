@@ -25,9 +25,10 @@
   const sh = $derived(app.shared);
   const time = everyMinute();
 
-  // What changed while the app was away, also in the song that is open.
+  // What changed while the app was away, also in the song that is open. Once a visit, not with every change.
+  const shown = $derived(band.room);
   $effect(() => {
-    const room = band.room;
+    const room = shown;
     const t = setTimeout(() => void sh.checkChanges(true, room));
     return () => clearTimeout(t);
   });

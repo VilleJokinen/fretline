@@ -1,6 +1,6 @@
 // The band's recent activity in a shared song (BandButton): edits, takes and notes, newest first.
 import { describe, expect, test } from 'bun:test';
-import { ago, activityOf, distinctColors } from '../src/shared/activity.ts';
+import { ago, agoInWords, activityOf, distinctColors } from '../src/shared/activity.ts';
 import type { NoteInfo, TakeInfo } from '@fretline/song-core';
 
 const who = (id: string) => ({ name: id === 'me' ? 'You' : id === 'mikko' ? 'Mikko' : 'Someone who left', color: '#123456' });
@@ -42,6 +42,30 @@ test('ago', () => {
   expect(ago(now - 5 * 60_000, now)).toBe('5 min ago');
   expect(ago(now - 3 * 3_600_000, now)).toBe('3 h ago');
   expect(ago(now - 30 * 3_600_000, now)).toBe('yesterday');
+});
+
+test('agoInWords goes into a sentence', () => {
+  const now = new Date(2026, 11, 23, 18, 0).getTime();
+  const at = (hours: number) => agoInWords(now - hours * 3_600_000, now);
+  expect([0, 1 / 60, 0.5, 1, 2.9, 17].map(at)).toEqual([
+    'just now',
+    '1 minute ago',
+    '30 minutes ago',
+    '1 hour ago',
+    '2 hours ago',
+    '17 hours ago',
+  ]);
+  expect(agoInWords(now - 2 * 3_600_000 - 17 * 3_600_000, now - 17 * 3_600_000)).toBe('2 hours ago');
+  // Yesterday by the calendar, not by 24 hours.
+  expect([19, 40, 60, 8 * 24, 15 * 24, 60 * 24, 400 * 24].map(at)).toEqual([
+    'yesterday',
+    'yesterday',
+    'on Monday',
+    'last week',
+    '2 weeks ago',
+    'in October',
+    'in November 2025',
+  ]);
 });
 
 describe('distinctColors', () => {

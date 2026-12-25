@@ -192,11 +192,11 @@ test('the room is read-only once the owner’s Bands has lapsed', async () => {
     expect(await app(p, (a) => a.shared.blocker)).toContain('read-only until its owner renews Bands');
   }
   // The banner says so in words, with the next step: the owner renews, the others can copy.
-  const ownerBanner = band.locator('.shared-banner');
+  const ownerBanner = band.locator('#score [data-notice]');
   await expect(ownerBanner).toContainText('Your Bands has ended');
   await expect(ownerBanner.getByRole('button', { name: 'Renew Bands' })).toBeVisible();
-  const memberBanner = owner.locator('.shared-banner');
-  await expect(memberBanner).toContainText('Editing is paused: the band’s subscription has ended.');
+  const memberBanner = owner.locator('#score [data-notice]');
+  await expect(memberBanner).toContainText('Editing is paused The band’s subscription has ended.');
   await expect(memberBanner).toContainText('Bandmate can renew it.');
   await expect(memberBanner.getByRole('button', { name: 'Renew Bands' })).toHaveCount(0);
   await shot(owner, 'banner-read-only-member');
@@ -225,16 +225,16 @@ test('the room is read-only once the owner’s Bands has lapsed', async () => {
   await expect
     .poll(() => app(band, (a) => `${a.shared.state} ${a.shared.readOnly} ${a.shared.editable}`), { timeout: 15_000 })
     .toBe('online false true');
-  await expect(band.locator('.shared-banner')).toHaveCount(0);
+  await expect(band.locator('#score [data-notice]')).toHaveCount(0);
 });
 
 test('offline: the banner says what still works, and it reconnects when the network is back', async () => {
   await band.context().setOffline(true);
   await band.evaluate(() => (window as any).fretline.shared.conn.ws?.close());
   await expect.poll(() => app(band, (a) => a.shared.state), { timeout: 15_000 }).toBe('offline');
-  const banner = band.locator('.shared-banner');
-  await expect(banner).toContainText('This computer is offline.');
-  await expect(banner).toContainText('You can still play and practise this song');
+  const banner = band.locator('#score [data-notice]');
+  await expect(banner).toContainText('Offline');
+  await expect(banner).toContainText('You can play and practise. Editing waits for the connection.');
   await expect(banner).toContainText(/Trying again in \d+ s/);
   await expect(banner.getByRole('button', { name: 'Try now' })).toBeVisible();
   await shot(band, 'banner-offline');
@@ -247,8 +247,8 @@ test('offline: the banner says what still works, and it reconnects when the netw
 test('the band’s recordings are full: the banner says new takes stay here, and where to make room', async () => {
   // Filling 10 GB in a test is out of reach: a take upload answered 507 sets this.
   await app(band, (a) => (a.shared.quotaFull = true));
-  const banner = band.locator('.shared-banner');
-  await expect(banner).toContainText('Your band’s recordings are full.');
+  const banner = band.locator('#score [data-notice]');
+  await expect(banner).toContainText('Your band’s recordings are full');
   await expect(banner.getByRole('button', { name: 'Open Tracks' })).toBeVisible();
   await shot(band, 'banner-quota');
   await app(band, (a) => (a.shared.quotaFull = false));

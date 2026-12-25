@@ -1,6 +1,7 @@
 // First run without Claude (fresh profile): open a demo, loop a part and slow it down, guided by the
 // loop-and-speed hint, which then stays away. Each Playwright test starts with empty storage.
 import { expect, test, type Page } from '@playwright/test';
+import { join } from 'node:path';
 import * as songs from './songs.ts';
 
 const app = <T>(page: Page, fn: (a: any) => T) => page.evaluate(`(${fn.toString()})(window.fretline)`) as Promise<T>;
@@ -135,26 +136,47 @@ test('Got it hides the hint for good', async ({ page }) => {
   expect(await app(page, (a) => a.settings.display.practiceHint)).toBe(false);
 });
 
-test('with no song of their own and the demos hidden, a new user still finds a demo, Import and the way back', async ({ page }) => {
+test('a first visit shows a demo song and three ways to begin, until there is a song of one’s own', async ({ page }) => {
   await page.goto('/');
   const home = songs.list(page);
-  // The starter demo is shown large, the others under it.
-  await expect(home.getByRole('region', { name: 'The last song' }).getByRole('heading', { name: 'Glass Harbor' })).toBeVisible();
-  await expect(songs.row(page, 'Iron Gate Gallop')).toBeVisible();
-  await app(page, (a) => a.updateSettings((s: any) => (s.library.showExamples = false)));
+  const hero = home.getByRole('region', { name: 'A song to begin with' });
+  await expect(hero.getByRole('heading', { name: 'Glass Harbor' })).toBeVisible();
+  await expect(hero).toContainText('A demo song. Every part of a song has its own colour');
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  await expect(home.getByRole('region', { name: 'This week' })).toHaveCount(0);
+  // The other demos, which can be hidden and come back.
+  await expect(songs.row(page, 'Iron Gate Gallop')).toContainText('For galloping palm mutes');
+  await home.getByRole('button', { name: 'Hide the demo songs' }).click();
   await expect(home.locator('.songs .title')).toHaveCount(0);
-  await expect(home.getByRole('button', { name: 'Import a file', exact: true })).toBeVisible();
+  await expect(hero.getByRole('heading', { name: 'Glass Harbor' })).toBeVisible();
   await home.getByRole('button', { name: 'Show the demo songs' }).click();
   await expect(songs.row(page, 'Iron Gate Gallop')).toBeVisible();
-  // A demo opens even with the demos hidden from the list.
-  await app(page, (a) => a.updateSettings((s: any) => (s.library.showExamples = false)));
-  await app(page, (a) =>
-    a.open(
-      a.entries.find((e: any) => e.title === 'Minimal'),
-      false,
-    ),
-  );
-  await expect.poll(() => app(page, (a) => a.current?.title)).toBe('Minimal');
-  await home.getByRole('button', { name: 'Open a demo song' }).click();
-  await expect.poll(() => app(page, (a) => `${a.place} ${a.current?.title}`)).toBe('song Glass Harbor');
+
+  // The three ways do what they say.
+  await home.getByRole('button', { name: 'Join your band' }).click();
+  await expect(page.getByRole('dialog').getByRole('textbox', { name: 'Invite link' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(home.getByRole('button', { name: 'Join your band' })).toBeFocused();
+  await home.getByRole('button', { name: 'Write a new song' }).click();
+  await expect(page.getByRole('dialog', { name: 'New song' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  const chooser = page.waitForEvent('filechooser');
+  await home.getByRole('button', { name: 'Bring your own tab' }).click();
+  await (await chooser).setFiles(join(import.meta.dirname, '../../../packages/fixtures/valid/minimal.json'));
+  await expect.poll(() => app(page, (a) => `${a.place} ${a.current?.title}`)).toBe('song Minimal');
+  await page.keyboard.press('Control+b');
+  await expect(home.getByRole('region', { name: 'The last song' })).toContainText('Minimal');
+  await expect(home.getByRole('region', { name: 'This week' })).toBeVisible();
+  await expect(home.getByRole('button', { name: 'Join your band' })).toHaveCount(0);
+});
+
+test('a part of the demo song loops with one click, and playing it needs one too', async ({ page }) => {
+  await page.goto('/');
+  await ready(page);
+  const hero = page.getByRole('region', { name: 'A song to begin with' });
+  await hero.getByRole('button', { name: 'Loop Chorus 1' }).click();
+  await expect.poll(() => app(page, (a) => [a.place, a.playing, a.loop?.enabled])).toEqual(['song', true, true]);
+  await page.keyboard.press('Control+b');
+  await hero.getByRole('button', { name: 'Play it' }).click();
+  await expect.poll(() => app(page, (a) => [a.place, a.playing])).toEqual(['song', true]);
 });

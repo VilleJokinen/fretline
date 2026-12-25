@@ -58,6 +58,7 @@ test('sound output missing offline: says why instead of playing silence, and rec
   const loaded = page.waitForEvent('load');
   await page.getByRole('alert').filter({ hasText: 'Reload the page to get them' }).getByRole('button', { name: 'Reload' }).click();
   await loaded;
+  await songs.toSong(page);
   await ready(page);
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect.poll(() => app(page, (a) => a.bar), { timeout: 10_000 }).toBeGreaterThan(0);

@@ -39,7 +39,7 @@ test('the switch, the list, and a plan that ended', async ({ browser }) => {
 
   // Told once, without blocking anything.
   await songs.show(p);
-  await expect(notice).toContainText('Cloud backup is on.');
+  await expect(notice).toContainText('Cloud backup is on');
   await notice.getByRole('button', { name: 'Backup settings' }).click();
   await expect(notice).toBeHidden();
   const dialog = p.locator('dialog[open]');

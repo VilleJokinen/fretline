@@ -26,8 +26,10 @@
   let name = $state('');
   let deleting = $state(false);
   let busy = $state(false);
+  // Only when another window is asked for: the band itself is new with every change to its songs.
+  const shown = $derived(asked);
   $effect.pre(() => {
-    void asked;
+    void shown;
     untrack(() => {
       query = '';
       picked = null;

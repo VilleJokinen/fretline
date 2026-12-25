@@ -160,7 +160,7 @@ CM0 plus CM1 is the smallest slice that is visibly useful. Order after that: CM4
 ## Risks
 
 - **Selection semantics in the score** are the main risk: right-click inside vs outside a selection must not destroy a range selection.
-- **Hidden-only discovery:** right-click menus are invisible to many users. Keep every action reachable elsewhere (palette, buttons) and mention the menus in the welcome dialog and cheat sheet.
+- **Hidden-only discovery:** right-click menus are invisible to many users. Keep every action reachable elsewhere (palette, buttons) and mention the menus in the cheat sheet.
 - **Key conflicts:** `Shift+F10` and the Menu key are not bound today. `ContextMenu` key handling must run before the playback keymap but after the "editable target" early return.
 - **Menu drift:** hand-written item lists would diverge from the palette. Build items from the command registries, with a unit test that every menu command id exists.
 - **alphaTab canvas:** bar/note hit-testing in view mode depends on alphaTab's bounds lookup; edit mode has its own overlay (`ScoreView`). View-mode bar targeting needs a small spike (time-box 0.5 day) before CM3.

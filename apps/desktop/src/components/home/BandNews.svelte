@@ -2,8 +2,9 @@
 <script lang="ts">
   import type { App } from '../../app.svelte.ts';
   import { agoInWords } from '../../shared/activity.ts';
-  import { everyMinute } from './minute.svelte.ts';
+  import { partVar } from '../../theme/partColor.ts';
   import Avatar from '../../ui/Avatar.svelte';
+  import { everyMinute } from './minute.svelte.ts';
 
   let { app }: { app: App } = $props();
 
@@ -25,7 +26,7 @@
       {#each news as n (n.id)}
         <li>
           <button class="ghost" onclick={() => open(n.id)}>
-            <Avatar name={n.who === 'You' ? app.settings.profile.name || 'You' : n.who} color={people.find((p) => p.id === n.by)?.color ?? 'var(--part-none)'} said />
+            <Avatar name={n.who === 'You' ? app.settings.profile.name || 'You' : n.who} color={people.find((p) => p.id === n.by)?.color ?? `var(${partVar(null)})`} said />
             <span class="what"><span><strong>{n.who}</strong> changed <strong>{n.title}</strong></span>{' '}<span class="when">{agoInWords(n.at, time.now)}</span></span>
           </button>
         </li>

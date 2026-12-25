@@ -88,7 +88,8 @@ export function agoInWords(at: number, now = Date.now()): string {
   if (minutes < 1) return 'just now';
   if (minutes < 60) return `${plural(minutes, 'minute')} ago`;
   const day = playedLabel(at, now);
-  if (day === 'today') return `${plural(Math.floor(minutes / 60), 'hour')} ago`;
+  // An hour before midnight is not yesterday right after it.
+  if (day === 'today' || minutes < 12 * 60) return `${plural(Math.floor(minutes / 60), 'hour')} ago`;
   if (day === 'yesterday' || day.startsWith('last') || day.endsWith('ago')) return day;
   return `${/day$/.test(day) ? 'on' : 'in'} ${day}`;
 }

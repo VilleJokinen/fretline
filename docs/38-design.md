@@ -142,6 +142,7 @@ All in `src/ui/`. A screen puts these together and adds only layout. If a screen
 | Flag | Part colour, 22 high at 112 % zoom, growing and shrinking with the score | Naming a song part on the tab |
 | Mini map | 16 high blocks | A song's shape in a list |
 | Avatar | 28 round, initial | A person |
+| Notice line | `key` fill, 44 high, icon, what is so in ink, what it means in `dim`, buttons at the right | Something needs the user |
 
 **Which kind of surface:**
 
@@ -174,7 +175,7 @@ A side panel is 344 wide, 316 in Edit and Tracks. Only one at a time. A window n
 **Messages**
 
 - **Done, with a way back:** a toast at the bottom with Undo. Never ask "are you sure?" when it can be undone. Ask only when it can't, and say what is lost.
-- **Needs you:** one line under the top bar with one main button. Only one line at a time; the most urgent wins.
+- **Needs you:** one line under the top bar or a page's head with one main button. Only one line at a time; the most urgent wins, in the order of [07](07-rendering-and-ui.md#notices). In a song the button is ink when it is about that song; on a page the page has the ink one.
 - **Waiting:** the shape of what is coming in `key`. No spinner. After 10 seconds, say what takes the time.
 - **Failed:** what is wrong, then what to do, then a button that does it.
 - **Empty:** what goes here and the button that puts it there.

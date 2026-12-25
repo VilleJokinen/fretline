@@ -121,7 +121,7 @@
             >{e.title}</span
           ></span
         >
-        <span class="meta" title={origin || undefined}
+        <span class="meta" title={about || origin || undefined}
           >{#if about !== undefined}{about}{:else if changed && rec?.changedBy && rec.changedAt}{rec.changedBy} changed it {agoInWords(rec.changedAt)}{:else}{source}{/if}</span
         >
       </button>

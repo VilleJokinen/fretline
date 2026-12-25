@@ -53,7 +53,7 @@ test('the welcome to a band covers neither the songs nor the offline banner', as
       cut = true;
       for (const ws of sockets) await ws.close();
       // Its words depend on whether a try to reconnect is running: "offline" or "Reconnecting".
-      await expect(mate.locator('.shared-banner.offline')).toBeVisible({ timeout: 15_000 });
+      await expect(mate.locator('[data-notice=offline]')).toBeVisible({ timeout: 15_000 });
     }
     // Well before it would have timed out.
     await expect(welcome).toHaveCount(0, { timeout: 2000 });

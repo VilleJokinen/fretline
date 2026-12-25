@@ -47,7 +47,7 @@
     <span class="total">{app.week ? hoursAndMinutes(total) : ''}</span>
   </div>
   <div role="img" aria-label={app.week ? said : 'This week'}>
-    <div class="bars">
+    <div class="week-bars">
       {#each days as d (d.name)}
         <span class:today={d.today} style:height={d.minutes ? `max(6px, ${(d.minutes / top) * 100}%)` : '4px'} title={d.minutes === null ? undefined : `${d.name}: ${hoursAndMinutes(d.minutes)}`}
         ></span>
@@ -83,19 +83,19 @@
   .names {
     color: var(--dim);
   }
-  .bars {
+  .week-bars {
     display: flex;
     align-items: flex-end;
     gap: 7px;
     height: 62px;
     margin: 14px 0 6px;
   }
-  .bars span {
+  .week-bars span {
     flex: 1;
     border-radius: 5px 5px 3px 3px;
     background: var(--key2);
   }
-  .bars .today {
+  .week-bars .today {
     background: var(--ink);
   }
   .names {

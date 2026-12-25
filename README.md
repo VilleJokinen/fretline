@@ -122,7 +122,7 @@ Every release also ships a `SHA256SUMS` file if you want to verify the MCP serve
 
 ## Connect Claude
 
-First time? Fretline's welcome window offers both setup steps (Claude Desktop and better sounds), and the [step-by-step setup guide](docs/setup-guide.md) walks through them.
+First time? The [step-by-step setup guide](docs/setup-guide.md) walks through connecting Claude Desktop and getting better sounds.
 
 The MCP server is not bundled in the installer, which stays about 6 MB. Fretline downloads it from the matching GitHub release when you ask: open **Settings → Claude** in the app.
 

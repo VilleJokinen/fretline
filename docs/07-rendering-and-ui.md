@@ -4,9 +4,9 @@
 
 ## Places
 
-The app is always in one of a few places (`app.place`): on a page, **Home** or **All songs**, or in the open **song**. A page has the navigation on the left and lies on one card; in a song there is no list, and the tab has the full width.
+The app is always in one of a few places (`app.place`): on a page, **Home**, **All songs** or a **band**'s, or in the open **song**. A page has the navigation on the left and lies on one card; in a song there is no list, and the tab has the full width.
 
-- **Start.** Home is on screen before the player and the sounds are loaded; the last song loads behind it. An invite link, a file dropped on the app or opened with it, and a song opened by a connected program lead straight into the song.
+- **Start.** Home is on screen before the player and the sounds are loaded; the last song loads behind it. An invite link, a file dropped on the app or opened with it, and a song opened by a connected program lead straight into the song. The desktop app asks its shell whether such a file or command waits while it reads its settings (`opens_song`), so it starts in the song and the last song isn't loaded first. When nothing comes of it (the file is gone), Home shows after all.
 - **The song stays loaded behind a page** (`.app.behind`: hidden, at its full size, so it isn't drawn again). Going back to it is instant, and it is as it was left: place, loop, speed, view and mode. `app.go(page)` leaves it: playback pauses, Focus ends, panels close, and the recording input closes. While a take is being recorded the app asks first, and *Stop and leave* keeps the take.
 - **Songs** at the top left of a song, and `Ctrl+B` everywhere, go back and forth between the song and the page last seen. All songs is as it was, scrolled to the same row.
 - **Keys.** On a page only `Ctrl+B`, `Ctrl+K`, `Ctrl+O`, `Ctrl+N` and `F1` work (`PAGE_ACTIONS`); the player's and the editor's keys do nothing. `Ctrl+K` in a song switches songs without leaving the player.
@@ -18,7 +18,9 @@ The app is always in one of a few places (`app.place`): on a page, **Home** or *
 
 - **The last song**, large (`components/home/Hero.svelte`): name, artist, key, tempo and which instrument you play. Its parts are a map to press: a part goes to the song and plays with the loop on that part. With practice history each part shows its clean speed against its own full speed, the line under the map says what is furthest off (`practice/furthest.ts`), and the main button does that: *Practise the solo* loops the bars that go wrong most (`practiceFocus`) or else the part, and starts the speed trainer at its clean speed. Without history, for a demo, and where the plan has no practice history, the button is *Play*.
 - **Nine songs**: the latest (by when they were last played, or added if that was later), those of a band, or those with one of your three most used tags. *Sort* has every order there is and shows or hides the demos.
-- The daily goal, when one is set.
+- **The band's news** (`BandNews.svelte`): the last change to each of the three songs changed latest, in the band whose songs were used last. A press opens the song; the band's name goes to its page. Without a band, or before anything is known, it isn't there.
+- **This week** (`Week.svelte`): a bar for each day from Monday, today in ink, and the time of all of them. Days of last week are left out (`practice/week.ts`). With a [daily goal](08-practice-features.md#practice-goals-m4-stretch): how much of it is done today and how many days in a row it was met. The same line sets, changes and removes the goal.
+- **A first visit** (`FirstRun.svelte`): as long as there is only what came with the app, no song of your own and no band, Home shows a demo song large with *Play it*, three ways to begin (bring a tab, write a song, join a band with its invite link) and the other demos, which can be hidden. It is the same in the desktop app and the browser. There is no welcome window: the better sounds are offered in a [notice](#notices) after the first song and are in Settings → Audio; connecting Claude is in Settings → Claude.
 
 ### All songs
 
@@ -26,6 +28,18 @@ The app is always in one of a few places (`app.place`): on a page, **Home** or *
 - The field at the top narrows the list while you type: fuzzy over title, artist and tags, and `#tag` for a tag. The best match is first until a heading is pressed.
 - Song, Key, Tempo, Last played and Level sort with a click, and the other way round with a second one (`settings.library.sort`, `reverse`). What isn't known is last in both directions. Key and tempo come from the [song's shape](09-storage.md#song-summaries), and the order is made anew only when all shapes are there, so rows don't move one by one.
 - **⋯** beside the count, and right-click beside the songs: Import, New song, Back up all songs (browser version), Sort by, Show demo songs.
+
+### A band
+
+`BandPage.svelte`, from the band's name in the navigation or on Home. Only what this device knows is on it: the last change to each song, not where people are (that is the Band button in a song).
+
+- **Songs**, the last changed first or by name. The second line says who changed the song and when; for one nobody changed since it was added, that. The app asks the band's server when the page opens, every five minutes, and hears it at once for the open song (`SharedSong.changedBy`, `changedById`, `changedAt`).
+- **Members** with their role or the last song they changed, as last heard (`shared.people` in the app's store), so they are there without a connection too.
+- **Invite** opens the window with a new link; **Copy invite link** copies one, the same one each time until the app closes or links are revoked. **Members and links** is that window without a new link. It works for any band, not only the open song's.
+- **Add a song** moves one of your songs to the band. One that came as Guitar Pro or MusicXML has to be edited once first.
+- **Rename the band** gives it a name on this device (`SharedSong.called`). Nobody else sees it: a band has no name on the server, only its owner's.
+- **Leave** says what goes from this device. The owner can't leave: they make someone else the owner, or delete the band for everyone.
+- Someone who may only listen sees no Add and no Invite. A band that is read-only, out of reach, or that shut this device out says so in a [notice](#notices).
 
 ### A song's row
 
@@ -35,6 +49,24 @@ The app is always in one of a few places (`app.place`): on a page, **Home** or *
 - The list is a grid (`SongList.svelte`): one stop for `Tab`; `↑` `↓` `PgUp` `PgDn` `Home` `End` go through the rows, `←` `→` through a row's buttons. Only the rows in view are in the page, so 1000 songs scroll like ten.
 - Import takes `.gp*`, `.musicxml`/`.xml`/`.mxl`, `.atex`, `.json` (Song JSON) and `.fretline`, by button or dropped anywhere. Files alphaTab or the validator can't read are refused with a message.
 - Renaming a Song JSON song writes a new revision of `song.json` (the previous one goes to `history/`), so a pending Claude edit gets `E_CONFLICT`. Remove moves the song to `trash/`, with Undo.
+
+## Notices
+
+What needs the user is one line under the top bar or the page's head, with one main button (`components/notices/`, `ui/NoticeLine.svelte`). **One at a time, the most urgent first** (`notices/order.ts`):
+
+| | Notice | Where | Goes when |
+|---|---|---|---|
+| 1 | A take the browser has no room for; edits that couldn't be saved | everywhere, in Focus too | it is saved, downloaded or discarded |
+| 2 | Claude's draft while it is reviewed: its line has the way through and out ([34](34-review-claude-edits.md)) | in the song | the review is closed |
+| 3 | Offline, or the band's server can't be reached | in a band's song, on the band's page, and everywhere while edits wait to be sent | the connection is back |
+| 4 | The band is read-only, or listen-only for you | in its songs, on its page | |
+| 5 | This device is shut out of the band; the band's recordings are full | the same | |
+| 6 | Claude suggests a change | in the song | it is looked at or discarded |
+| 7 | An update | everywhere | *Later* (until the next start), or *Skip this version* under *What's new* |
+| 8 | Cloud backup is on; songs are only in this browser; a backup is due ([32](32-browser-version.md)) | on the pages | *Got it* or *Later*, or it is backed up |
+| 9 | Better sounds | everywhere, once something was played for 5 seconds | *Not now*, or they are downloaded |
+
+An update and the better sounds don't push the tab down while it plays, is recorded or has a beginner's tip over it: they come when that is over, and stay. The line is announced to screen readers, its counters aren't. What the player says about its own state (loading or missing sounds, a song that can't be opened) stays where the song is. A message that something is done is a toast.
 
 ## The song
 
@@ -77,7 +109,7 @@ The browser build is opened on tablets and phones. Nothing may be clipped or off
 |---|---|
 | 1180 px and wider | As drawn above. |
 | Below 1180 px | The top bar and the rows at the bottom are lower (52, 50 and 74; a touch screen keeps its sizes). Songs and Share are icons, the map shows names without numbers, and the total time goes. |
-| Below 1280 px, on a page | Home has one column: the daily goal is under the songs. A narrow list leaves out the level, then key, tempo and last played (sort them in the ⋯ menu). |
+| Below 1280 px, on a page | Home and a band's page have one column: what is beside the songs elsewhere is under them. A narrow list leaves out the level, then key, tempo and last played (sort them in the ⋯ menu). |
 | Below 1100 px (tablets, small windows) | Mix opens as a sheet at the bottom. Below 1024 px the loop says only "Bars 3–6". |
 | Below 900 px (a touch screen: below 1024 px) | The dock has two rows: play, loop and speed, then the tiles. |
 | Phone (below 600 px wide, or at most 500 px high and below 1024 px wide) | Reduced player: score, section map, play, back to the start, loop and speed. Everything else is in the top bar's overflow menu. Editing is not available, and the menu says so. In landscape the section map and controls share one line. On a page the navigation is in a sheet behind *Menu*. Back goes from the song to the page, from All songs to Home, and then leaves; a window, sheet or menu closes first. |

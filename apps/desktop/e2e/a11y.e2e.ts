@@ -5,6 +5,7 @@ import { editTrack } from './modes.ts';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pickView } from './modes.ts';
+import { fakeBand } from './fake-band.ts';
 import * as songs from './songs.ts';
 
 const FIXTURE = join(import.meta.dirname, '../../../packages/fixtures/valid/riff-drop-c-sharp.json');
@@ -163,7 +164,7 @@ for (const theme of ['dark', 'light'] as const) {
     expect(bad).toEqual([]);
   });
 
-  test(`${theme}: Mix, welcome, track setup, Harmonize and the editor's properties`, async ({ page }) => {
+  test(`${theme}: Mix, track setup, Harmonize and the editor's properties`, async ({ page }) => {
     await load(page);
     await page.evaluate((t) => {
       const a = (window as any).fretline;
@@ -178,10 +179,6 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(page.getByRole('group', { name: 'Mix' })).toBeVisible();
     await check('Mix');
     await page.evaluate(() => ((window as any).fretline.tracksOpen = false));
-    await page.evaluate(() => ((window as any).fretline.welcomeOpen = true));
-    await expect(page.getByRole('dialog')).toBeVisible();
-    await check('Welcome');
-    await page.keyboard.press('Escape');
     await editTrack(page);
     await expect.poll(() => page.evaluate(() => (window as any).fretline.editing)).toBe(true);
     await page.evaluate(() => ((window as any).fretline.inspectorOpen = true));
@@ -316,6 +313,41 @@ for (const theme of ['dark', 'light'] as const) {
     await page.keyboard.press('Escape');
     await songs.menu(page, 'A11y E2E', 'Rename…');
     await check('Renaming');
+    expect(bad).toEqual([]);
+  });
+
+  test(`${theme}: a first visit, a band's page with its windows, and the notices have no axe violations`, async ({ page, context }) => {
+    const bad: string[] = [];
+    const check = async (name: string, at = page) => {
+      for (const v of await audit(at)) bad.push(`${name}: ${v}`);
+    };
+    await page.goto('/');
+    await page.evaluate((t) => (window as any).fretline.setTheme(t), theme);
+    await expect(page.getByRole('button', { name: 'Join your band' })).toBeVisible();
+    await check('First visit');
+    const mate = await context.newPage();
+    await fakeBand(mate);
+    await mate.goto('/');
+    await expect(mate.getByRole('region', { name: 'This week' })).toBeVisible();
+    await expect(mate.getByRole('region', { name: 'Mika’s band' })).toBeVisible();
+    await check('Home with a band', mate);
+    await mate.evaluate(() => (window as any).fretline.go('songs'));
+    await mate.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Mika’s band' }).click();
+    await expect(mate.getByRole('region', { name: 'Members' })).toContainText('Joni');
+    await check('Band', mate);
+    for (const button of ['Add a song', 'Rename the band', 'Leave the band', 'Members and links']) {
+      await mate.getByRole('button', { name: button }).click();
+      await expect(mate.getByRole('dialog')).toBeVisible();
+      await check(button, mate);
+      await mate.keyboard.press('Escape');
+    }
+    await mate.evaluate(() => ((window as any).fretline.update = { version: '9.9.9', currentVersion: '1.0.0', notes: '* News' }));
+    await mate.getByRole('button', { name: 'What’s new' }).click();
+    await check('Notice on a page', mate);
+    await songs.toSong(mate);
+    await mate.evaluate(() => (window as any).fretline.updateSettings((s: any) => (s.display.practiceHint = false)));
+    await expect(mate.locator('#score [data-notice]')).toBeVisible();
+    await check('Notice in a song', mate);
     expect(bad).toEqual([]);
   });
 }

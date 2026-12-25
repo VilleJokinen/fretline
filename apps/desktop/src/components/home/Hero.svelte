@@ -81,13 +81,16 @@
     // "Verse 2" when a part of that name comes more than once.
     return partInText((parts[i]?.name || app.sectionName(off.part)).replace(/ ×\d+$/, ''));
   });
+  /** Its file is damaged, or gone. */
+  const broken = $derived(!!app.loadError && !!entry && app.current?.id === entry.id);
   const line = $derived.by(() => {
+    if (broken) return 'This song can’t be opened. Open it to see what is wrong.';
     if (keeps && !known) return '';
     const bars = clean ? 'The bars show how close each part is to full speed. ' : '';
     if (off)
       return `${bars}${atStart(offName)} ${off.cleanBpm === null ? 'has no clean run yet.' : `is furthest off: clean at ${off.cleanBpm} of ${off.targetBpm} BPM.`}`;
     if (known?.done) return `${bars}Every part you have practised is there.`;
-    return parts && parts.length > 1 ? 'Click a part to loop it, then slow it down until your hands have it.' : '';
+    return parts && parts.length > 1 ? `${app.smallScreen ? 'Tap' : 'Click'} a part to loop it, then slow it down until your hands have it.` : '';
   });
 
   function practise() {
@@ -120,7 +123,7 @@
     </div>
     <div class="buttons">
       {#if entry && !first}<Button size="large" onclick={() => void app.openSong(entry)}>Open</Button>{/if}
-      <Button kind="main" size="large" icon={Play} disabled={!entry} onclick={practise}>{first ? 'Play it' : off ? `Practise ${offName}` : 'Play'}</Button>
+      <Button kind="main" size="large" icon={Play} disabled={!entry || broken} onclick={practise}>{first ? 'Play it' : off ? `Practise ${offName}` : 'Play'}</Button>
     </div>
   </div>
   <div class="map" role="group" aria-label="The parts of the song">

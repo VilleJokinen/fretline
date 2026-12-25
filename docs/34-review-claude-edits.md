@@ -2,7 +2,7 @@
 
 Status: **built** (2026-12-21) with the recommended choices below, which Ville approved. Item D6 of the selling plan: "review Claude's edits first" before co-op is sold.
 
-As built: `song-core/src/live/draft.ts` (`draftEdit`, `draftChanges`, `draftOverlap`, `barRanges`), `apps/desktop/src/shared/drafts.svelte.ts` (the store), `DraftStrip.svelte` and the outline layer in `ScoreView.svelte`, the draft path in `applySharedEdit`, and `packages/mcp-server` (`get_song` with `live`, drafted outcomes). One difference from the plan: changed bars are outlined in a fixed Claude purple, not a member colour, and on the *Current* view the same bars are found by bar id (bars Claude added aren't there).
+As built: `song-core/src/live/draft.ts` (`draftEdit`, `draftChanges`, `draftOverlap`, `barRanges`), `apps/desktop/src/shared/drafts.svelte.ts` (the store), `notices/DraftNotice.svelte` and the outline layer in `ScoreView.svelte`, the draft path in `applySharedEdit`, and `packages/mcp-server` (`get_song` with `live`, drafted outcomes). One difference from the plan: changed bars are outlined in a fixed Claude purple, not a member colour, and on the *Current* view the same bars are found by bar id (bars Claude added aren't there).
 
 ## Why
 
@@ -39,7 +39,7 @@ interface ClaudeDraft {
 
 The changed bars are derived from the keys: every op on `bar/<id>`, `beat/<id>/…` or `note/<id>/…` names a bar id; `writtenIndexesOf` turns ids into written bar numbers. Track, section, tempo and title changes are listed by name ("new track: Keys pad", "tempo 120 → 132", "section Bridge added").
 
-- **Draft strip** above the score while a draft exists: "Claude drafted changes to 6 bars (5–8, 13, 14) · Review · Accept · Discard". The song lists show a small *draft* badge on the song.
+- **A notice** above the score while a draft exists: "Claude suggests a change" with what it changes, *Discard* and *Look at it*. *Accept* is in the review, so nothing goes to the band unseen. The song lists show a small *draft* badge on the song.
 - **Review mode** (like the editor's read-only preview): the score shows the draft song, read-only, with each changed bar outlined and tinted in Claude's caret colour (the overlay layer that already draws edit flashes and note markers). Arrows / `[` `]` jump to the previous or next changed bar. A **Draft | Current** toggle swaps the score between the two; playback, loop and speed work on whichever is shown, so you can hear the change before accepting. A *What changed* list beside it names the non-bar changes and the bars per track.
 - Editing is off while reviewing; leaving Review returns to the live song.
 

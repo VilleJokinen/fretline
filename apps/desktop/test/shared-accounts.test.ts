@@ -390,6 +390,96 @@ describe('shared-songs store', () => {
     }
   });
 
+  test('a band’s page: who changed what last, who is in it, also for the song that is open', async () => {
+    const m = await markers();
+    const { room } = m.shared;
+    await m.store.checkChanges(true);
+    expect(m.store.changes(room)).toEqual([expect.objectContaining({ who: 'ville', by: profile('ville').id, at: w.now() })]);
+    const band = m.store.rooms.find((b) => b.room === room)!;
+    expect(m.store.peopleIn(band).map((p) => [p.name, p.role, p.you])).toEqual([
+      ['mikko', 'editor', true],
+      ['ville', 'owner', false],
+    ]);
+    // The open song is asked about too when its band's page is there; what is seen of it stays as it was.
+    m.store.conn = { shared: m.store.list[1], state: 'online' } as never;
+    const before = m.store.list[1]!;
+    w.tick(60_000);
+    m.edit('three', 'claude');
+    m.calls.length = 0;
+    await m.store.checkChanges(true, room);
+    expect(m.calls).toEqual(['songs/list']);
+    expect(m.store.list[1]).toMatchObject({
+      changedBy: 'Claude (for ville)',
+      changedAt: w.now(),
+      latest: before.latest,
+      seen: before.seen,
+    });
+    // An older answer that arrives late changes nothing.
+    m.store['changedNow'](before.id, { user: 'x', at: 1 }, []);
+    expect(m.store.list[1]!.changedBy).toBe('Claude (for ville)');
+  });
+
+  test('a name for the band is this device’s own, and new songs of the band get it', async () => {
+    const t = await twoSongs();
+    const { room } = t.shared;
+    const name = () => t.store.rooms.find((b) => b.room === room)!.name;
+    const calls: string[] = [];
+    const pass = globalThis.fetch;
+    globalThis.fetch = (async (url: string, init?: RequestInit) => (calls.push(url), pass(url, init))) as typeof fetch;
+    t.store.rename(room, '  Night Ferry ');
+    expect(name()).toBe('Night Ferry');
+    expect(calls).toEqual([]);
+    expect(t.mem.get('shared')).toContainEqual(expect.objectContaining({ called: 'Night Ferry' }));
+    t.store['add']([{ ...t.second, id: 'shared-new', song: 'new', key: t.joined.key }]);
+    expect(t.store.list.map((x) => x.called)).toEqual(['Night Ferry', 'Night Ferry', 'Night Ferry']);
+    t.store.rename(room, '');
+    expect(name()).toBe('A band');
+    expect(mod.bandName({ role: 'editor', band: { owner: 'Mika', color: '', members: 2 } })).toBe('Mika’s band');
+  });
+
+  test('one invite link per band to copy, until links are revoked', async () => {
+    const t = await twoSongs('ville');
+    const { room } = t.shared;
+    const link = await t.store.linkTo(room);
+    expect(await t.store.linkTo(room)).toBe(link);
+    // The window of a band whose songs aren't open: its people, its links, its owner's say.
+    t.store.manage(t.shared.id);
+    await t.store.checkChanges(true, room);
+    expect(t.store.targetPeople.map((p) => p.name).sort()).toEqual(['mikko', 'ville']);
+    await t.store.loadInvites();
+    for (const i of t.store.invites!) await t.store.revokeInvite(i.id);
+    expect(await t.store.linkTo(room)).not.toBe(link);
+    await t.store.removeMember(profile('mikko').id);
+    expect(t.room.members().map((p) => p.name)).toEqual(['ville']);
+    expect(t.store.targetPeople.map((p) => p.name)).toEqual(['ville']);
+    expect(t.notices.filter((n) => !/open invite links stopped/.test(n))).toEqual([]);
+  });
+
+  test('the owner deletes the band for everyone', async () => {
+    const t = await twoSongs('ville');
+    expect(await t.store.deleteBand(t.shared.room)).toBe(true);
+    expect(t.room.exists).toBe(false);
+    expect(t.store.list).toEqual([]);
+    expect(t.store.people).toEqual({});
+  });
+
+  test('a band the server doesn’t answer for, and one that shut this device out', async () => {
+    const t = await twoSongs();
+    const { room } = t.shared;
+    const pass = globalThis.fetch;
+    globalThis.fetch = (async () => {
+      throw new TypeError('Failed to fetch');
+    }) as unknown as typeof fetch;
+    await t.store.checkChanges(true, room);
+    expect(t.store.reach).toEqual({ [room]: 'away' });
+    globalThis.fetch = pass;
+    await t.store.checkChanges(true, room);
+    expect(t.store.reach).toEqual({});
+    t.room.deleteAll(null);
+    await t.store.checkChanges(true, room);
+    expect(t.store.reach).toEqual({ [room]: 'lost' });
+  });
+
   test('read-only rooms say why editing is off', async () => {
     const b = await band();
     w.tick(400 * DAY);

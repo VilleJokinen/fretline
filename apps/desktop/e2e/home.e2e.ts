@@ -12,7 +12,7 @@ const app = <T>(page: Page, fn: (a: any) => T) => page.evaluate(`(${fn.toString(
 const place = (page: Page) => app(page, (a) => a.place as string);
 const ready = (page: Page) => expect.poll(() => app(page, (a) => !!a.score && a.soundFontReady), { timeout: 20_000 }).toBe(true);
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name });
-const hero = (page: Page) => page.getByRole('region', { name: 'The last song' });
+const hero = (page: Page) => page.getByRole('region', { name: /^(The last song|A song to begin with)$/ });
 
 /** Harbour Lights with practice on it: every part clean somewhere, the solo at 53 of 118 BPM and often wrong in its third bar. */
 async function practised(page: Page) {
@@ -69,7 +69,7 @@ test('Home is there before the sounds, and one click goes to the last song as it
   await expect(songs.row(page, 'Iron Gate Gallop')).toBeVisible();
   expect(await app(page, (a) => a.soundFontReady)).toBe(false);
   // Played before the sounds are in: it starts once they are.
-  await hero(page).getByRole('button', { name: 'Play', exact: true }).click();
+  await hero(page).getByRole('button', { name: 'Play it', exact: true }).click();
   expect(await place(page)).toBe('song');
   await expect.poll(() => app(page, (a) => !!a.score)).toBe(true);
   expect(await app(page, (a) => a.playing)).toBe(false);
@@ -349,4 +349,74 @@ test('a heading sorts, again the other way round; what isn’t known stays last'
     expect(keys.findIndex((k) => !k)).toBe(keys.filter(Boolean).length);
     await head('Key').getByRole('button').click();
   }
+});
+
+/** Minutes of practice on some of the last days (0 is today), on a song of one's own. */
+async function minutes(page: Page, days: [daysAgo: number, minutes: number][]) {
+  await songs.start(page);
+  await page.evaluate(async (song) => (window as any).fretline.importFiles([new File([song], 'week.json')]), MINIMAL);
+  await expect.poll(() => app(page, (a) => a.current?.title === 'Minimal' && a.current.source)).toBe('imported');
+  await page.evaluate((days) => {
+    const line = ([ago, min]: [number, number]) => {
+      const t = new Date();
+      t.setDate(t.getDate() - ago);
+      return JSON.stringify({ t: t.toISOString(), e: 'session_end', playedMs: min * 60_000 }) + '\n';
+    };
+    localStorage.setItem(`fretline.stats.${(window as any).fretline.current.id}`, days.map(line).join(''));
+  }, days);
+}
+
+test('this week from Monday to today, without last week, and a daily goal set on the spot', async ({ page }) => {
+  // A Wednesday: the Sunday before is last week's.
+  await page.clock.install({ time: new Date('2026-12-23T12:00:00') });
+  await minutes(page, [
+    [3, 50],
+    [2, 18],
+    [1, 34],
+    [0, 14],
+  ]);
+  await page.reload();
+  const week = page.getByRole('region', { name: 'This week' });
+  await expect(week).toContainText('1 h 6 min');
+  await expect(week.getByRole('img')).toHaveAttribute('aria-label', '1 h 6 min this week. Monday 18 min, Tuesday 34 min, Today 14 min');
+  await expect(week.locator('.names .today')).toHaveText('W');
+  await week.getByRole('button', { name: 'Set a daily goal' }).click();
+  await page.getByRole('menuitemcheckbox', { name: '20 minutes a day' }).click();
+  // Tuesday met it, Monday didn't.
+  await expect(week.getByRole('button')).toHaveText('14 of 20 min today');
+  await week.getByRole('button').click();
+  await page.getByRole('menuitemcheckbox', { name: '15 minutes a day' }).click();
+  await expect(week.getByRole('button')).toHaveText('14 of 15 min today, 3 days in a row');
+  await week.getByRole('button').click();
+  await page.getByRole('menuitem', { name: 'No daily goal' }).click();
+  await expect(week.getByRole('button')).toHaveText('Set a daily goal');
+  await week.getByRole('button').click();
+  await page.getByRole('menuitem', { name: 'Another number' }).click();
+  await expect(page.getByRole('spinbutton', { name: /^Daily goal/ })).toBeVisible();
+});
+
+test('one song of one’s own, and one that can’t be opened as the last one', async ({ page }) => {
+  await minutes(page, []);
+  await app(page, (a) => a.updateSettings((s: any) => (s.library.showExamples = false)));
+  await page.reload();
+  await expect(hero(page).getByRole('heading', { name: 'Minimal' })).toBeVisible();
+  await expect(page.getByText('Your other songs go here.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Join your band' })).toHaveCount(0);
+  // Its file gets damaged.
+  await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((done) => {
+      const open = indexedDB.open('fretline', 1);
+      open.onsuccess = () => done(open.result);
+    });
+    const files = db.transaction('files', 'readwrite').objectStore('files');
+    const all = await new Promise<any[]>((done) => (files.getAll().onsuccess = (e) => done((e.target as IDBRequest).result)));
+    await new Promise((done) => (files.put({ ...all[0], bytes: new TextEncoder().encode('{"format":') }).onsuccess = done));
+    db.close();
+  });
+  await page.reload();
+  await expect(hero(page)).toContainText('This song can’t be opened');
+  await hero(page).getByRole('button', { name: 'Open' }).click();
+  await expect(page.locator('#score').getByRole('alert')).toContainText('does not pass validation');
+  await page.keyboard.press('Control+b');
+  await expect(heading(page, 'Home')).toBeVisible();
 });
