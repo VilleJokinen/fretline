@@ -15,6 +15,7 @@
     phone,
     onmenu,
     find,
+    buttons,
   }: {
     app: App;
     title: string;
@@ -22,23 +23,30 @@
     onmenu: () => void;
     /** Instead of the way to the search window: a field that narrows this page's list. */
     find?: Snippet;
+    /** Instead of all that is here on Home and All songs: what a page of its own has to offer. */
+    buttons?: Snippet;
   } = $props();
 </script>
 
 <header class:phone>
   {#if phone}<Button kind="plain" class="go" icon={List} aria-haspopup="dialog" onclick={onmenu}>Menu</Button>{/if}
   <h1 id="page-name">{title}</h1>
-  <div class="find">
-    {#if find}{@render find()}{:else}
-      <button class="search" aria-keyshortcuts="Control+K" onclick={() => (app.paletteOpen = true)}
-        ><MagnifyingGlass size={17} /><span class="words">Find a song or command</span>{#if !phone}<span class="keys" aria-hidden="true">{keyLabel(app, 'palette').replace('+', ' ')}</span
-          >{/if}</button
-      >
+  {#if buttons}
+    {@render buttons()}
+  {:else}
+    <div class="find">
+      {#if find}{@render find()}{:else}
+        <button class="search" aria-keyshortcuts="Control+K" onclick={() => (app.paletteOpen = true)}
+          ><MagnifyingGlass size={17} /><span class="words">Find a song or command</span>{#if !phone}<span class="keys" aria-hidden="true"
+              >{keyLabel(app, 'palette').replace('+', ' ')}</span
+            >{/if}</button
+        >
+      {/if}
+    </div>
+    <Button size="large" icon={DownloadSimple} title={keyTip(app, 'Import a file', 'importFile')} onclick={() => app.pickFile()}>Import</Button>
+    {#if app.settings.display.tabEditor && !phone}
+      <Button size="large" icon={Plus} title={keyTip(app, 'New song', 'newSong')} onclick={() => app.run('newSong')}>New song</Button>
     {/if}
-  </div>
-  <Button size="large" icon={DownloadSimple} title={keyTip(app, 'Import a file', 'importFile')} onclick={() => app.pickFile()}>Import</Button>
-  {#if app.settings.display.tabEditor && !phone}
-    <Button size="large" icon={Plus} title={keyTip(app, 'New song', 'newSong')} onclick={() => app.run('newSong')}>New song</Button>
   {/if}
 </header>
 

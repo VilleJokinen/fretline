@@ -2,6 +2,7 @@
 // lately, newest first, from what the app already has (editing sessions from the server's history,
 // the takes and notes lists). Also where a bandmate is working, in words.
 import { partNameAt, PROFILE_COLORS, writtenIndexesOf, type NoteInfo, type Song, type TakeInfo } from '@fretline/song-core';
+import { playedLabel } from '../library/library.ts';
 import type { HistorySession } from './client.ts';
 
 export interface Who {
@@ -79,6 +80,17 @@ export function ago(at: number, now = Date.now()): string {
   if (s < 86_400) return `${Math.floor(s / 3600)} h ago`;
   if (s < 2 * 86_400) return 'yesterday';
   return new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+}
+
+/** The same as part of a sentence: "just now", "5 minutes ago", "2 hours ago", "yesterday", "on Monday", "last week", "in October". */
+export function agoInWords(at: number, now = Date.now()): string {
+  const minutes = Math.max(0, Math.floor((now - at) / 60_000));
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${plural(minutes, 'minute')} ago`;
+  const day = playedLabel(at, now);
+  if (day === 'today') return `${plural(Math.floor(minutes / 60), 'hour')} ago`;
+  if (day === 'yesterday' || day.startsWith('last') || day.endsWith('ago')) return day;
+  return `${/day$/.test(day) ? 'on' : 'in'} ${day}`;
 }
 
 /** Where a caret is, in words: "Verse 2, bar 5", with the part named as on the map. */

@@ -10,6 +10,7 @@ import { dirname, join } from 'node:path';
 
 const PHOSPHOR: Record<'regular' | 'toggles' | 'fill' | 'bold', string[]> = {
   regular: [
+    'arrow-circle-up',
     'arrow-clockwise',
     'arrow-counter-clockwise',
     'arrows-clockwise',
@@ -18,6 +19,7 @@ const PHOSPHOR: Record<'regular' | 'toggles' | 'fill' | 'bold', string[]> = {
     'copy',
     'corners-out',
     'download-simple',
+    'file-arrow-up',
     'gear-six',
     'guitar',
     'info',
@@ -26,6 +28,7 @@ const PHOSPHOR: Record<'regular' | 'toggles' | 'fill' | 'bold', string[]> = {
     'list',
     'magnifying-glass',
     'note',
+    'pencil-line',
     'pencil-simple',
     'question',
     'repeat',
@@ -40,6 +43,7 @@ const PHOSPHOR: Record<'regular' | 'toggles' | 'fill' | 'bold', string[]> = {
     'user-plus',
     'users',
     'users-three',
+    'wifi-slash',
   ],
   toggles: ['chart-line-up', 'eye', 'faders', 'hand-tap', 'house', 'metronome', 'music-notes', 'speaker-slash', 'star', 'trend-up'],
   fill: ['pause', 'play', 'record', 'skip-back', 'stop', 'warning'],

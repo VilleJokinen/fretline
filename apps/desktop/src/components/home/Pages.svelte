@@ -6,9 +6,11 @@
   import { libraryBackgroundMenu } from '../../menus/library.ts';
   import { libraryMenuHost } from '../../menus/libraryHost.ts';
   import { contextMenu } from '../../menus/trigger.ts';
-  import BackupNotice from '../BackupNotice.svelte';
+  import Button from '../../ui/Button.svelte';
+  import Plus from '../../ui/icons/Plus.svelte';
+  import UserPlus from '../../ui/icons/UserPlus.svelte';
   import Lazy from '../Lazy.svelte';
-  import { navSheet } from '../onDemand.ts';
+  import { bandPage, navSheet, notices } from '../onDemand.ts';
   import AllSongs, { search } from './AllSongs.svelte';
   import Home from './Home.svelte';
   import PageHead from './PageHead.svelte';
@@ -20,14 +22,26 @@
   $effect(() => {
     if (!phone) menuOpen = false;
   });
-  const title = $derived(app.page === 'home' ? 'Home' : 'All songs');
-  const settings = (page: 'backup' | 'account') => () => {
-    app.settingsPage = page;
-    app.settingsOpen = true;
-  };
+  const title = $derived(app.band?.name ?? (app.page === 'songs' ? 'All songs' : 'Home'));
+  // The band was left, or its last song went.
+  $effect(() => {
+    if (app.page === 'band' && !app.band) app.go('home');
+  });
+  let asked = $state<'add' | 'rename' | 'leave' | null>(null);
+  /** Songs and links go to the band only when its server can be asked, and by someone who may. */
+  const closed = $derived(
+    !app.band || !app.online || (app.shared.conn?.shared.room === app.band.room && (app.shared.readOnly || app.shared.state === 'offline' || app.shared.state === 'gone')),
+  );
 </script>
 
 {#snippet find()}{@render search(app)}{/snippet}
+{#snippet band()}
+  {#if app.band && app.band.role !== 'viewer'}
+    {@const id = app.band.base.id}
+    <Button size="large" icon={Plus} disabled={closed} onclick={() => (asked = 'add')}>Add a song</Button>
+    <Button kind="main" size="large" icon={UserPlus} disabled={closed} onclick={() => void app.shared.invite(id)}>Invite</Button>
+  {/if}
+{/snippet}
 
 <div class="pages" class:phone>
   {#if !phone}<SideNav {app} />{/if}
@@ -39,9 +53,11 @@
     use:contextMenu={{ state: app.contextMenu, label: 'Songs', items: () => libraryBackgroundMenu(libraryMenuHost(app, () => {}, app.page === 'home')) }}
   >
     <div class="inner">
-      <PageHead {app} {title} {phone} onmenu={() => (menuOpen = true)} find={app.page === 'songs' ? find : undefined} />
-      <BackupNotice {phone} backup={app.backup} cloud={app.cloudBackup} openSettings={settings('backup')} openAccount={settings('account')} />
-      {#if app.page === 'home'}<Home {app} />{:else}<AllSongs {app} />{/if}
+      <PageHead {app} {title} {phone} onmenu={() => (menuOpen = true)} find={app.page === 'songs' ? find : undefined} buttons={app.band ? band : undefined} />
+      <Lazy when later load={notices} props={{ app }} />
+      {#if app.band}
+        <Lazy when soon load={bandPage} props={{ app, band: app.band, asked, onask: (what) => (asked = what) }} />
+      {:else if app.page === 'songs'}<AllSongs {app} />{:else}<Home {app} />{/if}
     </div>
   </main>
 </div>

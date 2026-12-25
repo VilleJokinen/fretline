@@ -9,7 +9,7 @@
   import type { MenuItem } from '../../menus/menu.ts';
   import { contextMenu } from '../../menus/trigger.ts';
   import { nameField } from '../../platform/focus.ts';
-  import { ago } from '../../shared/activity.ts';
+  import { agoInWords } from '../../shared/activity.ts';
   import { bandName } from '../../shared/shared.svelte.ts';
   import DotsThree from '../../ui/icons/DotsThree.svelte';
   import Play from '../../ui/icons/Play.svelte';
@@ -25,6 +25,7 @@
     menu,
     renaming,
     onrenamed,
+    about,
   }: {
     app: App;
     entry: SongEntry;
@@ -37,6 +38,7 @@
     renaming: boolean;
     /** With the new name; null when it stays. `key`: ended with a key. */
     onrenamed: (title: string | null, key: boolean) => void;
+    about?: string;
   } = $props();
 
   const shape = $derived(app.summaries.of(e.id));
@@ -120,7 +122,7 @@
           ></span
         >
         <span class="meta" title={origin || undefined}
-          >{#if changed && rec?.changedBy && rec.changedAt}{rec.changedBy} changed it {ago(rec.changedAt)}{:else}{source}{/if}</span
+          >{#if about !== undefined}{about}{:else if changed && rec?.changedBy && rec.changedAt}{rec.changedBy} changed it {agoInWords(rec.changedAt)}{:else}{source}{/if}</span
         >
       </button>
     {/if}

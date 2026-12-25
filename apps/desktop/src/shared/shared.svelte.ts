@@ -50,6 +50,7 @@ import {
   type RoomUsage,
   type HistorySession,
   createShared,
+  deleteRoom,
   joinShared,
   leaveShared,
   newInvite,
@@ -65,6 +66,8 @@ import { SMALL_SCREEN_EDIT } from '../platform/screen.ts';
 import { PRODUCT_NAME } from '../product.ts';
 
 const INDEX = 'shared';
+/** Who was in each band when this device last heard, for its page. */
+const PEOPLE = 'shared.people';
 const cacheKey = (id: string) => `shared.cache.${id}`;
 /** How long after the last change the local copy is written. */
 const CACHE_DELAY_MS = 3000;
@@ -95,18 +98,45 @@ function rangeTo(song: Song, caret: Caret, to: { barId: string; unit: number }):
 /** How often the app looks for bandmates' changes to songs not open here. */
 const CHANGES_MS = 5 * 60_000;
 
-/** A band's name in the navigation, the lists and the Start a band dialog. */
-export function bandName(x: Pick<SharedSong, 'band' | 'role'>): string {
-  if (x.band ? !x.band.owner : x.role === 'owner') return 'Your band';
+/** Whether the band is this device's own: its owner is "you". */
+const isOwn = (x: Pick<SharedSong, 'band' | 'role'>): boolean => (x.band ? !x.band.owner : x.role === 'owner');
+
+/** A band's name wherever it is written: the one it was given on this device, else its owner's. */
+export function bandName(x: Pick<SharedSong, 'band' | 'role' | 'called'>): string {
+  if (x.called) return x.called;
+  if (isOwn(x)) return 'Your band';
   return x.band?.owner ? `${x.band.owner}’s band` : 'A band';
 }
 
 export interface Band {
   room: string;
   name: string;
+  /** Its owner is this device's user. */
+  own: boolean;
   color: string;
   members: number;
+  /** What this device may do in it. */
+  role: SharedSong['role'];
+  /** One of its songs' records: the way to the server. */
+  base: SharedSong;
 }
+
+/** The last change to one of a band's songs. */
+export interface BandChange {
+  id: string;
+  title: string;
+  /** "Mika", "You", "Claude (for Mika)". */
+  who: string;
+  /** The member it was; missing in what an earlier version noted. */
+  by?: string;
+  at: number;
+}
+
+/** A change by the same person this soon after the last one is the same news. */
+const SAME_NEWS_MS = 30_000;
+
+/** "your band", but a name as it is. */
+const midSentence = (band: string) => (band === 'Your band' ? 'your band' : band);
 
 export class SharedSongs {
   /** Shared songs on this device, oldest first. */
@@ -131,6 +161,14 @@ export class SharedSongs {
   link = $state<string | null>(null);
   shareOpen = $state(false);
   joinOpen = $state(false);
+  /** The song of the band the invite window is about; without one it is the open song's. */
+  about = $state.raw<SharedSong | null>(null);
+  /** Who was in each band (room) when this device last heard. */
+  people = $state.raw<Record<string, Member[]>>({});
+  /** Bands the server couldn't be asked about the last time (`away`), or that don't know this device any more (`lost`). */
+  reach = $state.raw<Record<string, 'away' | 'lost'>>({});
+  /** Invite links made in this run of the app, by band: copying one twice doesn't make a second. */
+  private readonly links = new Map<string, string>();
   /** The song the Start a band dialog is about to share (it explains, signs in, then shares). */
   startEntry = $state.raw<SongEntry | null>(null);
   /** An invite link the app was opened with (browser build), shown in the Join dialog. */
@@ -246,8 +284,10 @@ export class SharedSongs {
   }
 
   async load(): Promise<void> {
-    await this.store.load?.(INDEX);
+    await Promise.all([this.store.load?.(INDEX), this.store.load?.(PEOPLE)]);
     const v = this.store.get(INDEX);
+    const people = this.store.get(PEOPLE);
+    if (people && typeof people === 'object') this.people = people as Record<string, Member[]>;
     this.list = Array.isArray(v) ? (v as SharedSong[]).filter((s) => s && typeof s.id === 'string' && typeof s.key === 'string') : [];
     if (this.list.length) setTimeout(() => void this.checkChanges(true), 2000);
   }
@@ -415,6 +455,18 @@ export class SharedSongs {
     }
   }
 
+  private setPeople(room: string, members: Member[]): void {
+    if (JSON.stringify(this.people[room]) === JSON.stringify(members)) return;
+    this.people = { ...this.people, [room]: members };
+    this.store.set(PEOPLE, this.people);
+  }
+
+  private setReach(room: string, how: 'away' | 'lost' | null): void {
+    if ((this.reach[room] ?? null) === how) return;
+    const { [room]: _was, ...rest } = this.reach;
+    this.reach = how ? { ...rest, [room]: how } : rest;
+  }
+
   private checkedAt = 0;
   /** Songs this device is adding to a band right now: the room's "song added" for them is ours. */
   private readonly ownAdds = new Set<string>();
@@ -422,14 +474,14 @@ export class SharedSongs {
   /**
    * Who changed the songs not open here, and whether they changed since this device showed them
    * (the library's marker). One call per room, or one per song on an older server; at most every
-   * 2 minutes.
+   * 2 minutes. With `room` only that band is asked, also about the song open here.
    */
-  async checkChanges(force = false): Promise<void> {
+  async checkChanges(force = false, room?: string): Promise<void> {
     if (!force && Date.now() - this.checkedAt < 120_000) return;
-    this.checkedAt = Date.now();
+    if (!room) this.checkedAt = Date.now();
     const rooms = new Map<string, SharedSong[]>();
     for (const x of this.list) {
-      if (x.id === this.conn?.shared.id) continue;
+      if (room ? x.room !== room : x.id === this.conn?.shared.id) continue;
       const k = `${x.server} ${x.room} ${x.key}`;
       rooms.set(k, [...(rooms.get(k) ?? []), x]);
     }
@@ -438,14 +490,18 @@ export class SharedSongs {
       try {
         const r = await songHeads(records[0]!);
         if (!r) changed = (await this.checkBySong(records)) || changed;
-        else
+        else {
+          this.setPeople(records[0]!.room, r.members);
           for (const x of records) {
             const h = r.songs.find((y) => y.id === x.song);
             if (h?.user !== undefined && h.at !== undefined)
               changed = this.changedTo(x.id, { seq: h.seq, user: h.user, agent: h.agent, at: h.at }, r.members) || changed;
           }
-      } catch {
-        /* offline, or no longer in it: the markers stay as they were */
+        }
+        this.setReach(records[0]!.room, null);
+      } catch (e) {
+        // Offline, or no longer in it: the markers stay as they were.
+        this.setReach(records[0]!.room, e instanceof ShareError && [401, 403, 404].includes(e.status) ? 'lost' : 'away');
       }
     }
     if (changed) await this.app.refreshLibrary();
@@ -458,6 +514,7 @@ export class SharedSongs {
       try {
         const { sessions, members } = await historyOf(x);
         const last = sessions[0];
+        this.setPeople(x.room, members);
         if (last) changed = this.changedTo(x.id, { seq: last.to, user: last.user, agent: last.agent, at: last.end }, members) || changed;
       } catch {
         /* this one's marker stays as it was */
@@ -470,18 +527,30 @@ export class SharedSongs {
   private changedTo(id: string, last: { seq: number; user: string; agent?: 'claude'; at: number }, members: Member[]): boolean {
     // As it is now: it may have been opened, or removed, while the server answered.
     const x = this.byId(id);
-    if (!x || id === this.conn?.shared.id) return false;
-    const mine = last.user === (x.me ?? this.app.settings.profile.id);
-    const name = mine ? 'You' : (members.find((m) => m.id === last.user)?.name ?? 'Someone who left');
-    const patch: Partial<SharedSong> = {
-      latest: Math.max(last.seq, x.latest ?? 0),
-      changedBy: last.agent === 'claude' ? `Claude (for ${name})` : name,
-      changedAt: last.at,
-    };
+    if (!x) return false;
+    // The open one: its version is known better here than the server's answer says.
+    if (id === this.conn?.shared.id) return this.changedNow(id, last, members);
+    const patch: Partial<SharedSong> = { latest: Math.max(last.seq, x.latest ?? 0), ...this.byWhom(x, last, members) };
     // A record from before this was tracked: what is there now counts as seen.
     if (x.seen === undefined && x.latest === undefined) patch.seen = patch.latest!;
     if (patch.latest === x.latest && patch.changedBy === x.changedBy && patch.changedAt === x.changedAt) return false;
     this.update(id, patch);
+    return true;
+  }
+
+  private byWhom(x: SharedSong, last: { user: string; agent?: 'claude'; at: number }, members: Member[]) {
+    const mine = last.user === (x.me ?? this.app.settings.profile.id);
+    const name = mine ? 'You' : (members.find((m) => m.id === last.user)?.name ?? 'Someone who left');
+    return { changedBy: last.agent === 'claude' ? `Claude (for ${name})` : name, changedById: last.user, changedAt: last.at };
+  }
+
+  /** The open song has a change. Saved with the cache, not on every batch. */
+  private changedNow(id: string, last: { user: string; agent?: 'claude'; at: number }, members: Member[]): boolean {
+    const x = this.byId(id);
+    if (!x || last.at < (x.changedAt ?? 0)) return false;
+    const by = this.byWhom(x, last, members);
+    if (x.changedBy === by.changedBy && last.at - (x.changedAt ?? 0) < SAME_NEWS_MS) return false;
+    this.list = this.list.map((r) => (r.id === id ? { ...r, ...by } : r));
     return true;
   }
 
@@ -516,10 +585,17 @@ export class SharedSongs {
         } else if (seq !== undefined) this.seenAt(id, seq);
         if (remote) app.applySharedSong(song);
       },
+      author: (last) => {
+        if (this.conn?.shared.id !== id) return;
+        if (last) this.changedNow(id, last, this.members);
+        // A first copy doesn't say who made it.
+        else void this.checkChanges(true, s.room);
+      },
       state: (st, why) => {
         if (this.conn?.shared.id !== id) return;
         this.state = st;
         this.readOnly = !!this.conn?.readOnly;
+        if (st === 'online') this.setReach(s.room, null);
         this.retryAt = this.conn?.retryAt ?? null;
         this.unsent = st === 'offline' ? (this.conn?.unsent.length ?? 0) : 0;
         this.why = st === 'gone' ? (why ?? null) : null;
@@ -537,6 +613,7 @@ export class SharedSongs {
       members: (members, online) => {
         const fresh = online.some((m) => !this.online.includes(m));
         this.members = distinctColors(members);
+        this.setPeople(s.room, members);
         this.online = online;
         // Someone came online: they haven't seen our caret yet.
         if (fresh && this.sentAt && this.sentAt !== 'null') this.sendPresence(app.editCaret, true);
@@ -720,7 +797,12 @@ export class SharedSongs {
     this.save();
   }
 
-  private add(records: SharedSong[]): void {
+  private add(added: SharedSong[]): void {
+    // The band's name on this device goes for its new songs too.
+    const records = added.map((r) => {
+      const called = this.list.find((x) => x.room === r.room)?.called;
+      return called ? { ...r, called } : r;
+    });
     const known = new Set(this.list.map((s) => s.id));
     // A known song gets its new key and role; its title (new records have none yet) and markers stay.
     const merged = this.list.map((s) => {
@@ -752,6 +834,7 @@ export class SharedSongs {
       this.putCopy(shared.id, song);
       await this.app.moveToShared(entry, shared.id);
       this.link = link;
+      this.links.set(shared.room, link);
       this.startEntry = null;
       this.shareOpen = true;
     } catch (e) {
@@ -776,8 +859,12 @@ export class SharedSongs {
 
   /** Share the Start a band dialog's song. The open song may have unsaved edits: take what's on screen. */
   async shareStarted(room?: string): Promise<void> {
-    const e = this.startEntry;
-    if (!e) return;
+    if (this.startEntry) await this.shareSong(this.startEntry, room);
+  }
+
+  /** Put a song of the user's in a band (`room`), or start a new one with it. */
+  async shareSong(e: SongEntry, room?: string): Promise<void> {
+    this.fail(null);
     const open = this.app.current?.id === e.id && this.app.songData;
     const stored = open ? null : await this.app.library.read(e.id);
     const text = stored?.entry.format === 'json' && (typeof stored.data === 'string' ? stored.data : new TextDecoder().decode(stored.data));
@@ -794,12 +881,40 @@ export class SharedSongs {
   readonly rooms = $derived.by((): Band[] => {
     const out = new Map<string, Band>();
     for (const x of this.list) {
-      const name = bandName(x);
-      const color = name === 'Your band' ? this.app.settings.profile.color : (x.band?.color ?? '');
-      if (!out.has(x.room)) out.set(x.room, { room: x.room, name, color, members: x.band?.members ?? 0 });
+      if (out.has(x.room)) continue;
+      const own = isOwn(x);
+      const color = own ? this.app.settings.profile.color : (x.band?.color ?? '');
+      out.set(x.room, { room: x.room, name: bandName(x), own, color, members: x.band?.members ?? 0, role: x.role, base: x });
     }
-    return [...out.values()].sort((a, b) => Number(b.name === 'Your band') - Number(a.name === 'Your band'));
+    return [...out.values()].sort((a, b) => Number(b.own) - Number(a.own));
   });
+
+  /** The last change to each song of a band, the latest first. */
+  changes(room: string): BandChange[] {
+    return this.list
+      .flatMap((x) =>
+        x.room === room && x.changedBy && x.changedAt
+          ? [{ id: x.id, title: x.title, who: x.changedBy, at: x.changedAt, ...(x.changedById ? { by: x.changedById } : {}) }]
+          : [],
+      )
+      .sort((a, b) => b.at - a.at);
+  }
+
+  /** Who is in a band: as the open song's connection says, else as last heard. This device's user first, then the owner. */
+  peopleIn(band: Band): (Member & { you: boolean })[] {
+    const me = band.base.me ?? this.app.settings.profile.id;
+    const live = this.conn?.shared.room === band.room && this.members.length;
+    return (live ? this.members : distinctColors(this.people[band.room] ?? []))
+      .map((m) => ({ ...m, you: m.id === me }))
+      .sort((a, b) => Number(b.you) - Number(a.you) || Number(b.role === 'owner') - Number(a.role === 'owner'));
+  }
+
+  /** What to call a band on this device; empty for its owner's name again. */
+  rename(room: string, name: string): void {
+    const called = name.trim().slice(0, 40) || undefined;
+    this.list = this.list.map((x) => (x.room === room ? { ...x, called } : x));
+    this.save();
+  }
 
   /**
    * The bands this device can add songs to: one per room where it is an owner or editor, with a
@@ -832,9 +947,7 @@ export class SharedSongs {
       this.putCopy(rec.id, song);
       await this.app.moveToShared(entry, rec.id);
       this.startEntry = null;
-      this.app.notify(
-        `“${rec.title}” is in ${band.name === 'Your band' ? 'your band' : band.name} now. Bandmates see it among the band’s songs.`,
-      );
+      this.app.notify(`“${rec.title}” is in ${midSentence(band.name)} now. Bandmates see it among the band’s songs.`);
     } catch (e) {
       this.fail(e, 'Couldn’t add the song to the band');
     } finally {
@@ -842,17 +955,50 @@ export class SharedSongs {
     }
   }
 
+  /** The invite window for a band: its people and its open links, without a new link. */
+  manage(id: string): void {
+    this.about = this.byId(id) ?? null;
+    this.error = null;
+    this.link = null;
+    this.shareOpen = true;
+    if (this.about && this.conn?.shared.room !== this.about.room) void this.checkChanges(true, this.about.room);
+  }
+
+  /** The song the invite window goes by. */
+  private get target(): SharedSong | undefined {
+    return this.about ? (this.byId(this.about.id) ?? this.about) : this.conn?.shared;
+  }
+  /** The band of the invite window is the open song's: what its connection says goes for it. */
+  get targetOpen(): boolean {
+    return !!this.conn && this.target?.room === this.conn.shared.room;
+  }
+  /** The people in the invite window's band, and which of them is this device's user. */
+  get targetPeople(): Member[] {
+    return this.targetOpen ? this.members : distinctColors(this.people[this.target?.room ?? ''] ?? []);
+  }
+  get targetMe(): string {
+    return this.target?.me ?? this.app.settings.profile.id;
+  }
+
+  /** An invite link to copy: the one made before in this run of the app, while it works. */
+  async linkTo(room: string): Promise<string> {
+    const s = this.list.find((x) => x.room === room);
+    if (!s) throw new ShareError('This band isn’t on this device any more.');
+    const link = this.links.get(room) ?? (await newInvite(s, this.app.settings.profile.name));
+    this.links.set(room, link);
+    return link;
+  }
+
   /** A fresh invite link for a shared song, shown in the Share dialog. */
   async invite(id: string): Promise<void> {
     const s = this.byId(id);
     if (!s) return;
+    this.manage(id);
     this.busy = true;
-    this.error = null;
-    this.link = null;
-    this.shareOpen = true;
     try {
       this.link = await newInvite(s, this.app.settings.profile.name);
-      if (this.conn?.shared.room === s.room) await this.loadInvites();
+      this.links.set(s.room, this.link);
+      await this.loadInvites();
     } catch (e) {
       this.error = e instanceof ShareError ? e.message : String(e);
     } finally {
@@ -1010,7 +1156,7 @@ export class SharedSongs {
 
   /** How much of the band's recording quota is used (any member). Quietly empty on a server without it. */
   async loadUsage(): Promise<void> {
-    const s = this.conn?.shared;
+    const s = this.target;
     this.usage = null;
     if (!s) return;
     try {
@@ -1026,9 +1172,9 @@ export class SharedSongs {
     this.app.sharedStateChanged('gone', why);
   }
 
-  /** The open room's open invites (owner only). */
+  /** The room's open invites (owner only). */
   async loadInvites(): Promise<void> {
-    const s = this.conn?.shared;
+    const s = this.target;
     if (!s || s.role !== 'owner') return void (this.invites = null);
     try {
       this.invites = await listInvites(s);
@@ -1039,9 +1185,10 @@ export class SharedSongs {
   }
 
   async revokeInvite(inviteId: string): Promise<void> {
-    const s = this.conn?.shared;
+    const s = this.target;
     if (!s) return;
     try {
+      this.links.delete(s.room);
       this.invites = await revokeInvite(s, inviteId);
       // The link on show no longer works: don't leave it there to copy.
       if (this.link && (await inviteIdOf(this.link)) === inviteId) this.link = null;
@@ -1052,10 +1199,17 @@ export class SharedSongs {
 
   /** The owner hands the room (all its songs) to another member, and becomes an editor. */
   async transfer(memberId: string): Promise<boolean> {
-    const s = this.conn?.shared;
+    const s = this.target;
     if (!s) return false;
     try {
-      this.members = await transferRoom(s, memberId);
+      const members = await transferRoom(s, memberId);
+      if (this.targetOpen) this.members = members;
+      this.setPeople(s.room, members);
+      const owner = members.find((m) => m.role === 'owner');
+      if (owner)
+        for (const x of this.list)
+          if (x.room === s.room)
+            this.update(x.id, { band: { owner: owner.name || 'Bandmate', color: owner.color, members: members.length } });
       for (const x of this.list) if (x.room === s.room) this.update(x.id, { role: 'editor' });
       this.invites = null;
       return true;
@@ -1098,12 +1252,39 @@ export class SharedSongs {
     }
   }
 
+  /** The owner deletes a band for everyone. False when that failed; it was said why. */
+  async deleteBand(room: string): Promise<boolean> {
+    const songs = this.list.filter((x) => x.room === room);
+    if (!songs[0]) return true;
+    for (const x of songs) this.leaving.add(x.id);
+    try {
+      await deleteRoom(songs[0]);
+    } catch (e) {
+      if (!(e instanceof ShareError && e.status === 404)) {
+        this.app.notify(e instanceof ShareError ? e.message : String(e));
+        return false;
+      }
+    } finally {
+      for (const x of songs) this.leaving.delete(x.id);
+    }
+    for (const x of songs) this.forget(x.id);
+    return true;
+  }
+
   /** Remove a shared song from this device only. */
   forget(id: string): void {
+    const room = this.byId(id)?.room;
     if (this.conn?.shared.id === id) this.disconnect();
     this.leftUnsent.take(id);
     this.list = this.list.filter((x) => x.id !== id);
     this.save();
+    if (room && !this.list.some((x) => x.room === room)) {
+      const { [room]: _gone, ...rest } = this.people;
+      this.people = rest;
+      this.store.set(PEOPLE, rest);
+      this.links.delete(room);
+      this.setReach(room, null);
+    }
     this.store.set(cacheKey(id), null);
     void this.app.sharedForgotten(id);
   }
@@ -1117,10 +1298,15 @@ export class SharedSongs {
 
   /** The owner removes a bandmate: their devices lose access at once. */
   async removeMember(memberId: string): Promise<void> {
-    const s = this.conn?.shared;
+    const s = this.target;
     if (!s) return;
     try {
       await removeMember(s, memberId);
+      this.links.delete(s.room);
+      this.setPeople(
+        s.room,
+        (this.people[s.room] ?? []).filter((m) => m.id !== memberId),
+      );
       // The server closed the open links with it: none is left here to copy.
       this.link = null;
       if (this.invites?.length)

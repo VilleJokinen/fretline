@@ -21,9 +21,12 @@
   const invite = $derived(parseInvite(text));
   const signedIn = $derived(app.account.status === 'signedIn');
   const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+  const target = $derived(app.shared.about ?? app.shared.conn?.shared);
   let removing = $state<string | null>(null);
   let handing = $state<string | null>(null);
-  const me = $derived(app.shared.members.find((m) => m.id === app.shared.myId));
+  /** The band of this window: the open song's, or the one whose page it was opened on. */
+  const people = $derived(app.shared.targetPeople);
+  const me = $derived(people.find((m) => m.id === app.shared.targetMe));
   const fmtDay = (t: number) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
   $effect(() => {
@@ -52,6 +55,7 @@
 
   function closeShare() {
     app.shared.shareOpen = false;
+    app.shared.about = null;
     app.shared.link = null;
     app.shared.error = null;
     app.shared.errorNeeds = null;
@@ -69,7 +73,7 @@
   }
   /** What to paste in the band's group chat. */
   const message = (link: string) => {
-    const title = app.shared.conn?.shared.title ?? parseInvite(link)?.title;
+    const title = (app.shared.about ?? app.shared.conn?.shared)?.title ?? parseInvite(link)?.title;
     return `Join ${title ? `“${title}”` : 'our song'} on ${PRODUCT_NAME}, so we can edit the tab together and share takes: ${link}\nOpen it in a browser (nothing to install) and sign in with your email. It's free.`;
   };
   async function copy(what: 'link' | 'message') {
@@ -95,15 +99,15 @@
     Send this link to your bandmates. They open it in any browser (nothing to install), sign in with their email for free, and they're in. A link
     works for a week, for up to 10 people.
   </p>
-  {#if app.shared.readOnly}
+  {#if app.shared.readOnly && app.shared.targetOpen}
     <p class="note">This band’s room is read-only until its owner renews Bands. Everyone can still play and copy its songs.</p>
   {/if}
   <div class="field">
     <input type="text" readonly aria-label="Invite link" value={app.shared.link ?? ''} placeholder={app.shared.busy ? 'Making a link…' : ''} onfocus={(e) => e.currentTarget.select()} />
-    {#if app.shared.link || app.shared.busy || !app.shared.conn}
+    {#if app.shared.link || app.shared.busy || !target}
       <button disabled={!app.shared.link} onclick={() => void copy('link')}>{copied === 'link' ? 'Copied' : 'Copy link'}</button>
     {:else}
-      <button onclick={() => ((copied = null), void app.shared.invite(app.shared.conn!.shared.id))}>New link</button>
+      <button onclick={() => ((copied = null), void app.shared.invite(target.id))}>New link</button>
     {/if}
   </div>
   {#if app.shared.link}
@@ -131,11 +135,11 @@
       {/if}
     </div>
   {/if}
-  {#if app.shared.members.length}
+  {#if people.length}
     <h3>People</h3>
     <ul class="people">
-      {#each app.shared.members as m (m.id)}
-        <li class:off={!app.shared.online.includes(m.id)}>
+      {#each people as m (m.id)}
+        <li class:off={app.shared.targetOpen && !app.shared.online.includes(m.id)}>
           <span class="dot" style:background={m.color}></span>
           <span class="name">{m.name}{m.id === me?.id ? ' (you)' : ''}</span>
           <span class="role">{m.role}</span>

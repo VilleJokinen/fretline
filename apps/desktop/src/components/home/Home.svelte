@@ -1,4 +1,4 @@
-<!-- The start page: the last song, and the latest ones under it. -->
+<!-- The start page: the last song, the latest ones under it, the band's news and this week's practice. Someone new gets FirstRun. -->
 <script lang="ts">
   import type { App } from '../../app.svelte.ts';
   import { menuButton } from '../../menus/contextMenu.svelte.ts';
@@ -6,9 +6,11 @@
   import { libraryMenuHost } from '../../menus/libraryHost.ts';
   import Button from '../../ui/Button.svelte';
   import SlidersHorizontal from '../../ui/icons/SlidersHorizontal.svelte';
-  import Goal from './Goal.svelte';
+  import BandNews from './BandNews.svelte';
+  import FirstRun from './FirstRun.svelte';
   import Hero from './Hero.svelte';
   import SongList from './SongList.svelte';
+  import Week from './Week.svelte';
 
   let { app }: { app: App } = $props();
 
@@ -29,34 +31,39 @@
   const sortItems = () => homeSortMenu(libraryMenuHost(app, () => {}, true));
 </script>
 
-<Hero {app} />
-<div class="columns">
-  <section aria-labelledby="home-songs">
-    <div class="head">
-      <h2 id="home-songs">Songs</h2>
-      <div class="filters" role="group" aria-label="Which songs">
-        {#each filters as f (f.key)}
-          <button class="ghost" class:on={f.key === on.key} aria-pressed={f.key === on.key} onclick={() => (key = f.key)}>{f.label}</button>
-        {/each}
-        <button class="ghost" {@attach menuButton(app.contextMenu, 'Sort', sortItems)}><SlidersHorizontal size={15} /><span>Sort</span></button>
+<Hero {app} first={app.firstRun} />
+<!-- Neither until the songs are known, so that one doesn't take the other's place. -->
+{#if app.firstRun}
+  <FirstRun {app} />
+{:else if app.entries.length}
+  <div class="columns">
+    <section aria-labelledby="home-songs">
+      <div class="head">
+        <h2 id="home-songs">Songs</h2>
+        <div class="filters" role="group" aria-label="Which songs">
+          {#each filters as f (f.key)}
+            <button class="ghost" class:on={f.key === on.key} aria-pressed={f.key === on.key} onclick={() => (key = f.key)}>{f.label}</button>
+          {/each}
+          <button class="ghost" {@attach menuButton(app.contextMenu, 'Sort', sortItems)}><SlidersHorizontal size={15} /><span>Sort</span></button>
+        </div>
       </div>
-    </div>
-    <SongList {app} entries={songs} label="Songs, {on.label}" />
-    {#if !songs.length && app.entries.length}
-      <div class="empty">
-        <p>Nothing here yet. Try a demo, or bring your own tabs: Guitar Pro, MusicXML or alphaTex.</p>
-        <Button onclick={() => void app.openStarterDemo()}>Open a demo song</Button>
-        <Button onclick={() => app.pickFile()}>Import a file</Button>
-        {#if !app.settings.library.showExamples}
-          <Button kind="plain" onclick={() => app.updateSettings((s) => (s.library.showExamples = true))}>Show the demo songs</Button>
-        {/if}
-      </div>
-    {/if}
-  </section>
-  <aside>
-    {#if app.daily}<Goal goal={app.daily} />{/if}
-  </aside>
-</div>
+      <SongList {app} entries={songs} label="Songs, {on.label}" />
+      {#if !songs.length}
+        <div class="empty">
+          <p>Your other songs go here. Bring your own tabs: Guitar Pro, MusicXML or alphaTex.</p>
+          <Button onclick={() => app.pickFile()}>Import a file</Button>
+          {#if !app.settings.library.showExamples}
+            <Button kind="plain" onclick={() => app.updateSettings((s) => (s.library.showExamples = true))}>Show the demo songs</Button>
+          {/if}
+        </div>
+      {/if}
+    </section>
+    <aside>
+      <BandNews {app} />
+      <Week {app} />
+    </aside>
+  </div>
+{/if}
 
 <style>
   .columns {
@@ -109,11 +116,20 @@
     margin: 0;
     color: var(--dim);
   }
-  /* Nothing to put beside the songs: they get the room. */
+  aside {
+    display: grid;
+    align-content: start;
+    gap: 22px;
+  }
+  /* The songs get the room; the rest is under them, side by side if it can. */
   @media (max-width: 1279px) {
     .columns {
       grid-template-columns: minmax(0, 1fr);
-      gap: 20px;
+      gap: 24px;
+    }
+    aside {
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+      gap: 22px 34px;
     }
   }
 </style>

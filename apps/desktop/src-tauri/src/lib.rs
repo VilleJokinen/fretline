@@ -797,6 +797,13 @@ async fn recording_sizes(
     blocking(move || recordings::sizes(&root, &id)).await
 }
 
+/// Whether the app was started with a song: a file from the OS or an `open` command waits. Asked before
+/// the first paint, so that the UI starts in the song.
+#[tauri::command]
+fn opens_song(open: State<open_files::OpenFiles>, state: State<AppState>) -> bool {
+    open.waiting() || runtime::has_open_command(&state.root, runtime::now_ms())
+}
+
 /// Paths of `.fretline` files the OS asked us to open since the last call.
 #[tauri::command]
 fn open_files_take(open: State<open_files::OpenFiles>) -> Vec<String> {
@@ -1283,6 +1290,7 @@ pub fn run() {
             song_export_write,
             share_bundle,
             recording_sizes,
+            opens_song,
             open_files_take,
             open_file_size,
             open_file_read,

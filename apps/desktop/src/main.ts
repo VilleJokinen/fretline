@@ -31,11 +31,13 @@ async function boot() {
   // Before anything else, so startup errors are caught too (docs/30).
   if (isTauri()) setDiagnosticsBackend(new TauriDiagnostics());
   installCapture();
-  const props = isTauri()
+  // Side by side: whether a song waits costs the start nothing.
+  const tauri = isTauri() && (await Promise.all([TauriStore.create([...STARTUP_KEYS]), TauriRuntime.create()]));
+  const props = tauri
     ? {
-        store: await TauriStore.create([...STARTUP_KEYS]),
+        store: tauri[0],
         library: new TauriLibrary(),
-        runtime: new TauriRuntime(),
+        runtime: tauri[1],
         stats: new TauriStats(),
         onBeforeClose: beforeClose,
         soundFonts: new TauriSoundFonts(),

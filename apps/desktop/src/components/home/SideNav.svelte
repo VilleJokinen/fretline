@@ -16,7 +16,7 @@
   /** `onpick`: something here was chosen (the sheet closes). */
   let { app, onpick }: { app: App; onpick?: () => void } = $props();
 
-  const band = $derived(app.page === 'songs' && typeof app.songFilter === 'object' ? app.songFilter.room : null);
+  const band = $derived(app.band?.room);
   const pick = (run: () => void) => () => {
     onpick?.();
     run();
@@ -36,9 +36,9 @@
   >
   <button
     class="ghost"
-    class:here={app.page === 'songs' && !band}
-    aria-current={app.page === 'songs' && !band ? 'page' : undefined}
-    onclick={pick(() => app.showSongs())}><MusicNotes size={19} on={app.page === 'songs' && !band} /><span>All songs</span></button
+    class:here={app.page === 'songs'}
+    aria-current={app.page === 'songs' ? 'page' : undefined}
+    onclick={pick(() => app.showSongs())}><MusicNotes size={19} on={app.page === 'songs'} /><span>All songs</span></button
   >
   <h2 id="{onpick ? 'sheet' : 'side'}-bands">Bands</h2>
   <div class="bands" role="group" aria-labelledby="{onpick ? 'sheet' : 'side'}-bands">
@@ -48,7 +48,7 @@
         class:here={band === b.room}
         aria-current={band === b.room ? 'page' : undefined}
         title={b.members > 1 ? `${b.members} people` : undefined}
-        onclick={pick(() => app.showSongs({ room: b.room }))}
+        onclick={pick(() => app.showBand(b.room))}
         ><span class="initial" style:background={b.color || `var(${partVar(null)})`} aria-hidden="true">{([...b.name][0] ?? '?').toUpperCase()}</span><span class="name">{b.name}</span
         ></button
       >

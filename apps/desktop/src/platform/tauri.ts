@@ -232,6 +232,12 @@ export class TauriTokens implements TokenStore {
 export class TauriRuntime implements RuntimeBridge {
   private last = '';
 
+  constructor(readonly opensSong = false) {}
+
+  static async create(): Promise<TauriRuntime> {
+    return new TauriRuntime(await invoke<boolean>('opens_song').catch(() => false));
+  }
+
   onOpenFiles(fn: (files: NamedSource[]) => void): void {
     let busy = Promise.resolve();
     const take = () =>

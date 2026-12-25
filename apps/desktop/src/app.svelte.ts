@@ -11,7 +11,7 @@ import { ContextMenuState } from './menus/contextMenu.svelte.ts';
 import { editBarMenu, editNoteMenu, type EditMenuHost } from './menus/edit.ts';
 import type { MenuItem } from './menus/menu.ts';
 import { setFullscreen } from './platform/fullscreen.ts';
-import { isPhone, SMALL_SCREEN_EDIT } from './platform/screen.ts';
+import { SMALL_SCREEN_EDIT } from './platform/screen.ts';
 import {
   aggregateStats,
   dailyGoal,
@@ -189,7 +189,7 @@ export interface ShareTrack {
 }
 
 /** Where the user is (docs/07#places): on a page, or in the open song. */
-export type Page = 'home' | 'songs';
+export type Page = 'home' | 'songs' | 'band';
 export type Place = Page | 'song';
 
 /** Which songs All songs lists: every song, the user's own, the demos, or a band's (its room). */
@@ -243,6 +243,10 @@ const IDLE_CHECK_MS = 30_000;
 const AFTER_PAINT_MS = 100;
 /** Eight days: the last seven calendar days in any time zone. */
 const WEEK_MS = 8 * 86_400_000;
+/** This much of a song says how it sounds. */
+const HEARD_MS = 5000;
+/** How long a start with a song from outside waits for it before it shows Home. */
+const OPENS_SONG_MS = 5000;
 /** Startup update check waits until the song is open and sounds are loading. */
 const UPDATE_CHECK_DELAY_MS = 4000;
 
@@ -261,13 +265,16 @@ const sameTracks = (song: Song, tracks: Song['tracks']): boolean =>
 
 export class App {
   settings = $state<Settings>(mergeSettings(undefined));
-  /** An invite link leads straight to the song, with the window that joins over it. */
+  /** An invite link leads straight to the song, with the window that joins over it. So does a song the app was opened with (constructor). */
   place = $state<Place>(typeof location !== 'undefined' && parseInvite(location.hash) ? 'song' : 'home');
   /** The page last seen, for the way back from a song. */
   page = $state<Page>('home');
   /** A take is being recorded and the user wants to go here: asked first (StopRecording.svelte). */
   leavingTo = $state<Page | null>(null);
   songFilter = $state.raw<SongFilter>('all');
+  /** The band (its room) whose page it is. */
+  private bandRoom = $state('');
+  readonly band = $derived.by(() => (this.page === 'band' ? this.shared.rooms.find((b) => b.room === this.bandRoom) : undefined));
   /** How far All songs was scrolled, for coming back to it. */
   songsScroll = 0;
   /** Replaced wholesale on every refresh, never mutated: no deep proxy needed. */
@@ -362,6 +369,8 @@ export class App {
   diagnosticsOpen = $state(false);
   /** Autosave state for the edit status line. */
   saveStatus = $state<'saved' | 'pending' | 'saving' | 'failed'>('saved');
+  /** Why the open song's edits couldn't be saved, until they are. */
+  saveError = $state<string | null>(null);
   /** Autosave of editor changes (see flushSave). Outlives edit mode until another song opens. */
   private saving: SaveState | null = null;
   diagnostics = $state<Diagnostic[]>([]);
@@ -415,11 +424,9 @@ export class App {
   stageZoomManual = $state(false);
   settingsOpen = $state(false);
   /** A Settings page to show the next time Settings opens (e.g. from a toast's button). */
-  settingsPage = $state<'claude' | 'account' | 'help' | 'backup' | null>(null);
+  settingsPage = $state<'claude' | 'account' | 'help' | 'backup' | 'practice' | null>(null);
   /** The form on Settings → Help to start in the next time it shows. */
   helpPart = $state<'feedback' | null>(null);
-  /** First-run setup dialog (Claude Desktop + better sounds); shown once on the desktop app. */
-  welcomeOpen = $state(false);
   helpOpen = $state(false);
   paletteOpen = $state(false);
   /** Typed after Ctrl+K while the command palette was still loading: it starts with it. */
@@ -433,7 +440,7 @@ export class App {
   yieldingToast = $state<string | null>(null);
 
   // In-app updates (desktop only).
-  /** The newer release offered in the update banner. */
+  /** The newer release there is a notice about. */
   update = $state<UpdateInfo | null>(null);
   updateStatus = $state<'idle' | 'checking' | 'installing'>('idle');
   updateProgress = $state<UpdateProgress | null>(null);
@@ -555,6 +562,7 @@ export class App {
     private readonly backingBackend?: BackingBackend,
     tokens: TokenStore = typeof localStorage !== 'undefined' ? new LocalTokens() : new MemoryTokens(),
   ) {
+    if (runtime?.opensSong) this.place = 'song';
     this.rec = recorderBackend ? new RecordSession(this, recorderBackend) : null;
     if (this.rec) this.rec.onEnded = () => this.takeEnded();
     this.backing = backingBackend ? new BackingSession(this, backingBackend) : null;
@@ -660,9 +668,26 @@ export class App {
       if (this.toast && this.toast === this.yieldingToast) this.dismissToast();
     }
     this.toPlay = null;
-    this.page = page;
-    this.place = page;
+    // The band may have been left meanwhile.
+    this.page = page === 'band' && !this.shared.rooms.some((b) => b.room === this.bandRoom) ? 'home' : page;
+    this.place = this.page;
   }
+
+  showBand(room: string): void {
+    this.bandRoom = room;
+    this.go('band');
+  }
+
+  /** The band whose songs were used last: its news is on Home. */
+  readonly lastBand = $derived.by(() => {
+    const used = (x: { id: string; seen?: number; addedAt: number }) =>
+      x.id === this.current?.id ? Infinity : (this.lastPracticed[x.id] ?? (x.seen === undefined ? 0 : x.addedAt));
+    const last = this.shared.list.reduce<{ room: string; at: number } | null>((best, x) => {
+      const at = used(x);
+      return best && best.at >= at ? best : { room: x.room, at };
+    }, null);
+    return this.shared.rooms.find((b) => b.room === last?.room);
+  });
 
   /** All songs, with these and nothing searched for. */
   showSongs(filter: SongFilter = 'all'): void {
@@ -820,36 +845,23 @@ export class App {
     this.updateSettings((s) => (s.audio.soundFont = name));
   }
 
-  /** A phone's first start offers the better sounds until answered (SoundOffer.svelte). */
-  soundOffer = $state(false);
-  /** A first start that has yet to mention the better sounds. */
-  soundsToOffer = $state(false);
-
-  /** Mention the better sounds: a modal would get in the way. A phone gets an offer that waits for an
-   * answer, a bigger screen a toast, once. */
-  async offerSounds(): Promise<void> {
-    this.soundsToOffer = false;
-    await this.refreshSoundFonts();
-    if (!this.soundFontFiles.some((f) => f.name === PACK.file)) {
-      if (typeof window !== 'undefined' && isPhone(window.innerWidth, window.innerHeight)) this.soundOffer = true;
-      else
-        this.notify(`The built-in sounds are basic. Get fuller guitars and drums (${PACK.sizeMb} MB, one time).`, {
-          label: 'Download',
-          run: () => void this.downloadSoundPack(),
-        });
-    }
-    if (!this.soundOffer) this.store.set('welcomeDone', true);
-  }
+  /** Whether the better sounds were never offered here, or not answered. */
+  private soundsToOffer = $state(false);
+  /** Something was played long enough to hear how it sounds, since the app started. */
+  private heard = $state(false);
+  private heardMs = 0;
+  private heardFrom: number | null = null;
+  /** The better sounds are offered after the first song, until answered (Notices.svelte). Nothing downloads by itself. */
+  readonly soundOffer = $derived(
+    this.soundsToOffer &&
+      this.heard &&
+      this.settings.audio.soundFont === BUILTIN_SOUNDFONT &&
+      !this.soundFontFiles.some((f) => f.name === PACK.file),
+  );
 
   /** Answer the offer, for good: "Not now", or the sounds are in. */
   finishSoundOffer(): void {
-    this.soundOffer = false;
-    this.store.set('welcomeDone', true);
-  }
-
-  /** Close the first-run dialog for good. */
-  finishWelcome(): void {
-    this.welcomeOpen = false;
+    this.soundsToOffer = false;
     this.store.set('welcomeDone', true);
   }
 
@@ -860,7 +872,7 @@ export class App {
   }
 
   /** The browser says there is a connection. */
-  private online = $state(typeof navigator === 'undefined' || navigator.onLine);
+  online = $state(typeof navigator === 'undefined' || navigator.onLine);
   /** The sound output's own module didn't load; browsers remember that, so only a reload gets it. */
   private outputFailed = $state(false);
   /** Getting the sounds takes a reload: also for the experimental engine, a module of its own. */
@@ -890,7 +902,7 @@ export class App {
       const name = await dl((f) => (this.packProgress = f));
       await this.refreshSoundFonts();
       await this.setSoundFont(name);
-      if (this.soundOffer) this.finishSoundOffer();
+      this.finishSoundOffer();
       this.notify(`${PACK.label.replace(/ \(.*/, '')} is installed.`);
     } catch (e) {
       // What fetch throws offline says nothing useful ("Failed to fetch", "Load failed").
@@ -1020,6 +1032,9 @@ export class App {
     }
   }
 
+  /** The user has no song of their own and no band yet: Home shows how to begin. False until the songs are known. */
+  readonly firstRun = $derived(!!this.entries.length && this.entries.every((e) => e.source === 'builtin'));
+
   /** The song the app starts with, and Home shows large: the open one, else the last one, else one of the user's own, else the starter demo. */
   readonly startEntry = $derived.by((): SongEntry | undefined => {
     if (this.current) return this.current;
@@ -1087,12 +1102,20 @@ export class App {
     const opensBefore = this.openSeq;
     await this.playerReady;
     // Skip the startup song if the user picked one while the player was loading.
-    const entry = this.startEntry;
-    if (entry && this.openSeq === opensBefore) await this.open(entry, false);
+    const openLast = async () => {
+      const entry = this.startEntry;
+      if (entry && this.openSeq === opensBefore) await this.open(entry, false);
+    };
+    // Opened with a song: the last one would only flash by before it. If nothing comes of it, start as always.
+    const opensSong = !!this.runtime?.opensSong;
+    const cameToNothing = () => {
+      if (!opensSong || this.openSeq !== opensBefore) return;
+      if (this.place === 'song') this.go('home');
+      void openLast();
+    };
+    if (!opensSong) await openLast();
     this.summaries.start();
-    if (this.runtime && !this.store.get('welcomeDone')) this.welcomeOpen = true;
-    // Browser build: the better sounds are offered once the practice tip is out of the way (App.svelte).
-    else if (!this.runtime && this.soundFonts.downloadPack && !this.store.get('welcomeDone')) this.soundsToOffer = true;
+    if (this.soundFonts.downloadPack && !this.store.get('welcomeDone')) this.soundsToOffer = true;
     void this.backup?.start().catch((e) => console.error('checking backups failed', e));
     if (this.runtime) void this.warnOutdatedClaude();
     void this.offerCrashReport();
@@ -1109,6 +1132,7 @@ export class App {
         // Playback and mixer commands act on the open song, so they wait for a queued open.
         void (async () => {
           if (opens.length) await this.handleCommands(opens);
+          if (opens.length) cameToNothing();
           for (const c of control) {
             // One failing command mustn't take the rest down with it (or fail without a trace).
             try {
@@ -1169,7 +1193,9 @@ export class App {
       });
       rt.onServerUpdated((v) => this.notify(`Updated the Claude server (MCP) to ${v}.`));
       // A .fretline double-clicked in the file manager, at launch or while running.
-      rt.onOpenFiles?.((files) => void this.importFiles(files));
+      rt.onOpenFiles?.((files) => void this.importFiles(files).then(cameToNothing));
+      // The file may be gone, or the command too old.
+      if (opensSong) setTimeout(cameToNothing, OPENS_SONG_MS);
       if (this.settings.updates.checkAtStartup) setTimeout(() => void this.checkForUpdates(false), UPDATE_CHECK_DELAY_MS);
     }
   }
@@ -1252,7 +1278,7 @@ export class App {
     ]).then(() => {});
   }
 
-  /** Hide the banner; `skip` also stops startup checks offering this version. */
+  /** Hide the notice; `skip` also stops startup checks offering this version. */
   dismissUpdate(skip: boolean): void {
     const version = this.update?.version;
     this.update = null;
@@ -1484,6 +1510,7 @@ export class App {
     this.flushView();
     this.current = entry;
     this.opens++;
+    this.saveError = null;
     if (entry.source === 'shared') this.shared.connect(entry.id);
     else this.shared.disconnect();
     this.remotePending = null;
@@ -1574,6 +1601,7 @@ export class App {
   private dropUnsaved(): void {
     if (this.saving?.timer) clearTimeout(this.saving.timer);
     this.saving = null;
+    this.saveError = null;
   }
 
   private onScoreLoaded(s: LoadedScore): void {
@@ -2645,6 +2673,9 @@ export class App {
 
   private onPlayingChanged(playing: boolean): void {
     const now = performance.now();
+    if (this.heardFrom !== null) this.heardMs += now - this.heardFrom;
+    this.heardFrom = playing ? now : null;
+    if (!playing && this.heardMs >= HEARD_MS) this.heard = true;
     this.recorder.setPlaying(playing);
     if (playing) {
       // Starting at the loop start begins a fresh pass; resuming elsewhere keeps the current one.
@@ -3787,14 +3818,17 @@ export class App {
       st.saved = song;
       this.cloudBackup.schedule();
       if (st.pending === song) st.pending = null;
-      if (this.saving === st) this.saveStatus = st.pending ? 'pending' : 'saved';
+      if (this.saving === st) {
+        this.saveStatus = st.pending ? 'pending' : 'saved';
+        this.saveError = null;
+      }
       this.unstash(st.id);
       return true;
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       if (!msg.startsWith('E_CONFLICT') || retried) {
         this.saveStatus = 'failed';
-        this.notify(`Couldn’t save your edits: ${msg}`);
+        this.saveError = /[.!?]$/.test(msg) ? msg : `${msg}.`;
         return false;
       }
       // Someone else (usually Claude) saved the song meanwhile. Keep what the user typed:
@@ -3802,7 +3836,7 @@ export class App {
       const disk = await this.storedRevision(st.id);
       if (disk === null) {
         this.saveStatus = 'failed';
-        this.notify('Couldn’t save your edits: the song is no longer in the library.');
+        this.saveError = 'The song is no longer in the library.';
         return false;
       }
       st.base = disk;

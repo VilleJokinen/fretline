@@ -6,6 +6,4 @@ export { default as ShareDialog } from './ShareDialog.svelte';
 export { default as ShortcutHelp } from './ShortcutHelp.svelte';
 export { default as StopRecording } from './StopRecording.svelte';
 export { default as TagsDialog } from './TagsDialog.svelte';
-export { default as UpdateBanner } from './UpdateBanner.svelte';
 export { default as UpgradeDialog } from './UpgradeDialog.svelte';
-export { default as WelcomeDialog } from './WelcomeDialog.svelte';

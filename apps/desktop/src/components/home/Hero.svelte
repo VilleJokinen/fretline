@@ -13,7 +13,8 @@
   import Play from '../../ui/icons/Play.svelte';
   import { keyWords, shapeOf, shapeOfTimeline } from './shape.ts';
 
-  let { app }: { app: App } = $props();
+  /** `first`: someone new, to whom a demo song shows how it works. */
+  let { app, first = false }: { app: App; first?: boolean } = $props();
 
   const entry = $derived(app.startEntry);
   /** The song itself is there, not only its place in the list. */
@@ -37,6 +38,7 @@
   });
   const about = $derived.by(() => {
     if (!entry) return '';
+    if (first) return 'A demo song. Every part of a song has its own colour, here and on the tab.';
     const facts = [
       entry.source === 'builtin' ? 'A demo song' : entry.artist,
       summary?.key && keyWords(summary.key),
@@ -110,15 +112,15 @@
   const percent = (i: number) => (clean?.[i] ? Math.round(clean[i] * 100) : 0);
 </script>
 
-<section class="hero" aria-label="The last song">
+<section class="hero" aria-label={first ? 'A song to begin with' : 'The last song'}>
   <div class="top">
     <div class="name">
       <h2>{entry?.title ?? ' '}</h2>
       <p>{about || ' '}</p>
     </div>
     <div class="buttons">
-      <Button size="large" disabled={!entry} onclick={() => entry && void app.openSong(entry)}>Open</Button>
-      <Button kind="main" size="large" icon={Play} disabled={!entry} onclick={practise}>{off ? `Practise ${offName}` : 'Play'}</Button>
+      {#if entry && !first}<Button size="large" onclick={() => void app.openSong(entry)}>Open</Button>{/if}
+      <Button kind="main" size="large" icon={Play} disabled={!entry} onclick={practise}>{first ? 'Play it' : off ? `Practise ${offName}` : 'Play'}</Button>
     </div>
   </div>
   <div class="map" role="group" aria-label="The parts of the song">

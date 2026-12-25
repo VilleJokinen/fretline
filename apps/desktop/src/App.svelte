@@ -79,13 +79,9 @@
         app.notify(SMALL_SCREEN_EDIT);
       });
   });
-  // A phone turned or resized to something bigger keeps the unanswered offer: the row fits any size.
-  const offering = $derived(app.soundOffer && !app.practiceMode);
-  // One thing at a time on a first start: the better sounds wait for the song to be opened and for the practice tip, unless the
-  // screen is too short to show it.
-  $effect(() => {
-    if (app.soundsToOffer && !behind && !(app.settings.display.practiceHint && !(phone && height <= 500))) untrack(() => void app.offerSounds());
-  });
+  const tip = $derived(
+    app.mode === 'play' && !!app.score && !app.loadError && !app.practiceMode && !(phone && height <= 500) && (app.settings.display.practiceHint || hintLinger),
+  );
   $effect(() => {
     void app.opens;
     hintLinger = false;
@@ -169,7 +165,6 @@
   class:narrow
   class:phone
   class:practice={app.practiceMode}
-  class:offering
 >
   {#if !app.practiceMode}
     <TopBar {app} {phone} onMore={() => (menuOpen = true)} />
@@ -198,13 +193,12 @@
         {/if}
       </div>
     {/if}
-    <Lazy when={!!app.openDraft && !app.practiceMode} soon load={onDemand.draftStrip} props={{ app }} />
-    <Lazy when={app.current?.source === 'shared' && !!app.shared.state && !app.practiceMode} soon load={onDemand.sharedBanner} props={{ app }} />
+    <Lazy when={!behind} later load={onDemand.notices} props={{ app, song: true, tip }} />
     <Lazy when={app.editing} soon load={onDemand.editToolbar} props={{ app }} />
     {#if app.editing}
       {#if app.editEmpty && app.settings.display.editorHint}<Lazy when load={onDemand.editHint} props={{ app }} />{/if}
       {#if app.inspectorOpen}<Lazy when undo={() => (app.inspectorOpen = false)} load={() => import('./components/EditInspector.svelte')} props={{ app }} />{/if}
-    {:else if app.mode === 'play' && app.score && !app.loadError && !app.practiceMode && !(phone && height <= 500) && (app.settings.display.practiceHint || hintLinger)}
+    {:else if tip}
       <PracticeHint
         {app}
         {phone}
@@ -251,15 +245,10 @@
       </div>
     {/if}
   </div>
-  {#if offering}
-    <Lazy when load={() => import('./components/SoundOffer.svelte')} props={{ app }} />
-  {/if}
   <Transport {app} />
 </div>
 
 <Lazy when={!!app.contextMenu.current} keep soon menu {app} undo={() => app.contextMenu.close(false)} load={onDemand.contextMenu} props={{ menu: app.contextMenu }} />
-
-{#if app.rec}<Lazy when={!!app.rec.unsaved} soon load={onDemand.unsavedTake} props={{ app, rec: app.rec }} />{/if}
 
 {#if dragging}
   <div class="drop">
@@ -274,9 +263,7 @@
   {#if app.rec}<Lazy when={app.takesOpen} keep undo={() => (app.takesOpen = false)} load={() => import('./components/TakesDialog.svelte')} props={{ app }} />{/if}
 {/if}
 <Lazy when={!!app.leavingTo} keep soon undo={() => (app.leavingTo = null)} load={onDemand.stopRecording} props={{ app }} />
-<Lazy when={!!app.update} load={onDemand.updateBanner} props={{ app }} />
 <Lazy when={app.settingsOpen} keep undo={() => (app.settingsOpen = false)} load={() => import('./components/SettingsDialog.svelte')} props={{ app }} />
-<Lazy when={app.welcomeOpen} keep soon undo={() => (app.welcomeOpen = false)} load={onDemand.welcomeDialog} props={{ app }} />
 <Lazy when={app.newSongOpen} keep soon undo={() => (app.newSongOpen = false)} load={onDemand.newSongDialog} props={{ app }} />
 <Lazy when={app.historyOpen} keep undo={() => (app.historyOpen = false)} load={() => import('./components/HistoryDialog.svelte')} props={{ app }} />
 <Lazy when={!!app.upgradeFor} keep soon undo={() => (app.upgradeFor = null)} load={onDemand.upgradeDialog} props={{ app }} />
@@ -334,11 +321,6 @@
   }
   .app.practice {
     grid-template-rows: 0 1fr auto;
-  }
-  /* The sound offer's own row. */
-  .app.offering {
-    grid-template-rows: auto 1fr auto auto;
-    grid-template-areas: 'top' 'main' 'offer' 'transport';
   }
   .app > :global(.topbar) {
     grid-area: top;

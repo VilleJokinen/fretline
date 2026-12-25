@@ -35,6 +35,7 @@
     label,
     sorted,
     onsort,
+    about,
   }: {
     app: App;
     entries: SongEntry[];
@@ -42,6 +43,8 @@
     /** All songs: the order the headings show; null when it is another. Without it (Home) the headings are only read out. */
     sorted?: { by: LibrarySort; up: boolean } | null;
     onsort?: (sort: LibrarySort) => void;
+    /** What a row's second line says, where the list is about something else than whose song it is. */
+    about?: (e: SongEntry) => string;
   } = $props();
 
   const all = $derived(sorted !== undefined);
@@ -160,6 +163,7 @@
         tab={i === row ? at.col : null}
         {menu}
         renaming={renaming === entry.id}
+        about={about?.(entry)}
         onrenamed={(title, key) => renamed(entry, i, title, key)}
       />
     {/each}

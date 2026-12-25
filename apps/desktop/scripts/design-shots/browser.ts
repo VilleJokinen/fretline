@@ -60,6 +60,27 @@ export async function profile(browser: Browser, options: BrowserContextOptions =
     const response = await route.fetch();
     await route.fulfill({ response, body: WORKER_SEED + (await response.text()) });
   });
+  // The made-up bands' server knows who changed what, and nothing else.
+  await context.route(`${BAND_SERVER}/**`, (route) => {
+    const owner = route.request().url().includes('designshotsmika') ? 'Mika' : 'Joni';
+    const songs = LIBRARY.flatMap((s, n) =>
+      s.band === owner
+        ? [
+            {
+              id: `song${n}`,
+              seq: 1,
+              ...(s.changed && {
+                user: s.changed[0] === 'You' ? PROFILE_ID : s.changed[0].toLowerCase(),
+                at: NOW.getTime() - s.changed[1] * 3600_000,
+              }),
+            },
+          ]
+        : [],
+    );
+    return route.request().url().endsWith('/songs/list')
+      ? route.fulfill({ json: { songs, members: peopleOf(owner) }, headers: { 'Access-Control-Allow-Origin': '*' } })
+      : route.abort();
+  });
   return context.newPage();
 }
 
@@ -100,13 +121,53 @@ interface MadeUp {
   tags?: string[];
   /** Days ago it was last played. */
   played: number;
+  /** Who in the band changed it last, and how many hours ago. */
+  changed?: ['Mika' | 'Joni' | 'You', number];
 }
+/** The two bands, by who owns them, with the name this device gives them, and the people in both. */
+const BANDS = { Mika: { called: 'Night Ferry', color: '#e07bb5' }, Joni: { called: 'Cellar Trio', color: '#5cb85c' } };
+const PROFILE_ID = 'designshots00000';
+const peopleOf = (owner: 'Mika' | 'Joni') =>
+  [
+    { id: 'mika', name: 'Mika', color: BANDS.Mika.color },
+    { id: 'joni', name: 'Joni', color: BANDS.Joni.color },
+    { id: PROFILE_ID, name: 'Robin', color: '#4c9be8' },
+  ].map((m) => ({ ...m, role: m.name === owner ? 'owner' : 'editor' }));
+/** Where the made-up bands live: nothing answers there but `profile` below. */
+const BAND_SERVER = 'http://127.0.0.1:9';
 const PART_NAMES: Record<string, string> = { i: 'Intro', v: 'Verse', p: 'Pre-chorus', c: 'Chorus', b: 'Bridge', s: 'Solo', r: 'Riff' };
 /** The songs of the drawings (docs/design/mockups/home.js), beside Harbour Lights. */
 const LIBRARY: MadeUp[] = [
-  { title: 'Low Ceiling', band: 'Mika', parts: 'i2 v8 p4 c8 v8 p4 c8 b8 c8', key: 'Dm', tempo: 96, difficulty: 3, played: 1 },
-  { title: 'Cellar Riff', band: 'Joni', parts: 'r8 v8 r4 v8 c8 r8', key: 'C#m', tempo: 140, difficulty: 4, played: 2 },
-  { title: 'Paper Boats', band: 'Mika', parts: 'v8 c8 v8 c8 b4 s8 c8 i2', key: 'G', tempo: 124, difficulty: 3, played: 8 },
+  {
+    title: 'Low Ceiling',
+    changed: ['Joni', 26],
+    band: 'Mika',
+    parts: 'i2 v8 p4 c8 v8 p4 c8 b8 c8',
+    key: 'Dm',
+    tempo: 96,
+    difficulty: 3,
+    played: 1,
+  },
+  {
+    title: 'Cellar Riff',
+    changed: ['Joni', 50],
+    band: 'Joni',
+    parts: 'r8 v8 r4 v8 c8 r8',
+    key: 'C#m',
+    tempo: 140,
+    difficulty: 4,
+    played: 2,
+  },
+  {
+    title: 'Paper Boats',
+    changed: ['You', 200],
+    band: 'Mika',
+    parts: 'v8 c8 v8 c8 b4 s8 c8 i2',
+    key: 'G',
+    tempo: 124,
+    difficulty: 3,
+    played: 8,
+  },
   {
     title: 'Rust Belt Waltz',
     artist: 'Idle Hands',
@@ -117,7 +178,16 @@ const LIBRARY: MadeUp[] = [
     tags: ['To learn'],
     played: 15,
   },
-  { title: 'Night Bus Home', band: 'Mika', parts: 'i4 v8 c8 v8 c8 b8 c8 i4', key: 'F', tempo: 88, difficulty: 2, played: 60 },
+  {
+    title: 'Night Bus Home',
+    changed: ['Mika', 2],
+    band: 'Mika',
+    parts: 'i4 v8 c8 v8 c8 b8 c8 i4',
+    key: 'F',
+    tempo: 88,
+    difficulty: 2,
+    played: 60,
+  },
   { title: 'Undertow', band: 'Joni', parts: 'r4 v8 r4 v8 p4 c8 s8 c8', key: 'Bm', tempo: 132, difficulty: 4, played: 66 },
   {
     title: 'Slow Lantern',
@@ -129,9 +199,35 @@ const LIBRARY: MadeUp[] = [
     tags: ['To learn'],
     played: 72,
   },
-  { title: 'Salt and Rope', band: 'Mika', parts: 'v8 p4 c8 v8 p4 c8 s8 c8', key: 'A', tempo: 110, difficulty: 2, played: 100 },
+  {
+    title: 'Salt and Rope',
+    changed: ['Mika', 60],
+    band: 'Mika',
+    parts: 'v8 p4 c8 v8 p4 c8 s8 c8',
+    key: 'A',
+    tempo: 110,
+    difficulty: 2,
+    played: 100,
+  },
   { title: 'Third Rail', band: 'Joni', parts: 'r4 v8 c8 v8 c8 s8 c8 r4', key: 'Gm', tempo: 148, difficulty: 4, played: 120 },
-  { title: 'Winter Coat', band: 'Mika', parts: 'i4 v8 p4 c8 v8 p4 c8 b8 c8', key: 'Bb', tempo: 76, difficulty: 1, played: 130 },
+  {
+    title: 'Winter Coat',
+    changed: ['You', 2900],
+    band: 'Mika',
+    parts: 'i4 v8 p4 c8 v8 p4 c8 b8 c8',
+    key: 'Bb',
+    tempo: 76,
+    difficulty: 1,
+    played: 130,
+  },
+];
+
+/** Minutes played on Monday, Tuesday and today (a Wednesday), beside the four a day of `history`. The Sunday isn't this week. */
+const THIS_WEEK: [daysAgo: number, minutes: number][] = [
+  [3, 40],
+  [2, 18],
+  [1, 34],
+  [0.1, 14],
 ];
 
 /** What an earlier visit would have left of them: files, shared songs with their copies, and a line of practice each. */
@@ -158,7 +254,13 @@ function library() {
         sections: ids.map((id) => ({ id, name: PART_NAMES[id[0]!], bars: Array.from({ length: Number(id.slice(1)) }, (_, i) => bar(i)) })),
         arrangement: parts.map(([k, bars]) => `${k}${bars}`),
       },
-      stats: `${JSON.stringify({ t: new Date(NOW.getTime() - s.played * day).toISOString(), e: 'session_end', playedMs: 60_000 })}\n`,
+      changed: s.changed,
+      stats: (s.title === 'Low Ceiling' ? THIS_WEEK : [[s.played, 1] as const])
+        .map(
+          ([ago, min]) =>
+            `${JSON.stringify({ t: new Date(NOW.getTime() - ago * day).toISOString(), e: 'session_end', playedMs: min * 60_000 })}\n`,
+        )
+        .join(''),
       addedAt: NOW.getTime() - (s.played + 30) * day,
     };
   });
@@ -197,7 +299,7 @@ export interface Visit {
   options?: BrowserContextOptions;
   /** Without the two takes on the guitar (for the empty and the recording pictures of Tracks). */
   noTakes?: boolean;
-  page?: 'home' | 'songs';
+  page?: 'home' | 'songs' | 'band';
 }
 
 /**
@@ -211,7 +313,7 @@ export async function player(browser: Browser, url: string, { options, noTakes, 
   await page.clock.setFixedTime(NOW);
   await page.goto(url + 'manifest.webmanifest');
   await page.evaluate(
-    async ({ song, id, stats, takes, addedAt, library, profileId }) => {
+    async ({ song, id, stats, takes, addedAt, library, profileId, bandServer, bands }) => {
       const put = (name: string, keyPath: string | null, entries: [string | undefined, unknown][]) =>
         new Promise<void>((resolve, reject) => {
           const open = indexedDB.open(name, 1);
@@ -243,7 +345,7 @@ export async function player(browser: Browser, url: string, { options, noTakes, 
         .map((s) => ({
           id: s.id,
           // Nobody answers there: the songs are shown from their copies.
-          server: 'http://127.0.0.1:9',
+          server: bandServer,
           room: `designshots${s.band!.toLowerCase()}`,
           song: `song${s.n}`,
           key: 'made-up',
@@ -253,7 +355,8 @@ export async function player(browser: Browser, url: string, { options, noTakes, 
           seen: 1,
           latest: 1,
           copy: `copy${s.n}`,
-          band: { owner: s.band, color: s.band === 'Mika' ? '#e07bb5' : '#5cb85c', members: 3 },
+          band: { owner: s.band, color: bands[s.band!].color, members: 3 },
+          called: bands[s.band!].called,
         }));
       localStorage.setItem('fretline.shared', JSON.stringify(shared));
       for (const s of library) {
@@ -309,6 +412,7 @@ export async function player(browser: Browser, url: string, { options, noTakes, 
         version: 1,
         theme: 'system',
         display: { practiceHint: false },
+        practice: { dailyMinutes: 20 },
         profile: { id: profileId, name: '', color: '#4c9be8' },
       };
       localStorage.setItem('fretline.settings', JSON.stringify(settings));
@@ -323,16 +427,20 @@ export async function player(browser: Browser, url: string, { options, noTakes, 
       takes: !noTakes,
       addedAt: NOW.getTime() - 3600_000,
       library: library(),
-      profileId: 'designshots00000',
+      profileId: PROFILE_ID,
+      bandServer: BAND_SERVER,
+      bands: BANDS,
     },
   );
   await page.goto(url);
   await until(page, "a.current?.title === 'Harbour Lights' && a.score && a.soundFontReady");
   await app(page, 'a.dismissToast();');
   if (place) {
-    await app(page, `a.go('${place}');`);
+    await app(page, place === 'band' ? "a.showBand('designshotsmika');" : `a.go('${place}');`);
     // Every row has its shape, and the last song its history.
     await until(page, 'a.summaries.settled && a.playedKnown && a.week');
+    // Who changed what is asked two seconds after the start.
+    await until(page, "a.shared.changes('designshotsmika').length === 5");
     return page;
   }
   await app(page, 'a.showSong();');
