@@ -865,12 +865,6 @@ export class App {
     this.store.set('welcomeDone', true);
   }
 
-  /** Open the starter demo, even when the examples are hidden from the list. */
-  async openStarterDemo(): Promise<void> {
-    const demo = this.entries.find((e) => e.id === STARTER_DEMO_ID) ?? this.entries.find((e) => e.source === 'builtin');
-    if (demo) await this.openSong(demo);
-  }
-
   /** The browser says there is a connection. */
   online = $state(typeof navigator === 'undefined' || navigator.onLine);
   /** The sound output's own module didn't load; browsers remember that, so only a reload gets it. */
