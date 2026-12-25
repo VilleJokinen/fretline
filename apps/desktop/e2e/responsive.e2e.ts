@@ -3,6 +3,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fakeBand, ROOM } from './fake-band.ts';
 import * as songs from './songs.ts';
 
 const SIZES = [
@@ -137,6 +138,25 @@ for (const size of SIZES) {
       await expect(page.locator('.stats')).toBeVisible();
       expect(await problems(page, size.touch)).toEqual([]);
       await page.evaluate(() => (window as any).fretline.run('stats'));
+    });
+
+    test('nothing is clipped on a band’s page, on Home with a band, and in the notices', async ({ page }) => {
+      await fakeBand(page);
+      await page.goto('/');
+      await expect(page.getByRole('region', { name: 'Mika’s band' })).toBeVisible({ timeout: 10_000 });
+      await page.evaluate(() => ((window as any).fretline.update = { version: '9.9.9', currentVersion: '1.0.0', notes: '* News' }));
+      await expect(page.locator('#page [data-notice]')).toBeVisible();
+      expect(await problems(page, size.touch, '.pages')).toEqual([]);
+      await page.evaluate((room) => (window as any).fretline.showBand(room), ROOM);
+      await expect(page.getByRole('region', { name: 'Members' })).toContainText('Joni');
+      expect(await problems(page, size.touch, '.pages')).toEqual([]);
+      await page.evaluate(() => {
+        const a = (window as any).fretline;
+        a.showSong();
+        a.updateSettings((s: any) => (s.display.practiceHint = false));
+      });
+      await expect(page.locator('#score [data-notice]')).toBeVisible();
+      expect(await problems(page, size.touch)).toEqual([]);
     });
 
     test('tracks, settings, palette and menu fit', async ({ page }) => {

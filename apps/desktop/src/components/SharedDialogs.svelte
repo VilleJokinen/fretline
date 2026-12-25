@@ -103,7 +103,7 @@
     <p class="note">This band’s room is read-only until its owner renews Bands. Everyone can still play and copy its songs.</p>
   {/if}
   <div class="field">
-    <input type="text" readonly aria-label="Invite link" value={app.shared.link ?? ''} placeholder={app.shared.busy ? 'Making a link…' : ''} onfocus={(e) => e.currentTarget.select()} />
+    <input type="text" readonly aria-label="Invite link" value={app.shared.link ?? ''} placeholder={app.shared.busy ? 'Making a link…' : 'No link here yet'} onfocus={(e) => e.currentTarget.select()} />
     {#if app.shared.link || app.shared.busy || !target}
       <button disabled={!app.shared.link} onclick={() => void copy('link')}>{copied === 'link' ? 'Copied' : 'Copy link'}</button>
     {:else}
@@ -258,7 +258,7 @@
     cursor: pointer;
     text-decoration: underline;
   }
-  .name {
+  label.name {
     display: grid;
     gap: 4px;
     margin-top: 12px;
