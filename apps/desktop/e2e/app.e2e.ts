@@ -500,6 +500,7 @@ test('the Tracks popover changes a sound and keeps it across reload', async ({ p
   const program = () => page.evaluate(() => (window as any).fretline.mixer.find((t: any) => !t.isPercussion).program);
   await expect.poll(program).toBe(24);
   // Playback still works after the MIDI is regenerated.
+  await expect.poll(() => page.evaluate(() => (window as any).fretline.soundFontReady), { timeout: 15_000 }).toBe(true);
   await page.keyboard.press('Escape');
   await page.keyboard.press('Space');
   await expect.poll(async () => (await state(page)).playing).toBe(true);

@@ -76,6 +76,8 @@ test('V cycles Page, Strip, Highway and the choice is remembered per song', asyn
 
 test('the highway follows playback', async ({ page }) => {
   await load(page);
+  // Until the sounds are in, Space only says so.
+  await expect.poll(() => page.evaluate(() => (window as any).fretline.soundFontReady), { timeout: 15_000 }).toBe(true);
   await pickView(page, 'Highway');
   await page.keyboard.press('Space');
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.playing)).toBe(true);

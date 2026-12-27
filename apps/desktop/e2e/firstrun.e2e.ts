@@ -170,6 +170,14 @@ test('a first visit shows a demo song and three ways to begin, until there is a 
   await expect(home.getByRole('button', { name: 'Join your band' })).toHaveCount(0);
 });
 
+test('with the demo songs hidden, someone without songs still starts with the same one', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('fretline.settings', JSON.stringify({ library: { showExamples: false } })));
+  await page.goto('/');
+  const hero = songs.list(page).getByRole('region', { name: 'A song to begin with' });
+  await expect(hero.getByRole('heading', { name: 'Glass Harbor' })).toBeVisible();
+  await expect.poll(() => app(page, (a) => a.current?.title)).toBe('Glass Harbor');
+});
+
 test('a part of the demo song loops with one click, and playing it needs one too', async ({ page }) => {
   await page.goto('/');
   await ready(page);

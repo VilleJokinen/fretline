@@ -20,6 +20,20 @@ test('Settings opens with the focus on the open section', async ({ page }) => {
   await expect(sections.getByRole('button', { name: 'Audio' })).toBeFocused();
 });
 
+test('the button pressed again right after Escape opens the window again', async ({ page }) => {
+  const settings = page.getByRole('button', { name: 'Settings', exact: true });
+  await settings.click();
+  const dialog = page.getByRole('dialog', { name: 'Settings' });
+  await expect(dialog).toBeVisible();
+  // As early as it can be: when the focus is back, and before the browser says that the window closed.
+  await settings.evaluate((el: HTMLElement) => el.addEventListener('focus', () => el.click(), { once: true }));
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
+
 test('in a small window the content scrolls, the heading and the buttons stay, and the focus starts on a control', async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 400 });
   await app(page, 'a.openExport(a.current);');

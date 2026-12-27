@@ -74,6 +74,10 @@
   style:--width="{width}px"
   aria-label={look === 'bare' ? title : undefined}
   aria-labelledby={look === 'bare' ? undefined : id}
+  oncancel={(e) => {
+    // Esc: said now, so that the button that opened it can be pressed again before the close event. A file field inside says "cancel" too.
+    if (e.target === dialog && open) onclose();
+  }}
   onclose={() => open && !dialog.open && onclose()}
   onclick={(e) => look === 'sheet' && e.target === dialog && onclose()}
   onkeydown={(e) => {

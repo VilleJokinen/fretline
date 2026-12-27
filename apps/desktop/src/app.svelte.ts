@@ -1038,7 +1038,8 @@ export class App {
     return (
       this.entries.find((e) => e.id === last) ??
       latestEntries(this.visible, {}).find((e) => e.source !== 'builtin') ??
-      this.visible.find((e) => e.id === STARTER_DEMO_ID) ??
+      // Also with the demo songs hidden.
+      this.entries.find((e) => e.id === STARTER_DEMO_ID) ??
       this.visible[0] ??
       this.entries[0]
     );
