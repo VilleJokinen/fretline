@@ -78,21 +78,22 @@ await page.addInitScript(() => {
 await page.goto(APP_URL);
 await page.locator('.songs .row').first().waitFor();
 await ready(page);
-await page.keyboard.press('Escape'); // welcome dialog, if any
 
 // 1. Play: a demo song, a section looped at 70 %.
-await page.getByRole('region', { name: 'The last song' }).getByRole('button', { name: 'Open', exact: true }).click();
+// It is offered on Home, where its button would play it; its row in All songs opens it.
+await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'All songs' }).click();
+await page.locator('.songs .row', { hasText: 'Glass Harbor' }).locator('.open').click();
 await page.getByRole('heading', { name: 'Glass Harbor' }).waitFor();
 await ready(page);
-await page.getByRole('button', { name: /^(Pick|Loop) Verse \(1\)/ }).click();
+await page.getByRole('button', { name: /^(Pick|Loop) Verse 1/ }).click();
 if (!(await page.evaluate(() => (window as unknown as { fretline: { loop: { enabled: boolean } | null } }).fretline.loop?.enabled)))
   await page.keyboard.press('l');
 for (let i = 0; i < 6; i++) await page.getByRole('button', { name: 'Slower' }).click();
 await shot(page, 'play');
 
-// 2. Practice mode with the speed trainer on.
+// 2. Focus with the speed trainer on.
 await page.keyboard.press('t'); // trainer
-await page.getByRole('button', { name: 'Practice mode' }).click();
+await page.getByRole('button', { name: /^Focus/ }).click();
 await page.waitForTimeout(1000);
 await shot(page, 'practice');
 await page.getByRole('button', { name: /^Exit/ }).first().click();
