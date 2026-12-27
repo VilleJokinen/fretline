@@ -1,6 +1,6 @@
 <!--
   The one look of every menu: right-click, under a button and ⋯ (components/ContextMenu.svelte opens it and has its keys).
-  Its rows are MenuItems, `hr` parts the groups and `h3` names one. `sheet`: on a phone or a touch screen it lies at the
+  Its rows are MenuItems, `hr` parts the groups and `.heading` names one. `sheet`: on a phone or a touch screen it lies at the
   bottom edge.
 -->
 <script lang="ts">
@@ -44,13 +44,13 @@
     padding: 10px 10px calc(10px + env(safe-area-inset-bottom));
     border-radius: 18px 18px 0 0;
   }
-  .menu > :global(hr) {
+  .menu :global(hr) {
     height: 1px;
     margin: 6px 10px;
     border: 0;
     background: var(--line);
   }
-  .menu > :global(h3) {
+  .menu :global(.heading) {
     margin: 0;
     padding: 7px 10px 5px;
     color: var(--dim);

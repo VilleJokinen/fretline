@@ -808,6 +808,30 @@ export class SharedSongs {
     return null;
   }
 
+  /** Why the band's server can't be asked about a song now, in a few words, or undefined when it can. */
+  outOfReach(id: string): string | undefined {
+    const s = this.byId(id);
+    if (!s) return undefined;
+    if (this.shutOut(s.room)) return 'you aren’t in this band now';
+    const open = this.conn?.shared.id === id;
+    if (open ? this.state !== 'online' && this.state !== 'connecting' : !!this.reach[s.room] || !navigator.onLine)
+      return 'needs a connection';
+    return undefined;
+  }
+  /** Why it can't be edited now: the short form of `blocker`, for any song of a band. */
+  whyNotEdit(id: string): string | undefined {
+    const far = this.outOfReach(id);
+    if (far) return far;
+    if (this.byId(id)?.role === 'viewer') return 'you can only listen';
+    if (this.conn?.shared.id !== id || this.state !== 'online' || this.conn.canEdit) return undefined;
+    return this.conn.readOnly ? 'the band’s plan has ended' : 'needs a newer version';
+  }
+  /** The open song's connection is there, or isn't coming for now. At once for a song without a band. */
+  async settled(): Promise<void> {
+    const until = Date.now() + 8000;
+    while (this.state === 'connecting' && Date.now() < until) await new Promise((done) => setTimeout(done, 50));
+  }
+
   private update(id: string, patch: Partial<SharedSong>): void {
     this.list = this.list.map((x) => (x.id === id ? { ...x, ...patch } : x));
     this.save();

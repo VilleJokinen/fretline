@@ -1,9 +1,10 @@
 <!-- The one context menu (docs/23). Opens from a trigger (right-click, Menu key, long press); this only renders it.
      Submenus replace the list with a "Back" row, which also works with touch and a screen reader. -->
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import type { ContextMenuState } from '../menus/contextMenu.svelte.ts';
-  import { clampPosition, hangFrom, isFocusable, step, typeahead, type MenuItem } from '../menus/menu.ts';
+  import * as menus from '../menus/all.ts';
+  import { clampPosition, hangFrom, isFocusable, step, tidy, typeahead, type MenuItem } from '../menus/menu.ts';
   import { MENU_ICONS } from '../menus/icons.ts';
   import { atBottomEdge } from '../platform/screen.ts';
   import type { ViewMode } from '../settings/settings.ts';
@@ -19,7 +20,21 @@
   /** Open submenus, outermost first. */
   let stack = $state.raw<{ label: string; items: MenuItem[] }[]>([]);
   const level = $derived(stack.at(-1));
-  const items = $derived(level?.items ?? cur?.items ?? []);
+  /** Made once for each time it opens: what happens in the song meanwhile doesn't change an open menu. */
+  const top = $derived(cur ? untrack(() => tidy(cur.items(menus))) : []);
+  const items = $derived(level?.items ?? top);
+  /** Between the lines, each with its heading if it has one. `from`: the place of its first item in `items`. */
+  const groups = $derived.by(() => {
+    const out: { from: number; rows: MenuItem[]; heading?: Extract<MenuItem, { kind: 'heading' }> }[] = [{ from: 0, rows: [] }];
+    items.forEach((item, i) => {
+      if (item.kind === 'separator') out.push({ from: i + 1, rows: [] });
+      else {
+        out.at(-1)!.rows.push(item);
+        if (item.kind === 'heading') out.at(-1)!.heading = item;
+      }
+    });
+    return out;
+  });
   const label = $derived(level?.label ?? cur?.label ?? 'Menu');
   let root = $state<HTMLDivElement>();
   let pos = $state({ left: 0, top: 0 });
@@ -44,6 +59,7 @@
   $effect(() => {
     void items;
     if (!cur) placed = null;
+    if (cur && !top.length) return menu.close();
     if (!cur || !root) return;
     const again = !stack.length && placed?.opener === cur.opener && placed?.label === cur.label && root.contains(document.activeElement);
     placed = cur as { opener: unknown; label: string };
@@ -176,48 +192,54 @@
       <MenuItemRow icon={CaretLeft} onclick={back}>{label}</MenuItemRow>
       <hr />
     {/if}
-    {#each items as item, i (i)}
-      {#if item.kind === 'separator'}
-        <hr />
-      {:else if item.kind === 'heading'}
-        <h3>{item.label}{#if item.part}, <Tag color={item.part.color}>{item.part.name}</Tag>{/if}</h3>
-      {:else if item.kind === 'check' && item.tile}
-        {@const before = items[i - 1]}
-        {#if !(before?.kind === 'check' && before.tile)}
-          <div class="tiles">
-            {#each items.slice(i) as t, k (k)}
-              {#if t.kind === 'check' && t.tile}
-                <button
-                  type="button"
-                  class="tile"
-                  role="menuitemradio"
-                  tabindex="-1"
-                  data-i={i + k}
-                  aria-checked={t.checked}
-                  aria-disabled={t.disabled ? 'true' : undefined}
-                  onclick={() => activate(t)}
-                  >{@render sketch(t.tile)}{t.label}{#if t.disabled}<small>{t.disabled}</small>{/if}</button
-                >
-              {/if}
-            {/each}
-          </div>
-        {/if}
-      {:else if item.kind === 'submenu'}
-        <MenuItemRow icon={item.icon && MENU_ICONS[item.icon]} danger={item.danger} data-i={i} aria-haspopup="menu" onclick={() => activate(item)}
-          >{item.label}{#snippet end()}<CaretRight size={12} />{/snippet}</MenuItemRow
-        >
-      {:else}
-        <MenuItemRow
-          data-i={i}
-          icon={item.icon && MENU_ICONS[item.icon]}
-          checked={item.kind === 'check' ? item.checked : undefined}
-          as={item.kind === 'check' ? item.as : undefined}
-          danger={item.kind === 'action' && item.danger}
-          keys={item.note ?? item.shortcut}
-          blocked={item.disabled}
-          onclick={() => activate(item)}>{item.label}</MenuItemRow
-        >
-      {/if}
+    {#each groups as g, n (n)}
+      {#if n}<hr />{/if}
+      <!-- A menu may have only rows and groups of rows in it, so a heading is the name of its group. -->
+      <div role={g.heading ? 'group' : 'presentation'} aria-label={g.heading && `${g.heading.label}${g.heading.part ? `, ${g.heading.part.name}` : ''}`}>
+        {#each g.rows as item, k (k)}
+          {@const i = g.from + k}
+          {#if item.kind === 'heading'}
+            <div class="heading" aria-hidden="true">{item.label}{#if item.part}, <Tag color={item.part.color}>{item.part.name}</Tag>{/if}</div>
+          {:else if item.kind === 'check' && item.tile}
+            {@const before = g.rows[k - 1]}
+            {#if !(before?.kind === 'check' && before.tile)}
+              <div class="tiles" role="presentation">
+                {#each g.rows.slice(k) as t, j (j)}
+                  {#if t.kind === 'check' && t.tile}
+                    <button
+                      type="button"
+                      class="tile"
+                      role="menuitemradio"
+                      tabindex="-1"
+                      data-i={i + j}
+                      aria-checked={t.checked}
+                      aria-disabled={t.disabled ? 'true' : undefined}
+                      onclick={() => activate(t)}
+                      >{@render sketch(t.tile)}{t.label}{#if t.disabled}<small>{t.disabled}</small>{/if}</button
+                    >
+                  {/if}
+                {/each}
+              </div>
+            {/if}
+          {:else if item.kind === 'submenu'}
+            <MenuItemRow icon={item.icon && MENU_ICONS[item.icon]} danger={item.danger} data-i={i} aria-haspopup="menu" onclick={() => activate(item)}
+              >{item.label}{#snippet end()}<CaretRight size={12} />{/snippet}</MenuItemRow
+            >
+          {:else if item.kind !== 'separator'}
+            <!-- Where a finger points there are no keys to press. -->
+            <MenuItemRow
+              data-i={i}
+              icon={item.icon && MENU_ICONS[item.icon]}
+              checked={item.kind === 'check' ? item.checked : undefined}
+              as={item.kind === 'check' ? item.as : undefined}
+              danger={item.kind === 'action' && item.danger}
+              keys={item.note ?? (sheet ? undefined : item.shortcut)}
+              blocked={item.disabled}
+              onclick={() => activate(item)}>{item.label}</MenuItemRow
+            >
+          {/if}
+        {/each}
+      </div>
     {/each}
   </Menu>
 {/if}
@@ -243,7 +265,7 @@
     padding: 8px 8px 7px;
     background: none;
     color: var(--dim);
-    font-size: 13px;
+    font-size: 13.5px;
     font-weight: 500;
     text-align: center;
   }
@@ -279,6 +301,6 @@
   }
   small {
     display: block;
-    font-size: 12px;
+    font-size: 12.5px;
   }
 </style>

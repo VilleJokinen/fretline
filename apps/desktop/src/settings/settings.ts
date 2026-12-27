@@ -9,6 +9,7 @@ export type Theme = 'dark' | 'light';
 /** What Settings holds: a chosen theme, or `system` to follow the computer's light or dark setting. */
 export type ThemeChoice = Theme | 'system';
 export type ViewMode = 'page' | 'horizontal' | 'highway';
+export const VIEW_NAMES: Record<ViewMode, string> = { page: 'Page', horizontal: 'Strip', highway: 'Highway' };
 /** When looping with count-in on: count in before the first pass only, or before every pass. */
 export type LoopCountIn = 'firstPass' | 'everyPass';
 

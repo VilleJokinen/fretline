@@ -1,13 +1,14 @@
 <!-- The speed: a step, any number, or the beats a minute that makes. -->
 <script lang="ts">
   import type { App } from '../../app.svelte.ts';
+  import { nextPercent, percentFor } from '../../player/bpm.ts';
   import { tempoAtTick } from '../../player/timeline.ts';
   import { SPEED_RANGE } from '../../settings/settings.ts';
   import Button from '../../ui/Button.svelte';
   import NumberField from '../../ui/NumberField.svelte';
   import Popup from '../../ui/Popup.svelte';
 
-  let { app, opener, onclose }: { app: App; opener: HTMLElement; onclose: () => void } = $props();
+  let { app, opener, onclose }: { app: App; opener?: HTMLElement; onclose: () => void } = $props();
 
   const [MIN, MAX] = [SPEED_RANGE[0] * 100, SPEED_RANGE[1] * 100];
   const percent = $derived(Math.round(app.speed * 100));
@@ -44,7 +45,8 @@
         min={Math.ceil(tempo * SPEED_RANGE[0])}
         max={Math.floor(tempo * SPEED_RANGE[1])}
         value={Math.round(tempo * app.speed)}
-        onchange={(n) => app.setSpeed(n / tempo)}
+        onchange={(n) => app.setSpeed(percentFor(tempo, n) / 100)}
+        onstep={(by) => app.setSpeed(nextPercent(tempo, percent, by, MIN, MAX) / 100)}
       />
     {/if}
   </div>

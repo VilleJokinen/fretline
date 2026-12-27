@@ -8,9 +8,7 @@
   import type { App } from '../app.svelte.ts';
   import BandButton from './BandButton.svelte';
   import { menuButton, openFrom } from '../menus/contextMenu.svelte.ts';
-  import { shareMenu, songMenu } from '../menus/library.ts';
-  import { libraryMenuHost } from '../menus/libraryHost.ts';
-  import { editItems, partItems } from '../menus/playerHost.ts';
+  import type { MenuBuild } from '../menus/menu.ts';
   import { myPart, partKind, tuningOf } from '../player/parts.ts';
   import { keyLabel } from '../shortcuts/shortcuts.ts';
   import { PRODUCT_NAME } from '../product.ts';
@@ -44,7 +42,7 @@
   $effect(() => {
     if (!app.editMenuAsked) return;
     app.editMenuAsked = false;
-    if (editArrow) openFrom(app.contextMenu, editArrow, EDIT_LIST, () => editItems(app));
+    if (editArrow) openFrom(app.contextMenu, editArrow, EDIT_LIST, (m) => m.editItems(app));
   });
   function edit() {
     app.setMode('edit');
@@ -78,9 +76,8 @@
     if (back) void tick().then(() => nameButton?.focus());
     if (save && app.current) void app.renameSong(app.current, to);
   }
-  const host = () => libraryMenuHost(app, () => (draft = title));
-  const songItems = () => (app.current ? songMenu(host(), app.current) : []);
-  const shareItems = () => (app.current ? shareMenu(host(), app.current) : []);
+  const songItems: MenuBuild = (m) => (app.current ? m.songMenu(m.libraryMenuHost(app, () => (draft = title)), app.current) : []);
+  const shareItems: MenuBuild = (m) => (app.current ? m.shareMenu(m.libraryMenuHost(app, () => {}), app.current) : []);
 
   const SAVE_TEXT = { saved: 'Saved', pending: 'Unsaved', saving: 'Saving', failed: 'Not saved' } as const;
   /** While editing, and as long as something isn't saved. In a band what you write goes out live. */
@@ -123,7 +120,7 @@
     </h1>
   {/if}
   {#if part && !phone}
-    <button class={['part', { editing: app.editing }]} aria-label="{part.name}{part.tuning && `, ${part.tuning}`}: the part you play" {@attach menuButton(app.contextMenu, 'You play', () => partItems(app))}>
+    <button class={['part', { editing: app.editing }]} aria-label="{part.name}{part.tuning && `, ${part.tuning}`}: the part you play" {@attach menuButton(app.contextMenu, 'You play', (m) => m.partItems(app))}>
       <part.icon size={17} /><span class="track">{part.name}</span>{#if part.tuning}<span class="tuning">{part.tuning}</span>{/if}<CaretDown size={10} />
     </button>
   {/if}
@@ -173,7 +170,7 @@
           bind:this={editArrow}
           aria-label="Choose the track to edit"
           disabled={!app.mixer.length}
-          {@attach menuButton(app.contextMenu, EDIT_LIST, () => editItems(app))}><CaretDown size={10} /></button
+          {@attach menuButton(app.contextMenu, EDIT_LIST, (m) => m.editItems(app))}><CaretDown size={10} /></button
         >
       {/if}
     </div>

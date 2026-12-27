@@ -8,9 +8,8 @@ import { pressesControl } from './platform/focus.ts';
  */
 import { untrack } from 'svelte';
 import { ContextMenuState } from './menus/contextMenu.svelte.ts';
-import { editBarMenu, editNoteMenu, type EditMenuHost } from './menus/edit.ts';
-import { playBarMenu } from './menus/player.ts';
-import type { MenuItem } from './menus/menu.ts';
+import type { EditMenuHost } from './menus/edit.ts';
+import type { MenuBuild } from './menus/menu.ts';
 import { setFullscreen } from './platform/fullscreen.ts';
 import { SMALL_SCREEN_EDIT } from './platform/screen.ts';
 import {
@@ -117,7 +116,7 @@ import {
 } from './library/library.ts';
 import type { AlphaTabPlayer, LoadedScore, Rect } from './player/AlphaTabPlayer.ts';
 import { PlaybackClock } from './player/clock.ts';
-import { barIndexAtTick, barRange, msToTick, sectionLabel, tempoAtTick, tickToMs, type Timeline } from './player/timeline.ts';
+import { barIndexAtTick, barRange, msToTick, tempoAtTick, tickToMs, type Timeline } from './player/timeline.ts';
 import {
   clamp,
   DAILY_MINUTES_RANGE,
@@ -159,8 +158,8 @@ import {
   type SharedNoteCommand,
 } from './runtime/runtime.ts';
 import { runUpdate, shouldOffer, type UpdateBridge, type UpdateInfo, type UpdateProgress } from './runtime/updates.ts';
-import { actionFor, buildKeymap, keyLabel, type Action, type Keymap } from './shortcuts/shortcuts.ts';
-import { partColors, partVar } from './theme/partColor.ts';
+import { actionFor, buildKeymap, type Action, type Keymap } from './shortcuts/shortcuts.ts';
+import { partColors } from './theme/partColor.ts';
 import { applyThemeCss, fontReady, rememberThemeChoice, resolveTheme } from './theme/theme.ts';
 import { trainerConfig, type SongPractice } from './practice/config.ts';
 import { passRange, WHOLE_SONG } from './practice/range.ts';
@@ -325,7 +324,6 @@ export class App {
   get editing(): boolean {
     return this.mode === 'edit';
   }
-  /** The track menu under the Edit tab. */
   /** Edit was asked for without a track, and none was edited yet: the top bar opens its list of tracks. */
   editMenuAsked = $state(false);
   /** The pop-up of a button in the dock, and the button it hangs from. */
@@ -746,6 +744,8 @@ export class App {
   async openSongWindow(which: 'info' | 'tracks', entry = this.current): Promise<void> {
     if (!entry) return;
     if (!(await this.goToSong(entry))) return;
+    await this.shared.settled();
+    if (this.current?.id !== entry.id) return;
     if (!this.editing) {
       const why = this.editBlocker;
       if (why) return this.notify(why);
@@ -774,7 +774,7 @@ export class App {
   async copySong(entry: SongEntry): Promise<void> {
     if (this.current?.id === entry.id) await this.flushSave();
     const stored = await this.library.read(entry.id);
-    const song = typeof stored?.data === 'string' ? validate(stored.data).song : undefined;
+    const song = stored?.entry.format === 'json' ? songOf(prepare('json', stored.data)) : undefined;
     if (!song) return this.notify(`Couldn’t copy ${entry.title}`);
     const { revision: _r, updatedBy: _u, editedBy: _e, ...meta } = song.meta as Song['meta'] & Record<string, unknown>;
     const title = `${entry.title} (copy)`.slice(0, 120);
@@ -2710,10 +2710,19 @@ export class App {
   get countsEachPass(): boolean {
     return this.settings.practice.countIn && this.settings.practice.loopCountIn === 'everyPass';
   }
+  /** Off puts back what was there; a count-in that was on all the time stays, before the first pass. */
   setCountsEachPass(on: boolean): void {
-    if (on !== this.settings.practice.countIn) this.toggleCountIn();
-    if (on) this.setLoopCountIn('everyPass');
+    const { countIn, loopCountIn } = this.settings.practice;
+    if (on === this.countsEachPass) return;
+    const to = on
+      ? { countIn: true, loopCountIn: 'everyPass' as const }
+      : (this.countedBefore ?? { countIn, loopCountIn: 'firstPass' as const });
+    if (to.countIn !== countIn) this.toggleCountIn();
+    if (to.loopCountIn !== loopCountIn) this.setLoopCountIn(to.loopCountIn);
+    this.countedBefore = on ? { countIn, loopCountIn } : null;
   }
+  /** The count-in as it was before "Count in before each pass" was turned on. */
+  private countedBefore: Pick<Settings['practice'], 'countIn' | 'loopCountIn'> | null = null;
 
   clearLoop(): void {
     this.loop = null;
@@ -3074,12 +3083,14 @@ export class App {
   // ── Count-in / click (metronome) ───────────────────────────────────────────────
 
   toggleCountIn(): void {
+    this.countedBefore = null;
     this.updateSettings((s) => (s.practice.countIn = !s.practice.countIn));
     if (this.player) this.player.countIn = this.settings.practice.countIn;
     this.applyLoop();
   }
 
   setLoopCountIn(mode: Settings['practice']['loopCountIn']): void {
+    this.countedBefore = null;
     this.updateSettings((s) => (s.practice.loopCountIn = mode));
     this.applyLoop();
   }
@@ -3707,6 +3718,17 @@ export class App {
   // ── Edit mode (tab editor preview) ───────────────────────────────────────
 
   /** Why the open song can't be edited, or null when it can. */
+  /** Why a song can't be edited now, in a few words for the end of a menu's row. */
+  whyNotEdit(entry = this.current): string | undefined {
+    if (this.smallScreen) return 'needs a larger screen';
+    if (entry?.source === 'shared') {
+      if (this.drafts.viewing(entry.id)) return 'answer Claude’s draft first';
+      return this.shared.whyNotEdit(entry.id);
+    }
+    if (!entry || entry.id !== this.current?.id || !this.editBlocker) return undefined;
+    return entry.source === 'builtin' && !this.library.saveSong ? 'demos can’t be edited here' : 'the song isn’t loaded';
+  }
+
   get editBlocker(): string | null {
     if (this.smallScreen) return SMALL_SCREEN_EDIT;
     const cur = this.current;
@@ -4815,7 +4837,7 @@ export class App {
   }
 
   /** Right-click menu on a bar in Play: at a point of the score, or for the bar the song is at (the Menu key). */
-  playMenuAt(pt: { x: number; y: number } | null): { label: string; items: MenuItem[] } | null {
+  playMenuAt(pt: { x: number; y: number } | null): { label: string; items: MenuBuild } | null {
     const tl = this.score ? this.timeline : null;
     if (!tl?.bars.length || this.editing || this.mode !== 'play') return null;
     let bar = this.bar;
@@ -4826,35 +4848,8 @@ export class App {
       if (!times.length) return null;
       bar = times.reduce((a, b) => (Math.abs(b - this.bar) < Math.abs(a - this.bar) ? b : a));
     }
-    const si = tl.bars[bar]?.sectionIndex ?? -1;
-    const items = playBarMenu({
-      bar,
-      part: si >= 0 ? { name: sectionLabel(tl, si), color: `var(${partVar(this.partColors[si])})` } : null,
-      key: (a) => keyLabel(this, a),
-      playFrom: () => {
-        this.seekBar(bar);
-        if (!this.playing) this.playPause();
-      },
-      loopBar: () => {
-        this.setLoop(bar, bar, true);
-        this.seekBar(bar);
-      },
-      loopPart: () => this.loopSection(si, true),
-      startLoop: () => this.setLoopStart(bar),
-      endLoop: () => this.setLoopEnd(bar),
-      edit: this.settings.display.tabEditor
-        ? () => this.editFrom(bar, pt ? this.player?.hitTest(pt.x, pt.y)?.trackIndex : undefined)
-        : undefined,
-      editBlocker: this.editBlocker ? (this.smallScreen ? 'needs a larger screen' : 'this song can’t be edited now') : undefined,
-      note:
-        this.current?.source === 'shared'
-          ? () => {
-              this.seekBar(bar);
-              this.noteHere();
-            }
-          : undefined,
-    });
-    return { label: `Bar ${bar + 1}`, items };
+    const track = pt ? this.player?.hitTest(pt.x, pt.y)?.trackIndex : undefined;
+    return { label: `Bar ${bar + 1}`, items: (m) => m.barItems(this, bar, track) };
   }
 
   /** Into Edit with the caret on a played bar: the track that was pointed at, or else as Edit does. */
@@ -4876,7 +4871,7 @@ export class App {
    * selection moves the caret there; on one inside it, the selection stays. Empty space in a bar gets
    * the bar menu. Null when there is nothing to offer.
    */
-  editMenuAt(pt: { x: number; y: number } | null): { label: string; items: MenuItem[] } | null {
+  editMenuAt(pt: { x: number; y: number } | null): { label: string; items: MenuBuild } | null {
     const ed = this.editor;
     const p = this.player;
     if (!this.editing || !ed || !p) return null;
@@ -4910,9 +4905,9 @@ export class App {
       playPause: () => this.playPause(),
       shared: this.current?.source === 'shared',
     };
-    if (bar !== null) return { label: `Bar ${bar + 1}`, items: editBarMenu(host) };
+    if (bar !== null) return { label: `Bar ${bar + 1}`, items: (m) => m.editBarMenu(host) };
     const label = host.selectedBeats > 1 ? `${host.selectedBeats} beats selected` : `Bar ${ed.caret.bar + 1}, beat ${ed.caret.beat + 1}`;
-    return { label, items: editNoteMenu(host) };
+    return { label, items: (m) => m.editNoteMenu(host) };
   }
 
   /** The selection, bar by bar (rendered beat indices), for the score overlay. */

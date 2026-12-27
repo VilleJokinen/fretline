@@ -25,7 +25,7 @@
   const rowMenu = (i: number) => ({
     state: app.contextMenu,
     label: app.mixer[i]?.name ?? 'Track',
-    items: () => {
+    items: () => () => {
       const t = app.mixer[i];
       if (!t) return [];
       return trackMenu({
@@ -47,6 +47,7 @@
         setTone: (tone) => void app.setTone(i, tone),
         centrePan: () => app.updateTrack(i, { pan: 0 }),
         openTrackSetup: app.settings.display.tabEditor ? () => void app.openSongWindow('tracks') : undefined,
+        setupBlocker: app.whyNotEdit(),
       });
     },
   });

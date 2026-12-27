@@ -3,8 +3,6 @@
 -->
 <script lang="ts">
   import type { App } from '../../app.svelte.ts';
-  import { libraryBackgroundMenu } from '../../menus/library.ts';
-  import { libraryMenuHost } from '../../menus/libraryHost.ts';
   import { contextMenu } from '../../menus/trigger.ts';
   import Button from '../../ui/Button.svelte';
   import Plus from '../../ui/icons/Plus.svelte';
@@ -50,7 +48,7 @@
     tabindex="-1"
     aria-labelledby="page-name"
     data-scrolls
-    use:contextMenu={{ state: app.contextMenu, label: 'Songs', items: () => libraryBackgroundMenu(libraryMenuHost(app, () => {}, app.page === 'home')) }}
+    use:contextMenu={{ state: app.contextMenu, label: 'Songs', items: () => (m) => m.libraryBackgroundMenu(m.libraryMenuHost(app, () => {}, app.page === 'home')) }}
   >
     <div class="inner">
       <PageHead {app} {title} {phone} onmenu={() => (menuOpen = true)} find={app.page === 'songs' ? find : undefined} buttons={app.band ? band : undefined} />

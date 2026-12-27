@@ -1,5 +1,5 @@
 /** The menus of an open song: the part you play, Edit, how the tab looks, and a right-click on a bar in Play. */
-import type { ViewMode } from '../settings/settings.ts';
+import { VIEW_NAMES, type ViewMode } from '../settings/settings.ts';
 import type { Action } from '../shortcuts/shortcuts.ts';
 import type { PartKind } from '../player/parts.ts';
 import type { MenuItem } from './menu.ts';
@@ -49,7 +49,7 @@ export function editMenu(h: {
   editing: number | null;
   last: number | null;
   /** Why nothing can be edited now. */
-  blocker: string | null;
+  blocker?: string;
   /** Edit works on a copy of this song. */
   copy: boolean;
   edit(index: number): void;
@@ -70,8 +70,6 @@ export function editMenu(h: {
     ...(h.copy ? [] : [sep, { kind: 'action' as const, icon: 'add' as const, label: 'Add or change tracks', run: () => h.setup() }]),
   ];
 }
-
-export const VIEW_NAMES: Record<ViewMode, string> = { page: 'Page', horizontal: 'Strip', highway: 'Highway' };
 
 /** How the tab looks. */
 export function viewMenu(h: {

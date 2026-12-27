@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { ACTION_ICONS, groupOf, rankPalette, type PaletteItem } from '../src/palette/palette.ts';
-import { ACTION_LABELS, OLD_LABELS, type Action } from '../src/shortcuts/shortcuts.ts';
+import { readFileSync } from 'node:fs';
+import { ACTION_ICONS, groupOf, partWords, rankPalette, type PaletteItem } from '../src/palette/palette.ts';
+import { ACTION_LABELS, ACTIONS, OLD_LABELS, OLD_WORDS, type Action } from '../src/shortcuts/shortcuts.ts';
 
 const items: PaletteItem[] = [
   { kind: 'section', color: 'var(--part-none)', id: 0, label: 'Riff ×4', also: 'bar 1' },
@@ -50,4 +51,24 @@ describe('search ranking', () => {
     const listed = (Object.keys(ACTION_LABELS) as Action[]).filter((a) => a !== 'palette');
     expect(listed.filter((a) => !ACTION_ICONS[a])).toEqual([]);
   });
+});
+
+test('every old name in the table of names (docs/38) finds the new one', () => {
+  const doc = readFileSync(new URL('../../../docs/38-design.md', import.meta.url), 'utf8');
+  const table = doc.split('| Name | Instead of |')[1]!.split(/\r?\n\r?\n/)[0]!;
+  const rows = [...table.matchAll(/^\| ([^|]+) \| ([^|]+) \|/gm)].filter((m) => !m[1]!.startsWith('-'));
+  expect(rows.length).toBeGreaterThan(9);
+  const all: PaletteItem[] = [
+    { kind: 'section', id: 0, color: 'red', label: 'Verse 2', also: partWords('Verse 2', 8) },
+    ...ACTIONS.map((a): PaletteItem => ({ kind: 'action', id: a, label: (ACTION_LABELS[a] ?? '').split(': ')[0]!, also: OLD_LABELS[a] })),
+    ...Object.entries(OLD_WORDS).map(([label, also]): PaletteItem => ({ kind: 'do', id: label, icon: 'info', label, also, run: () => {} })),
+  ];
+  for (const [, name, old] of rows)
+    for (const was of old!.replace(/, except.*/, '').split(', '))
+      expect(
+        rankPalette(was, all).map((i) => i.label.toLowerCase()),
+        was,
+      ).toContainEqual(expect.stringContaining(name!.trim().toLowerCase()));
+  for (const word of ['track setup', 'auto-align', 'make shared', 'transcribe', 'invite'])
+    expect(rankPalette(word, all).length, word).toBe(1);
 });

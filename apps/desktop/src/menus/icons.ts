@@ -91,7 +91,6 @@ export const MENU_ICONS: Record<MenuIcon, IconComponent> = {
   note: Note,
   notes: MusicNotes,
   offset: Clock,
-  open: MusicNotes,
   palette: Palette,
   pan: ArrowsHorizontal,
   paste: ClipboardText,

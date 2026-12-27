@@ -1,6 +1,9 @@
 /** Context menu model (docs/23): plain data plus the pure helpers the component and tests share. */
 import type { ViewMode } from '../settings/settings.ts';
 
+/** Makes a menu's items when it is drawn: what is in the menus is loaded with the component that draws them (menus/all.ts). */
+export type MenuBuild = (menus: typeof import('./all.ts')) => MenuItem[];
+
 /** The icons a menu can use (menus/icons.ts has the drawings, so that this stays plain data). */
 export type MenuIcon =
   | 'add'
@@ -37,7 +40,6 @@ export type MenuIcon =
   | 'note'
   | 'notes'
   | 'offset'
-  | 'open'
   | 'palette'
   | 'pan'
   | 'paste'

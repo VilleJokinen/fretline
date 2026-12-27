@@ -202,3 +202,15 @@ test('a listener who is shut out is told so', async ({ page }) => {
   await onPage(page);
   await expect(notice(page)).toContainText('This device can’t get into the band any more');
 });
+
+test('without a connection a song’s menu says so on the lines that need one', async ({ page }) => {
+  const band = await fakeBand(page);
+  band.status = 0;
+  await onPage(page);
+  await page.getByRole('button', { name: 'More actions for Low Ceiling' }).click();
+  const menu = page.getByRole('menu', { name: 'Low Ceiling' });
+  for (const name of ['Song info', 'Tracks and tuning', 'History']) {
+    await expect(menu.getByRole('menuitem', { name })).toHaveAttribute('aria-disabled', 'true');
+    await expect(menu.getByRole('menuitem', { name })).toContainText('needs a connection');
+  }
+});

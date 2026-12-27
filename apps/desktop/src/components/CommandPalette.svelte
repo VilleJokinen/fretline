@@ -1,10 +1,11 @@
 <script lang="ts">
   import type { App } from '../app.svelte.ts';
   import type { MenuIcon } from '../menus/menu.ts';
+  import { openFrom } from '../menus/contextMenu.svelte.ts';
   import { MENU_ICONS } from '../menus/icons.ts';
-  import { ACTION_ICONS, groupOf, rankPalette, type PaletteItem } from '../palette/palette.ts';
+  import { ACTION_ICONS, groupOf, partWords, rankPalette, type PaletteItem } from '../palette/palette.ts';
   import { sectionLabel } from '../player/timeline.ts';
-  import { ACTION_LABELS, ACTIONS, keyLabel, OLD_LABELS } from '../shortcuts/shortcuts.ts';
+  import { ACTION_LABELS, ACTIONS, keyLabel, OLD_LABELS, OLD_WORDS } from '../shortcuts/shortcuts.ts';
   import { EDIT_PALETTE } from '../editor/help.ts';
   import { EDIT_PASSTHROUGH, PAGE_ACTIONS } from '../app.svelte.ts';
   import { partVar } from '../theme/partColor.ts';
@@ -36,7 +37,7 @@
     const editing = app.editing && inSong;
     const tl = app.score && inSong ? app.timeline : null;
     tl?.sections.forEach((s, i) => {
-      out.push({ kind: 'section', id: i, label: sectionLabel(tl, i), color: `var(${partVar(app.partColors[i])})`, also: `bar ${s.firstBar + 1}` });
+      out.push({ kind: 'section', id: i, label: sectionLabel(tl, i), color: `var(${partVar(app.partColors[i])})`, also: partWords(sectionLabel(tl, i), s.firstBar) });
     });
     for (const e of app.listed) if (!inSong || e.id !== app.current?.id) out.push({ kind: 'song', id: e.id, label: e.title, hint: e.artist, also: 'open' });
     if (editing)
@@ -53,22 +54,43 @@
       const hint = !editing || EDIT_PASSTHROUGH.has(a) ? keyLabel(app, a) : undefined;
       if (name) out.push({ kind: 'action', id: a, label: name, also: `${OLD_LABELS[a] ?? ''} ${about}`, hint });
     }
-    const more = (when: unknown, icon: MenuIcon, label: string, run: () => void, also?: string) =>
+    const more = (when: unknown, icon: MenuIcon, label: string, run: () => void, also: string | undefined = OLD_WORDS[label as keyof typeof OLD_WORDS]) =>
       void (when && out.push({ kind: 'do', id: label, icon, label, run, also }));
     const settings = (page: typeof app.settingsPage) => () => {
       app.settingsPage = page;
       app.settingsOpen = true;
     };
-    more(true, 'tempo', 'Change the click volume', settings('audio'), 'metronome');
+    more(true, 'tempo', 'Change the click volume', settings('audio'));
     more(app.updater, 'backup', 'Check for updates', () => void app.checkForUpdates(true));
     const own = inSong && app.canEditSongs && !app.smallScreen && app.current?.format === 'json' && app.current.source !== 'builtin';
-    more(own, 'guitar', 'Change tracks and tuning', () => void app.openSongWindow('tracks'), 'capo');
+    more(own, 'guitar', 'Change tracks and tuning', () => void app.openSongWindow('tracks'));
+    more(inSong && app.current, 'share', 'Share', share);
+    if (inSong && app.rec && !app.smallScreen) {
+      const rec = app.rec;
+      more(true, 'offset', 'Line up with the tab', () => withTake((track, id) => void rec.autoAlign(track, id)));
+      // Off until it is turned on in Settings, so that is where it leads then.
+      more(true, 'tab', 'Write it as tab', rec.transcribeEnabled ? () => withTake((track, id) => void rec.transcribe(track, id)) : settings(null));
+    }
     more(own, 'info', 'Change the song info', () => void app.openSongWindow('info'), 'title artist tempo');
     more(true, 'settings', 'Settings', () => (app.settingsOpen = true), 'preferences options');
     more(true, 'note', 'Send feedback', () => app.openHelp('feedback'));
     more(true, 'info', 'Report a problem', () => app.openHelp(null), 'bug');
     return out;
   });
+  /** The ways to share, from the button in the top bar (⋮ on a phone). */
+  function share() {
+    const from = document.querySelector<HTMLElement>('.topbar .share, .topbar .more');
+    if (from) openFrom(app.contextMenu, from, 'Share', (m) => (app.current ? m.shareMenu(m.libraryMenuHost(app, () => {}), app.current) : []));
+  }
+  /** With the take that plays: of the part you play if it has one, else of the first track that has. Tracks shows what comes of it. */
+  function withTake(run: (track: number, take: string) => void) {
+    const has = app.mixer.filter((t) => app.rec?.activeOf(t.index));
+    const track = (has.find((t) => t.mine) ?? has[0])?.index;
+    const take = track === undefined ? undefined : app.rec?.activeOf(track);
+    app.setMode('tracks');
+    if (track === undefined || !take) return app.notify('Record a take first.');
+    run(track, take.id);
+  }
   const results = $derived(rankPalette(query, items));
   const iconOf = (r: PaletteItem) =>
     MENU_ICONS[r.kind === 'section' ? 'loop' : r.kind === 'song' ? 'notes' : r.kind === 'edit' ? 'edit' : r.kind === 'do' ? r.icon : (ACTION_ICONS[r.id] ?? 'star')];
@@ -174,11 +196,11 @@
     border: 0;
     background: none;
     color: var(--ink);
-    font-size: 19px;
+    font-size: 17px;
     outline: none;
   }
   .esc {
-    font-size: 13px;
+    font-size: 12.5px;
     white-space: nowrap;
   }
   ul {

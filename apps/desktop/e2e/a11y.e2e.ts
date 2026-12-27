@@ -71,6 +71,10 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(page.getByRole('menuitemradio').first()).toBeVisible();
     expect(await audit(page), 'Edit menu').toEqual([]);
     await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: /the part you play$/ }).click();
+    await expect(page.getByRole('menu').getByRole('group', { name: 'You play' })).toBeVisible();
+    expect(await audit(page), 'Part menu').toEqual([]);
+    await page.keyboard.press('Escape');
     await editTrack(page);
     await expect.poll(() => page.evaluate(() => (window as any).fretline.editing)).toBe(true);
     expect(await audit(page), 'Edit').toEqual([]);

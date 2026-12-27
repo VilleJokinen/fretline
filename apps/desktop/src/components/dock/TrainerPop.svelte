@@ -7,7 +7,7 @@
   import Select from '../../ui/Select.svelte';
   import Switch from '../../ui/Switch.svelte';
 
-  let { app, opener, onclose }: { app: App; opener: HTMLElement; onclose: () => void } = $props();
+  let { app, opener, onclose }: { app: App; opener?: HTMLElement; onclose: () => void } = $props();
 
   const id = $props.id();
   const plan = $derived(app.trainerPlan);
@@ -85,7 +85,7 @@
 <style>
   .say {
     --field-high: 30px;
-    font-size: 14.5px;
+    font-size: 14px;
     line-height: 2.45;
   }
   .say :global(.number) {

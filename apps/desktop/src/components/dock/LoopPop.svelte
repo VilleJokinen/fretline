@@ -7,7 +7,7 @@
   import Popup from '../../ui/Popup.svelte';
   import Switch from '../../ui/Switch.svelte';
 
-  let { app, opener, onclose }: { app: App; opener: HTMLElement; onclose: () => void } = $props();
+  let { app, opener, onclose }: { app: App; opener?: HTMLElement; onclose: () => void } = $props();
 
   const tl = $derived(app.timeline);
   const last = $derived((tl?.bars.length ?? 1) - 1);

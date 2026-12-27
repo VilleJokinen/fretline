@@ -54,6 +54,9 @@ export function rankPalette(query: string, items: readonly PaletteItem[], limit 
     .map((r) => r.item);
 }
 
+/** What else finds a part of the song: its bar, and "Verse (2)", as the second verse was once written. */
+export const partWords = (name: string, firstBar: number): string => `bar ${firstBar + 1} ${name.replace(/ (\d+)$/, ' ($1)')}`;
+
 /** A drawing for every action: a group of lines has one each or none has. */
 export const ACTION_ICONS: Partial<Record<Action, MenuIcon>> = {
   playPause: 'play',

@@ -1,9 +1,11 @@
 import type { App } from '../app.svelte.ts';
 import { myPart, othersOf, partKind, playPart, showToo, tuningOf } from '../player/parts.ts';
 import { focusScore } from '../platform/focus.ts';
+import { sectionLabel } from '../player/timeline.ts';
 import { keyLabel } from '../shortcuts/shortcuts.ts';
+import { partVar } from '../theme/partColor.ts';
 import type { MenuItem } from './menu.ts';
-import { editMenu, partMenu, viewMenu } from './player.ts';
+import { editMenu, partMenu, playBarMenu, viewMenu } from './player.ts';
 
 /** The menus of the open song wired to the app. */
 export function partItems(app: App): MenuItem[] {
@@ -32,7 +34,7 @@ export function editItems(app: App): MenuItem[] {
     tracks: app.mixer.map((t) => ({ index: t.index, name: song?.tracks[t.index]?.name ?? t.name, kind: partKind(t, song) })),
     editing: app.editing ? app.editTrack : null,
     last: app.lastEditedTrack,
-    blocker: app.editing ? null : app.editBlocker,
+    blocker: app.editing ? undefined : app.whyNotEdit(),
     copy: !app.editing && (app.current?.source === 'builtin' || (!!app.current && app.current.format !== 'json')),
     edit: (i) => {
       app.setMode('edit', i);
@@ -54,5 +56,37 @@ export function viewItems(app: App): MenuItem[] {
     setView: (v) => app.setView(v),
     toggleFretboard: () => app.run('fretboard'),
     toggleStringColours: () => app.updateSettings((s) => (s.display.tabStringColors = !s.display.tabStringColors)),
+  });
+}
+
+/** Right-click on a played bar. `track`: the one that was pointed at. */
+export function barItems(app: App, bar: number, track?: number): MenuItem[] {
+  const tl = app.timeline;
+  if (!tl) return [];
+  const si = tl.bars[bar]?.sectionIndex ?? -1;
+  return playBarMenu({
+    bar,
+    part: si >= 0 ? { name: sectionLabel(tl, si), color: `var(${partVar(app.partColors[si])})` } : null,
+    key: (a) => keyLabel(app, a),
+    playFrom: () => {
+      app.seekBar(bar);
+      if (!app.playing) app.playPause();
+    },
+    loopBar: () => {
+      app.setLoop(bar, bar, true);
+      app.seekBar(bar);
+    },
+    loopPart: () => app.loopSection(si, true),
+    startLoop: () => app.setLoopStart(bar),
+    endLoop: () => app.setLoopEnd(bar),
+    edit: app.settings.display.tabEditor ? () => app.editFrom(bar, track) : undefined,
+    editBlocker: app.whyNotEdit(),
+    note:
+      app.current?.source === 'shared'
+        ? () => {
+            app.seekBar(bar);
+            app.noteHere();
+          }
+        : undefined,
   });
 }

@@ -265,7 +265,7 @@
     <h4 class="next">Menu and pop-up</h4>
     <div class="r top">
       <Menu label="Song">
-        <h3>Bar 8, <Tag color="var({partVar('blue')})">Chorus 1</Tag></h3>
+        <div class="heading">Bar 8, <Tag color="var({partVar('blue')})">Chorus 1</Tag></div>
         <MenuItem icon={Guitar}>Tracks and tuning</MenuItem>
         <MenuItem icon={ShareNetwork} keys="Ctrl+Shift+E">Export</MenuItem>
         <MenuItem icon={DownloadSimple} blocked="no tab on this track">Write it as tab</MenuItem>

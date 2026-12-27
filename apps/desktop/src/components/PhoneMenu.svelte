@@ -4,7 +4,6 @@
   import type { App } from '../app.svelte.ts';
   import { SMALL_SCREEN_EDIT } from '../platform/screen.ts';
   import { openFrom } from '../menus/contextMenu.svelte.ts';
-  import { partItems } from '../menus/playerHost.ts';
   import { myPart, tuningOf } from '../player/parts.ts';
   import type { ViewMode } from '../settings/settings.ts';
   import { PRODUCT_NAME } from '../product.ts';
@@ -39,7 +38,7 @@
   /** The same menu as beside the song's name on a larger screen. */
   function choosePart() {
     const from = document.querySelector<HTMLElement>('.topbar .more');
-    if (from) go(() => openFrom(app.contextMenu, from, 'You play', () => partItems(app)));
+    if (from) go(() => openFrom(app.contextMenu, from, 'You play', (m) => m.partItems(app)));
   }
 
   /** Close the sheet first, so whatever opens next isn't behind it. */

@@ -138,6 +138,8 @@ export interface TrackMenuHost {
   centrePan(): void;
   /** Present only when the song editor is enabled. */
   openTrackSetup?: () => void;
+  /** Why it can't be opened now. */
+  setupBlocker?: string;
 }
 
 export function trackMenu(h: TrackMenuHost): MenuItem[] {
@@ -176,6 +178,9 @@ export function trackMenu(h: TrackMenuHost): MenuItem[] {
     disabled: Math.abs(h.pan) < 0.025 ? 'it is centred' : undefined,
   });
   if (h.openTrackSetup)
-    items.push({ kind: 'separator' }, { kind: 'action', icon: 'guitar', label: 'Tracks and tuning', run: h.openTrackSetup });
+    items.push(
+      { kind: 'separator' },
+      { kind: 'action', icon: 'guitar', label: 'Tracks and tuning', disabled: h.setupBlocker, run: h.openTrackSetup },
+    );
   return items;
 }

@@ -19,8 +19,9 @@ export interface LibraryMenuHost {
   /** Its title, artist, tempo; its tracks. For songs that can be edited. */
   songInfo?: (e: SongEntry) => void | Promise<unknown>;
   tracksAndTuning?: (e: SongEntry) => void | Promise<unknown>;
-  /** Why those two can't be opened now. */
-  editBlocker?: string;
+  /** Why those two can't be opened now, and why the history can't, in a few words. */
+  editBlocker?: (e: SongEntry) => string | undefined;
+  historyBlocker?: (e: SongEntry) => string | undefined;
   startRename(e: SongEntry): void;
   removeSong(e: SongEntry): void | Promise<unknown>;
   /** Present only where .fretline bundles can be written. */
@@ -76,7 +77,7 @@ export function songMenu(h: LibraryMenuHost, e: SongEntry): MenuItem[] {
     kind: 'action',
     icon: 'info',
     label: 'Song info',
-    disabled: h.editBlocker,
+    disabled: h.editBlocker?.(e),
     run: () => void h.songInfo!(e),
   });
   add(own, { kind: 'action', icon: 'rename', label: 'Rename', run: () => h.startRename(e) });
@@ -85,7 +86,7 @@ export function songMenu(h: LibraryMenuHost, e: SongEntry): MenuItem[] {
     kind: 'action',
     icon: 'guitar',
     label: 'Tracks and tuning',
-    disabled: h.editBlocker,
+    disabled: h.editBlocker?.(e),
     run: () => void h.tracksAndTuning!(e),
   });
   add(editable && h.showHistory, {
@@ -93,6 +94,7 @@ export function songMenu(h: LibraryMenuHost, e: SongEntry): MenuItem[] {
     icon: 'history',
     label: 'History',
     shortcut: h.key?.('history'),
+    disabled: h.historyBlocker?.(e),
     run: () => void h.showHistory!(e),
   });
   items.push(sep);
@@ -185,17 +187,3 @@ const demosItem = (h: LibraryMenuHost): Extract<MenuItem, { kind: 'check' }> => 
   checked: h.showExamples,
   run: () => h.setShowExamples(!h.showExamples),
 });
-
-/** Start or join a band, in the navigation. `song`: the one a new band would start with. */
-export function bandMenu(h: Pick<LibraryMenuHost, 'makeShared'> & { join: () => void }, song: SongEntry | undefined): MenuItem[] {
-  return [
-    {
-      kind: 'action',
-      icon: 'invite',
-      label: song ? `Start a band with ${song.title}` : 'Start a band',
-      disabled: song ? undefined : 'write or import a song first',
-      run: () => song && void h.makeShared(song),
-    },
-    { kind: 'action', icon: 'link', label: 'Join with a link', run: () => h.join() },
-  ];
-}

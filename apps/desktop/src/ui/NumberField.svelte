@@ -17,6 +17,7 @@
     width = 72,
     steps = false,
     onchange,
+    onstep,
     disabled,
     ...rest
   }: Omit<HTMLInputAttributes, 'value' | 'min' | 'max' | 'step' | 'onchange' | 'width'> & {
@@ -30,6 +31,8 @@
     width?: number;
     steps?: boolean;
     onchange: (value: number) => void;
+    /** Instead of `step`: an arrow key was pressed, and not every number can be had. */
+    onstep?: (by: 1 | -1) => void;
   } = $props();
 
   const words = $derived(unit ? `${value} ${unit}` : String(value));
@@ -64,7 +67,9 @@
       if (e.key === 'Enter') return typed(e.currentTarget);
       if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
       e.preventDefault();
-      set(value + (e.key === 'ArrowUp' ? step : -step));
+      const by = e.key === 'ArrowUp' ? 1 : -1;
+      if (onstep) onstep(by);
+      else set(value + by * step);
     }}
   />
   {#if steps}<button type="button" class="ghost" aria-label="{label}: one more" disabled={disabled || value >= max} onclick={() => set(value + step)}><Plus size={13} /></button>{/if}

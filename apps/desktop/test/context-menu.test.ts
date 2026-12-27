@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { clampPosition, hangFrom, isMenuKey, keepsNativeMenu, step, tidy, typeahead, type MenuItem } from '../src/menus/menu.ts';
-import { bandMenu, homeSortMenu, libraryBackgroundMenu, shareMenu, songMenu, type LibraryMenuHost } from '../src/menus/library.ts';
+import { bandMenu } from '../src/menus/band.ts';
+import { homeSortMenu, libraryBackgroundMenu, shareMenu, songMenu, type LibraryMenuHost } from '../src/menus/library.ts';
 import { parseTagInput, type SongEntry } from '../src/library/library.ts';
 import { editCommandFor } from '../src/editor/keys.ts';
 import { editBarMenu, editNoteMenu, editRow, type EditMenuHost } from '../src/menus/edit.ts';
@@ -179,9 +180,10 @@ describe('library menus', () => {
   });
 
   test('where a song can’t be edited now, its info and tracks say why', () => {
-    const items = songMenu(full({ editBlocker: 'needs a larger screen' }), entry({}));
+    const items = songMenu(full({ editBlocker: () => 'needs a larger screen', historyBlocker: () => 'needs a connection' }), entry({}));
     expect(lines(items)).toContain('Song info (needs a larger screen)');
     expect(lines(items)).toContain('Tracks and tuning (needs a larger screen)');
+    expect(lines(items)).toContain('History [Ctrl+Shift+H] (needs a connection)');
   });
 
   test('a file of another app has no info, tags, tracks, history or copy; the browser version has no folder', () => {
@@ -578,6 +580,9 @@ describe('track menus', () => {
     expect(labels(trackMenu(trackHost({ isPercussion: true })))).not.toContain('Sound');
     expect(labels(trackMenu(h))).not.toContain('Tracks and tuning');
     expect(labels(trackMenu(trackHost({ openTrackSetup: () => {} })))).toContain('Tracks and tuning');
+    expect(lines(trackMenu(trackHost({ openTrackSetup: () => {}, setupBlocker: 'needs a larger screen' })))).toContain(
+      'Tracks and tuning (needs a larger screen)',
+    );
   });
 
   test('Centre pan is disabled when already centred', () => {
@@ -620,7 +625,7 @@ describe('the menus of an open song', () => {
       tracks,
       editing: null,
       last: 1,
-      blocker: null,
+      blocker: undefined,
       copy: false,
       edit: (i: number) => calls.push(i),
       setup: () => calls.push('setup'),

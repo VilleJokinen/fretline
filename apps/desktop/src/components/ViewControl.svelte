@@ -5,8 +5,7 @@
 <script lang="ts">
   import type { App } from '../app.svelte.ts';
   import { menuButton } from '../menus/contextMenu.svelte.ts';
-  import { VIEW_NAMES } from '../menus/player.ts';
-  import { viewItems } from '../menus/playerHost.ts';
+  import { VIEW_NAMES } from '../settings/settings.ts';
   import { keyLabel } from '../shortcuts/shortcuts.ts';
   import Tooltip from '../ui/Tooltip.svelte';
   import Article from '../ui/icons/Article.svelte';
@@ -23,7 +22,7 @@
 
 <div class="view float" role="group" aria-label="View">
   <Tooltip text="View" keys={keyLabel(app, 'cycleView')}>
-    <button aria-label="{VIEW_NAMES[view]}, score view" {@attach menuButton(app.contextMenu, 'Score view', () => viewItems(app))}>
+    <button aria-label="{VIEW_NAMES[view]}, score view" {@attach menuButton(app.contextMenu, 'Score view', (m) => m.viewItems(app))}>
       <Article size={18} />{VIEW_NAMES[view]}<span class="chev"><CaretDown size={10} /></span>
     </button>
   </Tooltip>

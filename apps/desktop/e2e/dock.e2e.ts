@@ -237,6 +237,8 @@ test('the time is written four times a second, not on every frame', async ({ pag
 });
 
 test('the loop, the speed and the trainer have pop-ups that say what is so and change it', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
   await open(page);
   const pop = (name: string) => page.getByRole('dialog', { name });
   // Without a loop it offers the part the song is in; the first change loops it.
@@ -252,13 +254,31 @@ test('the loop, the speed and the trainer have pop-ups that say what is so and c
   expect(await app(page, (a) => [a.loop.firstBar, a.loop.lastBar])).toEqual([2, 5]);
   await pop('Loop').getByRole('switch', { name: 'Count in before each pass' }).click();
   expect(await app(page, (a) => a.countsEachPass)).toBe(true);
+  // Off gives back what was there: no count-in, or the one before the first pass.
+  const counts = () => app(page, (a) => [a.settings.practice.countIn, a.settings.practice.loopCountIn]);
+  const each = pop('Loop').getByRole('switch', { name: 'Count in before each pass' });
+  await each.click();
+  expect(await counts()).toEqual([false, 'everyPass']);
+  await app(page, (a) => a.setLoopCountIn('firstPass'));
+  await app(page, (a) => a.toggleCountIn());
+  await each.click();
+  expect(await counts()).toEqual([true, 'everyPass']);
+  await each.click();
+  expect(await counts()).toEqual([true, 'firstPass']);
   // Another button takes its place; Esc gives the focus back.
   const speed = dock(page).getByRole('button', { name: /^Speed, / });
   await speed.click();
   await expect(pop('Loop')).toHaveCount(0);
   await pop('Speed').getByRole('button', { name: '70 %' }).click();
   await expect(pop('Speed').getByRole('spinbutton', { name: 'Beats a minute' })).toHaveValue('83 BPM');
-  await pop('Speed').getByRole('spinbutton', { name: 'Beats a minute' }).fill('59');
+  const beats = pop('Speed').getByRole('spinbutton', { name: 'Beats a minute' });
+  await beats.fill('62');
+  await beats.press('Enter');
+  // 53 % is the nearest, and the arrows go on from there.
+  await expect(beats).toHaveValue('63 BPM');
+  await beats.press('ArrowDown');
+  await expect(beats).toHaveValue('61 BPM');
+  await beats.fill('59');
   await page.keyboard.press('Enter');
   expect(await app(page, (a) => a.speed)).toBeCloseTo(0.5);
   await page.keyboard.press('Escape');
@@ -277,6 +297,9 @@ test('the loop, the speed and the trainer have pop-ups that say what is so and c
   await expect(pop('Trainer')).not.toContainText('good pass');
   await pop('Trainer').getByText('More', { exact: true }).click();
   await expect(pop('Trainer').getByRole('combobox', { name: 'After a bad pass' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(pop('Trainer')).toHaveCount(0);
+  expect(errors).toEqual([]);
 });
 
 test('menus and pop-ups stay inside a 1024 × 640 window', async ({ page }) => {

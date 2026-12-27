@@ -342,7 +342,7 @@
       const pt = { x: at.x - r.left, y: at.y - r.top };
       const m = app.editing ? app.editMenuAt(pt) : app.playMenuAt(pt);
       menuLabel = m?.label ?? 'Score';
-      return m?.items ?? [];
+      return m?.items ?? null;
     },
   });
 

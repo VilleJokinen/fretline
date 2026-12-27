@@ -9,7 +9,8 @@ export function libraryMenuHost(app: App, startRename: (e: SongEntry) => void, h
     key: (a) => keyLabel(app, a),
     songInfo: app.canEditSongs ? (e) => app.openSongWindow('info', e) : undefined,
     tracksAndTuning: app.canEditSongs ? (e) => app.openSongWindow('tracks', e) : undefined,
-    editBlocker: app.smallScreen ? 'needs a larger screen' : undefined,
+    editBlocker: (e) => app.whyNotEdit(e),
+    historyBlocker: (e) => (e.source === 'shared' ? app.shared.outOfReach(e.id) : undefined),
     startRename,
     removeSong: (e) => app.removeSong(e),
     openShare: app.library.saveBundle ? (e) => app.openShare(e) : undefined,
@@ -18,7 +19,9 @@ export function libraryMenuHost(app: App, startRename: (e: SongEntry) => void, h
     showHistory:
       app.library.history && app.library.readRevision
         ? async (e) => {
-            if (await app.goToSong(e)) await app.openHistory();
+            if (!(await app.goToSong(e))) return;
+            await app.shared.settled();
+            await app.openHistory();
           }
         : undefined,
     copyOwn: app.library.saveSong ? (e) => app.copySong(e) : undefined,

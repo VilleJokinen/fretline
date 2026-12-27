@@ -258,6 +258,15 @@ export const OLD_LABELS: Partial<Record<Action, string>> = {
   stats: 'practice stats',
 };
 
+/** The same for what has no key: its line in the search, and other words that find it. */
+export const OLD_WORDS = {
+  Share: 'make shared, invite your band, share as .fretline, send a file',
+  'Line up with the tab': 'auto-align',
+  'Write it as tab': 'transcribe to tab',
+  'Change tracks and tuning': 'track setup, capo',
+  'Change the click volume': 'metronome',
+};
+
 /** Cheat-sheet groups, in the order a player reaches for them. */
 export const ACTION_GROUPS: { name: string; actions: Action[] }[] = [
   { name: 'Playback', actions: ['playPause', 'stop', 'home', 'prevBar', 'nextBar', 'prevSection', 'nextSection'] },

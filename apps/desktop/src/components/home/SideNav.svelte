@@ -6,7 +6,7 @@
   import type { App } from '../../app.svelte.ts';
   import { partVar } from '../../theme/partColor.ts';
   import { menuButton } from '../../menus/contextMenu.svelte.ts';
-  import { bandMenu } from '../../menus/library.ts';
+  import { bandMenu } from '../../menus/band.ts';
   import GearSix from '../../ui/icons/GearSix.svelte';
   import House from '../../ui/icons/House.svelte';
   import MusicNotes from '../../ui/icons/MusicNotes.svelte';

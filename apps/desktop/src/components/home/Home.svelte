@@ -2,8 +2,7 @@
 <script lang="ts">
   import type { App } from '../../app.svelte.ts';
   import { menuButton } from '../../menus/contextMenu.svelte.ts';
-  import { homeSortMenu } from '../../menus/library.ts';
-  import { libraryMenuHost } from '../../menus/libraryHost.ts';
+  import type { MenuBuild } from '../../menus/menu.ts';
   import Button from '../../ui/Button.svelte';
   import SlidersHorizontal from '../../ui/icons/SlidersHorizontal.svelte';
   import BandNews from './BandNews.svelte';
@@ -28,7 +27,7 @@
   /** The band or the tag may be gone. */
   const on = $derived(filters.find((f) => f.key === key) ?? filters[0]!);
   const songs = $derived(app.homeSongs(on.filter).slice(0, SHOWN));
-  const sortItems = () => homeSortMenu(libraryMenuHost(app, () => {}, true));
+  const sortItems: MenuBuild = (m) => m.homeSortMenu(m.libraryMenuHost(app, () => {}, true));
 </script>
 
 <Hero {app} first={app.firstRun} />
