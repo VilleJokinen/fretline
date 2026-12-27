@@ -436,6 +436,14 @@ export function mergeViewState(stored: unknown): ViewState {
   return v;
 }
 
+/** `demosPlayed` as stored: when each was played, in ms since 1970. What isn't a time is left out. */
+export function playedTimes(v: unknown): Record<string, number> {
+  if (!v || typeof v !== 'object') return {};
+  return Object.fromEntries(
+    Object.entries(v).filter(([, at]) => typeof at === 'number' && at > 0 && !Number.isNaN(new Date(at).getTime())),
+  );
+}
+
 /** Keys the app reads with a plain `get`; async stores must load them before the app starts. */
 export const STARTUP_KEYS = ['settings', 'lastSong', 'libraryNew', 'welcomeDone', 'claudeOutdatedWarned', 'demosPlayed'] as const;
 

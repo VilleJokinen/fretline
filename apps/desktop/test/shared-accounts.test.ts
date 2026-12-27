@@ -484,7 +484,7 @@ describe('shared-songs store', () => {
       at(2 * 3_600_000 + 2 * DAY);
       for (const i of await listInvites(own.shared)) await revokeInvite(own.shared, i.id);
       expect(await own.store.linkTo(room)).not.toBe(third);
-      // An editor can't see the server's list.
+      // An editor can't see the server's list, and can't close links: theirs is copied again for a day.
       const f = fakeApp(() => own.mikko);
       const mikko = new mod.SharedSongs(f.app as never, new MemoryStore());
       mikko['list'] = [own.joined];
@@ -492,6 +492,8 @@ describe('shared-songs store', () => {
       at(2 * 3_600_000 + 2 * DAY + 30_000);
       expect(await mikko.linkTo(room)).toBe(theirs);
       at(3 * 3_600_000 + 2 * DAY);
+      expect(await mikko.linkTo(room)).toBe(theirs);
+      at(2 * 3_600_000 + 3 * DAY);
       expect(await mikko.linkTo(room)).not.toBe(theirs);
     } finally {
       setSystemTime();

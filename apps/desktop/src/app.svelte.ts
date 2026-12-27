@@ -124,6 +124,7 @@ import {
   LocalStore,
   mergeSettings,
   mergeViewState,
+  playedTimes,
   SPEED_RANGE,
   ZOOM_RANGE,
   type KeyValueStore,
@@ -2867,8 +2868,7 @@ export class App {
 
   /** When each demo was last played. They have no practice history: only this is kept. */
   private demosPlayed(): Record<string, number> {
-    const v = this.store.get('demosPlayed');
-    return v && typeof v === 'object' ? (v as Record<string, number>) : {};
+    return playedTimes(this.store.get('demosPlayed'));
   }
   private demoPlayed(id: string): void {
     const at = Date.now();

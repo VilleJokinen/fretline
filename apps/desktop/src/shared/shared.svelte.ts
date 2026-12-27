@@ -73,9 +73,11 @@ const cacheKey = (id: string) => `shared.cache.${id}`;
 const CACHE_DELAY_MS = 3000;
 /**
  * A copied invite link is said to work for a week, for 10 people (the sync server's defaults). It is copied again while
- * that is still true: up to a minute after it was made, and as long as the server says so.
+ * that is still true: up to a minute after it was made, and as long as the server says so. Someone who isn't the owner
+ * can't ask the server, nor close links, and a band has only so many: they copy their own again for a day.
  */
 const LINK_JUST_MADE_MS = 60_000;
+const LINK_UNASKED_MS = 86_400_000;
 const LINK_USES = 10;
 const LINK_AHEAD_MS = 6 * 86_400_000;
 /** Caret updates to bandmates, at most this often. */
@@ -1010,11 +1012,11 @@ export class SharedSongs {
 
   /**
    * The link made before still works as a new one would: just made, or on the server's list with all its uses and its
-   * week ahead. Only the owner may see that list; for anyone else an older one can have run out or been closed.
+   * week ahead. Only the owner may see that list; anyone else goes by the link's age.
    */
   private async stillNew(s: SharedSong, made: { link: string; at: number }): Promise<boolean> {
     if (Date.now() - made.at < LINK_JUST_MADE_MS) return true;
-    if (s.role !== 'owner') return false;
+    if (s.role !== 'owner') return Date.now() - made.at < LINK_UNASKED_MS;
     const [id, open] = await Promise.all([inviteIdOf(made.link), listInvites(s)]);
     return open.some((i) => i.id === id && i.uses >= LINK_USES && i.expires > Date.now() + LINK_AHEAD_MS);
   }
