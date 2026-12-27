@@ -454,7 +454,11 @@ test('on a phone a part of the map has its whole name or none', async ({ page })
     all.map((p) => {
       const line = p.querySelector('.line')!.getBoundingClientRect();
       const name = p.querySelector('.part-name')!.getBoundingClientRect();
-      return name.top >= line.bottom - 1 ? 'none' : name.right <= line.right + 0.5 ? 'whole' : 'cut';
+      return name.top >= line.bottom - 1
+        ? 'none'
+        : name.right <= line.right + 0.5 && Math.abs(name.top - line.top) < 1.5 && name.bottom <= line.bottom + 1.5
+          ? 'whole'
+          : 'cut';
     }),
   );
   expect(names).not.toContain('cut');

@@ -133,4 +133,9 @@
     flex: 1;
     min-height: 16px;
   }
+  @media (pointer: coarse) {
+    button {
+      min-height: 44px;
+    }
+  }
 </style>

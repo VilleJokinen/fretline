@@ -132,7 +132,7 @@
   <div role="gridcell" class="tempo">{shape ? `${Math.round(shape.tempo)} BPM` : ''}</div>
   <div role="gridcell" class="played">
     {#if played}<span {@attach hoverTitle(() => `Last played ${new Date(played).toLocaleString()}`)}>{playedLabel(played)}</span
-      >{:else if app.playedKnown}not yet{/if}
+      >{:else if app.playedKnown && !(e.source === 'builtin' && app.place === 'home')}not yet{/if}
   </div>
   <div role="gridcell" class="level">
     {#if e.difficulty}<span class="dots" role="img" aria-label="{e.difficulty} of 5" title="Difficulty {e.difficulty} of 5"

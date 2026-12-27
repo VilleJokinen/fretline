@@ -231,6 +231,7 @@
   }
   /* What doesn't fit whole after this goes to a second line, which isn't seen: no name rather than a part of one. */
   .strut {
+    align-self: flex-start;
     width: 0;
     height: 1.4em;
   }
