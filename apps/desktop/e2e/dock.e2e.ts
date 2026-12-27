@@ -29,6 +29,7 @@ test('every button says what it is, and the loop, the speed and the trainer what
     'Back to the start',
     'Loop Click a part above',
     'Slower',
+    'Speed, 100 %, 118 BPM',
     'Faster',
     'Trainer Off',
     'Count-in',
@@ -159,13 +160,13 @@ test('a double-click on an answer doesn’t press the trainer that comes back', 
     await app(page, (a) => (a.grade = () => (a.awaitingGrade = false)));
     await dock(page).getByRole('button', { name }).dblclick();
     await expect(dock(page).getByRole('button', { name: /^Trainer/ })).toBeVisible();
-    expect(await app(page, (a) => !!a.trainer)).toBe(false);
+    expect(await app(page, (a) => a.dockPop)).toBeNull();
   }
   await page.waitForTimeout(700);
   await dock(page)
     .getByRole('button', { name: /^Trainer/ })
     .click();
-  expect(await app(page, (a) => !!a.trainer)).toBe(true);
+  await expect(page.getByRole('dialog', { name: 'Trainer' })).toBeVisible();
 });
 
 test('a real pass is asked about once, B and G answer it, and the focus goes on to the trainer', async ({ page }) => {
@@ -233,4 +234,83 @@ test('the time is written four times a second, not on every frame', async ({ pag
   // Three seconds: the seconds, and a bar or two. On every frame it would be over 150.
   expect(changes).toBeGreaterThan(0);
   expect(changes).toBeLessThanOrEqual(12);
+});
+
+test('the loop, the speed and the trainer have pop-ups that say what is so and change it', async ({ page }) => {
+  await open(page);
+  const pop = (name: string) => page.getByRole('dialog', { name });
+  // Without a loop it offers the part the song is in; the first change loops it.
+  await app(page, (a) => a.seekBar(2));
+  await dock(page).locator('button.loop').click();
+  await expect(pop('Loop').getByRole('spinbutton', { name: 'To bar' })).toHaveValue('6');
+  expect(await app(page, (a) => a.loop)).toBeNull();
+  await pop('Loop').getByRole('button', { name: 'To bar: one less' }).click();
+  await pop('Loop').getByRole('spinbutton', { name: 'From bar' }).fill('4');
+  await page.keyboard.press('Enter');
+  expect(await app(page, (a) => [a.loop.firstBar, a.loop.lastBar, a.loop.enabled])).toEqual([3, 4, true]);
+  await pop('Loop').getByRole('button', { name: 'Whole Verse 1' }).click();
+  expect(await app(page, (a) => [a.loop.firstBar, a.loop.lastBar])).toEqual([2, 5]);
+  await pop('Loop').getByRole('switch', { name: 'Count in before each pass' }).click();
+  expect(await app(page, (a) => a.countsEachPass)).toBe(true);
+  // Another button takes its place; Esc gives the focus back.
+  const speed = dock(page).getByRole('button', { name: /^Speed, / });
+  await speed.click();
+  await expect(pop('Loop')).toHaveCount(0);
+  await pop('Speed').getByRole('button', { name: '70 %' }).click();
+  await expect(pop('Speed').getByRole('spinbutton', { name: 'Beats a minute' })).toHaveValue('83 BPM');
+  await pop('Speed').getByRole('spinbutton', { name: 'Beats a minute' }).fill('59');
+  await page.keyboard.press('Enter');
+  expect(await app(page, (a) => a.speed)).toBeCloseTo(0.5);
+  await page.keyboard.press('Escape');
+  await expect(pop('Speed')).toHaveCount(0);
+  await expect(speed).toBeFocused();
+
+  await dock(page)
+    .getByRole('button', { name: /^Trainer/ })
+    .press('Enter');
+  const on = pop('Trainer').getByRole('switch', { name: 'Trainer' });
+  await expect(on).toBeFocused();
+  await pop('Trainer').getByRole('spinbutton', { name: 'Go up' }).fill('10');
+  await on.click();
+  expect(await app(page, (a) => [!!a.trainer, a.trainerCfg.step])).toEqual([true, 0.1]);
+  await pop('Trainer').getByRole('switch', { name: 'Ask me how each pass went' }).click();
+  await expect(pop('Trainer')).not.toContainText('good pass');
+  await pop('Trainer').getByText('More', { exact: true }).click();
+  await expect(pop('Trainer').getByRole('combobox', { name: 'After a bad pass' })).toBeVisible();
+});
+
+test('menus and pop-ups stay inside a 1024 × 640 window', async ({ page }) => {
+  await open(page, 1024);
+  await page.setViewportSize({ width: 1024, height: 640 });
+  await app(page, (a) => a.loopSection(1, true));
+  const inside = async (what: string) => {
+    const box = page.locator('[role="menu"], .pop').first();
+    await expect(box, what).toBeVisible();
+    await expect(box, what).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('Escape');
+    await expect(box, what).toHaveCount(0);
+  };
+  for (const name of [
+    /^Harbour Lights/,
+    /the part you play$/,
+    'Share',
+    'Choose the track to edit',
+    /score view$/,
+    /^Verse 1 /,
+    /^Speed, /,
+    /^Trainer/,
+  ]) {
+    await page.getByRole('button', { name }).first().click();
+    await inside(String(name));
+  }
+  // At the edges of the tab.
+  const tab = (await page.locator('#score').boundingBox())!;
+  const bars = await page.evaluate(() => {
+    const p = (window as any).fretline.player;
+    return [2, 6].map((i) => p.barBounds(i).bar as { x: number; y: number; w: number; h: number });
+  });
+  for (const b of bars) {
+    await page.mouse.click(tab.x + b.x + b.w - 6, tab.y + b.y + b.h / 2, { button: 'right' });
+    await inside('a bar');
+  }
 });

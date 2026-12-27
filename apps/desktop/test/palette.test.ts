@@ -3,8 +3,8 @@ import { ACTION_ICONS, groupOf, rankPalette, type PaletteItem } from '../src/pal
 import { ACTION_LABELS, OLD_LABELS, type Action } from '../src/shortcuts/shortcuts.ts';
 
 const items: PaletteItem[] = [
-  { kind: 'section', id: 0, label: 'Riff ×4', also: 'bar 1' },
-  { kind: 'section', id: 1, label: 'Chorus', also: 'bar 9' },
+  { kind: 'section', color: 'var(--part-none)', id: 0, label: 'Riff ×4', also: 'bar 1' },
+  { kind: 'section', color: 'var(--part-none)', id: 1, label: 'Chorus', also: 'bar 9' },
   { kind: 'song', id: 's1', label: 'Low Tide Chug' },
   { kind: 'song', id: 's2', label: 'Seven Locks' },
   { kind: 'action', id: 'metronome', label: 'Click', hint: 'M', also: 'metronome' },
@@ -26,9 +26,9 @@ describe('search ranking', () => {
     expect(rankPalette('loop', items)[0]).toMatchObject({ kind: 'section' });
     expect(ids('chorus')).toEqual([1]);
   });
-  test('a group with the word as typed comes before one with scattered letters', () => {
+  test('scattered letters don’t count when the word is there as typed', () => {
     const song: PaletteItem = { kind: 'song', id: 'far', label: 'Move Every Tired Rusty Old Nail Or Metal Edge' };
-    expect(ids('metronome', [song, ...items])).toEqual(['metronome', 'far']);
+    expect(ids('metronome', [song, ...items])).toEqual(['metronome']);
   });
   test('fuzzy subsequence finds songs; misses are dropped', () => {
     expect(ids('svnlk')).toEqual(['s2']);

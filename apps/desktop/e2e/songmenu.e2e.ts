@@ -27,11 +27,13 @@ test('opens the same menu as right-click, and is clear of the rest of the row', 
   const button = more(page, TITLE);
   await row(page, TITLE).click({ button: 'right' });
   const fromRightClick = await items(page);
-  expect(fromRightClick).toContain('Export…');
+  expect(fromRightClick.join()).toContain('Export');
   await page.keyboard.press('Escape');
   await button.click();
   expect(await items(page)).toEqual(fromRightClick);
-  await menu(page).getByRole('menuitem', { name: 'Export…' }).click();
+  await menu(page)
+    .getByRole('menuitem', { name: /^Export/ })
+    .click();
   await expect(page.getByRole('dialog')).toContainText('Guitar Pro');
   await page.keyboard.press('Escape');
 
@@ -49,7 +51,7 @@ test('works from the keyboard and gives focus back', async ({ page }) => {
   const button = more(page, TITLE);
   await button.focus();
   await page.keyboard.press('Enter');
-  await expect(menu(page).getByRole('menuitem', { name: 'Open' })).toBeFocused();
+  await expect(menu(page).getByRole('menuitem', { name: 'Song info' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(menu(page)).toHaveCount(0);
   await expect(button).toBeFocused();
@@ -76,7 +78,9 @@ test.describe('on a phone', () => {
     const open = (await menu(page).boundingBox())!;
     expect(open.x).toBeGreaterThanOrEqual(0);
     expect(open.x + open.width).toBeLessThanOrEqual(390);
-    await menu(page).getByRole('menuitem', { name: 'Export…' }).tap();
+    await menu(page)
+      .getByRole('menuitem', { name: /^Export/ })
+      .tap();
     await expect(page.getByRole('dialog')).toContainText('Guitar Pro');
   });
 });

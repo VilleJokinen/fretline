@@ -24,7 +24,7 @@
 | 20 | [Tab editor usability review](20-tab-editor-usability.md) | How intuitive the editor is vs Guitar Pro, MuseScore, Soundslice, Songsterr; ranked fixes and mockups |
 | 21 | [Automatic harmony writing (research)](21-harmony-writing.md) | Harmony lines vs backing parts, what's deterministic vs Claude, inputs needed, other tools, ranked plan |
 | 22 | [Shared projects (plan)](22-shared-projects.md) | A band (and Claude) editing the same songs Google-Docs style: keyed song model, server-ordered ops, Cloudflare sync server, undo/history, costs, privacy, milestones L0–L5 |
-| 23 | [Context menus (proposal)](23-context-menus.md) | Right-click menus per area (library, score/bars, sections, tracks, takes), existing commands they map to, keyboard/touch/a11y rules, web parity, slices CM0–CM6 |
+| 23 | [Menus](23-context-menus.md) | What each menu has and where it opens, the rules they follow, and the original proposal for the right-click menus |
 | 25 | [Licensing audit](25-licensing.md) | Can Fretline be sold: own licence, every dependency, assets, ML models, alphaTab/SpessaSynth, paid-distribution options, what to fix |
 | 26 | [Backing tracks](26-backing-tracks.md) | Importing your own audio and lining it up with the tab: model, milestones B0–B7, decode route (B0 spike results) |
 | 27 | [Play, Edit and Tracks](27-play-edit-tracks.md) | Plan: separate Play / Edit / Tracks modes, Edit track dropdown, takes and backing audio in one Tracks view (not built) |

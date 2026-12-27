@@ -123,7 +123,7 @@ await shot(page, 'takes');
 
 // 4. Edit: the guitar part of the imported song.
 await page.getByRole('tab', { name: 'Play', exact: true }).click();
-await page.getByRole('tab', { name: /^Edit/ }).click();
+await page.getByRole('button', { name: 'Choose the track to edit' }).click();
 await page.getByRole('menuitemradio').first().click();
 await page.waitForTimeout(1000);
 await page.keyboard.press('ArrowRight');

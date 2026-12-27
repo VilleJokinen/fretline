@@ -2878,9 +2878,18 @@ export class App {
     const keep = { ...patch };
     const here: { start?: number; target?: number; step?: number } = {};
     const { startPercent, targetPercent, step } = patch;
-    if (startPercent !== undefined && own?.startTempo) ((here.start = startPercent / 100), delete keep.startPercent);
-    if (targetPercent !== undefined && own?.targetTempo) ((here.target = targetPercent / 100), delete keep.targetPercent);
-    if (step !== undefined && own?.stepPercent) ((here.step = step / 100), delete keep.step);
+    if (startPercent !== undefined && own?.startTempo) {
+      here.start = startPercent / 100;
+      delete keep.startPercent;
+    }
+    if (targetPercent !== undefined && own?.targetTempo) {
+      here.target = targetPercent / 100;
+      delete keep.targetPercent;
+    }
+    if (step !== undefined && own?.stepPercent) {
+      here.step = step / 100;
+      delete keep.step;
+    }
     this.trainerOwn = { ...this.trainerOwn, ...here };
     this.updateSettings((s) => Object.assign(s.practice.trainer, keep));
     this.replanTrainer(startPercent !== undefined);
@@ -4818,10 +4827,9 @@ export class App {
       bar = times.reduce((a, b) => (Math.abs(b - this.bar) < Math.abs(a - this.bar) ? b : a));
     }
     const si = tl.bars[bar]?.sectionIndex ?? -1;
-    const color = this.partColors[si];
     const items = playBarMenu({
       bar,
-      part: si >= 0 ? { name: sectionLabel(tl, si), color: color ? `var(${partVar(color)})` : 'var(--part-none)' } : null,
+      part: si >= 0 ? { name: sectionLabel(tl, si), color: `var(${partVar(this.partColors[si])})` } : null,
       key: (a) => keyLabel(this, a),
       playFrom: () => {
         this.seekBar(bar);
@@ -4837,7 +4845,7 @@ export class App {
       edit: this.settings.display.tabEditor
         ? () => this.editFrom(bar, pt ? this.player?.hitTest(pt.x, pt.y)?.trackIndex : undefined)
         : undefined,
-      editBlocker: this.editBlocker ? (this.smallScreen ? 'needs a tablet or a computer' : 'this song can’t be edited now') : undefined,
+      editBlocker: this.editBlocker ? (this.smallScreen ? 'needs a larger screen' : 'this song can’t be edited now') : undefined,
       note:
         this.current?.source === 'shared'
           ? () => {

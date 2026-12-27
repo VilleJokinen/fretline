@@ -18,7 +18,7 @@
   });
 </script>
 
-<Popup title="Speed" {opener} {onclose} width={312}>
+<Popup title="Speed" {opener} {onclose} width={320}>
   <div class="steps" role="group" aria-label="Steps">
     {#each [50, 60, 70, 80, 90, 100] as p (p)}
       <Button size="small" kind={p === percent ? 'main' : 'quiet'} aria-pressed={p === percent} aria-label="{p} %" onclick={() => app.setSpeed(p / 100)}>{p}</Button>
@@ -40,7 +40,7 @@
       <NumberField
         label="Beats a minute"
         unit="BPM"
-        width={98}
+        width={92}
         min={Math.ceil(tempo * SPEED_RANGE[0])}
         max={Math.floor(tempo * SPEED_RANGE[1])}
         value={Math.round(tempo * app.speed)}

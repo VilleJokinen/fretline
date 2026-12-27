@@ -217,7 +217,7 @@ test('flags keep off the bend labels and off each other, and the box holds the n
 
 test('the keyboard focus on the map is a ring inside the block, and the loop button says which bars are picked', async ({ page }) => {
   await openHarbourLights(page);
-  const loop = page.getByTitle(/^Toggle loop/);
+  const loop = page.locator('button.loop');
   await app(page, 'a.setLoop(3, 5, false);');
   await expect(loop).toHaveText(/Loop\s*Bars 4–6/i);
   await app(page, 'a.setLoop(2, 5, false);');
@@ -242,7 +242,7 @@ test('a part has the same name and colour on the map, its flag, the loop button 
   expect(await fill(page, '.flag', 2)).toBe(coral);
 
   await page.getByRole('button', { name: /^Pick Verse 1, bars 3–6/ }).click();
-  const loop = page.getByTitle(/^Toggle loop/);
+  const loop = page.locator('button.loop');
   await expect(loop).toHaveText(/Loop\s*Verse 1/);
   await loop.click();
   await expect(loop).toHaveText(/Verse 1\s*Looping bars 3–6/);
@@ -301,7 +301,7 @@ test('a song without parts is one grey block with bar numbers, and its loop is i
   await expect(page.locator('.flag')).toHaveCount(0);
   await page.getByRole('button', { name: 'Pick the whole song, bars 1–10' }).click();
   await app(page, 'a.toggleLoop();');
-  await expect(page.getByTitle(/^Toggle loop/)).toHaveText(/Bars 1–10/);
+  await expect(page.locator('button.loop')).toHaveText(/Bars 1–10/);
   expect(await fill(page, 'button.loop')).toBe(await css(page, '--ink'));
 });
 

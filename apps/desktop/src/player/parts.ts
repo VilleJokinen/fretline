@@ -50,6 +50,9 @@ export const othersOf = <T extends PartTrack>(tracks: readonly T[], kind: PartKi
 
 export function showToo(tracks: readonly PartTrack[], which: readonly PartTrack[], on: boolean): Parts {
   const shown = new Set(tracks.filter((t) => t.shown).map((t) => t.index));
-  for (const t of which) on ? shown.add(t.index) : shown.delete(t.index);
+  for (const t of which) {
+    if (on) shown.add(t.index);
+    else shown.delete(t.index);
+  }
   return { mine: new Set(tracks.filter((t) => t.mine).map((t) => t.index)), shown };
 }

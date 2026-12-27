@@ -1,6 +1,7 @@
 // When something goes wrong, the message says what to do next, and doing it works.
 import { expect, test, type Page } from '@playwright/test';
 import { join } from 'node:path';
+import { openSettings } from './modes.ts';
 import * as songs from './songs.ts';
 
 const FIXTURES = join(import.meta.dirname, '../../../packages/fixtures');
@@ -35,7 +36,7 @@ test('a dialog that fails to load says so and opens after a reload', async ({ pa
   await page.route(/SettingsDialog-.*\.js/, (route) => (offline ? route.abort() : route.continue()));
   await songs.start(page);
   await ready(page);
-  await page.getByRole('button', { name: 'Settings' }).click();
+  await openSettings(page);
   const toast = page.locator('.toast');
   await expect(toast).toContainText('Couldn’t open that');
   offline = false;
@@ -43,7 +44,7 @@ test('a dialog that fails to load says so and opens after a reload', async ({ pa
   await toast.getByRole('button', { name: 'Reload' }).click();
   await loaded;
   await page.waitForFunction(() => !!(window as any).fretline?.score);
-  await page.getByRole('button', { name: 'Settings' }).click();
+  await openSettings(page);
   await expect(page.getByRole('navigation', { name: 'Settings sections' })).toBeVisible();
 });
 

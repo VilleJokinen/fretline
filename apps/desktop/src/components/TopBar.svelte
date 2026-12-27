@@ -123,7 +123,7 @@
     </h1>
   {/if}
   {#if part && !phone}
-    <button class="part" aria-label="{part.name}{part.tuning && `, ${part.tuning}`}: the part you play" {@attach menuButton(app.contextMenu, 'You play', () => partItems(app))}>
+    <button class={['part', { editing: app.editing }]} aria-label="{part.name}{part.tuning && `, ${part.tuning}`}: the part you play" {@attach menuButton(app.contextMenu, 'You play', () => partItems(app))}>
       <part.icon size={17} /><span class="track">{part.name}</span>{#if part.tuning}<span class="tuning">{part.tuning}</span>{/if}<CaretDown size={10} />
     </button>
   {/if}
@@ -299,10 +299,11 @@
   /* The part you play. */
   .topbar > .part {
     display: flex;
-    flex: 0 1 auto;
+    /* It gives way before the song's name does, its tuning first. */
+    flex: 0 1000 auto;
     align-items: center;
     gap: 8px;
-    min-width: 0;
+    min-width: 88px;
     height: 36px;
     margin-left: 4px;
     padding: 0 12px;
@@ -314,8 +315,14 @@
     text-overflow: ellipsis;
   }
   .tuning {
+    flex: 0 1000 auto;
+    min-width: 0;
+    overflow: hidden;
     color: var(--dim);
     font-weight: 500;
+  }
+  .part :global(.icon) {
+    flex: none;
   }
   .edit .which {
     max-width: 120px;
@@ -351,7 +358,7 @@
       padding: 0 9px;
     }
   }
-  @media (max-width: 1099px) {
+  @media (max-width: 959px) {
     .tuning {
       display: none;
     }
@@ -375,6 +382,10 @@
     .name {
       padding: 0 5px;
     }
+    /* The Edit tab says the track. */
+    .topbar > .part.editing {
+      display: none;
+    }
     .edit .which {
       max-width: 80px;
     }
@@ -386,6 +397,10 @@
     .track,
     .edit .which {
       display: none;
+    }
+    .topbar > .part {
+      min-width: 0;
+      padding: 0 8px;
     }
   }
   @media (pointer: coarse) {

@@ -242,19 +242,21 @@ const opened = (button: string | RegExp, line?: string | RegExp) => async (page:
   await page.getByRole('button', { name: button }).first().click();
   if (line) await page.getByRole('menu').getByText(line).first().hover();
 };
-/** Right-click on bar 8, in the chorus. */
-async function onBar(page: Page): Promise<void> {
+/** Right-click on a bar of the first chorus: bar 8, or the one that is seen in a small window. */
+const onBar = (bar: number) => async (page: Page) => {
   await target(page);
-  const at = await page.evaluate(() => {
+  const at = await page.evaluate((bar) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const a = (window as any).fretline;
-    const b = a.player.barBounds(7).bar;
-    const s = document.querySelector('#score')!.getBoundingClientRect();
+    const b = a.player.barBounds(bar - 1).bar;
+    const s = document.querySelector('.scroller .host')!.getBoundingClientRect();
     return { x: s.left + b.x + b.w / 3, y: s.top + b.y + b.h / 2 };
-  });
+  }, bar);
   await page.mouse.click(at.x, at.y, { button: 'right' });
   await page.getByRole('menu').getByText('Loop this bar').hover();
-}
+};
 async function search(page: Page): Promise<void> {
+  await until(page, 'a.summaries.settled');
   await target(page);
   await app(page, 'a.paletteOpen = true;');
   await page.getByRole('dialog', { name: 'Command palette' }).getByRole('combobox').fill('ch');
@@ -264,7 +266,7 @@ const menus: [string, (page: Page) => Promise<unknown>][] = [
   ['part', opened(/the part you play$/)],
   ['edit', opened('Choose the track to edit')],
   ['view', opened(/score view$/)],
-  ['bar', onBar],
+  ['bar', onBar(8)],
   ['loop', opened(/^Verse 1/)],
   ['speed', opened(/^Speed, /)],
   ['trainer', opened(/^Trainer/)],
@@ -272,12 +274,26 @@ const menus: [string, (page: Page) => Promise<unknown>][] = [
 ];
 for (const [name, steps] of menus) {
   add(`06b-${name}`, then(steps));
-  if (['song', 'bar', 'loop', 'trainer', 'search'].includes(name)) add(`06b-small-${name}`, then(steps, { options: SMALL }));
+  if (['song', 'loop', 'trainer', 'search'].includes(name)) add(`06b-small-${name}`, then(steps, { options: SMALL }));
 }
+add('06b-small-bar', then(onBar(7), { options: SMALL }));
 add('06b-light-song', then(opened(/^Harbour Lights/, 'Tracks and tuning'), { options: LIGHT }));
 add('06b-light-trainer', then(opened(/^Trainer/), { options: LIGHT }));
 add('06b-light-search', then(search, { options: LIGHT }));
-add('06b-phone-song', then(opened(/^Harbour Lights/), { options: PHONE }));
+add(
+  '06b-phone-song',
+  then((page) => page.getByRole('button', { name: 'More actions for Harbour Lights' }).click(), { page: 'songs', options: PHONE }),
+);
+add(
+  '06b-phone-part',
+  then(
+    async (page) => {
+      await page.getByRole('button', { name: /^More/ }).first().click();
+      await page.getByRole('button', { name: /^You play/ }).click();
+    },
+    { options: PHONE },
+  ),
+);
 add('06b-phone-loop', then(opened(/^Verse 1/), { options: PHONE }));
 add('06b-phone-speed', then(opened(/^Speed, /), { options: PHONE }));
 add(

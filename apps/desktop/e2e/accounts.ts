@@ -2,6 +2,7 @@
 // signing in with the code from its dev mail log (e2e/sync.ts).
 import { expect, type Browser, type Page } from '@playwright/test';
 import { clearRateLimits, lastCode, SYNC_URL } from './sync.ts';
+import { openSettings as settings } from './modes.ts';
 import * as songs from './songs.ts';
 
 /** Run `f` on the page's `window.fretline` (the App). `f` is sent as source: it can't use outer variables. */
@@ -23,7 +24,7 @@ export async function device(browser: Browser, name: string): Promise<Page> {
 }
 
 export async function openSettings(p: Page, section: string) {
-  await p.getByRole('button', { name: 'Settings' }).click();
+  await settings(p);
   const dialog = p.locator('dialog[open]');
   await dialog.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: section, exact: true }).click();
   return dialog;
@@ -46,7 +47,7 @@ export async function signIn(p: Page, email: string) {
 
 /** Make a song shared through the Start a band dialog (signed in, with Bands), and be in it. */
 export async function shareSong(p: Page, title: string) {
-  await songs.menu(p, title, 'Make shared');
+  await songs.menu(p, title, 'With your band');
   await p.locator('dialog[open]').getByRole('button', { name: 'Share and get invite link' }).click();
   await songs.toSong(p);
 }

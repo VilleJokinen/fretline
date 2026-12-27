@@ -36,8 +36,7 @@
     const editing = app.editing && inSong;
     const tl = app.score && inSong ? app.timeline : null;
     tl?.sections.forEach((s, i) => {
-      const color = app.partColors[i];
-      out.push({ kind: 'section', id: i, label: sectionLabel(tl, i), color: color ? `var(${partVar(color)})` : undefined, also: `bar ${s.firstBar + 1}` });
+      out.push({ kind: 'section', id: i, label: sectionLabel(tl, i), color: `var(${partVar(app.partColors[i])})`, also: `bar ${s.firstBar + 1}` });
     });
     for (const e of app.listed) if (!inSong || e.id !== app.current?.id) out.push({ kind: 'song', id: e.id, label: e.title, hint: e.artist, also: 'open' });
     if (editing)
@@ -139,7 +138,7 @@
         onmousemove={() => (active = i)}
       >
         <Icon size={18} />
-        {#if r.kind === 'section'}<span class="label">Loop <Tag color={r.color ?? 'var(--part-none)'}>{r.label}</Tag></span>
+        {#if r.kind === 'section'}<span class="label">Loop <Tag color={r.color}>{r.label}</Tag></span>
         {:else}<span class="label">{r.label}{#if r.kind === 'song' && r.hint}<span class="artist">{r.hint}</span>{/if}</span>{/if}
         {#if summary}<span class="map" aria-hidden="true"><MiniMap parts={shapeOf(summary)} /></span>
         {:else if r.kind !== 'song' && r.hint}<span class="hint">{r.hint.replace(/\+(?=.)/g, ' ')}</span>
@@ -156,6 +155,7 @@
     margin-top: min(92px, 10vh);
     padding: 8px;
     border-radius: 16px;
+    background: var(--raise);
   }
   .query {
     display: flex;
@@ -227,6 +227,9 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .label :global(.tag) {
+    margin-left: 7px;
   }
   .artist {
     margin-left: 11px;

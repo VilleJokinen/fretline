@@ -3,6 +3,7 @@ import { PRODUCT_NAME } from '../../../product-name.ts';
 import { SUPPORT_EMAIL } from '../../../support-address.ts';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { openSettings } from './modes.ts';
 import * as songs from './songs.ts';
 
 const FIXTURES = join(import.meta.dirname, '../../../packages/fixtures');
@@ -150,7 +151,7 @@ test('plays, pauses and stops', async ({ page }) => {
   await expect.poll(() => page.evaluate(() => (window as any).fretline.currentTick()), { timeout: 10_000 }).toBeGreaterThan(0);
   await page.keyboard.press('Space');
   await expect.poll(async () => (await state(page)).playing).toBe(false);
-  await page.getByTitle(/^Back to the start/).click();
+  await page.getByRole('button', { name: 'Back to the start' }).click();
   await expect.poll(async () => (await state(page)).bar).toBe(0);
 });
 
@@ -168,8 +169,8 @@ test('speed and zoom controls', async ({ page }) => {
 test('loop needs a selected range first, then toggles', async ({ page }) => {
   await openSong(page, 'Glass Harbor');
   await page.evaluate(() => (window as any).fretline.clearLoop());
-  const loop = page.getByTitle(/^Toggle loop/);
-  await loop.click();
+  const loop = page.locator('button.loop');
+  await page.keyboard.press('l');
   // Nothing selected: looping doesn't start, a hint says what to do.
   await expect(page.getByText(/Pick bars to loop first/)).toBeVisible();
   expect(await page.evaluate(() => (window as any).fretline.loop)).toBeNull();
@@ -181,7 +182,8 @@ test('loop needs a selected range first, then toggles', async ({ page }) => {
   expect(await page.evaluate(() => (window as any).fretline.loop.enabled)).toBe(false);
   await loop.click();
   await expect.poll(() => loop.evaluate((b) => b.classList.contains('on'))).toBe(true);
-  await loop.click();
+  // The press that turns it on opens its pop-up too, which has the switch.
+  await page.getByRole('dialog', { name: 'Loop' }).getByRole('switch', { name: 'Loop' }).click();
   await expect.poll(() => loop.evaluate((b) => b.classList.contains('on'))).toBe(false);
 });
 
@@ -190,7 +192,7 @@ for (const width of [1400, 1100]) {
     await page.setViewportSize({ width, height: 800 });
     await openSong(page, 'Glass Harbor');
     await page.evaluate(() => (window as any).fretline.clearLoop());
-    const loop = page.getByTitle(/^Toggle loop/);
+    const loop = page.locator('button.loop');
     const slower = page.getByRole('button', { name: 'Slower' });
     const before = [(await loop.boundingBox())!.width, (await slower.boundingBox())!.x];
     await page
@@ -245,7 +247,7 @@ test('the tag dropdown filters the list and the chip clears it', async ({ page }
 });
 
 test('settings dialog switches theme and persists it across reload', async ({ page }) => {
-  await page.getByRole('button', { name: 'Settings' }).click();
+  await openSettings(page);
   const dialog = page.locator('dialog', { has: page.getByRole('heading', { name: 'Settings' }) });
   await expect(dialog).toBeVisible();
   await dialog.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'Light' }).click();
@@ -258,7 +260,7 @@ test('settings dialog switches theme and persists it across reload', async ({ pa
 
 test('every settings section fits the dialog at the minimum window size', async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 640 });
-  await page.getByRole('button', { name: 'Settings' }).click();
+  await openSettings(page);
   const dialog = page.locator('dialog[open]');
   const nav = dialog.getByRole('navigation', { name: 'Settings sections' });
   // The dialog's code loads on the first click, and allTextContents() doesn't wait.
@@ -286,13 +288,13 @@ test('every settings section fits the dialog at the minimum window size', async 
   }
   // The dialog reopens on the section used last.
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Settings' }).click();
+  await openSettings(page);
   await expect(dialog.getByRole('heading', { level: 3 })).toHaveText(names.at(-1)!.trim());
 });
 
 test('stats panel opens and closes', async ({ page }) => {
   await openSong(page, 'Minimal');
-  await page.getByTitle(/^Progress/).click();
+  await page.getByRole('button', { name: /^Progress/ }).click();
   const panel = page.getByRole('complementary', { name: 'Practice stats' });
   await expect(panel).toBeVisible();
   await panel.getByRole('button', { name: 'Close' }).click();
@@ -572,7 +574,7 @@ test('adds a SoundFont in settings, plays with it, and goes back to the built-in
   const errors = watchErrors(page);
   const sonivox = readFileSync(join(import.meta.dirname, '../public/soundfont/sonivox.sf2'));
   await openSong(page, 'Glass Harbor');
-  await page.getByRole('button', { name: 'Settings' }).click();
+  await openSettings(page);
   await page.getByRole('button', { name: 'Audio', exact: true }).click();
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Add a SoundFont…' }).click();
@@ -585,7 +587,7 @@ test('adds a SoundFont in settings, plays with it, and goes back to the built-in
   await page.keyboard.press('Space');
   await expect.poll(async () => (await state(page)).playing).toBe(true);
   await page.keyboard.press('Space');
-  await page.getByRole('button', { name: 'Settings' }).click();
+  await openSettings(page);
   await sounds.getByRole('radio', { name: /Built-in/ }).check();
   await expect.poll(() => page.evaluate(() => (window as any).fretline.settings.audio.soundFont)).toBe('default');
   await expect.poll(ready, { timeout: 15_000 }).toBe(true);
@@ -595,7 +597,9 @@ test('adds a SoundFont in settings, plays with it, and goes back to the built-in
 test('the reverb setting routes playback through the reverb bus', async ({ page }) => {
   const errors = watchErrors(page);
   await openSong(page, 'Glass Harbor');
-  await page.getByRole('button', { name: 'Settings' }).click();
+  // Until the sounds are there Space only says so.
+  await expect.poll(() => page.evaluate(() => (window as any).fretline.soundFontReady), { timeout: 15_000 }).toBe(true);
+  await openSettings(page);
   await page.getByRole('button', { name: 'Audio', exact: true }).click();
   await page.getByRole('slider', { name: 'Reverb' }).fill('0.5');
   await expect.poll(() => page.evaluate(() => (window as any).fretline.settings.audio.reverb)).toBe(0.5);
@@ -635,9 +639,9 @@ test.describe('context menus', () => {
     await r.click({ button: 'right' });
     await expect(menu(page)).toBeVisible();
     await expect(menu(page)).toHaveAttribute('aria-label', 'Zz Menu Song');
-    await expect(menu(page).getByRole('menuitem', { name: 'Open' })).toBeFocused();
+    await expect(menu(page).getByRole('menuitem', { name: 'Song info' })).toBeFocused();
     await page.keyboard.press('ArrowDown');
-    await expect(menu(page).getByRole('menuitem', { name: 'Rename…' })).toBeFocused();
+    await expect(menu(page).getByRole('menuitem', { name: 'Rename' })).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(menu(page)).toHaveCount(0);
     await expect(songs.opener(page, 'Zz Menu Song')).toBeFocused();
@@ -651,7 +655,7 @@ test.describe('context menus', () => {
     await songs.show(page);
     await songs.opener(page, 'Zz Key Menu').focus();
     await page.keyboard.press('ContextMenu');
-    await menu(page).getByRole('menuitem', { name: 'Rename…' }).click();
+    await menu(page).getByRole('menuitem', { name: 'Rename' }).click();
     await page.getByRole('textbox', { name: 'New title for Zz Key Menu' }).fill('Zz Keyed');
     await page.keyboard.press('Enter');
     await expect(row(page, 'Zz Keyed')).toBeVisible();
@@ -680,7 +684,7 @@ test.describe('context menus', () => {
     song.meta.title = 'Zz Tag Me';
     await importFile(page, 'tagme.json', JSON.stringify(song));
     await expect.poll(async () => (await state(page)).title).toBe('Zz Tag Me');
-    await songs.menu(page, 'Zz Tag Me', 'Edit tags…');
+    await songs.menu(page, 'Zz Tag Me', 'Tags');
     await page.getByRole('dialog').getByRole('combobox').fill('Zz Riff, zz-slow');
     await page.keyboard.press('Enter');
     await expect

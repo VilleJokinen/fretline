@@ -129,6 +129,9 @@
     text-align: right;
     white-space: normal;
   }
+  .words:has(+ .why) {
+    flex-shrink: 0;
+  }
   .tick {
     display: grid;
     flex: none;
@@ -145,6 +148,9 @@
     margin-left: auto;
     border: 2px solid var(--field);
     border-radius: 12px;
+  }
+  .end + .sw {
+    margin-left: 0;
   }
   .sw::after {
     content: '';

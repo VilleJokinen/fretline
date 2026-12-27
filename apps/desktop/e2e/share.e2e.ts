@@ -76,7 +76,8 @@ async function songWithTake(page: Page) {
 }
 
 async function share(page: Page, includeTakes: boolean): Promise<Buffer> {
-  await songs.menu(page, 'Share E2E', 'Share as .fretline…');
+  await songs.menu(page, 'Share E2E', 'Share');
+  await page.getByRole('menuitem', { name: 'As a file' }).click();
   const dialog = page.getByRole('dialog', { name: /Share/ });
   // The active take is ticked by default; "None" leaves it out.
   const box = dialog.getByRole('checkbox');

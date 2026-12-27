@@ -21,7 +21,7 @@ If you use Claude Code, skip to [Claude Code](#claude-code-instead-of-claude-des
 
 Start Claude Desktop and sign in first. A Claude Desktop that has never been started, or is still on its sign-in screen, can drop the extension without showing anything.
 
-1. In Fretline, click the **gear icon** in the top bar to open **Settings**.
+1. In Fretline, press **Settings** at the bottom of the song list. In a song it is in the menu under the song's name.
 2. Click **Claude** in the sidebar, then **Install in Claude Desktop**. Fretline saves the Fretline extension (`fretline.mcpb`, under 1 MB) to your **Downloads** folder and hands it to Claude Desktop.
 3. Claude Desktop shows an install dialog for the extension. Confirm it. Nothing else needs installing; Claude Desktop runs the extension with its own Node.js.
 4. If no dialog appears, install the file by hand: in Fretline click **Show in folder** to find `fretline.mcpb`, then in Claude Desktop open **Settings → Extensions** (newer versions: **Settings → Desktop app**, **Manage** next to Extensions), click **Advanced settings**, then **Install Extension…** and pick the file.
@@ -56,7 +56,7 @@ The built-in sounds are small (1.3 MB) and thin. The optional sound pack is Gene
 
 Fretline offers it in a line at the top once you have played a song. Or, at any time:
 
-1. Open **Settings** (gear icon) and click **Audio** in the sidebar.
+1. Open **Settings** and click **Audio** in the sidebar.
 2. Under **Sounds**, click **Download better sounds**. Wait for the percentage to reach 100. The app verifies the file before using it and selects it in the **Sounds** list automatically.
 3. Press play on any song. Sounds load for a few seconds the first time.
 

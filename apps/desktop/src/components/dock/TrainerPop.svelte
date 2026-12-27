@@ -25,7 +25,7 @@
   }
 </script>
 
-<Popup title="Trainer" {opener} {onclose} width={332}>
+<Popup title="Trainer" {opener} {onclose} width={320}>
   {#snippet head()}
     <Switch
       aria-label="Trainer"
@@ -38,12 +38,12 @@
   {#if !canStart && !app.trainer}<p class="why" id="{id}-why">It runs on a loop: turn one on first.</p>{/if}
   <div class="say">
     Start at
-    <NumberField label="Start at" unit="%" width={66} min={TRAINER_PERCENT_RANGE[0]} max={TRAINER_PERCENT_RANGE[1]} step={5} value={p100(plan.start)} onchange={(v) => app.setTrainer({ startPercent: v })} />, go up
-    <NumberField label="Go up" unit="%" width={56} min={TRAINER_STEP_RANGE[0]} max={TRAINER_STEP_RANGE[1]} value={p100(plan.step)} onchange={(v) => app.setTrainer({ step: v })} />
+    <NumberField label="Start at" unit="%" width={54} min={TRAINER_PERCENT_RANGE[0]} max={TRAINER_PERCENT_RANGE[1]} step={5} value={p100(plan.start)} onchange={(v) => app.setTrainer({ startPercent: v })} />, go up
+    <NumberField label="Go up" unit="%" width={46} min={TRAINER_STEP_RANGE[0]} max={TRAINER_STEP_RANGE[1]} value={p100(plan.step)} onchange={(v) => app.setTrainer({ step: v })} />
     after
-    <NumberField label="After how many passes" width={42} min={TRAINER_N_RANGE[0]} max={TRAINER_N_RANGE[1]} value={n} onchange={passes} />
+    <NumberField label="After how many passes" width={30} min={TRAINER_N_RANGE[0]} max={TRAINER_N_RANGE[1]} value={n} onchange={passes} />
     {plan.advance === 'afterNGood' ? 'good ' : ''}{n === 1 ? 'pass' : 'passes'}, stop at
-    <span class="last"><NumberField label="Stop at" unit="%" width={70} min={TRAINER_PERCENT_RANGE[0]} max={TRAINER_PERCENT_RANGE[1]} step={5} value={p100(plan.target)} onchange={(v) => app.setTrainer({ targetPercent: v })} />.</span>
+    <span class="last"><NumberField label="Stop at" unit="%" width={60} min={TRAINER_PERCENT_RANGE[0]} max={TRAINER_PERCENT_RANGE[1]} step={5} value={p100(plan.target)} onchange={(v) => app.setTrainer({ targetPercent: v })} />.</span>
   </div>
   <div class="ask"><Switch checked={grading} onchange={ask}>Ask me how each pass went</Switch></div>
   <details>
@@ -92,7 +92,8 @@
     margin: 0 2px;
   }
   .say :global(input) {
-    padding: 0 8px;
+    padding: 0;
+    text-align: center;
   }
   .last {
     white-space: nowrap;

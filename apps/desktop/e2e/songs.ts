@@ -65,19 +65,24 @@ export async function importFile(page: Page, file: Parameters<Locator['setInputF
   await (await chooser).setFiles(file);
 }
 
-/** Open a song's menu with its ⋯ button, and pick `item` when it is given. */
+/** Open a song's menu with its ⋯ button, and pick `item` when it is given. The band is under Share. */
 export async function menu(page: Page, title: string, item?: string): Promise<void> {
   await find(page, title);
   await list(page)
     .getByRole('button', { name: `More actions for ${title}`, exact: true })
     .first()
     .click();
-  if (item) await page.getByRole('menu').getByRole('menuitem', { name: item, exact: true }).click();
+  if (item === 'With your band') await page.getByRole('menuitem', { name: 'Share' }).click();
+  if (item)
+    await page
+      .getByRole('menu')
+      .getByRole('menuitem', { name: new RegExp(`^${item}`) })
+      .click();
 }
 
 /** Rename a song in its row. */
 export async function rename(page: Page, from: string, to: string): Promise<void> {
-  await menu(page, from, 'Rename…');
+  await menu(page, from, 'Rename');
   await list(page)
     .getByRole('textbox', { name: `New title for ${from}` })
     .fill(to);

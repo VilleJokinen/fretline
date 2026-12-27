@@ -9,7 +9,7 @@ export function libraryMenuHost(app: App, startRename: (e: SongEntry) => void, h
     key: (a) => keyLabel(app, a),
     songInfo: app.canEditSongs ? (e) => app.openSongWindow('info', e) : undefined,
     tracksAndTuning: app.canEditSongs ? (e) => app.openSongWindow('tracks', e) : undefined,
-    editBlocker: app.smallScreen ? 'needs a tablet or a computer' : undefined,
+    editBlocker: app.smallScreen ? 'needs a larger screen' : undefined,
     startRename,
     removeSong: (e) => app.removeSong(e),
     openShare: app.library.saveBundle ? (e) => app.openShare(e) : undefined,

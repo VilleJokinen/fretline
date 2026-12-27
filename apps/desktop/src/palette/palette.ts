@@ -18,7 +18,7 @@ export type PaletteItem = Row &
     | { kind: 'action'; id: Action }
     | { kind: 'song'; id: string }
     /** A part of the open song: `label` is its name, on its `color`. */
-    | { kind: 'section'; id: number; color?: string }
+    | { kind: 'section'; id: number; color: string }
     /** An editor command (index into EDIT_PALETTE), listed only in Edit mode. */
     | { kind: 'edit'; id: number }
     /** Something else the app does, that has no key of its own. */
@@ -38,8 +38,8 @@ const DIRECT = 500;
 const words = (i: PaletteItem) => `${i.kind === 'section' ? 'Loop ' : ''}${i.label} ${i.hint ?? ''} ${i.also ?? ''}`;
 
 /**
- * Items matching `query`, group by group and best first in each. The groups keep their order, but one that only has
- * scattered letters comes after one with the words as they were typed. An empty query lists everything there is room for.
+ * Items matching `query`, group by group and best first in each. Scattered letters only count when nothing has the words as
+ * they were typed. An empty query lists everything there is room for.
  */
 export function rankPalette(query: string, items: readonly PaletteItem[], limit = PALETTE_LIMIT): PaletteItem[] {
   const q = query.trim();
@@ -47,10 +47,9 @@ export function rankPalette(query: string, items: readonly PaletteItem[], limit 
   const hits = items
     .map((item, i) => ({ item, i, g: GROUP_OF[item.kind] as number, s: q ? fuzzyScore(q, words(item)) : 0 }))
     .filter((r) => r.s >= 0 && (q || r.item.kind !== 'song' || ++songs <= SONGS_AT_REST));
-  const direct = new Set(hits.filter((r) => r.s > DIRECT).map((r) => r.g));
-  const place = (g: number) => g + (direct.size && !direct.has(g) ? GROUPS.length : 0);
-  return hits
-    .sort((a, b) => place(a.g) - place(b.g) || b.s - a.s || a.i - b.i)
+  const direct = hits.filter((r) => r.s > DIRECT);
+  return (direct.length ? direct : hits)
+    .sort((a, b) => a.g - b.g || b.s - a.s || a.i - b.i)
     .slice(0, limit)
     .map((r) => r.item);
 }

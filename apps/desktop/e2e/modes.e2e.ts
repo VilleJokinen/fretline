@@ -73,7 +73,7 @@ test('Show in score while editing changes Play only; the edited track stays draw
 test('switching track from the menu while editing, and E coming back to it', async ({ page }) => {
   const errors = await open(page);
   await editTrack(page, 'Bass');
-  await page.getByRole('tab', { name: /^Edit/ }).click();
+  await page.getByRole('button', { name: 'Choose the track to edit' }).click();
   await expect(page.getByRole('menuitemradio', { name: /Bass/ })).toHaveAttribute('aria-checked', 'true');
   await page.getByRole('menuitemradio').filter({ hasText: 'Drums' }).click();
   await expect.poll(() => app(page, (a) => a.editCaret.trackId)).toBe('drums');
@@ -82,6 +82,13 @@ test('switching track from the menu while editing, and E coming back to it', asy
   await page.keyboard.press('e');
   await expect.poll(() => app(page, (a) => a.editing)).toBe(true);
   expect(await app(page, (a) => a.editCaret.trackId)).toBe('drums');
+  // The word Edit goes straight there too; the list says which was last.
+  await toPlay(page);
+  await page.getByRole('button', { name: 'Choose the track to edit' }).click();
+  await expect(page.getByRole('menuitemradio', { name: /Drums/ })).toContainText('last edited');
+  await page.keyboard.press('Escape');
+  await page.getByRole('tab', { name: 'Edit' }).click();
+  await expect.poll(() => app(page, (a) => a.editing && a.editCaret.trackId)).toBe('drums');
   expect(errors).toEqual([]);
 });
 
@@ -181,5 +188,54 @@ test('M4: Edit keeps its own zoom and Page/Strip; Play gets its own back, and th
   expect(await app(page, (a) => a.runtimeState().mode)).toBe('edit');
   await toPlay(page);
   expect(await app(page, (a) => a.runtimeState().mode)).toBe('play');
+  expect(errors).toEqual([]);
+});
+
+test('the part you play: another track becomes yours, the bass can be shown too', async ({ page }) => {
+  const errors = await open(page);
+  const part = page.getByRole('button', { name: /the part you play$/ });
+  await part.click();
+  const menu = page.getByRole('menu', { name: 'You play' });
+  await menu.getByRole('menuitemcheckbox', { name: /^Bass/ }).click();
+  await expect(part).toHaveAccessibleName(/^Bass/);
+  await expect.poll(() => drawn(page)).toEqual([1]);
+  expect(await app(page, (a) => a.mixer.filter((m: any) => m.mine).map((m: any) => m.index))).toEqual([1]);
+  await part.click();
+  await menu.getByRole('menuitemcheckbox', { name: 'Show drums too' }).click();
+  await expect.poll(() => drawn(page)).toEqual([1, 2]);
+  // A switch leaves the menu open.
+  await expect(menu).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(part).toBeFocused();
+  await app(page, (a) => a.updateTrack(0, { mine: true }));
+  await expect(part).toHaveAccessibleName(/\+1/);
+  expect(errors).toEqual([]);
+});
+
+test('a bar in Play has a menu: loop it, play or edit from there; Tracks and tuning goes back to Play', async ({ page }) => {
+  const errors = await open(page);
+  const bar = (i: number) =>
+    page.evaluate((n) => {
+      const b = (window as any).fretline.player.barBounds(n).bar;
+      const s = document.querySelector('.scroller .host')!.getBoundingClientRect();
+      return { x: s.left + b.x + b.w / 2, y: s.top + b.y + b.h / 2 };
+    }, i);
+  await page.waitForFunction(() => !!(window as any).fretline.player.barBounds(1));
+  // The second written bar: the first one is played four times.
+  const at = await bar(1);
+  await page.mouse.click(at.x, at.y, { button: 'right' });
+  await expect(page.getByRole('menu', { name: 'Bar 5' })).toBeVisible();
+  await page.getByRole('menuitem', { name: 'Loop this bar' }).click();
+  expect(await app(page, (a) => [a.loop.firstBar, a.loop.lastBar, a.loop.enabled])).toEqual([4, 4, true]);
+  await page.locator('#score').focus();
+  await page.keyboard.press('Shift+F10');
+  await page.getByRole('menuitem', { name: /^Edit from here/ }).click();
+  await expect.poll(() => app(page, (a) => a.editing && a.editCaret.bar)).toBe(1);
+  await toPlay(page);
+  await page.getByRole('heading', { level: 1 }).getByRole('button').click();
+  await page.getByRole('menuitem', { name: 'Tracks and tuning' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect.poll(() => app(page, (a) => a.mode)).toBe('play');
   expect(errors).toEqual([]);
 });

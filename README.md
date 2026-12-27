@@ -26,7 +26,7 @@ Claude (Desktop / Code) ──MCP──▶ fretline-mcp ──files──▶ Fre
 - Speed from 25 % to 200 % with no pitch change (it's synthesized from notes, not stretched audio).
 - Alternate tunings (Drop D, Drop C#, Eb, 7-string and others).
 - A section timeline under the score: click a section to go there and pick it for the loop.
-- **Ctrl+K** command palette for actions, sections and songs. Every action has a rebindable shortcut, and **F1** shows them all.
+- **Ctrl+K** search for the song's parts, your songs and everything the app can do. Every action has a rebindable shortcut, and **F1** shows them all.
 
 **Practice**
 
@@ -101,7 +101,7 @@ In **Tracks**, import your own audio (MP3, WAV, FLAC, OGG or M4A, up to 15 minut
 
 ### Shared songs, accounts and backup
 
-- **Shared songs:** open the ⋯ menu of one of your Song JSON songs → **Make shared** (needs Bands), and send your bandmates the invite link. Everyone edits the same tab and hears each other's takes. Bandmates can join from a browser with a free account. See the [pilot guide](docs/35-pilot.md).
+- **Shared songs:** open the ⋯ menu of one of your Song JSON songs → **Share** → **With your band** (needs Bands), and send your bandmates the invite link. Everyone edits the same tab and hears each other's takes. Bandmates can join from a browser with a free account. See the [pilot guide](docs/35-pilot.md).
 - **Accounts** are optional: you need one only for shared songs, cloud backup, Pro and Bands. You sign in with a code sent to your email (**Settings → Account**).
 - **Cloud backup:** with Bands and signed in, copies of your own songs (not recordings) are kept in your account. Pro does not include it: storing copies costs money every month, and Pro is paid once. **Settings → Account** restores or deletes them, and turns the backup off.
 - All of these need a sync server. If your copy of the app has none set up, **Settings → Account** says that sign-in isn't available yet. To run your own, see [apps/sync](apps/sync/README.md).

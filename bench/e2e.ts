@@ -211,7 +211,9 @@ async function run(i: number): Promise<Run> {
   await openTimed('Minimal');
   const open300 = await openTimed('Bench 300 Bars');
   await page.evaluate(() => window.fretline.updateSettings((s) => (s.display.tabEditor = true)));
-  await page.getByRole('tab', { name: /^Edit/ }).click();
+  // Before the redesign's menus the word opened the list.
+  const arrow = page.getByRole('button', { name: 'Choose the track to edit' });
+  await ((await arrow.count()) ? arrow : page.getByRole('tab', { name: /^Edit/ })).click();
   await page.getByRole('menuitemradio').first().click();
   await page.waitForFunction(() => window.fretline.editing);
   // Into the middle of the song (bar 101), string 2.

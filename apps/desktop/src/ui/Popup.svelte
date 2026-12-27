@@ -3,7 +3,7 @@
   It stays inside the window; on a phone or a touch screen it lies at the bottom edge.
 -->
 <script lang="ts">
-  import type { Snippet } from 'svelte';
+  import { tick, type Snippet } from 'svelte';
   import type { HTMLAttributes } from 'svelte/elements';
   import { atBottomEdge } from '../platform/screen.ts';
   import { dismiss } from './dismiss.ts';
@@ -49,10 +49,12 @@
   function open(el: HTMLElement) {
     hang();
     // Opened with a key: the keys go on inside it. After a click the player's keys still work.
-    if (opener?.matches(':focus-visible')) el.querySelector<HTMLElement>(':is(input, button, select):not(:disabled)')?.focus();
+    if (opener?.matches(':focus-visible')) void tick().then(() => el.querySelector<HTMLElement>(':is(input, button, select):not(:disabled)')?.focus());
     const close = (back: boolean) => {
+      // Whoever closes it takes the opener away too.
+      const button = opener;
       onclose();
-      if (back) opener?.focus();
+      if (back) button?.focus();
     };
     // Esc closes it also while the focus is still on its button.
     const onKey = (e: KeyboardEvent) => {

@@ -345,7 +345,8 @@ test('shares a song with its backing audio and imports it back', async ({ page }
   const firstId = (await evaluate(page, () => (window as any).fretline.current.id)) as string;
   await page.keyboard.press('Escape');
 
-  await songs.menu(page, 'Backing E2E', 'Share as .fretline…');
+  await songs.menu(page, 'Backing E2E', 'Share');
+  await page.getByRole('menuitem', { name: 'As a file' }).click();
   const dialog = page.getByRole('dialog', { name: /Share/ });
   const box = dialog.getByRole('checkbox', { name: /Include backing audio/ });
   await expect(box).toBeChecked();

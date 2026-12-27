@@ -179,9 +179,9 @@ describe('library menus', () => {
   });
 
   test('where a song can’t be edited now, its info and tracks say why', () => {
-    const items = songMenu(full({ editBlocker: 'needs a tablet or a computer' }), entry({}));
-    expect(lines(items)).toContain('Song info (needs a tablet or a computer)');
-    expect(lines(items)).toContain('Tracks and tuning (needs a tablet or a computer)');
+    const items = songMenu(full({ editBlocker: 'needs a larger screen' }), entry({}));
+    expect(lines(items)).toContain('Song info (needs a larger screen)');
+    expect(lines(items)).toContain('Tracks and tuning (needs a larger screen)');
   });
 
   test('a file of another app has no info, tags, tracks, history or copy; the browser version has no folder', () => {
@@ -434,7 +434,6 @@ describe('edit menus (CM4)', () => {
 });
 
 import { synthRowMenu, takeMenu, trackMenu, type TakeMenuHost, type TrackMenuHost } from '../src/menus/recording.ts';
-import { PRODUCT_NAME } from '../../../product-name.ts';
 
 function takeHost(over: Partial<TakeMenuHost> = {}): TakeMenuHost & { calls: string[] } {
   const calls: string[] = [];
@@ -668,9 +667,7 @@ describe('the menus of an open song', () => {
     for (const i of items) if (i.kind === 'action') i.run();
     expect(calls).toEqual(['play', 'bar', 'part', 'start', 'end', 'edit', 'note']);
     expect(lines(tidy(playBarMenu({ ...h, part: null, edit: undefined, note: undefined })))).toEqual(['Bar 8', 'Play from here', 'Loop this bar', 'Start the loop here [[]', 'End the loop here []]']); // prettier-ignore
-    expect(lines(playBarMenu({ ...h, editBlocker: 'needs a tablet or a computer' }))).toContain(
-      'Edit from here [E] (needs a tablet or a computer)',
-    );
+    expect(lines(playBarMenu({ ...h, editBlocker: 'needs a larger screen' }))).toContain('Edit from here [E] (needs a larger screen)');
   });
 });
 

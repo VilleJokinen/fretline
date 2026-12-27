@@ -1,7 +1,7 @@
 // Accessibility pass (M5): axe-core on the main surfaces, in both themes, plus keyboard and motion checks.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { editTrack } from './modes.ts';
+import { editTrack, openSettings } from './modes.ts';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pickView } from './modes.ts';
@@ -52,7 +52,7 @@ for (const theme of ['dark', 'light'] as const) {
   test(`${theme}: settings dialog`, async ({ page }) => {
     await load(page);
     await page.evaluate((t) => (window as any).fretline.setTheme(t), theme);
-    await page.getByRole('button', { name: 'Settings' }).click();
+    await openSettings(page);
     await expect(page.getByRole('dialog')).toBeVisible();
     expect(await audit(page)).toEqual([]);
   });
@@ -86,7 +86,7 @@ for (const theme of ['dark', 'light'] as const) {
   test(`${theme}: every settings section`, async ({ page }) => {
     await load(page);
     await page.evaluate((t) => (window as any).fretline.setTheme(t), theme);
-    await page.getByRole('button', { name: 'Settings' }).click();
+    await openSettings(page);
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
     const tabs = dialog.locator('nav button');
@@ -237,9 +237,11 @@ test('keyboard: the score is a focusable region, and Tab moves on from it', asyn
 
 test('keyboard: a dialog takes focus and gives it back on Escape', async ({ page }) => {
   await load(page);
-  const settings = page.getByRole('button', { name: 'Settings' });
+  // Settings, from the song's menu: the focus goes back to the song's name.
+  const settings = page.getByRole('heading', { level: 1 }).getByRole('button');
   await settings.focus();
   await page.keyboard.press('Enter');
+  await page.getByRole('menuitem', { name: 'Settings', exact: true }).press('Enter');
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   expect(await dialog.evaluate((d) => d.contains(document.activeElement))).toBe(true);
@@ -311,7 +313,7 @@ for (const theme of ['dark', 'light'] as const) {
     await page.getByRole('button', { name: /^Tags/ }).click();
     await check('Tags');
     await page.keyboard.press('Escape');
-    await songs.menu(page, 'A11y E2E', 'Rename…');
+    await songs.menu(page, 'A11y E2E', 'Rename');
     await check('Renaming');
     expect(bad).toEqual([]);
   });

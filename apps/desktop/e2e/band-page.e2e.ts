@@ -186,7 +186,7 @@ test('someone who only listens can’t add or invite', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Leave the band' })).toBeVisible();
   await songs.row(page, 'Low Ceiling').click({ button: 'right' });
   const menu = page.getByRole('menu').first();
-  await expect(menu.getByRole('menuitem', { name: 'Make a copy in my library' })).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: 'Make a copy' })).toBeVisible();
   await expect(menu.getByRole('menuitem', { name: 'Copy invite link' })).toHaveCount(0);
   await page.keyboard.press('Escape');
   // What can be done something about comes first; then that one can only listen.

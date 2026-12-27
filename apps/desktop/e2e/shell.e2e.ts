@@ -37,7 +37,8 @@ test('the rows are 56, the card, 58 and 86; the card has 10 px around it', async
 test('the top bar names the song, the tab doesn’t; what is exported still has both', async ({ page }) => {
   await open(page);
   await expect(songMenu(page)).toHaveAccessibleName('Harbour Lights Night Ferry');
-  await expect(page.locator('#score svg text', { hasText: 'Guitar Standard Tuning' })).toHaveCount(1);
+  await expect(page.locator('#score svg text', { hasText: 'Guitar Standard Tuning' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /the part you play$/ })).toHaveAccessibleName('Guitar, E standard: the part you play');
   await expect(page.locator('#score svg text', { hasText: /Harbour Lights|Night Ferry/ })).toHaveCount(0);
   expect(await app(page, (a) => [a.player.api.score.title, a.player.api.score.artist])).toEqual(['Harbour Lights', 'Night Ferry']);
 });
@@ -46,28 +47,28 @@ test('the song’s name opens its menu, and Rename writes in its place', async (
   await open(page);
   const menu = page.getByRole('menu', { name: 'Harbour Lights' });
   await songMenu(page).click();
-  await expect(menu.getByRole('menuitem', { name: 'Export…' })).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: /^Export/ })).toBeVisible();
   await expect(menu.getByRole('menuitem', { name: 'Open', exact: true })).toHaveCount(0);
   // Pressed again, it closes.
   await songMenu(page).click();
   await expect(menu).toHaveCount(0);
 
   await songMenu(page).press('Enter');
-  await menu.getByRole('menuitem', { name: 'Edit tags…' }).click();
+  await menu.getByRole('menuitem', { name: 'Tags' }).click();
   await expect(page.getByRole('dialog', { name: 'Tags for Harbour Lights' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(songMenu(page)).toBeFocused();
 
   const field = page.getByRole('textbox', { name: 'New title for Harbour Lights' });
   await songMenu(page).press('Enter');
-  await menu.getByRole('menuitem', { name: 'Rename…' }).press('Enter');
+  await menu.getByRole('menuitem', { name: 'Rename' }).press('Enter');
   await expect(field).toBeFocused();
   await page.keyboard.type('Not this');
   await page.keyboard.press('Escape');
   await expect(songMenu(page)).toBeFocused();
   await expect(songMenu(page)).toContainText('Harbour Lights');
   await songMenu(page).press('Enter');
-  await menu.getByRole('menuitem', { name: 'Rename…' }).press('Enter');
+  await menu.getByRole('menuitem', { name: 'Rename' }).press('Enter');
   await field.fill('Pier Lights');
   await page.keyboard.press('Enter');
   await expect(songMenu(page)).toContainText('Pier Lights');
@@ -78,13 +79,13 @@ test('Rename selects the old name, and a press elsewhere ends it, in the top bar
   await open(page);
   const field = page.getByRole('textbox', { name: /^New title for/ });
   await songMenu(page).click();
-  await page.getByRole('menuitem', { name: 'Rename…' }).click();
+  await page.getByRole('menuitem', { name: 'Rename' }).click();
   await expect(field).toBeFocused();
   await page.keyboard.type('Pier Lights');
   await page.locator('.scroller').click({ position: { x: 300, y: 300 } });
   await expect(field).toHaveCount(0);
   await expect(songMenu(page)).toContainText('Pier Lights');
-  await songs.menu(page, 'Pier Lights', 'Rename…');
+  await songs.menu(page, 'Pier Lights', 'Rename');
   await expect(field).toBeFocused();
   await page.keyboard.type('Quay Lights');
   await page.getByRole('heading', { level: 1 }).click();
@@ -149,21 +150,21 @@ test('the control on the tab: view, zoom and Focus; in Edit the highway says why
 
   const view = control.getByRole('button', { name: /score view$/ });
   await view.press('Enter');
-  await page.getByRole('menuitemcheckbox', { name: 'Highway' }).press('Enter');
+  await page.getByRole('menuitemradio', { name: 'Highway' }).press('Enter');
   await expect(page.locator('.highway')).toBeVisible();
   await expect(view).toBeFocused();
   // The way back is there too.
   await expect(view).toHaveAccessibleName('Highway, score view');
   await expect(control.getByRole('button', { name: 'Zoom in' })).toHaveCount(0);
   await view.press('Enter');
-  await page.getByRole('menuitemcheckbox', { name: 'Page' }).press('Enter');
+  await page.getByRole('menuitemradio', { name: 'Page' }).press('Enter');
   await expect(page.locator('.highway')).toHaveCount(0);
 
   await editTrack(page);
   await expect(page.locator('.edit-toolbar')).toBeVisible();
   await expect(page.locator('.topbar').getByText('Saved', { exact: true })).toBeVisible();
   await view.click();
-  const highway = page.getByRole('menuitemcheckbox', { name: /^Highway/ });
+  const highway = page.getByRole('menuitemradio', { name: /^Highway/ });
   await expect(highway).toHaveText(/only in Play/);
   await highway.click({ force: true });
   expect(await app(page, (a) => a.view)).toBe('page');

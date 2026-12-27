@@ -3,7 +3,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { toPlay } from './modes.ts';
+import { openSettings, toPlay } from './modes.ts';
 import * as songs from './songs.ts';
 
 const FIXTURE = join(import.meta.dirname, '../../../packages/fixtures/valid/riff-drop-c-sharp.json');
@@ -653,7 +653,7 @@ test('right-click menus: take (rename, nudge, delete) and track (mute, solo)', a
   // Rename is reachable from the keyboard: it selects the take, and the inspector has the name.
   await takeRow.focus();
   await page.keyboard.press('Shift+F10');
-  await menu.getByRole('menuitem', { name: 'Rename…' }).click();
+  await menu.getByRole('menuitem', { name: 'Rename' }).click();
   await page.getByLabel('Take name').fill('Keeper');
   await page.getByLabel('Take name').press('Enter');
   await expect(view(page).getByRole('button', { name: 'Keeper', exact: true })).toBeVisible();
@@ -758,7 +758,7 @@ test('Report a problem lists the recording input, its formats and its last fault
   await openInput(page);
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.input?.name)).toBe('Fake input');
   await page.getByRole('dialog', { name: 'Recording input' }).getByRole('button', { name: 'Close' }).click();
-  await page.getByRole('button', { name: 'Settings' }).click();
+  await openSettings(page);
   const dialog = page.locator('dialog[open]');
   await dialog.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Help', exact: true }).click();
   await dialog.getByRole('button', { name: 'Prepare report' }).click();

@@ -23,14 +23,14 @@
   const to = (bar: number) => app.setLoop(Math.min(bar, range.firstBar), bar, true);
 </script>
 
-<Popup title="Loop" {opener} {onclose} width={312}>
+<Popup title="Loop" {opener} {onclose} width={320}>
   {#snippet head()}
     <Switch aria-label="Loop" checked={!!app.loop?.enabled} onchange={(on) => app.setLoop(range.firstBar, range.lastBar, on)} />
   {/snippet}
   <div class="bars">
-    <NumberField label="From bar" steps width={118} min={1} max={last + 1} value={range.firstBar + 1} onchange={(n) => from(n - 1)} />
+    <NumberField label="From bar" steps width={112} min={1} max={last + 1} value={range.firstBar + 1} onchange={(n) => from(n - 1)} />
     <span class="dim">to bar</span>
-    <NumberField label="To bar" steps width={118} min={1} max={last + 1} value={range.lastBar + 1} onchange={(n) => to(n - 1)} />
+    <NumberField label="To bar" steps width={112} min={1} max={last + 1} value={range.lastBar + 1} onchange={(n) => to(n - 1)} />
   </div>
   <div class="ways">
     {#if tl && part >= 0}<Button size="small" onclick={() => app.loopSection(part, true)}>Whole {sectionLabel(tl, part)}</Button>{/if}
