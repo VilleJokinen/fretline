@@ -992,6 +992,7 @@ export class App {
       // It stands still during a count-in, until the song itself moves (onPosition below).
       this.clock.setPlaying(playing && !p.countingIn);
       this.onPlayingChanged(playing);
+      if (playing && this.current?.source === 'builtin') this.demoPlayed(this.current.id);
       if (!playing && this.restartPending) this.restartPass();
     });
     // alphaTab's currentTime is scaled by playback speed; the clock runs in song
@@ -2863,6 +2864,17 @@ export class App {
     this.saveView();
   }
 
+  /** When each demo was last played. They have no practice history: only this is kept. */
+  private demosPlayed(): Record<string, number> {
+    const v = this.store.get('demosPlayed');
+    return v && typeof v === 'object' ? (v as Record<string, number>) : {};
+  }
+  private demoPlayed(id: string): void {
+    const at = Date.now();
+    this.lastPracticed = { ...this.lastPracticed, [id]: at };
+    this.store.set('demosPlayed', { ...this.demosPlayed(), [id]: at });
+  }
+
   setDailyMinutes(minutes: number): void {
     this.updateSettings((s) => (s.practice.dailyMinutes = Math.round(clamp(minutes, DAILY_MINUTES_RANGE))));
     void this.refreshDaily();
@@ -2873,7 +2885,7 @@ export class App {
     const last = this.statsBackend
       .lastPracticed?.()
       .then((m) => {
-        this.lastPracticed = { ...m, ...this.lastPracticed };
+        this.lastPracticed = { ...m, ...this.demosPlayed(), ...this.lastPracticed };
         this.playedKnown = true;
       })
       .catch((e) => console.error('reading last practiced failed', e));
@@ -4415,7 +4427,13 @@ export class App {
     const reviewing = this.drafts.reviewing === d.songId;
     this.drafts.remove(d.songId, 'discarded');
     if (reviewing) void this.showReviewSong();
-    this.notify('Discarded Claude’s draft. The band’s song is unchanged.');
+    this.notify('Discarded Claude’s draft. The band’s song is unchanged.', {
+      label: 'Undo',
+      run: () => {
+        if (!this.shared.byId(d.songId)) this.notify('That song isn’t on this device any more.');
+        else if (!this.drafts.restore(d)) this.notify('Claude has suggested something new since. That draft is the one here now.');
+      },
+    });
   }
 
   /** The open shared song's connection changed. */

@@ -17,12 +17,10 @@
   const blocker = $derived(draft ? app.draftAcceptBlocker : null);
   /** Set when Accept found bandmates' changes it would overwrite: asks once more. */
   let overlap = $state<{ bars: number[]; other: boolean; count: number } | null>(null);
-  let confirmDiscard = $state(false);
 
   $effect(() => {
     void draft;
     overlap = null;
-    confirmDiscard = false;
   });
 
   function accept(force = false) {
@@ -35,15 +33,6 @@
     }
     overlap = null;
     app.acceptDraft();
-  }
-
-  function discard() {
-    if (draft && draft.edits > 1 && !confirmDiscard) {
-      confirmDiscard = true;
-      return;
-    }
-    confirmDiscard = false;
-    app.discardDraft();
   }
 
   function overlapText(o: { bars: number[]; other: boolean; count: number }): string {
@@ -70,7 +59,7 @@
   >
     {describeChanges(changes)}{draft.edits > 1 ? `, in ${draft.edits} edits` : ''}. {reviewing && blocker ? blocker : 'Only you see it until you accept it.'}
     {#snippet actions()}
-      <Button kind="plain" size="small" onclick={discard}>{confirmDiscard ? `Discard all ${draft.edits} edits?` : 'Discard'}</Button>
+      <Button kind="plain" size="small" onclick={() => app.discardDraft()}>Discard</Button>
       {#if reviewing}
         <span class="segmented" role="group" aria-label="Show">
           <button class:on={app.drafts.showDraft} aria-pressed={app.drafts.showDraft} onclick={() => void app.setDraftView(true)}>Draft</button>

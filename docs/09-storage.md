@@ -37,6 +37,7 @@ Everything lives in one data directory (resolution rules in [05](05-mcp-server.m
 │  └─ mcp.log
 ├─ state/
 │  ├─ unsaved.json             # edits that couldn’t be saved as the app closed; saved at the next start
+│  ├─ demosPlayed.json         # when each demo song was last played; demos keep no practice history
 │  └─ songSummaries.json       # every song's parts, key, tempo and length for the song list; safe to delete
 └─ settings.json
 ```
@@ -70,6 +71,7 @@ A UTF-8 byte order mark (Notepad adds one) is ignored when the app reads a JSON 
 | `runtime/shared/` | app | MCP server |
 | `runtime/mcp/` | MCP server | app (Settings → Claude) |
 | `state/songSummaries.json` | app | app |
+| `state/demosPlayed.json` | app | app |
 | `settings.json`, `soundfonts/`, `logs/app.log`, `logs/crash.log` | app | app (Report a problem) |
 | `logs/mcp.log` | MCP server | user |
 
@@ -190,7 +192,7 @@ The tab editor (ADR-0009) autosaves 1.5 s after the last edit, on leaving Edit m
 
 ## Song bundles
 
-A song is shared as one `.fretline` file (the **⋮** menu of a song → Share as .fretline…). It is a zip:
+A song is shared as one `.fretline` file (the **⋯** menu of a song → Share as .fretline…). It is a zip:
 
 | Entry | Content |
 |---|---|

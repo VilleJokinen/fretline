@@ -2,6 +2,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fakeBand } from './fake-band.ts';
 import * as songs from './songs.ts';
 
 const MINIMAL = readFileSync(join(import.meta.dirname, '../../../packages/fixtures/valid/minimal.json'), 'utf8');
@@ -117,3 +118,65 @@ for (const [name, width] of [
     }
   });
 }
+
+test('on a page the head, the line and what is under it are evenly apart', async ({ page }) => {
+  await fakeBand(page);
+  await page.goto('/');
+  await update(page);
+  for (const go of [(a: any) => a.go('home'), (a: any) => a.go('songs'), (a: any) => a.showBand(a.shared.rooms[0].room)]) {
+    await app(page, go);
+    await expect(page.locator('#page .songs').first()).toBeVisible();
+    const [over, under] = await lines(page).evaluate((el) => {
+      const at = el.getBoundingClientRect();
+      const next = el.closest('.notices')!.nextElementSibling!;
+      return [
+        at.top - document.querySelector('#page header')!.getBoundingClientRect().bottom,
+        next.getBoundingClientRect().top - at.bottom,
+      ];
+    });
+    expect(under).toBe(over);
+    expect(under).toBeGreaterThanOrEqual(16);
+  }
+});
+
+/** In a band's song, as far as the band's server is concerned with it here: it lets this user in as `role`. */
+async function inBandSong(page: Page, role: 'editor' | 'viewer') {
+  await page.routeWebSocket(/\/ws$/, (ws) => {
+    const you = { id: 'me', name: 'Robin', color: '#4c9be8', role };
+    ws.onMessage((m) => {
+      if (JSON.parse(String(m)).t !== 'hello') return;
+      const songs = [0, 1, 2].map((i) => ({ id: `song${i}`, seq: 1 }));
+      ws.send(JSON.stringify({ t: 'welcome', you, members: [you], online: ['me'], songs, canEdit: role !== 'viewer' }));
+    });
+  });
+  await fakeBand(page, role);
+  await page.goto('/');
+  await songs.open(page, 'Low Ceiling');
+  await expect.poll(() => app(page, (a) => `${a.place} ${a.shared.state} ${!!a.songData}`), { timeout: 15_000 }).toBe('song online true');
+}
+
+test('in a song, a listener is told why it can’t be edited, also while an update waits', async ({ page }) => {
+  await inBandSong(page, 'viewer');
+  await expect(lines(page)).toContainText('Listen-only');
+  await update(page);
+  await page.waitForTimeout(300);
+  await kind(page).toEqual(['viewer']);
+});
+
+test('Claude’s draft is discarded without a question, with Undo', async ({ page }) => {
+  await inBandSong(page, 'editor');
+  await page.evaluate(() => {
+    const a = (window as any).fretline;
+    const base = JSON.parse(JSON.stringify(a.songData));
+    const at = new Date().toISOString();
+    const draft = { songId: a.current.id, base, song: { ...base, tempo: 90 }, rev: 2, edits: 2, createdAt: at, updatedAt: at };
+    a.drafts.all = { [draft.songId]: draft };
+  });
+  await kind(page).toEqual(['draft']);
+  await lines(page).getByRole('button', { name: 'Discard' }).click();
+  await kind(page).toEqual([]);
+  await expect(page.locator('.toast')).toContainText('The band’s song is unchanged');
+  await page.locator('.toast').getByRole('button', { name: 'Undo' }).click();
+  await kind(page).toEqual(['draft']);
+  await expect(lines(page)).toContainText('tempo');
+});
