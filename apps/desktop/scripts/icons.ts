@@ -104,12 +104,15 @@ export function icons(): Map<string, string> {
   return files;
 }
 
+/** Git on Windows may check text files out with other line ends. */
+const lf = (s: string) => s.replaceAll('\r\n', '\n');
+
 /** Files that are missing, different or no longer on the list. */
 export function outdated(): string[] {
   const want = icons();
   const have = existsSync(DIR) ? readdirSync(DIR) : [];
   return [
-    ...[...want].filter(([f, code]) => !have.includes(f) || readFileSync(join(DIR, f), 'utf8') !== code).map(([f]) => f),
+    ...[...want].filter(([f, code]) => !have.includes(f) || lf(readFileSync(join(DIR, f), 'utf8')) !== lf(code)).map(([f]) => f),
     ...have.filter((f) => !want.has(f)),
   ].sort();
 }

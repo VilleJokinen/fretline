@@ -144,6 +144,9 @@ function fakeApp(session: () => Session | null, p = profile('mikko')) {
   return { app, notices, added, summed };
 }
 
+/** The open song's connection. The store tells it the caret 100 ms after a change, which can be in a later test. */
+const fakeConn = (is: object) => ({ presence() {}, close() {}, ...is }) as never;
+
 describe('shared-songs store', () => {
   test('after signing in on a new device, the account’s shared songs arrive', async () => {
     const b = await band();
@@ -283,7 +286,7 @@ describe('shared-songs store', () => {
   test('leaving a song keeps the newest version here, own edits included', async () => {
     const t = await twoSongs();
     const song = { ...baseSong(), meta: { ...baseSong().meta, title: 'Edited' } };
-    t.store.conn = { shared: t.joined, doc: { seq: 4, song }, close() {} } as never;
+    t.store.conn = fakeConn({ shared: t.joined, doc: { seq: 4, song } });
     t.store.disconnect();
     expect(JSON.parse((await t.store.cached(t.joined.id))!).meta.title).toBe('Edited');
   });
@@ -299,7 +302,7 @@ describe('shared-songs store', () => {
     expect((await t.store.stampedCopy(t.store.entries()[0]!))!.entry.stamp).toBe(read.entry.stamp!);
 
     const song = { ...baseSong(), tempo: 90 };
-    t.store.conn = { shared: t.joined, doc: { seq: 4, song }, close() {} } as never;
+    t.store.conn = fakeConn({ shared: t.joined, doc: { seq: 4, song } });
     t.store['writeCache'](t.joined.id, song);
     expect(stamp(t.joined.id)).not.toBe(read.entry.stamp);
     expect(t.summed).toEqual([{ id: t.joined.id, song, stamp: stamp(t.joined.id)! }]);
@@ -353,7 +356,7 @@ describe('shared-songs store', () => {
     expect(m.store.list[1]).toMatchObject({ seen: 0, latest: 2, changedBy: 'Claude (for ville)' });
     // The song open here needs no asking, nor does a band with nothing else in it.
     m.calls.length = 0;
-    m.store.conn = { shared: { id: m.solo.id } } as never;
+    m.store.conn = fakeConn({ shared: { id: m.solo.id } });
     await m.store.checkChanges(true);
     expect(m.calls).toEqual(['songs/list']);
     // One band gone (or unreachable) doesn't stop the others.
@@ -401,7 +404,7 @@ describe('shared-songs store', () => {
       ['ville', 'owner', false],
     ]);
     // The open song is asked about too when its band's page is there; what is seen of it stays as it was.
-    m.store.conn = { shared: m.store.list[1], state: 'online' } as never;
+    m.store.conn = fakeConn({ shared: m.store.list[1], state: 'online' });
     const before = m.store.list[1]!;
     w.tick(60_000);
     m.edit('three', 'claude');
