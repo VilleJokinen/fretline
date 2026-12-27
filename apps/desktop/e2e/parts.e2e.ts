@@ -2,6 +2,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import * as songs from './songs.ts';
 
 const HARBOUR_LIGHTS = readFileSync(join(import.meta.dirname, '../scripts/design-shots/harbour-lights.json'), 'utf8');
 
@@ -9,7 +10,7 @@ const app = <T = unknown>(page: Page, code: string): Promise<T> =>
   page.evaluate(`(async () => { const a = window.fretline; ${code} })()`) as Promise<T>;
 
 async function open(page: Page, name: string, text: string) {
-  await page.goto('/');
+  await songs.start(page);
   await expect.poll(() => app(page, 'return !!a?.score && a.renderVersion > 0'), { timeout: 15_000 }).toBe(true);
   await page.evaluate(([n, t]) => (window as any).fretline.importFiles([new File([t!], n!)]), [name, text]);
   await expect.poll(() => app(page, 'return a.current.source')).toBe('imported');
@@ -320,7 +321,7 @@ test('the map shows how close each part is to full speed, and only where practic
     });
     localStorage.setItem(`fretline.stats.${song}`, [1, 2, 3].map((s) => `${JSON.stringify(pass(s))}\n`).join(''));
   }, id);
-  await page.reload();
+  await songs.reload(page);
   // Both verses are the same bars of the song: practising one is practising the other.
   await expect(page.locator('.sections small')).toHaveText(['50 %', '50 %']);
   await expect(page.getByRole('button', { name: 'Pick Verse 1, bars 3–6, clean at 50 %' })).toBeVisible();

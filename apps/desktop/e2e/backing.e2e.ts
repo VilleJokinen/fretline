@@ -3,6 +3,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import * as songs from './songs.ts';
 
 const FIXTURE = join(import.meta.dirname, '../../../packages/fixtures/valid/riff-drop-c-sharp.json');
 
@@ -141,12 +142,10 @@ const evaluate = <T>(page: Page, fn: () => T) => page.evaluate(fn);
 
 async function openSong(page: Page, fake = true) {
   if (fake) await page.addInitScript(installFake);
-  await page.goto('/');
+  await songs.start(page);
   const song = JSON.parse(readFileSync(FIXTURE, 'utf8'));
   song.meta.title = 'Backing E2E';
-  const chooser = page.waitForEvent('filechooser');
-  await page.locator('.library').getByRole('button', { name: 'Import', exact: true }).click();
-  await (await chooser).setFiles({ name: 'bt.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
+  await songs.importFile(page, { name: 'bt.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
   await expect.poll(async () => evaluate(page, () => (window as any).fretline.current?.title)).toBe('Backing E2E');
   await expect
     .poll(async () => evaluate(page, () => !!(window as any).fretline.score && (window as any).fretline.soundFontReady), {
@@ -346,8 +345,7 @@ test('shares a song with its backing audio and imports it back', async ({ page }
   const firstId = (await evaluate(page, () => (window as any).fretline.current.id)) as string;
   await page.keyboard.press('Escape');
 
-  await page.locator('.library li', { hasText: 'Backing E2E' }).first().hover();
-  await page.getByRole('button', { name: 'Share Backing E2E' }).first().click();
+  await songs.menu(page, 'Backing E2E', 'Share as .fretline…');
   const dialog = page.getByRole('dialog', { name: /Share/ });
   const box = dialog.getByRole('checkbox', { name: /Include backing audio/ });
   await expect(box).toBeChecked();
@@ -358,9 +356,7 @@ test('shares a song with its backing audio and imports it back', async ({ page }
   expect(bundle.includes('backing/clips.json')).toBe(true);
   await expect(page.locator('.toast')).toContainText('and 1 backing track');
 
-  const chooser = page.waitForEvent('filechooser');
-  await page.locator('.library').getByRole('button', { name: 'Import', exact: true }).click();
-  await (await chooser).setFiles({ name: 'Backing E2E.fretline', mimeType: 'application/zip', buffer: bundle });
+  await songs.importFile(page, { name: 'Backing E2E.fretline', mimeType: 'application/zip', buffer: bundle });
   await expect.poll(() => evaluate(page, () => (window as any).fretline.current?.id)).not.toBe(firstId);
   await expect
     .poll(() => evaluate(page, () => (window as any).fretline.backing.list.map((c: any) => [c.name, c.offsetMs])))
@@ -406,7 +402,7 @@ test('browser build: imports into IndexedDB with decodeAudioData and keeps it ac
   await expect(page.getByText(/can't be imported|Couldn't read/)).toBeVisible();
   await page.keyboard.press('Escape');
 
-  await page.reload();
+  await songs.reload(page);
   await expect.poll(() => evaluate(page, () => !!(window as any).fretline.score), { timeout: 20_000 }).toBe(true);
   await expect
     .poll(() => evaluate(page, () => (window as any).fretline.backing.list.map((c: any) => [c.name, c.offsetMs])))

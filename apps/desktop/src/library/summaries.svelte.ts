@@ -5,6 +5,7 @@
  * the app is idle, by summary.ts, which loads when the first one is needed.
  */
 import type { Song, SongSummary } from '@fretline/song-core';
+import { untrack } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
 import { loadable } from '../platform/chunks.ts';
 import { SUMMARIES_KEY, type KeyValueStore } from '../settings/settings.ts';
@@ -93,6 +94,8 @@ export class SongSummaries {
   private readonly first = new Map<string, Job>();
   private readonly rest = new Map<string, Job>();
   private now: Job | null = null;
+  /** Counts the times all summaries were made that could be. A list sorted by them goes by this, so that no row moves with each one. */
+  settled = $state(0);
   private started = false;
   private running = false;
   private readonly unsaved = new Set<string>();
@@ -222,6 +225,7 @@ export class SongSummaries {
   private async run(): Promise<void> {
     if (this.running || !this.started) return;
     this.running = true;
+    const worked = this.first.size + this.rest.size > 0;
     try {
       while (this.first.size || this.rest.size) {
         // A song at hand takes about a millisecond: it needn't wait for the user to stop typing.
@@ -254,6 +258,8 @@ export class SongSummaries {
       console.warn('song summaries are put off', e);
     } finally {
       this.running = false;
+      // Not read here: `start` runs this in an effect.
+      if (!this.first.size && !this.rest.size) untrack(() => (worked || !this.settled) && this.settled++);
     }
   }
 

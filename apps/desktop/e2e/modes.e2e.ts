@@ -4,6 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { editTrack, toPlay } from './modes.ts';
+import * as songs from './songs.ts';
 
 const FIXTURE = join(import.meta.dirname, '../../../packages/fixtures/valid/riff-drop-c-sharp.json'); // gtr, bass, drums
 
@@ -14,14 +15,12 @@ const playShown = (page: Page) => app(page, (a) => a.mixer.filter((m: any) => m.
 async function open(page: Page) {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/');
+  await songs.start(page);
   await page.waitForFunction(() => !!(window as any).fretline);
   await app(page, (a) => a.updateSettings((s: any) => (s.display.tabEditor = true)));
   const song = JSON.parse(readFileSync(FIXTURE, 'utf8'));
   song.meta.title = 'Modes E2E';
-  const chooser = page.waitForEvent('filechooser');
-  await page.locator('.library').getByRole('button', { name: 'Import', exact: true }).click();
-  await (await chooser).setFiles({ name: 'modes.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
+  await songs.importFile(page, { name: 'modes.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
   await expect.poll(() => app(page, (a) => a.current?.title)).toBe('Modes E2E');
   await expect.poll(() => app(page, (a) => !!a.score), { timeout: 15_000 }).toBe(true);
   return errors;

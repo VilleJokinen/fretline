@@ -98,6 +98,24 @@ describe('ClaudeDrafts', () => {
     expect(drafts.get(ID)).toBeUndefined();
   });
 
+  test('a discard can be taken back, unless Claude has started another draft', async () => {
+    const doc = live();
+    const store = new MemoryStore();
+    const drafts = new mod.ClaudeDrafts(store);
+    drafts.add(ID, doc.song, doc.keys, doc.song, withFret(doc.song, 0, 3));
+    const d = drafts.get(ID)!;
+    drafts.remove(ID, 'discarded');
+    expect(drafts.restore(d)).toBe(true);
+    expect(drafts.last[ID]).toBeUndefined();
+    const again = new mod.ClaudeDrafts(store);
+    await again.load();
+    expect(frets(again.get(ID)!.song)).toEqual(frets(d.song));
+    drafts.remove(ID, 'discarded');
+    drafts.add(ID, doc.song, doc.keys, doc.song, withFret(doc.song, 0, 4));
+    expect(drafts.restore(d)).toBe(false);
+    expect(frets(drafts.get(ID)!.song)[0]).toBe(4);
+  });
+
   test('a broken stored draft is ignored', async () => {
     const store = new MemoryStore();
     store.set('sharedDrafts', { [ID]: { songId: ID, base: { nope: 1 }, song: {} } });

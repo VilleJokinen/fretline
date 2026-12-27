@@ -15,16 +15,14 @@
  *   02-05  Play, your own song (menus, Edit, Tracks), windows and Settings, at 1440 x 900, dark
  *   06-08  Play, Edit, Tracks, song list, a window (Share) and Settings: in light, at 1024 x 640, at 375 x 812
  *          (a phone has no Edit, so the picture shows what the app says, and no Tracks, so it shows the takes)
+ *   05b    the pages: Home, All songs, a band and a first visit, and one notice in a song
  *   09     the band
  *   10     the website's home and price pages, the whole page
  *
  * A filter that matches nothing is an error. The temporary folders and servers are put away also when a run fails
  * or is interrupted.
  *
- * Some pictures are identical today, because the app shows the same thing there. A later step may part them.
- *   02-play-page and 03-own-library, 06-light-play and 06-light-songs: on a wide screen the song list is already
- *   beside the song
- *   01-first-run and 01-first-after-close, 08-phone-first and 08-phone-after: the browser version has no welcome
+ * 01-first-after-close and 08-phone-after are the first visit's song. (Until step 5 they showed what was behind the welcome.)
  * The build knows no sync server, so 04-dialogs-join, 04-dialogs-startband and 05-settings-account show what a
  * build without one shows. Only the 09 pictures use a server, the local one.
  *
@@ -99,9 +97,10 @@ async function newVisitor(options?: BrowserContextOptions): Promise<Page> {
   await until(page, 'a.score && a.soundFontReady');
   return page;
 }
-const closedWelcome = async (options?: BrowserContextOptions) => {
+/** On into the song that is shown large. */
+const firstSong = async (options?: BrowserContextOptions) => {
   const page = await newVisitor(options);
-  await app(page, 'a.finishWelcome();');
+  await app(page, 'a.showSong();');
   return page;
 };
 
@@ -110,17 +109,17 @@ add('01-first-run', async () => {
   await page.waitForTimeout(1500);
   return page;
 });
-add('01-first-after-close', () => closedWelcome());
+add('01-first-after-close', () => firstSong());
 add('08-phone-first', () => newVisitor(PHONE));
-add('08-phone-after', () => closedWelcome(PHONE));
+add('08-phone-after', () => firstSong(PHONE));
 
 /** A loop on the first verse, slowed down to 70 %, as in the targets. */
 async function loop(page: Page): Promise<void> {
   await app(page, 'a.loopSection(1, true); a.setSpeed(0.7);');
 }
-/** The song list away where it is beside the song, the zoom 110 %, the fourth eighth of bar 4. */
+/** The zoom 110 %, the fourth eighth of bar 4. */
 async function place(page: Page): Promise<void> {
-  await app(page, "if (innerWidth >= 1100) a.run('toggleLibrary'); a.setZoom(1.1); a.seekTick(a.timeline.bars[3].startTick + 1440);");
+  await app(page, 'a.setZoom(1.1); a.seekTick(a.timeline.bars[3].startTick + 1440);');
   await page.waitForTimeout(800);
 }
 /**
@@ -181,16 +180,55 @@ async function edit(page: Page): Promise<void> {
   await page.waitForTimeout(800);
   for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
 }
-/** The song list: beside the song on a wide screen, over it on a narrower one. */
+/** From the song to every song there is. */
 async function songs(page: Page): Promise<void> {
-  const button = page.getByRole('button', { name: 'Songs', exact: true });
-  if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click();
+  await app(page, "a.go('songs');");
+  await until(page, 'a.summaries.settled && a.playedKnown');
 }
-add('03-own-library', () => visit());
+add('03-own-library', () => visit({ page: 'home' }));
 add(
   '03-own-songmenu',
-  then((page) => page.getByRole('button', { name: 'More actions for Harbour Lights' }).click()),
+  then((page) => page.getByRole('button', { name: 'More actions for Harbour Lights' }).click(), { page: 'songs' }),
 );
+// As in home, home-light and songs. The first row is under the pointer there.
+const pointed = (row: number) => async (page: Page) => {
+  await quiet(page);
+  await page
+    .locator('.songs .row')
+    .nth(row)
+    .hover({ position: { x: 300, y: 27 } });
+};
+/** Without the note that songs are kept in this browser only. */
+const quiet = (page: Page) => app(page, 'a.backup.dismiss();');
+add('05b-home', then(pointed(0), { page: 'home' }));
+add('05b-home-light', then(pointed(0), { page: 'home', options: LIGHT }));
+add('05b-home-small', then(quiet, { page: 'home', options: SMALL }));
+add('05b-home-phone', then(quiet, { page: 'home', options: PHONE }));
+add('05b-songs-phone', then(quiet, { page: 'songs', options: PHONE }));
+add('05b-songs', then(pointed(3), { page: 'songs' }));
+add('05b-songs-light', then(pointed(3), { page: 'songs', options: LIGHT }));
+add('05b-band', then(pointed(0), { page: 'band' }));
+add('05b-band-light', then(pointed(0), { page: 'band', options: LIGHT }));
+add('05b-band-small', then(quiet, { page: 'band', options: SMALL }));
+add('05b-band-phone', then(quiet, { page: 'band', options: PHONE }));
+// As in home-first, with the first of the demos under the pointer.
+const firstVisit = (options?: BrowserContextOptions) => async () => {
+  const page = await newVisitor(options);
+  await until(page, 'a.summaries.settled');
+  if (options !== PHONE)
+    await page
+      .locator('.songs .row')
+      .first()
+      .hover({ position: { x: 300, y: 27 } });
+  return page;
+};
+add('05b-home-first', firstVisit());
+add('05b-home-first-light', firstVisit(LIGHT));
+add('05b-home-first-phone', firstVisit(PHONE));
+// As the third line of states; the browser version itself has no updates.
+const update = "a.update = { version: '1.1.0', currentVersion: '1.0.0', notes: '* Something new' };";
+add('05b-notice', run(update));
+add('05b-notice-phone', run(update, { options: PHONE }));
 add(
   '03-own-editmenu',
   then((page) => page.getByRole('tab', { name: /^Edit/ }).click()),

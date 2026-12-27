@@ -4,6 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { toPlay } from './modes.ts';
+import * as songs from './songs.ts';
 
 const FIXTURE = join(import.meta.dirname, '../../../packages/fixtures/valid/riff-drop-c-sharp.json');
 
@@ -114,16 +115,14 @@ const takeCount = (page: Page) => page.evaluate(() => (window as any).fretline.r
 
 async function importSong(page: Page, spessa = false) {
   await page.addInitScript(installFake);
-  await page.goto('/');
+  await songs.start(page);
   if (spessa) {
     await page.evaluate(() => (window as any).fretline.updateSettings((s: any) => (s.audio.experimentalEngine = true)));
-    await page.reload();
+    await songs.reload(page);
   }
   const song = JSON.parse(readFileSync(FIXTURE, 'utf8'));
   song.meta.title = 'Recording E2E';
-  const chooser = page.waitForEvent('filechooser');
-  await page.locator('.library').getByRole('button', { name: 'Import', exact: true }).click();
-  await (await chooser).setFiles({ name: 'rec.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
+  await songs.importFile(page, { name: 'rec.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
   await expect.poll(async () => await page.evaluate(() => (window as any).fretline.current?.title)).toBe('Recording E2E');
   await expect
     .poll(async () => page.evaluate(() => !!(window as any).fretline.score && (window as any).fretline.soundFontReady), { timeout: 20_000 })

@@ -1,6 +1,7 @@
 // Which theme the app starts in: a new user follows the system, saved settings keep their look, and a
 // theme chosen in Settings wins. The app's script is held back to see the first paint on its own.
 import { expect, test, type Page } from '@playwright/test';
+import * as songs from './songs.ts';
 
 const BG = { dark: 'rgb(33, 34, 37)', light: 'rgb(255, 255, 255)' } as const;
 const theme = (page: Page) =>
@@ -48,7 +49,7 @@ for (const system of ['light', 'dark'] as const) {
   test(`a new user starts ${system} on a ${system} system, from the first paint`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: system });
     await startsAs(page, system);
-    await page.reload();
+    await songs.reload(page);
     await ready(page);
     expect(await theme(page)).toEqual([system, BG[system]]);
   });
@@ -56,7 +57,7 @@ for (const system of ['light', 'dark'] as const) {
 
 test('a new user follows the system when it changes', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' });
-  await page.goto('/');
+  await songs.start(page);
   await ready(page);
   await page.emulateMedia({ colorScheme: 'dark' });
   await expect.poll(() => theme(page)).toEqual(['dark', BG.dark]);
@@ -81,7 +82,7 @@ for (const [chosen, system] of [
   test(`${chosen} chosen in Settings wins over a ${system} system`, async ({ page }) => {
     const want = chosen.toLowerCase() as keyof typeof BG;
     await page.emulateMedia({ colorScheme: system });
-    await page.goto('/');
+    await songs.start(page);
     await ready(page);
     await choose(page, chosen);
     expect(await theme(page)).toEqual([want, BG[want]]);

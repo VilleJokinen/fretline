@@ -1,7 +1,7 @@
 // Shared songs on accounts (docs/29): the app's sync client and shared-songs store against the
 // real sync server code, in process (apps/sync/test/rooms-world.ts).
 
-import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeAll, beforeEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { plugin } from 'bun';
 import { compileModule } from 'svelte/compiler';
 import type { Song } from '@fretline/song-core';
@@ -144,6 +144,9 @@ function fakeApp(session: () => Session | null, p = profile('mikko')) {
   return { app, notices, added, summed };
 }
 
+/** The open song's connection. The store tells it the caret 100 ms after a change, which can be in a later test. */
+const fakeConn = (is: object) => ({ presence() {}, close() {}, ...is }) as never;
+
 describe('shared-songs store', () => {
   test('after signing in on a new device, the account’s shared songs arrive', async () => {
     const b = await band();
@@ -228,7 +231,7 @@ describe('shared-songs store', () => {
     await t.store['roomSongChanged'](t.joined, t.second.song, true);
     expect(t.store.list.map((x) => x.title)).toEqual(['One']);
     expect(t.added).toHaveLength(1);
-    expect(t.notices).toEqual(['“Two” was removed from the band. Your last copy is in Your songs.']);
+    expect(t.notices).toEqual(['“Two” was removed from the band. Your last copy is among your own songs.']);
   });
 
   test('the owner removes one song, not the band; the last one takes the room with it', async () => {
@@ -283,7 +286,7 @@ describe('shared-songs store', () => {
   test('leaving a song keeps the newest version here, own edits included', async () => {
     const t = await twoSongs();
     const song = { ...baseSong(), meta: { ...baseSong().meta, title: 'Edited' } };
-    t.store.conn = { shared: t.joined, doc: { seq: 4, song }, close() {} } as never;
+    t.store.conn = fakeConn({ shared: t.joined, doc: { seq: 4, song } });
     t.store.disconnect();
     expect(JSON.parse((await t.store.cached(t.joined.id))!).meta.title).toBe('Edited');
   });
@@ -299,7 +302,7 @@ describe('shared-songs store', () => {
     expect((await t.store.stampedCopy(t.store.entries()[0]!))!.entry.stamp).toBe(read.entry.stamp!);
 
     const song = { ...baseSong(), tempo: 90 };
-    t.store.conn = { shared: t.joined, doc: { seq: 4, song }, close() {} } as never;
+    t.store.conn = fakeConn({ shared: t.joined, doc: { seq: 4, song } });
     t.store['writeCache'](t.joined.id, song);
     expect(stamp(t.joined.id)).not.toBe(read.entry.stamp);
     expect(t.summed).toEqual([{ id: t.joined.id, song, stamp: stamp(t.joined.id)! }]);
@@ -353,7 +356,7 @@ describe('shared-songs store', () => {
     expect(m.store.list[1]).toMatchObject({ seen: 0, latest: 2, changedBy: 'Claude (for ville)' });
     // The song open here needs no asking, nor does a band with nothing else in it.
     m.calls.length = 0;
-    m.store.conn = { shared: { id: m.solo.id } } as never;
+    m.store.conn = fakeConn({ shared: { id: m.solo.id } });
     await m.store.checkChanges(true);
     expect(m.calls).toEqual(['songs/list']);
     // One band gone (or unreachable) doesn't stop the others.
@@ -388,6 +391,145 @@ describe('shared-songs store', () => {
       ]);
       expect(m.store.list[1]!.latest).toBe(m.room.seqOf(m.second.song)!);
     }
+  });
+
+  test('a band’s page: who changed what last, who is in it, also for the song that is open', async () => {
+    const m = await markers();
+    const { room } = m.shared;
+    await m.store.checkChanges(true);
+    expect(m.store.changes(room)).toEqual([expect.objectContaining({ who: 'ville', by: profile('ville').id, at: w.now() })]);
+    const band = m.store.rooms.find((b) => b.room === room)!;
+    expect(m.store.peopleIn(band).map((p) => [p.name, p.role, p.you])).toEqual([
+      ['mikko', 'editor', true],
+      ['ville', 'owner', false],
+    ]);
+    // The open song is asked about too when its band's page is there; what is seen of it stays as it was.
+    m.store.conn = fakeConn({ shared: m.store.list[1], state: 'online' });
+    const before = m.store.list[1]!;
+    w.tick(60_000);
+    m.edit('three', 'claude');
+    m.calls.length = 0;
+    await m.store.checkChanges(true, room);
+    expect(m.calls).toEqual(['songs/list']);
+    expect(m.store.list[1]).toMatchObject({
+      changedBy: 'Claude (for ville)',
+      changedAt: w.now(),
+      latest: before.latest,
+      seen: before.seen,
+    });
+    // An older answer that arrives late changes nothing.
+    m.store['changedNow'](before.id, { user: 'x', at: 1 }, []);
+    expect(m.store.list[1]!.changedBy).toBe('Claude (for ville)');
+  });
+
+  test('a name for the band is this device’s own, and new songs of the band get it', async () => {
+    const t = await twoSongs();
+    const { room } = t.shared;
+    const name = () => t.store.rooms.find((b) => b.room === room)!.name;
+    const calls: string[] = [];
+    const pass = globalThis.fetch;
+    globalThis.fetch = (async (url: string, init?: RequestInit) => (calls.push(url), pass(url, init))) as typeof fetch;
+    t.store.rename(room, '  Night Ferry ');
+    expect(name()).toBe('Night Ferry');
+    expect(calls).toEqual([]);
+    expect(t.mem.get('shared')).toContainEqual(expect.objectContaining({ called: 'Night Ferry' }));
+    t.store['add']([{ ...t.second, id: 'shared-new', song: 'new', key: t.joined.key }]);
+    expect(t.store.list.map((x) => x.called)).toEqual(['Night Ferry', 'Night Ferry', 'Night Ferry']);
+    t.store.rename(room, '');
+    expect(name()).toBe('A band');
+    expect(mod.bandName({ role: 'editor', band: { owner: 'Mika', color: '', members: 2 } })).toBe('Mika’s band');
+  });
+
+  test('one invite link per band to copy, until links are revoked', async () => {
+    const t = await twoSongs('ville');
+    const { room } = t.shared;
+    const link = await t.store.linkTo(room);
+    expect(await t.store.linkTo(room)).toBe(link);
+    // The window of a band whose songs aren't open: its people, its links, its owner's say.
+    t.store.manage(t.shared.id);
+    await t.store.checkChanges(true, room);
+    expect(t.store.targetPeople.map((p) => p.name).sort()).toEqual(['mikko', 'ville']);
+    await t.store.loadInvites();
+    for (const i of t.store.invites!) await t.store.revokeInvite(i.id);
+    expect(await t.store.linkTo(room)).not.toBe(link);
+    await t.store.removeMember(profile('mikko').id);
+    expect(t.room.members().map((p) => p.name)).toEqual(['ville']);
+    expect(t.store.targetPeople.map((p) => p.name)).toEqual(['ville']);
+    expect(t.notices.filter((n) => !/open invite links stopped/.test(n))).toEqual([]);
+  });
+
+  test('a link is copied again only while it is as good as a new one', async () => {
+    const start = Date.now();
+    const at = (ms: number) => (w.tick(start + ms - Math.max(start, w.now())), setSystemTime(start + ms));
+    w.tick(start - w.now());
+    setSystemTime(start);
+    try {
+      const own = await twoSongs('ville');
+      const { room } = own.shared;
+      // Just made: the same one. Later the owner's app asks the server.
+      const link = await own.store.linkTo(room);
+      at(30_000);
+      expect(await own.store.linkTo(room)).toBe(link);
+      at(3_600_000);
+      expect(await own.store.linkTo(room)).toBe(link);
+      // Someone joined with it: no longer for 10 people.
+      await joinShared(parseInvite(link)!, profile('pekka'), await sessionOf('pekka@example.com'));
+      const second = await own.store.linkTo(room);
+      expect(second).not.toBe(link);
+      // Its week is nearly over.
+      at(3_600_000 + 2 * DAY);
+      const third = await own.store.linkTo(room);
+      expect(third).not.toBe(second);
+      // Closed on another device.
+      at(2 * 3_600_000 + 2 * DAY);
+      for (const i of await listInvites(own.shared)) await revokeInvite(own.shared, i.id);
+      expect(await own.store.linkTo(room)).not.toBe(third);
+      // An editor can't see the server's list.
+      const f = fakeApp(() => own.mikko);
+      const mikko = new mod.SharedSongs(f.app as never, new MemoryStore());
+      mikko['list'] = [own.joined];
+      const theirs = await mikko.linkTo(room);
+      at(2 * 3_600_000 + 2 * DAY + 30_000);
+      expect(await mikko.linkTo(room)).toBe(theirs);
+      at(3 * 3_600_000 + 2 * DAY);
+      expect(await mikko.linkTo(room)).not.toBe(theirs);
+    } finally {
+      setSystemTime();
+    }
+  });
+
+  test('who may invite: not a listener, nor where this device is shut out', async () => {
+    const t = await twoSongs();
+    expect(t.store.mayInvite(t.store.list[0]!)).toBe(true);
+    expect(t.store.mayInvite({ ...t.store.list[0]!, role: 'viewer' })).toBe(false);
+    t.room.deleteAll(null);
+    await t.store.checkChanges(true, t.shared.room);
+    expect(t.store.mayInvite(t.store.list[0]!)).toBe(false);
+  });
+
+  test('the owner deletes the band for everyone', async () => {
+    const t = await twoSongs('ville');
+    expect(await t.store.deleteBand(t.shared.room)).toBe(true);
+    expect(t.room.exists).toBe(false);
+    expect(t.store.list).toEqual([]);
+    expect(t.store.people).toEqual({});
+  });
+
+  test('a band the server doesn’t answer for, and one that shut this device out', async () => {
+    const t = await twoSongs();
+    const { room } = t.shared;
+    const pass = globalThis.fetch;
+    globalThis.fetch = (async () => {
+      throw new TypeError('Failed to fetch');
+    }) as unknown as typeof fetch;
+    await t.store.checkChanges(true, room);
+    expect(t.store.reach).toEqual({ [room]: 'away' });
+    globalThis.fetch = pass;
+    await t.store.checkChanges(true, room);
+    expect(t.store.reach).toEqual({});
+    t.room.deleteAll(null);
+    await t.store.checkChanges(true, room);
+    expect(t.store.reach).toEqual({ [room]: 'lost' });
   });
 
   test('read-only rooms say why editing is off', async () => {

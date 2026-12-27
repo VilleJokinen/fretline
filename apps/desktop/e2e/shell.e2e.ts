@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { editTrack } from './modes.ts';
+import * as songs from './songs.ts';
 
 const HARBOUR_LIGHTS = readFileSync(join(import.meta.dirname, '../scripts/design-shots/harbour-lights.json'), 'utf8');
 
@@ -12,7 +13,7 @@ const box = async (page: Page, sel: string) => (await page.locator(sel).first().
 /** Harbour Lights, open in a window of this size. */
 async function open(page: Page, width = 1440, height = 900) {
   await page.setViewportSize({ width, height });
-  await page.goto('/');
+  await songs.start(page);
   await expect.poll(() => app(page, (a) => !!a.score && a.soundFontReady), { timeout: 20_000 }).toBe(true);
   await page.evaluate(async (song) => (window as any).fretline.importFiles([new File([song], 'harbour-lights.json')]), HARBOUR_LIGHTS);
   await expect.poll(() => app(page, (a) => a.current?.title === 'Harbour Lights' && !!a.score && !a.rendering)).toBe(true);
@@ -23,16 +24,14 @@ const songMenu = (page: Page) => page.getByRole('heading', { level: 1 }).getByRo
 
 test('the rows are 56, the card, 58 and 86; the card has 10 px around it', async ({ page }) => {
   await open(page);
-  await page.getByRole('button', { name: 'Songs', exact: true }).click();
-  await expect(page.locator('.library')).toHaveCount(0);
   expect(await box(page, '.topbar')).toMatchObject({ y: 0, height: 56 });
   expect(await box(page, 'main')).toEqual({ x: 10, y: 56, width: 1420, height: 700 });
   expect(await box(page, '.sections')).toMatchObject({ x: 10, y: 766, height: 48 });
   expect(await box(page, '.transport .row')).toMatchObject({ y: 814, height: 86 });
   expect(await page.locator('main').evaluate((m) => getComputedStyle(m).borderRadius)).toBe('14px');
-  // With the songs beside it, it is narrower.
+  // A page has the navigation beside it, and the card is as high as the window.
   await page.getByRole('button', { name: 'Songs', exact: true }).click();
-  expect(await box(page, 'main')).toEqual({ x: 256, y: 56, width: 1174, height: 700 });
+  expect(await box(page, '#page')).toEqual({ x: 212, y: 10, width: 1218, height: 880 });
 });
 
 test('the top bar names the song, the tab doesn’t; what is exported still has both', async ({ page }) => {
@@ -45,8 +44,6 @@ test('the top bar names the song, the tab doesn’t; what is exported still has 
 
 test('the song’s name opens its menu, and Rename writes in its place', async ({ page }) => {
   await open(page);
-  // Without the list: nothing in the menu needs it.
-  await page.keyboard.press('Control+b');
   const menu = page.getByRole('menu', { name: 'Harbour Lights' });
   await songMenu(page).click();
   await expect(menu.getByRole('menuitem', { name: 'Export…' })).toBeVisible();
@@ -77,7 +74,7 @@ test('the song’s name opens its menu, and Rename writes in its place', async (
   expect(await app(page, (a) => a.current.title)).toBe('Pier Lights');
 });
 
-test('Rename selects the old name, and a press on the tab ends it, in the top bar and in the list', async ({ page }) => {
+test('Rename selects the old name, and a press elsewhere ends it, in the top bar and in the list', async ({ page }) => {
   await open(page);
   const field = page.getByRole('textbox', { name: /^New title for/ });
   await songMenu(page).click();
@@ -87,12 +84,13 @@ test('Rename selects the old name, and a press on the tab ends it, in the top ba
   await page.locator('.scroller').click({ position: { x: 300, y: 300 } });
   await expect(field).toHaveCount(0);
   await expect(songMenu(page)).toContainText('Pier Lights');
-  await page.getByRole('button', { name: 'More actions for Pier Lights' }).click();
-  await page.getByRole('menuitem', { name: 'Rename…' }).click();
+  await songs.menu(page, 'Pier Lights', 'Rename…');
   await expect(field).toBeFocused();
   await page.keyboard.type('Quay Lights');
-  await page.locator('.scroller').click({ position: { x: 300, y: 300 } });
+  await page.getByRole('heading', { level: 1 }).click();
   await expect(field).toHaveCount(0);
+  await expect(songs.row(page, 'Quay Lights')).toBeVisible();
+  await songs.toSong(page);
   await expect(songMenu(page)).toContainText('Quay Lights');
 });
 
@@ -199,8 +197,8 @@ for (const width of [1440, 1024, 800]) {
   });
 }
 
-test('opening and closing the songs doesn’t make the tab jump', async ({ page }) => {
-  await open(page);
+test('a window made wider and narrower again doesn’t make the tab jump, nor does a visit to the songs', async ({ page }) => {
+  await open(page, 1200);
   await app(page, (a) => a.setZoom(1.5));
   const scroller = page.locator('.scroller');
   /** The first row that is in view, by its first bar, and how far down it is. */
@@ -219,8 +217,14 @@ test('opening and closing the songs doesn’t make the tab jump', async ({ page 
   await page.waitForTimeout(200);
   const before = (await top())!;
   const scrolled = await scroller.evaluate((el) => el.scrollTop);
+  await page.keyboard.press('Control+b');
+  await page.waitForTimeout(200);
+  await page.keyboard.press('Control+b');
+  await page.waitForTimeout(200);
+  expect(await top()).toEqual(before);
+  expect(await scroller.evaluate((el) => el.scrollTop)).toBe(scrolled);
   for (let i = 0; i < 2; i++) {
-    await page.keyboard.press('Control+b');
+    await page.setViewportSize({ width: 1440, height: 900 });
     await expect.poll(async () => (await top())!.width).toBeGreaterThan(before.width + 100);
     await page.waitForTimeout(400);
     const wide = (await top())!;
@@ -229,7 +233,7 @@ test('opening and closing the songs doesn’t make the tab jump', async ({ page 
     expect(await app(page, (a) => a.player.barBounds(0) !== null)).toBe(true);
     const row = await page.evaluate((bar) => (window as any).fretline.player.barBounds(bar).system.y, before.bar);
     expect(Math.abs(row - (await scroller.evaluate((el) => el.scrollTop)) - before.at)).toBeLessThanOrEqual(1);
-    await page.keyboard.press('Control+b');
+    await page.setViewportSize({ width: 1200, height: 900 });
     await expect.poll(async () => (await top())!.width).toBe(before.width);
     await page.waitForTimeout(400);
     expect(await top()).toEqual(before);

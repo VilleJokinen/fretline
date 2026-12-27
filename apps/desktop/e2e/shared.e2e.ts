@@ -7,6 +7,7 @@ import { editTrack, toPlay } from './modes.ts';
 import { setBands, SYNC_E2E } from './sync.ts';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import * as songs from './songs.ts';
 
 const FIXTURE = join(import.meta.dirname, '../../../packages/fixtures/valid/riff-drop-c-sharp.json');
 const run = Date.now().toString(36);
@@ -57,9 +58,7 @@ test('make shared and join with the link', async ({ browser }) => {
   setBands(`ville-${run}@example.test`, Date.now() + 30 * 86_400_000);
   const song = JSON.parse(readFileSync(FIXTURE, 'utf8'));
   song.meta.title = 'Shared E2E';
-  const chooser = a.waitForEvent('filechooser');
-  await a.locator('.library').getByRole('button', { name: 'Import', exact: true }).click();
-  await (await chooser).setFiles({ name: 's.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
+  await songs.importFile(a, { name: 's.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
   await expect.poll(() => app(a, (x) => x.current?.title)).toBe('Shared E2E');
   await shareSong(a, 'Shared E2E');
   await expect.poll(() => app(a, (x) => `${x.current?.source} ${x.shared.state}`), { timeout: 10_000 }).toBe('shared online');
@@ -69,7 +68,7 @@ test('make shared and join with the link', async ({ browser }) => {
 
   b = await device(browser, 'Bandmate');
   await signIn(b, `band-${run}@example.test`);
-  await b.locator('.library').getByRole('button', { name: 'Join…' }).click();
+  await songs.join(b);
   await b.getByRole('textbox').last().fill(link);
   await b.getByRole('button', { name: 'Join', exact: true }).click();
   await expect.poll(() => app(b, (x) => `${x.current?.title} ${x.shared.state}`), { timeout: 10_000 }).toBe('Shared E2E online');
@@ -150,14 +149,16 @@ test('history: restore how it was shared', async () => {
   await expect.poll(async () => (await beat(b, 1)).notes.some((n: any) => n.s === 3)).toBe(false);
   await a.keyboard.press('Escape');
   // The owner sees the bandmate in People.
-  await a.getByRole('button', { name: 'Share link for Shared E2E' }).click({ force: true });
+  await songs.menu(a, 'Shared E2E', 'Copy invite link');
+  await songs.toSong(a);
   await expect(a.locator('dialog[open]').getByText('Bandmate', { exact: true })).toBeVisible();
   await a.keyboard.press('Escape');
 });
 
 test('notes on bars', async () => {
   // Notes on bars: Ville pins one, the bandmate sees its marker, can't edit it, and resolves it.
-  await a.getByRole('button', { name: 'Notes for Shared E2E' }).click({ force: true });
+  await a.getByRole('button', { name: /^Band:/ }).click();
+  await a.getByRole('button', { name: 'Notes', exact: true }).click();
   const notes = a.locator('dialog[open]');
   await notes.getByLabel('New note').fill('Palm-mute this bar');
   await notes.getByRole('button', { name: 'Add note' }).click();
@@ -225,7 +226,7 @@ const audioOf = (p: Page, source: string) =>
   }, source);
 
 test('make a copy', async () => {
-  await b.getByRole('button', { name: 'Make a copy of Shared E2E' }).click({ force: true });
+  await songs.menu(b, 'Shared E2E', 'Make a copy in my library');
   await expect.poll(() => app(b, (x) => x.listed.some((e: any) => e.source === 'imported' && e.title === 'Shared E2E (copy)'))).toBe(true);
   // With the take this device had played, now the bandmate's own to rename.
   await expect.poll(() => audioOf(b, 'imported')).toEqual({ takes: ['Ville solo'], plays: true, clips: [] });
@@ -238,9 +239,9 @@ test('make a copy', async () => {
   await expect.poll(() => audioOf(b, 'imported')).toEqual({ takes: ['My solo'], plays: true, clips: ['Drums'] });
 });
 
-test('add a song to the band: new and changed in the library', async () => {
+test('add a song to the band: new and changed in the list', async () => {
   // The bandmate shares their copy: it goes into Ville's band with no new invite link or sign-up.
-  await b.getByRole('button', { name: 'Make Shared E2E (copy) shared' }).click({ force: true });
+  await songs.menu(b, 'Shared E2E (copy)', 'Make shared');
   const dlg = b.getByRole('dialog', { name: 'Share “Shared E2E (copy)” with your band' });
   await expect(dlg.getByRole('radio', { name: /Ville’s band/ })).toBeChecked();
   await expect(dlg.getByText('Account', { exact: true })).toHaveCount(0);
@@ -250,24 +251,31 @@ test('add a song to the band: new and changed in the library', async () => {
   await expect.poll(() => app(b, (x) => `${x.current?.title} ${x.current?.source}`)).toBe('Shared E2E (copy) shared');
   await expect.poll(() => audioOf(b, 'shared')).toEqual({ takes: ['My solo'], plays: true, clips: ['Drums'] });
 
-  // Ville is told and sees it in Shared songs, marked new.
+  // Ville is told and sees it in the list, marked new.
   await expect(a.getByText('New in your band: “Shared E2E (copy)”.')).toBeVisible();
   const row = (p: Page, title: string) =>
-    p.locator('.library li').filter({ has: p.locator('.title', { hasText: new RegExp(`^(new)?${title.replace(/[()]/g, '\\$&')}$`) }) });
+    songs
+      .list(p)
+      .locator('.songs .row')
+      .filter({ has: p.getByText(title, { exact: true }) });
+  await songs.show(a);
   await expect(row(a, 'Shared E2E (copy)').locator('.badge')).toHaveText('new');
   await shot(a, 'library-new');
 
   // Opened once, it's seen. Back on the first song, the bandmate changes the copy: Ville's library says who.
   await app(a, (x) => x.open(x.entries.find((e: any) => e.title === 'Shared E2E (copy)')));
   await expect.poll(() => app(a, (x) => `${x.current?.title} ${x.shared.state}`)).toBe('Shared E2E (copy) online');
+  await songs.show(a);
   await expect(row(a, 'Shared E2E (copy)').locator('.badge')).toHaveCount(0);
   // The song Ville was just in, edits and all, isn't "changed": Ville has seen every version of it.
   await app(a, (x) => x.shared.checkChanges(true));
   await expect(row(a, 'Shared E2E').getByRole('img', { name: 'Changed' })).toHaveCount(0);
   await app(a, (x) => x.open(x.entries.find((e: any) => e.title === 'Shared E2E')));
   await app(a, (x) => x.shared.checkChanges(true));
+  await songs.show(a);
   await expect(row(a, 'Shared E2E (copy)').getByRole('img', { name: 'Changed' })).toHaveCount(0);
   await expect.poll(() => app(a, (x) => `${x.current?.title} ${x.shared.state}`)).toBe('Shared E2E online');
+  await songs.toSong(b);
   await editTrack(b);
   await b.keyboard.press('ArrowDown');
   await b.keyboard.press('7');
@@ -277,20 +285,18 @@ test('add a song to the band: new and changed in the library', async () => {
       await app(a, (x) => x.shared.checkChanges(true));
       return row(a, 'Shared E2E (copy)').locator('.meta').textContent();
     })
-    .toMatch(/^Bandmate changed it · (just now|\d+ min ago)$/);
+    .toMatch(/^Bandmate changed it (just now|\d+ min ago)$/);
   await expect(row(a, 'Shared E2E (copy)').getByRole('img', { name: 'Changed' })).toBeVisible();
   await shot(a, 'library-changed');
 
   // Ville adds another song to his own band while in it: he's told it's in, the bandmate that it's new.
   const third = JSON.parse(readFileSync(FIXTURE, 'utf8'));
   third.meta.title = 'Third E2E';
-  const chooser = a.waitForEvent('filechooser');
-  await a.locator('.library').getByRole('button', { name: 'Import', exact: true }).click();
-  await (await chooser).setFiles({ name: 't.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(third)) });
+  await songs.importFile(a, { name: 't.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(third)) });
   await expect.poll(() => app(a, (x) => x.current?.title)).toBe('Third E2E');
-  await a.getByRole('button', { name: 'Make Third E2E shared' }).click({ force: true });
+  await songs.menu(a, 'Third E2E', 'Make shared');
   await a.getByRole('dialog', { name: 'Share “Third E2E” with your band' }).getByRole('button', { name: 'Add to your band' }).click();
-  await expect(a.getByText('“Third E2E” is in your band now. Bandmates see it in Shared songs.')).toBeVisible();
+  await expect(a.getByText('“Third E2E” is in your band now. Bandmates see it among the band’s songs.')).toBeVisible();
   await expect(b.getByText('New in your band: “Third E2E”.')).toBeVisible();
   await a.waitForTimeout(500);
   await expect(a.getByText('New in your band: “Third E2E”.')).toHaveCount(0);

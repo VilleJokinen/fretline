@@ -6,6 +6,7 @@ import { editTrack } from './modes.ts';
 import { setBands, SYNC_E2E } from './sync.ts';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import * as songs from './songs.ts';
 
 const FIXTURE = join(import.meta.dirname, '../../../packages/fixtures/valid/riff-drop-c-sharp.json');
 const EMAIL = `twodevices-${Date.now().toString(36)}@example.test`;
@@ -52,9 +53,7 @@ test('undo and redo leave what the other device changed', async ({ browser }) =>
   setBands(EMAIL, Date.now() + 30 * 86_400_000);
   const song = JSON.parse(readFileSync(FIXTURE, 'utf8'));
   song.meta.title = TITLE;
-  const chooser = desk.waitForEvent('filechooser');
-  await desk.locator('.library').getByRole('button', { name: 'Import', exact: true }).click();
-  await (await chooser).setFiles({ name: 's.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
+  await songs.importFile(desk, { name: 's.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
   await expect.poll(() => app(desk, (a) => a.current?.title)).toBe(TITLE);
   await shareSong(desk, TITLE);
   await expect.poll(() => app(desk, (a) => `${a.current?.source} ${a.shared.state}`), { timeout: 10_000 }).toBe('shared online');

@@ -133,6 +133,16 @@ export class ClaudeDrafts {
     this.save();
   }
 
+  /** Take back a discard. False when Claude has started another draft of the song meanwhile. */
+  restore(draft: ClaudeDraft): boolean {
+    if (this.all[draft.songId]) return false;
+    const { [draft.songId]: _gone, ...last } = this.last;
+    this.last = last;
+    this.all = { ...this.all, [draft.songId]: draft };
+    this.save();
+    return true;
+  }
+
   /** Forget everything about `songId` (the song was left or deleted here). */
   forget(songId: string): void {
     if (!this.all[songId] && !this.last[songId]) return;

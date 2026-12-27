@@ -1,10 +1,11 @@
 // Windows and menus are files of their own (components/onDemand.ts). While one is on its way, or when it doesn't come,
 // the keys and buttons still do what they say. And the score doesn't wait for ever for its typeface.
 import { expect, test, type Page, type Route } from '@playwright/test';
+import * as songs from './songs.ts';
 
 const app = <T>(page: Page, code: string) => page.evaluate(`(() => { const a = window.fretline; return ${code} })()`) as Promise<T>;
 const open = async (page: Page) => {
-  await page.goto('/');
+  await songs.start(page);
   await expect.poll(() => app(page, '!!a?.score'), { timeout: 15_000 }).toBe(true);
 };
 /** Holds a file back until `release`. */
@@ -54,7 +55,7 @@ test('Escape gives up a window that is still loading, and the player gets its ke
 test('a menu that comes after a click elsewhere stays away', async ({ page }) => {
   const release = await held(page, PANELS);
   await open(page);
-  const more = page.getByRole('button', { name: /^More actions for / }).first();
+  const more = page.getByRole('heading', { level: 1 }).getByRole('button');
   await more.click();
   expect(await app(page, '!!a.contextMenu.current')).toBe(true);
   await page.locator('.scroller').click({ position: { x: 200, y: 10 } });
@@ -75,7 +76,7 @@ test('what can’t be loaded says so, and the same button works once the connect
     await expect(toast).toContainText('Couldn’t open that');
     await app(page, 'a.dismissToast()');
   };
-  const more = page.getByRole('button', { name: /^More actions for / }).first();
+  const more = page.getByRole('heading', { level: 1 }).getByRole('button');
   const settings = page.getByRole('button', { name: 'Settings' });
   const tracks = page.getByRole('tab', { name: 'Tracks', exact: true });
   await more.click();

@@ -76,18 +76,36 @@ pub fn has_commands(root: &Path) -> bool {
     !command_files(root).is_empty()
 }
 
+/// Whether a fresh `open` command waits. Leaves the queue as it is.
+pub fn has_open_command(root: &Path, now: u64) -> bool {
+    command_files(root).iter().any(|path| {
+        is_fresh(path, now)
+            && fs::read(path)
+                .ok()
+                .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+                .is_some_and(|c| is_open_command(&c))
+    })
+}
+
+/// A command file is named by its ULID, which holds the time it was written.
+fn is_fresh(path: &Path, now: u64) -> bool {
+    path.file_stem()
+        .and_then(|s| s.to_str())
+        .and_then(|s| ulid::Ulid::from_string(s).ok())
+        .is_some_and(|u| now.saturating_sub(u.timestamp_ms()) <= COMMAND_MAX_AGE_MS)
+}
+
 /// Valid `open`, `audio`, `playback`, `mixer` and `sharedEdit` commands in queue order. Every file read is deleted: handled,
 /// stale, unknown and malformed alike.
 pub fn take_commands(root: &Path, now: u64) -> Vec<Value> {
     let mut out = vec![];
     for path in command_files(root) {
         let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
-        let created = ulid::Ulid::from_string(stem).ok().map(|u| u.timestamp_ms());
         let cmd = fs::read(&path)
             .ok()
             .and_then(|b| serde_json::from_slice::<Value>(&b).ok());
         let _ = fs::remove_file(&path);
-        let fresh = created.is_some_and(|t| now.saturating_sub(t) <= COMMAND_MAX_AGE_MS);
+        let fresh = is_fresh(&path, now);
         match cmd {
             Some(c)
                 if fresh
@@ -369,6 +387,8 @@ mod tests {
         fs::write(dir.join("x.json.tmp-1"), "{}").unwrap();
 
         assert!(has_commands(&root));
+        assert!(has_open_command(&root, now));
+        assert!(!has_open_command(&root, now + 2 * COMMAND_MAX_AGE_MS));
         let cmds = take_commands(&root, now);
         assert_eq!(cmds.len(), 2);
         assert_eq!(cmds[0]["bar"], 1);
@@ -377,6 +397,9 @@ mod tests {
         let left: Vec<_> = fs::read_dir(&dir).unwrap().flatten().collect();
         assert_eq!(left.len(), 1);
         assert!(!has_commands(&root));
+        assert!(!has_open_command(&root, now));
+        write(now - 100, json!({ "v": 1, "cmd": "audio", "reverb": 0.5 }));
+        assert!(!has_open_command(&root, now));
         fs::remove_dir_all(root).unwrap();
     }
 

@@ -37,6 +37,7 @@ Everything lives in one data directory (resolution rules in [05](05-mcp-server.m
 │  └─ mcp.log
 ├─ state/
 │  ├─ unsaved.json             # edits that couldn’t be saved as the app closed; saved at the next start
+│  ├─ demosPlayed.json         # when each demo song was last played; demos keep no practice history
 │  └─ songSummaries.json       # every song's parts, key, tempo and length for the song list; safe to delete
 └─ settings.json
 ```
@@ -70,6 +71,7 @@ A UTF-8 byte order mark (Notepad adds one) is ignored when the app reads a JSON 
 | `runtime/shared/` | app | MCP server |
 | `runtime/mcp/` | MCP server | app (Settings → Claude) |
 | `state/songSummaries.json` | app | app |
+| `state/demosPlayed.json` | app | app |
 | `settings.json`, `soundfonts/`, `logs/app.log`, `logs/crash.log` | app | app (Report a problem) |
 | `logs/mcp.log` | MCP server | user |
 
@@ -134,7 +136,7 @@ Written by the MCP server (from 0.11.0) when a Claude app connects, one file per
 - `sharedNote` (from `add_note`): `{ "v": 1, "cmd": "sharedNote", "songId": "shared-…", "bar": 3, "track"?: "gtr", "text": "…", "createdAt": "…" }` pins a note to written bar 3 for everyone, marked as Claude's; `{ …, "resolve": "<note id>" }` instead resolves a note. Ignored unless that shared song is open and online.
 - Unlike `open`, every `playback` and `mixer` command is applied, in order, after the newest `open` has finished loading its song. They act on whatever song is open; with none open the app shows a notice.
 - Age comes from the ULID file name, so no clock parsing is needed.
-- How the app drains the queue: the Rust shell polls `runtime/commands/` every 250 ms and emits `runtime:commands`; the UI then calls `runtime_take_commands`, which returns the valid `open`, `audio`, `playback`, `mixer`, `sharedEdit` and `sharedNote` commands and deletes every file it read. The UI also takes once at startup, after the last song has opened, so a queued open wins. When several arrive together only the newest is applied.
+- How the app drains the queue: the Rust shell polls `runtime/commands/` every 250 ms and emits `runtime:commands`; the UI then calls `runtime_take_commands`, which returns the valid `open`, `audio`, `playback`, `mixer`, `sharedEdit` and `sharedNote` commands and deletes every file it read. The UI also takes once at startup, after the last song has opened, so a queued open wins. When an `open` waits already, the last song isn't opened at all (`opens_song`). When several arrive together only the newest is applied.
 - `open` semantics: with `section`, seek to bar `bar` (default 1) of the section's first pass and, with `loop`, select that pass as the loop range. Without `section`, seek to song bar `bar` and, with `loop`, select the whole song. Looping itself only starts when the user turns Loop on. `speed` sets the playback speed.
 
 The heartbeat's `openSongId` is null for the built-in demo songs, and `position.section` is the section id for Song JSON (the section name for imports), with `bar` 1-based within the section pass.
@@ -149,7 +151,7 @@ The heartbeat's `openSongId` is null for the built-in demo songs, and `position.
   "practice": { "countIn": true, "loopCountIn": "everyPass", "grading": true,
                 "trainer": { "startPercent": 60, "targetPercent": 100, "step": 5, "advance": "afterNGood", "n": 2, "onBad": "hold", "onTarget": "keep" } },
   "display": { "zoom": 1.0, "defaultView": "page", "stringColorsInTab": false, "reducedMotion": false },
-  "library": { "sort": "newest", "showExamples": true },
+  "library": { "sort": "practiced", "reverse": false, "homeSort": "practiced", "showExamples": true },
   "tunings": [ { "name": "Drop C#", "strings": ["D#4","A#3","F#3","C#3","G#2","C#2"] } ],
   "shortcuts": { "play": "Space", "loop": "KeyL" },
   "claude": { "defaultTuning": "Drop C#", "reviewSharedEdits": true },
@@ -190,7 +192,7 @@ The tab editor (ADR-0009) autosaves 1.5 s after the last edit, on leaving Edit m
 
 ## Song bundles
 
-A song is shared as one `.fretline` file (the **⋮** menu of a song in the library → Share as .fretline…). It is a zip:
+A song is shared as one `.fretline` file (the **⋯** menu of a song → Share as .fretline…). It is a zip:
 
 | Entry | Content |
 |---|---|

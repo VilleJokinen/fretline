@@ -2,7 +2,7 @@
 
 Status: **built** (2026-12-21) with the recommended choices below, which Ville approved. Item D6 of the selling plan: "review Claude's edits first" before co-op is sold.
 
-As built: `song-core/src/live/draft.ts` (`draftEdit`, `draftChanges`, `draftOverlap`, `barRanges`), `apps/desktop/src/shared/drafts.svelte.ts` (the store), `DraftStrip.svelte` and the outline layer in `ScoreView.svelte`, the draft path in `applySharedEdit`, and `packages/mcp-server` (`get_song` with `live`, drafted outcomes). One difference from the plan: changed bars are outlined in a fixed Claude purple, not a member colour, and on the *Current* view the same bars are found by bar id (bars Claude added aren't there).
+As built: `song-core/src/live/draft.ts` (`draftEdit`, `draftChanges`, `draftOverlap`, `barRanges`), `apps/desktop/src/shared/drafts.svelte.ts` (the store), `notices/DraftNotice.svelte` and the outline layer in `ScoreView.svelte`, the draft path in `applySharedEdit`, and `packages/mcp-server` (`get_song` with `live`, drafted outcomes). One difference from the plan: changed bars are outlined in a fixed Claude purple, not a member colour, and on the *Current* view the same bars are found by bar id (bars Claude added aren't there).
 
 ## Why
 
@@ -39,7 +39,7 @@ interface ClaudeDraft {
 
 The changed bars are derived from the keys: every op on `bar/<id>`, `beat/<id>/…` or `note/<id>/…` names a bar id; `writtenIndexesOf` turns ids into written bar numbers. Track, section, tempo and title changes are listed by name ("new track: Keys pad", "tempo 120 → 132", "section Bridge added").
 
-- **Draft strip** above the score while a draft exists: "Claude drafted changes to 6 bars (5–8, 13, 14) · Review · Accept · Discard". The Library shows a small *draft* badge on the song.
+- **A notice** above the score while a draft exists: "Claude suggests a change" with what it changes, *Discard* and *Look at it*. *Accept* is in the review, so nothing goes to the band unseen. The song lists show a small *draft* badge on the song.
 - **Review mode** (like the editor's read-only preview): the score shows the draft song, read-only, with each changed bar outlined and tinted in Claude's caret colour (the overlay layer that already draws edit flashes and note markers). Arrows / `[` `]` jump to the previous or next changed bar. A **Draft | Current** toggle swaps the score between the two; playback, loop and speed work on whichever is shown, so you can hear the change before accepting. A *What changed* list beside it names the non-bar changes and the bars per track.
 - Editing is off while reviewing; leaving Review returns to the live song.
 
@@ -50,7 +50,7 @@ Bars are the unit on purpose: per-note diffs in the score are hard to read in ta
 - **Accept** recomputes the ops against the song as it is **now**: `changeOps(draft.base, draft.song, liveKeys)`, sends them as one batch labelled Claude's ("Claude (for Ville)") through the existing path, and clears the draft. This is the same three-way merge as today's direct edits: bandmates' edits since the draft started are kept, except where they touched the same note slot Claude changed, where Claude's value wins (last change wins, as in [22](22-shared-projects.md)). History shows it as Claude's change, and Restore can undo it.
 - **Overlap warning:** before accepting, the app compares, for each key the draft changes, the live value with `draft.base`'s. If bandmates changed any of those keys since, Accept says "Mikko changed 3 of these notes since Claude's draft (bar 6). Accepting replaces his." with *Accept anyway* / *Review*. In Review those bars get a second, warning outline.
 - **Bars deleted underneath:** ops for a bar deleted since are dropped (delete wins, as for any late edit); the summary says "2 bars Claude changed were deleted meanwhile".
-- **Discard** clears the draft. Nothing is sent. Undo of Discard: no (it's one click to ask Claude again); a confirm only if the draft has more than one edit.
+- **Discard** clears the draft. Nothing is sent. The message that says so has *Undo*, so it doesn't ask first; when Claude has started another draft meanwhile, that one stays.
 - **Offline / viewer:** a draft can be reviewed offline; Accept waits until the song is editable again (button disabled with the reason).
 - **Turning the setting off** with a draft pending keeps the draft; it must still be accepted or discarded.
 - **Accept partially** (only some bars): not in v1 (see *Choices* 4).

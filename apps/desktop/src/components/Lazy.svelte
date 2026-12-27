@@ -20,6 +20,7 @@
     when,
     keep = false,
     soon = false,
+    later = false,
     waits = keep,
     menu = false,
     shown = $bindable(false),
@@ -31,6 +32,8 @@
     when: boolean;
     keep?: boolean;
     soon?: boolean;
+    /** As `soon`, and also when it is wanted from the start: the first paint doesn't wait for it, and nothing says so if it fails. */
+    later?: boolean;
     /** While it is on its way the player's keys wait for it (app.handleKey), and Escape gives up. */
     waits?: boolean;
     /** A click elsewhere gives up too, as it closes the menu once it is there. */
@@ -67,7 +70,7 @@
     );
   }
   $effect(() => {
-    if (when) untrack(open);
+    if (when && !later) untrack(open);
   });
   $effect(() => {
     shown = !!Loaded && (keep || when);
@@ -88,13 +91,13 @@
     };
   }
   $effect(() => {
-    if (!soon) return;
+    if (!soon && !later) return;
     // One that fails here is tried again, and reported, when it is opened.
     void quiet
       .then(() => loadable(load))
       .then(
         (m) => (Loaded ??= m.default),
-        () => {},
+        () => later && window.addEventListener('online', () => void loadable(load).then((m) => (Loaded ??= m.default)), { once: true }),
       );
   });
 </script>

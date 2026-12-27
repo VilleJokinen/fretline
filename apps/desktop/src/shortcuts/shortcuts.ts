@@ -225,7 +225,7 @@ export const ACTION_LABELS: Partial<Record<Action, string>> = {
   myPart: 'Mute me: the band plays without my part',
   cycleView: 'Cycle views',
   fretboard: 'Fretboard panel',
-  toggleLibrary: 'Songs: show or hide the list',
+  toggleLibrary: 'Songs: from the song to the pages, and back',
   toggleMixer: 'Mix: mute, solo, volume',
   importFile: 'Import file',
   exportSong: 'Export song: Guitar Pro, MIDI and more',

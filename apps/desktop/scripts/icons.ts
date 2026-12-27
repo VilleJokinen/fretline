@@ -10,6 +10,7 @@ import { dirname, join } from 'node:path';
 
 const PHOSPHOR: Record<'regular' | 'toggles' | 'fill' | 'bold', string[]> = {
   regular: [
+    'arrow-circle-up',
     'arrow-clockwise',
     'arrow-counter-clockwise',
     'arrows-clockwise',
@@ -18,13 +19,16 @@ const PHOSPHOR: Record<'regular' | 'toggles' | 'fill' | 'bold', string[]> = {
     'copy',
     'corners-out',
     'download-simple',
+    'file-arrow-up',
     'gear-six',
     'guitar',
     'info',
     'keyboard',
     'link-simple',
+    'list',
     'magnifying-glass',
     'note',
+    'pencil-line',
     'pencil-simple',
     'question',
     'repeat',
@@ -33,15 +37,29 @@ const PHOSPHOR: Record<'regular' | 'toggles' | 'fill' | 'bold', string[]> = {
     'sliders-horizontal',
     'sparkle',
     'speaker-high',
+    'tag',
     'trash',
     'user',
     'user-plus',
     'users',
     'users-three',
+    'wifi-slash',
   ],
-  toggles: ['chart-line-up', 'eye', 'faders', 'hand-tap', 'metronome', 'speaker-slash', 'star', 'trend-up'],
+  toggles: ['chart-line-up', 'eye', 'faders', 'hand-tap', 'house', 'metronome', 'music-notes', 'speaker-slash', 'star', 'trend-up'],
   fill: ['pause', 'play', 'record', 'skip-back', 'stop', 'warning'],
-  bold: ['caret-down', 'caret-left', 'caret-right', 'check', 'dots-three-vertical', 'minus', 'plus', 'x'],
+  bold: [
+    'arrow-down',
+    'arrow-up',
+    'caret-down',
+    'caret-left',
+    'caret-right',
+    'check',
+    'dots-three',
+    'dots-three-vertical',
+    'minus',
+    'plus',
+    'x',
+  ],
 };
 
 /** What Phosphor lacks, drawn as lines on its grid. */
@@ -86,12 +104,15 @@ export function icons(): Map<string, string> {
   return files;
 }
 
+/** Git on Windows may check text files out with other line ends. */
+const lf = (s: string) => s.replaceAll('\r\n', '\n');
+
 /** Files that are missing, different or no longer on the list. */
 export function outdated(): string[] {
   const want = icons();
   const have = existsSync(DIR) ? readdirSync(DIR) : [];
   return [
-    ...[...want].filter(([f, code]) => !have.includes(f) || readFileSync(join(DIR, f), 'utf8') !== code).map(([f]) => f),
+    ...[...want].filter(([f, code]) => !have.includes(f) || lf(readFileSync(join(DIR, f), 'utf8')) !== lf(code)).map(([f]) => f),
     ...have.filter((f) => !want.has(f)),
   ].sort();
 }

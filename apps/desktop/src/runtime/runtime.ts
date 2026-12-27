@@ -117,6 +117,8 @@ export interface RuntimeState {
 }
 
 export interface RuntimeBridge extends ClaudeBridge, UpdateBridge {
+  /** The app was opened with a song: a file, or a program asked for it before the start. */
+  readonly opensSong?: boolean;
   report(state: RuntimeState): void;
   /** Calls `fn` with queued commands now and whenever more arrive. */
   onCommands(fn: (opens: OpenCommand[], audio: AudioCommand[], control: ControlCommand[]) => void): void;

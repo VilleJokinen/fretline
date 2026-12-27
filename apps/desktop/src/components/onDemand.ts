@@ -6,14 +6,14 @@
 const windows = () => import('./windows.ts');
 const panels = () => import('./panels.ts');
 
-export const welcomeDialog = () => windows().then((m) => ({ default: m.WelcomeDialog }));
 export const newSongDialog = () => windows().then((m) => ({ default: m.NewSongDialog }));
+export const navSheet = () => windows().then((m) => ({ default: m.NavSheet }));
+export const stopRecording = () => windows().then((m) => ({ default: m.StopRecording }));
 export const upgradeDialog = () => windows().then((m) => ({ default: m.UpgradeDialog }));
 export const shareDialog = () => windows().then((m) => ({ default: m.ShareDialog }));
 export const tagsDialog = () => windows().then((m) => ({ default: m.TagsDialog }));
 export const shortcutHelp = () => windows().then((m) => ({ default: m.ShortcutHelp }));
 export const commandPalette = () => windows().then((m) => ({ default: m.CommandPalette }));
-export const updateBanner = () => windows().then((m) => ({ default: m.UpdateBanner }));
 
 export const contextMenu = () => panels().then((m) => ({ default: m.ContextMenu }));
 export const editMenu = () => panels().then((m) => ({ default: m.EditMenu }));
@@ -23,7 +23,6 @@ export const bandPanel = () => panels().then((m) => ({ default: m.BandPanel }));
 export const fretboard = () => panels().then((m) => ({ default: m.Fretboard }));
 export const editToolbar = () => panels().then((m) => ({ default: m.EditToolbar }));
 export const editHint = () => panels().then((m) => ({ default: m.EditHint }));
-export const draftStrip = () => panels().then((m) => ({ default: m.DraftStrip }));
-export const sharedBanner = () => panels().then((m) => ({ default: m.SharedBanner }));
+export const notices = () => panels().then((m) => ({ default: m.Notices }));
+export const bandPage = () => panels().then((m) => ({ default: m.BandPage }));
 export const recordStrip = () => panels().then((m) => ({ default: m.RecordStrip }));
-export const unsavedTake = () => panels().then((m) => ({ default: m.UnsavedTake }));

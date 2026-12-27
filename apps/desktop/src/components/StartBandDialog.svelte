@@ -90,7 +90,7 @@
     </li>
   </ul>
   <p class="sub">
-    The song moves to Shared songs. Editing it needs a connection; you can always make a personal copy to work on offline.
+    The song moves to the band’s songs. Editing it needs a connection; you can always make a personal copy to work on offline.
   </p>
 
   {#if bands.length}

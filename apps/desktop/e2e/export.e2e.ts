@@ -4,6 +4,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import * as songs from './songs.ts';
 
 const FIXTURE = join(import.meta.dirname, '../../../packages/fixtures/valid/riff-drop-c-sharp.json');
 const TITLE = 'Export E2E';
@@ -13,9 +14,7 @@ const app = (page: Page, fn: string) => page.evaluate(`(() => { const a = window
 async function importSong(page: Page) {
   const song = JSON.parse(readFileSync(FIXTURE, 'utf8'));
   song.meta.title = TITLE;
-  const chooser = page.waitForEvent('filechooser');
-  await page.locator('.library').getByRole('button', { name: 'Import', exact: true }).click();
-  await (await chooser).setFiles({ name: 'export.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
+  await songs.importFile(page, { name: 'export.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
   await expect.poll(() => app(page, 'a.current?.title')).toBe(TITLE);
 }
 
@@ -39,12 +38,7 @@ async function save(page: Page, type: string): Promise<{ name: string; bytes: Bu
 }
 
 async function exportFromMenu(page: Page, title: string, type: string) {
-  await page
-    .locator('.library li', { hasText: title })
-    .first()
-    .locator('.row')
-    .click({ button: 'right', position: { x: 12, y: 8 } });
-  await page.getByRole('menuitem', { name: 'Export…' }).click();
+  await songs.menu(page, title, 'Export…');
   return save(page, type);
 }
 
@@ -57,7 +51,7 @@ test('own songs and demos export to every format without asking any server', asy
       return route.abort();
     },
   );
-  await page.goto('/');
+  await songs.start(page);
   await importSong(page);
   expect(await app(page, 'a.account.status')).not.toBe('signedIn');
   outside.length = 0;
@@ -78,9 +72,7 @@ test('own songs and demos export to every format without asking any server', asy
   expect(outside).toEqual([]);
 
   // The exported file opens again as a song of its own.
-  const chooser = page.waitForEvent('filechooser');
-  await page.locator('.library').getByRole('button', { name: 'Import', exact: true }).click();
-  await (await chooser).setFiles({ name: gp.name, mimeType: 'application/octet-stream', buffer: gp.bytes });
+  await songs.importFile(page, { name: gp.name, mimeType: 'application/octet-stream', buffer: gp.bytes });
   await expect.poll(() => app(page, 'a.current?.format')).toBe('gp');
   await expect.poll(() => app(page, 'a.score?.title')).toBe(TITLE);
   expect(await app(page, 'a.score.tracks.length')).toBe(JSON.parse(readFileSync(FIXTURE, 'utf8')).tracks.length);
@@ -89,16 +81,16 @@ test('own songs and demos export to every format without asking any server', asy
 test('works with no connection, even the first time', async ({ browser }) => {
   const context = await browser.newContext({ serviceWorkers: 'allow' });
   const page = await context.newPage();
-  await page.goto('/');
+  await songs.start(page);
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
   // The second visit is the first one the offline copy sees from the start.
-  await page.reload();
+  await songs.reload(page);
   await importSong(page);
   // Every file of the offline copy, not only the dialog's scripts: its styles are fetched later, and
   // without them it can't open. The same wait as offline.e2e.ts.
   await expect.poll(() => missing(page), { timeout: 20_000 }).toEqual([]);
   await context.setOffline(true);
-  await page.reload();
+  await songs.reload(page);
   await expect.poll(() => app(page, 'a.current?.title'), { timeout: 15_000 }).toBe(TITLE);
   await page.keyboard.press('Control+Shift+E');
   const gp = await save(page, 'Guitar Pro');

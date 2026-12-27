@@ -5,16 +5,16 @@ import { editTrack } from './modes.ts';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pickView } from './modes.ts';
+import { fakeBand } from './fake-band.ts';
+import * as songs from './songs.ts';
 
 const FIXTURE = join(import.meta.dirname, '../../../packages/fixtures/valid/riff-drop-c-sharp.json');
 
 async function load(page: Page) {
-  await page.goto('/');
+  await songs.start(page);
   const song = JSON.parse(readFileSync(FIXTURE, 'utf8'));
   song.meta.title = 'A11y E2E';
-  const chooser = page.waitForEvent('filechooser');
-  await page.locator('.library').getByRole('button', { name: 'Import', exact: true }).click();
-  await (await chooser).setFiles({ name: 's.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
+  await songs.importFile(page, { name: 's.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
   // Not just any score: the song open at start has one too, and the import closes open menus when it lands.
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.score?.title), { timeout: 15_000 }).toBe('A11y E2E');
 }
@@ -118,11 +118,8 @@ for (const theme of ['dark', 'light'] as const) {
     await check('Command palette', 'window.fretline.paletteOpen = true');
     await check('Upgrade prompt', "window.fretline.upgradeFor = 'recording'");
     await check('Send feedback', "window.fretline.openHelp('feedback')");
-    // The library row menu (right-click).
-    await page
-      .locator('.library li', { hasText: 'A11y E2E' })
-      .locator('.row')
-      .click({ button: 'right', position: { x: 12, y: 8 } });
+    // A song's menu.
+    await songs.menu(page, 'A11y E2E');
     await expect(page.getByRole('menu')).toBeVisible();
     for (const v of await audit(page)) bad.push(`Library menu: ${v}`);
     await page.keyboard.press('Escape');
@@ -134,16 +131,24 @@ for (const theme of ['dark', 'light'] as const) {
 for (const theme of ['dark', 'light'] as const) {
   test(`${theme}: phone windows and menu have no axe violations`, async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
-    await page.goto('/');
+    await songs.start(page);
     await expect.poll(() => page.evaluate(() => !!(window as any).fretline?.score), { timeout: 15_000 }).toBe(true);
     await page.evaluate((t) => (window as any).fretline.setTheme(t), theme);
     const bad: string[] = [];
     const check = async (name: string) => {
       for (const v of await audit(page)) bad.push(`${name}: ${v}`);
     };
-    await check('Library drawer');
-    await page.getByRole('button', { name: 'Songs', exact: true }).click();
     await check('Player');
+    await page.getByRole('button', { name: 'Songs', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
+    await check('Home');
+    await page.getByRole('button', { name: 'Menu', exact: true }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await check('Navigation');
+    await page.keyboard.press('Escape');
+    await songs.show(page);
+    await check('All songs');
+    await songs.toSong(page);
     await page.getByRole('button', { name: /^More/ }).click();
     await check('Menu');
     await page.keyboard.press('Escape');
@@ -159,7 +164,7 @@ for (const theme of ['dark', 'light'] as const) {
     expect(bad).toEqual([]);
   });
 
-  test(`${theme}: Mix, welcome, track setup, Harmonize and the editor's properties`, async ({ page }) => {
+  test(`${theme}: Mix, track setup, Harmonize and the editor's properties`, async ({ page }) => {
     await load(page);
     await page.evaluate((t) => {
       const a = (window as any).fretline;
@@ -174,10 +179,6 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(page.getByRole('group', { name: 'Mix' })).toBeVisible();
     await check('Mix');
     await page.evaluate(() => ((window as any).fretline.tracksOpen = false));
-    await page.evaluate(() => ((window as any).fretline.welcomeOpen = true));
-    await expect(page.getByRole('dialog')).toBeVisible();
-    await check('Welcome');
-    await page.keyboard.press('Escape');
     await editTrack(page);
     await expect.poll(() => page.evaluate(() => (window as any).fretline.editing)).toBe(true);
     await page.evaluate(() => ((window as any).fretline.inspectorOpen = true));
@@ -195,21 +196,33 @@ for (const theme of ['dark', 'light'] as const) {
   });
 }
 
-test('keyboard: the first Tab stop skips to the score, and Tab order follows the screen', async ({ page }) => {
+test('keyboard: the first Tab stop skips to the score, and Tab order follows the screen, in a song and on a page', async ({ page }) => {
   await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('link', { name: 'Skip to score' })).toBeFocused();
-  await page.keyboard.press('Enter');
+  await expect(page.getByRole('link', { name: 'Skip to the page' })).toBeFocused();
+  await songs.toSong(page);
+  await page.getByRole('link', { name: 'Skip to score' }).press('Enter');
   expect(await page.evaluate(() => document.activeElement?.id)).toBe('score');
-  // From the top: top bar controls come before the library, which comes before the transport.
+  // From the top: top bar controls come before the tab, which comes before the transport.
   await page.evaluate(() => (document.activeElement as HTMLElement).blur());
   const order = await page.evaluate(() => {
     const els = [...document.querySelectorAll<HTMLElement>('button, a[href], input, select, [tabindex="0"]')].filter((e) => e.offsetParent);
     const pos = (sel: string) => els.findIndex((e) => e.closest(sel));
-    return [pos('.topbar'), pos('.library'), pos('.transport')];
+    return [pos('.topbar'), pos('main'), pos('.transport')];
   });
   expect(order[0]).toBeLessThan(order[1]!);
   expect(order[1]).toBeLessThan(order[2]!);
+
+  // On a page: the way past the navigation, the navigation, the page.
+  await songs.show(page);
+  await page.getByRole('link', { name: 'Skip to the page' }).focus();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Home' })).toBeFocused();
+  await page.getByRole('link', { name: 'Skip to the page' }).press('Enter');
+  await expect(page.locator('#page')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('searchbox', { name: 'Find a song' })).toBeFocused();
 });
 
 test('keyboard: the score is a focusable region, and Tab moves on from it', async ({ page }) => {
@@ -275,3 +288,66 @@ test('screen reader: a failed save is not called saved until it is', async ({ pa
   await status('saved');
   await expect(announcer).toHaveText('Changes saved');
 });
+
+for (const theme of ['dark', 'light'] as const) {
+  test(`${theme}: Home, All songs and their menus have no axe violations`, async ({ page }) => {
+    await load(page);
+    await page.evaluate((t) => (window as any).fretline.setTheme(t), theme);
+    const bad: string[] = [];
+    const check = async (name: string) => {
+      for (const v of await audit(page)) bad.push(`${name}: ${v}`);
+    };
+    await page.getByRole('button', { name: 'Songs', exact: true }).click();
+    await page.evaluate(() => (window as any).fretline.go('home'));
+    await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
+    await check('Home');
+    await page.getByRole('button', { name: 'Sort' }).click();
+    await expect(page.getByRole('menu')).toBeVisible();
+    await check('Sort');
+    await page.keyboard.press('Escape');
+    await songs.show(page);
+    await songs.row(page, 'A11y E2E').hover();
+    await check('All songs');
+    await page.getByRole('button', { name: /^Tags/ }).click();
+    await check('Tags');
+    await page.keyboard.press('Escape');
+    await songs.menu(page, 'A11y E2E', 'Rename…');
+    await check('Renaming');
+    expect(bad).toEqual([]);
+  });
+
+  test(`${theme}: a first visit, a band's page with its windows, and the notices have no axe violations`, async ({ page, context }) => {
+    const bad: string[] = [];
+    const check = async (name: string, at = page) => {
+      for (const v of await audit(at)) bad.push(`${name}: ${v}`);
+    };
+    await page.goto('/');
+    await page.evaluate((t) => (window as any).fretline.setTheme(t), theme);
+    await expect(page.getByRole('button', { name: 'Join your band' })).toBeVisible();
+    await check('First visit');
+    const mate = await context.newPage();
+    await fakeBand(mate);
+    await mate.goto('/');
+    await expect(mate.getByRole('region', { name: 'This week' })).toBeVisible();
+    await expect(mate.getByRole('region', { name: 'Mika’s band' })).toBeVisible();
+    await check('Home with a band', mate);
+    await mate.evaluate(() => (window as any).fretline.go('songs'));
+    await mate.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Mika’s band' }).click();
+    await expect(mate.getByRole('region', { name: 'Members' })).toContainText('Joni');
+    await check('Band', mate);
+    for (const button of ['Add a song', 'Rename the band', 'Leave the band', 'Members and links']) {
+      await mate.getByRole('button', { name: button }).click();
+      await expect(mate.getByRole('dialog')).toBeVisible();
+      await check(button, mate);
+      await mate.keyboard.press('Escape');
+    }
+    await mate.evaluate(() => ((window as any).fretline.update = { version: '9.9.9', currentVersion: '1.0.0', notes: '* News' }));
+    await mate.getByRole('button', { name: 'What’s new' }).click();
+    await check('Notice on a page', mate);
+    await songs.toSong(mate);
+    await mate.evaluate(() => (window as any).fretline.updateSettings((s: any) => (s.display.practiceHint = false)));
+    await expect(mate.locator('#score [data-notice]')).toBeVisible();
+    await check('Notice in a song', mate);
+    expect(bad).toEqual([]);
+  });
+}

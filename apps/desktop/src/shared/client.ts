@@ -48,13 +48,16 @@ export interface SharedSong {
   /** The last version (seq) of the song this device showed, and the newest it knows of: newer means changed. */
   seen?: number;
   latest?: number;
-  /** Who changed it last and when (from the history), for "Mikko changed it · 5 min ago". */
+  /** Who changed it last (a name, and the member's id) and when, for "Mikko changed it 5 minutes ago". */
   changedBy?: string;
+  changedById?: string;
   changedAt?: number;
   /** Another value each time the offline copy is another version of the song (`SongEntry.stamp`). Missing without a copy. */
   copy?: string;
   /** The band (room) as last seen: its owner, for the library's group heading. */
   band?: { owner: string; color: string; members: number };
+  /** The name this device gives the band (room). Only here: nobody else sees it. */
+  called?: string;
 }
 
 /** The title of a record whose song this device hasn't seen yet. */
@@ -236,7 +239,7 @@ export async function addToRoom(base: SharedSong, song: Song, songId = randomId(
     id: songId,
     keys: keysToObject(shareKeys(song)),
   });
-  const { seen: _s, latest: _l, changedBy: _b, changedAt: _a, artist: _r, ...rest } = base;
+  const { seen: _s, latest: _l, changedBy: _b, changedById: _i, changedAt: _a, artist: _r, copy: _c, ...rest } = base;
   return {
     ...rest,
     id: sharedId(base.room, songId),
@@ -251,7 +254,7 @@ export async function addToRoom(base: SharedSong, song: Song, songId = randomId(
 
 /** Another song of a room this device has a key for: a record for it, same key and role. */
 export function sibling(base: SharedSong, song: string, seq: number): SharedSong {
-  const { seen: _s, changedBy: _b, changedAt: _a, artist: _r, copy: _c, ...rest } = base;
+  const { seen: _s, changedBy: _b, changedById: _i, changedAt: _a, artist: _r, copy: _c, ...rest } = base;
   return { ...rest, id: sharedId(base.room, song), song, title: UNTITLED, addedAt: Date.now(), latest: seq };
 }
 
@@ -435,11 +438,16 @@ export async function leaveShared(s: SharedSong, profile: Profile, others = fals
   else await call(`${s.server}/api/rooms/${s.room}/members/${s.me ?? profile.id}`, 'DELETE', { key: s.key });
 }
 
+/** Delete a band (the owner): its songs, takes and notes go for everyone. */
+export const deleteRoom = (s: SharedSong) => call<unknown>(roomUrl(s), 'DELETE', { key: s.key });
+
 export type ConnectionState = 'connecting' | 'online' | 'offline' | 'gone';
 
 export interface ConnectionHooks {
   /** The song changed: `remote` when a bandmate's batch (or a resync) did it. */
   song(song: Song, remote: boolean): void;
+  /** Who made the newest version, when a batch says so; null after a snapshot, which doesn't. */
+  author?(last: { user: string; agent?: 'claude'; at: number } | null): void;
   state(state: ConnectionState, why?: string): void;
   members(members: Member[], online: string[]): void;
   presence(member: string, at: Presence | null): void;
@@ -568,6 +576,7 @@ export class SharedConnection {
     }
     this.ws = ws;
     ws.onopen = () => {
+      if (this.ws !== ws) return;
       const have = { [this.shared.song]: this.doc?.seq ?? 0 };
       this.send({ t: 'hello', key: this.shared.key, protocol: LIVE_PROTOCOL, have });
       this.awaiting = false;
@@ -612,7 +621,9 @@ export class SharedConnection {
       this.restart();
       return;
     }
-    this.awaiting = this.send({ t: 'ping' });
+    // Closing, and the close never finished: nothing can be sent, so no answer will be missed either.
+    if (!this.send({ t: 'ping' })) return this.restart();
+    this.awaiting = true;
     this.beatLater();
   }
 
@@ -632,13 +643,29 @@ export class SharedConnection {
     this.setState('offline');
   }
 
-  /** Try again at once (the network is back, or the user asked), instead of waiting out the backoff. */
+  /**
+   * Try again at once (the network is back, or the user asked), instead of waiting out the backoff.
+   * A try already on its way started without a network, and may take minutes to give up: it is replaced.
+   */
   reconnectNow(): void {
-    if (this.closed || this.state !== 'offline') return;
+    if (this.closed || (this.state !== 'offline' && this.state !== 'connecting')) return;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
+    this.stopBeating();
     this.retry = 0;
+    const ws = this.ws;
+    this.ws = null; // its onclose no longer counts
+    ws?.close();
     this.connect();
+  }
+
+  /**
+   * The device lost its network. The socket doesn't say so: it looks open, and even closing it can
+   * hang until the network is back, so we would stay "online" with edits going nowhere. If the
+   * server can be reached all the same, the next try finds it.
+   */
+  networkLost(): void {
+    if (this.state === 'online' || this.state === 'connecting') this.restart();
   }
 
   private send(m: ClientMsg): boolean {
@@ -702,6 +729,7 @@ export class SharedConnection {
         if (unsent.length) doc.resume(unsent);
         this.doc = doc;
         this.hooks.song(doc.song, true);
+        this.hooks.author?.(null);
         // A resync has sent them after `welcome` already; carried ones had no copy to go from then.
         if (carried.length) this.resend(SharedConnection.resend.onConnect);
         return;
@@ -719,6 +747,7 @@ export class SharedConnection {
         // server left part of an undo or redo out (someone's change got there first): that shows now.
         const cut = own && m.b.ops.length < sent!.ops.length;
         this.hooks.song(this.doc.song, !own || cut);
+        this.hooks.author?.({ user: m.b.author.user, ...(m.b.author.agent ? { agent: m.b.author.agent } : {}), at: m.b.at });
         if (cut) this.hooks.notice('A change made meanwhile stays as it is.');
         this.sent();
         return;
@@ -862,5 +891,9 @@ export class Unsent {
 
   reconnectNow(): void {
     for (const c of this.waiting.values()) c.reconnectNow();
+  }
+
+  networkLost(): void {
+    for (const c of this.waiting.values()) c.networkLost();
   }
 }

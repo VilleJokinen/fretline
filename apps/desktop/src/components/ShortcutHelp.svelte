@@ -9,7 +9,8 @@
   let { app }: { app: App } = $props();
   /** In Edit mode the sheet shows the editor's keys; this flips to the player's. */
   let playerKeys = $state(false);
-  const editorSheet = $derived(app.editing && !playerKeys);
+  const inEditor = $derived(app.editing && app.place === 'song');
+  const editorSheet = $derived(inEditor && !playerKeys);
   const passthrough = [...EDIT_PASSTHROUGH].filter((a) => ACTION_LABELS[a]);
 
   $effect.pre(() => {
@@ -34,7 +35,7 @@
   title={editorSheet ? 'Editor keys' : 'Keyboard shortcuts'}
   open={app.helpOpen}
   width={760}
-  aside={app.editing ? sheets : undefined}
+  aside={inEditor ? sheets : undefined}
   onkeydown={onKey}
   onclose={() => (app.helpOpen = false)}
 >

@@ -4,6 +4,7 @@ import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { app, device, openSettings, signIn } from './accounts.ts';
 import { clearRateLimits, lastCode, sql, SYNC_E2E } from './sync.ts';
+import * as songs from './songs.ts';
 
 test.skip(!SYNC_E2E, 'needs the local sync server: E2E_SYNC=1');
 
@@ -13,9 +14,9 @@ test('download my data, then delete the account: the songs stay', async ({ brows
   test.setTimeout(90_000);
   const p = await device(browser, 'Leaver');
   await signIn(p, email);
-  const songs = () => app<string[]>(p, (a) => a.entries.map((e: any) => e.title).sort());
-  await expect.poll(async () => (await songs()).length).toBeGreaterThan(0);
-  const before = await songs();
+  const titles = () => app<string[]>(p, (a) => a.entries.map((e: any) => e.title).sort());
+  await expect.poll(async () => (await titles()).length).toBeGreaterThan(0);
+  const before = await titles();
 
   const dialog = await openSettings(p, 'Account');
   const download = p.waitForEvent('download');
@@ -34,9 +35,9 @@ test('download my data, then delete the account: the songs stay', async ({ brows
   await dialog.getByLabel('Delete code').fill(lastCode(email)!.code);
   await dialog.getByRole('button', { name: 'Delete my account' }).click();
   await expect(dialog.getByText('Your account is deleted. Your songs are still here.')).toBeVisible();
-  expect(await songs()).toEqual(before);
-  await p.reload();
+  expect(await titles()).toEqual(before);
+  await songs.reload(p);
   await expect.poll(() => app(p, (a) => a.account.status)).toBe('signedOut');
-  await expect.poll(songs).toEqual(before);
+  await expect.poll(titles).toEqual(before);
   expect(sql(`SELECT id FROM accounts WHERE email = '${email}'`)).toEqual([]);
 });

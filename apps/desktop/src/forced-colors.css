@@ -46,6 +46,7 @@
   .toast,
   .tip,
   .note[role],
+  .notice-line,
   .stats,
   .card,
   .sound,
@@ -61,6 +62,9 @@
   .problem,
   .stage > .status,
   .app:not(.phone, .practice) > main,
+  .pages > main,
+  .hero,
+  button.search,
   .steps .mark,
   .band .window,
   .band .switch,
@@ -136,6 +140,14 @@
     border-color: Highlight !important;
   }
 
+  /* The days of this week, today apart. */
+  .week-bars span {
+    background: CanvasText !important;
+  }
+  .week-bars .today {
+    background: Highlight !important;
+  }
+
   /* Marks that are only a fill: meters, lamps, the playhead and the cursor. */
   .meter:not([role='group']),
   .scale,
@@ -189,7 +201,8 @@
   /* A colour that says who or which part: it stays, always beside a name or an initial. */
   .avatar,
   .tag[style],
-  .map > span,
+  .map > *,
+  .initial,
   .sections .span,
   .layer .flag,
   button.loop.on,
@@ -200,7 +213,8 @@
   }
   .avatar,
   .tag[style],
-  .map > span,
+  .map > *,
+  .initial,
   .sections .span,
   .layer .flag {
     outline: 1px solid CanvasText;

@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { app } from './accounts.ts';
+import * as songs from './songs.ts';
 
 const FIXTURE = join(import.meta.dirname, '../../../packages/fixtures/valid/riff-drop-c-sharp.json');
 const DEMO = 'builtin:claude-m0-three-section-song';
@@ -14,14 +15,12 @@ const stored = (p: Page) =>
   p.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('fretline.songSummaries') ?? '{}').songs ?? {}).length);
 
 async function start(page: Page) {
-  await page.goto('/');
+  await songs.start(page);
   await page.waitForFunction(() => (window as any).fretline?.score && (window as any).fretline.soundFontReady);
 }
 
 async function importRiff(page: Page): Promise<string> {
-  const chooser = page.waitForEvent('filechooser');
-  await page.locator('.library').getByRole('button', { name: 'Import', exact: true }).click();
-  await (await chooser).setFiles({ name: 'riff.json', mimeType: 'application/json', buffer: readFileSync(FIXTURE) });
+  await songs.importFile(page, { name: 'riff.json', mimeType: 'application/json', buffer: readFileSync(FIXTURE) });
   await expect.poll(() => app(page, (a) => a.current?.source === 'imported' && !!a.score)).toBe(true);
   return app(page, (a) => a.current.id);
 }
@@ -34,11 +33,11 @@ test('every song gets its shape while the app is idle, and has it at once after 
     key: 'Em',
   });
   await expect.poll(() => stored(page), { timeout: 10_000 }).toBe((await known(page))[1]);
-  await page.reload();
+  await songs.reload(page);
   // The first time the list is there, before anything could have been read again.
   await page.waitForFunction(() => (window as any).fretline?.entries.length);
-  const [have, songs] = await known(page);
-  expect(have).toBe(songs);
+  const [have, all] = await known(page);
+  expect(have).toBe(all);
 });
 
 test('none is made while music plays; an imported and an edited song get theirs', async ({ page }) => {
@@ -118,7 +117,7 @@ test('with full storage the songs still get their shape, and everything else sti
   await allKnown(page);
   await page.waitForTimeout(4000);
   expect(errors).toEqual([]);
-  await page.reload();
+  await songs.reload(page);
   await page.waitForFunction(() => (window as any).fretline?.score);
   await allKnown(page);
 });
@@ -131,7 +130,7 @@ test('this week’s practice is read without a daily goal', async ({ page }) => 
     const line = (t: string, playedMs: number) => JSON.stringify({ t, e: 'session_end', playedMs }) + '\n';
     localStorage.setItem(`fretline.stats.${id}`, line(at(30), 9e6) + line(at(2), 12 * 60_000) + line(at(0), 5.5 * 60_000));
   }, id);
-  await page.reload();
+  await songs.reload(page);
   await expect.poll(() => app(page, (a) => a.week?.map((d: any) => d.minutes))).toEqual([0, 0, 0, 0, 12, 0, 5]);
   expect(await app(page, (a) => a.daily)).toBeNull();
 });

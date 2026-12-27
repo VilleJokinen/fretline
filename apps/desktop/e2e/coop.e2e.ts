@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { editTrack, toPlay } from './modes.ts';
 import { app, device, openSettings, shareSong, signIn } from './accounts.ts';
 import { setBands, SYNC_E2E } from './sync.ts';
+import * as songs from './songs.ts';
 
 test.skip(!SYNC_E2E, 'needs the local sync server: E2E_SYNC=1');
 test.describe.configure({ mode: 'serial' });
@@ -34,7 +35,7 @@ async function inviteLink(p: Page): Promise<string> {
 }
 
 async function joinWith(p: Page, link: string) {
-  await p.locator('.library').getByRole('button', { name: 'Join…' }).click();
+  await songs.join(p);
   await p.getByRole('textbox', { name: 'Invite link' }).fill(link);
   await p.getByRole('button', { name: 'Join', exact: true }).click();
   await expect.poll(() => app(p, (a) => `${a.current?.title} ${a.shared.state}`), { timeout: 15_000 }).toBe(`${TITLE} online`);
@@ -72,9 +73,7 @@ test('sign in with an emailed code', async () => {
 test('making a band room needs Bands; with Bands the song goes shared', async () => {
   const song = JSON.parse(readFileSync(FIXTURE, 'utf8'));
   song.meta.title = TITLE;
-  const chooser = owner.waitForEvent('filechooser');
-  await owner.locator('.library').getByRole('button', { name: 'Import', exact: true }).click();
-  await (await chooser).setFiles({ name: 'coop.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
+  await songs.importFile(owner, { name: 'coop.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
   await expect.poll(() => app(owner, (a) => a.current?.title)).toBe(TITLE);
 
   // This build can't check the dev server's certificate, so the server's 402 is what shows the Bands step.
@@ -99,7 +98,8 @@ test('an invited account joins', async () => {
   await expect.poll(() => app(owner, (a) => a.shared.online.length)).toBe(2);
   expect(await role(band)).toBe('editor');
   // The owner sees them in People.
-  await owner.getByRole('button', { name: `Share link for ${TITLE}` }).click({ force: true });
+  await songs.menu(owner, TITLE, 'Copy invite link');
+  await songs.toSong(owner);
   await expect(owner.locator('dialog[open]').getByText('Bandmate', { exact: true })).toBeVisible();
   await owner.keyboard.press('Escape');
 });
@@ -139,7 +139,8 @@ test('the song list’s summary of a shared song follows a bandmate’s edits', 
 test('a removed member keeps their last copy as a personal song', async () => {
   await joinWith(guest, await inviteLink(owner));
   await expect.poll(() => app(owner, (a) => a.shared.online.length)).toBe(3);
-  await owner.getByRole('button', { name: `Share link for ${TITLE}` }).click({ force: true });
+  await songs.menu(owner, TITLE, 'Copy invite link');
+  await songs.toSong(owner);
   const dialog = owner.locator('dialog[open]');
   await dialog.getByRole('button', { name: 'Remove Guest' }).click();
   await dialog.getByRole('button', { name: 'Yes' }).click();
@@ -162,7 +163,8 @@ test('a removed member keeps their last copy as a personal song', async () => {
 
 test('the owner hands the room over', async () => {
   setBands(mail('band'), Date.now() + 30 * DAY);
-  await owner.getByRole('button', { name: `Share link for ${TITLE}` }).click({ force: true });
+  await songs.menu(owner, TITLE, 'Copy invite link');
+  await songs.toSong(owner);
   const dialog = owner.locator('dialog[open]');
   await dialog.getByRole('button', { name: 'Make Bandmate the owner' }).click();
   await dialog.getByRole('button', { name: 'Yes' }).click();
@@ -173,7 +175,8 @@ test('the owner hands the room over', async () => {
   expect(await app(owner, (a) => a.shared.editable)).toBe(true);
   // The new owner can invite; the old one no longer can remove anyone.
   expect(await inviteLink(band)).toContain('http');
-  await owner.getByRole('button', { name: `Share link for ${TITLE}` }).click({ force: true });
+  await songs.menu(owner, TITLE, 'Copy invite link');
+  await songs.toSong(owner);
   await expect(owner.locator('dialog[open]').getByRole('button', { name: /^Remove / })).toHaveCount(0);
   await owner.keyboard.press('Escape');
 });
@@ -182,18 +185,18 @@ test('the room is read-only once the owner’s Bands has lapsed', async () => {
   // Ended more than the 7-day grace ago. The rooms read it when a device connects.
   setBands(mail('band'), Date.now() - 8 * DAY);
   for (const p of [owner, band]) {
-    await p.reload();
+    await songs.reload(p);
     await openShared(p);
     await expect.poll(() => app(p, (a) => `${a.shared.state} ${a.shared.readOnly}`), { timeout: 15_000 }).toBe('online true');
     expect(await app(p, (a) => a.shared.editable)).toBe(false);
     expect(await app(p, (a) => a.shared.blocker)).toContain('read-only until its owner renews Bands');
   }
   // The banner says so in words, with the next step: the owner renews, the others can copy.
-  const ownerBanner = band.locator('.shared-banner');
+  const ownerBanner = band.locator('#score [data-notice]');
   await expect(ownerBanner).toContainText('Your Bands has ended');
   await expect(ownerBanner.getByRole('button', { name: 'Renew Bands' })).toBeVisible();
-  const memberBanner = owner.locator('.shared-banner');
-  await expect(memberBanner).toContainText('Editing is paused: the band’s subscription has ended.');
+  const memberBanner = owner.locator('#score [data-notice]');
+  await expect(memberBanner).toContainText('Editing is paused The band’s subscription has ended.');
   await expect(memberBanner).toContainText('Bandmate can renew it.');
   await expect(memberBanner.getByRole('button', { name: 'Renew Bands' })).toHaveCount(0);
   await shot(owner, 'banner-read-only-member');
@@ -213,25 +216,25 @@ test('the room is read-only once the owner’s Bands has lapsed', async () => {
         .toString(),
     ).toBe('PK');
   }
-  await band.getByRole('button', { name: `Make a copy of ${TITLE}` }).click({ force: true });
+  await songs.menu(band, TITLE, 'Make a copy in my library');
   await expect.poll(() => app(band, (a) => a.listed.some((e: any) => e.title === 'Coop E2E (copy)'))).toBe(true);
   // Renewing makes it editable again.
   setBands(mail('band'), Date.now() + 30 * DAY);
-  await band.reload();
+  await songs.reload(band);
   await openShared(band);
   await expect
     .poll(() => app(band, (a) => `${a.shared.state} ${a.shared.readOnly} ${a.shared.editable}`), { timeout: 15_000 })
     .toBe('online false true');
-  await expect(band.locator('.shared-banner')).toHaveCount(0);
+  await expect(band.locator('#score [data-notice]')).toHaveCount(0);
 });
 
 test('offline: the banner says what still works, and it reconnects when the network is back', async () => {
+  // The socket is left as it is: without a network it looks open, and the app has to notice by itself.
   await band.context().setOffline(true);
-  await band.evaluate(() => (window as any).fretline.shared.conn.ws?.close());
   await expect.poll(() => app(band, (a) => a.shared.state), { timeout: 15_000 }).toBe('offline');
-  const banner = band.locator('.shared-banner');
-  await expect(banner).toContainText('This computer is offline.');
-  await expect(banner).toContainText('You can still play and practise this song');
+  const banner = band.locator('#score [data-notice]');
+  await expect(banner).toContainText('Offline');
+  await expect(banner).toContainText('You can play and practise. Editing waits for the connection.');
   await expect(banner).toContainText(/Trying again in \d+ s/);
   await expect(banner.getByRole('button', { name: 'Try now' })).toBeVisible();
   await shot(band, 'banner-offline');
@@ -244,8 +247,8 @@ test('offline: the banner says what still works, and it reconnects when the netw
 test('the band’s recordings are full: the banner says new takes stay here, and where to make room', async () => {
   // Filling 10 GB in a test is out of reach: a take upload answered 507 sets this.
   await app(band, (a) => (a.shared.quotaFull = true));
-  const banner = band.locator('.shared-banner');
-  await expect(banner).toContainText('Your band’s recordings are full.');
+  const banner = band.locator('#score [data-notice]');
+  await expect(banner).toContainText('Your band’s recordings are full');
   await expect(banner.getByRole('button', { name: 'Open Tracks' })).toBeVisible();
   await shot(band, 'banner-quota');
   await app(band, (a) => (a.shared.quotaFull = false));

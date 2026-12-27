@@ -48,6 +48,15 @@ impl OpenFiles {
         true
     }
 
+    /// Whether files wait to be taken.
+    pub fn waiting(&self) -> bool {
+        !self
+            .pending
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_empty()
+    }
+
     pub fn take(&self) -> Vec<String> {
         std::mem::take(&mut *self.pending.lock().unwrap_or_else(|e| e.into_inner()))
             .into_iter()
@@ -114,8 +123,11 @@ mod tests {
 
         let open = OpenFiles::default();
         assert!(!open.add(vec![]));
+        assert!(!open.waiting());
         assert!(open.add(paths));
+        assert!(open.waiting());
         let taken = open.take();
+        assert!(!open.waiting());
         assert_eq!(taken.len(), 2);
         assert!(open.take().is_empty());
         assert_eq!(open.read(&taken[0], 0, 100).unwrap(), b"PK");

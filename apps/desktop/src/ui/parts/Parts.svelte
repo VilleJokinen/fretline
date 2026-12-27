@@ -15,6 +15,7 @@
   import MenuItem from '../MenuItem.svelte';
   import MiniMap from '../MiniMap.svelte';
   import Notice from '../Notice.svelte';
+  import NoticeLine from '../NoticeLine.svelte';
   import Panel from '../Panel.svelte';
   import Popup from '../Popup.svelte';
   import Select from '../Select.svelte';
@@ -229,6 +230,14 @@
     <div class="r"><Toast failed={Warning} action="Choose another folder">The take could not be saved. The disk is full.</Toast></div>
     <div class="r">
       <span class="wide">
+        <NoticeLine title="Claude suggests a change" icon={Warning}>
+          4 bars in the chorus
+          {#snippet actions()}<Button kind="plain" size="small">Discard</Button><Button kind="main" size="small">Look at it</Button>{/snippet}
+        </NoticeLine>
+      </span>
+    </div>
+    <div class="r">
+      <span class="wide">
         <Notice title="No takes yet">
           Press Record and play along. The take lands on this track.
           {#snippet actions()}<Button kind="main" record icon={RecordDot}>Record</Button>{/snippet}
@@ -237,10 +246,10 @@
     </div>
     <div class="r">
       <span style:width="236px">
-        <Notice stacked>
-          <strong>Songs are saved in this browser only.</strong> Clearing its browsing data deletes them.
-          {#snippet actions()}<button>Back up</button><button class="link">Got it</button>{/snippet}
-        </Notice>
+        <NoticeLine title="Songs are saved in this browser only" icon={Warning}>
+          Clearing its browsing data deletes them.
+          {#snippet actions()}<Button kind="plain" size="small">Got it</Button><Button size="small">Back up</Button>{/snippet}
+        </NoticeLine>
       </span>
     </div>
   </section>

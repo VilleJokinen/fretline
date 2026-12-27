@@ -8,7 +8,7 @@
 // --net <Mbit/s> throttles the network (with 40 ms round trips) and --cpu <n> slows the CPU n×, for a
 // closer look at a first visit on an ordinary laptop and connection; localhost alone hides download time.
 //
-// Measures, per run, from navigation start: library visible, first song rendered, SoundFont ready,
+// Measures, per run, from navigation start: Home with its songs visible, first song rendered, SoundFont ready,
 // and the bytes fetched by then; first playback sound (Play → the cursor moves, pressed as soon as a
 // song is shown, so it includes loading the synth); then opening a generated 200-bar × 4-track and a
 // 300-bar × 8-track Song JSON (open → rendered), switching back to a small song, an edit's
@@ -158,8 +158,11 @@ async function run(i: number): Promise<Run> {
       .catch(() => {}),
   );
   await page.goto(URL_);
-  const libraryVisible = await waitFor(page, `document.querySelector('.library li .row')`);
+  // Home with its songs; the second is the list of versions before the start page, to compare with.
+  const libraryVisible = await waitFor(page, `document.querySelector('.songs .rows .row, .library li .row')`);
   const firstRender = await waitFor(page, `window.fretline && window.fretline.renderVersion > 0`);
+  // Not there in versions before the start page.
+  await page.evaluate(() => (window.fretline as { showSong?: () => void }).showSong?.());
   // First playback: press Play as soon as the first song is shown, like an eager user.
   const firstSound = await page.evaluate(async () => {
     const app = window.fretline;

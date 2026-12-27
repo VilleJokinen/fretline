@@ -5,6 +5,7 @@
  */
 import { toAlphaTex, validate, type Diagnostic, type Song } from '@fretline/song-core';
 import { PRODUCT_NAME } from '../product.ts';
+import type { LibrarySort } from '../settings/settings.ts';
 
 export type SongFormat = 'json' | 'atex' | 'gp' | 'musicxml';
 export type Author = 'claude' | 'user' | 'import';
@@ -228,23 +229,56 @@ export function demoRank(e: SongEntry): number {
   return e.difficulty ? 1 + e.difficulty : 10;
 }
 
+const byName = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true }).compare;
+/** Newest first; the bundled examples (addedAt 0) end up last, playable demos before technique sheets. */
+const newest = (a: SongEntry, b: SongEntry) => b.addedAt - a.addedAt || demoRank(a) - demoRank(b);
+
 /**
- * Order the list. Ties (and songs with no practice or difficulty) fall back to
- * newest first; the bundled examples (addedAt 0) end up last, playable demos before technique sheets.
+ * Order the list. Songs without what it goes by (never played, no difficulty, a key or tempo that isn't known) come
+ * after the others, also with `reverse`; there, and among equals, the newest is first.
  */
 export function sortEntries(
   entries: SongEntry[],
-  sort: 'newest' | 'practiced' | 'title' | 'difficulty',
+  sort: LibrarySort,
   lastPracticed: Record<string, number> = {},
+  { reverse = false, shape }: { reverse?: boolean; shape?: (id: string) => { key: string | null; tempo: number } | null } = {},
 ): SongEntry[] {
-  const newest = (a: SongEntry, b: SongEntry) => b.addedAt - a.addedAt || demoRank(a) - demoRank(b);
-  const by: Record<typeof sort, (a: SongEntry, b: SongEntry) => number> = {
-    newest,
-    practiced: (a, b) => (lastPracticed[b.id] ?? 0) - (lastPracticed[a.id] ?? 0) || newest(a, b),
-    title: (a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true }) || newest(a, b),
-    difficulty: (a, b) => (a.difficulty ?? 6) - (b.difficulty ?? 6) || newest(a, b),
+  const turn = reverse ? -1 : 1;
+  if (sort === 'newest') return [...entries].sort((a, b) => turn * newest(a, b));
+  if (sort === 'title') return [...entries].sort((a, b) => turn * byName(a.title, b.title) || newest(a, b));
+  if (sort === 'key') {
+    const keys = new Map(entries.map((e) => [e, shape?.(e.id)?.key ?? null]));
+    return [...entries].sort((a, b) => {
+      const [x, y] = [keys.get(a)!, keys.get(b)!];
+      return x === null || y === null ? Number(x === null) - Number(y === null) || newest(a, b) : turn * byKey(x, y) || newest(a, b);
+    });
+  }
+  // The most lately played first, the easiest and the slowest first.
+  const of = (e: SongEntry): number | undefined =>
+    sort === 'practiced' ? lastPracticed[e.id] && -lastPracticed[e.id]! : sort === 'difficulty' ? e.difficulty : shape?.(e.id)?.tempo;
+  const values = new Map(entries.map((e) => [e, of(e)]));
+  return [...entries].sort((a, b) => {
+    const [x, y] = [values.get(a), values.get(b)];
+    return x === undefined || y === undefined
+      ? Number(x === undefined) - Number(y === undefined) || newest(a, b)
+      : turn * (x - y) || newest(a, b);
+  });
+}
+
+/** "A♭", "A", "Am", "B♭": by letter, then flat, plain and sharp, then major before the others. */
+function byKey(a: string, b: string): number {
+  const parts = (k: string) => {
+    const sign = k[1] === 'b' ? 0 : k[1] === '#' ? 2 : 1;
+    return [k[0]!, sign, k.slice(sign === 1 ? 1 : 2)] as const;
   };
-  return [...entries].sort(by[sort]);
+  const [x, y] = [parts(a), parts(b)];
+  return x[0].localeCompare(y[0]) || x[1] - y[1] || x[2].localeCompare(y[2]);
+}
+
+/** The latest songs, for the start page: by when each was last played, or added if that was later. */
+export function latestEntries(entries: SongEntry[], lastPracticed: Record<string, number>): SongEntry[] {
+  const at = (e: SongEntry) => Math.max(e.addedAt, lastPracticed[e.id] ?? 0);
+  return [...entries].sort((a, b) => at(b) - at(a) || newest(a, b));
 }
 
 /** Split a query into `#tag` filters and the free text that is fuzzy-matched. */
@@ -343,8 +377,11 @@ export function markOpened(state: NewSongs, id: string, entries: SongEntry[]): N
   return { since: state.since, opened };
 }
 
-/** "today", "yesterday", "3d ago", "5w ago", "Mar 2025": when a song was last practiced. */
-export function practicedLabel(at: number, now: number = Date.now()): string {
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTHS = 'January February March April May June July August September October November December'.split(' ');
+
+/** "today", "yesterday", "Monday", "last week", "2 weeks ago", "October", "March 2025": when a song was last played. */
+export function playedLabel(at: number, now: number = Date.now()): string {
   const day = (ms: number) => {
     const d = new Date(ms);
     return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000;
@@ -352,9 +389,13 @@ export function practicedLabel(at: number, now: number = Date.now()): string {
   const days = Math.max(0, day(now) - day(at));
   if (days === 0) return 'today';
   if (days === 1) return 'yesterday';
-  if (days < 14) return `${days}d ago`;
-  if (days < 60) return `${Math.floor(days / 7)}w ago`;
-  return new Date(at).toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
+  const then = new Date(at);
+  if (days < 7) return WEEKDAYS[then.getDay()]!;
+  if (days < 14) return 'last week';
+  if (days < 28) return `${Math.floor(days / 7)} weeks ago`;
+  const month = MONTHS[then.getMonth()]!;
+  // A month by its name alone is the last one of that name.
+  return days < 330 ? month : `${month} ${then.getFullYear()}`;
 }
 
 // ── Browser backend ──────────────────────────────────────────────────────

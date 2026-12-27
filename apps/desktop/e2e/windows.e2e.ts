@@ -1,11 +1,12 @@
 // The one form every window has (src/ui/Window.svelte, docs/38-design.md): where the focus goes, what stays while the
 // content scrolls, and the app's own reduced motion switch.
 import { expect, test, type Page } from '@playwright/test';
+import * as songs from './songs.ts';
 
 const app = (page: Page, code: string) => page.evaluate(`(() => { const a = window.fretline; ${code} })()`);
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/');
+  await songs.start(page);
   await expect.poll(() => page.evaluate(() => !!(window as any).fretline?.score), { timeout: 15_000 }).toBe(true);
 });
 
@@ -17,6 +18,20 @@ test('Settings opens with the focus on the open section', async ({ page }) => {
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Settings' }).click();
   await expect(sections.getByRole('button', { name: 'Audio' })).toBeFocused();
+});
+
+test('the button pressed again right after Escape opens the window again', async ({ page }) => {
+  const settings = page.getByRole('button', { name: 'Settings', exact: true });
+  await settings.click();
+  const dialog = page.getByRole('dialog', { name: 'Settings' });
+  await expect(dialog).toBeVisible();
+  // As early as it can be: when the focus is back, and before the browser says that the window closed.
+  await settings.evaluate((el: HTMLElement) => el.addEventListener('focus', () => el.click(), { once: true }));
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
 });
 
 test('in a small window the content scrolls, the heading and the buttons stay, and the focus starts on a control', async ({ page }) => {

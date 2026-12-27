@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { app, device, shareSong, signIn } from './accounts.ts';
 import { setBands, SYNC_E2E } from './sync.ts';
+import * as songs from './songs.ts';
 
 const PHONE = { viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true };
 const FIXTURE = join(import.meta.dirname, '../../../packages/fixtures/valid/riff-drop-c-sharp.json');
@@ -34,10 +35,7 @@ const takes = (page: Page) => app<number>(page, (a) => a.mixer.reduce((n: number
 
 async function importSong(page: Page) {
   await page.waitForFunction(() => (window as any).fretline?.score);
-  const chooser = page.waitForEvent('filechooser');
-  if (!(await page.locator('.library').isVisible())) await page.locator('.topbar button').first().click();
-  await page.locator('.library').getByRole('button', { name: 'Import', exact: true }).click();
-  await (await chooser).setFiles({ name: 'takes.json', mimeType: 'application/json', buffer: readFileSync(FIXTURE) });
+  await songs.importFile(page, { name: 'takes.json', mimeType: 'application/json', buffer: readFileSync(FIXTURE) });
   await expect.poll(() => app(page, (a) => a.current?.source === 'imported' && !!a.score && a.soundFontReady)).toBe(true);
 }
 
@@ -54,7 +52,7 @@ test.describe('on a phone', () => {
   test.use(PHONE);
 
   test('record, listen, delete, undo, and Back closes the list', async ({ page }) => {
-    await page.goto('/');
+    await songs.start(page);
     await importSong(page);
     // No takes, no button.
     await page.locator('.topbar button').last().click();
@@ -123,7 +121,7 @@ test('in a shared song a bandmate deletes only their own take, for everyone', as
 
   const mate = await device(browser, 'Mate');
   await signIn(mate, `takes-mate-${run}@example.test`);
-  await mate.locator('.library').getByRole('button', { name: 'Join…' }).click();
+  await songs.join(mate);
   await mate.getByRole('textbox', { name: 'Invite link' }).fill(link);
   await mate.getByRole('button', { name: 'Join', exact: true }).click();
   await expect.poll(() => app(mate, (a) => a.shared.state), { timeout: 15_000 }).toBe('online');

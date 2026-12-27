@@ -2,6 +2,7 @@
 // nothing may show or play the song from before it.
 import { expect, test, type Page } from '@playwright/test';
 import { generateLongSong } from '../../../packages/fixtures/scripts/generate-long.ts';
+import * as songs from './songs.ts';
 
 const app = <T>(page: Page, fn: (a: any) => T) => page.evaluate(`(${fn.toString()})(window.fretline)`) as Promise<T>;
 
@@ -12,7 +13,7 @@ async function openLong(page: Page) {
   song.sections = song.sections.slice(0, 12);
   for (const s of song.sections) delete s.repeat;
   song.meta.title = 'Long E2E';
-  await page.goto('/');
+  await songs.start(page);
   await page.waitForFunction(() => (window as any).fretline?.renderVersion > 0 && (window as any).fretline.soundFontReady);
   await page.evaluate(async (text) => {
     const a = (window as any).fretline;
