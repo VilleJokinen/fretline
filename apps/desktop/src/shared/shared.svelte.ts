@@ -219,8 +219,13 @@ export class SharedSongs {
         timer = setTimeout(() => void this.syncProfile(), 1500);
       });
     });
-    // The network is back: reconnect now rather than at the end of the backoff.
+    // The network is gone: say so now, not when a ping goes unanswered. It is back: reconnect now
+    // rather than at the end of the backoff.
     if (typeof window !== 'undefined') {
+      window.addEventListener('offline', () => {
+        this.leftUnsent.networkLost();
+        this.conn?.networkLost();
+      });
       window.addEventListener('online', () => this.reconnectNow());
       // The library's "changed" markers: on coming back to the app, and every few minutes.
       window.addEventListener('focus', () => void this.checkChanges());

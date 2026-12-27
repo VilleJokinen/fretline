@@ -210,6 +210,64 @@ describe('shared connection: a gap in the batches', () => {
   });
 });
 
+describe('shared connection: the network goes and comes back', () => {
+  test('offline at once, though the socket still looks open and its close hangs', () => {
+    const { conn, sockets, online } = connect();
+    online(1);
+    expect(sockets[0]!.readyState).toBe(FakeSocket.OPEN);
+    conn.networkLost();
+    expect(conn.state).toBe('offline');
+    expect(conn.editable).toBe(false);
+    expect(conn.retryAt).not.toBeNull();
+    // Back: connected at once, and the old socket's late close changes nothing.
+    conn.reconnectNow();
+    online(1);
+    sockets[0]!.closed();
+    expect(sockets).toHaveLength(2);
+    expect(conn.state).toBe('online');
+    conn.close();
+  });
+
+  test('a try that hangs since before the network was back is replaced', () => {
+    const { conn, sockets, states, online } = connect();
+    expect(conn.state).toBe('connecting');
+    conn.reconnectNow();
+    expect(sockets).toHaveLength(2);
+    // The first one ending late doesn't put us offline.
+    sockets[0]!.closed();
+    expect(states).not.toContain('offline');
+    online(1);
+    expect(conn.state).toBe('online');
+    // Online already: nothing to do.
+    conn.reconnectNow();
+    expect(sockets).toHaveLength(2);
+    conn.close();
+  });
+
+  test('left alone once the song is closed', () => {
+    const { conn, sockets, online } = connect();
+    online(1);
+    conn.close();
+    conn.networkLost();
+    conn.reconnectNow();
+    expect(sockets).toHaveLength(1);
+  });
+
+  test('edits of a song that was left go as soon as the network is back', () => {
+    const { conn, sockets, online } = connect();
+    online(1);
+    conn.edit({ ...conn.doc!.song, tempo: 90 });
+    const unsent = new Unsent();
+    unsent.release(conn);
+    unsent.networkLost();
+    expect(conn.state).toBe('offline');
+    unsent.reconnectNow();
+    expect(sockets).toHaveLength(2);
+    expect(unsent.count).toBe(1);
+    conn.close();
+  });
+});
+
 describe('shared connection: a socket that died without a word', () => {
   const beat = async (run: () => Promise<void>) => {
     const was = SharedConnection.heartbeat;
@@ -231,6 +289,16 @@ describe('shared connection: a socket that died without a word', () => {
       expect(conn.state).toBe('offline');
       await Bun.sleep(1100);
       expect(sockets).toHaveLength(2);
+      conn.close();
+    }));
+
+  test('is replaced when it began to close and never finished', () =>
+    beat(async () => {
+      const { conn, sockets, online } = connect();
+      online(1);
+      sockets[0]!.readyState = FakeSocket.CLOSING;
+      await Bun.sleep(100);
+      expect(conn.state).toBe('offline');
       conn.close();
     }));
 

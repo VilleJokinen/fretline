@@ -576,6 +576,7 @@ export class SharedConnection {
     }
     this.ws = ws;
     ws.onopen = () => {
+      if (this.ws !== ws) return;
       const have = { [this.shared.song]: this.doc?.seq ?? 0 };
       this.send({ t: 'hello', key: this.shared.key, protocol: LIVE_PROTOCOL, have });
       this.awaiting = false;
@@ -620,7 +621,9 @@ export class SharedConnection {
       this.restart();
       return;
     }
-    this.awaiting = this.send({ t: 'ping' });
+    // Closing, and the close never finished: nothing can be sent, so no answer will be missed either.
+    if (!this.send({ t: 'ping' })) return this.restart();
+    this.awaiting = true;
     this.beatLater();
   }
 
@@ -640,13 +643,29 @@ export class SharedConnection {
     this.setState('offline');
   }
 
-  /** Try again at once (the network is back, or the user asked), instead of waiting out the backoff. */
+  /**
+   * Try again at once (the network is back, or the user asked), instead of waiting out the backoff.
+   * A try already on its way started without a network, and may take minutes to give up: it is replaced.
+   */
   reconnectNow(): void {
-    if (this.closed || this.state !== 'offline') return;
+    if (this.closed || (this.state !== 'offline' && this.state !== 'connecting')) return;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
+    this.stopBeating();
     this.retry = 0;
+    const ws = this.ws;
+    this.ws = null; // its onclose no longer counts
+    ws?.close();
     this.connect();
+  }
+
+  /**
+   * The device lost its network. The socket doesn't say so: it looks open, and even closing it can
+   * hang until the network is back, so we would stay "online" with edits going nowhere. If the
+   * server can be reached all the same, the next try finds it.
+   */
+  networkLost(): void {
+    if (this.state === 'online' || this.state === 'connecting') this.restart();
   }
 
   private send(m: ClientMsg): boolean {
@@ -872,5 +891,9 @@ export class Unsent {
 
   reconnectNow(): void {
     for (const c of this.waiting.values()) c.reconnectNow();
+  }
+
+  networkLost(): void {
+    for (const c of this.waiting.values()) c.networkLost();
   }
 }
