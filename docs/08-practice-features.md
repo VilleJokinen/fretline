@@ -12,7 +12,7 @@ The reason to build this instead of using an existing tab player.
 
 ## Speed trainer
 
-Ramps tempo automatically while looping.
+Ramps tempo automatically while looping. Its settings are a sentence in the trainer's pop-up in the dock, and in Settings → Practice; both change the same values. What a song brings itself can be changed in the pop-up for as long as the song is open.
 
 | Setting | Default | Source |
 |---|---|---|

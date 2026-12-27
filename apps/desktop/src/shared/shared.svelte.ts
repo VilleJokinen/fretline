@@ -73,9 +73,11 @@ const cacheKey = (id: string) => `shared.cache.${id}`;
 const CACHE_DELAY_MS = 3000;
 /**
  * A copied invite link is said to work for a week, for 10 people (the sync server's defaults). It is copied again while
- * that is still true: up to a minute after it was made, and as long as the server says so.
+ * that is still true: up to a minute after it was made, and as long as the server says so. Someone who isn't the owner
+ * can't ask the server, nor close links, and a band has only so many: they copy their own again for a day.
  */
 const LINK_JUST_MADE_MS = 60_000;
+const LINK_UNASKED_MS = 86_400_000;
 const LINK_USES = 10;
 const LINK_AHEAD_MS = 6 * 86_400_000;
 /** Caret updates to bandmates, at most this often. */
@@ -806,6 +808,30 @@ export class SharedSongs {
     return null;
   }
 
+  /** Why the band's server can't be asked about a song now, in a few words, or undefined when it can. */
+  outOfReach(id: string): string | undefined {
+    const s = this.byId(id);
+    if (!s) return undefined;
+    if (this.shutOut(s.room)) return 'you aren’t in this band now';
+    const open = this.conn?.shared.id === id;
+    if (open ? this.state !== 'online' && this.state !== 'connecting' : !!this.reach[s.room] || !navigator.onLine)
+      return 'needs a connection';
+    return undefined;
+  }
+  /** Why it can't be edited now: the short form of `blocker`, for any song of a band. */
+  whyNotEdit(id: string): string | undefined {
+    const far = this.outOfReach(id);
+    if (far) return far;
+    if (this.byId(id)?.role === 'viewer') return 'you can only listen';
+    if (this.conn?.shared.id !== id || this.state !== 'online' || this.conn.canEdit) return undefined;
+    return this.conn.readOnly ? 'the band’s plan has ended' : 'needs a newer version';
+  }
+  /** The open song's connection is there, or isn't coming for now. At once for a song without a band. */
+  async settled(): Promise<void> {
+    const until = Date.now() + 8000;
+    while (this.state === 'connecting' && Date.now() < until) await new Promise((done) => setTimeout(done, 50));
+  }
+
   private update(id: string, patch: Partial<SharedSong>): void {
     this.list = this.list.map((x) => (x.id === id ? { ...x, ...patch } : x));
     this.save();
@@ -1010,11 +1036,11 @@ export class SharedSongs {
 
   /**
    * The link made before still works as a new one would: just made, or on the server's list with all its uses and its
-   * week ahead. Only the owner may see that list; for anyone else an older one can have run out or been closed.
+   * week ahead. Only the owner may see that list; anyone else goes by the link's age.
    */
   private async stillNew(s: SharedSong, made: { link: string; at: number }): Promise<boolean> {
     if (Date.now() - made.at < LINK_JUST_MADE_MS) return true;
-    if (s.role !== 'owner') return false;
+    if (s.role !== 'owner') return Date.now() - made.at < LINK_UNASKED_MS;
     const [id, open] = await Promise.all([inviteIdOf(made.link), listInvites(s)]);
     return open.some((i) => i.id === id && i.uses >= LINK_USES && i.expires > Date.now() + LINK_AHEAD_MS);
   }

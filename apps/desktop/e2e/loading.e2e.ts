@@ -77,11 +77,10 @@ test('what can’t be loaded says so, and the same button works once the connect
     await app(page, 'a.dismissToast()');
   };
   const more = page.getByRole('heading', { level: 1 }).getByRole('button');
-  const settings = page.getByRole('button', { name: 'Settings' });
   const tracks = page.getByRole('tab', { name: 'Tracks', exact: true });
   await more.click();
   await said();
-  await settings.click();
+  await app(page, '(a.settingsOpen = true)');
   await said();
   await tracks.click();
   await said();
@@ -93,7 +92,7 @@ test('what can’t be loaded says so, and the same button works once the connect
   await more.click();
   await expect(page.getByRole('menu')).toBeVisible();
   await page.keyboard.press('Escape');
-  await settings.click();
+  await app(page, '(a.settingsOpen = true)');
   await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
   await page.keyboard.press('Escape');
   await tracks.click();

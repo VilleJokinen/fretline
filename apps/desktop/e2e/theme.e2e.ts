@@ -1,6 +1,7 @@
 // Which theme the app starts in: a new user follows the system, saved settings keep their look, and a
 // theme chosen in Settings wins. The app's script is held back to see the first paint on its own.
 import { expect, test, type Page } from '@playwright/test';
+import { openSettings } from './modes.ts';
 import * as songs from './songs.ts';
 
 const BG = { dark: 'rgb(33, 34, 37)', light: 'rgb(255, 255, 255)' } as const;
@@ -39,7 +40,7 @@ async function saved(page: Page, entries: Record<string, unknown>) {
 }
 
 async function choose(page: Page, name: 'System' | 'Dark' | 'Light') {
-  await page.getByRole('button', { name: 'Settings' }).click();
+  await openSettings(page);
   const button = page.getByRole('group', { name: 'Theme' }).getByRole('button', { name, exact: true });
   await button.click();
   await expect(button).toHaveAttribute('aria-pressed', 'true');

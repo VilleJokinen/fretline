@@ -1,9 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import { clampPosition, hangFrom, isMenuKey, keepsNativeMenu, step, tidy, typeahead, type MenuItem } from '../src/menus/menu.ts';
-import { bandMenu, homeSortMenu, libraryBackgroundMenu, shareMenu, songRowMenu, type LibraryMenuHost } from '../src/menus/library.ts';
+import { bandMenu } from '../src/menus/band.ts';
+import { homeSortMenu, libraryBackgroundMenu, shareMenu, songMenu, type LibraryMenuHost } from '../src/menus/library.ts';
 import { parseTagInput, type SongEntry } from '../src/library/library.ts';
 import { editCommandFor } from '../src/editor/keys.ts';
 import { editBarMenu, editNoteMenu, editRow, type EditMenuHost } from '../src/menus/edit.ts';
+import { editMenu, partMenu, playBarMenu, viewMenu } from '../src/menus/player.ts';
+import { myPart, othersOf, partKind, playPart, showToo, type PartTrack } from '../src/player/parts.ts';
+import { bindingLabel, DEFAULT_SHORTCUTS, type Action } from '../src/shortcuts/shortcuts.ts';
 
 const act = (label: string, disabled?: string): MenuItem => ({ kind: 'action', label, run: () => {}, disabled });
 const sep: MenuItem = { kind: 'separator' };
@@ -80,7 +84,8 @@ function host(over: Partial<LibraryMenuHost> = {}): LibraryMenuHost & { calls: s
   const calls: string[] = [];
   const h: LibraryMenuHost & { calls: string[] } = {
     calls,
-    open: (e) => void calls.push(`open ${e.id}`),
+    settings: () => void calls.push('settings'),
+    shortcuts: () => void calls.push('shortcuts'),
     startRename: (e) => void calls.push(`rename ${e.id}`),
     removeSong: (e) => void calls.push(`remove ${e.id}`),
     makeShared: (e) => void calls.push(`share-online ${e.id}`),
@@ -100,63 +105,148 @@ function host(over: Partial<LibraryMenuHost> = {}): LibraryMenuHost & { calls: s
 }
 const run = (items: MenuItem[], label: string) => {
   const it = items.find((i) => i.kind !== 'separator' && i.label === label);
-  if (it && it.kind !== 'separator' && it.kind !== 'submenu') it.run();
+  if (it?.kind === 'action' || it?.kind === 'check') it.run();
 };
 
+/** Every line of a menu: its words, its key, and why it can't be used. */
+const lines = (items: MenuItem[]): string[] =>
+  items.map((i) => {
+    if (i.kind === 'separator') return '-';
+    const key = 'shortcut' in i && i.shortcut ? ` [${i.shortcut}]` : '';
+    const why = 'disabled' in i && i.disabled ? ` (${i.disabled})` : '';
+    return `${i.label}${key}${why}${i.kind === 'submenu' ? ' >' : ''}`;
+  });
+/** All lines of a group have a drawing or none has, in every submenu too. */
+function evenIcons(items: MenuItem[]): void {
+  let group: boolean[] = [];
+  const same = () => {
+    expect(new Set(group).size).toBeLessThanOrEqual(1);
+    group = [];
+  };
+  for (const i of items) {
+    if (i.kind === 'separator') same();
+    else if (i.kind !== 'heading' && !('tile' in i && i.tile)) group.push(!!i.icon);
+    if (i.kind === 'submenu') evenIcons(i.items);
+  }
+  same();
+}
+const full = (over: Partial<LibraryMenuHost> = {}) =>
+  host({
+    key: (a) => bindingLabel(DEFAULT_SHORTCUTS[a]),
+    songInfo: () => {},
+    tracksAndTuning: () => {},
+    openShare: () => {},
+    openExport: () => {},
+    showHistory: () => {},
+    copyOwn: () => {},
+    copyDemo: () => {},
+    editTags: () => {},
+    reveal: () => {},
+    backup: () => {},
+    newSong: () => {},
+    ...over,
+  });
+
 describe('library menus', () => {
-  test('no invite link where the server wouldn’t make one', () => {
-    const band = entry({ id: 's', source: 'shared' });
-    expect(labels(songRowMenu(host(), band))).toContain('Copy invite link');
-    expect(labels(songRowMenu(host({ canInvite: () => false }), band))).not.toContain('Copy invite link');
-    expect(shareMenu(host({ canInvite: () => false }), band)[0]).toMatchObject({ disabled: expect.any(String) });
-  });
-
-  test(`an imported ${PRODUCT_NAME} song gets rename, share, make shared and remove`, () => {
-    const h = host({ openShare: () => {}, showHistory: () => {} });
-    const items = songRowMenu(h, entry({ id: 'a' }));
-    expect(labels(items)).toEqual(['Open', 'Rename…', 'History…', 'Share as .fretline…', 'Make shared', 'Remove from library']);
-    run(items, 'Rename…');
+  test('an own song: every line with its key', () => {
+    const h = full();
+    const items = tidy(songMenu(h, entry({ id: 'a' })));
+    expect(lines(items)).toEqual([
+      'Song info',
+      'Rename',
+      'Tags',
+      'Tracks and tuning',
+      'History [Ctrl+Shift+H]',
+      '-',
+      'Share >',
+      'Export [Ctrl+Shift+E]',
+      'Make a copy',
+      'Show in folder',
+      '-',
+      'Settings',
+      'Shortcuts [F1]',
+      '-',
+      'Remove from library',
+    ]);
+    evenIcons(items);
+    const share = items.find((i) => i.kind === 'submenu');
+    expect(share?.kind === 'submenu' && lines(share.items)).toEqual(['With your band', 'As a file']);
+    run(items, 'Rename');
+    run(items, 'Settings');
+    run(items, 'Shortcuts');
     run(items, 'Remove from library');
-    expect(h.calls).toEqual(['rename a', 'remove a']);
+    expect(h.calls).toEqual(['rename a', 'settings', 'shortcuts', 'remove a']);
+    expect(items.at(-1)).toMatchObject({ danger: true });
   });
 
-  test('other formats cannot be made shared or have a history; no bundle support hides Share', () => {
-    const items = songRowMenu(host({ showHistory: () => {} }), entry({ format: 'gp' }));
-    expect(labels(items)).toEqual(['Open', 'Rename…', 'Remove from library']);
+  test('where a song can’t be edited now, its info and tracks say why', () => {
+    const items = songMenu(full({ editBlocker: () => 'needs a larger screen', historyBlocker: () => 'needs a connection' }), entry({}));
+    expect(lines(items)).toContain('Song info (needs a larger screen)');
+    expect(lines(items)).toContain('Tracks and tuning (needs a larger screen)');
+    expect(lines(items)).toContain('History [Ctrl+Shift+H] (needs a connection)');
   });
 
-  test('demos offer a copy (when the editor is on) and hiding examples, never rename or remove', () => {
-    const demo = entry({ source: 'builtin' });
-    expect(labels(songRowMenu(host(), demo))).toEqual(['Open', 'Hide demo songs']);
-    const h = host({ copyDemo: () => {} });
-    const items = songRowMenu(h, demo);
-    expect(labels(items)).toEqual(['Open', 'Make a copy to edit', 'Hide demo songs']);
+  test('a file of another app has no info, tags, tracks, history or copy; the browser version has no folder', () => {
+    expect(lines(tidy(songMenu(full({ reveal: undefined }), entry({ format: 'gp' }))))).toEqual([
+      'Rename',
+      '-',
+      'Share >',
+      'Export [Ctrl+Shift+E]',
+      '-',
+      'Settings',
+      'Shortcuts [F1]',
+      '-',
+      'Remove from library',
+    ]);
+    expect(labels(songMenu(host(), entry({ format: 'gp' })))).toEqual(['Rename', 'Settings', 'Shortcuts', 'Remove from library']);
+  });
+
+  test('a demo offers a copy and hiding the demos, never rename or remove', () => {
+    const h = full();
+    const items = tidy(songMenu(h, entry({ id: 'd', source: 'builtin' })));
+    expect(lines(items)).toEqual(['Export [Ctrl+Shift+E]', 'Make a copy', '-', 'Settings', 'Shortcuts [F1]', '-', 'Hide demo songs']);
+    evenIcons(items);
     run(items, 'Hide demo songs');
     expect(h.calls).toEqual(['examples false']);
-    // Not from the song itself: the list it is about isn't there.
-    expect(labels(songRowMenu(h, demo, true))).toEqual(['Make a copy to edit']);
+    expect(labels(songMenu(full({ copyDemo: undefined }), entry({ source: 'builtin' })))).not.toContain('Make a copy');
+  });
+
+  test('a shared song: invite, copy, and leaving as a second step that says what it does', () => {
+    const h = full();
+    const items = tidy(songMenu(h, entry({ id: 's', source: 'shared' })));
+    expect(lines(items)).toEqual([
+      'Song info',
+      'Tracks and tuning',
+      'History [Ctrl+Shift+H]',
+      '-',
+      'Copy invite link',
+      'Export [Ctrl+Shift+E]',
+      'Make a copy',
+      '-',
+      'Settings',
+      'Shortcuts [F1]',
+      '-',
+      'Leave shared song >',
+    ]);
+    evenIcons(items);
+    run(items, 'Make a copy');
+    const leave = items.at(-1)!;
+    run(leave.kind === 'submenu' ? leave.items : [], 'Leave the band (2 songs)');
+    expect(h.calls).toEqual(['copy-shared s', 'leave s']);
+  });
+
+  test('no invite link where the server wouldn’t make one', () => {
+    const band = entry({ id: 's', source: 'shared' });
+    expect(labels(songMenu(host(), band))).toContain('Copy invite link');
+    expect(labels(songMenu(host({ canInvite: () => false }), band))).not.toContain('Copy invite link');
+    expect(shareMenu(host({ canInvite: () => false }), band)[0]).toMatchObject({ disabled: expect.any(String) });
   });
 
   test('every song can be exported: own songs of any format, demos and shared songs', () => {
     const h = host({ openExport: (e) => void h.calls.push(`export ${e.id}`) });
     const songs = [entry({ id: 'own' }), entry({ id: 'gp', format: 'gp' }), entry({ id: 'demo', source: 'builtin' }), entry({ id: 'shared', source: 'shared' })]; // prettier-ignore
-    for (const e of songs) run(songRowMenu(h, e), 'Export…');
+    for (const e of songs) run(songMenu(h, e), 'Export');
     expect(h.calls).toEqual(['export own', 'export gp', 'export demo', 'export shared']);
-  });
-
-  test('from the name in the top bar there is no Open', () => {
-    expect(labels(songRowMenu(host(), entry({}), true))).toEqual(['Rename…', 'Make shared', 'Remove from library']);
-    expect(labels(songRowMenu(host(), entry({ source: 'shared' }), true))).toEqual(['Copy invite link', 'Make a copy in my library', 'Leave shared song…']); // prettier-ignore
-  });
-
-  test('leaving a shared song is a second step that says what it does', () => {
-    const h = host();
-    const items = songRowMenu(h, entry({ id: 's', source: 'shared' }));
-    expect(labels(items)).toEqual(['Open', 'Copy invite link', 'Make a copy in my library', 'Leave shared song…']);
-    const leave = items.at(-1)!;
-    expect(h.calls).toEqual([]);
-    run(leave.kind === 'submenu' ? leave.items : [], 'Leave the band (2 songs)');
-    expect(h.calls).toEqual(['leave s']);
   });
 
   test('Share: with the band, as a file, for another app; one that can’t be used says what to do first', () => {
@@ -174,7 +264,7 @@ describe('library menus', () => {
   test('background menu: import, optional new song, sort radios, example toggle', () => {
     const h = host({ sort: 'title', newSong: () => {} });
     const items = libraryBackgroundMenu(h);
-    expect(labels(items)).toEqual(['Import…', 'New song', 'Sort by', 'Show demo songs']);
+    expect(labels(items)).toEqual(['Import', 'New song', 'Sort by', 'Show demo songs']);
     const sort = items.find((i) => i.kind === 'submenu');
     expect(sort?.kind === 'submenu' && sort.items.map((i) => i.kind === 'check' && i.checked)).toEqual([
       false,
@@ -187,6 +277,10 @@ describe('library menus', () => {
     run(items, 'Show demo songs');
     expect(h.calls).toEqual(['examples false']);
     expect(labels(libraryBackgroundMenu(host()))).not.toContain('New song');
+    const all = libraryBackgroundMenu(full());
+    expect(lines(all)).toEqual(['Import [Ctrl+O]', 'New song [Ctrl+N]', 'Back up all songs', '-', 'Sort by >', 'Show demo songs']);
+    evenIcons(all);
+    evenIcons(homeSortMenu(h));
   });
 
   test('Sort on Home has every order and the demos; a band starts with a song, or says what it needs first', () => {
@@ -200,6 +294,8 @@ describe('library menus', () => {
     expect(h.calls).toEqual(['sort tempo', 'share-online a', 'join']);
     const [start] = bandMenu({ makeShared: h.makeShared, join: () => {} }, undefined);
     expect(start?.kind === 'action' && start.disabled).toBe('write or import a song first');
+    evenIcons(band);
+    evenIcons(shareMenu(full(), entry({})));
   });
 });
 
@@ -210,15 +306,13 @@ describe('tags, reveal and the small commands', () => {
     expect(parseTagInput(Array.from({ length: 30 }, (_, i) => `t${i}`).join(','))).toHaveLength(20);
   });
 
-  test('Edit tags and Show in folder appear only where supported', () => {
-    const base = songRowMenu(host(), entry({}));
-    expect(labels(base)).not.toContain('Edit tags…');
+  test('Tags and Show in folder appear only where supported', () => {
+    const base = songMenu(host(), entry({}));
+    expect(labels(base)).not.toContain('Tags');
     expect(labels(base)).not.toContain('Show in folder');
     const h = host({ editTags: () => {}, reveal: () => {} });
-    const items = songRowMenu(h, entry({ id: 'a' }));
-    expect(labels(items)).toEqual(['Open', 'Rename…', 'Edit tags…', 'Show in folder', 'Make shared', 'Remove from library']);
-    run(items, 'Show in folder');
-    expect(labels(songRowMenu(h, entry({ format: 'gp' })))).not.toContain('Edit tags…');
+    expect(labels(songMenu(h, entry({ id: 'a' })))).toEqual(expect.arrayContaining(['Tags', 'Show in folder']));
+    expect(labels(songMenu(h, entry({ format: 'gp' })))).not.toContain('Tags');
   });
 
   test('Ctrl+Shift+D duplicates the bar, Ctrl+D still the selection', () => {
@@ -257,6 +351,7 @@ describe('edit menus (CM4)', () => {
     for (const kind of ['guitar', 'bass', 'drums', 'keys'] as const) {
       expect(() => editNoteMenu(host({ kind, harmonize: true }))).not.toThrow();
       expect(() => editBarMenu(host({ kind, harmonize: true }))).not.toThrow();
+      evenIcons(editNoteMenu(host({ kind, harmonize: true, shared: true, selectedBeats: 3 })));
     }
     expect(() => editRow({ kind: 'transpose', semitones: 5 })).toThrow();
   });
@@ -273,21 +368,21 @@ describe('edit menus (CM4)', () => {
     expect(find(items, 'Up an octave')).toMatchObject({ shortcut: 'Ctrl+Shift+↑' });
   });
 
-  test('Note on this bar… is offered in shared songs only, at the top level and in the bar menu', () => {
+  test('Note on this bar is offered in shared songs only, at the top level and in the bar menu', () => {
     const ran: unknown[] = [];
-    expect(find(editNoteMenu(host()), 'Note on this bar…')).toBeUndefined();
-    expect(find(editBarMenu(host()), 'Note on this bar…')).toBeUndefined();
+    expect(find(editNoteMenu(host()), 'Note on this bar')).toBeUndefined();
+    expect(find(editBarMenu(host()), 'Note on this bar')).toBeUndefined();
     const top = editNoteMenu(host({ shared: true, run: (r) => ran.push(r) }));
-    expect(labels(top)).toContain('Note on this bar…');
-    expect(labels(editBarMenu(host({ shared: true })))).toContain('Note on this bar…');
-    (find(top, 'Note on this bar…') as Extract<MenuItem, { kind: 'action' }>).run();
+    expect(labels(top)).toContain('Note on this bar');
+    expect(labels(editBarMenu(host({ shared: true })))).toContain('Note on this bar');
+    (find(top, 'Note on this bar') as Extract<MenuItem, { kind: 'action' }>).run();
     expect(ran).toEqual([{ kind: 'dialog', dialog: 'note' }]);
   });
 
   test('Paste is disabled with a reason when nothing was copied', () => {
-    expect(find(editNoteMenu(host({ hasClip: false })), 'Paste')).toMatchObject({ disabled: 'Nothing copied yet' });
+    expect(find(editNoteMenu(host({ hasClip: false })), 'Paste')).toMatchObject({ disabled: 'nothing copied yet' });
     expect(find(editNoteMenu(host()), 'Paste')).toMatchObject({ disabled: undefined });
-    expect(find(editBarMenu(host({ hasClip: false })), 'Paste')).toMatchObject({ disabled: 'Nothing copied yet' });
+    expect(find(editBarMenu(host({ hasClip: false })), 'Paste')).toMatchObject({ disabled: 'nothing copied yet' });
   });
 
   test('items that do not apply to the track kind are left out', () => {
@@ -301,7 +396,7 @@ describe('edit menus (CM4)', () => {
     expect(keys).not.toContain('Slide');
     expect(keys).not.toContain('Tie to the previous note');
     const gtr = labels(leaves(editNoteMenu(host())));
-    expect(gtr).toEqual(expect.arrayContaining(['Slide', 'Bend…', 'Move to the string below', 'Tie to the previous note']));
+    expect(gtr).toEqual(expect.arrayContaining(['Slide', 'Bend', 'Move to the string below', 'Tie to the previous note']));
   });
 
   test('labels follow the selection and the playing state', () => {
@@ -313,17 +408,17 @@ describe('edit menus (CM4)', () => {
   });
 
   test('Harmonize shows only when enabled and on a guitar or bass track', () => {
-    expect(find(editBarMenu(host()), 'Harmonize…')).toBeUndefined();
-    expect(find(editBarMenu(host({ harmonize: true })), 'Harmonize…')).toBeDefined();
-    expect(find(editBarMenu(host({ harmonize: true, kind: 'drums' })), 'Harmonize…')).toBeUndefined();
+    expect(find(editBarMenu(host()), 'Harmonize')).toBeUndefined();
+    expect(find(editBarMenu(host({ harmonize: true })), 'Harmonize')).toBeDefined();
+    expect(find(editBarMenu(host({ harmonize: true, kind: 'drums' })), 'Harmonize')).toBeUndefined();
   });
 
   test('Properties opens the inspector but never closes it', () => {
     const ran: unknown[] = [];
-    (find(editBarMenu(host({ run: (r) => ran.push(r) })), 'Tempo, meter, marker…') as Extract<MenuItem, { kind: 'action' }>).run();
+    (find(editBarMenu(host({ run: (r) => ran.push(r) })), 'Tempo, meter, marker') as Extract<MenuItem, { kind: 'action' }>).run();
     expect(ran).toEqual([{ kind: 'inspector' }]);
     (
-      find(editBarMenu(host({ run: (r) => ran.push(r), inspectorOpen: true })), 'Tempo, meter, marker…') as Extract<
+      find(editBarMenu(host({ run: (r) => ran.push(r), inspectorOpen: true })), 'Tempo, meter, marker') as Extract<
         MenuItem,
         { kind: 'action' }
       >
@@ -341,7 +436,6 @@ describe('edit menus (CM4)', () => {
 });
 
 import { synthRowMenu, takeMenu, trackMenu, type TakeMenuHost, type TrackMenuHost } from '../src/menus/recording.ts';
-import { PRODUCT_NAME } from '../../../product-name.ts';
 
 function takeHost(over: Partial<TakeMenuHost> = {}): TakeMenuHost & { calls: string[] } {
   const calls: string[] = [];
@@ -382,14 +476,22 @@ describe('take menus', () => {
     const items = takeMenu(h, take);
     expect(labels(items)).toEqual([
       'Make active',
-      'Rename…',
+      'Rename',
       'Nudge earlier 1 ms',
       'Nudge later 1 ms',
-      'Auto-align',
+      'Line up with the tab',
       'Export as WAV',
       'Delete take',
     ]);
-    for (const l of ['Make active', 'Rename…', 'Nudge earlier 1 ms', 'Nudge later 1 ms', 'Auto-align', 'Export as WAV', 'Delete take'])
+    for (const l of [
+      'Make active',
+      'Rename',
+      'Nudge earlier 1 ms',
+      'Nudge later 1 ms',
+      'Line up with the tab',
+      'Export as WAV',
+      'Delete take',
+    ])
       run(items, l);
     expect(h.calls).toEqual(['choose t1', 'rename t1', 'nudge t1 -1', 'nudge t1 1', 'align t1', 'export t1', 'remove t1']);
   });
@@ -398,30 +500,31 @@ describe('take menus', () => {
     const items = takeMenu(takeHost({ exportedTo: '/x' }), { ...take, offsetMs: 12 });
     expect(labels(items)).toContain('Use offset for new takes');
     expect(labels(items)).toContain('Show export folder');
+    evenIcons(items);
     expect(labels(takeMenu(takeHost({ exportedTo: '/x', canReveal: false }), take))).not.toContain('Show export folder');
   });
 
   test('transcribe needs the experimental setting and a non-drum track', () => {
-    expect(labels(takeMenu(takeHost(), take))).not.toContain('Transcribe to tab');
-    expect(labels(takeMenu(takeHost({ transcribeEnabled: true, isDrums: true }), take))).not.toContain('Transcribe to tab');
+    expect(labels(takeMenu(takeHost(), take))).not.toContain('Write it as tab');
+    expect(labels(takeMenu(takeHost({ transcribeEnabled: true, isDrums: true }), take))).not.toContain('Write it as tab');
     const items = takeMenu(takeHost({ transcribeEnabled: true, transcribeBlocker: 'Needs the desktop app.' }), take);
-    expect(disabledOf(items, 'Transcribe to tab')).toBe('Needs the desktop app.');
+    expect(disabledOf(items, 'Write it as tab')).toBe('Needs the desktop app.');
   });
 
   test('state-dependent items stay focusable but say why they cannot run', () => {
     const items = takeMenu(takeHost({ busy: true, alignBlocker: 'Wait.', exporting: true }), { ...take, active: true, offsetMs: 100 });
-    expect(disabledOf(items, 'Make active')).toBe('Already the active take.');
-    expect(disabledOf(items, 'Delete take')).toBe('Not while recording.');
-    expect(disabledOf(items, 'Export as WAV')).toBe('An export is running.');
-    expect(disabledOf(items, 'Auto-align')).toBe('Wait.');
-    expect(disabledOf(items, 'Nudge later 1 ms')).toBe('At the latest offset.');
+    expect(disabledOf(items, 'Make active')).toBe('it is the active take');
+    expect(disabledOf(items, 'Delete take')).toBe('not while recording');
+    expect(disabledOf(items, 'Export as WAV')).toBe('an export is running');
+    expect(disabledOf(items, 'Line up with the tab')).toBe('Wait.');
+    expect(disabledOf(items, 'Nudge later 1 ms')).toBe('it can’t go later');
   });
 
   test('the synth row switches back to the synth part', () => {
     const h = takeHost();
     run(synthRowMenu(h, false), 'Use the synth part');
     expect(h.calls).toEqual(['choose null']);
-    expect(disabledOf(synthRowMenu(h, true), 'Use the synth part')).toBe('Already using the synth part.');
+    expect(disabledOf(synthRowMenu(h, true), 'Use the synth part')).toBe('it plays already');
   });
 });
 
@@ -455,12 +558,14 @@ describe('track menus', () => {
     expect(
       items.filter((i) => i.kind === 'check').map((i) => [(i as { label: string }).label, (i as { checked: boolean }).checked]),
     ).toEqual([
-      ['Solo (1)', true],
-      ['Mute (Shift+1)', false],
+      ['Solo', true],
+      ['Mute', false],
       ['My part', false],
       ['Show in score', true],
     ]);
-    run(items, 'Solo (1)');
+    expect(lines(items).slice(0, 2)).toEqual(['Solo [1]', 'Mute [Shift+1]']);
+    evenIcons(trackMenu(trackHost({ openTrackSetup: () => {} })));
+    run(items, 'Solo');
     run(items, 'My part');
     expect(h.calls).toEqual(['solo', 'mine']);
   });
@@ -473,12 +578,125 @@ describe('track menus', () => {
     run(group.items, (group.items[0] as { label: string }).label);
     expect(h.calls[0]).toMatch(/^tone /);
     expect(labels(trackMenu(trackHost({ isPercussion: true })))).not.toContain('Sound');
-    expect(labels(trackMenu(h))).not.toContain('Tracks: tuning, capo, remove…');
-    expect(labels(trackMenu(trackHost({ openTrackSetup: () => {} })))).toContain('Tracks: tuning, capo, remove…');
+    expect(labels(trackMenu(h))).not.toContain('Tracks and tuning');
+    expect(labels(trackMenu(trackHost({ openTrackSetup: () => {} })))).toContain('Tracks and tuning');
+    expect(lines(trackMenu(trackHost({ openTrackSetup: () => {}, setupBlocker: 'needs a larger screen' })))).toContain(
+      'Tracks and tuning (needs a larger screen)',
+    );
   });
 
   test('Centre pan is disabled when already centred', () => {
-    expect(disabledOf(trackMenu(trackHost()), 'Centre pan')).toBe('Already centred.');
+    expect(disabledOf(trackMenu(trackHost()), 'Centre pan')).toBe('it is centred');
     expect(disabledOf(trackMenu(trackHost({ pan: -0.5 })), 'Centre pan')).toBeUndefined();
+  });
+});
+
+describe('the menus of an open song', () => {
+  const key = (a: Action) => bindingLabel(DEFAULT_SHORTCUTS[a]);
+  const none = () => {};
+  const tracks = [
+    { index: 0, name: 'Lead', kind: 'guitar' as const, tuning: 'E standard', mine: true },
+    { index: 1, name: 'Bass', kind: 'bass' as const, tuning: 'Drop D', mine: false },
+    { index: 2, name: 'Drums', kind: 'drums' as const, tuning: '', mine: false },
+  ];
+
+  test('You play: a line for each track with its tuning, and switches for the bass and the drums', () => {
+    const calls: unknown[] = [];
+    const items = partMenu({ tracks, too: { bass: true, drums: false }, play: (i) => calls.push(i), show: (k, on) => calls.push(k, on) });
+    expect(lines(items)).toEqual(['You play', 'Lead', 'Bass', 'Drums', '-', 'Show bass too', 'Show drums too']);
+    expect(items.flatMap((i) => (i.kind === 'check' ? [[i.checked, i.note, i.as]] : []))).toEqual([
+      [true, 'E standard', undefined],
+      [false, 'Drop D', undefined],
+      [false, undefined, undefined],
+      [true, undefined, 'switch'],
+      [false, undefined, 'switch'],
+    ]);
+    evenIcons(items);
+    run(items, 'Bass');
+    run(items, 'Show bass too');
+    run(items, 'Show drums too');
+    expect(calls).toEqual([1, 'bass', false, 'drums', true]);
+    expect(lines(tidy(partMenu({ tracks: tracks.slice(0, 1), too: {}, play: none, show: none })))).toEqual(['You play', 'Lead']);
+  });
+
+  test('Edit: the tracks, which is edited or was last, and the window for tracks; a reason when it can’t', () => {
+    const calls: unknown[] = [];
+    const h = {
+      tracks,
+      editing: null,
+      last: 1,
+      blocker: undefined,
+      copy: false,
+      edit: (i: number) => calls.push(i),
+      setup: () => calls.push('setup'),
+    };
+    const items = editMenu(h);
+    expect(lines(items)).toEqual(['Lead', 'Bass', 'Drums', '-', 'Add or change tracks']);
+    evenIcons(items);
+    expect(items[1]).toMatchObject({ note: 'last edited', checked: false });
+    expect(editMenu({ ...h, editing: 0 }).slice(0, 2)).toMatchObject([{ note: 'editing', checked: true }, { note: undefined }]);
+    run(items, 'Drums');
+    run(items, 'Add or change tracks');
+    expect(calls).toEqual([2, 'setup']);
+    expect(lines(editMenu({ ...h, copy: true }))).toEqual(['You edit a copy', 'Lead', 'Bass', 'Drums']);
+    expect(lines(editMenu({ ...h, blocker: 'offline' }))).toEqual(['Edit (offline)']);
+  });
+
+  test('View: three drawings and two switches; Highway only in Play', () => {
+    const calls: unknown[] = [];
+    const h = { view: 'page' as const, editing: false, fretboard: true, stringColours: false, key, setView: (v: string) => calls.push(v), toggleFretboard: () => calls.push('f'), toggleStringColours: () => calls.push('s') }; // prettier-ignore
+    expect(lines(viewMenu(h))).toEqual(['Page', 'Strip', 'Highway', '-', 'Fretboard [F]', 'String colours']);
+    evenIcons(viewMenu(h));
+    for (const l of ['Strip', 'Fretboard', 'String colours']) run(viewMenu(h), l);
+    expect(calls).toEqual(['horizontal', 'f', 's']);
+    expect(lines(viewMenu({ ...h, editing: true }))[2]).toBe('Highway (only in Play)');
+  });
+
+  test('a bar in Play: what it and its part can do, and what is left out', () => {
+    const calls: string[] = [];
+    const c = (name: string) => () => void calls.push(name);
+    const h = { bar: 7, part: { name: 'Chorus 1', color: 'red' }, key, playFrom: c('play'), loopBar: c('bar'), loopPart: c('part'), startLoop: c('start'), endLoop: c('end'), edit: c('edit'), note: c('note') }; // prettier-ignore
+    const items = playBarMenu(h);
+    expect(lines(items)).toEqual([
+      'Bar 8',
+      'Play from here',
+      'Loop this bar',
+      'Loop Chorus 1 [L]',
+      'Start the loop here [[]',
+      'End the loop here []]',
+      '-',
+      'Edit from here [E]',
+      'Add a note for the band',
+    ]);
+    evenIcons(items);
+    for (const i of items) if (i.kind === 'action') i.run();
+    expect(calls).toEqual(['play', 'bar', 'part', 'start', 'end', 'edit', 'note']);
+    expect(lines(tidy(playBarMenu({ ...h, part: null, edit: undefined, note: undefined })))).toEqual(['Bar 8', 'Play from here', 'Loop this bar', 'Start the loop here [[]', 'End the loop here []]']); // prettier-ignore
+    expect(lines(playBarMenu({ ...h, editBlocker: 'needs a larger screen' }))).toContain('Edit from here [E] (needs a larger screen)');
+  });
+});
+
+describe('the part you play', () => {
+  const t = (index: number, program: number, over: Partial<PartTrack> = {}): PartTrack => ({ index, name: `T${index}`, program, isPercussion: false, mine: false, shown: false, ...over }); // prettier-ignore
+  const band = [t(0, 30, { mine: true, shown: true }), t(1, 27), t(2, 33, { shown: true }), t(3, 0, { isPercussion: true }), t(4, 0)];
+
+  test('what a track is, by its sound', () => {
+    expect(band.map((x) => partKind(x, null))).toEqual(['guitar', 'guitar', 'bass', 'drums', 'keys']);
+  });
+  test('the button: your part, how many more, and what is shown when none is yours', () => {
+    expect(myPart(band)).toMatchObject({ track: { index: 0 }, more: 0 });
+    expect(myPart(band.map((x) => (x.index === 1 ? { ...x, mine: true } : x)))).toMatchObject({ track: { index: 0 }, more: 1 });
+    expect(myPart(band.map((x) => ({ ...x, mine: false })))).toMatchObject({ track: { index: 0 }, more: 0 });
+    expect(myPart([])).toBeNull();
+  });
+  test('another part becomes yours and is shown; what was shown beside yours stays', () => {
+    expect(playPart(band, 1)).toEqual({ mine: new Set([1]), shown: new Set([1, 2]) });
+    expect(playPart(band, 2)).toEqual({ mine: new Set([2]), shown: new Set([2]) });
+  });
+  test('show the bass or the drums too, and not any more', () => {
+    expect(othersOf(band, 'bass', null).map((x) => x.index)).toEqual([2]);
+    expect(othersOf(band, 'guitar', null).map((x) => x.index)).toEqual([1]);
+    expect(showToo(band, [band[3]!], true)).toEqual({ mine: new Set([0]), shown: new Set([0, 2, 3]) });
+    expect(showToo(band, [band[2]!], false).shown).toEqual(new Set([0]));
   });
 });

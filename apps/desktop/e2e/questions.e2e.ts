@@ -5,7 +5,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { app, device, shareSong, signIn } from './accounts.ts';
-import { editTrack } from './modes.ts';
+import { editTrack, openSettings } from './modes.ts';
 import { setBands, SYNC_E2E, SYNC_URL } from './sync.ts';
 import * as songs from './songs.ts';
 
@@ -42,7 +42,7 @@ test('Escape answers the question and leaves Settings open', async ({ browser })
   const p = await device(browser, 'Ville');
   await importSong(p, 'Asked');
   await subscriber(p, mail('asked'));
-  await p.getByRole('button', { name: 'Settings', exact: true }).click();
+  await openSettings(p);
   const dialog = p.locator('dialog[open]');
   await dialog.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Account', exact: true }).click();
   await dialog.getByRole('button', { name: 'Back up now' }).click();
@@ -93,7 +93,7 @@ test('after Bands ends, sharing into the band says so before the button', async 
   setBands(email, null);
   await app(p, (a) => a.account.refresh(true));
   await importSong(p, 'Second');
-  await songs.menu(p, 'Second', 'Make shared');
+  await songs.menu(p, 'Second', 'With your band');
   const dialog = p.locator('dialog[open]');
   await expect(dialog.getByText('Your Bands has ended, so this band is read-only.')).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Add to your band' })).toBeDisabled();

@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { App } from '../app.svelte.ts';
-  import { keyTip } from '../shortcuts/shortcuts.ts';
+  import { keyLabel } from '../shortcuts/shortcuts.ts';
   import { escapeCloses } from '../platform/focus.ts';
   import Lazy from './Lazy.svelte';
   import { mixPanel } from './onDemand.ts';
@@ -32,7 +32,8 @@
         aria-expanded={app.tracksOpen}
         aria-haspopup="true"
         onclick={() => (app.tracksOpen = !app.tracksOpen)}
-        title={keyTip(app, 'Mix: sound, mute, solo, volume, pan, reverb', 'toggleMixer')}>Mix</Tile
+        tip="Mix"
+        keys={keyLabel(app, 'toggleMixer')}>Mix</Tile
       >
     {/if}
     <Lazy
@@ -44,7 +45,7 @@
         app,
         onClose: () => {
           app.tracksOpen = false;
-          box?.querySelector<HTMLElement>(':scope > button')?.focus();
+          box?.querySelector<HTMLElement>(':scope > .box > button')?.focus();
         },
       }}
     />
@@ -60,7 +61,7 @@
   :global(.app.phone) .tracks {
     display: contents;
   }
-  :global(.app.phone) .tracks > :global(button) {
+  :global(.app.phone) .tracks :global(.tile) {
     display: none;
   }
 </style>

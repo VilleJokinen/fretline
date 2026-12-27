@@ -16,7 +16,7 @@ test('export from the song menu gives focus back to the song', async ({ page }) 
   const song = songs.list(page).getByRole('button', { name: /^Glass Harbor (?!Demo)/ });
   await song.focus();
   await page.keyboard.press('Shift+F10');
-  await expect(page.getByRole('menuitem', { name: 'Open' })).toBeFocused();
+  await expect(page.getByRole('menuitem', { name: 'Rename' })).toBeFocused();
   await page.keyboard.type('exp');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('radio', { name: /Original file/ })).toBeFocused();
@@ -72,7 +72,7 @@ test('Space presses the button the keyboard is on, and still plays after a mouse
 test('Escape closes the Mix and stats panels from their buttons, and × gives the button back', async ({ page }) => {
   await songs.start(page);
   await ready(page);
-  const mix = page.locator('.tracks > button');
+  const mix = page.getByRole('button', { name: 'Mix', exact: true });
   await mix.focus();
   await page.keyboard.press('Enter');
   await page.keyboard.press('Escape');

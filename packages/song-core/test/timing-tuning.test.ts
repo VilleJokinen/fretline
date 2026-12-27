@@ -9,7 +9,7 @@ import {
   unitsToQuarters,
   UNITS_PER_TICK,
 } from '../src/timing.ts';
-import { BASS_TUNINGS, firstAscendingString, GUITAR_TUNINGS, parsePitch, pitchName } from '../src/tuning.ts';
+import { BASS_TUNINGS, firstAscendingString, GUITAR_TUNINGS, parsePitch, pitchName, tuningWords } from '../src/tuning.ts';
 
 describe('timing', () => {
   test('plain, dotted and tuplet durations', () => {
@@ -58,6 +58,13 @@ describe('timing', () => {
 });
 
 describe('tuning', () => {
+  test('a tuning in words: its name, or its notes, and the capo', () => {
+    const of = (name: string) => GUITAR_TUNINGS[name]!.map(parsePitch) as number[];
+    expect(tuningWords(of('Standard E'))).toBe('E standard');
+    expect(tuningWords(of('Drop D'), 2)).toBe('Drop D, capo 2');
+    expect(tuningWords(BASS_TUNINGS['Standard']!.map(parsePitch) as number[])).toBe('E standard');
+    expect(tuningWords(['C4', 'A3', 'G3', 'D3', 'A2', 'D2'].map(parsePitch) as number[])).toBe('D A D G A C');
+  });
   test('parsePitch', () => {
     expect(parsePitch('C4')).toBe(60);
     expect(parsePitch('C#2')).toBe(37);

@@ -183,6 +183,14 @@
   .dots .full {
     background: Highlight !important;
   }
+  .sw::after {
+    background: currentColor !important;
+  }
+  /* The row the keys are on has no fill of ours here. */
+  [role^='menuitem']:focus-visible {
+    outline: 2px solid Highlight !important;
+    outline-offset: -2px;
+  }
   .meter .tick,
   .scale .mid {
     background: CanvasText !important;

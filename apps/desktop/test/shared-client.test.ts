@@ -269,6 +269,10 @@ describe('shared connection: the network goes and comes back', () => {
 });
 
 describe('shared connection: a socket that died without a word', () => {
+  /** Waits for it, up to a second. */
+  const until = async (done: () => boolean) => {
+    for (let i = 0; i < 100 && !done(); i++) await Bun.sleep(10);
+  };
   const beat = async (run: () => Promise<void>) => {
     const was = SharedConnection.heartbeat;
     SharedConnection.heartbeat = { everyMs: 40, maxMs: 200 };
@@ -283,7 +287,7 @@ describe('shared connection: a socket that died without a word', () => {
     beat(async () => {
       const { conn, sockets, online } = connect();
       online(1);
-      await Bun.sleep(100);
+      await until(() => conn.state === 'offline');
       // Nothing closed it: the app noticed by itself.
       expect(sockets[0]!.sent).toContainEqual({ t: 'ping' });
       expect(conn.state).toBe('offline');

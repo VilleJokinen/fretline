@@ -186,7 +186,7 @@ test('someone who only listens can’t add or invite', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Leave the band' })).toBeVisible();
   await songs.row(page, 'Low Ceiling').click({ button: 'right' });
   const menu = page.getByRole('menu').first();
-  await expect(menu.getByRole('menuitem', { name: 'Make a copy in my library' })).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: 'Make a copy' })).toBeVisible();
   await expect(menu.getByRole('menuitem', { name: 'Copy invite link' })).toHaveCount(0);
   await page.keyboard.press('Escape');
   // What can be done something about comes first; then that one can only listen.
@@ -201,4 +201,16 @@ test('a listener who is shut out is told so', async ({ page }) => {
   band.status = 401;
   await onPage(page);
   await expect(notice(page)).toContainText('This device can’t get into the band any more');
+});
+
+test('without a connection a song’s menu says so on the lines that need one', async ({ page }) => {
+  const band = await fakeBand(page);
+  band.status = 0;
+  await onPage(page);
+  await page.getByRole('button', { name: 'More actions for Low Ceiling' }).click();
+  const menu = page.getByRole('menu', { name: 'Low Ceiling' });
+  for (const name of ['Song info', 'Tracks and tuning', 'History']) {
+    await expect(menu.getByRole('menuitem', { name })).toHaveAttribute('aria-disabled', 'true');
+    await expect(menu.getByRole('menuitem', { name })).toContainText('needs a connection');
+  }
 });

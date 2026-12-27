@@ -3,6 +3,8 @@
   import { untrack } from 'svelte';
   import type { App } from '../app.svelte.ts';
   import { SMALL_SCREEN_EDIT } from '../platform/screen.ts';
+  import { openFrom } from '../menus/contextMenu.svelte.ts';
+  import { myPart, tuningOf } from '../player/parts.ts';
   import type { ViewMode } from '../settings/settings.ts';
   import { PRODUCT_NAME } from '../product.ts';
   import Minus from '../ui/icons/Minus.svelte';
@@ -31,6 +33,14 @@
   const grading = $derived(!!app.loop?.enabled && app.recordsStats && app.settings.practice.grading);
   const title = $derived(app.songTitle || PRODUCT_NAME);
 
+  const part = $derived(app.score ? myPart(app.mixer) : null);
+  const tuning = $derived(part ? tuningOf(app.player, part.track) : '');
+  /** The same menu as beside the song's name on a larger screen. */
+  function choosePart() {
+    const from = document.querySelector<HTMLElement>('.topbar .more');
+    if (from) go(() => openFrom(app.contextMenu, from, 'You play', (m) => m.partItems(app)));
+  }
+
   /** Close the sheet first, so whatever opens next isn't behind it. */
   function go(fn: () => void) {
     onClose();
@@ -54,6 +64,12 @@
       </div>
     {/if}
 
+    {#if part}
+      <button class="item" onclick={choosePart}
+        ><span>You play {part.track.name}{part.more ? ` +${part.more}` : ''}</span>{#if tuning}<span class="state">{tuning}</span>{/if}</button
+      >
+    {/if}
+
     <div class="segmented" role="group" aria-label="Score view">
       {#each views as [v, label] (v)}
         <button class:on={app.view === v} aria-pressed={app.view === v} onclick={() => app.setView(v)}>{label}</button>
@@ -70,7 +86,7 @@
       {@render toggle('Count-in', app.settings.practice.countIn, () => app.toggleCountIn())}
       {@render toggle('Click', app.settings.practice.metronome, () => app.toggleMetronome(), false, 'metronome')}
       {@render toggle('Mute me', app.myPartMuted, () => app.toggleMyPart(), false, 'play along')}
-      {@render toggle('Speed trainer', !!app.trainer, () => app.toggleTrainer(), !app.score)}
+      {@render toggle('Trainer', !!app.trainer, () => app.toggleTrainer(), !app.score)}
       {@render toggle('Fretboard', app.settings.display.fretboard, () => app.run('fretboard'))}
     </div>
 

@@ -1,12 +1,17 @@
 import type { App } from '../app.svelte.ts';
 import type { SongEntry } from '../library/library.ts';
+import { keyLabel } from '../shortcuts/shortcuts.ts';
 import type { LibraryMenuHost } from './library.ts';
 
 /** The songs' menus wired to the app. Renaming happens where the menu was opened: a row of a list, or the top bar. `home`: the order is that of Home's list. */
 export function libraryMenuHost(app: App, startRename: (e: SongEntry) => void, home = false): LibraryMenuHost {
   return {
+    key: (a) => keyLabel(app, a),
+    songInfo: app.canEditSongs ? (e) => app.openSongWindow('info', e) : undefined,
+    tracksAndTuning: app.canEditSongs ? (e) => app.openSongWindow('tracks', e) : undefined,
+    editBlocker: (e) => app.whyNotEdit(e),
+    historyBlocker: (e) => (e.source === 'shared' ? app.shared.outOfReach(e.id) : undefined),
     startRename,
-    open: (e) => app.openSong(e),
     removeSong: (e) => app.removeSong(e),
     openShare: app.library.saveBundle ? (e) => app.openShare(e) : undefined,
     openExport: app.library.saveExport ? (e) => app.openExport(e) : undefined,
@@ -14,14 +19,15 @@ export function libraryMenuHost(app: App, startRename: (e: SongEntry) => void, h
     showHistory:
       app.library.history && app.library.readRevision
         ? async (e) => {
-            if (app.current?.id !== e.id) await app.open(e);
-            if (app.current?.id === e.id) await app.openHistory();
+            if (!(await app.goToSong(e))) return;
+            await app.shared.settled();
+            await app.openHistory();
           }
         : undefined,
+    copyOwn: app.library.saveSong ? (e) => app.copySong(e) : undefined,
     copyDemo: app.settings.display.tabEditor
       ? async (e) => {
-          if (app.current?.id !== e.id) await app.open(e);
-          if (app.current?.id === e.id && app.songData) await app.copyExampleToEdit(e.title, app.songData);
+          if ((await app.goToSong(e)) && app.songData) await app.copyExampleToEdit(e.title, app.songData);
         }
       : undefined,
     editTags: app.library.saveSong ? (e) => (app.tagsEntry = e) : undefined,
@@ -41,6 +47,8 @@ export function libraryMenuHost(app: App, startRename: (e: SongEntry) => void, h
           ? `Leave the band (${songs} songs)`
           : 'Leave it';
     },
+    settings: () => (app.settingsOpen = true),
+    shortcuts: () => (app.helpOpen = true),
     pickFile: () => app.pickFile(),
     backup: app.backup
       ? () => {

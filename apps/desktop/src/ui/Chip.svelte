@@ -6,12 +6,15 @@
   import type { Snippet } from 'svelte';
   import type { HTMLButtonAttributes } from 'svelte/elements';
   import type { IconComponent } from './Icon.svelte';
+  import Tooltip from './Tooltip.svelte';
 
   let {
     icon: Icon,
     name,
     on,
     paint,
+    tip = name,
+    keys,
     ref = $bindable(),
     children,
     class: cls,
@@ -22,22 +25,27 @@
     on?: boolean;
     /** A colour variable of a song part, or 'ink'. */
     paint?: string | null;
+    /** Its tooltip: the name and the key. */
+    tip?: string;
+    keys?: string;
     ref?: HTMLButtonElement;
     children: Snippet;
   } = $props();
 </script>
 
-<button
-  type="button"
-  {...rest}
-  bind:this={ref}
-  class={['chip', { on, painted: paint && paint !== 'ink', ink: paint === 'ink' }, cls]}
-  style:--paint={paint && paint !== 'ink' ? `var(${paint})` : undefined}
-  aria-pressed={on}
->
-  <Icon {on} size={21} />
-  <span class="words"><span class="name">{name}</span><span class="sub">{@render children()}</span></span>
-</button>
+<Tooltip text={tip} {keys}>
+  <button
+    type="button"
+    {...rest}
+    bind:this={ref}
+    class={['chip', { on, painted: paint && paint !== 'ink', ink: paint === 'ink' }, cls]}
+    style:--paint={paint && paint !== 'ink' ? `var(${paint})` : undefined}
+    aria-pressed={on}
+  >
+    <Icon {on} size={21} />
+    <span class="words"><span class="name">{name}</span><span class="sub">{@render children()}</span></span>
+  </button>
+</Tooltip>
 
 <style>
   .chip {

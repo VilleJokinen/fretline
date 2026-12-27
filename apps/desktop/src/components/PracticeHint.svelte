@@ -40,7 +40,7 @@
   {:else if step === 'speed'}
     <span
       ><b>Slow it down:</b> <b>−</b> and <b>+</b> set the speed, or
-      {#if phone}<b>Speed trainer</b> in the ⋮ menu{:else}<b>Trainer</b> (<kbd>T</kbd>){/if} starts slow and speeds up each time round.</span
+      {#if phone}<b>Trainer</b> in the ⋮ menu{:else}<b>Trainer</b> (<kbd>T</kbd>){/if} starts slow and speeds up each time round.</span
     >
   {:else}
     <span><b>That's it.</b> The loop plays at {Math.round(app.speed * 100)} %. Settings → General brings these tips back.</span>

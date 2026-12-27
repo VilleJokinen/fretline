@@ -1,12 +1,12 @@
 import type { ContextMenuState } from './contextMenu.svelte.ts';
-import { isMenuKey, keepsNativeMenu, type MenuItem } from './menu.ts';
+import { isMenuKey, keepsNativeMenu, type MenuBuild } from './menu.ts';
 
 export type TriggerOptions = {
   state: ContextMenuState;
   /** A function is read after `items`, for menus whose title depends on what was hit. */
   label: string | (() => string);
-  /** Built when the menu opens, so it reflects the state at that moment. `at` is the client point. An empty list opens nothing and leaves the native menu alone. */
-  items: (at: { x: number; y: number }) => MenuItem[];
+  /** Asked when the menu opens, so it reflects the state at that moment. `at` is the client point. Null opens nothing and leaves the native menu alone. */
+  items: (at: { x: number; y: number }) => MenuBuild | null;
 };
 
 const LONG_PRESS_MS = 500;
@@ -27,7 +27,7 @@ export function contextMenu(node: HTMLElement, options: TriggerOptions) {
 
   const open = (x: number, y: number, opener?: HTMLElement | null): boolean => {
     const items = opts.items({ x, y });
-    if (!items.length) return false;
+    if (!items) return false;
     const label = typeof opts.label === 'function' ? opts.label() : opts.label;
     opts.state.open({ x, y, label, items, opener });
     return true;

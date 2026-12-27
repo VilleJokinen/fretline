@@ -309,11 +309,13 @@ export class AlphaTabPlayer {
         staveProfile: alphaTab.StaveProfile.Default,
         resources: { ...resources(opts.theme), ...fonts() },
       },
-      // The top bar names the song. This is only about the drawing: the score keeps both, and so does what is exported or shared.
+      // The top bar names the song, the part you play and its tuning. This is only about the drawing: the score keeps both, and so does what is exported or shared.
       notation: {
         elements: new Map([
           [alphaTab.NotationElement.ScoreTitle, false],
           [alphaTab.NotationElement.ScoreArtist, false],
+          [alphaTab.NotationElement.GuitarTuning, false],
+          [alphaTab.NotationElement.TrackNames, false],
         ]),
       },
       player: {
@@ -642,6 +644,7 @@ export class AlphaTabPlayer {
   }
 
   private reset(tracks: number[]): void {
+    this.nameTracks(tracks.length);
     // Another song: it gets its own MIDI.
     this.midiPending = null;
     clearTimeout(this.midiTimer);
@@ -974,6 +977,19 @@ export class AlphaTabPlayer {
     if (changed) this.reloadMidi();
   }
 
+  /** One part needs no name on its staff: the top bar has it. Several do, to tell the staves apart. */
+  private nameTracks(count: number): void {
+    const { elements } = this.api.settings.notation;
+    if (elements.get(alphaTab.NotationElement.TrackNames) === count > 1) return;
+    elements.set(alphaTab.NotationElement.TrackNames, count > 1);
+    this.api.updateSettings();
+  }
+
+  /** The fret a track's capo is on, 0 without one. */
+  trackCapo(trackIndex: number): number {
+    return this.score?.tracks[trackIndex]?.staves[0]?.capo ?? 0;
+  }
+
   /** Which tracks are drawn. Playback always includes every track. */
   showTracks(indices: number[]): void {
     const score = this.score;
@@ -982,6 +998,7 @@ export class AlphaTabPlayer {
     if (!tracks.length) return;
     this.renderedTracks = new Set(tracks.map((t) => t.index));
     this.beatHint = null;
+    this.nameTracks(tracks.length);
     this.api.renderTracks(tracks);
   }
 
@@ -1030,6 +1047,16 @@ export class AlphaTabPlayer {
       system: { x: sys.x, y: sys.y, w: sys.w, h: sys.h },
       wash: this.washOf(mb),
     };
+  }
+
+  /** Written bar under a point of the score (host coordinates), or null. */
+  barAt(x: number, y: number): number | null {
+    const n = this.score?.masterBars.length ?? 0;
+    for (let i = 0; i < n; i++) {
+      const b = this.barBounds(i)?.bar;
+      if (b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return i;
+    }
+    return null;
   }
 
   private washOf(mb: alphaTab.rendering.MasterBarBounds): Rect {

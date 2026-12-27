@@ -27,11 +27,13 @@ test('opens the same menu as right-click, and is clear of the rest of the row', 
   const button = more(page, TITLE);
   await row(page, TITLE).click({ button: 'right' });
   const fromRightClick = await items(page);
-  expect(fromRightClick).toContain('Export…');
+  expect(fromRightClick.join()).toContain('Export');
   await page.keyboard.press('Escape');
   await button.click();
   expect(await items(page)).toEqual(fromRightClick);
-  await menu(page).getByRole('menuitem', { name: 'Export…' }).click();
+  await menu(page)
+    .getByRole('menuitem', { name: /^Export/ })
+    .click();
   await expect(page.getByRole('dialog')).toContainText('Guitar Pro');
   await page.keyboard.press('Escape');
 
@@ -49,7 +51,7 @@ test('works from the keyboard and gives focus back', async ({ page }) => {
   const button = more(page, TITLE);
   await button.focus();
   await page.keyboard.press('Enter');
-  await expect(menu(page).getByRole('menuitem', { name: 'Open' })).toBeFocused();
+  await expect(menu(page).getByRole('menuitem', { name: 'Song info' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(menu(page)).toHaveCount(0);
   await expect(button).toBeFocused();
@@ -76,7 +78,51 @@ test.describe('on a phone', () => {
     const open = (await menu(page).boundingBox())!;
     expect(open.x).toBeGreaterThanOrEqual(0);
     expect(open.x + open.width).toBeLessThanOrEqual(390);
-    await menu(page).getByRole('menuitem', { name: 'Export…' }).tap();
+    await menu(page)
+      .getByRole('menuitem', { name: /^Export/ })
+      .tap();
     await expect(page.getByRole('dialog')).toContainText('Guitar Pro');
+  });
+});
+
+test('Make a copy puts an own song in the library once more', async ({ page }) => {
+  await songs.start(page);
+  await importSong(page);
+  await songs.menu(page, TITLE, 'Make a copy');
+  await expect(page.locator('.toast')).toContainText(`Made ${TITLE} (copy)`);
+  await expect(row(page, `${TITLE} (copy)`)).toBeVisible();
+  await page.locator('.toast').getByRole('button', { name: 'Open' }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).fretline.current?.title)).toBe(`${TITLE} (copy)`);
+});
+
+test('the search finds what once had another name', async ({ page }) => {
+  await songs.start(page);
+  await importSong(page);
+  const list = page.getByRole('listbox', { name: 'Results' });
+  for (const [was, name] of [
+    ['track setup', 'Change tracks and tuning'],
+    ['auto-align', 'Line up with the tab'],
+    ['transcribe', 'Write it as tab'],
+    ['invite', 'Share'],
+    ['make shared', 'Share'],
+  ] as const) {
+    await page.keyboard.press('Control+k');
+    await page.getByRole('combobox', { name: 'Search' }).fill(was);
+    await expect(list.getByRole('option', { name })).toBeVisible();
+    if (was !== 'make shared') await page.keyboard.press('Escape');
+  }
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menu', { name: 'Share' }).getByRole('menuitem', { name: 'With your band' })).toBeFocused();
+});
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  test('the menu says why a line can’t be used, and shows no keys', async ({ page }) => {
+    await songs.start(page);
+    await importSong(page);
+    await songs.menu(page, TITLE);
+    await expect(menu(page).getByRole('menuitem', { name: 'Tracks and tuning' })).toContainText('needs a larger screen');
+    await expect(menu(page)).not.toContainText('Ctrl');
+    await expect(menu(page)).not.toContainText('F1');
   });
 });

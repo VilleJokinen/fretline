@@ -216,7 +216,7 @@ test('the room is read-only once the owner’s Bands has lapsed', async () => {
         .toString(),
     ).toBe('PK');
   }
-  await songs.menu(band, TITLE, 'Make a copy in my library');
+  await songs.menu(band, TITLE, 'Make a copy');
   await expect.poll(() => app(band, (a) => a.listed.some((e: any) => e.title === 'Coop E2E (copy)'))).toBe(true);
   // Renewing makes it editable again.
   setBands(mail('band'), Date.now() + 30 * DAY);

@@ -7,7 +7,7 @@
   import { tick } from 'svelte';
   import type { App } from '../app.svelte.ts';
   import { focusAfterDialog } from '../platform/focus.ts';
-  import { keyLabel, keyTip } from '../shortcuts/shortcuts.ts';
+  import { keyLabel } from '../shortcuts/shortcuts.ts';
   import { trackInText } from './dock/clock.ts';
   import DockTiles from './dock/DockTiles.svelte';
   import LoopChip from './dock/LoopChip.svelte';
@@ -52,7 +52,7 @@
     {#if !recording}<div class="trainer-part"><TrainerChip {app} {asking} /></div>{/if}
     <div class="end"><DockTiles {app} {recording} /></div>
     {#if app.practiceMode}
-      <button class="ghost" onclick={() => app.togglePracticeMode()} title={keyTip(app, 'Leave Focus', 'practiceMode')}>
+      <button class="ghost" aria-label="Exit Focus" onclick={() => app.togglePracticeMode()}>
         Exit <kbd>{keyLabel(app, 'practiceMode')}</kbd>
       </button>
     {/if}

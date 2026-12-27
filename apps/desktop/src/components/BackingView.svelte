@@ -177,7 +177,7 @@
   const takeCtx = (index: number, t: Take) => ({
     state: app.contextMenu,
     label: t.name,
-    items: () => takeMenu(takeHost(index), { id: t.id, name: t.name, offsetMs: t.offsetMs, active: app.rec?.activeOf(index)?.id === t.id, everyone: app.rec?.deletesForEveryone(t) }),
+    items: () => () => takeMenu(takeHost(index), { id: t.id, name: t.name, offsetMs: t.offsetMs, active: app.rec?.activeOf(index)?.id === t.id, everyone: app.rec?.deletesForEveryone(t) }),
   });
   const takeLength = (ms: number) => {
     const s = Math.round(ms / 1000);

@@ -7,33 +7,27 @@
   import { innerWidth } from 'svelte/reactivity/window';
   import type { App } from '../../app.svelte.ts';
   import { focusAfterDialog } from '../../platform/focus.ts';
-  import { passesToNext, stepWords } from '../../practice/speedTrainer.ts';
-  import { keyLabel, keyTip } from '../../shortcuts/shortcuts.ts';
+  import { stepWords } from '../../practice/speedTrainer.ts';
+  import { keyLabel } from '../../shortcuts/shortcuts.ts';
   import Chip from '../../ui/Chip.svelte';
   import TrendUp from '../../ui/icons/TrendUp.svelte';
   import Tile from '../../ui/Tile.svelte';
+  import Tooltip from '../../ui/Tooltip.svelte';
 
   let { app, asking }: { app: App; asking: boolean } = $props();
 
   const tile = $derived((innerWidth.current ?? 1440) < 1280);
   const words = $derived(app.trainer && app.trainerCfg ? stepWords(app.trainer, app.trainerCfg) : 'Off');
-  const title = $derived.by(() => {
-    const t = app.trainer;
-    const cfg = app.trainerCfg;
-    if (!t || !cfg) return keyTip(app, 'Speed trainer: ramp the speed while looping', 'trainer');
-    const to = passesToNext(t, cfg);
-    const next = to === null ? 'at target' : `${to} ${cfg.advance === 'afterNGood' ? 'good ' : ''}pass${to === 1 ? '' : 'es'} to the next step`;
-    return keyTip(app, `Speed trainer: ${Math.round(cfg.start * 100)} → ${Math.round(cfg.target * 100)} %, ${next}. Click to stop`, 'trainer');
-  });
-
   /** The keys that grade, on the buttons where they work: in Edit they type into the tab. A long binding is only in the tooltip. */
   const letter = (a: 'gradeGood' | 'gradeBad') => (!app.editing && keyLabel(app, a).length < 3 ? keyLabel(app, a) : null);
 
   // The trainer comes back under the pointer: the second press of a double-click isn't meant for it.
   let answeredAt = -Infinity;
-  const toggle = () => {
-    if (performance.now() - answeredAt > 600) app.toggleTrainer();
+  const open = $derived(app.dockPop?.kind === 'trainer');
+  const press = (e: MouseEvent & { currentTarget: HTMLElement }) => {
+    if (performance.now() - answeredAt > 600) app.dockPop = open ? null : { kind: 'trainer', opener: e.currentTarget };
   };
+  const pop = $derived({ onclick: press, disabled: !app.score, 'aria-haspopup': 'dialog', 'aria-expanded': open, tip: 'Trainer', keys: keyLabel(app, 'trainer') } as const);
   const grade = (g: 'good' | 'bad') => {
     answeredAt = performance.now();
     app.grade(g);
@@ -53,22 +47,22 @@
   });
 </script>
 
-{#snippet answer(word: string, a: 'gradeGood' | 'gradeBad', g: 'good' | 'bad', what: string)}
-  <button class={{ primary: g === 'good' }} onclick={() => grade(g)} title={keyTip(app, what, a)}
-    >{word}{#if letter(a)}<span class="letter" aria-hidden="true">{letter(a)}</span>{/if}</button
-  >
+{#snippet answer(word: string, a: 'gradeGood' | 'gradeBad', g: 'good' | 'bad')}
+  <Tooltip text={word} keys={keyLabel(app, a)}>
+    <button class={{ primary: g === 'good' }} onclick={() => grade(g)}>{word}{#if letter(a)}<span class="letter" aria-hidden="true">{letter(a)}</span>{/if}</button>
+  </Tooltip>
 {/snippet}
 
 <div class="trainer" class:tile bind:this={slot}>
   {#if asking}
     <div class="ask" role="group" aria-label="How was pass {app.passCount}?">
-      {@render answer('Again', 'gradeBad', 'bad', 'Not clean yet')}
-      {@render answer('Good', 'gradeGood', 'good', 'It was clean')}
+      {@render answer('Again', 'gradeBad', 'bad')}
+      {@render answer('Good', 'gradeGood', 'good')}
     </div>
   {:else if tile}
-    <Tile icon={TrendUp} on={!!app.trainer} onclick={toggle} {title} disabled={!app.score}>Trainer</Tile>
+    <Tile icon={TrendUp} on={!!app.trainer} aria-pressed={!!app.trainer} {...pop}>Trainer</Tile>
   {:else}
-    <Chip icon={TrendUp} name="Trainer" on={!!app.trainer} onclick={toggle} {title} disabled={!app.score}>{words}</Chip>
+    <Chip icon={TrendUp} name="Trainer" on={!!app.trainer} {...pop}>{words}</Chip>
   {/if}
 </div>
 

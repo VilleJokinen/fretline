@@ -226,7 +226,7 @@ const audioOf = (p: Page, source: string) =>
   }, source);
 
 test('make a copy', async () => {
-  await songs.menu(b, 'Shared E2E', 'Make a copy in my library');
+  await songs.menu(b, 'Shared E2E', 'Make a copy');
   await expect.poll(() => app(b, (x) => x.listed.some((e: any) => e.source === 'imported' && e.title === 'Shared E2E (copy)'))).toBe(true);
   // With the take this device had played, now the bandmate's own to rename.
   await expect.poll(() => audioOf(b, 'imported')).toEqual({ takes: ['Ville solo'], plays: true, clips: [] });
@@ -241,7 +241,7 @@ test('make a copy', async () => {
 
 test('add a song to the band: new and changed in the list', async () => {
   // The bandmate shares their copy: it goes into Ville's band with no new invite link or sign-up.
-  await songs.menu(b, 'Shared E2E (copy)', 'Make shared');
+  await songs.menu(b, 'Shared E2E (copy)', 'With your band');
   const dlg = b.getByRole('dialog', { name: 'Share “Shared E2E (copy)” with your band' });
   await expect(dlg.getByRole('radio', { name: /Ville’s band/ })).toBeChecked();
   await expect(dlg.getByText('Account', { exact: true })).toHaveCount(0);
@@ -294,7 +294,7 @@ test('add a song to the band: new and changed in the list', async () => {
   third.meta.title = 'Third E2E';
   await songs.importFile(a, { name: 't.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(third)) });
   await expect.poll(() => app(a, (x) => x.current?.title)).toBe('Third E2E');
-  await songs.menu(a, 'Third E2E', 'Make shared');
+  await songs.menu(a, 'Third E2E', 'With your band');
   await a.getByRole('dialog', { name: 'Share “Third E2E” with your band' }).getByRole('button', { name: 'Add to your band' }).click();
   await expect(a.getByText('“Third E2E” is in your band now. Bandmates see it among the band’s songs.')).toBeVisible();
   await expect(b.getByText('New in your band: “Third E2E”.')).toBeVisible();
@@ -302,7 +302,7 @@ test('add a song to the band: new and changed in the list', async () => {
   await expect(a.getByText('New in your band: “Third E2E”.')).toHaveCount(0);
 });
 
-test('notes are easy to find: Note on this bar…, the band says how many, and the band is told', async () => {
+test('notes are easy to find: Note on this bar, the band says how many, and the band is told', async () => {
   for (const p of [a, b]) {
     await app(p, (x) => x.open(x.entries.find((e: any) => e.title === 'Shared E2E')));
     await expect.poll(() => app(p, (x) => `${x.current?.title} ${x.shared.state}`)).toBe('Shared E2E online');
@@ -313,12 +313,12 @@ test('notes are easy to find: Note on this bar…, the band says how many, and t
   await expect(a.locator('dialog[open]').getByLabel('New note')).toBeVisible();
   await a.keyboard.press('Escape');
 
-  // The bandmate right-clicks (here: the menu key) in Edit mode: Note on this bar… opens the dialog ready to type.
+  // The bandmate right-clicks (here: the menu key) in Edit mode: Note on this bar opens the dialog ready to type.
   await editTrack(b);
   await b.keyboard.press('ContextMenu');
-  await expect(b.getByRole('menuitem', { name: /^Note on this bar…/ })).toBeVisible();
+  await expect(b.getByRole('menuitem', { name: /^Note on this bar/ })).toBeVisible();
   await shot(b, 'note-menu');
-  await b.getByRole('menuitem', { name: /^Note on this bar…/ }).click();
+  await b.getByRole('menuitem', { name: /^Note on this bar/ }).click();
   const dlg = b.locator('dialog[open]');
   await expect(dlg.getByLabel('New note')).toBeFocused();
   await b.keyboard.type('New chorus riff here');

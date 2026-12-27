@@ -9,6 +9,7 @@ export type Theme = 'dark' | 'light';
 /** What Settings holds: a chosen theme, or `system` to follow the computer's light or dark setting. */
 export type ThemeChoice = Theme | 'system';
 export type ViewMode = 'page' | 'horizontal' | 'highway';
+export const VIEW_NAMES: Record<ViewMode, string> = { page: 'Page', horizontal: 'Strip', highway: 'Highway' };
 /** When looping with count-in on: count in before the first pass only, or before every pass. */
 export type LoopCountIn = 'firstPass' | 'everyPass';
 
@@ -434,6 +435,14 @@ export function mergeViewState(stored: unknown): ViewState {
     if (a >= 0 && b >= 0) v.loop = { firstBar: Math.min(a, b), lastBar: Math.max(a, b), enabled: loop.enabled === true };
   }
   return v;
+}
+
+/** `demosPlayed` as stored: when each was played, in ms since 1970. What isn't a time is left out. */
+export function playedTimes(v: unknown): Record<string, number> {
+  if (!v || typeof v !== 'object') return {};
+  return Object.fromEntries(
+    Object.entries(v).filter(([, at]) => typeof at === 'number' && at > 0 && !Number.isNaN(new Date(at).getTime())),
+  );
 }
 
 /** Keys the app reads with a plain `get`; async stores must load them before the app starts. */

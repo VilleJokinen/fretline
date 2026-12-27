@@ -1,6 +1,7 @@
 // The one form every window has (src/ui/Window.svelte, docs/38-design.md): where the focus goes, what stays while the
 // content scrolls, and the app's own reduced motion switch.
 import { expect, test, type Page } from '@playwright/test';
+import { openSettings } from './modes.ts';
 import * as songs from './songs.ts';
 
 const app = (page: Page, code: string) => page.evaluate(`(() => { const a = window.fretline; ${code} })()`);
@@ -16,11 +17,12 @@ test('Settings opens with the focus on the open section', async ({ page }) => {
   await expect(sections.getByRole('button', { name: 'Help' })).toBeFocused();
   await sections.getByRole('button', { name: 'Audio' }).click();
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Settings' }).click();
+  await openSettings(page);
   await expect(sections.getByRole('button', { name: 'Audio' })).toBeFocused();
 });
 
 test('the button pressed again right after Escape opens the window again', async ({ page }) => {
+  await page.keyboard.press('Control+b');
   const settings = page.getByRole('button', { name: 'Settings', exact: true });
   await settings.click();
   const dialog = page.getByRole('dialog', { name: 'Settings' });

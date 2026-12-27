@@ -8,8 +8,8 @@ import { pressesControl } from './platform/focus.ts';
  */
 import { untrack } from 'svelte';
 import { ContextMenuState } from './menus/contextMenu.svelte.ts';
-import { editBarMenu, editNoteMenu, type EditMenuHost } from './menus/edit.ts';
-import type { MenuItem } from './menus/menu.ts';
+import type { EditMenuHost } from './menus/edit.ts';
+import type { MenuBuild } from './menus/menu.ts';
 import { setFullscreen } from './platform/fullscreen.ts';
 import { SMALL_SCREEN_EDIT } from './platform/screen.ts';
 import {
@@ -124,11 +124,13 @@ import {
   LocalStore,
   mergeSettings,
   mergeViewState,
+  playedTimes,
   SPEED_RANGE,
   ZOOM_RANGE,
   type KeyValueStore,
   type LibrarySort,
   type Settings,
+  type TrainerSettings,
   type ViewMode,
   type ViewState,
   type Theme,
@@ -322,8 +324,10 @@ export class App {
   get editing(): boolean {
     return this.mode === 'edit';
   }
-  /** The track menu under the Edit tab. */
-  editMenuOpen = $state(false);
+  /** Edit was asked for without a track, and none was edited yet: the top bar opens its list of tracks. */
+  editMenuAsked = $state(false);
+  /** The pop-up of a button in the dock, and the button it hangs from. */
+  dockPop = $state.raw<{ kind: 'loop' | 'speed' | 'trainer'; opener: HTMLElement } | null>(null);
   /** The track last edited per song (song id → track id or #index), for E and Ctrl+2. */
   private lastEdited = new Map<string, string>();
   /** The track to edit once the song being opened has loaded (a copy made for editing). */
@@ -424,7 +428,7 @@ export class App {
   stageZoomManual = $state(false);
   settingsOpen = $state(false);
   /** A Settings page to show the next time Settings opens (e.g. from a toast's button). */
-  settingsPage = $state<'claude' | 'account' | 'help' | 'backup' | 'practice' | null>(null);
+  settingsPage = $state<'audio' | 'claude' | 'account' | 'help' | 'backup' | 'practice' | null>(null);
   /** The form on Settings → Help to start in the next time it shows. */
   helpPart = $state<'feedback' | null>(null);
   helpOpen = $state(false);
@@ -535,7 +539,7 @@ export class App {
 
   private readonly stats: StatsWriter;
   private readonly recorder: PracticeRecorder;
-  private songPractice: SongPractice | null = null;
+  private songPractice = $state.raw<SongPractice | null>(null);
   /** Wall-clock ms played in the current loop pass. */
   private passMs = 0;
   private passResumedAt: number | null = null;
@@ -664,7 +668,8 @@ export class App {
       // The input is only open where its level can be seen.
       if (this.mode === 'tracks') void this.rec?.setOpen(false);
       this.contextMenu.close(false);
-      this.editMenuOpen = this.tracksOpen = this.statsOpen = this.takesOpen = this.shared.bandOpen = false;
+      this.dockPop = null;
+      this.editMenuAsked = this.tracksOpen = this.statsOpen = this.takesOpen = this.shared.bandOpen = false;
       if (this.toast && this.toast === this.yieldingToast) this.dismissToast();
     }
     this.toPlay = null;
@@ -722,6 +727,67 @@ export class App {
     const there = this.opening ? this.opening === entry.id : this.current?.id === entry.id && !this.loadError;
     if (there) this.showSong();
     else await this.open(entry);
+  }
+
+  /** The same, and whether the song is there now. */
+  async goToSong(entry: SongEntry): Promise<boolean> {
+    await this.openSong(entry);
+    return this.current?.id === entry.id && !this.loadError;
+  }
+
+  /** Songs can be changed here: the editor is on, and there is a place to save. */
+  get canEditSongs(): boolean {
+    return this.settings.display.tabEditor && !!this.library.saveSong;
+  }
+
+  /** Song info, or Tracks and tuning, of any song that can be edited. They belong to Edit: from Play it goes there for as long as the window is open. */
+  async openSongWindow(which: 'info' | 'tracks', entry = this.current): Promise<void> {
+    if (!entry) return;
+    if (!(await this.goToSong(entry))) return;
+    await this.shared.settled();
+    if (this.current?.id !== entry.id) return;
+    if (!this.editing) {
+      const why = this.editBlocker;
+      if (why) return this.notify(why);
+      this.songWindowFrom = { mode: this.mode, lastEdited: this.lastEdited.get(entry.id) };
+      if (this.score && !this.initPending) this.enterEdit(this.lastEditedTrack ?? 0);
+      else {
+        this.editWhenLoaded = true;
+        this.editTrackWhenLoaded = 0;
+      }
+    }
+    if (which === 'info') this.songInfoOpen = true;
+    else this.trackSetupOpen = true;
+  }
+  private songWindowFrom: { mode: Mode; lastEdited: string | undefined } | null = null;
+
+  /** Its window closed: back to where it was opened. */
+  songWindowClosed(): void {
+    const from = this.songWindowFrom;
+    this.songWindowFrom = null;
+    if (!from || !this.editing || !this.current) return;
+    if (from.lastEdited === undefined) this.lastEdited.delete(this.current.id);
+    this.setMode(from.mode);
+  }
+
+  /** Make a copy: an own song once more in the library, with its takes and backing tracks. */
+  async copySong(entry: SongEntry): Promise<void> {
+    if (this.current?.id === entry.id) await this.flushSave();
+    const stored = await this.library.read(entry.id);
+    const song = stored?.entry.format === 'json' ? songOf(prepare('json', stored.data)) : undefined;
+    if (!song) return this.notify(`Couldn’t copy ${entry.title}`);
+    const { revision: _r, updatedBy: _u, editedBy: _e, ...meta } = song.meta as Song['meta'] & Record<string, unknown>;
+    const title = `${entry.title} (copy)`.slice(0, 120);
+    const before = new Set(this.entries.map((e) => e.id));
+    if (
+      !(await this.addSong({ ...song, meta: { ...meta, title } as Song['meta'] }, `Couldn’t copy ${entry.title}`, {
+        audioFrom: entry.id,
+        open: false,
+      }))
+    )
+      return;
+    const made = this.entries.find((e) => !before.has(e.id));
+    this.notify(`Made ${title}`, made && { label: 'Open', run: () => void this.openSong(made) });
   }
 
   /** The song that should start to play once it can. */
@@ -1527,6 +1593,7 @@ export class App {
     const src = prepare(entry.format, stored.data);
     const song = src.kind === 'tex' ? src.song : undefined;
     this.songData = song ?? null;
+    this.trainerOwn = {};
     this.songPractice = song ? { tempo: song.tempo, ...song.meta.practice } : null;
     // A shared song's summary goes by its offline copy (shared.svelte.ts), which may not be there.
     if (entry.source !== 'shared') this.summaries.opened(stored.entry, song);
@@ -2629,15 +2696,33 @@ export class App {
     this.notify(a === b ? `Looping bar ${first + 1}.` : `Looping bars ${first + 1}–${last + 1}.`);
   }
 
-  setLoopStart(): void {
-    const end = this.loop ? Math.max(this.loop.lastBar, this.bar) : this.bar;
-    this.setLoop(this.bar, end, this.loop?.enabled ?? false);
+  setLoopStart(bar = this.bar): void {
+    const end = this.loop ? Math.max(this.loop.lastBar, bar) : bar;
+    this.setLoop(bar, end, this.loop?.enabled ?? false);
   }
 
-  setLoopEnd(): void {
-    const start = this.loop ? Math.min(this.loop.firstBar, this.bar) : this.bar;
-    this.setLoop(start, this.bar, this.loop?.enabled ?? false);
+  setLoopEnd(bar = this.bar): void {
+    const start = this.loop ? Math.min(this.loop.firstBar, bar) : bar;
+    this.setLoop(start, bar, this.loop?.enabled ?? false);
   }
+
+  /** "Count in before each pass": the count-in is on, and on for every pass. */
+  get countsEachPass(): boolean {
+    return this.settings.practice.countIn && this.settings.practice.loopCountIn === 'everyPass';
+  }
+  /** Off puts back what was there; a count-in that was on all the time stays, before the first pass. */
+  setCountsEachPass(on: boolean): void {
+    const { countIn, loopCountIn } = this.settings.practice;
+    if (on === this.countsEachPass) return;
+    const to = on
+      ? { countIn: true, loopCountIn: 'everyPass' as const }
+      : (this.countedBefore ?? { countIn, loopCountIn: 'firstPass' as const });
+    if (to.countIn !== countIn) this.toggleCountIn();
+    if (to.loopCountIn !== loopCountIn) this.setLoopCountIn(to.loopCountIn);
+    this.countedBefore = on ? { countIn, loopCountIn } : null;
+  }
+  /** The count-in as it was before "Count in before each pass" was turned on. */
+  private countedBefore: Pick<Settings['practice'], 'countIn' | 'loopCountIn'> | null = null;
 
   clearLoop(): void {
     this.loop = null;
@@ -2788,9 +2873,51 @@ export class App {
     this.startTrainer();
   }
 
+  /** What the trainer does with this song when it is started: the settings, the song's own tempos, and what was changed here. */
+  get trainerPlan(): TrainerConfig {
+    const cfg = { ...trainerConfig(this.settings.practice.trainer, this.settings.practice.grading, this.songPractice), ...this.trainerOwn };
+    return { ...cfg, target: Math.max(cfg.target, cfg.start) };
+  }
+  /** Changed in the pop-up of a song that has tempos of its own: for as long as the song is open. */
+  private trainerOwn = $state.raw<Partial<Pick<TrainerConfig, 'start' | 'target' | 'step'>>>({});
+
+  /** Change the trainer in its pop-up. A trainer that runs goes on by the new rule; a new start is where it starts again. */
+  setTrainer(patch: Partial<TrainerSettings>): void {
+    const own = this.songPractice;
+    const keep = { ...patch };
+    const here: { start?: number; target?: number; step?: number } = {};
+    const { startPercent, targetPercent, step } = patch;
+    if (startPercent !== undefined && own?.startTempo) {
+      here.start = startPercent / 100;
+      delete keep.startPercent;
+    }
+    if (targetPercent !== undefined && own?.targetTempo) {
+      here.target = targetPercent / 100;
+      delete keep.targetPercent;
+    }
+    if (step !== undefined && own?.stepPercent) {
+      here.step = step / 100;
+      delete keep.step;
+    }
+    this.trainerOwn = { ...this.trainerOwn, ...here };
+    this.updateSettings((s) => Object.assign(s.practice.trainer, keep));
+    this.replanTrainer(startPercent !== undefined);
+  }
+  /** After a grading or trainer setting changed while it runs. */
+  replanTrainer(restart = false): void {
+    if (!this.trainer) return;
+    const cfg = this.trainerPlan;
+    this.trainerCfg = cfg;
+    if (restart) {
+      this.trainer = initialState(cfg);
+      this.trainerSpeedPending = null;
+      this.setSpeed(cfg.start, 'trainer');
+    } else this.trainer = { ...this.trainer, reachedTarget: this.trainer.speed >= cfg.target };
+  }
+
   /** Start the trainer on the loop that is on, from the speed in the settings or from `from`. */
   private startTrainer(from?: number): void {
-    const cfg = trainerConfig(this.settings.practice.trainer, this.settings.practice.grading, this.songPractice);
+    const cfg = this.trainerPlan;
     if (from !== undefined) {
       cfg.start = Math.round(clamp(from, SPEED_RANGE) * 100) / 100;
       cfg.target = Math.max(cfg.target, cfg.start);
@@ -2867,8 +2994,7 @@ export class App {
 
   /** When each demo was last played. They have no practice history: only this is kept. */
   private demosPlayed(): Record<string, number> {
-    const v = this.store.get('demosPlayed');
-    return v && typeof v === 'object' ? (v as Record<string, number>) : {};
+    return playedTimes(this.store.get('demosPlayed'));
   }
   private demoPlayed(id: string): void {
     const at = Date.now();
@@ -2957,12 +3083,14 @@ export class App {
   // ── Count-in / click (metronome) ───────────────────────────────────────────────
 
   toggleCountIn(): void {
+    this.countedBefore = null;
     this.updateSettings((s) => (s.practice.countIn = !s.practice.countIn));
     if (this.player) this.player.countIn = this.settings.practice.countIn;
     this.applyLoop();
   }
 
   setLoopCountIn(mode: Settings['practice']['loopCountIn']): void {
+    this.countedBefore = null;
     this.updateSettings((s) => (s.practice.loopCountIn = mode));
     this.applyLoop();
   }
@@ -3095,6 +3223,14 @@ export class App {
       // Show in score is Play's: Edit keeps showing the track it edits.
       if (!this.editing) this.player?.showTracks(this.mixer.filter((m) => m.shown).map((m) => m.index));
     }
+    this.applyMixer();
+    this.saveView();
+  }
+
+  /** Which tracks are the user's own part, and which are drawn: several at once, drawn once. */
+  setParts(mine: ReadonlySet<number>, shown: ReadonlySet<number>): void {
+    for (const t of this.mixer) Object.assign(t, { mine: mine.has(t.index), shown: shown.has(t.index) });
+    if (!this.editing) this.player?.showTracks(this.mixer.filter((m) => m.shown).map((m) => m.index));
     this.applyMixer();
     this.saveView();
   }
@@ -3390,11 +3526,6 @@ export class App {
       e.preventDefault();
       return this.run(a);
     }
-    if (this.editMenuOpen && e.key === 'Escape') {
-      e.preventDefault();
-      this.editMenuOpen = false;
-      return;
-    }
     // Esc never leaves a mode (docs/27): in Tracks it only closes the import card.
     if (this.mode === 'tracks' && e.key === 'Escape') {
       e.preventDefault();
@@ -3587,6 +3718,17 @@ export class App {
   // ── Edit mode (tab editor preview) ───────────────────────────────────────
 
   /** Why the open song can't be edited, or null when it can. */
+  /** Why a song can't be edited now, in a few words for the end of a menu's row. */
+  whyNotEdit(entry = this.current): string | undefined {
+    if (this.smallScreen) return 'needs a larger screen';
+    if (entry?.source === 'shared') {
+      if (this.drafts.viewing(entry.id)) return 'answer Claude’s draft first';
+      return this.shared.whyNotEdit(entry.id);
+    }
+    if (!entry || entry.id !== this.current?.id || !this.editBlocker) return undefined;
+    return entry.source === 'builtin' && !this.library.saveSong ? 'demos can’t be edited here' : 'the song isn’t loaded';
+  }
+
   get editBlocker(): string | null {
     if (this.smallScreen) return SMALL_SCREEN_EDIT;
     const cur = this.current;
@@ -3605,7 +3747,7 @@ export class App {
    * the track last edited in this song, or opens the track menu.
    */
   setMode(m: Mode, track?: number): void {
-    this.editMenuOpen = false;
+    this.editMenuAsked = false;
     if (m === 'edit') return this.enterEdit(track);
     if (m === 'tracks' && !this.backing) return;
     if (m === this.mode) return;
@@ -3642,13 +3784,13 @@ export class App {
 
   /** Edit track `track` (index); without one, the last edited track or the track menu. */
   enterEdit(track?: number): void {
-    this.editMenuOpen = false;
+    this.editMenuAsked = false;
     if (!this.settings.display.tabEditor) return;
     if (track === undefined) {
       const last = this.lastEditedTrack;
       if (last === null) {
         if (this.editBlocker) return this.notify(this.editBlocker);
-        this.editMenuOpen = true;
+        this.editMenuAsked = true;
         return;
       }
       track = last;
@@ -4694,17 +4836,33 @@ export class App {
     this.editSelection = ed.selection();
   }
 
-  /** Written bar under a point of the score (host coordinates), or null. */
-  private barAt(x: number, y: number): number | null {
-    const ed = this.editor;
-    const p = this.player;
-    if (!ed || !p) return null;
-    const n = writtenBars(ed.song).length;
-    for (let i = 0; i < n; i++) {
-      const b = p.barBounds(i)?.bar;
-      if (b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return i;
+  /** Right-click menu on a bar in Play: at a point of the score, or for the bar the song is at (the Menu key). */
+  playMenuAt(pt: { x: number; y: number } | null): { label: string; items: MenuBuild } | null {
+    const tl = this.score ? this.timeline : null;
+    if (!tl?.bars.length || this.editing || this.mode !== 'play') return null;
+    let bar = this.bar;
+    if (pt) {
+      const written = this.player?.barAt(pt.x, pt.y) ?? null;
+      // A repeated bar is played more than once: the time nearest to where the song is.
+      const times = tl.bars.filter((b) => b.masterBarIndex === written).map((b) => b.index);
+      if (!times.length) return null;
+      bar = times.reduce((a, b) => (Math.abs(b - this.bar) < Math.abs(a - this.bar) ? b : a));
     }
-    return null;
+    const track = pt ? this.player?.hitTest(pt.x, pt.y)?.trackIndex : undefined;
+    return { label: `Bar ${bar + 1}`, items: (m) => m.barItems(this, bar, track) };
+  }
+
+  /** Into Edit with the caret on a played bar: the track that was pointed at, or else as Edit does. */
+  editFrom(bar: number, track = this.lastEditedTrack ?? this.mixer.find((t) => t.mine)?.index ?? 0): void {
+    this.seekBar(bar);
+    // A song that is edited as a copy is opened first.
+    if (this.current?.source === 'builtin' || this.current?.format !== 'json') this.pendingBar = bar;
+    this.enterEdit(track);
+    const ed = this.editor;
+    const written = this.timeline?.bars[bar]?.masterBarIndex;
+    if (!this.editing || !ed || written === undefined) return;
+    if (ed.place({ ...ed.caret, bar: written, beat: 0 })) this.editCaret = ed.caret;
+    this.editSelection = null;
   }
 
   /**
@@ -4713,7 +4871,7 @@ export class App {
    * selection moves the caret there; on one inside it, the selection stays. Empty space in a bar gets
    * the bar menu. Null when there is nothing to offer.
    */
-  editMenuAt(pt: { x: number; y: number } | null): { label: string; items: MenuItem[] } | null {
+  editMenuAt(pt: { x: number; y: number } | null): { label: string; items: MenuBuild } | null {
     const ed = this.editor;
     const p = this.player;
     if (!this.editing || !ed || !p) return null;
@@ -4724,7 +4882,7 @@ export class App {
         const inSelection = this.selectionSpans().some((s) => s.bar === hit.masterBar && hit.beat >= s.first && hit.beat <= s.last);
         if (!inSelection) this.placeCaret(pt.x, pt.y);
       } else {
-        bar = this.barAt(pt.x, pt.y);
+        bar = p.barAt(pt.x, pt.y);
         if (bar === null) return null;
         const inSelection = this.selectionSpans().some((s) => s.bar === bar);
         if (!inSelection) {
@@ -4747,9 +4905,9 @@ export class App {
       playPause: () => this.playPause(),
       shared: this.current?.source === 'shared',
     };
-    if (bar !== null) return { label: `Bar ${bar + 1}`, items: editBarMenu(host) };
+    if (bar !== null) return { label: `Bar ${bar + 1}`, items: (m) => m.editBarMenu(host) };
     const label = host.selectedBeats > 1 ? `${host.selectedBeats} beats selected` : `Bar ${ed.caret.bar + 1}, beat ${ed.caret.beat + 1}`;
-    return { label, items: editNoteMenu(host) };
+    return { label, items: (m) => m.editNoteMenu(host) };
   }
 
   /** The selection, bar by bar (rendered beat indices), for the score overlay. */

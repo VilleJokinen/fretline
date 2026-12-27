@@ -77,8 +77,8 @@ test('forced colours: windows, menus, pop-ups and cards have an edge, and what i
   await views.getByRole('button', { name: /score view$/ }).click();
   const menu = page.getByRole('menu', { name: 'Score view' });
   await edge(menu);
-  expect(await css(menu.getByRole('menuitemcheckbox', { name: 'Page' }), 'background-color')).toBe(highlight);
-  expect(await css(menu.getByRole('menuitemcheckbox', { name: 'Strip' }), 'background-color')).not.toBe(highlight);
+  expect(await css(menu.getByRole('menuitemradio', { name: 'Page' }), 'background-color')).toBe(highlight);
+  expect(await css(menu.getByRole('menuitemradio', { name: 'Strip' }), 'background-color')).not.toBe(highlight);
   await page.keyboard.press('Escape');
   expect(await css(page.getByRole('tab', { name: 'Play', exact: true }), 'background-color')).toBe(highlight);
 });

@@ -145,12 +145,12 @@
   <section>
     <h4>Tiles: a word under every icon</h4>
     <div class="r dock">
-      <Tile icon={HandTap} on>Count-in</Tile>
-      <Tile icon={Metronome}>Click</Tile>
-      <span class="hov"><Tile icon={Metronome}>Click</Tile></span>
-      <span class="foc"><Tile icon={Faders}>Mix</Tile></span>
-      <Tile icon={RecordDot} record>Record</Tile>
-      <Tile icon={Faders} disabled>Mix</Tile>
+      <Tile icon={HandTap} on tip="Count-in">Count-in</Tile>
+      <Tile icon={Metronome} tip="Click">Click</Tile>
+      <span class="hov"><Tile icon={Metronome} tip="Click">Click</Tile></span>
+      <span class="foc"><Tile icon={Faders} tip="Mix">Mix</Tile></span>
+      <Tile icon={RecordDot} record tip="Record">Record</Tile>
+      <Tile icon={Faders} disabled tip="Mix">Mix</Tile>
       <span class="lab end">on, rest, hover, focus, record, off</span>
     </div>
     <h4 class="next">Chips: what it is and what it is doing</h4>
@@ -264,11 +264,14 @@
     </div>
     <h4 class="next">Menu and pop-up</h4>
     <div class="r top">
-      <Menu label="Song" onclose={() => {}}>
+      <Menu label="Song">
+        <div class="heading">Bar 8, <Tag color="var({partVar('blue')})">Chorus 1</Tag></div>
         <MenuItem icon={Guitar}>Tracks and tuning</MenuItem>
         <MenuItem icon={ShareNetwork} keys="Ctrl+Shift+E">Export</MenuItem>
         <MenuItem icon={DownloadSimple} blocked="no tab on this track">Write it as tab</MenuItem>
+        <hr />
         <MenuItem checked>Show the demo songs</MenuItem>
+        <MenuItem as="switch" checked>Fretboard</MenuItem>
         <MenuItem>Sort by{#snippet end()}<CaretRight size={12} />{/snippet}</MenuItem>
         <MenuItem icon={Trash} danger>Remove from library</MenuItem>
       </Menu>

@@ -1,19 +1,102 @@
 /** Context menu model (docs/23): plain data plus the pure helpers the component and tests share. */
+import type { ViewMode } from '../settings/settings.ts';
+
+/** Makes a menu's items when it is drawn: what is in the menus is loaded with the component that draws them (menus/all.ts). */
+export type MenuBuild = (menus: typeof import('./all.ts')) => MenuItem[];
+
+/** The icons a menu can use (menus/icons.ts has the drawings, so that this stays plain data). */
+export type MenuIcon =
+  | 'add'
+  | 'article'
+  | 'backup'
+  | 'bass'
+  | 'copy'
+  | 'cut'
+  | 'dead'
+  | 'delete'
+  | 'down'
+  | 'drums'
+  | 'duplicate'
+  | 'edit'
+  | 'export'
+  | 'eye'
+  | 'eyeOff'
+  | 'folder'
+  | 'fretboard'
+  | 'guitar'
+  | 'history'
+  | 'import'
+  | 'info'
+  | 'invite'
+  | 'keyboard'
+  | 'keys'
+  | 'leave'
+  | 'length'
+  | 'link'
+  | 'loop'
+  | 'loopEnd'
+  | 'loopStart'
+  | 'mute'
+  | 'note'
+  | 'notes'
+  | 'offset'
+  | 'palette'
+  | 'pan'
+  | 'paste'
+  | 'pause'
+  | 'play'
+  | 'rename'
+  | 'rest'
+  | 'select'
+  | 'settings'
+  | 'share'
+  | 'showToo'
+  | 'sliders'
+  | 'solo'
+  | 'sort'
+  | 'sound'
+  | 'spark'
+  | 'star'
+  | 'tab'
+  | 'tag'
+  | 'tempo'
+  | 'transpose'
+  | 'up'
+  | 'waveform';
+
+interface Row {
+  label: string;
+  /** Every line of a group has one, or none has. */
+  icon?: MenuIcon;
+  /** Small text at the end of the row: a tuning, "last edited". */
+  note?: string;
+}
+interface Runs {
+  run: () => void;
+  /** Its key as `bindingLabel` writes it. */
+  shortcut?: string;
+  /** Reason it can't run now; the item stays focusable. */
+  disabled?: string;
+}
 
 export type MenuItem =
-  | {
-      kind: 'action';
-      label: string;
-      run: () => void;
-      shortcut?: string;
-      /** Reason it can't run now; the item stays focusable. */ disabled?: string;
-    }
-  | { kind: 'check'; label: string; checked: boolean; run: () => void; /** As for an action. */ disabled?: string }
-  | { kind: 'submenu'; label: string; items: MenuItem[] }
+  | ({ kind: 'action'; /** Delete, remove, leave. */ danger?: boolean } & Row & Runs)
+  | ({
+      kind: 'check';
+      checked: boolean;
+      /** `one`: one of a few. `switch`: drawn as a switch, and the menu stays open. Otherwise a tick. */
+      as?: 'one' | 'switch';
+      /** Drawn as a tile with a picture of this view; tiles next to each other share a line. */
+      tile?: ViewMode;
+    } & Row &
+      Runs)
+  | ({ kind: 'submenu'; items: MenuItem[]; danger?: boolean } & Row)
+  /** What the lines under it are about. `part`: a part of the song after it, on its colour. */
+  | { kind: 'heading'; label: string; part?: { name: string; color: string } }
   | { kind: 'separator' };
 
-export type Focusable = Exclude<MenuItem, { kind: 'separator' }>;
-export const isFocusable = (i: MenuItem): i is Focusable => i.kind !== 'separator';
+export type Focusable = Exclude<MenuItem, { kind: 'separator' | 'heading' }>;
+export const isFocusable = (i: MenuItem): i is Focusable => i.kind !== 'separator' && i.kind !== 'heading';
 
 /** Drop leading, trailing and doubled separators (groups that came out empty leave them behind). */
 export function tidy(items: MenuItem[]): MenuItem[] {

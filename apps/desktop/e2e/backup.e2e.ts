@@ -5,6 +5,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PRODUCT_NAME } from '../../../product-name.ts';
+import { openSettings } from './modes.ts';
 import * as songs from './songs.ts';
 
 const FIXTURE = join(import.meta.dirname, '../../../packages/fixtures/valid/riff-drop-c-sharp.json');
@@ -18,7 +19,7 @@ async function importSong(page: Page, title: string) {
 }
 
 async function openBackupSettings(page: Page) {
-  await page.getByRole('button', { name: 'Settings' }).click();
+  await openSettings(page);
   const dialog = page.locator('dialog[open]');
   await dialog.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Backup', exact: true }).click();
   return dialog;
@@ -87,7 +88,7 @@ test('the warning stays dismissed after Got it', async ({ page }) => {
 
 test('says the browser version cannot connect to Claude', async ({ page }) => {
   await songs.start(page);
-  await page.getByRole('button', { name: 'Settings' }).click();
+  await openSettings(page);
   const dialog = page.locator('dialog[open]');
   await dialog.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Claude', exact: true }).click();
   await expect(dialog).toContainText('Not in the browser version.');

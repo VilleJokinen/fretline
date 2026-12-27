@@ -25,9 +25,10 @@ test('a new user plays, loops a part and turns on the trainer, with the next ste
   // Space would pause the song now, so the hint doesn't ask for it.
   await expect(hint(page)).toContainText('Now loop it');
   await expect(hint(page)).not.toContainText('Space');
-  await page.getByTitle(/^Toggle loop/).click();
+  await page.locator('button.loop').click();
   await expect(page.getByRole('button', { name: /^Loop Chorus 1/ })).toBeVisible();
   await page.getByRole('button', { name: 'Trainer' }).click();
+  await page.getByRole('dialog', { name: 'Trainer' }).getByRole('switch', { name: 'Trainer' }).click();
   await expect(hint(page)).toContainText("That's it");
   await expect.poll(() => app(page, (a) => [a.playing, a.loop.enabled, !!a.trainer, a.speed < 1])).toEqual([true, true, true, true]);
   // The hint follows the speed from here on.
@@ -64,8 +65,10 @@ test.describe('on a phone', () => {
     await expect(hint(page)).toContainText('tap a part');
     await page.getByRole('button', { name: /^Pick Verse 1/ }).click();
     await expect(hint(page)).toContainText('press Loop, then play');
-    await page.getByTitle(/^Toggle loop/).click();
+    await page.locator('button.loop').click();
     await expect(hint(page)).toContainText('⋮ menu');
+    // The loop's pop-up lies at the bottom edge, over the dock.
+    await page.keyboard.press('Escape');
     await expect(hint(page).locator('kbd')).toHaveCount(0);
     await page.getByRole('button', { name: 'Slower' }).click();
     await expect(hint(page)).toContainText('95 %');
@@ -116,7 +119,7 @@ test('a new user loops a section at 70 % in a few clicks, and the hint goes for 
     .nth(1)
     .click();
   await expect(hint(page)).toContainText('Now loop it');
-  await page.getByTitle(/^Toggle loop/).click();
+  await page.locator('button.loop').click();
   await expect(hint(page)).toContainText('Slow it down');
   for (let i = 0; i < 6; i++) await page.getByRole('button', { name: 'Slower' }).click();
   await expect(hint(page)).toContainText('70 %');

@@ -48,7 +48,7 @@
   onfocusout={hide}
 >
   {@render children()}{#if shown}<span class="tip" bind:this={tip} popover="manual" aria-hidden="true"
-      >{text}{#if keys}<span class="keys">{keys}</span>{/if}</span
+      >{text}{#if keys}<span class="keys">{keys.replace(/\+(?=.)/g, ' ')}</span>{/if}</span
     >{/if}
 </span>
 
@@ -60,7 +60,7 @@
     position: fixed;
     inset: auto;
     margin: 0;
-    padding: 6px 10px;
+    padding: 7px 11px;
     border: 0;
     border-radius: 8px;
     background: var(--ink);
@@ -71,8 +71,7 @@
     pointer-events: none;
   }
   .keys {
-    margin-left: 10px;
-    font-weight: 500;
+    margin-left: 12px;
     color: color-mix(in oklab, var(--on-ink) 75%, var(--ink));
   }
 </style>

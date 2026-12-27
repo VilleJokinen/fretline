@@ -2,8 +2,14 @@ import { describe, expect, test } from 'bun:test';
 import { PlaybackClock } from '../src/player/clock.ts';
 import { BrowserStats, MemoryStats, StatsWriter, toLines } from '../src/practice/stats.ts';
 import { LocalTokens } from '../src/account/account.svelte.ts';
-import { LocalStore, mergeViewState } from '../src/settings/settings.ts';
+import { LocalStore, mergeViewState, playedTimes } from '../src/settings/settings.ts';
 import { applyThemeCss, PART_COLORS, PART_LINES, THEMES } from '../src/theme/theme.ts';
+
+test('when the demos were played: a damaged value is left out', () => {
+  const at = Date.UTC(2026, 11, 20);
+  expect(playedTimes({ a: at, b: 'yesterday', c: null, d: -5, e: 1e300, f: {} })).toEqual({ a: at });
+  for (const broken of [undefined, null, 'x', 7]) expect(playedTimes(broken)).toEqual({});
+});
 
 /** Just enough of the Web Storage API. */
 class FakeStorage implements Storage {

@@ -8,8 +8,7 @@
   import type { App, SongFilter } from '../../app.svelte.ts';
   import { parseQuery } from '../../library/library.ts';
   import { menuButton } from '../../menus/contextMenu.svelte.ts';
-  import { libraryBackgroundMenu } from '../../menus/library.ts';
-  import { libraryMenuHost } from '../../menus/libraryHost.ts';
+  import type { MenuBuild } from '../../menus/menu.ts';
   import type { LibrarySort } from '../../settings/settings.ts';
   import Button from '../../ui/Button.svelte';
   import DotsThree from '../../ui/icons/DotsThree.svelte';
@@ -49,7 +48,7 @@
     sortedFor = typed.text;
   }
   const activeTags = $derived(app.tags.filter((t) => typed.tags.includes(t.tag.toLowerCase())));
-  const menuItems = () => libraryBackgroundMenu(libraryMenuHost(app, () => {}));
+  const menuItems: MenuBuild = (m) => m.libraryBackgroundMenu(m.libraryMenuHost(app, () => {}));
 
   /** Back where it was after a visit to a song; at the top when what is listed changes. */
   function place(node: HTMLElement) {

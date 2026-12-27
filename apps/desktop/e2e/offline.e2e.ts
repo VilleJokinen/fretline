@@ -1,6 +1,7 @@
 // The browser version without a connection (docs/32): everything works after one visit, and what is
 // missing before that says so and recovers. The only file besides export.e2e.ts with the service worker on.
 import { expect, test, type Page } from '@playwright/test';
+import { openSettings } from './modes.ts';
 import * as songs from './songs.ts';
 
 test.use({ serviceWorkers: 'allow' });
@@ -28,7 +29,7 @@ test('after one visit, songs play and windows open with no connection', async ({
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect.poll(() => app(page, (a) => a.bar), { timeout: 10_000 }).toBeGreaterThan(0);
   await page.keyboard.press('Space');
-  await page.getByRole('button', { name: 'Settings' }).click();
+  await openSettings(page);
   await expect(page.getByRole('navigation', { name: 'Settings sections' })).toBeVisible();
   await page.keyboard.press('Escape');
   await page.getByRole('tab', { name: 'Tracks' }).click();

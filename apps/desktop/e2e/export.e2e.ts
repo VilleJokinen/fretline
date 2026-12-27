@@ -38,7 +38,7 @@ async function save(page: Page, type: string): Promise<{ name: string; bytes: Bu
 }
 
 async function exportFromMenu(page: Page, title: string, type: string) {
-  await songs.menu(page, title, 'Export…');
+  await songs.menu(page, title, 'Export');
   return save(page, type);
 }
 

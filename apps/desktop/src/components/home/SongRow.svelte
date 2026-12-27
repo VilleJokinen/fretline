@@ -6,7 +6,7 @@
   import type { App } from '../../app.svelte.ts';
   import { playedLabel, type SongEntry } from '../../library/library.ts';
   import { menuButton } from '../../menus/contextMenu.svelte.ts';
-  import type { MenuItem } from '../../menus/menu.ts';
+  import type { MenuBuild } from '../../menus/menu.ts';
   import { contextMenu } from '../../menus/trigger.ts';
   import { nameField } from '../../platform/focus.ts';
   import { agoInWords } from '../../shared/activity.ts';
@@ -34,7 +34,7 @@
     top: number;
     /** The control Tab goes to, when it is in this row. */
     tab: number | null;
-    menu: (e: SongEntry) => MenuItem[];
+    menu: (e: SongEntry) => MenuBuild;
     renaming: boolean;
     /** With the new name; null when it stays. `key`: ended with a key. */
     onrenamed: (title: string | null, key: boolean) => void;
@@ -140,7 +140,7 @@
       >{/if}
   </div>
   <div role="gridcell" class="more-cell">
-    <button class="ghost more" data-col="2" tabindex={tab === 2 ? 0 : -1} aria-label="More actions for {e.title}" title="More" {@attach menuButton(app.contextMenu, e.title, () => menu(e))}
+    <button class="ghost more" data-col="2" tabindex={tab === 2 ? 0 : -1} aria-label="More actions for {e.title}" title="More" {@attach menuButton(app.contextMenu, e.title, menu(e))}
       ><DotsThree size={18} /></button
     >
   </div>

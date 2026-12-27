@@ -11,4 +11,7 @@ export function isPhone(width: number, height: number): boolean {
   return width < 600 || (height <= 500 && width < 1024);
 }
 
+/** Menus and pop-ups lie at the bottom edge on a phone and wherever a finger is what points. */
+export const atBottomEdge = (): boolean => isPhone(window.innerWidth, window.innerHeight) || window.matchMedia('(pointer: coarse)').matches;
+
 export const SMALL_SCREEN_EDIT = 'Editing needs a tablet or a computer.';

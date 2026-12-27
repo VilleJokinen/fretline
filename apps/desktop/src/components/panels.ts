@@ -2,8 +2,8 @@
 export { default as BandPage } from './home/BandPage.svelte';
 export { default as BandPanel } from './BandPanel.svelte';
 export { default as ContextMenu } from './ContextMenu.svelte';
+export { default as DockPops } from './dock/DockPops.svelte';
 export { default as EditHint } from './EditHint.svelte';
-export { default as EditMenu } from './EditMenu.svelte';
 export { default as EditToolbar } from './EditToolbar.svelte';
 export { default as Fretboard } from './Fretboard.svelte';
 export { default as MixPanel } from './MixPanel.svelte';
