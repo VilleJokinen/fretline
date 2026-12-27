@@ -64,6 +64,11 @@ export function setBands(email: string, until: number | null): void {
 
 /** The per-address and per-IP mail limits would stop a full run from one machine after ten codes. */
 export function clearRateLimits(): void {
-  // The server makes its tables on first use: nothing to clear before the first mail.
-  if (sql("SELECT name FROM sqlite_master WHERE name = 'rate'").length) sql('DELETE FROM rate');
+  // One statement: starting Wrangler takes seconds on a busy computer, and every sign-in comes through here.
+  try {
+    sql('DELETE FROM rate');
+  } catch (e) {
+    // The server makes its tables on first use: nothing to clear before the first mail.
+    if (!String(e).includes('no such table')) throw e;
+  }
 }
