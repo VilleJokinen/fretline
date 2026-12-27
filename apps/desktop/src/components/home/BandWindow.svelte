@@ -91,7 +91,12 @@
     aria-label="The band’s name"
     placeholder={band.own ? 'Your band' : 'The band’s name'}
     bind:value={name}
-    onkeydown={(e) => e.key === 'Enter' && rename()}
+    onkeydown={(e) => {
+      if (e.key !== 'Enter') return;
+      // The focus goes back to the button that opened this: the same press must not click it.
+      e.preventDefault();
+      rename();
+    }}
   />
   <p class="under">Only you see this name, on this device.</p>
   {#snippet buttons()}

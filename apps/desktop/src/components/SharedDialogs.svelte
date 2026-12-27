@@ -211,7 +211,7 @@
       bind:value={text}
       placeholder="https://…"
       aria-label="Invite link"
-      onkeydown={(e) => e.key === 'Enter' && signedIn && invite && void join()}
+      onkeydown={(e) => e.key === 'Enter' && (e.preventDefault(), signedIn && invite && void join())}
     />
     {#if text.trim() && !invite}<p class="err">That isn’t an invite link. Copy the whole link from the message you were sent.</p>{/if}
   {/if}

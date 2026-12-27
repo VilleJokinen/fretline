@@ -17,6 +17,19 @@ test('the most urgent of what there is', () => {
 
 test('what can be lost comes before what can wait', () => {
   const before = (a: NoticeKind, b: NoticeKind) => NOTICES.indexOf(a) < NOTICES.indexOf(b);
-  const order: NoticeKind[] = ['take', 'save', 'offline', 'readOnly', 'gone', 'draft', 'update', 'backup', 'sounds'];
+  const order: NoticeKind[] = [
+    'take',
+    'save',
+    'offline',
+    'gone',
+    'readOnly',
+    'quota',
+    'draft',
+    'viewer',
+    'update',
+    'backup',
+    'sounds',
+    'listening',
+  ];
   for (let i = 1; i < order.length; i++) expect(before(order[i - 1]!, order[i]!)).toBe(true);
 });

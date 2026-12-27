@@ -71,6 +71,13 @@ const PEOPLE = 'shared.people';
 const cacheKey = (id: string) => `shared.cache.${id}`;
 /** How long after the last change the local copy is written. */
 const CACHE_DELAY_MS = 3000;
+/**
+ * A copied invite link is said to work for a week, for 10 people (the sync server's defaults). It is copied again while
+ * that is still true: up to a minute after it was made, and as long as the server says so.
+ */
+const LINK_JUST_MADE_MS = 60_000;
+const LINK_USES = 10;
+const LINK_AHEAD_MS = 6 * 86_400_000;
 /** Caret updates to bandmates, at most this often. */
 const PRESENCE_MS = 100;
 
@@ -168,7 +175,7 @@ export class SharedSongs {
   /** Bands the server couldn't be asked about the last time (`away`), or that don't know this device any more (`lost`). */
   reach = $state.raw<Record<string, 'away' | 'lost'>>({});
   /** Invite links made in this run of the app, by band: copying one twice doesn't make a second. */
-  private readonly links = new Map<string, string>();
+  private readonly links = new Map<string, { link: string; at: number }>();
   /** The song the Start a band dialog is about to share (it explains, signs in, then shares). */
   startEntry = $state.raw<SongEntry | null>(null);
   /** An invite link the app was opened with (browser build), shown in the Join dialog. */
@@ -841,7 +848,7 @@ export class SharedSongs {
       this.putCopy(shared.id, song);
       await this.app.moveToShared(entry, shared.id);
       this.link = link;
-      this.links.set(shared.room, link);
+      this.madeLink(shared.room, link);
       this.startEntry = null;
       this.shareOpen = true;
     } catch (e) {
@@ -987,12 +994,39 @@ export class SharedSongs {
     return this.target?.me ?? this.app.settings.profile.id;
   }
 
-  /** An invite link to copy: the one made before in this run of the app, while it works. */
+  /** The server doesn't let this device into a band any more. */
+  shutOut(room: string): boolean {
+    return this.reach[room] === 'lost' || (this.state === 'gone' && this.conn?.shared.room === room);
+  }
+
+  /** Whether the server would make this user an invite link: listeners can't invite. */
+  mayInvite(s: Pick<SharedSong, 'room' | 'role'>): boolean {
+    return s.role !== 'viewer' && !this.shutOut(s.room);
+  }
+
+  private madeLink(room: string, link: string): void {
+    this.links.set(room, { link, at: Date.now() });
+  }
+
+  /**
+   * The link made before still works as a new one would: just made, or on the server's list with all its uses and its
+   * week ahead. Only the owner may see that list; for anyone else an older one can have run out or been closed.
+   */
+  private async stillNew(s: SharedSong, made: { link: string; at: number }): Promise<boolean> {
+    if (Date.now() - made.at < LINK_JUST_MADE_MS) return true;
+    if (s.role !== 'owner') return false;
+    const [id, open] = await Promise.all([inviteIdOf(made.link), listInvites(s)]);
+    return open.some((i) => i.id === id && i.uses >= LINK_USES && i.expires > Date.now() + LINK_AHEAD_MS);
+  }
+
+  /** An invite link to copy: a new one, or the one made before in this run of the app when it is as good. */
   async linkTo(room: string): Promise<string> {
     const s = this.list.find((x) => x.room === room);
     if (!s) throw new ShareError('This band isn’t on this device any more.');
-    const link = this.links.get(room) ?? (await newInvite(s, this.app.settings.profile.name));
-    this.links.set(room, link);
+    const made = this.links.get(room);
+    if (made && (await this.stillNew(s, made))) return made.link;
+    const link = await newInvite(s, this.app.settings.profile.name);
+    this.madeLink(room, link);
     return link;
   }
 
@@ -1004,7 +1038,7 @@ export class SharedSongs {
     this.busy = true;
     try {
       this.link = await newInvite(s, this.app.settings.profile.name);
-      this.links.set(s.room, this.link);
+      this.madeLink(s.room, this.link);
       await this.loadInvites();
     } catch (e) {
       this.error = e instanceof ShareError ? e.message : String(e);

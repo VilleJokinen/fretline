@@ -50,7 +50,7 @@
   function about(e: SongEntry): string {
     const x = sh.byId(e.id);
     const c = changes.get(e.id);
-    const what = c ? `${c.who} changed it ${agoInWords(c.at, time.now)}` : x?.latest === 0 ? 'Not changed since it was added' : '';
+    const what = c ? `${c.who} changed it ${agoInWords(c.at, time.now)}` : x?.latest === 0 ? 'Not changed yet' : '';
     if (x && sh.isNew(x)) return what || 'Not opened here yet';
     return what || (e.artist ?? '');
   }
@@ -64,7 +64,7 @@
     return role === 'viewer' ? 'Listens and plays' : 'Can edit';
   }
 
-  const mayInvite = $derived(band.role !== 'viewer');
+  const mayInvite = $derived(sh.mayInvite(band));
   let copying = $state(false);
   async function copyLink() {
     if (copying) return;

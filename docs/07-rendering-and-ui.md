@@ -46,6 +46,7 @@ The app is always in one of a few places (`app.place`): on a page, **Home**, **A
 - Play (goes to the song and plays it once it can), the name and the band or artist, the song's shape, key, tempo, when it was last played, its level (All songs), and **⋯** with the song's [menu](23-context-menus.md). A click anywhere else on the row goes to the song. Rename writes in the name's own place.
 - Marks: *new* for a song Claude wrote or a bandmate added that wasn't opened yet, a dot and who changed it for a band's song that changed since, *draft* for one with [Claude's draft](34-review-claude-edits.md) waiting.
 - A place whose value isn't known stays empty, and nothing moves when it comes.
+- A row is 54 px high, or as high as its two lines need when the text is larger. All rows are the same height.
 - The list is a grid (`SongList.svelte`): one stop for `Tab`; `↑` `↓` `PgUp` `PgDn` `Home` `End` go through the rows, `←` `→` through a row's buttons. Only the rows in view are in the page, so 1000 songs scroll like ten.
 - Import takes `.gp*`, `.musicxml`/`.xml`/`.mxl`, `.atex`, `.json` (Song JSON) and `.fretline`, by button or dropped anywhere. Files alphaTab or the validator can't read are refused with a message.
 - Renaming a Song JSON song writes a new revision of `song.json` (the previous one goes to `history/`), so a pending Claude edit gets `E_CONFLICT`. Remove moves the song to `trash/`, with Undo.
@@ -59,12 +60,14 @@ What needs the user is one line under the top bar or the page's head, with one m
 | 1 | A take the browser has no room for; edits that couldn't be saved | everywhere, in Focus too | it is saved, downloaded or discarded |
 | 2 | Claude's draft while it is reviewed: its line has the way through and out ([34](34-review-claude-edits.md)) | in the song | the review is closed |
 | 3 | Offline, or the band's server can't be reached | in a band's song, on the band's page, and everywhere while edits wait to be sent | the connection is back |
-| 4 | The band is read-only, or listen-only for you | in its songs, on its page | |
-| 5 | This device is shut out of the band; the band's recordings are full | the same | |
+| 4 | This device is shut out of the band | in its songs, on its page | |
+| 5 | The band is read-only; the band's recordings are full | the same | |
 | 6 | Claude suggests a change | in the song | it is looked at or discarded |
-| 7 | An update | everywhere | *Later* (until the next start), or *Skip this version* under *What's new* |
-| 8 | Cloud backup is on; songs are only in this browser; a backup is due ([32](32-browser-version.md)) | on the pages | *Got it* or *Later*, or it is backed up |
-| 9 | Better sounds | everywhere, once something was played for 5 seconds | *Not now*, or they are downloaded |
+| 7 | Listen-only: why you can't edit | in the band's songs | |
+| 8 | An update | everywhere | *Later* (until the next start), or *Skip this version* under *What's new* |
+| 9 | Cloud backup is on; songs are only in this browser; a backup is due ([32](32-browser-version.md)) | on the pages | *Got it* or *Later*, or it is backed up |
+| 10 | Better sounds | everywhere, once something was played for 5 seconds | *Not now*, or they are downloaded |
+| 11 | Listen-only; it stays, so it hides nothing else | on the band's page | |
 
 An update and the better sounds don't push the tab down while it plays, is recorded or has a beginner's tip over it: they come when that is over, and stay. The line is announced to screen readers, its counters aren't. What the player says about its own state (loading or missing sounds, a song that can't be opened) stays where the song is. A message that something is done is a toast.
 

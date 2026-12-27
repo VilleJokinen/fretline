@@ -85,6 +85,7 @@ function host(over: Partial<LibraryMenuHost> = {}): LibraryMenuHost & { calls: s
     removeSong: (e) => void calls.push(`remove ${e.id}`),
     makeShared: (e) => void calls.push(`share-online ${e.id}`),
     invite: (e) => void calls.push(`invite ${e.id}`),
+    canInvite: () => true,
     copyShared: (e) => void calls.push(`copy-shared ${e.id}`),
     leave: (e) => void calls.push(`leave ${e.id}`),
     leaveWords: () => 'Leave the band (2 songs)',
@@ -103,6 +104,13 @@ const run = (items: MenuItem[], label: string) => {
 };
 
 describe('library menus', () => {
+  test('no invite link where the server wouldn’t make one', () => {
+    const band = entry({ id: 's', source: 'shared' });
+    expect(labels(songRowMenu(host(), band))).toContain('Copy invite link');
+    expect(labels(songRowMenu(host({ canInvite: () => false }), band))).not.toContain('Copy invite link');
+    expect(shareMenu(host({ canInvite: () => false }), band)[0]).toMatchObject({ disabled: expect.any(String) });
+  });
+
   test(`an imported ${PRODUCT_NAME} song gets rename, share, make shared and remove`, () => {
     const h = host({ openShare: () => {}, showHistory: () => {} });
     const items = songRowMenu(h, entry({ id: 'a' }));

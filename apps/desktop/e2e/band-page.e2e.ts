@@ -23,7 +23,7 @@ test('songs with who changed them last, members, and the order by name', async (
   await expect(nav(page).getByRole('button', { name: 'Mika’s band' })).toHaveAttribute('aria-current', 'page');
   await expect(songs.row(page, 'Low Ceiling')).toContainText('Joni changed it 10 minutes ago');
   await expect(songs.row(page, 'Paper Boats')).toContainText('You changed it last week');
-  await expect(songs.row(page, 'Salt and Rope')).toContainText('Not changed since it was added');
+  await expect(songs.row(page, 'Salt and Rope')).toContainText('Not changed yet');
   await expect(songs.titles(page)).toHaveText(['Low Ceiling', 'Paper Boats', 'Salt and Rope']);
   const members = page.getByRole('region', { name: 'Members' }).getByRole('listitem');
   await expect(members).toHaveText([/You\s*Changed Paper Boats last week/, /Mika\s*Owner/, /Joni\s*Changed Low Ceiling 10 minutes ago/]);
@@ -62,6 +62,10 @@ test('a name for the band, on this device only', async ({ page }) => {
   const asked = band.asked.length;
   await page.keyboard.press('Enter');
   await expect(heading(page, 'Night Ferry')).toBeVisible();
+  // Closed for good: the press that saved it doesn't open it again.
+  await expect(page.getByRole('button', { name: 'Rename the band' })).toBeFocused();
+  await page.waitForTimeout(200);
+  await expect(dialog).toHaveCount(0);
   await expect(nav(page).getByRole('button', { name: 'Night Ferry' })).toBeVisible();
   expect(band.asked.slice(asked).filter((x) => !x.endsWith('songs/list'))).toEqual([]);
   await onPage(page, 'Night Ferry');
@@ -167,6 +171,8 @@ test('its states in words: out of reach, offline, shut out, listen-only', async 
   band.status = 404;
   await onPage(page);
   await expect(notice(page)).toContainText('This device can’t get into the band any more');
+  for (const name of ['Add a song', 'Invite', 'Copy invite link'])
+    await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
   await notice(page).getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
 });
@@ -178,4 +184,21 @@ test('someone who only listens can’t add or invite', async ({ page }) => {
   for (const name of ['Add a song', 'Invite', 'Copy invite link'])
     await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Leave the band' })).toBeVisible();
+  await songs.row(page, 'Low Ceiling').click({ button: 'right' });
+  const menu = page.getByRole('menu').first();
+  await expect(menu.getByRole('menuitem', { name: 'Make a copy in my library' })).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: 'Copy invite link' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  // What can be done something about comes first; then that one can only listen.
+  await page.evaluate(() => ((window as any).fretline.update = { version: '9.9.9', currentVersion: '1.0.0', notes: '' }));
+  await expect(notice(page)).toContainText('9.9.9 is ready');
+  await notice(page).getByRole('button', { name: 'Later' }).click();
+  await expect(notice(page)).toContainText('Listen-only');
+});
+
+test('a listener who is shut out is told so', async ({ page }) => {
+  const band = await fakeBand(page, 'viewer');
+  band.status = 401;
+  await onPage(page);
+  await expect(notice(page)).toContainText('This device can’t get into the band any more');
 });

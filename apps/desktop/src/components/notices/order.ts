@@ -6,18 +6,21 @@ export const NOTICES = [
   /** Claude's draft while it is looked at: its line has the way out, and says why it can't be accepted. */
   'review',
   'offline',
-  /** Nobody edits the band's songs, or this user doesn't. */
-  'readOnly',
-  'viewer',
-  /** This device is shut out, or the band's recordings are full. */
+  /** This device is shut out. */
   'gone',
+  /** Nobody edits the band's songs, or its recordings are full. */
+  'readOnly',
   'quota',
   'draft',
+  /** In a song: why this user can't edit it. */
+  'viewer',
   'update',
   /** The account keeps copies; the songs are only in this browser. */
   'cloud',
   'backup',
   'sounds',
+  /** The same on the band's page. Nothing to do about it there, and it never goes: it hides nothing else. */
+  'listening',
 ] as const;
 export type NoticeKind = (typeof NOTICES)[number];
 

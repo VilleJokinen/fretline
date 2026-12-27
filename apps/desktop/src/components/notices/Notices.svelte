@@ -73,8 +73,9 @@
         review: song && !!app.openDraft && app.drafts.reviewing === app.openDraft.songId,
         offline: (!!live && cut) || (!song && ((!!band && (!app.online || sh.reach[band.room] === 'away')) || (!!sh.unsentEdits && (!app.online || cut)))),
         readOnly: live ? live === 'online' && sh.readOnly : lapsed,
-        viewer: live ? live === 'online' && sh.conn?.you?.role === 'viewer' : !song && band?.role === 'viewer',
-        gone: live === 'gone' || (!song && !!band && sh.reach[band.room] === 'lost'),
+        viewer: song && live === 'online' && sh.conn?.you?.role === 'viewer',
+        listening: !song && band?.role === 'viewer',
+        gone: live === 'gone' || (!song && !!band && sh.shutOut(band.room)),
         quota: live === 'online' && sh.quotaFull,
         draft: song && !!app.openDraft,
         update: mayCome && canWait.update,
@@ -170,7 +171,7 @@
         {#if band?.own}<Button kind={main} size="small" onclick={renew}>Renew Bands</Button>{/if}
       {/snippet}
     </NoticeLine>
-  {:else if kind === 'viewer'}
+  {:else if kind === 'viewer' || kind === 'listening'}
     <NoticeLine title="Listen-only" icon={UsersThree} data-notice="viewer">
       You can play and practise {song ? 'this song' : 'the band’s songs'}, but not edit {song ? 'it' : 'them'}. Ask the owner for an editing invite.
     </NoticeLine>
@@ -257,14 +258,14 @@
 
 <style>
   /* Nothing to say: no room for it. */
-  .notices:has(> *) {
-    margin-bottom: 16px;
+  .notices:has(> :global(*)) {
+    margin-bottom: 22px;
   }
   .notices.song {
     flex: none;
     margin: 0;
   }
-  .notices.song:has(> *) {
+  .notices.song:has(> :global(*)) {
     padding: 10px 10px 0;
   }
   .count {

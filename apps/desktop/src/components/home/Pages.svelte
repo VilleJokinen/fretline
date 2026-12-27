@@ -30,13 +30,13 @@
   let asked = $state<'add' | 'rename' | 'leave' | null>(null);
   /** Songs and links go to the band only when its server can be asked, and by someone who may. */
   const closed = $derived(
-    !app.band || !app.online || (app.shared.conn?.shared.room === app.band.room && (app.shared.readOnly || app.shared.state === 'offline' || app.shared.state === 'gone')),
+    !app.band || !app.online || (app.shared.conn?.shared.room === app.band.room && (app.shared.readOnly || app.shared.state === 'offline')),
   );
 </script>
 
 {#snippet find()}{@render search(app)}{/snippet}
 {#snippet band()}
-  {#if app.band && app.band.role !== 'viewer'}
+  {#if app.band && app.shared.mayInvite(app.band)}
     {@const id = app.band.base.id}
     <Button size="large" icon={Plus} disabled={closed} onclick={() => (asked = 'add')}>Add a song</Button>
     <Button kind="main" size="large" icon={UserPlus} disabled={closed} onclick={() => void app.shared.invite(id)}>Invite</Button>

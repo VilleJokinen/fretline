@@ -1,7 +1,7 @@
 // Shared songs on accounts (docs/29): the app's sync client and shared-songs store against the
 // real sync server code, in process (apps/sync/test/rooms-world.ts).
 
-import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeAll, beforeEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { plugin } from 'bun';
 import { compileModule } from 'svelte/compiler';
 import type { Song } from '@fretline/song-core';
@@ -456,6 +456,55 @@ describe('shared-songs store', () => {
     expect(t.room.members().map((p) => p.name)).toEqual(['ville']);
     expect(t.store.targetPeople.map((p) => p.name)).toEqual(['ville']);
     expect(t.notices.filter((n) => !/open invite links stopped/.test(n))).toEqual([]);
+  });
+
+  test('a link is copied again only while it is as good as a new one', async () => {
+    const start = Date.now();
+    const at = (ms: number) => (w.tick(start + ms - Math.max(start, w.now())), setSystemTime(start + ms));
+    w.tick(start - w.now());
+    setSystemTime(start);
+    try {
+      const own = await twoSongs('ville');
+      const { room } = own.shared;
+      // Just made: the same one. Later the owner's app asks the server.
+      const link = await own.store.linkTo(room);
+      at(30_000);
+      expect(await own.store.linkTo(room)).toBe(link);
+      at(3_600_000);
+      expect(await own.store.linkTo(room)).toBe(link);
+      // Someone joined with it: no longer for 10 people.
+      await joinShared(parseInvite(link)!, profile('pekka'), await sessionOf('pekka@example.com'));
+      const second = await own.store.linkTo(room);
+      expect(second).not.toBe(link);
+      // Its week is nearly over.
+      at(3_600_000 + 2 * DAY);
+      const third = await own.store.linkTo(room);
+      expect(third).not.toBe(second);
+      // Closed on another device.
+      at(2 * 3_600_000 + 2 * DAY);
+      for (const i of await listInvites(own.shared)) await revokeInvite(own.shared, i.id);
+      expect(await own.store.linkTo(room)).not.toBe(third);
+      // An editor can't see the server's list.
+      const f = fakeApp(() => own.mikko);
+      const mikko = new mod.SharedSongs(f.app as never, new MemoryStore());
+      mikko['list'] = [own.joined];
+      const theirs = await mikko.linkTo(room);
+      at(2 * 3_600_000 + 2 * DAY + 30_000);
+      expect(await mikko.linkTo(room)).toBe(theirs);
+      at(3 * 3_600_000 + 2 * DAY);
+      expect(await mikko.linkTo(room)).not.toBe(theirs);
+    } finally {
+      setSystemTime();
+    }
+  });
+
+  test('who may invite: not a listener, nor where this device is shut out', async () => {
+    const t = await twoSongs();
+    expect(t.store.mayInvite(t.store.list[0]!)).toBe(true);
+    expect(t.store.mayInvite({ ...t.store.list[0]!, role: 'viewer' })).toBe(false);
+    t.room.deleteAll(null);
+    await t.store.checkChanges(true, t.shared.room);
+    expect(t.store.mayInvite(t.store.list[0]!)).toBe(false);
   });
 
   test('the owner deletes the band for everyone', async () => {

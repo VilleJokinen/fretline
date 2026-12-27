@@ -27,6 +27,10 @@ export function libraryMenuHost(app: App, startRename: (e: SongEntry) => void, h
     editTags: app.library.saveSong ? (e) => (app.tagsEntry = e) : undefined,
     reveal: app.library.reveal ? (e) => app.library.reveal!(e.id) : undefined,
     invite: (e) => app.shared.invite(e.id),
+    canInvite: (e) => {
+      const s = app.shared.byId(e.id);
+      return !!s && app.shared.mayInvite(s);
+    },
     copyShared: (e) => app.shared.copy(e.id),
     leave: (e) => app.shared.leave(e.id),
     leaveWords: (e) => {

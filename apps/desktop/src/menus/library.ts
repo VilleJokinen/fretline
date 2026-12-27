@@ -30,6 +30,8 @@ export interface LibraryMenuHost {
   /** Present only on the desktop app. */
   reveal?: (e: SongEntry) => void | Promise<unknown>;
   invite(e: SongEntry): void | Promise<unknown>;
+  /** False for a listener, and where this device is shut out: the server would refuse. */
+  canInvite(e: SongEntry): boolean;
   copyShared(e: SongEntry): void | Promise<unknown>;
   leave(e: SongEntry): void | Promise<unknown>;
   /** What leaving the song does: "Leave the band (3 songs)", "Delete it for everyone". */
@@ -55,7 +57,7 @@ export function songRowMenu(h: LibraryMenuHost, e: SongEntry, inSong = false): M
   if (e.source === 'shared') {
     items.push(
       { kind: 'separator' },
-      { kind: 'action', label: 'Copy invite link', run: () => void h.invite(e) },
+      ...(h.canInvite(e) ? [{ kind: 'action' as const, label: 'Copy invite link', run: () => void h.invite(e) }] : []),
       { kind: 'action', label: 'Make a copy in my library', run: () => void h.copyShared(e) },
       ...exportItem,
       { kind: 'separator' },
@@ -90,7 +92,15 @@ export function shareMenu(h: LibraryMenuHost, e: SongEntry): MenuItem[] {
     {
       kind: 'action',
       label: 'With your band',
-      disabled: demo ? copyFirst : shared || e.format === 'json' ? undefined : 'edit it once first',
+      disabled: demo
+        ? copyFirst
+        : shared
+          ? h.canInvite(e)
+            ? undefined
+            : 'you can’t invite to this band'
+          : e.format === 'json'
+            ? undefined
+            : 'edit it once first',
       run: () => void (shared ? h.invite(e) : h.makeShared(e)),
     },
   ];
