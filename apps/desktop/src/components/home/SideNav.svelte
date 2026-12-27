@@ -87,10 +87,11 @@
     align-items: center;
     gap: 11px;
     width: 100%;
-    height: 38px;
+    min-height: 38px;
+    height: auto;
     padding: 0 10px;
+    line-height: 1.2;
     text-align: left;
-    white-space: nowrap;
   }
   button :global(.icon) {
     flex: none;

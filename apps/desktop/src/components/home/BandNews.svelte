@@ -38,7 +38,7 @@
 <style>
   h2 {
     display: flex;
-    margin: 0 0 4px;
+    margin: 0 0 8px;
     font-size: 17px;
     line-height: 32px;
   }
@@ -68,7 +68,7 @@
     gap: 11px;
     width: calc(100% + 16px);
     margin: 0 -8px;
-    padding: 9px 8px;
+    padding: 8.5px 8px;
     color: var(--ink);
     font-size: 13.5px;
     line-height: 1.35;

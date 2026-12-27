@@ -136,7 +136,7 @@
         title={p.name || undefined}
         onclick={() => loop(i)}
       >
-        <span class="line"><span class="part-name">{p.name}</span>{#if percent(i)}<small>{percent(i)} %</small>{/if}</span>
+        <span class="line"><span class="strut"></span><span class="part-name">{p.name}</span>{#if percent(i)}<small>{percent(i)} %</small>{/if}</span>
         {#if percent(i)}<span class="clean"><span style:width="{Math.min(100, percent(i))}%"></span></span>{/if}
       </button>
     {:else}
@@ -176,9 +176,10 @@
     white-space: nowrap;
   }
   p {
-    min-height: 1.4em;
+    min-height: 1.35em;
     margin: 0;
     color: var(--dim);
+    line-height: 1.35;
   }
   .name p {
     margin-top: 7px;
@@ -220,22 +221,29 @@
   }
   .line {
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
-    justify-content: space-between;
-    gap: 6px;
+    height: 1.4em;
+    overflow: hidden;
     font-size: 15px;
     font-weight: 700;
+    line-height: 1.4;
+  }
+  /* What doesn't fit whole after this goes to a second line, which isn't seen: no name rather than a part of one. */
+  .strut {
+    width: 0;
+    height: 1.4em;
   }
   .part-name {
-    overflow: hidden;
     white-space: nowrap;
-    text-overflow: ellipsis;
   }
   .line,
   .clean {
     margin: 0 12px;
   }
   small {
+    margin-left: auto;
+    padding-left: 6px;
     font-size: 13px;
     font-weight: 600;
     white-space: nowrap;
@@ -288,9 +296,6 @@
     }
     .line {
       font-size: 12.5px;
-    }
-    .part-name {
-      text-overflow: clip;
     }
   }
 </style>

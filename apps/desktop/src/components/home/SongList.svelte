@@ -4,7 +4,8 @@
   the row with the keyboard's place is always among them. The rows lie in what scrolls the page (`data-scrolls`).
 -->
 <script lang="ts" module>
-  export const ROW = 54;
+  /** A row, unless the user's text is larger: then what its two lines take. */
+  const ROW = 54;
   /** Rows drawn above and below what is in view, so that scrolling meets none that isn't there. */
   const MORE = 6;
   /** The headings that sort, in the order of the columns. */
@@ -53,12 +54,15 @@
   let box: HTMLElement;
   let first = $state(0);
   let last = $state(20);
+  let lines = $state(0);
+  const high = $derived(Math.max(ROW, lines));
   $effect(() => {
+    const rowHeight = high;
     const scroller = box.closest<HTMLElement>('[data-scrolls]')!;
     const measure = () => {
       const top = box.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
-      first = Math.max(0, Math.floor(-top / ROW) - MORE);
-      last = Math.ceil((scroller.clientHeight - top) / ROW) + MORE;
+      first = Math.max(0, Math.floor(-top / rowHeight) - MORE);
+      last = Math.ceil((scroller.clientHeight - top) / rowHeight) + MORE;
     };
     measure();
     scroller.addEventListener('scroll', measure, { passive: true });
@@ -154,13 +158,14 @@
     {/each}
     <div role="columnheader"><span class="sr-only">More</span></div>
   </div>
-  <div class="rows" role="rowgroup" bind:this={box} style:height="{entries.length * ROW}px">
+  <div class="rows" role="rowgroup" bind:this={box} style:height="{entries.length * high}px" style:--row="{high}px">
+    <div class="lines" aria-hidden="true" bind:offsetHeight={lines}><span>A</span><small>A</small></div>
     {#each shown as { entry, i } (entry.id)}
       <SongRow
         {app}
         {entry}
         row={i + 2}
-        top={i * ROW}
+        top={i * high}
         tab={i === row ? at.col : null}
         {menu}
         renaming={renaming === entry.id}
@@ -190,6 +195,21 @@
   }
   .rows {
     position: relative;
+  }
+  /* The two lines of a row (SongRow), to measure. */
+  .lines {
+    position: absolute;
+    display: grid;
+    padding: 4px 0;
+    visibility: hidden;
+  }
+  .lines span {
+    font-size: 15px;
+    line-height: 1.25;
+  }
+  .lines small {
+    font-size: 13px;
+    line-height: 1.35;
   }
   .head:not(.sr-only) {
     display: grid;

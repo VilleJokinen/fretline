@@ -119,7 +119,7 @@
   aside {
     display: grid;
     align-content: start;
-    gap: 22px;
+    gap: 14px;
   }
   /* The songs get the room; the rest is under them, side by side if it can. */
   @media (max-width: 1279px) {

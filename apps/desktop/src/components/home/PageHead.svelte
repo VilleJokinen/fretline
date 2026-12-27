@@ -66,7 +66,8 @@
     font-size: 26px;
     font-weight: 700;
     letter-spacing: -0.012em;
-    line-height: 40px;
+    /* 40 px. */
+    line-height: 1.5385;
     text-overflow: ellipsis;
     white-space: nowrap;
   }

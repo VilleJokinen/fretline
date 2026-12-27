@@ -88,7 +88,7 @@
     align-items: flex-end;
     gap: 7px;
     height: 62px;
-    margin: 14px 0 6px;
+    margin: 8px 0 6px;
   }
   .week-bars span {
     flex: 1;
@@ -102,6 +102,7 @@
     display: flex;
     gap: 7px;
     font-size: 12.5px;
+    line-height: 1.35;
   }
   .names span {
     flex: 1;
@@ -112,7 +113,7 @@
   }
   /* A line of text, and a button for who wants to change it. */
   button {
-    margin: 6px -8px 0;
+    margin: 7px -8px 0;
     padding: 4px 8px;
     border-radius: 8px;
     font-size: 13px;

@@ -420,3 +420,60 @@ test('one song of one’s own, and one that can’t be opened as the last one', 
   await page.keyboard.press('Control+b');
   await expect(heading(page, 'Home')).toBeVisible();
 });
+
+test('rows grow with larger text, and every song is still reached', async ({ page }) => {
+  await songs.start(page);
+  await songs.show(page);
+  await expect(songs.titles(page).first()).toBeVisible();
+  // Text alone twice as large, as a user's own style sheet makes it.
+  await page.addStyleTag({
+    content: '.songs .title, .lines span { font-size: 30px !important } .songs .meta, .lines small { font-size: 26px !important }',
+  });
+  const rows = page.locator('.songs .rows .row');
+  await expect.poll(async () => (await rows.first().boundingBox())!.height).toBeGreaterThan(70);
+  const cut = () => rows.locator('.open').evaluateAll((all) => all.filter((x) => x.scrollHeight > x.clientHeight).length);
+  expect(await cut()).toBe(0);
+  await songs
+    .opener(page, (await songs.titles(page).first().textContent())!)
+    .first()
+    .focus();
+  await page.keyboard.press('End');
+  const last = rows.last();
+  await expect(last.locator('.open')).toBeFocused();
+  await expect(last).toBeInViewport({ ratio: 1 });
+  expect(await last.getAttribute('aria-rowindex')).toBe(await page.locator('.songs[role=grid]').getAttribute('aria-rowcount'));
+  expect(await cut()).toBe(0);
+});
+
+test('on a phone a part of the map has its whole name or none', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/');
+  const parts = page.locator('.hero .part:has(.part-name)');
+  await expect.poll(() => parts.count()).toBeGreaterThan(1);
+  const names = await parts.evaluateAll((all) =>
+    all.map((p) => {
+      const line = p.querySelector('.line')!.getBoundingClientRect();
+      const name = p.querySelector('.part-name')!.getBoundingClientRect();
+      return name.top >= line.bottom - 1 ? 'none' : name.right <= line.right + 0.5 ? 'whole' : 'cut';
+    }),
+  );
+  expect(names).not.toContain('cut');
+  expect(names).toContain('whole');
+});
+
+test('a demo says “not yet” until it is played, also after a restart', async ({ page }) => {
+  await page.goto('/');
+  await songs.show(page);
+  const demo = songs.row(page, 'Glass Harbor');
+  await expect(demo).toContainText('not yet');
+  await songs.toSong(page);
+  await ready(page);
+  await page.keyboard.press('Space');
+  await expect.poll(() => app(page, (a) => a.playing)).toBe(true);
+  await page.keyboard.press('Space');
+  await songs.show(page);
+  await expect(demo).toContainText('today');
+  await page.reload();
+  await songs.show(page);
+  await expect(demo).toContainText('today');
+});

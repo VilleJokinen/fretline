@@ -132,7 +132,7 @@
   <div role="gridcell" class="tempo">{shape ? `${Math.round(shape.tempo)} BPM` : ''}</div>
   <div role="gridcell" class="played">
     {#if played}<span {@attach hoverTitle(() => `Last played ${new Date(played).toLocaleString()}`)}>{playedLabel(played)}</span
-      >{:else if app.playedKnown && e.source !== 'builtin'}not yet{/if}
+      >{:else if app.playedKnown}not yet{/if}
   </div>
   <div role="gridcell" class="level">
     {#if e.difficulty}<span class="dots" role="img" aria-label="{e.difficulty} of 5" title="Difficulty {e.difficulty} of 5"
@@ -156,7 +156,7 @@
     grid-template-columns: var(--columns);
     align-items: center;
     gap: 12px;
-    height: 54px;
+    height: var(--row);
     padding: 0 10px;
     border-radius: 10px;
     /* Its buttons make `dim` ink under the pointer: here only the row is under it. */
@@ -183,7 +183,7 @@
     flex-direction: column;
     justify-content: center;
     width: 100%;
-    height: 54px;
+    height: var(--row);
     padding: 0;
     border: 0;
     border-radius: 0;
