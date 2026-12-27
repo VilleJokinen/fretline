@@ -20,6 +20,15 @@ async function load(page: Page) {
 }
 
 const audit = async (page: Page) => {
+  // What is still fading in has less contrast than it will have: wait for its end.
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getComputedTiming().endTime !== Infinity)
+        .map((a) => a.finished.catch(() => {})),
+    ),
+  );
   const r = await new AxeBuilder({ page })
     // The alphaTab score is an SVG/canvas drawing of notation; it is not text content axe can judge.
     .exclude('.scroller .host')
