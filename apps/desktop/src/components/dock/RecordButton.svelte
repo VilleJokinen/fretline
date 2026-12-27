@@ -6,7 +6,7 @@
   import { tick } from 'svelte';
   import type { App } from '../../app.svelte.ts';
   import type { RecordSession } from '../../recording/session.svelte.ts';
-  import { keyTip } from '../../shortcuts/shortcuts.ts';
+  import { keyLabel } from '../../shortcuts/shortcuts.ts';
   import { clockText } from './clock.ts';
   import Clock from './Clock.svelte';
   import Record from '../../ui/icons/Record.svelte';
@@ -44,9 +44,9 @@
 
 {#if running}
   <div class="box" bind:this={box} role="group" aria-label="Recording">
-    <span class="meter" title="How loud the input is" aria-hidden="true"><span style:height="{fill * 100}%"></span></span>
+    <span class="meter" aria-hidden="true"><span style:height="{fill * 100}%"></span></span>
     <!-- Not disabled while it starts or saves: that would drop the focus. -->
-    <button class="stop" class:waits aria-disabled={waits || undefined} onclick={press} title={waits ? undefined : keyTip(app, 'Stop recording', 'record')} aria-label={stopping ? 'Stop recording' : undefined}>
+    <button class="stop" class:waits aria-disabled={waits || undefined} onclick={press} aria-label={stopping ? 'Stop recording' : undefined}>
       {#if stopping}<Stop size={22} /><span>Stop, <Clock text={length} /></span>{:else}{rec.status === 'starting' ? 'Starting' : 'Saving'}{/if}
     </button>
   </div>
@@ -58,7 +58,8 @@
       on={stopping}
       disabled={waits}
       onclick={press}
-      title={keyTip(app, stopping ? 'Stop recording' : `Record ${app.mixer[rec.armed]?.name ?? 'a take'}`, 'record')}
+      tip={stopping ? 'Stop recording' : 'Record'}
+      keys={keyLabel(app, 'record')}
       aria-label={stopping ? 'Stop recording' : 'Record'}>{stopping ? 'Stop' : 'Record'}</Tile
     >
   </div>

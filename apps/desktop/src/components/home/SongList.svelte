@@ -23,7 +23,7 @@
   import { tick, untrack } from 'svelte';
   import type { App } from '../../app.svelte.ts';
   import type { SongEntry } from '../../library/library.ts';
-  import { songRowMenu } from '../../menus/library.ts';
+  import { songMenu } from '../../menus/library.ts';
   import { libraryMenuHost } from '../../menus/libraryHost.ts';
   import type { LibrarySort } from '../../settings/settings.ts';
   import ArrowDown from '../../ui/icons/ArrowDown.svelte';
@@ -121,7 +121,7 @@
 
   let renaming = $state<string | null>(null);
   const host = () => libraryMenuHost(app, (e) => (renaming = e.id), !all);
-  const menu = (e: SongEntry) => songRowMenu(host(), e);
+  const menu = (e: SongEntry) => songMenu(host(), e);
   function renamed(e: SongEntry, i: number, title: string | null, key: boolean) {
     if (renaming !== e.id) return;
     renaming = null;

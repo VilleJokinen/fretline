@@ -332,26 +332,30 @@
     });
   }
 
-  // Right-click, long press and the Menu key / Shift+F10 open the Edit-mode menus (docs/23 CM4).
+  // Right-click, long press and the Menu key / Shift+F10: in Edit the notes' menus (docs/23 CM4), in Play the bar's.
   let menuLabel = 'Score';
   const menuOptions = $derived({
     state: app.contextMenu,
     label: () => menuLabel,
     items: (at: { x: number; y: number }) => {
       const r = host.getBoundingClientRect();
-      const m = app.editMenuAt({ x: at.x - r.left, y: at.y - r.top });
+      const pt = { x: at.x - r.left, y: at.y - r.top };
+      const m = app.editing ? app.editMenuAt(pt) : app.playMenuAt(pt);
       menuLabel = m?.label ?? 'Score';
       return m?.items ?? [];
     },
   });
 
   function onMenuKey(e: KeyboardEvent) {
-    if (!app.editing || !isMenuKey(e) || e.defaultPrevented || keepsNativeMenu(e.target)) return;
+    if (!isMenuKey(e) || e.defaultPrevented || keepsNativeMenu(e.target)) return;
     if ((e.target as HTMLElement | null)?.closest('dialog[open], [data-own-keys]') || document.querySelector('dialog[open]')) return;
-    const m = app.editMenuAt(null);
+    // In Play a button may have a menu of its own: only from the score, or when nothing has the focus.
+    const at = e.target as HTMLElement | null;
+    if (!app.editing && (app.place !== 'song' || (at !== document.body && !at?.matches('#score, .scroller')))) return;
+    const m = app.editing ? app.editMenuAt(null) : app.playMenuAt(null);
     if (!m) return;
     e.preventDefault();
-    const box = caretEl.getBoundingClientRect();
+    const box = (app.editing ? caretEl : barEl).getBoundingClientRect();
     app.contextMenu.open({ x: box.left, y: box.bottom, label: m.label, items: m.items });
   }
 

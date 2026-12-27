@@ -95,6 +95,11 @@
     if (isTauri() && !import.meta.env.DEV) e.preventDefault();
   }
 
+  // Song info and Tracks and tuning opened from Play go back there.
+  $effect(() => {
+    if (!app.songInfoOpen && !app.trackSetupOpen) untrack(() => app.songWindowClosed());
+  });
+
   // The parts in ui/ that move or fade stand still then.
   $effect(() => void document.documentElement.toggleAttribute('data-still', app.reducedMotion));
   // Leaving Focus or Tracks takes the button that did it away: on to the score.
@@ -248,6 +253,7 @@
   <Transport {app} />
 </div>
 
+<Lazy when={!!app.dockPop} soon waits undo={() => (app.dockPop = null)} load={onDemand.dockPops} props={{ app }} />
 <Lazy when={!!app.contextMenu.current} keep soon menu {app} undo={() => app.contextMenu.close(false)} load={onDemand.contextMenu} props={{ menu: app.contextMenu }} />
 
 {#if dragging}

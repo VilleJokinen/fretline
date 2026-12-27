@@ -108,7 +108,7 @@ export function escapeCloses(node: HTMLElement, pop: { open: () => boolean; clos
     e.preventDefault();
     e.stopPropagation();
     pop.close();
-    node.querySelector<HTMLElement>(':scope > button')?.focus();
+    node.querySelector<HTMLElement>(':scope > button, :scope > .box > button')?.focus();
   };
   node.addEventListener('keydown', onKey);
   return { destroy: () => node.removeEventListener('keydown', onKey) };

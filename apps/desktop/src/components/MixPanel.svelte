@@ -46,7 +46,7 @@
         toggleShown: () => app.updateTrack(i, { shown: !t.shown }),
         setTone: (tone) => void app.setTone(i, tone),
         centrePan: () => app.updateTrack(i, { pan: 0 }),
-        openTrackSetup: app.settings.display.tabEditor ? () => (app.trackSetupOpen = true) : undefined,
+        openTrackSetup: app.settings.display.tabEditor ? () => void app.openSongWindow('tracks') : undefined,
       });
     },
   });

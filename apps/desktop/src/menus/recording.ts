@@ -38,43 +38,68 @@ export interface TakeInfo {
 }
 
 export function takeMenu(h: TakeMenuHost, t: TakeInfo): MenuItem[] {
-  const busy = h.busy ? 'Not while recording.' : undefined;
+  const busy = h.busy ? 'not while recording' : undefined;
   const items: MenuItem[] = [
-    { kind: 'action', label: 'Make active', run: () => h.choose(t.id), disabled: t.active ? 'Already the active take.' : busy },
-    { kind: 'action', label: 'Rename…', run: () => h.startRename(t.id) },
+    { kind: 'action', icon: 'play', label: 'Make active', run: () => h.choose(t.id), disabled: t.active ? 'it is the active take' : busy },
+    { kind: 'action', icon: 'rename', label: 'Rename', run: () => h.startRename(t.id) },
     { kind: 'separator' },
     {
       kind: 'action',
+      icon: 'loopStart',
       label: 'Nudge earlier 1 ms',
       run: () => h.nudge(t.id, t.offsetMs - 1),
-      disabled: t.offsetMs <= h.offsetRange[0] ? 'At the earliest offset.' : undefined,
+      disabled: t.offsetMs <= h.offsetRange[0] ? 'it can’t go earlier' : undefined,
     },
     {
       kind: 'action',
+      icon: 'loopEnd',
       label: 'Nudge later 1 ms',
       run: () => h.nudge(t.id, t.offsetMs + 1),
-      disabled: t.offsetMs >= h.offsetRange[1] ? 'At the latest offset.' : undefined,
+      disabled: t.offsetMs >= h.offsetRange[1] ? 'it can’t go later' : undefined,
     },
-    { kind: 'action', label: h.aligning ? 'Aligning…' : 'Auto-align', run: () => h.autoAlign(t.id), disabled: h.alignBlocker ?? undefined },
+    {
+      kind: 'action',
+      icon: 'waveform',
+      label: h.aligning ? 'Lining up' : 'Line up with the tab',
+      run: () => h.autoAlign(t.id),
+      disabled: h.alignBlocker ?? undefined,
+    },
   ];
   if (t.offsetMs !== h.defaultOffset)
-    items.push({ kind: 'action', label: 'Use offset for new takes', run: () => h.useOffsetAsDefault(t.id) });
+    items.push({ kind: 'action', icon: 'offset', label: 'Use offset for new takes', run: () => h.useOffsetAsDefault(t.id) });
   if (h.transcribeEnabled && !h.isDrums) {
-    items.push({ kind: 'action', label: 'Transcribe to tab', run: () => h.transcribe(t.id), disabled: h.transcribeBlocker ?? undefined });
+    items.push({
+      kind: 'action',
+      icon: 'tab',
+      label: 'Write it as tab',
+      run: () => h.transcribe(t.id),
+      disabled: h.transcribeBlocker ?? undefined,
+    });
   }
   items.push(
     { kind: 'separator' },
-    { kind: 'action', label: 'Export as WAV', run: () => h.exportTake(t.id), disabled: h.exporting ? 'An export is running.' : busy },
+    {
+      kind: 'action',
+      icon: 'export',
+      label: 'Export as WAV',
+      run: () => h.exportTake(t.id),
+      disabled: h.exporting ? 'an export is running' : busy,
+    },
   );
-  if (h.canReveal && h.exportedTo) items.push({ kind: 'action', label: 'Show export folder', run: () => h.showExport() });
+  if (h.canReveal && h.exportedTo) items.push({ kind: 'action', icon: 'folder', label: 'Show export folder', run: () => h.showExport() });
   // A shared take goes for the whole band with no Undo: a second step asks (the menu's Back row backs out).
   const remove: MenuItem = {
     kind: 'action',
+    icon: 'delete',
+    danger: true,
     label: t.everyone ? 'Delete for everyone' : 'Delete take',
     run: () => h.remove(t.id),
     disabled: busy,
   };
-  items.push({ kind: 'separator' }, t.everyone ? { kind: 'submenu', label: 'Delete take…', items: [remove] } : remove);
+  items.push(
+    { kind: 'separator' },
+    t.everyone ? { kind: 'submenu', icon: 'delete', danger: true, label: 'Delete take', items: [remove] } : remove,
+  );
   return items;
 }
 
@@ -83,9 +108,10 @@ export function synthRowMenu(h: Pick<TakeMenuHost, 'busy' | 'choose'>, active: b
   return [
     {
       kind: 'action',
+      icon: 'play',
       label: 'Use the synth part',
       run: () => h.choose(null),
-      disabled: active ? 'Already using the synth part.' : h.busy ? 'Not while recording.' : undefined,
+      disabled: active ? 'it plays already' : h.busy ? 'not while recording' : undefined,
     },
   ];
 }
@@ -116,19 +142,18 @@ export interface TrackMenuHost {
 
 export function trackMenu(h: TrackMenuHost): MenuItem[] {
   const items: MenuItem[] = [
-    { kind: 'check', label: 'Solo', checked: h.solo, run: h.toggleSolo },
-    { kind: 'check', label: 'Mute', checked: h.mute, run: h.toggleMute },
-    { kind: 'check', label: 'My part', checked: h.mine, run: h.toggleMine },
-    { kind: 'check', label: 'Show in score', checked: h.shown, run: h.toggleShown },
+    { kind: 'check', icon: 'solo', label: 'Solo', shortcut: h.soloKey, checked: h.solo, run: h.toggleSolo },
+    { kind: 'check', icon: 'mute', label: 'Mute', shortcut: h.muteKey, checked: h.mute, run: h.toggleMute },
+    { kind: 'check', icon: 'star', label: 'My part', checked: h.mine, run: h.toggleMine },
+    { kind: 'check', icon: 'eye', label: 'Show in score', checked: h.shown, run: h.toggleShown },
   ];
-  if (h.soloKey) (items[0] as { label: string }).label = `Solo (${h.soloKey})`;
-  if (h.muteKey) (items[1] as { label: string }).label = `Mute (${h.muteKey})`;
   if (!h.isPercussion) {
     const current = toneOfProgram(h.program);
     items.push(
       { kind: 'separator' },
       {
         kind: 'submenu',
+        icon: 'sound',
         label: 'Sound',
         items: TONE_GROUPS.map((g): MenuItem => ({
           kind: 'submenu',
@@ -143,8 +168,14 @@ export function trackMenu(h: TrackMenuHost): MenuItem[] {
       },
     );
   }
-  items.push({ kind: 'action', label: 'Centre pan', run: h.centrePan, disabled: Math.abs(h.pan) < 0.025 ? 'Already centred.' : undefined });
+  items.push({
+    kind: 'action',
+    icon: 'pan',
+    label: 'Centre pan',
+    run: h.centrePan,
+    disabled: Math.abs(h.pan) < 0.025 ? 'it is centred' : undefined,
+  });
   if (h.openTrackSetup)
-    items.push({ kind: 'separator' }, { kind: 'action', label: 'Tracks: tuning, capo, remove…', run: h.openTrackSetup });
+    items.push({ kind: 'separator' }, { kind: 'action', icon: 'guitar', label: 'Tracks and tuning', run: h.openTrackSetup });
   return items;
 }

@@ -1,11 +1,18 @@
 <script lang="ts">
   import type { App } from '../app.svelte.ts';
-  import { rankPalette, type PaletteItem } from '../palette/palette.ts';
+  import type { MenuIcon } from '../menus/menu.ts';
+  import { MENU_ICONS } from '../menus/icons.ts';
+  import { ACTION_ICONS, groupOf, rankPalette, type PaletteItem } from '../palette/palette.ts';
   import { sectionLabel } from '../player/timeline.ts';
-  import { ACTION_LABELS, ACTIONS, bindingLabel, DEFAULT_SHORTCUTS, OLD_LABELS, type Action } from '../shortcuts/shortcuts.ts';
+  import { ACTION_LABELS, ACTIONS, keyLabel, OLD_LABELS } from '../shortcuts/shortcuts.ts';
   import { EDIT_PALETTE } from '../editor/help.ts';
   import { EDIT_PASSTHROUGH, PAGE_ACTIONS } from '../app.svelte.ts';
+  import { partVar } from '../theme/partColor.ts';
+  import MagnifyingGlass from '../ui/icons/MagnifyingGlass.svelte';
+  import MiniMap from '../ui/MiniMap.svelte';
+  import Tag from '../ui/Tag.svelte';
   import Window from '../ui/Window.svelte';
+  import { shapeOf } from './home/shape.ts';
 
   let { app }: { app: App } = $props();
   let win: Window;
@@ -21,8 +28,6 @@
     input?.focus();
   });
 
-  const key = (a: Action) => bindingLabel(app.settings.shortcuts[a] ?? DEFAULT_SHORTCUTS[a]);
-
   const items = $derived.by((): PaletteItem[] => {
     if (!app.paletteOpen) return [];
     const out: PaletteItem[] = [];
@@ -30,33 +35,53 @@
     const inSong = app.place === 'song';
     const editing = app.editing && inSong;
     const tl = app.score && inSong ? app.timeline : null;
+    tl?.sections.forEach((s, i) => {
+      const color = app.partColors[i];
+      out.push({ kind: 'section', id: i, label: sectionLabel(tl, i), color: color ? `var(${partVar(color)})` : undefined, also: `bar ${s.firstBar + 1}` });
+    });
+    for (const e of app.listed) if (!inSong || e.id !== app.current?.id) out.push({ kind: 'song', id: e.id, label: e.title, hint: e.artist, also: 'open' });
     if (editing)
       EDIT_PALETTE.forEach((r, i) => {
         if (r.run.kind === 'dialog' && r.run.dialog === 'harmonize' && !app.settings.display.harmonize) return;
         if (r.run.kind === 'dialog' && r.run.dialog === 'note' && app.current?.source !== 'shared') return;
-        out.push({ kind: 'edit', id: i, label: r.label, hint: r.keys || undefined });
+        out.push({ kind: 'edit', id: i, label: r.label.replace(/…$/, ''), hint: r.keys || undefined });
       });
-    tl?.sections.forEach((s, i) => out.push({ kind: 'section', id: i, label: `Loop ${sectionLabel(tl, i)}`, hint: `bar ${s.firstBar + 1}` }));
     for (const a of ACTIONS) {
-      const label = ACTION_LABELS[a];
-      if (!inSong && !PAGE_ACTIONS.has(a)) continue;
+      if (a === 'palette' || (!inSong && !PAGE_ACTIONS.has(a))) continue;
+      // "Click: a tick on every beat": the name, and words to find it by.
+      const [name, about = ''] = (ACTION_LABELS[a] ?? '').split(': ');
       // In Edit mode most player keys type into the editor instead, so don't show them there.
-      if (label && a !== 'palette') out.push({ kind: 'action', id: a, label, also: OLD_LABELS[a], hint: !editing || EDIT_PASSTHROUGH.has(a) ? key(a) : undefined });
+      const hint = !editing || EDIT_PASSTHROUGH.has(a) ? keyLabel(app, a) : undefined;
+      if (name) out.push({ kind: 'action', id: a, label: name, also: `${OLD_LABELS[a] ?? ''} ${about}`, hint });
     }
-    out.push({ kind: 'help', id: 'feedback', label: 'Send feedback…' }, { kind: 'help', id: 'report', label: 'Report a problem…' });
-    for (const e of app.listed) if (!inSong || e.id !== app.current?.id) out.push({ kind: 'song', id: e.id, label: `Open ${e.title}`, hint: e.artist });
+    const more = (when: unknown, icon: MenuIcon, label: string, run: () => void, also?: string) =>
+      void (when && out.push({ kind: 'do', id: label, icon, label, run, also }));
+    const settings = (page: typeof app.settingsPage) => () => {
+      app.settingsPage = page;
+      app.settingsOpen = true;
+    };
+    more(true, 'tempo', 'Change the click volume', settings('audio'), 'metronome');
+    more(app.updater, 'backup', 'Check for updates', () => void app.checkForUpdates(true));
+    const own = inSong && app.canEditSongs && !app.smallScreen && app.current?.format === 'json' && app.current.source !== 'builtin';
+    more(own, 'guitar', 'Change tracks and tuning', () => void app.openSongWindow('tracks'), 'capo');
+    more(own, 'info', 'Change the song info', () => void app.openSongWindow('info'), 'title artist tempo');
+    more(true, 'settings', 'Settings', () => (app.settingsOpen = true), 'preferences options');
+    more(true, 'note', 'Send feedback', () => app.openHelp('feedback'));
+    more(true, 'info', 'Report a problem', () => app.openHelp(null), 'bug');
     return out;
   });
   const results = $derived(rankPalette(query, items));
+  const iconOf = (r: PaletteItem) =>
+    MENU_ICONS[r.kind === 'section' ? 'loop' : r.kind === 'song' ? 'notes' : r.kind === 'edit' ? 'edit' : r.kind === 'do' ? r.icon : (ACTION_ICONS[r.id] ?? 'star')];
 
   function choose(item: PaletteItem | undefined) {
     if (!item) return;
     // Close now, not on the next effect run, so a quick Ctrl+K after Enter reopens instead of closing.
     win.close();
     app.paletteOpen = false;
-    if (item.kind === 'action') app.run(item.id as Action);
+    if (item.kind === 'action') app.run(item.id);
     else if (item.kind === 'edit') app.runEditRow(EDIT_PALETTE[item.id]!.run);
-    else if (item.kind === 'help') app.openHelp(item.id === 'feedback' ? 'feedback' : null);
+    else if (item.kind === 'do') item.run();
     else if (item.kind === 'section') app.loopSection(item.id, true); // "Loop <section>": an explicit loop command
     else {
       const entry = app.listed.find((e) => e.id === item.id);
@@ -78,26 +103,32 @@
       app.paletteOpen = false;
     }
   }
-
-  const kindLabel = { edit: 'Edit', action: 'Action', help: 'Help', song: 'Song', section: 'Section' } as const;
 </script>
 
-<Window bind:this={win} title="Command palette" look="bare" class="palette" open={app.paletteOpen} width={560} onclose={() => (app.paletteOpen = false)} onkeydown={onKey}>
-  <input
-    bind:this={input}
-    bind:value={query}
-    oninput={() => (active = 0)}
-    type="text"
-    placeholder="Type a command, section or song"
-    role="combobox"
-    aria-expanded="true"
-    aria-controls="palette-list"
-    aria-activedescendant={results.length ? `palette-${active}` : undefined}
-    aria-autocomplete="list"
-    spellcheck="false"
-  />
+<Window bind:this={win} title="Command palette" look="bare" class="palette" open={app.paletteOpen} width={680} onclose={() => (app.paletteOpen = false)} onkeydown={onKey}>
+  <div class="query">
+    <MagnifyingGlass size={22} />
+    <input
+      bind:this={input}
+      bind:value={query}
+      oninput={() => (active = 0)}
+      type="text"
+      placeholder="Search songs, parts and things to do"
+      role="combobox"
+      aria-label="Search"
+      aria-expanded="true"
+      aria-controls="palette-list"
+      aria-activedescendant={results.length ? `palette-${active}` : undefined}
+      aria-autocomplete="list"
+      spellcheck="false"
+    />
+    <span class="esc">Esc closes</span>
+  </div>
   <ul id="palette-list" role="listbox" aria-label="Results">
     {#each results as r, i (`${r.kind}:${r.id}`)}
+      {@const Icon = iconOf(r)}
+      {@const summary = r.kind === 'song' ? app.summaries.of(r.id) : undefined}
+      {#if !i || groupOf(results[i - 1]!) !== groupOf(r)}<li class="group" role="presentation">{groupOf(r)}</li>{/if}
       <!-- svelte-ignore a11y_click_events_have_key_events (keys are handled on the input) -->
       <li
         id="palette-{i}"
@@ -107,76 +138,118 @@
         onclick={() => choose(r)}
         onmousemove={() => (active = i)}
       >
-        <span class="kind">{kindLabel[r.kind]}</span>
-        <span class="label">{r.label}</span>
-        {#if r.hint}<span class="hint">{#if r.kind === 'action' || r.kind === 'edit'}<kbd>{r.hint}</kbd>{:else}{r.hint}{/if}</span>{/if}
+        <Icon size={18} />
+        {#if r.kind === 'section'}<span class="label">Loop <Tag color={r.color ?? 'var(--part-none)'}>{r.label}</Tag></span>
+        {:else}<span class="label">{r.label}{#if r.kind === 'song' && r.hint}<span class="artist">{r.hint}</span>{/if}</span>{/if}
+        {#if summary}<span class="map" aria-hidden="true"><MiniMap parts={shapeOf(summary)} /></span>
+        {:else if r.kind !== 'song' && r.hint}<span class="hint">{r.hint.replace(/\+(?=.)/g, ' ')}</span>
+        {:else if i === active}<span class="hint" aria-hidden="true">Enter</span>{/if}
       </li>
     {:else}
-      <li class="empty">No matches.</li>
+      <li class="empty">Nothing found</li>
     {/each}
   </ul>
 </Window>
 
 <style>
   :global(dialog.window.palette) {
-    margin-top: 12vh;
+    margin-top: min(92px, 10vh);
+    padding: 8px;
+    border-radius: 16px;
+  }
+  .query {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 13px;
+    height: 56px;
+    padding: 0 14px;
+    color: var(--dim);
   }
   input {
-    width: 100%;
-    padding: 12px 14px;
-    border: none;
-    border-bottom: 1px solid var(--line);
-    border-radius: 0;
-    background: var(--page);
-    font-size: 15px;
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ink);
+    font-size: 19px;
     outline: none;
   }
+  .esc {
+    font-size: 13px;
+    white-space: nowrap;
+  }
   ul {
-    list-style: none;
+    min-height: 0;
+    max-height: min(60vh, 560px);
     margin: 0;
-    padding: 4px;
-    max-height: 50vh;
+    padding: 0;
     overflow-y: auto;
+    list-style: none;
   }
   li {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 7px 10px;
-    border-radius: 6px;
+    gap: 11px;
+    height: 46px;
+    padding: 0 10px;
+    border-radius: 8px;
+    font-weight: 500;
     cursor: pointer;
   }
-  li.active {
-    --dim: var(--ink);
-    background: var(--key2);
-  }
-  .kind {
+  li > :global(svg) {
     flex: none;
-    width: 56px;
-    font-size: 12.5px;
     color: var(--dim);
+  }
+  li.active {
+    background: var(--ink);
+    color: var(--on-ink);
+  }
+  li.active > :global(svg) {
+    color: inherit;
+  }
+  li.group,
+  li.empty {
+    color: var(--dim);
+    cursor: default;
+  }
+  li.group {
+    height: auto;
+    padding: 7px 10px 5px;
+    font-size: 12.5px;
+    font-weight: 600;
   }
   .label {
     flex: 1;
     min-width: 0;
     overflow: hidden;
-    white-space: nowrap;
     text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .artist {
+    margin-left: 11px;
+    color: var(--dim);
+  }
+  .map {
+    width: 190px;
+  }
+  .map :global(.map) {
+    height: 12px;
   }
   .hint {
     flex: none;
-    font-size: 12px;
     color: var(--dim);
+    font-size: 12.5px;
   }
-  .empty {
-    color: var(--dim);
-    cursor: default;
+  .active .artist,
+  .active .hint {
+    color: color-mix(in oklab, var(--on-ink) 75%, var(--ink));
   }
   @media (pointer: coarse) {
-    li {
-      min-height: 44px;
-    }
-    kbd {
+    .hint,
+    .esc {
       display: none;
     }
   }
@@ -185,10 +258,10 @@
       margin-top: 8px;
     }
     ul {
-      max-height: calc(100dvh - 120px);
+      max-height: calc(100dvh - 90px);
     }
-    .kind {
-      display: none;
+    .map {
+      width: 80px;
     }
   }
 </style>

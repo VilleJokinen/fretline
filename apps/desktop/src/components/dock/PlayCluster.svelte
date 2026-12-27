@@ -2,7 +2,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { App } from '../../app.svelte.ts';
-  import { keyTip } from '../../shortcuts/shortcuts.ts';
+  import { keyLabel } from '../../shortcuts/shortcuts.ts';
+  import Tooltip from '../../ui/Tooltip.svelte';
   import { clockText } from './clock.ts';
   import Clock from './Clock.svelte';
   import Pause from '../../ui/icons/Pause.svelte';
@@ -23,13 +24,15 @@
 </script>
 
 <div class="keys">
-  <button class="play" onclick={() => app.playPause()} title={keyTip(app, app.playing ? 'Pause' : 'Play', 'playPause')} disabled={!app.score || !app.soundFontReady}>
-    {#if app.playing}<Pause size={25} />{:else}<Play size={25} />{/if}
-    <span class="sr-only">{app.playing ? 'Pause' : 'Play'}</span>
-  </button>
-  <button class="ghost back" onclick={() => app.run('home')} title={keyTip(app, 'Back to the start', 'home')} aria-label="Back to the start" disabled={!app.score}>
-    <SkipBack size={20} />
-  </button>
+  <Tooltip text={app.playing ? 'Pause' : 'Play'} keys={keyLabel(app, 'playPause')}>
+    <button class="play" onclick={() => app.playPause()} disabled={!app.score || !app.soundFontReady}>
+      {#if app.playing}<Pause size={25} />{:else}<Play size={25} />{/if}
+      <span class="sr-only">{app.playing ? 'Pause' : 'Play'}</span>
+    </button>
+  </Tooltip>
+  <Tooltip text="Back to the start" keys={keyLabel(app, 'home')}>
+    <button class="ghost back" onclick={() => app.run('home')} aria-label="Back to the start" disabled={!app.score}><SkipBack size={20} /></button>
+  </Tooltip>
 </div>
 <div class="readout" role="group" aria-label="Position">
   <span class="time"><Clock text={now} /><span class="of">/ <Clock text={clockText(tl?.totalMs ?? 0)} /></span></span>

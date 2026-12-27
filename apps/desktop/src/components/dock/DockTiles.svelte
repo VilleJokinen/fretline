@@ -4,7 +4,7 @@
 -->
 <script lang="ts">
   import type { App } from '../../app.svelte.ts';
-  import { keyTip } from '../../shortcuts/shortcuts.ts';
+  import { keyLabel } from '../../shortcuts/shortcuts.ts';
   import ChartLineUp from '../../ui/icons/ChartLineUp.svelte';
   import HandTap from '../../ui/icons/HandTap.svelte';
   import Metronome from '../../ui/icons/Metronome.svelte';
@@ -17,10 +17,10 @@
 </script>
 
 <div class="tiles extra">
-  <Tile icon={HandTap} on={app.settings.practice.countIn} onclick={() => app.toggleCountIn()} title={keyTip(app, 'Count-in', 'countIn')}>Count-in</Tile>
-  <Tile icon={Metronome} on={app.settings.practice.metronome} onclick={() => app.toggleMetronome()} title={keyTip(app, 'Click', 'metronome')} aria-label="Click, metronome">Click</Tile>
+  <Tile icon={HandTap} on={app.settings.practice.countIn} onclick={() => app.toggleCountIn()} tip="Count-in" keys={keyLabel(app, 'countIn')}>Count-in</Tile>
+  <Tile icon={Metronome} on={app.settings.practice.metronome} onclick={() => app.toggleMetronome()} tip="Click" keys={keyLabel(app, 'metronome')} aria-label="Click, metronome">Click</Tile>
   {#if !recording}
-    <Tile icon={SpeakerSlash} on={app.myPartMuted} onclick={() => app.toggleMyPart()} title={keyTip(app, 'Mute me', 'myPart')} aria-label="Mute me, play along">Mute me</Tile>
+    <Tile icon={SpeakerSlash} on={app.myPartMuted} onclick={() => app.toggleMyPart()} tip="Mute me" keys={keyLabel(app, 'myPart')} aria-label="Mute me, play along">Mute me</Tile>
   {/if}
 </div>
 <div class="tiles apart" class:hidden={app.practiceMode}>
@@ -37,7 +37,7 @@
         e.stopPropagation();
         app.statsOpen = false;
       }}
-      title={keyTip(app, 'Progress', 'stats')}
+      tip="Progress" keys={keyLabel(app, 'stats')}
       aria-label="Progress, practice stats">Progress</Tile
     >
   {/if}
@@ -63,7 +63,7 @@
     display: contents;
   }
   :global(.app.phone) .tiles.extra,
-  :global(.app.phone) .tiles > :global(.tile) {
+  :global(.app.phone) .tiles :global(.tile) {
     display: none;
   }
 </style>

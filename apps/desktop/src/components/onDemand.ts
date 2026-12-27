@@ -16,7 +16,7 @@ export const shortcutHelp = () => windows().then((m) => ({ default: m.ShortcutHe
 export const commandPalette = () => windows().then((m) => ({ default: m.CommandPalette }));
 
 export const contextMenu = () => panels().then((m) => ({ default: m.ContextMenu }));
-export const editMenu = () => panels().then((m) => ({ default: m.EditMenu }));
+export const dockPops = () => panels().then((m) => ({ default: m.DockPops }));
 export const phoneMenu = () => panels().then((m) => ({ default: m.PhoneMenu }));
 export const mixPanel = () => panels().then((m) => ({ default: m.MixPanel }));
 export const bandPanel = () => panels().then((m) => ({ default: m.BandPanel }));

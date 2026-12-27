@@ -91,3 +91,28 @@ export function firstAscendingString(midis: number[]): number {
   for (let i = 1; i < midis.length; i++) if (midis[i]! > midis[i - 1]!) return i + 1;
   return 0;
 }
+
+const NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
+
+/**
+ * A tuning in the words players use, from its MIDI pitches (string 1 first): "E standard", "Drop D", or its notes from the
+ * lowest string up when it has no such name. `capo` is said after it.
+ */
+export function tuningWords(pitches: readonly number[], capo = 0): string {
+  const steps = pitches.slice(1).map((p, i) => pitches[i]! - p);
+  const low = NAMES[(pitches.at(-1) ?? 0) % 12];
+  // From one string down to the next: a bass goes in fourths, a guitar has a third between its second and third string.
+  const fourths = (guitar: boolean, s: readonly number[]) => s.every((n, i) => n === (guitar && i === 1 ? 4 : 5));
+  const all = (s: readonly number[]) => fourths(true, s) || fourths(false, s);
+  const dropped = steps.length > 2 && steps.at(-1) === 7;
+  const name =
+    steps.length > 2 && all(steps)
+      ? `${low} standard`
+      : dropped && all(steps.slice(0, -1))
+        ? `Drop ${low}`
+        : [...pitches]
+            .reverse()
+            .map((p) => NAMES[p % 12])
+            .join(' ');
+  return capo ? `${name}, capo ${capo}` : name;
+}

@@ -3,11 +3,14 @@
   import type { Snippet } from 'svelte';
   import type { HTMLButtonAttributes } from 'svelte/elements';
   import type { IconComponent } from './Icon.svelte';
+  import Tooltip from './Tooltip.svelte';
 
   let {
     icon: Icon,
     on,
     record = false,
+    tip,
+    keys,
     children,
     class: cls,
     ...rest
@@ -16,13 +19,18 @@
     on?: boolean;
     /** The record button: its dot is red. */
     record?: boolean;
+    /** Its tooltip: the name and the key. */
+    tip: string;
+    keys?: string;
     children: Snippet;
   } = $props();
 </script>
 
-<button type="button" {...rest} class={['ghost', 'tile', { on, record }, cls]} aria-pressed={'aria-expanded' in rest ? undefined : on}>
-  <Icon {on} size={21} /><span>{@render children()}</span>
-</button>
+<Tooltip text={tip} {keys}>
+  <button type="button" {...rest} class={['ghost', 'tile', { on, record }, cls]} aria-pressed={rest['aria-pressed'] ?? ('aria-expanded' in rest ? undefined : on)}>
+    <Icon {on} size={21} /><span>{@render children()}</span>
+  </button>
+</Tooltip>
 
 <style>
   .tile {

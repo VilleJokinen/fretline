@@ -5,9 +5,10 @@
 <script lang="ts">
   import type { App } from '../app.svelte.ts';
   import { menuButton } from '../menus/contextMenu.svelte.ts';
-  import type { MenuItem } from '../menus/menu.ts';
-  import type { ViewMode } from '../settings/settings.ts';
-  import { bindingLabel, DEFAULT_SHORTCUTS, type Action } from '../shortcuts/shortcuts.ts';
+  import { VIEW_NAMES } from '../menus/player.ts';
+  import { viewItems } from '../menus/playerHost.ts';
+  import { keyLabel } from '../shortcuts/shortcuts.ts';
+  import Tooltip from '../ui/Tooltip.svelte';
   import Article from '../ui/icons/Article.svelte';
   import CaretDown from '../ui/icons/CaretDown.svelte';
   import CornersOut from '../ui/icons/CornersOut.svelte';
@@ -16,39 +17,33 @@
 
   let { app }: { app: App } = $props();
 
-  const tip = (label: string, a: Action) => `${label} (${bindingLabel(app.settings.shortcuts[a] ?? DEFAULT_SHORTCUTS[a])})`;
-  const VIEWS: Record<ViewMode, string> = { page: 'Page', horizontal: 'Strip', highway: 'Highway' };
   // Edit shows the strip where Play has the highway.
   const view = $derived(app.editing && app.view === 'highway' ? 'horizontal' : app.view);
-  const items = () =>
-    (Object.keys(VIEWS) as ViewMode[]).map(
-      (v): MenuItem => ({
-        kind: 'check',
-        label: VIEWS[v],
-        checked: v === view,
-        disabled: v === 'highway' && app.editing ? 'only in Play' : undefined,
-        run: () => app.setView(v),
-      }),
-    );
 </script>
 
 <div class="view float" role="group" aria-label="View">
-  <button aria-label="{VIEWS[view]}, score view" title={tip('View', 'cycleView')} {@attach menuButton(app.contextMenu, 'Score view', items)}>
-    <Article size={18} />{VIEWS[view]}<span class="chev"><CaretDown size={10} /></span>
-  </button>
+  <Tooltip text="View" keys={keyLabel(app, 'cycleView')}>
+    <button aria-label="{VIEW_NAMES[view]}, score view" {@attach menuButton(app.contextMenu, 'Score view', () => viewItems(app))}>
+      <Article size={18} />{VIEW_NAMES[view]}<span class="chev"><CaretDown size={10} /></span>
+    </button>
+  </Tooltip>
   <!-- The highway has a size of its own. -->
   {#if view !== 'highway'}
     <span class="line"></span>
-    <button onclick={() => app.setZoom(app.zoom - 0.1)} title={tip('Zoom out', 'zoomOut')} aria-label="Zoom out"><Minus size={15} /></button>
-    <button class="value" onclick={() => app.setZoom(1)} title={tip('Reset zoom', 'zoomReset')} aria-label="Zoom {Math.round(app.zoom * 100)} %, reset"
-      >{Math.round(app.zoom * 100)} %</button
-    >
-    <button onclick={() => app.setZoom(app.zoom + 0.1)} title={tip('Zoom in', 'zoomIn')} aria-label="Zoom in"><Plus size={15} /></button>
+    <Tooltip text="Zoom out" keys={keyLabel(app, 'zoomOut')}>
+      <button onclick={() => app.setZoom(app.zoom - 0.1)} aria-label="Zoom out"><Minus size={15} /></button>
+    </Tooltip>
+    <Tooltip text="Reset zoom" keys={keyLabel(app, 'zoomReset')}>
+      <button class="value" onclick={() => app.setZoom(1)} aria-label="Zoom {Math.round(app.zoom * 100)} %, reset">{Math.round(app.zoom * 100)} %</button>
+    </Tooltip>
+    <Tooltip text="Zoom in" keys={keyLabel(app, 'zoomIn')}>
+      <button onclick={() => app.setZoom(app.zoom + 0.1)} aria-label="Zoom in"><Plus size={15} /></button>
+    </Tooltip>
   {/if}
   <span class="line"></span>
-  <button onclick={() => app.togglePracticeMode()} title={tip('Focus: only the tab and the controls', 'practiceMode')} aria-label="Focus, practice mode">
-    <CornersOut size={18} />Focus
-  </button>
+  <Tooltip text="Focus" keys={keyLabel(app, 'practiceMode')}>
+    <button onclick={() => app.togglePracticeMode()} aria-label="Focus, practice mode"><CornersOut size={18} />Focus</button>
+  </Tooltip>
 </div>
 
 <style>

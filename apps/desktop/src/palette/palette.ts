@@ -1,34 +1,101 @@
 /**
- * Command palette (Ctrl+K, docs/07): one search over actions, songs and sections.
+ * The search (Ctrl+K, docs/07): one list over the open song's parts, the songs, and everything there is to do.
  * Pure ranking so it is testable without the UI.
  */
 import { fuzzyScore } from '../library/library.ts';
+import type { MenuIcon } from '../menus/menu.ts';
+import type { Action } from '../shortcuts/shortcuts.ts';
 
-export type PaletteItem =
-  /** `also`: an older name it is found by. */
-  | { kind: 'action'; id: string; label: string; hint?: string; also?: string }
-  | { kind: 'song'; id: string; label: string; hint?: string }
-  | { kind: 'section'; id: number; label: string; hint?: string }
-  /** An editor command (index into EDIT_PALETTE), listed only in Edit mode. */
-  | { kind: 'edit'; id: number; label: string; hint?: string }
-  /** A form on Settings → Help (docs/30). */
-  | { kind: 'help'; id: 'report' | 'feedback'; label: string; hint?: string };
+interface Row {
+  label: string;
+  /** Its key, or whose song it is. */
+  hint?: string;
+  /** Other words it is found by: an older name, what it is for. */
+  also?: string;
+}
+export type PaletteItem = Row &
+  (
+    | { kind: 'action'; id: Action }
+    | { kind: 'song'; id: string }
+    /** A part of the open song: `label` is its name, on its `color`. */
+    | { kind: 'section'; id: number; color?: string }
+    /** An editor command (index into EDIT_PALETTE), listed only in Edit mode. */
+    | { kind: 'edit'; id: number }
+    /** Something else the app does, that has no key of its own. */
+    | { kind: 'do'; id: string; icon: MenuIcon; run: () => void }
+  );
 
-/** Kinds shown first when the query is empty or scores tie. */
-const KIND_ORDER = { edit: 0, section: 1, action: 2, help: 3, song: 4 } as const;
-export const PALETTE_LIMIT = 30;
+export const GROUPS = ['In this song', 'Songs', 'Do'] as const;
+export type Group = (typeof GROUPS)[number];
+const GROUP_OF = { section: 0, song: 1, edit: 2, action: 2, do: 2 } as const;
+export const groupOf = (item: PaletteItem): Group => GROUPS[GROUP_OF[item.kind]];
 
-/** Items matching `query`, best first. An empty query lists editor commands, sections, actions, help, then songs. */
-export function rankPalette(query: string, items: PaletteItem[], limit = PALETTE_LIMIT): PaletteItem[] {
+export const PALETTE_LIMIT = 40;
+/** So many songs before anything is typed, or there would be nothing else to see. */
+const SONGS_AT_REST = 5;
+const DIRECT = 500;
+
+const words = (i: PaletteItem) => `${i.kind === 'section' ? 'Loop ' : ''}${i.label} ${i.hint ?? ''} ${i.also ?? ''}`;
+
+/**
+ * Items matching `query`, group by group and best first in each. The groups keep their order, but one that only has
+ * scattered letters comes after one with the words as they were typed. An empty query lists everything there is room for.
+ */
+export function rankPalette(query: string, items: readonly PaletteItem[], limit = PALETTE_LIMIT): PaletteItem[] {
   const q = query.trim();
-  return items
-    .map((item, i) => ({
-      item,
-      i,
-      s: q ? fuzzyScore(q, `${item.label} ${item.hint ?? ''} ${'also' in item ? (item.also ?? '') : ''}`) : 0,
-    }))
-    .filter((r) => r.s >= 0)
-    .sort((a, b) => b.s - a.s || KIND_ORDER[a.item.kind] - KIND_ORDER[b.item.kind] || a.i - b.i)
+  let songs = 0;
+  const hits = items
+    .map((item, i) => ({ item, i, g: GROUP_OF[item.kind] as number, s: q ? fuzzyScore(q, words(item)) : 0 }))
+    .filter((r) => r.s >= 0 && (q || r.item.kind !== 'song' || ++songs <= SONGS_AT_REST));
+  const direct = new Set(hits.filter((r) => r.s > DIRECT).map((r) => r.g));
+  const place = (g: number) => g + (direct.size && !direct.has(g) ? GROUPS.length : 0);
+  return hits
+    .sort((a, b) => place(a.g) - place(b.g) || b.s - a.s || a.i - b.i)
     .slice(0, limit)
     .map((r) => r.item);
 }
+
+/** A drawing for every action: a group of lines has one each or none has. */
+export const ACTION_ICONS: Partial<Record<Action, MenuIcon>> = {
+  playPause: 'play',
+  stop: 'pause',
+  loopToggle: 'loop',
+  loopStart: 'loopStart',
+  loopEnd: 'loopEnd',
+  loopClear: 'loop',
+  prevBar: 'loopStart',
+  nextBar: 'loopEnd',
+  prevSection: 'loopStart',
+  nextSection: 'loopEnd',
+  home: 'loopStart',
+  speedUp: 'tempo',
+  speedDown: 'tempo',
+  speedUpFine: 'tempo',
+  speedDownFine: 'tempo',
+  countIn: 'tempo',
+  metronome: 'tempo',
+  myPart: 'mute',
+  cycleView: 'article',
+  fretboard: 'fretboard',
+  toggleLibrary: 'notes',
+  toggleMixer: 'sliders',
+  importFile: 'import',
+  exportSong: 'export',
+  practiceMode: 'eye',
+  zoomIn: 'add',
+  zoomOut: 'eye',
+  zoomReset: 'eye',
+  gradeGood: 'star',
+  gradeBad: 'history',
+  trainer: 'up',
+  stats: 'star',
+  recordPanel: 'waveform',
+  record: 'waveform',
+  help: 'keyboard',
+  editMode: 'edit',
+  modePlay: 'play',
+  modeEdit: 'edit',
+  modeTracks: 'waveform',
+  newSong: 'add',
+  history: 'history',
+};

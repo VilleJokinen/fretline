@@ -1,11 +1,11 @@
 <!--
-  What is looped, in the part's colour; in ink when that is more than one part, or none. Off, it says "Loop" first: what a
-  press does. After a pass it asks how that went.
+  What is looped, in the part's colour; in ink when that is more than one part, or none. A press opens its pop-up, and turns
+  a loop that is picked but off on. After a pass it asks how that went.
 -->
 <script lang="ts">
   import type { App } from '../../app.svelte.ts';
   import { loopName } from '../../player/timeline.ts';
-  import { keyTip } from '../../shortcuts/shortcuts.ts';
+  import { keyLabel } from '../../shortcuts/shortcuts.ts';
   import { partVar } from '../../theme/partColor.ts';
   import Chip from '../../ui/Chip.svelte';
   import Repeat from '../../ui/icons/Repeat.svelte';
@@ -20,7 +20,13 @@
   const paint = $derived(part ? partVar(part) : looping ? 'ink' : null);
   /** Words that fit a smaller window only without their first one. */
   const tight = $derived(waits && looping ? false : asking ? app.passCount > 9 : (picked?.bars?.length ?? 0) > 8);
-  const passes = $derived(looping && app.recordsStats && app.passCount ? `. ${app.passCount} ${app.passCount === 1 ? 'pass' : 'passes'} this session` : '');
+  const open = $derived(app.dockPop?.kind === 'loop');
+  let button = $state<HTMLButtonElement>();
+  function press() {
+    if (open || !button) return void (app.dockPop = null);
+    if (app.loop && !app.loop.enabled) app.toggleLoop();
+    app.dockPop = { kind: 'loop', opener: button };
+  }
 </script>
 
 <Chip
@@ -29,8 +35,12 @@
   name={looping && picked ? picked.name : 'Loop'}
   on={looping}
   {paint}
-  onclick={() => app.toggleLoop()}
-  title={keyTip(app, 'Toggle loop', 'loopToggle') + passes}
+  bind:ref={button}
+  onclick={press}
+  aria-haspopup="dialog"
+  aria-expanded={open}
+  tip="Loop"
+  keys={keyLabel(app, 'loopToggle')}
   disabled={!app.score}
 >
   {#if asking}<span class="long">{'How was '}</span>pass {app.passCount}?

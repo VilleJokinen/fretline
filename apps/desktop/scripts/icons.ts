@@ -3,47 +3,69 @@
 //   bun run icons --check    fail if the folder doesn't match the list (test/icons.test.ts, as `bun run test` does)
 //
 // A new icon is one line here and one run. Look for names on https://phosphoricons.com. `regular` is the resting
-// form, `toggles` also has the filled one (<Metronome on />), `fill` is filled always, and `bold` is for under 16 px.
+// form, `toggles` also has the filled one (<Metronome on />), `fill` is filled always, `bold` is for under 16 px, and `line` is
+// the resting form of one that is also filled or bold here.
 // Import an icon only where it is used: a component costs nothing until a screen that shows it is loaded.
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-const PHOSPHOR: Record<'regular' | 'toggles' | 'fill' | 'bold', string[]> = {
+const PHOSPHOR: Record<'regular' | 'toggles' | 'fill' | 'bold' | 'line', string[]> = {
   regular: [
     'arrow-circle-up',
     'arrow-clockwise',
     'arrow-counter-clockwise',
+    'arrow-line-left',
+    'arrow-line-right',
     'arrows-clockwise',
+    'arrows-horizontal',
+    'arrows-vertical',
     'article',
+    'clipboard-text',
     'clock',
+    'clock-counter-clockwise',
     'copy',
+    'copy-simple',
     'corners-out',
     'download-simple',
+    'export',
+    'eye-slash',
     'file-arrow-up',
+    'folder-open',
     'gear-six',
     'guitar',
+    'headphones',
     'info',
     'keyboard',
     'link-simple',
     'list',
     'magnifying-glass',
+    'music-notes-plus',
     'note',
+    'palette',
     'pencil-line',
     'pencil-simple',
+    'piano-keys',
     'question',
     'repeat',
+    'rows-plus-bottom',
+    'scissors',
+    'selection',
     'share-network',
     'sign-out',
     'sliders-horizontal',
+    'sort-ascending',
     'sparkle',
     'speaker-high',
     'tag',
+    'text-aa',
     'trash',
     'user',
     'user-plus',
     'users',
     'users-three',
+    'waveform',
     'wifi-slash',
+    'x-circle',
   ],
   toggles: ['chart-line-up', 'eye', 'faders', 'hand-tap', 'house', 'metronome', 'music-notes', 'speaker-slash', 'star', 'trend-up'],
   fill: ['pause', 'play', 'record', 'skip-back', 'stop', 'warning'],
@@ -60,6 +82,8 @@ const PHOSPHOR: Record<'regular' | 'toggles' | 'fill' | 'bold', string[]> = {
     'plus',
     'x',
   ],
+  // In a menu, beside regular ones: PlayLine.
+  line: ['arrow-down', 'arrow-up', 'pause', 'play', 'plus'],
 };
 
 /** What Phosphor lacks, drawn as lines on its grid. */
@@ -90,13 +114,13 @@ export function icons(): Map<string, string> {
   const files = new Map<string, string>([['LICENSE.txt', readFileSync(join(ASSETS, '../LICENSE'), 'utf8')]]);
   for (const [kind, names] of Object.entries(PHOSPHOR))
     for (const name of names) {
-      const file = `${pascal(name)}.svelte`;
+      const file = `${pascal(name)}${kind === 'line' ? 'Line' : ''}.svelte`;
       if (files.has(file)) throw new Error(`${name} is on the list twice`);
       files.set(
         file,
         kind === 'toggles'
           ? `${HEAD}  let { size, on }: IconProps = $props();\n</script>\n\n<Icon\n  {size}\n  d={on\n    ? '${outline(name, 'fill')}'\n    : '${outline(name, 'regular')}'}\n/>\n`
-          : `${HEAD}  let { size }: IconProps = $props();\n</script>\n\n<Icon\n  {size}\n  d="${outline(name, kind as 'regular' | 'fill' | 'bold')}"\n/>\n`,
+          : `${HEAD}  let { size }: IconProps = $props();\n</script>\n\n<Icon\n  {size}\n  d="${outline(name, kind === 'line' ? 'regular' : (kind as 'regular' | 'fill' | 'bold'))}"\n/>\n`,
       );
     }
   for (const [name, d] of Object.entries(OWN))
