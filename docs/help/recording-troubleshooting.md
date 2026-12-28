@@ -11,6 +11,10 @@ Fretline tells you in the **Input** card (**Tracks**, at the bottom of the panel
 
 **“Stopped before the first bar, so there is no take.”** You pressed Stop during the count-in, before the song had begun. Press Record again. Once the song plays, whatever you played is kept, however the recording ends.
 
+**“The song didn’t start, so the recording was stopped.”** or **“The song stood still, so the recording stopped there.”** The computer's sound stopped for a while, most often because it was very busy or the output was switched. What was recorded is saved as a take. If the message also says “The song stood still meanwhile, so check where the take begins.”, listen to it with the song and move it with **Timing** in Tracks.
+
+**“The song didn’t stop in time, so the take wasn’t started. Press Record again.”** You pressed Record while the song played, and the sound took too long to stop. Nothing was recorded.
+
 ## The input disconnected or stopped
 
 ### "… was disconnected or switched off. Plug it back in: Fretline reconnects by itself."

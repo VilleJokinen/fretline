@@ -60,22 +60,36 @@ function setup(o: { spools?: boolean; countIn?: boolean } = {}) {
   /** How long the recorder has been capturing: all of it is handed over at the end. */
   let capturedMs = 0;
   let failWrite: Error | null = null;
+  let onWrite = async (_file: string) => {};
+  let onRead = async (_file: string) => {};
+  let end = (got: { info: { stamps: unknown }; samples: ArrayBuffer }) => got;
+  const opened: number[] = [];
   let onBegin = async () => {};
 
   const positions = new Set<(e: { tick: number; isSeek: boolean }) => void>();
   const states = new Set<(e: { playing: boolean }) => void>();
-  const ctx = { currentTime: 0, outputLatency: 0, baseLatency: 0 };
+  const ctx = {
+    currentTime: 0,
+    outputLatency: 0,
+    baseLatency: 0,
+    state: 'running',
+    resumed: 0,
+    async resume() {
+      ctx.resumed++;
+    },
+  };
   const player = {
     countingIn: false,
     tickPosition: 0,
     audioContext: ctx,
     outputLatencyMs: 0,
     pauses: 0,
+    countInMs: o.countIn === false ? 0 : 60,
     onPosition: { on: (fn: never) => (positions.add(fn), () => positions.delete(fn)) },
     onState: { on: (fn: never) => (states.add(fn), () => states.delete(fn)) },
     pause() {
       player.pauses++;
-      state(false);
+      if (!app.dead) state(false);
     },
   };
   function state(playing: boolean) {
@@ -106,7 +120,12 @@ function setup(o: { spools?: boolean; countIn?: boolean } = {}) {
     suspendLoop() {},
     setSpeed: (v: number) => (app.speed = v),
     notify: (m: string) => said.push(m),
-    playPause() {
+    plays: 0,
+    /** The player never answers: it doesn't play, or doesn't say that it stopped. */
+    dead: false,
+    playTake() {
+      app.plays++;
+      if (app.dead) return;
       player.countingIn = app.settings.practice.countIn;
       state(true);
     },
@@ -122,7 +141,10 @@ function setup(o: { spools?: boolean; countIn?: boolean } = {}) {
   };
   const backend = {
     inputs: async () => [{ id: 'in', name: 'Zoom', isDefault: true, channels: 2, sampleRate: RATE }],
-    open: async () => ({ id: 'in', name: 'Zoom', sampleRate: RATE, channels: 2 }),
+    open: async () => {
+      opened.push(performance.now());
+      return { id: 'in', name: 'Zoom', sampleRate: RATE, channels: 2 };
+    },
     close: async () => {},
     clockNow: async () => performance.now(),
     begin: async () => {
@@ -138,16 +160,21 @@ function setup(o: { spools?: boolean; countIn?: boolean } = {}) {
       const now = performance.now();
       const stamps: [number, number][] = [];
       for (let f = 0; f < frames; f += 480) stamps.push([f, now - capturedMs + f / 48]);
-      return {
+      return end({
         info: { frames, sampleRate: RATE, overruns: 0, stamps, beganAtMs: now - capturedMs },
         samples: new Float32Array(frames).fill(0.2).buffer,
-      };
+      } as never);
     },
     onLevel: async () => () => {},
     onError: async (fn: (f: InputFault) => void) => ((faultFn = fn), () => (faultFn = null)),
-    read: async (song: string, file: string) => files.get(`${song}/${file}`) ?? null,
+    read: async (song: string, file: string) => {
+      const was = files.get(`${song}/${file}`) ?? null;
+      await onRead(file);
+      return was;
+    },
     write: async (song: string, file: string, bytes: Uint8Array) => {
       if (failWrite) throw failWrite;
+      await onWrite(file);
       files.set(`${song}/${file}`, bytes);
     },
     delete: async (song: string, file: string) => void files.delete(`${song}/${file}`),
@@ -182,6 +209,7 @@ function setup(o: { spools?: boolean; countIn?: boolean } = {}) {
   };
   return {
     rec,
+    backend,
     app,
     player,
     files,
@@ -202,6 +230,13 @@ function setup(o: { spools?: boolean; countIn?: boolean } = {}) {
     fail: (e: Error | null) => (failWrite = e),
     whileBeginning: (fn: () => Promise<void>) => (onBegin = fn),
     capturing: () => capturing,
+    ctx,
+    opened,
+    whileWriting: (fn: (file: string) => Promise<void>) => (onWrite = fn),
+    whileReading: (fn: (file: string) => Promise<void>) => (onRead = fn),
+    atEnd: (fn: typeof end) => (end = fn),
+    /** Recorded, whether the song moves or not. */
+    hear: (ms: number) => (capturedMs += ms),
     async start() {
       await rec.setOpen(true);
       await rec.start();
@@ -498,5 +533,232 @@ describe('punch-in', () => {
     expect(at(5000)).toBeCloseTo(0.5, 3);
     expect(at(7000)).toBeCloseTo(0.2, 3);
     expect(at(12_000)).toBeCloseTo(0.5, 3);
+  });
+});
+
+describe('the song stands still while a take is recorded', () => {
+  const quick = (t: Setup) => (t.rec.watchMs = 5);
+
+  test('a player that never begins is asked once more, then the take ends and says so: what was heard is kept', async () => {
+    for (const spools of [true, false]) {
+      const t = setup({ spools });
+      quick(t);
+      t.app.seekBar(2);
+      t.app.dead = true;
+      await t.start();
+      t.hear(6000);
+      await Bun.sleep(700);
+      await idle(t);
+      expect(t.app.plays).toBe(2);
+      expect(t.rec.message).toMatch(
+        /^The song didn’t start, so the recording was stopped\. Take 1 saved .* check where the take begins\.$/,
+      );
+      expect(isProblem(t.rec.message!)).toBe(true);
+      expect(t.ended).toEqual([true]);
+      const [take] = t.takes();
+      // Placed from where playback was to begin: it was asked for just now, so most of the 6 s lies before that and is the wait.
+      expect(take!.startMs).toBeGreaterThanOrEqual(2999);
+      expect(take!.durationMs).toBeGreaterThan(400);
+    }
+  });
+
+  test('stopped by hand after a long wait: it is a take too, and not "no take"', async () => {
+    const t = setup();
+    t.app.seekBar(2);
+    t.app.dead = true;
+    await t.start();
+    await Bun.sleep(900);
+    t.hear(900);
+    await t.rec.finish();
+    expect(t.rec.message).toMatch(/^Take 1 saved .* check where the take begins\.$/);
+    // From where the song was to begin, with what was heard just before.
+    const take = t.takes()[0]!;
+    expect(take.startMs + take.durationMs).toBeGreaterThan(4000 + 700);
+    expect(take.durationMs).toBeGreaterThan(800);
+  });
+
+  test('the sound is asleep in the count-in: it is woken, and the take goes on', async () => {
+    const t = setup();
+    quick(t);
+    await t.start();
+    t.ctx.state = 'suspended';
+    await Bun.sleep(30);
+    expect(t.ctx.resumed).toBeGreaterThan(0);
+    t.ctx.state = 'running';
+    t.countIn();
+    t.play(2000);
+    await t.rec.finish();
+    expect(t.app.plays).toBe(1);
+    expect(t.rec.message).toStartWith('Take 1 saved (2.0 s)');
+  });
+
+  test('it stops moving in the middle: the take ends there and is kept', async () => {
+    const t = setup();
+    quick(t);
+    await t.start();
+    t.countIn();
+    t.play(2000);
+    await Bun.sleep(150);
+    await idle(t);
+    expect(t.app.plays).toBe(1);
+    expect(t.rec.message).toStartWith('The song stood still, so the recording stopped there. Take 1 saved');
+  });
+
+  test('a punch-in that never began keeps all of it, beside the take that plays', async () => {
+    const t = setup();
+    await t.start();
+    t.countIn();
+    t.play(12_000);
+    await t.rec.finish();
+    const before = t.takes()[0]!;
+    t.app.loop = { enabled: true, firstBar: 3, lastBar: 3 };
+    t.rec.punch = true;
+    t.app.dead = true;
+    await t.rec.start();
+    await Bun.sleep(700);
+    t.hear(700);
+    await t.rec.finish();
+    expect(t.takes()).toHaveLength(2);
+    expect(t.takes()[1]!.punch).toBeUndefined();
+    expect(t.rec.activeOf(0)?.id).toBe(before.id);
+  });
+
+  test('a player that doesn’t stop playing: the take isn’t started, and it says so', async () => {
+    const t = setup();
+    await t.rec.setOpen(true);
+    t.app.playTake();
+    t.app.dead = true;
+    await t.rec.start();
+    expect([t.rec.status as string, t.rec.message]).toEqual([
+      'idle',
+      'The song didn’t stop in time, so the take wasn’t started. Press Record again.',
+    ]);
+    expect(isProblem(t.rec.message!)).toBe(true);
+    expect(t.capturing()).toBe(false);
+  });
+});
+
+describe('two things at once', () => {
+  test('the sound stops at once, also when the recorder is slow to hand over the take', async () => {
+    const t = setup();
+    await t.start();
+    t.countIn();
+    t.play(1500);
+    const done = t.rec.finish();
+    await Promise.resolve();
+    expect(t.app.playing).toBe(false);
+    expect(t.rec.status as string).toBe('saving');
+    await done;
+  });
+
+  test('a rename while the next take is stored stays', async () => {
+    const t = setup();
+    await t.start();
+    t.countIn();
+    t.play(1500);
+    await t.rec.finish();
+    const first = t.takes()[0]!;
+    await t.rec.start();
+    t.countIn();
+    t.play(1500);
+    t.whileWriting(async (file) => {
+      if (!file.endsWith('.wav')) return;
+      t.whileWriting(async () => {});
+      await t.rec.rename(0, first.id, 'Solo');
+    });
+    await t.rec.finish();
+    // The new one is numbered by what there is then.
+    expect(t.takes().map((x) => x.name)).toEqual(['Solo', 'Take 1']);
+    expect(t.rec.takesOf(0).map((x) => x.name)).toEqual(['Solo', 'Take 1']);
+  });
+
+  test('changes are written in the order they were made, also when the first one is slow', async () => {
+    const t = setup();
+    await t.start();
+    t.countIn();
+    t.play(1500);
+    await t.rec.finish();
+    const { id } = t.takes()[0]!;
+    t.whileWriting(async () => {
+      t.whileWriting(async () => {});
+      await Bun.sleep(30);
+    });
+    await Promise.all([t.rec.rename(0, id, 'A'), t.rec.rename(0, id, 'B')]);
+    expect(t.takes()[0]!.name).toBe('B');
+  });
+
+  test('the takes are read again while one is renamed: the new name stays', async () => {
+    const t = setup();
+    await t.start();
+    t.countIn();
+    t.play(1500);
+    await t.rec.finish();
+    const { id } = t.takes()[0]!;
+    t.whileReading(() => Bun.sleep(20));
+    const read = t.rec.songLoaded();
+    await t.rec.rename(0, id, 'A');
+    await read;
+    expect(t.takes()[0]!.name).toBe('A');
+    expect(t.rec.takesOf(0)[0]!.name).toBe('A');
+  });
+
+  test('speed is back before the next take can begin, also while the input closes', async () => {
+    const t = setup();
+    await t.start();
+    expect(t.app.speed).toBe(1);
+    void t.rec.setOpen(false);
+    t.countIn();
+    t.play(1500);
+    let at: number | null = null;
+    t.rec.onEnded = () => (at = t.app.speed);
+    await t.rec.finish();
+    expect(at as number | null).toBe(0.5);
+  });
+
+  test('making a take of the sound fails: a browser keeps what was heard', async () => {
+    const t = setup();
+    await t.start();
+    t.countIn(500);
+    t.play(1500);
+    t.atEnd((got) => ({ ...got, info: { ...got.info, stamps: null } }));
+    await t.rec.finish();
+    expect(t.rec.message).toStartWith('The take was not saved');
+    expect(t.rec.unsaved!.samples.length / 48).toBeCloseTo(2000, 0);
+    expect(t.rec.unsaved!.full).toBe(false);
+    t.atEnd((got) => got);
+    await t.rec.saveUnsaved();
+    expect(t.takes()).toHaveLength(1);
+  });
+
+  test('the input comes back: what became of the take can still be read, and a take that began meanwhile isn’t cut', async () => {
+    const t = setup();
+    await t.start();
+    t.countIn();
+    t.play(1500);
+    t.fault({ kind: 'deviceLost', message: '', atMs: 0 });
+    await idle(t);
+    const said = t.rec.message!;
+    expect(said).toContain('Take 1 saved');
+    await Bun.sleep(1100);
+    expect(t.rec.message).toBe(`${said} Reconnected to Zoom.`);
+
+    t.fault({ kind: 'invalidated', message: '', atMs: 0 });
+    const { inputs } = t.backend;
+    // The list of inputs takes a moment, and Record is pressed in it.
+    let start: Promise<void> | null = null;
+    t.backend.inputs = async () => {
+      start ??= t.rec.start();
+      await Bun.sleep(40);
+      return inputs();
+    };
+    const before = t.opened.length;
+    await Bun.sleep(450);
+    await start;
+    expect(t.rec.status as string).toBe('recording');
+    expect(t.opened).toHaveLength(before);
+    t.countIn();
+    t.play(1500);
+    await t.rec.finish();
+    expect(t.takes()).toHaveLength(2);
   });
 });

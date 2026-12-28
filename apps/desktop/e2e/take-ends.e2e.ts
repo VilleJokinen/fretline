@@ -91,12 +91,12 @@ test('Esc closes the pop-up that is open over a take first', async ({ page }) =>
 test('Space in the very first moment stops it, before the player says that it plays', async ({ page }) => {
   await start(page);
   await page.evaluate(`((a) => {
-    const playPause = a.playPause.bind(a);
-    a.playPause = (take) => {
-      a.playPause = playPause;
-      playPause(take);
+    const playTake = a.playTake.bind(a);
+    a.playTake = () => {
+      a.playTake = playTake;
+      playTake();
       window.early = a.rec.status === 'recording' && !a.playing;
-      playPause();
+      a.playPause();
     };
   })(window.fretline)`);
   await page.keyboard.press('Shift+R');
@@ -109,6 +109,41 @@ test('Space in the very first moment stops it, before the player says that it pl
   await record(page, 'song');
   await page.keyboard.press('Space');
   await expect(toast(page)).toContainText('Take 1 saved');
+});
+
+for (const key of ['Space', 'Play'] as const)
+  test(`${key} pressed while the take is starting: it starts, and the song plays`, async ({ page }) => {
+    await start(page);
+    await app(page, "a.setMode('tracks')");
+    // Pressed in the very step in which the session says that it starts.
+    await page.evaluate((key) => {
+      const a = (window as any).fretline;
+      const w = window as any;
+      const capture = a.rec.backend.begin.bind(a.rec.backend);
+      a.rec.backend.begin = (...args: unknown[]) => {
+        w.asked = [a.rec.status, a.playing];
+        if (key === 'Space')
+          document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space', bubbles: true, cancelable: true }));
+        else a.playPause();
+        return capture(...args);
+      };
+    }, key);
+    await record(page, 'song');
+    expect(await page.evaluate(() => (window as any).asked)).toEqual(['starting', false]);
+    await page.keyboard.press('Shift+R');
+    await expect.poll(() => status(page)).toBe('idle');
+    expect(await app(page, 'a.rec.message')).toContain('Take 1 saved');
+  });
+
+test('the sound falls asleep in the count-in: the take goes on', async ({ page }) => {
+  await start(page);
+  await record(page, 'count-in');
+  await app(page, 'a.player.audioContext.suspend()');
+  await expect.poll(() => app(page, '!a.player.countingIn && a.rec.takeMs > 400'), { timeout: 15_000 }).toBe(true);
+  expect(await status(page)).toBe('recording');
+  await page.keyboard.press('Shift+R');
+  await expect.poll(() => status(page)).toBe('idle');
+  expect(await app(page, 'a.rec.message')).toContain('Take 1 saved');
 });
 
 test('another song opened in the middle of a take: the take is in the song it was played on', async ({ page }) => {

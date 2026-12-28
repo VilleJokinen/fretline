@@ -754,10 +754,13 @@ export class AlphaTabPlayer {
       // alphaTab can't count in for external media; the engine plays the bar and starts late.
       const tick = this.api.tickPosition;
       const countIn = this.countInOn ? this.countInAt(tick) : null;
+      this.countInMs = countIn ? countIn.beats * countIn.beatSeconds * 1000 : 0;
       this.engine.prepareCountIn(countIn);
       this.countInFrom = countIn ? tick : null;
     } else {
       this.countInFrom = this.api.countInVolume > 0 ? this.api.tickPosition : null;
+      const countIn = this.countInFrom === null ? null : this.countInAt(this.countInFrom);
+      this.countInMs = countIn ? countIn.beats * countIn.beatSeconds * 1000 : 0;
     }
     this.api.play();
   }
@@ -807,6 +810,8 @@ export class AlphaTabPlayer {
     if (this.countInStopped !== null) this.countInStopped = to;
     this.api.tickPosition = to;
   }
+  /** How long the count-in is that play() began with, 0 without one. */
+  countInMs = 0;
   /** A count-in is playing: the song position hasn't moved yet. */
   get countingIn(): boolean {
     return this.countInFrom !== null;

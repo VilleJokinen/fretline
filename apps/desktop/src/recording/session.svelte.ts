@@ -33,7 +33,9 @@ import type { TranscribeTakeInput } from './transcribe.ts';
 import { pitchName, type Activations, type Sensitivity } from '@fretline/song-core';
 import { alignTake, exportStamp, fit, MixAccumulator, stemFileName, type Stem } from './mix.ts';
 import { addReverbOffline } from '../player/reverb.ts';
+import { DEMO_CANT } from './messages.ts';
 import { peak, placeRecording } from './place.ts';
+import { resample } from './resample.ts';
 import { PUNCH_FADE_MS, splice } from './splice.ts';
 import { TakePlayer, type TakeVoice } from './takePlayer.ts';
 import { renderBackingStem } from '../backing/export.ts';
@@ -69,28 +71,32 @@ const INDEX = 'takes.json';
 const PRE_ROLL_KEEP_MS = 1000;
 /** Position events after which a take's place is steady enough to be written next to its spool. */
 const MIN_EVENTS = 10;
+/** The song should have begun this long ago, or has stood still for this long: something is wrong. */
+const STILL_MS = 2000;
+/** How late a song may begin after the count-in, or without one, for a stop then to be one before anything was played. */
+const LATE_MS = 500;
 /** The song began this far from where the take was started: the user went there during the count-in. */
 const MOVED_MS = 1000;
 
-/** Pause, and resolve once the player says it isn't playing (at most `ms` later). */
+/** Pause, and resolve once the player says it isn't playing: true, or false when it hasn't said so after `ms`. */
 export function stopped(
   p: { pause(): void; onState: { on(fn: (e: { playing: boolean }) => void): () => void } },
   playing: () => boolean,
-  ms = 1000,
-): Promise<void> {
+  ms = 3000,
+): Promise<boolean> {
   return new Promise((resolve) => {
     let off = () => {};
-    const done = () => {
+    const done = (yes: boolean) => {
       off();
       clearTimeout(timer);
-      resolve();
+      resolve(yes);
     };
-    const timer = setTimeout(done, ms);
+    const timer = setTimeout(() => done(!playing()), ms);
     off = p.onState.on((e) => {
-      if (!e.playing) done();
+      if (!e.playing) done(true);
     });
     p.pause();
-    if (!playing()) done();
+    if (!playing()) done(true);
   });
 }
 /** Below this peak a take is almost certainly the wrong input (or a muted one). */
@@ -146,6 +152,8 @@ export interface UnsavedTake {
   key: string;
   take: Take;
   samples: Float32Array;
+  /** The browser has no room for it; else something else went wrong. */
+  full: boolean;
 }
 
 /** Under this much free space the browser is warned about before a take: a minute of one. */
@@ -188,8 +196,12 @@ interface Run {
   takeId: string;
   /** When the spool's placement was last written (performance.now). */
   metaAt: number;
-  /** Why the input ended the take early, for the saved message. */
+  /** Why the take was ended early (the input went, the song stood still), for the saved message. */
   lost: string | null;
+  /** When the player was asked to play, or said that it does (performance.now); null before that. */
+  playedAt: number | null;
+  /** The song should have begun by now, and hasn't. */
+  stuck: boolean;
   live: LiveTake;
 }
 
@@ -255,6 +267,8 @@ export class RecordSession {
   private loadSeq = 0;
   /** The last read of a song's takes.json; Undo waits for it. */
   private indexRead: Promise<unknown> = Promise.resolve();
+  /** The open song's takes.json is being read. */
+  private reading = false;
   private readonly deleted = new Set<DeletedTake>();
   private run: Run | null = null;
   private unlisten: (() => void)[] = [];
@@ -447,7 +461,10 @@ export class RecordSession {
       // Keep what was recorded up to here: stop and save it, then reconnect.
       run.lost =
         f.kind === 'deviceLost' ? `${name ? `“${name}”` : 'The input'} was disconnected, so the recording stopped there.` : this.inputError;
-      void this.finish().then(() => this.scheduleReconnect(1000));
+      void this.finish().then(() => {
+        if (this.message) this.endedByInput = { said: this.message, shown: this.message };
+        this.scheduleReconnect(1000);
+      });
       return;
     }
     if (this.status === 'starting') this.lostAtStart = this.inputError;
@@ -472,14 +489,29 @@ export class RecordSession {
       const hadError = this.inputError;
       const wasFallback = this.fellBack;
       await this.refreshDevices();
+      // A take may have begun meanwhile, or Tracks been left: opening the input again would cut it.
+      if (!this.open) return this.stopReconnect();
+      if (this.status !== 'idle') return this.scheduleReconnect(delay);
       // On a fallback input, only reopen once the saved one is back.
       if (wasFallback && this.input && resolveDevice(this.savedDevice, this.devices).how === 'missing') return this.scheduleReconnect(3000);
-      const ok = await this.openInput();
+      const opening = this.openInput(true);
+      // A take that is started now waits for it.
+      this.reopening = opening.catch(() => {});
+      const ok = await opening;
       if (ok && !this.fellBack) {
         this.reconnecting = false;
-        if (hadError || wasFallback) this.message = `Reconnected to ${this.input?.name ?? 'the input'}.`;
+        if (hadError || wasFallback) this.sayOfInput(`Reconnected to ${this.input?.name ?? 'the input'}.`);
       } else this.scheduleReconnect(Math.min(5000, delay * 1.5));
     }, delay);
+  }
+
+  private reopening: Promise<unknown> = Promise.resolve();
+  /** What became of the take that the lost input ended: it stays readable when the input is said to be back. */
+  private endedByInput: { said: string; shown: string } | null = null;
+  private sayOfInput(text: string): void {
+    const e = this.endedByInput;
+    if (!e || this.message !== e.shown) return void (this.message = text);
+    this.message = e.shown = `${e.said} ${text}`;
   }
 
   private get savedDevice(): { id: string | null; name: string | null } {
@@ -496,7 +528,7 @@ export class RecordSession {
   }
 
   /** Open the saved input (found by name if its id changed), else the default. True when an input is open. */
-  async openInput(): Promise<boolean> {
+  async openInput(again = false): Promise<boolean> {
     const r = this.app.settings.recording;
     this.inputError = null;
     let want = r.device;
@@ -511,11 +543,14 @@ export class RecordSession {
         missing = found.how === 'missing';
       }
     }
+    if (again && this.status !== 'idle' && this.status !== 'starting') return false;
     try {
       this.input = await this.backend.open(want, r.channel);
       this.fellBack = missing || (!!r.device && this.input.id !== this.app.settings.recording.device);
       if (this.fellBack) {
-        this.message = `${r.deviceName ? `“${r.deviceName}”` : 'The saved input'} isn’t connected, so ${this.input.name} is open. ${PRODUCT_NAME} switches back when it is plugged in.`;
+        this.sayOfInput(
+          `${r.deviceName ? `“${r.deviceName}”` : 'The saved input'} isn’t connected, so ${this.input.name} is open. ${PRODUCT_NAME} switches back when it is plugged in.`,
+        );
         this.scheduleReconnect(3000);
       }
       // Browsers only show device names once permission is granted, so list again now.
@@ -523,6 +558,7 @@ export class RecordSession {
       return true;
     } catch (e) {
       this.input = null;
+      this.level = { peak: 0, rms: 0 };
       const { kind, message } = parseRecorderError(e);
       this.inputFault = kind === 'other' ? inputFaultOf(e) : kind;
       this.inputError =
@@ -612,7 +648,10 @@ export class RecordSession {
     const id = cur && cur.source !== 'builtin' ? cur.id : null;
     // Opening another song ends the take first (App.open). Whatever else changed the song, the take is kept in its own.
     if (this.run && this.run.songId !== id) await this.endTake();
+    // A nudge that waits for the next one is stored before the takes are read again.
+    this.saveNow();
     const seq = ++this.loadSeq;
+    this.reading = false;
     if (id !== this.songId) {
       this.audio.clear();
       this.voices.clear();
@@ -625,14 +664,18 @@ export class RecordSession {
     if (this.open) this.arm();
     if (!id) return this.apply();
     try {
-      const read = this.backend.read(id, INDEX);
+      // What was changed last is in it.
+      const read = this.inTurn(id, () => this.backend.read(id, INDEX));
       this.indexRead = read;
+      this.reading = true;
       const bytes = await read;
       if (seq !== this.loadSeq) return;
+      this.reading = false;
       this.takes = parseTakes(bytes ? new TextDecoder().decode(bytes) : null);
       this.unread = false;
     } catch (e) {
       if (seq !== this.loadSeq) return;
+      this.reading = false;
       console.error('reading takes failed', e);
       this.takes = emptyTakes();
       this.unread = true;
@@ -684,12 +727,12 @@ export class RecordSession {
       return;
     }
     if (id !== this.songId) return;
-    const { file, upload } = mergeRemoteTakes(mine, list);
+    const { upload } = mergeRemoteTakes(mine, list);
     // Takes deleted by their owner: drop their audio here too.
     const gone = Object.values(this.takes.tracks)
       .flatMap((tt) => tt.takes)
       .filter((t) => t.shared && !this.remote.has(t.id));
-    await this.saveTakes(id, file);
+    await this.changeTakes(id, (now) => mergeRemoteTakes(now, list).file);
     for (const t of gone) {
       this.audio.delete(t.id);
       this.voices.delete(t.id);
@@ -878,11 +921,42 @@ export class RecordSession {
     return file;
   }
 
-  private async saveTakes(songId: string, file: TakesFile): Promise<void> {
-    if (songId === this.songId && this.unread) throw new Error('this song’s takes couldn’t be read');
-    if (songId === this.songId) this.takes = file;
-    this.pushChanges(songId, file);
-    await this.backend.write(songId, INDEX, new TextEncoder().encode(serializeTakes(file)));
+  /** The last thing done with each song's takes.json. */
+  private readonly turns = new Map<string, Promise<unknown>>();
+  /** Reading and writing a song's takes.json, one after the other in the order they were asked for. */
+  private inTurn<T>(songId: string, job: () => Promise<T>): Promise<T> {
+    const done = (this.turns.get(songId) ?? Promise.resolve()).then(job);
+    this.turns.set(
+      songId,
+      done.catch(() => {}),
+    );
+    return done;
+  }
+
+  private writeIndex(songId: string, file: TakesFile): Promise<void> {
+    return this.backend.write(songId, INDEX, new TextEncoder().encode(serializeTakes(file)));
+  }
+
+  /**
+   * Change a song's takes and store them. `change` gets them as they are at that moment and answers at once, so that nothing
+   * done meanwhile is lost: the open song's change at once, another's when its file has been read.
+   */
+  private async changeTakes(songId: string, change: (now: TakesFile) => TakesFile): Promise<void> {
+    if (songId === this.songId && this.reading) await this.indexRead.catch(() => {});
+    if (songId === this.songId && !this.unread) {
+      const file = (this.takes = change(this.takes));
+      this.pushChanges(songId, file);
+      return this.inTurn(songId, () => this.writeIndex(songId, file));
+    }
+    await this.inTurn(songId, async () => {
+      const file = change(await this.readTakes(songId));
+      if (songId === this.songId && this.unread) {
+        this.takes = file;
+        this.unread = false;
+      }
+      this.pushChanges(songId, file);
+      await this.writeIndex(songId, file);
+    });
   }
 
   /**
@@ -913,7 +987,8 @@ export class RecordSession {
     try {
       await this.backend.write(songId, take.file, encodeWav({ sampleRate: TAKE_RATE, channels: [samples] }));
       if (songId !== this.songId) return null;
-      await this.saveTakes(songId, addTake(await this.currentTakes(songId), this.keyOf(index), take));
+      const key = this.keyOf(index);
+      await this.changeTakes(songId, (now) => addTake(now, key, take));
     } catch (e) {
       this.message = `The take was not saved: ${errText(e)}`;
       return null;
@@ -938,7 +1013,8 @@ export class RecordSession {
 
   async choose(index: number, takeId: string | null): Promise<void> {
     if (!this.songId) return;
-    await this.saveTakes(this.songId, setActive(this.takes, this.keyOf(index), takeId));
+    const key = this.keyOf(index);
+    await this.changeTakes(this.songId, (now) => setActive(now, key, takeId));
     await this.loadActive();
   }
 
@@ -960,15 +1036,22 @@ export class RecordSession {
     const id = this.songId;
     clearTimeout(this.saveTimer);
     this.saveTimer = window.setTimeout(() => {
-      if (id && id === this.songId) void this.saveTakes(id, this.takes).catch((e) => (this.message = `Saving takes failed: ${errText(e)}`));
+      if (id && id === this.songId) this.saveNow();
     }, 400);
+  }
+  private saveNow(): void {
+    if (!this.saveTimer) return;
+    clearTimeout(this.saveTimer);
+    this.saveTimer = 0;
+    if (this.songId) void this.changeTakes(this.songId, (now) => now).catch((e) => (this.message = `Saving takes failed: ${errText(e)}`));
   }
 
   async rename(index: number, takeId: string, name: string): Promise<void> {
     if (!this.songId) return;
     const t = this.takesOf(index).find((x) => x.id === takeId);
     if (t && !this.mayChange(t)) return this.refuse(t);
-    await this.saveTakes(this.songId, renameTake(this.takes, this.keyOf(index), takeId, name));
+    const key = this.keyOf(index);
+    await this.changeTakes(this.songId, (now) => renameTake(now, key, takeId, name));
   }
 
   /**
@@ -991,18 +1074,22 @@ export class RecordSession {
         this.message = `Couldn’t delete ${t.name}: ${errText(e)}`;
         return;
       }
-      const { file } = removeTake(this.takes, key, takeId);
       this.remote.delete(t.id);
-      await this.saveTakes(id, file);
+      await this.changeTakes(id, (now) => removeTake(now, key, takeId).file);
       this.audio.delete(t.id);
       this.voices.delete(t.id);
       await this.backend.delete(id, t.file).catch(() => {});
       this.app.notify(`Deleted ${t.name} for everyone`);
       return this.loadActive();
     }
-    const { file, removed } = removeTake(this.takes, key, takeId);
+    const { removed } = removeTake(this.takes, key, takeId);
     if (!removed) return;
-    await this.saveTakes(id, file);
+    let activeAfter: string | null = null;
+    await this.changeTakes(id, (now) => {
+      const { file } = removeTake(now, key, takeId);
+      activeAfter = trackTakes(file, key).active;
+      return file;
+    });
     this.audio.delete(removed.id);
     this.voices.delete(removed.id);
     const gone: DeletedTake = {
@@ -1011,7 +1098,7 @@ export class RecordSession {
       take: removed,
       index: before.takes.indexOf(removed),
       wasActive: before.active === removed.id,
-      activeAfter: trackTakes(file, key).active,
+      activeAfter,
     };
     this.deleted.add(gone);
     this.app.notify(`Deleted ${removed.name}`, {
@@ -1027,9 +1114,9 @@ export class RecordSession {
     if (!this.deleted.delete(gone)) return;
     const { songId, key, take } = gone;
     try {
-      const current = await this.currentTakes(songId);
-      const reactivate = gone.wasActive && trackTakes(current, key).active === gone.activeAfter;
-      await this.saveTakes(songId, restoreTake(current, key, take, gone.index, reactivate));
+      await this.changeTakes(songId, (now) =>
+        restoreTake(now, key, take, gone.index, gone.wasActive && trackTakes(now, key).active === gone.activeAfter),
+      );
       if (songId === this.songId) await this.loadActive();
     } catch (e) {
       this.app.notify(`Couldn't restore ${take.name}: ${errText(e)}`);
@@ -1282,9 +1369,9 @@ export class RecordSession {
         this.message = `${take.name} is already on the grid (${matched}).`;
         return;
       }
-      this.takes = file;
+      const stored = this.changeTakes(id, () => file);
       this.apply();
-      await this.saveTakes(id, file);
+      await stored;
       this.alignUndo = { key, id: take.id, before, after };
       this.message = `Lined up ${take.name} with the tab: offset ${fmtMs(before)} → ${fmtMs(after)} (${matched}).`;
     } catch (e) {
@@ -1303,9 +1390,9 @@ export class RecordSession {
     const take = trackTakes(this.takes, u.key).takes.find((t) => t.id === u.id);
     if (!take) return;
     const file = setOffset(this.takes, u.key, u.id, u.before);
-    this.takes = file;
+    const stored = this.changeTakes(id, () => file);
     this.apply();
-    await this.saveTakes(id, file);
+    await stored;
     this.message = `${take.name}'s offset is back at ${fmtMs(u.before)}.`;
   }
 
@@ -1447,6 +1534,13 @@ export class RecordSession {
     return a && b ? { first: l.firstBar, last: l.lastBar, fromMs: a.startMs, toMs: b.endMs } : null;
   }
 
+  /** The input doesn't open: most often the browser's question about the microphone has no answer yet. */
+  get waitsFor(): string {
+    return this.app.inBrowser
+      ? 'Waiting for the microphone. Answer the browser’s question about it, beside the address.'
+      : 'Waiting for the input to open. If it takes long, pick another one in Tracks → Input → Change.';
+  }
+
   /** Why Record can't start now, or null. */
   get blocker(): string | null {
     return this.hindrance?.text ?? null;
@@ -1461,13 +1555,14 @@ export class RecordSession {
     if (!this.available)
       return {
         what: 'demo',
-        text: 'Demo songs can’t hold recordings. Record on a song of your own, or on a copy of this one: from its ⋮ menu in the library.',
+        text: DEMO_CANT,
       };
     if (this.unsaved) return { what: 'unsaved', text: 'Save, download or discard the take that is not saved yet first.' };
     if (app.soundFontFailed) return { what: 'sounds', text: app.soundsProblem.text };
     if (app.soundFontReady === false) return { what: 'busy', text: 'The sounds are still loading. Record again in a moment.' };
     if (this.armed < 0) return { what: 'track', text: 'This song has no track to record.' };
-    if (!this.input) return { what: this.opening ? 'busy' : 'input', text: this.inputError ?? 'No input is open.' };
+    if (!this.input)
+      return { what: this.opening ? 'busy' : 'input', text: this.inputError ?? (this.opening ? this.waitsFor : 'No input is open.') };
     if (app.editing) return { what: 'busy', text: 'Leave Edit mode to record.' };
     if (this.calibrating) return { what: 'busy', text: 'The timing test is running.' };
     return null;
@@ -1495,7 +1590,13 @@ export class RecordSession {
     // Wait until playback has really stopped. Right after a take, `app.playing` is still true until
     // the player reports the stop: playPause below would then pause instead of play, and that late
     // stop would end this run at once ("playback stopped too soon").
-    if (app.playing) await stopped(p, () => app.playing);
+    if (app.playing && !(await stopped(p, () => app.playing))) {
+      this.message = 'The song didn’t stop in time, so the take wasn’t started. Press Record again.';
+      this.status = 'idle';
+      return;
+    }
+    // The input is being opened again (it was lost): not while a take is recorded from it.
+    await this.reopening;
     const restore = { speed: app.speed };
     if (app.speed !== 1) app.setSpeed(1);
     app.suspendLoop(true);
@@ -1527,6 +1628,8 @@ export class RecordSession {
         takeId: newTakeId(),
         metaAt: 0,
         lost: null,
+        playedAt: null,
+        stuck: false,
         live: { track: this.armed, fromMs: range?.fromMs ?? playFromMs, toMs: range?.toMs ?? Infinity, levels: [] },
       };
       this.run = run;
@@ -1536,20 +1639,25 @@ export class RecordSession {
         // Only a stop of this run ends it: starting can report one first (a changed song's MIDI is
         // loaded right then, e.g. a bandmate's change), which is not playback stopping.
         p.onState.on(({ playing }) => {
-          if (playing) started = true;
-          else if (started && this.status === 'recording') void this.finish();
+          if (playing) {
+            if (!started) run.playedAt = performance.now();
+            started = true;
+          } else if (started && this.status === 'recording') void this.finish();
         }),
       );
       if (!this.backend.spools) void this.warnLowRoom();
       await this.backend.begin(run.takeId);
       begun = true;
       // The input can go, and the user can open another song or Edit, while all this is waited for.
-      const why = this.lostAtStart ?? (this.songId !== songId ? 'another song was opened.' : this.blocker);
+      const why =
+        this.lostAtStart ?? (this.songId !== songId ? 'another song was opened.' : app.playing ? 'the song was started.' : this.blocker);
       if (why) throw new Error(why);
       void this.writeSpoolMeta(run);
       this.status = 'recording';
       this.apply();
-      app.playPause(true);
+      run.playedAt = performance.now();
+      app.playTake();
+      this.watch(run);
     } catch (e) {
       this.message = `Couldn't start recording: ${errText(e)}`;
       const id = this.run?.takeId;
@@ -1557,6 +1665,53 @@ export class RecordSession {
       if (begun && id) await this.backend.spoolDiscard?.(id).catch(() => {});
       await this.cleanup();
     }
+  }
+
+  /** How often the watch looks. Its looks are counted, not the time: a busy or sleeping computer isn't a song that stands still. */
+  watchMs = 250;
+  /**
+   * The take is worth something only while the song goes on. When it hasn't begun a while after the count-in, the sound is
+   * woken and played once more; when that doesn't help, or it stands still later, the take ends and says so.
+   */
+  private watch(run: Run): void {
+    const patience = STILL_MS / 250;
+    const countIn = () => Math.ceil((this.app.player?.countInMs ?? 0) / 250);
+    let left = patience + countIn();
+    let seen = 0;
+    const timer = setInterval(() => {
+      const p = this.app.player;
+      const moved = run.anchor.seen;
+      // Before the song begins the sound can be woken at once: there is nothing yet that it could move.
+      if (!moved && p?.audioContext?.state === 'suspended') void p.audioContext.resume().catch(() => {});
+      if (moved !== seen) {
+        seen = moved;
+        left = patience;
+        return;
+      }
+      if (--left > 0) return;
+      if (!moved && !run.stuck) {
+        run.stuck = true;
+        // What was played so far has to be found again if the app goes now.
+        void this.writeSpoolMeta(run);
+        if (!this.app.playing) this.app.playTake();
+        // A slow player gets twice as long now.
+        left = 2 * patience + (this.app.playing ? 0 : countIn());
+        return;
+      }
+      run.lost = moved ? 'The song stood still, so the recording stopped there.' : 'The song didn’t start, so the recording was stopped.';
+      void this.finish();
+    }, this.watchMs);
+    run.unsub.push(() => clearInterval(timer));
+  }
+
+  /**
+   * The song never moved, but it should have by now, so something may have been played: where the song was to begin (host ms),
+   * after the count-in. Null: it is a take like any other, or it was ended before its first bar.
+   */
+  private supposedStart(run: Run): number | null {
+    if (run.anchor.count || run.playedAt === null) return null;
+    const at = run.playedAt + (this.app.player?.countInMs ?? 0);
+    return run.stuck || performance.now() - at > LATE_MS ? at : null;
   }
 
   private async syncClocks(): Promise<{ offset: number; rttMs: number }> {
@@ -1606,8 +1761,7 @@ export class RecordSession {
   }
 
   /** The run's offset and the song range it keeps, as finish() computes them. */
-  private runPlacement(run: Run): { offsetMs: number; keepFrom: number; keepTo: number } {
-    const punch = run.punch;
+  private runPlacement(run: Run, punch = run.punch): { offsetMs: number; keepFrom: number; keepTo: number } {
     const baseAudio = punch?.base ? this.audio.get(punch.base.id) : undefined;
     // Takes play at startMs + offset. A punch keeps the base take's offset (same input, same latency),
     // so the range to replace in the take's own time is the song range minus that offset.
@@ -1617,7 +1771,8 @@ export class RecordSession {
     return { offsetMs, keepFrom, keepTo };
   }
 
-  private runMapping(run: Run): RunMapping {
+  private runMapping(run: Run, supposed: number | null = null): RunMapping {
+    if (supposed !== null) return { clockOffset: run.clock.offset, ctxAnchor: supposed - run.playFromMs, outputMap: 0 };
     const fallback = median(run.hostMinusCtx) + (this.app.player?.outputLatencyMs ?? 0);
     return { clockOffset: run.clock.offset, ctxAnchor: run.anchor.anchor, outputMap: outputMap(run.outputSamples, fallback) };
   }
@@ -1626,11 +1781,12 @@ export class RecordSession {
    * Write where the take in progress belongs, and (once playback has run a little) how to place it,
    * next to its spool, so a crash leaves enough to recover it (docs/16#never-losing-a-take). `ended`: with what there is.
    */
-  private async writeSpoolMeta(run: Run, ended = false): Promise<void> {
+  private async writeSpoolMeta(run: Run, ended = false, supposed = this.supposedStart(run)): Promise<void> {
     const write = this.backend.spoolMeta;
     if (!write) return;
     run.metaAt = performance.now();
-    const p = this.runPlacement(run);
+    // Its bars are only a guess, so a punch-in keeps all of it.
+    const p = this.runPlacement(run, supposed === null ? run.punch : null);
     const meta: SpoolMeta = {
       v: 1,
       songId: run.songId,
@@ -1641,7 +1797,7 @@ export class RecordSession {
       keepFromMs: p.keepFrom,
       ...(Number.isFinite(p.keepTo) ? { keepToMs: p.keepTo } : {}),
       ...(run.device ? { device: run.device } : {}),
-      ...(run.anchor.count >= (ended ? 1 : MIN_EVENTS) ? { mapping: this.runMapping(run) } : {}),
+      ...(supposed !== null || run.anchor.count >= (ended ? 1 : MIN_EVENTS) ? { mapping: this.runMapping(run, supposed) } : {}),
     };
     await write.call(this.backend, run.takeId, JSON.stringify(meta)).catch((e) => console.warn('writing the spool placement failed', e));
   }
@@ -1674,13 +1830,17 @@ export class RecordSession {
     this.status = 'saving';
     let saved = false;
     let kept = false;
+    let got: { info: RecordingInfo; samples: ArrayBuffer } | null = null;
+    const supposed = this.supposedStart(run);
     try {
       const ended = this.backend.end();
-      // The sound stops at once, also when the recorder takes a moment to hand over the take.
-      void ended.catch(() => {}).then(() => this.stopPlaying(run, back));
-      const { info, samples } = await ended;
-      if (!run.anchor.count) {
-        // The song never moved, so nobody has played anything yet.
+      // The sound stops at once, also when the recorder takes a moment to hand over the take: but not in the middle of the
+      // player's own event, which this can come from.
+      queueMicrotask(() => this.stopPlaying(run, back));
+      got = await ended;
+      const { info, samples } = got;
+      if (!run.anchor.count && supposed === null) {
+        // It was ended before the song began, so nobody has played anything yet.
         saved = true;
         this.message = run.lost
           ? `${run.lost} That was before the first bar, so there is no take.`
@@ -1690,12 +1850,12 @@ export class RecordSession {
         return;
       }
       // If storing it fails, this is what it is recovered with.
-      await this.writeSpoolMeta(run, true);
-      const mapping = this.runMapping(run);
+      await this.writeSpoolMeta(run, true, supposed);
+      const mapping = this.runMapping(run, supposed);
       const { raw, gaps, gapMs } = rawRecording(info, samples);
-      const punch = run.punch;
+      const punch = supposed === null ? run.punch : null;
       const baseAudio = punch?.base ? this.audio.get(punch.base.id) : undefined;
-      const { offsetMs, keepFrom, keepTo } = this.runPlacement(run);
+      const { offsetMs, keepFrom, keepTo } = this.runPlacement(run, punch);
       const placed = placeRecording(raw, mapping, keepFrom, keepTo);
       if (!placed.samples.length && punch) {
         saved = true;
@@ -1721,13 +1881,10 @@ export class RecordSession {
       if (run.device) take.device = run.device;
       if (info.overruns > 0) take.overruns = info.overruns;
       try {
-        await this.keepTake(run.songId, run.key, take, clip.samples);
+        // One whose place is a guess doesn't take the place of the take that plays.
+        await this.keepTake(run.songId, run.key, take, clip.samples, supposed === null || !run.punch);
       } catch (e) {
-        // The desktop app has the take on disk already (spool.rs); a browser has only this copy.
-        if (!this.backend.spools) {
-          const songTitle = this.app.entries.find((s) => s.id === run.songId)?.title ?? 'Song';
-          this.unsaved = { songId: run.songId, songTitle, key: run.key, take: { ...take, name: 'Take' }, samples: clip.samples };
-        }
+        this.keepInMemory(run, take, clip.samples, e);
         throw e;
       }
       saved = kept = true;
@@ -1737,6 +1894,7 @@ export class RecordSession {
           ? `${take.name} saved: ${punch!.base!.name} with bars ${punch!.first + 1}–${punch!.last + 1} replaced.`
           : `${take.name} saved (${(take.durationMs / 1000).toFixed(1)} s).`,
       ];
+      if (supposed !== null) notes.push('The song stood still meanwhile, so check where the take begins.');
       if (peak(placed.samples) < SILENT_PEAK)
         notes.push(
           this.app.inBrowser
@@ -1750,6 +1908,7 @@ export class RecordSession {
       else if (info.overruns > 0) notes.push(`${info.overruns} samples were lost, so its timing after the gap is off.`);
       this.message = notes.join(' ');
     } catch (e) {
+      if (got && !saved && !this.unsaved) this.keepRaw(run, got, e);
       this.message = `${run.lost ? `${run.lost} ` : ''}The take was not saved: ${saveError(e)}${
         saved || !this.backend.spools
           ? ''
@@ -1757,22 +1916,52 @@ export class RecordSession {
       }`;
     } finally {
       if (saved) void this.backend.spoolDiscard?.(run.takeId).catch(() => {});
-      await this.cleanup();
+      const closed = this.cleanup();
       this.onEnded(kept);
+      await closed;
     }
   }
 
+  /** A take that couldn't be stored. The desktop app has it on disk already (spool.rs); a browser has only this copy. */
+  private keepInMemory(run: Run, take: Take, samples: Float32Array, why: unknown): void {
+    if (this.backend.spools) return;
+    const songTitle = this.app.entries.find((s) => s.id === run.songId)?.title ?? 'Song';
+    this.unsaved = { songId: run.songId, songTitle, key: run.key, take: { ...take, name: 'Take' }, samples, full: isFull(why) };
+  }
+
+  /** What the recorder gave, when making a take of it failed: all of it, from where the song was to begin. */
+  private keepRaw(run: Run, got: { info: RecordingInfo; samples: ArrayBuffer }, why: unknown): void {
+    if (this.backend.spools || !got.samples.byteLength) return;
+    const heard = f32FromBytes(got.samples);
+    const samples = got.info.sampleRate === TAKE_RATE ? heard : resample(heard, got.info.sampleRate, TAKE_RATE);
+    const take: Take = {
+      id: run.takeId,
+      name: '',
+      file: `${run.takeId}.wav`,
+      createdAt: new Date().toISOString(),
+      startMs: run.playFromMs,
+      offsetMs: 0,
+      durationMs: Math.round((samples.length / TAKE_RATE) * 1000),
+    };
+    this.keepInMemory(run, take, samples, why);
+  }
+
   /** Store a new take: its audio, then its entry in its own song's takes (the open song may be another). */
-  private async keepTake(songId: string, key: string, take: Take, samples: Float32Array): Promise<void> {
-    const base = await this.currentTakes(songId);
-    take.name = nextTakeName(base, key);
+  private async keepTake(songId: string, key: string, take: Take, samples: Float32Array, plays = true): Promise<void> {
+    // Its audio first: takes.json never names a file that isn't there. Not when the takes can't be read, so it could not be listed.
+    await this.currentTakes(songId);
     await this.backend.write(songId, take.file, encodeWav({ sampleRate: TAKE_RATE, channels: [samples] }));
+    let before: string | null = null;
     try {
-      await this.saveTakes(songId, addTake(base, key, take));
+      await this.changeTakes(songId, (now) => {
+        before = trackTakes(now, key).active;
+        take.name = nextTakeName(now, key);
+        return addTake(now, key, take, plays);
+      });
     } catch (e) {
       if (!this.backend.spools) {
         // Not listed and not stored: leave neither half behind.
-        if (songId === this.songId) this.takes = base;
+        if (songId === this.songId) this.takes = setActive(removeTake(this.takes, key, take.id).file, key, before);
         await this.backend.delete(songId, take.file).catch(() => {});
       }
       throw e;
@@ -1858,7 +2047,7 @@ export class RecordSession {
           const file = await this.currentTakes(meta.songId);
           const exists = Object.values(file.tracks).some((tt) => tt.takes.some((t) => t.id === meta.takeId));
           if (!exists) {
-            const take = await this.recoverOne(meta, await b.spoolRead(e.id), file);
+            const take = await this.recoverOne(meta, await b.spoolRead(e.id));
             if (take) {
               const title = this.app.entries.find((x) => x.id === meta.songId)?.title;
               found.push(`${take.name}${title && meta.songId !== this.songId ? ` in “${title}”` : ''}`);
@@ -1880,7 +2069,7 @@ export class RecordSession {
     return `Recovered a take that wasn’t saved last time: ${found.join(', ')}. Pick it in Tracks to hear it.`;
   }
 
-  private async recoverOne(meta: SpoolMeta, buf: ArrayBuffer, file: TakesFile): Promise<Take | null> {
+  private async recoverOne(meta: SpoolMeta, buf: ArrayBuffer): Promise<Take | null> {
     const sp = unpackSpool(buf);
     if (!sp.sampleRate || !sp.samples.length) return null;
     const info: RecordingInfo = {
@@ -1896,7 +2085,7 @@ export class RecordSession {
     if (!placed.samples.length) return null;
     const take: Take = {
       id: meta.takeId,
-      name: `${nextTakeName(file, meta.key)} (recovered)`,
+      name: '', // Numbered when it is added.
       file: `${meta.takeId}.wav`,
       createdAt: meta.createdAt,
       startMs: Math.round(placed.startMs * 100) / 100,
@@ -1906,32 +2095,35 @@ export class RecordSession {
     if (meta.device) take.device = meta.device;
     await this.backend.write(meta.songId, take.file, encodeWav({ sampleRate: TAKE_RATE, channels: [placed.samples] }));
     // Not made active: it may be cut short, so the take that plays stays the user's choice.
-    const next = addTake(file, meta.key, take, false);
+    await this.changeTakes(meta.songId, (now) => {
+      take.name = `${nextTakeName(now, meta.key)} (recovered)`;
+      return addTake(now, meta.key, take, false);
+    });
     if (meta.songId === this.songId) {
       this.audio.set(take.id, placed.samples);
-      await this.saveTakes(meta.songId, next);
       const shared = this.sharedSong(meta.songId);
       if (shared) void this.upload(meta.songId, shared, take);
       this.apply();
-    } else await this.backend.write(meta.songId, INDEX, new TextEncoder().encode(serializeTakes(next)));
+    }
     return take;
   }
 
   private async cleanup(): Promise<void> {
     const run = this.run;
     this.run = null;
-    this.status = 'idle';
-    if (!this.open) {
-      // The panel was hidden during the recording: close the input now.
-      this.open = true;
-      await this.setOpen(false);
-    }
     if (run) {
       for (const u of run.unsub) u();
       if (this.app.speed !== run.restore.speed && this.app.current?.id === run.songId) this.app.setSpeed(run.restore.speed);
     }
     this.app.suspendLoop(false);
+    // All of it is put back before the next take can begin.
+    this.status = 'idle';
     this.apply();
+    if (!this.open) {
+      // The panel was hidden during the recording: close the input now.
+      this.open = true;
+      await this.setOpen(false);
+    }
   }
 
   // ── Export (docs/16#export) ──────────────────────────────────────────
@@ -2114,9 +2306,11 @@ export class RecordSession {
 
 const fmtMs = (ms: number) => `${ms > 0 ? '+' : ''}${ms.toFixed(ms % 1 ? 1 : 0)} ms`;
 
+const isFull = (e: unknown) => (e as Error | null)?.name === 'QuotaExceededError';
+
 /** Why a take could not be stored. */
 function saveError(e: unknown): string {
-  return (e as Error | null)?.name === 'QuotaExceededError' ? 'the browser’s storage is full.' : errText(e);
+  return isFull(e) ? 'the browser’s storage is full.' : errText(e);
 }
 
 function errText(e: unknown): string {

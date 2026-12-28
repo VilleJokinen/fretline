@@ -195,14 +195,18 @@ Nothing that was played is ever dropped, however the take ends. `RecordSession.e
 
 | What you do | While counting in | While you play |
 |---|---|---|
-| Stop, `Shift+R`, Space | Stops. "Stopped before the first bar, so there is no take." | The take is saved |
+| Stop, `Shift+R`, Space, Play | Stops. "Stopped before the first bar, so there is no take." | The take is saved |
 | Back to the start, `Home` | The same, with the playhead where it was | The take is saved, and the playhead goes back to where the take began (for a punch-in where playback began), not to the start of the song |
 | `Esc` | Goes on. It closes a menu or pop-up that is open, else says how to stop | The same |
 | A jump (the ruler, the map, the tab) | The take begins there instead | The take is saved |
 | Another song, Songs, closing the window | Stops, with the message | The take is saved first. Going to the songs asks before that |
 | The input is lost | Stops, and says that it was before the first bar | The take is saved up to there |
 
-- Pressed while the take starts or is being saved, Back to the start and Record do nothing.
+- Pressed while the take starts or is being saved, Back to the start and Record do nothing. Play and Space do nothing while it starts: the take plays the song itself, with `App.playTake()`, which never pauses.
+- When the song that played doesn't stop within 3 seconds, the take isn't started, and the message says so.
+- **A song that stands still.** `RecordSession.watch()` looks four times a second. A sleeping `AudioContext` is woken at once during the count-in. When the song hasn't moved 2 seconds after it should have, it is played once more; when that doesn't help, or it stands still for 2 seconds later on, the take ends, is saved, and the message says what happened.
+- **Recorded, but the song never moved.** Only a stop during the count-in (or in the first half second after it) means "there is no take". Later, all of it is kept, placed from where the song was to begin, and the message says to check where it begins. A punch-in like that is saved whole and does not take the place of the take that plays.
+- When a lost input comes back, "Reconnected to …" is added to the message about the take, so that both can be read.
 - A take shorter than half a second counts too: whatever was heard of the song is kept.
 - A punch-in that ends before its bars began says "Nothing was played in bars 4–5, so there is no take." One that ends inside them has silence for the rest of them; the take it was made from stays as it is.
 - When saving fails, the take stays: on the desktop on disk ([Never losing a take](#never-losing-a-take)), in the browser in memory, with a notice that has *Save again* and *Download WAV*.

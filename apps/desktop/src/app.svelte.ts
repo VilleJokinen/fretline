@@ -170,7 +170,7 @@ import { PracticeRecorder, type Finalized } from './practice/recorder.ts';
 import { initialState, onPass, stepTiming, type Grade, type TrainerConfig, type TrainerState } from './practice/speedTrainer.ts';
 import { MemoryStats, StatsWriter, type StatsBackend } from './practice/stats.ts';
 import type { RecorderBackend } from './recording/backend.ts';
-import { isProblem } from './recording/messages.ts';
+import { DEMO_CANT, isProblem } from './recording/messages.ts';
 import { RecordSession } from './recording/session.svelte.ts';
 import type { BackingBackend } from './backing/backend.ts';
 import type { TracksView } from './components/tracks/tracks.svelte.ts';
@@ -1882,11 +1882,11 @@ export class App {
     if (await this.copyExample(title, song, true)) this.notify(`Editing a copy of ${title}; the demo stays as it was.`);
   }
 
-  /** Record on an example song: a copy in the library can hold takes. */
   /** The open demo as a song of the user's own: takes can be recorded on that. */
   async copyDemoToRecord(): Promise<void> {
     if (this.current?.source === 'builtin' && this.songData) await this.copyExampleToRecord(this.current.title, this.songData);
   }
+  /** Record on an example song: a copy in the library can hold takes. */
   private async copyExampleToRecord(title: string, song: Song): Promise<void> {
     if (await this.copyExample(title, song, false)) this.notify('Here’s a copy that can hold recordings. Press Record when you’re ready.');
   }
@@ -2563,28 +2563,33 @@ export class App {
     return msToTick(tl, this.clock.now());
   }
 
-  /** `take`: the session begins the playback of the take it records. */
-  playPause(take = false): void {
+  playPause(): void {
     const p = this.player;
     if (!p || !this.score) return;
     // The Play button waits for the sounds; Space would otherwise show "playing" in silence.
     if (this.soundFontFailed)
       return this.notify(this.soundsProblem.text, { label: this.soundsProblem.label, run: () => this.retrySounds() });
     if (!this.soundFontReady) return this.notify('The sounds are still loading. Try again in a moment.');
+    // The take that is on its way plays the song itself, and only it.
+    if (this.rec?.status === 'starting') return;
     // The first moment of a take: the player has not said yet that it plays, and Play would start it once more.
-    if (!take && !this.playing && this.rec?.status === 'recording') return void this.rec.finish();
-    if (this.playing) {
-      p.pause();
-    } else {
-      p.settle();
-      const c = this.editing ? this.editCaret : null;
-      const from = c ? p.beatTick(this.editTrack, c.bar, c.beat) : null;
-      if (from !== null) p.seekTick(from);
-      // alphaTab reports a seek one tick late: starting where Stop went back to is not a new start.
-      const at = p.tickPosition;
-      if (Math.abs(at - this.playStartTick) > 2) this.playStartTick = at;
-      p.play();
-    }
+    if (!this.playing && this.rec?.status === 'recording') return void this.rec.finish();
+    if (this.playing) p.pause();
+    else this.play(p);
+  }
+  private play(p: AlphaTabPlayer): void {
+    p.settle();
+    const c = this.editing ? this.editCaret : null;
+    const from = c ? p.beatTick(this.editTrack, c.bar, c.beat) : null;
+    if (from !== null) p.seekTick(from);
+    // alphaTab reports a seek one tick late: starting where Stop went back to is not a new start.
+    const at = p.tickPosition;
+    if (Math.abs(at - this.playStartTick) > 2) this.playStartTick = at;
+    p.play();
+  }
+  /** The song for the take that is recorded: this never pauses, whatever the player last said. */
+  playTake(): void {
+    if (this.player) this.play(this.player);
   }
 
   stop(): void {
@@ -3855,7 +3860,7 @@ export class App {
    */
   async toggleRecording(): Promise<void> {
     // Pressed again while the input opens (the browser may be asking for the microphone): the first press counts.
-    if (this.recordAsked) return;
+    if (this.recordAsked) return this.rec?.opening ? this.notify(this.rec.waitsFor) : undefined;
     this.recordAsked = true;
     try {
       await this.startOrStopTake();
@@ -3877,7 +3882,7 @@ export class App {
     }
     if (rec.status !== 'idle') return;
     if (this.current?.source === 'builtin' && this.songData)
-      return this.notify('Demo songs can’t hold recordings. Record on a copy of this one, or on a song of your own.', {
+      return this.notify(DEMO_CANT, {
         label: 'Make a copy',
         run: () => void this.copyDemoToRecord(),
       });
