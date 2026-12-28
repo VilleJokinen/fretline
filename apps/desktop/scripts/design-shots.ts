@@ -332,20 +332,25 @@ add(
   }),
 );
 // As in the target of Edit: the caret on the 5 of the D string in bar 4. With the drums, a keys track and an empty song.
-const write = (track: number, code = '') => async (page: Page) => {
-  await app(page, `a.setMode('edit', ${track});`);
-  await page.waitForTimeout(800);
-  await app(page, `a.editor.caret = { ...a.editor.caret, bar: 3, beat: 4, string: ${track ? 11 : 4} }; a.runEdit({ kind: 'move', move: 'prevBeat' }); ${code}`);
-  await page.locator('.edit-toolbar').waitFor();
-  await page.waitForTimeout(400);
-};
+const write =
+  (track: number, code = '') =>
+  async (page: Page) => {
+    await app(page, `a.setMode('edit', ${track});`);
+    await page.waitForTimeout(800);
+    await app(
+      page,
+      `a.editor.caret = { ...a.editor.caret, bar: 3, beat: 4, string: ${track ? 11 : 4} }; a.runEdit({ kind: 'move', move: 'prevBeat' }); ${code}`,
+    );
+    await page.locator('.edit-toolbar').waitFor();
+    await page.waitForTimeout(400);
+  };
 const more = async (page: Page) => {
   await write(0)(page);
   await page.getByRole('button', { name: 'More', exact: true }).click();
 };
 const TABLET: BrowserContextOptions = { viewport: { width: 768, height: 1024 } };
 const NARROW: BrowserContextOptions = { viewport: { width: 600, height: 800 } };
-const drums = (page: Page) => app<number>(page, "return a.mixer.findIndex((t) => /drum/i.test(t.name));").then((i) => write(i)(page));
+const drums = (page: Page) => app<number>(page, 'return a.mixer.findIndex((t) => /drum/i.test(t.name));').then((i) => write(i)(page));
 add('08b-edit', then(write(0)));
 add('08b-edit-light', then(write(0), { options: LIGHT }));
 add('08b-edit-small', then(write(0), { options: SMALL }));
@@ -367,7 +372,10 @@ add(
   }),
 );
 const emptySong = async (page: Page) => {
-  await app(page, "await a.createSong({ title: 'Untitled', kind: 'guitar', tuning: ['E4', 'B3', 'G3', 'D3', 'A2', 'E2'], tempo: 120, timeSignature: [4, 4], bars: 8 });");
+  await app(
+    page,
+    "await a.createSong({ title: 'Untitled', kind: 'guitar', tuning: ['E4', 'B3', 'G3', 'D3', 'A2', 'E2'], tempo: 120, timeSignature: [4, 4], bars: 8 });",
+  );
   await page.locator('.edit-hint').waitFor();
 };
 add('08b-empty', then(emptySong));

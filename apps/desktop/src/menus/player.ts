@@ -63,7 +63,10 @@ export function editMenu(h: {
       as: 'one',
       icon: t.kind,
       label: t.name,
-      note: [t.tuning, h.editing === t.index ? 'editing' : h.editing === null && h.last === t.index && 'last edited'].filter(Boolean).join(' · ') || undefined,
+      note:
+        [t.tuning, h.editing === t.index ? 'editing' : h.editing === null && h.last === t.index && 'last edited']
+          .filter(Boolean)
+          .join(' · ') || undefined,
       checked: h.editing === t.index,
       run: () => h.edit(t.index),
     })),

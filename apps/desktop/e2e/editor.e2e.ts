@@ -1,6 +1,6 @@
 // Tab editor preview (ADR-0009): Edit mode, caret, keyboard entry, click to place, undo.
 import { expect, test, type Page } from '@playwright/test';
-import { editTrack, toPlay } from './modes.ts';
+import { editTrack, pickMore, toPlay } from './modes.ts';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as songs from './songs.ts';
@@ -9,6 +9,8 @@ const FIXTURE = join(import.meta.dirname, '../../../packages/fixtures/valid/riff
 
 const editSong = (page: Page) => page.evaluate(() => (window as any).fretline.editor?.song ?? null);
 const caret = (page: Page) => page.evaluate(() => (window as any).fretline.editCaret);
+/** Where the caret is, as the dock says it. */
+const says = (page: Page) => page.locator('.at-caret b');
 
 async function importAndEdit(page: Page) {
   const errors: string[] = [];
@@ -181,15 +183,16 @@ test('closing the window saves edits still waiting for the autosave', async ({ p
   expect(Date.now() - t0).toBeLessThan(1200);
 });
 
-test('toolbar: buttons edit the beat under the caret, the status line follows', async ({ page }) => {
+test('toolbar: buttons edit the beat under the caret, the dock says where the caret is', async ({ page }) => {
   const errors = await importAndEdit(page);
   const bar = page.getByRole('toolbar', { name: 'Tab editor' });
   await expect(bar).toBeVisible();
-  await expect(bar.getByText('Bar 1', { exact: true })).toBeVisible();
+  await expect(says(page)).toHaveText('D# string, empty');
+  await expect(bar.locator('[aria-live]')).toHaveText('Bar 1, beat 1 of 7, string 1, empty');
 
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('5');
-  await expect(bar.getByText('Fret 5', { exact: true })).toBeVisible();
+  await expect(says(page)).toHaveText('A# string, fret 5');
   await bar.getByRole('button', { name: 'Palm mute' }).click();
   await expect(bar.getByRole('button', { name: 'Palm mute' })).toHaveAttribute('aria-pressed', 'true');
   const firstBeat = (s: any) => s.sections[0].bars[0].tracks.gtr.beats[0];
@@ -201,7 +204,7 @@ test('toolbar: buttons edit the beat under the caret, the status line follows', 
 
   // Keys keep working after a toolbar click (the buttons don't take focus).
   await page.keyboard.press('ArrowRight');
-  await expect(bar.getByText('Beat 2/')).toBeVisible();
+  await expect(bar.locator('[aria-live]')).toHaveText(/^Bar 1, beat 2 of /);
 
   await bar.getByRole('button', { name: 'Undo' }).click();
   expect(firstBeat(await editSong(page)).d).toBe(8);
@@ -284,10 +287,13 @@ test('history: undo Claude’s change from the toast, restore an older version f
   expect(errors).toEqual([]);
 });
 
-test('inspector sets beat properties; the status line lists warnings and jumps to them', async ({ page }) => {
+test('inspector sets beat properties; the top bar lists what is to fix and jumps to it', async ({ page }) => {
   const errors = await importAndEdit(page);
   const firstBeat = (s: any) => s.sections[0].bars[0].tracks.gtr.beats[0];
-  await expect(page.getByRole('button', { name: '✓ No warnings' })).toBeVisible();
+  const saved = page.locator('.topbar').getByText('Saved', { exact: true });
+  const fix = page.getByRole('button', { name: /things? to fix$/ });
+  await expect(saved).toBeVisible();
+  await expect(fix).toHaveCount(0);
 
   // Enter opens the inspector; the chord field commits on Enter and hands the keys back.
   await page.keyboard.press('Enter');
@@ -311,16 +317,22 @@ test('inspector sets beat properties; the status line lists warnings and jumps t
   await page.waitForTimeout(700); // past the two-digit window
   await page.keyboard.press('1');
   await page.keyboard.press('2');
-  const warn = page.getByRole('button', { name: /⚠ 1 warning/ });
-  await expect(warn).toBeVisible();
+  // The chord symbol there doesn't fit the new notes either.
+  await expect(fix).toHaveText('2 things to fix');
   await page.keyboard.press('Control+ArrowLeft');
   expect((await caret(page)).bar).toBe(0);
-  await warn.click();
+  await fix.click();
   await page
-    .getByRole('list', { name: 'Warnings' })
+    .getByRole('dialog', { name: '2 things to fix' })
     .getByRole('button', { name: /Stretch of 10 frets/ })
     .click();
   expect((await caret(page)).bar).toBe(1);
+  // The keys go on there; with the stretch gone the song is only saved.
+  await expect(page.locator('#score')).toBeFocused();
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  await expect(fix).toHaveCount(0);
+  await expect(saved).toBeVisible({ timeout: 5_000 });
   expect(errors).toEqual([]);
 });
 
@@ -411,7 +423,7 @@ test('the saved file is compact: beats split by an edit merge back into times', 
 test('tracks: add a bass and type on it, switch back, retune, remove; mixer follows', async ({ page }) => {
   const errors = await importAndEdit(page);
   const song = async () => await editSong(page);
-  await page.getByRole('toolbar', { name: 'Tab editor' }).getByRole('button', { name: 'Track setup' }).click();
+  await pickMore(page, 'Tracks and tuning');
   const dlg = page.getByRole('dialog', { name: 'Track setup' });
   await dlg.getByRole('button', { name: 'Add bass' }).click();
   expect((await song()).tracks.map((t: any) => t.id)).toEqual(['gtr', 'bass', 'drums', 'bass-2']);
@@ -425,7 +437,7 @@ test('tracks: add a bass and type on it, switch back, retune, remove; mixer foll
   expect((await song()).sections[0].bars[0].tracks['bass-2'].beats[0].notes).toEqual([{ s: 2, f: 3 }]);
 
   await editTrack(page, 'Rhythm Guitar');
-  await page.getByRole('toolbar', { name: 'Tab editor' }).getByRole('button', { name: 'Track setup' }).click();
+  await pickMore(page, 'Tracks and tuning');
   expect((await caret(page)).trackId).toBe('gtr');
   // Keep the frets: the tab stays the same, the tuning name follows.
   await dlg.getByLabel('Keep the frets').check();
@@ -447,7 +459,7 @@ test('selection: Shift+arrows highlight beats, Ctrl+C/Ctrl+V copy them to the ne
   await page.keyboard.press('Shift+ArrowRight');
   await page.keyboard.press('Shift+ArrowRight');
   await expect(page.locator('.selection')).toHaveCount(1);
-  await expect(page.locator('.edit-toolbar, .status').getByText('3 beats selected')).toBeVisible();
+  await expect(says(page)).toHaveText('3 beats selected');
   const copied = bar(await editSong(page), 0).slice(0, 3);
   await page.keyboard.press('Control+c');
   await page.keyboard.press('Control+ArrowRight'); // bar 2, drops the selection
@@ -514,7 +526,7 @@ test('drums: switch to the drum track, put hits on lanes with keys and clicks, a
   await editTrack(page, 'Drums');
   expect(await caret(page)).toMatchObject({ trackId: 'drums', string: 11 }); // snare lane
   await expect(page.locator('.caret')).toBeVisible();
-  await expect(toolbar.getByText('Snare', { exact: true })).toBeVisible();
+  await expect(says(page)).toHaveText(/^Snare/);
   await expect(toolbar.getByRole('button', { name: 'Bend' })).toHaveCount(0);
 
   // Beat 2 (an 8th of hi-hat): add a snare with X, then a crash a few lanes up with a digit.
@@ -525,7 +537,7 @@ test('drums: switch to the drum track, put hits on lanes with keys and clicks, a
     [...before[1].drums, 'snare'].sort((a: string, b: string) => LANES.indexOf(a) - LANES.indexOf(b)),
   );
   for (let i = 0; i < 9; i++) await page.keyboard.press('ArrowUp'); // snare → crash
-  await expect(toolbar.getByText('Crash', { exact: true })).toBeVisible();
+  await expect(says(page)).toHaveText('Crash, empty');
   await page.keyboard.press('5');
   expect((await drumBeats())[1].drums).toContain('crash');
   await page.keyboard.press('a');
@@ -542,7 +554,7 @@ test('drums: switch to the drum track, put hits on lanes with keys and clicks, a
   const host = (await page.locator('.host').boundingBox())!;
   await page.mouse.click(host.x + target.x + target.w / 2, host.y + target.y);
   expect(await caret(page)).toMatchObject({ trackId: 'drums', bar: 0, beat: 3, string: 16 });
-  await expect(toolbar.getByText(/^Kick/)).toBeVisible();
+  await expect(says(page)).toHaveText(/^Kick/);
 
   await page.keyboard.press('Control+z');
   await page.keyboard.press('Control+z');
@@ -573,15 +585,14 @@ const LANES = [
 
 test('keys: add a keys track, play notes on rows, transpose, click a staff position, undo', async ({ page }) => {
   const errors = await importAndEdit(page);
-  const toolbar = page.getByRole('toolbar', { name: 'Tab editor' });
-  await toolbar.getByRole('button', { name: 'Track setup' }).click();
+  await pickMore(page, 'Tracks and tuning');
   const dlg = page.getByRole('dialog', { name: 'Track setup' });
   await dlg.getByRole('button', { name: 'Add keys' }).click();
   await dlg.getByRole('button', { name: 'Done' }).click();
   const row = (midi: number) => 109 - midi;
   expect(await caret(page)).toMatchObject({ trackId: 'keys', string: row(60) }); // middle C
   await expect(page.locator('.caret')).toBeVisible();
-  await expect(toolbar.getByText('C4', { exact: true })).toBeVisible();
+  await expect(says(page)).toHaveText('C4, empty');
   const pitches = async () => (await editSong(page)).sections[0].bars[0].tracks.keys.beats[0].pitches;
 
   await page.keyboard.press('x');
@@ -590,7 +601,7 @@ test('keys: add a keys track, play notes on rows, transpose, click a staff posit
   expect(await pitches()).toEqual(['C4', 'E4']);
   await page.keyboard.press('Control+ArrowUp'); // E4 → F4, the caret follows
   expect(await pitches()).toEqual(['C4', 'F4']);
-  await expect(toolbar.getByText('F4 ●')).toBeVisible();
+  await expect(says(page)).toHaveText('F4, on');
 
   // A click on G4's staff position (the second line from the bottom) picks that row.
   await drawn(page);
@@ -612,7 +623,7 @@ test('song info: edit title, artist, description, tempo and time signature; undo
   const errors = await importAndEdit(page);
   const song = async () => await editSong(page);
   const startMeter = (await song()).timeSignature;
-  await page.getByRole('toolbar', { name: 'Tab editor' }).getByRole('button', { name: 'Info' }).click();
+  await pickMore(page, 'Song info');
   const dlg = page.getByRole('dialog', { name: 'Song info' });
   await dlg.getByLabel('Artist').fill('The Testers');
   await dlg.getByLabel('Description').fill('Drop C# riff.\nPlay it loud.');
@@ -641,7 +652,7 @@ test('song info: edit title, artist, description, tempo and time signature; undo
 test('tracks: custom tuning with per-string pitches', async ({ page }) => {
   const errors = await importAndEdit(page);
   const song = async () => await editSong(page);
-  await page.getByRole('toolbar', { name: 'Tab editor' }).getByRole('button', { name: 'Track setup' }).click();
+  await pickMore(page, 'Tracks and tuning');
   const dlg = page.getByRole('dialog', { name: 'Track setup' });
   const gtr = (await song()).tracks[0];
   await dlg.getByLabel(`${gtr.name} tuning`).selectOption('__custom');
@@ -665,10 +676,13 @@ test('Harmonize writes a 3rd above on a new track, then Undo takes it back', asy
   const tracks = async () => (await editSong(page)).tracks.length as number;
   const n = await tracks();
 
-  // Off by default: no button.
-  await expect(page.getByRole('button', { name: 'Harmonize', exact: true })).toHaveCount(0);
+  // Off by default: not there.
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await expect(page.getByRole('menuitem', { name: 'Song info' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Harmonize' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
   await page.evaluate(() => (window as any).fretline.updateSettings((s: any) => (s.display.harmonize = true)));
-  await page.getByRole('button', { name: 'Harmonize', exact: true }).click();
+  await pickMore(page, 'Harmonize');
 
   const dialog = page.getByRole('dialog', { name: 'Harmonize' });
   await expect(dialog).toBeVisible();
@@ -676,11 +690,11 @@ test('Harmonize writes a 3rd above on a new track, then Undo takes it back', asy
   await expect(dialog).toBeHidden();
   expect(await tracks()).toBe(n + 1);
 
-  const strip = page.locator('.harmony-strip');
-  await expect(strip).toContainText('Harmony written to');
-  await strip.getByRole('button', { name: 'Undo' }).click();
+  const toast = page.locator('.toast');
+  await expect(toast).toContainText('Harmony written to');
+  await toast.getByRole('button', { name: 'Undo' }).click();
   expect(await tracks()).toBe(n);
-  await expect(strip).toHaveCount(0);
+  await expect(toast).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

@@ -154,7 +154,7 @@ test('M1: Ctrl+PageDown cycles tracks, leaving and coming back keeps the caret a
   expect(errors).toEqual([]);
 });
 
-test('M1: Only this track solos the edited track while editing, and ends with Edit', async ({ page }) => {
+test('M1: Solo track solos the edited track while editing, and ends with Edit', async ({ page }) => {
   const errors = await open(page);
   await app(page, (a) => {
     const p = a.player;
@@ -163,8 +163,9 @@ test('M1: Only this track solos the edited track while editing, and ends with Ed
     p.setSolo = (i: number, on: boolean) => (((window as any).__solo[i] = on), orig(i, on));
   });
   await editTrack(page, 'Bass');
-  const toolbar = page.getByRole('toolbar', { name: 'Tab editor' });
-  await toolbar.getByLabel('Only this track').check();
+  const solo = page.locator('.transport').getByRole('button', { name: 'Solo track' });
+  await solo.click();
+  await expect(solo).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(() => app(page, () => ({ ...(window as any).__solo }))).toEqual({ 0: false, 1: true, 2: false });
   await page.keyboard.press('Control+PageDown');
   await expect.poll(() => app(page, () => ({ ...(window as any).__solo }))).toEqual({ 0: false, 1: false, 2: true });

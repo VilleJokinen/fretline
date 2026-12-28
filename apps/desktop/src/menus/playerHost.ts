@@ -33,7 +33,12 @@ export function partItems(app: App): MenuItem[] {
 export function editItems(app: App): MenuItem[] {
   const song = app.editSong ?? app.songData;
   return editMenu({
-    tracks: app.mixer.map((t) => ({ index: t.index, name: song?.tracks[t.index]?.name ?? t.name, kind: partKind(t, song), tuning: tuningOf(app.player, t) })),
+    tracks: app.mixer.map((t) => ({
+      index: t.index,
+      name: song?.tracks[t.index]?.name ?? t.name,
+      kind: partKind(t, song),
+      tuning: tuningOf(app.player, t),
+    })),
     editing: app.editing ? app.editTrack : null,
     last: app.lastEditedTrack,
     blocker: app.editing ? undefined : app.whyNotEdit(),
@@ -52,7 +57,14 @@ export function moreHost(app: App, ...tools: Tool[][]): Parameters<typeof editMo
   const kind = app.editInfo?.drums ? 'drums' : app.editInfo?.keys ? 'keys' : 'strings';
   return {
     tools: tools.map((group) =>
-      group.map((t) => ({ word: t.word, keys: t.keys, on: t.on, off: t.off, opens: t.run.kind === 'bendPicker', run: () => app.runEdit(t.run) })),
+      group.map((t) => ({
+        word: t.word,
+        keys: t.keys,
+        on: t.on,
+        off: t.off,
+        opens: t.run.kind === 'bendPicker',
+        run: () => app.runEdit(t.run),
+      })),
     ),
     harmonize: app.settings.display.harmonize && kind === 'strings',
     notes: app.current?.source === 'shared' ? app.shared.openNotes.length : undefined,

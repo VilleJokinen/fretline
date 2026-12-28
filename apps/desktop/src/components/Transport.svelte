@@ -218,7 +218,7 @@
     .writing .end {
       flex: 1 1 0;
     }
-    .writing .end :global(.caret) {
+    .writing .end :global(.at-caret) {
       margin-right: auto;
       align-items: flex-start;
     }

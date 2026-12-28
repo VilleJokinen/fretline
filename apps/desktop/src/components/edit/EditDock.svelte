@@ -25,7 +25,7 @@
 </script>
 
 <Tooltip text={app.editInsert ? 'Let typing replace notes' : 'Let typing insert notes'} keys={mode.keys}>
-  <button class="ghost caret" onmousedown={keep} onclick={() => app.runEdit({ kind: 'insertMode' })}><b>{at}</b><span>{typing}</span></button>
+  <button class="ghost at-caret" onmousedown={keep} onclick={() => app.runEdit({ kind: 'insertMode' })}><b>{at}</b><span>{typing}</span></button>
 </Tooltip>
 <div class="tiles">
   <Tile icon={HandTap} on={app.settings.practice.countIn} onmousedown={keep} onclick={() => app.toggleCountIn()} tip="Count-in" keys={keyLabel(app, 'countIn')}>Count-in</Tile>
@@ -39,7 +39,7 @@
 </div>
 
 <style>
-  .caret {
+  .at-caret {
     display: flex;
     flex: 0 1 auto;
     flex-direction: column;
@@ -53,7 +53,7 @@
     line-height: 1.3;
     white-space: nowrap;
   }
-  .caret > * {
+  .at-caret > * {
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;

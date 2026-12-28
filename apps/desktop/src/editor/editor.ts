@@ -325,7 +325,10 @@ export class EditorSession {
     if (cmd.kind !== 'digit') this.digit = null;
     // A chord: notes typed on one beat, moving between strings, don't insert a beat each.
     const sameBeat =
-      cmd.kind === 'digit' || cmd.kind === 'dead' || cmd.kind === 'drumAt' || (cmd.kind === 'move' && (cmd.move === 'stringUp' || cmd.move === 'stringDown'));
+      cmd.kind === 'digit' ||
+      cmd.kind === 'dead' ||
+      cmd.kind === 'drumAt' ||
+      (cmd.kind === 'move' && (cmd.move === 'stringUp' || cmd.move === 'stringDown'));
     if (!sameBeat) this.lastEntry = null;
     try {
       return this.exec(cmd, now);

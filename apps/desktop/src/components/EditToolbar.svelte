@@ -129,7 +129,8 @@
   .group :global(.fold) {
     flex: 1 1 64px;
     width: auto;
-    min-width: 64px;
+    /* The long words take a little from the short ones. */
+    min-width: max-content;
     max-width: 73px;
   }
   .end :global(.always) {
