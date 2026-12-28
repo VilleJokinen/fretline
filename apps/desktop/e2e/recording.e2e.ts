@@ -664,7 +664,7 @@ test('right-click menus: take (rename, nudge, delete) and track (mute, solo)', a
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect.poll(() => takeCount(page)).toBe(1);
 
-  // Track rows in Play's mix popover.
+  // Track rows in Mix.
   await toPlay(page);
   await page.getByRole('button', { name: /^Mix/ }).first().click();
   await page.locator('.trk .name').first().click({ button: 'right' });

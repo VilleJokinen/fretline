@@ -9,7 +9,7 @@ Status: built behind `PRO_GATING_ENABLED = false` (`apps/desktop/src/account/pro
 | Recording and takes (Record, Shift+R) | Player, import, loop, speed trainer, count-in |
 | Transcribe a take to tab | Tab editor |
 | WAV export of the mix and stems | Claude connection (MCP), except the stats tool |
-| Practice history and stats (the stats panel) | Daily goal and streak in the library |
+| Practice history and stats (Progress) | Daily goal and streak in the library |
 | Exercises from practice stats (`get_practice_stats`, the `from_practice_stats` prompt) | Playing, exporting and deleting existing takes; exporting any song as Guitar Pro, MIDI, alphaTex or its own file |
 | Cloud backup of personal songs (`account/backup.svelte.ts`; the server checks Bands, not Pro, separately from the launch switch) | |
 
@@ -25,7 +25,7 @@ Pro is read from the account's signed entitlement certificate (docs/28 §5): `ap
 ## How it is wired
 
 - `proLocked(gating, pro)` in `pro.ts` is the one rule. `App.proGating` starts as the constant; tests set it.
-- `App.requirePro(feature)` returns true or opens the prompt. It guards `toggleRecording`, `RecordSession.start`, `RecordSession.transcribe` and `RecordSession.exportWav`. The stats panel shows a Pro card instead of the numbers.
+- `App.requirePro(feature)` returns true or opens the prompt. It guards `toggleRecording`, `RecordSession.start`, `RecordSession.transcribe` and `RecordSession.exportWav`. Progress shows a way to Pro instead of the numbers.
 - The heartbeat (`runtime/app.json`) carries `plan: { gated, pro }`. The MCP server reads it, even when stale, and `get_practice_stats` answers with an upgrade note when `gated && !pro`. No heartbeat, or one from an older app: not gated.
 
 ## Buying and managing (Settings → Account)

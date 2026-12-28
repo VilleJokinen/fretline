@@ -10,6 +10,7 @@
     step = 1,
     normal,
     text = String,
+    said = text,
     mid = false,
     onchange,
     ...rest
@@ -20,8 +21,10 @@
     max?: number;
     step?: number | 'any';
     normal?: number;
-    /** The number as it is shown and read out: "70 %", "C", "off". */
+    /** The number as it is shown and read out: "70 %", "off". */
     text?: (value: number) => string;
+    /** As it is read out, where that isn't enough: "centre" for "C". */
+    said?: (value: number) => string;
     /** It rests in the middle, like pan: the line is not filled. */
     mid?: boolean;
     /** On every step, not only when the knob is let go. */
@@ -44,7 +47,7 @@
     {step}
     {value}
     aria-label={label}
-    aria-valuetext={text(value)}
+    aria-valuetext={said(value)}
     oninput={(e) => set(e.currentTarget.valueAsNumber)}
     ondblclick={() => normal !== undefined && set(normal)}
   /><span class="number" aria-hidden="true">{text(value)}</span>

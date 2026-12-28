@@ -162,6 +162,7 @@ import { actionFor, buildKeymap, type Action, type Keymap } from './shortcuts/sh
 import { partColors } from './theme/partColor.ts';
 import { applyThemeCss, fontReady, rememberThemeChoice, resolveTheme } from './theme/theme.ts';
 import { trainerConfig, type SongPractice } from './practice/config.ts';
+import { lately, type Lately } from './practice/furthest.ts';
 import { passRange, WHOLE_SONG } from './practice/range.ts';
 import { PracticeRecorder, type Finalized } from './practice/recorder.ts';
 import { initialState, onPass, stepTiming, type Grade, type TrainerConfig, type TrainerState } from './practice/speedTrainer.ts';
@@ -450,13 +451,13 @@ export class App {
   updateProgress = $state<UpdateProgress | null>(null);
   updateError = $state<string | null>(null);
 
+  /** The side panel that is open, if any: the one place that says so (docs/07). Only on a song, and not in Focus. */
+  panel = $state<SidePanel | null>(null);
+
   // Practice (docs/08): mirrors of the recorder and trainer for the UI.
-  statsOpen = $state(false);
   /** A phone's list of the open song's takes (TakesDialog.svelte). */
   takesOpen = $state(false);
-  /** The Mix popover (mute, solo, volume, my part) above the dock. */
-  tracksOpen = $state(false);
-  /** Bumped after every stats write, so the stats panel re-reads. */
+  /** Bumped after every stats write, so what shows them re-reads. */
   statsVersion = $state(0);
   /** Bumped by each graded pass. */
   gradedVersion = $state(0);
@@ -670,13 +671,30 @@ export class App {
       this.contextMenu.close(false);
       this.dockPop = null;
       this.waitingFor = null;
-      this.editMenuAsked = this.tracksOpen = this.statsOpen = this.takesOpen = this.shared.bandOpen = false;
+      this.closePanel();
+      this.editMenuAsked = this.takesOpen = false;
       if (this.toast && this.toast === this.yieldingToast) this.dismissToast();
     }
     this.toPlay = null;
     // The band may have been left meanwhile.
     this.page = page === 'band' && !this.shared.rooms.some((b) => b.room === this.bandRoom) ? 'home' : page;
     this.place = this.page;
+  }
+
+  /** Open a side panel, in place of the one that is open. */
+  openPanel(panel: SidePanel): void {
+    if (this.practiceMode) this.togglePracticeMode();
+    this.panel = panel;
+  }
+  closePanel(): void {
+    this.panel = null;
+    this.shared.notesFocus = null;
+    this.shared.notesCompose = false;
+  }
+  /** Its button and its key: the same again closes it. In Focus there is no place for one. */
+  togglePanel(panel: SidePanel): void {
+    if (this.panel === panel) this.closePanel();
+    else if (!this.practiceMode && (panel !== 'mix' || this.mixer.length)) this.openPanel(panel);
   }
 
   showBand(room: string): void {
@@ -1817,6 +1835,14 @@ export class App {
     if (await this.copyExample(title, song, false)) this.notify('Here’s a copy that can hold recordings. Press Record when you’re ready.');
   }
 
+  /** Progress on an example song: a copy in the library keeps its practice. */
+  async copyExampleToKeep(): Promise<void> {
+    const demo = this.current;
+    if (demo?.source !== 'builtin' || !this.songData) return;
+    if (await this.copyExample(demo.title, this.songData, false))
+      this.notify(`This copy of ${demo.title} is yours: your progress is kept.`);
+  }
+
   private copyExample(title: string, song: Song, edit: boolean): Promise<boolean> {
     const copy = structuredClone($state.snapshot(song)) as Song;
     const { revision: _r, updatedBy: _u, editedBy: _e, ...meta } = copy.meta as Song['meta'] & Record<string, unknown>;
@@ -1867,7 +1893,7 @@ export class App {
     return this.songTrackRoles;
   }
   private songTrackRoles: (string | undefined)[] | null = null;
-  private songSections: SectionRefs = null;
+  songSections: SectionRefs = null;
 
   /** Ids this app wrote recently: their change events are echoes, not outside edits. */
   private ownWrites = new Map<string, number>();
@@ -2967,13 +2993,15 @@ export class App {
     await this.stats.flush();
   }
 
-  /** Aggregated stats for the open song, with what to practise next, or null when it isn't recorded. */
-  async loadStats(): Promise<(PracticeStats & { focus: PracticeFocus | null }) | null> {
+  /** Aggregated stats for the open song, with what to practise next and how it went there lately, or null when it isn't recorded. */
+  async loadStats(): Promise<(PracticeStats & { focus: PracticeFocus | null; lately: Lately | null }) | null> {
     const cur = this.current;
     if (!cur || cur.source === 'builtin') return null;
     const { log, summary } = await this.stats.read(cur.id);
-    const stats = aggregateStats(parseStatsLog(log), { summary: parseStatsSummary(summary) });
-    return { ...stats, focus: practiceFocus(stats) };
+    const events = parseStatsLog(log);
+    const stats = aggregateStats(events, { summary: parseStatsSummary(summary) });
+    const focus = practiceFocus(stats);
+    return { ...stats, focus, lately: focus && lately(events, focus) };
   }
 
   /** The clean BPM of each part that has one, under the name the log has for the part. */
@@ -3317,7 +3345,7 @@ export class App {
 
   toggleMyPart(): void {
     if (!this.mixer.some((t) => t.mine)) {
-      this.notify('No track is marked as your part. Use ★ in the mixer.');
+      this.notify('No track is marked as your part. Open one in Mix and press “You play this”.');
       return;
     }
     this.myPartMuted = !this.myPartMuted;
@@ -3584,6 +3612,8 @@ export class App {
     const action = actionFor(this.keymap, e) ?? (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey ? 'help' : undefined);
     if (!action) return;
     e.preventDefault();
+    // While the song plays Esc stops it, from anywhere but the panel itself.
+    if (e.key === 'Escape' && this.panel && !this.playing && !this.practiceMode) return this.closePanel();
     this.run(action);
   }
 
@@ -3639,8 +3669,7 @@ export class App {
       case 'toggleLibrary':
         return this.place === 'song' ? this.go() : this.showSong();
       case 'toggleMixer':
-        this.tracksOpen = !this.tracksOpen && this.mixer.length > 0;
-        return;
+        return this.togglePanel('mix');
       case 'exportSong':
         return this.openExport();
       case 'importFile':
@@ -3660,8 +3689,7 @@ export class App {
       case 'trainer':
         return this.toggleTrainer();
       case 'stats':
-        this.statsOpen = !this.statsOpen;
-        return;
+        return this.togglePanel('progress');
       case 'recordPanel':
         // R: takes live in the Tracks mode (docs/27 M3); R again goes back to Play.
         return this.setMode(this.mode === 'tracks' ? 'play' : 'tracks');
@@ -4137,12 +4165,12 @@ export class App {
     );
   }
 
-  /** Write a note on the bar at the caret (or the play position) of a shared song: the Notes dialog, ready to type. */
+  /** Write a note on the bar at the caret (or the play position) of a shared song: the band's panel, ready to type. */
   noteHere(): void {
     this.showSong();
     if (this.current?.source !== 'shared') return this.notify('Notes on bars are for shared songs: share the song with your band first.');
-    this.shared.notesCompose = true;
     this.shared.showNotes();
+    this.shared.notesCompose = true;
   }
 
   /** Run an editor row from the command palette: a command, or one of the toolbar's dialogs. */
@@ -4951,6 +4979,9 @@ export class App {
     return `${n} beat${n === 1 ? '' : 's'} selected`;
   });
 }
+
+/** What can be open at the side of the tab. */
+export type SidePanel = 'mix' | 'progress' | 'band';
 
 /** The shortcuts that work on a page too, where there is no song to play or to edit. */
 export const PAGE_ACTIONS = new Set<Action>(['toggleLibrary', 'importFile', 'newSong', 'help', 'palette']);

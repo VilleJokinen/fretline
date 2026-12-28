@@ -161,10 +161,7 @@ export class SharedSongs {
   takes = $state.raw<TakeInfo[] | null>(null);
   /** The open song's notes pinned to bars (docs/22#notes), oldest first. */
   notes = $state.raw<NoteInfo[]>([]);
-  notesOpen = $state(false);
-  /** The Band popover (who's here, recent activity) is open. */
-  bandOpen = $state(false);
-  /** The bar (id) whose notes the Notes dialog was opened for, highlighted there. */
+  /** The bar (id) whose notes the band's panel was opened for, marked there. */
   notesFocus = $state<string | null>(null);
   /** The invite link to show (Share dialog), and the dialogs. */
   link = $state<string | null>(null);
@@ -284,12 +281,16 @@ export class SharedSongs {
     return out;
   }
 
-  /** Where each bandmate online is working ("Verse, bar 5"), or null when they aren't editing. */
-  whereIs(id: string): string | null {
+  /** The written bar a bandmate online is working in, or null when they aren't editing. */
+  barOf(id: string): number | null {
     const song = this.app.songData;
     const at = this.carets[id];
-    const caret = song && at ? caretAt(song, at) : null;
-    return caret && song ? placeOf(song, caret.bar) : null;
+    return (song && at ? caretAt(song, at)?.bar : undefined) ?? null;
+  }
+  /** The same in words: "Verse, bar 5". */
+  whereIs(id: string): string | null {
+    const bar = this.barOf(id);
+    return bar === null ? null : placeOf(this.app.songData!, bar);
   }
 
   /** This device's member id in the open room (another device of the same account keeps its first id). */
@@ -693,8 +694,7 @@ export class SharedSongs {
     this.carets = {};
     this.takes = null;
     this.notes = [];
-    this.notesOpen = false;
-    this.bandOpen = false;
+    if (this.app.panel === 'band') this.app.closePanel();
     this.sessions = [];
     this.retryAt = null;
     this.unsent = 0;
@@ -711,17 +711,18 @@ export class SharedSongs {
     return this.notes.filter((n) => !n.resolved);
   }
 
+  /** The band's panel, at the notes of a bar. */
   showNotes(barId: string | null = null): void {
+    this.app.openPanel('band');
     this.notesFocus = barId;
-    this.notesOpen = true;
   }
 
-  /** The Notes dialog opens ready to write a new note (Note on this bar…). */
+  /** The band's panel is to open its form for a new note (Note on this bar…). */
   notesCompose = $state(false);
 
   /** A bandmate's new note on the open song: say who and where, with Show. Not for the list at connect. */
   private announceNotes(before: NoteInfo[] | null, list: NoteInfo[]): void {
-    if (!before || this.notesOpen) return;
+    if (!before || this.app.panel === 'band') return;
     const known = new Set(before.map((n) => n.id));
     const fresh = list.filter((n) => !known.has(n.id) && n.by !== this.myId && !n.resolved);
     const n = fresh.at(-1);
@@ -733,7 +734,7 @@ export class SharedSongs {
     const where = written === undefined ? '' : ` on bar ${written + 1}`;
     this.app.notify(`${n.agent === 'claude' ? `Claude (for ${who})` : who} left a note${where}: “${quote}”`, {
       label: 'Show',
-      run: () => this.showNotes(n.bar),
+      run: () => (this.app.showSong(), this.showNotes(n.bar)),
     });
   }
 
@@ -1056,6 +1057,27 @@ export class SharedSongs {
     return link;
   }
 
+  /** Copy an invite link to a band. When the clipboard is closed, the window shows the link to copy by hand. */
+  async copyInvite({ id, room }: Pick<SharedSong, 'id' | 'room'>): Promise<void> {
+    try {
+      const link = this.linkTo(room);
+      // Safari lets a page write to the clipboard only as part of the click itself: it gets the promise.
+      if (typeof ClipboardItem === 'function' && navigator.clipboard.write)
+        await navigator.clipboard.write([new ClipboardItem({ 'text/plain': link.then((t) => new Blob([t], { type: 'text/plain' })) })]);
+      else await navigator.clipboard.writeText(await link);
+      this.app.notify('Invite link copied. It works for a week, for up to 10 people.');
+    } catch {
+      // What the server said, or the clipboard.
+      const link = await this.linkTo(room).catch((e: unknown) => {
+        this.app.notify(e instanceof ShareError ? e.message : String(e));
+        return null;
+      });
+      if (!link) return;
+      this.manage(id);
+      this.link = link;
+    }
+  }
+
   /** A fresh invite link for a shared song, shown in the Share dialog. */
   async invite(id: string): Promise<void> {
     const s = this.byId(id);
@@ -1104,7 +1126,7 @@ export class SharedSongs {
       } else
         this.app.notify(`${band} Press Edit to change the tab together, or Note to pin a note to a bar.`, {
           label: 'Who’s here',
-          run: () => (this.app.showSong(), (this.bandOpen = true)),
+          run: () => (this.app.showSong(), this.app.openPanel('band')),
         });
       // The band's other songs: their titles, so the library lists them by name.
       void this.fillTitles(records.slice(1)).then(() => this.app.refreshLibrary());
@@ -1384,7 +1406,7 @@ export class SharedSongs {
     }
   }
 
-  /** Recent band activity in the open song (Band popover), newest first. */
+  /** Recent band activity in the open song (the band's panel), newest first. */
   get activity(): ActivityItem[] {
     return activityOf({
       song: this.app.songData,

@@ -29,7 +29,7 @@ test('what is typed before the search window is there ends up in it, not in the 
   await page.keyboard.press('Backspace');
   await page.keyboard.press('Backspace');
   await page.keyboard.type('o l');
-  expect(await app(page, '[a.statsOpen, a.playing, !!a.loop, a.paletteOpen]')).toEqual([false, false, false, true]);
+  expect(await app(page, '[a.panel, a.playing, !!a.loop, a.paletteOpen]')).toEqual([null, false, false, true]);
   release();
   await expect(page.getByRole('dialog', { name: 'Command palette' }).getByRole('combobox')).toHaveValue('solo l');
   await page.keyboard.press('Escape');
@@ -46,7 +46,7 @@ test('Escape gives up a window that is still loading, and the player gets its ke
   await page.keyboard.press('Escape');
   expect(await app(page, 'a.paletteOpen')).toBe(false);
   await page.keyboard.press('s');
-  await expect.poll(() => app(page, 'a.statsOpen')).toBe(true);
+  await expect.poll(() => app(page, 'a.panel')).toBe('progress');
   release();
   await page.waitForTimeout(300);
   await expect(page.locator('dialog[open]')).toHaveCount(0);

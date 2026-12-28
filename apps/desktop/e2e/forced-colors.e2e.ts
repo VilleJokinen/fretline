@@ -37,8 +37,8 @@ test('forced colours: sliders, lists, switches and radios are the system’s own
   // Our marks are not laid over them.
   for (const control of [radio, toggle]) expect(await css(control, 'content', '::after')).toBe('none');
   await page.keyboard.press('Escape');
-  await app(page, 'a.tracksOpen = true;');
-  const list = page.getByRole('group', { name: 'Mix' }).getByRole('combobox').first();
+  await app(page, "a.panel = 'mix';");
+  const list = page.getByRole('complementary', { name: 'Mix' }).getByRole('combobox').first();
   expect(await css(list, 'appearance')).toBe('auto');
   expect(await css(list, 'background-image')).toBe('none');
 });
@@ -56,8 +56,8 @@ test('forced colours: windows, menus, pop-ups and cards have an edge, and what i
   expect(await css(page.locator('.option.on'), 'outline-color')).toBe(highlight);
   await page.keyboard.press('Escape');
 
-  await app(page, 'a.tracksOpen = true;');
-  await edge(page.getByRole('group', { name: 'Mix' }));
+  await app(page, "a.panel = 'mix';");
+  await edge(page.getByRole('complementary', { name: 'Mix' }));
   await page.keyboard.press('Escape');
   await songs.menu(page, 'Glass Harbor');
   await edge(page.getByRole('menu'));

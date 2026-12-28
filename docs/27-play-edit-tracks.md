@@ -71,7 +71,7 @@ Today's Backing view, grown:
 
 **Recording.** You need the score in front of you while you record, so Record stays reachable from **Play**: the dock's Record button (Shift+R) records the armed track while the score plays, with the count-in and punch-in as today. Its place in the dock then has **Stop** with the take's length, and the level beside it. The take then shows up in Tracks. The side Record panel is removed; its setup moves to the Input popover, its take list to Tracks. `R` opens Tracks; Shift+R records from Play or Tracks.
 
-**Mixer.** Full mixer controls live in Tracks. Play keeps a compact **Mix** popover (mute, solo, volume, *Show in score*, ★) for quick changes mid-practice, renamed from *Tracks* so it doesn't clash with the tab. Pan, reverb, sound and take choice are Tracks only.
+**Mixer.** Full mixer controls live in Tracks. Play keeps a compact **Mix** popover (mute, solo, volume, *Show in score*, ★) for quick changes mid-practice, renamed from *Tracks* so it doesn't clash with the tab. Pan, reverb, sound and take choice are Tracks only. (Since the redesign Mix is a [side panel](07-rendering-and-ui.md#side-panel) with pan, reverb and sound too.)
 
 ## Data
 

@@ -68,6 +68,8 @@
   /** On a page the song stays loaded behind it, unseen. */
   const behind = $derived(app.place !== 'song');
   const viewShown = $derived(!!app.score && !app.practiceMode && !phone);
+  /** A panel at the side of the tab. In a narrow window it lies over the card, and what is there gives way (`over`). */
+  const side = $derived(!!app.panel && !behind && !app.practiceMode);
   $effect(() => {
     app.smallScreen = phone;
     if (!phone) menuOpen = false;
@@ -169,7 +171,9 @@
   class:behind
   class:narrow
   class:phone
+  class:over={side && narrow && !phone}
   class:practice={app.practiceMode}
+  style:--side={app.mode === 'play' ? '344px' : '316px'}
 >
   {#if !app.practiceMode}
     <TopBar {app} {phone} onMore={() => (menuOpen = true)} />
@@ -230,18 +234,16 @@
       {#if app.view === 'highway' && !app.editing}
         <Lazy when undo={() => app.setView('page')} load={() => import('./components/Highway.svelte')} props={{ app }} />
       {/if}
-      {#if viewShown}<ViewControl {app} />{/if}
+      {#if viewShown}<ViewControl {app} short={side && narrow && width < 730} />{/if}
     </div>
     <!-- A phone in landscape has no height to spare for it. -->
     <Lazy when={app.settings.display.fretboard && !(phone && height <= 500)} soon load={onDemand.fretboard} props={{ app }} />
-    {#if app.statsOpen && !app.practiceMode}
-      <Lazy when undo={() => (app.statsOpen = false)} load={() => import('./components/StatsPanel.svelte')} props={{ app }} />
-    {/if}
     {#if app.mode === 'tracks' && app.backing && !app.practiceMode}
       <Lazy when bind:shown={tracksShown} undo={() => app.setMode('play')} load={() => import('./components/BackingView.svelte')} props={{ app, backing: app.backing }} />
     {/if}
     {#if app.rec}<Lazy when={stripShown} soon load={onDemand.recordStrip} props={{ app, rec: app.rec }} />{/if}
   </main>
+  <Lazy when={side} soon undo={() => app.closePanel()} load={onDemand.sidePanel} props={{ app }} />
   <!-- The live region is always there: one added together with its text often goes unread. -->
   <div class="toasts" role="status">
     {#if app.toast}
@@ -274,7 +276,6 @@
 <Lazy when={!!app.waitingFor && app.shared.state === 'connecting'} soon waits undo={() => (app.waitingFor = null)} load={onDemand.waitWindow} props={{ app }} />
 <Lazy when={app.historyOpen} keep undo={() => (app.historyOpen = false)} load={() => import('./components/HistoryDialog.svelte')} props={{ app }} />
 <Lazy when={!!app.upgradeFor} keep soon undo={() => (app.upgradeFor = null)} load={onDemand.upgradeDialog} props={{ app }} />
-<Lazy when={app.shared.notesOpen} keep undo={() => (app.shared.notesOpen = false)} load={() => import('./components/NotesDialog.svelte')} props={{ app }} />
 <Lazy when={!!app.shareEntry} keep soon undo={() => (app.shareEntry = null)} load={onDemand.shareDialog} props={{ app }} />
 <Lazy when={!!app.tagsEntry} keep soon undo={() => (app.tagsEntry = null)} load={onDemand.tagsDialog} props={{ app, entry: app.tagsEntry, onClose: () => (app.tagsEntry = null) }} />
 <Lazy when={!!app.exportEntry} keep undo={() => (app.exportEntry = null)} load={() => import('./components/ExportDialog.svelte')} props={{ app }} />
@@ -313,9 +314,10 @@
   }
   .app {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto 1fr auto;
-    grid-template-areas: 'top' 'main' 'transport';
+    /* The tab, and the side panel when one is open. */
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas: 'top top' 'main side' 'transport transport';
     height: 100vh;
     height: 100dvh;
     background: var(--frame);
@@ -327,7 +329,7 @@
     visibility: hidden;
   }
   .app.practice {
-    grid-template-rows: 0 1fr auto;
+    grid-template-rows: 0 minmax(0, 1fr) auto;
   }
   .app > :global(.topbar) {
     grid-area: top;
@@ -335,8 +337,18 @@
   .app > :global(.transport) {
     grid-area: transport;
   }
-  .app.phone :global(.stats) {
-    width: 100%;
+  .app > :global(.side) {
+    grid-area: side;
+  }
+  .app:is(.narrow, .phone) > :global(.side) {
+    grid-area: main;
+    justify-self: end;
+  }
+  .app.phone > :global(.side) {
+    justify-self: stretch;
+  }
+  .app.over .stage > :global(.view) {
+    right: calc(var(--side) + 16px);
   }
   main {
     grid-area: main;
@@ -431,6 +443,12 @@
   @media (max-width: 1179px) {
     .toasts {
       padding-bottom: 8px;
+    }
+  }
+  /* Beside the panel that lies there, as long as a line of text still fits. */
+  @media (min-width: 730px) {
+    .app.over > .toasts {
+      padding-right: calc(var(--side) + 16px);
     }
   }
   /* On a page: at the bottom of its card. */

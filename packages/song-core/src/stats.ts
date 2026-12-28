@@ -1,5 +1,5 @@
 // Practice stats aggregation (docs/08-practice-features.md#stats-model). Pure: takes parsed events,
-// so the MCP server and the app's stats panel share it.
+// so the MCP server and the app's Progress panel share it.
 
 export interface PassRange {
   section: string;

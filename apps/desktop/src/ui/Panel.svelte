@@ -12,6 +12,7 @@
     title,
     keys,
     narrow = false,
+    actions,
     onclose,
     children,
     class: cls,
@@ -21,6 +22,8 @@
     /** The shortcut that opens and closes it. */
     keys?: string;
     narrow?: boolean;
+    /** Beside the ×. */
+    actions?: Snippet;
     onclose: () => void;
     children: Snippet;
   } = $props();
@@ -37,7 +40,8 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions: Esc closes it from anything inside. -->
 <aside {...rest} class={['panel', { narrow }, cls]} aria-labelledby={id} data-layer {onkeydown}>
   <header>
-    <h2 {id}>{title}</h2>
+    <h2 {id} title={title}>{title}</h2>
+    {@render actions?.()}
     <IconButton icon={X} label="Close" {keys} onclick={onclose} />
   </header>
   <div class="body">{@render children()}</div>
@@ -61,12 +65,19 @@
     display: flex;
     flex: none;
     align-items: center;
-    justify-content: space-between;
     height: 52px;
     padding: 0 8px 0 18px;
   }
-  h2 {
+  header > :global(*) {
+    flex: none;
+  }
+  header > h2 {
+    flex: 1;
+    min-width: 0;
     margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-size: 17px;
     font-weight: 700;
   }
@@ -81,7 +92,8 @@
   }
   @keyframes slide {
     from {
-      transform: translateX(24px);
+      /* From the side it lives on. */
+      translate: var(--panel-from, 24px);
       opacity: 0;
     }
   }

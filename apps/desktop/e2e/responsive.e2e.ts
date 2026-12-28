@@ -80,6 +80,10 @@ test('shrinking to a phone while editing leaves Edit mode and says why', async (
   await expect(page.locator('.toast')).toHaveText('Editing needs a tablet or a computer.');
 });
 
+/** A side panel slides in: what is measured is where it ends. */
+const slidIn = (page: Page) =>
+  page.locator('.side .panel').evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)).then(() => {}));
+
 for (const size of SIZES) {
   test.describe(`${size.name} (${size.width}×${size.height})`, () => {
     test.use({ viewport: { width: size.width, height: size.height }, hasTouch: size.touch, isMobile: size.touch });
@@ -135,7 +139,8 @@ for (const size of SIZES) {
       await songs.toSong(page);
 
       await page.evaluate(() => (window as any).fretline.run('stats'));
-      await expect(page.locator('.stats')).toBeVisible();
+      await expect(page.locator('.side .panel')).toBeVisible();
+      await slidIn(page);
       expect(await problems(page, size.touch)).toEqual([]);
       await page.evaluate(() => (window as any).fretline.run('stats'));
     });
@@ -162,8 +167,9 @@ for (const size of SIZES) {
     test('tracks, settings, palette and menu fit', async ({ page }) => {
       await open(page);
       await page.evaluate(() => (window as any).fretline.run('toggleMixer'));
-      await expect(page.locator('.tracks .pop')).toBeVisible();
-      expect(await problems(page, size.touch, '.tracks .pop')).toEqual([]);
+      await expect(page.locator('.side .panel')).toBeVisible();
+      await slidIn(page);
+      expect(await problems(page, size.touch, '.side .panel')).toEqual([]);
       await page.evaluate(() => (window as any).fretline.run('toggleMixer'));
 
       await page.evaluate(() => ((window as any).fretline.settingsOpen = true));
@@ -202,7 +208,7 @@ for (const size of SIZES) {
         await expect(menu.getByText('Editing needs a tablet or a computer.')).toBeVisible();
         expect(await problems(page, size.touch, 'dialog[open]')).toEqual([]);
         await menu.getByRole('button', { name: /^Mix/ }).click();
-        await expect(page.locator('.tracks .pop')).toBeVisible();
+        await expect(page.locator('.side .panel')).toBeVisible();
       }
     });
   });

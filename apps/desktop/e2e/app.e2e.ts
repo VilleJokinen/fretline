@@ -295,7 +295,7 @@ test('every settings section fits the dialog at the minimum window size', async 
 test('stats panel opens and closes', async ({ page }) => {
   await openSong(page, 'Minimal');
   await page.getByRole('button', { name: /^Progress/ }).click();
-  const panel = page.getByRole('complementary', { name: 'Practice stats' });
+  const panel = page.getByRole('complementary', { name: 'Progress' });
   await expect(panel).toBeVisible();
   await panel.getByRole('button', { name: 'Close' }).click();
   await expect(panel).toBeHidden();
@@ -472,10 +472,10 @@ test('Send feedback opens from the palette and shows exactly what is copied', as
   }
 });
 
-test('the Tracks popover mutes a track and closes on Esc', async ({ page }) => {
+test('Mix mutes a track and closes on Esc', async ({ page }) => {
   await openSong(page, 'Glass Harbor');
   await page.getByRole('button', { name: /^Mix/ }).click();
-  const pop = page.getByRole('group', { name: 'Mix' });
+  const pop = page.getByRole('complementary', { name: 'Mix' });
   await pop
     .getByRole('button', { name: /^Mute / })
     .first()
@@ -485,19 +485,19 @@ test('the Tracks popover mutes a track and closes on Esc', async ({ page }) => {
   await expect(pop).toHaveCount(0);
 });
 
-test('the Tracks popover rows fit without horizontal scroll', async ({ page }) => {
+test('the rows of Mix fit without horizontal scroll', async ({ page }) => {
   await openSong(page, 'Glass Harbor');
   await page.getByRole('button', { name: /^Mix/ }).click();
-  const grid = page.getByRole('group', { name: 'Mix' }).locator('.grid');
+  const grid = page.getByRole('complementary', { name: 'Mix' }).locator('.body');
   const over = await grid.evaluate((el) => el.scrollWidth - el.clientWidth);
   expect(over).toBeLessThanOrEqual(0);
 });
 
-test('the Tracks popover changes a sound and keeps it across reload', async ({ page }) => {
+test('Mix changes a sound and keeps it across reload', async ({ page }) => {
   const errors = watchErrors(page);
   await openSong(page, 'Glass Harbor');
   await page.getByRole('button', { name: /^Mix/ }).click();
-  const select = page.getByRole('group', { name: 'Mix' }).getByRole('combobox').first();
+  const select = page.getByRole('complementary', { name: 'Mix' }).getByRole('combobox').first();
   await select.selectOption('nylon_guitar');
   const program = () => page.evaluate(() => (window as any).fretline.mixer.find((t: any) => !t.isPercussion).program);
   await expect.poll(program).toBe(24);
@@ -529,7 +529,7 @@ for (const engine of ['alphaSynth', 'SpessaSynth'])
     await page.keyboard.press('Space');
     await expect.poll(now, { timeout: 10_000 }).toBeGreaterThan(1500);
     await page.getByRole('button', { name: /^Mix/ }).click();
-    await page.getByRole('group', { name: 'Mix' }).getByRole('combobox').first().selectOption('nylon_guitar');
+    await page.getByRole('complementary', { name: 'Mix' }).getByRole('combobox').first().selectOption('nylon_guitar');
     const at = await now();
     // With alphaSynth it used to stop: the app paused, then "resumed" while it still thought it was playing.
     await page.waitForTimeout(1000);
@@ -541,16 +541,19 @@ for (const engine of ['alphaSynth', 'SpessaSynth'])
     expect(errors).toEqual([]);
   });
 
-test('the Tracks popover pans a track and sets reverb, while playing, and keeps them across reload', async ({ page }) => {
+test('Mix pans a track and sets reverb, while playing, and keeps them across reload', async ({ page }) => {
   const errors = watchErrors(page);
   await openSong(page, 'Glass Harbor');
   await expect.poll(() => page.evaluate(() => (window as any).fretline.soundFontReady), { timeout: 20_000 }).toBe(true);
   await page.keyboard.press('Space');
   await expect.poll(async () => (await state(page)).playing).toBe(true);
   await page.getByRole('button', { name: /^Mix/ }).click();
-  const pop = page.getByRole('group', { name: 'Mix' });
+  const pop = page.getByRole('complementary', { name: 'Mix' });
   await pop.getByRole('slider', { name: / pan$/ }).first().fill('-0.5');
-  await pop.locator('input.rev').first().fill('0.25');
+  await pop
+    .getByRole('slider', { name: / reverb$/ })
+    .first()
+    .fill('0.25');
   await pop.getByRole('slider', { name: 'Song reverb' }).fill('0.4');
   const mix = () =>
     page.evaluate(() => {

@@ -1,0 +1,100 @@
+<!--
+  The one place at the side of the tab (App.svelte): the mix, progress or the band, as `app.panel` says. On a phone the
+  mix is a sheet over the dock and the others lie over the tab.
+-->
+<script lang="ts">
+  import type { App } from '../app.svelte.ts';
+  import { focusAfterDialog } from '../platform/focus.ts';
+  import { bandName } from '../shared/shared.svelte.ts';
+  import { keyLabel } from '../shortcuts/shortcuts.ts';
+  import Button from '../ui/Button.svelte';
+  import LinkSimple from '../ui/icons/LinkSimple.svelte';
+  import Panel from '../ui/Panel.svelte';
+  import BandPanel from './BandPanel.svelte';
+  import MixPanel from './MixPanel.svelte';
+  import ProgressPanel from './ProgressPanel.svelte';
+
+  let { app }: { app: App } = $props();
+
+  const panel = $derived(app.panel);
+  const band = $derived(app.current ? app.shared.byId(app.current.id) : undefined);
+  const title = $derived(panel === 'mix' ? 'Mix' : panel === 'progress' ? 'Progress' : band ? bandName(band) : 'Band');
+  const keys = $derived(panel === 'mix' ? keyLabel(app, 'toggleMixer') : panel === 'progress' ? keyLabel(app, 'stats') : undefined);
+
+  let el = $state<HTMLElement>();
+  // Another panel starts at its top.
+  $effect(() => {
+    void panel;
+    el?.querySelector('.body')?.scrollTo(0, 0);
+  });
+
+  function close() {
+    const was = app.panel;
+    app.closePanel();
+    document.querySelector<HTMLElement>(`[data-panel="${was}"]`)?.focus();
+    // Where its button isn't shown: the score.
+    focusAfterDialog();
+  }
+
+  let copying = $state(false);
+  async function copyLink() {
+    if (!band) return;
+    copying = true;
+    await app.shared.copyInvite(band);
+    copying = false;
+  }
+</script>
+
+<!-- A sheet closes with a press outside it, a panel stays. -->
+<svelte:window onpointerdown={(e) => app.smallScreen && panel === 'mix' && !el?.contains(e.target as Node) && app.closePanel()} />
+
+<div class={['side', panel]} bind:this={el}>
+  <Panel {title} {keys} narrow={app.mode !== 'play'} onclose={close} {actions}>
+    {#if panel === 'mix'}<MixPanel {app} />{:else if panel === 'progress'}<ProgressPanel {app} />{:else if panel === 'band'}<BandPanel {app} />{/if}
+  </Panel>
+</div>
+
+{#snippet actions()}
+  {#if panel === 'band' && band && app.shared.mayInvite(band)}
+    <Button kind="plain" size="small" icon={LinkSimple} busy={copying} busyWord="Making a link" disabled={!app.online} onclick={() => void copyLink()}>Copy invite link</Button>
+  {/if}
+{/snippet}
+
+<style>
+  .side {
+    display: flex;
+    min-height: 0;
+    margin-right: 10px;
+  }
+  /* A small window: over the right side of the card. */
+  :global(.app.narrow:not(.phone)) .side {
+    z-index: 6;
+  }
+  :global(.app.narrow:not(.phone)) .side > :global(.panel) {
+    box-shadow: var(--shadow);
+  }
+  /* The rows of the mix stand out to both sides of its heading. */
+  .mix > :global(.panel > .body) {
+    padding: 0 10px 12px;
+  }
+  :global(.app.phone) .side {
+    z-index: 6;
+    margin: 0;
+  }
+  :global(.app.phone) .side > :global(.panel) {
+    width: 100%;
+    border-radius: 0;
+  }
+  :global(.app.phone) .mix {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 25;
+    --panel-from: 0 24px;
+    max-height: calc(100dvh - 16px);
+  }
+  :global(.app.phone) .mix > :global(.panel) {
+    border-radius: 18px 18px 0 0;
+    background: var(--raise);
+    box-shadow: var(--shadow);
+  }
+</style>

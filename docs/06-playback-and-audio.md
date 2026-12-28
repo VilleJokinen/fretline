@@ -54,9 +54,9 @@ All alphaTab calls go through `player/AlphaTabPlayer.ts`. No other module import
 
 ## Reverb
 
-alphaSynth (TinySoundFont) has no reverb or chorus, and it mixes every track inside one AudioWorklet with one stereo output. So Fretline has one reverb room on the mix, in `player/reverb.ts`. Its amount is the **song's reverb** (Tracks → Song reverb, kept in the song's `view.json` as `reverb`); a song without one uses **Settings → Audio → Default reverb** (0–100 %, off by default).
+alphaSynth (TinySoundFont) has no reverb or chorus, and it mixes every track inside one AudioWorklet with one stereo output. So Fretline has one reverb room on the mix, in `player/reverb.ts`. Its amount is the **song's reverb** (Mix → Song reverb, kept in the song's `view.json` as `reverb`); a song without one uses **Settings → Audio → Default reverb** (0–100 %, off by default).
 
-- **Per-track reverb** (Tracks → Reverb, 0–100 % of the song's reverb, default 100 %, `view.json` `reverbSend`): a `TrackSend` per track scales the track's dry level (`1 − 0.25·amount·send`) and what it sends into the room (`ReverbBus.direct` / `ReverbBus.send`). It needs the track to reach Web Audio on its own: recorded takes and the SpessaSynth engine's channels. On alphaSynth the synth tracks are already summed, so in playback they all get the full song reverb; the mixer dims their reverb sliders and says so. Exports honour every track's send (below).
+- **Per-track reverb** (Mix → Reverb, 0–100 % of the song's reverb, default 100 %, `view.json` `reverbSend`): a `TrackSend` per track scales the track's dry level (`1 − 0.25·amount·send`) and what it sends into the room (`ReverbBus.direct` / `ReverbBus.send`). It needs the track to reach Web Audio on its own: recorded takes and the SpessaSynth engine's channels. On alphaSynth the synth tracks are already summed, so in playback they all get the full song reverb; Mix says so in the tooltip of their reverb sliders. Exports honour every track's send (below).
 
 - alphaTab connects its worklet to `ctx.destination` and makes a new worklet on every play. The reverb bus shadows `destination` on that context instance (`Object.defineProperty`), so alphaTab connects into the bus, and the bus feeds the real destination. This leans on alphaTab internals (`api.player.output.context`, the `ctx.destination` connect); recheck on an alphaTab upgrade.
 - Dry path: gain only, no added latency, so latency compensation is unchanged. Wet path: a `ConvolverNode` with a generated 2.2 s stereo impulse response, connected only while the amount is above 0.
@@ -144,7 +144,7 @@ The reference user plays through a multi-effects unit that is also the PC's USB 
 | Loop | Select bars first (drag in the tab or on the progress bar, click a part, or `[` / `]` at the cursor bar), then `L` or the Loop button turns looping on and off. Selecting never turns looping on by itself, and neither do the speed trainer or Claude's `open_song` |
 | Seek | `←`/`→` previous/next bar; `Shift+←/→` previous/next section; `Home` or the button beside Play goes back to the start of the loop, or of the song without one |
 | Mixer | Per track: mute, solo, volume. `1`–`8` solo track N, `Shift+1–8` mute |
-| Mute me | `P` toggles muting your own part (★ in Mix; at first all `lead`/`rhythm` tracks), so the band plays without it |
+| Mute me | `P` toggles muting your own part (*You play this* in Mix; at first all `lead`/`rhythm` tracks), so the band plays without it |
 | Stop | `Esc` stops. The cursor returns to where playback started (configurable) |
 
 ## Loop edge cases
