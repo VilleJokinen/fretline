@@ -47,7 +47,7 @@ const LENGTHS: [string, number][] = [
 
 const TECHS = ['Hammer-on / pull-off', 'Slide', 'Vibrato', 'Palm mute', 'Let ring', 'Ghost note', 'Natural harmonic', 'Accent'];
 
-function properties(h: EditMenuHost, icon: MenuIcon = 'sliders', label = 'Properties'): MenuItem {
+function details(h: EditMenuHost, icon: MenuIcon = 'sliders', label = 'Details'): MenuItem {
   const row = editRow({ kind: 'inspector' });
   // The command also closes the details, so don't run it when they are open.
   return { kind: 'action', icon, label, shortcut: row.keys, run: () => !h.detailsOpen && h.run({ kind: 'inspector' }) };
@@ -207,7 +207,7 @@ export function editNoteMenu(h: EditMenuHost): MenuItem[] {
   }
   items.push(cmd(h, { kind: 'dead' }, 'dead', h.kind === 'drums' ? 'Toggle hit' : h.kind === 'keys' ? 'Toggle note' : 'Dead note'));
   items.push(cmd(h, { kind: 'rest' }, 'rest'));
-  items.push(sep, cmd(h, { kind: 'deleteNote' }, 'delete'), cmd(h, { kind: 'deleteBeat' }, 'delete'), properties(h), sep);
+  items.push(sep, cmd(h, { kind: 'deleteNote' }, 'delete'), cmd(h, { kind: 'deleteBeat' }, 'delete'), details(h), sep);
   items.push(cmd(h, { kind: 'loopSelection' }, 'loop', h.selectedBeats > 1 ? 'Loop selection' : 'Loop this bar'), playItem(h));
   items.push(...noteItem(h), cmd(h, { kind: 'askClaude' }, 'spark', 'Ask Claude about this'), ...harmonizeItem(h), sep, {
     kind: 'submenu',
@@ -230,7 +230,7 @@ export function editBarMenu(h: EditMenuHost): MenuItem[] {
     cmd(h, { kind: 'paste' }, 'paste', undefined, h.hasClip ? undefined : 'nothing copied yet'),
     sep,
     // They are all in the details, under the bar.
-    properties(h, 'tempo', 'Tempo, meter, marker'),
+    details(h, 'tempo', 'Tempo, meter, marker'),
     cmd(h, { kind: 'loopSelection' }, 'loop', 'Loop this bar'),
     playItem(h),
     ...noteItem(h),

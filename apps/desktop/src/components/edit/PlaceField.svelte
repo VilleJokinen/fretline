@@ -6,6 +6,7 @@
   import type { HTMLInputAttributes } from 'svelte/elements';
   import type { App } from '../../app.svelte.ts';
   import type { EditPlace } from '../../editor/place.ts';
+  import { decimal } from '../../editor/place.ts';
   import { focusScore, nameField } from '../../platform/focus.ts';
 
   let {
@@ -15,6 +16,7 @@
     place,
     begin = false,
     numeric = false,
+    within,
     onend,
     ...rest
   }: Omit<HTMLInputAttributes, 'value' | 'place'> & {
@@ -29,6 +31,8 @@
     begin?: boolean;
     /** ↑ and ↓ count. */
     numeric?: boolean;
+    /** Leaving it for something in here keeps what is typed and writes nothing: one of the ready ones may be next. */
+    within?: string;
     /** The field was left: with Enter or Esc, or (`away`) for something else. */
     onend?: (away: boolean) => void;
   } = $props();
@@ -36,6 +40,11 @@
   let node: HTMLInputElement;
   let typed = $state<string | null>(null);
   let from: { place: EditPlace; value: string } | null = null;
+
+  /** Something else was chosen: what is typed goes. */
+  export function drop() {
+    typed = from = null;
+  }
 
   function type(text: string) {
     const at = place ?? app.editPlace();
@@ -59,13 +68,14 @@
       focusScore();
     } else if (numeric && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
       e.preventDefault();
-      const n = Number(typed ?? value);
-      if (Number.isFinite(n)) type(String(n + (e.key === 'ArrowUp' ? 1 : -1)));
+      const n = decimal(typed ?? value);
+      if (!Number.isNaN(n)) type(String(n + (e.key === 'ArrowUp' ? 1 : -1)));
     }
   }
+  const stays = (to: EventTarget | null) => !!within && !!(to as Element | null)?.closest?.(within);
   // Any press elsewhere ends it, also one that moves no focus: on the tab, on a button of the details.
   function away(e: PointerEvent) {
-    if (e.target !== node && document.activeElement === node) node.blur();
+    if (e.target !== node && document.activeElement === node && !stays(e.target)) node.blur();
   }
 </script>
 
@@ -80,7 +90,8 @@
   value={typed ?? value}
   oninput={(e) => type(e.currentTarget.value)}
   onkeydowncapture={onkeydown}
-  onblur={() => {
+  onblur={(e) => {
+    if (stays(e.relatedTarget)) return;
     done(true);
     onend?.(true);
   }}

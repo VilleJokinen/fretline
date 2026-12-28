@@ -7,9 +7,8 @@
   import type { App } from '../../app.svelte.ts';
   import { editRow } from '../../editor/help.ts';
   import type { EditCommand } from '../../editor/keys.ts';
-  import type { EditPlace } from '../../editor/place.ts';
+  import { decimal, type EditPlace } from '../../editor/place.ts';
   import { menuButton } from '../../menus/contextMenu.svelte.ts';
-  import { focusScore } from '../../platform/focus.ts';
   import { partColors, partVar } from '../../theme/partColor.ts';
   import Button from '../../ui/Button.svelte';
   import IconButton from '../../ui/IconButton.svelte';
@@ -74,6 +73,7 @@
   let popPlace = $state.raw<EditPlace>();
   let renaming = $state.raw<EditPlace | null>(null);
   let barMenu = $state<HTMLButtonElement>();
+  let otherTime = $state<PlaceField>();
 
   function open(which: Pop, button: HTMLElement) {
     const place = app.editPlace();
@@ -84,6 +84,8 @@
   }
   const close = () => void (pop = null);
   function choose(cmd: EditCommand, scope: 'part' | 'bar' | 'beat') {
+    // Instead of the time being typed, not after it.
+    otherTime?.drop();
     // Keys that were in it go on at its button; after a click they are the tab's.
     if (document.activeElement?.closest('.pop')) opener?.focus();
     close();
@@ -94,8 +96,12 @@
     if (off || !info) pop = renaming = null;
   });
 
+  /** Whether the bar has a tempo of its own. */
+  const tempoFrom = $derived(
+    !info ? '' : info.tempoChange !== undefined ? 'tempo set here' : info.tempoFrom ? `tempo from bar ${info.tempoFrom}` : 'the song’s tempo',
+  );
   function writeTempo(text: string, place: EditPlace) {
-    app.runEditAt({ kind: 'barTempo', bpm: text === '' ? null : Number(text.replace(',', '.')) }, place, 'bar');
+    app.runEditAt({ kind: 'barTempo', bpm: text === '' ? null : decimal(text) }, place, 'bar');
   }
 
   const TIMES = ['2/4', '3/4', '4/4', '5/4', '6/4', '7/4', '3/8', '5/8', '6/8', '7/8', '9/8', '12/8'];
@@ -142,24 +148,26 @@
         >Repeat {info.sectionRepeat}×</Button
       >
       <span class="gap"></span>
-      <IconButton
-        kind="quiet"
-        size="small"
-        icon={ArrowLeft}
-        label="Move the part earlier"
-        disabled={off || info.entry === 1}
-        onmousedown={keep}
-        onclick={() => run({ kind: 'moveSection', dir: -1 })}
-      />
-      <IconButton
-        kind="quiet"
-        size="small"
-        icon={ArrowRight}
-        label="Move the part later"
-        disabled={off || info.entry === info.entries}
-        onmousedown={keep}
-        onclick={() => run({ kind: 'moveSection', dir: 1 })}
-      />
+      <span class="move" role="group" aria-label="Move the part">
+        <IconButton
+          kind="quiet"
+          size="small"
+          icon={ArrowLeft}
+          label="Move the part earlier"
+          disabled={off || info.entry === 1}
+          onmousedown={keep}
+          onclick={() => run({ kind: 'moveSection', dir: -1 })}
+        />
+        <IconButton
+          kind="quiet"
+          size="small"
+          icon={ArrowRight}
+          label="Move the part later"
+          disabled={off || info.entry === info.entries}
+          onmousedown={keep}
+          onclick={() => run({ kind: 'moveSection', dir: 1 })}
+        />
+      </span>
       <IconButton
         kind="quiet"
         size="small"
@@ -254,7 +262,7 @@
   </section>
 
   <section aria-labelledby="{id}-bar">
-    <div class="head"><h3 id="{id}-bar">Bar {info.bar}</h3><span>{manyBars ? 'only the caret’s bar' : ''}</span></div>
+    <div class="head"><h3 id="{id}-bar">Bar {info.bar}</h3><span>{manyBars ? 'only the caret’s bar' : tempoFrom}</span></div>
     <div class="line">
       <label for="{id}-tempo">Tempo</label>
       <span class="tempo">
@@ -316,7 +324,7 @@
         </div>
         <div class="line">
           <label for="{id}-other">Another</label>
-          <PlaceField {app} id="{id}-other" place={popPlace} maxlength={5} placeholder="11/8" value={TIMES.includes(time) ? '' : time} write={writeTime} onend={(away) => away || close()} />
+          <PlaceField bind:this={otherTime} within=".pop" {app} id="{id}-other" place={popPlace} maxlength={5} placeholder="11/8" value={TIMES.includes(time) ? '' : time} write={writeTime} onend={(away) => away || close()} />
         </div>
         <p class="hint">Until the next bar with a time of its own. Beats that no longer fit are cut.</p>
       </Popup>
@@ -386,6 +394,10 @@
     display: flex;
     gap: 4px;
     margin: 8px -6px 0;
+  }
+  .move {
+    display: flex;
+    gap: 4px;
   }
   .gap {
     flex: 1;
@@ -486,8 +498,8 @@
     width: 78px;
   }
   .time {
-    flex: none;
-    width: 70px;
+    /* To the end of the fields above. */
+    flex: 1 1 70px;
   }
   .grid {
     display: grid;

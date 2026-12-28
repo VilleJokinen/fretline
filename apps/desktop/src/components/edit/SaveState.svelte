@@ -17,9 +17,9 @@
   const things = $derived(`${wrong.length} thing${wrong.length === 1 ? '' : 's'} to fix`);
 
   let button = $state<HTMLButtonElement>();
-  // The last one fixed takes the list with it.
+  // The last one fixed takes the list with it, and so does what stands before it here.
   $effect(() => {
-    if (!wrong.length) app.diagnosticsOpen = false;
+    if (!wrong.length || failed || offline) app.diagnosticsOpen = false;
   });
 
   function where(d: Diagnostic): string {

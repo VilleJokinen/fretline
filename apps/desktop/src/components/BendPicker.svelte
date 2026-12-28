@@ -4,6 +4,7 @@
   import { onMount } from 'svelte';
   import type { Bend } from '@fretline/song-core';
   import type { App } from '../app.svelte.ts';
+  import { focusIfLost } from '../platform/focus.ts';
   import BendGrid from './edit/BendGrid.svelte';
 
   let { app, current }: { app: App; current: Bend | null } = $props();
@@ -28,6 +29,7 @@
   }
 
   onMount(() => {
+    const from = document.activeElement as HTMLElement | null;
     const bar = root.parentElement!;
     const under = bar.querySelector<HTMLElement>('[data-bend-button]');
     if (under) left = Math.max(8, Math.min(under.offsetLeft, bar.clientWidth - root.offsetWidth - 8));
@@ -37,7 +39,11 @@
       if (!root.contains(t) && !t?.closest('[data-bend-button]')) close();
     };
     window.addEventListener('pointerdown', away, true);
-    return () => window.removeEventListener('pointerdown', away, true);
+    return () => {
+      window.removeEventListener('pointerdown', away, true);
+      // The keys go on where they were: in the tab, or on the tool.
+      focusIfLost(() => from);
+    };
   });
 </script>
 

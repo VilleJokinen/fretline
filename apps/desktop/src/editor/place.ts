@@ -64,3 +64,6 @@ export function placeNow({ song: was, at }: EditPlace, now: Song, scope: PlaceSc
   const beat = follow(beats(was, at.bar), beats(now, bar), at.beat);
   return beat === null ? null : { ...at, bar, beat };
 }
+
+/** A number as people write it, 92 or 92.5 or 92,5; anything else is NaN. */
+export const decimal = (text: string): number => (/^\d+(?:[.,]\d+)?$/.test(text.trim()) ? Number(text.trim().replace(',', '.')) : NaN);

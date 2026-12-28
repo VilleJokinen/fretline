@@ -15,6 +15,7 @@
     bare = false,
     actions,
     onclose,
+    onescape,
     children,
     class: cls,
     ...rest
@@ -28,6 +29,8 @@
     /** Beside the ×. */
     actions?: Snippet;
     onclose: () => void;
+    /** True: Esc was for something else than closing it. */
+    onescape?: () => boolean;
     children: Snippet;
   } = $props();
 
@@ -36,7 +39,7 @@
     if (e.key !== 'Escape' || e.defaultPrevented) return;
     e.preventDefault();
     e.stopPropagation();
-    onclose();
+    if (!onescape?.()) onclose();
   }
 </script>
 

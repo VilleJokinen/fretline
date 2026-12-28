@@ -389,15 +389,17 @@ add(
     await page.getByRole('button', { name: /to fix$/ }).click();
   }),
 );
-const emptySong = async (page: Page) => {
+const emptySong = (bars: number) => async (page: Page) => {
   await app(
     page,
-    "await a.createSong({ title: 'Untitled', kind: 'guitar', tuning: ['E4', 'B3', 'G3', 'D3', 'A2', 'E2'], tempo: 120, timeSignature: [4, 4], bars: 8 });",
+    `await a.createSong({ title: 'Untitled', kind: 'guitar', tuning: ['E4', 'B3', 'G3', 'D3', 'A2', 'E2'], tempo: 120, timeSignature: [4, 4], bars: ${bars} });`,
   );
   await page.locator('.edit-hint').waitFor();
 };
-add('08b-empty', then(emptySong));
-add('08b-empty-narrow', then(emptySong, { options: NARROW }));
+add('08b-empty', then(emptySong(8)));
+add('08b-empty-long', then(emptySong(64)));
+add('08b-empty-small', then(emptySong(16), { options: SMALL }));
+add('08b-empty-narrow', then(emptySong(16), { options: NARROW }));
 /** A window of the editor, once its fields are there. */
 const editorWindow = (flag: string) =>
   then(async (page) => {

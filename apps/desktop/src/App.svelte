@@ -357,6 +357,9 @@
   .app.over .stage > :global(.view) {
     right: calc(var(--side) + 16px);
   }
+  .app.over .stage > :global(.edit-hint) {
+    padding-right: calc(var(--side) + 16px);
+  }
   main {
     grid-area: main;
     position: relative;

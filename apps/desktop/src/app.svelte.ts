@@ -1,4 +1,4 @@
-import { endField, focusIfLost, keyIsFields, onSetting, pressesControl, sidePanel } from './platform/focus.ts';
+import { endField, focusIfLost, focusScore, heldByKeys, keyIsFields, pressesControl, sidePanel } from './platform/focus.ts';
 /**
  * Application controller: owns settings, library, the player and transport
  * state. Svelte components read the reactive fields and call methods.
@@ -76,7 +76,7 @@ import { planFile, PRO_GATING_ENABLED, proLocked, type ProFeature } from './acco
 import { parseInvite, type ConnectionState } from './shared/client.ts';
 import { EditorSession, songIsEmpty } from './editor/editor.ts';
 import type { HarmonizeRequest } from './editor/harmonize.ts';
-import { editCommandFor, type EditCommand } from './editor/keys.ts';
+import { editCommandFor, writes, type EditCommand } from './editor/keys.ts';
 import { placeNow, type EditPlace, type PlaceScope } from './editor/place.ts';
 import type { EditRun } from './editor/help.ts';
 import type { RemovedNote } from './editor/removed.ts';
@@ -3627,12 +3627,14 @@ export class App {
         this.run('help');
         return;
       }
-      // On a switch or a slider the keyboard moved to, no key writes into the song by mistake.
-      const writes = e.key !== ' ' && (e.key.length === 1 || /^(Delete|Backspace|Insert)$/.test(e.key));
-      if (writes && !e.ctrlKey && !e.metaKey && !e.altKey && onSetting(target)) return;
       const cmd = editCommandFor(e);
       if (cmd) {
         e.preventDefault();
+        // From a control the keyboard moved to, no key writes in the song by mistake, and Esc goes back to the tab.
+        if (heldByKeys(target)) {
+          if (cmd.kind === 'exit') return focusScore();
+          if (writes(cmd)) return;
+        }
         // What is selected or open in the editor goes first.
         if (cmd.kind === 'exit' && this.escClosesPanel && !this.editSelection && !this.diagnosticsOpen) return this.closePanel();
         this.runEdit(cmd);
@@ -4880,6 +4882,7 @@ export class App {
         sectionBars: song.sections[at.bar.sectionIndex]?.bars.length ?? 1,
         tempo: at.bar.tempo,
         tempoChange: at.bar.tempoChange,
+        tempoFrom: writtenBars(song).findLastIndex((b, i) => i <= c.bar && b.tempoChange !== undefined) + 1,
         timeSignature: [at.bar.timeSignature[0]!, at.bar.timeSignature[1]!],
         marker: at.bar.marker,
         sectionRepeat: song.sections[at.bar.sectionIndex]?.repeat ?? 1,
@@ -5098,6 +5101,8 @@ export interface EditInfo {
   /** Tempo in effect, and the tempo change set on this bar, if any. */
   tempo: number;
   tempoChange?: number;
+  /** Without a change of its own: the bar the tempo comes from, 0 for the song's own. */
+  tempoFrom: number;
   timeSignature: [number, number];
   marker?: string;
   /** The section's repeat count, how many arrangement entries play it, and this entry's place (1-based). */

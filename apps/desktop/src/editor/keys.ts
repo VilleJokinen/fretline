@@ -71,6 +71,22 @@ export type EditCommand =
   | { kind: 'redo' }
   | { kind: 'exit' };
 
+/** What only moves, opens or copies, and undo: every other command writes in the song, or changes what typing does. */
+const HARMLESS = new Set<EditCommand['kind']>([
+  'move',
+  'extend',
+  'selectAll',
+  'copy',
+  'loopSelection',
+  'askClaude',
+  'bendPicker',
+  'inspector',
+  'undo',
+  'redo',
+  'exit',
+]);
+export const writes = (cmd: EditCommand): boolean => !HARMLESS.has(cmd.kind);
+
 export interface EditKey {
   key: string;
   code: string;

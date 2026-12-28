@@ -5,40 +5,76 @@
   import Button from '../ui/Button.svelte';
 
   let { app }: { app: App } = $props();
+  /** The view control at the bottom of the card, with room around it. */
+  const CONTROL = 68;
+  let high = $state(0);
+  let card = $state(0);
+  let tab = $state(0);
+  const free = $derived(card - tab - CONTROL);
+  /** Under the last line of the tab, or without room there a strip of its own that the tab ends above. */
+  const under = $derived(free >= high + 32);
+  /** Nothing left of the tab beside it: then the tab matters more. */
+  const gone = $derived(!card || !high || (!under && card - high - CONTROL < 140));
+
+  function measure(node: HTMLElement) {
+    const stage = node.parentElement!;
+    const score = stage.querySelector<HTMLElement>('.scroller .host');
+    const sizes = new ResizeObserver(() => {
+      card = stage.clientHeight;
+      tab = score?.offsetHeight ?? 0;
+    });
+    sizes.observe(stage);
+    if (score) sizes.observe(score);
+    return () => sizes.disconnect();
+  }
+
   const keep = (e: MouseEvent) => e.preventDefault();
 </script>
 
-<div class="edit-hint" role="note" aria-label="How to start writing">
-  <p>
-    {#if app.editInfo?.drums}
-      <span><kbd>X</kbd> writes a hit.</span>
-    {:else if app.editInfo?.keys}
-      <span><kbd>X</kbd> writes a note.</span>
-    {:else}
-      <span>Type a number <kbd>0</kbd> <kbd>5</kbd> <kbd>12</kbd> to write a fret.</span>
-    {/if}
-    <span>Arrows <kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> move.</span>
-    <span><kbd class="wide">Space</kbd> plays.</span>
-  </p>
-  <div class="more">
-    <Button kind="plain" size="small" onmousedown={keep} onclick={() => (app.helpOpen = true)}>All keys <span class="key">{keyLabel(app, 'help')}</span></Button>
-    <Button kind="plain" size="small" onmousedown={keep} onclick={() => app.updateSettings((s) => (s.display.editorHint = false))}>Don’t show this again</Button>
+<div class={['edit-hint', { under, gone }]} style:top={under ? `${tab + (free - high) / 2}px` : undefined} {@attach measure}>
+  <div class={['note', { float: !under }]} role="note" aria-label="How to start writing" bind:offsetHeight={high}>
+    <p>
+      {#if app.editInfo?.drums}
+        <span><kbd>X</kbd> writes a hit.</span>
+      {:else if app.editInfo?.keys}
+        <span><kbd>X</kbd> writes a note.</span>
+      {:else}
+        <span>Type a number <kbd>0</kbd> <kbd>5</kbd> <kbd>12</kbd> to write a fret.</span>
+      {/if}
+      <span>Arrows <kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> move.</span>
+      <span><kbd class="wide">Space</kbd> plays.</span>
+    </p>
+    <div class="more">
+      <Button kind="plain" size="small" onmousedown={keep} onclick={() => (app.helpOpen = true)}>All keys <span class="key">{keyLabel(app, 'help')}</span></Button>
+      <Button kind="plain" size="small" onmousedown={keep} onclick={() => app.updateSettings((s) => (s.display.editorHint = false))}>Don’t show this again</Button>
+    </div>
   </div>
 </div>
 
 <style>
   .edit-hint {
+    display: flex;
+    flex: none;
+    justify-content: center;
+    /* Over the view control. */
+    padding: 0 16px 64px;
+  }
+  .under {
     position: absolute;
-    /* Clear of the first lines of the tab, and of the buttons for how it looks. */
-    bottom: max(84px, 24%);
-    left: 50%;
+    left: 0;
+    right: 0;
     z-index: 4;
-    width: max-content;
-    max-width: calc(100% - 32px);
-    text-align: center;
-    transform: translateX(-50%);
+    padding-bottom: 0;
     /* The tab under it can be clicked. */
     pointer-events: none;
+  }
+  .gone {
+    position: absolute;
+    visibility: hidden;
+  }
+  .note {
+    padding: 12px 16px 8px;
+    text-align: center;
   }
   p {
     display: flex;
@@ -72,7 +108,7 @@
     display: flex;
     justify-content: center;
     gap: 6px;
-    margin-top: 14px;
+    margin-top: 8px;
     pointer-events: auto;
   }
   .key {

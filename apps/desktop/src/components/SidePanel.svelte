@@ -6,7 +6,7 @@
   import { innerWidth } from 'svelte/reactivity/window';
   import type { App } from '../app.svelte.ts';
   import { editRow } from '../editor/help.ts';
-  import { focusAfterDialog } from '../platform/focus.ts';
+  import { focusAfterDialog, focusScore, heldByKeys } from '../platform/focus.ts';
   import { NARROW_WIDTH } from '../platform/screen.ts';
   import { bandName } from '../shared/shared.svelte.ts';
   import { keyLabel } from '../shortcuts/shortcuts.ts';
@@ -42,6 +42,14 @@
     focusAfterDialog();
   }
 
+  /** In Edit it goes back to the tab, where typing writes. From a control reached with Tab the panel stays. */
+  function onescape(): boolean {
+    if (!app.editing) return false;
+    if (!heldByKeys(document.activeElement)) app.closePanel();
+    focusScore();
+    return true;
+  }
+
   let copying = $state(false);
   async function copyLink() {
     if (!band) return;
@@ -55,7 +63,7 @@
 <svelte:window onpointerdown={(e) => app.smallScreen && panel === 'mix' && !el?.contains(e.target as Node) && app.closePanel()} />
 
 <div class={['side', panel]} bind:this={el}>
-  <Panel {title} {keys} {bare} narrow={app.mode !== 'play'} onclose={close} {actions}>
+  <Panel {title} {keys} {bare} narrow={app.mode !== 'play'} onclose={close} {onescape} {actions}>
     {#if panel === 'mix'}<MixPanel {app} />{:else if panel === 'progress'}<ProgressPanel {app} />{:else if panel === 'band'}<BandPanel {app} />{:else if panel === 'details'}<DetailsPanel {app} />{/if}
   </Panel>
 </div>

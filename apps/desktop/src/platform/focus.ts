@@ -62,6 +62,8 @@ const PRESSABLE = 'button, a[href], summary, [role="button"], [role="tab"], [rol
 const clicked = new WeakSet<Element>();
 let tabbed = false;
 let mouse = false;
+/** The mouse was used after the keyboard last moved the focus. */
+let pressedSince = false;
 
 if (typeof window !== 'undefined') {
   window.addEventListener(
@@ -69,6 +71,7 @@ if (typeof window !== 'undefined') {
     (e) => {
       tabbed = false;
       mouse = true;
+      pressedSince = true;
       keyboard = false;
       const control = (e.target as Element | null)?.closest?.(PRESSABLE);
       if (control) clicked.add(control);
@@ -84,18 +87,21 @@ if (typeof window !== 'undefined') {
     (e) => {
       mouse = false;
       keyboard = true;
-      if (e.key === 'Tab') tabbed = true;
+      // Arrows move between tabs, choices and the cells of a grid.
+      tabbed = /^(Tab|Arrow.*|Home|End)$/.test(e.key);
     },
     true,
   );
   window.addEventListener(
     'focusin',
     (e) => {
+      if (!mouse) pressedSince = false;
       // Tabbing back to a button that was clicked earlier makes it the keyboard's again.
       if (tabbed) clicked.delete(e.target as Element);
       // Focus the app moved after a click (× gives it to the panel's button) is the mouse's too.
       else if (mouse) clicked.add(e.target as Element);
       tabbed = false;
+      if (e.target instanceof HTMLElement) keepNear(e.target);
     },
     true,
   );
@@ -110,16 +116,50 @@ export function pressesControl(e: KeyboardEvent): boolean {
   return !(e.key === ' ' && control.hasAttribute('data-space-plays'));
 }
 
+/** The tab and the page: their keys are the player's and the editor's, however the focus came. */
+const NO_CONTROL = 'body, #score, #page, #score .scroller';
+
 /**
- * Whether the keyboard moved to a switch, a checkbox or a slider, or to anything in the side panel. A letter or a digit pressed
- * there isn't meant for the tab; after a click on one it is.
+ * Whether the keyboard brought the focus to a control, and the mouse wasn't used since. A key that writes isn't meant for the
+ * tab there. In an open menu no key is.
  */
-export function onSetting(target: EventTarget | null): boolean {
+export function heldByKeys(target: EventTarget | null): boolean {
   const el = target as Element | null;
-  return (
-    !!el?.matches?.('input[type="checkbox"], input[type="radio"], input[type="range"], [role="switch"], .side > .panel *') &&
-    !clicked.has(el)
-  );
+  if (!el?.matches || el === document.documentElement || el.matches(NO_CONTROL)) return false;
+  return !!el.closest('[role="menu"]') || (!pressedSince && !clicked.has(el));
+}
+
+const CONTROLS = 'button, a[href], input, select, textarea, [tabindex="0"]';
+const works = (el: HTMLElement) => el.isConnected && !el.matches(':disabled') && el.getClientRects().length > 0;
+let watch: MutationObserver | undefined;
+
+/**
+ * While the keyboard is on a control in Edit: when it goes away or can't be pressed any more (Undo with nothing left to undo, a
+ * part that is the first one now), the focus goes to the nearest one beside it, so that the next key isn't the tab's by surprise.
+ */
+function keepNear(el: HTMLElement): void {
+  watch?.disconnect();
+  watch = undefined;
+  const app = el.closest('.app.editing');
+  if (!app || !heldByKeys(el) || el.closest('[data-own-keys], [role="menu"]')) return;
+  const region = el.closest('.edit-toolbar, .topbar, .transport, .side > .panel');
+  const around: Element[] = [];
+  for (let up = region ? el.parentElement : null; up; up = up === region ? null : up.parentElement) around.push(up);
+  const all = region ? [...region.querySelectorAll<HTMLElement>(CONTROLS)] : [];
+  const at = all.indexOf(el);
+  const nearest = [...all.slice(at + 1), ...all.slice(0, Math.max(0, at)).reverse()];
+  watch = new MutationObserver(() => {
+    if (works(el)) return;
+    watch?.disconnect();
+    watch = undefined;
+    if (document.activeElement !== el && !nowhere()) return;
+    for (const box of around) {
+      const next = nearest.find((c) => box.contains(c) && works(c));
+      if (next) return next.focus();
+    }
+    focusScore();
+  });
+  watch.observe(app, { subtree: true, childList: true, attributes: true, attributeFilter: ['disabled'] });
 }
 
 /** A field of the details that is being typed in is left, which writes what is in it: what it belongs to is about to go. */
