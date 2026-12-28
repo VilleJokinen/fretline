@@ -445,7 +445,8 @@ describe('edit menus (CM4)', () => {
     expect(find(editBarMenu(host({ harmonize: true, kind: 'drums' })), 'Harmonize')).toBeUndefined();
   });
 
-  test('Properties opens the details but never closes it', () => {
+  test('Details opens the details but never closes it', () => {
+    expect(find(editNoteMenu(host()), 'Details')).toMatchObject({ shortcut: 'Enter' });
     const ran: unknown[] = [];
     (find(editBarMenu(host({ run: (r) => ran.push(r) })), 'Tempo, meter, marker') as Extract<MenuItem, { kind: 'action' }>).run();
     expect(ran).toEqual([{ kind: 'inspector' }]);

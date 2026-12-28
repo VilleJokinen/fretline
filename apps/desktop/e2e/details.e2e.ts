@@ -218,10 +218,12 @@ test('bends, pick and tremolo; the time as one step; a press leaves the keys to 
   await page.keyboard.press('Enter');
   expect((await note()).pick).toBe('down');
   await expect(down).toBeFocused();
-  // Esc from a button closes the panel; its tile has the focus.
+  // Esc from a button goes back to the tab first, and then closes the panel.
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#score')).toBeFocused();
+  await expect(details(page)).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(details(page)).toHaveCount(0);
-  await expect(tile(page)).toBeFocused();
 });
 
 test('the marker is written from ⋯, the loudness from its menu, and an Esc in between changes nothing', async ({ page }) => {

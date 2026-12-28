@@ -2,7 +2,8 @@
 import { describe, expect, test } from 'bun:test';
 import type { Caret, Song } from '@fretline/song-core';
 import { EditorSession } from '../src/editor/editor.ts';
-import { follow, placeNow, type PlaceScope } from '../src/editor/place.ts';
+import { editCommandFor, writes } from '../src/editor/keys.ts';
+import { decimal, follow, placeNow, type PlaceScope } from '../src/editor/place.ts';
 
 const bar = (f: number, more: object = {}) => ({
   ...more,
@@ -112,4 +113,48 @@ describe('runAt', () => {
     ed.run({ kind: 'undo' });
     expect(ed.history.last).toBe(step);
   });
+});
+
+test('decimal: numbers as people write them, and nothing else', () => {
+  expect(['92', ' 92.5 ', '92,5', '007'].map(decimal)).toEqual([92, 92.5, 92.5, 7]);
+  for (const no of ['', '1e2', '0x5a', '+92', '-92', '92.', '.5', '9 2', 'fast', 'Infinity', '1,000.5']) expect(decimal(no)).toBeNaN();
+});
+
+test('writes: only what moves, opens or copies, and undo, is harmless', () => {
+  const key = (code: string, mods: object = {}, k = code) => {
+    const cmd = editCommandFor({ key: k, code, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...mods });
+    return cmd && writes(cmd);
+  };
+  const [ctrl, shift, alt] = [{ ctrlKey: true }, { shiftKey: true }, { altKey: true }];
+  const no = [
+    key('ArrowLeft'),
+    key('ArrowRight', shift),
+    key('ArrowRight', alt),
+    key('KeyZ', ctrl),
+    key('KeyY', ctrl),
+    key('KeyC', ctrl),
+    key('KeyA', ctrl),
+    key('KeyL', ctrl),
+    key('KeyB', shift),
+    key('Enter'),
+    key('Escape'),
+  ];
+  expect(no).toEqual(no.map(() => false));
+  const yes = [
+    key('Digit5', {}, '5'),
+    key('KeyX'),
+    key('Insert'),
+    key('Insert', shift),
+    key('Insert', ctrl),
+    key('Delete', ctrl),
+    key('Delete', shift),
+    key('Digit3', alt),
+    key('ArrowUp', alt),
+    key('ArrowUp', ctrl),
+    key('KeyD', ctrl),
+    key('KeyD', { ctrlKey: true, shiftKey: true }),
+    key('KeyV', ctrl),
+    key('KeyX', ctrl),
+  ];
+  expect(yes).toEqual(yes.map(() => true));
 });
