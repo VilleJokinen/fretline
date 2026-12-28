@@ -9,7 +9,7 @@
   import type { Take } from '../../recording/takes.ts';
   import { takeFacts, takeTitle } from '../../recording/takeText.ts';
   import type { MixerTrack } from '../../app.svelte.ts';
-  import { blockIn, drawLanes } from './draw.ts';
+  import { blockIn, drawLanes, drawLive } from './draw.ts';
   import type { TracksView } from './tracks.svelte.ts';
 
   let { view }: { view: TracksView } = $props();
@@ -19,11 +19,22 @@
   let canvas = $state<HTMLCanvasElement>();
   $effect(() => {
     // Everything drawLanes() reads that changes the picture. The first: the colours and the typeface.
-    void [app.theme, view.tl, view.lanes, view.lanesH, view.pxPerMs, view.scrollLeft, view.viewW, view.dragging, view.tool, view.peaksRead];
+    void [app.theme, view.recBusy, view.tl, view.lanes, view.lanesH, view.pxPerMs, view.scrollLeft, view.viewW, view.dragging, view.tool, view.peaksRead];
     void [backing.version, backing.clips, app.renderVersion];
     for (const l of view.lanes) if (l.kind === 'track' && l.take) void app.rec?.samplesOf(l.take.id);
     const c = canvas;
     if (c) untrack(() => drawLanes(c, view));
+  });
+  // The take that is being recorded grows with every level the input gives.
+  let liveCanvas = $state<HTMLCanvasElement>();
+  const liveLane = $derived(view.recBusy ? view.lanes.findIndex((l) => l.kind === 'track' && l.track.index === app.rec?.armed) : -1);
+  $effect(() => {
+    const { rec } = app;
+    void [app.theme, rec?.level, view.pxPerMs, view.scrollLeft, view.viewW];
+    const c = liveCanvas;
+    const h = view.lanes[liveLane]?.h;
+    const live = rec?.live;
+    if (c && h && live) untrack(() => drawLive(c, view, live, h));
   });
   // The waveforms of the takes that don't play, once nothing else needs the computer.
   $effect(() => {
@@ -89,7 +100,7 @@
   <div class="content" style:width="{view.contentW}px" style:height="{view.lanesH}px">
     {#each view.lanes as lane, i (lane.key)}
       {#if lane.kind === 'track' && lane.take}
-        {@render block(lane.take, lane.track, true, view.laneTop(i), lane.h)}
+        {@render block(lane.take, lane.track, !view.isQuiet(lane.track.index), view.laneTop(i), lane.h)}
       {:else if lane.kind === 'take'}
         {@render block(lane.take, lane.track, false, view.laneTop(i), lane.h)}
       {:else if lane.kind === 'clip'}
@@ -117,6 +128,9 @@
       {/if}
     {/each}
     <canvas bind:this={canvas}></canvas>
+    {#if liveLane >= 0}
+      <div class="live" style:top="{view.laneTop(liveLane)}px" aria-hidden="true"><canvas bind:this={liveCanvas}></canvas></div>
+    {/if}
   </div>
 </div>
 
@@ -139,6 +153,13 @@
     top: 0;
     left: 0;
     display: block;
+    pointer-events: none;
+  }
+  /* As wide as the song, so that its canvas stays in sight as the other one does. */
+  .live {
+    position: absolute;
+    left: 0;
+    right: 0;
     pointer-events: none;
   }
   .block {

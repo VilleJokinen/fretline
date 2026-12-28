@@ -181,6 +181,7 @@
   class:practice={app.practiceMode}
   class:editing={app.editing}
   class:tools={app.editing || inTracks}
+  class:taking={!phone && !!app.rec && app.rec.status !== 'idle'}
   style:--side={app.mode === 'play' ? '344px' : '316px'}
 >
   {#if !app.practiceMode}
@@ -331,6 +332,10 @@
     background: var(--frame);
     padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
     position: relative;
+  }
+  /* While a take is recorded only Stop is red. */
+  .app.taking {
+    --danger: var(--ink);
   }
   /* Its size stays, so that the song is drawn once. What is hidden can't be reached or read out either. */
   .app.behind {

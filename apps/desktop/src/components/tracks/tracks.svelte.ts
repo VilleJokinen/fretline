@@ -82,6 +82,11 @@ export class TracksView {
 
   readonly recBusy = $derived.by(() => !!this.app.rec && this.app.rec.status !== 'idle');
 
+  /** This track's take isn't heard while another one is recorded over it. */
+  isQuiet(index: number): boolean {
+    return this.recBusy && index === this.app.rec?.armed;
+  }
+
   // ── What is selected: a take or an audio clip ─────────────────────────
   /** The selected take; a clip selection clears it and the other way round. */
   selTake = $state<{ index: number; id: string } | null>(null);

@@ -9,8 +9,12 @@
   import { isProblem } from '../../recording/messages.ts';
   import { partVar } from '../../theme/partColor.ts';
   import { sectionSpans } from '../../player/timeline.ts';
+  import { CountIn } from '../../practice/countIn.ts';
   import Button from '../../ui/Button.svelte';
+  import FileAudio from '../../ui/icons/FileAudio.svelte';
   import Plus from '../../ui/icons/Plus.svelte';
+  import RecordDot from '../../ui/icons/Record.svelte';
+  import { trackInText } from '../dock/clock.ts';
   import TapAlong from '../TapAlong.svelte';
   import AddAudio from './AddAudio.svelte';
   import LaneHead from './LaneHead.svelte';
@@ -30,17 +34,30 @@
   const sel = $derived(view.clipSel);
   const spans = $derived(view.tl ? sectionSpans(view.tl).filter((s) => s.sectionIndex >= 0) : []);
 
+  /** Nothing was recorded or brought in yet. Until its takes are read, and in a demo, which can't have any, nothing says so. */
+  const empty = $derived(
+    !!view.tl && !!app.rec?.available && app.rec.songId === app.current?.id && !view.recBusy && !backing.list.length && view.lanes.every((l) => l.kind === 'track' && !l.take),
+  );
+  const add = () => (view.adding = true);
+
+  /** The beat that is counted before the first bar, 0-based, and where on the ruler the counting stands. */
+  let count = $state<{ beat: number; beats: number; x: number } | null>(null);
+
   // The playhead is moved straight on the element, every frame. While it plays the view follows, a page at a time.
   let playhead = $state<HTMLElement>();
   onMount(() => {
     let raf = 0;
     let at = '';
+    const counting = new CountIn();
     const tick = () => {
       raf = requestAnimationFrame(tick);
       if (!playhead) return;
       // What is heard now: the clock is ahead of the speakers by the output's latency.
-      const ms = Math.max(0, app.clock.now() - (app.playing ? app.autoLatencyMs + app.settings.audio.latencyOffsetMs : 0));
+      const late = app.autoLatencyMs + app.settings.audio.latencyOffsetMs;
+      const ms = Math.max(0, app.clock.now() - (app.playing ? late : 0));
       const x = view.x(ms);
+      const c = counting.at(app, late);
+      if (c?.beat !== count?.beat) count = c && { beat: c.beat, beats: c.beats, x };
       if (app.playing && view.scroller && (x > view.viewW - 40 || x < -1)) view.scroller.scrollLeft = Math.max(0, x + view.scrollLeft - 60);
       const to = `translateX(${x.toFixed(1)}px)`;
       if (to !== at) playhead.style.transform = at = to;
@@ -74,12 +91,31 @@
         {#each view.lanes as lane (lane.key)}<LaneHead {view} {lane} />{/each}
       </div>
       <Lanes {view} />
-      <div class="after">
-        <!-- The first time a window says what can be added. -->
-        <Button kind="plain" icon={Plus} onclick={() => (backing.list.length ? view.chooseFile() : (view.adding = true))}>Add audio</Button>
-      </div>
+      {#if empty && app.rec}
+        <div class="after empty">
+          <h2>Record yourself over the song</h2>
+          <!-- When it can't start, the dock says why. -->
+          <Button size="large" icon={RecordDot} record disabled={!!app.rec.hindrance && app.rec.hindrance.what !== 'busy'} onclick={() => void app.toggleRecording()}
+            >Record {trackInText(app.mixer[app.rec.armed]?.name ?? 'a take')}</Button
+          >
+          <p>or bring in a backing track</p>
+          <!-- A window says what can be added. -->
+          <Button icon={FileAudio} onclick={add}>Import</Button>
+        </div>
+      {:else}
+        <div class="after">
+          <Button kind="plain" icon={Plus} onclick={() => (backing.list.length ? view.chooseFile() : add())}>Add audio</Button>
+        </div>
+      {/if}
     </div>
     <div class="run" aria-hidden="true"><div class="playhead" bind:this={playhead}></div></div>
+    {#if count}
+      <div class="count" aria-hidden="true">
+        <div style:left="clamp(0px, {count.x.toFixed(0)}px, max(0px, 100% - {count.beats * 44 + 20}px))">
+          {#each { length: count.beats }, i}<span class:now={i === count.beat}>{i + 1}</span>{/each}
+        </div>
+      </div>
+    {/if}
   </div>
 
   {#if view.tapOpen && sel}
@@ -131,6 +167,61 @@
     grid-column: 1 / -1;
     justify-self: start;
     padding: 10px;
+  }
+  .after.empty {
+    display: grid;
+    grid-column: 2;
+    justify-items: center;
+    justify-self: stretch;
+    gap: 10px;
+    padding: 36px 16px;
+    text-align: center;
+  }
+  .empty h2 {
+    margin: 0 0 4px;
+    font-size: 18px;
+    font-weight: 700;
+  }
+  .empty p {
+    margin: 8px 0 0;
+    color: var(--dim);
+  }
+  /* The parts' colours lie behind them. */
+  .empty :global(button:not(:hover)) {
+    background: var(--key2);
+  }
+  .count {
+    position: absolute;
+    top: 0;
+    left: var(--heads);
+    right: 0;
+    height: var(--ruler);
+    overflow: clip;
+    pointer-events: none;
+  }
+  .count > div {
+    position: absolute;
+    top: 0;
+    display: flex;
+    align-items: center;
+    height: 100%;
+    padding: 0 10px;
+    /* What is left of it in a contrast theme. */
+    border: 2px solid transparent;
+    border-radius: 10px;
+    background: var(--ink);
+    color: var(--on-ink);
+  }
+  .count span {
+    width: 44px;
+    font-size: 40px;
+    font-weight: 800;
+    line-height: 1;
+    text-align: center;
+    opacity: 0.3;
+  }
+  .count .now {
+    opacity: 1;
   }
   .washes,
   .run {

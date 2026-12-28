@@ -1,7 +1,7 @@
 <!--
   The dock: the section map, then one row of controls (docs/38-design.md#the-window). On the left play and where the song
   is, in the middle loop, speed and trainer, on the right what is on while you play, the panels and Record. In Edit
-  the right side is the editor's (edit/EditDock.svelte), but not while a take is recorded. The parts are in dock/. A phone keeps play, back to the start, loop and speed; the rest is in its menu (PhoneMenu).
+  the right side is the editor's (edit/EditDock.svelte), but not while a take is recorded. In Tracks the ruler is the map, and what isn't about recording is behind More. The parts are in dock/. A phone keeps play, back to the start, loop and speed; the rest is in its menu (PhoneMenu).
 -->
 <script lang="ts">
   import { tick } from 'svelte';
@@ -21,7 +21,7 @@
   let { app }: { app: App } = $props();
 
   /** A take is being recorded, and this is the screen that says so. */
-  const recording = $derived(!!app.rec && app.rec.status !== 'idle' && app.mode !== 'tracks');
+  const recording = $derived(!!app.rec && app.rec.status !== 'idle');
   const says = $derived.by(() => {
     const rec = app.rec;
     return recording && rec?.status === 'recording' ? `Recording ${trackInText(app.mixer[rec.armed]?.name ?? 'a take')}` : null;
@@ -32,6 +32,8 @@
   const asking = $derived(waiting && !recording && !app.practiceMode && !app.smallScreen);
 
   const writing = $derived(app.editing && !recording);
+  // Focus shows the tab, also from Tracks.
+  const tracks = $derived(app.mode === 'tracks' && !app.practiceMode);
 
   // Recording takes buttons away. If the one with the focus is among them, the keys go to the score.
   let row = $state<HTMLElement>();
@@ -48,16 +50,16 @@
 
 <footer class="transport" aria-label="Transport">
   <!-- Tracks has the parts on its ruler. -->
-  {#if app.mode !== 'tracks'}<SectionBar {app} />{/if}
-  <div class="row" class:recording class:writing class:far={(app.timeline?.bars.length ?? 0) > 99} bind:this={row}>
+  {#if !tracks}<SectionBar {app} />{/if}
+  <div class="row" class:recording class:writing class:tracks class:far={(app.timeline?.bars.length ?? 0) > 99} bind:this={row}>
     <PlayCluster {app} {says} />
-    <div class="loop-part"><LoopChip {app} {asking} waits={!!app.rec && app.rec.status !== 'idle'} /></div>
+    <div class="loop-part"><LoopChip {app} {asking} waits={recording} /></div>
     <SpeedChip {app} />
     <div class="break"></div>
-    {#if !recording && (!writing || asking)}<div class="trainer-part"><TrainerChip {app} {asking} /></div>{/if}
+    {#if !recording && (!(writing || tracks) || asking)}<div class="trainer-part"><TrainerChip {app} {asking} /></div>{/if}
     <div class="end">
       <Lazy when={writing} soon load={editDock} props={{ app }} />
-      {#if !writing}<DockTiles {app} {recording} />{/if}
+      {#if !writing}<DockTiles {app} {recording} {tracks} />{/if}
     </div>
     {#if app.practiceMode}
       <button class="ghost" aria-label="Exit Focus" onclick={() => app.togglePracticeMode()}>
@@ -106,6 +108,9 @@
   .break {
     display: none;
   }
+  .tracks .end {
+    gap: 10px;
+  }
   /* No room for the trainer's chip: it is a tile, first of the group on the right (dock/TrainerChip.svelte). */
   @media (max-width: 1279px) {
     .row {
@@ -118,7 +123,7 @@
     .trainer-part {
       margin-left: auto;
     }
-    .row:not(.recording) .end {
+    .row:not(.recording, .tracks) .end {
       margin-left: 0;
     }
   }

@@ -13,8 +13,6 @@
   import MagnifyingGlassMinus from '../../ui/icons/MagnifyingGlassMinus.svelte';
   import MagnifyingGlassPlus from '../../ui/icons/MagnifyingGlassPlus.svelte';
   import Metronome from '../../ui/icons/Metronome.svelte';
-  import RecordDot from '../../ui/icons/Record.svelte';
-  import Stop from '../../ui/icons/Stop.svelte';
   import IconButton from '../../ui/IconButton.svelte';
   import Tile from '../../ui/Tile.svelte';
   import type { TracksView } from './tracks.svelte.ts';
@@ -38,8 +36,6 @@
     e.currentTarget.value = '';
     if (f) void backing.importSource({ file: f, name: f.name });
   }
-
-  const armedName = $derived(rec ? (app.mixer[rec.armed]?.name ?? null) : null);
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions: the keys of Tracks work from here too. -->
@@ -61,21 +57,6 @@
     <Tile icon={ArrowClockwise} tip="Redo" keys="Ctrl+Shift+Z" aria-label="Redo clip change" disabled={!view.canRedo} onclick={view.redo}>Redo</Tile>
   </div>
   <span class="grow"></span>
-  {#if rec}
-    <!-- Until the dock has it. -->
-    <div class="group" role="group" aria-label="Recording">
-      <Tile
-        class="record-take"
-        icon={view.recBusy ? Stop : RecordDot}
-        record={!view.recBusy}
-        tip={view.recBusy ? 'Stop recording' : armedName ? `Record a take on ${armedName}` : 'Record a take'}
-        keys="Shift+R"
-        aria-label={view.recBusy ? 'Stop recording' : `Record ${armedName ?? ''}`}
-        disabled={rec.status === 'starting' || rec.status === 'saving' || (!view.recBusy && !armedName)}
-        onclick={() => void app.toggleRecording()}>{view.recBusy ? 'Stop' : 'Record'}</Tile
-      >
-    </div>
-  {/if}
   <div class="zoom" role="group" aria-label="Zoom">
     <IconButton icon={MagnifyingGlassMinus} label="Zoom out" onclick={() => view.setZoom(view.zoomPos - 0.1)} />
     <input type="range" min="0" max="1" step="0.001" value={view.zoomPos} oninput={(e) => view.setZoom(e.currentTarget.valueAsNumber)} aria-label="Zoom" aria-valuetext="{Math.round(view.zoomPos * 100)} %" />

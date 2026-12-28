@@ -36,6 +36,7 @@ export type MenuIcon =
   | 'loop'
   | 'loopEnd'
   | 'loopStart'
+  | 'mixer'
   | 'mute'
   | 'note'
   | 'notes'
@@ -45,6 +46,7 @@ export type MenuIcon =
   | 'paste'
   | 'pause'
   | 'play'
+  | 'progress'
   | 'rename'
   | 'rest'
   | 'select'
@@ -60,6 +62,7 @@ export type MenuIcon =
   | 'tab'
   | 'tag'
   | 'tempo'
+  | 'trainer'
   | 'transpose'
   | 'up'
   | 'waveform';

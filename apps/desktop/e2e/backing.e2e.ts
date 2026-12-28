@@ -171,12 +171,12 @@ test('imports a clip, lines it up, plays it, removes it with undo', async ({ pag
   const view = page.getByRole('region', { name: 'Backing tracks' });
   await expect(view).toBeVisible();
   // What can be added is said in a window, from the button under the lanes.
-  await view.getByRole('button', { name: 'Add audio' }).click();
+  await view.getByRole('button', { name: 'Import' }).click();
   const add = page.getByRole('dialog', { name: 'Add a backing track' });
   await expect(add).toContainText('MP3, WAV, FLAC, OGG or M4A, up to 15 min and 200 MB a file');
   await page.keyboard.press('Escape');
   await expect(add).toBeHidden();
-  await expect(view.getByRole('button', { name: 'Add audio' })).toBeFocused();
+  await expect(view.getByRole('button', { name: 'Import' })).toBeFocused();
 
   await importAudio(page, 'Riff backing.wav', wav(4));
   const clip = view.getByRole('button', { name: /^Riff backing, starts at/ });

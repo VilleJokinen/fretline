@@ -180,7 +180,8 @@ test('the panel: open beside the lanes with the take that plays, closed as it wa
   await expect(panel(page, 'Take 2')).toBeVisible();
   await expect(panel(page)).toHaveCount(1);
   // They take turns: the mix is there instead, and a click on a take brings the take back.
-  await page.getByRole('button', { name: 'Mix', exact: true }).click();
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Mix' }).click();
   await expect(panel(page, 'Take 2')).toHaveCount(0);
   await block(page, 'Take 1').click();
   await expect(panel(page, 'Take 1')).toBeVisible();

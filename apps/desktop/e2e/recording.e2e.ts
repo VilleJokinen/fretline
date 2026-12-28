@@ -108,6 +108,8 @@ const app = (page: Page) => page.evaluate(() => (window as any).fretline);
 // R opens Tracks. A take's controls are in the side panel once you click the take, and the input's are in the recording
 // window, which the card at the bottom of the panel opens.
 const view = (page: Page) => page.getByRole('region', { name: 'Backing tracks' });
+/** The main button of the dock in Tracks. */
+const record = (page: Page) => page.locator('.transport').getByRole('button', { name: 'Record rhythm guitar' });
 const toolbar = (page: Page) => page.getByRole('toolbar', { name: 'Tracks' });
 const openInput = (page: Page, way = 'Change') =>
   page.getByRole('region', { name: 'Input', exact: true }).getByRole('button', { name: way }).click();
@@ -161,7 +163,7 @@ test('Record works on a song whose tracks came after Tracks was opened', async (
     delete a.player.loadTex;
   });
   await expect.poll(async () => page.evaluate(() => !!(window as any).fretline.score)).toBe(true);
-  await expect(toolbar(page).getByRole('button', { name: 'Record Rhythm Guitar' })).toBeEnabled();
+  await expect(record(page)).toBeEnabled();
   await page.keyboard.press('Shift+R');
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status)).toBe('recording');
   await page.waitForTimeout(1000);
@@ -178,7 +180,7 @@ for (const engine of ['alphasynth', 'spessasynth'])
 
     await page.keyboard.press('r');
     await expect(view(page)).toBeVisible();
-    await expect(toolbar(page).locator('button.record')).toBeEnabled();
+    await expect(record(page)).toBeEnabled();
 
     // Record about 2 s from bar 2.
     await page.evaluate(() => (window as any).fretline.seekBar(1));
@@ -332,7 +334,7 @@ test('punch-in replaces the loop range in a new take', async ({ page }) => {
   await openInput(page);
   await page.getByLabel('Record only the loop, bars 2–3').check();
   await page.keyboard.press('Escape');
-  await toolbar(page).locator('button.record').click();
+  await record(page).click();
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status)).toBe('recording');
   // Stops by itself a bar after the range.
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status), { timeout: 15_000 }).toBe('idle');
@@ -553,9 +555,9 @@ test('per-input meters, the clip light and Test your input find the input the gu
   // The fake is a 2-in interface; the guitar is on input 2 and the take mixes both.
   await expect(dialog.getByRole('combobox').nth(1)).toHaveValue('mix');
   await page.evaluate(() => (window as any).__emitLevel({ peak: 0.5, rms: 0.1, channels: [0.001, 0.99] }));
-  await expect(dialog.getByRole('button', { name: 'Clipped: click to clear' })).toBeVisible();
-  await dialog.getByRole('button', { name: 'Clipped: click to clear' }).click();
-  await expect(dialog.getByRole('button', { name: 'Clip light, off' })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'CLIP: the input clipped, click to clear' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'CLIP: the input clipped, click to clear' }).click();
+  await expect(dialog.getByRole('button', { name: 'CLIP light, off' })).toBeVisible();
   await expect(dialog.getByRole('group', { name: 'Level of each input' }).getByRole('button')).toHaveCount(2);
 
   await dialog.getByRole('button', { name: 'Test your input' }).click();
@@ -647,7 +649,7 @@ test('transcribes a take into a new draft song and opens it in the editor', asyn
 test('right-click menus: take (rename, nudge, delete) and track (mute, solo)', async ({ page }) => {
   await importSong(page);
   await page.keyboard.press('r');
-  await expect(toolbar(page).locator('button.record')).toBeEnabled();
+  await expect(record(page)).toBeEnabled();
   await page.keyboard.press('Shift+R');
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status)).toBe('recording');
   await page.waitForTimeout(1000);

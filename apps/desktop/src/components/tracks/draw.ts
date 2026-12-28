@@ -2,6 +2,7 @@
 import type { Peaks } from '../../backing/backend.ts';
 import { clipSpan, playedLength, type Clip } from '../../backing/clips.ts';
 import { BAR_PX, gridLines, peakRange, xToMs } from '../../backing/scale.ts';
+import type { LiveTake } from '../../recording/session.svelte.ts';
 import { TAKE_RATE, type Take } from '../../recording/takes.ts';
 import type { NoteMark } from '../../views/noteTrack.ts';
 import type { TracksView } from './tracks.svelte.ts';
@@ -15,6 +16,7 @@ const NAME_H = 20;
 interface Colors {
   ink: string;
   dim: string;
+  block: string;
   /** Lines to line up with. */
   bar: string;
   beat: string;
@@ -23,14 +25,30 @@ interface Colors {
   line: string;
 }
 
-function colors(): Colors {
+export function colors(on: HTMLElement): Colors {
   // A canvas keeps its colours in a contrast theme: it asks the system for them itself.
   if (matchMedia('(forced-colors: active)').matches)
-    return { ink: 'CanvasText', dim: 'CanvasText', bar: 'GrayText', beat: 'GrayText', danger: 'Highlight', line: 'GrayText' };
-  const css = getComputedStyle(document.documentElement);
+    return {
+      ink: 'CanvasText',
+      dim: 'CanvasText',
+      block: 'Canvas',
+      bar: 'GrayText',
+      beat: 'GrayText',
+      danger: 'Highlight',
+      line: 'GrayText',
+    };
+  const css = getComputedStyle(on);
   const at = (name: string) => css.getPropertyValue(name).trim();
   const faded = (share: number) => `color-mix(in srgb, ${at('--ink')} ${share}%, transparent)`;
-  return { ink: at('--ink'), dim: at('--dim'), bar: faded(20), beat: faded(8), danger: at('--danger'), line: at('--line') };
+  return {
+    ink: at('--ink'),
+    dim: at('--dim'),
+    block: at('--key2'),
+    bar: faded(20),
+    beat: faded(8),
+    danger: at('--danger'),
+    line: at('--line'),
+  };
 }
 
 export function drawLanes(canvas: HTMLCanvasElement, view: TracksView): void {
@@ -48,7 +66,7 @@ export function drawLanes(canvas: HTMLCanvasElement, view: TracksView): void {
   const X = (ms: number) => view.x(ms);
   const fromMs = xToMs(scale, scrollLeft);
   const toMs = xToMs(scale, scrollLeft + viewW);
-  const c = colors();
+  const c = colors(canvas);
 
   function drawWave(
     p: Peaks,
@@ -167,7 +185,7 @@ export function drawLanes(canvas: HTMLCanvasElement, view: TracksView): void {
     if (top) ctx.fillRect(0, top, viewW, 1);
     const [y, h] = blockIn(lane.h);
     if (lane.kind === 'track') {
-      if (lane.take) drawTake(lane.take, true, top + y, h);
+      if (lane.take) drawTake(lane.take, !view.isQuiet(lane.track.index), top + y, h);
       else drawNotes(view.marksOf(lane.track.index), top, lane.h);
     } else if (lane.kind === 'take') drawTake(lane.take, false, top + y, h);
     else if (lane.kind === 'clip') drawClip(lane.clip, top + y, h);
@@ -175,6 +193,53 @@ export function drawLanes(canvas: HTMLCanvasElement, view: TracksView): void {
   }
 
   if (X(totalMs) < viewW - 1) dashed(X(totalMs), 0, H, [4, 4]);
+}
+
+/** The take that is being recorded, as far as it is: over its lane, on a canvas of its own, so that the others aren't drawn again. */
+export function drawLive(canvas: HTMLCanvasElement, view: TracksView, live: LiveTake, laneH: number): void {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const { viewW } = view;
+  const dpr = window.devicePixelRatio || 1;
+  const [w, h] = [Math.round(viewW * dpr), Math.round(laneH * dpr)];
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w;
+    canvas.height = h;
+    canvas.style.width = `${viewW}px`;
+    canvas.style.height = `${laneH}px`;
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, viewW, laneH);
+  const { levels } = live;
+  const end = Math.min(live.toMs, levels.at(-2) ?? 0);
+  if (end <= live.fromMs) return;
+  const c = colors(canvas);
+  const x0 = view.x(live.fromMs);
+  const x1 = view.x(end);
+  const [top, high] = blockIn(laneH);
+  ctx.fillStyle = c.block;
+  ctx.beginPath();
+  ctx.roundRect(x0, top, Math.max(6, x1 - x0), high, 8);
+  ctx.fill();
+  ctx.save();
+  ctx.clip();
+  ctx.fillStyle = c.ink;
+  const step = view.pxPerMs < WHOLE_FROM ? STEP : 1;
+  const mid = top + NAME_H + (high - NAME_H - 5) / 2;
+  const amp = (high - NAME_H - 5) / 2;
+  let i = 0;
+  // Each level is what came since the one before it.
+  for (let x = x0 >= 0 ? x0 : x0 + Math.floor(-x0 / step) * step; x < Math.min(viewW, x1); x += step) {
+    const ms = xToMs(view.scale, x + view.scrollLeft);
+    while (i < levels.length - 2 && levels[i]! < ms) i += 2;
+    let loud = levels[i + 1]!;
+    for (let j = i + 2; j < levels.length && levels[j]! < ms + step / view.pxPerMs; j += 2) loud = Math.max(loud, levels[j + 1]!);
+    const y = Math.max(0.5, Math.min(1, loud) * amp);
+    ctx.fillRect(x, mid - y, step === 1 ? 1 : step - 1, 2 * y);
+  }
+  ctx.font = `600 12.5px ${getComputedStyle(canvas).fontFamily}`;
+  ctx.fillText('Recording', Math.max(0, x0) + 9, top + 16);
+  ctx.restore();
 }
 
 /** Where a take or a clip lies in its lane: from its top, and how high. */

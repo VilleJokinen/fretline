@@ -1,19 +1,22 @@
 <!--
-  Record, and in the same place Stop with the length of the take: the one red thing on the screen. In Tracks the toolbar
-  has the red one, so there it stays a tile.
+  Record, and in the same place Stop with the length of the take: the one red thing on the screen. `big`: the main button
+  of Tracks, which says what it records, and why when it can't.
 -->
 <script lang="ts">
   import { tick } from 'svelte';
   import type { App } from '../../app.svelte.ts';
   import type { RecordSession } from '../../recording/session.svelte.ts';
   import { keyLabel } from '../../shortcuts/shortcuts.ts';
-  import { clockText } from './clock.ts';
+  import { clockText, trackInText } from './clock.ts';
   import Clock from './Clock.svelte';
+  import Lazy from '../Lazy.svelte';
+  import { cantRecord } from '../onDemand.ts';
   import Record from '../../ui/icons/Record.svelte';
   import Stop from '../../ui/icons/Stop.svelte';
   import Tile from '../../ui/Tile.svelte';
+  import Tooltip from '../../ui/Tooltip.svelte';
 
-  let { app, rec, running }: { app: App; rec: RecordSession; running: boolean } = $props();
+  let { app, rec, running, big = false }: { app: App; rec: RecordSession; running: boolean; big?: boolean } = $props();
 
   let length = $state(clockText(0));
   $effect(() => {
@@ -29,41 +32,40 @@
   };
   const fill = $derived(Math.max(0, Math.min(1, rec.level.peak > 0 ? (20 * Math.log10(rec.level.peak) + 60) / 60 : 0)));
 
+  const what = $derived(trackInText(app.mixer[rec.armed]?.name ?? 'a take'));
+  /** What passes by itself isn't a reason: a press says it. */
+  const cannot = $derived(big && !running && !!rec.hindrance && rec.hindrance.what !== 'busy');
+
   // One takes the other's place: the focus goes along.
   let box = $state<HTMLElement>();
   let had = false;
   $effect.pre(() => {
-    void running;
+    void [running, cannot];
     had = !!box?.contains(document.activeElement);
   });
   $effect(() => {
-    void running;
+    void [running, cannot];
     if (had) void tick().then(() => box?.querySelector('button')?.focus());
   });
 </script>
 
-{#if running}
-  <div class="box" bind:this={box} role="group" aria-label="Recording">
+<div class="box" bind:this={box} role={running || cannot ? 'group' : undefined} aria-label={running || cannot ? 'Recording' : undefined}>
+  {#if running}
     <span class="meter" aria-hidden="true"><span style:height="{fill * 100}%"></span></span>
     <!-- Not disabled while it starts or saves: that would drop the focus. -->
     <button class="stop" class:waits aria-disabled={waits || undefined} onclick={press} aria-label={stopping ? 'Stop recording' : undefined}>
       {#if stopping}<Stop size={22} /><span>Stop, <Clock text={length} /></span>{:else}{rec.status === 'starting' ? 'Starting' : 'Saving'}{/if}
     </button>
-  </div>
-{:else}
-  <div class="box" bind:this={box}>
-    <Tile
-      icon={stopping ? Stop : Record}
-      record={!stopping}
-      on={stopping}
-      disabled={waits}
-      onclick={press}
-      tip={stopping ? 'Stop recording' : 'Record'}
-      keys={keyLabel(app, 'record')}
-      aria-label={stopping ? 'Stop recording' : 'Record'}>{stopping ? 'Stop' : 'Record'}</Tile
-    >
-  </div>
-{/if}
+  {:else if cannot}
+    <Lazy when load={cantRecord} props={{ app, rec }} />
+  {:else if big}
+    <Tooltip text="Record a take" keys={keyLabel(app, 'record')}>
+      <button class="stop primary go" onclick={press}><Record size={24} /><span class="what">Record {what}</span></button>
+    </Tooltip>
+  {:else}
+    <Tile icon={Record} record onclick={press} tip="Record" keys={keyLabel(app, 'record')} aria-label="Record">Record</Tile>
+  {/if}
+</div>
 
 <style>
   .box {
@@ -96,11 +98,22 @@
     font-size: 15px;
     white-space: nowrap;
   }
-  .stop:not(.waits) {
+  .go {
+    max-width: 240px;
+  }
+  /* As on every ink button (ui/Button.svelte). */
+  .go :global(.icon) {
+    color: color-mix(in oklab, var(--record) 82%, var(--on-ink));
+  }
+  .what {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .stop:not(.waits, .go) {
     background: var(--record);
     color: var(--on-ink);
   }
-  .stop:not(.waits):hover {
+  .stop:not(.waits, .go):hover {
     background: color-mix(in oklab, var(--record) 88%, var(--ink));
   }
   .waits,

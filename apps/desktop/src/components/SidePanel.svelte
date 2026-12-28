@@ -45,7 +45,7 @@
   function close() {
     const was = app.panel;
     app.closePanel();
-    document.querySelector<HTMLElement>(`[data-panel="${was}"]`)?.focus();
+    document.querySelector<HTMLElement>(`[data-panel~="${was}"]`)?.focus();
     // Where its button isn't shown: the score.
     focusAfterDialog();
   }

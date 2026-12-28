@@ -3,12 +3,12 @@
  * recording run, the song's takes and which of them replace synth parts.
  */
 import { loadable } from '../platform/chunks.ts';
-import { describeInputError } from './webInput.ts';
+import { describeInputError, inputFaultOf } from './webInput.ts';
 import type { App } from '../app.svelte.ts';
 import { tickToMs } from '../player/timeline.ts';
 import { isFlac } from './flac.ts';
 import { isRefusedAudio, storeTake, takeForUpload } from './takeCodec.ts';
-import type { InputDevice, InputFault, InputLevel, OpenedInput, RecorderBackend, RecordingInfo } from './backend.ts';
+import type { InputDevice, InputFault, InputFaultKind, InputLevel, OpenedInput, RecorderBackend, RecordingInfo } from './backend.ts';
 import type { InputReport } from '../support/inputReport.ts';
 import { describeFault, inputWarnings, isFatal, parseRecorderError, resolveDevice } from './faults.ts';
 import { fillGaps, findGaps } from './gaps.ts';
@@ -125,6 +125,18 @@ function rawRecording(info: RecordingInfo, bytes: ArrayBuffer, alwaysLookForGaps
   };
 }
 
+/** What keeps Record from starting: the dock says it in the button's place, with what can be done about it. */
+export type Hindrance = 'song' | 'demo' | 'unsaved' | 'sounds' | 'track' | 'input' | 'busy';
+
+/** The loudest of each stretch of the take being recorded, to draw while it grows: song time (ms) and peak, in turn. */
+export interface LiveTake {
+  track: number;
+  /** The song time that is kept: a punch-in keeps only its bars. */
+  fromMs: number;
+  toMs: number;
+  levels: number[];
+}
+
 export type RecordStatus = 'idle' | 'starting' | 'recording' | 'saving';
 
 /** A finished take the browser would not store: it is only in memory until saved, downloaded or discarded. */
@@ -178,6 +190,7 @@ interface Run {
   metaAt: number;
   /** Why the input ended the take early, for the saved message. */
   lost: string | null;
+  live: LiveTake;
 }
 
 export class RecordSession {
@@ -186,6 +199,8 @@ export class RecordSession {
   devices = $state.raw<InputDevice[]>([]);
   input = $state.raw<OpenedInput | null>(null);
   inputError = $state<string | null>(null);
+  /** What `inputError` is about, for the short words in the dock. */
+  inputFault = $state<InputFaultKind | null>(null);
   /** The input failed (or the saved one is missing) and Fretline is trying to reopen it. */
   reconnecting = $state(false);
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -296,6 +311,11 @@ export class RecordSession {
     return this.app.settings.recording.offsets[this.deviceKey] ?? 0;
   }
 
+  /** The take being recorded, as far as it is. Not reactive: `level` changes with it. */
+  get live(): LiveTake | null {
+    return this.status === 'recording' || this.status === 'saving' ? (this.run?.live ?? null) : null;
+  }
+
   /** How long the take being recorded is, in ms of the song. Not reactive: ask again. */
   get takeMs(): number {
     return this.run && this.status === 'recording' ? Math.max(0, this.app.clock.now() - this.run.playFromMs) : 0;
@@ -357,6 +377,7 @@ export class RecordSession {
 
   private onLevel(l: InputLevel): void {
     this.level = l;
+    if (this.run?.anchor.count && this.status === 'recording') this.run.live.levels.push(this.app.clock.now(), l.peak);
     // The take's input clipped (for the mix: any input, which distorts the mix too).
     const picked = this.input ? recordedInput(this.app.settings.recording.channel, this.input.channels) : null;
     const ch = l.channels;
@@ -417,6 +438,7 @@ export class RecordSession {
     }
     const name = this.input?.name ?? null;
     this.inputError = describeFault(f.kind, f.message, name);
+    this.inputFault = f.kind;
     if (!isFatal(f.kind)) return;
     const run = this.run;
     if (run && this.status === 'recording') {
@@ -500,10 +522,22 @@ export class RecordSession {
     } catch (e) {
       this.input = null;
       const { kind, message } = parseRecorderError(e);
+      this.inputFault = kind === 'other' ? inputFaultOf(e) : kind;
       this.inputError =
         kind === 'other' ? `Couldn't open the input: ${describeInputError(e)}` : describeFault(kind, message, r.deviceName ?? null);
       if (kind === 'deviceLost' || kind === 'busy' || kind === 'stalled' || kind === 'invalidated') this.scheduleReconnect(2000);
       return false;
+    }
+  }
+
+  /** After what the user has allowed, closed or plugged in. */
+  async retryInput(): Promise<void> {
+    if (this.opening || this.status !== 'idle') return;
+    this.opening = true;
+    try {
+      await this.openInput();
+    } finally {
+      this.opening = false;
     }
   }
 
@@ -1413,20 +1447,27 @@ export class RecordSession {
 
   /** Why Record can't start now, or null. */
   get blocker(): string | null {
-    const cur = this.app.current;
-    if (cur && cur.source !== 'builtin' && !this.app.score)
-      return this.app.loadError
-        ? 'This song couldn’t be opened, so there is nothing to record on.'
-        : 'The song is still loading. Record again in a moment.';
+    return this.hindrance?.text ?? null;
+  }
+  get hindrance(): { what: Hindrance; text: string } | null {
+    const app = this.app;
+    const cur = app.current;
+    if (cur && cur.source !== 'builtin' && !app.score)
+      return app.loadError
+        ? { what: 'song', text: 'This song couldn’t be opened, so there is nothing to record on.' }
+        : { what: 'busy', text: 'The song is still loading. Record again in a moment.' };
     if (!this.available)
-      return 'Demo songs can’t hold recordings. Record on a song of your own, or on a copy of this one: from its ⋮ menu in the library.';
-    if (this.unsaved) return 'Save, download or discard the take that is not saved yet first.';
-    if (this.app.soundFontFailed) return this.app.soundsProblem.text;
-    if (this.app.soundFontReady === false) return 'The sounds are still loading. Record again in a moment.';
-    if (this.armed < 0) return 'This song has no track to record.';
-    if (!this.input) return this.inputError ?? 'No input is open.';
-    if (this.app.editing) return 'Leave Edit mode to record.';
-    if (this.calibrating) return 'The timing test is running.';
+      return {
+        what: 'demo',
+        text: 'Demo songs can’t hold recordings. Record on a song of your own, or on a copy of this one: from its ⋮ menu in the library.',
+      };
+    if (this.unsaved) return { what: 'unsaved', text: 'Save, download or discard the take that is not saved yet first.' };
+    if (app.soundFontFailed) return { what: 'sounds', text: app.soundsProblem.text };
+    if (app.soundFontReady === false) return { what: 'busy', text: 'The sounds are still loading. Record again in a moment.' };
+    if (this.armed < 0) return { what: 'track', text: 'This song has no track to record.' };
+    if (!this.input) return { what: this.opening ? 'busy' : 'input', text: this.inputError ?? 'No input is open.' };
+    if (app.editing) return { what: 'busy', text: 'Leave Edit mode to record.' };
+    if (this.calibrating) return { what: 'busy', text: 'The timing test is running.' };
     return null;
   }
 
@@ -1484,6 +1525,7 @@ export class RecordSession {
         takeId: newTakeId(),
         metaAt: 0,
         lost: null,
+        live: { track: this.armed, fromMs: range?.fromMs ?? playFromMs, toMs: range?.toMs ?? Infinity, levels: [] },
       };
       this.run = run;
       let started = false;
@@ -1546,6 +1588,7 @@ export class RecordSession {
     // Another place was picked during the count-in: the take is what is played from there.
     if (!run.anchor.count && Math.abs(songMs - run.playFromMs) > MOVED_MS) {
       run.playFromMs = songMs;
+      if (!run.punch) run.live.fromMs = songMs;
       run.fromTick = tick;
     }
     run.anchor.add(songMs, ctxMs);

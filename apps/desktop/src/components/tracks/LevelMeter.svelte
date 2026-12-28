@@ -45,7 +45,7 @@
       class:on={rec.clipped}
       onclick={() => (rec.clipped = false)}
       title={rec.clipped ? 'The input clipped: turn the gain down. Click to clear.' : 'Lights up when the input clips'}
-      aria-label={rec.clipped ? 'Clipped: click to clear' : 'Clip light, off'}>CLIP</button
+      aria-label={rec.clipped ? 'CLIP: the input clipped, click to clear' : 'CLIP light, off'}>CLIP</button
     >
   {/if}
 </div>

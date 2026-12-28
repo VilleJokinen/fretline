@@ -21,6 +21,11 @@ async function open(page: Page, width = 1440, height = 900) {
   await expect.poll(() => app(page, "a.current?.title === 'Harbour Lights' && !!a.score && !a.rendering")).toBe(true);
   await app(page, 'void (a.dismissToast(), a.updateSettings((s) => (s.display.practiceHint = false)))');
 }
+/** In Tracks the mix is behind More in the dock. */
+async function moreMix(page: Page) {
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Mix' }).click();
+}
 /** From the search, as Edit's dock has no button for it. */
 async function searchMix(page: Page) {
   await page.keyboard.press('Control+k');
@@ -240,7 +245,7 @@ test('1024 x 640: the panel lies on top in every view, and the take and the mix 
     if (mode === 'edit') await editTrack(page);
     else await page.getByRole('tab', { name: 'Tracks', exact: true }).click();
     await expect.poll(() => app(page, 'a.mode')).toBe(mode);
-    const press = () => (mode === 'edit' ? searchMix(page) : mix.click());
+    const press = () => (mode === 'edit' ? searchMix(page) : moreMix(page));
     await press();
     await expect.poll(onTop).toBe(true);
     await press();
@@ -250,7 +255,7 @@ test('1024 x 640: the panel lies on top in every view, and the take and the mix 
   await app(page, "void a.togglePanel('take')");
   await expect(panel(page, 'Next take')).toBeVisible();
   await expect.poll(onTop).toBe(true);
-  await mix.click();
+  await moreMix(page);
   await expect(panel(page, 'Next take')).toHaveCount(0);
   await expect.poll(onTop).toBe(true);
 });
@@ -342,7 +347,7 @@ test('Esc closes the panel in Edit and Tracks too, after what is selected and ne
   await page.keyboard.press('Escape');
   expect(await app(page, '[a.panel, a.mode]')).toEqual([null, 'edit']);
   await page.getByRole('tab', { name: 'Tracks', exact: true }).click();
-  await page.getByRole('button', { name: 'Mix', exact: true }).click();
+  await moreMix(page);
   await page.locator('#score').focus();
   await page.keyboard.press('Space');
   await expect.poll(() => app(page, 'a.playing')).toBe(true);

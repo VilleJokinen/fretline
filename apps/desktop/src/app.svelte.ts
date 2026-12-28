@@ -1883,6 +1883,10 @@ export class App {
   }
 
   /** Record on an example song: a copy in the library can hold takes. */
+  /** The open demo as a song of the user's own: takes can be recorded on that. */
+  async copyDemoToRecord(): Promise<void> {
+    if (this.current?.source === 'builtin' && this.songData) await this.copyExampleToRecord(this.current.title, this.songData);
+  }
   private async copyExampleToRecord(title: string, song: Song): Promise<void> {
     if (await this.copyExample(title, song, false)) this.notify('Here’s a copy that can hold recordings. Press Record when you’re ready.');
   }
@@ -3869,12 +3873,10 @@ export class App {
       return;
     }
     if (rec.status !== 'idle') return;
-    const demo = this.current?.source === 'builtin' ? this.current : null;
-    const song = this.songData;
-    if (demo && song)
+    if (this.current?.source === 'builtin' && this.songData)
       return this.notify('Demo songs can’t hold recordings. Record on a copy of this one, or on a song of your own.', {
         label: 'Make a copy',
-        run: () => void this.copyExampleToRecord(demo.title, song),
+        run: () => void this.copyDemoToRecord(),
       });
     if (!this.requirePro('recording')) return;
     if (this.editing) this.setMode('play');
