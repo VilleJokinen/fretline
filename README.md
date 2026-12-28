@@ -72,12 +72,12 @@ Edit Claude's tabs, or your own Song JSON songs, right in the player. Open a son
 
 Edits save automatically. Each editing session adds one entry to the song's history, so the version from before you started editing is kept.
 
-Drum tracks can be edited too: **↑/↓** picks the drum (shown in the status line), **X** or a digit toggles a hit, **A** accents the beat. So can keys tracks: **↑/↓** moves a semitone (C8 to A0), **X** or a digit toggles that note in the beat, **Ctrl+↑/↓** transposes.
+Drum tracks can be edited too: **↑/↓** picks the drum (the controls at the bottom name it), **X** or a digit toggles a hit, **A** accents the beat. So can keys tracks: **↑/↓** moves a semitone (C8 to A0), **X** or a digit toggles that note in the beat, **Ctrl+↑/↓** transposes.
 
-- A toolbar and status line with note lengths, techniques, warnings (click one to jump to it) and the save state.
+- A toolbar with note lengths, techniques and, for drums, the kit by name. The controls at the bottom say where the caret is, and the top bar whether the song is saved and what there is to fix (click it to jump there).
 - An inspector (**Enter**) for beats, bars (tempo, time signature, marker, insert, duplicate, delete) and sections (rename, repeat, move, add, duplicate).
 - Range selection (**Shift+arrows**), copy, cut, paste and duplicate, transpose (**Ctrl+↑/↓**), and loop the selection (**Ctrl+L**).
-- A **Track setup** dialog to add, remove, rename and retune tracks, and **Ctrl+N** to start a blank song.
+- **Tracks and tuning** (under **More**) to add, remove, rename and retune tracks, and **Ctrl+N** to start a blank song.
 - A **History** dialog (**Ctrl+Shift+H**) that shows who changed each revision, and restores any of them.
 - Claude co-editing: Claude waits while you have unsaved edits, can read your selection with `get_selection`, and **Ask Claude** (**Ctrl+Shift+C**) copies a prompt about your selection to paste into Claude.
 

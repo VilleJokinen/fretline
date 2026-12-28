@@ -88,7 +88,7 @@ Click-to-seek in view mode is alphaTab's; edit-mode pointer handling is in `Scor
 - Transpose ▸ semitone up/down, octave up/down (`Ctrl+↑/↓`, `+Shift`).
 - Move to string above/below (`Alt+↑/↓`).
 - Length ▸ whole … 32nd, Triplet, Tie (`Alt+digits`, `T`, `L`).
-- Techniques ▸ hammer, pull, slide, vibrato, palm mute, … (`H/P/S/V/…`, toolbar row); Bend… (`Shift+B`, `BendPicker`); Dead note, Rest.
+- Techniques ▸ hammer, pull, slide, vibrato, palm mute, … (`H/P/S/V/…`, toolbar); Bend… (`Shift+B`, `BendPicker`); Dead note, Rest.
 - Delete note, Delete beat (`Del`, `Shift+Del`); Properties… (`Enter`, inspector; chord, pick, dynamic, text).
 - Loop selection (`Ctrl+L`), Play from here, Ask Claude about selection (`Ctrl+Shift+C`).
 Gap: technique keys are not in `editCommandFor`'s shift branch (toolbar only), so the menu is the first discoverable path with keyboard users via Menu key. Menu items run the same `EditCommand`s, no new logic.

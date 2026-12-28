@@ -68,6 +68,11 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - The band’s panel has it all in one list: who is here and where, the open notes in the order of the song, and what changed lately. The number of open notes is beside the avatars again. A note that is dealt with is marked Done, and can be reopened.
 - Beside the song’s name you see what you play and how to tune it (“Guitar, E standard”). Press it to play another part, or to show the bass or the drums too. The tab no longer repeats the tuning.
 - The loop, the speed and the trainer open small pop-ups in the dock: move the loop’s first and last bar, pick a speed or type it in per cent or BPM, and set the trainer as one sentence.
+- Edit’s tools are one row with the signs you see in the tab and a word under each: note lengths, rest, tie, bend and techniques. The length that is on is the one your next note gets. In a small window the last ones are under More, with 1/64, Tracks and tuning, Song info and the notes for the band. Drums have the kit by name.
+- While you edit, the controls at the bottom say where the caret is and what typing does (“D string, fret 5”, “typing replaces notes”); press it to switch between replacing and inserting. Only this track is now Solo track.
+- The top bar says whether the song is saved: Saving, Saved, or Not saved with Try again. If something in the song needs a look it says how many things there are to fix, and takes you to them.
+- An empty song shows on the tab itself how to begin.
+- Tooltips and lists of keys in Edit come from one table, so they show only keys that work there. On a switch or slider you reached with Tab, letters, digits and Delete no longer change the song.
 - Right-click a bar in Play to play from it, loop it or its part, start or end the loop there, edit from it or write the band a note.
 - Edit goes straight to the track you edited last; the arrow beside it lists the tracks.
 - Search (Ctrl+K) finds in three groups: in this song, songs, and what you can do. Old names still find the new ones.

@@ -344,7 +344,7 @@ export class App {
   private editor: EditorSession | null = null;
   /** The editor left for Play or Tracks: coming back to the same song resumes it (caret, undo). */
   private parkedEditor: { songId: string; ed: EditorSession } | null = null;
-  /** Edit plays only the edited track (the toolbar's "Only this track"); otherwise the whole mix. */
+  /** Edit plays only the edited track ("Solo track" in the dock); otherwise the whole mix. */
   editOnlyTrack = $state(false);
   /** New song dialog (tab editor preview). */
   newSongOpen = $state(false);
@@ -3214,7 +3214,7 @@ export class App {
     if (!p) return;
     // A track whose take plays instead of the synth: the synth part is muted and the mixer drives the take.
     const replaced = this.rec?.replaced ?? new Set<number>();
-    // Edit's "Only this track" solos the edited track for as long as Edit is open.
+    // Edit's "Solo track" solos the edited track for as long as Edit is open.
     const only = this.editing && this.editOnlyTrack ? this.editTrack : -1;
     const solo = (t: MixerTrack) => (only >= 0 ? t.index === only : t.solo);
     const anySolo = only >= 0 || this.mixer.some((t) => t.solo);
@@ -3958,7 +3958,7 @@ export class App {
     if (n > 1) this.enterEdit((this.editTrack + dir + n) % n);
   }
 
-  /** Edit's "Only this track": hear the edited track alone, or the whole mix. */
+  /** Edit's "Solo track": hear the edited track alone, or the whole mix. */
   setEditOnlyTrack(on: boolean): void {
     this.editOnlyTrack = on;
     this.applyMixer();
@@ -4783,7 +4783,7 @@ export class App {
     this.scheduleCheck();
   }
 
-  /** What the caret is on, for the edit toolbar and status line. */
+  /** What the caret is on, for the editor's toolbar and dock. */
   readonly editInfo = $derived.by((): EditInfo | null => {
     const song = this.editSong;
     const c = this.editCaret;
