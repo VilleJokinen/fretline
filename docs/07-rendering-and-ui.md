@@ -221,8 +221,8 @@ On by default since 0.6.1; Settings → General → Editor turns it off (ADR-000
 | Key | Action |
 |---|---|
 | `Space` | Play / pause |
-| `Esc` | Stop and return to start point |
-| `Home` | Back to the start of the loop, or of the song |
+| `Esc` | Stop and return to start point. A take being recorded goes on |
+| `Home` | Back to the start of the loop, or of the song; while recording, save the take and go back to where it began |
 | `L` | Toggle loop |
 | `[` / `]` | Loop start / end at current bar |
 | `←` / `→` | Previous / next bar |
