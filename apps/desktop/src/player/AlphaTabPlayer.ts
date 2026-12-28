@@ -368,6 +368,11 @@ export class AlphaTabPlayer {
       if (!this.useSpessa) this.onSoundFontLoaded.emit();
     });
     api.playerStateChanged.on((e) => {
+      // The synth can take a count-in that was stopped as one that is over: it goes to the start and says that it plays, without a sound.
+      if (this.countInStopped !== null && e.state === alphaTab.synth.PlayerState.Playing) {
+        this.pausing = { from: this.countInStopped, to: this.countInStopped };
+        return this.api.pause();
+      }
       if (e.state === alphaTab.synth.PlayerState.Paused) this.placePaused(e.stopped);
       this.onState.emit({ playing: e.state === alphaTab.synth.PlayerState.Playing, stopped: e.stopped });
     });
@@ -729,12 +734,15 @@ export class AlphaTabPlayer {
 
   /** Tick where the current count-in started, while one is running. */
   private countInFrom: number | null = null;
+  /** The last thing that happened is that a count-in was stopped: where the song stands since. */
+  private countInStopped: number | null = null;
   /** Song position being put back after an edit's MIDI reload; position events elsewhere are dropped until it lands. */
   private restoreTick: number | null = null;
   private restoreAt = 0;
 
   play(): void {
     this.flushMidi();
+    this.countInStopped = null;
     // A one-time beat (auditionBeat) may still be sounding: AlphaSynth refuses play() until it ends.
     // Pausing first lets play() drop it and go back to the song (a no-op when it already ended).
     if (this.auditioned) {
@@ -759,6 +767,7 @@ export class AlphaTabPlayer {
     if (this.countInFrom !== null) {
       const tick = this.countInFrom;
       this.countInFrom = null;
+      this.countInStopped = tick;
       this.api.stop();
       this.api.tickPosition = tick;
       return;
@@ -782,6 +791,7 @@ export class AlphaTabPlayer {
   }
   stop(): void {
     this.flushMidi();
+    this.countInStopped = this.countInFrom === null ? null : (this.appliedRange?.startTick ?? 0);
     this.countInFrom = null;
     this.api.stop();
   }
@@ -794,6 +804,7 @@ export class AlphaTabPlayer {
     this.restoreTick = null;
     const to = Math.max(0, Math.round(tick));
     if (this.pausing) this.pausing.to = to;
+    if (this.countInStopped !== null) this.countInStopped = to;
     this.api.tickPosition = to;
   }
   /** A count-in is playing: the song position hasn't moved yet. */
@@ -1390,6 +1401,7 @@ export class AlphaTabPlayer {
     const score = this.renderedTracks.has(trackIndex) ? this.api.score : this.score;
     const beat = score?.tracks[trackIndex]?.staves[0]?.bars[masterBar]?.voices[0]?.beats[beatIndex];
     if (!beat || beat.isRest) return false;
+    this.countInStopped = null;
     this.api.playBeat(beat);
     this.auditioned = true;
     const tempo = score?.tempo ?? 120;

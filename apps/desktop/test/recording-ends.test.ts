@@ -1,0 +1,499 @@
+// The ways a take can end (docs/16#ending-a-take): what was played is kept, and where nothing was, the message says so.
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { plugin } from 'bun';
+import { compileModule } from 'svelte/compiler';
+import { buildTimeline } from '../src/player/timeline.ts';
+import type { InputFault } from '../src/recording/backend.ts';
+import { isProblem } from '../src/recording/messages.ts';
+import { parseSpoolMeta } from '../src/recording/spool.ts';
+import { addTake, emptyTakes, parseTakes, serializeTakes } from '../src/recording/takes.ts';
+import { decodeWav, encodeWav } from '../src/recording/wav.ts';
+
+plugin({
+  name: 'svelte-rune-modules',
+  setup(build) {
+    build.onLoad({ filter: /\.svelte\.ts$/ }, async ({ path }) => {
+      const js = new Bun.Transpiler({ loader: 'ts' }).transformSync(await Bun.file(path).text());
+      return { contents: compileModule(js, { filename: path, generate: 'client' }).js.code, loader: 'js' };
+    });
+  },
+});
+
+let RecordSession: typeof import('../src/recording/session.svelte.ts').RecordSession;
+const g = globalThis as { window?: unknown; Element?: unknown };
+const hadWindow = 'window' in g;
+const hadElement = 'Element' in g;
+beforeAll(async () => {
+  g.window ??= globalThis;
+  g.Element ??= class Element {};
+  ({ RecordSession } = await import('../src/recording/session.svelte.ts'));
+});
+afterAll(() => {
+  if (!hadWindow) delete g.window;
+  if (!hadElement) delete g.Element;
+});
+
+const RATE = 48_000;
+/** Eight bars of 2 s at 120 BPM: a tick is 25/48 ms. */
+const BAR_MS = 2000;
+const BAR_TICKS = 3840;
+const timeline = buildTimeline(
+  Array.from({ length: 8 }, (_, i) => ({
+    masterBarIndex: i,
+    startTick: i * BAR_TICKS,
+    endTick: (i + 1) * BAR_TICKS,
+    tempo: 120,
+    tempoChanges: [],
+    section: null,
+    timeSignature: [4, 4] as [number, number],
+  })),
+);
+
+/** A player, a recorder and an app that only do what a take needs. The song's time is the tests' to move. */
+function setup(o: { spools?: boolean; countIn?: boolean } = {}) {
+  const files = new Map<string, Uint8Array>();
+  const metas = new Map<string, string>();
+  const said: string[] = [];
+  const ended: boolean[] = [];
+  let faultFn: ((f: InputFault) => void) | null = null;
+  let capturing = false;
+  /** How long the recorder has been capturing: all of it is handed over at the end. */
+  let capturedMs = 0;
+  let failWrite: Error | null = null;
+  let onBegin = async () => {};
+
+  const positions = new Set<(e: { tick: number; isSeek: boolean }) => void>();
+  const states = new Set<(e: { playing: boolean }) => void>();
+  const ctx = { currentTime: 0, outputLatency: 0, baseLatency: 0 };
+  const player = {
+    countingIn: false,
+    tickPosition: 0,
+    audioContext: ctx,
+    outputLatencyMs: 0,
+    pauses: 0,
+    onPosition: { on: (fn: never) => (positions.add(fn), () => positions.delete(fn)) },
+    onState: { on: (fn: never) => (states.add(fn), () => states.delete(fn)) },
+    pause() {
+      player.pauses++;
+      state(false);
+    },
+  };
+  function state(playing: boolean) {
+    if (app.playing === playing) return;
+    app.playing = playing;
+    for (const f of [...states]) f({ playing });
+  }
+  const app = {
+    current: { id: 'song', source: 'imported' } as { id: string; source: string },
+    score: {},
+    timeline,
+    player,
+    mixer: [{ index: 0, name: 'Guitar', isPercussion: false, mine: true }],
+    clock: { now: () => (player.tickPosition / BAR_TICKS) * BAR_MS },
+    speed: 0.5,
+    playing: false,
+    editing: false,
+    loop: null as { enabled: boolean; firstBar: number; lastBar: number } | null,
+    settings: {
+      practice: { countIn: o.countIn ?? true },
+      recording: { device: null, deviceName: null, channel: 'mix', offsets: {}, calibrations: {} },
+    },
+    entries: [{ id: 'song', title: 'Song' }],
+    songData: null,
+    seeks: [] as number[],
+    requirePro: () => true,
+    refreshMixer() {},
+    suspendLoop() {},
+    setSpeed: (v: number) => (app.speed = v),
+    notify: (m: string) => said.push(m),
+    playPause() {
+      player.countingIn = app.settings.practice.countIn;
+      state(true);
+    },
+    stop() {
+      state(false);
+      player.tickPosition = 0;
+    },
+    seekTick(tick: number) {
+      app.seeks.push(tick);
+      player.tickPosition = tick;
+    },
+    seekBar: (i: number) => app.seekTick(i * BAR_TICKS),
+  };
+  const backend = {
+    inputs: async () => [{ id: 'in', name: 'Zoom', isDefault: true, channels: 2, sampleRate: RATE }],
+    open: async () => ({ id: 'in', name: 'Zoom', sampleRate: RATE, channels: 2 }),
+    close: async () => {},
+    clockNow: async () => performance.now(),
+    begin: async () => {
+      capturing = true;
+      capturedMs = 0;
+      await onBegin();
+      return performance.now();
+    },
+    end: async () => {
+      if (!capturing) throw new Error('not recording');
+      capturing = false;
+      const frames = Math.round((capturedMs / 1000) * RATE);
+      const now = performance.now();
+      const stamps: [number, number][] = [];
+      for (let f = 0; f < frames; f += 480) stamps.push([f, now - capturedMs + f / 48]);
+      return {
+        info: { frames, sampleRate: RATE, overruns: 0, stamps, beganAtMs: now - capturedMs },
+        samples: new Float32Array(frames).fill(0.2).buffer,
+      };
+    },
+    onLevel: async () => () => {},
+    onError: async (fn: (f: InputFault) => void) => ((faultFn = fn), () => (faultFn = null)),
+    read: async (song: string, file: string) => files.get(`${song}/${file}`) ?? null,
+    write: async (song: string, file: string, bytes: Uint8Array) => {
+      if (failWrite) throw failWrite;
+      files.set(`${song}/${file}`, bytes);
+    },
+    delete: async (song: string, file: string) => void files.delete(`${song}/${file}`),
+    ...(o.spools && {
+      spoolMeta: async (id: string, meta: string) => void metas.set(id, meta),
+      spools: async () => [],
+      spoolRead: async () => new ArrayBuffer(0),
+      spoolDiscard: async (id: string) => void metas.delete(id),
+    }),
+  };
+  const rec = new RecordSession(app as never, backend as never);
+  rec.songId = 'song';
+  rec.onEnded = (kept) => ended.push(kept);
+  /** The song plays on for `ms`, with a position every 50 ms; the audio clock and the recorder go with it. */
+  function play(ms: number, every = 50) {
+    player.countingIn = false;
+    // Seen from now, the take began this much earlier.
+    for (let t = every; t <= ms; t += every) {
+      player.tickPosition += (every / BAR_MS) * BAR_TICKS;
+      ctx.currentTime = performance.now() / 1000 - (ms - t) / 1000;
+      const real = performance.now;
+      const at = real.call(performance) - (ms - t);
+      performance.now = () => at;
+      for (const f of [...positions]) f({ tick: player.tickPosition, isSeek: false });
+      performance.now = real;
+    }
+    capturedMs += ms;
+  }
+  const takes = (song = 'song') => {
+    const f = files.get(`${song}/takes.json`);
+    return f ? (parseTakes(new TextDecoder().decode(f)).tracks['#0']?.takes ?? []) : [];
+  };
+  return {
+    rec,
+    app,
+    player,
+    files,
+    metas,
+    said,
+    ended,
+    play,
+    takes,
+    /** The bar before the song: recorded, but the song stands still. */
+    countIn: (ms = BAR_MS) => (capturedMs += ms),
+    /** The user went elsewhere. */
+    seek(tick: number) {
+      player.tickPosition = tick;
+      for (const f of [...positions]) f({ tick, isSeek: true });
+    },
+    audio: (file: string, song = 'song') => decodeWav(files.get(`${song}/${file}`)!).channels[0]!,
+    fault: (f: InputFault) => faultFn?.(f),
+    fail: (e: Error | null) => (failWrite = e),
+    whileBeginning: (fn: () => Promise<void>) => (onBegin = fn),
+    capturing: () => capturing,
+    async start() {
+      await rec.setOpen(true);
+      await rec.start();
+      expect([rec.status as string, rec.message]).toEqual(['recording', null]);
+    },
+  };
+}
+type Setup = ReturnType<typeof setup>;
+
+const NOTHING = 'Stopped before the first bar, so there is no take.';
+const idle = async (t: Setup) => {
+  for (let i = 0; i < 100 && t.rec.status !== 'idle'; i++) await Bun.sleep(5);
+  expect(t.rec.status as string).toBe('idle');
+};
+/** One take, about this long, with the sound in it. */
+function oneTake(t: Setup, ms: number, song = 'song') {
+  const all = t.takes(song);
+  expect(all).toHaveLength(1);
+  expect(Math.abs(all[0]!.durationMs - ms)).toBeLessThan(80);
+  const samples = t.audio(all[0]!.file, song);
+  expect(Math.abs(samples.length / 48 - all[0]!.durationMs)).toBeLessThan(2);
+  expect(samples[samples.length >> 1]).toBeCloseTo(0.2, 3);
+  return all[0]!;
+}
+
+describe('ending a take', () => {
+  test('Stop in the count-in: nothing was played, and that is no failure', async () => {
+    for (const spools of [true, false]) {
+      const t = setup({ spools });
+      await t.start();
+      t.countIn(1200);
+      await t.rec.finish();
+      expect(t.rec.message).toBe(NOTHING);
+      expect(isProblem(t.rec.message!)).toBe(false);
+      expect(t.ended).toEqual([false]);
+      expect(t.app.playing).toBe(false);
+      expect([t.takes().length, t.rec.unsaved, t.metas.size, t.capturing()]).toEqual([0, null, 0, false]);
+      expect(t.app.speed).toBe(0.5);
+      // And again right after it.
+      await t.start();
+      t.countIn();
+      t.play(3000);
+      await t.rec.finish();
+      oneTake(t, 3000);
+      expect(t.ended).toEqual([false, true]);
+    }
+  });
+
+  test('without a count-in, before the song moved', async () => {
+    const t = setup({ countIn: false });
+    await t.start();
+    await t.rec.finish();
+    expect(t.rec.message).toBe('Stopped before the song began, so there is no take.');
+    expect(t.app.playing).toBe(false);
+  });
+
+  test('just after the count-in: a few notes are a take too', async () => {
+    for (const [ms, every] of [
+      [50, 50],
+      [120, 40],
+      [400, 50],
+    ] as const) {
+      const t = setup();
+      await t.start();
+      t.countIn();
+      t.play(ms, every);
+      await t.rec.finish();
+      expect(t.rec.message).toStartWith('Take 1 saved');
+      oneTake(t, ms);
+    }
+  });
+
+  test('Back to the start keeps the take and goes to where it began', async () => {
+    const t = setup();
+    t.app.seekBar(3);
+    await t.start();
+    t.countIn();
+    t.play(2500);
+    await t.rec.finish(true);
+    // A second of the count-in is kept before it, for moving the take.
+    const take = oneTake(t, 3500);
+    expect(Math.abs(take.startMs - (3 * BAR_MS - 1000))).toBeLessThan(40);
+    expect(t.player.tickPosition).toBe(3 * BAR_TICKS);
+    // In the count-in too, with nothing to keep.
+    await t.start();
+    t.countIn(500);
+    await t.rec.finish(true);
+    expect(t.rec.message).toBe(NOTHING);
+    expect(t.player.tickPosition).toBe(3 * BAR_TICKS);
+  });
+
+  test('while it starts or is saved, neither Stop nor Back to the start does anything', async () => {
+    const t = setup();
+    await t.rec.setOpen(true);
+    const starting = t.rec.start();
+    expect(t.rec.status as string).toBe('starting');
+    await t.rec.finish(true);
+    await t.rec.finish();
+    await starting;
+    expect(t.rec.status as string).toBe('recording');
+    t.countIn();
+    t.play(1000);
+    const saving = t.rec.finish();
+    expect(t.rec.status as string).toBe('saving');
+    await t.rec.finish(true);
+    await saving;
+    oneTake(t, 1000);
+    expect(t.ended).toEqual([true]);
+  });
+
+  test('a jump ends it with what was played before the jump', async () => {
+    const t = setup();
+    await t.start();
+    t.countIn();
+    t.play(3000);
+    t.seek(6 * BAR_TICKS);
+    await idle(t);
+    oneTake(t, 3000);
+  });
+
+  test('another place picked during the count-in: the take is what is played from there', async () => {
+    for (const bar of [1, 6]) {
+      const t = setup();
+      t.app.seekBar(4);
+      await t.start();
+      t.countIn();
+      t.player.tickPosition = bar * BAR_TICKS;
+      t.play(2000);
+      await t.rec.finish(true);
+      const take = oneTake(t, 3000);
+      expect(Math.abs(take.startMs - (bar * BAR_MS - 1000))).toBeLessThan(80);
+      expect(Math.abs(t.player.tickPosition - bar * BAR_TICKS)).toBeLessThan(120);
+    }
+  });
+
+  test('another song: the take is stored in the one it was recorded on', async () => {
+    const t = setup();
+    await t.start();
+    t.countIn();
+    t.play(3000);
+    // What App.open does before it opens another one.
+    await t.rec.endTake();
+    oneTake(t, 3000);
+    // And if a song ever comes without that, nothing is lost either.
+    const u = setup();
+    await u.start();
+    u.countIn();
+    u.play(3000);
+    u.app.current = { id: 'other', source: 'imported' };
+    u.app.speed = 0.8;
+    await u.rec.songLoaded();
+    oneTake(u, 3000);
+    expect(u.takes('other')).toHaveLength(0);
+    expect(u.rec.songId).toBe('other');
+    // The other song's speed is its own.
+    expect(u.app.speed).toBe(0.8);
+  });
+
+  test('endTake waits for a take that is starting or being saved', async () => {
+    const t = setup();
+    await t.rec.setOpen(true);
+    void t.rec.start();
+    await t.rec.endTake();
+    expect(t.rec.status as string).toBe('idle');
+    expect(t.rec.message).toBe(NOTHING);
+    await t.start();
+    t.countIn();
+    t.play(1000);
+    void t.rec.finish();
+    await t.rec.endTake();
+    oneTake(t, 1000);
+  });
+
+  test('the input lost: in the take, in the count-in, and while it starts', async () => {
+    const gone: InputFault = { kind: 'deviceLost', message: '', atMs: 0 };
+    const t = setup();
+    await t.start();
+    t.countIn();
+    t.play(3000);
+    t.fault(gone);
+    await idle(t);
+    expect(t.rec.message).toStartWith('“Zoom” was disconnected, so the recording stopped there. Take 1 saved');
+    oneTake(t, 3000);
+    await t.rec.setOpen(false);
+
+    const u = setup();
+    await u.start();
+    u.countIn(800);
+    u.fault(gone);
+    await idle(u);
+    expect(u.rec.message).toBe(
+      '“Zoom” was disconnected, so the recording stopped there. That was before the first bar, so there is no take.',
+    );
+    expect(isProblem(u.rec.message!)).toBe(true);
+    await u.rec.setOpen(false);
+
+    const v = setup();
+    await v.rec.setOpen(true);
+    v.whileBeginning(async () => v.fault(gone));
+    await v.rec.start();
+    expect([v.rec.status as string, v.capturing(), v.app.playing]).toEqual(['idle', false, false]);
+    expect(v.rec.message).toContain("Couldn't start recording: “Zoom” was disconnected");
+    // It is looked for again.
+    expect(v.rec.reconnecting).toBe(true);
+    await v.rec.setOpen(false);
+  });
+
+  test('Edit or another song while it starts: it does not begin there', async () => {
+    const t = setup();
+    await t.rec.setOpen(true);
+    t.whileBeginning(async () => void (t.app.editing = true));
+    await t.rec.start();
+    expect([t.rec.status as string, t.capturing(), t.app.playing]).toEqual(['idle', false, false]);
+    expect(t.rec.message).toContain('Leave Edit mode to record.');
+  });
+
+  test('saving fails: a browser keeps it in memory, the desktop app what it is recovered with', async () => {
+    const full = Object.assign(new Error('full'), { name: 'QuotaExceededError' });
+    const t = setup();
+    await t.start();
+    t.countIn();
+    t.play(3000);
+    t.fail(full);
+    await t.rec.finish();
+    expect(t.rec.message).toBe('The take was not saved: the browser’s storage is full.');
+    expect(Math.abs(t.rec.unsaved!.samples.length / 48 - 3000)).toBeLessThan(80);
+    expect(t.ended).toEqual([false]);
+    // No other take can take its place.
+    await t.rec.start();
+    expect(t.rec.status as string).toBe('idle');
+    t.fail(null);
+    await t.rec.saveUnsaved();
+    oneTake(t, 3000);
+    expect(t.rec.unsaved).toBeNull();
+
+    // A short one as well: its placement is written although there were few positions.
+    const u = setup({ spools: true });
+    await u.start();
+    u.countIn();
+    u.play(150);
+    u.fail(new Error('disk full'));
+    await u.rec.finish();
+    expect(u.rec.message).toContain('adds it back as a recovered take');
+    expect([...u.metas.values()].map((m) => !!parseSpoolMeta(m)?.mapping)).toEqual([true]);
+  });
+
+  test('sounds that are not in yet: recording would never begin', async () => {
+    const t = setup();
+    Object.assign(t.app, { soundFontReady: false });
+    await t.rec.setOpen(true);
+    await t.rec.start();
+    expect([t.rec.status as string, t.capturing()]).toEqual(['idle', false]);
+    expect(t.rec.message).toBe('The sounds are still loading. Record again in a moment.');
+  });
+});
+
+describe('punch-in', () => {
+  async function punched() {
+    const t = setup();
+    const base = { id: 'B', name: 'Take 1', file: 'B.wav', createdAt: '', startMs: 0, offsetMs: 0, durationMs: 8 * BAR_MS };
+    t.files.set('song/takes.json', new TextEncoder().encode(serializeTakes(addTake(emptyTakes(), '#0', base))));
+    t.files.set('song/B.wav', encodeWav({ sampleRate: RATE, channels: [new Float32Array(8 * BAR_MS * 48).fill(0.5)] }));
+    await t.rec.songLoaded();
+    t.app.loop = { enabled: false, firstBar: 3, lastBar: 4 };
+    t.app.seekBar(6);
+    t.rec.punch = true;
+    await t.start();
+    t.countIn();
+    return t;
+  }
+
+  test('in the bar before it, nothing of the punch was played', async () => {
+    const t = await punched();
+    t.play(1500);
+    await t.rec.finish();
+    expect(t.rec.message).toBe('Nothing was played in bars 4–5, so there is no take.');
+    expect(t.takes()).toHaveLength(1);
+    expect(t.ended).toEqual([false]);
+  });
+
+  test('Back to the start in the middle: the take is there, and playback began one bar before the range', async () => {
+    const t = await punched();
+    t.play(BAR_MS + 3000);
+    await t.rec.finish(true);
+    expect(t.rec.message).toBe('Take 2 saved: Take 1 with bars 4–5 replaced.');
+    expect(t.player.tickPosition).toBe(2 * BAR_TICKS);
+    const take = t.takes()[1]!;
+    expect(take.durationMs).toBe(8 * BAR_MS);
+    const audio = t.audio(take.file);
+    const at = (ms: number) => audio[Math.round(ms * 48)];
+    expect(at(5000)).toBeCloseTo(0.5, 3);
+    expect(at(7000)).toBeCloseTo(0.2, 3);
+    expect(at(12_000)).toBeCloseTo(0.5, 3);
+  });
+});
