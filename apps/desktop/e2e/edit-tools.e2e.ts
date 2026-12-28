@@ -198,6 +198,9 @@ test('Not saved in red, and Try again saves it', async ({ page }) => {
   await page.evaluate(() => ((window as any).fretline.library.saveSong = async () => Promise.reject(new Error('The disk is full.'))));
   await page.keyboard.press('7');
   await expect(bar.getByText('Not saved', { exact: true })).toBeVisible({ timeout: 10_000 });
+  // Why is in the notice; what can be done about it is here only.
+  await expect(page.locator('[data-notice="save"]')).toContainText('The disk is full.');
+  await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(1);
   await page.evaluate(() => delete (window as any).fretline.library.saveSong);
   await bar.getByRole('button', { name: 'Try again' }).click();
   await expect(bar.getByText('Saved', { exact: true })).toBeVisible();

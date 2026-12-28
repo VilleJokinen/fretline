@@ -53,7 +53,11 @@
   /** In Edit it goes back to the tab, where typing writes. From a control reached with Tab the panel stays. */
   function onescape(): boolean {
     if (!app.editing) return false;
-    if (!heldByKeys(document.activeElement)) app.closePanel();
+    if (!heldByKeys(document.activeElement)) {
+      // What is selected on the tab goes first, as with the focus there (app.handleKey).
+      if (app.editSelection) app.runEdit({ kind: 'exit' });
+      else app.closePanel();
+    }
     focusScore();
     return true;
   }

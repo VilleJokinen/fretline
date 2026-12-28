@@ -136,7 +136,8 @@
   {:else if kind === 'save'}
     <NoticeLine title="Your edits aren’t saved" icon={Warning} data-notice="save">
       {song ? '' : `${app.current?.title}: `}{app.saveError}
-      {#snippet actions()}<Button kind={main} size="small" onclick={() => void app.flushSave()}>Try again</Button>{/snippet}
+      <!-- In a song the top bar has it, beside "Not saved" (edit/SaveState). -->
+      {#snippet actions()}{#if !song || app.smallScreen || app.practiceMode}<Button kind={main} size="small" onclick={() => void app.flushSave()}>Try again</Button>{/if}{/snippet}
     </NoticeLine>
   {:else if kind === 'review' || kind === 'draft'}
     <DraftNotice {app} />
