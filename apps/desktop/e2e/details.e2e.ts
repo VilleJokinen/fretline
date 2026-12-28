@@ -36,16 +36,18 @@ test('open beside the tab until it is closed, and as it was left the next time; 
   await expect(details(page)).toBeVisible();
   expect(Math.round((await details(page).boundingBox())!.width)).toBe(316);
   await expect(tile(page)).toHaveAttribute('aria-expanded', 'true');
-  // It is Edit's: Play has none, and Tracks neither.
+  // It is Edit's: Play has none, and Tracks has its own.
   await toPlay(page);
   await expect(page.locator('.side')).toHaveCount(0);
   await page.getByRole('button', { name: 'Mix', exact: true }).click();
   await editTrack(page);
   await expect(details(page)).toBeVisible();
   await page.getByRole('tab', { name: 'Tracks', exact: true }).click();
-  await expect(page.getByRole('complementary', { name: 'Mix' })).toBeVisible();
+  await expect(page.getByRole('complementary', { name: 'Next take' })).toBeVisible();
   await expect(details(page)).toHaveCount(0);
   await toPlay(page);
+  // The mix was open in Play, and is again.
+  await expect(page.getByRole('complementary', { name: 'Mix' })).toBeVisible();
   await page.getByRole('button', { name: 'Mix', exact: true }).click();
   await expect(page.locator('.side')).toHaveCount(0);
 

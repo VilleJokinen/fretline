@@ -1,6 +1,5 @@
 <!-- The tools of Tracks in one row over the card, where the editor has its own. -->
 <script lang="ts">
-  import { NARROW_WIDTH } from '../../platform/screen.ts';
   import { BACKING_EXTS } from '../../backing/clips.ts';
   import type { SnapMode } from '../../backing/align.ts';
   import { menuButton } from '../../menus/contextMenu.svelte.ts';
@@ -14,7 +13,6 @@
   import MagnifyingGlassMinus from '../../ui/icons/MagnifyingGlassMinus.svelte';
   import MagnifyingGlassPlus from '../../ui/icons/MagnifyingGlassPlus.svelte';
   import Metronome from '../../ui/icons/Metronome.svelte';
-  import SlidersHorizontal from '../../ui/icons/SlidersHorizontal.svelte';
   import RecordDot from '../../ui/icons/Record.svelte';
   import Stop from '../../ui/icons/Stop.svelte';
   import IconButton from '../../ui/IconButton.svelte';
@@ -42,11 +40,6 @@
   }
 
   const armedName = $derived(rec ? (app.mixer[rec.armed]?.name ?? null) : null);
-  function toggleInput() {
-    view.inputOpen = !view.inputOpen;
-    // In a small window the side panel lies where it opens: the one opened last is there.
-    if (view.inputOpen && window.innerWidth < NARROW_WIDTH) app.closePanel();
-  }
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions: the keys of Tracks work from here too. -->
@@ -69,7 +62,7 @@
   </div>
   <span class="grow"></span>
   {#if rec}
-    <!-- Until the dock has them: recording and its input. -->
+    <!-- Until the dock has it. -->
     <div class="group" role="group" aria-label="Recording">
       <Tile
         class="record-take"
@@ -81,7 +74,6 @@
         disabled={rec.status === 'starting' || rec.status === 'saving' || (!view.recBusy && !armedName)}
         onclick={() => void app.toggleRecording()}>{view.recBusy ? 'Stop' : 'Record'}</Tile
       >
-      <Tile icon={SlidersHorizontal} on={view.inputOpen} tip="Input device, level, tuner, latency and export settings" aria-expanded={view.inputOpen} onclick={toggleInput}>Input</Tile>
     </div>
   {/if}
   <div class="zoom" role="group" aria-label="Zoom">
@@ -95,8 +87,8 @@
       icon={Export}
       tip="Write every track, the backing tracks and a mix as {rec.exportExt.toUpperCase()} files{rec.canFlac ? ' (format in Settings → General)' : ''}"
       aria-label={rec.exporting ?? 'Export mix'}
-      disabled={!!rec.exporting || !backing.list.length}
-      onclick={() => void rec.exportWav()}>Export mix</Tile
+      disabled={!!rec.exporting || !rec.available}
+      onclick={() => app.openRecording('export')}>Export mix</Tile
     >
   {/if}
 </div>

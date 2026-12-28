@@ -112,6 +112,6 @@ describe('recording on drum tracks', () => {
   test('transcription is blocked on drums', async () => {
     const rec = await setup([{ index: 0, isPercussion: true }]);
     rec.armed = 0;
-    expect(rec.transcribeBlocker).toBe('Transcription works on guitar and bass, not drums.');
+    expect(rec.whyNotAsTab()).toBe('Guitar and bass can be written as tab, drums can’t.');
   });
 });

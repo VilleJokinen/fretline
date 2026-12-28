@@ -450,10 +450,10 @@
           'Adds Harmonize to the tab editor: writes a harmony line (thirds, fifths, …) for the bars you select, on a new or an existing track.',
         )}
         {@render toggle(
-          'Transcribe takes to tab',
+          'Write takes as tab',
           app.settings.display.transcription,
           (v) => app.updateSettings((s) => (s.display.transcription = v)),
-          'Adds Transcribe to tab on recorded takes. Rough drafts only; the results are often wrong.',
+          'Adds “Write it as tab” to recorded takes. Rough drafts only; the results are often wrong.',
         )}
         <h4>Songs</h4>
         {@render toggle('Show the demo songs', app.settings.library.showExamples, (v) =>

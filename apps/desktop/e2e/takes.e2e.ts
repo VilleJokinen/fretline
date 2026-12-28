@@ -172,7 +172,7 @@ test('in a shared song a bandmate deletes only their own take, for everyone', as
     .getByRole('button', { name: /Take \d/ })
     .first()
     .click();
-  const inspector = owner.locator('.take-inspector');
+  const inspector = owner.locator('.side.take');
   await inspector.getByRole('button', { name: /^Delete take/ }).click();
   await expect(inspector.getByRole('group', { name: /for everyone\?$/ })).toBeVisible();
   await inspector.getByRole('button', { name: /^No, keep/ }).click();

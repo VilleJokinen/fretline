@@ -144,6 +144,190 @@ test('the toolbar stays in its row at 1024 and at 800 px', async ({ page }) => {
   }
 });
 
+// ── The side panel ──────────────────────────────────────────────────────
+
+const panel = (page: Page, name?: string) => page.getByRole('complementary', name ? { name, exact: true } : {});
+const block = (page: Page, name: string) => view(page).getByRole('button', { name: new RegExp(`^${name},`) });
+/** Two takes of the first track, one second each; the second one plays. */
+async function takes(page: Page) {
+  await expect.poll(() => app(page, 'a.rec.songId === a.current.id')).toBe(true);
+  await page.evaluate(async () => {
+    const { rec } = (window as any).fretline;
+    for (const name of ['Take 1', 'Take 2'])
+      await rec.addTakeFrom(
+        0,
+        Float32Array.from({ length: 48000 }, (_, i) => Math.sin(i / 20) / 3),
+        0,
+        name,
+      );
+  });
+  await expect(block(page, 'Take 2')).toBeVisible();
+}
+const offsets = (page: Page) => app<number[]>(page, 'a.rec.takesOf(0).map((t) => t.offsetMs)');
+
+test('the panel: open beside the lanes with the take that plays, closed as it was left, and back to what was open before', async ({
+  page,
+}) => {
+  await open(page);
+  // Nothing recorded yet: where the next take goes, and the input.
+  await expect(panel(page, 'Next take')).toContainText('It goes on Lead.');
+  await expect(panel(page, 'Next take').getByRole('region', { name: 'Input' })).toBeVisible();
+  await takes(page);
+  await app(page, "a.setMode('play')");
+  await expect(panel(page)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Mix', exact: true }).click();
+  await app(page, "a.setMode('tracks')");
+  await expect(panel(page, 'Take 2')).toBeVisible();
+  await expect(panel(page)).toHaveCount(1);
+  // They take turns: the mix is there instead, and a click on a take brings the take back.
+  await page.getByRole('button', { name: 'Mix', exact: true }).click();
+  await expect(panel(page, 'Take 2')).toHaveCount(0);
+  await block(page, 'Take 1').click();
+  await expect(panel(page, 'Take 1')).toBeVisible();
+  await expect(panel(page, 'Mix')).toHaveCount(0);
+  // Edit has its own, and Play has the mix again.
+  await app(page, "a.setMode('play')");
+  await expect(panel(page, 'Mix')).toBeVisible();
+  await page.getByRole('button', { name: 'Mix', exact: true }).click();
+
+  await app(page, "a.setMode('tracks')");
+  await panel(page).getByRole('button', { name: 'Close' }).click();
+  await expect(panel(page)).toHaveCount(0);
+  await app(page, "[a.setMode('play'), a.setMode('tracks')]");
+  await expect(view(page)).toBeVisible();
+  await expect(panel(page)).toHaveCount(0);
+  expect(await app(page, 'a.settings.display.tracksPanel')).toBe(false);
+  await block(page, 'Take 1').click();
+  await expect(panel(page, 'Take 1')).toBeVisible();
+  // Esc closes it and stays in Tracks.
+  await page.keyboard.press('Escape');
+  await expect(panel(page)).toHaveCount(0);
+  await expect(view(page)).toBeVisible();
+});
+
+test('the panel: play a take or the synth, its timing by button and by typing, and Undo from anywhere', async ({ page }) => {
+  await open(page);
+  await takes(page);
+  await block(page, 'Take 1').click();
+  const play = panel(page).getByRole('switch', { name: 'Play this take' });
+  await expect(play).not.toBeChecked();
+  await play.check();
+  await expect.poll(() => app(page, 'a.rec.activeOf(0).name')).toBe('Take 1');
+  await play.uncheck();
+  await expect.poll(() => app(page, 'a.rec.activeOf(0)')).toBeNull();
+
+  await panel(page)
+    .getByRole('button', { name: 'Later' })
+    .click({ modifiers: ['Shift'] });
+  await panel(page).getByRole('button', { name: 'Earlier' }).click();
+  expect((await offsets(page))[0]).toBe(4);
+  const timing = panel(page).getByRole('spinbutton', { name: 'Timing in ms' });
+  await expect(timing).toHaveValue('4 ms');
+  await timing.fill('-12,5');
+  await timing.press('Enter');
+  expect((await offsets(page))[0]).toBe(-12.5);
+  await expect(timing).toHaveValue('−12.5 ms');
+  // Enter gives the keys back to the player; Undo works from there too.
+  await expect(page.locator('#score')).toBeFocused();
+  await page.waitForTimeout(1600);
+  await timing.focus();
+  await page.keyboard.press('ArrowUp');
+  expect((await offsets(page))[0]).toBe(-11.5);
+  // Esc leaves it as it was, and what makes no sense too.
+  await timing.fill('99');
+  await timing.press('Escape');
+  await expect(panel(page)).toBeVisible();
+  await timing.fill('soon');
+  await timing.press('Enter');
+  expect((await offsets(page))[0]).toBe(-11.5);
+  await page.keyboard.press('Control+z');
+  expect((await offsets(page))[0]).toBe(-12.5);
+  await panel(page).getByRole('button', { name: 'Use this timing for new takes' }).click();
+  expect(await app(page, 'a.rec.defaultOffset')).toBe(-12.5);
+});
+
+test('what is typed for a take is written to that take, also when another one is chosen meanwhile', async ({ page }) => {
+  await open(page);
+  await takes(page);
+  await block(page, 'Take 1').click();
+  await panel(page).getByRole('spinbutton', { name: 'Timing in ms' }).fill('30');
+  await block(page, 'Take 2').click();
+  await expect(panel(page, 'Take 2')).toBeVisible();
+  expect(await offsets(page)).toEqual([30, 0]);
+  // Also when it was not the user who chose the other one.
+  await panel(page).getByRole('spinbutton', { name: 'Timing in ms' }).fill('7');
+  await app(page, 'a.tracks.selectTake(0, a.rec.takesOf(0)[0].id)');
+  await expect(panel(page, 'Take 1')).toBeVisible();
+  expect(await offsets(page)).toEqual([30, 7]);
+
+  await panel(page).getByRole('button', { name: 'Rename take' }).click();
+  await expect(page.getByLabel('Take name')).toBeFocused();
+  await page.keyboard.type('First');
+  await block(page, 'Take 2').click();
+  await expect(block(page, 'First')).toBeVisible();
+  await expect(panel(page, 'Take 2')).toBeVisible();
+  await expect(page.getByLabel('Take name')).toHaveCount(0);
+});
+
+test('a deleted take leaves the panel, and Undo puts it back in it', async ({ page }) => {
+  await open(page);
+  await takes(page);
+  await block(page, 'Take 2').click();
+  await panel(page).getByRole('button', { name: 'Delete take' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(panel(page, 'Next take')).toBeVisible();
+  // The button is gone, and the keyboard is still in the panel.
+  await expect(panel(page)).toBeFocused();
+  await page.locator('.toast').getByRole('button', { name: 'Undo' }).click();
+  await expect(panel(page, 'Take 2')).toBeVisible();
+});
+
+test('the recording window: each button opens its part, it changes its content, and the focus goes back', async ({ page }) => {
+  await open(page);
+  const input = page.getByRole('region', { name: 'Input', exact: true });
+  const dialog = page.getByRole('dialog', { name: 'Recording', exact: true });
+  const part = (name: string) => dialog.getByRole('group', { name: 'Part' }).getByRole('button', { name });
+  for (const [way, name] of [
+    ['Change', 'Input'],
+    ['Tune', 'Tuner'],
+    ['Test timing', 'Timing'],
+  ] as const) {
+    await input.getByRole('button', { name: way }).click();
+    await expect(part(name)).toHaveAttribute('aria-pressed', 'true');
+    await expect(part(name)).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(input.getByRole('button', { name: way })).toBeFocused();
+    await expect(panel(page)).toBeVisible();
+  }
+  await tools(page).getByRole('button', { name: 'Export mix' }).click();
+  await expect(dialog.getByRole('heading', { name: /^Export (WAV|FLAC)$/ })).toBeVisible();
+  await part('Input').click();
+  await expect(dialog.getByRole('combobox', { name: 'Channel' })).toBeVisible();
+  // The track the next take goes on is the one with the ring.
+  await dialog.getByRole('combobox', { name: 'Track' }).selectOption({ label: 'Low' });
+  await expect(page.locator('dialog[open]')).toHaveCount(1);
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(panel(page, 'Next take')).toContainText('It goes on Low.');
+  await expect(view(page).getByRole('button', { name: 'Arm Low for recording' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('the search finds what recording needs, also by its old names', async ({ page }) => {
+  await open(page);
+  await app(page, "a.setMode('play')");
+  const dialog = page.getByRole('dialog', { name: 'Recording', exact: true });
+  for (const [words, part] of [
+    ['calibrate', 'Timing'],
+    ['microphone', 'Input'],
+  ] as const) {
+    await page.keyboard.press('Control+k');
+    await page.getByRole('combobox').fill(words);
+    await page.keyboard.press('Enter');
+    await expect(dialog.getByRole('button', { name: part, exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('Escape');
+  }
+});
+
 test.describe('forced colours', () => {
   test.use({ contextOptions: { forcedColors: 'active' } });
   test('the parts keep their colours and an edge, and the playhead is the system’s', async ({ page }) => {

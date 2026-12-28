@@ -72,13 +72,15 @@ export interface Settings {
     editorHint: boolean;
     /** Edit opens with its details beside the tab: as the user left them. */
     editDetails: boolean;
+    /** Tracks opens with the panel of a take and the input beside it: as the user left it. */
+    tracksPanel: boolean;
     /** The first-run hint over the score in Play mode (how to loop a part and slow it down); Got it turns it off. */
     practiceHint: boolean;
     /** Fretboard panel under the score (F). */
     fretboard: boolean;
     /** Fretboard drawn as the player sees it: lowest string on top. */
     fretboardFlip: boolean;
-    /** Experimental: Transcribe to tab (takes → draft song). Off by default; hides all of it. */
+    /** Experimental: Write it as tab (takes → draft song). Off by default; hides all of it. */
     transcription: boolean;
     /** Experimental: Harmonize (a harmony line for a selection in the tab editor, docs/21). Off by default; hides all of it. */
     harmonize: boolean;
@@ -114,9 +116,9 @@ export interface Settings {
     exportFolder: string | null;
     /** File format of exports. FLAC is lossless and smaller; WAV opens everywhere. */
     exportFormat: ExportFormat;
-    /** Transcribe to tab: how hard to filter out notes that weren't played. */
+    /** Write it as tab: how hard to filter out notes that weren't played. */
     transcribeSensitivity: 'strict' | 'normal' | 'loose';
-    /** Transcribe to tab: use the track's own tab as a guide when it has notes. */
+    /** Write it as tab: use the track's own tab as a guide when it has notes. */
     transcribeGuide: boolean;
   };
 }
@@ -219,6 +221,7 @@ export const DEFAULT_SETTINGS: Settings = {
     editorHearNotes: true,
     editorHint: true,
     editDetails: true,
+    tracksPanel: true,
     practiceHint: true,
     fretboard: false,
     fretboardFlip: false,
@@ -341,6 +344,7 @@ export function mergeSettings(stored: unknown): Settings {
       editorHearNotes: pick(display.editorHearNotes, isBool, d.display.editorHearNotes),
       editorHint: pick(display.editorHint, isBool, d.display.editorHint),
       editDetails: pick(display.editDetails, isBool, d.display.editDetails),
+      tracksPanel: pick(display.tracksPanel, isBool, d.display.tracksPanel),
       practiceHint: pick(display.practiceHint, isBool, d.display.practiceHint),
       fretboard: pick(display.fretboard, isBool, d.display.fretboard),
       fretboardFlip: pick(display.fretboardFlip, isBool, d.display.fretboardFlip),

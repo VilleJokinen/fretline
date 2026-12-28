@@ -287,7 +287,11 @@ export const OLD_LABELS: Partial<Record<Action, string>> = {
 export const OLD_WORDS = {
   Share: 'make shared, invite your band, share as .fretline, send a file',
   'Line up with the tab': 'auto-align',
-  'Write it as tab': 'transcribe to tab',
+  'Write it as tab': 'transcribe to tab, transcription',
+  'Recording input': 'microphone, interface, channel, level, test your input, punch in',
+  Tuner: 'tune, tuning',
+  'Test the recording timing': 'calibrate, calibration, latency, offset',
+  'Export the mix': 'export wav, export flac, stems, every track',
   'Change tracks and tuning': 'track setup, capo',
   'Change the click volume': 'metronome',
 };

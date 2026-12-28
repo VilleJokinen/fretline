@@ -221,7 +221,7 @@ export class RecordSession {
   pendingCalibration = $state.raw<(CalibrationResult & { device: string }) | null>(null);
   /** Take being auto-aligned, or null. */
   aligning = $state<string | null>(null);
-  /** The last Auto-align that moved an offset, for Undo. */
+  /** The last lining up that moved an offset, for Undo. */
   alignUndo = $state.raw<{ key: string; id: string; before: number; after: number } | null>(null);
   exportTracks = $state(true);
   exportMix = $state(true);
@@ -230,7 +230,7 @@ export class RecordSession {
   /** Takes whose audio the decoder refused, and why: not fetched again while the app runs. */
   private readonly refused = new Map<string, string>();
   private readonly voices = new Map<string, TakeVoice>();
-  private songId: string | null = null;
+  songId: string | null = null;
   private loadSeq = 0;
   /** The last read of a song's takes.json; Undo waits for it. */
   private indexRead: Promise<unknown> = Promise.resolve();
@@ -879,7 +879,7 @@ export class RecordSession {
     const t = this.takesOf(index).find((x) => x.id === takeId);
     if (t && !this.mayChange(t)) return this.refuse(t);
     const file = setOffset(this.takes, this.keyOf(index), takeId, offsetMs);
-    // A hand nudge after Auto-align is the user's call now: Undo would throw it away.
+    // A hand nudge after lining up is the user's call now: Undo would throw it away.
     if (this.alignUndo?.id === takeId) this.alignUndo = null;
     this.takes = file;
     this.apply();
@@ -987,9 +987,9 @@ export class RecordSession {
     });
   }
 
-  // ── Auto-align (docs/17#1-automatic-offset-global-shift) ──────────────
+  // ── Line up with the tab (docs/17#1-automatic-offset-global-shift) ──────────────
 
-  /** Why Auto-align can't run now, or null. */
+  /** Why a take can't be lined up now, or null. */
   get alignBlocker(): string | null {
     if (this.status !== 'idle') return 'Wait for the recording to finish.';
     if (this.aligning) return 'A take is being lined up.';
@@ -1009,13 +1009,13 @@ export class RecordSession {
     return this.app.settings.display.transcription;
   }
 
-  /** Why Transcribe can't run now, or null. */
-  get transcribeBlocker(): string | null {
-    if (!this.transcribeEnabled) return 'Transcription is off in Settings.';
-    if (this.armedIsDrums) return 'Transcription works on guitar and bass, not drums.';
-    if (!this.backend.activations) return 'Transcription needs the desktop app.';
+  /** Why a take of the track (else of the armed one) can't be written as tab now, or null. */
+  whyNotAsTab(index = this.armed): string | null {
+    if (!this.transcribeEnabled) return '“Write it as tab” is off in Settings.';
+    if (this.app.mixer[index]?.isPercussion) return 'Guitar and bass can be written as tab, drums can’t.';
+    if (!this.backend.activations) return 'Writing a take as tab needs the desktop app.';
     if (this.status !== 'idle') return 'Not while recording.';
-    if (this.transcribing) return 'Already transcribing a take.';
+    if (this.transcribing) return 'A take is being written as tab.';
     if (!this.app.timeline) return 'The song is still loading.';
     return null;
   }
@@ -1080,7 +1080,7 @@ export class RecordSession {
   async transcribe(index: number, takeId: string): Promise<void> {
     const id = this.songId;
     const take = trackTakes(this.takes, this.keyOf(index)).takes.find((t) => t.id === takeId);
-    const blocker = this.transcribeBlocker;
+    const blocker = this.whyNotAsTab(index);
     if (!blocker && !this.app.requirePro('transcription')) return;
     if (!id || !take || blocker) {
       if (blocker) this.message = blocker;
@@ -1088,7 +1088,7 @@ export class RecordSession {
     }
     this.transcribing = take.id;
     this.transcription = null;
-    this.message = `Transcribing ${take.name}… (about 5 s per minute of audio)`;
+    this.message = `Writing ${take.name} as tab… (about 5 s per minute of audio)`;
     try {
       let samples = this.audio.get(take.id);
       if (!samples) {
@@ -1115,7 +1115,7 @@ export class RecordSession {
       };
       this.message = null;
     } catch (e) {
-      this.message = `Couldn’t transcribe ${take.name}: ${(e as Error).message}`;
+      this.message = `Couldn’t write ${take.name} as tab: ${(e as Error).message}`;
     } finally {
       this.transcribing = null;
     }
@@ -1161,10 +1161,10 @@ export class RecordSession {
       if (id !== this.songId) return;
       this.cancelTranscription();
       const from = res.firstBar + 1;
-      const ok = await this.app.addSong(res.song, 'Couldn’t save the transcription');
+      const ok = await this.app.addSong(res.song, 'Couldn’t save the draft');
       if (ok) this.app.notify(`${name}: ${res.written} notes from bar ${from} of the original. It's a rough draft: check every bar.`);
     } catch (e) {
-      this.message = `Couldn’t transcribe: ${(e as Error).message}`;
+      this.message = `Couldn’t write the take as tab: ${(e as Error).message}`;
     }
   }
 
@@ -1226,7 +1226,7 @@ export class RecordSession {
     }
   }
 
-  /** Put back the offset the last Auto-align replaced. */
+  /** Put back the offset the last lining up replaced. */
   async undoAlign(): Promise<void> {
     const u = this.alignUndo;
     const id = this.songId;
@@ -1247,7 +1247,7 @@ export class RecordSession {
   get calibrateBlocker(): string | null {
     if (!this.input) return this.inputError ?? 'No input is open.';
     if (this.status !== 'idle') return 'Wait for the recording to finish.';
-    if (this.calibrating) return 'Calibration is running.';
+    if (this.calibrating) return 'The timing test is running.';
     if (this.app.playing) return 'Pause playback first.';
     return null;
   }
@@ -1266,13 +1266,13 @@ export class RecordSession {
     }
     const ctx = app.player?.audioContext;
     if (!ctx) {
-      this.message = 'The audio output is not running yet: press play once, then calibrate.';
+      this.message = 'The audio output is not running yet: press play once, then test the timing.';
       return;
     }
     const device = this.deviceKey;
     this.calibrating = true;
     this.pendingCalibration = null;
-    this.message = `Calibrating: playing ${CLICK_COUNT} clicks… keep quiet.`;
+    this.message = `Testing the timing: playing ${CLICK_COUNT} clicks… keep quiet.`;
     let began = false;
     const hostMinusCtx: number[] = [];
     const outputSamples: { contextTime: number; performanceTime: number }[] = [];
@@ -1306,7 +1306,7 @@ export class RecordSession {
       const progress = scheduled.map((ms, k) =>
         setTimeout(
           () => {
-            if (this.calibrating) this.message = `Calibrating: click ${k + 1} of ${CLICK_COUNT}… keep quiet.`;
+            if (this.calibrating) this.message = `Testing the timing: click ${k + 1} of ${CLICK_COUNT}… keep quiet.`;
           },
           Math.max(0, ms - ctx.currentTime * 1000),
         ),
@@ -1336,7 +1336,7 @@ export class RecordSession {
         this.applyCalibration(found);
       }
     } catch (e) {
-      this.message = `Calibration failed: ${errText(e)}`;
+      this.message = `The timing test failed: ${errText(e)}`;
     } finally {
       clearInterval(timer);
       if (began) await this.backend.end().catch(() => {});
@@ -1392,7 +1392,7 @@ export class RecordSession {
     if (this.armed < 0) return 'This song has no track to record.';
     if (!this.input) return this.inputError ?? 'No input is open.';
     if (this.app.editing) return 'Leave Edit mode to record.';
-    if (this.calibrating) return 'Calibration is running.';
+    if (this.calibrating) return 'The timing test is running.';
     return null;
   }
 
@@ -1607,7 +1607,7 @@ export class RecordSession {
       if (peak(placed.samples) < SILENT_PEAK)
         notes.push(
           this.app.inBrowser
-            ? 'It is silent: check the input and channel (Tracks → Input…), and that the browser uses the right microphone.'
+            ? 'It is silent: check the input and channel (Tracks → Input → Change), and that the browser uses the right microphone.'
             : 'It is silent: check the input and channel, and that Windows lets desktop apps use the microphone.',
         );
       if (gaps > 0)

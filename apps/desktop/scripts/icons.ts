@@ -16,6 +16,7 @@ const PHOSPHOR: Record<'regular' | 'toggles' | 'fill' | 'bold' | 'line', string[
     'arrow-counter-clockwise',
     'arrow-line-left',
     'arrow-line-right',
+    'align-left',
     'arrows-clockwise',
     'arrows-horizontal',
     'arrows-out-line-horizontal',

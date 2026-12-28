@@ -69,7 +69,7 @@ async function songWithTake(page: Page) {
     .getByRole('region', { name: 'Backing tracks' })
     .getByRole('button', { name: /^Take 1,/ })
     .click();
-  await page.getByLabel('Take Take 1', { exact: true }).getByRole('button', { name: 'Earlier' }).click();
+  await page.getByRole('complementary', { name: 'Take 1', exact: true }).getByRole('button', { name: 'Earlier' }).click();
   await expect.poll(() => app(page, 'a.rec.activeOf(a.rec.armed).offsetMs')).toBe(-1);
   const id = (await app(page, 'a.current.id')) as string;
   // The offset is saved to takes.json, not just shown.

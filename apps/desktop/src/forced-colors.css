@@ -53,8 +53,7 @@
   .takes,
   .chip,
   .speed[role='group'],
-  .formats span,
-  .inspector .mode,
+  .acts .draft,
   .warn-note,
   .warn-box,
   .signin,
@@ -107,7 +106,6 @@
   }
   .sound.on,
   .option.on,
-  .inspector .mode.on,
   .switch.ask {
     border-color: Highlight !important;
     outline: 1px solid Highlight;

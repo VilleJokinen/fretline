@@ -276,6 +276,7 @@
   <Lazy when={menuOpen} keep soon undo={() => (menuOpen = false)} load={onDemand.phoneMenu} props={{ app, open: menuOpen, onClose: () => (menuOpen = false) }} />
   {#if app.rec}<Lazy when={app.takesOpen} keep undo={() => (app.takesOpen = false)} load={() => import('./components/TakesDialog.svelte')} props={{ app }} />{/if}
 {/if}
+<Lazy when={!!app.recordingPart} keep undo={() => (app.recordingPart = null)} load={onDemand.recordingWindow} props={{ app }} />
 <Lazy when={!!app.leavingTo} keep soon undo={() => (app.leavingTo = null)} load={onDemand.stopRecording} props={{ app }} />
 <Lazy when={app.settingsOpen} keep undo={() => (app.settingsOpen = false)} load={() => import('./components/SettingsDialog.svelte')} props={{ app }} />
 <Lazy when={app.newSongOpen} keep soon undo={() => (app.newSongOpen = false)} load={onDemand.newSongDialog} props={{ app }} />

@@ -452,10 +452,14 @@ export class App {
 
   /** Tracks while it is open: its tools and what is selected in it (components/tracks/tracks.svelte.ts). */
   tracks = $state.raw<TracksView | null>(null);
+  /** The take Tracks shows first, when it was asked for from elsewhere. */
+  takeToShow: { index: number; id: string } | null = null;
+  /** The recording window (components/tracks/RecordingWindow.svelte), and which part of it shows. */
+  recordingPart = $state<RecordingPart | null>(null);
 
   /** The side panel that is open, if any: the one place that says so (docs/07). Only on a song, and not in Focus. */
   panel = $state<SidePanel | null>(null);
-  /** What was open before the details took its place in Edit, for when Edit ends. Undefined: they never did. */
+  /** What was open before the details or the take took its place, for when Edit or Tracks ends. Undefined: they never did. */
   private panelBefore: SidePanel | null | undefined;
 
   // Practice (docs/08): mirrors of the recorder and trainer for the UI.
@@ -692,17 +696,32 @@ export class App {
     if (this.practiceMode) this.togglePracticeMode();
     if (this.panel !== panel) {
       this.keepFocus(sidePanel);
-      if (panel === 'details' && this.panelBefore === undefined) this.panelBefore = this.panel;
+      if (isOfMode(panel) && this.panelBefore === undefined) this.panelBefore = this.panel;
     }
     this.panel = panel;
-    if (panel === 'details') this.keepDetails(true);
+    if (isOfMode(panel)) this.keepOpen(panel, true);
   }
   /** Edit has its details open beside the tab, unless the user closed them. In a small window they would lie on the tab. */
   private showDetails(): void {
     if (this.settings.display.editDetails && hasRoom()) this.openPanel('details');
   }
-  private keepDetails(open: boolean): void {
-    if (hasRoom() && this.settings.display.editDetails !== open) this.updateSettings((s) => (s.display.editDetails = open));
+  /** The same in Tracks, with the selected take and the input. */
+  private showTakePanel(): void {
+    if (this.settings.display.tracksPanel && hasRoom()) this.openPanel('take');
+  }
+  private keepOpen(panel: ModePanel, open: boolean): void {
+    const key = panel === 'details' ? 'editDetails' : 'tracksPanel';
+    if (hasRoom() && this.settings.display[key] !== open) this.updateSettings((s) => (s.display[key] = open));
+  }
+  /** Edit or Tracks ends: what was open before its own panel is there again. */
+  private panelBack(own: ModePanel): void {
+    if (this.panel === own || this.panelBefore !== undefined) {
+      endField();
+      this.keepFocus();
+      const before = this.panelBefore ?? null;
+      this.panel = before === 'band' && this.current?.source !== 'shared' ? null : before;
+    }
+    this.panelBefore = undefined;
   }
   /** The panel's controls are about to go away. If one has the focus, that goes on `to`, or to the score. */
   private keepFocus(to?: () => HTMLElement | null): void {
@@ -711,7 +730,7 @@ export class App {
   closePanel(byUser = true): void {
     endField();
     this.keepFocus();
-    if (byUser && this.panel === 'details') this.keepDetails(false);
+    if (byUser && this.panel && isOfMode(this.panel)) this.keepOpen(this.panel, false);
     this.panel = null;
     this.shared.notesFocus = null;
     this.shared.notesCompose = false;
@@ -719,7 +738,7 @@ export class App {
   /** Its button and its key: the same again closes it. In Focus there is no place for one. */
   togglePanel(panel: SidePanel): void {
     if (this.panel === panel) this.closePanel();
-    else if (panel === 'details' && !this.editing) return;
+    else if ((panel === 'details' && !this.editing) || (panel === 'take' && this.mode !== 'tracks')) return;
     else if (!this.practiceMode && (panel !== 'mix' || this.mixer.length)) this.openPanel(panel);
   }
 
@@ -752,7 +771,10 @@ export class App {
     if (this.place === 'song') return;
     this.place = 'song';
     if (this.editing && !this.panel) this.showDetails();
-    if (this.mode === 'tracks') void this.rec?.setOpen(true);
+    if (this.mode === 'tracks') {
+      void this.rec?.setOpen(true);
+      if (!this.panel) this.showTakePanel();
+    }
     this.shared.shown();
   }
 
@@ -3608,12 +3630,15 @@ export class App {
       e.preventDefault();
       return this.run(a);
     }
-    // Esc never leaves a mode (docs/27): in Tracks it closes the import card, then the side panel.
-    if (this.mode === 'tracks' && e.key === 'Escape') {
-      e.preventDefault();
-      if (this.backing?.importing) this.backing.closeImport();
-      else if (this.escClosesPanel) this.closePanel();
-      return;
+    // Esc never leaves a mode (docs/27): in Tracks it closes the side panel. Undo there is of a take or a clip, wherever the focus is.
+    if (this.mode === 'tracks') {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (this.backing?.importing) this.backing.closeImport();
+        else if (this.escClosesPanel) this.closePanel();
+        return;
+      }
+      if (this.tracks?.undoKey(e)) return;
     }
     if (this.editing) {
       if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'PageUp' || e.key === 'PageDown')) {
@@ -3846,10 +3871,26 @@ export class App {
     if (m === 'tracks' && !this.backing) return;
     if (m === this.mode) return;
     if (this.mode === 'edit') void this.exitEdit();
+    else if (this.mode === 'tracks') this.panelBack('take');
     if (m === 'tracks' && this.practiceMode) this.togglePracticeMode();
     // The input is open in Tracks (level, tuner); a take being recorded keeps it until it is saved.
     void this.rec?.setOpen(m === 'tracks');
     this.mode = m;
+    if (m === 'tracks' && this.place === 'song') this.showTakePanel();
+  }
+
+  /** Go to Tracks and show a take there: what is done with it is seen in its panel. */
+  showTake(index: number, id: string): void {
+    if (this.tracks && this.mode === 'tracks') return this.tracks.selectTake(index, id);
+    this.takeToShow = { index, id };
+    this.setMode('tracks');
+    if (this.mode === 'tracks') this.openPanel('take');
+  }
+
+  /** The recording window at one of its parts. It belongs to Tracks, where the input is open. */
+  openRecording(part: RecordingPart): void {
+    this.setMode('tracks');
+    if (this.mode === 'tracks') this.recordingPart = part;
   }
 
   /** Backing tracks (docs/26) live in the Tracks mode. */
@@ -3926,6 +3967,7 @@ export class App {
     this.editCaret = this.editor.caret;
     this.syncEditState();
     void this.rec?.setOpen(false);
+    if (this.mode === 'tracks') this.panelBack('take');
     // Edit's own look; the highway has no editor, so Edit starts on the page there.
     this.playLook = { zoom: this.zoom, view: this.view };
     const look = this.editLook ?? { zoom: this.zoom, view: this.view === 'highway' ? 'page' : this.view };
@@ -4001,12 +4043,7 @@ export class App {
     this.editor = null;
     this.editSong = null;
     this.scheduleCheck();
-    if (wasEditing && (this.panel === 'details' || this.panelBefore !== undefined)) {
-      this.keepFocus();
-      const before = this.panelBefore ?? null;
-      this.panel = before === 'band' && this.current?.source !== 'shared' ? null : before;
-    }
-    this.panelBefore = undefined;
+    if (wasEditing) this.panelBack('details');
     this.diagnosticsOpen = false;
     this.trackSetupOpen = false;
     this.songInfoOpen = false;
@@ -5062,7 +5099,12 @@ export class App {
 }
 
 /** What can be open at the side of the tab. */
-export type SidePanel = 'mix' | 'progress' | 'band' | 'details';
+export type SidePanel = 'mix' | 'progress' | 'band' | ModePanel;
+/** Those of one mode: they are there as the mode opens, and give the place back when it ends. */
+type ModePanel = 'details' | 'take';
+const isOfMode = (panel: SidePanel): panel is ModePanel => panel === 'details' || panel === 'take';
+/** The parts of the recording window. */
+export type RecordingPart = 'input' | 'tune' | 'timing' | 'export';
 
 /** A panel stands beside the tab, not on it. */
 const hasRoom = () => typeof window !== 'undefined' && window.innerWidth >= NARROW_WIDTH;

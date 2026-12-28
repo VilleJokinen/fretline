@@ -6,17 +6,13 @@
   import { onMount } from 'svelte';
   import type { App } from '../../app.svelte.ts';
   import type { BackingSession } from '../../backing/session.svelte.ts';
-  import { NARROW_WIDTH } from '../../platform/screen.ts';
   import { isProblem } from '../../recording/messages.ts';
   import { partVar } from '../../theme/partColor.ts';
   import { sectionSpans } from '../../player/timeline.ts';
   import Button from '../../ui/Button.svelte';
   import Plus from '../../ui/icons/Plus.svelte';
-  import BackingImport from '../BackingImport.svelte';
-  import RecordInput from '../RecordInput.svelte';
-  import TakeInspector from '../TakeInspector.svelte';
   import TapAlong from '../TapAlong.svelte';
-  import ClipInspector from './ClipInspector.svelte';
+  import AddAudio from './AddAudio.svelte';
   import LaneHead from './LaneHead.svelte';
   import Lanes from './Lanes.svelte';
   import Ruler from './Ruler.svelte';
@@ -30,9 +26,6 @@
     return () => (app.tracks = null);
   });
   view.watch();
-  $effect(() => {
-    if (app.panel && window.innerWidth < NARROW_WIDTH) view.inputOpen = false;
-  });
 
   const sel = $derived(view.clipSel);
   const spans = $derived(view.tl ? sectionSpans(view.tl).filter((s) => s.sectionIndex >= 0) : []);
@@ -59,7 +52,6 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <section class="bt" aria-label="Backing tracks" style:--heads="{HEAD_W}px" style:--ruler="{RULER_H}px" onkeydown={view.onKey}>
-  {#if view.inputOpen && app.rec}<RecordInput {app} rec={app.rec} onClose={() => (view.inputOpen = false)} />{/if}
   {#if backing.message}<p class="msg" role="status">{backing.message}</p>{/if}
   {#if app.rec?.message}
     {@const exported = app.rec.message.startsWith('Exported')}
@@ -83,11 +75,8 @@
       </div>
       <Lanes {view} />
       <div class="after">
-        {#if backing.list.length}
-          <Button kind="plain" icon={Plus} disabled={!backing.available} onclick={view.chooseFile}>Add audio</Button>
-        {:else}
-          <BackingImport {app} {backing} onChoose={view.chooseFile} />
-        {/if}
+        <!-- The first time a window says what can be added. -->
+        <Button kind="plain" icon={Plus} onclick={() => (backing.list.length ? view.chooseFile() : (view.adding = true))}>Add audio</Button>
       </div>
     </div>
     <div class="run" aria-hidden="true"><div class="playhead" bind:this={playhead}></div></div>
@@ -97,26 +86,7 @@
     <TapAlong {app} {backing} clip={sel} onClose={() => (view.tapOpen = false)} />
   {/if}
 
-  {#if backing.importing && backing.list.length}
-    <div class="overlay"><BackingImport {app} {backing} onChoose={view.chooseFile} /></div>
-  {/if}
-
-  <div class="inspector">
-    {#if sel}
-      <ClipInspector {view} clip={sel} />
-    {:else if view.takeSel && view.selTake && app.rec}
-      <TakeInspector
-        {app}
-        rec={app.rec}
-        index={view.selTake.index}
-        take={view.takeSel}
-        canUndo={view.canUndoTake}
-        onUndo={view.undoTake}
-        onChange={(key) => view.remember(view.selTake!.index, view.takeSel!.id, key)}
-        onChoose={(id) => view.chooseTake(view.selTake!.index, id)}
-      />
-    {/if}
-  </div>
+  <AddAudio {view} />
 </section>
 
 <style>
@@ -159,17 +129,8 @@
   }
   .after {
     grid-column: 1 / -1;
-    padding: 10px;
-    border-top: 1px solid var(--line);
-  }
-  .after:not(:has(> :global(.card))) {
     justify-self: start;
-    border-top: 0;
-  }
-  .after:has(> :global(.card)) {
-    display: grid;
-    justify-items: center;
-    padding: 16px 10px;
+    padding: 10px;
   }
   .washes,
   .run {
@@ -200,21 +161,5 @@
     width: 3px;
     background: var(--ink);
     outline: 2px solid var(--page);
-  }
-  .overlay {
-    position: absolute;
-    inset: 0;
-    z-index: 6;
-    display: grid;
-    place-items: center;
-    background: var(--scrim);
-  }
-  .inspector {
-    min-height: 0;
-    border-top: 1px solid var(--line);
-    background: var(--frame);
-  }
-  .inspector:not(:has(*)) {
-    display: none;
   }
 </style>

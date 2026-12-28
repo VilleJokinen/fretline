@@ -106,7 +106,7 @@
           style:height="{h}px"
           aria-pressed={backing.selected === c.id}
           aria-label="{c.name}, starts at {(c.offsetMs / 1000).toFixed(3)} s"
-          onclick={() => view.selectClip(c.id)}
+          onclick={() => view.onClipClick(c)}
           onpointerdown={(e) => view.onClipDown(e, c)}
           onpointermove={(e) => view.onClipMove(e, c)}
           onpointerup={view.onClipUp}

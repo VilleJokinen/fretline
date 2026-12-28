@@ -219,7 +219,7 @@ test('Mix: your part, mute, solo, volume, sound, pan, reverb and the tab, with t
   await expect.poll(async () => (await app(page, 'a.mixer.length')) && (await track(1)).reverb).toBe(0);
 });
 
-test('1024 x 640: the panel lies on top in every view, and Input and the panel take turns', async ({ page }) => {
+test('1024 x 640: the panel lies on top in every view, and the take and the mix take turns', async ({ page }) => {
   await open(page, 1024, 640);
   // Six points of the panel, down both its sides: nothing else lies there.
   const onTop = () =>
@@ -245,14 +245,14 @@ test('1024 x 640: the panel lies on top in every view, and Input and the panel t
     await expect.poll(onTop).toBe(true);
     await press();
   }
-  await page.getByRole('button', { name: 'Input', exact: true }).click();
-  await expect(page.getByRole('dialog', { name: 'Recording input' })).toBeVisible();
-  await mix.click();
-  await expect(page.getByRole('dialog', { name: 'Recording input' })).toHaveCount(0);
+  // It lies on the lanes here, so it isn't there until it is asked for.
+  await expect(page.locator('.side')).toHaveCount(0);
+  await app(page, "void a.togglePanel('take')");
+  await expect(panel(page, 'Next take')).toBeVisible();
   await expect.poll(onTop).toBe(true);
-  await app(page, 'void a.closePanel()');
-  await page.getByRole('button', { name: 'Input', exact: true }).click();
-  await expect(page.getByRole('dialog', { name: 'Recording input' })).toBeVisible();
+  await mix.click();
+  await expect(panel(page, 'Next take')).toHaveCount(0);
+  await expect.poll(onTop).toBe(true);
 });
 
 test('after a slider or a switch the player’s keys work; the ones it uses itself stay its own', async ({ page }) => {

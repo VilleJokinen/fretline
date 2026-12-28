@@ -13,6 +13,7 @@ import type { BackingSession } from '../../backing/session.svelte.ts';
 import { takeMenu, type TakeMenuHost } from '../../menus/recording.ts';
 import type { TriggerOptions } from '../../menus/trigger.ts';
 import { msToTick } from '../../player/timeline.ts';
+import { endField } from '../../platform/focus.ts';
 import { OFFSET_RANGE, type Take } from '../../recording/takes.ts';
 import { takeTitle } from '../../recording/takeText.ts';
 import { decodeWav } from '../../recording/wav.ts';
@@ -89,13 +90,67 @@ export class TracksView {
     return s ? (this.app.rec?.takesOf(s.index).find((t) => t.id === s.id) ?? null) : null;
   });
   readonly clipSel = $derived.by(() => this.backing.selectedClip);
+  /** Select it, and show it in the side panel. */
   selectTake(index: number, id: string): void {
+    this.pickTake(index, id);
+    this.app.openPanel('take');
+  }
+  selectClip(id: string): void {
+    this.pickClip(id);
+    this.app.openPanel('take');
+  }
+  private pickTake(index: number, id: string): void {
+    endField();
     this.backing.select(null);
     this.selTake = { index, id };
   }
-  selectClip(id: string): void {
+  private pickClip(id: string): void {
+    endField();
     this.selTake = null;
     this.backing.select(id);
+  }
+  /** The song whose first take was selected, or in which the user has chosen something. */
+  private begun: string | undefined;
+  /** The selected take or clip whose name is being typed, in the head of the panel. */
+  renaming = $state<string | null>(null);
+
+  /** A take by its id: what was typed for it is written there, also when another one is selected by then. */
+  private find(id: string): { index: number; take: Take } | null {
+    const rec = this.app.rec;
+    for (const index of rec?.recordable ?? []) {
+      const take = rec!.takesOf(index).find((t) => t.id === id);
+      if (take) return { index, take };
+    }
+    return null;
+  }
+  setTakeOffset(id: string, ms: number): void {
+    const at = this.find(id);
+    const to = Math.min(OFFSET_RANGE[1], Math.max(OFFSET_RANGE[0], ms));
+    if (!at || to === at.take.offsetMs) return;
+    this.remember(at.index, id, 'offsetMs');
+    void this.app.rec!.nudge(at.index, id, to);
+  }
+  renameTake(id: string, name: string): void {
+    const at = this.find(id);
+    if (!at || !name.trim() || name === at.take.name) return;
+    this.remember(at.index, id, 'name');
+    void this.app.rec!.rename(at.index, id, name);
+  }
+  /** One step for Undo, and none when nothing moved. */
+  async lineUpTake(id: string): Promise<void> {
+    const at = this.find(id);
+    if (!at) return;
+    const { offsetMs } = at.take;
+    await this.app.rec!.autoAlign(at.index, id);
+    const now = this.find(id)?.take.offsetMs;
+    if (now !== undefined && now !== offsetMs)
+      this.takeUndo = [...this.takeUndo.slice(-99), { index: at.index, id, key: 'offsetMs', at: 0, offsetMs }];
+  }
+  /** Its own Undo, which says where the take is again. */
+  undoLineUp(id: string): void {
+    const last = this.takeUndo.at(-1);
+    if (last?.id === id && last.key === 'offsetMs') this.takeUndo = this.takeUndo.slice(0, -1);
+    void this.app.rec?.undoAlign();
   }
 
   // Undo for take changes made here (which take plays, offset, name). Ctrl+Z undoes these while a take is
@@ -141,7 +196,18 @@ export class TracksView {
     void rec.choose(index, id);
   }
 
-  // Right-click menu on a take (docs/23), the same commands as the inspector.
+  /** Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z. True when it was one of them. */
+  undoKey(e: KeyboardEvent): boolean {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return false;
+    const key = e.key.toLowerCase();
+    if (key !== 'z' && key !== 'y') return false;
+    e.preventDefault();
+    if (key === 'y' || e.shiftKey) this.redo();
+    else this.undo();
+    return true;
+  }
+
+  // Right-click menu on a take (docs/23), the same commands as the panel.
   private takeHost(index: number): TakeMenuHost {
     const app = this.app;
     const rec = app.rec!;
@@ -152,23 +218,24 @@ export class TracksView {
       alignBlocker: rec.alignBlocker,
       aligning: !!rec.aligning,
       transcribeEnabled: rec.transcribeEnabled,
-      transcribeBlocker: rec.transcribeBlocker,
+      transcribeBlocker: rec.whyNotAsTab(index),
       isDrums: !!app.mixer[index]?.isPercussion,
       canReveal: rec.canReveal,
       exportedTo: rec.exportedTo,
       defaultOffset: rec.defaultOffset,
       offsetRange: OFFSET_RANGE,
       choose: (id) => this.chooseTake(index, id),
-      startRename: (id) => this.selectTake(index, id),
-      nudge: (id, ms) => {
-        this.remember(index, id, 'offsetMs');
-        void rec.nudge(index, id, ms);
+      startRename: (id) => {
+        this.selectTake(index, id);
+        this.renaming = id;
       },
-      autoAlign: (id) => {
-        this.remember(index, id, 'offsetMs');
-        void rec.autoAlign(index, id);
+      nudge: (id, ms) => this.setTakeOffset(id, ms),
+      autoAlign: (id) => void this.lineUpTake(id),
+      // How many notes there are, and the button that makes the draft, are in the panel.
+      transcribe: (id) => {
+        this.selectTake(index, id);
+        void rec.transcribe(index, id);
       },
-      transcribe: (id) => void rec.transcribe(index, id),
       useOffsetAsDefault: (id) => {
         const t = find(id);
         if (t) rec.useOffsetAsDefault(t);
@@ -239,10 +306,50 @@ export class TracksView {
     this.pxPerMs = fitZoom(this.fromMs, this.totalMs, this.viewW);
     this.scrollTo(msToX(this.scale, this.fromMs));
   };
-  /** Call in the view: a new clip takes the selection, and the song is fitted when it comes and when the room for it changes. */
+  /** Call in the view: what gets selected by itself, and the song is fitted when it comes and when the room for it changes. */
   watch(): void {
     $effect(() => {
       if (this.backing.selected) this.selTake = null;
+    });
+    // As a song opens here: the take that was asked for, or the one that plays on the track the next take goes on.
+    $effect(() => {
+      const { app, backing } = this;
+      const { rec } = app;
+      const song = app.current?.id;
+      void rec?.takes;
+      if (!rec || !song || rec.songId !== song || this.begun === song) return;
+      const asked = app.takeToShow;
+      const take = asked ?? rec.activeOf(rec.armed);
+      if (!take) return;
+      this.begun = song;
+      app.takeToShow = null;
+      if (asked || !backing.selected) untrack(() => this.pickTake(asked?.index ?? rec.armed, take.id));
+    });
+    // A take that was just recorded is what comes next.
+    let before: string | null | undefined;
+    $effect(() => {
+      const { rec } = this.app;
+      if (!rec) return;
+      const busy = this.recBusy;
+      const active = untrack(() => rec.activeOf(rec.armed)?.id ?? null);
+      if (busy) before ??= active;
+      else if (before !== undefined) {
+        if (active && active !== before) untrack(() => this.pickTake(rec.armed, active));
+        before = undefined;
+      }
+    });
+    // An audio file that was just imported is to be lined up.
+    let importing = false;
+    $effect(() => {
+      const now = !!this.backing.importing;
+      if (importing && !now && untrack(() => this.backing.selected)) untrack(() => this.app.openPanel('take'));
+      importing = now;
+    });
+    // Another one is selected: its name isn't the one being typed.
+    $effect(() => {
+      void [this.selTake?.id, this.backing.selected];
+      const id = untrack(() => this.renaming);
+      if (id && id !== this.selTake?.id && id !== this.backing.selected) this.renaming = null;
     });
     $effect(() => {
       void [this.totalMs, this.viewW];
@@ -326,18 +433,23 @@ export class TracksView {
   tool = $state<'move' | 'mark'>('move');
   snap = $state<SnapMode>('beat');
   tapOpen = $state(false);
-  /** The recording settings (RecordInput) are open. */
-  inputOpen = $state(false);
+  /** The window that says what audio can be added is open (AddAudio.svelte). */
+  adding = $state(false);
   /** A clip is being dragged: the lanes show the beats it can snap to. */
   dragging = $state(false);
+  /** The press moved the clip or marked its beat, so the click after it isn't one. */
+  private moved = false;
   private drag: { id: string; x0: number; offset0: number; moved: boolean } | null = null;
 
   toggleMark = (): void => void (this.tool = this.tool === 'mark' ? 'move' : 'mark');
 
   onClipDown(e: PointerEvent, c: Clip): void {
     if (e.button !== 0) return;
-    this.selectClip(c.id);
+    // The panel comes with the click that follows: the lanes must not get narrower under a drag.
+    this.pickClip(c.id);
+    this.moved = false;
     if (this.tool === 'mark') {
+      this.moved = true;
       void this.backing.markBeat(c.id, this.msAt(e.clientX) - c.offsetMs, this.snap === 'half' ? 'half' : 'beat');
       this.tool = 'move';
       return;
@@ -351,7 +463,7 @@ export class TracksView {
     const dx = e.clientX - drag.x0;
     if (!drag.moved && Math.abs(dx) < 3) return;
     if (!drag.moved) this.backing.record(`${c.id}:drag:${drag.x0}`);
-    drag.moved = this.dragging = true;
+    drag.moved = this.moved = this.dragging = true;
     const raw = drag.offset0 + dx / this.pxPerMs;
     // Alt drags freely, whatever the snap.
     const offsetMs = Math.round(snapOffset(c, raw, e.altKey ? 'off' : this.snap, this.tl) * 10) / 10;
@@ -361,6 +473,10 @@ export class TracksView {
     this.drag = null;
     this.dragging = false;
   };
+  onClipClick(c: Clip): void {
+    if (!this.moved) this.selectClip(c.id);
+    this.moved = false;
+  }
 
   // ── Import ───────────────────────────────────────────────────────────
   fileInput = $state<HTMLInputElement>();
@@ -377,14 +493,7 @@ export class TracksView {
       e.preventDefault();
       e.stopPropagation();
     };
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
-      handled();
-      return e.shiftKey ? this.redo() : this.undo();
-    }
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
-      handled();
-      return this.redo();
-    }
+    if (this.undoKey(e)) return e.stopPropagation();
     const c = this.clipSel;
     if (!c) return;
     if (e.key === 'Delete' || e.key === 'Backspace') {
