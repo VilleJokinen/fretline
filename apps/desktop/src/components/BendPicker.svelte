@@ -24,6 +24,8 @@
   const same = (a: Bend | null, b: Bend | null) => JSON.stringify(a) === JSON.stringify(b);
 
   let root: HTMLDivElement;
+  /** Under the tool it belongs to: Bend, or More where Bend is folded into it. */
+  let left = $state(0);
 
   function pick(bend: Bend | null) {
     app.runEdit({ kind: 'setBend', bend });
@@ -58,6 +60,9 @@
   }
 
   onMount(() => {
+    const bar = root.parentElement!;
+    const under = bar.querySelector<HTMLElement>('[data-bend-button]');
+    if (under) left = Math.max(8, Math.min(under.offsetLeft, bar.clientWidth - root.offsetWidth - 8));
     (root.querySelector<HTMLButtonElement>('button.on') ?? root.querySelector<HTMLButtonElement>('button[data-r]'))?.focus();
     const away = (e: PointerEvent) => {
       const t = e.target as Element | null;
@@ -69,7 +74,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions (arrow keys move between the buttons) -->
-<div class="bend-picker float" role="dialog" aria-label="Bend" tabindex="-1" data-own-keys bind:this={root} onkeydown={onKey}>
+<div class="bend-picker float" role="dialog" aria-label="Bend" tabindex="-1" data-own-keys style:left="{left}px" bind:this={root} onkeydown={onKey}>
   <table>
     <tbody>
       {#each KINDS as k, r (k.kind)}
@@ -102,7 +107,6 @@
   .bend-picker {
     position: absolute;
     top: calc(100% + 4px);
-    left: 0;
     z-index: 20;
     padding: 6px;
     white-space: nowrap;

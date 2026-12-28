@@ -70,6 +70,51 @@ function harmonizeItem(h: EditMenuHost): MenuItem[] {
   return [cmd(h, { kind: 'dialog', dialog: 'harmonize' }, 'notes', 'Harmonize')];
 }
 
+/** One of the toolbar's tools that has no tile there. */
+export interface MoreTool {
+  word: string;
+  keys?: string;
+  on: boolean;
+  /** There is no note it could be put on. */
+  off?: boolean;
+  /** It opens something instead of switching something. */
+  opens?: boolean;
+  run(): void;
+}
+
+/** More, at the end of the toolbar: what there is no room for, and what is seldom needed. */
+export function editMoreMenu(h: {
+  /** 1/64, then the tools that are folded. */
+  tools: readonly (readonly MoreTool[])[];
+  harmonize: boolean;
+  /** Open notes for the band; not there for a song of your own. */
+  notes?: number;
+  dialog(which: 'harmonize' | 'tracks' | 'info'): void;
+  showNotes(): void;
+}): MenuItem[] {
+  const row = (t: MoreTool): MenuItem => {
+    const line = { label: t.word, shortcut: t.keys || undefined, disabled: t.off ? 'no note here' : undefined, run: () => t.run() };
+    return t.opens ? { kind: 'action', ...line } : { kind: 'check', checked: t.on, ...line };
+  };
+  return [
+    ...h.tools.flatMap((group) => [...group.map(row), sep]),
+    ...(h.harmonize ? [{ kind: 'action' as const, icon: 'notes' as const, label: 'Harmonize', run: () => h.dialog('harmonize') }] : []),
+    { kind: 'action', icon: 'guitar', label: 'Tracks and tuning', run: () => h.dialog('tracks') },
+    { kind: 'action', icon: 'info', label: 'Song info', run: () => h.dialog('info') },
+    ...(h.notes === undefined
+      ? []
+      : [
+          {
+            kind: 'action' as const,
+            icon: 'note' as const,
+            label: 'Notes for the band',
+            note: h.notes ? `${h.notes} open` : undefined,
+            run: () => h.showNotes(),
+          },
+        ]),
+  ];
+}
+
 /** Right-click on a note, a beat or a selection. */
 export function editNoteMenu(h: EditMenuHost): MenuItem[] {
   const strings = h.kind === 'guitar' || h.kind === 'bass';

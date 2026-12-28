@@ -44,7 +44,7 @@ export function partMenu(h: {
 
 /** The arrow beside Edit: which track. */
 export function editMenu(h: {
-  tracks: readonly Pick<PartRow, 'index' | 'name' | 'kind'>[];
+  tracks: readonly (Pick<PartRow, 'index' | 'name' | 'kind'> & { tuning?: string })[];
   /** The track being edited now, if any, and the one that was last. */
   editing: number | null;
   last: number | null;
@@ -63,7 +63,7 @@ export function editMenu(h: {
       as: 'one',
       icon: t.kind,
       label: t.name,
-      note: h.editing === t.index ? 'editing' : h.editing === null && h.last === t.index ? 'last edited' : undefined,
+      note: [t.tuning, h.editing === t.index ? 'editing' : h.editing === null && h.last === t.index && 'last edited'].filter(Boolean).join(' · ') || undefined,
       checked: h.editing === t.index,
       run: () => h.edit(t.index),
     })),

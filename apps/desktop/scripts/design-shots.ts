@@ -17,6 +17,7 @@
  *          (a phone has no Edit, so the picture shows what the app says, and no Tracks, so it shows the takes)
  *   06b    the player's menus, the pop-ups of the dock and the search with something typed
  *   05b    the pages: Home, All songs, a band and a first visit, and one notice in a song
+ *   08b    Edit's toolbar, dock and saved state, on each kind of track and in each size
  *   09     the band
  *   10     the website's home and price pages, the whole page
  *
@@ -330,6 +331,47 @@ add(
     await page.getByRole('menu').first().waitFor();
   }),
 );
+// As in the target of Edit: the caret on the 5 of the D string in bar 4. With the drums, a keys track and an empty song.
+const write = (track: number, code = '') => async (page: Page) => {
+  await app(page, `a.setMode('edit', ${track});`);
+  await page.waitForTimeout(800);
+  await app(page, `a.editor.caret = { ...a.editor.caret, bar: 3, beat: 4, string: ${track ? 11 : 4} }; a.runEdit({ kind: 'move', move: 'prevBeat' }); ${code}`);
+  await page.locator('.edit-toolbar').waitFor();
+  await page.waitForTimeout(400);
+};
+const more = async (page: Page) => {
+  await write(0)(page);
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+};
+const TABLET: BrowserContextOptions = { viewport: { width: 768, height: 1024 } };
+const NARROW: BrowserContextOptions = { viewport: { width: 600, height: 800 } };
+const drums = (page: Page) => app<number>(page, "return a.mixer.findIndex((t) => /drum/i.test(t.name));").then((i) => write(i)(page));
+add('08b-edit', then(write(0)));
+add('08b-edit-light', then(write(0), { options: LIGHT }));
+add('08b-edit-small', then(write(0), { options: SMALL }));
+add('08b-edit-tablet', then(write(0), { options: TABLET }));
+add('08b-edit-narrow', then(write(0), { options: NARROW }));
+add('08b-more-small', then(more, { options: SMALL }));
+add('08b-bend-small', then(write(0, "a.runEdit({ kind: 'bendPicker' });"), { options: SMALL }));
+add('08b-bend-narrow', then(write(0, "a.runEdit({ kind: 'bendPicker' });"), { options: NARROW }));
+add('08b-drums', then(drums));
+add('08b-drums-small', then(drums, { options: SMALL }));
+add('08b-keys', then(write(0, "a.runEdit({ kind: 'addTrack', trackKind: 'keys' });")));
+add('08b-not-saved', then(write(0, "a.saveStatus = 'failed';")));
+add(
+  '08b-to-fix',
+  // A stretch no hand can do is one thing to fix.
+  then(async (page) => {
+    await write(0, "a.runEdit({ kind: 'digit', digit: 2 }); a.runEdit({ kind: 'digit', digit: 2 });")(page);
+    await page.getByRole('button', { name: /to fix$/ }).click();
+  }),
+);
+const emptySong = async (page: Page) => {
+  await app(page, "await a.createSong({ title: 'Untitled', kind: 'guitar', tuning: ['E4', 'B3', 'G3', 'D3', 'A2', 'E2'], tempo: 120, timeSignature: [4, 4], bars: 8 });");
+  await page.locator('.edit-hint').waitFor();
+};
+add('08b-empty', then(emptySong));
+add('08b-empty-narrow', then(emptySong, { options: NARROW }));
 /** A window of the editor, once its fields are there. */
 const editorWindow = (flag: string) =>
   then(async (page) => {

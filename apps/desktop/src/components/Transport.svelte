@@ -1,7 +1,7 @@
 <!--
   The dock: the section map, then one row of controls (docs/38-design.md#the-window). On the left play and where the song
-  is, in the middle loop, speed and trainer, on the right what is on while you play, the panels and Record. The parts are
-  in dock/. A phone keeps play, back to the start, loop and speed; the rest is in its menu (PhoneMenu).
+  is, in the middle loop, speed and trainer, on the right what is on while you play, the panels and Record. In Edit
+  the right side is the editor's (edit/EditDock.svelte), but not while a take is recorded. The parts are in dock/. A phone keeps play, back to the start, loop and speed; the rest is in its menu (PhoneMenu).
 -->
 <script lang="ts">
   import { tick } from 'svelte';
@@ -14,6 +14,8 @@
   import PlayCluster from './dock/PlayCluster.svelte';
   import SpeedChip from './dock/SpeedChip.svelte';
   import TrainerChip from './dock/TrainerChip.svelte';
+  import Lazy from './Lazy.svelte';
+  import { editDock } from './onDemand.ts';
   import SectionBar from './SectionBar.svelte';
 
   let { app }: { app: App } = $props();
@@ -28,6 +30,8 @@
   const waiting = $derived(!!app.loop?.enabled && app.recordsStats && app.settings.practice.grading && app.awaitingGrade);
   // Focus has its own, larger question, and a phone has it in its menu.
   const asking = $derived(waiting && !recording && !app.practiceMode && !app.smallScreen);
+
+  const writing = $derived(app.editing && !recording);
 
   // Recording takes buttons away. If the one with the focus is among them, the keys go to the score.
   let row = $state<HTMLElement>();
@@ -44,13 +48,16 @@
 
 <footer class="transport" aria-label="Transport">
   <SectionBar {app} />
-  <div class="row" class:recording class:far={(app.timeline?.bars.length ?? 0) > 99} bind:this={row}>
+  <div class="row" class:recording class:writing class:far={(app.timeline?.bars.length ?? 0) > 99} bind:this={row}>
     <PlayCluster {app} {says} />
     <div class="loop-part"><LoopChip {app} {asking} waits={!!app.rec && app.rec.status !== 'idle'} /></div>
     <SpeedChip {app} />
     <div class="break"></div>
-    {#if !recording}<div class="trainer-part"><TrainerChip {app} {asking} /></div>{/if}
-    <div class="end"><DockTiles {app} {recording} /></div>
+    {#if !recording && (!writing || asking)}<div class="trainer-part"><TrainerChip {app} {asking} /></div>{/if}
+    <div class="end">
+      <Lazy when={writing} soon load={editDock} props={{ app }} />
+      {#if !writing}<DockTiles {app} {recording} />{/if}
+    </div>
     {#if app.practiceMode}
       <button class="ghost" aria-label="Exit Focus" onclick={() => app.togglePracticeMode()}>
         Exit <kbd>{keyLabel(app, 'practiceMode')}</kbd>
@@ -174,6 +181,46 @@
     .row {
       --tile: 60px;
       --apart: 8px;
+    }
+  }
+  /* Edit says where the caret is: the chips give it the room, or it goes on the second row. */
+  .writing .end {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  @media (max-width: 1279px) {
+    .row.writing .end {
+      margin-left: auto;
+    }
+  }
+  @media (max-width: 1179px) {
+    .writing {
+      --tile: 57px;
+    }
+    .writing :global(.chip) {
+      width: 146px;
+    }
+  }
+  @media (max-width: 1023px) {
+    .row.writing {
+      --tile: 62px;
+      flex-wrap: wrap;
+      row-gap: 6px;
+      padding: 8px 0;
+    }
+    .row.writing :global(.chip) {
+      width: 164px;
+    }
+    .writing .break {
+      display: block;
+      flex-basis: 100%;
+    }
+    .writing .end {
+      flex: 1 1 0;
+    }
+    .writing .end :global(.caret) {
+      margin-right: auto;
+      align-items: flex-start;
     }
   }
   /* Room for "Looping bars 103–106"; in a smaller window the longer "Bar 103 of 126" takes it from the tiles. */

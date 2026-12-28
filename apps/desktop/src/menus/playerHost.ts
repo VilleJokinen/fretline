@@ -4,6 +4,8 @@ import { focusScore } from '../platform/focus.ts';
 import { sectionLabel } from '../player/timeline.ts';
 import { keyLabel } from '../shortcuts/shortcuts.ts';
 import { partVar } from '../theme/partColor.ts';
+import type { Tool } from '../editor/tools.ts';
+import type { editMoreMenu } from './edit.ts';
 import type { MenuItem } from './menu.ts';
 import { editMenu, partMenu, playBarMenu, viewMenu } from './player.ts';
 
@@ -31,7 +33,7 @@ export function partItems(app: App): MenuItem[] {
 export function editItems(app: App): MenuItem[] {
   const song = app.editSong ?? app.songData;
   return editMenu({
-    tracks: app.mixer.map((t) => ({ index: t.index, name: song?.tracks[t.index]?.name ?? t.name, kind: partKind(t, song) })),
+    tracks: app.mixer.map((t) => ({ index: t.index, name: song?.tracks[t.index]?.name ?? t.name, kind: partKind(t, song), tuning: tuningOf(app.player, t) })),
     editing: app.editing ? app.editTrack : null,
     last: app.lastEditedTrack,
     blocker: app.editing ? undefined : app.whyNotEdit(),
@@ -43,6 +45,20 @@ export function editItems(app: App): MenuItem[] {
     },
     setup: () => void app.openSongWindow('tracks'),
   });
+}
+
+/** What More on the editor's toolbar needs. */
+export function moreHost(app: App, ...tools: Tool[][]): Parameters<typeof editMoreMenu>[0] {
+  const kind = app.editInfo?.drums ? 'drums' : app.editInfo?.keys ? 'keys' : 'strings';
+  return {
+    tools: tools.map((group) =>
+      group.map((t) => ({ word: t.word, keys: t.keys, on: t.on, off: t.off, opens: t.run.kind === 'bendPicker', run: () => app.runEdit(t.run) })),
+    ),
+    harmonize: app.settings.display.harmonize && kind === 'strings',
+    notes: app.current?.source === 'shared' ? app.shared.openNotes.length : undefined,
+    dialog: (dialog) => app.runEditRow({ kind: 'dialog', dialog }),
+    showNotes: () => app.shared.showNotes(),
+  };
 }
 
 export function viewItems(app: App): MenuItem[] {

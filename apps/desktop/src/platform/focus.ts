@@ -72,6 +72,10 @@ if (typeof window !== 'undefined') {
       keyboard = false;
       const control = (e.target as Element | null)?.closest?.(PRESSABLE);
       if (control) clicked.add(control);
+      // A switch or a slider, also when its words were pressed.
+      const field = (e.target as Element | null)?.closest?.('input, label');
+      const input = field instanceof HTMLLabelElement ? field.control : field;
+      if (input) clicked.add(input);
     },
     true,
   );
@@ -104,6 +108,15 @@ export function pressesControl(e: KeyboardEvent): boolean {
   const control = (e.target as Element | null)?.closest?.(PRESSABLE);
   if (!control || clicked.has(control)) return false;
   return !(e.key === ' ' && control.hasAttribute('data-space-plays'));
+}
+
+/**
+ * Whether the keyboard moved to a switch, a checkbox or a slider. A letter or a digit pressed there isn't meant for the tab;
+ * after a click on one it is.
+ */
+export function onSetting(target: EventTarget | null): boolean {
+  const el = target as Element | null;
+  return !!el?.matches?.('input[type="checkbox"], input[type="radio"], input[type="range"], [role="switch"]') && !clicked.has(el);
 }
 
 /**

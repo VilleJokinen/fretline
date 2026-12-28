@@ -173,11 +173,13 @@
   class:phone
   class:over={side && narrow && !phone}
   class:practice={app.practiceMode}
+  class:editing={app.editing}
   style:--side={app.mode === 'play' ? '344px' : '316px'}
 >
   {#if !app.practiceMode}
     <TopBar {app} {phone} onMore={() => (menuOpen = true)} />
   {/if}
+  <Lazy when={app.editing} soon load={onDemand.editToolbar} props={{ app }} />
   <!-- The previous song's score stays in the alphaTab host until another one renders; hide it behind a load error. -->
   <main id="score" tabindex="-1" class:stale={!!app.loadError && !app.score}>
     {#if app.loadError}
@@ -203,9 +205,7 @@
       </div>
     {/if}
     <Lazy when={!behind} later load={onDemand.notices} props={{ app, song: true, tip }} />
-    <Lazy when={app.editing} soon load={onDemand.editToolbar} props={{ app }} />
     {#if app.editing}
-      {#if app.editEmpty && app.settings.display.editorHint}<Lazy when load={onDemand.editHint} props={{ app }} />{/if}
       {#if app.inspectorOpen}<Lazy when undo={() => (app.inspectorOpen = false)} load={() => import('./components/EditInspector.svelte')} props={{ app }} />{/if}
     {:else if tip}
       <PracticeHint
@@ -231,6 +231,7 @@
       {/if}
       {#if app.practiceMode}<Lazy when undo={() => app.togglePracticeMode()} load={() => import('./components/StageView.svelte')} props={{ app }} />{/if}
       <ScoreView {app} />
+      {#if app.editing && app.editEmpty && app.settings.display.editorHint}<Lazy when load={onDemand.editHint} props={{ app }} />{/if}
       {#if app.view === 'highway' && !app.editing}
         <Lazy when undo={() => app.setView('page')} load={() => import('./components/Highway.svelte')} props={{ app }} />
       {/if}
@@ -330,6 +331,14 @@
   }
   .app.practice {
     grid-template-rows: 0 minmax(0, 1fr) auto;
+  }
+  /* The tools have a row of their own, also while they are on their way. */
+  .app.editing {
+    grid-template-rows: auto 66px minmax(0, 1fr) auto;
+    grid-template-areas: 'top top' 'tools tools' 'main side' 'transport transport';
+  }
+  .app > :global(.edit-toolbar) {
+    grid-area: tools;
   }
   .app > :global(.topbar) {
     grid-area: top;

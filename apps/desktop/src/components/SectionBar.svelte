@@ -51,7 +51,8 @@
 
   // How close each part is to full speed: read once when the song opens and again after a graded pass.
   let clean = $state.raw<ReadonlyMap<string, number>>(new Map());
-  const cleanFor = $derived(tl && app.recordsStats && !app.proFeaturesLocked ? (app.current?.id ?? null) : null);
+  // While you write, the map says only what is where.
+  const cleanFor = $derived(tl && !app.editing && app.recordsStats && !app.proFeaturesLocked ? (app.current?.id ?? null) : null);
   let cleanSong: string | null = null;
   $effect(() => {
     void app.gradedVersion;

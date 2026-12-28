@@ -56,6 +56,11 @@
       display: none;
     }
   }
+  @media (min-width: 1024px) and (max-width: 1179px) {
+    :global(.writing) .long {
+      display: none;
+    }
+  }
   @media (max-width: 1179px) {
     :global(.chip.tight) .long {
       display: none;

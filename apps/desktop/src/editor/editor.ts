@@ -53,6 +53,7 @@ import {
   removeDrum,
   toggleDrumFlag,
   DEFAULT_DRUM_LANE,
+  DRUM_LANES,
   DEFAULT_KEYS_ROW,
   togglePitch,
   removePitch,
@@ -324,7 +325,7 @@ export class EditorSession {
     if (cmd.kind !== 'digit') this.digit = null;
     // A chord: notes typed on one beat, moving between strings, don't insert a beat each.
     const sameBeat =
-      cmd.kind === 'digit' || cmd.kind === 'dead' || (cmd.kind === 'move' && (cmd.move === 'stringUp' || cmd.move === 'stringDown'));
+      cmd.kind === 'digit' || cmd.kind === 'dead' || cmd.kind === 'drumAt' || (cmd.kind === 'move' && (cmd.move === 'stringUp' || cmd.move === 'stringDown'));
     if (!sameBeat) this.lastEntry = null;
     try {
       return this.exec(cmd, now);
@@ -410,7 +411,7 @@ export class EditorSession {
           ...NONE,
           message: this.insertMode
             ? 'Insert mode: notes typed on a note go on a new beat before it (Shift+Insert to turn off).'
-            : 'Overwrite mode: notes typed replace what is there.',
+            : 'Typing replaces notes again.',
         };
       case 'fretAt': {
         if (this.kind === 'drums' || this.kind === 'keys') throw new EditError('The fretboard edits guitar and bass tracks.');
@@ -423,6 +424,8 @@ export class EditorSession {
           `Fret ${cmd.fret}`,
         );
       }
+      case 'drumAt':
+        throw new EditError('Only a drum track has a kit.');
       case 'deleteNote':
         return this.commit(deleteNote(s, c), 'Delete note');
       case 'rest':
@@ -600,6 +603,10 @@ export class EditorSession {
       case 'digit':
       case 'dead':
         this.history.seal();
+        return this.entry((p) => toggleDrum(p.song, p.caret), 'Drum hit');
+      case 'drumAt':
+        this.history.seal();
+        this.caret = { ...c, string: DRUM_LANES.indexOf(cmd.piece) + 1 };
         return this.entry((p) => toggleDrum(p.song, p.caret), 'Drum hit');
       case 'deleteNote':
         return this.commit(removeDrum(s, c), 'Remove hit');

@@ -1,4 +1,4 @@
-import { focusIfLost, keyIsFields, pressesControl, sidePanel } from './platform/focus.ts';
+import { focusIfLost, keyIsFields, onSetting, pressesControl, sidePanel } from './platform/focus.ts';
 /**
  * Application controller: owns settings, library, the player and transport
  * state. Svelte components read the reactive fields and call methods.
@@ -37,6 +37,7 @@ import {
   locate,
   rowCount,
   DRUM_LANES,
+  type DrumPiece,
   DRUM_LANE_NAMES,
   keyAt,
   parsePitch,
@@ -260,7 +261,7 @@ const SHARED_MIDI_DELAY_MS = 1500;
 /** An edited song as alphaTex. The editor has expanded its bars already. */
 const editTex = (song: Song): string => toAlphaTex(song, writtenBars(song)).tex;
 /** Editor commands after which the beat under the caret is played (Settings → Hear notes as you type them). */
-const HEAR_AFTER = new Set<EditCommand['kind']>(['digit', 'dead', 'fretAt', 'transpose', 'moveString']);
+const HEAR_AFTER = new Set<EditCommand['kind']>(['digit', 'dead', 'fretAt', 'drumAt', 'transpose', 'moveString']);
 
 /** The same tracks in the same order: the mixer and the score agree on which is which. */
 const sameTracks = (song: Song, tracks: Song['tracks']): boolean =>
@@ -368,8 +369,6 @@ export class App {
   contextMenu = new ContextMenuState();
   /** The Harmonize dialog (docs/21). */
   harmonizeOpen = $state(false);
-  /** The "Keep / Undo" strip after a harmony: shown while the song is still the one the harmony made. */
-  harmonizeStrip = $state.raw<{ song: Song; text: string } | null>(null);
   /** The song warnings list (from the status line). */
   diagnosticsOpen = $state(false);
   /** Autosave state for the edit status line. */
@@ -2725,17 +2724,25 @@ export class App {
     const before = ed.song;
     this.runEdit({ kind: 'harmonize', song: out.song, firstChangedBar: out.firstChangedBar, message: out.message });
     if (ed.song === before) return false;
-    this.harmonizeStrip = { song: ed.song, text: out.message };
-    if (refine) {
+    const made = ed.song;
+    const undo: ToastAction = {
+      label: 'Undo',
+      run: () => {
+        if (this.editor === ed && ed.song === made) this.runEdit({ kind: 'undo' });
+        else this.notify('The song has changed since. Undo in the toolbar goes back step by step.');
+      },
+    };
+    if (!refine) this.notify(out.message, undo);
+    else {
       if (!this.claude)
-        this.notify(`Refine with Claude needs the desktop app (Claude reads the song through ${PRODUCT_NAME}’s MCP server).`);
+        this.notify(`Refine with Claude needs the desktop app (Claude reads the song through ${PRODUCT_NAME}’s MCP server).`, undo);
       else {
         await this.flushSave();
         try {
           await navigator.clipboard.writeText(refinePrompt(before, out, req));
-          this.notify('Harmony written. Copied a prompt for Claude: paste it in Claude to refine it.');
+          this.notify('Harmony written. Copied a prompt for Claude: paste it in Claude to refine it.', undo);
         } catch {
-          this.notify('Harmony written, but I couldn’t copy the prompt to the clipboard.');
+          this.notify('Harmony written, but I couldn’t copy the prompt to the clipboard.', undo);
         }
       }
     }
@@ -3609,6 +3616,9 @@ export class App {
         this.run('help');
         return;
       }
+      // On a switch or a slider the keyboard moved to, no key writes into the song by mistake.
+      const writes = e.key !== ' ' && (e.key.length === 1 || /^(Delete|Backspace|Insert)$/.test(e.key));
+      if (writes && !e.ctrlKey && !e.metaKey && !e.altKey && onSetting(target)) return;
       const cmd = editCommandFor(e);
       if (cmd) {
         e.preventDefault();
@@ -3977,7 +3987,6 @@ export class App {
     this.trackSetupOpen = false;
     this.songInfoOpen = false;
     this.harmonizeOpen = false;
-    this.harmonizeStrip = null;
     if (ed && ed.song !== this.songData) this.songData = ed.song;
     // A click in Play goes by the player's own ticks.
     this.player?.settle();
@@ -4793,7 +4802,13 @@ export class App {
         string: c.string,
         strings: rowCount(at.track),
         drums: piece
-          ? { lane: DRUM_LANE_NAMES[piece], hit: !at.beat.rest && !!at.beat.drums?.includes(piece), accent: !!at.beat.accent }
+          ? {
+              piece,
+              lane: DRUM_LANE_NAMES[piece],
+              hit: !at.beat.rest && !!at.beat.drums?.includes(piece),
+              hits: new Set(at.beat.rest ? [] : at.beat.drums),
+              accent: !!at.beat.accent,
+            }
           : null,
         keys: key
           ? {
@@ -5009,8 +5024,8 @@ export interface EditInfo {
   beats: number;
   string: number;
   strings: number;
-  /** On a drum track: the caret's lane, whether the beat hits it, and the beat's accent. */
-  drums: { lane: string; hit: boolean; accent: boolean } | null;
+  /** On a drum track: the caret's lane, whether the beat hits it, all it hits, and its accent. */
+  drums: { piece: DrumPiece; lane: string; hit: boolean; hits: ReadonlySet<string>; accent: boolean } | null;
   /** On a keys track: the caret row's pitch, whether the beat plays it, and how many notes the beat has. */
   keys: { pitch: string; hit: boolean; count: number } | null;
   d: number;

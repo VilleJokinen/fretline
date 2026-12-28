@@ -3,7 +3,7 @@
  * KeyboardEvent.code like the rest of the app; digits, "+", "-" and "." use KeyboardEvent.key, so
  * they work on any layout (a Finnish keyboard has "+" without Shift).
  */
-import type { BeatProps, Bend, Song, Move, SongInfo, TimeSignature, TrackProps } from '@fretline/song-core';
+import type { BeatProps, Bend, DrumPiece, Song, Move, SongInfo, TimeSignature, TrackProps } from '@fretline/song-core';
 
 export type EditCommand =
   /** `hear`: play the beat the caret lands on (Alt+←/→, as in Guitar Pro). */
@@ -21,6 +21,8 @@ export type EditCommand =
   | { kind: 'digit'; digit: number }
   /** A click on the fretboard panel: this fret on this string at the caret's beat (again: remove it). */
   | { kind: 'fretAt'; string: number; fret: number }
+  /** A piece of the drum kit on the toolbar: a hit on it at the caret's beat (again: take it away). */
+  | { kind: 'drumAt'; piece: DrumPiece }
   | { kind: 'dead' }
   | { kind: 'deleteNote' }
   | { kind: 'deleteBeat' }
