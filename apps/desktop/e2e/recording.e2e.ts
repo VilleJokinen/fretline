@@ -105,11 +105,24 @@ function installFake() {
 
 const app = (page: Page) => page.evaluate(() => (window as any).fretline);
 
-// docs/27 M3: the Record panel is gone. R opens Tracks; recording setup is its Input… popover, and a
+// docs/27 M3: the Record panel is gone. R opens Tracks; recording setup is behind Input in its toolbar, and a
 // take's controls are in the inspector once you click the take.
 const view = (page: Page) => page.getByRole('region', { name: 'Backing tracks' });
-const openInput = (page: Page) => view(page).getByRole('button', { name: 'Input…' }).click();
-const selectTake = (page: Page, name: string) => view(page).getByRole('button', { name, exact: true }).click();
+const toolbar = (page: Page) => page.getByRole('toolbar', { name: 'Tracks' });
+const openInput = (page: Page) => toolbar(page).getByRole('button', { name: 'Input', exact: true }).click();
+const selectTake = (page: Page, name: string) =>
+  view(page)
+    .getByRole('button', { name: new RegExp(`^${name},`) })
+    .click();
+/** ⋯ in the head of the track's lane. */
+async function useSynth(page: Page, track: number) {
+  const name = await page.evaluate((i) => (window as any).fretline.mixer[i].name as string, track);
+  await view(page)
+    .getByRole('button', { name: `More for ${name}` })
+    .click();
+  await page.getByRole('dialog', { name }).getByRole('button', { name: 'Use the synth part' }).click();
+  await page.keyboard.press('Escape');
+}
 const inspector = (page: Page, name: string) => page.getByLabel(`Take ${name}`, { exact: true });
 const takeCount = (page: Page) => page.evaluate(() => (window as any).fretline.rec.takesOf((window as any).fretline.rec.armed).length);
 
@@ -146,7 +159,7 @@ test('Record works on a song whose tracks came after Tracks was opened', async (
     delete a.player.loadTex;
   });
   await expect.poll(async () => page.evaluate(() => !!(window as any).fretline.score)).toBe(true);
-  await expect(view(page).locator('.toolbar button.record')).toHaveText(/Record Rhythm Guitar/);
+  await expect(toolbar(page).getByRole('button', { name: 'Record Rhythm Guitar' })).toBeEnabled();
   await page.keyboard.press('Shift+R');
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status)).toBe('recording');
   await page.waitForTimeout(1000);
@@ -163,7 +176,7 @@ for (const engine of ['alphasynth', 'spessasynth'])
 
     await page.keyboard.press('r');
     await expect(view(page)).toBeVisible();
-    await expect(view(page).locator('.toolbar button.record')).toBeEnabled();
+    await expect(toolbar(page).locator('button.record')).toBeEnabled();
 
     // Record about 2 s from bar 2.
     await page.evaluate(() => (window as any).fretline.seekBar(1));
@@ -199,10 +212,7 @@ for (const engine of ['alphasynth', 'spessasynth'])
     await expect
       .poll(async () => page.evaluate(() => (window as any).fretline.rec.activeOf((window as any).fretline.rec.armed).offsetMs))
       .toBe(-1);
-    await view(page)
-      .getByRole('button', { name: /^Synth/ })
-      .nth(take.armed)
-      .click();
+    await useSynth(page, take.armed);
     await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.replaced.size)).toBe(0);
     const wavs = () =>
       page.evaluate(() => [...(window as any).__fretlineTestRecorder.files.keys()].filter((k) => (k as string).endsWith('.wav')).length);
@@ -319,7 +329,7 @@ test('punch-in replaces the loop range in a new take', async ({ page }) => {
   await page.evaluate(() => (window as any).fretline.setLoop(1, 2));
   await openInput(page);
   await page.getByLabel(/Punch in on the loop/).check();
-  await view(page).locator('.toolbar button.record').click();
+  await toolbar(page).locator('button.record').click();
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status)).toBe('recording');
   // Stops by itself a bar after the range.
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status), { timeout: 15_000 }).toBe('idle');
@@ -634,7 +644,7 @@ test('transcribes a take into a new draft song and opens it in the editor', asyn
 test('right-click menus: take (rename, nudge, delete) and track (mute, solo)', async ({ page }) => {
   await importSong(page);
   await page.keyboard.press('r');
-  await expect(view(page).locator('.toolbar button.record')).toBeEnabled();
+  await expect(toolbar(page).locator('button.record')).toBeEnabled();
   await page.keyboard.press('Shift+R');
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status)).toBe('recording');
   await page.waitForTimeout(1000);
@@ -716,11 +726,9 @@ test('Tracks view (docs/27 M2): every take of a track, pick which plays, nudge, 
 
   await page.getByRole('tab', { name: 'Tracks', exact: true }).click();
   const view = page.getByRole('region', { name: 'Backing tracks' });
-  // Collapsed: only the take that plays; the toggle lists both.
-  await expect(view.getByRole('button', { name: 'Take 2', exact: true })).toBeVisible();
-  await expect(view.getByRole('button', { name: 'Take 1', exact: true })).toHaveCount(0);
-  await view.getByRole('button', { name: '2 takes ▸' }).click();
-  await view.getByRole('button', { name: 'Take 1', exact: true }).click();
+  // The one that plays says so; the other one is under it.
+  await expect(view.getByRole('button', { name: /^Take 2, plays now,/ })).toBeVisible();
+  await selectTake(page, 'Take 1');
   const insp = page.getByLabel('Take Take 1');
   await expect(insp).toBeVisible();
   await insp.getByRole('button', { name: 'Play this take' }).click();
@@ -730,16 +738,13 @@ test('Tracks view (docs/27 M2): every take of a track, pick which plays, nudge, 
   await insp.getByRole('button', { name: 'Later' }).click();
   await expect.poll(() => rec(`r.takesOf(${armed}).find(t => t.id === '${t1}').offsetMs`)).toBe(2);
   // Ctrl+Z: the nudges are one step, then the take choice.
-  await view.getByRole('button', { name: 'Take 1', exact: true }).focus();
+  await view.getByRole('button', { name: /^Take 1,/ }).focus();
   await page.keyboard.press('Control+z');
   await expect.poll(() => rec(`r.takesOf(${armed}).find(t => t.id === '${t1}').offsetMs`)).toBe(0);
   await page.keyboard.press('Control+z');
   await expect.poll(() => rec(`r.activeOf(${armed}).id`)).toBe(t2);
-  // The Synth button in the track row plays the tab again.
-  await view
-    .getByRole('button', { name: /^Synth/ })
-    .nth(armed)
-    .click();
+  // The track's ⋯ plays the tab again.
+  await useSynth(page, armed);
   await expect.poll(() => rec(`r.activeOf(${armed})`)).toBeNull();
   expect(errors).toEqual([]);
 });
@@ -775,7 +780,7 @@ for (const [flac, type] of [
   [true, 'FLAC'],
   [false, 'WAV'],
 ] as const) {
-  test(`the export in Input… names the files it writes (${type})`, async ({ page }) => {
+  test(`the export in Input names the files it writes (${type})`, async ({ page }) => {
     await importSong(page);
     await page.evaluate((can) => {
       const w = window as any;

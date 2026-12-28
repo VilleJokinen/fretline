@@ -273,9 +273,9 @@ test('lines a clip up: auto-detect, undo, drag with snap, mark beat', async ({ p
   await expect(view.getByText(/First beat/)).toBeVisible();
 
   // Undo puts it back.
-  await view.getByRole('button', { name: 'Undo clip change' }).click();
+  await page.getByRole('button', { name: 'Undo clip change' }).click();
   expect(await offset()).toBe(0);
-  await view.getByRole('button', { name: 'Redo clip change' }).click();
+  await page.getByRole('button', { name: 'Redo clip change' }).click();
   expect(Math.abs((await offset()) + 300)).toBeLessThan(10);
 
   // Drag with snap to beat: the first beat lands on a beat of the 140 BPM grid.
@@ -313,7 +313,7 @@ test('exports a Backing stem and includes it in the mix, placed at its offset', 
   await view.getByLabel('Offset').press('Enter');
   // Mute the tab's tracks so the mix is the backing alone.
   await evaluate(page, () => (window as any).fretline.mixer.forEach((t: any) => (window as any).fretline.toggleMute(t.index)));
-  await view.getByRole('button', { name: 'Export mix incl. backing…' }).click();
+  await page.getByRole('button', { name: 'Export mix' }).click();
   await expect(view.getByText(/Backing tracks included/)).toBeVisible({ timeout: 30_000 });
   const r = await evaluate(page, async () => {
     const files: Map<string, Uint8Array> = (window as any).__exported;

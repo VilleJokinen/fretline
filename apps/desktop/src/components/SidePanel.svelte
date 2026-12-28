@@ -80,7 +80,7 @@
     min-height: 0;
     margin-right: 10px;
   }
-  /* A small window: over the right side of the card, also over Tracks, which lies on the tab (BackingView). */
+  /* A small window: over the right side of the card, also over Tracks, which lies on the tab (tracks/Tracks). */
   :global(.app.narrow:not(.phone)) .side {
     z-index: 9;
   }

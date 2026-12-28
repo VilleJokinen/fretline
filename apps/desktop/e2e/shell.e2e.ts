@@ -190,11 +190,14 @@ for (const width of [1440, 1024, 800]) {
     const beside = toast.x + toast.width < control.x;
     if (width === 1440) expect(map.y - toast.y - toast.height).toBe(16);
     expect(beside || toast.y + toast.height < control.y).toBe(true);
-    // Tracks has no such control: straight above the map.
+    // Tracks has no such control and no map: straight above the card's lower edge.
     await app(page, (a) => a.setMode('tracks'));
     await expect
-      .poll(async () => (await box(page, '.sections')).y - (await box(page, '.toast')).y - (await box(page, '.toast')).height)
-      .toBe(16);
+      .poll(async () => {
+        const [main, message] = [await box(page, 'main'), await box(page, '.toast')];
+        return main.y + main.height - message.y - message.height;
+      })
+      .toBe(width < 1180 ? 8 : 6);
   });
 }
 

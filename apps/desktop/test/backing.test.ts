@@ -15,7 +15,7 @@ import {
   type ImportedFile,
 } from '../src/backing/clips.ts';
 import { buildTimeline } from '../src/player/timeline.ts';
-import { fitZoom, gridLines, LEAD_MS, msToX, nearestBeat, peakRange, xToMs } from '../src/backing/scale.ts';
+import { fitZoom, gridLines, LEAD_MS, msToX, nearestBeat, numberedBars, peakRange, xToMs } from '../src/backing/scale.ts';
 import { estimateTempo, firstBeat, gridError, markBeatOffset, nearestOnset, snapOffset, tapAlign } from '../src/backing/align.ts';
 import { detectOnsets } from '../src/recording/onsets.ts';
 import { scheduleFromStart } from '../src/backing/export.ts';
@@ -159,7 +159,36 @@ describe('timeline scale', () => {
     const s = { pxPerMs: 0.1 };
     expect(msToX(s, 0)).toBe(LEAD_MS * 0.1);
     expect(xToMs(s, msToX(s, 1234))).toBeCloseTo(1234);
-    expect(fitZoom(8000, 1124)).toBeCloseTo(1100 / 11000);
+  });
+
+  test('fit: the song fills the width, with what starts before bar 1', () => {
+    expect(fitZoom(0, 8000, 800)).toBeCloseTo(0.1);
+    expect(fitZoom(-2000, 8000, 800)).toBeCloseTo(0.08);
+    // A song that is not there yet, and a window without width, give a zoom that works.
+    expect(fitZoom(0, 0, 800)).toBe(0.8);
+    expect(fitZoom(0, 8000, 0)).toBeGreaterThan(0);
+  });
+
+  test('bar numbers: at each part, all of them when there is room, and every fourth without parts', () => {
+    const song = (bars: number, parts: Record<number, string>) =>
+      buildTimeline(
+        Array.from({ length: bars }, (_, i) => ({
+          masterBarIndex: i,
+          startTick: i * 3840,
+          endTick: (i + 1) * 3840,
+          tempo: 120,
+          tempoChanges: [],
+          section: parts[i] ?? null,
+          timeSignature: [4, 4] as [number, number],
+        })),
+      );
+    const bars = (...a: Parameters<typeof numberedBars>) => numberedBars(...a).map((b) => b.bar + 1);
+    const withParts = song(16, { 2: 'Verse', 6: 'Chorus', 7: 'Break' });
+    // A bar is 2 s: 20 px, then 100.
+    expect(bars(withParts, { pxPerMs: 0.01 })).toEqual([1, 3, 7]);
+    expect(bars(withParts, { pxPerMs: 0.05 })).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
+    expect(bars(song(16, {}), { pxPerMs: 0.01 })).toEqual([1, 5, 9, 13]);
+    expect(bars(song(64, {}), { pxPerMs: 0.002 })).toEqual([1, 17, 33, 49]);
   });
 
   test('grid lines thin out when zoomed out', () => {

@@ -6,6 +6,7 @@
   import { trackMenu } from '../menus/recording.ts';
   import { partKind } from '../player/parts.ts';
   import { TONE_GROUPS, toneLabel, toneOfProgram } from '../player/tones.ts';
+  import { takeTitle } from '../recording/takeText.ts';
   import { keyLabel, type Action } from '../shortcuts/shortcuts.ts';
   import Button from '../ui/Button.svelte';
   import Bass from '../ui/icons/Bass.svelte';
@@ -42,9 +43,7 @@
   /** "Take 3", "Joni, take 3" when a take plays instead of the synth. */
   function takeOf(t: MixerTrack): string | null {
     const take = app.rec?.replaced.has(t.index) ? app.rec.activeOf(t.index) : null;
-    if (!take) return null;
-    if (!take.by || take.by === app.shared.myId) return take.name;
-    return `${app.shared.who(take.by).name}, ${take.name.replace(/^Take(?= \d)/, 'take')}`;
+    return take ? takeTitle(app, take) : null;
   }
   const silent = (t: MixerTrack) => app.myPartMuted && t.mine;
 

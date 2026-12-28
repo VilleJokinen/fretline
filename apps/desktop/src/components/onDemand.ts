@@ -28,3 +28,8 @@ export const editHint = () => panels().then((m) => ({ default: m.EditHint }));
 export const notices = () => panels().then((m) => ({ default: m.Notices }));
 export const bandPage = () => panels().then((m) => ({ default: m.BandPage }));
 export const recordStrip = () => panels().then((m) => ({ default: m.RecordStrip }));
+
+/** Tracks, with its toolbar: fetched when it is opened. */
+const tracks = () => import('./tracks/TracksScreen.ts');
+export const tracksView = () => tracks().then((m) => ({ default: m.Tracks }));
+export const tracksToolbar = () => tracks().then((m) => ({ default: m.Toolbar }));

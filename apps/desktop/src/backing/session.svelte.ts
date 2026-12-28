@@ -1,6 +1,6 @@
 /**
  * Backing tracks of the open song (docs/26): clips.json, import, decoded audio and playback.
- * The view (components/BackingView.svelte) and the transport read this; App wires it to the player.
+ * The view (components/tracks/) and the transport read this; App wires it to the player.
  */
 import type { App } from '../app.svelte.ts';
 import {

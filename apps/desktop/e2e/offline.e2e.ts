@@ -33,7 +33,7 @@ test('after one visit, songs play and windows open with no connection', async ({
   await expect(page.getByRole('navigation', { name: 'Settings sections' })).toBeVisible();
   await page.keyboard.press('Escape');
   await page.getByRole('tab', { name: 'Tracks' }).click();
-  await expect(page.getByRole('button', { name: 'Import audio…' }).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Import audio' })).toBeVisible();
 });
 
 test('sound output missing offline: says why instead of playing silence, and recovers', async ({ page, context }) => {

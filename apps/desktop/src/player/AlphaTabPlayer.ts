@@ -13,9 +13,9 @@ import { ScoreBuilder, sendOnlyDrawn } from './scoreBuilder.ts';
 // Type-only: the engine (and SpessaSynth) is imported on demand, so inspectFile stays importable without it.
 import type { SpessaEngine, EngineTrack } from './spessaEngine.ts';
 import { tabStringColor } from '../views/stringColors.ts';
-import { buildNoteTrack, type NoteTrack, type RawBeat, type RawPlayedBar } from '../views/noteTrack.ts';
+import { buildNoteTrack, byPitch, drumRow, type NoteMark, type NoteTrack, type RawBeat, type RawPlayedBar } from '../views/noteTrack.ts';
 import { SentRanges } from './ownRanges.ts';
-import { buildTimeline, interpolationFraction, tickInPass, type RawBar, type Timeline } from './timeline.ts';
+import { buildTimeline, interpolationFraction, tickInPass, tickToMs, type RawBar, type Timeline } from './timeline.ts';
 
 export const SOUNDFONT_URL = '/soundfont/sonivox.sf2';
 export const FONT_DIR = '/font/';
@@ -697,6 +697,32 @@ export class AlphaTabPlayer {
       return { startTick: pb.startTick, beats };
     });
     return buildNoteTrack(trackIndex, staff.tuning.length, played, tl);
+  }
+
+  /** Every note a track strikes, in played order, as marks for its lane in Tracks. */
+  noteMarks(trackIndex: number): NoteMark[] {
+    const tl = this.timeline;
+    const track = this.score?.tracks[trackIndex];
+    if (!tl || !track) return [];
+    const drums: NoteMark[] = [];
+    const notes: { ms: number; pitch: number }[] = [];
+    for (const pb of tl.bars)
+      for (const staff of track.staves)
+        for (const voice of staff.bars[pb.masterBarIndex]?.voices ?? [])
+          for (const b of voice.beats) {
+            if (b.isRest || !b.notes.length) continue;
+            const ms = tickToMs(tl, pb.startTick + b.playbackStart);
+            for (const n of b.notes) {
+              if (n.isTieDestination) continue;
+              if (!n.isPercussion) notes.push({ ms, pitch: n.realValue });
+              else
+                drums.push({
+                  ms,
+                  at: drumRow(track.percussionArticulations[n.percussionArticulation]?.outputMidiNumber ?? n.percussionArticulation),
+                });
+            }
+          }
+    return [...byPitch(notes), ...drums].sort((a, b) => a.ms - b.ms);
   }
 
   // ── Transport ──────────────────────────────────────────────────────────

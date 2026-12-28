@@ -4,7 +4,7 @@ import { buildTimeline, type RawBar } from '../src/player/timeline.ts';
 import { fretRange, fretX, stringY } from '../src/views/fretboardGeometry.ts';
 import { fretAtPoint } from '../src/views/fretboardDraw.ts';
 import { beatsAt, rangeAt } from '../src/views/fretboardState.ts';
-import { beatIndexAt, buildNoteTrack, firstBeatFrom, type RawPlayedBar } from '../src/views/noteTrack.ts';
+import { beatIndexAt, buildNoteTrack, byPitch, drumRow, firstBeatFrom, type RawPlayedBar } from '../src/views/noteTrack.ts';
 import {
   GLYPH_DEAD,
   NOTE_STRIDE,
@@ -273,4 +273,22 @@ describe('fretAtPoint', () => {
     expect(at(10, 50)).toBeNull();
     expect(at(300, 127)).toBeNull();
   });
+});
+
+test('marks in the lanes of Tracks: by pitch from the highest to the lowest, drums in three rows', () => {
+  expect(
+    byPitch([
+      { ms: 0, pitch: 40 },
+      { ms: 500, pitch: 52 },
+      { ms: 1000, pitch: 43 },
+    ]),
+  ).toEqual([
+    { ms: 0, at: 1 },
+    { ms: 500, at: 0 },
+    { ms: 1000, at: 0.75 },
+  ]);
+  // One pitch all the way is in the middle.
+  expect(byPitch([{ ms: 0, pitch: 40 }])).toEqual([{ ms: 0, at: 0.5 }]);
+  // Hi-hat, snare, kick.
+  expect([42, 38, 36].map(drumRow)).toEqual([0, 0.5, 1]);
 });

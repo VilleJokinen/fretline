@@ -1,0 +1,165 @@
+// Tracks (docs/design/09-tracks-and-recording.md): the ruler of the song's parts, which works like the map above the dock,
+// the toolbar, and the lanes and their heads. Recording is in recording.e2e.ts, imported audio in backing.e2e.ts.
+import { expect, test, type Page } from '@playwright/test';
+import * as songs from './songs.ts';
+
+const app = <T = any>(page: Page, code: string): Promise<T> => page.evaluate(`((a) => ${code})(window.fretline)`) as Promise<T>;
+const loop = (page: Page) => app(page, 'a.loop && [a.loop.firstBar, a.loop.lastBar, a.loop.enabled]');
+
+const PARTS = `\\title "Parts" \\tempo 120 \\track "Lead" \\staff {tabs} \\tuning (E4 B3 G3 D3 A2 E2) \\ro
+  \\section "Intro" 1.3*4 | 1.3*4 | \\section "Verse" 2.3*4 | 2.3*4 | 2.3*4 | 2.3*4 | \\section "Chorus" 3.3*4 | 3.3*4
+  \\track "Low" \\staff {tabs} \\tuning (G2 D2 A1 E1) 1.3*4 | 1.3*4 | 2.3*4 | 2.3*4 | 2.3*4 | 2.3*4 | 3.3*4 | 3.3*4`;
+
+async function open(page: Page, tex = PARTS) {
+  await songs.start(page);
+  await songs.importFile(page, { name: 'parts.atex', mimeType: 'text/plain', buffer: Buffer.from(tex) });
+  await expect.poll(() => app(page, 'a.score?.title'), { timeout: 15_000 }).toBe(/"(.*?)"/.exec(tex)![1]);
+  await app(page, "a.setMode('tracks')");
+  await expect(view(page)).toBeVisible();
+  await expect(tools(page)).toBeVisible();
+  await expect.poll(() => app(page, 'a.tracks.totalMs')).toBeGreaterThan(0);
+}
+const view = (page: Page) => page.getByRole('region', { name: 'Backing tracks' });
+const tools = (page: Page) => page.getByRole('toolbar', { name: 'Tracks' });
+const part = (page: Page, name: string) => page.locator('.ruler').getByRole('button', { name });
+/** The middle of a part, or `share` of the way through it. */
+async function at(page: Page, name: string, share = 0.5): Promise<[number, number]> {
+  const box = (await part(page, name).boundingBox())!;
+  return [box.x + box.width * share, box.y + box.height / 2];
+}
+
+test('the ruler: a click picks a part for the loop, a drag picks bars, and there is no second map', async ({ page }) => {
+  await open(page);
+  await expect(page.locator('.sections')).toHaveCount(0);
+  await expect(page.locator('.ruler .number')).toHaveText(['1', '2', '3', '4', '5', '6', '7', '8']);
+  await part(page, 'Pick Verse, bars 3–6').click();
+  expect(await loop(page)).toEqual([2, 5, false]);
+  // Picked is dashed; looped has a line around it, and the part in full colour.
+  await expect(page.locator('.ruler .picked')).toHaveClass(/off/);
+  await app(page, 'a.toggleLoop()');
+  await expect(page.locator('.ruler .picked')).not.toHaveClass(/off/);
+  await expect(part(page, 'Loop Verse')).toHaveClass(/full/);
+  await expect(part(page, 'Loop Chorus')).not.toHaveClass(/full/);
+
+  // From the fourth bar into the seventh. The loop stays on, and the drag's end is not a click.
+  await page.mouse.move(...(await at(page, 'Loop Verse', 0.3)));
+  await page.mouse.down();
+  await page.mouse.move(...(await at(page, 'Loop Chorus', 0.2)), { steps: 5 });
+  await page.mouse.up();
+  expect(await loop(page)).toEqual([3, 6, true]);
+});
+
+test('the ruler: a click on the bar numbers moves the playhead, a right click has the bar’s menu', async ({ page }) => {
+  await open(page);
+  const [x, y] = await at(page, 'Pick Chorus', 0.25);
+  await page.mouse.click(x, y + 25);
+  await expect.poll(() => app(page, 'a.bar')).toBe(6);
+  expect(await loop(page)).toBeNull();
+  const line = (await page.locator('.bt .playhead').boundingBox())!;
+  expect(Math.abs(line.x + line.width / 2 - x)).toBeLessThan(4);
+
+  const verse = await at(page, 'Pick Verse', 0.3);
+  await page.mouse.click(...verse, { button: 'right' });
+  await page.getByRole('menu').getByRole('menuitem', { name: 'Loop this bar' }).click();
+  expect(await loop(page)).toEqual([3, 3, true]);
+});
+
+test('the ruler with the keyboard: zoomed in, a part comes into view with the focus, and the lanes go with it', async ({ page }) => {
+  await open(page);
+  await app(page, 'a.tracks.setZoom(0.8)');
+  await part(page, 'Pick Intro').focus();
+  await expect.poll(() => app(page, 'Math.round(a.tracks.x(0))')).toBeGreaterThanOrEqual(0);
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect(part(page, 'Pick Chorus')).toBeFocused();
+  await expect(part(page, 'Pick Chorus').locator('.name')).toBeInViewport();
+  // The ruler is moved, never scrolled by itself: it shows the same place as the lanes.
+  expect(await page.locator('.ruler .clipped').evaluate((e) => e.scrollLeft)).toBe(0);
+  const [start, left] = await app<[number, number]>(
+    page,
+    '[a.tracks.x(a.timeline.bars[6].startMs), a.tracks.scroller.getBoundingClientRect().left]',
+  );
+  expect(Math.abs((await part(page, 'Pick Chorus').boundingBox())!.x - left - start)).toBeLessThan(2);
+  await page.keyboard.press('Enter');
+  expect(await loop(page)).toEqual([6, 7, false]);
+  // Fit song shows all of it again.
+  await tools(page).getByRole('button', { name: 'Fit song' }).click();
+  for (const name of ['Intro', 'Chorus']) await expect(part(page, `Pick ${name}`)).toBeInViewport({ ratio: 0.99 });
+});
+
+test('a song without parts has one grey block with a number every four bars', async ({ page }) => {
+  await open(page, `\\title "Plain" \\tempo 120 \\track "Lead" \\staff {tabs} \\ro ${Array(40).fill('1.3*4').join(' | ')}`);
+  await expect(page.locator('.ruler .part')).toHaveCount(1);
+  await expect(part(page, 'Pick the whole song, bars 1–40')).toHaveText('');
+  await expect(page.locator('.ruler .number')).toHaveText(['1', '5', '9', '13', '17', '21', '25', '29', '33', '37']);
+  await expect(page.locator('.washes span')).toHaveCount(0);
+});
+
+test('a lane’s head: mute, solo and volume in sight, pan, sound and tuning behind ⋯', async ({ page }) => {
+  await open(page);
+  await view(page).getByRole('button', { name: 'Mute Lead', exact: true }).click();
+  await view(page).getByRole('button', { name: 'Solo Low', exact: true }).click();
+  expect(await app(page, 'a.mixer.map((t) => [t.mute, t.solo])')).toEqual([
+    [true, false],
+    [false, true],
+  ]);
+  const more = view(page).getByRole('button', { name: 'More for Low' });
+  await more.focus();
+  await page.keyboard.press('Enter');
+  const pop = page.getByRole('dialog', { name: 'Low' });
+  await expect(pop.getByRole('button', { name: 'Tracks and tuning' })).toBeVisible();
+  await pop.getByRole('combobox', { name: 'Low sound' }).selectOption({ label: 'Synth bass' });
+  // An arrow key here is the slider's, not the lanes'.
+  await pop.getByRole('slider', { name: 'Low pan' }).press('ArrowLeft');
+  expect(await app(page, 'a.mixer[1].pan')).toBeCloseTo(-0.05);
+  await page.keyboard.press('Escape');
+  await expect(pop).toHaveCount(0);
+  await expect(more).toBeFocused();
+  // The ring says which track the next take goes on.
+  await expect(view(page).getByRole('button', { name: 'Arm Lead for recording' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('snap is a menu, and zoom has its buttons and slider', async ({ page }) => {
+  await open(page);
+  await tools(page).getByRole('button', { name: 'Snap: beat' }).click();
+  await page.getByRole('menuitemcheckbox', { name: '10 ms' }).click();
+  await expect(tools(page).getByRole('button', { name: 'Snap: 10 ms' })).toBeVisible();
+  const zoom = () => app<number>(page, 'a.tracks.pxPerMs');
+  const before = await zoom();
+  await tools(page).getByRole('button', { name: 'Zoom in' }).click();
+  expect(await zoom()).toBeGreaterThan(before);
+  await tools(page).getByRole('button', { name: 'Zoom out' }).click();
+  expect(await zoom()).toBeCloseTo(before, 6);
+});
+
+test('the toolbar stays in its row at 1024 and at 800 px', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 640 });
+  await open(page);
+  for (const width of [1024, 800]) {
+    await page.setViewportSize({ width, height: 640 });
+    const bar = await tools(page).evaluate((e) => ({ wide: e.scrollWidth - e.clientWidth, high: e.clientHeight }));
+    expect(bar.high).toBe(66);
+    if (width === 1024) expect(bar.wide).toBe(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+});
+
+test.describe('forced colours', () => {
+  test.use({ contextOptions: { forcedColors: 'active' } });
+  test('the parts keep their colours and an edge, and the playhead is the system’s', async ({ page }) => {
+    await open(page);
+    const css = (at: string, property: string) =>
+      page
+        .locator(at)
+        .first()
+        .evaluate((e, p) => getComputedStyle(e).getPropertyValue(p), property);
+    expect(await css('.ruler .part', 'outline-style')).toBe('solid');
+    expect(await css('.ruler .part.full', 'background-color')).not.toBe(await css('.ruler .part:not(.full)', 'background-color'));
+    const highlight = await page.evaluate(() => {
+      const el = document.body.appendChild(document.createElement('i'));
+      el.style.cssText = 'background: Highlight';
+      return getComputedStyle(el).backgroundColor;
+    });
+    expect(await css('.bt .playhead', 'background-color')).toBe(highlight);
+  });
+});

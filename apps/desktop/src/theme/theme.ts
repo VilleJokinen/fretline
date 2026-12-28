@@ -194,9 +194,6 @@ export const PART_LINES: Record<Theme, Record<keyof typeof PART_COLORS.dark, str
   },
 };
 
-/** Track colours in Tracks and the Edit menu. They go with steps 6 and 9 of the redesign: colour is a song part. */
-export const TRACK_COLORS = ['#e69f00', '#2fbf8f', '#56b4e9', '#cc79a7', '#f0e442', '#d55e00', '#0072b2', '#9aa3ad'] as const;
-
 /** Okabe–Ito string colours, string 1 (high) → 7. */
 export const STRING_COLORS = ['#E69F00', '#56B4E9', '#F0E442', '#009E73', '#CC79A7', '#D55E00', '#0072B2'] as const;
 

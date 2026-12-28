@@ -47,7 +47,8 @@
 </script>
 
 <footer class="transport" aria-label="Transport">
-  <SectionBar {app} />
+  <!-- Tracks has the parts on its ruler. -->
+  {#if app.mode !== 'tracks'}<SectionBar {app} />{/if}
   <div class="row" class:recording class:writing class:far={(app.timeline?.bars.length ?? 0) > 99} bind:this={row}>
     <PlayCluster {app} {says} />
     <div class="loop-part"><LoopChip {app} {asking} waits={!!app.rec && app.rec.status !== 'idle'} /></div>

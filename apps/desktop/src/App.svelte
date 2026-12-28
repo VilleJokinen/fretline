@@ -61,6 +61,7 @@
   let menuOpen = $state(false);
   /** The Tracks view is there, not only on its way. */
   let tracksShown = $state(false);
+  const inTracks = $derived(app.mode === 'tracks' && !!app.backing && !app.practiceMode);
   const narrow = $derived(width < NARROW_WIDTH);
   const phone = $derived(isPhone(width, height));
   /** A phone's dock has no room for Record, which turns into Stop elsewhere: the strip has it there. */
@@ -178,13 +179,14 @@
   class:phone
   class:over={side && narrow && !phone}
   class:practice={app.practiceMode}
-  class:editing={app.editing}
+  class:tools={app.editing || inTracks}
   style:--side={app.mode === 'play' ? '344px' : '316px'}
 >
   {#if !app.practiceMode}
     <TopBar {app} {phone} onMore={() => (menuOpen = true)} />
   {/if}
   <Lazy when={app.editing} soon load={onDemand.editToolbar} props={{ app }} />
+  {#if app.tracks}<Lazy when load={onDemand.tracksToolbar} props={{ view: app.tracks }} {app} />{/if}
   <!-- The previous song's score stays in the alphaTab host until another one renders; hide it behind a load error. -->
   <main id="score" tabindex="-1" class:stale={!!app.loadError && !app.score}>
     {#if app.loadError}
@@ -222,7 +224,7 @@
       />
     {/if}
     <!-- Tracks lies over the score: the keyboard must not end up behind it. -->
-    <div class="stage" inert={tracksShown && app.mode === 'tracks' && !app.practiceMode}>
+    <div class="stage" inert={tracksShown && inTracks}>
       {#if app.soundFontFailed}
         <div class="status failed" role="alert">
           {app.soundsProblem.text} <button onclick={() => (focusScore(), app.retrySounds())}>{app.soundsProblem.label}</button>
@@ -242,8 +244,8 @@
     </div>
     <!-- A phone in landscape has no height to spare for it. -->
     <Lazy when={app.settings.display.fretboard && !(phone && height <= 500)} soon load={onDemand.fretboard} props={{ app }} />
-    {#if app.mode === 'tracks' && app.backing && !app.practiceMode}
-      <Lazy when bind:shown={tracksShown} undo={() => app.setMode('play')} load={() => import('./components/BackingView.svelte')} props={{ app, backing: app.backing }} />
+    {#if inTracks && app.backing}
+      <Lazy when bind:shown={tracksShown} undo={() => app.setMode('play')} load={onDemand.tracksView} props={{ app, backing: app.backing }} />
     {/if}
     {#if app.rec}<Lazy when={stripShown} soon load={onDemand.recordStrip} props={{ app, rec: app.rec }} />{/if}
   </main>
@@ -336,11 +338,11 @@
     grid-template-rows: 0 minmax(0, 1fr) auto;
   }
   /* The tools have a row of their own, also while they are on their way. */
-  .app.editing {
+  .app.tools {
     grid-template-rows: auto 66px minmax(0, 1fr) auto;
     grid-template-areas: 'top top' 'tools tools' 'main side' 'transport transport';
   }
-  .app > :global(.edit-toolbar) {
+  .app > :global(:is(.edit-toolbar, .tracks-toolbar)) {
     grid-area: tools;
   }
   .app > :global(.topbar) {

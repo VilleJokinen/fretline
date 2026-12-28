@@ -173,6 +173,7 @@ import type { RecorderBackend } from './recording/backend.ts';
 import { isProblem } from './recording/messages.ts';
 import { RecordSession } from './recording/session.svelte.ts';
 import type { BackingBackend } from './backing/backend.ts';
+import type { TracksView } from './components/tracks/tracks.svelte.ts';
 import { newCrashSinceLastRun } from './support/diagnostics.ts';
 import { BackingSession } from './backing/session.svelte.ts';
 import { keepTakes, parseTakes, removeTake, serializeTakes, takeBytes, trackKey, type Take, type TakesFile } from './recording/takes.ts';
@@ -448,6 +449,9 @@ export class App {
   updateStatus = $state<'idle' | 'checking' | 'installing'>('idle');
   updateProgress = $state<UpdateProgress | null>(null);
   updateError = $state<string | null>(null);
+
+  /** Tracks while it is open: its tools and what is selected in it (components/tracks/tracks.svelte.ts). */
+  tracks = $state.raw<TracksView | null>(null);
 
   /** The side panel that is open, if any: the one place that says so (docs/07). Only on a song, and not in Focus. */
   panel = $state<SidePanel | null>(null);
