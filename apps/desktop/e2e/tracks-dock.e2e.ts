@@ -205,3 +205,41 @@ test('a song with nothing recorded says what goes here, and records from there',
   await expect(view(page).getByRole('heading', { name: 'Record yourself over the song' })).toHaveCount(0);
   await expect(view(page).getByRole('button', { name: 'Add audio' })).toBeVisible();
 });
+
+test('from Tracks to Edit and Play: no error on the page, and the map’s playhead stays', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await start(page);
+  await app(page, 'a.seekBar(2)');
+  const head = () => page.evaluate(() => (document.querySelector('.transport .run') as HTMLElement).style.transform);
+  await app(page, "a.setMode('play')");
+  await expect.poll(head).toMatch(/translateX\([1-9]/);
+  for (const mode of ['edit', 'play', 'edit']) {
+    const before = await head();
+    await app(page, "a.setMode('tracks')");
+    await expect(page.locator('.bt')).toBeVisible();
+    // By the keys: E asks for the track the first time, in a menu over the toolbar that goes.
+    if (mode === 'edit') await page.keyboard.press('e');
+    else await app(page, "a.setMode('play')");
+    if (mode === 'edit' && !(await app(page, 'a.lastEditedTrack !== null'))) {
+      await expect(page.getByRole('menu')).toBeVisible();
+      await page.keyboard.press('Enter');
+    }
+    await expect(page.locator('.bt')).toHaveCount(0);
+    await expect.poll(head).toBe(before);
+  }
+  expect(errors).toEqual([]);
+});
+
+test('Record pressed again while the browser’s question has no answer says what it waits for', async ({ page }) => {
+  await start(page);
+  await app(page, "a.setMode('play')");
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = () => new Promise(() => {});
+  });
+  await app(page, 'a.rec.setOpen(false)');
+  await page.keyboard.press('Shift+R');
+  await expect.poll(() => app(page, 'a.rec.opening')).toBe(true);
+  await page.keyboard.press('Shift+R');
+  await expect(page.locator('.toast')).toContainText('Waiting for the microphone. Answer the browser’s question about it');
+});

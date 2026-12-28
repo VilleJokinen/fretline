@@ -53,7 +53,7 @@ The app is always in one of a few places (`app.place`): on a page, **Home**, **A
 
 ## Notices
 
-What needs the user is one line under the top bar or the page's head, with one main button (`components/notices/`, `ui/NoticeLine.svelte`). **One at a time, the most urgent first** (`notices/order.ts`):
+What needs the user is one line under the top bar or the page's head (in Tracks too, where the lanes make room for it), with one main button (`components/notices/`, `ui/NoticeLine.svelte`). **One at a time, the most urgent first** (`notices/order.ts`):
 
 | | Notice | Where | Goes when |
 |---|---|---|---|

@@ -98,6 +98,10 @@
     if (isTauri() && !import.meta.env.DEV) e.preventDefault();
   }
 
+  // The last one there was: its toolbar still asks for it while it goes, when app.tracks is null already.
+  let lastTracks: App['tracks'] = null;
+  const tracksView = $derived(app.tracks ? (lastTracks = app.tracks) : lastTracks);
+
   // Song info and Tracks and tuning opened from Play go back there.
   $effect(() => {
     if (!app.songInfoOpen && !app.trackSetupOpen) untrack(() => app.songWindowClosed());
@@ -188,7 +192,7 @@
     <TopBar {app} {phone} onMore={() => (menuOpen = true)} />
   {/if}
   <Lazy when={app.editing} soon load={onDemand.editToolbar} props={{ app }} />
-  {#if app.tracks}<Lazy when load={onDemand.tracksToolbar} props={{ view: app.tracks }} {app} />{/if}
+  {#if app.tracks && tracksView}<Lazy when load={onDemand.tracksToolbar} props={{ view: tracksView }} {app} />{/if}
   <!-- The previous song's score stays in the alphaTab host until another one renders; hide it behind a load error. -->
   <main id="score" tabindex="-1" class:stale={!!app.loadError && !app.score}>
     {#if app.loadError}
@@ -214,41 +218,44 @@
       </div>
     {/if}
     <Lazy when={!behind} later load={onDemand.notices} props={{ app, song: true, tip }} />
-    {#if tip}
-      <PracticeHint
-        {app}
-        {phone}
-        onDone={() => {
-          hintLinger = true;
-          app.updateSettings((s) => (s.display.practiceHint = false));
-        }}
-        onClose={() => (hintLinger = false)}
-      />
-    {/if}
-    <!-- Tracks lies over the score: the keyboard must not end up behind it. -->
-    <div class="stage" inert={tracksShown && inTracks}>
-      {#if app.soundFontFailed}
-        <div class="status failed" role="alert">
-          {app.soundsProblem.text} <button onclick={() => (focusScore(), app.retrySounds())}>{app.soundsProblem.label}</button>
-        </div>
-      {:else if !app.soundFontReady}
-        <div class="status">Loading sounds… {Math.round(app.soundFontProgress * 100)} %</div>
-      {:else if app.rendering && !app.score}
-        <div class="status">Rendering…</div>
+    <!-- What Tracks lies over: all of the card but the notices. -->
+    <div class="under">
+      {#if tip}
+        <PracticeHint
+          {app}
+          {phone}
+          onDone={() => {
+            hintLinger = true;
+            app.updateSettings((s) => (s.display.practiceHint = false));
+          }}
+          onClose={() => (hintLinger = false)}
+        />
       {/if}
-      {#if app.practiceMode}<Lazy when undo={() => app.togglePracticeMode()} load={() => import('./components/StageView.svelte')} props={{ app }} />{/if}
-      <ScoreView {app} />
-      {#if app.editing && app.editEmpty && app.settings.display.editorHint}<Lazy when load={onDemand.editHint} props={{ app }} />{/if}
-      {#if app.view === 'highway' && !app.editing}
-        <Lazy when undo={() => app.setView('page')} load={() => import('./components/Highway.svelte')} props={{ app }} />
+      <!-- Tracks lies over the score: the keyboard must not end up behind it. -->
+      <div class="stage" inert={tracksShown && inTracks}>
+        {#if app.soundFontFailed}
+          <div class="status failed" role="alert">
+            {app.soundsProblem.text} <button onclick={() => (focusScore(), app.retrySounds())}>{app.soundsProblem.label}</button>
+          </div>
+        {:else if !app.soundFontReady}
+          <div class="status">Loading sounds… {Math.round(app.soundFontProgress * 100)} %</div>
+        {:else if app.rendering && !app.score}
+          <div class="status">Rendering…</div>
+        {/if}
+        {#if app.practiceMode}<Lazy when undo={() => app.togglePracticeMode()} load={() => import('./components/StageView.svelte')} props={{ app }} />{/if}
+        <ScoreView {app} />
+        {#if app.editing && app.editEmpty && app.settings.display.editorHint}<Lazy when load={onDemand.editHint} props={{ app }} />{/if}
+        {#if app.view === 'highway' && !app.editing}
+          <Lazy when undo={() => app.setView('page')} load={() => import('./components/Highway.svelte')} props={{ app }} />
+        {/if}
+        {#if viewShown}<ViewControl {app} short={side && narrow && width < 730} />{/if}
+      </div>
+      <!-- A phone in landscape has no height to spare for it. -->
+      <Lazy when={app.settings.display.fretboard && !(phone && height <= 500)} soon load={onDemand.fretboard} props={{ app }} />
+      {#if inTracks && app.backing}
+        <Lazy when bind:shown={tracksShown} undo={() => app.setMode('play')} load={onDemand.tracksView} props={{ app, backing: app.backing }} />
       {/if}
-      {#if viewShown}<ViewControl {app} short={side && narrow && width < 730} />{/if}
     </div>
-    <!-- A phone in landscape has no height to spare for it. -->
-    <Lazy when={app.settings.display.fretboard && !(phone && height <= 500)} soon load={onDemand.fretboard} props={{ app }} />
-    {#if inTracks && app.backing}
-      <Lazy when bind:shown={tracksShown} undo={() => app.setMode('play')} load={onDemand.tracksView} props={{ app, backing: app.backing }} />
-    {/if}
     {#if app.rec}<Lazy when={stripShown} soon load={onDemand.recordStrip} props={{ app, rec: app.rec }} />{/if}
   </main>
   <Lazy when={side} soon undo={() => app.closePanel(false)} load={onDemand.sidePanel} props={{ app }} />
@@ -394,6 +401,13 @@
   }
   .app:is(.phone, .practice) > main {
     background: var(--page);
+  }
+  .under {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
   }
   .stage {
     position: relative;

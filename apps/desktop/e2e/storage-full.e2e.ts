@@ -110,6 +110,25 @@ for (const [size, use] of [
   });
 }
 
+test('in Tracks the notice about the take stands over the lanes and can be used, and See the take leads to it', async ({ page }) => {
+  await importSong(page);
+  await app(page, (a) => a.setMode('tracks'));
+  await refuse(page, true);
+  await quickTake(page);
+  const save = banner(page).getByRole('button', { name: 'Save again' });
+  // Playwright's trial click fails when something lies over it.
+  await save.click({ trial: true });
+  await banner(page).getByRole('button', { name: 'Download WAV' }).click({ trial: true });
+  const [notice, lanes] = await Promise.all([banner(page).boundingBox(), page.locator('.bt').boundingBox()]);
+  expect(lanes!.y).toBeGreaterThanOrEqual(notice!.y + notice!.height);
+  await page.getByRole('button', { name: 'See the take' }).click();
+  await expect(save).toBeFocused();
+  await refuse(page, false);
+  await page.keyboard.press('Enter');
+  await expect(banner(page)).toHaveCount(0);
+  expect(await takes(page)).toBe(1);
+});
+
 test('a really full browser is recognised', async ({ page, context }) => {
   const cdp = await context.newCDPSession(page);
   // Before the first write: the browser keeps the free space it saw for a while.
