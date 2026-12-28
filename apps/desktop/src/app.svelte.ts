@@ -158,7 +158,7 @@ import {
   type SharedNoteCommand,
 } from './runtime/runtime.ts';
 import { runUpdate, shouldOffer, type UpdateBridge, type UpdateInfo, type UpdateProgress } from './runtime/updates.ts';
-import { actionFor, buildKeymap, type Action, type Keymap } from './shortcuts/shortcuts.ts';
+import { actionFor, buildKeymap, EDIT_PASSTHROUGH, type Action, type Keymap } from './shortcuts/shortcuts.ts';
 import { partColors } from './theme/partColor.ts';
 import { applyThemeCss, fontReady, rememberThemeChoice, resolveTheme } from './theme/theme.ts';
 import { trainerConfig, type SongPractice } from './practice/config.ts';
@@ -5000,27 +5000,6 @@ export type SidePanel = 'mix' | 'progress' | 'band';
 
 /** The shortcuts that work on a page too, where there is no song to play or to edit. */
 export const PAGE_ACTIONS = new Set<Action>(['toggleLibrary', 'importFile', 'newSong', 'help', 'palette']);
-
-/** App shortcuts that keep working in edit mode; every other key goes to the editor. */
-/** Player actions whose keys still work in Edit mode. */
-export const EDIT_PASSTHROUGH = new Set<Action>([
-  'playPause',
-  'modePlay',
-  'modeEdit',
-  'modeTracks',
-  'help',
-  'palette',
-  'editMode',
-  'newSong',
-  'exportSong',
-  'history',
-  'zoomIn',
-  'zoomOut',
-  'zoomReset',
-  'toggleLibrary',
-  'practiceMode',
-  'fretboard',
-]);
 
 /** The beat and note under the edit caret (1-based positions, for display). */
 export interface EditInfo {

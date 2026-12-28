@@ -7,7 +7,7 @@
   import { sectionLabel } from '../player/timeline.ts';
   import { ACTION_LABELS, ACTIONS, keyLabel, OLD_LABELS, OLD_WORDS } from '../shortcuts/shortcuts.ts';
   import { EDIT_PALETTE } from '../editor/help.ts';
-  import { EDIT_PASSTHROUGH, PAGE_ACTIONS } from '../app.svelte.ts';
+  import { PAGE_ACTIONS } from '../app.svelte.ts';
   import { partVar } from '../theme/partColor.ts';
   import MagnifyingGlass from '../ui/icons/MagnifyingGlass.svelte';
   import MiniMap from '../ui/MiniMap.svelte';
@@ -50,8 +50,7 @@
       if (a === 'palette' || (!inSong && !PAGE_ACTIONS.has(a))) continue;
       // "Click: a tick on every beat": the name, and words to find it by.
       const [name, about = ''] = (ACTION_LABELS[a] ?? '').split(': ');
-      // In Edit mode most player keys type into the editor instead, so don't show them there.
-      const hint = !editing || EDIT_PASSTHROUGH.has(a) ? keyLabel(app, a) : undefined;
+      const hint = keyLabel(app, a) || undefined;
       if (name) out.push({ kind: 'action', id: a, label: name, also: `${OLD_LABELS[a] ?? ''} ${about}`, hint });
     }
     const more = (when: unknown, icon: MenuIcon, label: string, run: () => void, also: string | undefined = OLD_WORDS[label as keyof typeof OLD_WORDS]) =>

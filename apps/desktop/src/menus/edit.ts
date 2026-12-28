@@ -1,6 +1,8 @@
 /** Edit-mode menus for notes, selections and bars (docs/23 CM4). Every item runs a row of EDIT_HELP, so the menu, the palette and the keys can't drift. */
-import { EDIT_PALETTE, type EditRun } from '../editor/help.ts';
+import { editRow, type EditRun } from '../editor/help.ts';
 import type { MenuIcon, MenuItem } from './menu.ts';
+
+export { editRow };
 
 export interface EditMenuHost {
   /** Same entry point as the palette: a command or one of the toolbar's dialogs. */
@@ -18,20 +20,6 @@ export interface EditMenuHost {
   playPause(): void;
   /** A shared song: bars take notes for the band. */
   shared?: boolean;
-}
-
-const same = (a: EditRun, b: EditRun) => {
-  const x = a as Record<string, unknown>;
-  const y = b as Record<string, unknown>;
-  const keys = new Set([...Object.keys(x), ...Object.keys(y)]);
-  return [...keys].every((k) => x[k] === y[k]);
-};
-
-/** The palette row for a command; throws when the table lacks it, so a rename can't leave a dead item. */
-export function editRow(run: EditRun) {
-  const row = EDIT_PALETTE.find((r) => same(r.run, run));
-  if (!row) throw new Error(`No EDIT_HELP row for ${JSON.stringify(run)}`);
-  return row;
 }
 
 function cmd(h: EditMenuHost, run: EditRun, icon?: MenuIcon, label?: string, disabled?: string): MenuItem {

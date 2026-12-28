@@ -19,7 +19,7 @@
   const tile = $derived((innerWidth.current ?? 1440) < 1280);
   const words = $derived(app.trainer && app.trainerCfg ? stepWords(app.trainer, app.trainerCfg) : 'Off');
   /** The keys that grade, on the buttons where they work: in Edit they type into the tab. A long binding is only in the tooltip. */
-  const letter = (a: 'gradeGood' | 'gradeBad') => (!app.editing && keyLabel(app, a).length < 3 ? keyLabel(app, a) : null);
+  const letter = (a: 'gradeGood' | 'gradeBad') => (keyLabel(app, a).length < 3 ? keyLabel(app, a) : '');
 
   // The trainer comes back under the pointer: the second press of a double-click isn't meant for it.
   let answeredAt = -Infinity;
