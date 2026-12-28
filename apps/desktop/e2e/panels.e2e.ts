@@ -372,6 +372,7 @@ for (const theme of ['dark', 'light'] as const)
     // A new one, on the bar you are at.
     await band.getByRole('button', { name: 'Add at bar 2' }).click();
     await page.keyboard.type('New one');
+    await band.getByRole('combobox', { name: 'Track' }).selectOption({ label: 'Bass' });
     await band.getByRole('button', { name: 'Add note' }).click();
     const sent = (await page.evaluate(() => (window as any).sent)) as object[];
     expect(sent).toMatchObject([
@@ -379,7 +380,7 @@ for (const theme of ['dark', 'light'] as const)
       { id: 'n1', text: 'Much softer' },
       { gone: 'n1' },
       { id: 'n0', resolved: false },
-      { text: 'New one' },
+      { text: 'New one', bar: 'b1', track: 'bass' },
     ]);
   });
 

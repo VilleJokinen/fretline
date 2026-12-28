@@ -71,6 +71,10 @@
   header > :global(*) {
     flex: none;
   }
+  /* The × rests. */
+  header :global(button.ghost.part) {
+    color: var(--dim);
+  }
   header > h2 {
     flex: 1;
     min-width: 0;
