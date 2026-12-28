@@ -31,9 +31,9 @@ Press **Ctrl+2** (Edit), pick a track, click where the note goes and type the fr
 
 ### 5. Record and share a take
 
-1. In the shared song press **R** (Tracks), then **●** on the track you want to record.
-2. Open **Input…**, pick your interface and channel, and play: the meter should move. In the browser, allow the microphone when it asks.
-3. Press **Shift+R**, wait for the count-in and play. Press it again to stop.
+1. In the shared song press **R** (Tracks), then the ring on the track you want to record.
+2. In the **Input** card on the right press **Change**, pick your interface and channel, and play: the meter should move. In the browser, allow the microphone when it asks.
+3. Press **Record** at the bottom (or **Shift+R**), wait for the count-in and play. **Stop** is in the same place.
 
 The take is shared with the band by itself: **every take you record in a shared song goes to your bandmates**. Delete the ones you don't want them to have. To try things out in private, record in your own copy (right-click → **Make a copy in my library**).
 

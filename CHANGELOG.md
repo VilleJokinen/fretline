@@ -79,6 +79,11 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - Right-click a bar in Play to play from it, loop it or its part, start or end the loop there, edit from it or write the band a note.
 - Edit goes straight to the track you edited last; the arrow beside it lists the tracks.
 - Search (Ctrl+K) finds in three groups: in this song, songs, and what you can do. Old names still find the new ones.
+- Tracks has a new order. Its tools are one row over the lanes, the ruler shows the song’s parts in their colours and picks them for the loop, and the take or audio file you click opens in a panel beside the lanes. The input, the tuner, the timing test and the export are in one window. Calibrate is now Test timing, Auto-align is Line up with the tab, and Transcribe to tab is Write it as tab.
+- Record is the main button at the bottom in Tracks and says what it records. While you record, it is Stop, the lane fills with what you play, and the count-in stands over the lanes in large numbers. The trainer, Mute me, Mix and Progress are under More, with the same keys.
+- When a take can’t be recorded, Record’s place in Tracks says why, with a button that helps: Make a copy, Try again, Change input.
+- Esc no longer ends a take, so you can’t lose the end of one to a stray key. It says how to stop instead.
+- Back to the start while you record saves the take and goes back to where it began, ready for the next one.
 - Tooltips say the name and the key, and nothing more.
 - Opening or closing the song list, or making the window wider or narrower, keeps your place in the tab.
 - A calmer look: black, white and grey instead of orange, and one typeface, Schibsted Grotesk, in the app and in the tab. Buttons, sliders, fields, menus and windows have one form, with one set of icons. Every button is where it was, with the same name and key. The smallest texts are bigger. In a window the heading and the buttons stay in place while the rest scrolls.
@@ -118,6 +123,10 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Fixed
 
+- A take that is stopped at once, or ended by a jump, another song or a lost input, is always kept, and when nothing of the song was played yet the message says so.
+- A take recorded while another song is opening is saved with its own song.
+- In Edit, Esc after a pop-up opened with the mouse drops what is selected before it closes the details.
+- A failed save shows one Try again, not two. On an empty song the caret no longer covers the part’s flag.
 - History, Song info and Tracks and tuning of a band’s song wait for the band’s connection in a window that says so. Close it, or go elsewhere, and nothing opens later on its own.
 - Record works when Tracks was opened while the song was still loading, or when the next song has fewer tracks. It had no track to record on and did nothing until you picked one. While a song is still loading, Record says so.
 - During a count-in the tab, the map and the time wait where the song starts. They ran ahead and jumped back.

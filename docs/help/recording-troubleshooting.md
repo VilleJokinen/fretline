@@ -5,9 +5,11 @@ description: What each recording message in Fretline means and what to do about 
 
 # Recording troubleshooting
 
-Fretline tells you in the **Input** card (**Tracks**, at the bottom of the panel on the right) and under the record controls when something is wrong with the input. Find the message below. If nothing here helps, send a report: **Settings → Help → Report a problem** includes everything about your inputs that we need.
+Fretline tells you in the **Input** card (**Tracks**, at the bottom of the panel on the right) and in the place of the Record button when something is wrong with the input. Find the message below. If nothing here helps, send a report: **Settings → Help → Report a problem** includes everything about your inputs that we need.
 
 **You don't lose a take when something goes wrong.** Fretline writes the recording to disk while you play. If the input disconnects, the take is saved up to that point. If Fretline crashes or the computer turns off, the take comes back as *Take N (recovered)* the next time you open Fretline or the song.
+
+**“Stopped before the first bar, so there is no take.”** You pressed Stop during the count-in, before the song had begun. Press Record again. Once the song plays, whatever you played is kept, however the recording ends.
 
 ## The input disconnected or stopped
 

@@ -6,7 +6,7 @@ Status: **built** (R1–R4), waiting on the reference-PC checks below. Design de
 
 1. Open a song from the library, pick a guitar or bass track and press Record. The song plays (tabs, synth backing, metronome and count-in as usual) and Fretline records your audio interface's input (for example a Zoom G2X Four as a Windows input device).
 2. The recording becomes a **take** of that track. The active take **replaces the synth part** of the track in playback. Mute, solo and volume of the track apply to the take.
-3. Each take has a **timing offset** in ms that you nudge until it sits on the beat, or let *Auto-align* find from the notes in the take (docs/17). That cancels input latency.
+3. Each take has a **timing offset** in ms that you nudge until it sits on the beat, or let *Line up with the tab* find from the notes in the take (docs/17). That cancels input latency.
 4. A track keeps **several takes**. Choose which one is active, or none to hear the synth again.
 5. **Punch-in:** set a loop range, turn Punch on and record again. Fretline plays from one bar before the range, records, and makes a new take where only the range is replaced (short crossfades at both ends). The old take stays.
 6. **Export** writes WAV files: one per track (the active take, or the synth part for tracks without one) and a combined mix. All files start at the song's start and have the same length, so they line up in any DAW.
@@ -28,7 +28,7 @@ Recording needs the desktop app and a song in the library (Song JSON or import).
 
 ## Formats and storage
 
-- Takes: **WAV, 48 kHz, mono, 24-bit PCM**. Input at another rate is resampled to 48 kHz (windowed sinc). Stereo inputs are mixed to mono, or one channel is used (Tracks → Input… → Channel).
+- Takes: **WAV, 48 kHz, mono, 24-bit PCM**. Input at another rate is resampled to 48 kHz (windowed sinc). Stereo inputs are mixed to mono, or one channel is used (*Change* in the Input card of Tracks).
 - Stored per song, next to the song file, so they move to the trash and back with the song:
 
 ```
@@ -83,7 +83,7 @@ Takes play from `AudioBufferSourceNode`s on the player's own `AudioContext`, so 
 
 ### Speed
 
-Takes play only at 100 % speed. At other speeds the track's synth part plays instead and the take inspector says so: resampling would change the pitch, and time-stretching is future work. Recording always runs at 100 % (Record sets it and puts the old speed back after).
+Takes play only at 100 % speed. At other speeds the track's synth part plays instead and the take's panel says so: resampling would change the pitch, and time-stretching is future work. Recording always runs at 100 % (Record sets it and puts the old speed back after).
 
 ## Recording flow
 
@@ -111,7 +111,7 @@ sequenceDiagram
 
 ## Export
 
-Export (Tracks → Input… → Export WAV, with "Each track" and "Mix" checkboxes) writes to `Downloads/Fretline/<song title> <date time>/` and shows the folder:
+Export (*Export mix* over the lanes in Tracks, with "Each track" and "Mix") writes to `Downloads/Fretline/<song title> <date time>/` and shows the folder:
 
 | File | Content |
 |---|---|
@@ -139,7 +139,7 @@ Audio interfaces fail in many ways, and most support mail will be about them. Th
 | Dropout (driver discontinuity, or the drain thread fell behind) | `Xrun` → counted as `glitches`; ring overruns counted as `overruns` | Takes are repaired, see [Dropouts](#dropouts). Not shown as an error. |
 | Default format unusable or unsupported | `default_input_config` fails, or building the stream fails with it | Tries up to 8 other supported formats: 48 kHz first (no resampling), then 44.1/96/88.2/192/32 kHz; f32, i32, i24, i16 before the rest. Every integer and float format cpal has is read (24-bit included). The device stays in the list even without a default format. |
 | Input and output at different rates | Normal | Takes are resampled to 48 kHz from the fitted input rate; playback runs on the WebView's clock. Nothing to fix. |
-| Mono interface, or many inputs | `channels` 1 or 8+ | The channel can be any input (`"3"` is input 3, `left`/`right` kept for old settings). A channel the device doesn't have falls back (mono: its one channel; else the mix) and the popover says so. |
+| Mono interface, or many inputs | `channels` 1 or 8+ | The channel can be any input (`"3"` is input 3, `left`/`right` kept for old settings). A channel the device doesn't have falls back (mono: its one channel; else the mix) and the Input card says so. |
 | Bluetooth headset mic | Name like "Hands-Free" at ≤ 16 kHz | Warns that it switches the headphones to call quality. If the profile switch drops the stream, it is a `stalled` or `deviceLost` fault as above. |
 | Device id changed between runs (another USB port, Windows renumbering: "Microphone (2- Zoom G2X Four)") | Saved id not in the list | Finds it by name, ignoring Windows' numbering, unless two devices match; adopts the new id and copies its latency offset. Not found: opens the default, says so, and switches back when the saved one is plugged in. |
 
@@ -151,14 +151,14 @@ The callback only counts frames it actually hands on, so a dropped buffer shows 
 
 ### Never losing a take
 
-- **Written as it records.** `record_begin` gets the take's id; the recorder streams the samples to `<data>/spool/<id>.f32` and the stamps to `<id>.stamps` on a writer thread of its own (a slow disk can't make the input fall behind), flushed every batch and synced every 3 s. Every 2 s the UI writes `<id>.json`: the song, the track, the take id, its offset and how recorder time maps to song time.
+- **Written as it records.** `record_begin` gets the take's id; the recorder streams the samples to `<data>/spool/<id>.f32` and the stamps to `<id>.stamps` on a writer thread of its own (a slow disk can't make the input fall behind), flushed every batch and synced every 3 s. From about half a second of playing on, every 2 s, and once more when the take ends, the UI writes `<id>.json`: the song, the track, the take id, its offset and how recorder time maps to song time.
 - **Saved: dropped.** Once the take's WAV and `takes.json` are written, the spool is deleted.
-- **Not saved: recovered.** A crash, a failed save, a power cut (up to the last 3 s), the window closing mid-take, or opening another song mid-take leaves the spool. When the app starts and when Tracks opens, each spool is placed with its saved mapping, gaps filled, and added to its own song as "Take N (recovered)", not made active (it may be cut short). A take id already in `takes.json` (the crash came after the save) is just dropped. A spool without a mapping (less than ~2 s of playback) goes after a minute; one whose song can't be read stays up to 14 days.
+- **Not saved: recovered.** A crash, a failed save, a power cut (up to the last 3 s), or the app being ended mid-take leaves the spool. When the app starts and when Tracks opens, each spool is placed with its saved mapping, gaps filled, and added to its own song as "Take N (recovered)", not made active (it may be cut short). A take id already in `takes.json` (the crash came after the save) is just dropped. A spool without a mapping (less than about half a second of playback) goes after a minute; one whose song can't be read stays up to 14 days.
 - Closing the window while recording finishes and saves the take before the app quits.
 
 ## Test your input
 
-A short check in the Input popover, for the first recording on a new interface and for support ("run Test your input and tell me what it says"). `recording/inputTest.ts`.
+A short check in the recording window (*Change* in the Input card), for the first recording on a new interface and for support ("run Test your input and tell me what it says"). `recording/inputTest.ts`.
 
 1. **Don't play** (2 s): the noise floor (median RMS) and the quiet peaks.
 2. **Play hard** (5 s): the loudest peak, and each input's peak.
@@ -176,14 +176,37 @@ The first finding that applies is shown, with what to do:
 
 ## Recording controls
 
-Since docs/27 M3 there is no Record panel: takes live in the **Tracks** tab. **R** opens Tracks (R again goes back to Play); **Shift+R**, **Record** in the dock or Tracks' **Record** button starts and stops a recording of the armed track, from Play or Tracks. Recording from Play stays in Play: Record in the dock turns into a red **Stop** with the take's length and the input's level beside it (on a phone a small strip has them). Going back to the start, like any other jump, ends the take and keeps what was recorded. In Tracks:
+**R** opens Tracks (R again goes back to Play). **Shift+R** and **Record** in the dock start and stop a recording of the armed track, in Play and in Tracks. Recording from Play stays in Play. While it runs, Record is a red **Stop** with the take's length and the input's level beside it, and the only red thing on the screen: the ring of the armed track, a clipping meter and messages are in ink meanwhile (`.app.taking` in `App.svelte`). On a phone a small strip has Stop. In Tracks:
 
-- **●** on a track row arms it for recording. **Input…** opens a popover with the rest:
-- **Input** device (system default or a named one) and **Channel**: *All inputs mixed* or *Input 1* … *Input N* for every input the device has ("Input 1 (left)" on a 2-in interface), with a level meter and a tuner ([15](15-audio-input-and-transcription.md#tuner-a1-built)). Stored in `settings.json` under `recording` (`channel` is `"mix"` or the input number; `"left"`/`"right"` from older versions read as 1 and 2). The browser build offers inputs 1 and 2.
-- **Level meter**: the recorded channel's peak in dBFS over −60…0 dB, with ticks at −12 and −6 dB, a peak-hold line and readout (1.5 s), and a **CLIP** light that latches when the recorded input reaches −0.2 dBFS (with *All inputs mixed*: any input) until clicked. Under it, on a device with 2–16 inputs, a small meter per input (peaks before the channel pick, from the recorder's `channels` in `recorder:level`); clicking one records from that input.
-- **Test your input** (see below).
-- **Track** to record (any track; for drums the tuner and Transcribe to tab are hidden), punch-in, input latency (*Calibrate*) and WAV export.
-- **Takes** are lanes under their track (the one that plays, or all with *N takes ▸*). The radio or the track's *Synth* button picks what plays. Clicking a take opens its inspector: rename, delete (with an Undo toast; the audio file is removed when the toast goes away or the app closes), and the **offset** slider (−100…+100 ms on the slider, ±1 ms buttons, Shift for 5 ms; ±500 ms stored). *Use for new takes* keeps a take's offset as the starting offset for new takes on that input (`recording.offsets`, per device).
+- The dock's main button says what it records, *Record guitar*. When it can't, its place says why ([07](07-rendering-and-ui.md#the-song)).
+- With a count-in, **the beats stand over the ruler** in large numbers, where the take will begin (`practice/countIn.ts`, which Focus uses too).
+- **The lane fills with the waveform** while you play. It is drawn from the input's level, 20 times a second, on a canvas of its own (`drawLive` in `tracks/draw.ts`), so that the other lanes aren't drawn again. A punch-in shows only the bars that are replaced. The take that played before is dimmed: it is quiet meanwhile.
+- A song with no takes and no audio says *Record yourself over the song*, with Record, *or bring in a backing track*, with Import.
+- The ring on a track arms it.
+- The **panel** beside the lanes shows the take you click: *Play this take*, its timing, *Line up with the tab*, *Write it as tab*, *Export as WAV*, *Copy to clips*, *Delete take* (with Undo; the audio file is removed when the message goes away or the app closes). ± moves its timing by 1 ms, with Shift by 5, up to ±500 ms. *Use this timing for new takes* keeps it as the starting offset of new takes on that input (`recording.offsets`, per device). In a small window the panel opens over the lanes, when a take is clicked or with More → *Take and input*.
+- The **Input card** at the bottom of the panel shows the input and its level. *Change*, *Tune* and *Test timing* open the **recording window**, and *Export mix* over the lanes does too:
+  - **Input**: the device (system default or a named one) and the channel, *All inputs mixed* or *Input 1* … *Input N* for every input the device has ("Input 1 (left)" on a 2-in interface). Stored in `settings.json` under `recording` (`channel` is `"mix"` or the input number; `"left"`/`"right"` from older versions read as 1 and 2). The browser build offers inputs 1 and 2. Then the meter, *Test your input*, the track to record (any; for drums the tuner and *Write it as tab* are hidden) and *Record only the loop* (punch-in).
+  - **Level meter**: the recorded channel's peak in dBFS over −60…0 dB, with ticks at −12 and −6 dB, a peak-hold line and readout (1.5 s), and a **CLIP** light that latches when the recorded input reaches −0.2 dBFS (with *All inputs mixed*: any input) until clicked. Under it, on a device with 2–16 inputs, a small meter per input (peaks before the channel pick, from the recorder's `channels` in `recorder:level`); clicking one records from that input.
+  - **Tuner** ([15](15-audio-input-and-transcription.md#tuner-a1-built)), **Timing** (the latency test, [17](17-recording-later-plans.md)) and **Export**.
+
+### Ending a take
+
+Nothing that was played is ever dropped, however the take ends. `RecordSession.endTake()` finishes and saves it before the app does what was asked.
+
+| What you do | While counting in | While you play |
+|---|---|---|
+| Stop, `Shift+R`, Space | Stops. "Stopped before the first bar, so there is no take." | The take is saved |
+| Back to the start, `Home` | The same, with the playhead where it was | The take is saved, and the playhead goes back to where the take began (for a punch-in where playback began), not to the start of the song |
+| `Esc` | Goes on. It closes a menu or pop-up that is open, else says how to stop | The same |
+| A jump (the ruler, the map, the tab) | The take begins there instead | The take is saved |
+| Another song, Songs, closing the window | Stops, with the message | The take is saved first. Going to the songs asks before that |
+| The input is lost | Stops, and says that it was before the first bar | The take is saved up to there |
+
+- Pressed while the take starts or is being saved, Back to the start and Record do nothing.
+- A take shorter than half a second counts too: whatever was heard of the song is kept.
+- A punch-in that ends before its bars began says "Nothing was played in bars 4–5, so there is no take." One that ends inside them has silence for the rest of them; the take it was made from stays as it is.
+- When saving fails, the take stays: on the desktop on disk ([Never losing a take](#never-losing-a-take)), in the browser in memory, with a notice that has *Save again* and *Download WAV*.
+- The browser version has nothing on disk while it records. Closing or reloading its tab asks first; whoever leaves anyway loses the take.
 
 ## Milestones
 
