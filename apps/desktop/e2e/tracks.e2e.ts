@@ -320,6 +320,24 @@ test('the recording window: each button opens its part, it changes its content, 
   await expect(dialog).toBeHidden();
 });
 
+test('an import that takes a while says how far it is, and when it fails the keyboard is on what can be done', async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => ((window as any).fretline.backing.importing = { name: 'long.wav', step: 'decode', progress: 0.42 }));
+  const running = page.getByRole('dialog', { name: 'Adding “long.wav”' });
+  await expect(running.getByRole('status')).toContainText('42 %');
+  await expect(running.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.evaluate(() => {
+    const { backing } = (window as any).fretline;
+    backing.importing = { ...backing.importing, error: { title: 'Damaged', body: 'Stops early.', canKeepPartial: true, keepMs: 161000 } };
+  });
+  const failed = page.getByRole('alertdialog', { name: 'Damaged' });
+  await expect(failed.getByRole('button', { name: 'Keep the first 2:41' })).toBeVisible();
+  await expect(failed.getByRole('button', { name: 'Close' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(failed).toBeHidden();
+  expect(await app(page, 'a.backing.importing')).toBeNull();
+});
+
 test('the search finds what recording needs, also by its old names', async ({ page }) => {
   await open(page);
   await app(page, "a.setMode('play')");

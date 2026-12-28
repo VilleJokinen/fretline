@@ -1,5 +1,6 @@
 <!-- The window for an audio file that is added (docs/26): what can be, how far it is, and what went wrong. -->
 <script lang="ts">
+  import { tick } from 'svelte';
   import { formatBytes, formatDuration, MAX_BACKING_BYTES, MAX_BACKING_MS } from '../../backing/clips.ts';
   import type { ImportStep } from '../../backing/session.svelte.ts';
   import Button from '../../ui/Button.svelte';
@@ -36,6 +37,16 @@
   // It keeps its words while it closes.
   const title = $derived(imp?.error ? imp.error.title : imp ? `Adding “${imp.name}”` : 'Add a backing track');
 
+  // Cancel goes when the import fails, and the focus with it: on to the buttons that are there now.
+  let text = $state<HTMLElement>();
+  $effect(() => {
+    if (!imp?.error) return;
+    void tick().then(() => {
+      const dialog = text?.closest('dialog');
+      if (dialog?.open && !dialog.contains(document.activeElement)) dialog.querySelector('button')?.focus();
+    });
+  });
+
   function close() {
     view.adding = false;
     if (backing.importing) backing.closeImport();
@@ -48,7 +59,7 @@
 
 <Window {title} {open} width={460} onclose={close} role={imp?.error ? 'alertdialog' : undefined} buttons={!imp && !backing.available ? undefined : buttons}>
   {#if imp?.error}
-    <p>{imp.error.body}</p>
+    <p bind:this={text}>{imp.error.body}</p>
   {:else if imp}
     <ol role="status">
       {#each STEPS as s, i (s.step)}
