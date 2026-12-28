@@ -75,7 +75,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - The box at the caret is a little larger.
 - The top bar says whether the song is saved: Saving, Saved, or Not saved with Try again. If something in the song needs a look it says how many things there are to fix, and takes you to them.
 - An empty song shows on the tab itself how to begin.
-- Tooltips and lists of keys in Edit come from one table, so they show only keys that work there. On a switch or slider you reached with Tab, letters, digits and Delete no longer change the song.
+- Tooltips and lists of keys in Edit come from one table, so they show only keys that work there. On a control you reached with Tab, no key changes the song by mistake; Esc goes back to the tab.
 - Right-click a bar in Play to play from it, loop it or its part, start or end the loop there, edit from it or write the band a note.
 - Edit goes straight to the track you edited last; the arrow beside it lists the tracks.
 - Search (Ctrl+K) finds in three groups: in this song, songs, and what you can do. Old names still find the new ones.

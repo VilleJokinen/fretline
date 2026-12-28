@@ -157,7 +157,7 @@ One PR per slice, each merged when CI is green. Pure TypeScript in `song-core`, 
 - Settings → General → Experimental → "Harmonize" (off by default).
 - Edit mode, selection on a guitar or bass track → **Harmonize…** (More in the toolbar, Ctrl+K, F1 sheet). Dialog: interval presets, above/below, the inferred key per section with its confidence (editable), the inferred chords (editable), chord-aware and pedal-tone options, and the target: a list of the song's guitar tracks plus "New track".
 - If the target has notes in the range: "This track has notes in bars N–M. Overwrite them, or put the harmony on a new track?"
-- Apply is one undo step; the song plays with the harmony right away, and the existing removed-notes flash shows what an overwrite replaced. A "Keep / Undo" strip stays until the next edit.
+- Apply is one undo step; the song plays with the harmony right away, and the existing removed-notes flash shows what an overwrite replaced. The toast has *Undo*.
 - If the user changed the key or chords: "Save the key and chords in the song?" (Yes writes `sections[].key` / `song.key` and `chord` labels; No uses them for this harmony only.)
 - **Refine with Claude** button: the app can't call Claude itself (in-app Claude API is "later"), so it copies a prompt like Ask Claude does (Ctrl+Shift+C): refine the harmony on track X, bars N–M, via `get_selection`, `analyze_harmony` and `patch_song`. When the in-app API exists, this button calls it directly.
 - E2E test in the web build; docs/07 editor paragraph (one line, conflicts with parallel editor PRs).

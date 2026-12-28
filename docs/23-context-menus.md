@@ -35,7 +35,7 @@ Recommendation: build one shared `ContextMenu` component plus a small per-area i
 #### Top 5 (skim this)
 
 1. **Library song rows.** Rename, Delete, Share, Make shared, Song info, History, Duplicate, Reveal in folder in one menu. Today rename is a dblclick or hover pencil, demos have no way to get a copy, and Info/History are not row actions at all.
-2. **Tab/staff in Edit mode.** Right-click a note or selection: Cut/Copy/Paste, Duplicate, Transpose, Bend…, Techniques, Loop selection, Properties, Ask Claude. Most of these are keyboard-only today.
+2. **Tab/staff in Edit mode.** Right-click a note or selection: Cut/Copy/Paste, Duplicate, Transpose, Bend…, Techniques, Loop selection, Details, Ask Claude. Most of these are keyboard-only today.
 3. **Tab/staff bars (all modes).** Play from here, Loop this bar, Set loop start/end; in Edit mode also Insert/Duplicate/Delete bar, Tempo, Meter, Marker. Bar duplicate has no key and everything else lives in the details panel.
 4. **Takes.** Rename (dblclick only, not keyboard reachable), Play this take, Auto-align, Nudge, Transcribe, Delete, Export WAV, Share only this take. Everything is buried inside an expanded row.
 5. **Section chips and track rows.** Section: Loop, Rename, Repeat count, Duplicate, Move, Remove (also in Edit's details). Track: Mute, Solo, Star as my part, Sound, Tuning/Capo, Show in score, Remove.
