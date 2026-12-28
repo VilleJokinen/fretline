@@ -210,7 +210,8 @@ test('a button that can’t be pressed any more, or goes away, leaves the focus 
 
 test('Try again leaves the focus in the top bar, and a failed save closes the list of things to fix', async ({ page }) => {
   await open(page);
-  // As when the check finds something.
+  // As when the check finds something, once its own round is over.
+  await expect.poll(() => app(page, 'a.checkedSong === a.editSong')).toBe(true);
   await app(page, "void (a.editDiagnostics = [{ code: 'W1', severity: 'warning', message: 'Look here', path: '' }])");
   await topbar(page)
     .getByRole('button', { name: /to fix$/ })
@@ -291,6 +292,104 @@ test('the bar says where its tempo comes from, and takes only plain numbers', as
   await expect(bar).toContainText('tempo set here');
   await page.keyboard.press('Control+ArrowRight');
   await expect(details(page).getByRole('region', { name: 'Bar 5' })).toContainText('tempo from bar 4');
+});
+
+test('after the mouse the keys are never dead: back from another window, after Esc, after a slider', async ({ page }) => {
+  await open(page);
+  await onBar4(page);
+  /** As when another window was in front: the browser gives the focus back to what had it. */
+  const awayAndBack = () =>
+    page.evaluate(() => {
+      const el = document.activeElement as HTMLElement;
+      window.dispatchEvent(new Event('blur'));
+      el.blur();
+      el.focus();
+    });
+  const typed = async (digit: string) => {
+    const before = await steps(page);
+    // Not one fret with the digit before it.
+    await page.waitForTimeout(650);
+    await page.keyboard.press(digit);
+    expect(await steps(page)).toBe(before + 1);
+  };
+  const play = dock(page).getByRole('button', { name: /^(Play|Pause)/ });
+  await play.click();
+  await expect.poll(() => app(page, 'a.playing')).toBe(true);
+  await page.keyboard.press('Space');
+  await expect.poll(() => app(page, 'a.playing')).toBe(false);
+  await expect(play).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await awayAndBack();
+  await typed('5');
+  // Alt+Tab: its Tab never comes up here.
+  await page.keyboard.down('Tab');
+  await play.click();
+  await expect.poll(() => app(page, 'a.playing')).toBe(true);
+  await page.keyboard.press('Space');
+  await page.keyboard.up('Tab');
+  await expect.poll(() => app(page, 'a.playing')).toBe(false);
+  await typed('6');
+
+  await toolbar(page).getByRole('button', { name: 'More', exact: true }).click();
+  await expect(page.getByRole('menu')).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await typed('7');
+  await awayAndBack();
+  await typed('8');
+
+  await app(page, "void a.openPanel('mix')");
+  await page.getByRole('slider', { name: 'Guitar volume' }).click();
+  await page.keyboard.press('ArrowRight');
+  await awayAndBack();
+  await typed('9');
+
+  // A control the keyboard is on stays so, back in the window.
+  await tabTo(page, dock(page).getByRole('button', { name: 'Solo track' }));
+  await awayAndBack();
+  const was = await song(page);
+  await page.keyboard.press('4');
+  expect(await song(page)).toBe(was);
+});
+
+test('Undo with nothing left to undo gives the keys to the tab when the mouse was used since', async ({ page }) => {
+  await open(page);
+  await onBar4(page);
+  const undo = toolbar(page).getByRole('button', { name: 'Undo' });
+  await page.keyboard.press('4');
+  await tabTo(page, undo);
+  const box = (await page.locator('.scroller .caret').boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.waitForTimeout(650);
+  await page.keyboard.press('6');
+  for (let n = await steps(page); n > 0; n--) await page.keyboard.press('Control+z');
+  await expect(undo).toBeDisabled();
+  await expect(score(page)).toBeFocused();
+  await page.keyboard.press('3');
+  expect(await steps(page)).toBe(1);
+});
+
+test('opening Edit or another track from the top bar with the keyboard goes to the tab', async ({ page }) => {
+  await open(page);
+  await topbar(page).getByRole('tab', { name: 'Play', exact: true }).click();
+  await tabTo(page, topbar(page).getByRole('tab', { name: 'Edit', exact: true }));
+  await page.keyboard.press('Enter');
+  await expect(score(page)).toBeFocused();
+  await page.keyboard.press('5');
+  expect(await app(page, 'a.editInfo.fret')).toBe(5);
+  for (const from of ['edit', 'play']) {
+    if (from === 'play') await topbar(page).getByRole('tab', { name: 'Play', exact: true }).click();
+    await tabTo(page, topbar(page).getByRole('button', { name: 'Choose the track to edit' }));
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('menu')).toBeVisible();
+    await page.keyboard.press(from === 'edit' ? 'End' : 'Home');
+    if (from === 'edit') await page.getByRole('menuitemradio', { name: /^Bass/ }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(score(page)).toBeFocused();
+    expect(await app(page, 'a.editing')).toBe(true);
+  }
 });
 
 for (const [width, height, bars] of [

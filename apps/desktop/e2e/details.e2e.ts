@@ -314,3 +314,20 @@ test('who can’t edit any more reads why, and nothing can be pressed', async ({
   await expect(group(page, 'Part')).toContainText('You can only listen to this song.');
   for (const c of await details(page).locator('button, input').all()) await expect(c).toBeDisabled();
 });
+
+test('when the connection goes, the message says that what was being typed wasn’t kept', async ({ page }) => {
+  await open(page);
+  const cut = () =>
+    app(
+      page,
+      `void (() => {
+        Object.defineProperty(a.shared, 'editable', { get: () => false, configurable: true });
+        a.current = { ...a.current, source: 'shared' };
+        a.sharedStateChanged('offline');
+      })()`,
+    );
+  await details(page).getByLabel('Chord').fill('Am');
+  await cut();
+  await expect(page.locator('.toasts')).toContainText('Connection lost, and what you were typing wasn’t kept. Editing');
+  await expect(details(page)).toHaveCount(0);
+});
