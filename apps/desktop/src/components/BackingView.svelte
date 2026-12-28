@@ -17,6 +17,7 @@
   import TapAlong from './TapAlong.svelte';
   import TakeInspector from './TakeInspector.svelte';
   import { isProblem } from '../recording/messages.ts';
+  import { NARROW_WIDTH } from '../platform/screen.ts';
   import RecordInput from './RecordInput.svelte';
   import { partVar } from '../theme/partColor.ts';
   import { FONT, TRACK_COLORS } from '../theme/theme.ts';
@@ -29,6 +30,15 @@
   let { app, backing }: { app: App; backing: BackingSession } = $props();
 
   let inputOpen = $state(false);
+  // In a small window the side panel lies where Input… opens: the one opened last is there.
+  const covers = () => window.innerWidth < NARROW_WIDTH;
+  function toggleInput() {
+    inputOpen = !inputOpen;
+    if (inputOpen && covers()) app.closePanel();
+  }
+  $effect(() => {
+    if (app.panel && covers()) inputOpen = false;
+  });
 
   // docs/27 M5: a clip becomes a take of a track (an audio file replacing the synth part).
   let takeTarget = $state(-1);
@@ -651,7 +661,7 @@
         onclick={() => void app.toggleRecording()}
         >{#if app.rec.status === 'recording'}<Stop size={15} /> Stop{:else}<RecordDot size={15} /> Record{armedName ? ` ${armedName}` : ''}{/if}</button
       >
-      <button class:on={inputOpen} aria-expanded={inputOpen} onclick={() => (inputOpen = !inputOpen)} title="Input device, level, tuner, latency and export settings">Input…</button>
+      <button class:on={inputOpen} aria-expanded={inputOpen} onclick={toggleInput} title="Input device, level, tuner, latency and export settings">Input…</button>
       <button
         onclick={() => void app.rec?.exportWav()}
         disabled={!!app.rec.exporting || !backing.list.length}

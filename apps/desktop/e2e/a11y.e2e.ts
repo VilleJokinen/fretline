@@ -91,8 +91,8 @@ for (const theme of ['dark', 'light'] as const) {
     await expect.poll(() => page.evaluate(() => (window as any).fretline.mode)).toBe('tracks');
     expect(await audit(page), 'Tracks').toEqual([]);
     await page.getByRole('tab', { name: 'Play', exact: true }).click();
-    await page.evaluate(() => ((window as any).fretline.statsOpen = true));
-    await expect(page.getByRole('complementary', { name: 'Practice stats' })).toBeVisible();
+    await page.evaluate(() => ((window as any).fretline.panel = 'progress'));
+    await expect(page.getByRole('complementary', { name: 'Progress' })).toBeVisible();
     expect(await audit(page), 'Stats').toEqual([]);
   });
 
@@ -166,11 +166,11 @@ for (const theme of ['dark', 'light'] as const) {
     await check('Menu');
     await page.keyboard.press('Escape');
     for (const [name, open] of [
-      ['Mix', 'window.fretline.tracksOpen = true'],
+      ['Mix', "window.fretline.panel = 'mix'"],
       ['Settings', 'window.fretline.settingsOpen = true'],
     ] as const) {
       await page.evaluate(open);
-      await expect(name === 'Mix' ? page.getByRole('group', { name }) : page.getByRole('dialog'), name).toBeVisible();
+      await expect(name === 'Mix' ? page.getByRole('complementary', { name }) : page.getByRole('dialog'), name).toBeVisible();
       await check(name);
       await page.keyboard.press('Escape');
     }
@@ -188,10 +188,10 @@ for (const theme of ['dark', 'light'] as const) {
     const check = async (name: string) => {
       for (const v of await audit(page)) bad.push(`${name}: ${v}`);
     };
-    await page.evaluate(() => ((window as any).fretline.tracksOpen = true));
-    await expect(page.getByRole('group', { name: 'Mix' })).toBeVisible();
+    await page.evaluate(() => ((window as any).fretline.panel = 'mix'));
+    await expect(page.getByRole('complementary', { name: 'Mix' })).toBeVisible();
     await check('Mix');
-    await page.evaluate(() => ((window as any).fretline.tracksOpen = false));
+    await page.evaluate(() => ((window as any).fretline.panel = null));
     await editTrack(page);
     await expect.poll(() => page.evaluate(() => (window as any).fretline.editing)).toBe(true);
     await page.evaluate(() => ((window as any).fretline.inspectorOpen = true));

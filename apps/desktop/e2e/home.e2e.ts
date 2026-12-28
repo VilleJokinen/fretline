@@ -97,7 +97,7 @@ test('leaving a song pauses it and keeps place, loop and speed; Ctrl+B goes back
   for (const key of ['Space', 'l', 'ArrowUp', 't', 'e', 's', 'Shift+R', 'Home', 'Control+2']) await page.keyboard.press(key);
   await page.waitForTimeout(200);
   expect(await app(page, (a) => [a.bar, a.loop, a.speed, a.renderVersion])).toEqual(left);
-  expect(await app(page, (a) => [a.place, a.mode, a.playing, !!a.trainer, a.statsOpen])).toEqual(['home', 'play', false, false, false]);
+  expect(await app(page, (a) => [a.place, a.mode, a.playing, !!a.trainer, a.panel])).toEqual(['home', 'play', false, false, null]);
 
   await page.keyboard.press('Control+b');
   await expect(page.locator('#score')).toBeFocused();

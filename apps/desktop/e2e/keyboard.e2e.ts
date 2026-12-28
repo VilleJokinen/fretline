@@ -76,12 +76,12 @@ test('Escape closes the Mix and stats panels from their buttons, and × gives th
   await mix.focus();
   await page.keyboard.press('Enter');
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('group', { name: 'Mix' })).toHaveCount(0);
+  await expect(page.getByRole('complementary', { name: 'Mix' })).toHaveCount(0);
   await expect(mix).toBeFocused();
   const stats = page.getByRole('button', { name: 'Practice stats' });
   await stats.focus();
   await page.keyboard.press('Enter');
-  const panel = page.getByRole('complementary', { name: 'Practice stats' });
+  const panel = page.getByRole('complementary', { name: 'Progress' });
   await panel.getByRole('button', { name: 'Close' }).press('Enter');
   await expect(panel).toHaveCount(0);
   await expect(stats).toBeFocused();
@@ -105,7 +105,7 @@ test('closing a panel with the mouse leaves Space playing, however the panel was
   await songs.start(page);
   await ready(page);
   await page.keyboard.press('s');
-  const panel = page.getByRole('complementary', { name: 'Practice stats' });
+  const panel = page.getByRole('complementary', { name: 'Progress' });
   await panel.getByRole('button', { name: 'Close' }).click();
   await expect(page.getByRole('button', { name: 'Practice stats' })).toBeFocused();
   await page.keyboard.press('Space');

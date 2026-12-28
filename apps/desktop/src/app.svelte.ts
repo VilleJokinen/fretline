@@ -1,4 +1,4 @@
-import { pressesControl } from './platform/focus.ts';
+import { focusIfLost, keyIsFields, pressesControl, sidePanel } from './platform/focus.ts';
 /**
  * Application controller: owns settings, library, the player and transport
  * state. Svelte components read the reactive fields and call methods.
@@ -162,6 +162,7 @@ import { actionFor, buildKeymap, type Action, type Keymap } from './shortcuts/sh
 import { partColors } from './theme/partColor.ts';
 import { applyThemeCss, fontReady, rememberThemeChoice, resolveTheme } from './theme/theme.ts';
 import { trainerConfig, type SongPractice } from './practice/config.ts';
+import { lately, type Lately } from './practice/furthest.ts';
 import { passRange, WHOLE_SONG } from './practice/range.ts';
 import { PracticeRecorder, type Finalized } from './practice/recorder.ts';
 import { initialState, onPass, stepTiming, type Grade, type TrainerConfig, type TrainerState } from './practice/speedTrainer.ts';
@@ -450,13 +451,13 @@ export class App {
   updateProgress = $state<UpdateProgress | null>(null);
   updateError = $state<string | null>(null);
 
+  /** The side panel that is open, if any: the one place that says so (docs/07). Only on a song, and not in Focus. */
+  panel = $state<SidePanel | null>(null);
+
   // Practice (docs/08): mirrors of the recorder and trainer for the UI.
-  statsOpen = $state(false);
   /** A phone's list of the open song's takes (TakesDialog.svelte). */
   takesOpen = $state(false);
-  /** The Mix popover (mute, solo, volume, my part) above the dock. */
-  tracksOpen = $state(false);
-  /** Bumped after every stats write, so the stats panel re-reads. */
+  /** Bumped after every stats write, so what shows them re-reads. */
   statsVersion = $state(0);
   /** Bumped by each graded pass. */
   gradedVersion = $state(0);
@@ -669,13 +670,37 @@ export class App {
       if (this.mode === 'tracks') void this.rec?.setOpen(false);
       this.contextMenu.close(false);
       this.dockPop = null;
-      this.editMenuAsked = this.tracksOpen = this.statsOpen = this.takesOpen = this.shared.bandOpen = false;
+      this.waitingFor = null;
+      this.closePanel();
+      this.editMenuAsked = this.takesOpen = false;
       if (this.toast && this.toast === this.yieldingToast) this.dismissToast();
     }
     this.toPlay = null;
     // The band may have been left meanwhile.
     this.page = page === 'band' && !this.shared.rooms.some((b) => b.room === this.bandRoom) ? 'home' : page;
     this.place = this.page;
+  }
+
+  /** Open a side panel, in place of the one that is open. */
+  openPanel(panel: SidePanel): void {
+    if (this.practiceMode) this.togglePracticeMode();
+    if (this.panel !== panel) this.keepFocus(sidePanel);
+    this.panel = panel;
+  }
+  /** The panel's controls are about to go away. If one has the focus, that goes on `to`, or to the score. */
+  private keepFocus(to?: () => HTMLElement | null): void {
+    if (typeof document !== 'undefined' && sidePanel()?.contains(document.activeElement)) focusIfLost(to);
+  }
+  closePanel(): void {
+    this.keepFocus();
+    this.panel = null;
+    this.shared.notesFocus = null;
+    this.shared.notesCompose = false;
+  }
+  /** Its button and its key: the same again closes it. In Focus there is no place for one. */
+  togglePanel(panel: SidePanel): void {
+    if (this.panel === panel) this.closePanel();
+    else if (!this.practiceMode && (panel !== 'mix' || this.mixer.length)) this.openPanel(panel);
   }
 
   showBand(room: string): void {
@@ -729,10 +754,30 @@ export class App {
     else await this.open(entry);
   }
 
-  /** The same, and whether the song is there now. */
+  /** The same, and whether the user is in the song now: not when they went elsewhere while it opened. */
   async goToSong(entry: SongEntry): Promise<boolean> {
     await this.openSong(entry);
-    return this.current?.id === entry.id && !this.loadError;
+    return this.isIn(entry);
+  }
+  private isIn(entry: SongEntry): boolean {
+    return this.place === 'song' && this.current?.id === entry.id && !this.loadError;
+  }
+
+  /** The window that opens once the band's server answers (WaitWindow.svelte): its title. */
+  waitingFor = $state.raw<{ title: string } | null>(null);
+
+  /**
+   * Go to a song for a window about it, and wait for a band's song to be connected. False when the user has moved on
+   * meanwhile: closed what they waited for, asked for another window, or left the song.
+   */
+  async goToSongFor(entry: SongEntry, title: string): Promise<boolean> {
+    if (!(await this.goToSong(entry))) return false;
+    const wait = { title };
+    this.waitingFor = wait;
+    await this.shared.settled();
+    const here = this.waitingFor === wait && this.isIn(entry);
+    if (this.waitingFor === wait) this.waitingFor = null;
+    return here;
   }
 
   /** Songs can be changed here: the editor is on, and there is a place to save. */
@@ -743,9 +788,7 @@ export class App {
   /** Song info, or Tracks and tuning, of any song that can be edited. They belong to Edit: from Play it goes there for as long as the window is open. */
   async openSongWindow(which: 'info' | 'tracks', entry = this.current): Promise<void> {
     if (!entry) return;
-    if (!(await this.goToSong(entry))) return;
-    await this.shared.settled();
-    if (this.current?.id !== entry.id) return;
+    if (!(await this.goToSongFor(entry, which === 'info' ? 'Song info' : 'Tracks and tuning'))) return;
     if (!this.editing) {
       const why = this.editBlocker;
       if (why) return this.notify(why);
@@ -1540,6 +1583,7 @@ export class App {
   async open(entry: SongEntry, show = true): Promise<void> {
     const seq = ++this.openSeq;
     this.opening = entry.id;
+    this.waitingFor = null;
     if (show) this.showSong();
     await this.playerReady;
     const p = this.player;
@@ -1797,6 +1841,14 @@ export class App {
     if (await this.copyExample(title, song, false)) this.notify('Here’s a copy that can hold recordings. Press Record when you’re ready.');
   }
 
+  /** Progress on an example song: a copy in the library keeps its practice. */
+  async copyExampleToKeep(): Promise<void> {
+    const demo = this.current;
+    if (demo?.source !== 'builtin' || !this.songData) return;
+    if (await this.copyExample(demo.title, this.songData, false))
+      this.notify(`This copy of ${demo.title} is yours: your progress is kept.`);
+  }
+
   private copyExample(title: string, song: Song, edit: boolean): Promise<boolean> {
     const copy = structuredClone($state.snapshot(song)) as Song;
     const { revision: _r, updatedBy: _u, editedBy: _e, ...meta } = copy.meta as Song['meta'] & Record<string, unknown>;
@@ -1847,7 +1899,7 @@ export class App {
     return this.songTrackRoles;
   }
   private songTrackRoles: (string | undefined)[] | null = null;
-  private songSections: SectionRefs = null;
+  songSections: SectionRefs = null;
 
   /** Ids this app wrote recently: their change events are echoes, not outside edits. */
   private ownWrites = new Map<string, number>();
@@ -1899,14 +1951,19 @@ export class App {
   async openHistory(): Promise<void> {
     this.cloudBackup.schedule();
     const cur = this.current;
+    const { place } = this;
+    // Reading it takes a moment: not when the user has gone elsewhere since.
+    const here = () => this.current?.id === cur?.id && this.place === place;
     if (cur?.source === 'shared') {
       if (!this.canShowHistory) return this.notify('A shared song’s history needs a connection.');
-      if (await this.shared.loadHistory()) this.historyOpen = true;
+      if ((await this.shared.loadHistory()) && here()) this.historyOpen = true;
       return;
     }
     if (!cur || !this.canShowHistory) return this.notify(`Only your library’s ${PRODUCT_NAME} songs (Song JSON) keep a history.`);
     await this.flushSave();
-    this.revisions = await this.library.history!(cur.id);
+    const revisions = await this.library.history!(cur.id);
+    if (!here()) return;
+    this.revisions = revisions;
     this.historyOpen = true;
   }
 
@@ -2942,13 +2999,15 @@ export class App {
     await this.stats.flush();
   }
 
-  /** Aggregated stats for the open song, with what to practise next, or null when it isn't recorded. */
-  async loadStats(): Promise<(PracticeStats & { focus: PracticeFocus | null }) | null> {
+  /** Aggregated stats for the open song, with what to practise next and how it went there lately, or null when it isn't recorded. */
+  async loadStats(): Promise<(PracticeStats & { focus: PracticeFocus | null; lately: Lately | null }) | null> {
     const cur = this.current;
     if (!cur || cur.source === 'builtin') return null;
     const { log, summary } = await this.stats.read(cur.id);
-    const stats = aggregateStats(parseStatsLog(log), { summary: parseStatsSummary(summary) });
-    return { ...stats, focus: practiceFocus(stats) };
+    const events = parseStatsLog(log);
+    const stats = aggregateStats(events, { summary: parseStatsSummary(summary) });
+    const focus = practiceFocus(stats);
+    return { ...stats, focus, lately: focus && lately(events, focus) };
   }
 
   /** The clean BPM of each part that has one, under the name the log has for the part. */
@@ -3292,7 +3351,7 @@ export class App {
 
   toggleMyPart(): void {
     if (!this.mixer.some((t) => t.mine)) {
-      this.notify('No track is marked as your part. Use ★ in the mixer.');
+      this.notify('No track is marked as your part. Open one in Mix and press “You play this”.');
       return;
     }
     this.myPartMuted = !this.myPartMuted;
@@ -3358,6 +3417,7 @@ export class App {
   togglePracticeMode(): void {
     // Practice mode is part of Play.
     if (!this.practiceMode && this.mode !== 'play') this.setMode('play');
+    if (!this.practiceMode) this.keepFocus();
     this.practiceMode = !this.practiceMode;
     // Esc only stops in practice mode; F11 or the Exit button leaves it.
     void setFullscreen(this.practiceMode).catch(() => {});
@@ -3500,8 +3560,8 @@ export class App {
 
   handleKey(e: KeyboardEvent): void {
     const target = e.target as HTMLElement | null;
-    if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) {
-      if (e.key === 'Escape') target.blur();
+    if (keyIsFields(target, e.key)) {
+      if (e.key === 'Escape') target!.blur();
       return;
     }
     // A window or menu that was asked for and is still loading (Lazy.svelte): the keys are meant for it, not for the player.
@@ -3526,10 +3586,11 @@ export class App {
       e.preventDefault();
       return this.run(a);
     }
-    // Esc never leaves a mode (docs/27): in Tracks it only closes the import card.
+    // Esc never leaves a mode (docs/27): in Tracks it closes the import card, then the side panel.
     if (this.mode === 'tracks' && e.key === 'Escape') {
       e.preventDefault();
       if (this.backing?.importing) this.backing.closeImport();
+      else if (this.escClosesPanel) this.closePanel();
       return;
     }
     if (this.editing) {
@@ -3551,6 +3612,9 @@ export class App {
       const cmd = editCommandFor(e);
       if (cmd) {
         e.preventDefault();
+        // What is selected or open in the editor goes first.
+        if (cmd.kind === 'exit' && this.escClosesPanel && !this.editSelection && !this.inspectorOpen && !this.diagnosticsOpen)
+          return this.closePanel();
         this.runEdit(cmd);
       }
       return;
@@ -3559,7 +3623,13 @@ export class App {
     const action = actionFor(this.keymap, e) ?? (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey ? 'help' : undefined);
     if (!action) return;
     e.preventDefault();
+    // While the song plays Esc stops it, from anywhere but the panel itself.
+    if (e.key === 'Escape' && this.escClosesPanel) return this.closePanel();
     this.run(action);
+  }
+  /** Esc is for the song while it plays, and for a take while one is recorded. */
+  private get escClosesPanel(): boolean {
+    return !!this.panel && !this.playing && !this.practiceMode && (this.rec?.status ?? 'idle') === 'idle';
   }
 
   run(action: Action): void {
@@ -3614,8 +3684,7 @@ export class App {
       case 'toggleLibrary':
         return this.place === 'song' ? this.go() : this.showSong();
       case 'toggleMixer':
-        this.tracksOpen = !this.tracksOpen && this.mixer.length > 0;
-        return;
+        return this.togglePanel('mix');
       case 'exportSong':
         return this.openExport();
       case 'importFile':
@@ -3635,8 +3704,7 @@ export class App {
       case 'trainer':
         return this.toggleTrainer();
       case 'stats':
-        this.statsOpen = !this.statsOpen;
-        return;
+        return this.togglePanel('progress');
       case 'recordPanel':
         // R: takes live in the Tracks mode (docs/27 M3); R again goes back to Play.
         return this.setMode(this.mode === 'tracks' ? 'play' : 'tracks');
@@ -3717,7 +3785,6 @@ export class App {
 
   // ── Edit mode (tab editor preview) ───────────────────────────────────────
 
-  /** Why the open song can't be edited, or null when it can. */
   /** Why a song can't be edited now, in a few words for the end of a menu's row. */
   whyNotEdit(entry = this.current): string | undefined {
     if (this.smallScreen) return 'needs a larger screen';
@@ -3729,6 +3796,7 @@ export class App {
     return entry.source === 'builtin' && !this.library.saveSong ? 'demos can’t be edited here' : 'the song isn’t loaded';
   }
 
+  /** Why the open song can't be edited, or null when it can. */
   get editBlocker(): string | null {
     if (this.smallScreen) return SMALL_SCREEN_EDIT;
     const cur = this.current;
@@ -4112,12 +4180,12 @@ export class App {
     );
   }
 
-  /** Write a note on the bar at the caret (or the play position) of a shared song: the Notes dialog, ready to type. */
+  /** Write a note on the bar at the caret (or the play position) of a shared song: the band's panel, ready to type. */
   noteHere(): void {
     this.showSong();
     if (this.current?.source !== 'shared') return this.notify('Notes on bars are for shared songs: share the song with your band first.');
-    this.shared.notesCompose = true;
     this.shared.showNotes();
+    this.shared.notesCompose = true;
   }
 
   /** Run an editor row from the command palette: a command, or one of the toolbar's dialogs. */
@@ -4926,6 +4994,9 @@ export class App {
     return `${n} beat${n === 1 ? '' : 's'} selected`;
   });
 }
+
+/** What can be open at the side of the tab. */
+export type SidePanel = 'mix' | 'progress' | 'band';
 
 /** The shortcuts that work on a page too, where there is no song to play or to edit. */
 export const PAGE_ACTIONS = new Set<Action>(['toggleLibrary', 'importFile', 'newSong', 'help', 'palette']);

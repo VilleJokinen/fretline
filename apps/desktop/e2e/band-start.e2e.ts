@@ -136,7 +136,7 @@ test('start a band: explain, sign in, Bands, invite; the bandmate joins from the
   await shot(phone, '7-phone-note');
   await expect.poll(() => app(owner, (a) => a.shared.openNotes.map((n: any) => n.text))).toEqual(['Palm mute here?']);
   // Later the notes are in the phone's menu.
-  await phone.locator('dialog[open]').getByRole('button', { name: 'Close' }).click();
+  await phone.getByRole('complementary').getByRole('button', { name: 'Close' }).click();
   await phone.getByRole('button', { name: 'More', exact: true }).click();
   await phone.getByRole('button', { name: /^Notes from the band/ }).click();
   await expect(phone.getByRole('list', { name: 'Open notes' })).toContainText('Palm mute here?');

@@ -1,5 +1,5 @@
-/** What Home says about the last song: the part that is furthest from its speed, and which bars to loop for it (docs/08#practice-goals). */
-import { goalProgress, type GoalProgress, type PracticeFocus, type PracticeStats } from '@fretline/song-core';
+/** What Home and Progress say about a song: the part that is furthest from its speed, and which bars to loop for it (docs/08#practice-goals). */
+import { goalProgress, type GoalProgress, type PracticeFocus, type PracticeStats, type StatsEvent } from '@fretline/song-core';
 
 export interface Furthest {
   /** The part as the log names it: a section id for Song JSON, a name for other files. */
@@ -29,6 +29,25 @@ export function furthest(
   if (!slowest) return { off: null, done: false };
   if (slowest.cleanBpm >= g.targetBpm) return { off: null, done: true };
   return { off: { part: slowest.section, cleanBpm: slowest.cleanBpm, targetBpm: g.targetBpm, bars: null }, done: false };
+}
+
+/** The last passes over some bars that were answered: `bad` of `of` with Again. */
+export interface Lately {
+  bad: number;
+  of: number;
+}
+export function lately(events: readonly StatsEvent[], at: Pick<PracticeFocus, 'part' | 'firstBar' | 'lastBar'>, last = 6): Lately | null {
+  const grades = events.flatMap((e) =>
+    e.e === 'pass' &&
+    (e.grade === 'good' || e.grade === 'bad') &&
+    e.range?.section === at.part &&
+    e.range.fromBar === at.firstBar &&
+    e.range.toBar === at.lastBar
+      ? [e.grade]
+      : [],
+  );
+  const seen = grades.slice(-last);
+  return seen.length ? { bad: seen.filter((g) => g === 'bad').length, of: seen.length } : null;
 }
 
 const KINDS =

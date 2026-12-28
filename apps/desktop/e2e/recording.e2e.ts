@@ -498,7 +498,7 @@ test('Auto-align moves a late take onto the grid, and Undo puts it back', async 
 
   await selectTake(page, 'Take 1');
   await page.getByRole('button', { name: 'Auto-align' }).click();
-  await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.message)).toContain('Auto-aligned Take 1');
+  await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.message)).toContain('Lined up Take 1 with the tab');
   if (process.env.SHOT_ALIGN) await page.screenshot({ path: process.env.SHOT_ALIGN });
   const after = await page.evaluate(() => (window as any).fretline.rec.activeOf((window as any).fretline.rec.armed).offsetMs);
   expect(Math.abs(after - (before - 40))).toBeLessThan(3);
@@ -664,7 +664,7 @@ test('right-click menus: take (rename, nudge, delete) and track (mute, solo)', a
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect.poll(() => takeCount(page)).toBe(1);
 
-  // Track rows in Play's mix popover.
+  // Track rows in Mix.
   await toPlay(page);
   await page.getByRole('button', { name: /^Mix/ }).first().click();
   await page.locator('.trk .name').first().click({ button: 'right' });

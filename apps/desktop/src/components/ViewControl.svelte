@@ -14,16 +14,17 @@
   import Minus from '../ui/icons/Minus.svelte';
   import Plus from '../ui/icons/Plus.svelte';
 
-  let { app }: { app: App } = $props();
+  /** `short`: the icons without their words, where a side panel leaves little room. */
+  let { app, short = false }: { app: App; short?: boolean } = $props();
 
   // Edit shows the strip where Play has the highway.
   const view = $derived(app.editing && app.view === 'highway' ? 'horizontal' : app.view);
 </script>
 
-<div class="view float" role="group" aria-label="View">
+<div class="view float" class:short role="group" aria-label="View">
   <Tooltip text="View" keys={keyLabel(app, 'cycleView')}>
     <button aria-label="{VIEW_NAMES[view]}, score view" {@attach menuButton(app.contextMenu, 'Score view', (m) => m.viewItems(app))}>
-      <Article size={18} />{VIEW_NAMES[view]}<span class="chev"><CaretDown size={10} /></span>
+      <Article size={18} />{short ? '' : VIEW_NAMES[view]}<span class="chev"><CaretDown size={10} /></span>
     </button>
   </Tooltip>
   <!-- The highway has a size of its own. -->
@@ -41,7 +42,7 @@
   {/if}
   <span class="line"></span>
   <Tooltip text="Focus" keys={keyLabel(app, 'practiceMode')}>
-    <button onclick={() => app.togglePracticeMode()} aria-label="Focus, practice mode"><CornersOut size={18} />Focus</button>
+    <button onclick={() => app.togglePracticeMode()} aria-label="Focus, practice mode"><CornersOut size={18} />{short ? '' : 'Focus'}</button>
   </Tooltip>
 </div>
 
@@ -67,6 +68,9 @@
     background: none;
     font-weight: 500;
     white-space: nowrap;
+  }
+  .short button {
+    padding: 0 6px;
   }
   .chev {
     display: flex;

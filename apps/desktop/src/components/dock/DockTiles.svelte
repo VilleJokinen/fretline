@@ -7,13 +7,17 @@
   import { keyLabel } from '../../shortcuts/shortcuts.ts';
   import ChartLineUp from '../../ui/icons/ChartLineUp.svelte';
   import HandTap from '../../ui/icons/HandTap.svelte';
+  import Faders from '../../ui/icons/Faders.svelte';
   import Metronome from '../../ui/icons/Metronome.svelte';
   import SpeakerSlash from '../../ui/icons/SpeakerSlash.svelte';
   import Tile from '../../ui/Tile.svelte';
-  import Tracks from '../Tracks.svelte';
+  import { panelButton } from '../panelButton.ts';
   import RecordButton from './RecordButton.svelte';
 
   let { app, recording }: { app: App; recording: boolean } = $props();
+
+  // Something other than plain playback is going on: the closed Mix says so.
+  const mixed = $derived(app.myPartMuted || app.mixer.some((t) => t.mute || t.solo));
 </script>
 
 <div class="tiles extra">
@@ -24,21 +28,12 @@
   {/if}
 </div>
 <div class="tiles apart" class:hidden={app.practiceMode}>
-  <Tracks {app} hidden={recording} />
   {#if !recording}
-    <Tile
-      icon={ChartLineUp}
-      on={app.statsOpen}
-      onclick={() => (app.statsOpen = !app.statsOpen)}
-      data-stats-button
-      onkeydown={(e) => {
-        if (e.key !== 'Escape' || !app.statsOpen) return;
-        e.preventDefault();
-        e.stopPropagation();
-        app.statsOpen = false;
-      }}
-      tip="Progress" keys={keyLabel(app, 'stats')}
-      aria-label="Progress, practice stats">Progress</Tile
+    {#if app.mixer.length}
+      <Tile icon={Faders} {...panelButton(app, 'mix')} on={app.panel === 'mix' || mixed} tip="Mix" keys={keyLabel(app, 'toggleMixer')}>Mix</Tile>
+    {/if}
+    <Tile icon={ChartLineUp} {...panelButton(app, 'progress')} on={app.panel === 'progress'} tip="Progress" keys={keyLabel(app, 'stats')} aria-label="Progress, practice stats"
+      >Progress</Tile
     >
   {/if}
 </div>
@@ -58,7 +53,7 @@
   .hidden {
     display: none;
   }
-  /* The Mix button is in the phone's menu; its sheet still lives here. */
+  /* On a phone they are in its menu. */
   :global(.app.phone) .tiles {
     display: contents;
   }

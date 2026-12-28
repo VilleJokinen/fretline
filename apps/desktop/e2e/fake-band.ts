@@ -18,8 +18,9 @@ export interface FakeBand {
   asked: string[];
 }
 
-/** The user "me" is in Mika's band with Low Ceiling (changed by Joni, ten minutes ago), Paper Boats (by me) and Salt and Rope (nobody). */
-export async function fakeBand(page: Page, role: FakeBand['role'] = 'editor'): Promise<FakeBand> {
+/** `song` is what each of its songs holds, with "Minimal" where its title goes.
+ * The user "me" is in Mika's band with Low Ceiling (changed by Joni, ten minutes ago), Paper Boats (by me) and Salt and Rope (nobody). */
+export async function fakeBand(page: Page, role: FakeBand['role'] = 'editor', song = MINIMAL): Promise<FakeBand> {
   const band: FakeBand = { role, status: 200, asked: [] };
   const titles = ['Low Ceiling', 'Paper Boats', 'Salt and Rope'];
   await page.addInitScript(
@@ -51,7 +52,7 @@ export async function fakeBand(page: Page, role: FakeBand['role'] = 'editor'): P
         localStorage.setItem(`fretline.shared.cache.${id(i)}`, JSON.stringify(song.replace('"Minimal"', JSON.stringify(title)))),
       );
     },
-    { titles, song: MINIMAL, role, room: ROOM, server: SERVER },
+    { titles, song, role, room: ROOM, server: SERVER },
   );
   await page.route(`${SERVER}/**`, (route) => {
     const path = new URL(route.request().url()).pathname.split(`${ROOM}/`)[1] ?? '';

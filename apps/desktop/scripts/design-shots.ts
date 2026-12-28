@@ -171,8 +171,22 @@ const looped = (code: string, ms = 0) =>
 add('02-play-strip', looped("a.setView('horizontal');"));
 add('02-play-highway', looped("a.setView('highway');", 1000));
 add('02-play-fretboard', looped('a.updateSettings((s) => { s.display.fretboard = true; });'));
-add('02-play-mix', looped('a.tracksOpen = true;'));
-add('02-play-stats', looped('a.statsOpen = true;', 800));
+/** The side panels, as in play-mix (the bass alone, a little softer) and play-progress; at every size and in light. */
+const panels: [string, string][] = [
+  ['mix', "a.updateTrack(1, { solo: true, volume: 0.9 }); a.updateTrack(2, { volume: 0.8 }); a.openPanel('mix');"],
+  ['stats', "a.openPanel('progress');"],
+];
+for (const [name, code] of panels) {
+  const open = async (page: Page) => {
+    await target(page);
+    await app(page, code);
+    await page.waitForTimeout(800);
+  };
+  add(`02-play-${name}`, then(open));
+  add(`06-light-${name}`, then(open, { options: LIGHT }));
+  add(`07-small-${name}`, then(open, { options: SMALL }));
+  add(`08-phone-${name}`, then(open, { options: PHONE }));
+}
 add('02-play-practice', looped('a.togglePracticeMode();'));
 
 /** Edit on the guitar, three notes in. */
@@ -390,13 +404,13 @@ add(
 );
 
 const BAND_VIEWS: [string, string | null][] = [
-  ['09-band-play', ''],
+  ['09-band-play', "a.shared.rename(a.shared.conn.shared.room, 'Night Ferry');"],
   ['09-band-people', null],
-  ['09-band-notes', 'a.shared.bandOpen = false; a.shared.showNotes();'],
+  ['09-band-notes', 'a.shared.showNotes(a.shared.notes[1].bar); a.noteHere();'],
   // A link of the server's own would be different every time, and the list of links shows real dates.
   [
     '09-band-invite',
-    "a.shared.bandOpen = false; await a.shared.invite(a.shared.conn.shared.id); a.shared.invites = []; a.shared.link = 'https://fretline.villejokinen.fi/#join=demo';",
+    "a.closePanel(); await a.shared.invite(a.shared.conn.shared.id); a.shared.invites = []; a.shared.link = 'https://fretline.villejokinen.fi/#join=demo';",
   ],
 ];
 
@@ -418,6 +432,7 @@ async function bandPictures(): Promise<void> {
       else await app(page, code);
       await save(page, name);
       await page.keyboard.press('Escape');
+      await app(page, 'a.closePanel();');
     } catch (e) {
       fail(name, e);
     }

@@ -6,7 +6,6 @@
   import type { App } from '../../app.svelte.ts';
   import type { SongEntry } from '../../library/library.ts';
   import { agoInWords } from '../../shared/activity.ts';
-  import { ShareError } from '../../shared/client.ts';
   import type { Band } from '../../shared/shared.svelte.ts';
   import Avatar from '../../ui/Avatar.svelte';
   import Button from '../../ui/Button.svelte';
@@ -69,26 +68,8 @@
   async function copyLink() {
     if (copying) return;
     copying = true;
-    try {
-      const link = sh.linkTo(band.room);
-      // Safari lets a page write to the clipboard only as part of the click itself: it gets the promise.
-      if (typeof ClipboardItem === 'function' && navigator.clipboard.write)
-        await navigator.clipboard.write([new ClipboardItem({ 'text/plain': link.then((t) => new Blob([t], { type: 'text/plain' })) })]);
-      else await navigator.clipboard.writeText(await link);
-      app.notify('Invite link copied. It works for a week, for up to 10 people.');
-    } catch {
-      // What the server said, or a clipboard that is closed: the window shows the link to copy by hand.
-      const link = await sh.linkTo(band.room).catch((e: unknown) => {
-        app.notify(e instanceof ShareError ? e.message : String(e));
-        return null;
-      });
-      if (link) {
-        sh.manage(band.base.id);
-        sh.link = link;
-      }
-    } finally {
-      copying = false;
-    }
+    await sh.copyInvite(band.base);
+    copying = false;
   }
 </script>
 

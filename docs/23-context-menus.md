@@ -81,7 +81,7 @@ Rows: Open, Notes (`shared.showNotes`), Invite (`shared.invite`), Copy to my lib
 
 Click-to-seek in view mode is alphaTab's; edit-mode pointer handling is in `ScoreView.onPointerDown` and calls `preventDefault`. Right-click MUST NOT move the playback cursor or extend the selection unexpectedly: it selects the target under the pointer only if it is outside the current selection, and keeps the selection otherwise (standard text-editor behaviour).
 
-**View mode, on a bar (A):** Play from here, Loop this bar, Set loop start here (`setLoopStart`), Set loop end here (`setLoopEnd`), Clear loop (**missing**: no UI to clear a loop, noted in ui-redesign), Add note to bar (shared songs, `NotesDialog`), Edit this bar (enters Edit mode with caret there, **small**).
+**View mode, on a bar (A):** Play from here, Loop this bar, Set loop start here (`setLoopStart`), Set loop end here (`setLoopEnd`), Clear loop (**missing**: no UI to clear a loop, noted in ui-redesign), Add note to bar (shared songs, `BandPanel`), Edit this bar (enters Edit mode with caret there, **small**).
 
 **Edit mode, on a note/beat (A):**
 - Clipboard: Cut, Copy, Paste, Duplicate selection (`Ctrl+X/C/V/D`, palette).
@@ -101,9 +101,9 @@ Gap: technique keys are not in `editCommandFor`'s shift branch (toolbar only), s
 
 Today click loops the section, drag sets a range, and there is no rename or repeat here. Menu: Loop this section (`app.loopSection`), Play section again (`playSectionAgain`), Rename… (`renameSection`), Repeat ▸ 1×–8× (`sectionRepeat`), Duplicate after / as unique (`duplicateSection`), Move left/right (`moveSection`), Remove (`removeSection`, Undo). Edit-only items hidden in view mode. Speed trainer ▸ start on this section (`app.toggleTrainer` with this range, **small gap**).
 
-#### 5. Tracks and mixer (A) — `Tracks.svelte`, `TrackSetupDialog.svelte`
+#### 5. Tracks and mixer (A) — `MixPanel.svelte`, `TrackSetupDialog.svelte`
 
-Rows in the Mix popover and track names in the score gutter: Solo, Mute, Star as my part (Mute me silences it), Show in score, Sound ▸ (tones list), Volume… (no pan exists anywhere; **missing**, not proposed here), Tuning/Capo…, Rename…, Edit this track (when editor is on), Remove track. Solo/mute are digit shortcuts but invisible; the menu shows them.
+Rows in Mix and track names in the score gutter: Solo, Mute, You play this (Mute me silences it), Show in the tab, Sound ▸ (tones list), Volume… (no pan exists anywhere; **missing**, not proposed here), Tuning/Capo…, Rename…, Edit this track (when editor is on), Remove track. Solo/mute are digit shortcuts but invisible; the menu shows them.
 
 #### 6. Takes (A) — `RecordPanel.svelte`, `recording/session.svelte.ts`
 

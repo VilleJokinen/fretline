@@ -158,19 +158,19 @@ test('history: restore how it was shared', async () => {
 test('notes on bars', async () => {
   // Notes on bars: Ville pins one, the bandmate sees its marker, can't edit it, and resolves it.
   await a.getByRole('button', { name: /^Band:/ }).click();
-  await a.getByRole('button', { name: 'Notes', exact: true }).click();
-  const notes = a.locator('dialog[open]');
+  const notes = a.getByRole('complementary');
+  await notes.getByRole('button', { name: 'Add at bar 1' }).click();
   await notes.getByLabel('New note').fill('Palm-mute this bar');
   await notes.getByRole('button', { name: 'Add note' }).click();
   await expect(notes.getByText('Palm-mute this bar')).toBeVisible();
   await a.keyboard.press('Escape');
   await expect(a.locator('.note-mark')).toHaveCount(1);
   await b.locator('.note-mark').click();
-  const theirs = b.locator('dialog[open]');
+  const theirs = b.getByRole('complementary');
   await expect(theirs.getByText('Palm-mute this bar')).toBeVisible();
-  await expect(theirs.getByText('Ville', { exact: true })).toBeVisible();
+  await expect(theirs.getByRole('list', { name: 'Open notes' }).getByText('Ville', { exact: true })).toBeVisible();
   await expect(theirs.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
-  await theirs.getByRole('button', { name: 'Resolve' }).click();
+  await theirs.getByRole('button', { name: 'Done', exact: true }).click();
   await expect(a.locator('.note-mark')).toHaveCount(0);
   await b.keyboard.press('Escape');
 });
@@ -183,16 +183,17 @@ test('presence: who is here, their selection, and what changed lately', async ()
   await shot(b, 'bandmate-selection');
 
   await b.getByRole('button', { name: /^Band: Ville is here/ }).click();
-  const pop = b.getByRole('dialog', { name: 'Band' });
-  const here = pop.getByRole('list', { name: 'Here now' });
+  const pop = b.getByRole('complementary', { name: 'Ville’s band' });
+  const here = pop.getByRole('list', { name: 'Who is here' });
   await expect(here.getByText('Ville', { exact: true })).toBeVisible();
-  await expect(here.getByText(/^editing .*bar 1$/)).toBeVisible();
-  const feed = pop.getByRole('list', { name: 'Recent activity' });
-  await expect(feed.getByText(/edited the song · \d+ changes?/).first()).toBeVisible();
+  await expect(here.getByText(/^Editing .*bar 1$/)).toBeVisible();
+  const feed = pop.getByRole('list', { name: 'Changes' });
+  await expect(feed.getByText(/made \d+ changes?/).first()).toBeVisible();
   await expect(feed.getByText('recorded “Ville solo” on')).toBeVisible();
   await expect(feed.getByText('left a note on bar 1')).toBeVisible();
-  await expect(feed.getByText('resolved a note on bar 1')).toBeVisible();
-  await shot(b, 'band-popover');
+  await expect(feed.getByText('marked a note on bar 1 as done')).toBeVisible();
+  await shot(b, 'band-panel');
+  await pop.evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)).then(() => {}));
   // It fits a narrow window too, and Escape gives the focus back to its button.
   const wide = b.viewportSize()!;
   for (const width of [600, 690, 899, 900]) {
@@ -207,7 +208,12 @@ test('presence: who is here, their selection, and what changed lately', async ()
   await expect(b.getByRole('button', { name: /^Band: / })).toBeFocused();
   await b.keyboard.press('Enter');
   await expect(pop).toBeVisible();
-  await pop.getByRole('button', { name: 'Go to bar 1' }).first().click();
+  // Go there takes you to the bandmate, and the panel stays.
+  await app(b, (x) => x.goToWrittenBar(1));
+  await expect(pop.getByRole('button', { name: 'Add at bar 2' })).toBeVisible();
+  await pop.getByRole('button', { name: 'Go there, to Ville' }).click();
+  await expect(pop.getByRole('button', { name: 'Add at bar 1' })).toBeVisible();
+  await b.keyboard.press('Escape');
   await expect(pop).toHaveCount(0);
   await toPlay(a);
   await expect.poll(() => b.locator('.band-sel').count()).toBe(0);
@@ -309,17 +315,23 @@ test('notes are easy to find: Note on this bar, the band says how many, and the 
   }
   // They open from the band in the top bar, in Play mode too.
   await a.getByRole('button', { name: /^Band: / }).click();
-  await a.getByRole('dialog', { name: 'Band' }).getByRole('button', { name: 'Notes', exact: true }).click();
-  await expect(a.locator('dialog[open]').getByLabel('New note')).toBeVisible();
+  await a
+    .getByRole('complementary')
+    .getByRole('button', { name: /^Add at bar/ })
+    .click();
+  await expect(a.getByRole('complementary').getByLabel('New note')).toBeFocused();
+  // Esc leaves the note, then the panel.
+  await a.keyboard.press('Escape');
+  await expect(a.getByLabel('New note')).toHaveCount(0);
   await a.keyboard.press('Escape');
 
-  // The bandmate right-clicks (here: the menu key) in Edit mode: Note on this bar opens the dialog ready to type.
+  // The bandmate right-clicks (here: the menu key) in Edit mode: Note on this bar opens the panel ready to type.
   await editTrack(b);
   await b.keyboard.press('ContextMenu');
   await expect(b.getByRole('menuitem', { name: /^Note on this bar/ })).toBeVisible();
   await shot(b, 'note-menu');
   await b.getByRole('menuitem', { name: /^Note on this bar/ }).click();
-  const dlg = b.locator('dialog[open]');
+  const dlg = b.getByRole('complementary');
   await expect(dlg.getByLabel('New note')).toBeFocused();
   await b.keyboard.type('New chorus riff here');
   await dlg.getByRole('button', { name: 'Add note' }).click();
@@ -332,7 +344,7 @@ test('notes are easy to find: Note on this bar, the band says how many, and the 
   await expect(a.getByRole('button', { name: /^Band: .*, 1 note open$/ })).toBeVisible();
   await shot(a, 'note-toast');
   await a.getByRole('button', { name: 'Show', exact: true }).click();
-  await expect(a.locator('dialog[open]').getByText('New chorus riff here')).toBeVisible();
+  await expect(a.getByRole('list', { name: 'Open notes' }).getByText('New chorus riff here')).toBeVisible();
   await a.keyboard.press('Escape');
 });
 

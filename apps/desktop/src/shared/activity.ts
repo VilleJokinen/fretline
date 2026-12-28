@@ -14,12 +14,8 @@ export interface ActivityItem {
   key: string;
   at: number;
   who: Who;
-  /** What they did, after their name: "edited the song", "recorded “Take 1” on Guitar". */
+  /** What they did, after their name: "made 5 changes", "recorded “Take 1” on Guitar". */
   what: string;
-  /** Written bar (0-based) to go to, when it is about one. */
-  bar?: number;
-  /** Note text, quoted under the line. */
-  quote?: string;
 }
 
 export interface ActivityInput {
@@ -44,7 +40,7 @@ export function activityOf(i: ActivityInput, limit = 30): ActivityItem[] {
       key: `s${s.from}`,
       at: s.end,
       who: s.agent === 'claude' ? { name: `Claude (for ${who.name})`, color: who.color } : who,
-      what: `edited the song · ${plural(s.batches, 'change')}`,
+      what: `made ${plural(s.batches, 'change')}`,
     });
   }
   for (const t of i.takes) out.push({ key: `t${t.id}`, at: t.at, who: i.who(t.by), what: `recorded “${t.name}” on ${trackName(t.track)}` });
@@ -57,32 +53,19 @@ export function activityOf(i: ActivityInput, limit = 30): ActivityItem[] {
       at: n.at,
       who: n.agent === 'claude' ? { name: `Claude (for ${who.name})`, color: who.color } : who,
       what: `left a note on ${where}`,
-      ...(bar !== undefined ? { bar } : {}),
-      quote: n.text.length > 90 ? `${n.text.slice(0, 88)}…` : n.text,
     });
     if (n.resolved)
       out.push({
         key: `r${n.id}`,
         at: n.resolved.at,
         who: i.who(n.resolved.by),
-        what: `resolved a note on ${where}`,
-        ...(bar !== undefined ? { bar } : {}),
+        what: `marked a note on ${where} as done`,
       });
   }
   return out.sort((a, b) => b.at - a.at).slice(0, limit);
 }
 
-/** "just now", "5 min ago", "3 h ago", "yesterday", "12 Dec". */
-export function ago(at: number, now = Date.now()): string {
-  const s = Math.max(0, Math.round((now - at) / 1000));
-  if (s < 60) return 'just now';
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
-  if (s < 86_400) return `${Math.floor(s / 3600)} h ago`;
-  if (s < 2 * 86_400) return 'yesterday';
-  return new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-}
-
-/** The same as part of a sentence: "just now", "5 minutes ago", "2 hours ago", "yesterday", "on Monday", "last week", "in October". */
+/** When, as part of a sentence: "just now", "5 minutes ago", "2 hours ago", "yesterday", "on Monday", "last week", "in October". */
 export function agoInWords(at: number, now = Date.now()): string {
   const minutes = Math.max(0, Math.floor((now - at) / 60_000));
   if (minutes < 1) return 'just now';

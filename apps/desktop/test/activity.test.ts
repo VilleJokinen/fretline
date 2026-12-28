@@ -1,6 +1,6 @@
-// The band's recent activity in a shared song (BandButton): edits, takes and notes, newest first.
+// The band's recent activity in a shared song (the band's panel): edits, takes and notes, newest first.
 import { describe, expect, test } from 'bun:test';
-import { ago, agoInWords, activityOf, distinctColors } from '../src/shared/activity.ts';
+import { agoInWords, activityOf, distinctColors } from '../src/shared/activity.ts';
 import type { NoteInfo, TakeInfo } from '@fretline/song-core';
 
 const who = (id: string) => ({ name: id === 'me' ? 'You' : id === 'mikko' ? 'Mikko' : 'Someone who left', color: '#123456' });
@@ -21,27 +21,18 @@ describe('activityOf', () => {
       who,
     });
     expect(items.map((i) => `${i.who.name} ${i.what}`)).toEqual([
-      'Mikko resolved a note on a deleted bar',
-      'Mikko edited the song · 3 changes',
+      'Mikko marked a note on a deleted bar as done',
+      'Mikko made 3 changes',
       'You left a note on a deleted bar',
       'Mikko recorded “Take a” on a removed track',
       'Claude (for Mikko) left a note on a deleted bar',
     ]);
-    expect(items.at(-1)!.quote!.length).toBe(89);
   });
 
   test('keeps the newest `limit`', () => {
     const items = activityOf({ song: null, sessions: [], takes: [1, 2, 3, 4].map((n) => take(String(n), n)), notes: [], who }, 2);
     expect(items.map((i) => i.at)).toEqual([4, 3]);
   });
-});
-
-test('ago', () => {
-  const now = 10 * 86_400_000;
-  expect(ago(now - 5_000, now)).toBe('just now');
-  expect(ago(now - 5 * 60_000, now)).toBe('5 min ago');
-  expect(ago(now - 3 * 3_600_000, now)).toBe('3 h ago');
-  expect(ago(now - 30 * 3_600_000, now)).toBe('yesterday');
 });
 
 test('agoInWords goes into a sentence', () => {

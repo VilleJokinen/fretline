@@ -992,7 +992,7 @@ export class RecordSession {
   /** Why Auto-align can't run now, or null. */
   get alignBlocker(): string | null {
     if (this.status !== 'idle') return 'Wait for the recording to finish.';
-    if (this.aligning) return 'Auto-align is running.';
+    if (this.aligning) return 'A take is being lined up.';
     if (!this.app.player || !this.app.timeline) return 'The score is still loading.';
     return null;
   }
@@ -1200,7 +1200,7 @@ export class RecordSession {
       const res = alignOnsets(onsets, expected);
       const matched = `${Math.round(res.confidence * 100)} % of the notes matched`;
       if (!res.ok) {
-        this.message = `Auto-align left ${take.name} as it was. ${res.reason ?? ''}`.trim();
+        this.message = `“Line up with the tab” left ${take.name} as it was. ${res.reason ?? ''}`.trim();
         return;
       }
       // The take may have been nudged while the analysis ran: move it by the shift found.
@@ -1218,9 +1218,9 @@ export class RecordSession {
       this.apply();
       await this.saveTakes(id, file);
       this.alignUndo = { key, id: take.id, before, after };
-      this.message = `Auto-aligned ${take.name}: offset ${fmtMs(before)} → ${fmtMs(after)} (${matched}).`;
+      this.message = `Lined up ${take.name} with the tab: offset ${fmtMs(before)} → ${fmtMs(after)} (${matched}).`;
     } catch (e) {
-      this.message = `Auto-align failed: ${errText(e)}`;
+      this.message = `“Line up with the tab” failed: ${errText(e)}`;
     } finally {
       this.aligning = null;
     }

@@ -38,7 +38,7 @@ Claude (Desktop / Code) ──MCP──▶ fretline-mcp ──files──▶ Fre
 
 **Sounds**
 
-- Each track gets its own sound in the Mix popover (clean, overdrive or distortion guitar, acoustic, nylon, several basses, keys, pads, strings). Song JSON files remember the choice.
+- Each track gets its own sound in Mix (clean, overdrive or distortion guitar, acoustic, nylon, several basses, keys, pads, strings). Song JSON files remember the choice.
 - Settings → Audio can download a fuller sound pack (GeneralUser GS, 31 MB), load your own `.sf2`/`.sf3` SoundFonts, and set the default reverb.
 - Experimental: the SpessaSynth audio engine (Settings → Audio → Experimental). It adds per-track effects, starting with an amp sim on distorted guitars. Off by default; applies after a restart.
 

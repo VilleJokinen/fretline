@@ -10,6 +10,7 @@ export const newSongDialog = () => windows().then((m) => ({ default: m.NewSongDi
 export const navSheet = () => windows().then((m) => ({ default: m.NavSheet }));
 export const stopRecording = () => windows().then((m) => ({ default: m.StopRecording }));
 export const upgradeDialog = () => windows().then((m) => ({ default: m.UpgradeDialog }));
+export const waitWindow = () => windows().then((m) => ({ default: m.WaitWindow }));
 export const shareDialog = () => windows().then((m) => ({ default: m.ShareDialog }));
 export const tagsDialog = () => windows().then((m) => ({ default: m.TagsDialog }));
 export const shortcutHelp = () => windows().then((m) => ({ default: m.ShortcutHelp }));
@@ -18,8 +19,7 @@ export const commandPalette = () => windows().then((m) => ({ default: m.CommandP
 export const contextMenu = () => panels().then((m) => ({ default: m.ContextMenu }));
 export const dockPops = () => panels().then((m) => ({ default: m.DockPops }));
 export const phoneMenu = () => panels().then((m) => ({ default: m.PhoneMenu }));
-export const mixPanel = () => panels().then((m) => ({ default: m.MixPanel }));
-export const bandPanel = () => panels().then((m) => ({ default: m.BandPanel }));
+export const sidePanel = () => panels().then((m) => ({ default: m.SidePanel }));
 export const fretboard = () => panels().then((m) => ({ default: m.Fretboard }));
 export const editToolbar = () => panels().then((m) => ({ default: m.EditToolbar }));
 export const editHint = () => panels().then((m) => ({ default: m.EditHint }));

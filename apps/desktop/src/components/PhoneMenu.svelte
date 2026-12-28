@@ -97,9 +97,9 @@
         </button>
       {/if}
       {#if app.mixer.length}
-        <button class="item" onclick={() => go(() => (app.tracksOpen = true))}><span>Mix</span></button>
+        <button class="item" onclick={() => go(() => app.openPanel('mix'))}><span>Mix</span></button>
       {/if}
-      <button class="item" aria-label="Progress, practice stats" onclick={() => go(() => app.run('stats'))}><span>Progress</span></button>
+      <button class="item" aria-label="Progress, practice stats" onclick={() => go(() => app.openPanel('progress'))}><span>Progress</span></button>
       {#if app.rec}
         <button class="item" onclick={() => go(() => void app.toggleRecording())}>
           <span>{app.rec.status === 'recording' ? 'Stop recording' : 'Record a take'}</span>{#if app.rec.status === 'recording'}<span class="state">Recording</span>{/if}

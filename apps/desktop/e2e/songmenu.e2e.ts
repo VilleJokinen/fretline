@@ -2,6 +2,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { fakeBand } from './fake-band.ts';
 import * as songs from './songs.ts';
 
 const RIFF = fileURLToPath(new URL('../../../packages/fixtures/valid/riff-drop-c-sharp.json', import.meta.url));
@@ -125,4 +126,45 @@ test.describe('on a phone', () => {
     await expect(menu(page)).not.toContainText('Ctrl');
     await expect(menu(page)).not.toContainText('F1');
   });
+});
+
+test.describe('a band’s song that is still connecting', () => {
+  test.beforeEach(async ({ page }) => {
+    await fakeBand(page);
+    // Its server takes the call and says nothing.
+    await page.routeWebSocket(/\/ws/, () => {});
+    await songs.start(page);
+  });
+  const app = (page: Page, what: string) => page.evaluate<any>(`(() => { const a = window.fretline; return ${what}; })()`);
+  const state = (page: Page) => app(page, '[a.current?.title, a.place, a.editing, a.historyOpen, a.songInfoOpen, a.shared.state]');
+
+  for (const [item, title] of [
+    ['History', 'History: Low Ceiling'],
+    ['Song info', 'Song info'],
+  ] as const) {
+    test(`${item} shows that it waits, and does nothing once the user has moved on`, async ({ page }) => {
+      const waiting = page.getByRole('dialog', { name: title });
+      await songs.menu(page, 'Low Ceiling', item);
+      await expect(waiting).toContainText('Connecting to the band');
+      // Closed by the user.
+      await page.keyboard.press('Escape');
+      await expect(waiting).toHaveCount(0);
+      expect(await state(page)).toEqual(['Low Ceiling', 'song', false, false, false, 'connecting']);
+
+      // Gone to the songs, and to another song (as a connected program can) while it waits.
+      const went = ["a.go('songs')", "void a.open(a.entries.find((e) => e.title === 'Paper Boats'))"];
+      for (const [i, go] of went.entries()) {
+        await songs.menu(page, 'Low Ceiling', item);
+        await expect(waiting).toBeVisible();
+        await app(page, `void ${go}`);
+        await expect(waiting).toHaveCount(0);
+        // The wait is over.
+        await expect.poll(() => app(page, 'a.shared.state')).toBe('connecting');
+        await app(page, "void (a.shared.state = 'online')");
+        await page.waitForTimeout(400);
+        expect((await state(page)).slice(0, 5)).toEqual([i ? 'Paper Boats' : 'Low Ceiling', i ? 'song' : 'songs', false, false, false]);
+        await app(page, "void (a.shared.state = 'connecting')");
+      }
+    });
+  }
 });

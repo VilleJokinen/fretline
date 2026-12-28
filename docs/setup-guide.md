@@ -72,7 +72,7 @@ The **Default reverb** slider in the same section is off to start with. Raise it
 
 ### Per-track sounds
 
-Each track also has its own instrument (for example nylon guitar or slap bass) in the **Mix** popover (**X**) while a song is open. You can also ask Claude, for example: "Switch the bass to fretless and turn the reverb up a little."
+Each track also has its own instrument (for example nylon guitar or slap bass) in **Mix** (**X**) while a song is open. You can also ask Claude, for example: "Switch the bass to fretless and turn the reverb up a little."
 
 ## Troubleshooting
 

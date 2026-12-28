@@ -53,7 +53,7 @@ Ranges are stored as **section + bar**, not ticks, so they survive tempo edits a
 
 ### Aggregates (computed on demand)
 
-`get_practice_stats` (MCP) and the in-app stats panel compute:
+`get_practice_stats` (MCP) and the Progress panel compute:
 
 ```jsonc
 {
@@ -81,7 +81,7 @@ Aggregation is linear in log size. Logs are compacted when > 5 MB: old events ar
 - The summary holds per-UTC-day counts (sessions, played time, passes, good/bad per section and bar range, max BPM), each section's clean-BPM milestones (time + BPM each time `maxCleanBpm` rose) and its open run of good passes, so every aggregate above comes out the same after compaction. With `since`, compacted days count whole (day granularity); the raw tail is exact.
 - One fold (`foldStats` in song-core) builds the summary and counts the live log, so the two can't drift apart.
 - The app checks the size returned by each append. Compaction runs in the same write queue as appends: read log + summary, `planCompaction`, then the shell writes the new summary and drops the log's head, both atomically. `summary.through` is the newest event rolled in; the cut is placed so every kept event is newer, and readers skip log lines at or before it. A crash between the two writes therefore double-counts nothing, and the next compaction carries on.
-- Readers (MCP server, stats panel) read the log first, then the summary.
+- Readers (MCP server, Progress) read the log first, then the summary.
 
 ## The feedback loop with Claude
 
@@ -98,9 +98,21 @@ Example: stats say "riff bar 3 falls apart above 140 BPM; bad passes cluster on 
 
 The MCP prompt `from_practice_stats` encodes this flow. The authoring guide ([13](13-authoring-guide.md#exercises)) tells Claude how to build good exercises.
 
+## In the app
+
+The Progress panel (`S`, `ProgressPanel.svelte`) shows, from the top:
+
+- The clean speed of the song against the goal, with *all the way through* only when every part has a clean run.
+- The goal, with *Change*: your own BPM, or back to the song's.
+- The clean speed of each part, in the part's colour. The tooltip says how many passes and how many of them were good; the opened line adds the fastest speed tried and the weak bars. History is kept by the part's name, so two verses share it.
+- One advice: the part that is furthest off, its bars that go wrong most, and how many of the last six passes there stumbled (`lately` in `practice/furthest.ts`). Its button loops those bars and starts the trainer at the speed it says.
+- Sessions, time played, last time, and the passes of this session with where the trainer is.
+
+A demo song keeps no history: *Make it my song* makes a copy that does.
+
 ## Practice goals (M4 stretch)
 
-- Per song: target BPM with a progress bar (`maxCleanBpm / targetTempo`) in the stats panel. The target is the user's own (set in the stats panel, stored as `goalBpm` in the song's `view.json`), else `meta.practice.targetTempo`. Progress uses the **slowest section with a clean run**, since the song is only as fast as its hardest part; per-section progress is listed too. `get_practice_stats` returns the same as `goal: { targetBpm, source: 'user' | 'song', cleanBpm, progress, sections }` (omitted without a target), computed by `goalProgress` in song-core.
+- Per song: a target BPM in Progress, and how close the song is to it (`maxCleanBpm / targetTempo`). The target is the user's own (set in Progress, stored as `goalBpm` in the song's `view.json`), else `meta.practice.targetTempo`. Progress uses the **slowest section with a clean run**, since the song is only as fast as its hardest part; per-section progress is listed too. `get_practice_stats` returns the same as `goal: { targetBpm, source: 'user' | 'song', cleanBpm, progress, sections }` (omitted without a target), computed by `goalProgress` in song-core.
 - The last seven days: minutes per local day, today last (`lastWeek` in song-core, `app.week`; Home shows [this week](07-rendering-and-ui.md#home) from it), counted like the daily goal below and read just after the first paint. Without a daily goal only the logs of songs practised in that time are read.
 - Daily minutes goal (*Set a daily goal* on Home, or Settings → Practice; 0 = off, the default), with today's minutes and a streak shown on Home. Minutes come from `session_end` events across all library songs, counted on the local day the session ended, plus the session in progress. Compacted history only has UTC days and is used as is. The streak counts days in a row that met the goal, ending today, or yesterday while today isn't met yet. No notifications, no nagging.
 

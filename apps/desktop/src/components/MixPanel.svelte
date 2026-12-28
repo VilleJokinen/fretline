@@ -1,25 +1,59 @@
+<!-- The mix: what you hear of each track, how loud, and for the open one also its sound, pan and reverb. -->
 <script lang="ts">
-  // The mix (Tracks.svelte's popover): sound, mute, solo, volume, pan and reverb per track.
-  import type { App } from '../app.svelte.ts';
-  import { TONE_GROUPS, toneLabel, toneOfProgram } from '../player/tones.ts';
   import type { InstrumentName } from '@fretline/song-core';
+  import type { App, MixerTrack } from '../app.svelte.ts';
   import { contextMenu } from '../menus/trigger.ts';
   import { trackMenu } from '../menus/recording.ts';
-  import Eye from '../ui/icons/Eye.svelte';
+  import { partKind } from '../player/parts.ts';
+  import { TONE_GROUPS, toneLabel, toneOfProgram } from '../player/tones.ts';
+  import { keyLabel, type Action } from '../shortcuts/shortcuts.ts';
+  import Button from '../ui/Button.svelte';
+  import Bass from '../ui/icons/Bass.svelte';
+  import CaretDown from '../ui/icons/CaretDown.svelte';
+  import Drums from '../ui/icons/Drums.svelte';
+  import Guitar from '../ui/icons/Guitar.svelte';
+  import PianoKeys from '../ui/icons/PianoKeys.svelte';
   import Star from '../ui/icons/Star.svelte';
-  import X from '../ui/icons/X.svelte';
+  import Select from '../ui/Select.svelte';
+  import Slider from '../ui/Slider.svelte';
+  import Switch from '../ui/Switch.svelte';
+  import Tooltip from '../ui/Tooltip.svelte';
 
-  let { app, onClose }: { app: App; onClose: () => void } = $props();
+  let { app }: { app: App } = $props();
 
-  const mine = $derived(app.mixer.filter((t) => t.mine).map((t) => t.name));
-  const panText = (p: number) => (Math.abs(p) < 0.025 ? 'centre' : `${Math.round(Math.abs(p) * 100)} % ${p < 0 ? 'left' : 'right'}`);
-  const panShort = (p: number) => (Math.abs(p) < 0.025 ? 'C' : `${p < 0 ? 'L' : 'R'}${Math.round(Math.abs(p) * 100)}`);
-  const pct = (v: number) => `${Math.round(v * 100)} %`;
-  const songReverb = $derived(app.reverbAmount);
-  const reverbNote = (i: number) =>
-    app.trackReverbWorks(i)
-      ? ''
-      : ' Playback: synth tracks share one reverb on the standard engine (Settings > Audio > Experimental engine plays it per track). Export uses it.';
+  const ICONS = { guitar: Guitar, bass: Bass, drums: Drums, keys: PianoKeys };
+  const id = $props.id();
+
+  /** The row that was pressed: null for none. Until then your own part is open. */
+  let pressed = $state<number | null | undefined>();
+  const songId = $derived(app.current?.id);
+  $effect(() => {
+    void songId;
+    pressed = undefined;
+  });
+  const openRow = $derived(pressed === undefined ? Math.max(0, app.mixer.findIndex((t) => t.mine)) : pressed);
+
+  /** The open row stays the one it is, also when it stops being your part. */
+  function toggleMine(i: number) {
+    if (pressed === undefined) pressed = openRow;
+    app.updateTrack(i, { mine: !app.mixer[i]!.mine });
+  }
+
+  /** "Take 3", "Joni, take 3" when a take plays instead of the synth. */
+  function takeOf(t: MixerTrack): string | null {
+    const take = app.rec?.replaced.has(t.index) ? app.rec.activeOf(t.index) : null;
+    if (!take) return null;
+    if (!take.by || take.by === app.shared.myId) return take.name;
+    return `${app.shared.who(take.by).name}, ${take.name.replace(/^Take(?= \d)/, 'take')}`;
+  }
+  const silent = (t: MixerTrack) => app.myPartMuted && t.mine;
+
+  const number = (v: number) => String(Math.round(v * 100));
+  const pan = (p: number) => (Math.abs(p) < 0.025 ? 'C' : `${p < 0 ? 'L' : 'R'}${Math.round(Math.abs(p) * 100)}`);
+  const panSaid = (p: number) => (Math.abs(p) < 0.025 ? 'centre' : `${Math.round(Math.abs(p) * 100)} % ${p < 0 ? 'left' : 'right'}`);
+  const EXPORT_ONLY = 'You hear this in an export. While you play, synth tracks share the song’s reverb.';
+  const reverb = $derived(app.reverbAmount);
+  const key = (what: 'solo' | 'mute', i: number) => (i < 8 ? keyLabel(app, `${what}${i + 1}` as Action) : undefined);
 
   // Right-click menu (docs/23): the same commands as the row's buttons.
   const rowMenu = (i: number) => ({
@@ -38,11 +72,11 @@
         isPercussion: t.isPercussion,
         program: t.program,
         pan: t.pan,
-        soloKey: i < 8 ? String(i + 1) : undefined,
-        muteKey: i < 8 ? `Shift+${i + 1}` : undefined,
+        soloKey: key('solo', i),
+        muteKey: key('mute', i),
         toggleSolo: () => app.toggleSolo(i),
         toggleMute: () => app.toggleMute(i),
-        toggleMine: () => app.updateTrack(i, { mine: !t.mine }),
+        toggleMine: () => toggleMine(i),
         toggleShown: () => app.updateTrack(i, { shown: !t.shown }),
         setTone: (tone) => void app.setTone(i, tone),
         centrePan: () => app.updateTrack(i, { pan: 0 }),
@@ -53,337 +87,225 @@
   });
 </script>
 
-<div class="pop float" data-layer role="group" aria-label="Mix">
-  <div class="head">
-    <strong>Mix</strong>
-    <span class="dim">{mine.length ? `You play: ${mine.join(', ')}` : 'Star the part you play'}</span>
-    <button
-      class="ghost close"
-      onclick={onClose}
-      aria-label="Close"><X size={15} /></button
-    >
-  </div>
-  <div class="songmix">
-    <label for="song-reverb">Song reverb</label>
-    <input
-      id="song-reverb"
-      type="range"
-      min="0"
-      max="1"
-      step="0.05"
-      value={songReverb}
-      oninput={(e) => app.setSongReverb(Number(e.currentTarget.value))}
-      aria-valuetext={songReverb === 0 ? 'off' : pct(songReverb)}
-      title="Reverb for this song, saved with it"
-    />
-    <span class="dim val">{songReverb === 0 ? 'off' : pct(songReverb)}</span>
-    {#if app.songReverb !== null}
-      <button class="ghost link" onclick={() => app.setSongReverb(null)} title="Use the default reverb from Settings ({pct(app.settings.audio.reverb)})">Use default</button>
-    {:else}
-      <span class="dim">default from Settings</span>
-    {/if}
-  </div>
-  <div class="grid">
-    <span class="colhead"></span><span class="colhead"></span><span class="colhead"></span><span class="colhead"></span><span class="colhead"></span><span class="colhead"></span>
-    <span class="colhead dim">Volume</span><span class="colhead dim">Pan</span><span class="colhead dim">Reverb</span>
-    {#each app.mixer as t, i (t.index)}
-      <div class="trk" use:contextMenu={rowMenu(i)}>
-      <button
-        class="star ghost"
-        aria-pressed={t.mine}
-        onclick={() => app.updateTrack(i, { mine: !t.mine })}
-        title="My part: Mute me silences it"
-        aria-label="{t.name} is my part"><Star on={t.mine} /></button
-      >
-      <span class="name" class:muted={t.mute || (app.myPartMuted && t.mine)}>
-        <span class="label" title={t.name}>{i < 8 ? `${i + 1} ` : ''}{t.name}</span>
-        {#if app.rec?.replaced.has(t.index)}<span class="take" title="Your recorded take plays instead of the synth">Take</span>{/if}
-      </span>
-      {#if t.isPercussion}
-        <span class="tone dim" title="Drum kit">Drums</span>
-      {:else}
-        {@const preset = toneOfProgram(t.program)}
-        <select
-          class="tone"
-          value={preset ?? 'original'}
-          onchange={(e) => {
-            const v = e.currentTarget.value;
-            if (v !== 'original') void app.setTone(i, v as InstrumentName);
-          }}
-          aria-label="{t.name} sound"
-          title="Sound: {toneLabel(t.program)}"
-        >
-          {#if !preset}<option value="original">{toneLabel(t.program)}</option>{/if}
-          {#each TONE_GROUPS as g (g.label)}
-            <optgroup label={g.label}>
-              {#each g.tones as tone (tone.name)}<option value={tone.name}>{tone.label}</option>{/each}
-            </optgroup>
-          {/each}
-        </select>
-      {/if}
-      <button class="tiny" class:on={t.solo} aria-pressed={t.solo} onclick={() => app.toggleSolo(i)} title="Solo ({i + 1})" aria-label="Solo {t.name}">S</button>
-      <button class="tiny" class:on={t.mute} aria-pressed={t.mute} onclick={() => app.toggleMute(i)} title="Mute (Shift+{i + 1})" aria-label="Mute {t.name}">M</button>
-      <button class="tiny" class:on={t.shown} aria-pressed={t.shown} onclick={() => app.updateTrack(i, { shown: !t.shown })} title="Show in score" aria-label="Show {t.name} in score">
-        <Eye size={15} on={t.shown} />
-      </button>
-      <input
-        class="vol"
-        type="range"
-        min="0"
-        max="1.5"
-        step="0.05"
-        value={t.volume}
-        oninput={(e) => app.updateTrack(i, { volume: Number(e.currentTarget.value) })}
-        aria-label="{t.name} volume"
-        aria-valuetext="{Math.round(t.volume * 100)} %"
-        title="Volume {Math.round(t.volume * 100)} %"
-      />
-      <span class="mini pl" aria-hidden="true">Pan</span>
-      <input
-        class="pan mid"
-        type="range"
-        min="-1"
-        max="1"
-        step="0.05"
-        value={t.pan}
-        oninput={(e) => app.updateTrack(i, { pan: Number(e.currentTarget.value) })}
-        ondblclick={() => app.updateTrack(i, { pan: 0 })}
-        aria-label="{t.name} pan"
-        aria-valuetext={panText(t.pan)}
-        title="Pan {panShort(t.pan)} (double-click: centre)"
-      />
-      <span class="mini rl" aria-hidden="true">Reverb</span>
-      <input
-        class="rev"
-        class:dimmed={!app.trackReverbWorks(t.index)}
-        type="range"
-        min="0"
-        max="1"
-        step="0.05"
-        value={t.reverb}
-        oninput={(e) => app.updateTrack(i, { reverb: Number(e.currentTarget.value) })}
-        aria-label="{t.name} reverb"
-        aria-valuetext={pct(t.reverb)}
-        title="Reverb {pct(t.reverb)} of the song's reverb.{reverbNote(t.index)}"
-      />
+<ul class="mixer">
+  {#each app.mixer as t, i (t.index)}
+    {@const Icon = ICONS[partKind(t, app.editSong ?? app.songData)]}
+    {@const open = openRow === i}
+    {@const take = takeOf(t)}
+    <li class="trk" class:open use:contextMenu={rowMenu(i)}>
+      <div class="r">
+        <button class="ghost name" aria-expanded={open} aria-controls="{id}-{i}" onclick={() => (pressed = open ? null : i)}>
+          <Icon size={20} /><span class="label" title={t.name}>{t.name}</span>
+          {#if !open}<span class="hear">{silent(t) ? 'Mute me is on' : (take ?? 'Synth')}</span><CaretDown size={10} />{/if}
+        </button>
+        {#if open}
+          <button class="ghost mine" aria-pressed={t.mine} aria-label="You play {t.name}" onclick={() => toggleMine(i)}
+            ><Star size={14} on={t.mine} /><span>You play this</span></button
+          >
+        {/if}
       </div>
-    {/each}
+      <div class="r">
+        <Tooltip text="Mute" keys={key('mute', i)}>
+          <button class="small" class:on={t.mute} aria-pressed={t.mute} aria-label="Mute {t.name}" onclick={() => app.toggleMute(i)}>Mute</button>
+        </Tooltip>
+        <Tooltip text="Solo" keys={key('solo', i)}>
+          <button class="small" class:on={t.solo} aria-pressed={t.solo} aria-label="Solo {t.name}" onclick={() => app.toggleSolo(i)}>Solo</button>
+        </Tooltip>
+        <Slider label="{t.name} volume" value={t.volume} max={1.5} step={0.05} normal={1} text={number} onchange={(volume) => app.updateTrack(i, { volume })} />
+      </div>
+      {#if open}
+        <div class="more" id="{id}-{i}">
+          {#if silent(t) || take}<p class="hear">{silent(t) ? 'Silent while Mute me is on' : `You hear ${take}`}</p>{/if}
+          <div class="r">
+            <span class="lb" aria-hidden="true">Sound</span>
+            {#if t.isPercussion}
+              <span class="kit">Drum kit</span>
+            {:else}
+              {@const preset = toneOfProgram(t.program)}
+              <Select
+                aria-label="{t.name} sound"
+                bind:value={() => preset ?? 'original', (v) => void (v !== 'original' && app.setTone(i, v as InstrumentName))}
+              >
+                {#if !preset}<option value="original">{toneLabel(t.program)}</option>{/if}
+                {#each TONE_GROUPS as g (g.label)}
+                  <optgroup label={g.label}>
+                    {#each g.tones as tone (tone.name)}<option value={tone.name}>{tone.label}</option>{/each}
+                  </optgroup>
+                {/each}
+              </Select>
+            {/if}
+          </div>
+          <div class="r">
+            <span class="lb" aria-hidden="true">Pan</span>
+            <Slider label="{t.name} pan" value={t.pan} min={-1} max={1} step={0.05} normal={0} mid text={pan} said={panSaid} onchange={(p) => app.updateTrack(i, { pan: p })} />
+          </div>
+          <div class="r">
+            <span class="lb" aria-hidden="true">Reverb</span>
+            <Slider label="{t.name} reverb" value={t.reverb} max={1} step={0.05} text={number} title={app.trackReverbWorks(t.index) ? undefined : EXPORT_ONLY} onchange={(r) => app.updateTrack(i, { reverb: r })} />
+          </div>
+          <Switch checked={t.shown} aria-label="Show {t.name} in the tab" onchange={(shown) => app.updateTrack(i, { shown })}><span class="lb">Show in the tab</span></Switch>
+        </div>
+      {/if}
+    </li>
+  {/each}
+</ul>
+<div class="song">
+  <div class="r">
+    <span class="lb" aria-hidden="true">Song reverb</span>
+    <Slider label="Song reverb" value={reverb} max={1} step={0.05} text={number} onchange={(v) => app.setSongReverb(v)} />
   </div>
-  <p class="dim foot">The star marks your part; Mute me silences it. 1–8 solo, Shift+1–8 mute. Sound, pan and reverb are kept with the song.</p>
+  {#if app.songReverb !== null}
+    <Button kind="plain" size="small" class="default" aria-label="Use the default reverb, {number(app.settings.audio.reverb)}" onclick={() => app.setSongReverb(null)}>Use default</Button>
+  {/if}
+  <p>Saved with the song.{#if app.current?.source === 'shared'}{' '}Your bandmates keep their own mix.{/if}</p>
 </div>
 
 <style>
-  /* The badge sits beside the name, not inside it: a long name shrinks, the badge never clips. */
-  .take {
-    flex: none;
-    padding: 1px 6px;
-    border-radius: 4px;
-    font-size: 12px;
-    line-height: 14px;
-    white-space: nowrap;
-    background: var(--key2);
+  .mixer {
+    margin: 0;
+    padding: 0;
+    list-style: none;
   }
-  .pop {
-    position: absolute;
-    right: 0;
-    bottom: calc(100% + 8px);
-    z-index: 25;
-    width: 640px;
-    max-width: calc(100vw - 24px);
-    box-sizing: border-box;
-    padding: 10px;
+  .trk {
+    margin-bottom: 8px;
+    padding: 10px 12px;
+    border-radius: 12px;
   }
-  .head {
+  .open {
+    --under: var(--key);
+    padding: 12px;
+    background: var(--key);
+  }
+  .r {
     display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: 8px;
-    padding: 2px 4px 8px;
-  }
-  .dim {
-    font-size: 12px;
-    color: var(--dim);
-  }
-  .grid {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) 128px auto auto auto 72px 56px 56px;
-    gap: 6px;
     align-items: center;
-    max-height: 50vh;
-    /* Room for the focus ring at its edges. */
-    margin: -5px;
-    padding: 5px;
-    overflow-x: hidden;
-    overflow-y: auto;
+    gap: 8px;
+  }
+  .r + .r,
+  .r + .more,
+  .more > :global(* + *) {
+    margin-top: 11px;
+  }
+  .r > :global(.slider) {
+    flex: 1;
+    gap: 8px;
+  }
+  .r :global(.slider .number) {
+    width: 34px;
+    min-width: 34px;
+    font-size: 13px;
+    text-align: right;
+  }
+  .r > :global(.field) {
+    flex: 1;
+  }
+  .r :global(select) {
+    height: 34px;
+    background-color: var(--page);
   }
   .name {
     display: flex;
+    flex: 1;
     align-items: center;
-    gap: 6px;
+    gap: 9px;
     min-width: 0;
+    /* The whole head is the button; its text stands where the row's does. */
+    margin: -5px -7px;
+    padding: 4px 6px;
+    font-size: 15px;
+    line-height: 20px;
   }
-  .name .label {
+  .name:hover:not(:disabled) {
+    background: none;
+  }
+  .name :global(.icon) {
+    flex: none;
+  }
+  .label {
+    flex: 1;
     min-width: 0;
     overflow: hidden;
-    white-space: nowrap;
+    color: var(--ink);
+    font-weight: 700;
+    text-align: left;
     text-overflow: ellipsis;
-  }
-  .name.muted .label {
-    color: var(--dim);
-    text-decoration: line-through;
-  }
-  .tone {
-    width: 128px;
-    min-width: 0;
-    height: 26px;
-    font-size: 12px;
-  }
-  span.tone {
-    display: flex;
-    align-items: center;
-    padding-left: 6px;
-  }
-  .star {
-    padding: 0 4px;
-  }
-  .tiny {
-    width: 28px;
-    height: 26px;
-    padding: 0;
-    display: grid;
-    place-items: center;
-    font-size: 12px;
-  }
-  input[type='range'] {
-    width: 100%;
-    min-width: 0;
-    margin: 0;
-  }
-  input.dimmed {
-    opacity: 0.5;
-  }
-  .colhead {
-    font-size: 12px;
-    text-align: center;
-  }
-  .mini {
-    display: none;
-    font-size: 12px;
-    color: var(--dim);
-  }
-  .songmix label {
     white-space: nowrap;
   }
-  .songmix {
+  .name :global(.icon:first-child) {
+    color: var(--ink);
+  }
+  .hear {
+    margin: 0;
+    color: var(--dim);
+    font-size: 12.5px;
+  }
+  .name .hear {
+    max-width: 55%;
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .name :global(.icon:last-child) {
+    margin-left: -4px;
+  }
+  .mine {
     display: flex;
+    flex: none;
     align-items: center;
-    gap: 8px;
-    padding: 0 4px 8px;
+    gap: 5px;
+    margin: -5px -7px -5px 0;
+    padding: 4px 6px;
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+  .mine:hover:not(:disabled) {
+    background: var(--key2);
+  }
+  .small {
+    height: 30px;
+    padding: 0 9px;
+    border-radius: 8px;
     font-size: 13px;
   }
-  .songmix input {
-    width: 140px;
+  .open .small {
+    background: var(--page);
   }
-  .songmix .val {
-    min-width: 3.5em;
+  .open .small:hover {
+    background: var(--key2);
   }
-  .link {
-    padding: 0 4px;
-    font-size: 12px;
-    text-decoration: underline;
+  .small.on,
+  .open .small.on {
+    background: var(--ink);
+    color: var(--on-ink);
   }
-  .foot {
-    margin: 8px 4px 0;
+  .lb {
+    flex: none;
+    width: 52px;
+    color: var(--dim);
+    font-size: 13px;
   }
-.trk {
-    display: contents;
+  .more :global(label .lb) {
+    width: auto;
   }
-  .close {
-    display: none;
+  .kit {
+    font-size: 14px;
   }
-  /* Narrow or touch: a sheet at the bottom of the screen instead of a popover on the button. */
-  @media (max-width: 1099px), (pointer: coarse) {
-    .pop {
-      position: fixed;
-      left: 8px;
-      right: 8px;
-      bottom: 8px;
-      width: auto;
-      max-width: 640px;
-      max-height: calc(100dvh - 16px);
-      margin: 0 auto;
-      overflow-y: auto;
-    }
-    .head {
-      align-items: center;
-    }
-    .close {
-      display: block;
-    }
-    .grid {
-      max-height: none;
-      grid-template-columns: auto minmax(0, 1fr) 128px auto auto auto minmax(56px, 88px) minmax(48px, 64px) minmax(48px, 64px);
-    }
+  .song {
+    margin: 10px 12px 0;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
   }
-  /* Two lines per track: name and buttons, then sound and volume. */
-  @media (max-width: 599px) {
-    .grid {
-      display: block;
-    }
-    .trk {
-      display: grid;
-      grid-template-columns: auto repeat(2, minmax(0, 1fr)) auto auto auto;
-      grid-template-areas:
-        'star name name solo mute show'
-        'tone tone tone vol vol vol'
-        'pl pan pan rl rev rev';
-      gap: 6px;
-      align-items: center;
-      padding: 6px 0;
-      border-top: 1px solid var(--line);
-    }
-    .star {
-      grid-area: star;
-    }
-    .name {
-      grid-area: name;
-    }
-    .tone {
-      grid-area: tone;
-      width: 100%;
-    }
-    .vol {
-      grid-area: vol;
-    }
-    .pan {
-      grid-area: pan;
-    }
-    .rev {
-      grid-area: rev;
-    }
-    .colhead {
-      display: none;
-    }
-    .mini {
-      display: block;
-    }
-    .pl {
-      grid-area: pl;
-    }
-    .rl {
-      grid-area: rl;
-    }
-    .tiny:nth-of-type(2) {
-      grid-area: solo;
-    }
-    .tiny:nth-of-type(3) {
-      grid-area: mute;
-    }
-    .tiny:nth-of-type(4) {
-      grid-area: show;
-    }
-    .foot {
-      display: none;
-    }
+  .song .lb {
+    width: 92px;
+  }
+  .song > :global(.default) {
+    display: flex;
+    margin: 6px -9px 0 auto;
+  }
+  .song p {
+    margin: 12px 0 0;
+    color: var(--dim);
+    font-size: 13px;
   }
 </style>
