@@ -10,6 +10,7 @@ export const newSongDialog = () => windows().then((m) => ({ default: m.NewSongDi
 export const navSheet = () => windows().then((m) => ({ default: m.NavSheet }));
 export const stopRecording = () => windows().then((m) => ({ default: m.StopRecording }));
 export const upgradeDialog = () => windows().then((m) => ({ default: m.UpgradeDialog }));
+export const waitWindow = () => windows().then((m) => ({ default: m.WaitWindow }));
 export const shareDialog = () => windows().then((m) => ({ default: m.ShareDialog }));
 export const tagsDialog = () => windows().then((m) => ({ default: m.TagsDialog }));
 export const shortcutHelp = () => windows().then((m) => ({ default: m.ShortcutHelp }));

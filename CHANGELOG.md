@@ -106,6 +106,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Fixed
 
+- History, Song info and Tracks and tuning of a band’s song wait for the band’s connection in a window that says so. Close it, or go elsewhere, and nothing opens later on its own.
 - Record works when Tracks was opened while the song was still loading, or when the next song has fewer tracks. It had no track to record on and did nothing until you picked one. While a song is still loading, Record says so.
 - During a count-in the tab, the map and the time wait where the song starts. They ran ahead and jumped back.
 - A damaged or oversized shared take is refused with a message instead of using up the computer’s memory.

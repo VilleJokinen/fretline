@@ -19,9 +19,7 @@ export function libraryMenuHost(app: App, startRename: (e: SongEntry) => void, h
     showHistory:
       app.library.history && app.library.readRevision
         ? async (e) => {
-            if (!(await app.goToSong(e))) return;
-            await app.shared.settled();
-            await app.openHistory();
+            if (await app.goToSongFor(e, `History: ${e.title}`)) await app.openHistory();
           }
         : undefined,
     copyOwn: app.library.saveSong ? (e) => app.copySong(e) : undefined,

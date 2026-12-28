@@ -669,6 +669,7 @@ export class App {
       if (this.mode === 'tracks') void this.rec?.setOpen(false);
       this.contextMenu.close(false);
       this.dockPop = null;
+      this.waitingFor = null;
       this.editMenuAsked = this.tracksOpen = this.statsOpen = this.takesOpen = this.shared.bandOpen = false;
       if (this.toast && this.toast === this.yieldingToast) this.dismissToast();
     }
@@ -729,10 +730,30 @@ export class App {
     else await this.open(entry);
   }
 
-  /** The same, and whether the song is there now. */
+  /** The same, and whether the user is in the song now: not when they went elsewhere while it opened. */
   async goToSong(entry: SongEntry): Promise<boolean> {
     await this.openSong(entry);
-    return this.current?.id === entry.id && !this.loadError;
+    return this.isIn(entry);
+  }
+  private isIn(entry: SongEntry): boolean {
+    return this.place === 'song' && this.current?.id === entry.id && !this.loadError;
+  }
+
+  /** The window that opens once the band's server answers (WaitWindow.svelte): its title. */
+  waitingFor = $state.raw<{ title: string } | null>(null);
+
+  /**
+   * Go to a song for a window about it, and wait for a band's song to be connected. False when the user has moved on
+   * meanwhile: closed what they waited for, asked for another window, or left the song.
+   */
+  async goToSongFor(entry: SongEntry, title: string): Promise<boolean> {
+    if (!(await this.goToSong(entry))) return false;
+    const wait = { title };
+    this.waitingFor = wait;
+    await this.shared.settled();
+    const here = this.waitingFor === wait && this.isIn(entry);
+    if (this.waitingFor === wait) this.waitingFor = null;
+    return here;
   }
 
   /** Songs can be changed here: the editor is on, and there is a place to save. */
@@ -743,9 +764,7 @@ export class App {
   /** Song info, or Tracks and tuning, of any song that can be edited. They belong to Edit: from Play it goes there for as long as the window is open. */
   async openSongWindow(which: 'info' | 'tracks', entry = this.current): Promise<void> {
     if (!entry) return;
-    if (!(await this.goToSong(entry))) return;
-    await this.shared.settled();
-    if (this.current?.id !== entry.id) return;
+    if (!(await this.goToSongFor(entry, which === 'info' ? 'Song info' : 'Tracks and tuning'))) return;
     if (!this.editing) {
       const why = this.editBlocker;
       if (why) return this.notify(why);
@@ -1540,6 +1559,7 @@ export class App {
   async open(entry: SongEntry, show = true): Promise<void> {
     const seq = ++this.openSeq;
     this.opening = entry.id;
+    this.waitingFor = null;
     if (show) this.showSong();
     await this.playerReady;
     const p = this.player;
@@ -1899,14 +1919,19 @@ export class App {
   async openHistory(): Promise<void> {
     this.cloudBackup.schedule();
     const cur = this.current;
+    const { place } = this;
+    // Reading it takes a moment: not when the user has gone elsewhere since.
+    const here = () => this.current?.id === cur?.id && this.place === place;
     if (cur?.source === 'shared') {
       if (!this.canShowHistory) return this.notify('A shared song’s history needs a connection.');
-      if (await this.shared.loadHistory()) this.historyOpen = true;
+      if ((await this.shared.loadHistory()) && here()) this.historyOpen = true;
       return;
     }
     if (!cur || !this.canShowHistory) return this.notify(`Only your library’s ${PRODUCT_NAME} songs (Song JSON) keep a history.`);
     await this.flushSave();
-    this.revisions = await this.library.history!(cur.id);
+    const revisions = await this.library.history!(cur.id);
+    if (!here()) return;
+    this.revisions = revisions;
     this.historyOpen = true;
   }
 
@@ -3717,7 +3742,6 @@ export class App {
 
   // ── Edit mode (tab editor preview) ───────────────────────────────────────
 
-  /** Why the open song can't be edited, or null when it can. */
   /** Why a song can't be edited now, in a few words for the end of a menu's row. */
   whyNotEdit(entry = this.current): string | undefined {
     if (this.smallScreen) return 'needs a larger screen';
@@ -3729,6 +3753,7 @@ export class App {
     return entry.source === 'builtin' && !this.library.saveSong ? 'demos can’t be edited here' : 'the song isn’t loaded';
   }
 
+  /** Why the open song can't be edited, or null when it can. */
   get editBlocker(): string | null {
     if (this.smallScreen) return SMALL_SCREEN_EDIT;
     const cur = this.current;

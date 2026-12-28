@@ -9,7 +9,7 @@ describe('recording messages', () => {
       'Exported Take 2.',
       'Fetching Take 1…',
       'Offset set to +12 ms for new takes (spread 0.4 ms).',
-      'Auto-aligned Take 1: offset 0 ms → −14 ms (22 of 24 notes).',
+      'Lined up Take 1 with the tab: offset 0 ms → −14 ms (22 of 24 notes).',
       'Reconnected to Focusrite.',
     ])
       expect([m, isProblem(m)]).toEqual([m, false]);
