@@ -21,6 +21,13 @@ async function open(page: Page, width = 1440, height = 900) {
   await expect.poll(() => app(page, "a.current?.title === 'Harbour Lights' && !!a.score && !a.rendering")).toBe(true);
   await app(page, 'void (a.dismissToast(), a.updateSettings((s) => (s.display.practiceHint = false)))');
 }
+/** From the search, as Edit's dock has no button for it. */
+async function searchMix(page: Page) {
+  await page.keyboard.press('Control+k');
+  await page.getByRole('combobox', { name: 'Search' }).fill('mix');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog', { name: 'Command palette' })).toHaveCount(0);
+}
 const box = async (page: Page, css: string) => (await page.locator(css).boundingBox())!;
 
 test('one place: a panel makes room beside the tab, another takes its place, and closing gives the room back', async ({ page }) => {
@@ -233,9 +240,10 @@ test('1024 x 640: the panel lies on top in every view, and Input… and the pane
     if (mode === 'edit') await editTrack(page);
     else await page.getByRole('tab', { name: 'Tracks', exact: true }).click();
     await expect.poll(() => app(page, 'a.mode')).toBe(mode);
-    await mix.click();
+    const press = () => (mode === 'edit' ? searchMix(page) : mix.click());
+    await press();
     await expect.poll(onTop).toBe(true);
-    await mix.click();
+    await press();
   }
   await page.getByRole('button', { name: 'Input…' }).click();
   await expect(page.getByRole('dialog', { name: 'Recording input' })).toBeVisible();
@@ -324,7 +332,8 @@ test('Esc closes the panel in Edit and Tracks too, after what is selected and ne
   await open(page);
   await editTrack(page);
   await expect.poll(() => app(page, 'a.editing')).toBe(true);
-  await page.getByRole('button', { name: 'Mix', exact: true }).click();
+  await searchMix(page);
+  await expect(panel(page, 'Mix')).toBeVisible();
   await page.locator('#score').focus();
   await page.keyboard.press('Shift+ArrowRight');
   await expect.poll(() => app(page, '!!a.editSelection')).toBe(true);

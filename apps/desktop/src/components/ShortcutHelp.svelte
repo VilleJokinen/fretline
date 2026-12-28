@@ -1,8 +1,7 @@
 <script lang="ts">
   import type { App } from '../app.svelte.ts';
-  import { ACTION_GROUPS, ACTION_LABELS, bindingLabel, DEFAULT_SHORTCUTS, type Action } from '../shortcuts/shortcuts.ts';
+  import { ACTION_GROUPS, ACTION_LABELS, bindingLabel, DEFAULT_SHORTCUTS, EDIT_PASSTHROUGH, type Action } from '../shortcuts/shortcuts.ts';
   import { EDIT_HELP } from '../editor/help.ts';
-  import { EDIT_PASSTHROUGH } from '../app.svelte.ts';
   import Button from '../ui/Button.svelte';
   import Window from '../ui/Window.svelte';
 

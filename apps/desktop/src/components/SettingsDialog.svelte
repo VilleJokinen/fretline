@@ -440,7 +440,7 @@
           'Key hints on a new song',
           app.settings.display.editorHint,
           (v) => app.updateSettings((s) => (s.display.editorHint = v)),
-          'Shows the main editor keys above a song that has no notes yet.',
+          'Shows how to begin on the tab of a song that has no notes yet.',
         )}
         <h4>Experimental</h4>
         {@render toggle(

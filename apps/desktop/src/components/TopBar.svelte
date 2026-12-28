@@ -7,6 +7,8 @@
   import { focusScore, nameField } from '../platform/focus.ts';
   import type { App } from '../app.svelte.ts';
   import BandButton from './BandButton.svelte';
+  import Lazy from './Lazy.svelte';
+  import { saveState } from './onDemand.ts';
   import { menuButton, openFrom } from '../menus/contextMenu.svelte.ts';
   import type { MenuBuild } from '../menus/menu.ts';
   import { myPart, partKind, tuningOf } from '../player/parts.ts';
@@ -18,7 +20,6 @@
   import Bass from '../ui/icons/Bass.svelte';
   import CaretDown from '../ui/icons/CaretDown.svelte';
   import CaretLeft from '../ui/icons/CaretLeft.svelte';
-  import Check from '../ui/icons/Check.svelte';
   import DotsThreeVertical from '../ui/icons/DotsThreeVertical.svelte';
   import Drums from '../ui/icons/Drums.svelte';
   import Guitar from '../ui/icons/Guitar.svelte';
@@ -79,13 +80,8 @@
   const songItems: MenuBuild = (m) => (app.current ? m.songMenu(m.libraryMenuHost(app, () => (draft = title)), app.current) : []);
   const shareItems: MenuBuild = (m) => (app.current ? m.shareMenu(m.libraryMenuHost(app, () => {}), app.current) : []);
 
-  const SAVE_TEXT = { saved: 'Saved', pending: 'Unsaved', saving: 'Saving', failed: 'Not saved' } as const;
-  /** While editing, and as long as something isn't saved. In a band what you write goes out live. */
-  const saved = $derived.by(() => {
-    if (!app.editing && app.saveStatus === 'saved') return null;
-    if (app.current?.source === 'shared') return app.shared.state === 'online' ? 'Live' : 'Offline';
-    return SAVE_TEXT[app.saveStatus];
-  });
+  /** While editing, and as long as something isn't saved. */
+  const saved = $derived(app.editing || app.saveStatus !== 'saved');
 </script>
 
 <header class="topbar">
@@ -119,15 +115,14 @@
       </button>
     </h1>
   {/if}
-  {#if part && !phone}
-    <button class={['part', { editing: app.editing }]} aria-label="{part.name}{part.tuning && `, ${part.tuning}`}: the part you play" {@attach menuButton(app.contextMenu, 'You play', (m) => m.partItems(app))}>
+  <!-- In Edit the tab says and changes the track, and what you play stays as it was. -->
+  {#if part && !phone && !app.editing}
+    <button class="part" aria-label="{part.name}{part.tuning && `, ${part.tuning}`}: the part you play" {@attach menuButton(app.contextMenu, 'You play', (m) => m.partItems(app))}>
       <part.icon size={17} /><span class="track">{part.name}</span>{#if part.tuning}<span class="tuning">{part.tuning}</span>{/if}<CaretDown size={10} />
     </button>
   {/if}
   <div class="spacer"></div>
-  {#if saved && !phone}
-    <span class="saved" class:failed={saved === 'Not saved'} class:quiet={saved !== 'Not saved' && saved !== 'Offline'}>{#if saved === 'Saved'}<Check size={15} />{/if}{saved}</span>
-  {/if}
+  <Lazy when={saved && !phone} soon load={saveState} props={{ app }} />
   <IconButton icon={MagnifyingGlass} label="Search" keys={phone ? undefined : keyLabel(app, 'palette')} onclick={() => (app.paletteOpen = true)} />
   {#if phone}
     <button class="ghost more" onclick={onMore} aria-label={askGrade ? 'More: grade the last pass' : recording ? 'More: recording' : 'More'}>
@@ -254,16 +249,6 @@
   .topbar > .spacer {
     flex: 1;
   }
-  .saved {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin-right: 6px;
-    color: var(--dim);
-  }
-  .saved.failed {
-    color: var(--danger);
-  }
   .modes {
     margin-left: 8px;
   }
@@ -379,20 +364,14 @@
     .name {
       padding: 0 5px;
     }
-    /* The Edit tab says the track. */
-    .topbar > .part.editing {
-      display: none;
-    }
     .edit .which {
       max-width: 80px;
     }
   }
-  /* The title keeps the room: that all is well, the artist and the track's name give way. The tab still says the name. */
+  /* The title keeps the room: the artist and the name of the part you play give way. */
   @media (max-width: 767px) {
-    .saved.quiet,
     h1 .artist,
-    .track,
-    .edit .which {
+    .track {
       display: none;
     }
     .topbar > .part {

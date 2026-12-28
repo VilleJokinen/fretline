@@ -21,6 +21,8 @@ export const dockPops = () => panels().then((m) => ({ default: m.DockPops }));
 export const phoneMenu = () => panels().then((m) => ({ default: m.PhoneMenu }));
 export const sidePanel = () => panels().then((m) => ({ default: m.SidePanel }));
 export const fretboard = () => panels().then((m) => ({ default: m.Fretboard }));
+export const editDock = () => panels().then((m) => ({ default: m.EditDock }));
+export const saveState = () => panels().then((m) => ({ default: m.SaveState }));
 export const editToolbar = () => panels().then((m) => ({ default: m.EditToolbar }));
 export const editHint = () => panels().then((m) => ({ default: m.EditHint }));
 export const notices = () => panels().then((m) => ({ default: m.Notices }));

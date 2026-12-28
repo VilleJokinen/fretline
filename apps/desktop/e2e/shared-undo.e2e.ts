@@ -13,6 +13,7 @@ const EMAIL = `twodevices-${Date.now().toString(36)}@example.test`;
 const TITLE = 'Two Devices E2E';
 
 test.skip(!SYNC_E2E, 'needs the local sync server: E2E_SYNC=1');
+test.describe.configure({ mode: 'serial' });
 
 let desk: Page;
 let laptop: Page;
@@ -89,4 +90,31 @@ test('undo and redo leave what the other device changed', async ({ browser }) =>
   await expect.poll(() => app(desk, (a) => a.shared.conn.unsent.length)).toBe(0);
   expect(await fret(desk)).toBe(9);
   expect(await fret(laptop)).toBe(9);
+});
+
+test('what is typed in the details goes to its bar when the other device moves it, or nowhere when it deletes it', async () => {
+  const bars = (p: Page) => app<number>(p, (a) => a.songData.sections[0].bars.length);
+  const chords = (p: Page) =>
+    app<(string | null)[]>(p, (a) => a.songData.sections[0].bars.map((b: any) => b.tracks?.gtr?.beats?.[0]?.chord ?? null));
+  const start = await bars(desk);
+  await expect.poll(() => bars(laptop)).toBe(start);
+  const details = desk.getByRole('complementary', { name: 'Details' });
+  await expect(details).toBeVisible();
+  const chord = details.getByLabel('Chord');
+  await chord.fill('Am');
+  await laptop.locator('#score').focus();
+  await laptop.keyboard.press('Control+Insert');
+  await expect.poll(() => bars(desk)).toBe(start + 1);
+  await expect(chord).toHaveValue('Am');
+  await chord.press('Enter');
+  await expect.poll(() => chords(laptop)).toEqual([null, 'Am', ...Array(start - 1).fill(null)]);
+
+  // The laptop's caret is on the new bar: the one after it is the desk's.
+  await chord.fill('Bm');
+  await laptop.keyboard.press('Control+ArrowRight');
+  await laptop.keyboard.press('Control+Delete');
+  await expect.poll(() => bars(desk)).toBe(start);
+  await chord.press('Enter');
+  await expect(desk.getByText('no longer in the song, so nothing was changed')).toBeVisible();
+  expect(await chords(desk)).toEqual(Array(start).fill(null));
 });

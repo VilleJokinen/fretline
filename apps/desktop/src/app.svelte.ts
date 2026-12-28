@@ -1,4 +1,4 @@
-import { focusIfLost, keyIsFields, pressesControl, sidePanel } from './platform/focus.ts';
+import { endField, focusIfLost, focusScore, halfTyped, heldByKeys, keyIsFields, pressesControl, sidePanel } from './platform/focus.ts';
 /**
  * Application controller: owns settings, library, the player and transport
  * state. Svelte components read the reactive fields and call methods.
@@ -11,7 +11,7 @@ import { ContextMenuState } from './menus/contextMenu.svelte.ts';
 import type { EditMenuHost } from './menus/edit.ts';
 import type { MenuBuild } from './menus/menu.ts';
 import { setFullscreen } from './platform/fullscreen.ts';
-import { SMALL_SCREEN_EDIT } from './platform/screen.ts';
+import { NARROW_WIDTH, SMALL_SCREEN_EDIT } from './platform/screen.ts';
 import {
   aggregateStats,
   dailyGoal,
@@ -37,6 +37,7 @@ import {
   locate,
   rowCount,
   DRUM_LANES,
+  type DrumPiece,
   DRUM_LANE_NAMES,
   keyAt,
   parsePitch,
@@ -75,7 +76,8 @@ import { planFile, PRO_GATING_ENABLED, proLocked, type ProFeature } from './acco
 import { parseInvite, type ConnectionState } from './shared/client.ts';
 import { EditorSession, songIsEmpty } from './editor/editor.ts';
 import type { HarmonizeRequest } from './editor/harmonize.ts';
-import { editCommandFor, type EditCommand } from './editor/keys.ts';
+import { editCommandFor, writes, type EditCommand } from './editor/keys.ts';
+import { placeNow, type EditPlace, type PlaceScope } from './editor/place.ts';
 import type { EditRun } from './editor/help.ts';
 import type { RemovedNote } from './editor/removed.ts';
 import { checkImport, songTooLarge } from './library/importCheck.ts';
@@ -158,7 +160,7 @@ import {
   type SharedNoteCommand,
 } from './runtime/runtime.ts';
 import { runUpdate, shouldOffer, type UpdateBridge, type UpdateInfo, type UpdateProgress } from './runtime/updates.ts';
-import { actionFor, buildKeymap, type Action, type Keymap } from './shortcuts/shortcuts.ts';
+import { actionFor, buildKeymap, EDIT_PASSTHROUGH, type Action, type Keymap } from './shortcuts/shortcuts.ts';
 import { partColors } from './theme/partColor.ts';
 import { applyThemeCss, fontReady, rememberThemeChoice, resolveTheme } from './theme/theme.ts';
 import { trainerConfig, type SongPractice } from './practice/config.ts';
@@ -260,7 +262,7 @@ const SHARED_MIDI_DELAY_MS = 1500;
 /** An edited song as alphaTex. The editor has expanded its bars already. */
 const editTex = (song: Song): string => toAlphaTex(song, writtenBars(song)).tex;
 /** Editor commands after which the beat under the caret is played (Settings → Hear notes as you type them). */
-const HEAR_AFTER = new Set<EditCommand['kind']>(['digit', 'dead', 'fretAt', 'transpose', 'moveString']);
+const HEAR_AFTER = new Set<EditCommand['kind']>(['digit', 'dead', 'fretAt', 'drumAt', 'transpose', 'moveString']);
 
 /** The same tracks in the same order: the mixer and the score agree on which is which. */
 const sameTracks = (song: Song, tracks: Song['tracks']): boolean =>
@@ -343,7 +345,7 @@ export class App {
   private editor: EditorSession | null = null;
   /** The editor left for Play or Tracks: coming back to the same song resumes it (caret, undo). */
   private parkedEditor: { songId: string; ed: EditorSession } | null = null;
-  /** Edit plays only the edited track (the toolbar's "Only this track"); otherwise the whole mix. */
+  /** Edit plays only the edited track ("Solo track" in the dock); otherwise the whole mix. */
   editOnlyTrack = $state(false);
   /** New song dialog (tab editor preview). */
   newSongOpen = $state(false);
@@ -357,8 +359,6 @@ export class App {
   editPen = $state<{ d: number; dots: number }>({ d: 4, dots: 0 });
   /** Insert mode (Shift+Insert): typing on a note inserts a beat. Off: overwrite. */
   editInsert = $state(false);
-  /** The beat inspector row under the edit toolbar (Enter). */
-  inspectorOpen = $state(false);
   /** The bend picker under the toolbar's Bend button (Shift+B). */
   bendPickerOpen = $state(false);
   /** The Tracks dialog of the editor (add, remove, retune, switch track). */
@@ -368,8 +368,6 @@ export class App {
   contextMenu = new ContextMenuState();
   /** The Harmonize dialog (docs/21). */
   harmonizeOpen = $state(false);
-  /** The "Keep / Undo" strip after a harmony: shown while the song is still the one the harmony made. */
-  harmonizeStrip = $state.raw<{ song: Song; text: string } | null>(null);
   /** The song warnings list (from the status line). */
   diagnosticsOpen = $state(false);
   /** Autosave state for the edit status line. */
@@ -453,6 +451,8 @@ export class App {
 
   /** The side panel that is open, if any: the one place that says so (docs/07). Only on a song, and not in Focus. */
   panel = $state<SidePanel | null>(null);
+  /** What was open before the details took its place in Edit, for when Edit ends. Undefined: they never did. */
+  private panelBefore: SidePanel | null | undefined;
 
   // Practice (docs/08): mirrors of the recorder and trainer for the UI.
   /** A phone's list of the open song's takes (TakesDialog.svelte). */
@@ -671,7 +671,8 @@ export class App {
       this.contextMenu.close(false);
       this.dockPop = null;
       this.waitingFor = null;
-      this.closePanel();
+      this.closePanel(false);
+      this.panelBefore = undefined;
       this.editMenuAsked = this.takesOpen = false;
       if (this.toast && this.toast === this.yieldingToast) this.dismissToast();
     }
@@ -683,16 +684,30 @@ export class App {
 
   /** Open a side panel, in place of the one that is open. */
   openPanel(panel: SidePanel): void {
+    if (this.panel !== panel) endField();
     if (this.practiceMode) this.togglePracticeMode();
-    if (this.panel !== panel) this.keepFocus(sidePanel);
+    if (this.panel !== panel) {
+      this.keepFocus(sidePanel);
+      if (panel === 'details' && this.panelBefore === undefined) this.panelBefore = this.panel;
+    }
     this.panel = panel;
+    if (panel === 'details') this.keepDetails(true);
+  }
+  /** Edit has its details open beside the tab, unless the user closed them. In a small window they would lie on the tab. */
+  private showDetails(): void {
+    if (this.settings.display.editDetails && hasRoom()) this.openPanel('details');
+  }
+  private keepDetails(open: boolean): void {
+    if (hasRoom() && this.settings.display.editDetails !== open) this.updateSettings((s) => (s.display.editDetails = open));
   }
   /** The panel's controls are about to go away. If one has the focus, that goes on `to`, or to the score. */
   private keepFocus(to?: () => HTMLElement | null): void {
     if (typeof document !== 'undefined' && sidePanel()?.contains(document.activeElement)) focusIfLost(to);
   }
-  closePanel(): void {
+  closePanel(byUser = true): void {
+    endField();
     this.keepFocus();
+    if (byUser && this.panel === 'details') this.keepDetails(false);
     this.panel = null;
     this.shared.notesFocus = null;
     this.shared.notesCompose = false;
@@ -700,6 +715,7 @@ export class App {
   /** Its button and its key: the same again closes it. In Focus there is no place for one. */
   togglePanel(panel: SidePanel): void {
     if (this.panel === panel) this.closePanel();
+    else if (panel === 'details' && !this.editing) return;
     else if (!this.practiceMode && (panel !== 'mix' || this.mixer.length)) this.openPanel(panel);
   }
 
@@ -731,6 +747,7 @@ export class App {
   showSong(): void {
     if (this.place === 'song') return;
     this.place = 'song';
+    if (this.editing && !this.panel) this.showDetails();
     if (this.mode === 'tracks') void this.rec?.setOpen(true);
     this.shared.shown();
   }
@@ -2725,17 +2742,18 @@ export class App {
     const before = ed.song;
     this.runEdit({ kind: 'harmonize', song: out.song, firstChangedBar: out.firstChangedBar, message: out.message });
     if (ed.song === before) return false;
-    this.harmonizeStrip = { song: ed.song, text: out.message };
-    if (refine) {
+    const undo = this.undoLast(ed);
+    if (!refine) this.notify(out.message, undo);
+    else {
       if (!this.claude)
-        this.notify(`Refine with Claude needs the desktop app (Claude reads the song through ${PRODUCT_NAME}’s MCP server).`);
+        this.notify(`Refine with Claude needs the desktop app (Claude reads the song through ${PRODUCT_NAME}’s MCP server).`, undo);
       else {
         await this.flushSave();
         try {
           await navigator.clipboard.writeText(refinePrompt(before, out, req));
-          this.notify('Harmony written. Copied a prompt for Claude: paste it in Claude to refine it.');
+          this.notify('Harmony written. Copied a prompt for Claude: paste it in Claude to refine it.', undo);
         } catch {
-          this.notify('Harmony written, but I couldn’t copy the prompt to the clipboard.');
+          this.notify('Harmony written, but I couldn’t copy the prompt to the clipboard.', undo);
         }
       }
     }
@@ -3207,7 +3225,7 @@ export class App {
     if (!p) return;
     // A track whose take plays instead of the synth: the synth part is muted and the mixer drives the take.
     const replaced = this.rec?.replaced ?? new Set<number>();
-    // Edit's "Only this track" solos the edited track for as long as Edit is open.
+    // Edit's "Solo track" solos the edited track for as long as Edit is open.
     const only = this.editing && this.editOnlyTrack ? this.editTrack : -1;
     const solo = (t: MixerTrack) => (only >= 0 ? t.index === only : t.solo);
     const anySolo = only >= 0 || this.mixer.some((t) => t.solo);
@@ -3612,9 +3630,13 @@ export class App {
       const cmd = editCommandFor(e);
       if (cmd) {
         e.preventDefault();
+        // From a control the keyboard moved to, no key writes in the song by mistake, and Esc goes back to the tab.
+        if (heldByKeys(target)) {
+          if (cmd.kind === 'exit') return focusScore();
+          if (writes(cmd)) return;
+        }
         // What is selected or open in the editor goes first.
-        if (cmd.kind === 'exit' && this.escClosesPanel && !this.editSelection && !this.inspectorOpen && !this.diagnosticsOpen)
-          return this.closePanel();
+        if (cmd.kind === 'exit' && this.escClosesPanel && !this.editSelection && !this.diagnosticsOpen) return this.closePanel();
         this.runEdit(cmd);
       }
       return;
@@ -3925,6 +3947,7 @@ export class App {
         chain: s?.chain ?? Promise.resolve(),
       };
     }
+    this.showDetails();
     p.showTracks([track]);
   }
 
@@ -3948,7 +3971,7 @@ export class App {
     if (n > 1) this.enterEdit((this.editTrack + dir + n) % n);
   }
 
-  /** Edit's "Only this track": hear the edited track alone, or the whole mix. */
+  /** Edit's "Solo track": hear the edited track alone, or the whole mix. */
   setEditOnlyTrack(on: boolean): void {
     this.editOnlyTrack = on;
     this.applyMixer();
@@ -3956,6 +3979,8 @@ export class App {
 
   /** Leave edit mode, saving any edits not saved yet. Play shows its own tracks again. */
   exitEdit(reshow = true): Promise<void> {
+    // What is still being typed in the details belongs to the song.
+    endField();
     const ed = this.editor;
     const wasEditing = this.editing;
     if (wasEditing) this.mode = 'play';
@@ -3972,12 +3997,16 @@ export class App {
     this.editor = null;
     this.editSong = null;
     this.scheduleCheck();
-    this.inspectorOpen = false;
+    if (wasEditing && (this.panel === 'details' || this.panelBefore !== undefined)) {
+      this.keepFocus();
+      const before = this.panelBefore ?? null;
+      this.panel = before === 'band' && this.current?.source !== 'shared' ? null : before;
+    }
+    this.panelBefore = undefined;
     this.diagnosticsOpen = false;
     this.trackSetupOpen = false;
     this.songInfoOpen = false;
     this.harmonizeOpen = false;
-    this.harmonizeStrip = null;
     if (ed && ed.song !== this.songData) this.songData = ed.song;
     // A click in Play goes by the player's own ticks.
     this.player?.settle();
@@ -4200,7 +4229,20 @@ export class App {
     this.runEdit(run);
   }
 
-  runEdit(cmd: EditCommand): void {
+  /** The caret's place, for a field that is being typed in (runEditAt). */
+  editPlace(): EditPlace | null {
+    return this.editor && { ed: this.editor, song: this.editor.song, at: this.editor.caret };
+  }
+
+  /** What was typed for a place, done there: the caret stays where it is, and the song may have changed meanwhile. */
+  runEditAt(cmd: EditCommand, place: EditPlace, scope: PlaceScope): void {
+    if (this.editor !== place.ed) return;
+    const at = placeNow(place, place.ed.song, scope);
+    if (at) this.runEdit(cmd, at);
+    else this.notify(`The ${scope} you typed for is no longer in the song, so nothing was changed.`);
+  }
+
+  runEdit(cmd: EditCommand, at?: Caret): void {
     const ed = this.editor;
     const p = this.player;
     if (!ed || !p) return;
@@ -4211,7 +4253,7 @@ export class App {
       if (why) return this.notify(why);
     }
     const tracksBefore = ed.song.tracks;
-    const out = ed.run(cmd);
+    const out = at ? ed.runAt(cmd, at) : ed.run(cmd);
     if (shared && out.changedFrom !== null) {
       // Send it, then show what the live model made of it (bar ids for new bars, same as everyone sees).
       const caret = anchorOf(ed.song, ed.caret);
@@ -4236,13 +4278,13 @@ export class App {
       if (out.changedFrom === null) p.showTracks([track]);
       if (this.editOnlyTrack) this.applyMixer();
     }
-    if (out.inspector) this.inspectorOpen = !this.inspectorOpen;
+    if (out.inspector) this.togglePanel('details');
     this.bendPickerOpen = !!out.bendPicker && !this.bendPickerOpen;
     if (out.loop) this.loopWritten(out.loop[0], out.loop[1]);
     if (out.ask) void this.askClaude();
     // Esc closes an open popup; it never leaves Edit (docs/27: the Play tab or E does).
     if (out.exit) {
-      this.inspectorOpen = this.diagnosticsOpen = false;
+      this.diagnosticsOpen = false;
       return;
     }
     if (out.removed?.length) {
@@ -4271,7 +4313,19 @@ export class App {
     }
     if (out.caretMoved) this.editCaret = ed.caret;
     this.syncEditState();
-    if (out.message) this.notify(out.message);
+    if (out.message) this.notify(out.message, out.takesBack ? this.undoLast(ed) : undefined);
+  }
+
+  /** Undo on a toast: takes back the step just made, and only that one. */
+  private undoLast(ed: EditorSession): ToastAction {
+    const step = ed.history.last;
+    return {
+      label: 'Undo',
+      run: () => {
+        if (this.editor === ed && ed.history.last === step) this.runEdit({ kind: 'undo' });
+        else this.notify('The song has changed since. Undo in the toolbar goes back step by step.');
+      },
+    };
   }
 
   // ── Shared songs (docs/22) ─────────────────────────────────────────────
@@ -4650,8 +4704,9 @@ export class App {
   /** The open shared song's connection changed. */
   sharedStateChanged(state: ConnectionState, why?: string): void {
     if (state === 'offline' && this.editing && this.current?.source === 'shared') {
+      const lost = halfTyped() ? ', and what you were typing wasn’t kept' : '';
       void this.exitEdit();
-      this.notify('Connection lost. Editing this shared song pauses until it’s back; you can still play it.');
+      this.notify(`Connection lost${lost}. Editing this shared song pauses until it’s back; you can still play it.`);
     } else if (state === 'gone') this.notify(why ?? 'This song is no longer shared with you.');
   }
 
@@ -4774,7 +4829,7 @@ export class App {
     this.scheduleCheck();
   }
 
-  /** What the caret is on, for the edit toolbar and status line. */
+  /** What the caret is on, for the editor's toolbar and dock. */
   readonly editInfo = $derived.by((): EditInfo | null => {
     const song = this.editSong;
     const c = this.editCaret;
@@ -4793,7 +4848,13 @@ export class App {
         string: c.string,
         strings: rowCount(at.track),
         drums: piece
-          ? { lane: DRUM_LANE_NAMES[piece], hit: !at.beat.rest && !!at.beat.drums?.includes(piece), accent: !!at.beat.accent }
+          ? {
+              piece,
+              lane: DRUM_LANE_NAMES[piece],
+              hit: !at.beat.rest && !!at.beat.drums?.includes(piece),
+              hits: new Set(at.beat.rest ? [] : at.beat.drums),
+              accent: !!at.beat.accent,
+            }
           : null,
         keys: key
           ? {
@@ -4815,13 +4876,14 @@ export class App {
         tremolo: at.beat.tremolo,
         dynamic: at.beat.dynamic,
         text: at.beat.text,
-        shared: sharedNote(song, at.bar.sectionId, at.beat.src.path, c.trackId),
+        alike: barsAlike(song, at.beat.src.path, c.trackId),
         section: at.bar.sectionName,
         part: partNameAt(song, at.bar.index),
         sectionBar: at.bar.sectionBar + 1,
         sectionBars: song.sections[at.bar.sectionIndex]?.bars.length ?? 1,
         tempo: at.bar.tempo,
         tempoChange: at.bar.tempoChange,
+        tempoFrom: writtenBars(song).findLastIndex((b, i) => i <= c.bar && b.tempoChange !== undefined) + 1,
         timeSignature: [at.bar.timeSignature[0]!, at.bar.timeSignature[1]!],
         marker: at.bar.marker,
         sectionRepeat: song.sections[at.bar.sectionIndex]?.repeat ?? 1,
@@ -4968,7 +5030,7 @@ export class App {
       hasClip: ed.hasClip,
       selectedBeats: sel ? rangeBeats(ed.song, sel) : 0,
       harmonize: this.settings.display.harmonize,
-      inspectorOpen: this.inspectorOpen,
+      detailsOpen: this.panel === 'details',
       playing: this.playing,
       playPause: () => this.playPause(),
       shared: this.current?.source === 'shared',
@@ -4996,31 +5058,13 @@ export class App {
 }
 
 /** What can be open at the side of the tab. */
-export type SidePanel = 'mix' | 'progress' | 'band';
+export type SidePanel = 'mix' | 'progress' | 'band' | 'details';
+
+/** A panel stands beside the tab, not on it. */
+const hasRoom = () => typeof window !== 'undefined' && window.innerWidth >= NARROW_WIDTH;
 
 /** The shortcuts that work on a page too, where there is no song to play or to edit. */
 export const PAGE_ACTIONS = new Set<Action>(['toggleLibrary', 'importFile', 'newSong', 'help', 'palette']);
-
-/** App shortcuts that keep working in edit mode; every other key goes to the editor. */
-/** Player actions whose keys still work in Edit mode. */
-export const EDIT_PASSTHROUGH = new Set<Action>([
-  'playPause',
-  'modePlay',
-  'modeEdit',
-  'modeTracks',
-  'help',
-  'palette',
-  'editMode',
-  'newSong',
-  'exportSong',
-  'history',
-  'zoomIn',
-  'zoomOut',
-  'zoomReset',
-  'toggleLibrary',
-  'practiceMode',
-  'fretboard',
-]);
 
 /** The beat and note under the edit caret (1-based positions, for display). */
 export interface EditInfo {
@@ -5030,8 +5074,8 @@ export interface EditInfo {
   beats: number;
   string: number;
   strings: number;
-  /** On a drum track: the caret's lane, whether the beat hits it, and the beat's accent. */
-  drums: { lane: string; hit: boolean; accent: boolean } | null;
+  /** On a drum track: the caret's lane, whether the beat hits it, all it hits, and its accent. */
+  drums: { piece: DrumPiece; lane: string; hit: boolean; hits: ReadonlySet<string>; accent: boolean } | null;
   /** On a keys track: the caret row's pitch, whether the beat plays it, and how many notes the beat has. */
   keys: { pitch: string; hit: boolean; count: number } | null;
   d: number;
@@ -5047,8 +5091,8 @@ export interface EditInfo {
   tremolo?: Beat['tremolo'];
   dynamic?: Beat['dynamic'];
   text?: string;
-  /** How far an edit here reaches, when the beat is shared (a pattern, a section played more than once). */
-  shared: string | null;
+  /** In how many bars the pattern this beat comes from is used. An edit gives this bar beats of its own. 0: no pattern, or used once. */
+  alike: number;
   section: string;
   /** The same, as the map names this place: "Verse 2". */
   part: string;
@@ -5058,6 +5102,8 @@ export interface EditInfo {
   /** Tempo in effect, and the tempo change set on this bar, if any. */
   tempo: number;
   tempoChange?: number;
+  /** Without a change of its own: the bar the tempo comes from, 0 for the song's own. */
+  tempoFrom: number;
   timeSignature: [number, number];
   marker?: string;
   /** The section's repeat count, how many arrangement entries play it, and this entry's place (1-based). */
@@ -5067,17 +5113,12 @@ export interface EditInfo {
   entries: number;
 }
 
-/** A note for the inspector when the beat under the caret is shared content. */
-function sharedNote(song: Song, sectionId: string, beatPath: string, trackId: string): string | null {
-  const m = /^\/patterns\/([^/]+)\//.exec(beatPath);
-  if (m) {
-    const id = m[1]!;
-    const uses = writtenBars(song).filter((b) => b.tracks[trackId]?.beats.some((x) => x.src.path.startsWith(`/patterns/${id}/`))).length;
-    if (uses > 1) return `From pattern “${id}”, used in ${uses} bars. Edits change this bar only.`;
-  }
-  const section = song.sections.find((s) => s.id === sectionId);
-  const plays = (song.arrangement ?? song.sections.map((s) => s.id)).filter((id) => id === sectionId).length * (section?.repeat ?? 1);
-  return plays > 1 && section ? `Section “${section.name}” plays ${plays} times. Edits change every time it plays.` : null;
+/** How many bars use the pattern a beat comes from. */
+function barsAlike(song: Song, beatPath: string, trackId: string): number {
+  const id = /^\/patterns\/([^/]+)\//.exec(beatPath)?.[1];
+  if (!id) return 0;
+  const uses = writtenBars(song).filter((b) => b.tracks[trackId]?.beats.some((x) => x.src.path.startsWith(`/patterns/${id}/`))).length;
+  return uses > 1 ? uses : 0;
 }
 
 /** Bytes of a backing track copied at a time. */

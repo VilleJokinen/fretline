@@ -212,6 +212,7 @@
   .initial,
   .sections .span,
   .layer .flag,
+  .song-part,
   button.loop.on,
   .swatch,
   .note-mark,
@@ -223,6 +224,7 @@
   .map > *,
   .initial,
   .sections .span,
+  .song-part,
   .layer .flag {
     outline: 1px solid CanvasText;
     outline-offset: -1px;

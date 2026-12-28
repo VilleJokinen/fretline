@@ -1,6 +1,6 @@
 # 20. Tab editor usability review
 
-Status: research, 2026-12-11. Items 1–12 are implemented: quick wins 1–7 in PRs 137–143, then 10 (PR 144), 8 (PR 145), 9 (PR 146), 11 (PR 147) and 12 as an optional mode with overwrite still the default (PR 148). Ville chose not to do 13 and 14 for now. Item 10's Shift+click chord entry isn't needed: clicking another string on the same beat already adds to the chord.
+Status: research, 2026-12-11. Items 1–12 are implemented: quick wins 1–7 in PRs 137–143, then 10 (PR 144), 8 (PR 145), 9 (PR 146), 11 (PR 147) and 12 as an optional mode with overwrite still the default (PR 148). Ville chose not to do 13 and 14 for now. Item 10's Shift+click chord entry isn't needed: clicking another string on the same beat already adds to the chord. The redesign (docs/design/08-edit.md) moved the parts: the toolbar shows the next note's length as the length that is on, the insert state and the caret are in the dock, the warnings in the top bar, the empty song's hint lies on the tab, and the inspector's three rows of fields are a details panel beside the tab.
 
 **Verdict.** The editor is fast for someone who already knows Guitar Pro: its keys copy GP's, bars can never be wrong, every edit autosaves, and undo and history are solid. It is **not** intuitive for a first-time user. Two flaws in the core note entry flow make the first minute confusing:
 

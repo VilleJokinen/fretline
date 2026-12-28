@@ -33,6 +33,7 @@ import {
   moveSection,
   removeSection,
   addTrack,
+  partNameAt,
   removeTrack,
   setTrackProps,
   setSongInfo,
@@ -53,6 +54,7 @@ import {
   removeDrum,
   toggleDrumFlag,
   DEFAULT_DRUM_LANE,
+  DRUM_LANES,
   DEFAULT_KEYS_ROW,
   togglePitch,
   removePitch,
@@ -84,13 +86,16 @@ export interface Outcome {
   ask?: boolean;
   /** Loop these written bars (first, last). */
   loop?: [number, number];
-  /** Show or hide the beat inspector. */
+  /** `message` is about something taken away: Undo stands beside it. */
+  takesBack?: boolean;
+  /** Show or hide the details. */
   inspector?: boolean;
   /** Show or hide the bend picker. */
   bendPicker?: boolean;
 }
 
 const NONE: Outcome = { changedFrom: null, caretMoved: false };
+const takesBack = (o: Outcome): Outcome => ({ ...o, takesBack: true });
 
 /**
  * Same JSON value. Edits copy only the path they change (updateIn), so unchanged parts are the same
@@ -319,12 +324,26 @@ export class EditorSession {
     return locate(this.song, this.caret).beat;
   }
 
+  /** Run a command somewhere else than at the caret, which stays where it is, as does the selection. Undo goes to where it was done. */
+  runAt(cmd: EditCommand, at: Caret): Outcome {
+    const { caret, anchor } = this;
+    this.caret = clampCaret(this.song, at);
+    this.anchor = null;
+    const out = this.run(cmd);
+    this.caret = clampCaret(this.song, caret);
+    this.anchor = anchor && clampCaret(this.song, anchor);
+    return out;
+  }
+
   /** Run one command. `now` is a ms timestamp, for the two-digit fret window. */
   run(cmd: EditCommand, now = performance.now()): Outcome {
     if (cmd.kind !== 'digit') this.digit = null;
     // A chord: notes typed on one beat, moving between strings, don't insert a beat each.
     const sameBeat =
-      cmd.kind === 'digit' || cmd.kind === 'dead' || (cmd.kind === 'move' && (cmd.move === 'stringUp' || cmd.move === 'stringDown'));
+      cmd.kind === 'digit' ||
+      cmd.kind === 'dead' ||
+      cmd.kind === 'drumAt' ||
+      (cmd.kind === 'move' && (cmd.move === 'stringUp' || cmd.move === 'stringDown'));
     if (!sameBeat) this.lastEntry = null;
     try {
       return this.exec(cmd, now);
@@ -410,7 +429,7 @@ export class EditorSession {
           ...NONE,
           message: this.insertMode
             ? 'Insert mode: notes typed on a note go on a new beat before it (Shift+Insert to turn off).'
-            : 'Overwrite mode: notes typed replace what is there.',
+            : 'Typing replaces notes again.',
         };
       case 'fretAt': {
         if (this.kind === 'drums' || this.kind === 'keys') throw new EditError('The fretboard edits guitar and bass tracks.');
@@ -423,6 +442,8 @@ export class EditorSession {
           `Fret ${cmd.fret}`,
         );
       }
+      case 'drumAt':
+        throw new EditError('Only a drum track has a kit.');
       case 'deleteNote':
         return this.commit(deleteNote(s, c), 'Delete note');
       case 'rest':
@@ -481,12 +502,7 @@ export class EditorSession {
       case 'deleteBar': {
         const r = deleteBar(s, c);
         const n = r.dropped;
-        return this.commit(
-          r,
-          'Delete bar',
-          undefined,
-          n ? `Deleted a bar with ${n} note${n === 1 ? '' : 's'}. Ctrl+Z brings it back.` : undefined,
-        );
+        return takesBack(this.commit(r, 'Delete bar', undefined, n ? `Deleted a bar with ${n} note${n === 1 ? '' : 's'}.` : undefined));
       }
       case 'barTempo':
         return this.commit(setBarTempo(s, c, cmd.bpm), 'Tempo');
@@ -509,12 +525,9 @@ export class EditorSession {
       case 'removeSection': {
         const r = removeSection(s, c);
         const n = r.dropped;
-        return this.commit(
-          r,
-          'Remove section',
-          undefined,
-          n ? `Removed a section with ${n} note${n === 1 ? '' : 's'}. Ctrl+Z brings it back.` : undefined,
-        );
+        const name = partNameAt(s, c.bar);
+        const with_ = n ? ` with ${n} note${n === 1 ? '' : 's'}` : '';
+        return takesBack(this.commit(r, 'Remove section', undefined, `Removed ${name}${with_}.`));
       }
       case 'addTrack': {
         const r = addTrack(s, cmd.trackKind);
@@ -600,6 +613,10 @@ export class EditorSession {
       case 'digit':
       case 'dead':
         this.history.seal();
+        return this.entry((p) => toggleDrum(p.song, p.caret), 'Drum hit');
+      case 'drumAt':
+        this.history.seal();
+        this.caret = { ...c, string: DRUM_LANES.indexOf(cmd.piece) + 1 };
         return this.entry((p) => toggleDrum(p.song, p.caret), 'Drum hit');
       case 'deleteNote':
         return this.commit(removeDrum(s, c), 'Remove hit');

@@ -21,6 +21,7 @@
   let nextEl: HTMLDivElement;
   let loopLayer: HTMLDivElement;
   let caretEl: HTMLDivElement;
+  let caretBarEl: HTMLDivElement;
   let bandLayer: HTMLDivElement;
   let hoverEl: HTMLDivElement;
   let selectionLayer: HTMLDivElement;
@@ -163,12 +164,22 @@
     }
   });
 
+  /** The box around the fret at the caret: as large as leaves the numbers beside, over and under it to be read. */
+  function caretFrame(b: { x: number; y: number; w: number; h: number; room: number } | null | undefined) {
+    if (!b) return null;
+    const h = Math.max(18, Math.min(28, b.h * 1.2));
+    const w = Math.max(b.w, Math.min(28, h + 4, 2 * b.room - b.w));
+    return { x: b.x + (b.w - w) / 2, y: b.y - h / 2, w, h };
+  }
+
   // Edit caret (tab editor): the beat column on the caret's string, re-measured after each render.
   $effect(() => {
     void app.renderVersion;
     const c = app.editCaret;
     const box = c && app.player?.caretBox(app.editTrack, c.bar, c.beat, c.string);
-    place(caretEl, box ? { x: box.x, y: box.y - 9, w: box.w, h: 18 } : null);
+    // The bar it is in, in no part's colour: this is where you write, not what plays.
+    place(caretBarEl, box && c ? (app.player?.barBounds(c.bar)?.wash ?? null) : null);
+    place(caretEl, caretFrame(box));
     if (box && !horizontal) ensureVisible({ y: box.y - 40, h: 80 });
     if (box && horizontal && (box.x < scroller.scrollLeft || box.x > scroller.scrollLeft + scroller.clientWidth - 40)) {
       scroller.scrollLeft = box.x - scroller.clientWidth * 0.3;
@@ -328,7 +339,7 @@
     hoverRaf = requestAnimationFrame(() => {
       const hit = app.player?.hitTest(x, y);
       const box = hit && hit.trackIndex === app.editTrack ? app.player?.caretBox(hit.trackIndex, hit.masterBar, hit.beat, hit.string) : null;
-      place(hoverEl, box ? { x: box.x, y: box.y - 9, w: box.w, h: 18 } : null);
+      place(hoverEl, caretFrame(box));
     });
   }
 
@@ -517,6 +528,7 @@
   class="scroller"
   class:horizontal={app.view !== 'page'}
   class:editing={app.editing}
+  class:writing={app.editing && !app.playing}
   class:centred={app.practiceMode}
   bind:this={scroller}
   onscroll={onScroll}
@@ -538,6 +550,7 @@
     <div class="tint next" bind:this={nextEl}></div>
     <div class="tint current" bind:this={barEl}></div>
     <div class="beat" bind:this={beatEl}></div>
+    <div class="caret-bar" bind:this={caretBarEl}></div>
     <div class="layer" bind:this={draftLayer} aria-hidden="true"></div>
     <div class="host" bind:this={host} aria-hidden="true"></div>
     <div class="layer flags" bind:this={flagLayer} aria-hidden="true"></div>
@@ -593,6 +606,7 @@
   .tint,
   .beat,
   .hover,
+  .caret-bar,
   .caret {
     position: absolute;
     top: 0;
@@ -625,6 +639,17 @@
     border: 2px solid var(--paint-line);
     border-radius: 6px;
     background: color-mix(in oklab, var(--paint) var(--wash-beat), var(--page));
+  }
+  /* In Edit the bar of the caret is marked, until the song plays: then the bars that play are, as in Play. */
+  .caret-bar {
+    display: none;
+    border-radius: 8px;
+  }
+  .writing .caret-bar {
+    background: color-mix(in oklab, var(--ink) 9%, var(--page));
+  }
+  .writing :is(.tint, .beat) {
+    visibility: hidden;
   }
   /* Above the score's texts, below what the editor and bandmates mark. */
   .layer.flags {
@@ -706,8 +731,8 @@
   .caret {
     display: none;
     border: 2px solid var(--ink);
-    border-radius: 4px;
-    background: color-mix(in srgb, var(--ink) 18%, transparent);
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--ink) 16%, transparent);
     z-index: 3;
   }
   .editing .stage {
@@ -717,7 +742,7 @@
   .hover {
     display: none;
     border: 1px dashed color-mix(in srgb, var(--ink) 70%, transparent);
-    border-radius: 4px;
+    border-radius: 6px;
     z-index: 2;
   }
   /* alphaTab's own cursor and highlight are replaced by the latency-compensated overlay. */

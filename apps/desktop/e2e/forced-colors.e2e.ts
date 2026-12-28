@@ -109,3 +109,15 @@ test('forced colours: the loop, the bar and the beat being played and the parts 
   await expect(intro).toHaveClass(/full/);
   await expect(verse).not.toHaveClass(/full/);
 });
+
+test('forced colours: the details keep the part in its colour, and what is on stands out', async ({ page }) => {
+  await app(page, 'void a.enterEdit(0);');
+  const details = page.getByRole('complementary', { name: 'Details' });
+  const part = details.getByRole('region', { name: 'Part' });
+  await expect(part).toBeVisible();
+  expect(await css(part, 'outline-style')).toBe('solid');
+  expect(await css(part, 'background-color')).not.toBe(await system(page, 'Canvas'));
+  const [off, bend] = [details.getByRole('button', { name: 'Off', exact: true }), details.getByRole('button', { name: 'More bends' })];
+  expect(await css(off, 'background-color')).toBe(await system(page, 'Highlight'));
+  expect(await css(bend, 'background-color')).not.toBe(await system(page, 'Highlight'));
+});

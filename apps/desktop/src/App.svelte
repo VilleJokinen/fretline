@@ -104,6 +104,11 @@
 
   // The parts in ui/ that move or fade stand still then.
   $effect(() => void document.documentElement.toggleAttribute('data-still', app.reducedMotion));
+  // Edit opened from the top bar, or another track picked there: on to the tab, where the editing keys work.
+  $effect(() => {
+    void app.editTrack;
+    if (app.editing && untrack(() => document.activeElement?.closest('.topbar .modes'))) void tick().then(focusScore);
+  });
   // Leaving Focus or Tracks takes the button that did it away: on to the score.
   let shownMode = '';
   $effect(() => {
@@ -173,11 +178,13 @@
   class:phone
   class:over={side && narrow && !phone}
   class:practice={app.practiceMode}
+  class:editing={app.editing}
   style:--side={app.mode === 'play' ? '344px' : '316px'}
 >
   {#if !app.practiceMode}
     <TopBar {app} {phone} onMore={() => (menuOpen = true)} />
   {/if}
+  <Lazy when={app.editing} soon load={onDemand.editToolbar} props={{ app }} />
   <!-- The previous song's score stays in the alphaTab host until another one renders; hide it behind a load error. -->
   <main id="score" tabindex="-1" class:stale={!!app.loadError && !app.score}>
     {#if app.loadError}
@@ -203,11 +210,7 @@
       </div>
     {/if}
     <Lazy when={!behind} later load={onDemand.notices} props={{ app, song: true, tip }} />
-    <Lazy when={app.editing} soon load={onDemand.editToolbar} props={{ app }} />
-    {#if app.editing}
-      {#if app.editEmpty && app.settings.display.editorHint}<Lazy when load={onDemand.editHint} props={{ app }} />{/if}
-      {#if app.inspectorOpen}<Lazy when undo={() => (app.inspectorOpen = false)} load={() => import('./components/EditInspector.svelte')} props={{ app }} />{/if}
-    {:else if tip}
+    {#if tip}
       <PracticeHint
         {app}
         {phone}
@@ -231,6 +234,7 @@
       {/if}
       {#if app.practiceMode}<Lazy when undo={() => app.togglePracticeMode()} load={() => import('./components/StageView.svelte')} props={{ app }} />{/if}
       <ScoreView {app} />
+      {#if app.editing && app.editEmpty && app.settings.display.editorHint}<Lazy when load={onDemand.editHint} props={{ app }} />{/if}
       {#if app.view === 'highway' && !app.editing}
         <Lazy when undo={() => app.setView('page')} load={() => import('./components/Highway.svelte')} props={{ app }} />
       {/if}
@@ -243,7 +247,7 @@
     {/if}
     {#if app.rec}<Lazy when={stripShown} soon load={onDemand.recordStrip} props={{ app, rec: app.rec }} />{/if}
   </main>
-  <Lazy when={side} soon undo={() => app.closePanel()} load={onDemand.sidePanel} props={{ app }} />
+  <Lazy when={side} soon undo={() => app.closePanel(false)} load={onDemand.sidePanel} props={{ app }} />
   <!-- The live region is always there: one added together with its text often goes unread. -->
   <div class="toasts" role="status">
     {#if app.toast}
@@ -331,6 +335,14 @@
   .app.practice {
     grid-template-rows: 0 minmax(0, 1fr) auto;
   }
+  /* The tools have a row of their own, also while they are on their way. */
+  .app.editing {
+    grid-template-rows: auto 66px minmax(0, 1fr) auto;
+    grid-template-areas: 'top top' 'tools tools' 'main side' 'transport transport';
+  }
+  .app > :global(.edit-toolbar) {
+    grid-area: tools;
+  }
   .app > :global(.topbar) {
     grid-area: top;
   }
@@ -349,6 +361,9 @@
   }
   .app.over .stage > :global(.view) {
     right: calc(var(--side) + 16px);
+  }
+  .app.over .stage > :global(.edit-hint) {
+    padding-right: calc(var(--side) + 16px);
   }
   main {
     grid-area: main;

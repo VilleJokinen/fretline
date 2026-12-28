@@ -192,14 +192,39 @@ export function bindingLabel(binding: string): string {
         .replace('BracketRight', ']')
         .replace('Equal', '=')
         .replace('Minus', '-')
-        .replace('Escape', 'Esc'),
+        .replace('Escape', 'Esc')
+        .replace('Delete', 'Del')
+        .replace('Insert', 'Ins'),
     )
     .join('+');
 }
 
-type HasShortcuts = { settings: { shortcuts: Partial<Record<string, string>> } };
-/** The key an action has now, for people. */
-export const keyLabel = (app: HasShortcuts, a: Action): string => bindingLabel(app.settings.shortcuts[a] ?? DEFAULT_SHORTCUTS[a]);
+/** The player's shortcuts that keep working in Edit; every other key goes to the editor. */
+export const EDIT_PASSTHROUGH = new Set<Action>([
+  'playPause',
+  'modePlay',
+  'modeEdit',
+  'modeTracks',
+  'help',
+  'palette',
+  'editMode',
+  'newSong',
+  'exportSong',
+  'history',
+  'zoomIn',
+  'zoomOut',
+  'zoomReset',
+  'toggleLibrary',
+  'practiceMode',
+  'fretboard',
+]);
+
+type HasShortcuts = { mode?: string; place?: string; settings: { shortcuts: Partial<Record<string, string>> } };
+/** The key an action has now, for people. Empty in Edit for one whose key writes into the tab there. */
+export const keyLabel = (app: HasShortcuts, a: Action): string =>
+  app.mode === 'edit' && (app.place ?? 'song') === 'song' && !EDIT_PASSTHROUGH.has(a)
+    ? ''
+    : bindingLabel(app.settings.shortcuts[a] ?? DEFAULT_SHORTCUTS[a]);
 /** A button's tooltip: its name and its key. */
 export const keyTip = (app: HasShortcuts, label: string, a: Action): string => `${label} (${keyLabel(app, a)})`;
 

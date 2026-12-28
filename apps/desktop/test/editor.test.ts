@@ -322,7 +322,7 @@ describe('editor session', () => {
     expect(ed.run({ kind: 'moveSection', dir: 1 }).message).toMatch(/last section/);
     ed.run({ kind: 'move', move: 'prevBar' });
     ed.run({ kind: 'move', move: 'prevBar' });
-    expect(ed.run({ kind: 'removeSection' }).message).toMatch(/Removed a section with 4 notes/);
+    expect(ed.run({ kind: 'removeSection' }).message).toMatch(/Removed A with 4 notes/);
     expect(ed.song.sections.map((x) => x.id)).toEqual(['section']);
     ed.run({ kind: 'undo' });
     ed.run({ kind: 'undo' });
@@ -368,6 +368,21 @@ describe('editor session', () => {
     ed.run({ kind: 'addTrack', trackKind: 'bass' });
     ed.adopt({ ...ed.song, tracks: ed.song.tracks.filter((t) => t.id !== 'bass') });
     expect(ed.caret.trackId).toBe('gtr');
+  });
+
+  test('drums: a piece of the kit moves the caret to its lane and toggles its hit; other tracks have none', () => {
+    const ed = new EditorSession(song(), 'gtr');
+    expect(ed.run({ kind: 'drumAt', piece: 'kick' }).message).toBe('Only a drum track has a kit.');
+    ed.run({ kind: 'addTrack', trackKind: 'drums' });
+    const hits = () => ed.song.sections[0]!.bars[0]!.tracks!.drums?.beats?.[0]!.drums;
+    ed.run({ kind: 'drumAt', piece: 'kick' });
+    ed.run({ kind: 'drumAt', piece: 'crash' });
+    expect(hits()).toEqual(['crash', 'kick']);
+    expect(drumAt(ed.caret)).toBe('crash');
+    ed.run({ kind: 'drumAt', piece: 'kick' });
+    expect(hits()).toEqual(['crash']);
+    ed.run({ kind: 'undo' });
+    expect(hits()).toEqual(['crash', 'kick']);
   });
 
   test('drums: add a drum track, type hits on lanes, accent, delete, undo', () => {

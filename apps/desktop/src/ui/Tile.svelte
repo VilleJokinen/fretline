@@ -7,6 +7,7 @@
 
   let {
     icon: Icon,
+    glyph,
     on,
     record = false,
     tip,
@@ -15,7 +16,9 @@
     class: cls,
     ...rest
   }: HTMLButtonAttributes & {
-    icon: IconComponent;
+    icon?: IconComponent;
+    /** A drawing of its own in the icon's place: notation, in the editor's toolbar. */
+    glyph?: Snippet;
     on?: boolean;
     /** The record button: its dot is red. */
     record?: boolean;
@@ -28,7 +31,7 @@
 
 <Tooltip text={tip} {keys}>
   <button type="button" {...rest} class={['ghost', 'tile', { on, record }, cls]} aria-pressed={rest['aria-pressed'] ?? ('aria-expanded' in rest ? undefined : on)}>
-    <Icon {on} size={21} /><span>{@render children()}</span>
+    {#if glyph}{@render glyph()}{:else}<Icon {on} size={21} />{/if}<span>{@render children()}</span>
   </button>
 </Tooltip>
 

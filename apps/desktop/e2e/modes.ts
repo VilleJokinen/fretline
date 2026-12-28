@@ -8,6 +8,12 @@ export async function editTrack(page: Page, name?: string | RegExp): Promise<voi
   await (name === undefined ? items.first() : items.filter({ hasText: name }).first()).click();
 }
 
+/** A line of More, at the end of the editor's toolbar. */
+export async function pickMore(page: Page, name: string): Promise<void> {
+  await page.getByRole('toolbar', { name: 'Tab editor' }).getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('menu').getByText(name, { exact: true }).click();
+}
+
 /** Back to Play. */
 export const toPlay = (page: Page) => page.getByRole('tab', { name: 'Play', exact: true }).click();
 

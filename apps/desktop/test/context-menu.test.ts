@@ -4,7 +4,16 @@ import { bandMenu } from '../src/menus/band.ts';
 import { homeSortMenu, libraryBackgroundMenu, shareMenu, songMenu, type LibraryMenuHost } from '../src/menus/library.ts';
 import { parseTagInput, type SongEntry } from '../src/library/library.ts';
 import { editCommandFor } from '../src/editor/keys.ts';
-import { editBarMenu, editNoteMenu, editRow, type EditMenuHost } from '../src/menus/edit.ts';
+import {
+  editBarMenu,
+  editBarMore,
+  editPartMenu,
+  loudnessMenu,
+  editMoreMenu,
+  editNoteMenu,
+  editRow,
+  type EditMenuHost,
+} from '../src/menus/edit.ts';
 import { editMenu, partMenu, playBarMenu, viewMenu } from '../src/menus/player.ts';
 import { myPart, othersOf, partKind, playPart, showToo, type PartTrack } from '../src/player/parts.ts';
 import { bindingLabel, DEFAULT_SHORTCUTS, type Action } from '../src/shortcuts/shortcuts.ts';
@@ -329,7 +338,7 @@ describe('edit menus (CM4)', () => {
     hasClip: true,
     selectedBeats: 0,
     harmonize: false,
-    inspectorOpen: false,
+    detailsOpen: false,
     playing: false,
     playPause: () => {},
     ...over,
@@ -354,6 +363,29 @@ describe('edit menus (CM4)', () => {
       evenIcons(editNoteMenu(host({ kind, harmonize: true, shared: true, selectedBeats: 3 })));
     }
     expect(() => editRow({ kind: 'transpose', semitones: 5 })).toThrow();
+  });
+
+  test('More in the toolbar: the folded tools, then what belongs to the song', () => {
+    const ran: string[] = [];
+    const accent = { word: 'Accent', keys: 'A', on: true, run: () => void ran.push('ac') };
+    const bend = { word: 'Bend', on: false, off: true, opens: true, run: () => {} };
+    const more = (over: Partial<Parameters<typeof editMoreMenu>[0]> = {}) =>
+      editMoreMenu({
+        tools: [[accent, bend]],
+        harmonize: false,
+        dialog: (d) => void ran.push(d),
+        showNotes: () => void ran.push('notes'),
+        ...over,
+      });
+    expect(labels(more())).toEqual(['Accent', 'Bend', 'Tracks and tuning', 'Song info']);
+    expect(find(more(), 'Accent')).toMatchObject({ kind: 'check', checked: true, shortcut: 'A' });
+    expect(find(more(), 'Bend')).toMatchObject({ kind: 'action', disabled: 'no note here' });
+    const all = more({ harmonize: true, notes: 2 });
+    expect(labels(all).slice(2)).toEqual(['Harmonize', 'Tracks and tuning', 'Song info', 'Notes for the band']);
+    expect(find(all, 'Notes for the band')).toMatchObject({ note: '2 open' });
+    expect(find(more({ notes: 0 }), 'Notes for the band')).toMatchObject({ note: undefined });
+    for (const i of all) if (i.kind === 'action' || i.kind === 'check') i.run();
+    expect(ran).toEqual(['ac', 'harmonize', 'tracks', 'info', 'notes']);
   });
 
   test('items run the commands and show the keys of the table', () => {
@@ -413,17 +445,45 @@ describe('edit menus (CM4)', () => {
     expect(find(editBarMenu(host({ harmonize: true, kind: 'drums' })), 'Harmonize')).toBeUndefined();
   });
 
-  test('Properties opens the inspector but never closes it', () => {
+  test('Details opens the details but never closes it', () => {
+    expect(find(editNoteMenu(host()), 'Details')).toMatchObject({ shortcut: 'Enter' });
     const ran: unknown[] = [];
     (find(editBarMenu(host({ run: (r) => ran.push(r) })), 'Tempo, meter, marker') as Extract<MenuItem, { kind: 'action' }>).run();
     expect(ran).toEqual([{ kind: 'inspector' }]);
     (
-      find(editBarMenu(host({ run: (r) => ran.push(r), inspectorOpen: true })), 'Tempo, meter, marker') as Extract<
+      find(editBarMenu(host({ run: (r) => ran.push(r), detailsOpen: true })), 'Tempo, meter, marker') as Extract<
         MenuItem,
         { kind: 'action' }
       >
     ).run();
     expect(ran).toHaveLength(1);
+  });
+
+  test('the menus of the details: what can’t be done says why, and each line runs its row of the table', () => {
+    const ran: unknown[] = [];
+    const run = (r: unknown) => void ran.push(r);
+    const part = editPartMenu({ run, plays: 1, parts: 1 });
+    expect(labels(part)).toEqual(['Add a part after', 'Play again', 'Duplicate', 'Make unique', 'Remove']);
+    expect(find(part, 'Make unique')).toMatchObject({ disabled: 'plays only here' });
+    expect(find(part, 'Remove')).toMatchObject({ disabled: 'the only part', danger: true });
+    for (const i of editPartMenu({ run, plays: 2, parts: 3 }))
+      if (i.kind === 'action') {
+        expect(i.disabled).toBeUndefined();
+        i.run();
+      }
+    expect(ran).toEqual([
+      { kind: 'addSection' },
+      { kind: 'playSectionAgain' },
+      { kind: 'duplicateSection', mode: 'after' },
+      { kind: 'duplicateSection', mode: 'unique' },
+      { kind: 'removeSection' },
+    ]);
+    const bar = editBarMore({ run, bars: 1, marker: () => ran.push('marker') });
+    expect(labels(bar)).toEqual(['Marker text', 'Duplicate', 'Delete']);
+    expect(find(bar, 'Delete')).toMatchObject({ disabled: 'the only bar of its part', shortcut: 'Ctrl+Del' });
+    (find(bar, 'Marker text') as Extract<MenuItem, { kind: 'action' }>).run();
+    expect(ran.at(-1)).toBe('marker');
+    expect(labels(loudnessMenu('ff', () => {}))).toEqual(['Same as before', 'ppp', 'pp', 'p', 'mp', 'mf', 'f', 'ff', 'fff']);
   });
 
   test('the note menu ends with a Bar submenu holding the bar commands', () => {
@@ -633,8 +693,8 @@ describe('the menus of an open song', () => {
     const items = editMenu(h);
     expect(lines(items)).toEqual(['Lead', 'Bass', 'Drums', '-', 'Add or change tracks']);
     evenIcons(items);
-    expect(items[1]).toMatchObject({ note: 'last edited', checked: false });
-    expect(editMenu({ ...h, editing: 0 }).slice(0, 2)).toMatchObject([{ note: 'editing', checked: true }, { note: undefined }]);
+    expect(items[1]).toMatchObject({ note: 'Drop D · last edited', checked: false });
+    expect(editMenu({ ...h, editing: 0 }).slice(0, 2)).toMatchObject([{ note: 'E standard · editing', checked: true }, { note: 'Drop D' }]);
     run(items, 'Drums');
     run(items, 'Add or change tracks');
     expect(calls).toEqual([2, 'setup']);

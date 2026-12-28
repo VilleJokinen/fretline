@@ -1,39 +1,51 @@
 /**
- * Edit mode's keys, for the F1 sheet and the Ctrl+K palette (docs/20 items 3 and 4). One table, so
- * the help can't drift from keys.ts: `probe` is a key press that must map to `cmd` (tested).
+ * Edit's commands: the toolbar and the dock (their words, tooltips and keys), the F1 sheet, the search and the menus all
+ * read this one table (docs/20). A row's key is written from `probe`, a key press that must map to `run` (tested), so no
+ * tooltip can show a key that does something else.
  */
+import { bindingLabel, bindingOf } from '../shortcuts/shortcuts.ts';
 import type { EditCommand, EditKey } from './keys.ts';
 
-/** What a row does when picked in the palette: an editor command, or one of the toolbar's dialogs. */
+/** What a row does when picked in the palette: an editor command, or one of the editor's windows. */
 export type EditRun = EditCommand | { kind: 'dialog'; dialog: 'tracks' | 'info' | 'harmonize' | 'note' };
 
 export interface EditHelpRow {
   label: string;
+  /** Its key as people read it. Written here only for a row that can't run. */
   keys: string;
+  /** Its word on the toolbar. */
+  word?: string;
   /** Run from the palette; rows without one are help only (they need a typed value or a context). */
   run?: EditRun;
   /** A key press that keys.ts must map to `run`. */
-  probe?: Partial<EditKey> & { code: string };
+  probe?: Probe;
 }
+
+type Probe = Partial<EditKey> & { code: string };
 
 export interface EditHelpGroup {
   name: string;
   rows: EditHelpRow[];
 }
 
-const tech = (label: string, key: string, token: string): EditHelpRow => ({
-  label,
-  keys: key,
-  run: { kind: 'tech', token },
-  probe: { code: `Key${key}` },
-});
+const NO_KEY = { ctrlKey: false, metaKey: false, shiftKey: false, altKey: false };
 
-const length = (label: string, n: number, d: number): EditHelpRow => ({
-  label,
-  keys: `Alt+${n}`,
-  run: { kind: 'duration', d },
-  probe: { code: `Digit${n}`, altKey: true },
-});
+/** "Ctrl+Shift+D". A sign that lies on another key on each layout is known by itself: "+". */
+const keyOf = (p: Probe): string => (p.key ? p.key.replace('-', '−') : bindingLabel(bindingOf({ ...NO_KEY, ...p })));
+
+/** A row that runs. `probe` is the key, if it has one. */
+const does = (label: string, run: EditRun, probe?: Probe | string, word?: string): EditHelpRow => {
+  const at = typeof probe === 'string' ? { code: probe } : probe;
+  return { label, keys: at ? keyOf(at) : '', word, run, probe: at };
+};
+const ctrl = (code: string): Probe => ({ code, ctrlKey: true });
+const ctrlShift = (code: string): Probe => ({ code, ctrlKey: true, shiftKey: true });
+const shift = (code: string): Probe => ({ code, shiftKey: true });
+const alt = (code: string): Probe => ({ code, altKey: true });
+const sign = (key: string): Probe => ({ code: '', key });
+
+const tech = (label: string, key: string, token: string, word: string) => does(label, { kind: 'tech', token }, `Key${key}`, word);
+const length = (label: string, n: number, d: number, word: string) => does(label, { kind: 'duration', d }, alt(`Digit${n}`), word);
 
 export const EDIT_HELP: EditHelpGroup[] = [
   {
@@ -41,51 +53,47 @@ export const EDIT_HELP: EditHelpGroup[] = [
     rows: [
       { label: 'Fret (two digits within 0.6 s)', keys: '0–9' },
       { label: 'Move the caret', keys: '← → ↑ ↓' },
-      { label: 'Dead note (drums, keys: hit or note)', keys: 'X', run: { kind: 'dead' }, probe: { code: 'KeyX' } },
-      { label: 'Rest', keys: 'R', run: { kind: 'rest' }, probe: { code: 'KeyR' } },
-      { label: 'Delete note', keys: 'Del', run: { kind: 'deleteNote' }, probe: { code: 'Delete' } },
-      { label: 'Delete beat', keys: 'Shift+Del', run: { kind: 'deleteBeat' }, probe: { code: 'Delete', shiftKey: true } },
-      { label: 'Insert rest before the beat', keys: 'Ins', run: { kind: 'insertRest' }, probe: { code: 'Insert' } },
-      {
-        label: 'Insert mode: typing on a note inserts a beat (off: overwrite)',
-        keys: 'Shift+Ins',
-        run: { kind: 'insertMode' },
-        probe: { code: 'Insert', shiftKey: true },
-      },
-      { label: 'Same pitch, string above', keys: 'Alt+↑', run: { kind: 'moveString', dir: -1 }, probe: { code: 'ArrowUp', altKey: true } },
-      { label: 'Same pitch, string below', keys: 'Alt+↓', run: { kind: 'moveString', dir: 1 }, probe: { code: 'ArrowDown', altKey: true } },
+      does('Dead note (drums, keys: hit or note)', { kind: 'dead' }, 'KeyX'),
+      does('Rest', { kind: 'rest' }, 'KeyR', 'Rest'),
+      does('Delete note', { kind: 'deleteNote' }, 'Delete'),
+      does('Delete beat', { kind: 'deleteBeat' }, shift('Delete')),
+      does('Insert rest before the beat', { kind: 'insertRest' }, 'Insert'),
+      does('Insert mode: typing on a note inserts a beat (off: it replaces the note)', { kind: 'insertMode' }, shift('Insert')),
+      does('Same pitch, string above', { kind: 'moveString', dir: -1 }, alt('ArrowUp')),
+      does('Same pitch, string below', { kind: 'moveString', dir: 1 }, alt('ArrowDown')),
       { label: 'Next beat (adds a bar at the end)', keys: '→' },
     ],
   },
   {
     name: 'Length',
     rows: [
-      length('Whole note', 1, 1),
-      length('Half note', 2, 2),
-      length('Quarter note', 3, 4),
-      length('Eighth note', 4, 8),
-      length('Sixteenth note', 5, 16),
-      length('32nd note', 6, 32),
-      length('64th note', 7, 64),
-      { label: 'Longer / shorter', keys: '+ / −', run: { kind: 'longer' } },
-      { label: 'Dotted', keys: '.', run: { kind: 'dot' } },
-      { label: 'Triplet', keys: 'T', run: { kind: 'triplet' }, probe: { code: 'KeyT' } },
-      { label: 'Tie to the previous note', keys: 'L', run: { kind: 'tie' }, probe: { code: 'KeyL' } },
+      length('Whole note', 1, 1, '1'),
+      length('Half note', 2, 2, '1/2'),
+      length('Quarter note', 3, 4, '1/4'),
+      length('Eighth note', 4, 8, '1/8'),
+      length('Sixteenth note', 5, 16, '1/16'),
+      length('32nd note', 6, 32, '1/32'),
+      length('64th note', 7, 64, '1/64'),
+      does('Longer note', { kind: 'longer' }, sign('+')),
+      does('Shorter note', { kind: 'shorter' }, sign('-')),
+      does('Dotted', { kind: 'dot' }, sign('.'), 'Dot'),
+      does('Triplet', { kind: 'triplet' }, 'KeyT', 'Triplet'),
+      does('Tie to the previous note', { kind: 'tie' }, 'KeyL', 'Tie'),
     ],
   },
   {
     name: 'Techniques',
     rows: [
-      tech('Hammer-on / pull-off', 'H', 'h'),
-      tech('Slide', 'S', 'sl'),
-      { label: 'Bend (½, full, release, pre-bend, none)', keys: 'B', run: { kind: 'bend' }, probe: { code: 'KeyB' } },
-      { label: 'Pick a bend type and amount', keys: 'Shift+B', run: { kind: 'bendPicker' }, probe: { code: 'KeyB', shiftKey: true } },
-      tech('Vibrato', 'V', 'v'),
-      tech('Palm mute', 'P', 'pm'),
-      tech('Let ring', 'I', 'lr'),
-      tech('Ghost note', 'O', 'g'),
-      tech('Natural harmonic', 'N', 'nh'),
-      tech('Accent', 'A', 'ac'),
+      tech('Hammer-on / pull-off', 'H', 'h', 'Hammer-on'),
+      tech('Slide', 'S', 'sl', 'Slide'),
+      does('Bend (½, full, release, pre-bend, none)', { kind: 'bend' }, 'KeyB'),
+      does('Pick a bend type and amount', { kind: 'bendPicker' }, shift('KeyB'), 'Bend'),
+      tech('Vibrato', 'V', 'v', 'Vibrato'),
+      tech('Palm mute', 'P', 'pm', 'Palm mute'),
+      tech('Let ring', 'I', 'lr', 'Let ring'),
+      tech('Ghost note', 'O', 'g', 'Ghost'),
+      tech('Natural harmonic', 'N', 'nh', 'Harmonic'),
+      tech('Accent', 'A', 'ac', 'Accent'),
     ],
   },
   {
@@ -93,83 +101,61 @@ export const EDIT_HELP: EditHelpGroup[] = [
     rows: [
       { label: 'Extend by beat', keys: 'Shift+← →' },
       { label: 'Extend by bar', keys: 'Ctrl+Shift+← →' },
-      { label: 'Select bar, then section', keys: 'Ctrl+A', run: { kind: 'selectAll' }, probe: { code: 'KeyA', ctrlKey: true } },
-      { label: 'Copy', keys: 'Ctrl+C', run: { kind: 'copy' }, probe: { code: 'KeyC', ctrlKey: true } },
-      { label: 'Cut', keys: 'Ctrl+X', run: { kind: 'cut' }, probe: { code: 'KeyX', ctrlKey: true } },
-      { label: 'Paste', keys: 'Ctrl+V', run: { kind: 'paste' }, probe: { code: 'KeyV', ctrlKey: true } },
-      { label: 'Duplicate', keys: 'Ctrl+D', run: { kind: 'duplicateSelection' }, probe: { code: 'KeyD', ctrlKey: true } },
-      {
-        label: 'Transpose up a semitone',
-        keys: 'Ctrl+↑',
-        run: { kind: 'transpose', semitones: 1 },
-        probe: { code: 'ArrowUp', ctrlKey: true },
-      },
-      {
-        label: 'Transpose down a semitone',
-        keys: 'Ctrl+↓',
-        run: { kind: 'transpose', semitones: -1 },
-        probe: { code: 'ArrowDown', ctrlKey: true },
-      },
-      {
-        label: 'Transpose up an octave',
-        keys: 'Ctrl+Shift+↑',
-        run: { kind: 'transpose', semitones: 12 },
-        probe: { code: 'ArrowUp', ctrlKey: true, shiftKey: true },
-      },
-      {
-        label: 'Transpose down an octave',
-        keys: 'Ctrl+Shift+↓',
-        run: { kind: 'transpose', semitones: -12 },
-        probe: { code: 'ArrowDown', ctrlKey: true, shiftKey: true },
-      },
-      { label: 'Loop the selection', keys: 'Ctrl+L', run: { kind: 'loopSelection' }, probe: { code: 'KeyL', ctrlKey: true } },
-      {
-        label: 'Ask Claude about it',
-        keys: 'Ctrl+Shift+C',
-        run: { kind: 'askClaude' },
-        probe: { code: 'KeyC', ctrlKey: true, shiftKey: true },
-      },
+      does('Select bar, then section', { kind: 'selectAll' }, ctrl('KeyA')),
+      does('Copy', { kind: 'copy' }, ctrl('KeyC')),
+      does('Cut', { kind: 'cut' }, ctrl('KeyX')),
+      does('Paste', { kind: 'paste' }, ctrl('KeyV')),
+      does('Duplicate', { kind: 'duplicateSelection' }, ctrl('KeyD')),
+      does('Transpose up a semitone', { kind: 'transpose', semitones: 1 }, ctrl('ArrowUp')),
+      does('Transpose down a semitone', { kind: 'transpose', semitones: -1 }, ctrl('ArrowDown')),
+      does('Transpose up an octave', { kind: 'transpose', semitones: 12 }, ctrlShift('ArrowUp')),
+      does('Transpose down an octave', { kind: 'transpose', semitones: -12 }, ctrlShift('ArrowDown')),
+      does('Loop the selection', { kind: 'loopSelection' }, ctrl('KeyL')),
+      does('Ask Claude about it', { kind: 'askClaude' }, ctrlShift('KeyC')),
     ],
   },
   {
     name: 'Bars, sections and song',
     rows: [
-      {
-        label: 'Insert bar before',
-        keys: 'Ctrl+Ins',
-        run: { kind: 'insertBar', where: 'before' },
-        probe: { code: 'Insert', ctrlKey: true },
-      },
-      {
-        label: 'Insert bar after',
-        keys: 'Ctrl+Shift+Ins',
-        run: { kind: 'insertBar', where: 'after' },
-        probe: { code: 'Insert', ctrlKey: true, shiftKey: true },
-      },
-      {
-        label: 'Duplicate bar',
-        keys: 'Ctrl+Shift+D',
-        run: { kind: 'duplicateBar' },
-        probe: { code: 'KeyD', ctrlKey: true, shiftKey: true },
-      },
-      { label: 'Delete bar', keys: 'Ctrl+Del', run: { kind: 'deleteBar' }, probe: { code: 'Delete', ctrlKey: true } },
-      { label: 'Add a section after this one', keys: '', run: { kind: 'addSection' } },
-      { label: 'Play this section again', keys: '', run: { kind: 'playSectionAgain' } },
-      { label: 'Duplicate section as new', keys: '', run: { kind: 'duplicateSection', mode: 'after' } },
-      { label: 'Beat, bar and section properties', keys: 'Enter', run: { kind: 'inspector' }, probe: { code: 'Enter' } },
-      { label: 'Harmonize: write a harmony line', keys: '', run: { kind: 'dialog', dialog: 'harmonize' } },
-      { label: 'Tracks: add, tuning, capo', keys: '', run: { kind: 'dialog', dialog: 'tracks' } },
-      { label: 'Song info: title, tempo, meter', keys: '', run: { kind: 'dialog', dialog: 'info' } },
-      { label: 'Note on this bar, for the band (shared songs)', keys: '', run: { kind: 'dialog', dialog: 'note' } },
-      { label: 'Undo', keys: 'Ctrl+Z', run: { kind: 'undo' }, probe: { code: 'KeyZ', ctrlKey: true } },
-      { label: 'Redo', keys: 'Ctrl+Y', run: { kind: 'redo' }, probe: { code: 'KeyY', ctrlKey: true } },
+      does('Insert bar before', { kind: 'insertBar', where: 'before' }, ctrl('Insert')),
+      does('Insert bar after', { kind: 'insertBar', where: 'after' }, ctrlShift('Insert')),
+      does('Duplicate bar', { kind: 'duplicateBar' }, ctrlShift('KeyD')),
+      does('Delete bar', { kind: 'deleteBar' }, ctrl('Delete')),
+      does('Add a section after this one', { kind: 'addSection' }),
+      does('Play this section again', { kind: 'playSectionAgain' }),
+      does('Duplicate section as new', { kind: 'duplicateSection', mode: 'after' }),
+      does('Make this section unique: edits here stay here', { kind: 'duplicateSection', mode: 'unique' }),
+      does('Move this section earlier', { kind: 'moveSection', dir: -1 }),
+      does('Move this section later', { kind: 'moveSection', dir: 1 }),
+      does('Remove this section', { kind: 'removeSection' }),
+      does('Beat, bar and section properties', { kind: 'inspector' }, 'Enter', 'Details'),
+      does('Harmonize: write a harmony line', { kind: 'dialog', dialog: 'harmonize' }),
+      does('Tracks: add, tuning, capo', { kind: 'dialog', dialog: 'tracks' }),
+      does('Song info: title, tempo, meter', { kind: 'dialog', dialog: 'info' }),
+      does('Note on this bar, for the band (shared songs)', { kind: 'dialog', dialog: 'note' }),
+      does('Undo', { kind: 'undo' }, ctrl('KeyZ'), 'Undo'),
+      does('Redo', { kind: 'redo' }, ctrl('KeyY'), 'Redo'),
       { label: 'Play from the caret', keys: 'Space' },
-      { label: 'Clear the selection or close a panel', keys: 'Esc', run: { kind: 'exit' }, probe: { code: 'Escape' } },
+      does('Clear the selection or close a panel', { kind: 'exit' }, 'Escape'),
     ],
   },
 ];
 
 /** Rows the palette can run, labelled for search ("Edit: …" groups them). */
-export const EDIT_PALETTE: { label: string; keys: string; run: EditRun }[] = EDIT_HELP.flatMap((g) =>
-  g.rows.filter((r): r is EditHelpRow & { run: EditRun } => !!r.run).map((r) => ({ label: r.label, keys: r.keys, run: r.run })),
+export const EDIT_PALETTE: (EditHelpRow & { run: EditRun })[] = EDIT_HELP.flatMap((g) =>
+  g.rows.filter((r): r is EditHelpRow & { run: EditRun } => !!r.run),
 );
+
+const same = (a: EditRun, b: EditRun) => {
+  const x = a as Record<string, unknown>;
+  const y = b as Record<string, unknown>;
+  const keys = new Set([...Object.keys(x), ...Object.keys(y)]);
+  return [...keys].every((k) => x[k] === y[k]);
+};
+
+/** The row for a command; throws when the table lacks it, so a rename can't leave a dead button. */
+export function editRow(run: EditRun) {
+  const row = EDIT_PALETTE.find((r) => same(r.run, run));
+  if (!row) throw new Error(`No EDIT_HELP row for ${JSON.stringify(run)}`);
+  return row;
+}
