@@ -88,6 +88,29 @@ test('Esc closes the pop-up that is open over a take first', async ({ page }) =>
   await expect(toast(page)).toContainText('Take 1 saved');
 });
 
+test('Space in the very first moment stops it, before the player says that it plays', async ({ page }) => {
+  await start(page);
+  await page.evaluate(`((a) => {
+    const playPause = a.playPause.bind(a);
+    a.playPause = (take) => {
+      a.playPause = playPause;
+      playPause(take);
+      window.early = a.rec.status === 'recording' && !a.playing;
+      playPause();
+    };
+  })(window.fretline)`);
+  await page.keyboard.press('Shift+R');
+  await expect.poll(() => page.evaluate('window.early')).toBe(true);
+  await expect.poll(() => status(page)).toBe('idle');
+  expect(await app(page, 'a.rec.message')).toBe(NOTHING);
+  await page.waitForTimeout(500);
+  expect(await app(page, 'a.playing')).toBe(false);
+  // And the next one is a take.
+  await record(page, 'song');
+  await page.keyboard.press('Space');
+  await expect(toast(page)).toContainText('Take 1 saved');
+});
+
 test('another song opened in the middle of a take: the take is in the song it was played on', async ({ page }) => {
   await start(page);
   await record(page, 'song');

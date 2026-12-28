@@ -2563,13 +2563,16 @@ export class App {
     return msToTick(tl, this.clock.now());
   }
 
-  playPause(): void {
+  /** `take`: the session begins the playback of the take it records. */
+  playPause(take = false): void {
     const p = this.player;
     if (!p || !this.score) return;
     // The Play button waits for the sounds; Space would otherwise show "playing" in silence.
     if (this.soundFontFailed)
       return this.notify(this.soundsProblem.text, { label: this.soundsProblem.label, run: () => this.retrySounds() });
     if (!this.soundFontReady) return this.notify('The sounds are still loading. Try again in a moment.');
+    // The first moment of a take: the player has not said yet that it plays, and Play would start it once more.
+    if (!take && !this.playing && this.rec?.status === 'recording') return void this.rec.finish();
     if (this.playing) {
       p.pause();
     } else {

@@ -71,7 +71,7 @@
       more(true, 'tab', 'Write it as tab', rec.transcribeEnabled ? () => withTake((track, id) => void rec.transcribe(track, id)) : settings(null));
       more(true, 'waveform', 'Recording input', () => app.openRecording('input'));
       more(true, 'guitar', 'Tuner', () => app.openRecording('tune'));
-      more(true, 'tempo', 'Test the recording timing', () => app.openRecording('timing'));
+      more(true, 'tempo', 'Test timing', () => app.openRecording('timing'));
       more(true, 'export', 'Export the mix', () => app.openRecording('export'));
     }
     more(own, 'info', 'Change the song info', () => void app.openSongWindow('info'), 'title artist tempo');

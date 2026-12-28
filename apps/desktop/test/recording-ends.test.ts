@@ -329,7 +329,10 @@ describe('ending a take', () => {
       await t.start();
       t.countIn();
       t.player.tickPosition = bar * BAR_TICKS;
+      // Its length counts from there too.
+      expect(t.rec.takeMs).toBe(0);
       t.play(2000);
+      expect(Math.abs(t.rec.takeMs - 2000)).toBeLessThan(80);
       await t.rec.finish(true);
       const take = oneTake(t, 3000);
       expect(Math.abs(take.startMs - (bar * BAR_MS - 1000))).toBeLessThan(80);

@@ -318,6 +318,8 @@ export class RecordSession {
 
   /** How long the take being recorded is, in ms of the song. Not reactive: ask again. */
   get takeMs(): number {
+    // Also after another place was picked during the count-in: the take begins there.
+    if (this.app.player?.countingIn) return 0;
     return this.run && this.status === 'recording' ? Math.max(0, this.app.clock.now() - this.run.playFromMs) : 0;
   }
 
@@ -1547,7 +1549,7 @@ export class RecordSession {
       void this.writeSpoolMeta(run);
       this.status = 'recording';
       this.apply();
-      app.playPause();
+      app.playPause(true);
     } catch (e) {
       this.message = `Couldn't start recording: ${errText(e)}`;
       const id = this.run?.takeId;
@@ -1682,7 +1684,9 @@ export class RecordSession {
         saved = true;
         this.message = run.lost
           ? `${run.lost} That was before the first bar, so there is no take.`
-          : `Stopped before ${run.countIn ? 'the first bar' : 'the song began'}, so there is no take.`;
+          : run.countIn
+            ? 'Stopped before the first bar, so there is no take.'
+            : 'Stopped before the song began, so there is no take.';
         return;
       }
       // If storing it fails, this is what it is recovered with.

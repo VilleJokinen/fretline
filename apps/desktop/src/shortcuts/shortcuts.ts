@@ -290,7 +290,7 @@ export const OLD_WORDS = {
   'Write it as tab': 'transcribe to tab, transcription',
   'Recording input': 'microphone, interface, channel, level, test your input, punch in',
   Tuner: 'tune, tuning',
-  'Test the recording timing': 'calibrate, calibration, latency, offset',
+  'Test timing': 'calibrate, calibration, latency, offset',
   'Export the mix': 'export wav, export flac, stems, every track',
   'Change tracks and tuning': 'track setup, capo',
   'Change the click volume': 'metronome',
