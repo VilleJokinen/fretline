@@ -139,7 +139,7 @@
     </button>
   {:else if lane.kind === 'more'}
     <button class="ghost others" aria-expanded={!lane.hidden} onclick={() => view.toggleTakes(lane.track.index)}>
-      <CaretDown size={11} />{lane.hidden ? `${lane.hidden} more take${lane.hidden === 1 ? '' : 's'}` : 'Fewer takes'}<span class="sr-only"> of {lane.track.name}</span>
+      <CaretDown size={11} />{lane.hidden ? `${lane.hidden} more take${lane.hidden === 1 ? '' : 's'}` : 'Fewer takes'}<span class="sr-only">{' '}of {lane.track.name}</span>
     </button>
   {:else}
     {@render clipHead(lane.clip)}

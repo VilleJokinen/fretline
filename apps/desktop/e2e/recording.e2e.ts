@@ -653,7 +653,7 @@ test('right-click menus: take (rename, nudge, delete) and track (mute, solo)', a
   await expect.poll(() => takeCount(page)).toBe(1);
 
   const offset = () => page.evaluate(() => (window as any).fretline.rec.activeOf((window as any).fretline.rec.armed).offsetMs);
-  const takeRow = view(page).getByRole('button', { name: 'Take 1', exact: true });
+  const takeRow = view(page).getByRole('button', { name: /^Take 1,/ });
   await takeRow.click({ button: 'right' });
   const menu = page.getByRole('menu');
   await expect(menu).toHaveAttribute('aria-label', 'Take 1');
@@ -666,9 +666,11 @@ test('right-click menus: take (rename, nudge, delete) and track (mute, solo)', a
   await menu.getByRole('menuitem', { name: 'Rename' }).click();
   await page.getByLabel('Take name').fill('Keeper');
   await page.getByLabel('Take name').press('Enter');
-  await expect(view(page).getByRole('button', { name: 'Keeper', exact: true })).toBeVisible();
+  await expect(view(page).getByRole('button', { name: /^Keeper,/ })).toBeVisible();
 
-  await view(page).getByRole('button', { name: 'Keeper', exact: true }).click({ button: 'right' });
+  await view(page)
+    .getByRole('button', { name: /^Keeper,/ })
+    .click({ button: 'right' });
   await menu.getByRole('menuitem', { name: 'Delete take' }).click();
   await expect.poll(() => takeCount(page)).toBe(0);
   await page.getByRole('button', { name: 'Undo', exact: true }).click();

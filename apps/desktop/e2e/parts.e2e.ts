@@ -267,8 +267,8 @@ test('a part has the same name and colour on the map, its flag, the loop button 
   await app(page, "a.setMode('tracks');");
   // The ruler, and the washes under it that go through the lanes.
   await expect(page.locator('.ruler .part')).toHaveText(names);
-  const washes = await page.locator('.washes span').evaluateAll((els) => els.map((el) => getComputedStyle(el).backgroundColor));
-  expect(washes.filter((c) => c === blue || c === coral)).toEqual([blue, coral, blue, coral]);
+  const under = await page.locator('.washes span').evaluateAll((els) => els.map((el) => getComputedStyle(el).backgroundColor));
+  expect(under.filter((c) => c === blue || c === coral)).toEqual([blue, coral, blue, coral]);
 });
 
 test('a flag names the time through that is playing where a repeat goes over several parts', async ({ page }) => {
