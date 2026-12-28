@@ -90,7 +90,7 @@ export const PLANS: Plan[] = [
       'Everything in Free',
       'Record takes from your audio interface',
       'Export the mix and each track as WAV',
-      'Transcribe a take to tab',
+      'Write a take as tab',
       'Practice history and stats: time, clean tempo and progress per section',
       'Exercises built from your practice stats',
     ],
@@ -153,7 +153,7 @@ export const COMPARISON: { group: string; rows: CompareRow[] }[] = [
       { feature: 'Record takes from your audio interface', free: false, pro: true, bands: 'With Pro' },
       { feature: 'Several takes per track, punch-in', free: false, pro: true, bands: 'With Pro' },
       { feature: 'Export the mix and each track as WAV', free: false, pro: true, bands: 'With Pro' },
-      { feature: 'Transcribe a take to tab (experimental)', free: false, pro: true, bands: 'With Pro' },
+      { feature: 'Write a take as tab (experimental)', free: false, pro: true, bands: 'With Pro' },
     ],
   },
   {

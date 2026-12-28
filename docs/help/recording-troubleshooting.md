@@ -5,9 +5,9 @@ description: What each recording message in Fretline means and what to do about 
 
 # Recording troubleshooting
 
-Fretline tells you in the **Input** panel (**Tracks → Input…**) and under the record controls when something is wrong with the input. Find the message below. If nothing here helps, send a report: **Settings → Help → Report a problem** includes everything about your inputs that we need.
+Fretline tells you in the **Input** card (**Tracks**, at the bottom of the panel on the right) and under the record controls when something is wrong with the input. Find the message below. If nothing here helps, send a report: **Settings → Help → Report a problem** includes everything about your inputs that we need.
 
-**You don't lose a take when something goes wrong.** Fretline writes the recording to disk while you play. If the input disconnects, the take is saved up to that point. If Fretline crashes or the computer turns off, the take comes back as *Take N (recovered)* the next time you open Fretline or the Tracks panel.
+**You don't lose a take when something goes wrong.** Fretline writes the recording to disk while you play. If the input disconnects, the take is saved up to that point. If Fretline crashes or the computer turns off, the take comes back as *Take N (recovered)* the next time you open Fretline or the song.
 
 ## The input disconnected or stopped
 
@@ -45,11 +45,11 @@ Fretline keeps trying and reconnects when the input is free.
 
 ### "Windows blocks microphone access for desktop apps."
 
-Turn on **Settings → Privacy & security → Microphone → Let desktop apps access your microphone**, then close and reopen the Input panel. (Windows counts every input, including a guitar interface, as a microphone.)
+Turn on **Settings → Privacy & security → Microphone → Let desktop apps access your microphone**, then press **Change** in the Input card and choose the input again. (Windows counts every input, including a guitar interface, as a microphone.)
 
 ## The level is wrong
 
-Run **Test your input** in the Input panel: 2 seconds of silence, then 5 seconds of playing as hard as you will in the song.
+In Tracks, press **Change** in the Input card and run **Test your input**: 2 seconds of silence, then 5 seconds of playing as hard as you will in the song.
 
 | It says | Do this |
 |---|---|
@@ -80,11 +80,11 @@ The channel you chose doesn't exist on this device (for example *Input 2* on a m
 
 The computer didn't keep up for a moment and some audio was lost. Fretline puts silence where it was, so everything after it still lines up with the song. If it happens often: close other heavy apps, plug the interface directly into the computer, use mains power on a laptop, and turn off Windows' battery saver.
 
-## Calibration
+## The timing test
 
-Calibration measures how late the input hears the computer's sound, so takes start in time. It plays 10 clicks and listens for them.
+**Tracks → Test timing** (in the Input card) measures how late the input hears the computer's sound, so takes start in time. It plays 10 clicks and listens for them.
 
-**Set-up:** Fretline's sound must come back into the input. Either connect the interface's output to its input with a cable, or hold the headphones against the guitar's pickup with the guitar's volume up. Then press **Calibrate** and keep quiet for 6 seconds. Run it twice: the two results should agree within 1 ms.
+**Set-up:** Fretline's sound must come back into the input. Either connect the interface's output to its input with a cable, or hold the headphones against the guitar's pickup with the guitar's volume up. Then press **Test timing** and keep quiet for 6 seconds. Run it twice: the two results should agree within 1 ms.
 
 | It says | Do this |
 |---|---|
@@ -94,11 +94,11 @@ Calibration measures how late the input hears the computer's sound, so takes sta
 | **"The clicks came back at different delays each time …"** | The path is noisy (often headphones held to the pickup). Use a cable, mute the strings. |
 | **"Measured …, but this input's offset is … Pick which to keep."** | The new measurement differs from the offset you had. If you didn't change anything on purpose, run it once more: if it agrees with itself, press **Use**. |
 
-Calibrate again after changing the interface's buffer size or sample rate, or after a driver update.
+Test again after changing the interface's buffer size or sample rate, or after a driver update.
 
 ### Takes are still a little early or late
 
-Each take has an offset slider in the Tracks panel; nudge it until the take sits in time. **Auto-align** lines a take up with the tab's notes for you.
+Click a take in Tracks and change its **Timing** with − and + until it sits in time. **Line up with the tab** lines a take up with the tab's notes for you.
 
 ## Recovered takes
 
@@ -108,7 +108,7 @@ Fretline was closed, crashed, or the computer turned off while recording, and th
 
 ### "The take was not saved: … Its audio is kept on disk, and Fretline adds it back as a recovered take …"
 
-Saving failed (for example a full disk). Free some space and reopen the Tracks panel or restart Fretline; the take comes back as a recovered take. Unrecoverable leftovers are cleaned up after 14 days.
+Saving failed (for example a full disk). Free some space and open the song again or restart Fretline; the take comes back as a recovered take. Unrecoverable leftovers are cleaned up after 14 days.
 
 ## Still stuck?
 

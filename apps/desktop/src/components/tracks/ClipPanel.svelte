@@ -111,8 +111,8 @@
         }}
       />
     </span>
-    <Button disabled={!clip.fileBpm} aria-label="Half the BPM" onclick={() => clip.fileBpm && backing.update(clip.id, { fileBpm: clip.fileBpm / 2 })}>½</Button>
-    <Button disabled={!clip.fileBpm} aria-label="Twice the BPM" onclick={() => clip.fileBpm && backing.update(clip.id, { fileBpm: clip.fileBpm * 2 })}>2×</Button>
+    <Button disabled={!clip.fileBpm} aria-label="½ of the BPM" onclick={() => clip.fileBpm && backing.update(clip.id, { fileBpm: clip.fileBpm / 2 })}>½</Button>
+    <Button disabled={!clip.fileBpm} aria-label="2× the BPM" onclick={() => clip.fileBpm && backing.update(clip.id, { fileBpm: clip.fileBpm * 2 })}>2×</Button>
   </div>
   <p class="note">It plays as it was recorded, so it drifts if its tempo isn’t the tab’s. Stretching it to the tab comes later.</p>
 </section>

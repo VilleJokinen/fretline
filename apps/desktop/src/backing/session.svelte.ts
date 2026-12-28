@@ -87,7 +87,7 @@ export class BackingSession {
   private redoStack: ClipsFile[] = [];
   private lastUndoKey = '';
   private lastUndoAt = 0;
-  /** A clip whose beat is being found (Auto-detect, Mark beat), or null. */
+  /** A clip whose beat is being found (Find the beat, Mark beat), or null. */
   detecting = $state<string | null>(null);
   /** Undo/Redo can run (for the buttons). */
   canUndo = $state(false);
@@ -487,7 +487,7 @@ export class BackingSession {
   }
 
   /**
-   * Auto-detect: find the file's first beat (and a tempo estimate) and put that beat on bar 1,
+   * Find the beat: find the file's first beat (and a tempo estimate) and put that beat on bar 1,
    * or on the nearest bar line when the clip was already moved.
    */
   async autoDetect(id: string): Promise<void> {

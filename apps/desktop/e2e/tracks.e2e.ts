@@ -310,6 +310,14 @@ test('the recording window: each button opens its part, it changes its content, 
   await dialog.getByRole('button', { name: 'Close' }).click();
   await expect(panel(page, 'Next take')).toContainText('It goes on Low.');
   await expect(view(page).getByRole('button', { name: 'Arm Low for recording' })).toHaveAttribute('aria-pressed', 'true');
+  // It belongs to Tracks: gone with it, and not back with it.
+  await app(page, "a.openRecording('input')");
+  await expect(dialog).toBeVisible();
+  await app(page, "a.setMode('play')");
+  await expect(dialog).toBeHidden();
+  await app(page, "a.setMode('tracks')");
+  await expect(panel(page)).toBeVisible();
+  await expect(dialog).toBeHidden();
 });
 
 test('the search finds what recording needs, also by its old names', async ({ page }) => {

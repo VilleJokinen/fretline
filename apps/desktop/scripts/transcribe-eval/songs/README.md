@@ -26,7 +26,7 @@ For each song, twice:
 1. Pick a **clean patch** on the amp/G2X, open the song, pick the guitar track in the Record panel and press Record.
    Play it once through at the song tempo with the count-in.
 2. Then the same again on your **usual patch** (the one you normally play with).
-3. After each take press **Auto-align** so the take lines up with the tab.
+3. After each take press **Line up with the tab** so the take lines up with the tab.
 
 Keep both takes per song (16 takes). Don't fix mistakes by re-recording: wrong notes are useful
 test data, just play on.

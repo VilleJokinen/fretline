@@ -1456,7 +1456,7 @@ export class AlphaTabPlayer {
 
   /**
    * Ticks where a track's notes start, in played order (repeats included), one per beat:
-   * what a recorded take of the track should line up with (Auto-align, docs/17). Rests,
+   * what a recorded take of the track should line up with (docs/17). Rests,
    * beats of only tied notes, and grace notes are left out.
    */
   noteStartTicks(trackIndex: number): number[] {

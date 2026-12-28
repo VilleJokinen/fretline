@@ -678,6 +678,7 @@ export class App {
       if (this.mode === 'tracks') void this.rec?.setOpen(false);
       this.contextMenu.close(false);
       this.dockPop = null;
+      this.recordingPart = null;
       this.waitingFor = null;
       this.closePanel(false);
       this.panelBefore = undefined;
@@ -715,6 +716,7 @@ export class App {
   }
   /** Edit or Tracks ends: what was open before its own panel is there again. */
   private panelBack(own: ModePanel): void {
+    if (own === 'take') this.recordingPart = null;
     if (this.panel === own || this.panelBefore !== undefined) {
       endField();
       this.keepFocus();

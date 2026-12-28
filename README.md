@@ -85,14 +85,14 @@ See [ADR-0009](docs/adr/0009-editor-render-path.md) and the [roadmap](docs/10-ro
 
 ### Recording and takes
 
-Play along with a song and record your guitar in the app. Press **R** (or the **Tracks** tab), press **●** on the track to record, choose your input under **Input…**, then press **Shift+R** to start and stop.
+Play along with a song and record your guitar in the app. Press **R** (or the **Tracks** tab), press **●** on the track to record, choose your input (**Change** in the panel on the right), then press **Shift+R** to start and stop.
 
 - Captures from your audio input device, with a per-device latency offset. Fretline doesn't monitor the input: use your interface's direct monitoring.
 - Each recording is a **take** that replaces the synth part of its track on playback. A track can have several takes; pick the active one. Takes play at 100 % speed.
-- **Punch in** re-records just the looped bars of a take.
-- A **tuner** in the Input panel shows the note and how far each string is from the track's tuning.
-- **Export** (in the Input panel, or **Export mix incl. backing…** in Tracks) writes WAV files that all start at song time 0 (the desktop app can write FLAC instead: **Settings → General → Exports**). In the desktop app they go to the export folder (default `Downloads\Fretline`; change it in **Settings → General → Exports**). In Chrome and Edge the browser version can save audio to a folder you choose; other browsers download it.
-- **Transcribe to tab** is experimental and off until you turn it on in **Settings → General → Experimental**. It makes a new song with a rough draft tab of a take, on your computer, with Spotify's [Basic Pitch](https://github.com/spotify/basic-pitch) model (Apache-2.0). Chords and distortion come out with many wrong notes.
+- **Record only the loop** records just the looped bars of a take again.
+- A **tuner** (**Tune** in the panel) shows the note and how far each string is from the track's tuning.
+- **Export mix** in Tracks writes WAV files that all start at song time 0 (the desktop app can write FLAC instead: **Settings → General → Exports**). In the desktop app they go to the export folder (default `Downloads\Fretline`; change it in **Settings → General → Exports**). In Chrome and Edge the browser version can save audio to a folder you choose; other browsers download it.
+- **Write it as tab** is experimental and off until you turn it on in **Settings → General → Experimental**. It makes a new song with a rough draft tab of a take, on your computer, with Spotify's [Basic Pitch](https://github.com/spotify/basic-pitch) model (Apache-2.0). Chords and distortion come out with many wrong notes.
 - Recording hasn't been fully checked on any interface yet. See [audio interfaces](docs/help/audio-interfaces.md) and [recording troubleshooting](docs/help/recording-troubleshooting.md).
 
 ### Backing tracks
