@@ -33,7 +33,7 @@ Ville: if you've seen behaviour that isn't in this list, tell me and I'll add an
 
 | | Play | Edit | Tracks |
 |---|---|---|---|
-| Main area | Score (Page / Strip / Highway), fretboard | Score of one track (Page / Strip), edit toolbar, inspector | Timeline: ruler, sections, loop, track rows with takes, audio clips, inspector |
+| Main area | Score (Page / Strip / Highway), fretboard | Score of one track (Page / Strip), edit toolbar, details panel | Timeline: ruler, sections, loop, track rows with takes, audio clips, inspector |
 | Tracks shown | Play's own set (Show in score) | The edited track only | All, as rows |
 | Click on score | Seek, notes | Caret | (no score) |
 | Dock | Full: loop, speed, trainer, Click, **Record** | Play from caret, Click, speed | Full, minus trainer; Record |
@@ -53,7 +53,7 @@ Play re-renders lazily: if the song changed in Edit, Play re-renders once on ret
 - Shared song offline or not loaded: *Edit* is disabled with the reason as its tooltip (today's `editBlocker`).
 - A bandmate or Claude deletes the track you're editing: Edit moves to the nearest track and says so in a toast.
 
-**What stays the same:** the editor itself (`EditorSession`, song-core edit ops, keys, inspector, bend picker, selection, clipboard, transpose, history dialog, notes on bars), autosave 1.5 s, E3 heartbeat `editor` field and `E_EDITING` on MCP writes while dirty, shared-song live editing and carets.
+**What stays the same:** the editor itself (`EditorSession`, song-core edit ops, keys, details, bend picker, selection, clipboard, transpose, history dialog, notes on bars), autosave 1.5 s, E3 heartbeat `editor` field and `E_EDITING` on MCP writes while dirty, shared-song live editing and carets.
 
 **What changes:** Esc no longer leaves Edit (it clears selection, then closes popups); Track setup loses its "editing" radio (the dropdown does that); Edit has its own zoom and Page/Strip choice; playback in Edit plays the mixer as set in Tracks, with a *Solo track* tile in the dock.
 

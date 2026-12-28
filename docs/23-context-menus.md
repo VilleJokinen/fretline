@@ -36,9 +36,9 @@ Recommendation: build one shared `ContextMenu` component plus a small per-area i
 
 1. **Library song rows.** Rename, Delete, Share, Make shared, Song info, History, Duplicate, Reveal in folder in one menu. Today rename is a dblclick or hover pencil, demos have no way to get a copy, and Info/History are not row actions at all.
 2. **Tab/staff in Edit mode.** Right-click a note or selection: Cut/Copy/Paste, Duplicate, Transpose, Bend…, Techniques, Loop selection, Properties, Ask Claude. Most of these are keyboard-only today.
-3. **Tab/staff bars (all modes).** Play from here, Loop this bar, Set loop start/end; in Edit mode also Insert/Duplicate/Delete bar, Tempo, Meter, Marker. Bar duplicate has no key and everything else lives in the inspector.
+3. **Tab/staff bars (all modes).** Play from here, Loop this bar, Set loop start/end; in Edit mode also Insert/Duplicate/Delete bar, Tempo, Meter, Marker. Bar duplicate has no key and everything else lives in the details panel.
 4. **Takes.** Rename (dblclick only, not keyboard reachable), Play this take, Auto-align, Nudge, Transcribe, Delete, Export WAV, Share only this take. Everything is buried inside an expanded row.
-5. **Section chips and track rows.** Section: Loop, Rename, Repeat count, Duplicate, Move, Remove (inspector-only today). Track: Mute, Solo, Star as my part, Sound, Tuning/Capo, Show in score, Remove.
+5. **Section chips and track rows.** Section: Loop, Rename, Repeat count, Duplicate, Move, Remove (also in Edit's details). Track: Mute, Solo, Star as my part, Sound, Tuning/Capo, Show in score, Remove.
 
 ### Principles
 
@@ -89,7 +89,7 @@ Click-to-seek in view mode is alphaTab's; edit-mode pointer handling is in `Scor
 - Move to string above/below (`Alt+↑/↓`).
 - Length ▸ whole … 32nd, Triplet, Tie (`Alt+digits`, `T`, `L`).
 - Techniques ▸ hammer, pull, slide, vibrato, palm mute, … (`H/P/S/V/…`, toolbar); Bend… (`Shift+B`, `BendPicker`); Dead note, Rest.
-- Delete note, Delete beat (`Del`, `Shift+Del`); Properties… (`Enter`, inspector; chord, pick, dynamic, text).
+- Delete note, Delete beat (`Del`, `Shift+Del`); Details (`Enter`; chord, pick, loudness, text).
 - Loop selection (`Ctrl+L`), Play from here, Ask Claude about selection (`Ctrl+Shift+C`).
 Gap: technique keys are not in `editCommandFor`'s shift branch (toolbar only), so the menu is the first discoverable path with keyboard users via Menu key. Menu items run the same `EditCommand`s, no new logic.
 
@@ -97,7 +97,7 @@ Gap: technique keys are not in `editCommandFor`'s shift branch (toolbar only), s
 
 **Range selection with multiple beats (B):** same as note menu but with count in the header ("12 beats") and Harmonize.
 
-#### 4. Section chips (A) — `SectionBar.svelte`, `EditInspector`
+#### 4. Section chips (A) — `SectionBar.svelte`, `DetailsPanel.svelte`
 
 Today click loops the section, drag sets a range, and there is no rename or repeat here. Menu: Loop this section (`app.loopSection`), Play section again (`playSectionAgain`), Rename… (`renameSection`), Repeat ▸ 1×–8× (`sectionRepeat`), Duplicate after / as unique (`duplicateSection`), Move left/right (`moveSection`), Remove (`removeSection`, Undo). Edit-only items hidden in view mode. Speed trainer ▸ start on this section (`app.toggleTrainer` with this range, **small gap**).
 

@@ -70,6 +70,9 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - The loop, the speed and the trainer open small pop-ups in the dock: move the loop’s first and last bar, pick a speed or type it in per cent or BPM, and set the trainer as one sentence.
 - Edit’s tools are one row with the signs you see in the tab and a word under each: note lengths, rest, tie, bend and techniques. The length that is on is the one your next note gets. In a small window the last ones are under More, with 1/64, Tracks and tuning, Song info and the notes for the band. Drums have the kit by name.
 - While you edit, the controls at the bottom say where the caret is and what typing does (“D string, fret 5”, “typing replaces notes”); press it to switch between replacing and inserting. Only this track is now Solo track.
+- Edit has a details panel beside the tab: the part you are in, in its colour, and the note, the beat and the bar at the caret. It replaces the rows of fields under the tools and holds everything they had. What you type in it goes to the bar you typed it for, even if you click elsewhere first. In a large window it is open until you close it; Enter or Details opens and closes it.
+- Removing a part or a bar in Edit shows a message with Undo.
+- The box at the caret is a little larger.
 - The top bar says whether the song is saved: Saving, Saved, or Not saved with Try again. If something in the song needs a look it says how many things there are to fix, and takes you to them.
 - An empty song shows on the tab itself how to begin.
 - Tooltips and lists of keys in Edit come from one table, so they show only keys that work there. On a switch or slider you reached with Tab, letters, digits and Delete no longer change the song.

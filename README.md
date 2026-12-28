@@ -75,7 +75,7 @@ Edits save automatically. Each editing session adds one entry to the song's hist
 Drum tracks can be edited too: **↑/↓** picks the drum (the controls at the bottom name it), **X** or a digit toggles a hit, **A** accents the beat. So can keys tracks: **↑/↓** moves a semitone (C8 to A0), **X** or a digit toggles that note in the beat, **Ctrl+↑/↓** transposes.
 
 - A toolbar with note lengths, techniques and, for drums, the kit by name. The controls at the bottom say where the caret is, and the top bar whether the song is saved and what there is to fix (click it to jump there).
-- An inspector (**Enter**) for beats, bars (tempo, time signature, marker, insert, duplicate, delete) and sections (rename, repeat, move, add, duplicate).
+- A details panel beside the tab (**Enter**) for the note (bend, pick, tremolo), the beat (chord, loudness, text), the bar (tempo, time signature, marker, insert, duplicate, delete) and the part (rename, repeat, move, add, duplicate, remove).
 - Range selection (**Shift+arrows**), copy, cut, paste and duplicate, transpose (**Ctrl+↑/↓**), and loop the selection (**Ctrl+L**).
 - **Tracks and tuning** (under **More**) to add, remove, rename and retune tracks, and **Ctrl+N** to start a blank song.
 - A **History** dialog (**Ctrl+Shift+H**) that shows who changed each revision, and restores any of them.
