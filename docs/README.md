@@ -19,7 +19,7 @@
 | 15 | [Audio input & transcription (plan)](15-audio-input-and-transcription.md) | Recording, tuner, tab transcription, play-along scoring, stems: feasibility and phases |
 | 16 | [Recording & export](16-recording.md) | Recording takes over a song, punch-in, latency offset, WAV export |
 | 17 | [Recording: later plans](17-recording-later-plans.md) | Latency calibration, MP3/FLAC export, automatic timing fix (not scheduled) |
-| 18 | [Transcription accuracy research](18-transcription-accuracy-research.md) | Ranked plan to make Transcribe to tab work on real distorted takes |
+| 18 | [Transcription accuracy research](18-transcription-accuracy-research.md) | Ranked plan to make Write it as tab work on real distorted takes |
 | 19 | [Audio-to-tab pipeline (plan)](19-transcription-pipeline.md) | Stage-by-stage transcription design, licences, what can ship, eval plan and roadmap |
 | 20 | [Tab editor usability review](20-tab-editor-usability.md) | How intuitive the editor is vs Guitar Pro, MuseScore, Soundslice, Songsterr; ranked fixes and mockups |
 | 21 | [Automatic harmony writing (research)](21-harmony-writing.md) | Harmony lines vs backing parts, what's deterministic vs Claude, inputs needed, other tools, ranked plan |

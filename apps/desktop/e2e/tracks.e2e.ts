@@ -55,8 +55,12 @@ test('the ruler: a click on the bar numbers moves the playhead, a right click ha
   await page.mouse.click(x, y + 25);
   await expect.poll(() => app(page, 'a.bar')).toBe(6);
   expect(await loop(page)).toBeNull();
-  const line = (await page.locator('.bt .playhead').boundingBox())!;
-  expect(Math.abs(line.x + line.width / 2 - x)).toBeLessThan(4);
+  // The line follows with the next frame.
+  const off = async () => {
+    const line = (await page.locator('.bt .playhead').boundingBox())!;
+    return Math.abs(line.x + line.width / 2 - x);
+  };
+  await expect.poll(off).toBeLessThan(4);
 
   const verse = await at(page, 'Pick Verse', 0.3);
   await page.mouse.click(...verse, { button: 'right' });
@@ -288,6 +292,17 @@ test('the recording window: each button opens its part, it changes its content, 
   const input = page.getByRole('region', { name: 'Input', exact: true });
   const dialog = page.getByRole('dialog', { name: 'Recording', exact: true });
   const part = (name: string) => dialog.getByRole('group', { name: 'Part' }).getByRole('button', { name });
+  // Without an input there is nothing to tune or to test.
+  await expect(input.getByRole('button', { name: 'Tune' })).toBeDisabled();
+  await expect(input.getByRole('button', { name: 'Test timing' })).toBeDisabled();
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const audio = new AudioContext();
+      return audio.createMediaStreamDestination().stream;
+    };
+  });
+  await app(page, 'a.rec.setOpen(false).then(() => a.rec.setOpen(true))');
+  await expect(input.getByRole('button', { name: 'Tune' })).toBeEnabled();
   for (const [way, name] of [
     ['Change', 'Input'],
     ['Tune', 'Tuner'],

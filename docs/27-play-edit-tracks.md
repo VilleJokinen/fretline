@@ -65,8 +65,8 @@ Today's Backing view, grown:
 
 - **Track rows**, one per song track, in song order. Header: colour, name, kind, M / S, volume, pan, reverb, sound (instrument), ★ *My part*, ● *arm*. Under the header, a **synth lane** with the tab's onsets (as now) and one **take lane per take**, newest first, collapsed to the active one by default (*3 takes ▸*). A radio on each lane picks what plays: synth or one take (today's `active`).
 - **Audio clips** below, as in the Backing view now (drag, snap, trim, fades, gain, repeat).
-- **Inspector** (bottom) for the selection: a clip (as now) or a take: offset with nudges, *Auto-align*, *Transcribe to tab* (Experimental), *Export*, rename, delete, punch-in range, recorded by (shared songs).
-- **Toolbar:** *Import audio…*, *Record* (armed track), *Input…* popover (device, channel, level meter, latency offset and *Calibrate…*, tuner), zoom, snap, export stems/mix.
+- **Inspector** (bottom) for the selection: a clip (as now) or a take: offset with nudges, *Line up with the tab*, *Write it as tab* (Experimental), *Export*, rename, delete, punch-in range, recorded by (shared songs).
+- **Toolbar:** *Import*, zoom, snap, *Export mix*. The input, the tuner and *Test timing* are in the side panel and the recording window, Record is in the dock ([16](16-recording.md#recording-controls)).
 - Drop audio anywhere in the app: it lands in Tracks as a clip (as now).
 
 **Recording.** You need the score in front of you while you record, so Record stays reachable from **Play**: the dock's Record button (Shift+R) records the armed track while the score plays, with the count-in and punch-in as today. Its place in the dock then has **Stop** with the take's length, and the level beside it. The take then shows up in Tracks. The side Record panel is removed; its setup moves to the Input popover, its take list to Tracks. `R` opens Tracks; Shift+R records from Play or Tracks.

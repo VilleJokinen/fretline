@@ -2,6 +2,7 @@
 <script lang="ts">
   import type { App } from '../../app.svelte.ts';
   import type { RecordSession } from '../../recording/session.svelte.ts';
+  import { DEMO_CANT } from '../../recording/messages.ts';
   import Button from '../../ui/Button.svelte';
   import LevelMeter from './LevelMeter.svelte';
 
@@ -18,7 +19,8 @@
 <section class="card input-card" aria-label="Input">
   <h3>Input</h3>
   {#if !rec.available}
-    <p>Demo songs can’t hold recordings. Record on a song of your own, or on a copy of this one: from its ⋮ menu in the library.</p>
+    <p>{DEMO_CANT}</p>
+    <div class="ways"><Button size="small" onclick={() => void app.copyDemoToRecord()}>Make a copy</Button></div>
   {:else}
     {#if from}<p title={from} class="from">{from}</p>{/if}
     <LevelMeter {rec} />
@@ -26,8 +28,8 @@
     {#each rec.inputNotes as note (note)}<p class="bad">{note}</p>{/each}
     <div class="ways">
       <Button size="small" onclick={() => app.openRecording('input')}>Change</Button>
-      {#if !rec.armedIsDrums}<Button size="small" onclick={() => app.openRecording('tune')}>Tune</Button>{/if}
-      <Button size="small" onclick={() => app.openRecording('timing')}>Test timing</Button>
+      {#if !rec.armedIsDrums}<Button size="small" disabled={!rec.input} onclick={() => app.openRecording('tune')}>Tune</Button>{/if}
+      <Button size="small" disabled={!rec.input} onclick={() => app.openRecording('timing')}>Test timing</Button>
     </div>
   {/if}
 </section>

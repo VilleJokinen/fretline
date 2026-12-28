@@ -30,6 +30,11 @@
     return () => (app.tracks = null);
   });
   view.watch();
+  $effect(() => {
+    if (!app.audioAsked) return;
+    app.audioAsked = false;
+    view.adding = true;
+  });
 
   const sel = $derived(view.clipSel);
   const spans = $derived(view.tl ? sectionSpans(view.tl).filter((s) => s.sectionIndex >= 0) : []);
@@ -100,11 +105,11 @@
           >
           <p>or bring in a backing track</p>
           <!-- A window says what can be added. -->
-          <Button icon={FileAudio} onclick={add}>Import</Button>
+          <Button icon={FileAudio} disabled={!backing.available} onclick={add}>Import</Button>
         </div>
       {:else}
         <div class="after">
-          <Button kind="plain" icon={Plus} onclick={() => (backing.list.length ? view.chooseFile() : add())}>Add audio</Button>
+          <Button kind="plain" icon={Plus} disabled={!backing.available} onclick={() => (backing.list.length ? view.chooseFile() : add())}>Add audio</Button>
         </div>
       {/if}
     </div>
@@ -185,6 +190,29 @@
   .empty p {
     margin: 8px 0 0;
     color: var(--dim);
+  }
+  /* The panel lies over the lanes in a narrow window: beside it. */
+  :global(.app.over) .after.empty {
+    padding-right: 324px;
+    padding-left: 8px;
+  }
+  /* Little height: one row of buttons, so that both are in sight. */
+  @media (max-height: 720px) {
+    .after.empty {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding-block: 12px;
+    }
+    .empty h2 {
+      flex-basis: 100%;
+      margin: 0;
+    }
+    .empty p {
+      margin: 0;
+    }
   }
   /* The parts' colours lie behind them. */
   .empty :global(button:not(:hover)) {

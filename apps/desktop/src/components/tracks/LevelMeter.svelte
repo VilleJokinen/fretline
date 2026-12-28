@@ -11,11 +11,13 @@
   // Peak hold: the loudest recent peak stays marked for 1.5 s.
   let hold = $state({ db: -Infinity, at: 0 });
   $effect(() => {
-    void rec.level;
+    void [rec.level, rec.input];
     const d = db;
     untrack(() => {
       const now = performance.now();
-      if (d >= hold.db || now - hold.at > 1500) hold = { db: d, at: now };
+      // No input is open: nothing was loud.
+      if (!rec.input) hold = { db: -Infinity, at: 0 };
+      else if (d >= hold.db || now - hold.at > 1500) hold = { db: d, at: now };
     });
   });
 </script>

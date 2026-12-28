@@ -231,6 +231,19 @@ test('from Tracks to Edit and Play: no error on the page, and the map’s playhe
   expect(errors).toEqual([]);
 });
 
+test('a small window: the invitation of an empty song is all in sight, also beside the panel', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 640 });
+  await start(page);
+  for (const panel of [false, true]) {
+    await app(page, panel ? "a.openPanel('take')" : 'a.closePanel()');
+    for (const name of [/^Record/, 'Import']) {
+      const button = view(page).getByRole('button', { name }).last();
+      await expect(button).toBeInViewport({ ratio: 1 });
+      await button.click({ trial: true });
+    }
+  }
+});
+
 test('Record pressed again while the browser’s question has no answer says what it waits for', async ({ page }) => {
   await start(page);
   await app(page, "a.setMode('play')");

@@ -69,6 +69,7 @@
       more(true, 'offset', 'Line up with the tab', () => withTake((track, id) => void rec.autoAlign(track, id)));
       // Off until it is turned on in Settings, so that is where it leads then.
       more(true, 'tab', 'Write it as tab', rec.transcribeEnabled ? () => withTake((track, id) => void rec.transcribe(track, id)) : settings(null));
+      more(app.backing?.available, 'waveform', 'Import audio', () => app.importAudio());
       more(true, 'waveform', 'Recording input', () => app.openRecording('input'));
       more(true, 'guitar', 'Tuner', () => app.openRecording('tune'));
       more(true, 'tempo', 'Test timing', () => app.openRecording('timing'));

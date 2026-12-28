@@ -20,6 +20,9 @@
 
   let { app }: { app: App } = $props();
 
+  // In Tracks the main button is Record.
+  const main = $derived(app.mode === 'tracks' ? 'quiet' : 'main');
+
   type Stats = NonNullable<Awaited<ReturnType<App['loadStats']>>>;
   let read = $state.raw<{ id: string; stats: Stats | null } | null>(null);
   const songId = $derived(app.current?.id);
@@ -169,12 +172,12 @@
 
 {#if app.current?.source === 'builtin'}
   <p class="first">Your progress is kept for songs of your own. Make a copy of this demo, and it starts there.</p>
-  <Button kind="main" busy={copying} busyWord="Copying" disabled={!app.songData} onclick={() => void copy()}>Make it my song</Button>
+  <Button kind={main} busy={copying} busyWord="Copying" disabled={!app.songData} onclick={() => void copy()}>Make it my song</Button>
 {:else if !app.recordsStats}
   <p class="first">Open a song to see your progress in it.</p>
 {:else if app.proFeaturesLocked}
   <p class="first">Progress is part of Pro. Your practice is still saved on this computer, so it is all here when you get Pro.</p>
-  <Button kind="main" onclick={() => app.requirePro('stats')}>See Pro</Button>
+  <Button kind={main} onclick={() => app.requirePro('stats')}>See Pro</Button>
 {:else if known && !stats}
   <p class="first">Loop a part and answer Again or Good after each pass. Your clean speed grows here.</p>
   {@render goalLine()}
@@ -216,7 +219,7 @@
     <section class="next" aria-label="What to practise next">
       <h3>{advice.title}</h3>
       <p>{advice.why}</p>
-      {#if advice.range}<Button kind="main" icon={Repeat} onclick={practise}>{advice.does}</Button>{/if}
+      {#if advice.range}<Button kind={main} icon={Repeat} onclick={practise}>{advice.does}</Button>{/if}
     </section>
   {/if}
 

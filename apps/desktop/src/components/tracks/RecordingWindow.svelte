@@ -5,6 +5,8 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
   import type { App, RecordingPart } from '../../app.svelte.ts';
+  import { DEMO_CANT } from '../../recording/messages.ts';
+  import Button from '../../ui/Button.svelte';
   import ChoiceBar from '../../ui/ChoiceBar.svelte';
   import Window from '../../ui/Window.svelte';
   import ExportPart from './ExportPart.svelte';
@@ -54,7 +56,8 @@
   {#if open && rec}
     <div class="content" bind:this={body}>
       {#if !rec.available}
-        <p>Demo songs can’t hold recordings. Record on a song of your own, or on a copy of this one: from its ⋮ menu in the library.</p>
+        <p>{DEMO_CANT}</p>
+        <div><Button kind="main" onclick={() => (close(), void app.copyDemoToRecord())}>Make a copy</Button></div>
       {:else}
         <div class="parts">
           <ChoiceBar label="Part" options={PARTS} bind:value={() => part, (to) => (app.recordingPart = to)} />

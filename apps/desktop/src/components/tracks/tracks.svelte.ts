@@ -13,7 +13,7 @@ import type { BackingSession } from '../../backing/session.svelte.ts';
 import { takeMenu, type TakeMenuHost } from '../../menus/recording.ts';
 import type { TriggerOptions } from '../../menus/trigger.ts';
 import { msToTick } from '../../player/timeline.ts';
-import { endField } from '../../platform/focus.ts';
+import { endField, focusIfLost, sidePanel } from '../../platform/focus.ts';
 import { OFFSET_RANGE, type Take } from '../../recording/takes.ts';
 import { takeTitle } from '../../recording/takeText.ts';
 import { decodeWav } from '../../recording/wav.ts';
@@ -503,7 +503,8 @@ export class TracksView {
     if (!c) return;
     if (e.key === 'Delete' || e.key === 'Backspace') {
       handled();
-      void this.backing.remove(c.id);
+      // What had the focus, in the panel or on its lane, goes with it.
+      void this.backing.remove(c.id).then(() => focusIfLost(sidePanel));
     } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       handled();
       const step = e.shiftKey ? 10 : e.altKey ? 100 : 1;

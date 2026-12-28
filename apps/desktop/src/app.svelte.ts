@@ -2708,6 +2708,11 @@ export class App {
     this.seekBar(s.firstBar);
   }
 
+  /** Where the parts of the song are picked. */
+  private get partsAt(): string {
+    return this.mode === 'tracks' ? 'over the lanes' : 'at the bottom';
+  }
+
   toggleLoop(): void {
     const tl = this.timeline;
     if (!tl) return;
@@ -2718,7 +2723,7 @@ export class App {
       return;
     }
     // Looping never starts on its own: a range has to be selected first.
-    this.notify('Pick bars to loop first: pick a part at the bottom, or drag across bars in the tab.');
+    this.notify(`Pick bars to loop first: pick a part ${this.partsAt}, or drag across bars in the tab.`);
   }
 
   /**
@@ -2993,7 +2998,7 @@ export class App {
       return this.notify(
         this.loop
           ? 'The speed trainer runs on a loop: turn on Loop first.'
-          : 'The speed trainer runs on a loop: pick bars (a part at the bottom), then turn on Loop.',
+          : `The speed trainer runs on a loop: pick bars (a part ${this.partsAt}), then turn on Loop.`,
       );
     this.startTrainer();
   }
@@ -3622,6 +3627,8 @@ export class App {
     this.toast = null;
     this.toastAction = null;
     action?.run();
+    // Its button went with it.
+    if (typeof document !== 'undefined') focusIfLost();
   }
 
   // ── Keyboard ───────────────────────────────────────────────────────────
@@ -3951,6 +3958,13 @@ export class App {
   openRecording(part: RecordingPart): void {
     this.setMode('tracks');
     if (this.mode === 'tracks') this.recordingPart = part;
+  }
+
+  /** The window for adding an audio file, asked for from elsewhere: Tracks opens it when it is there. */
+  audioAsked = $state(false);
+  importAudio(): void {
+    this.setMode('tracks');
+    this.audioAsked = this.mode === 'tracks';
   }
 
   /** Backing tracks (docs/26) live in the Tracks mode. */

@@ -288,6 +288,7 @@ export const OLD_WORDS = {
   Share: 'make shared, invite your band, share as .fretline, send a file',
   'Line up with the tab': 'auto-align',
   'Write it as tab': 'transcribe to tab, transcription',
+  'Import audio': 'add audio, backing track, clip, stem',
   'Recording input': 'microphone, interface, channel, level, test your input, punch in',
   Tuner: 'tune, tuning',
   'Test timing': 'calibrate, calibration, latency, offset',
