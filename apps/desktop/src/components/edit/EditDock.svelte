@@ -12,6 +12,7 @@
   import UserSound from '../../ui/icons/UserSound.svelte';
   import Tile from '../../ui/Tile.svelte';
   import Tooltip from '../../ui/Tooltip.svelte';
+  import { panelButton } from '../panelButton.ts';
 
   let { app }: { app: App } = $props();
 
@@ -35,7 +36,7 @@
 </div>
 <div class="tiles apart">
   <Tile icon={ClockCounterClockwise} onmousedown={keep} onclick={() => void app.openHistory()} disabled={!app.canShowHistory} tip="History" keys={keyLabel(app, 'history')}>History</Tile>
-  <Tile class="details" icon={SidebarSimple} on={app.inspectorOpen} onmousedown={keep} onclick={() => (app.inspectorOpen = !app.inspectorOpen)} tip="Details" keys={details.keys}>{details.word}</Tile>
+  <Tile class="details" icon={SidebarSimple} {...panelButton(app, 'details')} on={app.panel === 'details'} aria-pressed={app.panel === 'details'} onmousedown={keep} tip="Details" keys={details.keys}>{details.word}</Tile>
 </div>
 
 <style>

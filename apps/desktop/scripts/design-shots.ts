@@ -318,7 +318,7 @@ add(
     await loop(page);
     await app(page, "a.setMode('edit', 0);");
     await page.waitForTimeout(800);
-    await app(page, 'a.inspectorOpen = true;');
+    await page.locator('.side .song-part').waitFor();
     await until(page, 'a.editCaret && a.editCaret.bar === 2', 5000);
   }),
 );
@@ -362,6 +362,24 @@ add('08b-bend-narrow', then(write(0, "a.runEdit({ kind: 'bendPicker' });"), { op
 add('08b-drums', then(drums));
 add('08b-drums-small', then(drums, { options: SMALL }));
 add('08b-keys', then(write(0, "a.runEdit({ kind: 'addTrack', trackKind: 'keys' });")));
+/** The details with one of their buttons pressed. */
+const details =
+  (button: string, code = "a.openPanel('details');") =>
+  async (page: Page) => {
+    await write(0, code)(page);
+    await page.locator('.side').getByRole('button', { name: button }).click();
+  };
+add('08b-details-small', then(write(0, "a.openPanel('details');"), { options: SMALL }));
+add('08b-details-tablet', then(write(0, "a.openPanel('details');"), { options: TABLET }));
+add('08b-details-rest', then(write(0, "a.runEdit({ kind: 'rest' });")));
+add('08b-details-many', then(write(0, "a.runEdit({ kind: 'extend', move: 'nextBar' });")));
+add('08b-details-part', then(details('More for the part')));
+add('08b-details-rename', then(details('Rename')));
+add('08b-details-repeat', then(details('Repeat 1×')));
+add('08b-details-bend', then(details('More bends')));
+add('08b-details-loudness', then(details('Loudness')));
+add('08b-details-time', then(details('Time')));
+add('08b-details-bar', then(details('More for the bar'), { options: LIGHT }));
 add('08b-not-saved', then(write(0, "a.saveStatus = 'failed';")));
 add(
   '08b-to-fix',

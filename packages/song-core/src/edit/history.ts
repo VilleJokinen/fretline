@@ -85,6 +85,11 @@ export class EditHistory {
     if (e) e.before = song;
   }
 
+  /** The step undo would take back: the same object for as long as it is that step. */
+  get last(): object | undefined {
+    return this.done.at(-1);
+  }
+
   get canUndo(): boolean {
     return this.done.length > 0;
   }

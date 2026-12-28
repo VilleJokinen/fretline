@@ -33,6 +33,7 @@ import {
   moveSection,
   removeSection,
   addTrack,
+  partNameAt,
   removeTrack,
   setTrackProps,
   setSongInfo,
@@ -85,13 +86,16 @@ export interface Outcome {
   ask?: boolean;
   /** Loop these written bars (first, last). */
   loop?: [number, number];
-  /** Show or hide the beat inspector. */
+  /** `message` is about something taken away: Undo stands beside it. */
+  takesBack?: boolean;
+  /** Show or hide the details. */
   inspector?: boolean;
   /** Show or hide the bend picker. */
   bendPicker?: boolean;
 }
 
 const NONE: Outcome = { changedFrom: null, caretMoved: false };
+const takesBack = (o: Outcome): Outcome => ({ ...o, takesBack: true });
 
 /**
  * Same JSON value. Edits copy only the path they change (updateIn), so unchanged parts are the same
@@ -320,6 +324,17 @@ export class EditorSession {
     return locate(this.song, this.caret).beat;
   }
 
+  /** Run a command somewhere else than at the caret, which stays where it is, as does the selection. Undo goes to where it was done. */
+  runAt(cmd: EditCommand, at: Caret): Outcome {
+    const { caret, anchor } = this;
+    this.caret = clampCaret(this.song, at);
+    this.anchor = null;
+    const out = this.run(cmd);
+    this.caret = clampCaret(this.song, caret);
+    this.anchor = anchor && clampCaret(this.song, anchor);
+    return out;
+  }
+
   /** Run one command. `now` is a ms timestamp, for the two-digit fret window. */
   run(cmd: EditCommand, now = performance.now()): Outcome {
     if (cmd.kind !== 'digit') this.digit = null;
@@ -487,12 +502,7 @@ export class EditorSession {
       case 'deleteBar': {
         const r = deleteBar(s, c);
         const n = r.dropped;
-        return this.commit(
-          r,
-          'Delete bar',
-          undefined,
-          n ? `Deleted a bar with ${n} note${n === 1 ? '' : 's'}. Ctrl+Z brings it back.` : undefined,
-        );
+        return takesBack(this.commit(r, 'Delete bar', undefined, n ? `Deleted a bar with ${n} note${n === 1 ? '' : 's'}.` : undefined));
       }
       case 'barTempo':
         return this.commit(setBarTempo(s, c, cmd.bpm), 'Tempo');
@@ -515,12 +525,9 @@ export class EditorSession {
       case 'removeSection': {
         const r = removeSection(s, c);
         const n = r.dropped;
-        return this.commit(
-          r,
-          'Remove section',
-          undefined,
-          n ? `Removed a section with ${n} note${n === 1 ? '' : 's'}. Ctrl+Z brings it back.` : undefined,
-        );
+        const name = partNameAt(s, c.bar);
+        const with_ = n ? ` with ${n} note${n === 1 ? '' : 's'}` : '';
+        return takesBack(this.commit(r, 'Remove section', undefined, `Removed ${name}${with_}.`));
       }
       case 'addTrack': {
         const r = addTrack(s, cmd.trackKind);

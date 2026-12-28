@@ -111,12 +111,22 @@ export function pressesControl(e: KeyboardEvent): boolean {
 }
 
 /**
- * Whether the keyboard moved to a switch, a checkbox or a slider. A letter or a digit pressed there isn't meant for the tab;
- * after a click on one it is.
+ * Whether the keyboard moved to a switch, a checkbox or a slider, or to anything in the side panel. A letter or a digit pressed
+ * there isn't meant for the tab; after a click on one it is.
  */
 export function onSetting(target: EventTarget | null): boolean {
   const el = target as Element | null;
-  return !!el?.matches?.('input[type="checkbox"], input[type="radio"], input[type="range"], [role="switch"]') && !clicked.has(el);
+  return (
+    !!el?.matches?.('input[type="checkbox"], input[type="radio"], input[type="range"], [role="switch"], .side > .panel *') &&
+    !clicked.has(el)
+  );
+}
+
+/** A field of the details that is being typed in is left, which writes what is in it: what it belongs to is about to go. */
+export function endField(): void {
+  if (typeof document === 'undefined') return;
+  const el = document.activeElement;
+  if (el instanceof HTMLInputElement && 'writesOnLeave' in el.dataset) el.blur();
 }
 
 /**

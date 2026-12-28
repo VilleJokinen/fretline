@@ -1,4 +1,4 @@
-import { focusIfLost, keyIsFields, onSetting, pressesControl, sidePanel } from './platform/focus.ts';
+import { endField, focusIfLost, keyIsFields, onSetting, pressesControl, sidePanel } from './platform/focus.ts';
 /**
  * Application controller: owns settings, library, the player and transport
  * state. Svelte components read the reactive fields and call methods.
@@ -11,7 +11,7 @@ import { ContextMenuState } from './menus/contextMenu.svelte.ts';
 import type { EditMenuHost } from './menus/edit.ts';
 import type { MenuBuild } from './menus/menu.ts';
 import { setFullscreen } from './platform/fullscreen.ts';
-import { SMALL_SCREEN_EDIT } from './platform/screen.ts';
+import { NARROW_WIDTH, SMALL_SCREEN_EDIT } from './platform/screen.ts';
 import {
   aggregateStats,
   dailyGoal,
@@ -77,6 +77,7 @@ import { parseInvite, type ConnectionState } from './shared/client.ts';
 import { EditorSession, songIsEmpty } from './editor/editor.ts';
 import type { HarmonizeRequest } from './editor/harmonize.ts';
 import { editCommandFor, type EditCommand } from './editor/keys.ts';
+import { placeNow, type EditPlace, type PlaceScope } from './editor/place.ts';
 import type { EditRun } from './editor/help.ts';
 import type { RemovedNote } from './editor/removed.ts';
 import { checkImport, songTooLarge } from './library/importCheck.ts';
@@ -358,8 +359,6 @@ export class App {
   editPen = $state<{ d: number; dots: number }>({ d: 4, dots: 0 });
   /** Insert mode (Shift+Insert): typing on a note inserts a beat. Off: overwrite. */
   editInsert = $state(false);
-  /** The beat inspector row under the edit toolbar (Enter). */
-  inspectorOpen = $state(false);
   /** The bend picker under the toolbar's Bend button (Shift+B). */
   bendPickerOpen = $state(false);
   /** The Tracks dialog of the editor (add, remove, retune, switch track). */
@@ -452,6 +451,8 @@ export class App {
 
   /** The side panel that is open, if any: the one place that says so (docs/07). Only on a song, and not in Focus. */
   panel = $state<SidePanel | null>(null);
+  /** What was open before the details took its place in Edit, for when Edit ends. Undefined: they never did. */
+  private panelBefore: SidePanel | null | undefined;
 
   // Practice (docs/08): mirrors of the recorder and trainer for the UI.
   /** A phone's list of the open song's takes (TakesDialog.svelte). */
@@ -670,7 +671,8 @@ export class App {
       this.contextMenu.close(false);
       this.dockPop = null;
       this.waitingFor = null;
-      this.closePanel();
+      this.closePanel(false);
+      this.panelBefore = undefined;
       this.editMenuAsked = this.takesOpen = false;
       if (this.toast && this.toast === this.yieldingToast) this.dismissToast();
     }
@@ -682,16 +684,30 @@ export class App {
 
   /** Open a side panel, in place of the one that is open. */
   openPanel(panel: SidePanel): void {
+    if (this.panel !== panel) endField();
     if (this.practiceMode) this.togglePracticeMode();
-    if (this.panel !== panel) this.keepFocus(sidePanel);
+    if (this.panel !== panel) {
+      this.keepFocus(sidePanel);
+      if (panel === 'details' && this.panelBefore === undefined) this.panelBefore = this.panel;
+    }
     this.panel = panel;
+    if (panel === 'details') this.keepDetails(true);
+  }
+  /** Edit has its details open beside the tab, unless the user closed them. In a small window they would lie on the tab. */
+  private showDetails(): void {
+    if (this.settings.display.editDetails && hasRoom()) this.openPanel('details');
+  }
+  private keepDetails(open: boolean): void {
+    if (hasRoom() && this.settings.display.editDetails !== open) this.updateSettings((s) => (s.display.editDetails = open));
   }
   /** The panel's controls are about to go away. If one has the focus, that goes on `to`, or to the score. */
   private keepFocus(to?: () => HTMLElement | null): void {
     if (typeof document !== 'undefined' && sidePanel()?.contains(document.activeElement)) focusIfLost(to);
   }
-  closePanel(): void {
+  closePanel(byUser = true): void {
+    endField();
     this.keepFocus();
+    if (byUser && this.panel === 'details') this.keepDetails(false);
     this.panel = null;
     this.shared.notesFocus = null;
     this.shared.notesCompose = false;
@@ -699,6 +715,7 @@ export class App {
   /** Its button and its key: the same again closes it. In Focus there is no place for one. */
   togglePanel(panel: SidePanel): void {
     if (this.panel === panel) this.closePanel();
+    else if (panel === 'details' && !this.editing) return;
     else if (!this.practiceMode && (panel !== 'mix' || this.mixer.length)) this.openPanel(panel);
   }
 
@@ -730,6 +747,7 @@ export class App {
   showSong(): void {
     if (this.place === 'song') return;
     this.place = 'song';
+    if (this.editing && !this.panel) this.showDetails();
     if (this.mode === 'tracks') void this.rec?.setOpen(true);
     this.shared.shown();
   }
@@ -2724,14 +2742,7 @@ export class App {
     const before = ed.song;
     this.runEdit({ kind: 'harmonize', song: out.song, firstChangedBar: out.firstChangedBar, message: out.message });
     if (ed.song === before) return false;
-    const made = ed.song;
-    const undo: ToastAction = {
-      label: 'Undo',
-      run: () => {
-        if (this.editor === ed && ed.song === made) this.runEdit({ kind: 'undo' });
-        else this.notify('The song has changed since. Undo in the toolbar goes back step by step.');
-      },
-    };
+    const undo = this.undoLast(ed);
     if (!refine) this.notify(out.message, undo);
     else {
       if (!this.claude)
@@ -3623,8 +3634,7 @@ export class App {
       if (cmd) {
         e.preventDefault();
         // What is selected or open in the editor goes first.
-        if (cmd.kind === 'exit' && this.escClosesPanel && !this.editSelection && !this.inspectorOpen && !this.diagnosticsOpen)
-          return this.closePanel();
+        if (cmd.kind === 'exit' && this.escClosesPanel && !this.editSelection && !this.diagnosticsOpen) return this.closePanel();
         this.runEdit(cmd);
       }
       return;
@@ -3935,6 +3945,7 @@ export class App {
         chain: s?.chain ?? Promise.resolve(),
       };
     }
+    this.showDetails();
     p.showTracks([track]);
   }
 
@@ -3966,6 +3977,8 @@ export class App {
 
   /** Leave edit mode, saving any edits not saved yet. Play shows its own tracks again. */
   exitEdit(reshow = true): Promise<void> {
+    // What is still being typed in the details belongs to the song.
+    endField();
     const ed = this.editor;
     const wasEditing = this.editing;
     if (wasEditing) this.mode = 'play';
@@ -3982,7 +3995,12 @@ export class App {
     this.editor = null;
     this.editSong = null;
     this.scheduleCheck();
-    this.inspectorOpen = false;
+    if (wasEditing && (this.panel === 'details' || this.panelBefore !== undefined)) {
+      this.keepFocus();
+      const before = this.panelBefore ?? null;
+      this.panel = before === 'band' && this.current?.source !== 'shared' ? null : before;
+    }
+    this.panelBefore = undefined;
     this.diagnosticsOpen = false;
     this.trackSetupOpen = false;
     this.songInfoOpen = false;
@@ -4209,7 +4227,20 @@ export class App {
     this.runEdit(run);
   }
 
-  runEdit(cmd: EditCommand): void {
+  /** The caret's place, for a field that is being typed in (runEditAt). */
+  editPlace(): EditPlace | null {
+    return this.editor && { ed: this.editor, song: this.editor.song, at: this.editor.caret };
+  }
+
+  /** What was typed for a place, done there: the caret stays where it is, and the song may have changed meanwhile. */
+  runEditAt(cmd: EditCommand, place: EditPlace, scope: PlaceScope): void {
+    if (this.editor !== place.ed) return;
+    const at = placeNow(place, place.ed.song, scope);
+    if (at) this.runEdit(cmd, at);
+    else this.notify(`The ${scope} you typed for is no longer in the song, so nothing was changed.`);
+  }
+
+  runEdit(cmd: EditCommand, at?: Caret): void {
     const ed = this.editor;
     const p = this.player;
     if (!ed || !p) return;
@@ -4220,7 +4251,7 @@ export class App {
       if (why) return this.notify(why);
     }
     const tracksBefore = ed.song.tracks;
-    const out = ed.run(cmd);
+    const out = at ? ed.runAt(cmd, at) : ed.run(cmd);
     if (shared && out.changedFrom !== null) {
       // Send it, then show what the live model made of it (bar ids for new bars, same as everyone sees).
       const caret = anchorOf(ed.song, ed.caret);
@@ -4245,13 +4276,13 @@ export class App {
       if (out.changedFrom === null) p.showTracks([track]);
       if (this.editOnlyTrack) this.applyMixer();
     }
-    if (out.inspector) this.inspectorOpen = !this.inspectorOpen;
+    if (out.inspector) this.togglePanel('details');
     this.bendPickerOpen = !!out.bendPicker && !this.bendPickerOpen;
     if (out.loop) this.loopWritten(out.loop[0], out.loop[1]);
     if (out.ask) void this.askClaude();
     // Esc closes an open popup; it never leaves Edit (docs/27: the Play tab or E does).
     if (out.exit) {
-      this.inspectorOpen = this.diagnosticsOpen = false;
+      this.diagnosticsOpen = false;
       return;
     }
     if (out.removed?.length) {
@@ -4280,7 +4311,19 @@ export class App {
     }
     if (out.caretMoved) this.editCaret = ed.caret;
     this.syncEditState();
-    if (out.message) this.notify(out.message);
+    if (out.message) this.notify(out.message, out.takesBack ? this.undoLast(ed) : undefined);
+  }
+
+  /** Undo on a toast: takes back the step just made, and only that one. */
+  private undoLast(ed: EditorSession): ToastAction {
+    const step = ed.history.last;
+    return {
+      label: 'Undo',
+      run: () => {
+        if (this.editor === ed && ed.history.last === step) this.runEdit({ kind: 'undo' });
+        else this.notify('The song has changed since. Undo in the toolbar goes back step by step.');
+      },
+    };
   }
 
   // ── Shared songs (docs/22) ─────────────────────────────────────────────
@@ -4830,7 +4873,7 @@ export class App {
         tremolo: at.beat.tremolo,
         dynamic: at.beat.dynamic,
         text: at.beat.text,
-        shared: sharedNote(song, at.bar.sectionId, at.beat.src.path, c.trackId),
+        alike: barsAlike(song, at.beat.src.path, c.trackId),
         section: at.bar.sectionName,
         part: partNameAt(song, at.bar.index),
         sectionBar: at.bar.sectionBar + 1,
@@ -4983,7 +5026,7 @@ export class App {
       hasClip: ed.hasClip,
       selectedBeats: sel ? rangeBeats(ed.song, sel) : 0,
       harmonize: this.settings.display.harmonize,
-      inspectorOpen: this.inspectorOpen,
+      detailsOpen: this.panel === 'details',
       playing: this.playing,
       playPause: () => this.playPause(),
       shared: this.current?.source === 'shared',
@@ -5011,7 +5054,10 @@ export class App {
 }
 
 /** What can be open at the side of the tab. */
-export type SidePanel = 'mix' | 'progress' | 'band';
+export type SidePanel = 'mix' | 'progress' | 'band' | 'details';
+
+/** A panel stands beside the tab, not on it. */
+const hasRoom = () => typeof window !== 'undefined' && window.innerWidth >= NARROW_WIDTH;
 
 /** The shortcuts that work on a page too, where there is no song to play or to edit. */
 export const PAGE_ACTIONS = new Set<Action>(['toggleLibrary', 'importFile', 'newSong', 'help', 'palette']);
@@ -5041,8 +5087,8 @@ export interface EditInfo {
   tremolo?: Beat['tremolo'];
   dynamic?: Beat['dynamic'];
   text?: string;
-  /** How far an edit here reaches, when the beat is shared (a pattern, a section played more than once). */
-  shared: string | null;
+  /** In how many bars the pattern this beat comes from is used. An edit gives this bar beats of its own. 0: no pattern, or used once. */
+  alike: number;
   section: string;
   /** The same, as the map names this place: "Verse 2". */
   part: string;
@@ -5061,17 +5107,12 @@ export interface EditInfo {
   entries: number;
 }
 
-/** A note for the inspector when the beat under the caret is shared content. */
-function sharedNote(song: Song, sectionId: string, beatPath: string, trackId: string): string | null {
-  const m = /^\/patterns\/([^/]+)\//.exec(beatPath);
-  if (m) {
-    const id = m[1]!;
-    const uses = writtenBars(song).filter((b) => b.tracks[trackId]?.beats.some((x) => x.src.path.startsWith(`/patterns/${id}/`))).length;
-    if (uses > 1) return `From pattern “${id}”, used in ${uses} bars. Edits change this bar only.`;
-  }
-  const section = song.sections.find((s) => s.id === sectionId);
-  const plays = (song.arrangement ?? song.sections.map((s) => s.id)).filter((id) => id === sectionId).length * (section?.repeat ?? 1);
-  return plays > 1 && section ? `Section “${section.name}” plays ${plays} times. Edits change every time it plays.` : null;
+/** How many bars use the pattern a beat comes from. */
+function barsAlike(song: Song, beatPath: string, trackId: string): number {
+  const id = /^\/patterns\/([^/]+)\//.exec(beatPath)?.[1];
+  if (!id) return 0;
+  const uses = writtenBars(song).filter((b) => b.tracks[trackId]?.beats.some((x) => x.src.path.startsWith(`/patterns/${id}/`))).length;
+  return uses > 1 ? uses : 0;
 }
 
 /** Bytes of a backing track copied at a time. */

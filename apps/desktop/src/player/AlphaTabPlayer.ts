@@ -1379,25 +1379,26 @@ export class AlphaTabPlayer {
 
   /**
    * Where the edit caret goes: the beat's column on the given string line of a track's tab staff.
-   * The tab bar's realBounds run exactly from the top string line to the bottom one (ADR-0009).
+   * The tab bar's realBounds run exactly from the top string line to the bottom one (ADR-0009). `room` is how far the next beat is.
    */
-  caretBox(trackIndex: number, masterBar: number, beatIndex: number, string: number): Rect | null {
+  caretBox(trackIndex: number, masterBar: number, beatIndex: number, string: number): (Rect & { room: number }) | null {
     const bar = this.tabBar(trackIndex, masterBar);
     const beat = bar?.beats.find((b) => b.beat.index === beatIndex && b.beat.voice.index === 0);
     if (!bar || !beat) return null;
     const staff = bar.bar.staff;
+    const room = Math.min(...bar.beats.map((b) => Math.abs(b.onNotesX - beat.onNotesX) || Infinity));
     if (staff.isPercussion || !staff.showTablature) {
       // `string` is a drum lane or a key: its staff position. A score bar's realBounds run from
       // the top staff line to the bottom one, four spaces, so a step (half a space) is h / 8.
       const step = bar.realBounds.h / 8;
       const w = Math.max(beat.visualBounds.w, 16);
       const line = staff.isPercussion ? drumStaffLine(string) : keyStaffLine(string);
-      return { x: beat.onNotesX - w / 2, y: bar.realBounds.y + line * step, w, h: step * 2 };
+      return { x: beat.onNotesX - w / 2, y: bar.realBounds.y + line * step, w, h: step * 2, room };
     }
     const strings = bar.bar.staff.tuning.length || 1;
     const gap = strings > 1 ? bar.realBounds.h / (strings - 1) : 0;
     const w = Math.max(beat.visualBounds.w, 16);
-    return { x: beat.onNotesX - w / 2, y: bar.realBounds.y + (string - 1) * gap, w, h: gap };
+    return { x: beat.onNotesX - w / 2, y: bar.realBounds.y + (string - 1) * gap, w, h: gap, room };
   }
 
   /** Top line of a track's staff in a bar: where labels above the staff (bandmates' names) sit. */

@@ -164,6 +164,14 @@
     }
   });
 
+  /** The box around the fret at the caret: as large as leaves the numbers beside, over and under it to be read. */
+  function caretFrame(b: { x: number; y: number; w: number; h: number; room: number } | null | undefined) {
+    if (!b) return null;
+    const h = Math.max(18, Math.min(28, b.h * 1.3));
+    const w = Math.max(b.w, Math.min(28, h + 4, 2 * b.room - b.w));
+    return { x: b.x + (b.w - w) / 2, y: b.y - h / 2, w, h };
+  }
+
   // Edit caret (tab editor): the beat column on the caret's string, re-measured after each render.
   $effect(() => {
     void app.renderVersion;
@@ -171,7 +179,7 @@
     const box = c && app.player?.caretBox(app.editTrack, c.bar, c.beat, c.string);
     // The bar it is in, in no part's colour: this is where you write, not what plays.
     place(caretBarEl, box && c ? (app.player?.barBounds(c.bar)?.wash ?? null) : null);
-    place(caretEl, box ? { x: box.x, y: box.y - 9, w: box.w, h: 18 } : null);
+    place(caretEl, caretFrame(box));
     if (box && !horizontal) ensureVisible({ y: box.y - 40, h: 80 });
     if (box && horizontal && (box.x < scroller.scrollLeft || box.x > scroller.scrollLeft + scroller.clientWidth - 40)) {
       scroller.scrollLeft = box.x - scroller.clientWidth * 0.3;
@@ -331,7 +339,7 @@
     hoverRaf = requestAnimationFrame(() => {
       const hit = app.player?.hitTest(x, y);
       const box = hit && hit.trackIndex === app.editTrack ? app.player?.caretBox(hit.trackIndex, hit.masterBar, hit.beat, hit.string) : null;
-      place(hoverEl, box ? { x: box.x, y: box.y - 9, w: box.w, h: 18 } : null);
+      place(hoverEl, caretFrame(box));
     });
   }
 
@@ -723,8 +731,8 @@
   .caret {
     display: none;
     border: 2px solid var(--ink);
-    border-radius: 4px;
-    background: color-mix(in srgb, var(--ink) 18%, transparent);
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--ink) 16%, transparent);
     z-index: 3;
   }
   .editing .stage {
@@ -734,7 +742,7 @@
   .hover {
     display: none;
     border: 1px dashed color-mix(in srgb, var(--ink) 70%, transparent);
-    border-radius: 4px;
+    border-radius: 6px;
     z-index: 2;
   }
   /* alphaTab's own cursor and highlight are replaced by the latency-compensated overlay. */

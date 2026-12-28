@@ -12,6 +12,7 @@
     title,
     keys,
     narrow = false,
+    bare = false,
     actions,
     onclose,
     children,
@@ -22,6 +23,8 @@
     /** The shortcut that opens and closes it. */
     keys?: string;
     narrow?: boolean;
+    /** Without its heading and ×: its name is only read out. */
+    bare?: boolean;
     /** Beside the ×. */
     actions?: Snippet;
     onclose: () => void;
@@ -38,12 +41,14 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions: Esc closes it from anything inside. -->
-<aside {...rest} class={['panel', { narrow }, cls]} aria-labelledby={id} tabindex="-1" data-layer {onkeydown}>
-  <header>
-    <h2 {id} title={title}>{title}</h2>
-    {@render actions?.()}
-    <IconButton icon={X} label="Close" {keys} onclick={onclose} />
-  </header>
+<aside {...rest} class={['panel', { narrow, bare }, cls]} aria-label={bare ? title : undefined} aria-labelledby={bare ? undefined : id} tabindex="-1" data-layer {onkeydown}>
+  {#if !bare}
+    <header>
+      <h2 {id} title={title}>{title}</h2>
+      {@render actions?.()}
+      <IconButton icon={X} label="Close" {keys} onclick={onclose} />
+    </header>
+  {/if}
   <div class="body">{@render children()}</div>
 </aside>
 

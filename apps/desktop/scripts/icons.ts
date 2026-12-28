@@ -84,6 +84,8 @@ const PHOSPHOR: Record<'regular' | 'toggles' | 'fill' | 'bold' | 'line', string[
   fill: ['pause', 'play', 'record', 'skip-back', 'stop', 'warning'],
   bold: [
     'arrow-down',
+    'arrow-left',
+    'arrow-right',
     'arrow-up',
     'caret-down',
     'caret-left',

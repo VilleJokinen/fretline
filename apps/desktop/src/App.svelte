@@ -205,9 +205,7 @@
       </div>
     {/if}
     <Lazy when={!behind} later load={onDemand.notices} props={{ app, song: true, tip }} />
-    {#if app.editing}
-      {#if app.inspectorOpen}<Lazy when undo={() => (app.inspectorOpen = false)} load={() => import('./components/EditInspector.svelte')} props={{ app }} />{/if}
-    {:else if tip}
+    {#if tip}
       <PracticeHint
         {app}
         {phone}
@@ -244,7 +242,7 @@
     {/if}
     {#if app.rec}<Lazy when={stripShown} soon load={onDemand.recordStrip} props={{ app, rec: app.rec }} />{/if}
   </main>
-  <Lazy when={side} soon undo={() => app.closePanel()} load={onDemand.sidePanel} props={{ app }} />
+  <Lazy when={side} soon undo={() => app.closePanel(false)} load={onDemand.sidePanel} props={{ app }} />
   <!-- The live region is always there: one added together with its text often goes unread. -->
   <div class="toasts" role="status">
     {#if app.toast}

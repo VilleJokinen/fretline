@@ -1,16 +1,20 @@
 <!--
-  The one place at the side of the tab (App.svelte): the mix, progress or the band, as `app.panel` says. On a phone the
+  The one place at the side of the tab (App.svelte): the mix, progress, the band or Edit's details, as `app.panel` says. On a phone the
   mix is a sheet over the dock and the others lie over the tab.
 -->
 <script lang="ts">
+  import { innerWidth } from 'svelte/reactivity/window';
   import type { App } from '../app.svelte.ts';
+  import { editRow } from '../editor/help.ts';
   import { focusAfterDialog } from '../platform/focus.ts';
+  import { NARROW_WIDTH } from '../platform/screen.ts';
   import { bandName } from '../shared/shared.svelte.ts';
   import { keyLabel } from '../shortcuts/shortcuts.ts';
   import Button from '../ui/Button.svelte';
   import LinkSimple from '../ui/icons/LinkSimple.svelte';
   import Panel from '../ui/Panel.svelte';
   import BandPanel from './BandPanel.svelte';
+  import DetailsPanel from './edit/DetailsPanel.svelte';
   import MixPanel from './MixPanel.svelte';
   import ProgressPanel from './ProgressPanel.svelte';
 
@@ -18,8 +22,10 @@
 
   const panel = $derived(app.panel);
   const band = $derived(app.current ? app.shared.byId(app.current.id) : undefined);
-  const title = $derived(panel === 'mix' ? 'Mix' : panel === 'progress' ? 'Progress' : band ? bandName(band) : 'Band');
-  const keys = $derived(panel === 'mix' ? keyLabel(app, 'toggleMixer') : panel === 'progress' ? keyLabel(app, 'stats') : undefined);
+  const title = $derived(panel === 'mix' ? 'Mix' : panel === 'progress' ? 'Progress' : panel === 'details' ? 'Details' : band ? bandName(band) : 'Band');
+  const keys = $derived(panel === 'mix' ? keyLabel(app, 'toggleMixer') : panel === 'progress' ? keyLabel(app, 'stats') : panel === 'details' ? editRow({ kind: 'inspector' }).keys : undefined);
+  /** Beside the tab the part's card is the first thing in it. Where it lies on the tab it has its × like the others. */
+  const bare = $derived(panel === 'details' && (innerWidth.current ?? 0) >= NARROW_WIDTH);
 
   let el = $state<HTMLElement>();
   // Another panel starts at its top.
@@ -49,8 +55,8 @@
 <svelte:window onpointerdown={(e) => app.smallScreen && panel === 'mix' && !el?.contains(e.target as Node) && app.closePanel()} />
 
 <div class={['side', panel]} bind:this={el}>
-  <Panel {title} {keys} narrow={app.mode !== 'play'} onclose={close} {actions}>
-    {#if panel === 'mix'}<MixPanel {app} />{:else if panel === 'progress'}<ProgressPanel {app} />{:else if panel === 'band'}<BandPanel {app} />{/if}
+  <Panel {title} {keys} {bare} narrow={app.mode !== 'play'} onclose={close} {actions}>
+    {#if panel === 'mix'}<MixPanel {app} />{:else if panel === 'progress'}<ProgressPanel {app} />{:else if panel === 'band'}<BandPanel {app} />{:else if panel === 'details'}<DetailsPanel {app} />{/if}
   </Panel>
 </div>
 
@@ -76,6 +82,12 @@
   /* The rows of the mix stand out to both sides of its heading. */
   .mix > :global(.panel > .body) {
     padding: 0 10px 12px;
+  }
+  .details > :global(.panel > .body) {
+    padding: 0 14px;
+  }
+  .details > :global(.panel.bare > .body) {
+    padding-top: 12px;
   }
   :global(.app.phone) .side {
     z-index: 9;

@@ -1,8 +1,11 @@
 /** Edit-mode menus for notes, selections and bars (docs/23 CM4). Every item runs a row of EDIT_HELP, so the menu, the palette and the keys can't drift. */
+import { DYNAMICS } from '@fretline/song-core';
 import { editRow, type EditRun } from '../editor/help.ts';
 import type { MenuIcon, MenuItem } from './menu.ts';
 
 export { editRow };
+
+type Dynamic = (typeof DYNAMICS)[number];
 
 export interface EditMenuHost {
   /** Same entry point as the palette: a command or one of the toolbar's dialogs. */
@@ -14,7 +17,7 @@ export interface EditMenuHost {
   selectedBeats: number;
   /** Settings > Experimental > Harmonize. */
   harmonize: boolean;
-  inspectorOpen: boolean;
+  detailsOpen: boolean;
   playing: boolean;
   /** Play (or pause) from the caret, as Space does. */
   playPause(): void;
@@ -22,7 +25,7 @@ export interface EditMenuHost {
   shared?: boolean;
 }
 
-function cmd(h: EditMenuHost, run: EditRun, icon?: MenuIcon, label?: string, disabled?: string): MenuItem {
+function cmd(h: Pick<EditMenuHost, 'run'>, run: EditRun, icon?: MenuIcon, label?: string, disabled?: string): MenuItem {
   const row = editRow(run);
   // A row that opens something has "…" in the palette's list, not in a menu.
   const words = label ?? row.label.replace(/…$/, '');
@@ -46,8 +49,8 @@ const TECHS = ['Hammer-on / pull-off', 'Slide', 'Vibrato', 'Palm mute', 'Let rin
 
 function properties(h: EditMenuHost, icon: MenuIcon = 'sliders', label = 'Properties'): MenuItem {
   const row = editRow({ kind: 'inspector' });
-  // The command toggles the inspector, so don't close it by picking this.
-  return { kind: 'action', icon, label, shortcut: row.keys, run: () => !h.inspectorOpen && h.run({ kind: 'inspector' }) };
+  // The command also closes the details, so don't run it when they are open.
+  return { kind: 'action', icon, label, shortcut: row.keys, run: () => !h.detailsOpen && h.run({ kind: 'inspector' }) };
 }
 
 function playItem(h: EditMenuHost): MenuItem {
@@ -114,6 +117,46 @@ export function editMoreMenu(h: {
         ]),
   ];
 }
+
+/** ⋯ on the card of the part (docs/design/08-edit.md). `plays`: how many places in the song it has. */
+export function editPartMenu(h: { run(run: EditRun): void; plays: number; parts: number }): MenuItem[] {
+  return [
+    cmd(h, { kind: 'addSection' }, 'add', 'Add a part after'),
+    cmd(h, { kind: 'playSectionAgain' }, 'loop', 'Play again'),
+    cmd(h, { kind: 'duplicateSection', mode: 'after' }, 'duplicate', 'Duplicate'),
+    cmd(h, { kind: 'duplicateSection', mode: 'unique' }, 'edit', 'Make unique', h.plays > 1 ? undefined : 'plays only here'),
+    sep,
+    cmd(h, { kind: 'removeSection' }, 'delete', 'Remove', h.parts > 1 ? undefined : 'the only part'),
+  ];
+}
+
+/** ⋯ under the bar in the details. */
+export function editBarMore(h: { run(run: EditRun): void; bars: number; marker(): void }): MenuItem[] {
+  return [
+    { kind: 'action', icon: 'tag', label: 'Marker text', run: () => h.marker() },
+    cmd(h, { kind: 'duplicateBar' }, 'duplicate', 'Duplicate'),
+    sep,
+    cmd(h, { kind: 'deleteBar' }, 'delete', 'Delete', h.bars > 1 ? undefined : 'the only bar of its part'),
+  ];
+}
+
+const LOUD: Record<Dynamic, string> = {
+  ppp: 'as soft as it goes',
+  pp: 'very soft',
+  p: 'soft',
+  mp: 'fairly soft',
+  mf: 'fairly loud',
+  f: 'loud',
+  ff: 'very loud',
+  fff: 'as loud as it goes',
+};
+
+/** How loud a beat is, from there on. */
+export const loudnessMenu = (now: Dynamic | undefined, set: (to: Dynamic | undefined) => void): MenuItem[] => [
+  { kind: 'check', as: 'one', label: 'Same as before', checked: !now, run: () => set(undefined) },
+  sep,
+  ...DYNAMICS.map((d): MenuItem => ({ kind: 'check', as: 'one', label: d, note: LOUD[d], checked: now === d, run: () => set(d) })),
+];
 
 /** Right-click on a note, a beat or a selection. */
 export function editNoteMenu(h: EditMenuHost): MenuItem[] {
@@ -186,7 +229,7 @@ export function editBarMenu(h: EditMenuHost): MenuItem[] {
     cmd(h, { kind: 'selectAll' }, 'select', 'Select bar (again: section)'),
     cmd(h, { kind: 'paste' }, 'paste', undefined, h.hasClip ? undefined : 'nothing copied yet'),
     sep,
-    // Tempo, time signature and marker are all fields of the bar row of the inspector.
+    // They are all in the details, under the bar.
     properties(h, 'tempo', 'Tempo, meter, marker'),
     cmd(h, { kind: 'loopSelection' }, 'loop', 'Loop this bar'),
     playItem(h),
