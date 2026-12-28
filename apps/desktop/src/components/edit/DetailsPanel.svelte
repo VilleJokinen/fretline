@@ -438,6 +438,9 @@
     color: var(--dim);
     font-size: 13.5px;
   }
+  .line > :global(input) {
+    flex: 1 1 0;
+  }
   .short {
     flex: none;
     margin-left: 6px;
