@@ -150,6 +150,7 @@ let watch: MutationObserver | undefined;
 function keepNear(el: HTMLElement): void {
   watch?.disconnect();
   watch = undefined;
+  // The class is App.svelte's, for this alone.
   const app = el.closest('.app.editing');
   if (!app || !heldByKeys(el) || el.closest('[data-own-keys], [role="menu"]')) return;
   const region = el.closest('.edit-toolbar, .topbar, .transport, .side > .panel');

@@ -179,6 +179,7 @@
   class:phone
   class:over={side && narrow && !phone}
   class:practice={app.practiceMode}
+  class:editing={app.editing}
   class:tools={app.editing || inTracks}
   style:--side={app.mode === 'play' ? '344px' : '316px'}
 >
