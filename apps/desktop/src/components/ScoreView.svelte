@@ -167,7 +167,7 @@
   /** The box around the fret at the caret: as large as leaves the numbers beside, over and under it to be read. */
   function caretFrame(b: { x: number; y: number; w: number; h: number; room: number } | null | undefined) {
     if (!b) return null;
-    const h = Math.max(18, Math.min(28, b.h * 1.3));
+    const h = Math.max(18, Math.min(28, b.h * 1.2));
     const w = Math.max(b.w, Math.min(28, h + 4, 2 * b.room - b.w));
     return { x: b.x + (b.w - w) / 2, y: b.y - h / 2, w, h };
   }

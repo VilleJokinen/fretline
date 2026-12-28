@@ -1398,7 +1398,8 @@ export class AlphaTabPlayer {
     const strings = bar.bar.staff.tuning.length || 1;
     const gap = strings > 1 ? bar.realBounds.h / (strings - 1) : 0;
     const w = Math.max(beat.visualBounds.w, 16);
-    return { x: beat.onNotesX - w / 2, y: bar.realBounds.y + (string - 1) * gap, w, h: gap, room };
+    // The numbers sit a little over their line.
+    return { x: beat.onNotesX - w / 2, y: bar.realBounds.y + (string - 1.1) * gap, w, h: gap, room };
   }
 
   /** Top line of a track's staff in a bar: where labels above the staff (bandmates' names) sit. */
