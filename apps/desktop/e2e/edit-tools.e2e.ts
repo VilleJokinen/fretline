@@ -157,7 +157,12 @@ test('the dock says where the caret is and what typing does, and its buttons lea
     await button.click();
     await expect(button).toHaveAttribute('aria-pressed', was === 'true' ? 'false' : 'true');
   }
-  await expect(page.getByRole('group', { name: 'Beat properties' })).toBeVisible();
+  // The details were open and the press closed them; Enter does the same.
+  const details = page.getByRole('complementary', { name: 'Details' });
+  await expect(details).toHaveCount(0);
+  await page.keyboard.press('Enter');
+  await expect(details.getByRole('region', { name: 'Beat' })).toBeVisible();
+  await expect(dock(page).getByRole('button', { name: 'Details' })).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('Enter');
   await expect(dock(page).getByRole('button', { name: 'Details' })).toHaveAttribute('aria-pressed', 'false');
   await dock(page).getByRole('button', { name: 'History' }).click();

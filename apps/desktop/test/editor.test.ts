@@ -322,7 +322,7 @@ describe('editor session', () => {
     expect(ed.run({ kind: 'moveSection', dir: 1 }).message).toMatch(/last section/);
     ed.run({ kind: 'move', move: 'prevBar' });
     ed.run({ kind: 'move', move: 'prevBar' });
-    expect(ed.run({ kind: 'removeSection' }).message).toMatch(/Removed a section with 4 notes/);
+    expect(ed.run({ kind: 'removeSection' }).message).toMatch(/Removed A with 4 notes/);
     expect(ed.song.sections.map((x) => x.id)).toEqual(['section']);
     ed.run({ kind: 'undo' });
     ed.run({ kind: 'undo' });

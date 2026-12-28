@@ -9,6 +9,11 @@ const FIXTURE = join(import.meta.dirname, '../../../packages/fixtures/valid/riff
 
 const editSong = (page: Page) => page.evaluate(() => (window as any).fretline.editor?.song ?? null);
 const caret = (page: Page) => page.evaluate(() => (window as any).fretline.editCaret);
+/** From ⋯ of the part or the bar in the details. */
+async function more(page: Page, of: 'part' | 'bar', item: string) {
+  await page.getByRole('button', { name: `More for the ${of}` }).click();
+  await page.getByRole('menuitem', { name: item }).click();
+}
 /** Where the caret is, as the dock says it. */
 const says = (page: Page) => page.locator('.at-caret b');
 
@@ -287,7 +292,7 @@ test('history: undo Claude’s change from the toast, restore an older version f
   expect(errors).toEqual([]);
 });
 
-test('inspector sets beat properties; the top bar lists what is to fix and jumps to it', async ({ page }) => {
+test('the details set what the beat has; the top bar lists what is to fix and jumps to it', async ({ page }) => {
   const errors = await importAndEdit(page);
   const firstBeat = (s: any) => s.sections[0].bars[0].tracks.gtr.beats[0];
   const saved = page.locator('.topbar').getByText('Saved', { exact: true });
@@ -295,19 +300,23 @@ test('inspector sets beat properties; the top bar lists what is to fix and jumps
   await expect(saved).toBeVisible();
   await expect(fix).toHaveCount(0);
 
-  // Enter opens the inspector; the chord field commits on Enter and hands the keys back.
+  // They are open beside the tab. Enter closes and opens them; the chord field commits on Enter and hands the keys back.
+  const details = page.getByRole('complementary', { name: 'Details' });
+  await expect(details).toBeVisible();
   await page.keyboard.press('Enter');
-  const inspector = page.getByRole('group', { name: 'Beat properties' });
-  await expect(inspector).toBeVisible();
-  await inspector.getByLabel('Chord').fill('E5');
-  await inspector.getByLabel('Chord').press('Enter');
+  await expect(details).toBeHidden();
+  await page.keyboard.press('Enter');
+  await expect(details).toBeVisible();
+  await details.getByLabel('Chord').fill('E5');
+  await details.getByLabel('Chord').press('Enter');
   expect(firstBeat(await editSong(page)).chord).toBe('E5');
-  await inspector.getByRole('button', { name: 'Downstroke' }).click();
-  await inspector.getByLabel('Dynamic').selectOption('ff');
+  await details.getByRole('button', { name: 'Downstroke' }).click();
+  await details.getByRole('button', { name: /^Loudness/ }).click();
+  await page.getByRole('menuitemradio', { name: /^ff\b/ }).click();
   expect(firstBeat(await editSong(page))).toMatchObject({ chord: 'E5', pick: 'down', dynamic: 'ff' });
-  // Esc closes the inspector; it never leaves Edit mode.
+  // Esc closes them; it never leaves Edit mode.
   await page.keyboard.press('Escape');
-  await expect(inspector).toBeHidden();
+  await expect(details).toBeHidden();
   expect(await page.evaluate(() => (window as any).fretline.editing)).toBe(true);
 
   // A 10-fret stretch on the next bar's first beat is a warning; clicking it moves the caret there.
@@ -336,7 +345,7 @@ test('inspector sets beat properties; the top bar lists what is to fix and jumps
   expect(errors).toEqual([]);
 });
 
-test('bars: insert, tempo, time signature and marker from the inspector; Ctrl+Delete deletes, Ctrl+Z restores', async ({ page }) => {
+test('bars: insert, tempo, time signature and marker from the details; Ctrl+Delete deletes, Ctrl+Z restores', async ({ page }) => {
   const errors = await importAndEdit(page);
   const riff = async () => (await editSong(page)).sections[0].bars;
   expect(await riff()).toHaveLength(1);
@@ -345,24 +354,25 @@ test('bars: insert, tempo, time signature and marker from the inspector; Ctrl+De
   expect(await riff()).toHaveLength(2);
   expect((await caret(page)).bar).toBe(1);
 
-  await page.keyboard.press('Enter');
-  const bar = page.getByRole('group', { name: 'Bar properties' });
-  await expect(bar.getByText('Bar 2 · Riff · 2/2')).toBeVisible();
+  const bar = page.getByRole('region', { name: 'Bar 2' });
+  await expect(bar).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Part' })).toContainText(/Riff.*1 of 2/);
   await bar.getByLabel('Tempo').fill('90');
   await bar.getByLabel('Tempo').press('Enter');
-  await bar.getByLabel('Beats per bar').fill('3');
-  await bar.getByLabel('Beats per bar').press('Enter');
-  await bar.getByLabel('Marker').fill('Fill');
-  await bar.getByLabel('Marker').press('Enter');
+  await bar.getByRole('button', { name: /^Time/ }).click();
+  await page.getByRole('dialog', { name: 'Time' }).getByRole('button', { name: '3/4', exact: true }).click();
+  await more(page, 'bar', 'Marker text');
+  await page.getByRole('textbox', { name: 'Marker text' }).fill('Fill');
+  await page.getByRole('textbox', { name: 'Marker text' }).press('Enter');
   expect((await riff())[1]).toEqual({ timeSignature: [3, 4], tempo: 90, marker: 'Fill' });
   // The empty bar's rests follow the new meter; the score shows it.
   await expect
     .poll(async () => page.evaluate(() => (window as any).fretline.player.api.score.masterBars[1].timeSignatureNumerator))
     .toBe(3);
 
-  await bar.getByRole('button', { name: 'Duplicate' }).click();
+  await more(page, 'bar', 'Duplicate');
   expect(await riff()).toHaveLength(3);
-  await page.keyboard.press('Escape'); // close the inspector
+  await page.keyboard.press('Escape'); // close the details
   await page.keyboard.press('Control+Delete');
   await page.keyboard.press('Control+Delete');
   expect(await riff()).toHaveLength(1);
@@ -372,28 +382,32 @@ test('bars: insert, tempo, time signature and marker from the inspector; Ctrl+De
   expect(errors).toEqual([]);
 });
 
-test('sections: rename, repeat, add, move and remove from the inspector; Ctrl+Z restores', async ({ page }) => {
+test('parts: rename, repeat, add, move and remove from the details; Ctrl+Z restores', async ({ page }) => {
   const errors = await importAndEdit(page);
   const ids = async () => (await editSong(page)).sections.map((s: any) => s.id);
-  await page.keyboard.press('Enter');
-  const sec = page.getByRole('group', { name: 'Section properties' });
-  await expect(sec.getByText('Section 1/2')).toBeVisible();
+  const part = page.getByRole('region', { name: 'Part' });
+  await expect(part).toContainText(/Riff.*1 of 2/);
 
-  await sec.getByLabel('Section name').fill('Main riff');
-  await sec.getByLabel('Section name').press('Enter');
-  await sec.getByLabel('Repeat').fill('2');
-  await sec.getByLabel('Repeat').press('Enter');
+  await part.getByRole('button', { name: 'Rename' }).click();
+  await part.getByRole('textbox', { name: 'Name of the part' }).fill('Main riff');
+  await part.getByRole('textbox', { name: 'Name of the part' }).press('Enter');
+  await part.getByRole('button', { name: /^Repeat/ }).click();
+  await page.getByRole('dialog', { name: 'Times it plays in a row' }).getByRole('button', { name: '2×', exact: true }).click();
   expect((await editSong(page)).sections[0]).toMatchObject({ id: 'riff', name: 'Main riff', repeat: 2 });
+  await expect(part).toContainText('Plays 2 times, edits change every time');
 
-  await sec.getByRole('button', { name: 'Add' }).click();
+  await more(page, 'part', 'Add a part after');
   expect(await ids()).toEqual(['riff', 'section', 'end']);
   expect((await caret(page)).bar).toBe(1);
-  await expect(sec.getByText('Section 2/3')).toBeVisible();
-  await sec.getByRole('button', { name: 'Move section earlier' }).click();
+  await expect(part).toContainText(/Section.*2 of 3/);
+  await part.getByRole('button', { name: 'Move the part earlier' }).click();
   expect(await ids()).toEqual(['section', 'riff', 'end']);
-  await sec.getByRole('button', { name: 'Remove' }).click();
+  await expect(part.getByRole('button', { name: 'Move the part earlier' })).toBeDisabled();
+  await more(page, 'part', 'Remove');
   expect(await ids()).toEqual(['riff', 'end']);
-  await page.keyboard.press('Control+z');
+  // It is gone at once; the message takes it back.
+  await page.locator('.toasts').getByRole('button', { name: 'Undo' }).click();
+  expect(await ids()).toEqual(['section', 'riff', 'end']);
   await page.keyboard.press('Control+z');
   expect(await ids()).toEqual(['riff', 'section', 'end']);
   // The section bar under the score follows the new structure.

@@ -177,7 +177,7 @@ for (const theme of ['dark', 'light'] as const) {
     expect(bad).toEqual([]);
   });
 
-  test(`${theme}: Mix, track setup, Harmonize and the editor's properties`, async ({ page }) => {
+  test(`${theme}: Mix, track setup, Harmonize and the editor's details`, async ({ page }) => {
     await load(page);
     await page.evaluate((t) => {
       const a = (window as any).fretline;
@@ -194,9 +194,17 @@ for (const theme of ['dark', 'light'] as const) {
     await page.evaluate(() => ((window as any).fretline.panel = null));
     await editTrack(page);
     await expect.poll(() => page.evaluate(() => (window as any).fretline.editing)).toBe(true);
-    await page.evaluate(() => ((window as any).fretline.inspectorOpen = true));
-    await expect(page.getByRole('textbox', { name: 'Section name' })).toBeVisible();
-    await check('Editor properties');
+    const details = page.getByRole('complementary', { name: 'Details' });
+    await expect(details.getByRole('textbox', { name: 'Chord' })).toBeVisible();
+    await check('Details');
+    // A note, so that it can be bent.
+    await page.keyboard.press('3');
+    for (const name of ['Rename', /^Repeat/, 'More bends', /^Time/]) {
+      const button = details.getByRole('button', { name });
+      await button.click();
+      await check(`Details, ${name}`);
+      await page.keyboard.press('Escape');
+    }
     await page.evaluate(() => ((window as any).fretline.trackSetupOpen = true));
     await expect(page.getByRole('dialog')).toBeVisible();
     await check('Track setup');

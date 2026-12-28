@@ -4,7 +4,16 @@ import { bandMenu } from '../src/menus/band.ts';
 import { homeSortMenu, libraryBackgroundMenu, shareMenu, songMenu, type LibraryMenuHost } from '../src/menus/library.ts';
 import { parseTagInput, type SongEntry } from '../src/library/library.ts';
 import { editCommandFor } from '../src/editor/keys.ts';
-import { editBarMenu, editMoreMenu, editNoteMenu, editRow, type EditMenuHost } from '../src/menus/edit.ts';
+import {
+  editBarMenu,
+  editBarMore,
+  editPartMenu,
+  loudnessMenu,
+  editMoreMenu,
+  editNoteMenu,
+  editRow,
+  type EditMenuHost,
+} from '../src/menus/edit.ts';
 import { editMenu, partMenu, playBarMenu, viewMenu } from '../src/menus/player.ts';
 import { myPart, othersOf, partKind, playPart, showToo, type PartTrack } from '../src/player/parts.ts';
 import { bindingLabel, DEFAULT_SHORTCUTS, type Action } from '../src/shortcuts/shortcuts.ts';
@@ -329,7 +338,7 @@ describe('edit menus (CM4)', () => {
     hasClip: true,
     selectedBeats: 0,
     harmonize: false,
-    inspectorOpen: false,
+    detailsOpen: false,
     playing: false,
     playPause: () => {},
     ...over,
@@ -436,17 +445,44 @@ describe('edit menus (CM4)', () => {
     expect(find(editBarMenu(host({ harmonize: true, kind: 'drums' })), 'Harmonize')).toBeUndefined();
   });
 
-  test('Properties opens the inspector but never closes it', () => {
+  test('Properties opens the details but never closes it', () => {
     const ran: unknown[] = [];
     (find(editBarMenu(host({ run: (r) => ran.push(r) })), 'Tempo, meter, marker') as Extract<MenuItem, { kind: 'action' }>).run();
     expect(ran).toEqual([{ kind: 'inspector' }]);
     (
-      find(editBarMenu(host({ run: (r) => ran.push(r), inspectorOpen: true })), 'Tempo, meter, marker') as Extract<
+      find(editBarMenu(host({ run: (r) => ran.push(r), detailsOpen: true })), 'Tempo, meter, marker') as Extract<
         MenuItem,
         { kind: 'action' }
       >
     ).run();
     expect(ran).toHaveLength(1);
+  });
+
+  test('the menus of the details: what can’t be done says why, and each line runs its row of the table', () => {
+    const ran: unknown[] = [];
+    const run = (r: unknown) => void ran.push(r);
+    const part = editPartMenu({ run, plays: 1, parts: 1 });
+    expect(labels(part)).toEqual(['Add a part after', 'Play again', 'Duplicate', 'Make unique', 'Remove']);
+    expect(find(part, 'Make unique')).toMatchObject({ disabled: 'plays only here' });
+    expect(find(part, 'Remove')).toMatchObject({ disabled: 'the only part', danger: true });
+    for (const i of editPartMenu({ run, plays: 2, parts: 3 }))
+      if (i.kind === 'action') {
+        expect(i.disabled).toBeUndefined();
+        i.run();
+      }
+    expect(ran).toEqual([
+      { kind: 'addSection' },
+      { kind: 'playSectionAgain' },
+      { kind: 'duplicateSection', mode: 'after' },
+      { kind: 'duplicateSection', mode: 'unique' },
+      { kind: 'removeSection' },
+    ]);
+    const bar = editBarMore({ run, bars: 1, marker: () => ran.push('marker') });
+    expect(labels(bar)).toEqual(['Marker text', 'Duplicate', 'Delete']);
+    expect(find(bar, 'Delete')).toMatchObject({ disabled: 'the only bar of its part', shortcut: 'Ctrl+Del' });
+    (find(bar, 'Marker text') as Extract<MenuItem, { kind: 'action' }>).run();
+    expect(ran.at(-1)).toBe('marker');
+    expect(labels(loudnessMenu('ff', () => {}))).toEqual(['Same as before', 'ppp', 'pp', 'p', 'mp', 'mf', 'f', 'ff', 'fff']);
   });
 
   test('the note menu ends with a Bar submenu holding the bar commands', () => {
