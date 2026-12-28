@@ -86,7 +86,7 @@ test('what can’t be loaded says so, and the same button works once the connect
   await said();
   // Back in Play, where the keyboard reaches the score.
   expect(await app(page, 'a.mode')).toBe('play');
-  await expect(page.locator('#score > .stage')).not.toHaveAttribute('inert');
+  await expect(page.locator('#score > .under > .stage')).not.toHaveAttribute('inert');
 
   offline = false;
   await more.click();
@@ -97,7 +97,7 @@ test('what can’t be loaded says so, and the same button works once the connect
   await page.keyboard.press('Escape');
   await tracks.click();
   await expect(page.getByRole('region', { name: 'Backing tracks' })).toBeVisible();
-  await expect(page.locator('#score > .stage')).toHaveAttribute('inert');
+  await expect(page.locator('#score > .under > .stage')).toHaveAttribute('inert');
 });
 
 test('the score is drawn when its typeface doesn’t come', async ({ page }) => {
