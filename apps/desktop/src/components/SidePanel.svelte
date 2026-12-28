@@ -66,9 +66,9 @@
     min-height: 0;
     margin-right: 10px;
   }
-  /* A small window: over the right side of the card. */
+  /* A small window: over the right side of the card, also over Tracks, which lies on the tab (BackingView). */
   :global(.app.narrow:not(.phone)) .side {
-    z-index: 6;
+    z-index: 9;
   }
   :global(.app.narrow:not(.phone)) .side > :global(.panel) {
     box-shadow: var(--shadow);
@@ -78,7 +78,7 @@
     padding: 0 10px 12px;
   }
   :global(.app.phone) .side {
-    z-index: 6;
+    z-index: 9;
     margin: 0;
   }
   :global(.app.phone) .side > :global(.panel) {

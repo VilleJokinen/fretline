@@ -103,7 +103,7 @@ Today click loops the section, drag sets a range, and there is no rename or repe
 
 #### 5. Tracks and mixer (A) — `MixPanel.svelte`, `TrackSetupDialog.svelte`
 
-Rows in Mix and track names in the score gutter: Solo, Mute, Star as my part (Mute me silences it), Show in score, Sound ▸ (tones list), Volume… (no pan exists anywhere; **missing**, not proposed here), Tuning/Capo…, Rename…, Edit this track (when editor is on), Remove track. Solo/mute are digit shortcuts but invisible; the menu shows them.
+Rows in Mix and track names in the score gutter: Solo, Mute, You play this (Mute me silences it), Show in the tab, Sound ▸ (tones list), Volume… (no pan exists anywhere; **missing**, not proposed here), Tuning/Capo…, Rename…, Edit this track (when editor is on), Remove track. Solo/mute are digit shortcuts but invisible; the menu shows them.
 
 #### 6. Takes (A) — `RecordPanel.svelte`, `recording/session.svelte.ts`
 

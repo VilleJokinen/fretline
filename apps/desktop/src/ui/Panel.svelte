@@ -38,7 +38,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions: Esc closes it from anything inside. -->
-<aside {...rest} class={['panel', { narrow }, cls]} aria-labelledby={id} data-layer {onkeydown}>
+<aside {...rest} class={['panel', { narrow }, cls]} aria-labelledby={id} tabindex="-1" data-layer {onkeydown}>
   <header>
     <h2 {id} title={title}>{title}</h2>
     {@render actions?.()}
@@ -57,6 +57,9 @@
     overflow: hidden;
     border-radius: 14px;
     background: var(--page);
+  }
+  .panel:focus-visible {
+    outline-offset: -3px;
   }
   .narrow {
     width: 316px;

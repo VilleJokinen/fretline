@@ -1,11 +1,13 @@
 <!-- How far you are with the song: your clean speed, all of it and part by part, and what to practise next. -->
 <script lang="ts">
+  import { tick, untrack } from 'svelte';
   import { goalProgress } from '@fretline/song-core';
   import type { App } from '../app.svelte.ts';
   import { playedLabel } from '../library/library.ts';
   import { atStart, furthest, partInText } from '../practice/furthest.ts';
   import { WHOLE_SONG } from '../practice/range.ts';
   import { hoursAndMinutes } from '../practice/week.ts';
+  import { focusIfLost, sidePanel } from '../platform/focus.ts';
   import { positionOf } from '../runtime/runtime.ts';
   import { tempoAtTick } from '../player/timeline.ts';
   import { GOAL_BPM_RANGE } from '../settings/settings.ts';
@@ -20,10 +22,11 @@
 
   type Stats = NonNullable<Awaited<ReturnType<App['loadStats']>>>;
   let read = $state.raw<{ id: string; stats: Stats | null } | null>(null);
+  const songId = $derived(app.current?.id);
   // Again after each write, but at most every 300 ms.
   $effect(() => {
     void app.statsVersion;
-    const id = app.current?.id;
+    const id = songId;
     if (!id) return;
     const t = setTimeout(
       async () => {
@@ -33,7 +36,7 @@
         });
         if (app.current?.id === id) read = { id, stats };
       },
-      read?.id === id ? 300 : 0,
+      untrack(() => read?.id) === id ? 300 : 0,
     );
     return () => clearTimeout(t);
   });
@@ -103,13 +106,26 @@
     if (app.smallScreen) app.closePanel();
   }
 
-  let settingGoal = $state(false);
+  /** The song whose goal is being set. A field left open when another song opens goes away, and what was typed in it isn't that song's goal. */
+  let settingGoal = $state<string | null>(null);
   const goalWords = $derived(
     app.goalBpm ? `${app.goalBpm} BPM` : app.songTargetBpm && app.songTargetBpm !== tempo ? `${app.songTargetBpm} BPM, from the song` : 'full speed',
   );
+  $effect(() => {
+    void songId;
+    return () => (settingGoal = null);
+  });
   let goalRow = $state<HTMLElement>();
+  async function startGoal() {
+    settingGoal = songId ?? null;
+    await tick();
+    goalRow?.querySelector('input')?.focus();
+  }
+  function setGoal(bpm: number | null) {
+    if (settingGoal && settingGoal === app.current?.id) app.setGoalBpm(bpm);
+  }
   function endGoal() {
-    settingGoal = false;
+    settingGoal = null;
     setTimeout(() => goalRow?.querySelector('button')?.focus());
   }
 
@@ -130,21 +146,23 @@
     copying = true;
     await app.copyExampleToKeep();
     copying = false;
+    // The button went with the demo.
+    focusIfLost(sidePanel);
   }
 </script>
 
 {#snippet goalLine()}
   <div class="goal" bind:this={goalRow}>
-    {#if settingGoal}
+    {#if settingGoal && settingGoal === songId}
       <!-- svelte-ignore a11y_no_static_element_interactions: Esc leaves the goal as it is, not the panel. -->
       <div class="set" onkeydown={(e) => e.key === 'Escape' && (e.preventDefault(), e.stopPropagation(), endGoal())}>
-        <NumberField label="Goal" value={app.goalBpm ?? app.songTargetBpm ?? tempo} unit="BPM" min={GOAL_BPM_RANGE[0]} max={GOAL_BPM_RANGE[1]} width={92} onchange={(v) => app.setGoalBpm(v)} />
-        <Button kind="plain" size="small" onclick={() => (app.setGoalBpm(null), endGoal())}>{app.songTargetBpm && app.songTargetBpm !== tempo ? 'The song’s own' : 'Full speed'}</Button>
+        <NumberField label="Goal" value={app.goalBpm ?? app.songTargetBpm ?? tempo} unit="BPM" min={GOAL_BPM_RANGE[0]} max={GOAL_BPM_RANGE[1]} width={92} onchange={setGoal} />
+        <Button kind="plain" size="small" onclick={() => (setGoal(null), endGoal())}>{app.songTargetBpm && app.songTargetBpm !== tempo ? 'The song’s own' : 'Full speed'}</Button>
         <Button size="small" onclick={endGoal}>Done</Button>
       </div>
     {:else}
       <span>Goal: {goalWords}</span>
-      <Button kind="plain" size="small" aria-label="Change the goal" onclick={() => (settingGoal = true)}>Change</Button>
+      <Button kind="plain" size="small" aria-label="Change the goal" onclick={() => void startGoal()}>Change</Button>
     {/if}
   </div>
 {/snippet}

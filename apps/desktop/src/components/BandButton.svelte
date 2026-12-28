@@ -20,7 +20,7 @@
 <button {...panelButton(app, 'band')} class={['ghost', 'band-button', { on: app.panel === 'band' }]} aria-label="Band: {label}{notes}" title="{label}{notes}">
   <span class="avs">
     {#each online.slice(0, 4) as m (m.id)}
-      <Avatar name={m.name} color={m.color} size={28} said />
+      <Avatar name={sh.avatarName(m.id)} color={m.color} size={28} said />
     {/each}
   </span>
   {#if open}<span class="open"><Note size={15} />{open}</span>{/if}

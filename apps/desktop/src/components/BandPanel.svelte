@@ -1,6 +1,6 @@
 <!-- The open shared song's band (docs/22): who is here and where, the notes on its bars, and what changed lately. -->
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
   import { writtenBars, writtenIndexesOf, type NoteInfo } from '@fretline/song-core';
   import type { App } from '../app.svelte.ts';
   import { atStart } from '../practice/furthest.ts';
@@ -57,6 +57,7 @@
   }
 
   function goTo(bar: number, track?: string) {
+    noteAt = null;
     app.goToWrittenBar(bar, track);
     // There the panel lies over the tab.
     if (app.smallScreen) app.closePanel();
@@ -75,16 +76,25 @@
     return `var(${partVar(at && app.partColors[at.sectionIndex])})`;
   };
   let showDone = $state(false);
-  let editing = $state<string | null>(null);
-  let draft = $state('');
 
   let list = $state<HTMLElement>();
   let adder = $state<HTMLElement>();
   const toAdder = () => adder?.querySelector('button')?.focus();
+  /** A new note goes on the bar whose notes were opened, until you go to another bar. */
+  let noteAt = $state.raw<{ bar: number; from: number } | null>(null);
+  const newBar = $derived((noteAt?.bar ?? myBar) + 1);
+  $effect(() => {
+    if (noteAt && noteAt.from !== myBar) noteAt = null;
+  });
   // Opened for the notes of a bar: there.
   $effect(() => {
-    if (!sh.notesFocus) return;
-    if (sh.notes.some((n) => n.bar === sh.notesFocus && n.resolved) && !open.some((n) => n.bar === sh.notesFocus)) showDone = true;
+    const bar = sh.notesFocus?.bar;
+    untrack(() => {
+      const at = bar && song ? writtenIndexesOf(song, bar)[0] : undefined;
+      noteAt = at === undefined ? null : { bar: at, from: myBar };
+    });
+    if (!bar) return;
+    if (untrack(() => sh.notes.some((n) => n.bar === bar && n.resolved) && !open.some((n) => n.bar === bar))) showDone = true;
     void tick().then(() => {
       const note = list?.querySelector<HTMLElement>('.note.focus');
       note?.scrollIntoView({ block: 'nearest' });
@@ -100,40 +110,48 @@
     const had = document.activeElement;
     for (let i = 0; i < 20 && had?.isConnected; i++) await new Promise((r) => setTimeout(r, 50));
     if (!had?.isConnected && document.activeElement === document.body) toAdder();
-    if (editing === id) editing = null;
+    if (sh.noteEdit?.id === id) sh.noteEdit = null;
+  }
+  async function startEdit(n: NoteInfo) {
+    sh.noteEdit = { id: n.id, text: n.text };
+    await tick();
+    list?.querySelector<HTMLElement>('[data-edit]')?.focus();
+  }
+  function stopEdit() {
+    sh.noteEdit = null;
+    void tick().then(toAdder);
   }
   function saveEdit(n: NoteInfo) {
-    if (draft.trim() && draft.trim() !== n.text && !sh.editNote(n.id, draft)) return;
-    editing = null;
-    void tick().then(toAdder);
+    const text = sh.noteEdit?.text.trim();
+    if (text && text !== n.text && !sh.editNote(n.id, text)) return;
+    stopEdit();
   }
 
   // A new one.
   const barCount = $derived(song ? writtenBars(song).length : 0);
-  let writing = $state(false);
-  let bar = $state(1);
-  let track = $state('');
-  let text = $state('');
+  const draft = $derived(sh.noteDraft && sh.noteDraft.song === app.current?.id ? sh.noteDraft : null);
+  // An empty one isn't kept.
+  onDestroy(() => {
+    if (!sh.noteDraft?.text.trim()) sh.noteDraft = null;
+  });
   let input = $state<HTMLTextAreaElement>();
   function write() {
-    bar = myBar + 1;
-    track = app.editing ? (app.editCaret?.trackId ?? '') : '';
-    writing = true;
+    if (!app.current) return;
+    sh.noteDraft = { song: app.current.id, bar: newBar, track: app.editing ? (app.editCaret?.trackId ?? '') : '', text: draft?.text ?? '' };
     void tick().then(() => input?.focus());
   }
   function stopWriting() {
-    writing = false;
-    text = '';
+    sh.noteDraft = null;
     void tick().then(toAdder);
   }
   $effect(() => {
     if (!sh.notesCompose) return;
     sh.notesCompose = false;
-    write();
+    untrack(write);
   });
   function add(e: SubmitEvent) {
     e.preventDefault();
-    if (text.trim() && sh.addNote(bar - 1, track || null, text)) stopWriting();
+    if (draft?.text.trim() && sh.addNote(draft.bar - 1, draft.track || null, draft.text)) stopWriting();
   }
   /** Esc leaves the field, not the panel. */
   const leaves = (stop: () => void) => (e: KeyboardEvent) => {
@@ -147,19 +165,19 @@
 {#snippet item(n: NoteInfo)}
   {@const w = sh.who(n.by)}
   {@const i = where(n)}
-  <li class="note" class:focus={sh.notesFocus === n.bar} class:done={!!n.resolved} tabindex="-1">
+  <li class="note" class:focus={sh.notesFocus?.bar === n.bar} class:done={!!n.resolved} tabindex="-1">
     <div class="head">
-      <Avatar name={w.name} color={w.color} size={22} said />
+      <Avatar name={sh.avatarName(n.by)} color={w.color} size={22} said />
       <span class="who"><b>{w.name}{n.agent === 'claude' ? ', with Claude' : ''}</b> {agoInWords(n.edited ?? n.at, now)}{n.edited ? ', edited' : ''}{n.track ? `, on ${trackName(n.track)}` : ''}</span>
       <Tag color={colorAt(i)}>{i < 0 || !song ? 'Deleted bar' : atStart(placeOf(song, i))}</Tag>
     </div>
-    {#if editing === n.id}
-      <!-- svelte-ignore a11y_no_static_element_interactions, a11y_autofocus -->
-      <div onkeydown={leaves(() => ((editing = null), void tick().then(toAdder)))}>
-        <textarea bind:value={draft} rows="3" maxlength="2000" aria-label="Note text" autofocus></textarea>
+    {#if sh.noteEdit?.id === n.id}
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div onkeydown={leaves(stopEdit)}>
+        <textarea data-edit bind:value={sh.noteEdit.text} rows="3" maxlength="2000" aria-label="Note text"></textarea>
         <div class="buttons">
-          <Button size="small" onclick={() => saveEdit(n)} disabled={!online || !draft.trim()}>Save</Button>
-          <Button kind="plain" size="small" onclick={() => ((editing = null), void tick().then(toAdder))}>Cancel</Button>
+          <Button size="small" onclick={() => saveEdit(n)} disabled={!online || !sh.noteEdit.text.trim()}>Save</Button>
+          <Button kind="plain" size="small" onclick={stopEdit}>Cancel</Button>
         </div>
       </div>
     {:else}
@@ -169,7 +187,7 @@
         <Button size="small" onclick={() => change(n.id, () => sh.resolveNote(n.id, !n.resolved))} disabled={!online}>{n.resolved ? 'Reopen' : 'Done'}</Button>
         <Button kind="plain" size="small" onclick={() => goTo(i, n.track)} disabled={i < 0}>Go there</Button>
         {#if n.by === me}
-          <Button kind="plain" size="small" onclick={() => ((editing = n.id), (draft = n.text))} disabled={!online}>Edit</Button>
+          <Button kind="plain" size="small" onclick={() => void startEdit(n)} disabled={!online}>Edit</Button>
         {/if}
         {#if n.by === me || owner}
           <Button kind="danger" size="small" onclick={() => change(n.id, () => sh.deleteNote(n.id))} disabled={!online} aria-label="Delete note from {w.name}">Delete</Button>
@@ -191,7 +209,7 @@
   {#each people as m (m.id)}
     {@const at = m.id === me ? null : sh.barOf(m.id)}
     <li>
-      <Avatar name={m.name || 'Bandmate'} color={m.color} size={32} said />
+      <Avatar name={sh.avatarName(m.id)} color={m.color} size={32} said />
       <span class="who"><span>{m.id === me ? 'You' : m.name || 'Bandmate'}</span><small>{doing(m.id)}</small></span>
       {#if at !== null}<Button size="small" aria-label="Go there, to {m.name || 'Bandmate'}" onclick={() => goTo(at)}>Go there</Button>{/if}
     </li>
@@ -203,22 +221,22 @@
 
 <div class="head section" bind:this={adder}>
   <h3>Notes</h3>
-  <Button size="small" icon={Plus} disabled={!online} onclick={write}>Add at bar {myBar + 1}</Button>
+  <Button size="small" icon={Plus} disabled={!online} onclick={write}>Add at bar {newBar}</Button>
 </div>
 <div bind:this={list}>
-  {#if writing}
+  {#if draft}
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <form class="note" onsubmit={add} onkeydown={leaves(stopWriting)}>
       <div class="at">
-        <span aria-hidden="true">Bar</span><NumberField label="Bar" value={bar} min={1} max={barCount} width={56} onchange={(v) => (bar = v)} />
-        <Select aria-label="Track" bind:value={track}>
+        <span aria-hidden="true">Bar</span><NumberField label="Bar" value={draft.bar} min={1} max={barCount} width={56} onchange={(v) => (draft.bar = v)} />
+        <Select aria-label="Track" bind:value={draft.track}>
           <option value="">Whole bar</option>
           {#each song?.tracks ?? [] as t (t.id)}<option value={t.id}>{t.name}</option>{/each}
         </Select>
       </div>
-      <textarea bind:this={input} bind:value={text} rows="3" maxlength="2000" placeholder="Try palm muting here" aria-label="New note"></textarea>
+      <textarea bind:this={input} bind:value={draft.text} rows="3" maxlength="2000" placeholder="Try palm muting here" aria-label="New note"></textarea>
       <div class="buttons">
-        <Button kind="main" size="small" type="submit" disabled={!online || !text.trim()}>Add note</Button>
+        <Button kind="main" size="small" type="submit" disabled={!online || !draft.text.trim()}>Add note</Button>
         <Button kind="plain" size="small" onclick={stopWriting}>Cancel</Button>
       </div>
     </form>
@@ -227,7 +245,7 @@
     {#each open as n (n.id)}
       {@render item(n)}
     {:else}
-      {#if !writing}<li class="hint">{done.length ? 'Every note is done.' : 'Pin a note to a bar, and the band sees it there.'}</li>{/if}
+      {#if !draft}<li class="hint">{done.length ? 'Every note is done.' : 'Pin a note to a bar, and the band sees it there.'}</li>{/if}
     {/each}
   </ul>
   {#if done.length}

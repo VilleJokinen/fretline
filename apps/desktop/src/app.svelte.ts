@@ -1,4 +1,4 @@
-import { pressesControl } from './platform/focus.ts';
+import { focusIfLost, keyIsFields, pressesControl, sidePanel } from './platform/focus.ts';
 /**
  * Application controller: owns settings, library, the player and transport
  * state. Svelte components read the reactive fields and call methods.
@@ -684,9 +684,15 @@ export class App {
   /** Open a side panel, in place of the one that is open. */
   openPanel(panel: SidePanel): void {
     if (this.practiceMode) this.togglePracticeMode();
+    if (this.panel !== panel) this.keepFocus(sidePanel);
     this.panel = panel;
   }
+  /** The panel's controls are about to go away. If one has the focus, that goes on `to`, or to the score. */
+  private keepFocus(to?: () => HTMLElement | null): void {
+    if (typeof document !== 'undefined' && sidePanel()?.contains(document.activeElement)) focusIfLost(to);
+  }
   closePanel(): void {
+    this.keepFocus();
     this.panel = null;
     this.shared.notesFocus = null;
     this.shared.notesCompose = false;
@@ -3411,6 +3417,7 @@ export class App {
   togglePracticeMode(): void {
     // Practice mode is part of Play.
     if (!this.practiceMode && this.mode !== 'play') this.setMode('play');
+    if (!this.practiceMode) this.keepFocus();
     this.practiceMode = !this.practiceMode;
     // Esc only stops in practice mode; F11 or the Exit button leaves it.
     void setFullscreen(this.practiceMode).catch(() => {});
@@ -3553,8 +3560,8 @@ export class App {
 
   handleKey(e: KeyboardEvent): void {
     const target = e.target as HTMLElement | null;
-    if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) {
-      if (e.key === 'Escape') target.blur();
+    if (keyIsFields(target, e.key)) {
+      if (e.key === 'Escape') target!.blur();
       return;
     }
     // A window or menu that was asked for and is still loading (Lazy.svelte): the keys are meant for it, not for the player.
@@ -3579,10 +3586,11 @@ export class App {
       e.preventDefault();
       return this.run(a);
     }
-    // Esc never leaves a mode (docs/27): in Tracks it only closes the import card.
+    // Esc never leaves a mode (docs/27): in Tracks it closes the import card, then the side panel.
     if (this.mode === 'tracks' && e.key === 'Escape') {
       e.preventDefault();
       if (this.backing?.importing) this.backing.closeImport();
+      else if (this.escClosesPanel) this.closePanel();
       return;
     }
     if (this.editing) {
@@ -3604,6 +3612,9 @@ export class App {
       const cmd = editCommandFor(e);
       if (cmd) {
         e.preventDefault();
+        // What is selected or open in the editor goes first.
+        if (cmd.kind === 'exit' && this.escClosesPanel && !this.editSelection && !this.inspectorOpen && !this.diagnosticsOpen)
+          return this.closePanel();
         this.runEdit(cmd);
       }
       return;
@@ -3613,8 +3624,12 @@ export class App {
     if (!action) return;
     e.preventDefault();
     // While the song plays Esc stops it, from anywhere but the panel itself.
-    if (e.key === 'Escape' && this.panel && !this.playing && !this.practiceMode) return this.closePanel();
+    if (e.key === 'Escape' && this.escClosesPanel) return this.closePanel();
     this.run(action);
+  }
+  /** Esc is for the song while it plays, and for a take while one is recorded. */
+  private get escClosesPanel(): boolean {
+    return !!this.panel && !this.playing && !this.practiceMode && (this.rec?.status ?? 'idle') === 'idle';
   }
 
   run(action: Action): void {

@@ -162,7 +162,10 @@ export class SharedSongs {
   /** The open song's notes pinned to bars (docs/22#notes), oldest first. */
   notes = $state.raw<NoteInfo[]>([]);
   /** The bar (id) whose notes the band's panel was opened for, marked there. */
-  notesFocus = $state<string | null>(null);
+  notesFocus = $state.raw<{ bar: string } | null>(null);
+  /** A note that is being written or changed, kept while another panel is open. `bar` counts from 1. */
+  noteDraft = $state<{ song: string; bar: number; track: string; text: string } | null>(null);
+  noteEdit = $state<{ id: string; text: string } | null>(null);
   /** The invite link to show (Share dialog), and the dialogs. */
   link = $state<string | null>(null);
   shareOpen = $state(false);
@@ -714,7 +717,7 @@ export class SharedSongs {
   /** The band's panel, at the notes of a bar. */
   showNotes(barId: string | null = null): void {
     this.app.openPanel('band');
-    this.notesFocus = barId;
+    this.notesFocus = barId === null ? null : { bar: barId };
   }
 
   /** The band's panel is to open its form for a new note (Note on this bar…). */
@@ -722,7 +725,8 @@ export class SharedSongs {
 
   /** A bandmate's new note on the open song: say who and where, with Show. Not for the list at connect. */
   private announceNotes(before: NoteInfo[] | null, list: NoteInfo[]): void {
-    if (!before || this.app.panel === 'band') return;
+    // The panel shows it, unless Focus hides the panel.
+    if (!before || (this.app.panel === 'band' && !this.app.practiceMode)) return;
     const known = new Set(before.map((n) => n.id));
     const fresh = list.filter((n) => !known.has(n.id) && n.by !== this.myId && !n.resolved);
     const n = fresh.at(-1);
@@ -743,6 +747,12 @@ export class SharedSongs {
     const m = this.members.find((x) => x.id === id);
     if (id === this.myId) return { name: 'You', color: m?.color ?? this.app.settings.profile.color };
     return m ? { name: m.name || 'Bandmate', color: m.color } : { name: 'Someone who left', color: 'var(--key2)' };
+  }
+
+  /** Whose initial the avatar has: your own name, though it says "You" beside it. */
+  avatarName(id: string): string {
+    const name = this.members.find((x) => x.id === id)?.name || (id === this.myId ? this.app.settings.profile.name : '');
+    return name || (id === this.myId ? 'You' : this.who(id).name);
   }
 
   private sendNote(ok: boolean | undefined): boolean {

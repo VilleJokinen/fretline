@@ -4,6 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fakeBand } from './fake-band.ts';
+import { editTrack } from './modes.ts';
 import * as songs from './songs.ts';
 
 const HARBOUR_LIGHTS = readFileSync(join(import.meta.dirname, '../scripts/design-shots/harbour-lights.json'), 'utf8');
@@ -211,6 +212,139 @@ test('Mix: your part, mute, solo, volume, sound, pan, reverb and the tab, with t
   await expect.poll(async () => (await app(page, 'a.mixer.length')) && (await track(1)).reverb).toBe(0);
 });
 
+test('1024 x 640: the panel lies on top in every view, and Input… and the panel take turns', async ({ page }) => {
+  await open(page, 1024, 640);
+  // Six points of the panel, down both its sides: nothing else lies there.
+  const onTop = () =>
+    page.locator('.side .panel').evaluate((e) => {
+      const r = e.getBoundingClientRect();
+      return [0.1, 0.5, 0.9].every((y) =>
+        [0.1, 0.9].every((x) => e.contains(document.elementFromPoint(r.x + x * r.width, r.y + y * r.height))),
+      );
+    });
+  const mix = page.getByRole('button', { name: 'Mix', exact: true });
+  for (const view of ['horizontal', 'highway', 'page']) {
+    await app(page, `void a.setView('${view}')`);
+    await mix.click();
+    await expect.poll(onTop).toBe(true);
+    await mix.click();
+  }
+  for (const mode of ['edit', 'tracks']) {
+    if (mode === 'edit') await editTrack(page);
+    else await page.getByRole('tab', { name: 'Tracks', exact: true }).click();
+    await expect.poll(() => app(page, 'a.mode')).toBe(mode);
+    await mix.click();
+    await expect.poll(onTop).toBe(true);
+    await mix.click();
+  }
+  await page.getByRole('button', { name: 'Input…' }).click();
+  await expect(page.getByRole('dialog', { name: 'Recording input' })).toBeVisible();
+  await mix.click();
+  await expect(page.getByRole('dialog', { name: 'Recording input' })).toHaveCount(0);
+  await expect.poll(onTop).toBe(true);
+  await app(page, 'void a.closePanel()');
+  await page.getByRole('button', { name: 'Input…' }).click();
+  await expect(page.getByRole('dialog', { name: 'Recording input' })).toBeVisible();
+});
+
+test('after a slider or a switch the player’s keys work; the ones it uses itself stay its own', async ({ page }) => {
+  await open(page);
+  await page.keyboard.press('x');
+  const volume = panel(page, 'Mix').getByRole('slider', { name: 'Guitar volume' });
+  const at = (await volume.boundingBox())!;
+  await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(at.x + at.width / 4, at.y + at.height / 2, { steps: 4 });
+  await page.mouse.up();
+  await expect(volume).toBeFocused();
+  await page.keyboard.press('2');
+  expect(await app(page, 'a.mixer[1].solo')).toBe(true);
+  const [bar, was] = await app(page, '[a.bar, a.mixer[0].volume]');
+  for (const key of ['ArrowRight', 'End', 'PageDown']) await page.keyboard.press(key);
+  expect(await app(page, 'a.bar')).toBe(bar);
+  expect(await app(page, 'a.mixer[0].volume')).not.toBe(was);
+  await page.keyboard.press('Space');
+  await expect.poll(() => app(page, 'a.playing')).toBe(true);
+  await page.keyboard.press('Space');
+  await expect.poll(() => app(page, 'a.playing')).toBe(false);
+  // Space is a switch's own.
+  const shown = panel(page, 'Mix').getByRole('switch', { name: 'Show Guitar in the tab' });
+  await app(page, 'void a.updateTrack(1, { shown: true })');
+  await shown.focus();
+  await page.keyboard.press('Space');
+  await expect(shown).not.toBeChecked();
+  expect(await app(page, 'a.playing')).toBe(false);
+  await page.keyboard.press('2');
+  expect(await app(page, 'a.mixer[1].solo')).toBe(false);
+  // What is typed in a field is only the field's.
+  await page.keyboard.press('s');
+  await practised(page, [['verse', 1, 4, 100, 'ggg']]);
+  await panel(page).getByRole('button', { name: 'Change the goal' }).click();
+  await page.keyboard.type('2');
+  expect(await app(page, 'a.mixer[1].solo')).toBe(false);
+});
+
+test('the focus stays in reach when a panel closes, changes or loses the control that had it', async ({ page }) => {
+  await open(page);
+  const inside = () => page.evaluate(() => !!document.activeElement?.closest('.side'));
+  await page.keyboard.press('x');
+  await panel(page, 'Mix').getByRole('slider', { name: 'Guitar volume' }).focus();
+  await page.keyboard.press('s');
+  await expect(panel(page, 'Progress')).toBeFocused();
+  await page.keyboard.press('s');
+  await expect(panel(page)).toHaveCount(0);
+  await expect(page.locator('#score')).toBeFocused();
+
+  // Your part, switched off, stays the open row.
+  await page.keyboard.press('x');
+  await app(page, 'void a.updateTrack(1, { mine: true })');
+  const mine = panel(page, 'Mix').getByRole('button', { name: 'You play Guitar' });
+  await mine.click();
+  await expect(mine).toHaveAttribute('aria-pressed', 'false');
+  await expect(mine).toBeFocused();
+
+  // The goal's field has the focus, and Esc leaves the field.
+  await page.keyboard.press('s');
+  await practised(page, [['verse', 1, 4, 100, 'ggg']]);
+  await panel(page).getByRole('button', { name: 'Change the goal' }).click();
+  await expect(panel(page).getByRole('spinbutton', { name: 'Goal' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(panel(page).getByRole('button', { name: 'Change the goal' })).toBeFocused();
+
+  await songs.open(page, 'Glass Harbor');
+  await expect.poll(() => app(page, "a.current?.title === 'Glass Harbor' && !!a.score && !a.rendering")).toBe(true);
+  await page.getByRole('button', { name: 'Progress, practice stats' }).click();
+  await panel(page).getByRole('button', { name: 'Make it my song' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(panel(page, 'Progress')).toContainText('Your clean speed grows here.');
+  await expect.poll(inside).toBe(true);
+});
+
+test('Esc closes the panel in Edit and Tracks too, after what is selected and never while the song plays', async ({ page }) => {
+  await open(page);
+  await editTrack(page);
+  await expect.poll(() => app(page, 'a.editing')).toBe(true);
+  await page.getByRole('button', { name: 'Mix', exact: true }).click();
+  await page.locator('#score').focus();
+  await page.keyboard.press('Shift+ArrowRight');
+  await expect.poll(() => app(page, '!!a.editSelection')).toBe(true);
+  await page.keyboard.press('Escape');
+  expect(await app(page, '[!!a.editSelection, a.panel]')).toEqual([false, 'mix']);
+  await page.keyboard.press('Escape');
+  expect(await app(page, '[a.panel, a.mode]')).toEqual([null, 'edit']);
+  await page.getByRole('tab', { name: 'Tracks', exact: true }).click();
+  await page.getByRole('button', { name: 'Mix', exact: true }).click();
+  await page.locator('#score').focus();
+  await page.keyboard.press('Space');
+  await expect.poll(() => app(page, 'a.playing')).toBe(true);
+  await page.keyboard.press('Escape');
+  expect(await app(page, '[a.panel, a.playing]')).toEqual(['mix', true]);
+  await page.keyboard.press('Space');
+  await expect.poll(() => app(page, 'a.playing')).toBe(false);
+  await page.keyboard.press('Escape');
+  expect(await app(page, '[a.panel, a.mode]')).toEqual([null, 'tracks']);
+});
+
 const HOUR = 3_600_000;
 /** Passes over bars of a part: `grades` as "ggbg". */
 async function practised(page: Page, passes: [section: string, first: number, last: number, bpm: number, grades: string][]) {
@@ -281,6 +415,40 @@ test('Progress: how fast, the goal, each part, what to do next, and its button d
   await expect(progress).toContainText('The trainer is at 45 % of 100 %.');
   await app(page, 'void (a.passCount = 4)');
   await expect(progress).toContainText('4 passes this session.');
+});
+
+test('Progress reads the practice log once for each change, and a goal being typed is never another song’s', async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {
+    const a = (window as any).fretline;
+    const load = a.loadStats.bind(a);
+    a.loadStats = () => (((window as any).reads = ((window as any).reads ?? 0) + 1), load());
+  });
+  const reads = () => page.evaluate(() => (window as any).reads ?? 0);
+  // What reads them besides the panel (the map) is done first.
+  await practised(page, [['verse', 1, 4, 100, 'ggg']]);
+  await page.waitForTimeout(800);
+  const before = await reads();
+  await page.keyboard.press('s');
+  await expect(panel(page, 'Progress')).toContainText('of 118 BPM');
+  await page.waitForTimeout(1500);
+  expect((await reads()) - before).toBe(1);
+
+  await panel(page).getByRole('button', { name: 'Change the goal' }).click();
+  await page.keyboard.type('77');
+  await app(page, "void a.open(a.entries.find((e) => e.title === 'Glass Harbor'))");
+  await expect.poll(() => app(page, "a.current?.title === 'Glass Harbor' && !!a.score && !a.rendering")).toBe(true);
+  expect(await app(page, 'a.goalBpm')).toBe(null);
+  await app(page, 'void a.copyExampleToKeep()');
+  await expect.poll(() => app(page, "a.current?.title === 'Glass Harbor (copy)' && !!a.score")).toBe(true);
+  // From a song of your own to another one.
+  await panel(page).getByRole('button', { name: 'Change the goal' }).click();
+  await page.keyboard.type('77');
+  await app(page, "void a.open(a.entries.find((e) => e.title === 'Harbour Lights'))");
+  await expect.poll(() => app(page, "a.current?.title === 'Harbour Lights' && !!a.score && !a.rendering")).toBe(true);
+  await expect(panel(page).getByRole('spinbutton', { name: 'Goal' })).toHaveCount(0);
+  await page.waitForTimeout(500);
+  expect(await app(page, 'a.goalBpm')).toBe(null);
 });
 
 test('Progress of a demo: one button makes it your song', async ({ page }) => {
@@ -383,6 +551,47 @@ for (const theme of ['dark', 'light'] as const)
       { text: 'New one', bar: 'b1', track: 'bass' },
     ]);
   });
+
+test('the band: a note on the bar whose marker was pressed, a draft that waits, your initial, and news in Focus', async ({ page }) => {
+  await inBand(page);
+  await page.getByRole('button', { name: /^Note from Mika/ }).click();
+  const band = panel(page, 'Mika’s band');
+  // You are at bar 1.
+  await band.getByRole('button', { name: 'Add at bar 2' }).click();
+  await expect(band.getByRole('spinbutton', { name: 'Bar' })).toHaveValue('2');
+  await page.keyboard.type('Half a no');
+  // The same letter for you among the people and on your note.
+  const initial = (list: string) =>
+    band.getByRole('list', { name: list }).getByRole('listitem').filter({ hasText: 'You' }).locator('.avatar');
+  await expect(initial('Who is here')).toHaveText('R');
+  await expect(initial('Open notes')).toHaveText('R');
+  await band.getByRole('list', { name: 'Open notes' }).getByRole('button', { name: 'Edit' }).click();
+  await expect(band.getByRole('textbox', { name: 'Note text' })).toBeFocused();
+  await page.keyboard.type(' and slower');
+  // Mix and back: both are as they were.
+  await page.getByRole('button', { name: 'Mix', exact: true }).click();
+  await page.getByRole('button', { name: /^Band:/ }).click();
+  await expect(band.getByRole('textbox', { name: 'New note' })).toHaveValue('Half a no');
+  await expect(band.getByRole('spinbutton', { name: 'Bar' })).toHaveValue('2');
+  await expect(band.getByRole('textbox', { name: 'Note text' })).toHaveValue(/and slower/);
+  // Another bar: the button follows.
+  await app(page, 'void a.seekBar(4)');
+  await expect(band.getByRole('button', { name: 'Add at bar 5' })).toBeVisible();
+  // While the panel is there it shows a new note itself. In Focus there is a message.
+  const news = (id: string) =>
+    app(
+      page,
+      `void a.shared.announceNotes(a.shared.notes, [...a.shared.notes, { id: '${id}', bar: 'b2', text: 'Listen ${id}', by: 'mika', at: Date.now() }])`,
+    );
+  await news('one');
+  await expect(page.getByText(/Listen one/)).toHaveCount(0);
+  await app(page, 'void a.togglePracticeMode()');
+  await news('two');
+  await expect(page.getByText(/Mika left a note on bar 3: “Listen two”/)).toBeVisible();
+  await page.getByRole('button', { name: 'Show', exact: true }).click();
+  await expect(band).toBeVisible();
+  await expect(band.getByRole('button', { name: 'Add at bar 3' })).toBeVisible();
+});
 
 test('the band without a connection and in a room that is read-only, and someone who joins and leaves', async ({ page }) => {
   await inBand(page);

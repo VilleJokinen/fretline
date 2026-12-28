@@ -146,8 +146,8 @@ export function trackMenu(h: TrackMenuHost): MenuItem[] {
   const items: MenuItem[] = [
     { kind: 'check', icon: 'solo', label: 'Solo', shortcut: h.soloKey, checked: h.solo, run: h.toggleSolo },
     { kind: 'check', icon: 'mute', label: 'Mute', shortcut: h.muteKey, checked: h.mute, run: h.toggleMute },
-    { kind: 'check', icon: 'star', label: 'My part', checked: h.mine, run: h.toggleMine },
-    { kind: 'check', icon: 'eye', label: 'Show in score', checked: h.shown, run: h.toggleShown },
+    { kind: 'check', icon: 'star', label: 'You play this', checked: h.mine, run: h.toggleMine },
+    { kind: 'check', icon: 'eye', label: 'Show in the tab', checked: h.shown, run: h.toggleShown },
   ];
   if (!h.isPercussion) {
     const current = toneOfProgram(h.program);

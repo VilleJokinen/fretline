@@ -16,6 +16,29 @@ export async function focusNextStep(dialog: HTMLElement | null | undefined): Pro
 /** Whether a key was the last thing used, not the mouse or a finger. */
 let keyboard = false;
 
+/** Keys the focused field uses itself; every other key is the player's. Whatever can be typed in uses them all. */
+export function keyIsFields(target: HTMLElement | null, key: string): boolean {
+  if (!target) return false;
+  if (target.isContentEditable || /^(TEXTAREA|SELECT)$/.test(target.tagName)) return true;
+  if (target.tagName !== 'INPUT') return false;
+  const { type } = target as HTMLInputElement;
+  if (type === 'range') return /^(Arrow(Left|Right|Up|Down)|Home|End|PageUp|PageDown)$/.test(key);
+  if (type === 'checkbox') return key === ' ';
+  if (type === 'radio') return key === ' ' || key.startsWith('Arrow');
+  return true;
+}
+
+/** After what had the focus went away: `to`, or the score. Nothing happens when the focus is somewhere. */
+export function focusIfLost(to?: () => HTMLElement | null | undefined): void {
+  void tick().then(() => {
+    if (nowhere()) to?.()?.focus({ preventScroll: true });
+    if (nowhere()) focusScore();
+  });
+}
+
+/** The side panel that is open: its keys work from there. */
+export const sidePanel = () => document.querySelector<HTMLElement>('.side > .panel');
+
 /** The page on screen, or else the score, where Skip to score goes too: playing and editing keys work from there. */
 export function focusScore(): void {
   const score = document.getElementById('page') ?? document.getElementById('score');

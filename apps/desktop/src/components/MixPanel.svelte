@@ -26,11 +26,18 @@
 
   /** The row that was pressed: null for none. Until then your own part is open. */
   let pressed = $state<number | null | undefined>();
+  const songId = $derived(app.current?.id);
   $effect(() => {
-    void app.current?.id;
+    void songId;
     pressed = undefined;
   });
   const openRow = $derived(pressed === undefined ? Math.max(0, app.mixer.findIndex((t) => t.mine)) : pressed);
+
+  /** The open row stays the one it is, also when it stops being your part. */
+  function toggleMine(i: number) {
+    if (pressed === undefined) pressed = openRow;
+    app.updateTrack(i, { mine: !app.mixer[i]!.mine });
+  }
 
   /** "Take 3", "Joni, take 3" when a take plays instead of the synth. */
   function takeOf(t: MixerTrack): string | null {
@@ -69,7 +76,7 @@
         muteKey: key('mute', i),
         toggleSolo: () => app.toggleSolo(i),
         toggleMute: () => app.toggleMute(i),
-        toggleMine: () => app.updateTrack(i, { mine: !t.mine }),
+        toggleMine: () => toggleMine(i),
         toggleShown: () => app.updateTrack(i, { shown: !t.shown }),
         setTone: (tone) => void app.setTone(i, tone),
         centrePan: () => app.updateTrack(i, { pan: 0 }),
@@ -92,7 +99,7 @@
           {#if !open}<span class="hear">{silent(t) ? 'Mute me is on' : (take ?? 'Synth')}</span><CaretDown size={10} />{/if}
         </button>
         {#if open}
-          <button class="ghost mine" aria-pressed={t.mine} aria-label="You play {t.name}" onclick={() => app.updateTrack(i, { mine: !t.mine })}
+          <button class="ghost mine" aria-pressed={t.mine} aria-label="You play {t.name}" onclick={() => toggleMine(i)}
             ><Star size={14} on={t.mine} /><span>You play this</span></button
           >
         {/if}

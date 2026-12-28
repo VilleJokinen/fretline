@@ -560,13 +560,13 @@ describe('track menus', () => {
     ).toEqual([
       ['Solo', true],
       ['Mute', false],
-      ['My part', false],
-      ['Show in score', true],
+      ['You play this', false],
+      ['Show in the tab', true],
     ]);
     expect(lines(items).slice(0, 2)).toEqual(['Solo [1]', 'Mute [Shift+1]']);
     evenIcons(trackMenu(trackHost({ openTrackSetup: () => {} })));
     run(items, 'Solo');
-    run(items, 'My part');
+    run(items, 'You play this');
     expect(h.calls).toEqual(['solo', 'mine']);
   });
 
