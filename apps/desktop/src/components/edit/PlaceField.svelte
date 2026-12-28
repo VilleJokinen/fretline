@@ -86,6 +86,7 @@
   type="text"
   autocomplete="off"
   data-writes-on-leave
+  data-typing={(typed !== null && typed.trim() !== value) || undefined}
   bind:this={node}
   value={typed ?? value}
   oninput={(e) => type(e.currentTarget.value)}

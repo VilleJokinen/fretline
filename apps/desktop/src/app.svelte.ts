@@ -1,4 +1,4 @@
-import { endField, focusIfLost, focusScore, heldByKeys, keyIsFields, pressesControl, sidePanel } from './platform/focus.ts';
+import { endField, focusIfLost, focusScore, halfTyped, heldByKeys, keyIsFields, pressesControl, sidePanel } from './platform/focus.ts';
 /**
  * Application controller: owns settings, library, the player and transport
  * state. Svelte components read the reactive fields and call methods.
@@ -4704,8 +4704,9 @@ export class App {
   /** The open shared song's connection changed. */
   sharedStateChanged(state: ConnectionState, why?: string): void {
     if (state === 'offline' && this.editing && this.current?.source === 'shared') {
+      const lost = halfTyped() ? ', and what you were typing wasn’t kept' : '';
       void this.exitEdit();
-      this.notify('Connection lost. Editing this shared song pauses until it’s back; you can still play it.');
+      this.notify(`Connection lost${lost}. Editing this shared song pauses until it’s back; you can still play it.`);
     } else if (state === 'gone') this.notify(why ?? 'This song is no longer shared with you.');
   }
 

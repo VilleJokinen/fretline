@@ -104,6 +104,11 @@
 
   // The parts in ui/ that move or fade stand still then.
   $effect(() => void document.documentElement.toggleAttribute('data-still', app.reducedMotion));
+  // Edit opened from the top bar, or another track picked there: on to the tab, where the editing keys work.
+  $effect(() => {
+    void app.editTrack;
+    if (app.editing && untrack(() => document.activeElement?.closest('.topbar .modes'))) void tick().then(focusScore);
+  });
   // Leaving Focus or Tracks takes the button that did it away: on to the score.
   let shownMode = '';
   $effect(() => {
