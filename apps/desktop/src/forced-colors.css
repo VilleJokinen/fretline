@@ -53,8 +53,7 @@
   .takes,
   .chip,
   .speed[role='group'],
-  .formats span,
-  .inspector .mode,
+  .acts .draft,
   .warn-note,
   .warn-box,
   .signin,
@@ -70,6 +69,7 @@
   .over .count,
   .segmented,
   .sections li,
+  .scroller .block,
   kbd,
   pre {
     border: 1px solid CanvasText !important;
@@ -106,7 +106,6 @@
   }
   .sound.on,
   .option.on,
-  .inspector .mode.on,
   .switch.ask {
     border-color: Highlight !important;
     outline: 1px solid Highlight;

@@ -1,4 +1,4 @@
-// Backing tracks (docs/26) with a fake backend in the page: import, the view, inspector, errors,
+// Backing tracks (docs/26) with a fake backend in the page: import, the view, the side panel, errors,
 // and the 1024×640 minimum window.
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
@@ -154,12 +154,12 @@ async function openSong(page: Page, fake = true) {
     .toBe(true);
 }
 
+/** What is selected in Tracks: the side panel. */
+const panel = (page: Page) => page.locator('.side.take');
+
 async function importAudio(page: Page, name: string, buffer: Buffer) {
   const chooser = page.waitForEvent('filechooser');
-  await page
-    .getByRole('button', { name: /Import audio|Choose file/ })
-    .first()
-    .click();
+  await page.getByRole('button', { name: 'Import audio' }).click();
   await (await chooser).setFiles({ name, mimeType: 'application/octet-stream', buffer });
 }
 
@@ -170,21 +170,29 @@ test('imports a clip, lines it up, plays it, removes it with undo', async ({ pag
   await page.getByRole('tab', { name: 'Tracks', exact: true }).click();
   const view = page.getByRole('region', { name: 'Backing tracks' });
   await expect(view).toBeVisible();
-  await expect(view.getByText('Add a backing track')).toBeVisible();
+  // What can be added is said in a window, from the button under the lanes.
+  await view.getByRole('button', { name: 'Import' }).click();
+  const add = page.getByRole('dialog', { name: 'Add a backing track' });
+  await expect(add).toContainText('MP3, WAV, FLAC, OGG or M4A, up to 15 min and 200 MB a file');
+  await page.keyboard.press('Escape');
+  await expect(add).toBeHidden();
+  await expect(view.getByRole('button', { name: 'Import' })).toBeFocused();
 
   await importAudio(page, 'Riff backing.wav', wav(4));
   const clip = view.getByRole('button', { name: /^Riff backing, starts at/ });
   await expect(clip).toBeVisible();
   await expect.poll(async () => evaluate(page, () => (window as any).fretline.backing.importing)).toBeNull();
-  await expect(view.getByText('Alignment ·')).toBeVisible();
+  await expect(page.getByRole('complementary', { name: 'Riff backing' })).toBeVisible();
   await expect
     .poll(async () => evaluate(page, () => !!(window as any).fretline.backing.bufferOf((window as any).fretline.backing.list[0].id)))
     .toBe(true);
 
-  await view.getByRole('button', { name: '+10', exact: true }).click();
-  await view.getByRole('button', { name: '−1', exact: true }).click();
+  await panel(page)
+    .getByRole('button', { name: 'Later' })
+    .click({ modifiers: ['Shift'] });
+  await panel(page).getByRole('button', { name: 'Earlier' }).click();
   expect(await evaluate(page, () => (window as any).fretline.backing.list[0].offsetMs)).toBe(9);
-  await view.getByLabel('Repeat file to fill the song').check();
+  await panel(page).getByRole('switch', { name: 'Repeat to fill the song' }).check();
   expect(await evaluate(page, () => (window as any).fretline.backing.list[0].repeat)).toBe(true);
   // Saved to clips.json (debounced).
   await expect
@@ -208,7 +216,7 @@ test('imports a clip, lines it up, plays it, removes it with undo', async ({ pag
   await expect(clip).toBeHidden();
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(clip).toBeVisible();
-  await view.getByRole('button', { name: 'Remove clip' }).click();
+  await panel(page).getByRole('button', { name: 'Remove clip' }).click();
   await expect(clip).toBeHidden();
   const audioFiles = () =>
     evaluate(page, () => [...(window as any).__fretlineTestBacking.files.keys()].filter((k: string) => k.endsWith('.wav')).length);
@@ -227,14 +235,14 @@ test('import errors: unsupported and unreadable files', async ({ page }) => {
   await page.getByRole('tab', { name: 'Tracks', exact: true }).click();
   const view = page.getByRole('region', { name: 'Backing tracks' });
   await importAudio(page, 'Intro-theme.wma', Buffer.from('nope'));
-  await expect(view.getByRole('alertdialog')).toContainText("“Intro-theme.wma” can't be imported");
-  await expect(view.getByRole('alertdialog')).toContainText("WMA isn't supported");
-  await view.getByRole('alertdialog').getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByRole('alertdialog')).toContainText("“Intro-theme.wma” can't be imported");
+  await expect(page.getByRole('alertdialog')).toContainText("WMA isn't supported");
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Close' }).click();
   await importAudio(page, 'track03.mp3', Buffer.from('not really an mp3'));
-  await expect(view.getByRole('alertdialog')).toContainText("Couldn't read “track03.mp3”");
+  await expect(page.getByRole('alertdialog')).toContainText("Couldn't read “track03.mp3”");
   await page.keyboard.press('Escape');
-  await expect(view.getByRole('alertdialog')).toBeHidden();
-  await expect(view.getByText('Add a backing track')).toBeVisible();
+  await expect(page.getByRole('alertdialog')).toBeHidden();
+  await expect(view).toBeVisible();
 });
 
 test('fits the 1024×640 minimum window', async ({ page }) => {
@@ -244,18 +252,18 @@ test('fits the 1024×640 minimum window', async ({ page }) => {
   const view = page.getByRole('region', { name: 'Backing tracks' });
   await importAudio(page, 'Backing.wav', wav(3));
   await expect(view.getByRole('button', { name: /^Backing, starts at/ })).toBeVisible();
-  // The inspector turns into tabs, and everything stays inside the window.
-  await expect(view.getByRole('tab', { name: 'Alignment' })).toBeVisible();
-  await view.getByRole('tab', { name: 'Trim, loop, level' }).click();
-  await expect(view.getByLabel('Fade')).toBeVisible();
+  // The panel opens for the new file, over the card. All of it can be reached, and it stays inside the window.
+  await expect(panel(page).getByRole('button', { name: 'Find the beat' })).toBeInViewport();
+  await panel(page).getByLabel('Fade, ms').scrollIntoViewIfNeeded();
+  await expect(panel(page).getByLabel('Fade, ms')).toBeInViewport();
   const box = await view.boundingBox();
   expect(box!.y + box!.height).toBeLessThanOrEqual(640);
-  const insp = await view.locator('.inspector').boundingBox();
+  const insp = await panel(page).boundingBox();
   expect(insp!.y + insp!.height).toBeLessThanOrEqual(box!.y + box!.height + 1);
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
 });
 
-test('lines a clip up: auto-detect, undo, drag with snap, mark beat', async ({ page }) => {
+test('lines a clip up: find the beat, undo, drag with snap, mark beat', async ({ page }) => {
   await openSong(page);
   await page.getByRole('tab', { name: 'Tracks', exact: true }).click();
   const view = page.getByRole('region', { name: 'Backing tracks' });
@@ -265,17 +273,17 @@ test('lines a clip up: auto-detect, undo, drag with snap, mark beat', async ({ p
   await expect.poll(async () => evaluate(page, () => (window as any).fretline.backing.importing)).toBeNull();
   const offset = () => evaluate(page, () => (window as any).fretline.backing.list[0].offsetMs as number);
 
-  // Auto-detect: the first click (300 ms into the file) goes on bar 1.
-  await view.getByRole('button', { name: 'Auto-detect' }).click();
+  // Find the beat: the first click (300 ms into the file) goes on bar 1.
+  await panel(page).getByRole('button', { name: 'Find the beat' }).click();
   await expect.poll(async () => Math.abs((await offset()) + 300)).toBeLessThan(10);
   const clipState = await evaluate(page, () => (window as any).fretline.backing.list[0]);
   expect(Math.abs(clipState.fileBpm - 120)).toBeLessThan(2);
-  await expect(view.getByText(/First beat/)).toBeVisible();
+  await expect(panel(page).getByText(/First beat/)).toBeVisible();
 
   // Undo puts it back.
-  await view.getByRole('button', { name: 'Undo clip change' }).click();
+  await page.getByRole('button', { name: 'Undo clip change' }).click();
   expect(await offset()).toBe(0);
-  await view.getByRole('button', { name: 'Redo clip change' }).click();
+  await page.getByRole('button', { name: 'Redo clip change' }).click();
   expect(Math.abs((await offset()) + 300)).toBeLessThan(10);
 
   // Drag with snap to beat: the first beat lands on a beat of the 140 BPM grid.
@@ -291,8 +299,8 @@ test('lines a clip up: auto-detect, undo, drag with snap, mark beat', async ({ p
   expect(Math.abs(at / beat - Math.round(at / beat))).toBeLessThan(0.01);
 
   // Mark beat: click the second click; it goes on the nearest beat.
-  await view.getByRole('button', { name: 'Mark first beat' }).click();
-  await expect(view.getByText(/Click a hit in the waveform/)).toBeVisible();
+  await panel(page).getByRole('button', { name: 'Mark first beat' }).click();
+  await expect(panel(page).getByText(/Click a hit in the waveform/)).toBeVisible();
   const pxPerMs = (await clip.boundingBox())!.width / c.durationMs;
   const b2 = (await clip.boundingBox())!;
   await page.mouse.click(b2.x + (800 + 15) * pxPerMs, b2.y + b2.height / 2);
@@ -309,12 +317,13 @@ test('exports a Backing stem and includes it in the mix, placed at its offset', 
   await importAudio(page, 'Clicks.wav', wav(2));
   await expect(view.getByRole('button', { name: /^Clicks, starts at/ })).toBeVisible();
   await expect.poll(async () => evaluate(page, () => (window as any).fretline.backing.importing)).toBeNull();
-  await view.getByLabel('Offset').fill('500');
-  await view.getByLabel('Offset').press('Enter');
+  await panel(page).getByLabel('Offset').fill('500');
+  await panel(page).getByLabel('Offset').press('Enter');
   // Mute the tab's tracks so the mix is the backing alone.
   await evaluate(page, () => (window as any).fretline.mixer.forEach((t: any) => (window as any).fretline.toggleMute(t.index)));
-  await view.getByRole('button', { name: 'Export mix incl. backing…' }).click();
-  await expect(view.getByText(/Backing tracks included/)).toBeVisible({ timeout: 30_000 });
+  await page.getByRole('button', { name: 'Export mix' }).click();
+  await page.getByRole('dialog', { name: 'Recording', exact: true }).locator('button.primary').click();
+  await expect(page.getByRole('dialog').getByText(/Backing tracks included/)).toBeVisible({ timeout: 30_000 });
   const r = await evaluate(page, async () => {
     const files: Map<string, Uint8Array> = (window as any).__exported;
     const first = async (name: string) => {
@@ -341,7 +350,9 @@ test('shares a song with its backing audio and imports it back', async ({ page }
   const audio = wav(2);
   await importAudio(page, 'Loop.wav', audio);
   await expect(view.getByRole('button', { name: /^Loop, starts at/ })).toBeVisible();
-  await view.getByRole('button', { name: '+100', exact: true }).click();
+  await panel(page)
+    .getByRole('button', { name: 'Later' })
+    .click({ modifiers: ['Alt'] });
   const firstId = (await evaluate(page, () => (window as any).fretline.current.id)) as string;
   await page.keyboard.press('Escape');
 
@@ -387,7 +398,9 @@ test('browser build: imports into IndexedDB with decodeAudioData and keeps it ac
   expect(clip.rate).toBe(48000);
   expect(Math.abs(clip.frames - 3 * 48000)).toBeLessThan(10);
   expect(clip.codec).toBe('pcm');
-  await view.getByRole('button', { name: '+10', exact: true }).click();
+  await panel(page)
+    .getByRole('button', { name: 'Later' })
+    .click({ modifiers: ['Shift'] });
   await expect
     .poll(() =>
       evaluate(page, () =>
@@ -398,7 +411,7 @@ test('browser build: imports into IndexedDB with decodeAudioData and keeps it ac
     )
     .toBe(true);
 
-  // An unsupported file gets the error card, not an exception.
+  // An unsupported file gets the error window, not an exception.
   await importAudio(page, 'notes.txt.mp3', Buffer.from('not audio at all'));
   await expect(page.getByText(/can't be imported|Couldn't read/)).toBeVisible();
   await page.keyboard.press('Escape');
@@ -423,11 +436,11 @@ test('docs/27 M5: a clip becomes a take of a track, and a take is copied back to
   await importAudio(page, 'DI guitar.wav', wav(2, 44100, 200));
   await expect(view.getByRole('button', { name: /^DI guitar, starts at/ })).toBeVisible();
   await expect.poll(async () => evaluate(page, () => (window as any).fretline.backing.importing)).toBeNull();
-  await view.getByLabel('Offset').fill('500');
-  await view.getByLabel('Offset').press('Enter');
+  await panel(page).getByLabel('Offset').fill('500');
+  await panel(page).getByLabel('Offset').press('Enter');
 
-  await view.getByLabel('Use as take of').selectOption({ label: 'Bass' });
-  await view.getByRole('button', { name: 'Add take' }).click();
+  await panel(page).getByLabel('Use as take of').selectOption({ label: 'Bass' });
+  await panel(page).getByRole('button', { name: 'Add take' }).click();
   const take = () =>
     evaluate(page, () => {
       const f = (window as any).fretline;
@@ -445,8 +458,8 @@ test('docs/27 M5: a clip becomes a take of a track, and a take is copied back to
   });
   expect(Math.abs(firstClick - 9600)).toBeLessThan(5);
 
-  // The inspector shows it; Copy to clips adds a clip at the same place and the track goes back to the synth.
-  const insp = page.getByLabel('Take DI guitar', { exact: true });
+  // The panel shows it; Copy to clips adds a clip at the same place and the track goes back to the synth.
+  const insp = page.getByRole('complementary', { name: 'DI guitar', exact: true });
   await expect(insp).toBeVisible();
   await insp.getByRole('button', { name: 'Copy to clips' }).click();
   await expect.poll(async () => evaluate(page, () => (window as any).fretline.backing.list.length)).toBe(2);

@@ -112,7 +112,7 @@ export function judgeInputTest(quiet: LevelSample[], play: LevelSample[], channe
       verdict: 'quiet',
       title: `Quiet: peaks only reach ${fmt(peakDb)}.`,
       detail:
-        'Turn the gain knob on the interface up until your hardest playing peaks around −12 to −6 dB. Quiet takes are noisy and transcribe worse.',
+        'Turn the gain knob on the interface up until your hardest playing peaks around −12 to −6 dB. Quiet takes are noisy and are harder to write as tab.',
     };
   if (noiseDb > -55 && peakDb - quietPeakDb < 30)
     return {

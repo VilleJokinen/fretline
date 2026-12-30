@@ -8,6 +8,7 @@ import ArrowsVertical from '../ui/icons/ArrowsVertical.svelte';
 import ArrowUpLine from '../ui/icons/ArrowUpLine.svelte';
 import Article from '../ui/icons/Article.svelte';
 import Bass from '../ui/icons/Bass.svelte';
+import ChartLineUp from '../ui/icons/ChartLineUp.svelte';
 import ClipboardText from '../ui/icons/ClipboardText.svelte';
 import Clock from '../ui/icons/Clock.svelte';
 import ClockCounterClockwise from '../ui/icons/ClockCounterClockwise.svelte';
@@ -18,6 +19,7 @@ import Drums from '../ui/icons/Drums.svelte';
 import Export from '../ui/icons/Export.svelte';
 import Eye from '../ui/icons/Eye.svelte';
 import EyeSlash from '../ui/icons/EyeSlash.svelte';
+import Faders from '../ui/icons/Faders.svelte';
 import FileArrowUp from '../ui/icons/FileArrowUp.svelte';
 import FolderOpen from '../ui/icons/FolderOpen.svelte';
 import GearSix from '../ui/icons/GearSix.svelte';
@@ -51,6 +53,7 @@ import Star from '../ui/icons/Star.svelte';
 import Tag from '../ui/icons/Tag.svelte';
 import TextAa from '../ui/icons/TextAa.svelte';
 import Trash from '../ui/icons/Trash.svelte';
+import TrendUp from '../ui/icons/TrendUp.svelte';
 import UserPlus from '../ui/icons/UserPlus.svelte';
 import Waveform from '../ui/icons/Waveform.svelte';
 import XCircle from '../ui/icons/XCircle.svelte';
@@ -87,6 +90,7 @@ export const MENU_ICONS: Record<MenuIcon, IconComponent> = {
   loop: Repeat,
   loopEnd: ArrowLineRight,
   loopStart: ArrowLineLeft,
+  mixer: Faders,
   mute: SpeakerSlash,
   note: Note,
   notes: MusicNotes,
@@ -96,6 +100,7 @@ export const MENU_ICONS: Record<MenuIcon, IconComponent> = {
   paste: ClipboardText,
   pause: PauseLine,
   play: PlayLine,
+  progress: ChartLineUp,
   rename: TextAa,
   rest: PauseLine,
   select: Selection,
@@ -111,6 +116,7 @@ export const MENU_ICONS: Record<MenuIcon, IconComponent> = {
   tab: MusicNotesPlus,
   tag: Tag,
   tempo: Metronome,
+  trainer: TrendUp,
   transpose: ArrowsVertical,
   up: ArrowUpLine,
   waveform: Waveform,

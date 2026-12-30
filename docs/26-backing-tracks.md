@@ -2,6 +2,8 @@
 
 Status: **B0–B7 done** (decode, import and storage, playback, the Backing view, alignment, export, bundles, browser build). Next: stretch / slowed practice (needs a time-stretcher). Mock: the project's backing-track mock (2026-12-18).
 
+*Import* over the lanes in Tracks, or a file dropped on the window, brings audio in. A song with no takes and no audio says so in the lanes, with the button; the window it opens says which files can be used. Click a clip to see it in the panel beside the lanes.
+
 Import your own audio (a song, a stem, a loop), line it up with the tab, and play it with the tab, your takes and the click.
 
 ## Decisions (Ville, 2026-12-18)

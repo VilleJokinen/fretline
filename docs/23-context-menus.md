@@ -105,7 +105,9 @@ Today click loops the section, drag sets a range, and there is no rename or repe
 
 Rows in Mix and track names in the score gutter: Solo, Mute, You play this (Mute me silences it), Show in the tab, Sound ▸ (tones list), Volume… (no pan exists anywhere; **missing**, not proposed here), Tuning/Capo…, Rename…, Edit this track (when editor is on), Remove track. Solo/mute are digit shortcuts but invisible; the menu shows them.
 
-#### 6. Takes (A) — `RecordPanel.svelte`, `recording/session.svelte.ts`
+#### 6. Takes (A) — `tracks/Lanes.svelte`, `recording/session.svelte.ts`
+
+Built (`menus/recording.ts`). The words since the redesign: *Line up with the tab* for Auto-align, *Write it as tab* for Transcribe. What follows is the plan as it was. **More** in the dock of Tracks is a menu too (`menus/dock.ts`): Trainer, Mute me, Mix, Progress, Take and input, with their keys and what is on.
 
 Per take: Make active (`rec.choose`), Rename (`rec.rename`, today dblclick on a `role="presentation"` span, not keyboard reachable), Nudge −1/+1 ms (`rec.nudge`), Auto-align (`rec.autoAlign`) / Undo align, Use offset for new takes, Transcribe to tab… (`rec.transcribe`, only if enabled), Export WAV (this take) (`rec.exportWav`, **gap**: export is song-wide with checkboxes, per-take is small), Share without this take (ShareDialog toggle), Show in folder (`rec.showExport`, Tauri only), Delete (`rec.remove`, Undo). Missing and not proposed: per-take play button, per-take mute, compare/best marker (note for the recording roadmap).
 

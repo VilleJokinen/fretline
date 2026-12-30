@@ -72,7 +72,7 @@ export function inputReportLines(r: InputReport): string[] {
     out.push(
       `open: ${anonymizeDeviceName(i.name)}, ${i.sampleRate} Hz, ${i.channels} ch${i.format ? `, ${i.format}` : ''}${i.fallback ? ' (not the device default format)' : ''}`,
     );
-  } else out.push(`open: none${r.inputError ? '' : ' (Tracks → Input… not opened yet)'}`);
+  } else out.push(`open: none${r.inputError ? '' : ' (Tracks not opened yet)'}`);
   if (r.inputError) out.push(`error: ${anonymizeDeviceName(r.inputError)}`);
   out.push(
     `device setting: ${r.savedDevice ? (r.fellBack ? 'a saved device that is missing (default open instead)' : 'a saved device') : 'system default'}, channel: ${channelText(r.channel, i)}`,

@@ -1,8 +1,9 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import type { App } from '../app.svelte.ts';
+  import { CountIn } from '../practice/countIn.ts';
   import { barIndexAtTick, msToTick, sectionLabel, sectionRepeat } from '../player/timeline.ts';
-  import { beatInBar, countInAt, countInBeatMs, stageZoom } from '../practice/stage.ts';
+  import { beatInBar, countInBeatMs, stageZoom } from '../practice/stage.ts';
   import { bindingLabel, DEFAULT_SHORTCUTS, type Action } from '../shortcuts/shortcuts.ts';
   import Minus from '../ui/icons/Minus.svelte';
   import Plus from '../ui/icons/Plus.svelte';
@@ -41,8 +42,7 @@
 
   onMount(() => {
     let raf = 0;
-    let countFrom: number | null = null;
-    let count = { beats: 4, ms: 500 };
+    const count = new CountIn();
     const show = (next: typeof lit) => {
       if (next?.beat === lit?.beat && next?.beats === lit?.beats && next?.count === lit?.count) return;
       lit = next;
@@ -53,17 +53,11 @@
       const p = app.player;
       if (!t || !p || !t.bars.length) return show(null);
       if (p.countingIn) {
-        // The song clock stands still during a count-in: time it from when it began.
-        if (countFrom === null) {
-          countFrom = performance.now();
-          const b = t.bars[barIndexAtTick(t, msToTick(t, app.clock.now()))]!;
-          count = { beats: b.timeSignature[0], ms: countInBeatMs(b.tempo, b.timeSignature[1], app.clock.playbackSpeed) };
-          beatMs = count.ms;
-        }
-        const c = countInAt(performance.now() - countFrom - latency, count.beats, count.ms);
+        const c = count.at(app, latency);
+        beatMs = count.beatMs;
         return show(c && { beat: c.beat, beats: c.beats, count: true });
       }
-      countFrom = null;
+      count.at(app, latency);
       if (!app.clock.isPlaying) return show(null);
       const tick = msToTick(t, app.clock.heard(latency));
       const b = t.bars[barIndexAtTick(t, tick)]!;

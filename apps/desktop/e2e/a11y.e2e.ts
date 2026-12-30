@@ -89,7 +89,15 @@ for (const theme of ['dark', 'light'] as const) {
     expect(await audit(page), 'Edit').toEqual([]);
     await page.getByRole('tab', { name: 'Tracks', exact: true }).click();
     await expect.poll(() => page.evaluate(() => (window as any).fretline.mode)).toBe('tracks');
+    // Beside the lanes: what the next take is recorded with.
+    await expect(page.getByRole('region', { name: 'Input', exact: true })).toBeVisible();
     expect(await audit(page), 'Tracks').toEqual([]);
+    for (const part of ['input', 'tune', 'timing', 'export']) {
+      await page.evaluate((p) => (window as any).fretline.openRecording(p), part);
+      await expect(page.getByRole('dialog', { name: 'Recording', exact: true })).toBeVisible();
+      expect(await audit(page), `Recording, ${part}`).toEqual([]);
+    }
+    await page.keyboard.press('Escape');
     await page.getByRole('tab', { name: 'Play', exact: true }).click();
     await page.evaluate(() => ((window as any).fretline.panel = 'progress'));
     await expect(page.getByRole('complementary', { name: 'Progress' })).toBeVisible();

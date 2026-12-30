@@ -28,7 +28,7 @@
  * The build knows no sync server, so 04-dialogs-join, 04-dialogs-startband and 05-settings-account show what a
  * build without one shows. Only the 09 pictures use a server, the local one.
  *
- * Two runs on one computer give the same files, byte for byte, except 03-own-tracks-recording, which is taken
+ * Two runs on one computer give the same files, byte for byte, except 03-own-tracks-recording and -countin, which are taken
  * while a take is being recorded. The 09 pictures say "just now" only when the computer's clock is past
  * 23 December 2026, the date the app is shown.
  */
@@ -423,6 +423,38 @@ add(
     { noTakes: true },
   ),
   { moving: true },
+);
+// The count-in over the ruler: at its second beat.
+add(
+  '03-own-tracks-countin',
+  then(async (page) => {
+    await app(page, "if (!a.settings.practice.countIn) a.toggleCountIn(); a.setMode('tracks'); a.seekBar(2);");
+    await until(page, 'a.rec.input');
+    await page.keyboard.press('Shift+R');
+    await page.locator('.count .now', { hasText: '2' }).waitFor();
+  }),
+  { moving: true },
+);
+add(
+  '03-own-tracks-more',
+  then(async (page) => {
+    await app(page, "a.setMode('tracks');");
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('menu').waitFor();
+  }),
+);
+/** Why Record can't start, where Record is. */
+add(
+  '03-own-tracks-blocked',
+  then(async (page) => {
+    await page.evaluate(() => {
+      navigator.mediaDevices.getUserMedia = async () => {
+        throw new DOMException('', 'NotAllowedError');
+      };
+    });
+    await app(page, "a.setMode('tracks');");
+    await until(page, 'a.rec.inputError');
+  }),
 );
 // As in m1-tracks: with the same loop.
 add(

@@ -98,3 +98,25 @@ export function firstBeatFrom(track: NoteTrack, ms: number): number {
   }
   return lo;
 }
+
+/** A note as a small mark in a lane of Tracks: `at` is how far down, 0 to 1. */
+export interface NoteMark {
+  ms: number;
+  at: number;
+}
+
+/** Cymbals and hi-hats above, snare and toms in the middle, the kick below. */
+export function drumRow(midi: number): number {
+  if (midi === 35 || midi === 36) return 1;
+  return [42, 44, 46, 49, 51, 52, 53, 55, 57, 59].includes(midi) ? 0 : 0.5;
+}
+
+/** Each pitch's place between the highest and the lowest one played. */
+export function byPitch(notes: { ms: number; pitch: number }[]): NoteMark[] {
+  let [low, high] = [Infinity, -Infinity];
+  for (const n of notes) {
+    low = Math.min(low, n.pitch);
+    high = Math.max(high, n.pitch);
+  }
+  return notes.map((n) => ({ ms: n.ms, at: high > low ? (high - n.pitch) / (high - low) : 0.5 }));
+}

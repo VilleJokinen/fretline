@@ -655,6 +655,10 @@
   .layer.flags {
     z-index: 1;
   }
+  /* On an empty song the caret reaches up to it. */
+  .writing .layer.flags {
+    z-index: 4;
+  }
   .layer :global(.flag) {
     position: absolute;
     top: 0;

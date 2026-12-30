@@ -1,5 +1,5 @@
 /**
- * Auto-align: the constant shift that puts a take's notes on the tab's grid
+ * Line up with the tab: the constant shift that puts a take's notes on the tab's grid
  * (docs/17#1-automatic-offset-global-shift). Only the take's offset changes; the audio and the
  * tab stay as they are. Pure: it takes onsets and expected note times, both in song ms.
  */
@@ -10,7 +10,7 @@ import { median } from './timing.ts';
 export const SEARCH_MS = 150;
 /** A take onset within this of an expected note matches it, ms. */
 export const MATCH_MS = 25;
-/** Below this confidence Auto-align changes nothing. */
+/** Below this confidence “Line up with the tab” changes nothing. */
 export const MIN_CONFIDENCE = 0.6;
 /** Fewest matched notes for a result. */
 export const MIN_MATCHES = 8;

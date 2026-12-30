@@ -207,6 +207,7 @@ One name for each thing:
 | Verse 2 | Verse (2), except where a part is itself written "Verse 1" and comes twice: "Verse 1 (2)" | Verse 2 |
 | Line up with the tab | Auto-align | Line up with the tab |
 | Write it as tab | Transcribe to tab | Write it as tab |
+| Test timing | Calibrate | Test timing |
 | Tracks and tuning | Track setup | Tracks and tuning, track setup |
 
 The accessible name always contains the word on the button, so voice control works. Where the old word explains the new one it stays in the accessible name. Search finds both.
@@ -223,6 +224,8 @@ The accessible name always contains the word on the button, so voice control wor
 │ (▶) ⏮ 0:07 / 0:53     [⟲ Verse 1][− 70 % +][Trainer]     Count-in Click Mute me  Mix Progress ● │ 86
 └─────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
+
+In Edit and Tracks a row of tools, 66 high, is between the top bar and the card. In Tracks the ruler over the lanes is the map, and the dock has Count-in, Click, More and the main button, *Record guitar*.
 
 | Width | What changes |
 |---|---|

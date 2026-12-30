@@ -1,4 +1,5 @@
 /** Opening the browser's audio input: constraint fallbacks and readable errors. */
+import type { InputFaultKind } from './backend.ts';
 
 type GetUserMedia = (c: MediaStreamConstraints) => Promise<MediaStream>;
 
@@ -48,5 +49,22 @@ export function describeInputError(e: unknown): string {
       return 'The input is in use by another app or can’t be started. Close other programs that use it (a DAW, a call, another tab), then try again.';
     default:
       return raw;
+  }
+}
+
+/** The same for the recorder's own words: what kind of failure it is. */
+export function inputFaultOf(e: unknown): InputFaultKind {
+  switch (name(e)) {
+    case 'NotFoundError':
+    case 'OverconstrainedError':
+      return 'deviceLost';
+    case 'NotAllowedError':
+    case 'SecurityError':
+      return 'permission';
+    case 'NotReadableError':
+    case 'AbortError':
+      return 'busy';
+    default:
+      return 'other';
   }
 }

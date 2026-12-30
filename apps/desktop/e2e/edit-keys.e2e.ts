@@ -353,6 +353,24 @@ test('after the mouse the keys are never dead: back from another window, after E
   expect(await song(page)).toBe(was);
 });
 
+test('after a pop-up opened with the mouse, Esc drops what is selected before it closes the details', async ({ page }) => {
+  await open(page);
+  await onBar4(page);
+  await score(page).focus();
+  await page.keyboard.press('Shift+ArrowRight');
+  await details(page).getByRole('region', { name: 'Bar 4' }).getByRole('button', { name: /^Time/ }).click();
+  const pop = page.getByRole('dialog', { name: 'Time' });
+  await expect(pop).toBeVisible();
+  const state = () => app(page, '[!!a.editSelection, a.panel]');
+  await page.keyboard.press('Escape');
+  await expect(pop).toHaveCount(0);
+  expect(await state()).toEqual([true, 'details']);
+  await page.keyboard.press('Escape');
+  expect(await state()).toEqual([false, 'details']);
+  await page.keyboard.press('Escape');
+  expect(await state()).toEqual([false, null]);
+});
+
 test('Undo with nothing left to undo gives the keys to the tab when the mouse was used since', async ({ page }) => {
   await open(page);
   await onBar4(page);

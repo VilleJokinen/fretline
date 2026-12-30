@@ -69,7 +69,7 @@ test('a menu that comes after a click elsewhere stays away', async ({ page }) =>
 test('what can’t be loaded says so, and the same button works once the connection is back', async ({ page }) => {
   let offline = true;
   // Window: a file that others import. A browser may remember that one too when it fails (platform/chunks.ts).
-  await page.route(/assets\/(panels|SettingsDialog|BackingView|Window)-.*\.js/, (route) => (offline ? route.abort() : route.continue()));
+  await page.route(/assets\/(panels|SettingsDialog|TracksScreen|Window)-.*\.js/, (route) => (offline ? route.abort() : route.continue()));
   await open(page);
   const toast = page.locator('.toast');
   const said = async () => {
@@ -86,7 +86,7 @@ test('what can’t be loaded says so, and the same button works once the connect
   await said();
   // Back in Play, where the keyboard reaches the score.
   expect(await app(page, 'a.mode')).toBe('play');
-  await expect(page.locator('#score > .stage')).not.toHaveAttribute('inert');
+  await expect(page.locator('#score > .under > .stage')).not.toHaveAttribute('inert');
 
   offline = false;
   await more.click();
@@ -97,7 +97,7 @@ test('what can’t be loaded says so, and the same button works once the connect
   await page.keyboard.press('Escape');
   await tracks.click();
   await expect(page.getByRole('region', { name: 'Backing tracks' })).toBeVisible();
-  await expect(page.locator('#score > .stage')).toHaveAttribute('inert');
+  await expect(page.locator('#score > .under > .stage')).toHaveAttribute('inert');
 });
 
 test('the score is drawn when its typeface doesn’t come', async ({ page }) => {

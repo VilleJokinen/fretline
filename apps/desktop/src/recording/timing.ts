@@ -119,9 +119,12 @@ export class AnchorEstimator {
    * sorting a copy for each median (the anchor is read on every event) cost a noticeable share of the
    * main thread on long runs. */
   private readonly sorted: number[] = [];
+  /** How many there have been, also those that are dropped again. */
+  seen = 0;
   constructor(readonly speed = 1) {}
 
   add(songMs: number, ctxMs: number): void {
+    this.seen++;
     const d = ctxMs - songMs / this.speed;
     this.diffs.push(d);
     this.sorted.splice(lowerBound(this.sorted, d), 0, d);

@@ -2,6 +2,7 @@
      as leaving a band does in the library; a take of one's own deletes at once, with Undo. -->
 <script lang="ts">
   import { tick } from 'svelte';
+  import type { IconComponent } from '../ui/Icon.svelte';
 
   let {
     name,
@@ -10,8 +11,9 @@
     disabled,
     onDelete,
     text = 'Delete take',
+    icon: Icon,
     class: cls = 'ghost danger',
-  }: { name: string; label?: string; everyone: boolean; disabled: boolean; onDelete: () => void; text?: string; class?: string } = $props();
+  }: { name: string; label?: string; everyone: boolean; disabled: boolean; onDelete: () => void; text?: string; icon?: IconComponent; class?: string } = $props();
 
   let asking = $state(false);
   let button = $state<HTMLButtonElement>();
@@ -47,7 +49,7 @@
     <button bind:this={no} class={cls.replace('danger', '')} onclick={() => void back()} aria-label="No, keep {name}">No</button>
   </span>
 {:else}
-  <button bind:this={button} class={cls} {disabled} onclick={() => (everyone ? void ask() : onDelete())} aria-label={label}>{text}</button>
+  <button bind:this={button} class={cls} {disabled} onclick={() => (everyone ? void ask() : onDelete())} aria-label={label}>{#if Icon}<Icon size={17} />{/if}{text}</button>
 {/if}
 
 <style>

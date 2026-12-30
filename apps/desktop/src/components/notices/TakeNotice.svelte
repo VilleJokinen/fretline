@@ -22,7 +22,9 @@
 </script>
 
 <NoticeLine title="Take not saved" icon={Warning} data-notice="take">
-  {seconds} s, {rec.unsaved?.songTitle}. This browser has no room for it. Delete takes you don’t need and save again, or download it.
+  {seconds} s, {rec.unsaved?.songTitle}. {rec.unsaved?.full === false
+    ? 'Storing it failed. Save it again, or download it.'
+    : 'This browser has no room for it. Delete takes you don’t need and save again, or download it.'}
   {#snippet actions()}
     <div class="buttons" bind:this={buttons}>
       {#if asking}

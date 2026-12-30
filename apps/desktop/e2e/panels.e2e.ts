@@ -21,6 +21,11 @@ async function open(page: Page, width = 1440, height = 900) {
   await expect.poll(() => app(page, "a.current?.title === 'Harbour Lights' && !!a.score && !a.rendering")).toBe(true);
   await app(page, 'void (a.dismissToast(), a.updateSettings((s) => (s.display.practiceHint = false)))');
 }
+/** In Tracks the mix is behind More in the dock. */
+async function moreMix(page: Page) {
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Mix' }).click();
+}
 /** From the search, as Edit's dock has no button for it. */
 async function searchMix(page: Page) {
   await page.keyboard.press('Control+k');
@@ -219,7 +224,7 @@ test('Mix: your part, mute, solo, volume, sound, pan, reverb and the tab, with t
   await expect.poll(async () => (await app(page, 'a.mixer.length')) && (await track(1)).reverb).toBe(0);
 });
 
-test('1024 x 640: the panel lies on top in every view, and Input… and the panel take turns', async ({ page }) => {
+test('1024 x 640: the panel lies on top in every view, and the take and the mix take turns', async ({ page }) => {
   await open(page, 1024, 640);
   // Six points of the panel, down both its sides: nothing else lies there.
   const onTop = () =>
@@ -240,19 +245,19 @@ test('1024 x 640: the panel lies on top in every view, and Input… and the pane
     if (mode === 'edit') await editTrack(page);
     else await page.getByRole('tab', { name: 'Tracks', exact: true }).click();
     await expect.poll(() => app(page, 'a.mode')).toBe(mode);
-    const press = () => (mode === 'edit' ? searchMix(page) : mix.click());
+    const press = () => (mode === 'edit' ? searchMix(page) : moreMix(page));
     await press();
     await expect.poll(onTop).toBe(true);
     await press();
   }
-  await page.getByRole('button', { name: 'Input…' }).click();
-  await expect(page.getByRole('dialog', { name: 'Recording input' })).toBeVisible();
-  await mix.click();
-  await expect(page.getByRole('dialog', { name: 'Recording input' })).toHaveCount(0);
+  // It lies on the lanes here, so it isn't there until it is asked for.
+  await expect(page.locator('.side')).toHaveCount(0);
+  await app(page, "void a.togglePanel('take')");
+  await expect(panel(page, 'Next take')).toBeVisible();
   await expect.poll(onTop).toBe(true);
-  await app(page, 'void a.closePanel()');
-  await page.getByRole('button', { name: 'Input…' }).click();
-  await expect(page.getByRole('dialog', { name: 'Recording input' })).toBeVisible();
+  await moreMix(page);
+  await expect(panel(page, 'Next take')).toHaveCount(0);
+  await expect.poll(onTop).toBe(true);
 });
 
 test('after a slider or a switch the player’s keys work; the ones it uses itself stay its own', async ({ page }) => {
@@ -342,7 +347,7 @@ test('Esc closes the panel in Edit and Tracks too, after what is selected and ne
   await page.keyboard.press('Escape');
   expect(await app(page, '[a.panel, a.mode]')).toEqual([null, 'edit']);
   await page.getByRole('tab', { name: 'Tracks', exact: true }).click();
-  await page.getByRole('button', { name: 'Mix', exact: true }).click();
+  await moreMix(page);
   await page.locator('#score').focus();
   await page.keyboard.press('Space');
   await expect.poll(() => app(page, 'a.playing')).toBe(true);

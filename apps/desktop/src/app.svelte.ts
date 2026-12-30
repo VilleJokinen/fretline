@@ -160,7 +160,7 @@ import {
   type SharedNoteCommand,
 } from './runtime/runtime.ts';
 import { runUpdate, shouldOffer, type UpdateBridge, type UpdateInfo, type UpdateProgress } from './runtime/updates.ts';
-import { actionFor, buildKeymap, EDIT_PASSTHROUGH, type Action, type Keymap } from './shortcuts/shortcuts.ts';
+import { actionFor, buildKeymap, EDIT_PASSTHROUGH, keyLabel, type Action, type Keymap } from './shortcuts/shortcuts.ts';
 import { partColors } from './theme/partColor.ts';
 import { applyThemeCss, fontReady, rememberThemeChoice, resolveTheme } from './theme/theme.ts';
 import { trainerConfig, type SongPractice } from './practice/config.ts';
@@ -170,9 +170,10 @@ import { PracticeRecorder, type Finalized } from './practice/recorder.ts';
 import { initialState, onPass, stepTiming, type Grade, type TrainerConfig, type TrainerState } from './practice/speedTrainer.ts';
 import { MemoryStats, StatsWriter, type StatsBackend } from './practice/stats.ts';
 import type { RecorderBackend } from './recording/backend.ts';
-import { isProblem } from './recording/messages.ts';
+import { DEMO_CANT, isProblem } from './recording/messages.ts';
 import { RecordSession } from './recording/session.svelte.ts';
 import type { BackingBackend } from './backing/backend.ts';
+import type { TracksView } from './components/tracks/tracks.svelte.ts';
 import { newCrashSinceLastRun } from './support/diagnostics.ts';
 import { BackingSession } from './backing/session.svelte.ts';
 import { keepTakes, parseTakes, removeTake, serializeTakes, takeBytes, trackKey, type Take, type TakesFile } from './recording/takes.ts';
@@ -449,9 +450,16 @@ export class App {
   updateProgress = $state<UpdateProgress | null>(null);
   updateError = $state<string | null>(null);
 
+  /** Tracks while it is open: its tools and what is selected in it (components/tracks/tracks.svelte.ts). */
+  tracks = $state.raw<TracksView | null>(null);
+  /** The take Tracks shows first, when it was asked for from elsewhere. */
+  takeToShow: { index: number; id: string } | null = null;
+  /** The recording window (components/tracks/RecordingWindow.svelte), and which part of it shows. */
+  recordingPart = $state<RecordingPart | null>(null);
+
   /** The side panel that is open, if any: the one place that says so (docs/07). Only on a song, and not in Focus. */
   panel = $state<SidePanel | null>(null);
-  /** What was open before the details took its place in Edit, for when Edit ends. Undefined: they never did. */
+  /** What was open before the details or the take took its place, for when Edit or Tracks ends. Undefined: they never did. */
   private panelBefore: SidePanel | null | undefined;
 
   // Practice (docs/08): mirrors of the recorder and trainer for the UI.
@@ -569,7 +577,7 @@ export class App {
   ) {
     if (runtime?.opensSong) this.place = 'song';
     this.rec = recorderBackend ? new RecordSession(this, recorderBackend) : null;
-    if (this.rec) this.rec.onEnded = () => this.takeEnded();
+    if (this.rec) this.rec.onEnded = (kept) => this.takeEnded(kept);
     this.backing = backingBackend ? new BackingSession(this, backingBackend) : null;
     this.summaries = new SongSummaries(store, {
       read: (entry) => (entry.source === 'shared' ? this.shared.stampedCopy(entry) : library.read(entry.id)),
@@ -670,6 +678,7 @@ export class App {
       if (this.mode === 'tracks') void this.rec?.setOpen(false);
       this.contextMenu.close(false);
       this.dockPop = null;
+      this.recordingPart = null;
       this.waitingFor = null;
       this.closePanel(false);
       this.panelBefore = undefined;
@@ -688,17 +697,33 @@ export class App {
     if (this.practiceMode) this.togglePracticeMode();
     if (this.panel !== panel) {
       this.keepFocus(sidePanel);
-      if (panel === 'details' && this.panelBefore === undefined) this.panelBefore = this.panel;
+      if (isOfMode(panel) && this.panelBefore === undefined) this.panelBefore = this.panel;
     }
     this.panel = panel;
-    if (panel === 'details') this.keepDetails(true);
+    if (isOfMode(panel)) this.keepOpen(panel, true);
   }
   /** Edit has its details open beside the tab, unless the user closed them. In a small window they would lie on the tab. */
   private showDetails(): void {
     if (this.settings.display.editDetails && hasRoom()) this.openPanel('details');
   }
-  private keepDetails(open: boolean): void {
-    if (hasRoom() && this.settings.display.editDetails !== open) this.updateSettings((s) => (s.display.editDetails = open));
+  /** The same in Tracks, with the selected take and the input. */
+  private showTakePanel(): void {
+    if (this.settings.display.tracksPanel && hasRoom()) this.openPanel('take');
+  }
+  private keepOpen(panel: ModePanel, open: boolean): void {
+    const key = panel === 'details' ? 'editDetails' : 'tracksPanel';
+    if (hasRoom() && this.settings.display[key] !== open) this.updateSettings((s) => (s.display[key] = open));
+  }
+  /** Edit or Tracks ends: what was open before its own panel is there again. */
+  private panelBack(own: ModePanel): void {
+    if (own === 'take') this.recordingPart = null;
+    if (this.panel === own || this.panelBefore !== undefined) {
+      endField();
+      this.keepFocus();
+      const before = this.panelBefore ?? null;
+      this.panel = before === 'band' && this.current?.source !== 'shared' ? null : before;
+    }
+    this.panelBefore = undefined;
   }
   /** The panel's controls are about to go away. If one has the focus, that goes on `to`, or to the score. */
   private keepFocus(to?: () => HTMLElement | null): void {
@@ -707,7 +732,7 @@ export class App {
   closePanel(byUser = true): void {
     endField();
     this.keepFocus();
-    if (byUser && this.panel === 'details') this.keepDetails(false);
+    if (byUser && this.panel && isOfMode(this.panel)) this.keepOpen(this.panel, false);
     this.panel = null;
     this.shared.notesFocus = null;
     this.shared.notesCompose = false;
@@ -715,7 +740,7 @@ export class App {
   /** Its button and its key: the same again closes it. In Focus there is no place for one. */
   togglePanel(panel: SidePanel): void {
     if (this.panel === panel) this.closePanel();
-    else if (panel === 'details' && !this.editing) return;
+    else if ((panel === 'details' && !this.editing) || (panel === 'take' && this.mode !== 'tracks')) return;
     else if (!this.practiceMode && (panel !== 'mix' || this.mixer.length)) this.openPanel(panel);
   }
 
@@ -748,18 +773,17 @@ export class App {
     if (this.place === 'song') return;
     this.place = 'song';
     if (this.editing && !this.panel) this.showDetails();
-    if (this.mode === 'tracks') void this.rec?.setOpen(true);
+    if (this.mode === 'tracks') {
+      void this.rec?.setOpen(true);
+      if (!this.panel) this.showTakePanel();
+    }
     this.shared.shown();
   }
 
   /** Stop the take that is being recorded, keep it, and go where the user wanted. */
   async stopAndLeave(): Promise<void> {
     const page = this.leavingTo;
-    const rec = this.rec;
-    while (rec && rec.status !== 'idle') {
-      if (rec.status === 'recording') await rec.finish();
-      else await new Promise((done) => setTimeout(done, 50));
-    }
+    await this.rec?.endTake();
     this.leavingTo = null;
     if (page) this.go(page);
   }
@@ -1393,7 +1417,7 @@ export class App {
       this.endPractice(),
       this.rec?.flushDeletes(),
       // A take in progress is saved, not dropped, when the window closes.
-      this.rec?.status === 'recording' ? this.rec.finish() : undefined,
+      this.rec?.endTake(),
       this.backing?.flushSave(),
       this.backing?.flushDeletes(),
       this.shared.flushCache(),
@@ -1605,6 +1629,11 @@ export class App {
     await this.playerReady;
     const p = this.player;
     if (!p || seq !== this.openSeq) return;
+    // A take belongs to the song it is recorded on: it is stored there before anything of that song goes.
+    if (this.rec && this.rec.status !== 'idle') {
+      await this.rec.endTake();
+      if (seq !== this.openSeq) return;
+    }
     if (this.unsavedEdits) {
       await this.flushSave();
       if (seq !== this.openSeq) return;
@@ -1853,6 +1882,10 @@ export class App {
     if (await this.copyExample(title, song, true)) this.notify(`Editing a copy of ${title}; the demo stays as it was.`);
   }
 
+  /** The open demo as a song of the user's own: takes can be recorded on that. */
+  async copyDemoToRecord(): Promise<void> {
+    if (this.current?.source === 'builtin' && this.songData) await this.copyExampleToRecord(this.current.title, this.songData);
+  }
   /** Record on an example song: a copy in the library can hold takes. */
   private async copyExampleToRecord(title: string, song: Song): Promise<void> {
     if (await this.copyExample(title, song, false)) this.notify('Here’s a copy that can hold recordings. Press Record when you’re ready.');
@@ -2476,6 +2509,8 @@ export class App {
   async removeSong(entry: SongEntry): Promise<void> {
     // Undo should bring back the last edits too.
     if (this.saving?.id === entry.id) await this.flushSave();
+    // And the take that is being recorded on it.
+    if (this.current?.id === entry.id) await this.rec?.endTake();
     this.markOwnWrite(entry.id);
     let undo: (() => Promise<void>) | undefined;
     try {
@@ -2535,18 +2570,26 @@ export class App {
     if (this.soundFontFailed)
       return this.notify(this.soundsProblem.text, { label: this.soundsProblem.label, run: () => this.retrySounds() });
     if (!this.soundFontReady) return this.notify('The sounds are still loading. Try again in a moment.');
-    if (this.playing) {
-      p.pause();
-    } else {
-      p.settle();
-      const c = this.editing ? this.editCaret : null;
-      const from = c ? p.beatTick(this.editTrack, c.bar, c.beat) : null;
-      if (from !== null) p.seekTick(from);
-      // alphaTab reports a seek one tick late: starting where Stop went back to is not a new start.
-      const at = p.tickPosition;
-      if (Math.abs(at - this.playStartTick) > 2) this.playStartTick = at;
-      p.play();
-    }
+    // The take that is on its way plays the song itself, and only it.
+    if (this.rec?.status === 'starting') return;
+    // The first moment of a take: the player has not said yet that it plays, and Play would start it once more.
+    if (!this.playing && this.rec?.status === 'recording') return void this.rec.finish();
+    if (this.playing) p.pause();
+    else this.play(p);
+  }
+  private play(p: AlphaTabPlayer): void {
+    p.settle();
+    const c = this.editing ? this.editCaret : null;
+    const from = c ? p.beatTick(this.editTrack, c.bar, c.beat) : null;
+    if (from !== null) p.seekTick(from);
+    // alphaTab reports a seek one tick late: starting where Stop went back to is not a new start.
+    const at = p.tickPosition;
+    if (Math.abs(at - this.playStartTick) > 2) this.playStartTick = at;
+    p.play();
+  }
+  /** The song for the take that is recorded: this never pauses, whatever the player last said. */
+  playTake(): void {
+    if (this.player) this.play(this.player);
   }
 
   stop(): void {
@@ -2582,6 +2625,13 @@ export class App {
     if (!tl || !tl.bars.length) return;
     const bar = tl.bars[clamp(index, [0, tl.bars.length - 1])]!;
     this.seekTick(bar.startTick);
+  }
+
+  /** Back to the start: of the loop or the song. A take ends with it, and the start is where that began. */
+  backToStart(): void {
+    const rec = this.rec;
+    if (rec && rec.status !== 'idle') return void rec.finish(true);
+    this.seekBar(this.loop?.enabled ? this.loop.firstBar : 0);
   }
 
   stepBar(delta: number): void {
@@ -2658,6 +2708,11 @@ export class App {
     this.seekBar(s.firstBar);
   }
 
+  /** Where the parts of the song are picked. */
+  private get partsAt(): string {
+    return this.mode === 'tracks' ? 'over the lanes' : 'at the bottom';
+  }
+
   toggleLoop(): void {
     const tl = this.timeline;
     if (!tl) return;
@@ -2668,7 +2723,7 @@ export class App {
       return;
     }
     // Looping never starts on its own: a range has to be selected first.
-    this.notify('Pick bars to loop first: pick a part at the bottom, or drag across bars in the tab.');
+    this.notify(`Pick bars to loop first: pick a part ${this.partsAt}, or drag across bars in the tab.`);
   }
 
   /**
@@ -2943,7 +2998,7 @@ export class App {
       return this.notify(
         this.loop
           ? 'The speed trainer runs on a loop: turn on Loop first.'
-          : 'The speed trainer runs on a loop: pick bars (a part at the bottom), then turn on Loop.',
+          : `The speed trainer runs on a loop: pick bars (a part ${this.partsAt}), then turn on Loop.`,
       );
     this.startTrainer();
   }
@@ -3572,6 +3627,8 @@ export class App {
     this.toast = null;
     this.toastAction = null;
     action?.run();
+    // Its button went with it.
+    if (typeof document !== 'undefined') focusIfLost();
   }
 
   // ── Keyboard ───────────────────────────────────────────────────────────
@@ -3604,12 +3661,20 @@ export class App {
       e.preventDefault();
       return this.run(a);
     }
-    // Esc never leaves a mode (docs/27): in Tracks it closes the import card, then the side panel.
-    if (this.mode === 'tracks' && e.key === 'Escape') {
+    // No key that is pressed to get rid of something may end a take (docs/16#ending-a-take).
+    if (e.key === 'Escape' && this.rec && this.rec.status !== 'idle') {
       e.preventDefault();
-      if (this.backing?.importing) this.backing.closeImport();
-      else if (this.escClosesPanel) this.closePanel();
-      return;
+      return this.escWhileRecording();
+    }
+    // Esc never leaves a mode (docs/27): in Tracks it closes the side panel. Undo there is of a take or a clip, wherever the focus is.
+    if (this.mode === 'tracks') {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (this.backing?.importing) this.backing.closeImport();
+        else if (this.escClosesPanel) this.closePanel();
+        return;
+      }
+      if (this.tracks?.undoKey(e)) return;
     }
     if (this.editing) {
       if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'PageUp' || e.key === 'PageDown')) {
@@ -3649,7 +3714,15 @@ export class App {
     if (e.key === 'Escape' && this.escClosesPanel) return this.closePanel();
     this.run(action);
   }
-  /** Esc is for the song while it plays, and for a take while one is recorded. */
+  /** What is open over the song goes; else it says how a take is ended. */
+  private escWhileRecording(): void {
+    if (this.contextMenu.current) return this.contextMenu.close();
+    if (this.dockPop) return void (this.dockPop = null);
+    if (this.backing?.importing) return this.backing.closeImport();
+    const keys = keyLabel(this, 'record');
+    if (this.rec?.status !== 'saving') this.notify(`Still recording. ${keys ? `Stop or ${keys}` : 'Stop'} ends the take.`);
+  }
+  /** Esc is for the song while it plays. */
   private get escClosesPanel(): boolean {
     return !!this.panel && !this.playing && !this.practiceMode && (this.rec?.status ?? 'idle') === 'idle';
   }
@@ -3684,7 +3757,7 @@ export class App {
       case 'nextSection':
         return this.stepSection(1);
       case 'home':
-        return this.seekBar(this.loop?.enabled ? this.loop.firstBar : 0);
+        return this.backToStart();
       case 'speedUp':
         return this.setSpeed(this.speed + 0.05);
       case 'speedDown':
@@ -3759,19 +3832,33 @@ export class App {
     }
   }
 
-  /** A take ended, by Stop, a jump, the end of the song or a lost input: outside Tracks, which says it itself, say what became of it. */
-  private takeEnded(): void {
-    const message = this.rec?.message;
-    if (!message || this.mode === 'tracks') return;
+  /**
+   * A take ended, by Stop, a jump, the end of the song or a lost input: say what became of it. Tracks says it itself, unless
+   * another song is on its way there. `kept`: there is a take.
+   */
+  private takeEnded(kept: boolean): void {
+    const rec = this.rec;
+    const message = rec?.message;
+    const song = this.current;
+    if (!message || (this.mode === 'tracks' && !this.opening)) return;
+    // What is said about this song isn't about the next one.
+    if (this.opening) rec.message = null;
+    const show = async (there: () => void) => {
+      const entry = song && this.current?.id !== song.id && this.entries.find((x) => x.id === song.id);
+      if (entry) await this.open(entry);
+      else this.showSong();
+      there();
+    };
     // A take is managed in Tracks, which a phone doesn't have: it has a list of its own.
-    const action = isProblem(message)
-      ? undefined
-      : this.smallScreen
-        ? { label: 'Show takes', run: () => (this.showSong(), (this.takesOpen = true)) }
-        : this.backing
-          ? { label: 'Show in Tracks', run: () => (this.showSong(), this.setMode('tracks')) }
-          : undefined;
-    this.notify(message, action);
+    const action =
+      !kept || isProblem(message)
+        ? undefined
+        : this.smallScreen
+          ? { label: 'Show takes', run: () => void show(() => (this.takesOpen = true)) }
+          : this.backing
+            ? { label: 'Show in Tracks', run: () => void show(() => this.setMode('tracks')) }
+            : undefined;
+    this.notify(this.opening && kept && song ? `${message} It is in ${song.title}.` : message, action);
   }
 
   /**
@@ -3779,6 +3866,17 @@ export class App {
    * view) or from Tracks. The input opens for the take; outside Tracks it closes once the take is saved.
    */
   async toggleRecording(): Promise<void> {
+    // Pressed again while the input opens (the browser may be asking for the microphone): the first press counts.
+    if (this.recordAsked) return this.rec?.opening ? this.notify(this.rec.waitsFor) : undefined;
+    this.recordAsked = true;
+    try {
+      await this.startOrStopTake();
+    } finally {
+      this.recordAsked = false;
+    }
+  }
+  private recordAsked = false;
+  private async startOrStopTake(): Promise<void> {
     const rec = this.rec;
     // Only the browser build can lack a recorder: no microphone access (not https) or no AudioWorklet.
     if (!rec)
@@ -3790,12 +3888,10 @@ export class App {
       return;
     }
     if (rec.status !== 'idle') return;
-    const demo = this.current?.source === 'builtin' ? this.current : null;
-    const song = this.songData;
-    if (demo && song)
-      return this.notify('Demo songs can’t hold recordings. Record on a copy of this one, or on a song of your own.', {
+    if (this.current?.source === 'builtin' && this.songData)
+      return this.notify(DEMO_CANT, {
         label: 'Make a copy',
-        run: () => void this.copyExampleToRecord(demo.title, song),
+        run: () => void this.copyDemoToRecord(),
       });
     if (!this.requirePro('recording')) return;
     if (this.editing) this.setMode('play');
@@ -3842,10 +3938,33 @@ export class App {
     if (m === 'tracks' && !this.backing) return;
     if (m === this.mode) return;
     if (this.mode === 'edit') void this.exitEdit();
+    else if (this.mode === 'tracks') this.panelBack('take');
     if (m === 'tracks' && this.practiceMode) this.togglePracticeMode();
     // The input is open in Tracks (level, tuner); a take being recorded keeps it until it is saved.
     void this.rec?.setOpen(m === 'tracks');
     this.mode = m;
+    if (m === 'tracks' && this.place === 'song') this.showTakePanel();
+  }
+
+  /** Go to Tracks and show a take there: what is done with it is seen in its panel. */
+  showTake(index: number, id: string): void {
+    if (this.tracks && this.mode === 'tracks') return this.tracks.selectTake(index, id);
+    this.takeToShow = { index, id };
+    this.setMode('tracks');
+    if (this.mode === 'tracks') this.openPanel('take');
+  }
+
+  /** The recording window at one of its parts. It belongs to Tracks, where the input is open. */
+  openRecording(part: RecordingPart): void {
+    this.setMode('tracks');
+    if (this.mode === 'tracks') this.recordingPart = part;
+  }
+
+  /** The window for adding an audio file, asked for from elsewhere: Tracks opens it when it is there. */
+  audioAsked = $state(false);
+  importAudio(): void {
+    this.setMode('tracks');
+    this.audioAsked = this.mode === 'tracks';
   }
 
   /** Backing tracks (docs/26) live in the Tracks mode. */
@@ -3922,6 +4041,7 @@ export class App {
     this.editCaret = this.editor.caret;
     this.syncEditState();
     void this.rec?.setOpen(false);
+    if (this.mode === 'tracks') this.panelBack('take');
     // Edit's own look; the highway has no editor, so Edit starts on the page there.
     this.playLook = { zoom: this.zoom, view: this.view };
     const look = this.editLook ?? { zoom: this.zoom, view: this.view === 'highway' ? 'page' : this.view };
@@ -3997,12 +4117,7 @@ export class App {
     this.editor = null;
     this.editSong = null;
     this.scheduleCheck();
-    if (wasEditing && (this.panel === 'details' || this.panelBefore !== undefined)) {
-      this.keepFocus();
-      const before = this.panelBefore ?? null;
-      this.panel = before === 'band' && this.current?.source !== 'shared' ? null : before;
-    }
-    this.panelBefore = undefined;
+    if (wasEditing) this.panelBack('details');
     this.diagnosticsOpen = false;
     this.trackSetupOpen = false;
     this.songInfoOpen = false;
@@ -5058,7 +5173,12 @@ export class App {
 }
 
 /** What can be open at the side of the tab. */
-export type SidePanel = 'mix' | 'progress' | 'band' | 'details';
+export type SidePanel = 'mix' | 'progress' | 'band' | ModePanel;
+/** Those of one mode: they are there as the mode opens, and give the place back when it ends. */
+type ModePanel = 'details' | 'take';
+const isOfMode = (panel: SidePanel): panel is ModePanel => panel === 'details' || panel === 'take';
+/** The parts of the recording window. */
+export type RecordingPart = 'input' | 'tune' | 'timing' | 'export';
 
 /** A panel stands beside the tab, not on it. */
 const hasRoom = () => typeof window !== 'undefined' && window.innerWidth >= NARROW_WIDTH;

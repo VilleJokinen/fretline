@@ -13,9 +13,9 @@ import { ScoreBuilder, sendOnlyDrawn } from './scoreBuilder.ts';
 // Type-only: the engine (and SpessaSynth) is imported on demand, so inspectFile stays importable without it.
 import type { SpessaEngine, EngineTrack } from './spessaEngine.ts';
 import { tabStringColor } from '../views/stringColors.ts';
-import { buildNoteTrack, type NoteTrack, type RawBeat, type RawPlayedBar } from '../views/noteTrack.ts';
+import { buildNoteTrack, byPitch, drumRow, type NoteMark, type NoteTrack, type RawBeat, type RawPlayedBar } from '../views/noteTrack.ts';
 import { SentRanges } from './ownRanges.ts';
-import { buildTimeline, interpolationFraction, tickInPass, type RawBar, type Timeline } from './timeline.ts';
+import { buildTimeline, interpolationFraction, tickInPass, tickToMs, type RawBar, type Timeline } from './timeline.ts';
 
 export const SOUNDFONT_URL = '/soundfont/sonivox.sf2';
 export const FONT_DIR = '/font/';
@@ -368,6 +368,11 @@ export class AlphaTabPlayer {
       if (!this.useSpessa) this.onSoundFontLoaded.emit();
     });
     api.playerStateChanged.on((e) => {
+      // The synth can take a count-in that was stopped as one that is over: it goes to the start and says that it plays, without a sound.
+      if (this.countInStopped !== null && e.state === alphaTab.synth.PlayerState.Playing) {
+        this.pausing = { from: this.countInStopped, to: this.countInStopped };
+        return this.api.pause();
+      }
       if (e.state === alphaTab.synth.PlayerState.Paused) this.placePaused(e.stopped);
       this.onState.emit({ playing: e.state === alphaTab.synth.PlayerState.Playing, stopped: e.stopped });
     });
@@ -699,16 +704,45 @@ export class AlphaTabPlayer {
     return buildNoteTrack(trackIndex, staff.tuning.length, played, tl);
   }
 
+  /** Every note a track strikes, in played order, as marks for its lane in Tracks. */
+  noteMarks(trackIndex: number): NoteMark[] {
+    const tl = this.timeline;
+    const track = this.score?.tracks[trackIndex];
+    if (!tl || !track) return [];
+    const drums: NoteMark[] = [];
+    const notes: { ms: number; pitch: number }[] = [];
+    for (const pb of tl.bars)
+      for (const staff of track.staves)
+        for (const voice of staff.bars[pb.masterBarIndex]?.voices ?? [])
+          for (const b of voice.beats) {
+            if (b.isRest || !b.notes.length) continue;
+            const ms = tickToMs(tl, pb.startTick + b.playbackStart);
+            for (const n of b.notes) {
+              if (n.isTieDestination) continue;
+              if (!n.isPercussion) notes.push({ ms, pitch: n.realValue });
+              else
+                drums.push({
+                  ms,
+                  at: drumRow(track.percussionArticulations[n.percussionArticulation]?.outputMidiNumber ?? n.percussionArticulation),
+                });
+            }
+          }
+    return [...byPitch(notes), ...drums].sort((a, b) => a.ms - b.ms);
+  }
+
   // ── Transport ──────────────────────────────────────────────────────────
 
   /** Tick where the current count-in started, while one is running. */
   private countInFrom: number | null = null;
+  /** The last thing that happened is that a count-in was stopped: where the song stands since. */
+  private countInStopped: number | null = null;
   /** Song position being put back after an edit's MIDI reload; position events elsewhere are dropped until it lands. */
   private restoreTick: number | null = null;
   private restoreAt = 0;
 
   play(): void {
     this.flushMidi();
+    this.countInStopped = null;
     // A one-time beat (auditionBeat) may still be sounding: AlphaSynth refuses play() until it ends.
     // Pausing first lets play() drop it and go back to the song (a no-op when it already ended).
     if (this.auditioned) {
@@ -720,10 +754,13 @@ export class AlphaTabPlayer {
       // alphaTab can't count in for external media; the engine plays the bar and starts late.
       const tick = this.api.tickPosition;
       const countIn = this.countInOn ? this.countInAt(tick) : null;
+      this.countInMs = countIn ? countIn.beats * countIn.beatSeconds * 1000 : 0;
       this.engine.prepareCountIn(countIn);
       this.countInFrom = countIn ? tick : null;
     } else {
       this.countInFrom = this.api.countInVolume > 0 ? this.api.tickPosition : null;
+      const countIn = this.countInFrom === null ? null : this.countInAt(this.countInFrom);
+      this.countInMs = countIn ? countIn.beats * countIn.beatSeconds * 1000 : 0;
     }
     this.api.play();
   }
@@ -733,6 +770,7 @@ export class AlphaTabPlayer {
     if (this.countInFrom !== null) {
       const tick = this.countInFrom;
       this.countInFrom = null;
+      this.countInStopped = tick;
       this.api.stop();
       this.api.tickPosition = tick;
       return;
@@ -756,6 +794,7 @@ export class AlphaTabPlayer {
   }
   stop(): void {
     this.flushMidi();
+    this.countInStopped = this.countInFrom === null ? null : (this.appliedRange?.startTick ?? 0);
     this.countInFrom = null;
     this.api.stop();
   }
@@ -768,8 +807,11 @@ export class AlphaTabPlayer {
     this.restoreTick = null;
     const to = Math.max(0, Math.round(tick));
     if (this.pausing) this.pausing.to = to;
+    if (this.countInStopped !== null) this.countInStopped = to;
     this.api.tickPosition = to;
   }
+  /** How long the count-in is that play() began with, 0 without one. */
+  countInMs = 0;
   /** A count-in is playing: the song position hasn't moved yet. */
   get countingIn(): boolean {
     return this.countInFrom !== null;
@@ -1364,6 +1406,7 @@ export class AlphaTabPlayer {
     const score = this.renderedTracks.has(trackIndex) ? this.api.score : this.score;
     const beat = score?.tracks[trackIndex]?.staves[0]?.bars[masterBar]?.voices[0]?.beats[beatIndex];
     if (!beat || beat.isRest) return false;
+    this.countInStopped = null;
     this.api.playBeat(beat);
     this.auditioned = true;
     const tempo = score?.tempo ?? 120;
@@ -1430,7 +1473,7 @@ export class AlphaTabPlayer {
 
   /**
    * Ticks where a track's notes start, in played order (repeats included), one per beat:
-   * what a recorded take of the track should line up with (Auto-align, docs/17). Rests,
+   * what a recorded take of the track should line up with (docs/17). Rests,
    * beats of only tied notes, and grace notes are left out.
    */
   noteStartTicks(trackIndex: number): number[] {

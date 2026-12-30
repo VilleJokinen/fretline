@@ -17,10 +17,34 @@ export interface Scale {
 export const msToX = (s: Scale, ms: number): number => (ms + LEAD_MS) * s.pxPerMs;
 export const xToMs = (s: Scale, x: number): number => x / s.pxPerMs - LEAD_MS;
 
-/** Zoom that fits the song (plus the lead-in and a little room) into `width` px. */
-export function fitZoom(totalMs: number, width: number): number {
-  const z = Math.max(1, width - 24) / (Math.max(1000, totalMs) + LEAD_MS + 1000);
+/** Zoom at which song time `fromMs` (bar 1, or a clip that starts before it) to `toMs` fills `width` px. */
+export function fitZoom(fromMs: number, toMs: number, width: number): number {
+  const z = Math.max(1, width) / Math.max(1000, toMs - fromMs);
   return Math.min(ZOOM_RANGE[1], Math.max(ZOOM_RANGE[0], z));
+}
+
+/** From here every bar has its number and the lanes have bar lines: closer together they would only be noise. */
+export const BAR_PX = 56;
+
+/**
+ * The bars that have their number in the ruler: the first one of each part, and every bar when they are at least BAR_PX
+ * wide. A song without parts has every fourth, as on the map, or fewer. None closer than `minPx` to the one before it.
+ */
+export function numberedBars(tl: Timeline, s: Scale, minPx = 24): { bar: number; ms: number }[] {
+  const barPx = (tl.totalMs / Math.max(1, tl.bars.length)) * s.pxPerMs;
+  const starts = new Set([0, ...tl.sections.map((x) => x.firstBar)]);
+  let step = 4;
+  while (step * barPx < 40 && step < tl.bars.length) step *= 2;
+  const out: { bar: number; ms: number }[] = [];
+  let last = -Infinity;
+  for (const b of tl.bars) {
+    if (barPx < BAR_PX && !(tl.sections.length ? starts.has(b.index) : b.index % step === 0)) continue;
+    const x = b.startMs * s.pxPerMs;
+    if (x - last < minPx) continue;
+    last = x;
+    out.push({ bar: b.index, ms: b.startMs });
+  }
+  return out;
 }
 
 export interface GridLine {

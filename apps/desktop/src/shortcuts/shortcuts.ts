@@ -231,7 +231,7 @@ export const keyTip = (app: HasShortcuts, label: string, a: Action): string => `
 /** Names for the shortcut list in Settings and the cheat sheet (solo/mute 1–8 are described together). */
 export const ACTION_LABELS: Partial<Record<Action, string>> = {
   playPause: 'Play / pause',
-  stop: 'Stop, return to start',
+  stop: 'Stop, return to start (a recording goes on)',
   loopToggle: 'Toggle loop',
   loopStart: 'Loop start at bar',
   loopEnd: 'Loop end at bar',
@@ -240,7 +240,7 @@ export const ACTION_LABELS: Partial<Record<Action, string>> = {
   nextBar: 'Next bar',
   prevSection: 'Previous section',
   nextSection: 'Next section',
-  home: 'Back to the start of the loop or the song',
+  home: 'Back to the start of the loop, the song or the take you are recording',
   speedUp: 'Speed +5 %',
   speedDown: 'Speed −5 %',
   speedUpFine: 'Speed +1 %',
@@ -287,7 +287,12 @@ export const OLD_LABELS: Partial<Record<Action, string>> = {
 export const OLD_WORDS = {
   Share: 'make shared, invite your band, share as .fretline, send a file',
   'Line up with the tab': 'auto-align',
-  'Write it as tab': 'transcribe to tab',
+  'Write it as tab': 'transcribe to tab, transcription',
+  'Import audio': 'add audio, backing track, clip, stem',
+  'Recording input': 'microphone, interface, channel, level, test your input, punch in',
+  Tuner: 'tune, tuning',
+  'Test timing': 'calibrate, calibration, latency, offset',
+  'Export the mix': 'export wav, export flac, stems, every track',
   'Change tracks and tuning': 'track setup, capo',
   'Change the click volume': 'metronome',
 };

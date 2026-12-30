@@ -1,6 +1,6 @@
 # 15 — Audio input, transcription and analysis (plan)
 
-Status: **A1 built** (recording in [16](16-recording.md), tuner and level meter in Tracks → Input…). A2 built (transcribe a take to a draft tab, below), waiting on real takes. A0's DI question is answered: the reference interface (Zoom G2X Four) sends only the processed patch over USB, so transcription is built for the take as recorded and asks for a clean patch. It expands the M6 items "Pitch/onset detection grading" and "Audio stem sync" in the [roadmap](10-roadmap.md#m6--advanced-pick-based-on-what-m2m5-taught-you) and the "automatic grading" section in [08](08-practice-features.md#later-automatic-grading-m6).
+Status: **A1 built** (recording in [16](16-recording.md), tuner and level meter in the recording window of Tracks). A2 built (transcribe a take to a draft tab, below), waiting on real takes. A0's DI question is answered: the reference interface (Zoom G2X Four) sends only the processed patch over USB, so transcription is built for the take as recorded and asks for a clean patch. It expands the M6 items "Pitch/onset detection grading" and "Audio stem sync" in the [roadmap](10-roadmap.md#m6--advanced-pick-based-on-what-m2m5-taught-you) and the "automatic grading" section in [08](08-practice-features.md#later-automatic-grading-m6).
 
 **Question:** can Fretline record guitar, transcribe it to tabs and run other audio analysis, locally or in the cloud?
 
@@ -78,7 +78,7 @@ Each phase ships behind an Experimental setting, like the tab editor, until it h
 
 ## Tuner (A1, built)
 
-Tracks → Input… shows a tuner under the input meter whenever it is open.
+*Tune* in the Input card of Tracks opens the tuner, a part of the recording window.
 
 - Pitch: YIN in Rust (`src-tauri/src/pitch.rs`) on the newest ~110 ms of input, every 50 ms meter tick, sent with the `recorder:level` event as `pitch: { hz, clarity }`. It runs at ~24 kHz (input averaged down) with the final period refined at the input rate: within 1 cent on synthetic string tones from 31 Hz (5-string bass low B) to 1319 Hz, about 0.7 ms of CPU per estimate.
 - Display (`src/recording/tuner.ts`): a median over the last 5 readings, restarted when the pitch jumps by more than 50 cents; readings under 0.85 clarity are ignored; the last reading stays, dimmed, for 1.5 s. Cents are shown against the nearest open string of the armed track's tuning (Song JSON `tuning`, else standard guitar or bass), and green within ±3 cents. Imported (non-JSON) songs use standard tuning.
@@ -87,7 +87,7 @@ Tracks → Input… shows a tuner under the input meter whenever it is open.
 
 ## Transcribe a take (A2, built)
 
-Tracks → click a take → **Transcribe to tab**. Fretline makes a new library song, *"<song> (<take> transcription)"*, tagged `transcription` and `draft`, and opens it in the editor.
+Tracks → click a take → **Write it as tab**. Fretline makes a new library song, *"<song> (<take> transcription)"*, tagged `transcription` and `draft`, and opens it in the editor.
 
 | Step | Where | What |
 |---|---|---|
@@ -134,7 +134,7 @@ Sensitivity presets (`PRESETS`), with synthetic-eval results (precision / recall
 
 **Bends and vibrato.** Every single note (no other note within 40 ms) gets a pitch track (`pitchTrack` in `song-core/src/transcribe/techniques.ts`: YIN over a narrow period range around the note, decimated so its period is ~40 samples, every 10 ms) from its attack to the next note that has a pick attack or is too far in pitch to be its bend. A rise of 75+ cents that glides (no gaps, no steps over 70 cents) and holds is a bend, rounded to half / full / 1½ / 2 steps, with a release when it falls back; a regular 3.5–9 Hz wobble of 25+ cents is vibrato. The bend's target (and its return) usually shows up as a note of its own without a pick attack, and is merged into the bent note. The draft writes `bend` and `tech: ["v"]`. Synthetic lead scene: Normal F1 66.7 → 95.7 (the bend targets were wrong notes), bends 6 of 6 found with the right size and release, vibrato 10 of 10 with none false across all scenes. About 0.3 s per 600 notes.
 
-**Panel.** Transcribe to tab runs the model once, then shows Strict / Normal / Loose with the notes each finds and the guide checkbox; Create draft makes the song. Changing either redoes only the filters (no model run). Both are saved in settings (`recording.transcribeSensitivity`, `recording.transcribeGuide`). Basic Pitch is the only note model; the optional guitar CRNN that versions up to 0.13 offered was removed (docs/19, "Removed").
+**Panel.** *Write it as tab* runs the model once, then shows Strict / Normal / Loose with the notes each finds and the guide checkbox; Create draft makes the song. Changing either redoes only the filters (no model run). Both are saved in settings (`recording.transcribeSensitivity`, `recording.transcribeGuide`). Basic Pitch is the only note model; the optional guitar CRNN that versions up to 0.13 offered was removed (docs/19, "Removed").
 
 Strummed chords lose the most: a played octave inside a chord looks like an overtone, so Normal keeps 59 % of chord notes (with no wrong ones) against 86 % raw. Use Loose for chord-heavy takes. The numbers are from synthetic strings; tune on real takes before trusting them further.
 

@@ -265,22 +265,10 @@ test('a part has the same name and colour on the map, its flag, the loop button 
   await expect(page.locator('#score-text')).toContainText('section Verse 2');
 
   await app(page, "a.setMode('tracks');");
-  await expect(page.locator('.bt canvas')).toBeVisible();
-  await page.waitForTimeout(400);
-  const ruler = await page.evaluate(() => {
-    const a = (window as any).fretline;
-    const c = document.querySelector<HTMLCanvasElement>('.bt canvas')!;
-    const ctx = c.getContext('2d')!;
-    const scale = c.width / c.clientWidth;
-    const colors: string[] = [];
-    const row = ctx.getImageData(0, Math.round(4 * scale), c.width, 1).data;
-    for (let x = 0; x < c.width; x++) {
-      const rgb = `rgb(${row[x * 4]}, ${row[x * 4 + 1]}, ${row[x * 4 + 2]})`;
-      if (row[x * 4 + 3] === 255 && colors.at(-1) !== rgb) colors.push(rgb);
-    }
-    return { colors, parts: a.partColors as string[] };
-  });
-  expect(ruler.colors.filter((c) => c === blue || c === coral)).toEqual([blue, coral, blue, coral]);
+  // The ruler, and the washes under it that go through the lanes.
+  await expect(page.locator('.ruler .part')).toHaveText(names);
+  const under = await page.locator('.washes span').evaluateAll((els) => els.map((el) => getComputedStyle(el).backgroundColor));
+  expect(under.filter((c) => c === blue || c === coral)).toEqual([blue, coral, blue, coral]);
 });
 
 test('a flag names the time through that is playing where a repeat goes over several parts', async ({ page }) => {

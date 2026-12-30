@@ -105,12 +105,29 @@ function installFake() {
 
 const app = (page: Page) => page.evaluate(() => (window as any).fretline);
 
-// docs/27 M3: the Record panel is gone. R opens Tracks; recording setup is its Input… popover, and a
-// take's controls are in the inspector once you click the take.
+// R opens Tracks. A take's controls are in the side panel once you click the take, and the input's are in the recording
+// window, which the card at the bottom of the panel opens.
 const view = (page: Page) => page.getByRole('region', { name: 'Backing tracks' });
-const openInput = (page: Page) => view(page).getByRole('button', { name: 'Input…' }).click();
-const selectTake = (page: Page, name: string) => view(page).getByRole('button', { name, exact: true }).click();
-const inspector = (page: Page, name: string) => page.getByLabel(`Take ${name}`, { exact: true });
+/** The main button of the dock in Tracks. */
+const record = (page: Page) => page.locator('.transport').getByRole('button', { name: 'Record rhythm guitar' });
+const toolbar = (page: Page) => page.getByRole('toolbar', { name: 'Tracks' });
+const openInput = (page: Page, way = 'Change') =>
+  page.getByRole('region', { name: 'Input', exact: true }).getByRole('button', { name: way }).click();
+const recording = (page: Page) => page.getByRole('dialog', { name: 'Recording', exact: true });
+const selectTake = (page: Page, name: string) =>
+  view(page)
+    .getByRole('button', { name: new RegExp(`^${name},`) })
+    .click();
+/** ⋯ in the head of the track's lane. */
+async function useSynth(page: Page, track: number) {
+  const name = await page.evaluate((i) => (window as any).fretline.mixer[i].name as string, track);
+  await view(page)
+    .getByRole('button', { name: `More for ${name}` })
+    .click();
+  await page.getByRole('dialog', { name }).getByRole('button', { name: 'Use the synth part' }).click();
+  await page.keyboard.press('Escape');
+}
+const inspector = (page: Page, name: string) => page.getByRole('complementary', { name, exact: true });
 const takeCount = (page: Page) => page.evaluate(() => (window as any).fretline.rec.takesOf((window as any).fretline.rec.armed).length);
 
 async function importSong(page: Page, spessa = false) {
@@ -146,7 +163,7 @@ test('Record works on a song whose tracks came after Tracks was opened', async (
     delete a.player.loadTex;
   });
   await expect.poll(async () => page.evaluate(() => !!(window as any).fretline.score)).toBe(true);
-  await expect(view(page).locator('.toolbar button.record')).toHaveText(/Record Rhythm Guitar/);
+  await expect(record(page)).toBeEnabled();
   await page.keyboard.press('Shift+R');
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status)).toBe('recording');
   await page.waitForTimeout(1000);
@@ -163,7 +180,7 @@ for (const engine of ['alphasynth', 'spessasynth'])
 
     await page.keyboard.press('r');
     await expect(view(page)).toBeVisible();
-    await expect(view(page).locator('.toolbar button.record')).toBeEnabled();
+    await expect(record(page)).toBeEnabled();
 
     // Record about 2 s from bar 2.
     await page.evaluate(() => (window as any).fretline.seekBar(1));
@@ -199,10 +216,7 @@ for (const engine of ['alphasynth', 'spessasynth'])
     await expect
       .poll(async () => page.evaluate(() => (window as any).fretline.rec.activeOf((window as any).fretline.rec.armed).offsetMs))
       .toBe(-1);
-    await view(page)
-      .getByRole('button', { name: /^Synth/ })
-      .nth(take.armed)
-      .click();
+    await useSynth(page, take.armed);
     await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.replaced.size)).toBe(0);
     const wavs = () =>
       page.evaluate(() => [...(window as any).__fretlineTestRecorder.files.keys()].filter((k) => (k as string).endsWith('.wav')).length);
@@ -283,7 +297,7 @@ test('recording from Play turns Record into Stop, and stays in Play (docs/27 M3)
   // Recording again clears the message above the tracks: the take's panel stays above the transport.
   await page.keyboard.press('Shift+R');
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status)).toBe('recording');
-  const panel = await page.locator('.take-inspector').boundingBox();
+  const panel = await inspector(page, 'Take 1').boundingBox();
   const bar = await page.locator('.play').boundingBox();
   expect(panel!.y + panel!.height).toBeLessThan(bar!.y);
 });
@@ -318,8 +332,9 @@ test('punch-in replaces the loop range in a new take', async ({ page }) => {
 
   await page.evaluate(() => (window as any).fretline.setLoop(1, 2));
   await openInput(page);
-  await page.getByLabel(/Punch in on the loop/).check();
-  await view(page).locator('.toolbar button.record').click();
+  await page.getByLabel('Record only the loop, bars 2–3').check();
+  await page.keyboard.press('Escape');
+  await record(page).click();
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status)).toBe('recording');
   // Stops by itself a bar after the range.
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status), { timeout: 15_000 }).toBe('idle');
@@ -350,9 +365,9 @@ for (const engine of ['alphasynth', 'spessasynth'])
     await page.keyboard.press('Shift+R');
     await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.replaced.size), { timeout: 10_000 }).toBe(1);
 
-    await openInput(page);
-    await page.getByRole('dialog', { name: 'Recording input' }).getByRole('button', { name: 'Export', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Show folder' }).first()).toBeVisible({ timeout: 60_000 });
+    await toolbar(page).getByRole('button', { name: 'Export mix' }).click();
+    await recording(page).locator('button.primary').click();
+    await expect(recording(page).getByRole('button', { name: 'Show folder' })).toBeVisible({ timeout: 60_000 });
     const files = await page.evaluate(() => {
       const out: Record<string, { channels: number; frames: number; rate: number; peak: number }> = {};
       for (const [k, b] of (window as any).__fretlineTestRecorder.files as Map<string, Uint8Array>) {
@@ -394,8 +409,8 @@ test('calibration measures the input latency, sets the default offset and asks b
   await page.waitForTimeout(500);
   await page.evaluate(() => (window as any).fretline.stop());
   await page.keyboard.press('r');
-  await openInput(page);
-  const calibrate = page.getByRole('button', { name: 'Calibrate' });
+  await openInput(page, 'Test timing');
+  const calibrate = recording(page).getByRole('button', { name: 'Test timing' });
   await expect(calibrate).toBeEnabled();
 
   const run = async (latency: number) => {
@@ -427,7 +442,8 @@ test('calibration measures the input latency, sets the default offset and asks b
   await page.getByRole('button', { name: /^Use/ }).click();
   expect(await page.evaluate(() => (window as any).fretline.rec.defaultOffset)).toBe(c.cal.offsetMs);
 
-  // A new take starts with the calibrated offset, and the manual slider still overrides it.
+  // A new take starts with the calibrated offset, and the take's own timing still overrides it.
+  await recording(page).getByRole('button', { name: 'Close' }).click();
   await page.keyboard.press('Shift+R');
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status)).toBe('recording');
   await page.waitForTimeout(800);
@@ -439,7 +455,6 @@ test('calibration measures the input latency, sets the default offset and asks b
       return r.activeOf(r.armed).offsetMs;
     });
   expect(await off()).toBe(c.cal.offsetMs);
-  await page.getByRole('dialog', { name: 'Recording input' }).getByRole('button', { name: 'Close' }).click();
   await selectTake(page, 'Take 1');
   await inspector(page, 'Take 1').getByRole('button', { name: 'Later' }).click();
   // Offsets are kept to 0.1 ms (setOffset in takes.ts): −2.7 + 1 is −1.7, not −1.7000000000000002.
@@ -452,7 +467,7 @@ test('calibration measures the input latency, sets the default offset and asks b
       samples: new ArrayBuffer(48000 * 4 * 6),
     });
   });
-  await openInput(page);
+  await openInput(page, 'Test timing');
   await calibrate.click();
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.calibrating), { timeout: 15_000 }).toBe(false);
   expect(await page.evaluate(() => (window as any).fretline.rec.message)).toContain('heard nothing');
@@ -460,7 +475,7 @@ test('calibration measures the input latency, sets the default offset and asks b
   expect(errors).toEqual([]);
 });
 
-test('Auto-align moves a late take onto the grid, and Undo puts it back', async ({ page }) => {
+test('Line up with the tab moves a late take onto the grid, and Undo puts it back', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await importSong(page);
@@ -497,13 +512,13 @@ test('Auto-align moves a late take onto the grid, and Undo puts it back', async 
   });
 
   await selectTake(page, 'Take 1');
-  await page.getByRole('button', { name: 'Auto-align' }).click();
+  await page.getByRole('button', { name: 'Line up with the tab' }).click();
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.message)).toContain('Lined up Take 1 with the tab');
   if (process.env.SHOT_ALIGN) await page.screenshot({ path: process.env.SHOT_ALIGN });
   const after = await page.evaluate(() => (window as any).fretline.rec.activeOf((window as any).fretline.rec.armed).offsetMs);
   expect(Math.abs(after - (before - 40))).toBeLessThan(3);
 
-  await page.getByRole('button', { name: 'Undo Auto-align' }).click();
+  await page.getByRole('button', { name: 'Undo lining up' }).click();
   await expect
     .poll(async () => page.evaluate(() => (window as any).fretline.rec.activeOf((window as any).fretline.rec.armed).offsetMs))
     .toBe(before);
@@ -513,7 +528,7 @@ test('Auto-align moves a late take onto the grid, and Undo puts it back', async 
 test('the tuner reads the input pitch against the armed track tuning', async ({ page }) => {
   await importSong(page);
   await page.keyboard.press('r');
-  await openInput(page);
+  await openInput(page, 'Tune');
   const tuner = page.getByTestId('tuner');
   await expect(tuner).toContainText('play one open string');
   // The fixture is in Drop C#: its low string is C#2 (69.3 Hz). Play it 8 cents flat.
@@ -522,27 +537,27 @@ test('the tuner reads the input pitch against the armed track tuning', async ({ 
     await page.evaluate((hz) => (window as any).__emitLevel({ peak: 0.3, rms: 0.1, pitch: { hz, clarity: 0.97 } }), hz);
   await expect(tuner).toContainText('C#2');
   await expect(tuner).toContainText('−8 ¢');
-  await expect(tuner).toContainText('String 6');
+  await expect(tuner).toContainText('string 6');
   await expect(tuner.getByRole('meter', { name: 'Tuning' })).toHaveAttribute('aria-valuenow', '-8');
   // In tune.
   await page.evaluate(() => (window as any).__emitLevel({ peak: 0.3, rms: 0.1, pitch: { hz: 69.296, clarity: 0.97 } }));
   for (let i = 0; i < 4; i++)
     await page.evaluate(() => (window as any).__emitLevel({ peak: 0.3, rms: 0.1, pitch: { hz: 69.3, clarity: 0.97 } }));
   await expect(tuner).toHaveClass(/ok/);
-  if (process.env.SHOT) await page.getByRole('dialog', { name: 'Recording input' }).screenshot({ path: process.env.SHOT });
+  if (process.env.SHOT) await recording(page).screenshot({ path: process.env.SHOT });
 });
 
 test('per-input meters, the clip light and Test your input find the input the guitar is on', async ({ page }) => {
   await importSong(page);
   await page.keyboard.press('r');
   await openInput(page);
-  const dialog = page.getByRole('dialog', { name: 'Recording input' });
+  const dialog = recording(page);
   // The fake is a 2-in interface; the guitar is on input 2 and the take mixes both.
   await expect(dialog.getByRole('combobox').nth(1)).toHaveValue('mix');
   await page.evaluate(() => (window as any).__emitLevel({ peak: 0.5, rms: 0.1, channels: [0.001, 0.99] }));
-  await expect(dialog.getByRole('button', { name: 'Clipped: click to clear' })).toBeVisible();
-  await dialog.getByRole('button', { name: 'Clipped: click to clear' }).click();
-  await expect(dialog.getByRole('button', { name: 'Clip light, off' })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'CLIP: the input clipped, click to clear' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'CLIP: the input clipped, click to clear' }).click();
+  await expect(dialog.getByRole('button', { name: 'CLIP light, off' })).toBeVisible();
   await expect(dialog.getByRole('group', { name: 'Level of each input' }).getByRole('button')).toHaveCount(2);
 
   await dialog.getByRole('button', { name: 'Test your input' }).click();
@@ -567,7 +582,7 @@ test('per-input meters, the clip light and Test your input find the input the gu
   await expect(dialog.getByRole('combobox').nth(1)).toHaveValue('2');
 });
 
-test('Transcribe to tab is hidden until the experimental setting is on', async ({ page }) => {
+test('Write it as tab is hidden until the experimental setting is on', async ({ page }) => {
   await importSong(page);
   await page.keyboard.press('r');
   await page.evaluate(() => (window as any).fretline.seekBar(1));
@@ -577,10 +592,10 @@ test('Transcribe to tab is hidden until the experimental setting is on', async (
   await page.keyboard.press('Shift+R');
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status), { timeout: 10_000 }).toBe('idle');
   await selectTake(page, 'Take 1');
-  await expect(page.getByRole('button', { name: 'Auto-align' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Transcribe to tab' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Line up with the tab' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Write it as tab' })).toHaveCount(0);
   await page.evaluate(() => (window as any).fretline.updateSettings((s: any) => (s.display.transcription = true)));
-  await expect(page.getByRole('button', { name: 'Transcribe to tab' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Write it as tab' })).toBeVisible();
 });
 
 test('transcribes a take into a new draft song and opens it in the editor', async ({ page }) => {
@@ -597,7 +612,7 @@ test('transcribes a take into a new draft song and opens it in the editor', asyn
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status), { timeout: 10_000 }).toBe('idle');
 
   await selectTake(page, 'Take 1');
-  await page.getByRole('button', { name: 'Transcribe to tab' }).click();
+  await page.getByRole('button', { name: 'Write it as tab' }).click();
   // A preview first: notes per sensitivity, then Create draft.
   const create = page.getByRole('button', { name: 'Create draft' });
   await expect(create).toBeVisible({ timeout: 15_000 });
@@ -634,7 +649,7 @@ test('transcribes a take into a new draft song and opens it in the editor', asyn
 test('right-click menus: take (rename, nudge, delete) and track (mute, solo)', async ({ page }) => {
   await importSong(page);
   await page.keyboard.press('r');
-  await expect(view(page).locator('.toolbar button.record')).toBeEnabled();
+  await expect(record(page)).toBeEnabled();
   await page.keyboard.press('Shift+R');
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.status)).toBe('recording');
   await page.waitForTimeout(1000);
@@ -643,22 +658,25 @@ test('right-click menus: take (rename, nudge, delete) and track (mute, solo)', a
   await expect.poll(() => takeCount(page)).toBe(1);
 
   const offset = () => page.evaluate(() => (window as any).fretline.rec.activeOf((window as any).fretline.rec.armed).offsetMs);
-  const takeRow = view(page).getByRole('button', { name: 'Take 1', exact: true });
+  const takeRow = view(page).getByRole('button', { name: /^Take 1,/ });
   await takeRow.click({ button: 'right' });
   const menu = page.getByRole('menu');
   await expect(menu).toHaveAttribute('aria-label', 'Take 1');
   await menu.getByRole('menuitem', { name: 'Nudge earlier 1 ms' }).click();
   await expect.poll(offset).toBe(-1);
 
-  // Rename is reachable from the keyboard: it selects the take, and the inspector has the name.
+  // Rename is reachable from the keyboard: it selects the take, and the name in the panel's head is typed in.
   await takeRow.focus();
   await page.keyboard.press('Shift+F10');
   await menu.getByRole('menuitem', { name: 'Rename' }).click();
   await page.getByLabel('Take name').fill('Keeper');
   await page.getByLabel('Take name').press('Enter');
-  await expect(view(page).getByRole('button', { name: 'Keeper', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Rename take' })).toBeFocused();
+  await expect(view(page).getByRole('button', { name: /^Keeper,/ })).toBeVisible();
 
-  await view(page).getByRole('button', { name: 'Keeper', exact: true }).click({ button: 'right' });
+  await view(page)
+    .getByRole('button', { name: /^Keeper,/ })
+    .click({ button: 'right' });
   await menu.getByRole('menuitem', { name: 'Delete take' }).click();
   await expect.poll(() => takeCount(page)).toBe(0);
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
@@ -716,30 +734,25 @@ test('Tracks view (docs/27 M2): every take of a track, pick which plays, nudge, 
 
   await page.getByRole('tab', { name: 'Tracks', exact: true }).click();
   const view = page.getByRole('region', { name: 'Backing tracks' });
-  // Collapsed: only the take that plays; the toggle lists both.
-  await expect(view.getByRole('button', { name: 'Take 2', exact: true })).toBeVisible();
-  await expect(view.getByRole('button', { name: 'Take 1', exact: true })).toHaveCount(0);
-  await view.getByRole('button', { name: '2 takes ▸' }).click();
-  await view.getByRole('button', { name: 'Take 1', exact: true }).click();
-  const insp = page.getByLabel('Take Take 1');
+  // The one that plays says so; the other one is under it.
+  await expect(view.getByRole('button', { name: /^Take 2, plays now,/ })).toBeVisible();
+  await selectTake(page, 'Take 1');
+  const insp = inspector(page, 'Take 1');
   await expect(insp).toBeVisible();
-  await insp.getByRole('button', { name: 'Play this take' }).click();
+  await insp.getByRole('switch', { name: 'Play this take' }).check();
   await expect.poll(() => rec(`r.activeOf(${armed}).id`)).toBe(t1);
   if (process.env.SHOT_TRACKS) await page.screenshot({ path: process.env.SHOT_TRACKS });
   await insp.getByRole('button', { name: 'Later' }).click();
   await insp.getByRole('button', { name: 'Later' }).click();
   await expect.poll(() => rec(`r.takesOf(${armed}).find(t => t.id === '${t1}').offsetMs`)).toBe(2);
   // Ctrl+Z: the nudges are one step, then the take choice.
-  await view.getByRole('button', { name: 'Take 1', exact: true }).focus();
+  await view.getByRole('button', { name: /^Take 1,/ }).focus();
   await page.keyboard.press('Control+z');
   await expect.poll(() => rec(`r.takesOf(${armed}).find(t => t.id === '${t1}').offsetMs`)).toBe(0);
   await page.keyboard.press('Control+z');
   await expect.poll(() => rec(`r.activeOf(${armed}).id`)).toBe(t2);
-  // The Synth button in the track row plays the tab again.
-  await view
-    .getByRole('button', { name: /^Synth/ })
-    .nth(armed)
-    .click();
+  // The track's ⋯ plays the tab again.
+  await useSynth(page, armed);
   await expect.poll(() => rec(`r.activeOf(${armed})`)).toBeNull();
   expect(errors).toEqual([]);
 });
@@ -757,7 +770,7 @@ test('Report a problem lists the recording input, its formats and its last fault
   await page.keyboard.press('r');
   await openInput(page);
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.rec.input?.name)).toBe('Fake input');
-  await page.getByRole('dialog', { name: 'Recording input' }).getByRole('button', { name: 'Close' }).click();
+  await recording(page).getByRole('button', { name: 'Close' }).click();
   await openSettings(page);
   const dialog = page.locator('dialog[open]');
   await dialog.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Help', exact: true }).click();
@@ -775,7 +788,7 @@ for (const [flac, type] of [
   [true, 'FLAC'],
   [false, 'WAV'],
 ] as const) {
-  test(`the export in Input… names the files it writes (${type})`, async ({ page }) => {
+  test(`the export names the files it writes (${type})`, async ({ page }) => {
     await importSong(page);
     await page.evaluate((can) => {
       const w = window as any;
@@ -783,9 +796,9 @@ for (const [flac, type] of [
       w.fretline.updateSettings((s: any) => (s.recording.exportFormat = 'flac'));
     }, flac);
     await page.keyboard.press('r');
-    await openInput(page);
-    const input = page.getByRole('dialog', { name: 'Recording input' });
+    await toolbar(page).getByRole('button', { name: 'Export mix' }).click();
+    const input = recording(page);
     await expect(input.getByRole('heading', { name: `Export ${type}` })).toBeVisible();
-    await expect(input.getByRole('button', { name: 'Export', exact: true })).toHaveAttribute('title', new RegExp(` ${type} files`));
+    await expect(input.locator('button.primary')).toHaveAttribute('title', new RegExp(` ${type} files`));
   });
 }

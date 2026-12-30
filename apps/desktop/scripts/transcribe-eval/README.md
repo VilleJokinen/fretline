@@ -1,6 +1,6 @@
 # Transcription eval
 
-Measures how many wrong notes "Transcribe to tab" adds (precision) and how many played notes it
+Measures how many wrong notes "Write it as tab" adds (precision) and how many played notes it
 misses (recall) on synthetic guitar takes, so the filters in
 `packages/song-core/src/transcribe/clean.ts` can be tuned with numbers.
 
