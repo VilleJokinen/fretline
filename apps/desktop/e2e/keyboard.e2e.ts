@@ -19,7 +19,8 @@ test('export from the song menu gives focus back to the song', async ({ page }) 
   await expect(page.getByRole('menuitem', { name: 'Rename' })).toBeFocused();
   await page.keyboard.type('exp');
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('radio', { name: /Original file/ })).toBeFocused();
+  // Asked to export: what saves it as the best format is one press away.
+  await expect(page.getByRole('button', { name: /^Save (as|the original)/ })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(song).toBeFocused();
 });

@@ -585,6 +585,7 @@ const BAND_VIEWS: [string, string | null][] = [
   ['09-band-play', "a.shared.rename(a.shared.conn.shared.room, 'Night Ferry');"],
   ['09-band-people', null],
   ['09-band-notes', 'a.shared.showNotes(a.shared.notes[1].bar); a.noteHere();'],
+  ['09-band-share', 'a.closePanel(); a.openShare(a.current);'],
   // A link of the server's own would be different every time, and the list of links shows real dates.
   [
     '09-band-invite',
