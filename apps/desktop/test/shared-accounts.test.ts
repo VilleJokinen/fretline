@@ -277,8 +277,7 @@ describe('shared-songs store', () => {
       moveToShared: async (e: { id: string }) => void moved.push(e.id),
     });
     const store = new mod.SharedSongs(f.app as never, new MemoryStore());
-    store.startEntry = entry as never;
-    await store.shareStarted();
+    await store.shareSong(entry as never);
     expect(store.error).toBeNull();
     expect(moved).toEqual(['mine']);
   });

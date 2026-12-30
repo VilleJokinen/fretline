@@ -145,7 +145,7 @@ export interface BandChange {
 const SAME_NEWS_MS = 30_000;
 
 /** "your band", but a name as it is. */
-const midSentence = (band: string) => (band === 'Your band' ? 'your band' : band);
+export const midSentence = (band: string) => (band === 'Your band' ? 'your band' : band);
 
 export class SharedSongs {
   /** Shared songs on this device, oldest first. */
@@ -166,11 +166,10 @@ export class SharedSongs {
   /** A note that is being written or changed, kept while another panel is open. `bar` counts from 1. */
   noteDraft = $state<{ song: string; bar: number; track: string; text: string } | null>(null);
   noteEdit = $state<{ id: string; text: string } | null>(null);
-  /** The invite link to show (Share dialog), and the dialogs. */
+  /** The invite link to show in the Share window. */
   link = $state<string | null>(null);
-  shareOpen = $state(false);
   joinOpen = $state(false);
-  /** The song of the band the invite window is about; without one it is the open song's. */
+  /** The song of the band the Share window is about; without one it is the open song's. */
   about = $state.raw<SharedSong | null>(null);
   /** Who was in each band (room) when this device last heard. */
   people = $state.raw<Record<string, Member[]>>({});
@@ -178,17 +177,15 @@ export class SharedSongs {
   reach = $state.raw<Record<string, 'away' | 'lost'>>({});
   /** Invite links made in this run of the app, by band: copying one twice doesn't make a second. */
   private readonly links = new Map<string, { link: string; at: number }>();
-  /** The song the Start a band dialog is about to share (it explains, signs in, then shares). */
-  startEntry = $state.raw<SongEntry | null>(null);
   /** An invite link the app was opened with (browser build), shown in the Join dialog. */
   pendingLink = $state('');
   busy = $state(false);
   error = $state<string | null>(null);
   /** What would fix the last error: signing in, or Bands (docs/29). */
   errorNeeds = $state<'signIn' | 'bands' | null>(null);
-  /** The open song's room has open invites (owner only, Members dialog). */
+  /** The open song's room has open invites (owner only). */
   invites = $state.raw<OpenInvite[] | null>(null);
-  /** The open song's recordings against the band's quota (Share link dialog); null until loaded or on an older server. */
+  /** The open song's recordings against the band's quota; null until loaded or on an older server. */
   usage = $state.raw<RoomUsage | null>(null);
   /** The open song's room is read-only: its owner's Bands has ended. */
   readOnly = $state(false);
@@ -868,7 +865,7 @@ export class SharedSongs {
 
   /**
    * Make a song from the library shared: it moves to Shared songs (the library copy goes to the
-   * trash, so it can be brought back) and the Share dialog shows its invite link.
+   * trash, so it can be brought back) and the Share window shows its invite link.
    */
   async makeShared(entry: SongEntry, song: Song): Promise<void> {
     this.busy = true;
@@ -884,33 +881,36 @@ export class SharedSongs {
       this.add([shared]);
       this.putCopy(shared.id, song);
       await this.app.moveToShared(entry, shared.id);
-      this.link = link;
       this.madeLink(shared.room, link);
-      this.startEntry = null;
-      this.shareOpen = true;
+      this.inBand(shared.id, `“${song.meta.title}” is your band’s song now. Send them the link.`);
+      this.link = link;
     } catch (e) {
+      // The Share window shows it, with what is needed (signing in, Bands).
       this.fail(e, 'Couldn’t share the song');
-      // The Start a band dialog shows the error and what's needed (sign in, Bands) where it was asked.
-      if (!this.startEntry) {
-        if (this.errorNeeds) this.shareOpen = true;
-        else this.app.notify(this.error!);
-      }
     } finally {
       this.busy = false;
     }
   }
 
-  /** Open the Start a band dialog for a song in the library: it explains sharing before anything is sent. */
-  start(entry: SongEntry): void {
+  /** The Share window opens for a song: of a band's, that band is what it is about. */
+  asked(id: string): void {
     this.fail(null);
-    this.startEntry = entry;
+    this.link = null;
+    this.about = this.byId(id) ?? null;
     // A purchase made since the certificate was last fetched shows at once.
     if (this.app.account.status === 'signedIn') void this.app.account.refresh(true);
   }
 
-  /** Share the Start a band dialog's song. The open song may have unsaved edits: take what's on screen. */
-  async shareStarted(room?: string): Promise<void> {
-    if (this.startEntry) await this.shareSong(this.startEntry, room);
+  /** Start a band with a song in the library: it explains sharing before anything is sent. */
+  start(entry: SongEntry): void {
+    this.app.openShare(entry, { card: 'band', start: true });
+  }
+
+  /** The song the Share window walked into a band is there: the window goes on with the band's song, or a message says so. */
+  private inBand(id: string, done: string): void {
+    const entry = this.entries().find((e) => e.id === id);
+    if (this.app.share && entry) this.app.openShare(entry, { card: 'band', done });
+    else this.app.notify(done);
   }
 
   /** Put a song of the user's in a band (`room`), or start a new one with it. */
@@ -997,8 +997,7 @@ export class SharedSongs {
       this.add([rec]);
       this.putCopy(rec.id, song);
       await this.app.moveToShared(entry, rec.id);
-      this.startEntry = null;
-      this.app.notify(`“${rec.title}” is in ${midSentence(band.name)} now. Bandmates see it among the band’s songs.`);
+      this.inBand(rec.id, `“${rec.title}” is in ${midSentence(band.name)} now. Bandmates see it among the band’s songs.`);
     } catch (e) {
       this.fail(e, 'Couldn’t add the song to the band');
     } finally {
@@ -1006,24 +1005,24 @@ export class SharedSongs {
     }
   }
 
-  /** The invite window for a band: its people and its open links, without a new link. */
+  /** The Share window for a band: its people and its open links, without a new link. */
   manage(id: string): void {
     this.about = this.byId(id) ?? null;
-    this.error = null;
+    this.fail(null);
     this.link = null;
-    this.shareOpen = true;
+    this.app.share = { entry: null, card: 'band' };
     if (this.about && this.conn?.shared.room !== this.about.room) void this.checkChanges(true, this.about.room);
   }
 
-  /** The song the invite window goes by. */
+  /** The song the Share window goes by. */
   private get target(): SharedSong | undefined {
     return this.about ? (this.byId(this.about.id) ?? this.about) : this.conn?.shared;
   }
-  /** The band of the invite window is the open song's: what its connection says goes for it. */
+  /** The band of the Share window is the open song's: what its connection says goes for it. */
   get targetOpen(): boolean {
     return !!this.conn && this.target?.room === this.conn.shared.room;
   }
-  /** The people in the invite window's band, and which of them is this device's user. */
+  /** The people in the Share window's band, and which of them is this device's user. */
   get targetPeople(): Member[] {
     return this.targetOpen && this.members.length ? this.members : distinctColors(this.people[this.target?.room ?? ''] ?? []);
   }
@@ -1067,32 +1066,49 @@ export class SharedSongs {
     return link;
   }
 
-  /** Copy an invite link to a band. When the clipboard is closed, the window shows the link to copy by hand. */
-  async copyInvite({ id, room }: Pick<SharedSong, 'id' | 'room'>): Promise<void> {
+  /**
+   * Copy an invite link to a band. The Share window shows it when it is open, and opens with it when the clipboard is closed, to
+   * copy by hand. True when it was copied.
+   */
+  async copyInvite({ id, room }: Pick<SharedSong, 'id' | 'room'>): Promise<boolean> {
+    const link = this.linkTo(room);
+    const inWindow = !!this.app.share;
+    this.fail(null);
+    let copied = false;
     try {
-      const link = this.linkTo(room);
       // Safari lets a page write to the clipboard only as part of the click itself: it gets the promise.
       if (typeof ClipboardItem === 'function' && navigator.clipboard.write)
         await navigator.clipboard.write([new ClipboardItem({ 'text/plain': link.then((t) => new Blob([t], { type: 'text/plain' })) })]);
       else await navigator.clipboard.writeText(await link);
-      this.app.notify('Invite link copied. It works for a week, for up to 10 people.');
+      copied = true;
+      if (!inWindow) this.app.notify('Invite link copied. It works for a week, for up to 10 people.');
     } catch {
-      // What the server said, or the clipboard.
-      const link = await this.linkTo(room).catch((e: unknown) => {
-        this.app.notify(e instanceof ShareError ? e.message : String(e));
-        return null;
-      });
-      if (!link) return;
-      this.manage(id);
-      this.link = link;
+      // What the server said, or the clipboard: the link is there to copy by hand.
     }
+    try {
+      const made = await link;
+      if (inWindow ? this.app.share : !copied) {
+        if (!inWindow) this.manage(id);
+        this.link = made;
+      }
+    } catch (e) {
+      this.fail(e, 'Couldn’t make a link');
+      if (!inWindow) this.app.notify(this.error!);
+    }
+    return copied;
   }
 
-  /** A fresh invite link for a shared song, shown in the Share dialog. */
+  /** A fresh invite link for a band, shown in the Share window. */
   async invite(id: string): Promise<void> {
+    if (!this.byId(id)) return;
+    this.manage(id);
+    await this.newLink(id);
+  }
+
+  async newLink(id: string): Promise<void> {
     const s = this.byId(id);
     if (!s) return;
-    this.manage(id);
+    this.error = null;
     this.busy = true;
     try {
       this.link = await newInvite(s, this.app.settings.profile.name);

@@ -61,7 +61,7 @@ export const OLD_LABELS: Partial<Record<Action, string>> = {
 
 /** The same for what has no key: its line in the search, and other words that find it. */
 export const OLD_WORDS = {
-  Share: 'make shared, invite your band, share as .fretline, send a file',
+  Share: 'make shared, invite your band, share as .fretline, send a file, start a band, invite link',
   'Line up with the tab': 'auto-align',
   'Write it as tab': 'transcribe to tab, transcription',
   'Import audio': 'add audio, backing track, clip, stem',

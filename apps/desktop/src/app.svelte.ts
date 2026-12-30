@@ -188,6 +188,17 @@ export interface ToastAction {
 }
 
 /** One track's takes in the Share dialog. */
+export interface ShareAsk {
+  /** The song. Without one it is about a band (`shared.about`), from that band's page. */
+  entry: SongEntry | null;
+  /** The way to share it that was asked for: that card has the main button. */
+  card: 'band' | 'file' | 'apps';
+  /** Go straight to starting a band with the song. */
+  start?: boolean;
+  /** What was just done, for the band's card: "“Undertow” is in Mika’s band now." */
+  done?: string;
+}
+
 export interface ShareTrack {
   key: string;
   name: string;
@@ -1925,6 +1936,12 @@ export class App {
     if (await this.copyExample(title, song, false)) this.notify('Here’s a copy that can hold recordings. Press Record when you’re ready.');
   }
 
+  /** Share on an example song: a copy in the library can be shared. */
+  async copyDemoToShare(demo: SongEntry, card: ShareAsk['card']): Promise<void> {
+    if ((await this.goToSong(demo)) && this.songData && (await this.copyExample(demo.title, this.songData, false)))
+      this.openShare(this.current, { card });
+  }
+
   /** Progress on an example song: a copy in the library keeps its practice. */
   async copyExampleToKeep(): Promise<void> {
     const demo = this.current;
@@ -2198,11 +2215,11 @@ export class App {
 
   // ── Share (song bundles, docs/09#song-bundles) ────────────────────────
 
-  /** Song the Share dialog is open for. */
-  shareEntry = $state<SongEntry | null>(null);
-  /** The song's takes, grouped by track, for the dialog; null while loading or if it has none. */
+  /** What the Share window (components/share) is about, or null while it is closed. */
+  share = $state.raw<ShareAsk | null>(null);
+  /** The song's takes, grouped by track; empty while loading or if it has none. */
   shareTakes = $state<ShareTrack[]>([]);
-  /** Take ids ticked in the dialog. By default the active take of each track. */
+  /** Take ids that go into the file. By default the active take of each track. */
   shareChosen = $state<Set<string>>(new Set());
   shareBusy = $state(false);
   /** The song's backing clips (docs/26), or null when it has none. */
@@ -2210,7 +2227,7 @@ export class App {
   /** Whether the bundle carries the backing audio. On by default. */
   shareWithBacking = $state(true);
 
-  /** Number and size of the ticked takes, for the dialog. */
+  /** Number and size of the ticked takes. */
   get shareSummary(): { count: number; bytes: number; total: number } {
     let count = 0;
     let bytes = 0;
@@ -2241,18 +2258,31 @@ export class App {
     this.shareChosen = next;
   }
 
-  async openShare(entry: SongEntry): Promise<void> {
-    if (entry.source !== 'imported' || !(this.library.saveBundle || this.library.shareBundle)) return;
-    this.shareEntry = entry;
+  /** Open the Share window for a song: any song, each way to share it says what it needs first. */
+  openShare(entry: SongEntry | null = this.current, ask: Omit<ShareAsk, 'entry'> = { card: 'band' }): void {
+    if (!entry) return this.notify('Open a song first, then share it.');
+    this.shared.asked(entry.id);
+    this.share = { ...ask, entry };
     this.shareTakes = [];
     this.shareChosen = new Set();
     this.shareBacking = null;
     this.shareWithBacking = true;
+    if (entry.source === 'imported') void this.readForShare(entry);
+  }
+
+  /** Whether a song can be saved as one file here. */
+  get canSaveBundle(): boolean {
+    return !!(this.library.saveBundle || this.library.shareBundle);
+  }
+
+  /** The takes and backing audio that can go into the file, with their sizes. */
+  private async readForShare(entry: SongEntry): Promise<void> {
+    const stale = () => this.share?.entry?.id !== entry.id;
     void this.readBacking(entry.id).then((clips) => {
-      if (clips?.clips.length && this.shareEntry?.id === entry.id) this.shareBacking = { clips, bytes: clipsBytes(clips) };
+      if (clips?.clips.length && !stale()) this.shareBacking = { clips, bytes: clipsBytes(clips) };
     });
     const takes = await this.readTakes(entry.id).catch(() => null);
-    if (!takes || this.shareEntry?.id !== entry.id) return;
+    if (!takes || stale()) return;
     const sizes = await this.recorderBackend?.sizes?.(entry.id).catch(() => null);
     const names = await this.trackNames(entry);
     const tracks: ShareTrack[] = Object.entries(takes.tracks).map(([key, tt]) => ({
@@ -2261,12 +2291,12 @@ export class App {
       active: tt.active,
       takes: tt.takes.map((take) => ({ take, bytes: sizes?.[take.file] ?? takeBytes(take) })),
     }));
-    if (this.shareEntry?.id !== entry.id) return;
+    if (stale()) return;
     this.shareTakes = tracks;
     this.shareSelect('active');
   }
 
-  /** Track keys → names, for the dialog. Empty when the song's tracks aren't at hand. */
+  /** Track keys → names. Empty when the song's tracks aren't at hand. */
   private async trackNames(entry: SongEntry): Promise<Map<string, string>> {
     const out = new Map<string, string>();
     try {
@@ -2279,7 +2309,7 @@ export class App {
         tracks.forEach((t, i) => t.name && out.set(trackKey(t.id, i), t.name));
       }
     } catch {
-      /* the dialog falls back to "Track N" */
+      /* the window falls back to "Track N" */
     }
     return out;
   }
@@ -2295,12 +2325,12 @@ export class App {
   }
 
   /**
-   * Save the Share dialog's song, with the ticked takes, to the export folder (a download in the
+   * Save the Share window's song, with the ticked takes, to the export folder (a download in the
    * browser). The desktop app has the Rust side stream the zip from the files on disk; the takes'
    * audio never passes through the webview, and a failure is a message, not a crash.
    */
   async shareSong(): Promise<void> {
-    const entry = this.shareEntry;
+    const entry = this.share?.entry;
     if (!entry || this.shareBusy) return;
     this.shareBusy = true;
     try {
@@ -2336,7 +2366,7 @@ export class App {
         where = await this.library.saveBundle!(bundleFileName(entry.title), built.bytes, this.settings.recording.exportFolder);
         count = built.takes;
       }
-      this.shareEntry = null;
+      this.share = null;
       const n = clips?.clips.length ?? 0;
       const what =
         (count ? `with ${count === 1 ? '1 take' : `${count} takes`}` : 'without takes') +
@@ -2357,19 +2387,17 @@ export class App {
   /** The song whose tags are being edited (components/TagsDialog.svelte). */
   tagsEntry = $state.raw<SongEntry | null>(null);
 
-  /** The song the Export dialog is for (components/ExportDialog.svelte). */
-  exportEntry = $state<SongEntry | null>(null);
   exportBusy = $state(false);
 
-  /** Open the Export dialog. Any song can be exported: your own, shared ones and demos, whatever the plan. */
+  /** Open the Share window at "For another app". Any song can be exported: your own, shared ones and demos, whatever the plan. */
   openExport(entry: SongEntry | null = this.current): void {
     if (!entry) return this.notify('Open a song first, then export it.');
-    if (this.library.saveExport) this.exportEntry = entry;
+    if (this.library.saveExport) this.openShare(entry, { card: 'apps' });
   }
 
-  /** Write the Export dialog's song to the export folder (a download in the browser). */
+  /** Write the Share window's song as another program's file to the export folder (a download in the browser). */
   async exportSong(kind: ExportKind): Promise<void> {
-    const entry = this.exportEntry;
+    const entry = this.share?.entry;
     if (!entry || this.exportBusy || !this.library.saveExport) return;
     this.exportBusy = true;
     try {
@@ -2383,7 +2411,7 @@ export class App {
       const { buildSongExport } = await import('./library/exportSong.ts');
       const out = await buildSongExport(entry, stored.data, kind);
       const where = await this.library.saveExport(out.fileName, out.bytes, this.settings.recording.exportFolder);
-      this.exportEntry = null;
+      this.share = null;
       const backend = this.recorderBackend;
       this.notify(
         `Exported ${entry.title}: ${where}.${out.warnings.length ? ` ${out.warnings.join('. ')}.` : ''}`,

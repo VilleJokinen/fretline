@@ -48,7 +48,8 @@
   .note[role],
   .notice-line,
   .card,
-  .option,
+  .way,
+  .choice,
   .theme,
   .picture,
   .settings .ask,
@@ -65,7 +66,7 @@
   .pages > main,
   .hero,
   button.search,
-  .steps .mark,
+  .trail .mark,
   .segmented,
   .sections li,
   .scroller .block,
@@ -84,7 +85,7 @@
   .in.picked,
   .clip-light.on,
   .key.capturing,
-  .steps .mark.done {
+  .trail .mark.done {
     forced-color-adjust: none;
     background: Highlight !important;
     border-color: Highlight !important;
@@ -107,7 +108,7 @@
     border-right: 1px solid CanvasText;
   }
   .theme[aria-pressed='true'],
-  .option.on {
+  .choice.on {
     border-color: Highlight !important;
     outline: 1px solid Highlight;
   }

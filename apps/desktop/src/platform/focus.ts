@@ -13,6 +13,21 @@ export async function focusNextStep(dialog: HTMLElement | null | undefined): Pro
   )?.focus();
 }
 
+/** A window's new content, or a window that opened: the field to type in, else its main button, else the first one that works. */
+export function focusLead(dialog: HTMLElement | null | undefined): void {
+  const lead = [
+    'input:is([type="text"], [type="email"]):not([readonly])',
+    'button.primary:not(:disabled)',
+    'button:not(:disabled, [hidden])',
+  ];
+  void tick().then(() =>
+    lead
+      .map((s) => dialog?.querySelector<HTMLElement>(s))
+      .find((el) => el)
+      ?.focus(),
+  );
+}
+
 /** Whether a key was the last thing used, not the mouse or a finger. */
 let keyboard = false;
 

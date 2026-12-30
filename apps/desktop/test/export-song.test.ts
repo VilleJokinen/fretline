@@ -162,16 +162,17 @@ describe('from the app, with no server, account or plan', () => {
       pro: { owned: false },
       proGating: true,
       recorderBackend: null,
+      readForShare: async () => {},
       current: null,
       exportBusy: false,
-      exportEntry: null,
+      share: null,
       drafts: { viewing: () => false },
-      shared: { byId: (id: string) => ({ id }), live: () => null, cached: async (id: string) => cache.get(id) ?? null },
+      shared: { asked: () => {}, byId: (id: string) => ({ id }), live: () => null, cached: async (id: string) => cache.get(id) ?? null },
       notify: (m: string) => void messages.push(m),
       ...over,
     };
     const P = App.prototype as unknown as Record<string, (...a: unknown[]) => unknown>;
-    for (const k of ['openExport', 'exportSong', 'readShared']) host[k] = (...a: unknown[]) => P[k]!.apply(host, a);
+    for (const k of ['openExport', 'openShare', 'exportSong', 'readShared']) host[k] = (...a: unknown[]) => P[k]!.apply(host, a);
     const run = async (e: SongEntry, kind: ExportKind) => {
       (host.openExport as (e: SongEntry) => void)(e);
       await (host.exportSong as (k: ExportKind) => Promise<void>)(kind);

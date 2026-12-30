@@ -78,7 +78,6 @@
     if (save && app.current) void app.renameSong(app.current, to);
   }
   const songItems: MenuBuild = (m) => (app.current ? m.songMenu(m.libraryMenuHost(app, () => (draft = title)), app.current) : []);
-  const shareItems: MenuBuild = (m) => (app.current ? m.shareMenu(m.libraryMenuHost(app, () => {}), app.current) : []);
 
   /** While editing, and as long as something isn't saved. */
   const saved = $derived(app.editing || app.saveStatus !== 'saved');
@@ -131,7 +130,7 @@
     </button>
   {:else}
     {#if app.current?.source === 'shared' && app.shared.state}<BandButton {app} />{/if}
-    <Button class="share" icon={UserPlus} aria-label="Share" disabled={!app.current} {@attach menuButton(app.contextMenu, 'Share', shareItems)}>Share</Button>
+    <Button class="share" icon={UserPlus} aria-label="Share" disabled={!app.current} onclick={() => app.openShare()}>Share</Button>
     <!-- The arrow is no tab, so it is not in the list of tabs; it is drawn beside Edit all the same. -->
     <div class="segmented modes">
       <div class="tabs" role="tablist" aria-label="Mode">

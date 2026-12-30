@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { clampPosition, hangFrom, isMenuKey, keepsNativeMenu, step, tidy, typeahead, type MenuItem } from '../src/menus/menu.ts';
 import { bandMenu } from '../src/menus/band.ts';
-import { homeSortMenu, libraryBackgroundMenu, shareMenu, songMenu, type LibraryMenuHost } from '../src/menus/library.ts';
+import { homeSortMenu, libraryBackgroundMenu, songMenu, type LibraryMenuHost } from '../src/menus/library.ts';
 import { parseTagInput, type SongEntry } from '../src/library/library.ts';
 import { editCommandFor } from '../src/editor/keys.ts';
 import {
@@ -97,8 +97,8 @@ function host(over: Partial<LibraryMenuHost> = {}): LibraryMenuHost & { calls: s
     shortcuts: () => void calls.push('shortcuts'),
     startRename: (e) => void calls.push(`rename ${e.id}`),
     removeSong: (e) => void calls.push(`remove ${e.id}`),
-    makeShared: (e) => void calls.push(`share-online ${e.id}`),
-    invite: (e) => void calls.push(`invite ${e.id}`),
+    openShare: (e) => void calls.push(`share ${e.id}`),
+    copyInvite: (e) => void calls.push(`copy-invite ${e.id}`),
     canInvite: () => true,
     copyShared: (e) => void calls.push(`copy-shared ${e.id}`),
     leave: (e) => void calls.push(`leave ${e.id}`),
@@ -144,7 +144,6 @@ const full = (over: Partial<LibraryMenuHost> = {}) =>
     key: (a) => bindingLabel(DEFAULT_SHORTCUTS[a]),
     songInfo: () => {},
     tracksAndTuning: () => {},
-    openShare: () => {},
     openExport: () => {},
     showHistory: () => {},
     copyOwn: () => {},
@@ -167,7 +166,7 @@ describe('library menus', () => {
       'Tracks and tuning',
       'History [Ctrl+Shift+H]',
       '-',
-      'Share >',
+      'Share',
       'Export [Ctrl+Shift+E]',
       'Make a copy',
       'Show in folder',
@@ -178,13 +177,12 @@ describe('library menus', () => {
       'Remove from library',
     ]);
     evenIcons(items);
-    const share = items.find((i) => i.kind === 'submenu');
-    expect(share?.kind === 'submenu' && lines(share.items)).toEqual(['With your band', 'As a file']);
+    run(items, 'Share');
     run(items, 'Rename');
     run(items, 'Settings');
     run(items, 'Shortcuts');
     run(items, 'Remove from library');
-    expect(h.calls).toEqual(['rename a', 'settings', 'shortcuts', 'remove a']);
+    expect(h.calls).toEqual(['share a', 'rename a', 'settings', 'shortcuts', 'remove a']);
     expect(items.at(-1)).toMatchObject({ danger: true });
   });
 
@@ -199,7 +197,7 @@ describe('library menus', () => {
     expect(lines(tidy(songMenu(full({ reveal: undefined }), entry({ format: 'gp' }))))).toEqual([
       'Rename',
       '-',
-      'Share >',
+      'Share',
       'Export [Ctrl+Shift+E]',
       '-',
       'Settings',
@@ -207,13 +205,22 @@ describe('library menus', () => {
       '-',
       'Remove from library',
     ]);
-    expect(labels(songMenu(host(), entry({ format: 'gp' })))).toEqual(['Rename', 'Settings', 'Shortcuts', 'Remove from library']);
+    expect(labels(songMenu(host(), entry({ format: 'gp' })))).toEqual(['Rename', 'Share', 'Settings', 'Shortcuts', 'Remove from library']);
   });
 
   test('a demo offers a copy and hiding the demos, never rename or remove', () => {
     const h = full();
     const items = tidy(songMenu(h, entry({ id: 'd', source: 'builtin' })));
-    expect(lines(items)).toEqual(['Export [Ctrl+Shift+E]', 'Make a copy', '-', 'Settings', 'Shortcuts [F1]', '-', 'Hide demo songs']);
+    expect(lines(items)).toEqual([
+      'Share',
+      'Export [Ctrl+Shift+E]',
+      'Make a copy',
+      '-',
+      'Settings',
+      'Shortcuts [F1]',
+      '-',
+      'Hide demo songs',
+    ]);
     evenIcons(items);
     run(items, 'Hide demo songs');
     expect(h.calls).toEqual(['examples false']);
@@ -228,6 +235,7 @@ describe('library menus', () => {
       'Tracks and tuning',
       'History [Ctrl+Shift+H]',
       '-',
+      'Share',
       'Copy invite link',
       'Export [Ctrl+Shift+E]',
       'Make a copy',
@@ -238,36 +246,26 @@ describe('library menus', () => {
       'Leave shared song >',
     ]);
     evenIcons(items);
+    run(items, 'Copy invite link');
     run(items, 'Make a copy');
     const leave = items.at(-1)!;
     run(leave.kind === 'submenu' ? leave.items : [], 'Leave the band (2 songs)');
-    expect(h.calls).toEqual(['copy-shared s', 'leave s']);
+    expect(h.calls).toEqual(['copy-invite s', 'copy-shared s', 'leave s']);
   });
 
   test('no invite link where the server wouldn’t make one', () => {
     const band = entry({ id: 's', source: 'shared' });
     expect(labels(songMenu(host(), band))).toContain('Copy invite link');
     expect(labels(songMenu(host({ canInvite: () => false }), band))).not.toContain('Copy invite link');
-    expect(shareMenu(host({ canInvite: () => false }), band)[0]).toMatchObject({ disabled: expect.any(String) });
   });
 
-  test('every song can be exported: own songs of any format, demos and shared songs', () => {
+  test('every song has Share and Export: own songs of any format, demos and shared songs', () => {
     const h = host({ openExport: (e) => void h.calls.push(`export ${e.id}`) });
     const songs = [entry({ id: 'own' }), entry({ id: 'gp', format: 'gp' }), entry({ id: 'demo', source: 'builtin' }), entry({ id: 'shared', source: 'shared' })]; // prettier-ignore
     for (const e of songs) run(songMenu(h, e), 'Export');
-    expect(h.calls).toEqual(['export own', 'export gp', 'export demo', 'export shared']);
-  });
-
-  test('Share: with the band, as a file, for another app; one that can’t be used says what to do first', () => {
-    const h = host({ openShare: () => {}, openExport: () => {} });
-    const ways = (e: SongEntry) => shareMenu(h, e).map((i) => (i.kind === 'action' ? [i.label, i.disabled ?? 'yes'] : []));
-    expect(ways(entry({}))).toEqual([['With your band', 'yes'], ['As a file', 'yes'], ['For another app', 'yes']]); // prettier-ignore
-    expect(ways(entry({ source: 'shared' }))).toEqual([['With your band', 'yes'], ['As a file', 'make a copy first'], ['For another app', 'yes']]); // prettier-ignore
-    expect(ways(entry({ source: 'builtin' }))).toEqual([['With your band', 'make a copy first'], ['As a file', 'make a copy first'], ['For another app', 'yes']]); // prettier-ignore
-    expect(ways(entry({ format: 'gp' }))).toEqual([['With your band', 'edit it once first'], ['As a file', 'yes'], ['For another app', 'yes']]); // prettier-ignore
-    run(shareMenu(h, entry({ id: 'a' })), 'With your band');
-    run(shareMenu(h, entry({ id: 's', source: 'shared' })), 'With your band');
-    expect(h.calls).toEqual(['share-online a', 'invite s']);
+    expect(h.calls.splice(0)).toEqual(['export own', 'export gp', 'export demo', 'export shared']);
+    for (const e of songs) run(songMenu(h, e), 'Share');
+    expect(h.calls).toEqual(['share own', 'share gp', 'share demo', 'share shared']);
   });
 
   test('background menu: import, optional new song, sort radios, example toggle', () => {
@@ -296,15 +294,14 @@ describe('library menus', () => {
     const h = host({ sort: 'practiced' });
     expect(labels(homeSortMenu(h))).toEqual(['Newest', 'Last played', 'Title', 'Key', 'Tempo', 'Level', 'Show demo songs']);
     run(homeSortMenu(h), 'Tempo');
-    const band = bandMenu({ makeShared: h.makeShared, join: () => void h.calls.push('join') }, entry({ id: 'a', title: 'Undertow' }));
+    const band = bandMenu({ makeShared: h.openShare, join: () => void h.calls.push('join') }, entry({ id: 'a', title: 'Undertow' }));
     expect(labels(band)).toEqual(['Start a band with Undertow', 'Join with a link']);
     run(band, 'Start a band with Undertow');
     run(band, 'Join with a link');
-    expect(h.calls).toEqual(['sort tempo', 'share-online a', 'join']);
-    const [start] = bandMenu({ makeShared: h.makeShared, join: () => {} }, undefined);
+    expect(h.calls).toEqual(['sort tempo', 'share a', 'join']);
+    const [start] = bandMenu({ makeShared: h.openShare, join: () => {} }, undefined);
     expect(start?.kind === 'action' && start.disabled).toBe('write or import a song first');
     evenIcons(band);
-    evenIcons(shareMenu(full(), entry({})));
   });
 });
 

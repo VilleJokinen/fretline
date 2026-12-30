@@ -293,12 +293,10 @@
 <Lazy when={app.newSongOpen} keep soon undo={() => (app.newSongOpen = false)} load={onDemand.newSongDialog} props={{ app }} />
 <Lazy when={!!app.waitingFor && app.shared.state === 'connecting'} soon waits undo={() => (app.waitingFor = null)} load={onDemand.waitWindow} props={{ app }} />
 <Lazy when={app.historyOpen} keep undo={() => (app.historyOpen = false)} load={() => import('./components/HistoryDialog.svelte')} props={{ app }} />
-<Lazy when={!!app.upgradeFor} keep soon undo={() => (app.upgradeFor = null)} load={onDemand.upgradeDialog} props={{ app }} />
-<Lazy when={!!app.shareEntry} keep soon undo={() => (app.shareEntry = null)} load={onDemand.shareDialog} props={{ app }} />
+<Lazy when={!!app.upgradeFor} keep soon undo={() => (app.upgradeFor = null)} load={onDemand.proWindow} props={{ app }} />
+<Lazy when={!!app.share} keep soon undo={() => (app.share = null)} load={onDemand.shareWindow} props={{ app }} />
 <Lazy when={!!app.tagsEntry} keep soon undo={() => (app.tagsEntry = null)} load={onDemand.tagsDialog} props={{ app, entry: app.tagsEntry, onClose: () => (app.tagsEntry = null) }} />
-<Lazy when={!!app.exportEntry} keep undo={() => (app.exportEntry = null)} load={() => import('./components/ExportDialog.svelte')} props={{ app }} />
-<Lazy when={app.shared.shareOpen || app.shared.joinOpen} keep undo={() => (app.shared.shareOpen = app.shared.joinOpen = false)} load={() => import('./components/SharedDialogs.svelte')} props={{ app }} />
-<Lazy when={!!app.shared.startEntry} keep undo={() => (app.shared.startEntry = null)} load={() => import('./components/StartBandDialog.svelte')} props={{ app }} />
+<Lazy when={app.shared.joinOpen} keep undo={() => (app.shared.joinOpen = false)} load={() => import('./components/JoinDialog.svelte')} props={{ app }} />
 <Lazy when={app.trackSetupOpen} keep undo={() => (app.trackSetupOpen = false)} load={() => import('./components/TrackSetupDialog.svelte')} props={{ app }} />
 <Lazy when={app.songInfoOpen} keep undo={() => (app.songInfoOpen = false)} load={() => import('./components/SongInfoDialog.svelte')} props={{ app }} />
 <Lazy when={app.harmonizeOpen} keep undo={() => (app.harmonizeOpen = false)} load={() => import('./components/HarmonizeDialog.svelte')} props={{ app }} />

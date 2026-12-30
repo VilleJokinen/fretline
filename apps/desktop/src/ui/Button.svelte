@@ -77,6 +77,9 @@
   }
   .words > span {
     grid-area: 1 / 1;
+  }
+  /* "Exporting 40 %". Not the other word: equal widths leave a gap around its commas. */
+  .words > span + span {
     font-variant-numeric: tabular-nums;
   }
   .away {

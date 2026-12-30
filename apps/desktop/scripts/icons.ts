@@ -32,6 +32,7 @@ const PHOSPHOR: Record<'regular' | 'toggles' | 'fill' | 'bold' | 'line', string[
     'download-simple',
     'export',
     'eye-slash',
+    'file-arrow-down',
     'file-arrow-up',
     'file-audio',
     'folder-open',
