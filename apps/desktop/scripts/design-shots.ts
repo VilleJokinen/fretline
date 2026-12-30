@@ -16,6 +16,7 @@
  *   06-08  Play, Edit, Tracks, song list, a window (Share) and Settings: in light, at 1024 x 640, at 375 x 812
  *          (a phone has no Edit, so the picture shows what the app says, and no Tracks, so it shows the takes)
  *   06b    the player's menus, the pop-ups of the dock and the search with something typed
+ *   02, 06-08 focus, strip, highway, fretboard: the player's views, also with the question, the count-in, a take and string colours
  *   05b    the pages: Home, All songs, a band and a first visit, and one notice in a song
  *   08b    Edit's toolbar, dock and saved state, on each kind of track and in each size
  *   09     the band
@@ -28,8 +29,8 @@
  * The build knows no sync server, so 04-dialogs-join, 04-dialogs-startband and 05-settings-account show what a
  * build without one shows. Only the 09 pictures use a server, the local one.
  *
- * Two runs on one computer give the same files, byte for byte, except 03-own-tracks-recording and -countin, which are taken
- * while a take is being recorded. The 09 pictures say "just now" only when the computer's clock is past
+ * Two runs on one computer give the same files, byte for byte, except those named -recording and -countin, which are taken
+ * while a take is being recorded or the count-in is heard. The 09 pictures say "just now" only when the computer's clock is past
  * 23 December 2026, the date the app is shown.
  */
 import type { Browser, BrowserContextOptions, Page } from 'playwright';
@@ -163,12 +164,12 @@ add('07-small-target', then(target, { options: SMALL }));
 add('07-small-ask', then(ask, { options: SMALL }));
 add('07-small-recording', then(record, { options: SMALL, noTakes: true }), { moving: true });
 /** The looped song with `code` run on it, and `ms` for what that loads. */
-const looped = (code: string, ms = 0) =>
+const looped = (code: string, ms = 0, v?: Visit) =>
   then(async (page) => {
     await loop(page);
     await app(page, code);
     await page.waitForTimeout(ms);
-  });
+  }, v);
 add('02-play-strip', looped("a.setView('horizontal');"));
 add('02-play-highway', looped("a.setView('highway');", 1000));
 add('02-play-fretboard', looped('a.updateSettings((s) => { s.display.fretboard = true; });'));
@@ -189,6 +190,68 @@ for (const [name, code] of panels) {
   add(`08-phone-${name}`, then(open, { options: PHONE }));
 }
 add('02-play-practice', looped('a.togglePracticeMode();'));
+
+/** Focus as in its target: the loop plays in a verse, on the second beat, with `more` on top. */
+const focus =
+  (more = '', view = 'page') =>
+  async (page: Page) => {
+    await target(page);
+    await app(page, `a.playing = false; a.passCount = 3; a.setView('${view}'); a.togglePracticeMode();`);
+    await page.waitForTimeout(1000);
+    await app(page, `${more} a.playing = true;`);
+  };
+const ASKING = 'a.awaitingGrade = true;';
+/** A bar of count-in before the loop, on its way. */
+async function countingIn(page: Page): Promise<void> {
+  await focus()(page);
+  await app(page, 'a.playing = false; a.settings.practice.countIn = false; a.toggleCountIn(); a.playPause();');
+  await until(page, 'a.player.countingIn');
+  await page.locator('.count').waitFor();
+}
+/** The target's view control has the strip; the fretboard is under its line. */
+const strip =
+  (more = '') =>
+  async (page: Page) => {
+    await target(page);
+    await app(page, `a.playing = false; a.setView('horizontal'); ${more}`);
+    await page.waitForTimeout(1000);
+    await app(page, 'a.playing = true;');
+  };
+const FRETBOARD = 'a.updateSettings((s) => { s.display.fretboard = true; });';
+const COLOURS = 'a.updateSettings((s) => { s.display.tabStringColors = true; });';
+const players: [string, (page: Page) => Promise<void>][] = [
+  ['focus', focus()],
+  ['focus-ask', focus(ASKING)],
+  ['focus-highway', focus('', 'highway')],
+  ['strip-fretboard', strip(FRETBOARD)],
+  [
+    'fretboard-on',
+    (page) =>
+      target(page)
+        .then(() => app(page, FRETBOARD))
+        .then(() => page.waitForTimeout(800)),
+  ],
+];
+for (const [name, open] of players) {
+  add(`02-play-${name}`, then(open));
+  add(`06-light-${name}`, then(open, { options: LIGHT }));
+  add(`07-small-${name}`, then(open, { options: SMALL }));
+  if (name.startsWith('focus')) add(`08-phone-${name}`, then(open, { options: PHONE }));
+}
+add('02-play-focus-countin', then(countingIn), { moving: true });
+add('02-play-focus-recording', then((page) => record(page).then(() => app(page, 'a.togglePracticeMode();')).then(() => page.waitForTimeout(800)), { noTakes: true }), { moving: true }); // prettier-ignore
+add('06-light-strip', then(strip(), { options: LIGHT }));
+add('07-small-strip', then(strip(), { options: SMALL }));
+add('06-light-highway', looped("a.setView('highway');", 1000, { options: LIGHT }));
+add('07-small-highway', looped("a.setView('highway');", 1000, { options: SMALL }));
+add(
+  '02-play-fretboard-colours',
+  then((page) => strip(FRETBOARD + COLOURS)(page)),
+);
+add(
+  '06-light-fretboard-colours',
+  then((page) => strip(FRETBOARD + COLOURS)(page), { options: LIGHT }),
+);
 
 /** Edit on the guitar, three notes in. */
 async function edit(page: Page): Promise<void> {

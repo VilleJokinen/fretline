@@ -34,7 +34,7 @@ Claude (Desktop / Code) ──MCP──▶ fretline-mcp ──files──▶ Fre
 - Loops never turn on by themselves: dragging across bars or clicking a section only picks it, and the Loop button (**L**, or **Loop <section>** in the palette) turns looping on. The speed trainer needs a loop that's already on.
 - Grade each loop pass good or bad (**G** / **B**).
 - Progress per song (**S**), a target BPM per song, and an optional daily minutes goal with a streak.
-- Focus (**F11**) fills the screen with the score and only the controls.
+- Focus (**F11**) fills the screen with the part, the beat and the tab, large enough to read with the guitar in your hands.
 
 **Sounds**
 
