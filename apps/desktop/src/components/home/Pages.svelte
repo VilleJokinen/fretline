@@ -8,7 +8,7 @@
   import Plus from '../../ui/icons/Plus.svelte';
   import UserPlus from '../../ui/icons/UserPlus.svelte';
   import Lazy from '../Lazy.svelte';
-  import { bandPage, navSheet, notices } from '../onDemand.ts';
+  import { bandPage, navSheet, notices, settingsPage } from '../onDemand.ts';
   import AllSongs, { search } from './AllSongs.svelte';
   import Home from './Home.svelte';
   import PageHead from './PageHead.svelte';
@@ -20,7 +20,7 @@
   $effect(() => {
     if (!phone) menuOpen = false;
   });
-  const title = $derived(app.band?.name ?? (app.page === 'songs' ? 'All songs' : 'Home'));
+  const title = $derived(app.band?.name ?? { home: 'Home', songs: 'All songs', band: 'Band', settings: 'Settings' }[app.page]);
   // The band was left, or its last song went.
   $effect(() => {
     if (app.page === 'band' && !app.band) app.go('home');
@@ -32,6 +32,7 @@
   );
 </script>
 
+{#snippet none()}{/snippet}
 {#snippet find()}{@render search(app)}{/snippet}
 {#snippet band()}
   {#if app.band && app.shared.mayInvite(app.band)}
@@ -48,13 +49,15 @@
     tabindex="-1"
     aria-labelledby="page-name"
     data-scrolls
-    use:contextMenu={{ state: app.contextMenu, label: 'Songs', items: () => (m) => m.libraryBackgroundMenu(m.libraryMenuHost(app, () => {}, app.page === 'home')) }}
+    use:contextMenu={{ state: app.contextMenu, label: 'Songs', items: () => app.page === 'settings' ? null : (m) => m.libraryBackgroundMenu(m.libraryMenuHost(app, () => {}, app.page === 'home')) }}
   >
     <div class="inner">
-      <PageHead {app} {title} {phone} onmenu={() => (menuOpen = true)} find={app.page === 'songs' ? find : undefined} buttons={app.band ? band : undefined} />
+      <PageHead {app} {title} {phone} onmenu={() => (menuOpen = true)} find={app.page === 'songs' ? find : undefined} buttons={app.band ? band : app.page === 'settings' ? none : undefined} />
       <Lazy when later load={notices} props={{ app }} />
       {#if app.band}
         <Lazy when soon load={bandPage} props={{ app, band: app.band, asked, onask: (what) => (asked = what) }} />
+      {:else if app.page === 'settings'}
+        <Lazy when undo={() => (app.settingsOpen = false)} load={settingsPage} props={{ app }} />
       {:else if app.page === 'songs'}<AllSongs {app} />{:else}<Home {app} />{/if}
     </div>
   </main>

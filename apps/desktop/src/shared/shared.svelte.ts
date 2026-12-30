@@ -1296,6 +1296,13 @@ export class SharedSongs {
     }
   }
 
+  /** The open links of a band this user owns, for Settings; with `revoke`, without that one. Throws when the server can't be asked. */
+  async linksOf(s: SharedSong, revoke?: string): Promise<OpenInvite[]> {
+    if (!revoke) return listInvites(s);
+    this.links.delete(s.room);
+    return revokeInvite(s, revoke);
+  }
+
   /** The owner hands the room (all its songs) to another member, and becomes an editor. */
   async transfer(memberId: string): Promise<boolean> {
     const s = this.target;

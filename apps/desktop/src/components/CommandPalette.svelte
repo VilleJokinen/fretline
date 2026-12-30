@@ -14,6 +14,7 @@
   import Tag from '../ui/Tag.svelte';
   import Window from '../ui/Window.svelte';
   import { shapeOf } from './home/shape.ts';
+  import { SECTIONS, type SettingsLink } from './settings/sections.ts';
 
   let { app }: { app: App } = $props();
   let win: Window;
@@ -57,11 +58,8 @@
     }
     const more = (when: unknown, icon: MenuIcon, label: string, run: () => void, also: string | undefined = OLD_WORDS[label as keyof typeof OLD_WORDS]) =>
       void (when && out.push({ kind: 'do', id: label, icon, label, run, also }));
-    const settings = (page: typeof app.settingsPage) => () => {
-      app.settingsPage = page;
-      app.settingsOpen = true;
-    };
-    more(true, 'tempo', 'Change the click volume', settings('audio'));
+    const settings = (page: SettingsLink) => () => app.openSettings(page);
+    more(true, 'tempo', 'Change the click volume', settings('sound'));
     more(app.updater, 'backup', 'Check for updates', () => void app.checkForUpdates(true));
     more(inSong && app.settings.display.fretboard, 'fretboard', 'Lowest string at the top', () => app.updateSettings((s) => (s.display.fretboardFlip = !s.display.fretboardFlip)));
     const own = inSong && app.canEditSongs && !app.smallScreen && app.current?.format === 'json' && app.current.source !== 'builtin';
@@ -71,7 +69,7 @@
       const rec = app.rec;
       more(true, 'offset', 'Line up with the tab', () => withTake((track, id) => void rec.autoAlign(track, id)));
       // Off until it is turned on in Settings, so that is where it leads then.
-      more(true, 'tab', 'Write it as tab', rec.transcribeEnabled ? () => withTake((track, id) => void rec.transcribe(track, id)) : settings(null));
+      more(true, 'tab', 'Write it as tab', rec.transcribeEnabled ? () => withTake((track, id) => void rec.transcribe(track, id)) : settings('advanced'));
       more(app.backing?.available, 'waveform', 'Import audio', () => app.importAudio());
       more(true, 'waveform', 'Recording input', () => app.openRecording('input'));
       more(true, 'guitar', 'Tuner', () => app.openRecording('tune'));
@@ -80,6 +78,7 @@
     }
     more(own, 'info', 'Change the song info', () => void app.openSongWindow('info'), 'title artist tempo');
     more(true, 'settings', 'Settings', () => (app.settingsOpen = true), 'preferences options');
+    for (const s of SECTIONS) more(true, 'settings', `Settings: ${s.name}`, settings(s.id), s.also);
     more(true, 'note', 'Send feedback', () => app.openHelp('feedback'));
     more(true, 'info', 'Report a problem', () => app.openHelp(null), 'bug');
     return out;

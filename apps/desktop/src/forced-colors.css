@@ -48,13 +48,14 @@
   .note[role],
   .notice-line,
   .card,
-  .sound,
   .option,
+  .theme,
+  .picture,
+  .settings .ask,
   .takes,
   .chip,
   .speed[role='group'],
   .acts .draft,
-  .warn-note,
   .warn-box,
   .signin,
   .problem,
@@ -75,7 +76,7 @@
 
   /* On, or the chosen one of several. */
   button.on:not(.loop),
-  button[aria-pressed='true']:not(.loop),
+  button[aria-pressed='true']:not(.loop, .theme),
   button[aria-checked='true'],
   [role='tab'][aria-selected='true'],
   [role='option'][aria-selected='true'],
@@ -93,7 +94,7 @@
       button.on,
       button[aria-current],
       button[aria-checked='true'],
-      button[aria-pressed='true'],
+      button[aria-pressed='true']:not(.theme),
       [role='tab'][aria-selected='true'],
       [role='option'][aria-selected='true']
     )
@@ -102,7 +103,10 @@
     border-color: currentColor !important;
     color: inherit !important;
   }
-  .sound.on,
+  .settings-window .settings > nav {
+    border-right: 1px solid CanvasText;
+  }
+  .theme[aria-pressed='true'],
   .option.on {
     border-color: Highlight !important;
     outline: 1px solid Highlight;
@@ -206,6 +210,7 @@
   .song-part,
   button.loop.on,
   .swatch,
+  .picture,
   .note-mark,
   .dot[style*='background'] {
     forced-color-adjust: none;

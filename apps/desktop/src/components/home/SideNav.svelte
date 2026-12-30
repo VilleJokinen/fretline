@@ -7,6 +7,7 @@
   import { partVar } from '../../theme/partColor.ts';
   import { menuButton } from '../../menus/contextMenu.svelte.ts';
   import { bandMenu } from '../../menus/band.ts';
+  import { helpMenu } from '../../menus/help.ts';
   import GearSix from '../../ui/icons/GearSix.svelte';
   import House from '../../ui/icons/House.svelte';
   import MusicNotes from '../../ui/icons/MusicNotes.svelte';
@@ -65,8 +66,24 @@
     <button class="ghost" {@attach menuButton(app.contextMenu, 'Start or join a band', bandItems)}><Plus size={17} /><span>Start or join a band</span></button>
   {/if}
   <span class="gap"></span>
-  <button class="ghost" onclick={pick(() => (app.settingsOpen = true))}><GearSix size={19} /><span>Settings</span></button>
-  <button class="ghost" onclick={pick(() => app.openHelp())}><Question size={19} /><span>Help</span></button>
+  <button
+    class="ghost"
+    class:here={app.page === 'settings'}
+    aria-current={app.page === 'settings' ? 'page' : undefined}
+    onclick={pick(() => (app.settingsOpen = true))}><GearSix size={19} on={app.page === 'settings'} /><span>Settings</span></button
+  >
+  {#if onpick}
+    <h2 id="sheet-help">Help</h2>
+    <div class="bands" role="group" aria-labelledby="sheet-help">
+      {#each helpMenu(app) as item, i (i)}
+        {#if item.kind === 'action'}
+          <button class="ghost" onclick={pick(() => item.run())}><Question size={19} /><span>{item.label}</span></button>
+        {/if}
+      {/each}
+    </div>
+  {:else}
+    <button class="ghost" {@attach menuButton(app.contextMenu, 'Help', () => helpMenu(app))}><Question size={19} /><span>Help</span></button>
+  {/if}
 </nav>
 
 <style>

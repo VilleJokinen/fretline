@@ -14,13 +14,12 @@
   function close() {
     app.upgradeFor = null;
   }
-  /** Signed in: straight to checkout, with Settings → Account open behind it to show the new plan. Else sign in first. */
+  /** Signed in: straight to checkout, with Settings → Account and plan open behind it to show the new plan. Else sign in first. */
   function getPro() {
     const id = app.account.accountId;
     app.upgradeFor = null;
     if (id) void app.account.openPage(checkoutUrl('pro', id));
-    app.settingsPage = 'account';
-    app.settingsOpen = true;
+    app.openSettings('account');
   }
 </script>
 

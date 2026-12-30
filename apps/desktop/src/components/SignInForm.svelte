@@ -1,6 +1,6 @@
 <!--
-  Signing in with an emailed code, inside another dialog (Start a band, Join): the same account flow
-  as Settings → Account (docs/28), without leaving what you were doing.
+  Signing in with an emailed code, inside another window (Start a band, Join): the same account flow
+  as everywhere (docs/28), without leaving what you were doing. Settings → Account and plan has it too.
 -->
 <script lang="ts">
   import { focusNextStep } from '../platform/focus.ts';
@@ -15,7 +15,7 @@
 <div class="signin">
   <p class="why">{why}</p>
   {#if !account.hasServer}
-    <p class="why">Accounts need a sync server. Set one in Settings → Sharing.</p>
+    <p class="why">Accounts need a sync server. Set one in Settings → Advanced.</p>
   {:else if account.step === 'email'}
     <form
       onsubmit={(e) => {
@@ -31,7 +31,7 @@
     <form
       onsubmit={async (e) => {
         e.preventDefault();
-        const dialog = (e.currentTarget as HTMLElement).closest('dialog');
+        const dialog = (e.currentTarget as HTMLElement).closest<HTMLElement>('dialog, main');
         if (!(await account.verify(code))) return;
         code = '';
         await focusNextStep(dialog);

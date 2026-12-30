@@ -1,4 +1,4 @@
-<!-- The recording window's first part: what is recorded from, how loud it is, and what the next take does. -->
+<!-- The recording window's first part: what is recorded from, how loud it is, and what the next take does. Settings has it without the take (`next`). -->
 <script lang="ts">
   import type { App } from '../../app.svelte.ts';
   import { CLIP } from '../../recording/inputTest.ts';
@@ -9,7 +9,7 @@
   import { dbOf, dbText, inputName, share } from './level.ts';
   import LevelMeter from './LevelMeter.svelte';
 
-  let { app, rec }: { app: App; rec: RecordSession } = $props();
+  let { app, rec, next = true }: { app: App; rec: RecordSession; next?: boolean } = $props();
 
   const busy = $derived(rec.status !== 'idle');
   const saved = $derived(app.settings.recording);
@@ -92,6 +92,7 @@
   </div>
 </section>
 
+{#if next}
 <section class="next">
   <h3>The next take</h3>
   <Select label="Track" value={String(rec.armed)} disabled={busy} onchange={(to) => (rec.armed = Number(to))}>
@@ -114,6 +115,7 @@
   </p>
   {#if !busy && rec.blocker && rec.blocker !== rec.inputError}<p class="warn">{rec.blocker}</p>{/if}
 </section>
+{/if}
 
 <style>
   section {

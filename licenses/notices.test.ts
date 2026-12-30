@@ -116,6 +116,6 @@ describe('the notices files', () => {
 
   test('the copyright line matches in the generator, the About screen and the README', () => {
     expect(readFileSync(join(ROOT, 'README.md'), 'utf8')).toContain(COPYRIGHT);
-    expect(readFileSync(join(ROOT, 'apps/desktop/src/components/AboutSection.svelte'), 'utf8')).toContain(`COPYRIGHT = '${COPYRIGHT}'`);
+    expect(readFileSync(join(ROOT, 'apps/desktop/src/components/settings/About.svelte'), 'utf8')).toContain(`COPYRIGHT = '${COPYRIGHT}'`);
   });
 });

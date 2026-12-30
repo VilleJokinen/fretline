@@ -175,8 +175,9 @@
 
 <a class="skip" href={behind ? '#page' : '#score'} onclick={(e) => { e.preventDefault(); focusScore(); }}>{behind ? 'Skip to the page' : 'Skip to score'}</a>
 {#if app.page !== 'home'}
-  <!-- For a phone's Back (platform/backCloses.ts): from All songs, also from a song opened there, it goes to Home. -->
-  <button hidden data-layer="click" aria-label="Home" onclick={() => app.go('home')}></button>
+  <!-- For a phone's Back (platform/backCloses.ts): from All songs, also from a song opened there, it goes to Home, and from
+       Settings to the page before. -->
+  <button hidden data-layer="click" aria-label="Back" onclick={() => (app.page === 'settings' ? (app.settingsOpen = false) : app.go('home'))}></button>
 {/if}
 {#if behind}<Pages {app} {phone} />{/if}
 <div
@@ -288,7 +289,7 @@
 {/if}
 <Lazy when={!!app.recordingPart} keep undo={() => (app.recordingPart = null)} load={onDemand.recordingWindow} props={{ app }} />
 <Lazy when={!!app.leavingTo} keep soon undo={() => (app.leavingTo = null)} load={onDemand.stopRecording} props={{ app }} />
-<Lazy when={app.settingsOpen} keep undo={() => (app.settingsOpen = false)} load={() => import('./components/SettingsDialog.svelte')} props={{ app }} />
+<Lazy when={app.settingsWindow} keep undo={() => (app.settingsWindow = false)} load={onDemand.settingsWindow} props={{ app }} />
 <Lazy when={app.newSongOpen} keep soon undo={() => (app.newSongOpen = false)} load={onDemand.newSongDialog} props={{ app }} />
 <Lazy when={!!app.waitingFor && app.shared.state === 'connecting'} soon waits undo={() => (app.waitingFor = null)} load={onDemand.waitWindow} props={{ app }} />
 <Lazy when={app.historyOpen} keep undo={() => (app.historyOpen = false)} load={() => import('./components/HistoryDialog.svelte')} props={{ app }} />

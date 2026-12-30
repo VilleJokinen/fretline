@@ -174,6 +174,7 @@ import { DEMO_CANT, isProblem } from './recording/messages.ts';
 import { RecordSession } from './recording/session.svelte.ts';
 import type { BackingBackend } from './backing/backend.ts';
 import type { TracksView } from './components/tracks/tracks.svelte.ts';
+import type { SettingsLink } from './components/settings/sections.ts';
 import { newCrashSinceLastRun } from './support/diagnostics.ts';
 import { BackingSession } from './backing/session.svelte.ts';
 import { keepTakes, parseTakes, removeTake, serializeTakes, takeBytes, trackKey, type Take, type TakesFile } from './recording/takes.ts';
@@ -195,7 +196,7 @@ export interface ShareTrack {
 }
 
 /** Where the user is (docs/07#places): on a page, or in the open song. */
-export type Page = 'home' | 'songs' | 'band';
+export type Page = 'home' | 'songs' | 'band' | 'settings';
 export type Place = Page | 'song';
 
 /** Which songs All songs lists: every song, the user's own, the demos, or a band's (its room). */
@@ -437,11 +438,12 @@ export class App {
   }
   /** What fits a view, as far as it can be told before it is drawn (ScoreView). */
   fitFor: ((view: ViewMode) => number) | null = null;
-  settingsOpen = $state(false);
-  /** A Settings page to show the next time Settings opens (e.g. from a toast's button). */
-  settingsPage = $state<'audio' | 'claude' | 'account' | 'help' | 'backup' | 'practice' | null>(null);
-  /** The form on Settings → Help to start in the next time it shows. */
-  helpPart = $state<'feedback' | null>(null);
+  /** The section of Settings to show next, which Settings takes from here (components/settings/view.svelte.ts). */
+  settingsPage = $state<SettingsLink | null>(null);
+  /** Settings lies over the open song, as a window. */
+  settingsWindow = $state(false);
+  /** The page Settings was opened from: Back goes there, and so does what leaves the song that was opened from Settings. */
+  private beforeSettings: Page = 'home';
   helpOpen = $state(false);
   paletteOpen = $state(false);
   /** Typed after Ctrl+K while the command palette was still loading: it starts with it. */
@@ -675,6 +677,23 @@ export class App {
 
   // ── Places (docs/07#places) ────────────────────────────────────────────
 
+  /** Settings is open: a page beside the others, and over a song a window. */
+  get settingsOpen(): boolean {
+    return this.settingsWindow || this.place === 'settings';
+  }
+  set settingsOpen(open: boolean) {
+    if (!open) {
+      this.settingsWindow = false;
+      if (this.place === 'settings') this.go(this.beforeSettings);
+    } else if (this.place === 'song') this.settingsWindow = true;
+    else this.go('settings');
+  }
+  /** Settings, at this section. From a window: close that one first, there is only one at a time. */
+  openSettings(at: SettingsLink | null = null): void {
+    this.settingsPage = at;
+    this.settingsOpen = true;
+  }
+
   /** Go to a page. A song that is left pauses and stays loaded, as it is. Its recording is stopped first, if the user says so. */
   go(page: Page = this.page): void {
     if (this.place === 'song') {
@@ -697,6 +716,8 @@ export class App {
       if (this.toast && this.toast === this.yieldingToast) this.dismissToast();
     }
     this.toPlay = null;
+    if (page === 'settings' && this.page !== 'settings') this.beforeSettings = this.page;
+    this.settingsWindow = false;
     // The band may have been left meanwhile.
     this.page = page === 'band' && !this.shared.rooms.some((b) => b.room === this.bandRoom) ? 'home' : page;
     this.place = this.page;
@@ -782,6 +803,7 @@ export class App {
   /** Go to the open song, or to the one that is on its way. */
   showSong(): void {
     if (this.place === 'song') return;
+    if (this.page === 'settings') this.page = this.beforeSettings;
     this.place = 'song';
     if (this.editing && !this.panel) this.showDetails();
     if (this.mode === 'tracks') {
@@ -2776,7 +2798,7 @@ export class App {
     const ed = this.editor;
     if (!ed) return;
     if (!this.settings.display.harmonize) {
-      this.notify('Harmonize is experimental: turn it on in Settings, General, Experimental.');
+      this.notify('Harmonize is experimental: turn it on in Settings → Advanced.');
       return;
     }
     const t = ed.song.tracks.find((x) => x.id === ed.caret.trackId);
@@ -2950,7 +2972,7 @@ export class App {
   }
 
   grade(grade: 'good' | 'bad'): void {
-    if (!this.settings.practice.grading) return this.notify('Grading is off (Settings → Practice).');
+    if (!this.settings.practice.grading) return this.notify('Asking after each pass is off (Settings → Practice).');
     const done = this.recorder.grade(grade);
     if (!done) return this.notify('No loop pass to grade yet.');
     this.gradedVersion++;
@@ -3595,11 +3617,9 @@ export class App {
     this.viewSave?.();
   }
 
-  /** Settings → Help: Report a problem, or the feedback form (docs/30). */
+  /** Settings → About and updates: Report a problem, or the feedback form (docs/30). */
   openHelp(part: 'feedback' | null = null): void {
-    this.helpPart = part;
-    this.settingsPage = 'help';
-    this.settingsOpen = true;
+    this.openSettings(part ? 'about/feedback' : 'about/report');
   }
 
   /**
@@ -3627,10 +3647,7 @@ export class App {
       this.store.set('claudeOutdatedWarned', key);
       this.notify(outdatedAdvice(c, info.appVersion), {
         label: 'Open Settings',
-        run: () => {
-          this.settingsPage = 'claude';
-          this.settingsOpen = true;
-        },
+        run: () => this.openSettings('claude'),
       });
     } catch (e) {
       console.error('checking the Claude connection version failed', e);
@@ -3866,8 +3883,7 @@ export class App {
         return;
       case 'newSong':
         if (this.smallScreen) return this.notify(SMALL_SCREEN_EDIT);
-        if (!this.settings.display.tabEditor)
-          return this.notify('Turn on the tab editor in Settings → General → Editor to write new songs.');
+        if (!this.settings.display.tabEditor) return this.notify('Turn on the tab editor in Settings → Advanced to write new songs.');
         this.newSongOpen = true;
         return;
     }

@@ -1,6 +1,8 @@
 <script lang="ts">
   import { extensionAdvice, MANUAL_INSTALL, type ClaudeBridge, type ExtensionResult } from '../runtime/connect.ts';
 
+  import Button from '../ui/Button.svelte';
+
   /** Shown after "Install in Claude Desktop": what happened, plus the saved file for a manual install. */
   let { result, claude }: { result: ExtensionResult; claude: ClaudeBridge } = $props();
   const advice = $derived(extensionAdvice(result));
@@ -28,8 +30,8 @@
   <p class={advice.tone}>{advice.text}</p>
   <p class="sub">Saved to <code>{result.path}</code></p>
   <div class="buttons">
-    <button onclick={reveal}>Show in folder</button>
-    <button onclick={copyPath}>Copy path</button>
+    <Button onclick={reveal}>Show in folder</Button>
+    <Button onclick={copyPath}>Copy path</Button>
   </div>
   {#if result.opened}
     <p class="sub">Still nothing? {MANUAL_INSTALL}</p>
@@ -42,7 +44,7 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
-    font-size: 13px;
+    font-size: 13.5px;
   }
   p {
     margin: 0;

@@ -48,12 +48,7 @@ export function libraryMenuHost(app: App, startRename: (e: SongEntry) => void, h
     settings: () => (app.settingsOpen = true),
     shortcuts: () => (app.helpOpen = true),
     pickFile: () => app.pickFile(),
-    backup: app.backup
-      ? () => {
-          app.settingsPage = 'backup';
-          app.settingsOpen = true;
-        }
-      : undefined,
+    backup: app.backup ? () => app.openSettings('backup') : undefined,
     newSong: app.settings.display.tabEditor ? () => app.run('newSong') : undefined,
     get sort() {
       return home ? app.settings.library.homeSort : app.settings.library.sort;

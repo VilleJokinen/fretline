@@ -30,6 +30,10 @@ export const notices = () => panels().then((m) => ({ default: m.Notices }));
 export const bandPage = () => panels().then((m) => ({ default: m.BandPage }));
 export const recordStrip = () => panels().then((m) => ({ default: m.RecordStrip }));
 
+/** Settings, as a page and as a window over a song: fetched when it is opened. */
+export const settingsPage = () => import('./settings/Settings.svelte');
+export const settingsWindow = () => import('./settings/SettingsWindow.svelte');
+
 export const stageView = () => views().then((m) => ({ default: m.StageView }));
 export const highway = () => views().then((m) => ({ default: m.Highway }));
 

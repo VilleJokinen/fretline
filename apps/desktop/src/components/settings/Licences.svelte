@@ -1,15 +1,10 @@
-<script lang="ts" module>
-  /** Shown in About and README.md; licenses/notices.test.ts keeps them the same as licenses/notices.ts. */
-  export const COPYRIGHT = 'Copyright © 2026 Ville Jokinen';
-</script>
-
+<!-- Settings → About and updates → Licences: the third-party licences of this build (public/licenses/notices.json, written by
+     licenses/notices.ts during the Vite build). -->
 <script lang="ts">
   import { isTauri } from '@tauri-apps/api/core';
-  import { EXPORT_PROMISE } from '../library/exportSong.ts';
-  import { PRODUCT_NAME } from '../product.ts';
+  import { PRODUCT_NAME } from '../../product.ts';
 
-  // Settings → About: copyright, licence, and the third-party licences of this build
-  // (public/licenses/notices.json, written by licenses/notices.ts during the Vite build).
+  import { getLevel } from './view.svelte.ts';
 
   interface Component {
     name: string;
@@ -30,7 +25,6 @@
   }
 
   const BASE = import.meta.env.BASE_URL;
-  const REPO = 'https://github.com/VilleJokinen/fretline';
   const KINDS: [Component['kind'], string][] = [
     ['asset', 'Fonts and sounds'],
     ['model', 'Models'],
@@ -51,6 +45,7 @@
       .catch((e) => (error = `The licence list could not be loaded (${e instanceof Error ? e.message : e}).`));
   });
 
+  const tag = `h${getLevel() + 1}`;
   const key = (c: Component) => `${c.kind}:${c.name}@${c.version ?? ''}`;
   const shown = $derived.by(() => {
     const q = filter.trim().toLowerCase();
@@ -60,25 +55,7 @@
   const groups = $derived(KINDS.map(([kind, name]) => ({ name, items: shown.filter((c) => c.kind === kind) })).filter((g) => g.items.length));
 </script>
 
-<h4>{PRODUCT_NAME}</h4>
-<p class="lead">
-  <span class="strong">{PRODUCT_NAME} {notices?.app.version ?? ''}</span><br />
-  {COPYRIGHT}
-</p>
-<p class="sub">
-  Free software under the GNU General Public License, version 3 or later. Source code:
-  <a href={notices?.app.source ?? REPO} target="_blank" rel="noreferrer">{notices?.app.source ?? REPO}</a>
-</p>
-<p class="sub">
-  Scores are drawn by <a href="https://alphatab.net" target="_blank" rel="noreferrer">alphaTab</a> and played with
-  <a href="https://github.com/spessasus/spessasynth_lib" target="_blank" rel="noreferrer">SpessaSynth</a>.
-</p>
-
-<h4>Your songs are yours</h4>
-<p class="sub">{EXPORT_PROMISE} Open a song’s ⋮ menu in the library and choose Export.</p>
-
-<h4>Licences</h4>
-<p class="sub">
+<p>
   {PRODUCT_NAME} includes the open-source components below. Select one to read its licence.
   {#if isTauri()}
     The same texts are in THIRD_PARTY_NOTICES.txt in the folder {PRODUCT_NAME} is installed in.
@@ -89,11 +66,11 @@
 {#if error}
   <p class="warn">{error}</p>
 {:else if !notices}
-  <p class="sub">Loading…</p>
+  <p>Loading</p>
 {:else}
   <input class="filter" type="search" placeholder="Filter {notices.components.length} components" aria-label="Filter licences" bind:value={filter} />
   {#each groups as g (g.name)}
-    <h5>{g.name} ({g.items.length})</h5>
+    <svelte:element this={tag} class="kind">{g.name} ({g.items.length})</svelte:element>
     <ul>
       {#each g.items as c (key(c))}
         {@const k = key(c)}
@@ -105,8 +82,8 @@
           {#if open === k}
             <div class="detail">
               {#if c.url}<a href={c.url} target="_blank" rel="noreferrer">{c.url}</a>{/if}
-              {#if c.source}<p class="sub">Source code: {c.source}</p>{/if}
-              {#if c.note}<p class="sub">{c.note}</p>{/if}
+              {#if c.source}<p>Source code: {c.source}</p>{/if}
+              {#if c.note}<p>{c.note}</p>{/if}
               {#each [...c.notices, ...c.texts] as i (i)}
                 <pre>{notices.texts[i]}</pre>
               {/each}
@@ -116,80 +93,51 @@
       {/each}
     </ul>
   {:else}
-    <p class="sub">No component matches “{filter}”.</p>
+    <p>No component matches “{filter}”.</p>
   {/each}
 {/if}
 
 <style>
-  h4 {
-    margin: 14px 0 0;
-    font-size: 12.5px;
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--dim);
-  }
-  h4:first-child {
-    margin-top: 0;
-  }
-  h5 {
-    margin: 10px 0 2px;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--dim);
-  }
-  p {
-    margin: 0;
-  }
-  .lead {
-    font-size: 13px;
-    line-height: 1.5;
-  }
-  .strong {
-    font-weight: 600;
-  }
-  .sub {
-    font-size: 12px;
-    color: var(--dim);
-  }
-  .warn {
-    font-size: 12px;
-    color: var(--danger);
+  .kind {
+    margin: 22px 0 2px;
+    font-size: 14px;
+    font-weight: 700;
   }
   a {
     color: var(--ink);
     overflow-wrap: anywhere;
   }
   .filter {
-    margin: 6px 0 2px;
     width: 100%;
+    height: 36px;
+    padding: 0 11px;
   }
   ul {
-    list-style: none;
     margin: 0;
     padding: 0;
+    list-style: none;
   }
   li {
     border-bottom: 1px solid var(--line);
   }
   .item {
     display: flex;
+    align-items: center;
     justify-content: space-between;
     gap: 12px;
     width: 100%;
-    padding: 6px 2px;
+    height: auto;
+    min-height: 40px;
+    padding: 6px 8px;
     background: none;
-    border: none;
-    border-radius: 0;
     text-align: left;
-    font-size: 13px;
-    color: var(--ink);
   }
   .item:hover {
     background: var(--key);
   }
   .name {
     min-width: 0;
+    font-weight: 400;
     overflow-wrap: anywhere;
   }
   .ver {
@@ -198,28 +146,27 @@
   .ver,
   .lic {
     color: var(--dim);
-    font-size: 12px;
+    font-size: 12.5px;
+    font-weight: 400;
   }
   .lic {
-    flex: none;
+    max-width: 50%;
     text-align: right;
   }
   .detail {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    padding: 4px 2px 10px;
-    font-size: 12px;
+    padding: 4px 8px 12px;
+    font-size: 13.5px;
   }
   pre {
-    margin: 0;
     max-height: 260px;
+    margin: 6px 0 0;
+    padding: 9px 12px;
     overflow: auto;
-    padding: 8px 10px;
-    background: var(--frame);
-    font-size: 12px;
+    border-radius: 9px;
+    background: var(--key);
+    font-family: var(--mono);
+    font-size: 12.5px;
     line-height: 1.45;
     white-space: pre-wrap;
-    border-radius: 9px;
   }
 </style>
