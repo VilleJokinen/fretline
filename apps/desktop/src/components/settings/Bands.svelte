@@ -159,5 +159,9 @@
     .name {
       width: 100%;
     }
+    /* Two lines of four. */
+    .swatches {
+      max-width: 190px;
+    }
   }
 </style>

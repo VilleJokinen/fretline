@@ -4,6 +4,7 @@
   backup off.
 -->
 <script lang="ts">
+  import { tick } from 'svelte';
   import { DELETED_KEEP_DAYS } from '../../account/backup.svelte.ts';
   import type { App } from '../../app.svelte.ts';
   import { escapeCancels } from '../../platform/escape.ts';
@@ -15,11 +16,13 @@
   import Row from './Row.svelte';
   import { view } from './view.svelte.ts';
 
-  let { app }: { app: App } = $props();
+  /** `asking`: a question is open here, and the rest of the section can wait. */
+  let { app, asking = $bindable(false) }: { app: App; asking?: boolean } = $props();
   const cloud = $derived(app.cloudBackup);
   const signedIn = $derived(app.account.status === 'signedIn');
 
   let step = $state<'none' | 'ask' | 'delete'>('none');
+  $effect.pre(() => void (asking = step !== 'none'));
   let line = $state<HTMLElement>();
   const toggle = () => line?.querySelector('input')?.focus();
 
@@ -44,9 +47,12 @@
     toggle();
     void cloud.turnOff(deleteCopies);
   }
-  function dismiss() {
+  async function dismiss() {
     step = 'none';
-    toggle();
+    await tick();
+    // Without a plan there is no switch: back to the button that asked.
+    if (line) toggle();
+    else document.querySelector<HTMLElement>('[data-delete-all]')?.focus();
   }
 </script>
 
@@ -74,11 +80,13 @@
         own.
       </p>
     {/if}
-    <div class="acts"><Button onclick={() => view.go('account')}>{signedIn ? 'See Bands' : 'Sign in'}</Button></div>
+    {#if signedIn || app.account.hasServer}
+      <div class="acts"><Button onclick={() => view.go('account')}>{signedIn ? 'See Bands' : 'Sign in'}</Button></div>
+    {/if}
   {/if}
 
   {#if step === 'ask'}
-    <div class="ask" role="group" aria-label="Turn off cloud backup" tabindex="-1" use:focus use:escapeCancels={dismiss}>
+    <div class="ask" role="group" aria-label="Turn off cloud backup" tabindex="-1" use:focus use:escapeCancels={() => void dismiss()}>
       <p>
         <strong>Turn off cloud backup on this device?</strong> Songs you add, change or delete here won't reach the backup any more. What about the copies
         already on the server?
@@ -86,11 +94,11 @@
       <div class="acts">
         <Button kind="main" onclick={() => off(false)}>Turn off, keep copies</Button>
         <Button kind="danger" onclick={() => (step = 'delete')}>Turn off and delete copies</Button>
-        <Button kind="plain" onclick={dismiss}>Cancel</Button>
+        <Button kind="plain" onclick={() => void dismiss()}>Cancel</Button>
       </div>
     </div>
   {:else if step === 'delete'}
-    <div class="ask" role="group" aria-label="Delete all copies" tabindex="-1" use:focus use:escapeCancels={dismiss}>
+    <div class="ask" role="group" aria-label="Delete all copies" tabindex="-1" use:focus use:escapeCancels={() => void dismiss()}>
       <p>
         <strong>Delete {copies} from the backup?</strong> That includes copies from your other devices. Songs on this device stay, and the backup is off here
         from now on.
@@ -101,12 +109,12 @@
       </p>
       <div class="acts">
         <Button kind="danger" onclick={() => off(true)}>Delete {copies}</Button>
-        <Button kind="plain" onclick={dismiss}>Cancel</Button>
+        <Button kind="plain" onclick={() => void dismiss()}>Cancel</Button>
       </div>
     </div>
   {/if}
 
-  {#if cloud.available || cloud.lastBackup || backed.length || others}
+  {#if step === 'none' && (cloud.available || cloud.lastBackup || backed.length || others)}
     <Row
       title={backed.length ? `${songs(backed.length)} backed up` : 'Backed-up songs'}
       sub="{cloud.lastBackup
@@ -114,13 +122,14 @@
         : 'Not backed up from this device yet'}{cloud.quota ? ` · ${size(cloud.used)} of ${size(cloud.quota)} used` : ''}"
       wide
     >
-      {#if running}<Button onclick={() => void cloud.backupNow()} disabled={cloud.busy}>Back up now</Button>{/if}
+      {#if running}
+        <Button onclick={() => void cloud.backupNow()} disabled={cloud.busy}>Back up now</Button>
+      {:else if backed.length}
+        <Button kind="danger" data-delete-all onclick={() => (step = 'delete')} disabled={cloud.busy}>Delete all copies</Button>
+      {/if}
       <Button onclick={() => void cloud.restore()} disabled={cloud.busy || !backed.length}>Restore all</Button>
       {#if rows && (backed.length || others)}<PartButton part="backup/songs">Show the list</PartButton>{/if}
     </Row>
-    {#if !running && backed.length && step === 'none'}
-      <div class="acts"><Button kind="danger" onclick={() => (step = 'delete')} disabled={cloud.busy}>Delete all copies</Button></div>
-    {/if}
   {/if}
   {#if running && cloud.waitUntil}
     <p role="status">

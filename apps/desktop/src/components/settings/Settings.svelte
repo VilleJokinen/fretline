@@ -83,13 +83,13 @@
     void tick().then(() => nav?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' }));
     body.scrollTop = 0;
   });
-  // The button that opened a part went away with the rest, and the way back goes when it is used.
-  let before: SettingsPart | null = untrack(() => view.part);
+  // The button that led somewhere went away with the rest, and the way back goes when it is used.
+  let before = untrack(() => ({ section: view.section, part: view.part }));
   $effect(() => {
-    const part = view.part;
-    if (part === before) return;
-    const was = before;
-    before = part;
+    const { section, part } = view;
+    if (part === before.part && section === before.section) return;
+    const was = before.part;
+    before = { section, part };
     body.scrollTop = 0;
     void tick().then(() => {
       if (document.activeElement && document.activeElement !== document.body) return;
@@ -131,7 +131,7 @@
         <button hidden data-layer="click" aria-label="Back" onclick={() => view.back()}></button>
       {/if}
       <strong class="name" role="heading" aria-level={view.level}>{view.part ? PARTS[view.part] : now.name}</strong>
-      {#if inWindow}<IconButton icon={X} label="Close" class="x" onclick={onclose} />{/if}
+      {#if inWindow}<IconButton icon={X} label="Close" onclick={onclose} />{/if}
     </header>
     <div class="body" data-section={view.section} data-part-open={view.part ?? undefined} bind:this={body}><Section {app} /></div>
   </div>
@@ -194,12 +194,6 @@
     gap: 6px;
     min-height: 64px;
     padding: 22px 30px 6px;
-  }
-  .settings:not(.page) header {
-    padding-right: 30px;
-  }
-  header :global(.x) {
-    color: var(--dim);
   }
   header :global(.back) {
     margin-left: -10px;

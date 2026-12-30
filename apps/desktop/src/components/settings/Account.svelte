@@ -140,9 +140,11 @@
       <Row title="Signed-in devices" sub={account.sessions.length ? String(account.sessions.length) : undefined}>
         {#snippet children(ids)}<PartButton part="account/devices" describedby={ids.title}>Show</PartButton>{/snippet}
       </Row>
-      <Row title="Cloud backup" sub="Copies of your own songs, kept in your account">
-        {#snippet children(ids)}<Button aria-describedby={ids.title} onclick={() => view.go('backup')}>Open Backup</Button>{/snippet}
-      </Row>
+      {#if app.online}
+        <Row title="Cloud backup" sub="Copies of your own songs, kept in your account">
+          {#snippet children(ids)}<Button aria-describedby={ids.title} onclick={() => view.go('backup')}>Open Backup</Button>{/snippet}
+        </Row>
+      {/if}
       <Row title="Your data" sub="Everything the server keeps about you, or an end to it" wide>
         <PartButton kind="danger" part="account/delete">Delete account</PartButton>
         <Button onclick={() => void account.downloadData()} disabled={account.busy}>Download my data</Button>

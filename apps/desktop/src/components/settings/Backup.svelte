@@ -9,6 +9,7 @@
   import { view } from './view.svelte.ts';
 
   let { app }: { app: App } = $props();
+  let asking = $state(false);
 </script>
 
 {#if view.part === 'backup/songs'}
@@ -19,6 +20,6 @@
       The cloud backup goes on when you’re back.{app.backup ? ' A backup file can be made and restored now.' : ''}
     </Notice>
   {/if}
-  <CloudBackup {app} />
-  {#if app.backup}<FileBackup backup={app.backup} cloud={app.cloudBackup} />{/if}
+  <CloudBackup {app} bind:asking />
+  {#if app.backup && !asking}<FileBackup backup={app.backup} cloud={app.cloudBackup} />{/if}
 {/if}
