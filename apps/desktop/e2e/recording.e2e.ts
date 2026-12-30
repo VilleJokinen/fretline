@@ -773,7 +773,11 @@ test('Report a problem lists the recording input, its formats and its last fault
   await recording(page).getByRole('button', { name: 'Close' }).click();
   await openSettings(page);
   const dialog = page.locator('dialog[open]');
-  await dialog.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Help', exact: true }).click();
+  await dialog
+    .getByRole('navigation', { name: 'Settings sections' })
+    .getByRole('button', { name: 'About and updates', exact: true })
+    .click();
+  await dialog.getByRole('button', { name: 'Report a problem' }).click();
   await dialog.getByRole('button', { name: 'Prepare report' }).click();
   const report = dialog.locator('textarea.report');
   await expect(report).toHaveValue(/Recording input:/);

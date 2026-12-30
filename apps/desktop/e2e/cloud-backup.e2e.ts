@@ -1,4 +1,4 @@
-// Cloud backup in Settings → Account against the local sync server (e2e/sync.ts): the one-time notice,
+// Cloud backup in Settings → Backup against the local sync server (e2e/sync.ts): the one-time notice,
 // the switch and its question, the list with Restore and Delete, and what still works when the plan has
 // ended. Runs in CI, locally with E2E_SYNC=1.
 import { expect, test, type Page } from '@playwright/test';
@@ -42,20 +42,21 @@ test('the switch, the list, and a plan that ended', async ({ browser }) => {
   await expect(notice).toContainText('Cloud backup is on');
   await notice.getByRole('button', { name: 'Backup settings' }).click();
   await expect(notice).toBeHidden();
-  const dialog = p.locator('dialog[open]');
+  // The notice is on a page, so Settings is one; from a song it is a window.
+  const dialog = p.locator('dialog[open], #page');
+  const list = dialog.getByRole('button', { name: 'Show the list' });
+  const back = dialog.getByRole('button', { name: 'Back to Backup' });
   const sw = dialog.getByRole('switch', { name: /Back up my songs/ });
   await expect(sw).toBeChecked();
   await dialog.getByRole('button', { name: 'Back up now' }).click();
-  await expect(dialog.getByRole('heading', { name: 'Backed-up songs (2)' })).toBeVisible();
-  const row = dialog.getByRole('listitem').filter({ hasText: 'Harbor Riff' });
-  await expect(row).toContainText(/\d+ KB · backed up .* · on this device/);
-
-  // With copies in the account, Settings → Backup no longer says the songs are only here.
-  const sections = dialog.getByRole('navigation', { name: 'Settings sections' });
-  await sections.getByRole('button', { name: 'Backup', exact: true }).click();
+  await expect(dialog.getByText('2 songs backed up')).toBeVisible();
+  // With copies in the account, Backup no longer says the songs are only here.
   await expect(dialog.getByText('Cloud backup keeps copies of your own songs')).toBeVisible();
   await expect(dialog.getByText('Your songs are kept in this browser only.')).toHaveCount(0);
-  await sections.getByRole('button', { name: 'Account', exact: true }).click();
+  await list.click();
+  const row = dialog.getByRole('listitem').filter({ hasText: 'Harbor Riff' });
+  await expect(row).toContainText(/\d+ KB · backed up .* · on this device/);
+  await back.click();
 
   // Off asks first; Cancel changes nothing.
   await sw.click();
@@ -78,10 +79,12 @@ test('the switch, the list, and a plan that ended', async ({ browser }) => {
   await app(p, (a) => a.removeSong(a.entries.find((e: any) => e.title === 'Harbor Riff')));
   await app(p, (a) => a.cloudBackup.schedule(0));
   await expect(notice).toBeHidden();
-  await openSettings(p, 'Account');
+  await openSettings(p, 'Backup');
   await expect(sw).not.toBeChecked();
+  await list.click();
   await expect(row).toContainText('not on this device');
   expect(sent).toEqual([]);
+  await back.click();
 
   // Its copy can be restored, also after the plan ended.
   setBands(false);
@@ -95,6 +98,7 @@ test('the switch, the list, and a plan that ended', async ({ browser }) => {
   await expect(dialog.getByRole('alert')).toHaveCount(0);
   setPro(0);
   await app(p, (a) => a.account.refresh(true));
+  await list.click();
   await row.getByRole('button', { name: 'Restore Harbor Riff' }).click();
   await expect(dialog.getByText('Restored “Harbor Riff”.')).toBeVisible();
   await expect(row).toContainText('on this device');
@@ -103,13 +107,17 @@ test('the switch, the list, and a plan that ended', async ({ browser }) => {
   // Delete one, then the rest.
   await row.getByRole('button', { name: 'Delete Harbor Riff from the backup' }).click();
   await row.getByRole('button', { name: 'Delete', exact: true }).click();
-  await expect(dialog.getByRole('heading', { name: 'Backed-up songs (1)' })).toBeVisible();
+  await expect(dialog.getByRole('list', { name: 'Backed-up songs' }).getByRole('listitem')).toHaveCount(1);
   await expect(dialog.getByRole('list', { name: 'Kept out of the backup' })).toContainText('Harbor Riff');
-  await dialog.getByRole('button', { name: 'Delete all copies…' }).click();
+  await back.click();
+  await expect(dialog.getByText('1 song backed up')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Delete all copies' }).click();
   await expect(dialog.getByRole('group', { name: 'Delete all copies' })).toContainText('keeps deleted copies for 30 days');
   await dialog.getByRole('button', { name: 'Delete the 1 copy' }).click();
   await expect(dialog.getByText('All copies are deleted from the backup.')).toBeVisible();
+  await list.click();
   await expect(dialog.getByText('Deleted copies (1)')).toBeVisible();
+  await back.click();
   expect(
     sql(`SELECT s.id FROM backup_songs s JOIN accounts a ON a.id = s.account WHERE a.email = '${email}' AND s.deleted IS NULL`),
   ).toEqual([]);
@@ -119,9 +127,10 @@ test('the switch, the list, and a plan that ended', async ({ browser }) => {
   await app(p, (a) => a.account.refresh(true));
   await sw.click();
   await expect(sw).toBeChecked();
-  await expect(dialog.getByRole('heading', { name: 'Backed-up songs (1)' })).toBeVisible();
+  await expect(dialog.getByText('1 song backed up')).toBeVisible();
+  await list.click();
   await dialog.getByRole('button', { name: 'Back up again: Harbor Riff' }).click();
-  await expect(dialog.getByRole('heading', { name: 'Backed-up songs (2)' })).toBeVisible();
+  await expect(dialog.getByRole('list', { name: 'Backed-up songs' }).getByRole('listitem')).toHaveCount(2);
   expect(await app(p, (a) => a.entries.filter((e: any) => e.source === 'imported').length)).toBe(2);
   await p.context().close();
 });

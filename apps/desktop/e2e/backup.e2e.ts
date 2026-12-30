@@ -58,7 +58,7 @@ test('warns once, backs every song up to one file and restores it into an empty 
   await expect.poll(() => app(fresh, 'a.entries.filter((e) => e.source === "imported").length')).toBe(0);
   const restore = await openBackupSettings(fresh);
   const chooser = fresh.waitForEvent('filechooser');
-  await restore.getByRole('button', { name: 'Restore from backup…' }).click();
+  await restore.getByRole('button', { name: 'Restore from backup' }).click();
   await (await chooser).setFiles({ name: d.suggestedFilename(), mimeType: 'application/octet-stream', buffer: file });
   await expect(fresh.locator('.toast')).toContainText('Restored 2 songs.');
   const titles = await app(fresh, 'a.entries.filter((e) => e.source === "imported").map((e) => e.title).sort()');
@@ -66,7 +66,7 @@ test('warns once, backs every song up to one file and restores it into an empty 
 
   // Restoring twice adds nothing.
   const again = fresh.waitForEvent('filechooser');
-  await restore.getByRole('button', { name: 'Restore from backup…' }).click();
+  await restore.getByRole('button', { name: 'Restore from backup' }).click();
   await (await again).setFiles({ name: d.suggestedFilename(), mimeType: 'application/octet-stream', buffer: file });
   await expect(fresh.locator('.toast')).toContainText('Restored 0 songs, 2 already in the library.');
   await context.close();
@@ -91,6 +91,6 @@ test('says the browser version cannot connect to Claude', async ({ page }) => {
   await openSettings(page);
   const dialog = page.locator('dialog[open]');
   await dialog.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Claude', exact: true }).click();
-  await expect(dialog).toContainText('Not in the browser version.');
+  await expect(dialog).toContainText('Not in the browser version');
   await expect(dialog.getByRole('button', { name: 'Install in Claude Desktop' })).toHaveCount(0);
 });

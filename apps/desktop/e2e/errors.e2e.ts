@@ -33,7 +33,7 @@ test('sounds that fail to load can be loaded again', async ({ page }) => {
 
 test('a dialog that fails to load says so and opens after a reload', async ({ page }) => {
   let offline = true;
-  await page.route(/SettingsDialog-.*\.js/, (route) => (offline ? route.abort() : route.continue()));
+  await page.route(/Settings-.*\.js/, (route) => (offline ? route.abort() : route.continue()));
   await songs.start(page);
   await ready(page);
   await openSettings(page);

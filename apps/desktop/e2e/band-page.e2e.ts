@@ -174,7 +174,8 @@ test('its states in words: out of reach, offline, shut out, listen-only', async 
   for (const name of ['Add a song', 'Invite', 'Copy invite link'])
     await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
   await notice(page).getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Account and plan' })).toBeVisible();
 });
 
 test('someone who only listens can’t add or invite', async ({ page }) => {

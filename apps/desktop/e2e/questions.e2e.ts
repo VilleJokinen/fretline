@@ -44,9 +44,11 @@ test('Escape answers the question and leaves Settings open', async ({ browser })
   await subscriber(p, mail('asked'));
   await openSettings(p);
   const dialog = p.locator('dialog[open]');
-  await dialog.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Account', exact: true }).click();
+  const section = (name: string) =>
+    dialog.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name, exact: true }).click();
+  await section('Backup');
   await dialog.getByRole('button', { name: 'Back up now' }).click();
-  await expect(dialog.getByRole('heading', { name: 'Backed-up songs (1)' })).toBeVisible();
+  await expect(dialog.getByText('1 song backed up')).toBeVisible();
   const sw = dialog.getByRole('switch', { name: /Back up my songs/ });
   const off = dialog.getByRole('group', { name: 'Turn off cloud backup' });
 
@@ -64,19 +66,26 @@ test('Escape answers the question and leaves Settings open', async ({ browser })
   await expect(dialog.getByRole('group', { name: 'Delete all copies' })).toBeHidden();
   await expect(dialog).toBeVisible();
 
+  await dialog.getByRole('button', { name: 'Show the list' }).click();
   const del = dialog.getByRole('button', { name: 'Delete Asked from the backup' });
   await del.click();
   await p.keyboard.press('Escape');
   await expect(del).toBeFocused();
   await expect(dialog).toBeVisible();
 
-  await dialog.getByRole('button', { name: 'Delete account…' }).click();
+  await section('Account and plan');
+  await dialog.getByRole('button', { name: 'Delete account' }).click();
+  await dialog.getByRole('button', { name: 'Mail me a code to delete it' }).click();
   await expect(dialog.getByLabel('Delete code')).toBeFocused();
   await p.keyboard.press('Escape');
   await expect(dialog.getByLabel('Delete code')).toBeHidden();
   await expect(dialog).toBeVisible();
 
-  // With nothing asked, Escape closes Settings as before.
+  // With nothing asked, Escape goes back to the section, and then closes Settings as before.
+  await dialog.getByRole('button', { name: 'Back to Account and plan' }).focus();
+  await p.keyboard.press('Escape');
+  await expect(dialog.getByRole('button', { name: 'Delete account' })).toBeFocused();
+  await section('Backup');
   await sw.focus();
   await p.keyboard.press('Escape');
   await expect(p.locator('dialog[open]')).toHaveCount(0);

@@ -173,7 +173,19 @@ for (const size of SIZES) {
       await page.evaluate(() => (window as any).fretline.run('toggleMixer'));
 
       await page.evaluate(() => ((window as any).fretline.settingsOpen = true));
-      for (const section of ['General', 'Audio', 'Practice', 'Shortcuts']) {
+      for (const section of [
+        'Look',
+        'Sound',
+        'Practice',
+        'Recording',
+        'Shortcuts',
+        'Account and plan',
+        'Bands',
+        'Backup',
+        'Claude',
+        'About and updates',
+        'Advanced',
+      ]) {
         await page.locator('dialog[open] nav').getByRole('button', { name: section }).click();
         const spill = await page.evaluate(() => {
           const d = document.querySelector('dialog[open]')!;

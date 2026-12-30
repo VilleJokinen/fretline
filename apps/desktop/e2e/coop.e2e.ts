@@ -262,7 +262,8 @@ test('sign out everywhere ends every device’s access', async ({ browser }) => 
   await openShared(band2);
   await expect.poll(() => app(band2, (a) => a.shared.state), { timeout: 15_000 }).toBe('online');
 
-  const dialog = await openSettings(band, 'Account');
+  const dialog = await openSettings(band, 'Account and plan');
+  await dialog.getByRole('button', { name: 'Show' }).click();
   await dialog.getByRole('button', { name: 'Sign out everywhere' }).click();
   await expect.poll(() => app(band, (a) => a.account.status)).toBe('signedOut');
   await band.keyboard.press('Escape');

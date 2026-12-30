@@ -27,8 +27,8 @@ test('Get Pro, a purchase on the server, Restore purchase: Pro unlocks', async (
   await expect(p.getByRole('dialog', { name: /Recording and takes is part of Pro/ })).toBeVisible();
   await p.getByRole('button', { name: 'Not now' }).click();
 
-  const dialog = await openSettings(p, 'Account');
-  await expect(dialog.getByRole('heading', { name: 'Plan' })).toBeVisible();
+  const dialog = await openSettings(p, 'Account and plan');
+  await expect(dialog.getByRole('heading', { name: 'Plan', exact: true })).toBeVisible();
   const [popup] = await Promise.all([p.waitForEvent('popup'), dialog.getByRole('button', { name: 'Get Pro' }).click()]);
   expect(popup.url()).toBe(`https://example.com/checkout/pro?customer_external_id=${id}`);
   await popup.close();

@@ -119,6 +119,18 @@ for (const theme of ['dark', 'light'] as const) {
       const name = (await tabs.nth(i).textContent())!.trim();
       for (const v of await audit(page)) bad.push(`${name}: ${v}`);
     }
+    // What takes the place of a section's content.
+    for (const part of ['recording/picture', 'about/licences', 'about/report', 'about/feedback', 'advanced/server']) {
+      await page.evaluate((p) => (window as any).fretline.openSettings(p), part);
+      await expect(dialog.getByRole('button', { name: /^Back to / })).toBeVisible();
+      for (const v of await audit(page)) bad.push(`${part}: ${v}`);
+    }
+    // The same as a page.
+    await page.evaluate(() => ((window as any).fretline.settingsOpen = false));
+    await songs.show(page);
+    await openSettings(page);
+    await expect(page.locator('#page').getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+    for (const v of await audit(page)) bad.push(`Page: ${v}`);
     expect(bad).toEqual([]);
   });
 
@@ -139,6 +151,9 @@ for (const theme of ['dark', 'light'] as const) {
     await check('Command palette', 'window.fretline.paletteOpen = true');
     await check('Upgrade prompt', "window.fretline.upgradeFor = 'recording'");
     await check('Send feedback', "window.fretline.openHelp('feedback')");
+    // It is a part of Settings: Escape went back to its section, and now closes the window.
+    await page.keyboard.press('Escape');
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
     // A song's menu.
     await songs.menu(page, 'A11y E2E');
     await expect(page.getByRole('menu')).toBeVisible();

@@ -5,7 +5,6 @@
 <script lang="ts">
   import { onDestroy, tick, untrack } from 'svelte';
   import type { App } from '../../app.svelte.ts';
-  import { keyIsFields } from '../../platform/focus.ts';
   import IconButton from '../../ui/IconButton.svelte';
   import CaretLeft from '../../ui/icons/CaretLeft.svelte';
   import X from '../../ui/icons/X.svelte';
@@ -103,7 +102,9 @@
   onDestroy(() => (view.part = null));
 
   function onkeydown(e: KeyboardEvent) {
-    if (e.key !== 'Escape' || !view.part || keyIsFields(e.target as HTMLElement, 'a')) return;
+    const at = e.target;
+    // In a search field with something in it, Esc empties that.
+    if (e.key !== 'Escape' || e.isComposing || !view.part || (at instanceof HTMLInputElement && at.type === 'search' && at.value)) return;
     e.preventDefault();
     e.stopPropagation();
     view.back();

@@ -25,16 +25,17 @@ export async function device(browser: Browser, name: string): Promise<Page> {
 
 export async function openSettings(p: Page, section: string) {
   await settings(p);
-  const dialog = p.locator('dialog[open]');
+  // Over a song it is a window, else a page.
+  const dialog = p.locator('dialog[open], #page');
   await dialog.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: section, exact: true }).click();
   return dialog;
 }
 
-/** Sign in through Settings → Account with the code from the dev mail log. */
+/** Sign in through Settings → Account and plan with the code from the dev mail log. */
 export async function signIn(p: Page, email: string) {
   clearRateLimits();
   const before = lastCode(email)?.count ?? 0;
-  const dialog = await openSettings(p, 'Account');
+  const dialog = await openSettings(p, 'Account and plan');
   await dialog.getByLabel('Email').fill(email);
   await dialog.getByRole('button', { name: 'Send code' }).click();
   await expect.poll(() => lastCode(email)?.count ?? 0, { timeout: 10_000 }).toBeGreaterThan(before);
@@ -42,7 +43,7 @@ export async function signIn(p: Page, email: string) {
   await dialog.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(dialog.getByText(email)).toBeVisible();
   await expect.poll(() => app(p, (a) => a.account.status)).toBe('signedIn');
-  await p.keyboard.press('Escape');
+  await app(p, (a) => (a.settingsOpen = false));
 }
 
 /** Make a song shared through the Start a band dialog (signed in, with Bands), and be in it. */

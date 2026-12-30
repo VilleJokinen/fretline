@@ -26,7 +26,7 @@ const system = (page: Page, name: string) =>
   }, name);
 
 test('forced colours: sliders, lists, switches and radios are the system’s own', async ({ page }) => {
-  await app(page, "a.settingsPage = 'audio'; a.settingsOpen = true;");
+  await app(page, "a.openSettings('sound');");
   const dialog = page.getByRole('dialog', { name: 'Settings' });
   await expect(dialog).toBeVisible();
   const slider = dialog.getByRole('slider').first();

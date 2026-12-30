@@ -39,7 +39,7 @@ async function saved(page: Page, entries: Record<string, unknown>) {
   }, entries);
 }
 
-async function choose(page: Page, name: 'System' | 'Dark' | 'Light') {
+async function choose(page: Page, name: 'Same as system' | 'Dark' | 'Light') {
   await openSettings(page);
   const button = page.getByRole('group', { name: 'Theme' }).getByRole('button', { name, exact: true });
   await button.click();

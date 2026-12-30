@@ -14,7 +14,7 @@
  *   01     first visit
  *   02-05  Play, your own song (menus, Edit, Tracks), windows and Settings, at 1440 x 900, dark
  *   06-08  Play, Edit, Tracks, song list, a window (Share) and Settings: in light, at 1024 x 640, at 375 x 812
- *          (a phone has no Edit, so the picture shows what the app says, and no Tracks, so it shows the takes)
+ *          (Settings is the window over a song there; a phone has no Edit, so the picture shows what the app says, and no Tracks, so it shows the takes)
  *   06b    the player's menus, the pop-ups of the dock and the search with something typed
  *   02, 06-08 focus, strip, highway, fretboard: the player's views, also with the question, the count-in, a take and string colours
  *   05b    the pages: Home, All songs, a band and a first visit, and one notice in a song
@@ -541,8 +541,18 @@ const windows: [string, string][] = [
 ];
 for (const [name, code] of windows) add(`04-dialogs-${name}`, run(code));
 
-for (const s of ['general', 'audio', 'practice', 'backup', 'claude', 'account', 'sharing', 'shortcuts', 'help', 'about'])
-  add(`05-settings-${s}`, run(`a.settingsPage = '${s}'; a.settingsOpen = true;`));
+// Settings over the song: a window.
+const sections = ['look', 'sound', 'practice', 'recording', 'shortcuts', 'account', 'bands', 'backup', 'claude', 'about', 'advanced'];
+for (const s of sections) add(`05-settings-${s}`, run(`a.openSettings('${s}');`));
+// The same from a page, where it is a page itself. Two sections are enough: both show the same content.
+for (const s of ['look', 'practice'])
+  add(
+    `05-settings-page-${s}`,
+    then(async (page) => {
+      await songs(page);
+      await app(page, `a.openSettings('${s}');`);
+    }),
+  );
 
 // The main screens again in light, in a small window and on a phone. Where a screen isn't there (Edit on a
 // phone), the picture shows what the app does instead.
