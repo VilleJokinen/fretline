@@ -48,7 +48,12 @@ async function inBox(page: Page, bar: number, tick: number) {
       if (r.left >= box.left - 0.5 && r.right <= box.right + 0.5) inside.push(t.textContent!.trim());
       else cut++;
     }
-    return { inside: inside.sort(), cut, box: [box.left, box.width, box.height] };
+    // Where it is in the tab: the strip goes by under it.
+    return {
+      inside: inside.sort(),
+      cut,
+      box: [Math.round(box.left - document.querySelector('.host')!.getBoundingClientRect().left), box.width, box.height],
+    };
   });
 }
 

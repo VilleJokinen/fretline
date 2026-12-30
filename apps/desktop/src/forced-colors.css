@@ -59,14 +59,12 @@
   .signin,
   .problem,
   .stage > .status,
+  .fretboard,
   .app:not(.phone, .practice) > main,
   .pages > main,
   .hero,
   button.search,
   .steps .mark,
-  .band .window,
-  .band .switch,
-  .over .count,
   .segmented,
   .sections li,
   .scroller .block,
@@ -105,8 +103,7 @@
     color: inherit !important;
   }
   .sound.on,
-  .option.on,
-  .switch.ask {
+  .option.on {
     border-color: Highlight !important;
     outline: 1px solid Highlight;
   }
@@ -153,9 +150,7 @@
   .usage .bar {
     outline: 1px solid CanvasText;
   }
-  .lamp,
-  .led,
-  .over .tick {
+  .lamp {
     border: 1px solid CanvasText !important;
   }
   .meter:not([role='group']) > *:not(.tick),
@@ -164,10 +159,6 @@
   .usage .bar span,
   .needle,
   .lamp.on,
-  .switch.on .led,
-  .switch.ask .led,
-  .over .tick.on,
-  .where .loop::before,
   .calibrate .flash,
   .playhead,
   .sections .head,
@@ -210,7 +201,8 @@
   .map > *,
   .initial,
   .sections .span,
-  .layer .flag,
+  .flag,
+  .app > .band,
   .song-part,
   button.loop.on,
   .swatch,
@@ -224,7 +216,9 @@
   .initial,
   .sections .span,
   .song-part,
-  .layer .flag {
+  .flag,
+  .app > .band,
+  .band .next {
     outline: 1px solid CanvasText;
     outline-offset: -1px;
   }

@@ -62,7 +62,7 @@ test('one place: a panel makes room beside the tab, another takes its place, and
   await page.getByRole('button', { name: 'Focus, practice mode' }).click();
   await expect(panel(page)).toHaveCount(0);
   await page.keyboard.press('s');
-  await page.getByRole('button', { name: /^Exit/ }).click();
+  await page.getByRole('button', { name: 'Leave focus' }).click();
   await expect(panel(page, 'Mix')).toBeVisible();
   // It goes with the song.
   await page.locator('.topbar .songs').click();

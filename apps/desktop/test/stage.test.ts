@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { TICKS_PER_QUARTER } from '../src/player/timeline.ts';
-import { beatInBar, countInAt, countInBeatMs, FRET_PX_AT_ZOOM_1, STAGE_FRET_PX, stageZoom } from '../src/practice/stage.ts';
+import { beatInBar, countInAt, countInBeatMs } from '../src/practice/stage.ts';
+import { FRET_PX_AT_ZOOM_1, STAGE_FRET_PX, stageFretPx, stageZoom, stripFit } from '../src/views/fit.ts';
 
 describe('stage zoom fit', () => {
   test('aims for fret numbers of about 30 px when the system fits', () => {
@@ -90,4 +91,33 @@ describe('count-in timing', () => {
   test('reports how far through the beat it is', () => {
     expect(countInAt(750, 4, 500)).toEqual({ beat: 1, beats: 4, phase: 0.5 });
   });
+});
+
+describe('the strip’s zoom', () => {
+  const six = { staves: 65, row: 170 };
+  test('the staff with its beams takes a good third of the card', () => {
+    // As in the drawing: 430 px with the fretboard under it.
+    expect(stripFit({ ...six, height: 430 })).toBe(1.8);
+    expect(stripFit({ ...six, height: 230 })).toBe(0.9);
+  });
+  test('the whole line fits, and the zoom stays in its range', () => {
+    expect(stripFit({ staves: 65, row: 400, height: 430 })).toBe(1);
+    expect(stripFit({ ...six, height: 2000 })).toBe(2.5);
+    expect(stripFit({ ...six, height: 20 })).toBe(0.5);
+    expect(stripFit({ ...six, height: 0 })).toBe(1);
+  });
+  test('several tracks fit with what is above and below their row', () => {
+    // Guitar, bass and drums at 1440 × 900 and 1024 × 640.
+    for (const height of [700, 464]) {
+      const zoom = stripFit({ staves: 97, row: 384, around: 80, height });
+      expect(zoom * 384 + 80).toBeLessThanOrEqual(height);
+      expect((zoom + 0.1) * 384 + 80).toBeGreaterThan(height);
+    }
+  });
+});
+
+test('Focus is larger on a taller card, within limits', () => {
+  expect(stageFretPx(200)).toBe(22);
+  expect(stageFretPx(656)).toBeCloseTo(26.8, 1);
+  expect(stageFretPx(1200)).toBe(34);
 });

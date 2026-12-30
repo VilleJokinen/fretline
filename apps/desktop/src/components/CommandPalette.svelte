@@ -51,7 +51,9 @@
       // "Click: a tick on every beat": the name, and words to find it by.
       const [name, about = ''] = (ACTION_LABELS[a] ?? '').split(': ');
       const hint = keyLabel(app, a) || undefined;
-      if (name) out.push({ kind: 'action', id: a, label: name, also: `${OLD_LABELS[a] ?? ''} ${about}`, hint });
+      // Its own line is only there with the fretboard open.
+      const flip = a === 'fretboard' && !app.settings.display.fretboard ? OLD_WORDS['Lowest string at the top'] : '';
+      if (name) out.push({ kind: 'action', id: a, label: name, also: `${OLD_LABELS[a] ?? ''} ${about} ${flip}`, hint });
     }
     const more = (when: unknown, icon: MenuIcon, label: string, run: () => void, also: string | undefined = OLD_WORDS[label as keyof typeof OLD_WORDS]) =>
       void (when && out.push({ kind: 'do', id: label, icon, label, run, also }));
@@ -61,6 +63,7 @@
     };
     more(true, 'tempo', 'Change the click volume', settings('audio'));
     more(app.updater, 'backup', 'Check for updates', () => void app.checkForUpdates(true));
+    more(inSong && app.settings.display.fretboard, 'fretboard', 'Lowest string at the top', () => app.updateSettings((s) => (s.display.fretboardFlip = !s.display.fretboardFlip)));
     const own = inSong && app.canEditSongs && !app.smallScreen && app.current?.format === 'json' && app.current.source !== 'builtin';
     more(own, 'guitar', 'Change tracks and tuning', () => void app.openSongWindow('tracks'));
     more(inSong && app.current, 'share', 'Share', share);

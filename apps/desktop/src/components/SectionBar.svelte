@@ -6,7 +6,8 @@
   import Avatar from '../ui/Avatar.svelte';
   import { PartPick } from './partPick.svelte.ts';
 
-  let { app }: { app: App } = $props();
+  /** `thin`: under Focus, on the page's own shade, with names only. */
+  let { app, thin = false }: { app: App; thin?: boolean } = $props();
 
   // svelte-ignore state_referenced_locally
   const parts = new PartPick(app, barAt);
@@ -49,7 +50,7 @@
   // How close each part is to full speed: read once when the song opens and again after a graded pass.
   let clean = $state.raw<ReadonlyMap<string, number>>(new Map());
   // While you write, the map says only what is where.
-  const cleanFor = $derived(tl && !app.editing && app.recordsStats && !app.proFeaturesLocked ? (app.current?.id ?? null) : null);
+  const cleanFor = $derived(tl && !thin && !app.editing && app.recordsStats && !app.proFeaturesLocked ? (app.current?.id ?? null) : null);
   let cleanSong: string | null = null;
   $effect(() => {
     void app.gradedVersion;
@@ -102,6 +103,7 @@
   <!-- svelte-ignore a11y_no_static_element_interactions: dragging is a pointer shortcut; each section is a button for the keyboard. -->
   <div
     class="sections"
+    class:thin
     role="group"
     aria-label="Sections: click one to pick it for the loop, or drag across bars"
     bind:this={track}
@@ -255,12 +257,25 @@
   }
   /* Lower in a small window. Fingers keep their 48. */
   @media (max-width: 1179px) and (pointer: fine) {
-    :global(.app:not(.phone)) .sections {
+    :global(.app:not(.phone)) .sections:not(.thin) {
       height: 42px;
     }
     :global(.app:not(.phone)) .span {
       gap: 4px;
       font-size: 13px;
+    }
+  }
+  .sections.thin {
+    --frame: var(--page);
+    height: 26px;
+  }
+  .thin .span {
+    border-radius: 6px;
+    font-size: 13.5px;
+  }
+  @media (pointer: coarse) {
+    .sections.thin {
+      height: 44px;
     }
   }
   .number {

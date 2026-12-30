@@ -1,10 +1,11 @@
 /**
  * Windows, menus and panels the first screen doesn't show. They stay out of the start bundle
- * (docs/perf-baseline.md) in two files, which are fetched as soon as the page is quiet after the first
+ * (docs/perf-baseline.md) in three files, which are fetched as soon as the page is quiet after the first
  * paint (Lazy's `soon`), so that opening one shows it at once. For Lazy's `load`.
  */
 const windows = () => import('./windows.ts');
 const panels = () => import('./panels.ts');
+const views = () => import('./views.ts');
 
 export const newSongDialog = () => windows().then((m) => ({ default: m.NewSongDialog }));
 export const navSheet = () => windows().then((m) => ({ default: m.NavSheet }));
@@ -28,6 +29,9 @@ export const editHint = () => panels().then((m) => ({ default: m.EditHint }));
 export const notices = () => panels().then((m) => ({ default: m.Notices }));
 export const bandPage = () => panels().then((m) => ({ default: m.BandPage }));
 export const recordStrip = () => panels().then((m) => ({ default: m.RecordStrip }));
+
+export const stageView = () => views().then((m) => ({ default: m.StageView }));
+export const highway = () => views().then((m) => ({ default: m.Highway }));
 
 /** Tracks, with its toolbar, its panel and the recording window: fetched when it is opened. */
 const tracks = () => import('./tracks/TracksScreen.ts');

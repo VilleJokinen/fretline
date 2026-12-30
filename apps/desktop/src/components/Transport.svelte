@@ -1,13 +1,12 @@
 <!--
   The dock: the section map, then one row of controls (docs/38-design.md#the-window). On the left play and where the song
   is, in the middle loop, speed and trainer, on the right what is on while you play, the panels and Record. In Edit
-  the right side is the editor's (edit/EditDock.svelte), but not while a take is recorded. In Tracks the ruler is the map, and what isn't about recording is behind More. The parts are in dock/. A phone keeps play, back to the start, loop and speed; the rest is in its menu (PhoneMenu).
+  the right side is the editor's (edit/EditDock.svelte), but not while a take is recorded. In Tracks the ruler is the map, and what isn't about recording is behind More. The parts are in dock/. Focus has a row of its own (StageView). A phone keeps play, back to the start, loop and speed; the rest is in its menu (PhoneMenu).
 -->
 <script lang="ts">
   import { tick } from 'svelte';
   import type { App } from '../app.svelte.ts';
   import { focusAfterDialog } from '../platform/focus.ts';
-  import { keyLabel } from '../shortcuts/shortcuts.ts';
   import { trackInText } from './dock/clock.ts';
   import DockTiles from './dock/DockTiles.svelte';
   import LoopChip from './dock/LoopChip.svelte';
@@ -28,12 +27,11 @@
   });
   /** A finished pass waits for its grade. */
   const waiting = $derived(!!app.loop?.enabled && app.recordsStats && app.settings.practice.grading && app.awaitingGrade);
-  // Focus has its own, larger question, and a phone has it in its menu.
-  const asking = $derived(waiting && !recording && !app.practiceMode && !app.smallScreen);
+  // A phone has the question in its menu.
+  const asking = $derived(waiting && !recording && !app.smallScreen);
 
   const writing = $derived(app.editing && !recording);
-  // Focus shows the tab, also from Tracks.
-  const tracks = $derived(app.mode === 'tracks' && !app.practiceMode);
+  const tracks = $derived(app.mode === 'tracks');
 
   // Recording takes buttons away. If the one with the focus is among them, the keys go to the score.
   let row = $state<HTMLElement>();
@@ -61,11 +59,6 @@
       <Lazy when={writing} soon load={editDock} props={{ app }} />
       {#if !writing}<DockTiles {app} {recording} {tracks} />{/if}
     </div>
-    {#if app.practiceMode}
-      <button class="ghost" aria-label="Exit Focus" onclick={() => app.togglePracticeMode()}>
-        Exit <kbd>{keyLabel(app, 'practiceMode')}</kbd>
-      </button>
-    {/if}
   </div>
   <!-- The question once, for who can't see it. -->
   <span class="sr-only" aria-live="polite">{waiting ? `How was pass ${app.passCount}? Again or good?` : ''}</span>
@@ -248,11 +241,6 @@
   @media (min-width: 1024px) and (max-width: 1179px) and (pointer: coarse) {
     .far {
       --tile: 52px;
-    }
-  }
-  @media (pointer: coarse) {
-    kbd {
-      display: none;
     }
   }
   :global(.app.phone) .transport {

@@ -1,6 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { App } from '../app.svelte.ts';
+  import { sectionLabel } from '../player/timeline.ts';
+  import { partVar } from '../theme/partColor.ts';
+  import { STRIKE_AT } from '../views/highwayGeometry.ts';
   import { HighwayRenderer } from '../views/highwayGl.ts';
   import type { NoteTrack } from '../views/noteTrack.ts';
 
@@ -11,6 +14,9 @@
     void app.score;
     return trackIndex >= 0 ? (app.player?.noteTrack(trackIndex) ?? null) : null;
   });
+
+  /** The part that plays: its name lies at the strike line, on its colour. */
+  const part = $derived(app.timeline?.bars[app.bar]?.sectionIndex ?? -1);
 
   let canvas = $state<HTMLCanvasElement>();
   let wrap = $state<HTMLDivElement>();
@@ -87,6 +93,8 @@
       <span>{failed}</span>
       <button onclick={() => app.setView('page')}>Back to Page view</button>
     </div>
+  {:else if track && app.timeline && part >= 0}
+    <div class="flag" aria-hidden="true" style:top="{STRIKE_AT * 100}%" style:background="var({partVar(app.partColors[part])})">{sectionLabel(app.timeline, part)}</div>
   {:else if !track}
     <p class="empty">Show a guitar or bass track to see its highway.</p>
   {/if}
@@ -105,6 +113,27 @@
     width: 100%;
     height: 100%;
     display: block;
+  }
+  .flag {
+    position: absolute;
+    left: 18px;
+    max-width: calc(100% - 36px);
+    overflow: hidden;
+    margin-top: 14px;
+    padding: 0 12px;
+    border-radius: 7px;
+    color: var(--on-paint);
+    font-size: 17px;
+    font-weight: 700;
+    line-height: 32px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* Under the notes, which reach the left edge there. */
+  @media (max-width: 599px) {
+    .flag {
+      margin-top: 46px;
+    }
   }
   .empty,
   .problem {

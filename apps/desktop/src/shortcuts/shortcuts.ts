@@ -295,6 +295,7 @@ export const OLD_WORDS = {
   'Export the mix': 'export wav, export flac, stems, every track',
   'Change tracks and tuning': 'track setup, capo',
   'Change the click volume': 'metronome',
+  'Lowest string at the top': "player's view",
 };
 
 /** Cheat-sheet groups, in the order a player reaches for them. */

@@ -113,7 +113,7 @@ Per take: Make active (`rec.choose`), Rename (`rec.rename`, today dblclick on a 
 
 #### 7. Fretboard panel and highway/stage (B/C) — `Fretboard.svelte`, `Highway.svelte`, `StageView.svelte`
 
-These have almost no interaction, so the menu is mostly a **view-options** menu: Player's view (flip strings, `display.fretboardFlip`), String colours in tab (`display.tabStringColors`), Hide panel (`F`), Zoom −/+/Fit, Grade now (`G`/`B`) when grading is on, Back to Page view, Reduced motion. In Edit mode on the fretboard canvas: Set fret here / Clear (existing `fretAt`), Open Fretboard settings. Rank B for the fretboard, C for the highway (a pure canvas, and pointer handlers there would cost 16 ms frame budget checks).
+These have almost no interaction, so the menu is mostly a **view-options** menu: Lowest string at the top (`display.fretboardFlip`), String colours in tab (`display.tabStringColors`), Hide panel (`F`), Zoom −/+/Fit, Grade now (`G`/`B`) when grading is on, Back to Page view, Reduced motion. In Edit mode on the fretboard canvas: Set fret here / Clear (existing `fretAt`), Open Fretboard settings. Rank B for the fretboard, C for the highway (a pure canvas, and pointer handlers there would cost 16 ms frame budget checks).
 
 #### 8. Transcription and experimental items (C)
 

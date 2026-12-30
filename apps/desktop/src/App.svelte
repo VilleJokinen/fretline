@@ -59,13 +59,16 @@
   /** The loop-and-speed hint stays up, saying "That's it", after the user has done what it showed (until Got it or another song). */
   let hintLinger = $state(false);
   let menuOpen = $state(false);
+  /** Focus is there with its band and its row, not only on its way. */
+  let focusShown = $state(false);
+  const focus = $derived(app.practiceMode && focusShown);
   /** The Tracks view is there, not only on its way. */
   let tracksShown = $state(false);
   const inTracks = $derived(app.mode === 'tracks' && !!app.backing && !app.practiceMode);
   const narrow = $derived(width < NARROW_WIDTH);
   const phone = $derived(isPhone(width, height));
   /** A phone's dock has no room for Record, which turns into Stop elsewhere: the strip has it there. */
-  const stripShown = $derived(phone && !!app.rec && app.rec.status !== 'idle' && app.mode !== 'tracks');
+  const stripShown = $derived(phone && !focus && !!app.rec && app.rec.status !== 'idle' && app.mode !== 'tracks');
   /** On a page the song stays loaded behind it, unseen. */
   const behind = $derived(app.place !== 'song');
   const viewShown = $derived(!!app.score && !app.practiceMode && !phone);
@@ -191,6 +194,7 @@
   {#if !app.practiceMode}
     <TopBar {app} {phone} onMore={() => (menuOpen = true)} />
   {/if}
+  <Lazy when={app.practiceMode} soon bind:shown={focusShown} undo={() => app.togglePracticeMode()} load={onDemand.stageView} props={{ app }} />
   <Lazy when={app.editing} soon load={onDemand.editToolbar} props={{ app }} />
   {#if app.tracks && tracksView}<Lazy when load={onDemand.tracksToolbar} props={{ view: tracksView }} {app} />{/if}
   <!-- The previous song's score stays in the alphaTab host until another one renders; hide it behind a load error. -->
@@ -232,7 +236,7 @@
         />
       {/if}
       <!-- Tracks lies over the score: the keyboard must not end up behind it. -->
-      <div class="stage" inert={tracksShown && inTracks}>
+      <div class="stage" class:joined={viewShown && app.view === 'horizontal' && app.settings.display.fretboard} inert={tracksShown && inTracks}>
         {#if app.soundFontFailed}
           <div class="status failed" role="alert">
             {app.soundsProblem.text} <button onclick={() => (focusScore(), app.retrySounds())}>{app.soundsProblem.label}</button>
@@ -242,12 +246,9 @@
         {:else if app.rendering && !app.score}
           <div class="status">Rendering…</div>
         {/if}
-        {#if app.practiceMode}<Lazy when undo={() => app.togglePracticeMode()} load={() => import('./components/StageView.svelte')} props={{ app }} />{/if}
         <ScoreView {app} />
         {#if app.editing && app.editEmpty && app.settings.display.editorHint}<Lazy when load={onDemand.editHint} props={{ app }} />{/if}
-        {#if app.view === 'highway' && !app.editing}
-          <Lazy when undo={() => app.setView('page')} load={() => import('./components/Highway.svelte')} props={{ app }} />
-        {/if}
+        <Lazy when={app.view === 'highway' && !app.editing} soon undo={() => app.setView('page')} load={onDemand.highway} props={{ app }} />
         {#if viewShown}<ViewControl {app} short={side && narrow && width < 730} />{/if}
       </div>
       <!-- A phone in landscape has no height to spare for it. -->
@@ -267,7 +268,7 @@
       </div>
     {/if}
   </div>
-  <Transport {app} />
+  {#if !focus}<Transport {app} />{/if}
 </div>
 
 <Lazy when={!!app.dockPop} soon waits undo={() => (app.dockPop = null)} load={onDemand.dockPops} props={{ app }} />
@@ -348,9 +349,6 @@
   .app.behind {
     visibility: hidden;
   }
-  .app.practice {
-    grid-template-rows: 0 minmax(0, 1fr) auto;
-  }
   /* The tools have a row of their own, also while they are on their way. */
   .app.tools {
     grid-template-rows: auto 66px minmax(0, 1fr) auto;
@@ -415,6 +413,10 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
+  }
+  /* The strip and the fretboard are on one card: the view control is in that card's corner. */
+  .stage.joined {
+    position: static;
   }
   main.stale :global(.scroller) {
     visibility: hidden;

@@ -1,8 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { followScrollLeft } from '../src/views/follow.ts';
 import { buildTimeline, type RawBar } from '../src/player/timeline.ts';
-import { fretRange, fretX, stringY } from '../src/views/fretboardGeometry.ts';
-import { fretAtPoint } from '../src/views/fretboardDraw.ts';
+import { fretAtPoint, fretRange, neck } from '../src/views/fretboardGeometry.ts';
 import { beatsAt, rangeAt } from '../src/views/fretboardState.ts';
 import { beatIndexAt, buildNoteTrack, byPitch, drumRow, firstBeatFrom, type RawPlayedBar } from '../src/views/noteTrack.ts';
 import {
@@ -126,14 +125,20 @@ describe('fret range', () => {
     rangeAt(track, tl, 5000, cache);
     expect(cache.size).toBe(2);
   });
-  test('fretX and stringY', () => {
-    const r = { lo: 0, hi: 4 };
-    expect(fretX(0, r)).toBeCloseTo(0.5 / 6);
-    expect(fretX(4, r)).toBeCloseTo(4.5 / 6);
-    const r2 = { lo: 5, hi: 9 };
-    expect(fretX(5, r2)).toBeCloseTo(0.5 / 5);
-    expect(stringY(1, 6, false)).toBeCloseTo(0.5 / 6);
-    expect(stringY(6, 6, true)).toBeCloseTo(0.5 / 6);
+  test('the neck: frets as on a guitar, open strings left of the nut, and either string at the top', () => {
+    const n = neck(1420, { lo: 0, hi: 12 }, 6, false);
+    // The twelfth fret is half of the string: the whole window here, and the seventh two thirds of that.
+    expect([n.edge(0), n.edge(12)]).toEqual([30, 1390]);
+    expect(n.edge(7)).toBeCloseTo(30 + 1360 * 2 * (1 - 2 ** (-7 / 12)));
+    expect(n.edge(2) - n.edge(1)).toBeLessThan(n.edge(1) - n.edge(0));
+    expect(n.fretX(0)).toBe(15);
+    expect(n.fretX(5)).toBe((n.edge(4) + n.edge(5)) / 2);
+    expect([n.stringY(1), n.stringY(6)]).toEqual([16, 136]);
+    expect(neck(1420, { lo: 0, hi: 12 }, 6, true).stringY(6)).toBe(16);
+  });
+  test('frets of the same width where the last ones would have no room for a note', () => {
+    const n = neck(375, { lo: 0, hi: 12 }, 6, false);
+    expect(n.edge(12) - n.edge(11)).toBeCloseTo(n.edge(1) - n.edge(0));
   });
 });
 
@@ -262,16 +267,27 @@ describe('horizontal follow', () => {
 });
 
 describe('fretAtPoint', () => {
-  // 6 strings, open + frets 1–12 = 13 slots over 520 px from x=28; plot 100 px tall from y=8.
-  const at = (x: number, y: number, flip = false) => fretAtPoint(556, 128, { lo: 0, hi: 12 }, 6, flip, x, y);
-  test('slot left of the nut is fret 0; rows map to strings, high string on top', () => {
-    expect(at(30, 10)).toEqual({ string: 1, fret: 0 });
-    expect(at(28 + 40 * 5 + 20, 8 + 100 - 2)).toEqual({ string: 6, fret: 5 });
-    expect(at(28 + 40 * 5 + 20, 10, true)).toEqual({ string: 6, fret: 5 });
+  test('a click on any note that is drawn is that note, on every neck', () => {
+    for (const width of [375, 1004, 1420])
+      for (const [lo, hi] of [
+        [0, 24],
+        [0, 5],
+        [7, 12],
+      ] as const)
+        // prettier-ignore
+        for (const strings of [4, 6, 7])
+          for (const flip of [false, true]) {
+            const range = { lo, hi };
+            const n = neck(width, range, strings, flip);
+            for (let string = 1; string <= strings; string++)
+              for (let fret = lo; fret <= hi; fret++) expect(fretAtPoint(width, range, strings, flip, n.fretX(fret), n.stringY(string))).toEqual({ string, fret });
+          }
   });
   test('outside the neck is no hit', () => {
-    expect(at(10, 50)).toBeNull();
-    expect(at(300, 127)).toBeNull();
+    const at = (x: number, y: number) => fretAtPoint(556, { lo: 0, hi: 12 }, 6, false, x, y);
+    expect(at(-1, 50)).toBeNull();
+    expect(at(540, 50)).toBeNull();
+    expect(at(300, 160)).toBeNull();
   });
 });
 

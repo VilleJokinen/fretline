@@ -1,10 +1,17 @@
+<!--
+  The fretboard under the tab: what plays now, filled, and what comes next, as an outline, in the colour of its part.
+  On a card of its own under the page and the highway; under the strip on the same card; in Focus the neck alone.
+-->
 <script lang="ts">
   import { locate } from '@fretline/song-core';
   import { onMount } from 'svelte';
   import type { App } from '../app.svelte.ts';
   import { bindingLabel, DEFAULT_SHORTCUTS } from '../shortcuts/shortcuts.ts';
-  import { drawFretboard, fretAtPoint, type FretboardColors } from '../views/fretboardDraw.ts';
-  import type { FretRange } from '../views/fretboardGeometry.ts';
+  import { drawFretboard, type FretboardColors, type NotePaint } from '../views/fretboardDraw.ts';
+  import { barIndexAtMs } from '../player/timeline.ts';
+  import { partLineVar, partVar } from '../theme/partColor.ts';
+  import { onStringColor, stringColor, tabStringColor } from '../views/stringColors.ts';
+  import { fretAtPoint, type FretRange } from '../views/fretboardGeometry.ts';
   import { beatsAt, rangeAt } from '../views/fretboardState.ts';
   import type { NoteTrack } from '../views/noteTrack.ts';
   import X from '../ui/icons/X.svelte';
@@ -54,6 +61,7 @@
   let label = $state('');
   let drawn = '';
   let dirty = true;
+  const byString = $derived(app.settings.display.tabStringColors);
   const ranges = new Map<number, FretRange>();
   let latency = 0;
   $effect(() => {
@@ -62,15 +70,36 @@
 
   $effect(() => {
     void track;
-    void app.settings.display.fretboardFlip;
+    void [app.partColors, byString, app.editCaret];
     ranges.clear();
     dirty = true;
   });
 
-  function colors(): FretboardColors {
+  /** The theme's colours, read when something is drawn. */
+  function look(track: NoteTrack) {
     const cs = getComputedStyle(document.documentElement);
     const v = (n: string) => cs.getPropertyValue(n).trim();
-    return { bg: v('--frame'), line: v('--line'), text: v('--ink'), dim: v('--dim') };
+    const colors: FretboardColors = {
+      page: v('--page'),
+      fret: v('--score-staff-line'),
+      nut: v('--dim'),
+      string: v('--faint'),
+      dot: v('--key2'),
+      dim: v('--dim'),
+      ink: v('--ink'),
+    };
+    const theme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+    const tl = app.timeline;
+    /** The part a beat is in; while writing, the caret's. */
+    const part = (beat: number) => {
+      const bar = editBeat ? tl?.bars.find((b) => b.masterBarIndex === app.editCaret?.bar) : tl?.bars[barIndexAtMs(tl, track.beats[beat]!.ms)];
+      return app.partColors[bar?.sectionIndex ?? -1];
+    };
+    const paint = (note: { string: number }, beat: number): NotePaint =>
+      byString
+        ? { fill: stringColor(note.string), on: onStringColor(note.string), line: tabStringColor(note.string, theme) }
+        : { fill: v(partVar(part(beat))), on: v('--on-paint'), line: v(partLineVar(part(beat))) };
+    return { colors, paint, strings: byString ? (s: number) => tabStringColor(s, theme) : null };
   }
 
   function describe(t: NoteTrack, cur: number, next: number): string {
@@ -99,7 +128,7 @@
         dirty = false;
         const ctx = canvas.getContext('2d')!;
         ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
-        drawFretboard(ctx, w, h, { track: t, range, cur, next, flip, colors: colors() });
+        drawFretboard(ctx, w, h, { track: t, range, cur, next, flip, allNumbers: !!editBeat, ...look(t) });
         label = describe(t, cur, next);
       }
     }
@@ -110,7 +139,7 @@
   function onClick(e: MouseEvent) {
     if (!editBeat || !canvas) return;
     const r = canvas.getBoundingClientRect();
-    const hit = fretAtPoint(r.width, r.height, editRange, editBeat.strings, app.settings.display.fretboardFlip, e.clientX - r.left, e.clientY - r.top);
+    const hit = fretAtPoint(r.width, editRange, editBeat.strings, app.settings.display.fretboardFlip, e.clientX - r.left, e.clientY - r.top);
     if (hit) app.runEdit({ kind: 'fretAt', string: hit.string, fret: hit.fret });
   }
   // Buttons and the canvas must not take focus: the editor's keys go through the window handler.
@@ -136,19 +165,18 @@
   });
 </script>
 
-<section class="fretboard" aria-label="Fretboard">
-  <header>
-    <h2>
-      Fretboard{trackName ? ` · ${trackName}` : ''}{#if editBeat}<span class="tip">{' · click a fret to put it on the caret’s beat, again to remove it'}</span>{/if}
-    </h2>
-    <button
-      class="ghost"
-      aria-pressed={app.settings.display.fretboardFlip}
-      onclick={() => app.updateSettings((s) => (s.display.fretboardFlip = !s.display.fretboardFlip))}
-      title="Lowest string on top, as you look down at the guitar">Player's view</button
-    >
-    <button class="ghost" onclick={() => app.run('fretboard')} title="Close ({key})" aria-label="Close fretboard"><X size={14} /></button>
-  </header>
+<section class={['fretboard', { strip: app.view === 'horizontal', bare: app.practiceMode }]} aria-label="Fretboard">
+  {#if !app.practiceMode}
+    <header>
+      <h2>
+        Fretboard{trackName ? ` · ${trackName}` : ''}{#if editBeat}<span class="tip">{'. Click a fret to put it on the caret’s beat, again to remove it.'}</span>{/if}
+      </h2>
+      <button class="ghost" aria-pressed={app.settings.display.fretboardFlip} title="As you look down at your own guitar" onclick={() => app.updateSettings((s) => (s.display.fretboardFlip = !s.display.fretboardFlip))}
+        >Lowest string at the top</button
+      >
+      <button class="ghost close" onclick={() => app.run('fretboard')} title="Close ({key})" aria-label="Close fretboard"><X size={16} /></button>
+    </header>
+  {/if}
   <div class="plot" bind:this={wrap}>
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (the keyboard enters frets directly) -->
     <div class="img" class:input={!!editBeat} role="img" aria-label={label} hidden={!track} onmousedown={keep} onclick={onClick}>
@@ -162,27 +190,80 @@
 
 <style>
   .fretboard {
+    position: relative;
     flex: 0 0 auto;
     display: flex;
     flex-direction: column;
+    background: var(--page);
+  }
+  /* A card of its own: the window's colour shows between it and the tab's, whose lower corners are drawn here too. */
+  :global(.app:not(.phone)) .fretboard:not(.strip, .bare) {
+    margin-top: 10px;
+  }
+  :global(.app:not(.phone)) .fretboard:not(.strip, .bare)::before,
+  :global(.app:not(.phone)) .fretboard:not(.strip, .bare)::after {
+    content: '';
+    position: absolute;
+    z-index: 4;
+    left: 0;
+    right: 0;
+    height: 14px;
+    box-shadow: 0 0 0 14px var(--frame);
+    pointer-events: none;
+  }
+  :global(.app:not(.phone)) .fretboard:not(.strip, .bare)::before {
+    top: -24px;
+    border-radius: 0 0 14px 14px;
+    clip-path: inset(0 0 -10px);
+  }
+  :global(.app:not(.phone)) .fretboard:not(.strip, .bare)::after {
+    top: 0;
+    border-radius: 14px 14px 0 0;
+    clip-path: inset(0);
+  }
+  :global(.app.phone) .fretboard {
     border-top: 1px solid var(--line);
-    background: var(--frame);
   }
   header {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 2px 8px 0 12px;
+    gap: 4px;
+    min-height: 44px;
+    padding: 2px 10px 0 18px;
   }
   h2 {
-    margin: 0;
     flex: 1;
-    font-size: 12px;
-    font-weight: 600;
+    margin: 0;
     color: var(--dim);
+    font-size: 13.5px;
+    font-weight: 500;
+  }
+  /* Under the strip the neck comes first, and the line under it leaves the view control its corner. */
+  .strip {
+    flex-direction: column-reverse;
+    padding-top: 26px;
+  }
+  .bare {
+    padding: 4px 0 8px;
+  }
+  :global(.app:not(.phone)) .strip:not(.bare) header {
+    height: 72px;
+    margin-right: 366px;
+  }
+  @media (max-height: 760px) {
+    .strip {
+      padding-top: 0;
+    }
+    :global(.app:not(.phone)) .strip:not(.bare) header {
+      height: 60px;
+    }
+  }
+  .strip h2 {
+    flex: 0 1 auto;
+    margin-right: 8px;
   }
   .plot {
-    height: 150px;
+    height: 166px;
     position: relative;
   }
   .img,
@@ -195,17 +276,36 @@
   .input {
     cursor: pointer;
   }
-  .tip {
-    font-weight: 400;
-  }
   .empty {
     margin: 0;
-    padding: 24px 12px;
+    padding: 24px 18px;
     color: var(--dim);
-    font-size: 13px;
+    font-size: 13.5px;
+  }
+  button {
+    flex: none;
+    height: 34px;
+    padding: 0 10px;
+    border-radius: 8px;
+    color: var(--dim);
+    font-size: 13.5px;
+  }
+  .close {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    padding: 0;
   }
   button[aria-pressed='true'] {
-    background: var(--key);
+    background: var(--key2);
     color: var(--ink);
+  }
+  @media (pointer: coarse) {
+    button {
+      height: 44px;
+    }
+    .close {
+      width: 44px;
+    }
   }
 </style>

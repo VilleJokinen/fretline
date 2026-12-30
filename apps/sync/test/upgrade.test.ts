@@ -36,8 +36,11 @@ function database() {
 const fretOf = (keys: Record<string, unknown>) =>
   flatten(new Map(Object.entries(keys)) as never).sections[0]!.bars[0]!.tracks!.gtr!.beats![0]!.notes![0]!.f;
 
+/** A day after the room was stored: its invites run for a week. */
+const DAY_AFTER = 1798003080371 + 86_400_000;
+
 const open = (sql: Sql) => {
-  const room = new Room(sql);
+  const room = new Room(sql, () => DAY_AFTER);
   return { room, notes: new Notes(sql), takes: new Takes(sql, () => 'room', null) };
 };
 
