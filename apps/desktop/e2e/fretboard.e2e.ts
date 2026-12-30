@@ -71,7 +71,11 @@ test('Lowest string at the top flips the strings and the choice is remembered', 
 
 test('the search finds Lowest string at the top by its old name', async ({ page }) => {
   await load(page);
-  await page.keyboard.press('f');
+  // Closed, it is the fretboard that is found.
+  await page.keyboard.press('Control+k');
+  await page.getByRole('combobox').fill("player's view");
+  await page.getByRole('option', { name: 'Fretboard' }).click();
+  await expect(page.getByRole('region', { name: 'Fretboard' })).toBeVisible();
   await page.keyboard.press('Control+k');
   await page.getByRole('combobox').fill("player's view");
   await page.getByRole('option', { name: 'Lowest string at the top' }).click();

@@ -108,3 +108,53 @@ test('the strip fills its card, the flag of the part that plays stays at the lef
   await page.keyboard.press('f');
   await expect.poll(zoom).toBeLessThan(fits);
 });
+
+test('the strip has all of its staves in the card, however many tracks are shown', async ({ page }) => {
+  await open(page);
+  const over = () => page.locator('.scroller').evaluate((el) => el.scrollHeight - el.clientHeight);
+  const zoom = () => app<number>(page, 'a.zoom');
+  await pickView(page, 'Strip');
+  await expect.poll(zoom).toBeGreaterThan(1.5);
+  const one = await zoom();
+  const first = page.viewportSize()!;
+  for (const size of [
+    { width: 1440, height: 900 },
+    { width: 1024, height: 640 },
+  ]) {
+    await page.setViewportSize(size);
+    await app(page, 'a.setParts(new Set([0]), new Set(a.mixer.map((t) => t.index)))');
+    await expect.poll(zoom).toBeLessThan(one);
+    await expect.poll(() => app(page, '!a.rendering && a.player.drawnScale === a.zoom')).toBe(true);
+    await expect.poll(over).toBeLessThanOrEqual(0);
+  }
+  // With one track again it is as large as that one can be.
+  await page.setViewportSize(first);
+  await app(page, 'a.setParts(new Set([0]), new Set([0]))');
+  await expect.poll(zoom).toBe(one);
+});
+
+test('the keys keep a place when the button they were on goes away: Fit, and the size in the highway', async ({ page }) => {
+  await open(page);
+  await focus(page);
+  await page.getByRole('button', { name: 'Smaller' }).press('Enter');
+  await page.getByRole('button', { name: 'Fit', exact: true }).press('Enter');
+  await expect(page.getByRole('button', { name: 'Larger' })).toBeFocused();
+  await page.keyboard.press('v');
+  await page.keyboard.press('v');
+  await expect.poll(() => app(page, 'a.view')).toBe('highway');
+  await expect(page.locator('#score')).toBeFocused();
+});
+
+test('the zoom keys do nothing in the highway in Focus, and the page fits after it', async ({ page }) => {
+  await open(page);
+  await focus(page);
+  const zoom = () => app<number>(page, 'a.zoom');
+  await expect.poll(zoom).toBeGreaterThan(1.4);
+  const fits = await zoom();
+  await app(page, "a.setView('highway')");
+  await app(page, "void (a.run('zoomIn'), a.run('zoomOut'), a.run('zoomOut'), a.run('zoomReset'), a.run('zoomIn'))");
+  expect(await app(page, 'a.stageZoomManual')).toBe(false);
+  await app(page, "a.setView('page')");
+  await expect(page.getByRole('button', { name: 'Fit', exact: true })).toHaveCount(0);
+  await expect.poll(zoom).toBe(fits);
+});

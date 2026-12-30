@@ -160,7 +160,7 @@ On touch screens (`pointer: coarse`) controls are at least 44 px; the blocks of 
 
 The tab view must look good and be fast before any other view gets work.
 
-**Strip.** The line is drawn so large that the staff with its beams takes about a third of the card's height, and it lies in the middle (`stripFit` in `views/fit.ts`). When the card changes, because the window did or the fretboard opened, it fits again. A zoom changed by hand stays: it is the strip's own, kept per song beside the page's (`stripZoom`), until a press on the number goes back to what fits. The washes fill the card's height. A part's flag is at the upper edge, and the one of the part going by stays at the left; the browser does that (`position: sticky`), so it costs nothing per frame. With the fretboard open both are on one card.
+**Strip.** The line is drawn so large that the staff with its beams takes about a third of the card's height, and it lies in the middle (`stripFit` in `views/fit.ts`). With several tracks shown it is as large as leaves all their staves in the card, with what is above and below them. When the card changes, because the window did or the fretboard opened, it fits again. A zoom changed by hand stays: it is the strip's own, kept per song beside the page's (`stripZoom`), until a press on the number goes back to what fits. The washes fill the card's height. A part's flag is at the upper edge, and the one of the part going by stays at the left; the browser does that (`position: sticky`), so it costs nothing per frame. With the fretboard open both are on one card.
 
 ## Visual rules (clarity)
 

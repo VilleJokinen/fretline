@@ -41,9 +41,13 @@ const STRIP_LINE = 0.95;
 /** The stems and beams under the staves, at 100 %. */
 const BEAMS = 26;
 
-/** Zoom for the strip: its line is as large as the card is high. `staves` and `line` are heights at 100 %. */
-export function stripFit({ staves, line, height }: { staves: number; line: number; height: number }): number {
+/**
+ * Zoom for the strip: its line is as large as the card is high, and all of it is in the card. `staves` (one track's) and `row`
+ * are heights at 100 %; `around` is what the drawing has above and below the row, the same number of px at every zoom.
+ */
+export function stripFit({ staves, row, around = 0, height }: { staves: number; row: number; around?: number; height: number }): number {
   if (height <= 0) return 1;
-  const z = Math.min((height * STRIP_STAVES) / (staves + BEAMS), (height * STRIP_LINE) / Math.max(1, line));
+  const line = Math.max(1, row);
+  const z = Math.min((height * STRIP_STAVES) / (staves + BEAMS), (height * STRIP_LINE) / line, (height - around) / line);
   return Math.min(ZOOM_RANGE[1], Math.max(ZOOM_RANGE[0], Math.floor(z * 10 + 1e-6) / 10));
 }

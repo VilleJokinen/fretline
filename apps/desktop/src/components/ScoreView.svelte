@@ -52,17 +52,20 @@
   let high = $state(0);
 
   // Where the zoom follows the room there is (app.zoomFits): one row at least in Focus, the strip's line by the card's height.
-  /** The heights at 100 % of the last drawing: its staves, and its whole row. */
-  let drawn = { staves: 65, line: 140 };
+  /** The last drawing: at 100 % the height of a track's staves and of the whole row, and in the strip what lies above and below that, in px. */
+  let drawn = { staves: 65, row: 140, around: 0 };
   function fit(view: App['view']): number {
     if (view !== 'page') return stripFit({ ...drawn, height: high });
-    return stageZoom({ zoom: 1, systemHeight: drawn.line, available: high, fretPx: stageFretPx(high) });
+    return stageZoom({ zoom: 1, systemHeight: drawn.row, available: high, fretPx: stageFretPx(high) });
   }
   let fitKey = '';
+  /** How often the strip may still grow: its first size comes from the drawing before, which had other tracks or rows. */
+  let grow = 0;
   $effect(() => {
     void app.renderVersion;
     const fits = app.zoomFits;
     const shown = app.editing ? app.editTrack : app.mixer.filter((t) => t.shown).length;
+    const tracks = app.editing ? 1 : Math.max(1, shown);
     const key = [app.current?.id, app.view, app.practiceMode, app.editing, shown, high].join('|');
     untrack(() => {
       if (!fits) fitKey = '';
@@ -70,13 +73,22 @@
       const at = app.timeline?.bars[app.view === 'page' ? app.bar : 0]?.masterBarIndex ?? 0;
       const b = p && app.score && high > 0 ? p.barBounds(at) : null;
       if (!p || !b) return;
-      drawn = { staves: b.staves.h / p.drawnScale, line: b.system.h / p.drawnScale };
+      // Just switched to, the strip isn't drawn yet: these are the page's rows.
+      const last = Math.max(...app.timeline!.bars.map((x) => x.masterBarIndex));
+      const strip = app.view !== 'page' && p.barBounds(last)?.system.y === b.system.y;
+      const all = strip ? Math.max(b.system.h, host.offsetHeight) : b.system.h;
+      drawn = { staves: b.staves.h / p.drawnScale / tracks, row: b.system.h / p.drawnScale, around: all - b.system.h };
       if (!fits) return;
       if (key !== fitKey) {
         fitKey = key;
+        grow = 3;
         app.fitZoom(fit(app.view));
-        // Drawn taller than measured: one step down until it fits.
-      } else if (b.system.h > high && p.drawnScale === app.zoom && app.zoom > 0.5) app.fitZoom(Math.round(app.zoom * 10 - 1) / 10);
+      } else if (p.drawnScale === app.zoom) {
+        const z = fit(app.view);
+        // Drawn taller than measured: down until it fits. The strip also grows when it is well below what fits.
+        if (all > high && app.zoom > 0.5) app.fitZoom(Math.min(z, Math.round(app.zoom * 10 - 1) / 10));
+        else if (strip && z > app.zoom + 0.15 && grow-- > 0) app.fitZoom(z);
+      }
     });
   });
 
@@ -99,9 +111,10 @@
   $effect(() => {
     void app.renderVersion;
     const row = app.view !== 'page' && app.score ? app.player?.barBounds(0)?.system : undefined;
-    const lift = row ? Math.max(0, Math.round((high - row.h) / 2 - row.y)) : 0;
+    // Not so low that what is drawn under it leaves the card.
+    const lift = row ? Math.max(0, Math.min(Math.round((high - row.h) / 2 - row.y), Math.floor(high - host.offsetHeight))) : 0;
     stage.style.setProperty('--lift', `${lift}px`);
-    strip = row ? { top: -lift, h: Math.max(high, lift + row.y + row.h), end: row.x + row.w } : null;
+    strip = row ? { top: -lift, h: Math.max(high, lift + host.offsetHeight), end: row.x + row.w } : null;
     forceRemeasure = true;
   });
   /** A bar's wash, and that of the caret's: in Strip as high as the card. */

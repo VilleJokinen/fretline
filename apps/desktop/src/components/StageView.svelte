@@ -7,7 +7,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import type { App } from '../app.svelte.ts';
-  import { focusAfterDialog } from '../platform/focus.ts';
+  import { focusAfterDialog, focusIfLost, focusScore } from '../platform/focus.ts';
   import { barIndexAtTick, msToTick, sectionLabel, sectionRepeat } from '../player/timeline.ts';
   import { CountIn } from '../practice/countIn.ts';
   import { beatInBar } from '../practice/stage.ts';
@@ -83,6 +83,20 @@
     void [asking, recording];
     if (had) void tick().then(focusAfterDialog);
   });
+  // The same for the size: Fit goes away when it is pressed, and all of it in the highway.
+  let size = $state<HTMLElement>();
+  let hadSize = false;
+  $effect.pre(() => {
+    void [app.zoomFits, app.view];
+    hadSize = !!size?.contains(document.activeElement);
+  });
+  $effect(() => {
+    void app.zoomFits;
+    const gone = app.view === 'highway';
+    if (!hadSize) return;
+    if (gone) focusScore();
+    else focusIfLost(() => size?.querySelector<HTMLElement>('[aria-label="Larger"]'));
+  });
 </script>
 
 {#snippet answer(word: string, a: 'gradeGood' | 'gradeBad', g: 'good' | 'bad')}
@@ -102,7 +116,7 @@
         <span>Recording {trackInText(app.mixer[app.rec?.armed ?? -1]?.name ?? 'a take')}{looping ? '. The loop waits while recording.' : ''}</span>
       {:else}
         {#if looping}<span>Looping{app.recordsStats ? `, pass ${app.passCount + 1}` : ''}.</span>{/if}
-        {#if next}<span>Then</span> <span class="next" style:background="var({next.color})">{next.name}</span>{/if}
+        {#if next}<span class="then">Then <span class="next" style:background="var({next.color})">{next.name}</span></span>{/if}
       {/if}
     </p>
   </div>
@@ -110,7 +124,7 @@
     {#each { length: at.beats } as _, i (i)}<i class:on={at.beat !== null && i <= at.beat}></i>{/each}
   </div>
   <div class="fact bar" role="group" aria-label="Bar"><b>{tl ? app.bar + 1 : '–'}</b><small>of {tl?.bars.length ?? '–'} bars</small></div>
-  <div class="fact" role="group" aria-label="Speed now">
+  <div class="fact speed" role="group" aria-label="Speed now">
     <b>{Math.round(app.speed * 100)} %</b><small
       >{app.effectiveBpm() || '–'} BPM {#if app.trainer && app.trainerCfg}<span class="goal">Going to {Math.round(app.trainerCfg.target * 100)} %</span>{/if}</small
     >
@@ -139,7 +153,7 @@
       {/if}
     </div>
     <div class="end">
-    <div class="size" class:none={app.view === 'highway'} role="group" aria-label="Size">
+    <div class="size" class:none={app.view === 'highway'} role="group" aria-label="Size" bind:this={size}>
       <Tooltip text="Smaller" keys={keyLabel(app, 'zoomOut')}>
         <button class="ghost" onclick={() => app.setZoom(app.zoom - 0.1)} aria-label="Smaller"><Minus size={15} /></button>
       </Tooltip>
@@ -197,6 +211,13 @@
     margin-top: 3px;
     font-size: 15px;
     font-weight: 600;
+    overflow: hidden;
+  }
+  .then {
+    display: flex;
+    gap: 5px;
+    align-items: center;
+    min-width: 0;
   }
   .next {
     overflow: hidden;
@@ -528,6 +549,21 @@
       padding: 0 12px;
     }
   }
+  /* The narrowest phones: the way out keeps its word inside. */
+  @media (max-width: 359px) {
+    .controls {
+      padding-inline: 8px;
+    }
+    .start {
+      gap: 2px;
+    }
+    .start :global(.back) {
+      width: 40px;
+    }
+    .leave {
+      padding: 0 8px;
+    }
+  }
   /* A phone on its side: everything on one line, and the map beside it. */
   @media (max-height: 500px) and (max-width: 1023px) and (min-width: 600px) {
     .band {
@@ -545,13 +581,42 @@
     b {
       font-size: 21px;
     }
+    /* The name is the last to give way. What has no room beside it goes on a second line, which isn't seen: first what comes next. */
+    .where {
+      flex: 1 1 auto;
+    }
+    h1 {
+      flex: 0 1 auto;
+    }
     p {
+      flex: 1 1 0;
+      flex-wrap: wrap;
+      align-content: flex-start;
+      row-gap: 10px;
+      width: 0;
       min-width: 0;
       margin: 0;
     }
+    .beats {
+      flex: none;
+    }
+    .fact.speed {
+      flex: 0 1000 auto;
+      min-width: 118px;
+    }
+    .speed b {
+      flex: none;
+    }
+    .speed small {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 6px;
+      height: 17px;
+      min-width: 0;
+      overflow: hidden;
+    }
     .goal {
       position: static;
-      margin-left: 6px;
     }
     .controls {
       display: flex;
