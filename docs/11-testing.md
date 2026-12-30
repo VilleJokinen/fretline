@@ -109,7 +109,7 @@ Not covered: real `.gp3`–`.gp5` and `.gpx` files (there are none to start from
 
 ### Browser build (Playwright)
 
-`apps/desktop/e2e/*.e2e.ts`, run with `bun run test:e2e` (first time: `bunx playwright install chromium`). Playwright builds the app and serves it with `vite preview`; the browser build uses the bundled fixtures as its library and IndexedDB for imports. It is built with `VITE_TEST_SONGS=1`, which lists the technique-sheet test songs (fixtures with no difficulty); release builds hide them unless Settings → General → Developer → Show test songs is on. It covers:
+`apps/desktop/e2e/*.e2e.ts`, run with `bun run test:e2e` (first time: `bunx playwright install chromium`). Playwright builds the app and serves it with `vite preview`; the browser build uses the bundled fixtures as its library and IndexedDB for imports. It is built with `VITE_TEST_SONGS=1`, which lists the technique-sheet test songs (fixtures with no difficulty); release builds hide them unless Settings → Advanced → Show test songs is on. It covers:
 
 - every bundled example renders with no page or console errors;
 - the places (`home.e2e.ts`): Home before the sounds, back and forth between the song and the pages, what the last song offers, leaving while recording, the lists with the keyboard, sorting, 1000 songs. The way to a song is in one helper, `e2e/songs.ts`;

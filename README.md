@@ -39,8 +39,8 @@ Claude (Desktop / Code) ──MCP──▶ fretline-mcp ──files──▶ Fre
 **Sounds**
 
 - Each track gets its own sound in Mix (clean, overdrive or distortion guitar, acoustic, nylon, several basses, keys, pads, strings). Song JSON files remember the choice.
-- Settings → Audio can download a fuller sound pack (GeneralUser GS, 31 MB), load your own `.sf2`/`.sf3` SoundFonts, and set the default reverb.
-- Experimental: the SpessaSynth audio engine (Settings → Audio → Experimental). It adds per-track effects, starting with an amp sim on distorted guitars. Off by default; applies after a restart.
+- Settings → Sound can download a fuller sound pack (GeneralUser GS, 31 MB), load your own `.sf2`/`.sf3` SoundFonts, and set the default reverb.
+- Experimental: the SpessaSynth audio engine (Settings → Advanced). It adds per-track effects, starting with an amp sim on distorted guitars. Off by default; applies after a restart.
 
 **Songs**
 
@@ -59,11 +59,11 @@ Claude (Desktop / Code) ──MCP──▶ fretline-mcp ──files──▶ Fre
 
 **Updates**
 
-- Checks GitHub releases at startup and installs updates in the app (Settings → Updates).
+- Checks GitHub releases at startup and installs updates in the app (Settings → About and updates).
 
 ### Tab editor
 
-Edit Claude's tabs, or your own Song JSON songs, right in the player. Open a song and press **E** (or the **Edit** tab, and pick a track). It is on by default since 0.6.1; **Settings → General → Editor** turns it off.
+Edit Claude's tabs, or your own Song JSON songs, right in the player. Open a song and press **E** (or the **Edit** tab, and pick a track). It is on by default since 0.6.1; **Settings → Advanced** turns it off.
 
 - Arrow keys move the caret, and digits type frets.
 - Letters toggle techniques, for example **P** for palm mute and **H** for hammer-on.
@@ -91,8 +91,8 @@ Play along with a song and record your guitar in the app. Press **R** (or the **
 - Each recording is a **take** that replaces the synth part of its track on playback. A track can have several takes; pick the active one. Takes play at 100 % speed.
 - **Record only the loop** records just the looped bars of a take again.
 - A **tuner** (**Tune** in the panel) shows the note and how far each string is from the track's tuning.
-- **Export mix** in Tracks writes WAV files that all start at song time 0 (the desktop app can write FLAC instead: **Settings → General → Exports**). In the desktop app they go to the export folder (default `Downloads\Fretline`; change it in **Settings → General → Exports**). In Chrome and Edge the browser version can save audio to a folder you choose; other browsers download it.
-- **Write it as tab** is experimental and off until you turn it on in **Settings → General → Experimental**. It makes a new song with a rough draft tab of a take, on your computer, with Spotify's [Basic Pitch](https://github.com/spotify/basic-pitch) model (Apache-2.0). Chords and distortion come out with many wrong notes.
+- **Export mix** in Tracks writes WAV files that all start at song time 0 (the desktop app can write FLAC instead: **Settings → Recording**). In the desktop app they go to the export folder (default `Downloads\Fretline`; change it in **Settings → Recording**). In Chrome and Edge the browser version can save audio to a folder you choose; other browsers download it.
+- **Write it as tab** is experimental and off until you turn it on in **Settings → Advanced**. It makes a new song with a rough draft tab of a take, on your computer, with Spotify's [Basic Pitch](https://github.com/spotify/basic-pitch) model (Apache-2.0). Chords and distortion come out with many wrong notes.
 - Recording hasn't been fully checked on any interface yet. See [audio interfaces](docs/help/audio-interfaces.md) and [recording troubleshooting](docs/help/recording-troubleshooting.md).
 
 ### Backing tracks
@@ -102,9 +102,9 @@ In **Tracks**, import your own audio (MP3, WAV, FLAC, OGG or M4A, up to 15 minut
 ### Shared songs, accounts and backup
 
 - **Shared songs:** open the ⋯ menu of one of your Song JSON songs → **Share** → **With your band** (needs Bands), and send your bandmates the invite link. Everyone edits the same tab and hears each other's takes. Bandmates can join from a browser with a free account. See the [pilot guide](docs/35-pilot.md).
-- **Accounts** are optional: you need one only for shared songs, cloud backup, Pro and Bands. You sign in with a code sent to your email (**Settings → Account**).
-- **Cloud backup:** with Bands and signed in, copies of your own songs (not recordings) are kept in your account. Pro does not include it: storing copies costs money every month, and Pro is paid once. **Settings → Account** restores or deletes them, and turns the backup off.
-- All of these need a sync server. If your copy of the app has none set up, **Settings → Account** says that sign-in isn't available yet. To run your own, see [apps/sync](apps/sync/README.md).
+- **Accounts** are optional: you need one only for shared songs, cloud backup, Pro and Bands. You sign in with a code sent to your email (**Settings → Account and plan**).
+- **Cloud backup:** with Bands and signed in, copies of your own songs (not recordings) are kept in your account. Pro does not include it: storing copies costs money every month, and Pro is paid once. **Settings → Backup** restores or deletes them, and turns the backup off.
+- All of these need a sync server. If your copy of the app has none set up, **Settings → Account and plan** says that sign-in isn't available yet. To run your own, see [apps/sync](apps/sync/README.md).
 
 ## Install
 
@@ -247,4 +247,4 @@ Details in the [roadmap](docs/10-roadmap.md) and the [changelog](CHANGELOG.md).
 
 Copyright © 2026 Ville Jokinen. [GPL-3.0-or-later](LICENSE).
 
-Third-party components keep their own licences. Every build lists them with their full licence texts and notices in `THIRD_PARTY_NOTICES.txt` (next to the installed app, served with the web build, and in the MCP server release), also shown in Settings → About. The bundled Basic Pitch model (`apps/desktop/src-tauri/models/basic-pitch/`) is © 2022 Spotify AB under the Apache License 2.0. See [`licenses/`](licenses/) for how the file is built and checked.
+Third-party components keep their own licences. Every build lists them with their full licence texts and notices in `THIRD_PARTY_NOTICES.txt` (next to the installed app, served with the web build, and in the MCP server release), also shown in Settings → About and updates. The bundled Basic Pitch model (`apps/desktop/src-tauri/models/basic-pitch/`) is © 2022 Spotify AB under the Apache License 2.0. See [`licenses/`](licenses/) for how the file is built and checked.

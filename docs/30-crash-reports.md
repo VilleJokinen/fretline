@@ -2,11 +2,11 @@
 
 Status: **local capture and Report a problem built** (Ville took the recommended answer to all five questions in section 7, 2026-12-21). Automatic upload (section 6) is not built.
 
-Code: `src-tauri/src/diag.rs` (logs, panic hook, Rust scrubber, `diag_*` commands), `src/support/` (`scrub.ts`, `diagnostics.ts`, `feedback.ts`, `send.ts`, `address.ts`), `src/components/HelpSection.svelte`, `src/components/FeedbackForm.svelte`. Shared scrubber cases: `apps/desktop/test/scrub-cases.json`.
+Code: `src-tauri/src/diag.rs` (logs, panic hook, Rust scrubber, `diag_*` commands), `src/support/` (`scrub.ts`, `diagnostics.ts`, `feedback.ts`, `send.ts`, `address.ts`), `src/components/settings/Report.svelte`, `src/components/settings/Feedback.svelte`. Shared scrubber cases: `apps/desktop/test/scrub-cases.json`.
 
 ## In one paragraph
 
-The app keeps a small local crash log and a log of recent lines, both scrubbed of personal data when they are written. Settings → Help → **Report a problem** turns them, plus the app version, OS, build and audio setup, into a short plain-text report that the user reads in full before anything leaves the machine. Two buttons: **Copy** and **Email support** (a prefilled mail to one placeholder address). Nothing is uploaded automatically. Automatic upload comes later, off by default and asked once; section 6 compares a hosted service with an endpoint on our own Worker and recommends the Worker.
+The app keeps a small local crash log and a log of recent lines, both scrubbed of personal data when they are written. Settings → About and updates → **Report a problem** turns them, plus the app version, OS, build and audio setup, into a short plain-text report that the user reads in full before anything leaves the machine. Two buttons: **Copy** and **Email support** (a prefilled mail to one placeholder address). Nothing is uploaded automatically. Automatic upload comes later, off by default and asked once; section 6 compares a hosted service with an endpoint on our own Worker and recommends the Worker.
 
 ## Goals and non-goals
 
@@ -105,11 +105,11 @@ Recent log (last 40 lines):
 
 ## 5. Where it goes now
 
-- **Settings → Help** is a new section (small change to the section list in `SettingsDialog.svelte`; the screen itself is its own component). It holds *Report a problem*, the version, and where the logs live (desktop: *Open logs folder*).
+- **Settings → About and updates** has the version, *Report a problem* and *Send feedback*, which open in the section's place. The report also says where the logs live (desktop: *Open logs folder*). **Help** in the navigation leads to both too.
 - **Report a problem**: a text field "What happened?", the generated report below it (editable), and two buttons:
   - **Copy** puts the whole report on the clipboard.
   - **Email support** copies too, then opens `mailto:` with a subject (`Problem report — Fretline 0.14.0`) and a body made of the user's description and the report. `mailto:` URLs over ~2 000 characters break on some Windows mail handlers, so when the report is longer the body holds the description plus *"The full report is on your clipboard: paste it here."* Desktop opens the link with the shell opener; the browser build sets `location.href`.
-- **Send feedback** (built), below Report a problem and as *Send feedback…* in the command palette (Ctrl+K). Two questions, *What were you doing?* and *What would you like?*, and an optional reply address. As soon as something is typed, a read-only box shows the whole text: the answers, the reply address if given, and the app version and build (`desktop` or `web`). No logs, audio setup or operating system. **Copy feedback** and **Email feedback** work like the report's buttons (`support/send.ts`). The answers are scrubbed like a report, so a pasted invite link loses its token; the reply address is kept. It works offline and without an account.
+- **Send feedback** (built), beside Report a problem and as *Send feedback* in the search (Ctrl+K). Two questions, *What were you doing?* and *What would you like?*, and an optional reply address. As soon as something is typed, a read-only box shows the whole text: the answers, the reply address if given, and the app version and build (`desktop` or `web`). No logs, audio setup or operating system. **Copy feedback** and **Email feedback** work like the report's buttons (`support/send.ts`). The answers are scrubbed like a report, so a pasted invite link loses its token; the reply address is kept. It works offline and without an account.
   - There is no server endpoint for it. A mail from the user's own mailbox already shows them what leaves, needs no storage, rate limits or deletion on our side, and gives a way to answer. The cost is that someone without a mail program has to paste the text somewhere.
 - **Support address**: set in one file, `support-address.ts` at the repository root. The app, the site (footer, help, press, legal pages, launch post) and the Claude plugin read it from there. It is a placeholder today, and `SUPPORT_EMAIL` is `null` while it is: the app hides **Email support** and says to copy the report instead, the site says support by email isn't set up yet, and unfinished drafts keep showing `{{SUPPORT_EMAIL}}`.
 
@@ -123,7 +123,7 @@ Recent log (last 40 lines):
 
 ## 6. Later: opt-in automatic upload (not built now)
 
-Off by default. Asked once, after the first crash the user sees (not at first run): *"Send crash reports automatically? They contain the same scrubbed text you can see in Report a problem."* Yes / No, changeable in Settings → Help. Nothing is sent without that yes.
+Off by default. Asked once, after the first crash the user sees (not at first run): *"Send crash reports automatically? They contain the same scrubbed text you can see in Report a problem."* Yes / No, changeable in Settings → About and updates. Nothing is sent without that yes.
 
 | | Hosted (Sentry) | Endpoint on our Worker (`apps/sync`) |
 | --- | --- | --- |

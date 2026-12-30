@@ -6,16 +6,8 @@
 <script lang="ts">
   import type { App } from '../app.svelte.ts';
   import { EDIT_HELP } from '../editor/help.ts';
-  import {
-    ACTION_GROUPS,
-    ACTION_LABELS,
-    bindingLabel,
-    bindingOf,
-    DEFAULT_SHORTCUTS,
-    EDIT_PASSTHROUGH,
-    OLD_LABELS,
-    type Action,
-  } from '../shortcuts/shortcuts.ts';
+  import { ACTION_GROUPS, ACTION_LABELS, OLD_LABELS } from '../shortcuts/names.ts';
+import { bindingLabel, bindingOf, DEFAULT_SHORTCUTS, EDIT_PASSTHROUGH, type Action } from '../shortcuts/shortcuts.ts';
   import Button from '../ui/Button.svelte';
   import ChoiceBar from '../ui/ChoiceBar.svelte';
   import IconButton from '../ui/IconButton.svelte';

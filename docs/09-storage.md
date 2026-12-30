@@ -203,7 +203,7 @@ A song is shared as one `.fretline` file (the **⋯** menu of a song → Share a
 | `backing/clips.json` | Optional: the song's backing clips (offsets, trim, levels; docs/26). |
 | `backing/<id>.<ext>`, `backing/<id>.peaks` | The original audio file of every clip, and its waveform peaks (optional: redrawn on import when missing). |
 
-The app writes it to the export folder (Settings → General → Exports, default `Downloads/Fretline`) as `<title>.fretline`, adding ` (2)` rather than replacing a file; the browser build downloads it. Entries are stored, not deflated: WAV barely compresses and the song file is small.
+The app writes it to the export folder (Settings → Recording, default `Downloads/Fretline`) as `<title>.fretline`, adding ` (2)` rather than replacing a file; the browser build downloads it. Entries are stored, not deflated: WAV barely compresses and the song file is small.
 
 **Which takes.** The Share dialog lists the song's takes by track with their sizes. By default only the active take of each track is ticked (Active only); All and None are one click, and each take can be ticked on its own. The total shows before you save. Backing audio (docs/26) is included by default, as the imported files byte for byte; the dialog shows its size with a checkbox to leave it out. Every take is a full-length 48 kHz 24-bit WAV (about 17 MB per minute), so "all takes" of a song with many tracks reaches gigabytes.
 

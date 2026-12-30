@@ -49,7 +49,7 @@ There is no hosted server yet, so the only rooms that exist are on Ville's test 
 
 ## 5. New device
 
-After signing in, the app asks `GET /api/account/rooms` (from the D1 index), then for each room `POST /api/rooms/:room/device` with the session. The room finds the member with that account and issues a new device key; the app adds the room's songs to the Shared songs group, exactly as a join does. This runs automatically after sign-in, and on demand from Settings → Account → "Get my shared songs".
+After signing in, the app asks `GET /api/account/rooms` (from the D1 index), then for each room `POST /api/rooms/:room/device` with the session. The room finds the member with that account and issues a new device key; the app adds the room's songs to the Shared songs group, exactly as a join does. This runs automatically after sign-in, and on demand from Settings → Bands → "Get my shared songs".
 
 A member who was removed is no longer in the index and gets nothing. A room that has been deleted is dropped from the index.
 
@@ -137,6 +137,6 @@ Over a limit: `429` with a plain message. Rooms keep their existing limits (32 m
 - Invite dialog: Copy link, a ready-made message for the group chat, Email it (mailto) and the system share sheet where the browser has one.
 - A band has a page ([07](07-rendering-and-ui.md#a-band)). The name given to it there stays on that device: the server knows none.
 - Listing open invites is `POST /api/rooms/:room/invites/list` (the device key goes in the body, like the members list).
-- After signing in (and from "Get my shared songs" in Settings → Account) the app ties this device's existing rooms to the account and gets a key for each of the account's rooms it doesn't have yet.
+- After signing in (and from "Get my shared songs" in Settings → Bands) the app ties this device's existing rooms to the account and gets a key for each of the account's rooms it doesn't have yet.
 - When the server shuts a device out, a signed-in app first asks for a new key (so signing out everywhere doesn't cost anyone their songs); only when the account is no longer a member does the last copy become a personal song, titled "… (from shared)". A signed-out app whose key was revoked keeps the song and asks the user to sign in.
 - MCP edits need no change: they go through the app's open shared song as before, stamped with this device's member id.

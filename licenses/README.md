@@ -1,6 +1,6 @@
 # Third-party notices
 
-Every build of Fretline ships `THIRD_PARTY_NOTICES.txt`: the licence texts and notices of the third-party code and assets it contains (docs/25-licensing.md, compliance step 1). Settings → About lists the same components from `notices.json`.
+Every build of Fretline ships `THIRD_PARTY_NOTICES.txt`: the licence texts and notices of the third-party code and assets it contains (docs/25-licensing.md, compliance step 1). Settings → About and updates lists the same components from `notices.json`.
 
 | Build | Where the file goes | Made by |
 |---|---|---|

@@ -68,7 +68,7 @@ Click **Add a SoundFont…** in the same section and pick any General MIDI `.sf2
 
 ### Optional: reverb
 
-The **Default reverb** slider in the same section is off to start with. Raise it to add room sound to songs that don't set their own reverb.
+The **Reverb** slider in the same section is off to start with. Raise it to add room sound to songs that don't set their own reverb.
 
 ### Per-track sounds
 
@@ -82,4 +82,4 @@ Each track also has its own instrument (for example nylon guitar or slap bass) i
 | "Install in Claude Desktop" shows no dialog in Claude Desktop | Fretline says under the button what it found. Make sure Claude Desktop is installed, started and signed in, then click **Install** again. Still nothing: click **Show in folder** and install `fretline.mcpb` by hand from Claude Desktop's **Settings → Extensions → Advanced settings → Install Extension…** (step 4 above). Update Claude Desktop if that menu is missing. |
 | Install Extension closes or does nothing in Claude Desktop | That is on Claude Desktop's side; update it to the latest version. On a work (Team or Enterprise) account an admin policy may block custom extensions: use the [Claude Code](#claude-code-instead-of-claude-desktop) route or the manual config in Settings → Claude instead. |
 | Sound download fails | Check your connection and try again; if it keeps failing, download the `.sf2` yourself and use **Add a SoundFont…**. |
-| Songs sound the same after downloading | In **Settings → Audio**, check that GeneralUser GS is the one picked under **Sounds**, not the built-in sounds. |
+| Songs sound the same after downloading | In **Settings → Sound**, check that GeneralUser GS is the one picked under **Instruments**, not the built-in sounds. |

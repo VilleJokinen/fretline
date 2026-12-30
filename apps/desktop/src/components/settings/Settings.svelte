@@ -21,13 +21,12 @@
   import { SECTIONS, type SettingsPart, type SettingsSection } from './sections.ts';
   import Shortcuts from './Shortcuts.svelte';
   import Sound from './Sound.svelte';
-  import { setLevel, view } from './view.svelte.ts';
+  import { view } from './view.svelte.ts';
 
   let { app, onclose }: { app: App; onclose?: () => void } = $props();
   // svelte-ignore state_referenced_locally
   const inWindow = !!onclose;
-  const level = inWindow ? 3 : 2;
-  setLevel(level);
+  view.level = inWindow ? 3 : 2;
 
   const PAGES = {
     look: Look,
@@ -130,7 +129,7 @@
         <!-- For a phone's Back. -->
         <button hidden data-layer="click" aria-label="Back" onclick={() => view.back()}></button>
       {/if}
-      <svelte:element this={`h${level}`} class="name">{view.part ? PARTS[view.part] : now.name}</svelte:element>
+      <strong class="name" role="heading" aria-level={view.level}>{view.part ? PARTS[view.part] : now.name}</strong>
       {#if inWindow}<IconButton icon={X} label="Close" class="x" onclick={onclose} />{/if}
     </header>
     <div class="body" data-section={view.section} data-part-open={view.part ?? undefined} bind:this={body}><Section {app} /></div>
@@ -153,7 +152,7 @@
     overflow-y: auto;
     background: var(--frame);
   }
-  h2:not(.name) {
+  h2 {
     margin: 0;
     padding: 2px 12px 14px;
     font-size: 20px;
@@ -308,7 +307,7 @@
       padding: 0 14px 8px;
       background: var(--page);
     }
-    h2:not(.name) {
+    h2 {
       display: none;
     }
     nav button {

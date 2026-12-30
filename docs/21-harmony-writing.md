@@ -154,7 +154,7 @@ One PR per slice, each merged when CI is green. Pure TypeScript in `song-core`, 
 
 ### H3. Editor UI (3 days)
 
-- Settings → General → Experimental → "Harmonize" (off by default).
+- Settings → Advanced → "Harmonize" (off by default).
 - Edit mode, selection on a guitar or bass track → **Harmonize…** (More in the toolbar, Ctrl+K, F1 sheet). Dialog: interval presets, above/below, the inferred key per section with its confidence (editable), the inferred chords (editable), chord-aware and pedal-tone options, and the target: a list of the song's guitar tracks plus "New track".
 - If the target has notes in the range: "This track has notes in bars N–M. Overwrite them, or put the harmony on a new track?"
 - Apply is one undo step; the song plays with the harmony right away, and the existing removed-notes flash shows what an overwrite replaced. The toast has *Undo*.

@@ -4,6 +4,7 @@
  */
 export * from './dock.ts';
 export * from './edit.ts';
+export * from './help.ts';
 export * from './library.ts';
 export * from './libraryHost.ts';
 export * from './player.ts';

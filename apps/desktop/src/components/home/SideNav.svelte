@@ -7,15 +7,15 @@
   import { partVar } from '../../theme/partColor.ts';
   import { menuButton } from '../../menus/contextMenu.svelte.ts';
   import { bandMenu } from '../../menus/band.ts';
-  import { helpMenu } from '../../menus/help.ts';
+  import type { MenuItem } from '../../menus/menu.ts';
   import GearSix from '../../ui/icons/GearSix.svelte';
   import House from '../../ui/icons/House.svelte';
   import MusicNotes from '../../ui/icons/MusicNotes.svelte';
   import Plus from '../../ui/icons/Plus.svelte';
   import Question from '../../ui/icons/Question.svelte';
 
-  /** `onpick`: something here was chosen (the sheet closes). */
-  let { app, onpick }: { app: App; onpick?: () => void } = $props();
+  /** `onpick`: something here was chosen (the sheet closes). `help`: what Help has, as lines of the sheet. */
+  let { app, onpick, help }: { app: App; onpick?: () => void; help?: MenuItem[] } = $props();
 
   const band = $derived(app.band?.room);
   const pick = (run: () => void) => () => {
@@ -72,17 +72,17 @@
     aria-current={app.page === 'settings' ? 'page' : undefined}
     onclick={pick(() => (app.settingsOpen = true))}><GearSix size={19} on={app.page === 'settings'} /><span>Settings</span></button
   >
-  {#if onpick}
+  {#if help}
     <h2 id="sheet-help">Help</h2>
     <div class="bands" role="group" aria-labelledby="sheet-help">
-      {#each helpMenu(app) as item, i (i)}
+      {#each help as item, i (i)}
         {#if item.kind === 'action'}
           <button class="ghost" onclick={pick(() => item.run())}><Question size={19} /><span>{item.label}</span></button>
         {/if}
       {/each}
     </div>
   {:else}
-    <button class="ghost" {@attach menuButton(app.contextMenu, 'Help', () => helpMenu(app))}><Question size={19} /><span>Help</span></button>
+    <button class="ghost" {@attach menuButton(app.contextMenu, 'Help', (m) => m.helpMenu(app))}><Question size={19} /><span>Help</span></button>
   {/if}
 </nav>
 

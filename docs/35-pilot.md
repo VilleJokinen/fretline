@@ -15,7 +15,7 @@ Look around with a demo song first: **Space** plays; click a section name (Intro
 
 ### 2. Start the band (one person)
 
-1. Sign in once: Settings → Account, type your email and the code you get by mail. Then tell the person running the pilot which address you used. They turn on Bands for it; without that the app asks you to buy it.
+1. Sign in once: Settings → Account and plan, type your email and the code you get by mail. Then tell the person running the pilot which address you used. They turn on Bands for it; without that the app asks you to buy it.
 2. Open a song of your own: **Import** a Guitar Pro, MusicXML or alphaTex file, or press **+** for a new one. A demo or an imported file has to be copied first, because only songs you can edit can be shared (**Share**, then **With your band**, in the song's ⋯ menu): for a demo, **⋯** → **Make a copy**; for an imported file, press **E** and pick a track, which makes the copy.
 3. Right-click the song → **Make shared**. Type your name and press **Share and get invite link**. If it still says you need Bands, press **I have Bands, check again**.
 
@@ -41,8 +41,8 @@ If something is wrong with the sound, see [recording troubleshooting](help/recor
 
 ### 6. Tell us how it went
 
-- **An idea, or something that annoyed you:** Settings → Help → **Send feedback**, or **Ctrl+K** and type "feedback". You see exactly what is sent.
-- **Something broke:** Settings → Help → **Report a problem**. It adds the app version, your audio setup and recent errors. No songs or recordings.
+- **An idea, or something that annoyed you:** Settings → About and updates → **Send feedback**, or **Ctrl+K** and type "feedback". You see exactly what is sent.
+- **Something broke:** Settings → About and updates → **Report a problem**. It adds the app version, your audio setup and recent errors. No songs or recordings.
 
 Both make a text that you copy or mail yourself. If there is no mail button, support by email isn't set up yet: press the copy button and send the text to the person who invited you to the pilot.
 

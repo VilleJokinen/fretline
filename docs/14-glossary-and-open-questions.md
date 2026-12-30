@@ -32,7 +32,7 @@
 |---|---|---|---|
 | Q1 | Project name | **Decided:** "Fretline" (repo public since 2026-12-04) | Before public repo |
 | Q2 | Project license | **Decided: GPL-3.0-or-later** (see `LICENSE`) | Before `0.2.0` |
-| Q3 | Default SoundFont | **Decided (Dec 2026):** keep the 1.35 MB SONiVOX bank built in, and offer GeneralUser GS 2.0.3 (32 MB) as an optional download from Settings → Audio, see [06](06-playback-and-audio.md#soundfonts) | M2 |
+| Q3 | Default SoundFont | **Decided (Dec 2026):** keep the 1.35 MB SONiVOX bank built in, and offer GeneralUser GS 2.0.3 (32 MB) as an optional download from Settings → Sound, see [06](06-playback-and-audio.md#soundfonts) | M2 |
 | Q4 | Pinned alphaTab version | **Decided (M1): 1.9.0**, pinned exactly in `package.json`. The docs site also has a "next" version with evolving alphaTex; track it, and expect golden files to change on upgrade | M1 |
 | Q5 | ~~Zod schema as MCP `inputSchema` vs. loose schema~~ | **Resolved (M3): loose.** See [05](05-mcp-server.md#server-skeleton) | M3 |
 | Q6 | Arrangement expansion vs. alphaTex jumps | v1 expands. Revisit if very long songs render slowly | M5 |

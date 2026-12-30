@@ -138,7 +138,7 @@ Comments pinned to a bar (and track): `{ at: { barId, trackId? }, text, author, 
 - **Who can get in.** No accounts in v1. The owner creates an **invite link**; opening it joins the project and gives that device its own key. Links expire after 7 days or first use; the owner can remove a member, which revokes their keys. Roles: owner, editor (default), viewer (listen and practise only). The server enforces them on every op. Accounts (sign in with Google/GitHub) only if this ever opens beyond bands Ville knows.
 - **Privacy.** The server stores member names, songs and recordings: personal data under GDPR (Ville is in the EU). Needed: a short privacy note in the app, EU jurisdiction for the Durable Objects and the R2 bucket, and "delete my data" when someone leaves. Not end-to-end encrypted in v1 (the server must read ops to repair and snapshot); Ville as operator could technically read songs.
 - **Fretline's principles.** Docs/01 says "local first, no accounts, no network needed". That stays true for everyone who doesn't share: the server is contacted only for shared songs and nothing else is sent. Shared songs are the one online-only part: offline they can be played, practised and copied, not edited.
-- **GPL-3.0.** Running a server is not distributing it, so GPL-3.0 does not force the server code to be published; it is in the repo anyway, and Settings → Sharing → Server lets anyone point Fretline at their own copy. AGPL would oblige other people's hosted forks to share their changes; not needed now.
+- **GPL-3.0.** Running a server is not distributing it, so GPL-3.0 does not force the server code to be published; it is in the repo anyway, and Settings → Advanced → Sync server lets anyone point Fretline at their own copy. AGPL would oblige other people's hosted forks to share their changes; not needed now.
 - **Ops.** Cloudflare runs the machines. Ville's chores: the bill (likely €0), quotas, and deploying the server when the song format changes. The server runs song-core's repair, so ops carry the song-core version and a client that is too old is asked to update before it may edit.
 - **Server down.** Same as offline: shared songs are read-only until it is back; personal songs are unaffected.
 
@@ -150,7 +150,7 @@ Comments pinned to a bar (and track): `{ at: { barId, trackId? }, text, author, 
 - Edit mode is per person: you can be editing while others only listen, and you see their carets either way.
 - History dialog: sessions by author, preview, restore. Activity list: takes added, notes, offline merges.
 - Tracks: takes grouped by person; pick which one you hear.
-- Settings → Sharing: your name and colour, server address, projects and members.
+- Settings → Bands: your name and colour, your shared songs and open invite links. The server address is under Advanced.
 
 ## Claude as a collaborator (MCP)
 

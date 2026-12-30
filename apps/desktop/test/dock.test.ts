@@ -2,7 +2,8 @@ import { expect, test } from 'bun:test';
 import { clockText, trackInText } from '../src/components/dock/clock.ts';
 import { rankPalette, type PaletteItem } from '../src/palette/palette.ts';
 import { initialState, stepWords, type TrainerConfig } from '../src/practice/speedTrainer.ts';
-import { ACTION_LABELS, ACTIONS, keyTip, OLD_LABELS } from '../src/shortcuts/shortcuts.ts';
+import { ACTION_LABELS, OLD_LABELS } from '../src/shortcuts/names.ts';
+import { ACTIONS, keyTip } from '../src/shortcuts/shortcuts.ts';
 
 test('the trainer says its rule in a few words', () => {
   const words = (over: Partial<TrainerConfig>, speed?: number) => {

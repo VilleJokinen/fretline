@@ -1,20 +1,20 @@
 <!-- Settings that belong together, under a heading of their own. -->
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { getLevel } from './view.svelte.ts';
+  import { view } from './view.svelte.ts';
 
   let { title, children }: { title?: string; children: Snippet } = $props();
   const id = $props.id();
-  const tag = `h${getLevel() + 1}`;
 </script>
 
 <section aria-labelledby={title ? id : undefined}>
-  {#if title}<svelte:element this={tag} {id} class="group">{title}</svelte:element>{/if}
+  {#if title}<strong {id} class="group" role="heading" aria-level={view.level + 1}>{title}</strong>{/if}
   {@render children()}
 </section>
 
 <style>
   .group {
+    display: block;
     margin: 20px 0 2px;
     font-size: 14px;
     font-weight: 700;

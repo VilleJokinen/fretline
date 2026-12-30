@@ -43,7 +43,7 @@
       {#if phone}<b>Trainer</b> in the ⋮ menu{:else}<b>Trainer</b> (<kbd>T</kbd>){/if} starts slow and speeds up each time round.</span
     >
   {:else}
-    <span><b>That's it.</b> The loop plays at {Math.round(app.speed * 100)} %. Settings → General brings these tips back.</span>
+    <span><b>That's it.</b> The loop plays at {Math.round(app.speed * 100)} %. Settings → Look brings these tips back.</span>
   {/if}
   {#if !phone && (step === 'pick' || step === 'speed')}<span class="dim"><kbd>Space</kbd> plays and pauses</span>{/if}
   <button class="ghost hide" onmousedown={keep} onclick={hide} title="Don't show this again">Got it</button>

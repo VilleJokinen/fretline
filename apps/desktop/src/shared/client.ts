@@ -89,7 +89,7 @@ export interface Invite {
 }
 
 /**
- * The hosted sync server (accounts, Pro, Bands, shared songs), used while Settings → Sharing →
+ * The hosted sync server (accounts, Pro, Bands, shared songs), used while Settings → Advanced →
  * Sync server is empty. Set at build time by `VITE_SYNC_SERVER`: release builds get production's
  * address from CI, dev builds staging's from `apps/desktop/.env.development.local`. Empty when
  * unset, and then sign-in and sharing need an address typed in (docs/31 launch checklist).
@@ -99,7 +99,7 @@ export const DEFAULT_SYNC_SERVER: string = String(import.meta.env?.VITE_SYNC_SER
 /** Normalise a server address typed by the user (or the default): https, no trailing slash. */
 export function serverUrl(input: string, fallback = DEFAULT_SYNC_SERVER): string {
   let s = (input.trim() || fallback.trim()).replace(/\/+$/, '');
-  if (!s) throw new ShareError('Set the sync server address in Settings → Sharing first.');
+  if (!s) throw new ShareError('Set the sync server address in Settings → Advanced first.');
   if (!/^https?:\/\//i.test(s)) s = `https://${s}`;
   const u = new URL(s);
   if (u.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(u.hostname))
@@ -149,7 +149,7 @@ export function parseInvite(text: string): Invite | null {
 /** Words for an error the sync server didn't explain: a proxy, an outage or the wrong address. */
 export function syncStatusMessage(status: number): string {
   if (status === 404 || status === 405)
-    return 'The sync server doesn’t know this. Check its address in Settings → Sharing, or update the server.';
+    return 'The sync server doesn’t know this. Check its address in Settings → Advanced, or update the server.';
   if (status === 429) return 'Too many requests to the sync server. Wait a minute and try again.';
   if (status >= 500) return `The sync server has a problem right now (${status}). Your songs are safe here; try again in a few minutes.`;
   return `The sync server refused the request (${status}).`;

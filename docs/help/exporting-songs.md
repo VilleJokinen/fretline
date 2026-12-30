@@ -10,7 +10,7 @@ Every song you can open in Fretline exports as a standard Guitar Pro or MIDI fil
 1. Press **⋯** on the song in the list (or right-click it) and choose **Export**, or open it and press `Ctrl+Shift+E`.
 2. Pick a file type and press **Export**.
 
-The file goes to your export folder (**Settings → General → Exports**, normally `Downloads\Fretline`). It never replaces a file that is already there.
+The file goes to your export folder (**Settings → Recording**, normally `Downloads\Fretline`). It never replaces a file that is already there.
 
 ## Which file to pick
 
@@ -33,12 +33,12 @@ You can export a shared song too, even when you are offline or the band's plan h
 
 ## Audio
 
-Audio is separate from song files: **Export mix** at the top of **Tracks** saves the mix and each track as WAV (the desktop app can also write FLAC: **Settings → General → Exports**). The mix and the separate tracks are part of Pro. A take you have already recorded can always be exported on its own.
+Audio is separate from song files: **Export mix** at the top of **Tracks** saves the mix and each track as WAV (the desktop app can also write FLAC: **Settings → Recording**). The mix and the separate tracks are part of Pro. A take you have already recorded can always be exported on its own.
 
 ## In the browser
 
-Song files download like any other file. For audio, Chrome and Edge can also save into a folder you choose (**Settings → General → Exports**). The browser keeps your songs in its own storage, so also use **Settings → Backup** now and then: it saves all your own songs, with their recordings, in one file.
+Song files download like any other file. For audio, Chrome and Edge can also save into a folder you choose (**Settings → Recording**). The browser keeps your songs in its own storage, so also use **Settings → Backup** now and then: it saves all your own songs, with their recordings, in one file.
 
 ## Cloud backup
 
-With Bands, copies of your own songs (not recordings) are also kept in your account while you are signed in. Pro does not include this; a file you export yourself is your backup. **Settings → Account** shows them, with **Restore** and **Delete** for each, and has the switch that turns the backup off on that device.
+With Bands, copies of your own songs (not recordings) are also kept in your account while you are signed in. Pro does not include this; a file you export yourself is your backup. **Settings → Backup** shows them, with **Restore** and **Delete** for each, and has the switch that turns the backup off on that device.

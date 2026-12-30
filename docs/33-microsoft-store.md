@@ -41,7 +41,7 @@ It shows in Start as "Fretline (test)" and installs next to an MSI/NSIS install 
 - **Data dir**: `%LOCALAPPDATA%\Packages\<family name>\LocalCache\Roaming\fi.villejokinen.fretline`, not `%APPDATA%\fi.villejokinen.fretline`. Windows would redirect the app's AppData writes there anyway; the app uses the real path so the MCP server and Claude Code can see it. Settings → Claude shows it. Uninstalling deletes it.
 - **Claude Code server**: installed to `…\LocalCache\Local\fi.villejokinen.fretline\mcp\`. The `claude mcp add` command in Settings → Claude points there.
 - **MCP server**: finds a Store install's data dir by itself, and if both the Store and an MSI/NSIS install exist, uses the one used most recently. `FRETLINE_HOME` overrides as before.
-- **Updates**: the Store's. Settings → Updates → Check now says "This copy is updated by the Microsoft Store."; the startup check stays quiet. A downloaded Claude Code server is still replaced with the matching version after each update.
+- **Updates**: the Store's. Settings → About and updates → Check now says "This copy is updated by the Microsoft Store."; the startup check stays quiet. A downloaded Claude Code server is still replaced with the matching version after each update.
 - **Old data**: a user moving from the MSI/NSIS install starts with an empty library in the Store version (not migrated yet).
 
 ## Test results
@@ -70,7 +70,7 @@ Open issues (not fixed here):
 
 - Moving from the MSI/NSIS install to the Store copy starts with an empty library; there is no import of the old data dir yet.
 - After an uninstall, Claude Code's config still points at the deleted server, and Claude Desktop keeps the extension; both then fail to start the server.
-- Settings → Updates still shows the GitHub text and the "Check for updates at startup" switch in the Store copy.
+- Settings → About and updates still shows the GitHub text and the "Look for updates when the app starts" switch in the Store copy.
 - The logos have no scale or target-size variants (no `resources.pri`), so the taskbar icon may sit on a coloured plate. Run the Windows App Certification Kit before the first upload.
 - The NSIS and Store copies can't run at the same time (single-instance lock).
 

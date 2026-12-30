@@ -4,7 +4,7 @@
   import { isTauri } from '@tauri-apps/api/core';
   import { PRODUCT_NAME } from '../../product.ts';
 
-  import { getLevel } from './view.svelte.ts';
+  import { view } from './view.svelte.ts';
 
   interface Component {
     name: string;
@@ -45,7 +45,6 @@
       .catch((e) => (error = `The licence list could not be loaded (${e instanceof Error ? e.message : e}).`));
   });
 
-  const tag = `h${getLevel() + 1}`;
   const key = (c: Component) => `${c.kind}:${c.name}@${c.version ?? ''}`;
   const shown = $derived.by(() => {
     const q = filter.trim().toLowerCase();
@@ -70,7 +69,7 @@
 {:else}
   <input class="filter" type="search" placeholder="Filter {notices.components.length} components" aria-label="Filter licences" bind:value={filter} />
   {#each groups as g (g.name)}
-    <svelte:element this={tag} class="kind">{g.name} ({g.items.length})</svelte:element>
+    <strong class="kind" role="heading" aria-level={view.level + 1}>{g.name} ({g.items.length})</strong>
     <ul>
       {#each g.items as c (key(c))}
         {@const k = key(c)}
@@ -99,6 +98,7 @@
 
 <style>
   .kind {
+    display: block;
     margin: 22px 0 2px;
     font-size: 14px;
     font-weight: 700;

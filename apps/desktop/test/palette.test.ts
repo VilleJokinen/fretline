@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { ACTION_ICONS, groupOf, partWords, rankPalette, type PaletteItem } from '../src/palette/palette.ts';
-import { ACTION_LABELS, ACTIONS, OLD_LABELS, OLD_WORDS, type Action } from '../src/shortcuts/shortcuts.ts';
+import { ACTION_LABELS, OLD_LABELS, OLD_WORDS } from '../src/shortcuts/names.ts';
+import { ACTIONS, type Action } from '../src/shortcuts/shortcuts.ts';
 
 const items: PaletteItem[] = [
   { kind: 'section', color: 'var(--part-none)', id: 0, label: 'Riff ×4', also: 'bar 1' },
