@@ -382,6 +382,13 @@
     p {
       margin-top: 0;
     }
+    b {
+      font-size: 26px;
+    }
+    small {
+      font-size: 13.5px;
+      line-height: 17px;
+    }
     .controls {
       padding-top: 10px;
     }

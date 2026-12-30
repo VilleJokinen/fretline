@@ -32,6 +32,8 @@ test('Focus has the part, the beat, the bar and the speed, and nothing of the re
   await expect(page.locator('.topbar')).toHaveCount(0);
   await expect(page.locator('.transport')).toHaveCount(0);
   // The row that plays is the first one under the band.
+  await app(page, 'a.seekBar(11)');
+  await expect.poll(async () => (await box(page, '.tint.current')).y - (await box(page, '.scroller')).y).toBeLessThan(60);
   await app(page, 'a.seekBar(a.timeline.bars.length - 1)');
   await expect(band(page).getByRole('group', { name: 'Bar' })).toContainText(String(await app<number>(page, 'a.timeline.bars.length')));
   await page.getByRole('button', { name: 'Leave focus' }).click();

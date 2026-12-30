@@ -86,8 +86,12 @@
   $effect(() => {
     void app.renderVersion;
     const now = `${app.practiceMode} ${untrack(() => [app.opens, app.view, app.player?.drawnScale])}`;
-    if (now !== shownAs) unplaced = true;
+    if (now === shownAs) return;
     shownAs = now;
+    unplaced = true;
+    // In Focus the row being played is put first again: the rows are others now, or at the same height by chance.
+    if (app.practiceMode) lastSystemY = -1;
+    forceRemeasure = true;
   });
 
   /** In Strip the line lies in the middle of the card; the washes and the flags reach over all of its height. From the score's top. */
@@ -457,7 +461,7 @@
     const top = scroller.scrollTop;
     const view = scroller.clientHeight;
     // In Focus the row being played is the first one, so that what comes next is always there.
-    if (app.practiceMode) return scroller.scrollTo({ top: Math.max(0, sys.y - 12), behavior: reducedMotion ? 'auto' : 'smooth' });
+    if (app.practiceMode) return scroller.scrollTo({ top: Math.max(0, sys.y - 12), behavior: reducedMotion || unplaced ? 'auto' : 'smooth' });
     const margin = Math.min(80, view * 0.1);
     if (sys.y < top + margin || sys.y + sys.h > top + view - margin) {
       scroller.scrollTo({ top: Math.max(0, sys.y - view * 0.2), behavior: reducedMotion ? 'auto' : 'smooth' });
@@ -570,6 +574,7 @@
         if (cur && !horizontal && cur.system.y !== lastSystemY) {
           lastSystemY = cur.system.y;
           ensureVisible(cur.system);
+          unplaced = false;
         }
       }
       if (horizontal) {
