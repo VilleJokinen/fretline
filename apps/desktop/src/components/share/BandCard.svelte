@@ -49,13 +49,22 @@
     if (id) void account.openPage(checkoutUrl('bands', id));
     else settings();
   }
+  // The window's song is gone with it: each of these holds on to it first.
   function ownCopy() {
+    const { id } = entry;
     app.share = null;
-    void sh.copy(entry.id);
+    void sh.copy(id);
+  }
+  function demoCopy() {
+    const demo = entry;
+    app.share = null;
+    void app.copyDemoToShare(demo, 'band');
   }
   async function edit() {
+    const song = entry;
     app.share = null;
-    if (await app.goToSong(entry)) app.setMode('edit');
+    // The part the user plays, not a menu to choose one from: what was asked for is a song that can be shared.
+    if (await app.goToSong(song)) app.setMode('edit', app.lastEditedTrack ?? app.mixer.find((t) => t.mine)?.index ?? 0);
   }
   function retry() {
     sh.reconnectNow();
@@ -72,7 +81,7 @@
   {#if way === 'start' || way === 'startOffline'}
     <Button {kind} disabled={way === 'startOffline'} onclick={onstart}>{sh.bands.length ? 'Share it with a band' : 'Start a band with this song'}</Button>
   {:else if way === 'demo'}
-    {#if app.library.saveSong}<Button {kind} onclick={() => ((app.share = null), void app.copyDemoToShare(entry, 'band'))}>Make a copy</Button>{/if}
+    {#if app.library.saveSong}<Button {kind} onclick={demoCopy}>Make a copy</Button>{/if}
   {:else if way === 'convert'}
     {#if !app.smallScreen && app.canEditSongs}<Button {kind} onclick={() => void edit()}>Open it in Edit</Button>{/if}
   {:else}

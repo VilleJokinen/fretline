@@ -151,6 +151,8 @@ test('history: restore how it was shared', async () => {
   // The owner sees the bandmate in People.
   await whoCanEdit(a, 'Shared E2E');
   await expect(a.locator('dialog[open]').getByText('Bandmate', { exact: true })).toBeVisible();
+  // Back to the ways to share, and out.
+  await a.keyboard.press('Escape');
   await a.keyboard.press('Escape');
 });
 
@@ -308,6 +310,7 @@ test('add a song to the band: new and changed in the list', async () => {
   await a.getByRole('dialog').getByRole('button', { name: 'Share it with a band' }).click();
   await a.getByRole('dialog', { name: 'Share Third E2E with your band' }).getByRole('button', { name: 'Add to your band' }).click();
   await expect(a.getByText('“Third E2E” is in your band now. Bandmates see it among the band’s songs.')).toBeVisible();
+  await a.keyboard.press('Escape');
   await expect(b.getByText('New in your band: “Third E2E”.')).toBeVisible();
   await a.waitForTimeout(500);
   await expect(a.getByText('New in your band: “Third E2E”.')).toHaveCount(0);

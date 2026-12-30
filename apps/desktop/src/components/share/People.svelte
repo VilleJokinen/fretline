@@ -15,6 +15,11 @@
 
   let asking = $state<{ id: string; what: 'remove' | 'owner' } | null>(null);
   let copied = $state('');
+  function yes() {
+    const now = asking;
+    asking = null;
+    if (now) void (now.what === 'remove' ? sh.removeMember(now.id) : sh.transfer(now.id));
+  }
   const people = $derived(sh.targetPeople);
   const me = $derived(people.find((m) => m.id === sh.targetMe));
   const owner = $derived(me?.role === 'owner');
@@ -81,7 +86,7 @@
             <span class="acts" {@attach focus}>
               <span class="ask">{what === 'remove' ? `Remove ${m.name}?` : `Make ${m.name} the owner?`}</span>
               <Button size="small" onclick={() => (asking = null)}>No</Button>
-              <Button size="small" kind="danger" onclick={() => ((asking = null), void (what === 'remove' ? sh.removeMember(m.id) : sh.transfer(m.id)))}>Yes</Button>
+              <Button size="small" kind="danger" onclick={yes}>Yes</Button>
             </span>
           {:else}
             <span class="acts">

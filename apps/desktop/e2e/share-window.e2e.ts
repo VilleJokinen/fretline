@@ -25,6 +25,10 @@ test('a demo song: a copy can be shared, and other apps can have it as it is', a
   await expect(card(page, 'With your band')).toContainText('Make a copy');
   await mainButtons(page);
   await expect(card(page, 'For another app').getByRole('button', { name: 'Guitar Pro' })).toBeEnabled();
+  await card(page, 'With your band').getByRole('button', { name: 'Make a copy' }).click();
+  // The window goes on with the copy.
+  await expect.poll(() => app(page, 'a.share?.entry?.source')).toBe('imported');
+  await expect(card(page, 'With your band').getByRole('button', { name: 'Start a band with this song' })).toBeVisible();
 });
 
 test('signed out: the walk asks for a name and signing in, one step at a time', async ({ page }) => {
@@ -90,6 +94,32 @@ test('someone who only listens is told whom to ask', async ({ page }) => {
   const band = card(page, 'With Mika’s band');
   await expect(band).toContainText('Ask Mika for an editing invite');
   await expect(band.getByRole('button', { name: 'Copy invite link' })).toHaveCount(0);
-  await expect(band.getByRole('button', { name: 'Make a copy' })).toBeEnabled();
   await mainButtons(page);
+  await band.getByRole('button', { name: 'Make a copy' }).click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect.poll(() => app(page, "a.listed.some((e) => e.source === 'imported' && e.title === 'Paper Boats (copy)')")).toBe(true);
+});
+
+test('a band’s song as a file: a copy first, and the window goes on with it', async ({ page }) => {
+  await fakeBand(page, 'editor');
+  await songs.start(page);
+  await songs.open(page, 'Paper Boats');
+  await expect.poll(() => app(page, 'a.current?.title')).toBe('Paper Boats');
+  await app(page, 'a.openShare()');
+  await card(page, 'As a file').getByRole('button', { name: 'Make a copy' }).click();
+  await expect(page.getByRole('dialog', { name: 'Share Paper Boats (copy)' })).toBeVisible();
+  const download = page.waitForEvent('download');
+  await card(page, 'As a file').getByRole('button', { name: 'Save' }).click();
+  expect((await download).suggestedFilename()).toBe('Paper Boats (copy).fretline');
+});
+
+test('an imported tab is edited once before a band can have it', async ({ page }) => {
+  await songs.start(page);
+  await songs.importFile(page, { name: 'riff.atex', mimeType: 'text/plain', buffer: Buffer.from('\\title "Riff" . :4 3.3 5.3 7.3 5.3 |') });
+  await expect.poll(() => app(page, 'a.current?.format')).not.toBe('json');
+  await page.getByRole('button', { name: 'Share', exact: true }).click();
+  await expect(card(page, 'With your band')).toContainText('edited once');
+  await card(page, 'With your band').getByRole('button', { name: 'Open it in Edit' }).click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect.poll(() => app(page, 'a.mode')).toBe('edit');
 });

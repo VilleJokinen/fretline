@@ -21,9 +21,11 @@
   const what = $derived([sum.total ? (sum.count === 0 ? 'No takes' : `${sum.count} of ${counted(sum.total, 'take')}`) : '', backing ? (withBacking ? 'backing' : 'no backing') : ''].filter(Boolean).join(', '));
 
   async function ownCopy() {
+    // The window's song is gone with it.
+    const song = entry;
     app.share = null;
-    if (entry.source === 'builtin') return app.copyDemoToShare(entry, 'file');
-    if (await app.shared.copy(entry.id)) app.openShare(app.current, { card: 'file' });
+    if (song.source === 'builtin') return app.copyDemoToShare(song, 'file');
+    if (await app.shared.copy(song.id)) app.openShare(app.current, { card: 'file' });
   }
 </script>
 

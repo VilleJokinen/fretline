@@ -100,6 +100,8 @@ test('an invited account joins', async () => {
   // The owner sees them in People.
   await whoCanEdit(owner, TITLE);
   await expect(owner.locator('dialog[open]').getByText('Bandmate', { exact: true })).toBeVisible();
+  // Back to the ways to share, and out.
+  await owner.keyboard.press('Escape');
   await owner.keyboard.press('Escape');
 });
 
@@ -143,6 +145,8 @@ test('a removed member keeps their last copy as a personal song', async () => {
   await dialog.getByRole('button', { name: 'Remove Guest' }).click();
   await dialog.getByRole('button', { name: 'Yes' }).click();
   await expect(dialog.getByText('Guest')).toHaveCount(0);
+  // Back to the ways to share, and out.
+  await owner.keyboard.press('Escape');
   await owner.keyboard.press('Escape');
 
   await expect
@@ -166,6 +170,8 @@ test('the owner hands the room over', async () => {
   await dialog.getByRole('button', { name: 'Make Bandmate the owner' }).click();
   await dialog.getByRole('button', { name: 'Yes' }).click();
   await expect.poll(() => role(owner)).toBe('editor');
+  // Back to the ways to share, and out.
+  await owner.keyboard.press('Escape');
   await owner.keyboard.press('Escape');
   await expect.poll(() => role(band)).toBe('owner');
   // Still editable for both: the new owner has Bands.
@@ -174,6 +180,8 @@ test('the owner hands the room over', async () => {
   expect(await inviteLink(band)).toContain('http');
   await whoCanEdit(owner, TITLE);
   await expect(owner.locator('dialog[open]').getByRole('button', { name: /^Remove / })).toHaveCount(0);
+  // Back to the ways to share, and out.
+  await owner.keyboard.press('Escape');
   await owner.keyboard.press('Escape');
 });
 
