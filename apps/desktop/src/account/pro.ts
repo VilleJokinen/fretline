@@ -1,6 +1,6 @@
 // Pro features and the launch switch (docs/31). The account's signed certificate says whether the
 // user owns Pro (docs/28 §5); this module says which features need it. Songs, recordings and the
-// free features never do: a locked feature shows an upgrade prompt, and existing takes still play
+// free features never do: a locked feature opens the Pro window, and existing takes still play
 // and export.
 
 /**
@@ -12,38 +12,37 @@ export const PRO_GATING_ENABLED = false;
 export type ProFeature = 'recording' | 'transcription' | 'wavExport' | 'stats' | 'statsExercises';
 
 export interface ProFeatureInfo {
-  /** Short name, for the prompt's title. */
-  name: string;
+  /** What the user was about to do: the heading of the Pro window. */
+  heading: string;
   /** One sentence on what it does. */
   blurb: string;
 }
 
 export const PRO_FEATURES: Readonly<Record<ProFeature, ProFeatureInfo>> = {
   recording: {
-    name: 'Recording and takes',
-    blurb: 'Record yourself over the song, keep takes per track and play them back in the mix.',
+    heading: 'Record yourself over the song',
+    blurb: 'Keep every take on its track and hear it with the band.',
   },
   transcription: {
-    name: 'Transcription',
-    blurb: 'Turn a recorded take into a rough draft tab.',
+    heading: 'Write a take as tab',
+    blurb: 'Play it once, and get a first draft of the tab to correct.',
   },
   wavExport: {
-    name: 'WAV export',
-    blurb: 'Write every track, the backing tracks and a mix as WAV files.',
+    heading: 'Export the mix and each track',
+    blurb: 'Every track, the backing tracks and the whole mix as WAV files, for any studio program.',
   },
   stats: {
-    name: 'Practice history and stats',
-    blurb: 'See passes, good rates, tempo progress, goals and weak spots for each song.',
+    heading: 'See how far you have come',
+    blurb: 'Your passes, how many were clean, the speed you reached and the parts that still need work, for each song.',
   },
   statsExercises: {
-    name: 'Exercises from your stats',
-    blurb: 'Let Claude read your progress and write exercises for your weak spots.',
+    heading: 'Exercises for your weak spots',
+    blurb: 'Claude reads your progress and writes exercises for the parts that need work.',
   },
 };
 
-/** The free features, for the upgrade prompt's reassurance line. */
-export const FREE_FEATURES =
-  'Playing, importing, looping, the speed trainer, count-in, the tab editor and the Claude connection stay free.';
+/** The last line of the Pro window. */
+export const FREE_FEATURES = 'Playing, looping, slowing down and writing stay free. Your songs and takes are never locked.';
 
 /** Whether Pro features are locked: only when gating is on and the account doesn't own Pro. */
 export function proLocked(gating: boolean, pro: boolean): boolean {

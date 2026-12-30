@@ -1,12 +1,14 @@
-// What Bands costs, as the app tells a band starting out (Start a band dialog). Keep in step with
-// PRICES in apps/site/src/site.config.ts, which the website shows.
+// What Bands and Pro cost, as the app says it. The numbers are the website's: plans.ts at the repository root.
+import { LAUNCH_OFFER, price, PRICES } from '../../../../plans.ts';
 
-export const CURRENCY = '€';
-
-export const BANDS_PRICE = { yearly: 36, monthly: 4 } as const;
+export { PRO_ADDS } from '../../../../plans.ts';
 
 /** "€36 a year (or €4 a month)". */
-export const bandsPriceText = (): string => `${CURRENCY}${BANDS_PRICE.yearly} a year (or ${CURRENCY}${BANDS_PRICE.monthly} a month)`;
+export const bandsPriceText = (): string => `${price(PRICES.bandsYearly)} a year (or ${price(PRICES.bandsMonthly)} a month)`;
+
+/** What Pro costs now, and while that is the launch price, what it costs after it. */
+export const proPrice = (launch: boolean = LAUNCH_OFFER): { now: string; later?: string } =>
+  launch ? { now: price(PRICES.proLaunch), later: price(PRICES.pro) } : { now: price(PRICES.pro) };
 
 /** Days a lapsed Bands keeps working, matching the server's grace (docs/29 §7). */
 export const BANDS_GRACE_DAYS = 7;
