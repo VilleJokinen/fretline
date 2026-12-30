@@ -87,7 +87,7 @@ test('the invite link is copied with one press, and the window has it with membe
   // The same one again.
   expect(band.asked.filter((x) => x === 'POST invites')).toHaveLength(1);
   await page.getByRole('button', { name: 'Members and links' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Invite your band' });
+  const dialog = page.getByRole('dialog', { name: 'Members and links' });
   await expect(dialog.getByRole('listitem')).toHaveCount(3);
   expect(band.asked.filter((x) => x === 'POST invites')).toHaveLength(1);
   await dialog.getByRole('button', { name: 'Done' }).click();

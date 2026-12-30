@@ -7,8 +7,9 @@ description: Save any song from Fretline as a Guitar Pro, MIDI or other file, an
 
 Every song you can open in Fretline exports as a standard Guitar Pro or MIDI file. It happens on your own computer, so it needs no account, no plan and no server, and it works offline.
 
-1. Press **⋯** on the song in the list (or right-click it) and choose **Export**, or open it and press `Ctrl+Shift+E`.
-2. Pick a file type and press **Export**.
+1. Press **Share** in the open song, or **⋯** on a song in the list and choose **Share**. `Ctrl+Shift+E` goes straight to the file types.
+2. Under **For another app**, press **Guitar Pro** or **MIDI**, or pick another type under **More formats**. The window says what the type can't hold.
+3. Press the **Save as** button.
 
 The file goes to your export folder (**Settings → Recording**, normally `Downloads\Fretline`). It never replaces a file that is already there.
 
@@ -23,7 +24,7 @@ The file goes to your export folder (**Settings → Recording**, normally `Downl
 | Original file | Songs you imported from Guitar Pro, MusicXML or alphaTex | The file you imported, unchanged | |
 | Fretline song (`.fretline`) | Sending a song with its recordings to someone who has Fretline | The song, your takes and backing tracks | |
 
-You get the last one with **Share**, then **As a file**, in the same menu. The others are in the Export window, which shows the types that fit the song.
+The last one is under **As a file** in the same window: press **Save**. **Choose what goes in** lists the takes and backing tracks with their sizes. The others are under **For another app**, which shows the types that fit the song.
 
 Fretline can't save MusicXML. Notation programs that don't open Guitar Pro files usually open MIDI.
 

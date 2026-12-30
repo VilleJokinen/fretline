@@ -24,6 +24,12 @@
   const label = (o: ExportOption) => (o.kind === 'original' && o.ext === '.gp' ? 'Guitar Pro' : o.label);
   const saveWords = (o: ExportOption) => (label(o) === 'Original file' ? 'Save the original file' : `Save as ${label(o)}`);
 
+  /** In a small window what is said about the format, and its button, can lie below the edge. */
+  let about = $state<HTMLElement>();
+  $effect(() => {
+    if (chosen) about?.scrollIntoView({ block: 'nearest' });
+  });
+
   let button = $state<HTMLElement>();
   let menu = $state<HTMLDivElement>();
   let open = $state(false);
@@ -56,7 +62,7 @@
 
 {#snippet actions()}
   {#each first as o (o.kind)}
-    <Button aria-pressed={kind === o.kind} icon={kind === o.kind ? Check : undefined} onclick={() => (kind = o.kind)}>{label(o)}</Button>
+    <Button on={kind === o.kind} icon={kind === o.kind ? Check : undefined} onclick={() => (kind = o.kind)}>{label(o)}</Button>
   {/each}
   {#if more.length}
     <Button aria-haspopup="menu" aria-expanded={open} icon={fromMore ? Check : undefined} onclick={() => (open = !open)} {@attach (el: HTMLElement) => void (button = el)}
@@ -64,7 +70,7 @@
     >
   {/if}
   {#if chosen}
-    <div class="about" role="status">
+    <div class="about" role="status" bind:this={about}>
       <p>{chosen.about}{chosen.loses ? ` ${chosen.loses}` : ''}</p>
       <Button kind={main ? 'main' : 'quiet'} busy={app.exportBusy} busyWord="Saving" onclick={() => void app.exportSong(chosen.kind)}>{saveWords(chosen)}</Button>
     </div>

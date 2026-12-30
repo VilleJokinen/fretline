@@ -87,12 +87,12 @@ export async function startBand(browser: Browser, url: string): Promise<Band> {
     const owner = await player(browser, url, { noTakes: true });
     const email = await signIn(owner, 'Robin', '#a070d8');
     sync.setBands(email, Date.now() + 30 * 86_400_000);
-    await app(owner, 'await a.account.refresh(true); a.shared.start(a.current); await a.shared.shareStarted();');
+    await app(owner, 'await a.account.refresh(true); await a.shared.shareSong(a.current);');
     await until(owner, "a.shared.state === 'online'", 15_000);
 
     const join_ = async (name: string, color: string) => {
       await app(owner, 'await a.shared.invite(a.shared.conn.shared.id);');
-      const link = await app<string>(owner, 'const link = a.shared.link; a.shared.shareOpen = false; return link;');
+      const link = await app<string>(owner, 'const link = a.shared.link; a.share = null; return link;');
       const page = await profile(browser);
       await fakeMicrophone(page);
       await page.clock.setFixedTime(NOW);

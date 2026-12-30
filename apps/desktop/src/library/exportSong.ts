@@ -10,7 +10,7 @@ import { PRODUCT_NAME } from '../product.ts';
 
 export type ExportKind = 'gp' | 'midi' | 'atex' | 'original';
 
-/** Said in the Export dialog and in Settings → About and updates; the site says the same in its own words. */
+/** Said in Settings → About and updates; the site says the same in its own words. */
 export const EXPORT_PROMISE =
   'Every song you can open here exports as a standard Guitar Pro or MIDI file. That happens on this device: it needs no account, no plan and no server.';
 

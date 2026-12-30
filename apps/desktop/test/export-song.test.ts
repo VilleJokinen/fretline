@@ -190,7 +190,7 @@ describe('from the app, with no server, account or plan', () => {
       const a = setup();
       for (const o of exportOptions(e)) await a.run(e, o.kind);
       expect(a.saved.map((s) => s.name)).toEqual(['My Song.gp', 'My Song.mid', 'My Song.atex', 'My Song.json']);
-      expect(a.messages.every((m) => m.startsWith('Exported My Song: '))).toBe(true);
+      expect(a.messages.every((m) => m.startsWith('Saved My Song: '))).toBe(true);
       expect(read(a.saved[0]!.bytes).tracks[0]!.tuning).toEqual(validate(SONG).song!.tracks[0]!.tuning!);
       expect(played(text(a.saved[3]!.bytes))).toEqual(played(SONG));
       expect(requests).toBe(0);

@@ -65,14 +65,13 @@ export async function importFile(page: Page, file: Parameters<Locator['setInputF
   await (await chooser).setFiles(file);
 }
 
-/** Open a song's menu with its ⋯ button, and pick `item` when it is given. The band is under Share. */
+/** Open a song's menu with its ⋯ button, and pick `item` when it is given. */
 export async function menu(page: Page, title: string, item?: string): Promise<void> {
   await find(page, title);
   await list(page)
     .getByRole('button', { name: `More actions for ${title}`, exact: true })
     .first()
     .click();
-  if (item === 'With your band') await page.getByRole('menuitem', { name: 'Share' }).click();
   if (item)
     await page
       .getByRole('menu')

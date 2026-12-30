@@ -46,9 +46,18 @@ export async function signIn(p: Page, email: string) {
   await app(p, (a) => (a.settingsOpen = false));
 }
 
-/** Make a song shared through the Start a band dialog (signed in, with Bands), and be in it. */
+/** Start a band with a song in the Share window (signed in, with Bands), and be in the song. The window stays open. */
 export async function shareSong(p: Page, title: string) {
-  await songs.menu(p, title, 'With your band');
-  await p.locator('dialog[open]').getByRole('button', { name: 'Share and get invite link' }).click();
+  await songs.menu(p, title, 'Share');
+  const dialog = p.locator('dialog[open]');
+  await dialog.getByRole('button', { name: 'Start a band with this song' }).click();
+  await dialog.getByRole('button', { name: 'Share and get invite link' }).click();
+  await songs.toSong(p);
+}
+
+/** The people in the band of a shared song: who can edit, in the Share window. */
+export async function whoCanEdit(p: Page, title: string) {
+  await songs.menu(p, title, 'Share');
+  await p.locator('dialog[open]').getByRole('button', { name: 'Who can edit' }).click();
   await songs.toSong(p);
 }

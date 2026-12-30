@@ -59,7 +59,7 @@
     </Row>
   </Group>
   <Group title="Your songs are yours">
-    <p>{EXPORT_PROMISE} Open a song’s ⋮ menu in All songs and choose Export.</p>
+    <p>{EXPORT_PROMISE} Open a song’s ⋮ menu in All songs and choose Share.</p>
   </Group>
   <Group title="Free software">
     <p>

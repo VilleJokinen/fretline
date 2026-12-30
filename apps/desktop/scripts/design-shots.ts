@@ -532,9 +532,12 @@ const windows: [string, string][] = [
   ['newsong', "a.run('newSong');"],
   ['palette', 'a.paletteOpen = true;'],
   ['shortcuts', 'a.helpOpen = true;'],
-  ['upgrade', "a.proGating = true; a.requirePro('recording');"],
+  // With a server that no one answers at: a version without accounts has no price to show.
+  ['upgrade', "a.updateSettings((s) => (s.sharing.server = 'http://127.0.0.1:9')); a.proGating = true; a.requirePro('recording');"],
+  ['upgrade-progress', "a.updateSettings((s) => (s.sharing.server = 'http://127.0.0.1:9')); a.proGating = true; a.requirePro('stats');"],
   ['export', 'a.openExport(a.current);'],
-  ['share', 'await a.openShare(a.current);'],
+  ['share', 'a.openShare(a.current);'],
+  ['share-offline', 'a.online = false; a.openShare(a.current);'],
   ['startband', 'a.shared.start(a.current);'],
   ['join', 'a.shared.joinOpen = true;'],
   ['history', 'await a.openHistory();'],
@@ -561,7 +564,7 @@ const screens: [string, (page: Page) => Promise<unknown>][] = [
   ['edit', edit],
   ['tracks', (page) => app(page, "a.setMode('tracks');")],
   ['songs', songs],
-  ['window', (page) => app(page, 'await a.openShare(a.current);')],
+  ['window', (page) => app(page, 'a.openShare(a.current);')],
   ['settings', (page) => app(page, 'a.settingsOpen = true;')],
 ];
 for (const [screen, steps] of screens) {

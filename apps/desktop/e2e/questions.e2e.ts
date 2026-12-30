@@ -102,10 +102,11 @@ test('after Bands ends, sharing into the band says so before the button', async 
   setBands(email, null);
   await app(p, (a) => a.account.refresh(true));
   await importSong(p, 'Second');
-  await songs.menu(p, 'Second', 'With your band');
+  await songs.menu(p, 'Second', 'Share');
   const dialog = p.locator('dialog[open]');
+  await dialog.getByRole('button', { name: 'Share it with a band' }).click();
   await expect(dialog.getByText('Your Bands has ended, so this band is read-only.')).toBeVisible();
-  await expect(dialog.getByRole('button', { name: 'Add to your band' })).toBeDisabled();
+  await expect(dialog.getByRole('button', { name: 'Add to your band' })).toHaveCount(0);
   await expect(dialog.getByRole('button', { name: 'Renew Bands' })).toBeEnabled();
   setBands(email, Date.now() + 30 * DAY);
   await dialog.getByRole('button', { name: 'I have Bands, check again' }).click();
@@ -164,6 +165,7 @@ test('Escape on removing a bandmate keeps the invite window open', async ({ brow
   await mate.getByRole('textbox', { name: 'Invite link' }).fill(link);
   await mate.getByRole('button', { name: 'Join', exact: true }).click();
   const dialog = owner.locator('dialog[open]');
+  await dialog.getByRole('button', { name: 'Who can edit' }).click();
   for (const name of ['Remove Mate', 'Make Mate the owner']) {
     await dialog.getByRole('button', { name }).click();
     await expect(dialog.getByRole('button', { name: 'No', exact: true })).toBeFocused();

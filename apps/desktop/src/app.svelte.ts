@@ -187,7 +187,7 @@ export interface ToastAction {
   dismiss?: () => void;
 }
 
-/** One track's takes in the Share dialog. */
+/** One track's takes in the Share window. */
 export interface ShareAsk {
   /** The song. Without one it is about a band (`shared.about`), from that band's page. */
   entry: SongEntry | null;
@@ -531,7 +531,7 @@ export class App {
   readonly backup: BackupSession | null;
   /** The Pro launch switch (docs/31). A field, not the constant, so tests can turn it on and off. */
   proGating = $state(PRO_GATING_ENABLED);
-  /** The locked feature whose upgrade prompt is open. */
+  /** The locked feature whose Pro window is open. */
   upgradeFor = $state<ProFeature | null>(null);
 
   /** True when Pro features are locked for this user: gating is on and the account has no Pro. */
@@ -539,7 +539,7 @@ export class App {
     return proLocked(this.proGating, this.account.pro);
   }
 
-  /** True if `feature` may run now; otherwise opens the upgrade prompt and returns false. */
+  /** True if `feature` may run now; otherwise opens the Pro window and returns false. */
   requirePro(feature: ProFeature): boolean {
     if (!this.proFeaturesLocked) return true;
     this.upgradeFor = feature;
@@ -2373,7 +2373,7 @@ export class App {
         (n ? ` and ${n === 1 ? '1 backing track' : `${n} backing tracks`}` : '');
       const backend = this.recorderBackend;
       this.notify(
-        `Shared ${entry.title} ${what}: ${where}`,
+        `Saved ${entry.title} ${what}: ${where}`,
         // A path means a folder to show; the browser build downloads and returns just the name.
         /[\\/]/.test(where) && backend ? { label: 'Show', run: () => void backend.reveal(where).catch(() => {}) } : undefined,
       );
@@ -2414,7 +2414,7 @@ export class App {
       this.share = null;
       const backend = this.recorderBackend;
       this.notify(
-        `Exported ${entry.title}: ${where}.${out.warnings.length ? ` ${out.warnings.join('. ')}.` : ''}`,
+        `Saved ${entry.title}: ${where}.${out.warnings.length ? ` ${out.warnings.join('. ')}.` : ''}`,
         /[\\/]/.test(where) && backend ? { label: 'Show', run: () => void backend.reveal(where).catch(() => {}) } : undefined,
       );
     } catch (e) {
@@ -4907,7 +4907,7 @@ export class App {
     } else if (state === 'gone') this.notify(why ?? 'This song is no longer shared with you.');
   }
 
-  /** After Make shared: the library copy goes to the trash and the shared one opens. */
+  /** After sharing it with a band: the library copy goes to the trash and the shared one opens. */
   async moveToShared(entry: SongEntry, sharedId: string): Promise<void> {
     if (this.editing) await this.exitEdit(false);
     if (this.saving) await this.flushSave();

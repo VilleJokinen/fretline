@@ -53,6 +53,9 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Changed
 
+- Share is one window with three ways: with your band, as a file, for another app. Starting a band with a song, who can edit, the takes that go in a file and every export format are steps inside it, and when the band is there the window shows the invite link. Ctrl+Shift+E still goes straight to the formats, and what each one leaves out is said before you save. When something stands in the way (offline, signed out, Bands has ended, listen-only), its card says so and has the button that helps.
+- A feature that needs Pro shows what you were about to do, what else comes with Pro, the price and what stays free. You can sign in there too.
+- Copy invite link in a band song’s menu copies the link at once.
 - Settings has eleven sections in plain words: Look, Sound, Practice, Recording, Shortcuts, Account and plan, Bands, Backup, Claude, About and updates, Advanced. From Home, All songs or a band it is a page; over a song it is a window. The theme is chosen from three pictures. Everything you have set stays as it was, and Ctrl+K finds a setting by its old name too. Input, Test timing and the export folder are together under Recording, and cloud backup is under Backup.
 - The keyboard shortcuts (F1) are grouped as the app's screens are and can be searched by name or key. Settings → Shortcuts has the same list, where each key can be changed and put back.
 - Help in the navigation is a menu: the guide, the keyboard shortcuts, Report a problem and Send feedback.

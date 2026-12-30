@@ -146,10 +146,12 @@ for (const theme of ['dark', 'light'] as const) {
     };
     await check('New song', 'window.fretline.updateSettings((s) => (s.display.tabEditor = true)); window.fretline.newSongOpen = true');
     await check('Song info', 'window.fretline.songInfoOpen = true');
-    await check('Export', 'window.fretline.openExport()');
+    await check('Share', 'window.fretline.openShare()');
+    await check('Share, for another app', 'window.fretline.openExport()');
     await check('Shortcuts', 'window.fretline.helpOpen = true');
     await check('Command palette', 'window.fretline.paletteOpen = true');
-    await check('Upgrade prompt', "window.fretline.upgradeFor = 'recording'");
+    for (const f of ['recording', 'wavExport', 'transcription', 'stats', 'statsExercises'])
+      await check(`Pro, ${f}`, `window.fretline.upgradeFor = '${f}'`);
     await check('Send feedback', "window.fretline.openHelp('feedback')");
     // It is a part of Settings: Escape went back to its section, and now closes the window.
     await page.keyboard.press('Escape');

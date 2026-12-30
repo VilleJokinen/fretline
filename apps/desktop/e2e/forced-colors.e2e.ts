@@ -52,8 +52,10 @@ test('forced colours: windows, menus, pop-ups and cards have an edge, and what i
   };
   await app(page, 'a.openExport(a.current);');
   await edge(page.locator('dialog[open]'));
-  await edge(page.locator('.option').last());
-  expect(await css(page.locator('.option.on'), 'outline-color')).toBe(highlight);
+  await edge(page.locator('dialog[open] .way').last());
+  const format = page.locator('dialog[open]').getByRole('button', { name: 'Guitar Pro', exact: true });
+  // Buttons fade to their colour.
+  await expect.poll(() => css(format, 'background-color')).toBe(highlight);
   await page.keyboard.press('Escape');
 
   await app(page, "a.panel = 'mix';");

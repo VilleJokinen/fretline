@@ -861,7 +861,7 @@ export class SharedSongs {
     this.save();
   }
 
-  // ── Make shared, join, invite, copy, leave ──────────────────────────────
+  // ── Share, join, invite, copy, leave ──────────────────────────────
 
   /**
    * Make a song from the library shared: it moves to Shared songs (the library copy goes to the

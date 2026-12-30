@@ -39,12 +39,16 @@ test('the button pressed again right after Escape opens the window again', async
 test('in a small window the content scrolls, the heading and the buttons stay, and the focus starts on a control', async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 400 });
   await app(page, 'a.openExport(a.current);');
-  const dialog = page.getByRole('dialog', { name: /^Export / });
-  await expect(dialog.getByRole('radio').first()).toBeFocused();
-  await dialog.getByRole('radio').last().focus();
-  await expect(dialog.getByRole('radio').last()).toBeInViewport({ ratio: 1 });
-  await expect(dialog.getByRole('heading')).toBeInViewport({ ratio: 1 });
-  await expect(dialog.getByRole('button', { name: 'Export', exact: true })).toBeInViewport({ ratio: 1 });
+  const dialog = page.getByRole('dialog', { name: /^Share / });
+  // Asked to export: what saves it is in view, and the first control is a scroll away.
+  const save = dialog.getByRole('button', { name: 'Save as Guitar Pro' });
+  await expect(save).toBeFocused();
+  await expect(save).toBeInViewport({ ratio: 1 });
+  const first = dialog.getByRole('region', { name: 'With your band' }).getByRole('button').first();
+  await first.focus();
+  await expect(first).toBeInViewport({ ratio: 1 });
+  await expect(dialog.getByRole('heading', { level: 2 })).toBeInViewport({ ratio: 1 });
+  await expect(dialog.getByRole('button', { name: 'Close' })).toBeInViewport({ ratio: 1 });
 });
 
 test('Reduced motion in Settings reaches the parts that move by themselves', async ({ page }) => {

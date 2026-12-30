@@ -24,7 +24,7 @@ test('Get Pro, a purchase on the server, Restore purchase: Pro unlocks', async (
   // Gating on, as at launch: recording asks for Pro.
   await app(p, (a) => (a.proGating = true));
   expect(await app(p, (a) => a.requirePro('recording'))).toBe(false);
-  await expect(p.getByRole('dialog', { name: /Recording and takes is part of Pro/ })).toBeVisible();
+  await expect(p.getByRole('dialog', { name: 'Record yourself over the song' })).toBeVisible();
   await p.getByRole('button', { name: 'Not now' }).click();
 
   const dialog = await openSettings(p, 'Account and plan');

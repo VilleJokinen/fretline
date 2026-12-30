@@ -357,13 +357,13 @@ test('shares a song with its backing audio and imports it back', async ({ page }
   await page.keyboard.press('Escape');
 
   await songs.menu(page, 'Backing E2E', 'Share');
-  await page.getByRole('menuitem', { name: 'As a file' }).click();
-  const dialog = page.getByRole('dialog', { name: /Share/ });
+  const dialog = page.locator('dialog[open]');
+  await dialog.getByRole('button', { name: 'Choose what goes in' }).click();
   const box = dialog.getByRole('checkbox', { name: /Include backing audio/ });
   await expect(box).toBeChecked();
   await expect(dialog).toContainText('1 clip');
   const download = page.waitForEvent('download');
-  await dialog.getByRole('button', { name: 'Share', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   const bundle = readFileSync(await (await download).path());
   expect(bundle.includes('backing/clips.json')).toBe(true);
   await expect(page.locator('.toast')).toContainText('and 1 backing track');

@@ -131,7 +131,8 @@
 
 <style>
   .invite > :global(.part + .dim) {
-    margin-left: 10px;
+    display: inline-block;
+    margin: 6px 0 6px 10px;
   }
   p {
     margin: 8px 0 0;
