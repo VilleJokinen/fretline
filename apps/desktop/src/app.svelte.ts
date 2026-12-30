@@ -223,6 +223,13 @@ export interface MixerTrack {
   reverb: number;
 }
 
+/** How the tab is shown, in Play or in Edit: its zoom on the page and in the strip (null: it fits), and which of the views. */
+interface Look {
+  page: number;
+  strip: number | null;
+  view: ViewMode;
+}
+
 export interface LoopState {
   firstBar: number;
   lastBar: number;
@@ -412,20 +419,24 @@ export class App {
     if (on === this.practice) return;
     this.practice = on;
     this.stageZoomManual = false;
-    // Leaving puts back the zoom the stage view replaced; a zoom picked on stage stays on stage.
-    if (!on && this.zoomOffStage !== null) {
-      const z = this.zoomOffStage;
-      this.zoomOffStage = null;
-      this.setZoom(z);
-    }
+    // Leaving puts back the song's own zoom; one picked on stage stays on stage. The strip fits its line to the new card.
+    if (!on && !this.zoomFits) this.showZoom(this.ownZoom());
   }
-  /** The song's own zoom while the stage view shows another one; saved in its place. */
-  private zoomOffStage: number | null = null;
+  /** The song's own zoom on the page, which `zoom` isn't in Focus or in the strip. */
+  private pageZoom = 1;
+  /** The strip's, or null: then its line is as large as the card has room for. */
+  private stripZoom = $state<number | null>(null);
   /** Edit has its own zoom and Page/Strip (docs/27): Play's while editing, and Edit's from last time. */
-  private playLook: { zoom: number; view: ViewMode } | null = null;
-  private editLook: { zoom: number; view: ViewMode } | null = null;
+  private playLook: Look | null = null;
+  private editLook: Look | null = null;
   /** The zoom was changed by hand during practice mode, so the stage view stops fitting it. */
   stageZoomManual = $state(false);
+  /** The zoom follows the room there is: in Focus and in the strip, until it is changed by hand. */
+  get zoomFits(): boolean {
+    return this.practice ? !this.stageZoomManual && this.view !== 'highway' : this.view === 'horizontal' && this.stripZoom === null;
+  }
+  /** What fits a view, as far as it can be told before it is drawn (ScoreView). */
+  fitFor: ((view: ViewMode) => number) | null = null;
   settingsOpen = $state(false);
   /** A Settings page to show the next time Settings opens (e.g. from a toast's button). */
   settingsPage = $state<'audio' | 'claude' | 'account' | 'help' | 'backup' | 'practice' | null>(null);
@@ -1709,11 +1720,12 @@ export class App {
     this.songReverb = view.reverb ?? null;
     p.reverb = this.reverbAmount;
     this.speed = view.speed ?? 1;
-    this.zoom = view.zoom ?? this.settings.display.zoom;
+    this.pageZoom = view.zoom ?? this.settings.display.zoom;
+    this.stripZoom = view.stripZoom ?? null;
     // A song opened on stage gets its own fit.
-    this.zoomOffStage = null;
     this.stageZoomManual = false;
     this.view = view.view ?? this.settings.display.defaultView;
+    this.zoom = this.ownZoom();
     p.speed = this.speed;
     // The load below renders; setScale/setView would re-render the outgoing song twice first.
     p.configure(this.view, this.zoom);
@@ -3434,9 +3446,20 @@ export class App {
 
   // ── Display ────────────────────────────────────────────────────────────
 
+  private get look(): Look {
+    return { page: this.pageZoom, strip: this.stripZoom, view: this.view };
+  }
+  private set look(look: Look) {
+    this.pageZoom = look.page;
+    this.stripZoom = look.strip;
+    this.view = look.view;
+    this.zoom = this.ownZoom();
+  }
+
   setView(view: ViewMode): void {
     this.view = view;
-    this.player?.setView(view);
+    if (!this.practice || this.zoomFits) this.zoom = this.ownZoom();
+    this.player?.setView(view, this.zoom);
     this.saveView();
   }
 
@@ -3445,27 +3468,38 @@ export class App {
     this.setView(order[(order.indexOf(this.view) + 1) % order.length]!);
   }
 
+  /** A zoom by hand: for this time in Focus, for the strip, or the song's own. */
   setZoom(zoom: number): void {
-    if (this.practice) {
-      this.zoomOffStage ??= this.zoom;
-      this.stageZoomManual = true;
-    }
-    this.zoom = Math.round(clamp(zoom, ZOOM_RANGE) * 10) / 10;
-    this.player?.setScale(this.zoom);
+    const z = Math.round(clamp(zoom, ZOOM_RANGE) * 10) / 10;
+    if (this.practice) this.stageZoomManual = true;
+    else if (this.view === 'horizontal') this.stripZoom = z;
+    else this.pageZoom = z;
+    this.showZoom(z);
     this.saveView();
   }
 
-  /** Fit zoom from the stage view: shown, but not saved as the song's zoom. Ignored after a zoom by hand. */
-  setStageZoom(zoom: number): void {
-    if (!this.practice || this.stageZoomManual) return;
-    this.zoomOffStage ??= this.zoom;
-    this.zoom = Math.round(clamp(zoom, ZOOM_RANGE) * 10) / 10;
-    this.player?.setScale(this.zoom);
+  /** Back to normal: 100 %, or where the zoom can follow the room there is, that. */
+  resetZoom(): void {
+    if (this.practice) this.stageZoomManual = false;
+    else if (this.view === 'horizontal') this.stripZoom = null;
+    else return this.setZoom(1);
+    this.saveView();
   }
 
-  /** Let the stage view fit the zoom again after a zoom by hand. */
-  fitStageZoom(): void {
-    this.stageZoomManual = false;
+  /** The zoom that fits: shown, but not saved as the song's. Ignored after a zoom by hand. */
+  fitZoom(zoom: number): void {
+    if (this.zoomFits && zoom !== this.zoom) this.showZoom(zoom);
+  }
+
+  private showZoom(zoom: number): void {
+    this.zoom = zoom;
+    this.player?.setScale(zoom);
+  }
+
+  /** The zoom a view starts with: what fits, or else the user's. */
+  private ownZoom(): number {
+    if (this.zoomFits) return this.fitFor?.(this.view) ?? this.pageZoom;
+    return this.view === 'horizontal' && this.stripZoom !== null ? this.stripZoom : this.pageZoom;
   }
 
   /** The computer is set to light (only matters while the theme follows the system). */
@@ -3491,8 +3525,10 @@ export class App {
     // Practice mode is part of Play.
     if (!this.practiceMode && this.mode !== 'play') this.setMode('play');
     if (!this.practiceMode) this.keepFocus();
+    // A pop-up hangs from a button of the dock, which goes.
+    this.dockPop = null;
     this.practiceMode = !this.practiceMode;
-    // Esc only stops in practice mode; F11 or the Exit button leaves it.
+    // Esc only stops in practice mode; F11 or the button leaves it.
     void setFullscreen(this.practiceMode).catch(() => {});
   }
 
@@ -3527,7 +3563,7 @@ export class App {
     this.viewSave = () => {
       this.viewSave = null;
       const v: ViewState = {
-        zoom: this.playLook?.zoom ?? this.zoomOffStage ?? this.zoom,
+        zoom: this.playLook?.page ?? this.pageZoom,
         view: this.playLook?.view ?? this.view,
         speed: this.speed,
         loop: this.loop ? { ...this.loop } : null,
@@ -3541,6 +3577,8 @@ export class App {
         shown: this.mixer.filter((t) => t.shown).map((t) => t.index),
       };
       if (Object.keys(this.programOverrides).length) v.programs = { ...this.programOverrides };
+      const strip = this.playLook ? this.playLook.strip : this.stripZoom;
+      if (strip !== null) v.stripZoom = strip;
       if (this.goalBpm !== null) v.goalBpm = this.goalBpm;
       if (this.songReverb !== null) v.reverb = this.songReverb;
       this.store.set(`view.${id}`, v);
@@ -3791,7 +3829,7 @@ export class App {
       case 'zoomOut':
         return this.setZoom(this.zoom - 0.1);
       case 'zoomReset':
-        return this.setZoom(1);
+        return this.resetZoom();
       case 'gradeGood':
         return this.grade('good');
       case 'gradeBad':
@@ -4043,11 +4081,9 @@ export class App {
     void this.rec?.setOpen(false);
     if (this.mode === 'tracks') this.panelBack('take');
     // Edit's own look; the highway has no editor, so Edit starts on the page there.
-    this.playLook = { zoom: this.zoom, view: this.view };
-    const look = this.editLook ?? { zoom: this.zoom, view: this.view === 'highway' ? 'page' : this.view };
-    this.zoom = look.zoom;
-    this.view = look.view;
-    p.configure(look.view, look.zoom);
+    this.playLook = this.look;
+    this.look = this.editLook ?? { ...this.playLook, view: this.view === 'highway' ? 'page' : this.view };
+    p.configure(this.view, this.zoom);
     this.mode = 'edit';
     this.applyMixer();
     const s = this.saving?.id === cur.id ? this.saving : null;
@@ -4105,9 +4141,8 @@ export class App {
     const wasEditing = this.editing;
     if (wasEditing) this.mode = 'play';
     if (wasEditing && this.playLook) {
-      this.editLook = { zoom: this.zoom, view: this.view };
-      this.zoom = this.playLook.zoom;
-      this.view = this.playLook.view;
+      this.editLook = this.look;
+      this.look = this.playLook;
       this.player?.configure(this.view, this.zoom);
       this.playLook = null;
     }

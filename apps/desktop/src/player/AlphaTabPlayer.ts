@@ -283,6 +283,8 @@ export class AlphaTabPlayer {
   readonly onLoaded = new Emitter<LoadedScore>();
   readonly onRenderStarted = new Emitter<void>();
   readonly onRendered = new Emitter<void>();
+  /** The zoom of the drawing that the bounds are of. The one that was asked for last may still be on its way. */
+  drawnScale = 1;
   readonly onState = new Emitter<{ playing: boolean; stopped: boolean }>();
   readonly onPosition = new Emitter<{ ms: number; tick: number; isSeek: boolean }>();
   readonly onFinished = new Emitter<void>();
@@ -346,8 +348,13 @@ export class AlphaTabPlayer {
     api.scoreLoaded.on((score) => {
       if (this.stringColors) this.paintStrings(score);
     });
-    api.renderStarted.on(() => this.onRenderStarted.emit());
+    let drawing = 1;
+    api.renderStarted.on(() => {
+      drawing = api.settings.display.scale;
+      this.onRenderStarted.emit();
+    });
     api.postRenderFinished.on(() => {
+      this.drawnScale = drawing;
       this.scheduleFill();
       this.scheduleMidi();
       this.onRendered.emit();
@@ -1055,8 +1062,9 @@ export class AlphaTabPlayer {
     this.api.updateSettings();
   }
 
-  setView(view: ViewMode): void {
+  setView(view: ViewMode, scale: number): void {
     this.api.settings.display.layoutMode = layoutOf(view);
+    this.api.settings.display.scale = scale;
     this.rerender();
   }
   setScale(scale: number): void {
@@ -1078,13 +1086,18 @@ export class AlphaTabPlayer {
     this.beatHint = null;
   }
 
-  /** Visual bounds of a written bar and its row, and of the wash that lies over the bar while it is played or looped. */
-  barBounds(masterBarIndex: number): { bar: Rect; system: Rect; wash: Rect } | null {
+  /**
+   * Visual bounds of a written bar, its row and its staves (from the first one's top line to the last one's bottom line),
+   * and of the wash that lies over the bar while it is played or looped.
+   */
+  barBounds(masterBarIndex: number): { bar: Rect; system: Rect; staves: Rect; wash: Rect } | null {
     const mb = this.api.boundsLookup?.findMasterBarByIndex(masterBarIndex);
     if (!mb) return null;
     const sys = mb.staffSystemBounds?.visualBounds ?? mb.visualBounds;
     const b = mb.visualBounds;
+    const staves = mb.lineAlignedBounds;
     return {
+      staves: { x: staves.x, y: staves.y, w: staves.w, h: staves.h },
       bar: { x: b.x, y: b.y, w: b.w, h: b.h },
       system: { x: sys.x, y: sys.y, w: sys.w, h: sys.h },
       wash: this.washOf(mb),

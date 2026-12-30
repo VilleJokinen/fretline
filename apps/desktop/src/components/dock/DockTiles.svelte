@@ -45,7 +45,7 @@
     <Tile icon={SpeakerSlash} on={app.myPartMuted} onclick={() => app.toggleMyPart()} tip="Mute me" keys={keyLabel(app, 'myPart')} aria-label="Mute me, play along">Mute me</Tile>
   {/if}
 </div>
-{#if !tracks}<div class="tiles apart" class:hidden={app.practiceMode}>
+{#if !tracks}<div class="tiles apart">
   {#if !recording}
     {#if app.mixer.length}
       <Tile icon={Faders} {...panelButton(app, 'mix')} on={app.panel === 'mix' || mixed} tip="Mix" keys={keyLabel(app, 'toggleMixer')}>Mix</Tile>
@@ -55,7 +55,7 @@
     >
   {/if}
 </div>{/if}
-{#if app.rec && (recording || !app.practiceMode)}
+{#if app.rec}
   <div class="tiles extra" class:apart={!recording && !tracks}><RecordButton {app} rec={app.rec} running={recording} big={tracks} /></div>
 {:else if tracks}
   <p class="tiles extra cannot">This browser can’t record here.</p>
@@ -69,9 +69,6 @@
   }
   .apart {
     margin-left: var(--apart);
-  }
-  .hidden {
-    display: none;
   }
   .more {
     position: relative;

@@ -14,6 +14,13 @@ export interface PartStart {
   bounds: () => { bar: Box; system: Box } | null;
 }
 
+/** The strip's upper edge and its end, in the score's own pixels, and the zoom it is drawn at. */
+export interface StripEdge {
+  top: number;
+  end: number;
+  zoom: number;
+}
+
 export interface Box {
   x: number;
   y: number;
@@ -27,6 +34,11 @@ const AROUND = 8;
 const HEIGHT = 22;
 const FONT_SIZE = 13;
 const TEXT = 19;
+const TEXT_AT_100 = TEXT / 1.12;
+/** On the strip: how far below the card's edge, and its height, however large or small the line is. */
+const EDGE = 20;
+const SMALLEST = 26;
+const LARGEST = 34;
 
 /** A flag over a text, as large as the zoom makes the score. It ends where the text does: the chord names are right below it. */
 export function flagBox(text: Box): Box {
@@ -91,6 +103,8 @@ export class Flags {
   private readonly texts = new Map<Node, Box[]>();
   private starts = new Map<string, PartStart[]>();
   private readonly observer: MutationObserver;
+  /** In Strip: one per part, over all of its bars. */
+  private pinned: { bar: number; el: HTMLElement }[] = [];
   private look: (bar: number) => { label: string; color: PartColor | null } = () => ({ label: '', color: null });
 
   constructor(
@@ -108,30 +122,62 @@ export class Flags {
   }
 
   /** The score was drawn again, or its parts are other ones: find every text again. */
-  reset(starts: readonly PartStart[]): void {
+  reset(starts: readonly PartStart[], strip: StripEdge | null = null): void {
     this.starts = new Map();
     for (const s of starts) this.starts.set(s.text, [...(this.starts.get(s.text) ?? []), s]);
     for (const { el } of this.flags.values()) el.remove();
     this.flags.clear();
     this.texts.clear();
+    for (const { el } of this.pinned) el.parentElement?.remove();
+    this.pinned = strip ? this.pin(starts, strip) : [];
     if (!starts.length) return;
     for (const svg of this.host.querySelectorAll('svg')) if (svg.parentNode) this.read(svg.parentNode);
     this.fit();
   }
 
+  /** A flag for each part, in a box as long as the part: the browser keeps it at the left while that goes by (ScoreView). */
+  private pin(starts: readonly PartStart[], { top, end, zoom }: StripEdge): { bar: number; el: HTMLElement }[] {
+    const h = Math.min(LARGEST, Math.max(SMALLEST, (HEIGHT * zoom * TEXT_AT_100) / TEXT));
+    const at = starts.flatMap(({ bar, bounds }) => {
+      const x = bounds()?.bar.x;
+      return x === undefined ? [] : [{ bar, x }];
+    });
+    return at.map(({ bar, x }, i) => {
+      const part = document.createElement('div');
+      part.className = 'part';
+      // Not moved by a transform, which what sticks takes no notice of.
+      part.style.left = `${x}px`;
+      part.style.top = `${top + EDGE}px`;
+      part.style.width = `${(at[i + 1]?.x ?? end) - x}px`;
+      const el = document.createElement('div');
+      el.className = 'flag';
+      el.style.height = el.style.lineHeight = `${h}px`;
+      el.style.fontSize = `${flagFont(h)}px`;
+      this.paint(el, bar);
+      part.append(el);
+      this.layer.append(part);
+      return { bar, el };
+    });
+  }
+
   /** What each flag says and in which colour. */
   name(look: (bar: number) => { label: string; color: PartColor | null }): void {
     this.look = look;
+    for (const { bar, el } of this.pinned) this.paint(el, bar);
     for (const [bar, { el, text }] of this.flags) this.dress(el, text, bar);
     this.fit();
   }
 
-  private dress(el: HTMLElement, text: SVGElement, bar: number): void {
+  private paint(el: HTMLElement, bar: number): string {
     const { label, color } = this.look(bar);
     if (el.textContent !== label) el.textContent = label;
     el.style.background = `var(${partVar(color)})`;
     el.hidden = !label;
-    text.style.visibility = label ? 'hidden' : '';
+    return label;
+  }
+
+  private dress(el: HTMLElement, text: SVGElement, bar: number): void {
+    text.style.visibility = this.paint(el, bar) ? 'hidden' : '';
   }
 
   private read(row: Node): void {
@@ -157,6 +203,10 @@ export class Flags {
         return b && at.x >= b.bar.x - 2 && at.x < b.bar.x + b.bar.w && middle >= b.system.y - at.h && middle <= b.system.y + b.system.h;
       });
       if (!start) continue;
+      if (this.pinned.length) {
+        text.style.visibility = 'hidden';
+        continue;
+      }
       const box = flagBox(at);
       const before = this.flags.get(start.bar);
       if (before && before.box.y <= box.y) continue;

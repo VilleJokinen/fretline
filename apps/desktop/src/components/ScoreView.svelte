@@ -5,7 +5,8 @@
   import { rowCount, spans as selectionSpans, writtenIndexesOf, type NoteInfo } from '@fretline/song-core';
   import { barIndexAtTick, msToTick, sectionLabel } from '../player/timeline.ts';
   import { partLineVar, partVar } from '../theme/partColor.ts';
-  import { Flags } from '../views/flags.ts';
+  import { stageFretPx, stageZoom, stripFit } from '../views/fit.ts';
+  import type { Flags } from '../views/flags.ts';
   import { followScrollLeft } from '../views/follow.ts';
   import { contextMenu } from '../menus/trigger.ts';
   import { isMenuKey, keepsNativeMenu } from '../menus/menu.ts';
@@ -14,6 +15,7 @@
   let { app }: { app: App } = $props();
 
   let scroller: HTMLDivElement;
+  let stage: HTMLDivElement;
   let host: HTMLDivElement;
   let beatEl: HTMLDivElement;
   let flagLayer: HTMLDivElement;
@@ -46,6 +48,66 @@
     horizontal = app.view !== 'page';
   });
 
+  /** The height there is for the score. */
+  let high = $state(0);
+
+  // Where the zoom follows the room there is (app.zoomFits): one row at least in Focus, the strip's line by the card's height.
+  /** The heights at 100 % of the last drawing: its staves, and its whole row. */
+  let drawn = { staves: 65, line: 140 };
+  function fit(view: App['view']): number {
+    if (view !== 'page') return stripFit({ ...drawn, height: high });
+    return stageZoom({ zoom: 1, systemHeight: drawn.line, available: high, fretPx: stageFretPx(high) });
+  }
+  let fitKey = '';
+  $effect(() => {
+    void app.renderVersion;
+    const fits = app.zoomFits;
+    const shown = app.editing ? app.editTrack : app.mixer.filter((t) => t.shown).length;
+    const key = [app.current?.id, app.view, app.practiceMode, app.editing, shown, high].join('|');
+    untrack(() => {
+      if (!fits) fitKey = '';
+      const p = app.player;
+      const at = app.timeline?.bars[app.view === 'page' ? app.bar : 0]?.masterBarIndex ?? 0;
+      const b = p && app.score && high > 0 ? p.barBounds(at) : null;
+      if (!p || !b) return;
+      drawn = { staves: b.staves.h / p.drawnScale, line: b.system.h / p.drawnScale };
+      if (!fits) return;
+      if (key !== fitKey) {
+        fitKey = key;
+        app.fitZoom(fit(app.view));
+        // Drawn taller than measured: one step down until it fits.
+      } else if (b.system.h > high && p.drawnScale === app.zoom && app.zoom > 0.5) app.fitZoom(Math.round(app.zoom * 10 - 1) / 10);
+    });
+  });
+
+  // Shown another way or in another size, the strip starts where the song is, also while nothing plays. In Edit the caret sees to that.
+  let unplaced = false;
+  let shownAs = '';
+  $effect(() => {
+    void app.renderVersion;
+    const now = `${app.practiceMode} ${untrack(() => [app.opens, app.view, app.player?.drawnScale])}`;
+    if (now !== shownAs) unplaced = true;
+    shownAs = now;
+  });
+
+  /** In Strip the line lies in the middle of the card; the washes and the flags reach over all of its height. From the score's top. */
+  let strip = $state.raw<{ top: number; h: number; end: number } | null>(null);
+  $effect(() => {
+    void app.renderVersion;
+    const row = app.view !== 'page' && app.score ? app.player?.barBounds(0)?.system : undefined;
+    const lift = row ? Math.max(0, Math.round((high - row.h) / 2 - row.y)) : 0;
+    stage.style.setProperty('--lift', `${lift}px`);
+    strip = row ? { top: -lift, h: Math.max(high, lift + row.y + row.h), end: row.x + row.w } : null;
+    forceRemeasure = true;
+  });
+  /** A bar's wash, and that of the caret's: in Strip as high as the card. */
+  const over = (r: { x: number; y: number; w: number; h: number }) => {
+    // On whole pixels, or a line shows between two bars.
+    const x = Math.round(r.x);
+    const w = Math.round(r.x + r.w) - x;
+    return strip ? { x, w, y: strip.top, h: strip.h } : { ...r, x, w };
+  };
+
   function place(el: HTMLElement, r: { x: number; y: number; w: number; h: number } | null) {
     if (!r) {
       el.style.display = 'none';
@@ -66,8 +128,8 @@
   /** A bar's wash: its part's colour, round where the wash ends. */
   function wash(el: HTMLElement, b: ReturnType<NonNullable<App['player']>['barBounds']>, bar: number, edges: Edges) {
     if (!b) return place(el, null);
-    place(el, b.wash);
-    const [l, r] = [edges.left ? 8 : 0, edges.right ? 8 : 0];
+    place(el, over(b.wash));
+    const [l, r] = [edges.left && !strip ? 8 : 0, edges.right && !strip ? 8 : 0];
     el.style.borderRadius = `${l}px ${r}px ${r}px ${l}px`;
     paint(el, bar);
   }
@@ -84,6 +146,7 @@
   $effect(() => {
     const loop = app.loop;
     void app.renderVersion;
+    void strip;
     const tl = app.timeline;
     const p = app.player;
     loopLayer.replaceChildren();
@@ -104,7 +167,8 @@
       loopEdges.set(mb, edges);
       const el = document.createElement('div');
       el.className = loop.enabled ? 'loop' : 'loop off';
-      wash(el, b, bar, loop.enabled ? edges : { left: false, right: false });
+      if (loop.enabled) wash(el, b, bar, edges);
+      else place(el, b.wash);
       loopLayer.append(el);
     }
   });
@@ -114,7 +178,10 @@
   $effect(() => {
     void app.renderVersion;
     const p = app.player;
-    flags?.reset(app.score && p ? p.sectionStarts().map((s) => ({ ...s, bounds: () => p.barBounds(s.bar) })) : []);
+    flags?.reset(
+      app.score && p ? p.sectionStarts().map((s) => ({ ...s, bounds: () => p.barBounds(s.bar) })) : [],
+      strip && { ...strip, zoom: untrack(() => app.zoom) },
+    );
   });
   /** The parts that start on each written bar: more than one where a repeat goes over several parts. */
   const startsAt = $derived.by(() => {
@@ -178,7 +245,8 @@
     const c = app.editCaret;
     const box = c && app.player?.caretBox(app.editTrack, c.bar, c.beat, c.string);
     // The bar it is in, in no part's colour: this is where you write, not what plays.
-    place(caretBarEl, box && c ? (app.player?.barBounds(c.bar)?.wash ?? null) : null);
+    const bar = box && c ? app.player?.barBounds(c.bar) : null;
+    place(caretBarEl, bar ? over(bar.wash) : null);
     place(caretEl, caretFrame(box));
     if (box && !horizontal) ensureVisible({ y: box.y - 40, h: 80 });
     if (box && horizontal && (box.x < scroller.scrollLeft || box.x > scroller.scrollLeft + scroller.clientWidth - 40)) {
@@ -388,6 +456,8 @@
   function ensureVisible(sys: { y: number; h: number }) {
     const top = scroller.scrollTop;
     const view = scroller.clientHeight;
+    // In Focus the row being played is the first one, so that what comes next is always there.
+    if (app.practiceMode) return scroller.scrollTo({ top: Math.max(0, sys.y - 12), behavior: reducedMotion ? 'auto' : 'smooth' });
     const margin = Math.min(80, view * 0.1);
     if (sys.y < top + margin || sys.y + sys.h > top + view - margin) {
       scroller.scrollTo({ top: Math.max(0, sys.y - view * 0.2), behavior: reducedMotion ? 'auto' : 'smooth' });
@@ -412,6 +482,7 @@
   /** The width changed and the old drawing is still there. */
   function beforeRewrap() {
     width = scroller.clientWidth;
+    high = scroller.clientHeight;
     if (horizontal || !drawnWidth || width === drawnWidth) return;
     const row = playedRow();
     followed = !!row && inSight(row);
@@ -452,7 +523,10 @@
   onMount(() => {
     const widths = new ResizeObserver(beforeRewrap);
     widths.observe(scroller);
-    flags = new Flags(host, flagLayer);
+    // With the player: until there is a drawing there is nothing to put a flag on.
+    let gone = false;
+    void import('../views/flags.ts').then((m) => gone || (flags = new m.Flags(host, flagLayer)));
+    app.fitFor = fit;
     app.attach(host);
     void app.start();
 
@@ -501,10 +575,11 @@
       if (horizontal) {
         // Follow the cursor while playing, and on a seek; never fight the user's own scrolling while
         // paused, and never move the view because an edit re-rendered the score (the caret scrolls itself).
-        const sought = tick !== lastFollowTick;
+        const sought = tick !== lastFollowTick || unplaced;
+        if (sought) unplaced = false;
         lastFollowTick = tick;
         if (app.clock.isPlaying || (sought && !app.editing)) {
-          const to = followScrollLeft(c.x, scroller.scrollLeft, scroller.clientWidth, reducedMotion);
+          const to = followScrollLeft(c.x, scroller.scrollLeft, width, reducedMotion);
           if (to !== null) scroller.scrollLeft = to;
         }
       }
@@ -513,6 +588,7 @@
     return () => {
       cancelAnimationFrame(raf);
       widths.disconnect();
+      gone = true;
       flags?.destroy();
       app.player?.destroy();
     };
@@ -540,6 +616,7 @@
   <!-- svelte-ignore a11y_no_static_element_interactions (the keyboard moves the caret directly) -->
   <div
     class="stage"
+    bind:this={stage}
     use:contextMenu={menuOptions}
     onpointerdown={onPointerDown}
     onpointermove={onPointerMove}
@@ -591,13 +668,20 @@
   .host {
     position: relative;
   }
+  /* The strip's line in the middle of the card (--lift). It is never higher than that, unless it was made so by hand. */
+  .horizontal .stage {
+    padding-top: var(--lift);
+  }
+  .horizontal .beat {
+    border-radius: 12px;
+  }
   /* Focus (stage view): a score shorter than the view sits in its middle, not at the top.
      Auto margins centre it and still let a taller one scroll from its first line. */
-  .scroller.centred {
+  .scroller.centred:not(.horizontal) {
     display: flex;
     flex-direction: column;
   }
-  .centred > .stage {
+  .centred:not(.horizontal) > .stage {
     flex: none;
     min-height: 0;
     margin-block: auto;
@@ -609,13 +693,13 @@
   .caret-bar,
   .caret {
     position: absolute;
-    top: 0;
+    top: var(--lift);
     left: 0;
     pointer-events: none;
     will-change: transform;
   }
   .layer {
-    inset: 0;
+    inset: var(--lift) 0 0;
   }
   /* The washes are solid, so they don't add up where they meet. */
   .tint {
@@ -671,6 +755,18 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  /* In Strip a flag is at the card's upper edge, and stays at its left while its part goes by. */
+  .layer :global(.part) {
+    position: absolute;
+    padding: 0 18px;
+  }
+  .layer :global(.part > .flag) {
+    position: sticky;
+    left: 18px;
+    width: fit-content;
+    max-width: 100%;
+    border-radius: 7px;
   }
   .layer.mates {
     z-index: 2;
@@ -759,7 +855,7 @@
   }
   .note-mark {
     position: absolute;
-    top: 0;
+    top: var(--lift);
     left: 0;
     z-index: 2;
     height: 18px;

@@ -13,6 +13,7 @@
   import CornersOut from '../ui/icons/CornersOut.svelte';
   import Minus from '../ui/icons/Minus.svelte';
   import Plus from '../ui/icons/Plus.svelte';
+  import Rows from '../ui/icons/Rows.svelte';
 
   /** `short`: the icons without their words, where a side panel leaves little room. */
   let { app, short = false }: { app: App; short?: boolean } = $props();
@@ -24,7 +25,7 @@
 <div class="view float" class:short role="group" aria-label="View">
   <Tooltip text="View" keys={keyLabel(app, 'cycleView')}>
     <button aria-label="{VIEW_NAMES[view]}, score view" {@attach menuButton(app.contextMenu, 'Score view', (m) => m.viewItems(app))}>
-      <Article size={18} />{short ? '' : VIEW_NAMES[view]}<span class="chev"><CaretDown size={10} /></span>
+      {#if view === 'horizontal'}<Rows size={18} />{:else}<Article size={18} />{/if}{short ? '' : VIEW_NAMES[view]}<span class="chev"><CaretDown size={10} /></span>
     </button>
   </Tooltip>
   <!-- The highway has a size of its own. -->
@@ -34,7 +35,7 @@
       <button onclick={() => app.setZoom(app.zoom - 0.1)} aria-label="Zoom out"><Minus size={15} /></button>
     </Tooltip>
     <Tooltip text="Reset zoom" keys={keyLabel(app, 'zoomReset')}>
-      <button class="value" onclick={() => app.setZoom(1)} aria-label="Zoom {Math.round(app.zoom * 100)} %, reset">{Math.round(app.zoom * 100)} %</button>
+      <button class="value" onclick={() => app.resetZoom()} aria-label="Zoom {Math.round(app.zoom * 100)} %, reset">{Math.round(app.zoom * 100)} %</button>
     </Tooltip>
     <Tooltip text="Zoom in" keys={keyLabel(app, 'zoomIn')}>
       <button onclick={() => app.setZoom(app.zoom + 0.1)} aria-label="Zoom in"><Plus size={15} /></button>

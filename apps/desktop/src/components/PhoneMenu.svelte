@@ -78,7 +78,7 @@
     <div class="pair" role="group" aria-label="Zoom">
       <span class="label">Zoom</span>
       <button onclick={() => app.setZoom(app.zoom - 0.1)} aria-label="Zoom out"><Minus size={15} /></button>
-      <button class="value" onclick={() => app.setZoom(1)} aria-label="Zoom {Math.round(app.zoom * 100)} %, reset">{Math.round(app.zoom * 100)} %</button>
+      <button class="value" onclick={() => app.resetZoom()} aria-label="Zoom {Math.round(app.zoom * 100)} %, reset">{Math.round(app.zoom * 100)} %</button>
       <button onclick={() => app.setZoom(app.zoom + 0.1)} aria-label="Zoom in"><Plus size={15} /></button>
     </div>
 

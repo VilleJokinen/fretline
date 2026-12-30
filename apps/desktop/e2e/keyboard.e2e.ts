@@ -95,7 +95,7 @@ test('a button that goes away leaves the focus on the score', async ({ page }) =
   await ready(page);
   await page.getByRole('button', { name: 'Focus, practice mode' }).press('Enter');
   await expect(page.locator('#score')).toBeFocused();
-  await page.getByRole('button', { name: /^Exit/ }).press('Enter');
+  await page.getByRole('button', { name: 'Leave focus' }).press('Enter');
   await expect(page.locator('#score')).toBeFocused();
   await page.getByRole('button', { name: 'Got it' }).first().press('Enter');
   await expect(page.locator('#score')).toBeFocused();

@@ -146,6 +146,8 @@ export function parseInputChannel(x: unknown): InputChannel | undefined {
 
 export interface ViewState {
   zoom?: number;
+  /** The strip's own zoom, once it was changed by hand: until then its line fits the card. */
+  stripZoom?: number;
   view?: ViewMode;
   speed?: number;
   loop?: { firstBar: number; lastBar: number; enabled: boolean } | null;
@@ -399,6 +401,7 @@ export function mergeViewState(stored: unknown): ViewState {
   if (!isObj(stored)) return {};
   const v: ViewState = {};
   if (isNum(stored.zoom)) v.zoom = clamp(stored.zoom as number, ZOOM_RANGE);
+  if (isNum(stored.stripZoom)) v.stripZoom = clamp(stored.stripZoom as number, ZOOM_RANGE);
   if (oneOf('page', 'horizontal', 'highway')(stored.view)) v.view = stored.view as ViewMode;
   if (isNum(stored.speed)) v.speed = clamp(stored.speed as number, SPEED_RANGE);
   const ints = (x: unknown) => (Array.isArray(x) ? x.filter((n): n is number => Number.isInteger(n) && n >= 0) : undefined);

@@ -1,40 +1,8 @@
 /**
- * Stage view maths: the practice-mode zoom fit, the beat under the cursor and the count-in.
+ * What Focus counts: the beat under the cursor and the count-in.
  * Pure functions, so the view only reads the clock and draws.
  */
 import { TICKS_PER_QUARTER } from '../player/timeline.ts';
-import { ZOOM_RANGE } from '../settings/settings.ts';
-
-/** alphaTab draws fret numbers in a 14 px font at zoom 1 (RenderingResources.tablatureFont). */
-export const FRET_PX_AT_ZOOM_1 = 14;
-/** Fret number height the stage view aims for: readable from about a metre. */
-export const STAGE_FRET_PX = 30;
-/** Share of the free height one staff system may take, so it never touches the edges. */
-const FILL = 0.94;
-
-export interface StageFit {
-  /** Zoom the score is rendered at now. */
-  zoom: number;
-  /** Height of one rendered staff system at that zoom, px. */
-  systemHeight: number;
-  /** Height free for the score, px. */
-  available: number;
-  /** Fret number height to aim for, px. */
-  fretPx?: number;
-  range?: readonly [number, number];
-}
-
-/**
- * Zoom for the stage view: fret numbers at {@link STAGE_FRET_PX}, unless one staff system would no
- * longer fit the free height; then the largest zoom at which it does. Steps of 0.1, like the zoom control.
- */
-export function stageZoom({ zoom, systemHeight, available, fretPx = STAGE_FRET_PX, range = ZOOM_RANGE }: StageFit): number {
-  const want = fretPx / FRET_PX_AT_ZOOM_1;
-  const perZoom = zoom > 0 ? systemHeight / zoom : 0;
-  const fits = perZoom > 0 && available > 0 ? (available * FILL) / perZoom : want;
-  const z = Math.floor(Math.min(want, fits) * 10 + 1e-6) / 10;
-  return Math.min(range[1], Math.max(range[0], z));
-}
 
 /** A beat position: `beat` counts from 0, `phase` is how far through it (0..1). */
 export interface BeatPosition {
