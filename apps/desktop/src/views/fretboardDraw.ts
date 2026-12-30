@@ -1,14 +1,24 @@
-/** Canvas drawing for the fretboard panel. Pure of app state: give it a track, a beat pair and a size. */
-import { DOT_FRETS, DOUBLE_DOT_FRETS, fretX, stringY, type FretRange } from './fretboardGeometry.ts';
-import type { NoteTrack } from './noteTrack.ts';
+/** Canvas drawing for the fretboard. Pure of app state: give it a track, a beat pair and a size. */
+import { DOT_FRETS, DOUBLE_DOT_FRETS, neck, type FretRange } from './fretboardGeometry.ts';
+import type { NoteTrack, ViewNote } from './noteTrack.ts';
 import { FONT } from '../theme/theme.ts';
-import { onStringColor, stringColor } from './stringColors.ts';
 
 export interface FretboardColors {
-  bg: string;
-  line: string;
-  text: string;
+  page: string;
+  /** The frets and the nut, the strings, the dots and the numbers. */
+  fret: string;
+  nut: string;
+  string: string;
+  dot: string;
   dim: string;
+  ink: string;
+}
+
+/** What a note is painted with: filled, with text on it, or as a line. */
+export interface NotePaint {
+  fill: string;
+  on: string;
+  line: string;
 }
 
 export interface FretboardFrame {
@@ -16,157 +26,81 @@ export interface FretboardFrame {
   range: FretRange;
   /** Beat index shown filled, or -1. */
   cur: number;
-  /** Beat index shown hollow, or -1. */
+  /** Beat index shown as an outline, or -1. */
   next: number;
   flip: boolean;
-  /** Draw fret numbers inside the circles (always on; kept so tests can read the layout). */
+  /** A number at every fret, for writing; otherwise at those with dots. */
+  allNumbers: boolean;
   colors: FretboardColors;
+  /** The colour of a note of the current or the next beat. */
+  paint: (note: ViewNote, beat: number) => NotePaint;
+  /** The strings in colours of their own. */
+  strings: ((string: number) => string) | null;
 }
 
-const LEFT = 28;
-const TOP = 8;
-const BOTTOM = 20;
-
-/** Pixel position of a note's circle. */
-export function notePoint(w: number, h: number, f: FretboardFrame, string: number, fret: number): { x: number; y: number } {
-  const plotW = w - LEFT - 8;
-  const plotH = h - TOP - BOTTOM;
-  return {
-    x: LEFT + fretX(fret, f.range) * plotW,
-    y: TOP + stringY(string, f.track.strings, f.flip) * plotH,
-  };
-}
-
-/**
- * The string and fret under a point, for clicks: the nearest string line, and the fret slot the
- * point is in (the slot left of the nut is fret 0). Null outside the neck.
- */
-export function fretAtPoint(
-  w: number,
-  h: number,
-  range: FretRange,
-  strings: number,
-  flip: boolean,
-  x: number,
-  y: number,
-): { string: number; fret: number } | null {
-  const plotW = w - LEFT - 8;
-  const plotH = h - TOP - BOTTOM;
-  if (x < LEFT || x > LEFT + plotW || y < TOP - 6 || y > TOP + plotH + 6 || strings < 1) return null;
-  const slots = range.hi - range.lo + 1 + (range.lo === 0 ? 1 : 0);
-  const slot = Math.min(slots - 1, Math.floor(((x - LEFT) / plotW) * slots));
-  const fret = range.lo === 0 ? slot : slot + range.lo;
-  const row = Math.min(strings - 1, Math.max(0, Math.floor(((y - TOP) / plotH) * strings)));
-  const string = flip ? strings - row : row + 1;
-  return { string, fret };
-}
+const RADIUS = 13.5;
 
 export function drawFretboard(ctx: CanvasRenderingContext2D, w: number, h: number, f: FretboardFrame): void {
   const { range, track, colors } = f;
-  const plotW = w - LEFT - 8;
-  const plotH = h - TOP - BOTTOM;
-  ctx.clearRect(0, 0, w, h);
-  ctx.fillStyle = colors.bg;
+  const n = neck(w, range, track.strings, f.flip);
+  const first = Math.max(1, range.lo);
+  const middle = (n.top + n.bottom) / 2;
+  ctx.fillStyle = colors.page;
   ctx.fillRect(0, 0, w, h);
-  const slots = range.hi - range.lo + 1 + (range.lo === 0 ? 1 : 0);
-  const slotW = plotW / slots;
-  ctx.font = `500 12px ${FONT}`;
+  const line = (color: string, width: number, x0: number, y0: number, x1: number, y1: number) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x1, y1);
+    ctx.stroke();
+  };
+  const circle = (x: number, y: number, r: number) => {
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+  };
+
+  for (let fret = first - 1; fret <= range.hi; fret++) line(colors.fret, 2.5, n.edge(fret), n.top, n.edge(fret), n.bottom);
+  ctx.font = `500 12.5px ${FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
-
-  // Frets: a line at the right edge of each slot; the nut (thick) after the open-string slot.
-  for (let i = 0; i <= slots; i++) {
-    const x = LEFT + i * slotW;
-    ctx.strokeStyle = colors.line;
-    ctx.lineWidth = range.lo === 0 && i === 1 ? 4 : 1;
-    ctx.beginPath();
-    ctx.moveTo(x, TOP);
-    ctx.lineTo(x, TOP + plotH);
-    ctx.stroke();
-  }
-  // Position dots and fret numbers.
-  ctx.fillStyle = colors.dim;
-  for (let fret = range.lo; fret <= range.hi; fret++) {
-    if (fret === 0) continue;
-    const cx = LEFT + fretX(fret, range) * plotW;
-    ctx.fillText(String(fret), cx, h - 6);
-    const dots = DOUBLE_DOT_FRETS.includes(fret) ? 2 : DOT_FRETS.includes(fret) ? 1 : 0;
-    for (let d = 0; d < dots; d++) {
-      const y = TOP + plotH * (dots === 2 ? (d === 0 ? 0.3 : 0.7) : 0.5);
-      ctx.beginPath();
-      ctx.arc(cx, y, 3, 0, Math.PI * 2);
-      ctx.globalAlpha = 0.35;
+  for (let fret = first; fret <= range.hi; fret++) {
+    const x = n.fretX(fret);
+    const double = DOUBLE_DOT_FRETS.includes(fret);
+    ctx.fillStyle = colors.dot;
+    for (const y of double ? [middle - 24, middle + 24] : DOT_FRETS.includes(fret) ? [middle] : []) {
+      circle(x, y, 6);
       ctx.fill();
-      ctx.globalAlpha = 1;
     }
-  }
-  // Strings, thicker toward the bass.
-  ctx.textAlign = 'right';
-  for (let s = 1; s <= track.strings; s++) {
-    const y = TOP + stringY(s, track.strings, f.flip) * plotH;
-    ctx.strokeStyle = stringColor(s);
-    ctx.globalAlpha = 0.55;
-    ctx.lineWidth = 1 + (s - 1) * 0.5;
-    ctx.beginPath();
-    ctx.moveTo(LEFT, y);
-    ctx.lineTo(LEFT + plotW, y);
-    ctx.stroke();
-    ctx.globalAlpha = 1;
     ctx.fillStyle = colors.dim;
-    ctx.fillText(String(s), LEFT - 8, y + 4);
+    if (f.allNumbers || double || fret === 1 || DOT_FRETS.includes(fret)) ctx.fillText(String(fret), x, h - 6);
   }
-  ctx.textAlign = 'center';
+  // Thicker toward the bass.
+  for (let s = 1; s <= track.strings; s++)
+    line(f.strings?.(s) ?? colors.string, 1.4 + (s - 1) * 0.5, n.left, n.stringY(s), n.right, n.stringY(s));
+  if (range.lo === 0) line(colors.nut, 7, n.left, n.top - 2, n.left, n.bottom + 2);
 
-  const radius = Math.max(7, Math.min(13, (plotH / track.strings) * 0.42, slotW * 0.42));
-  const inRange = (fret: number) => fret >= range.lo && fret <= range.hi;
-
-  // Next beat: hollow, 40 % opacity.
-  const nextBeat = track.beats[f.next];
-  if (nextBeat) {
-    ctx.globalAlpha = 0.4;
-    for (const n of nextBeat.notes) {
-      if (!inRange(n.fret)) continue;
-      const p = notePoint(w, h, f, n.string, n.fret);
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
-      ctx.strokeStyle = colors.text;
-      ctx.lineWidth = 4;
-      ctx.stroke();
-      ctx.strokeStyle = stringColor(n.string);
-      ctx.lineWidth = 2;
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-  }
-
-  // Current beat: a faint bar through a chord's notes, then filled circles with the fret number.
-  const curBeat = track.beats[f.cur];
-  if (curBeat) {
-    const pts = curBeat.notes.filter((n) => inRange(n.fret)).map((n) => ({ n, ...notePoint(w, h, f, n.string, n.fret) }));
-    if (pts.length > 1) {
-      ctx.strokeStyle = colors.text;
-      ctx.globalAlpha = 0.25;
-      ctx.lineWidth = radius * 1.2;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.beginPath();
-      pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
-      ctx.stroke();
-      ctx.globalAlpha = 1;
-    }
-    ctx.font = `bold ${Math.round(radius * 1.05)}px ${FONT}`;
-    ctx.textBaseline = 'middle';
-    for (const { n, x, y } of pts) {
-      ctx.fillStyle = stringColor(n.string);
-      ctx.beginPath();
-      ctx.arc(x, y, radius, 0, Math.PI * 2);
+  const radius = Math.min(RADIUS, (n.bottom - n.top) / Math.max(1, track.strings - 1) / 2 + 1.5);
+  const notes = (beat: number, now: boolean) => {
+    for (const note of track.beats[beat]?.notes ?? []) {
+      if (note.fret < range.lo || note.fret > range.hi) continue;
+      const [x, y] = [n.fretX(note.fret), n.stringY(note.string)];
+      const paint = f.paint(note, beat);
+      ctx.fillStyle = now ? paint.fill : colors.page;
+      circle(x, y, now ? radius : radius - 1.25);
       ctx.fill();
-      // A thin ring in the text colour keeps pale strings (yellow) visible on the light theme.
-      ctx.strokeStyle = colors.text;
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-      ctx.fillStyle = onStringColor(n.string);
-      ctx.fillText(n.dead ? '×' : String(n.fret), x, y + 0.5);
+      if (!now) {
+        ctx.strokeStyle = paint.line;
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+      }
+      ctx.fillStyle = now ? paint.on : colors.ink;
+      ctx.fillText(note.dead ? '×' : String(note.fret), x, y + 0.5);
     }
-  }
+  };
+  ctx.font = `700 ${radius > 12 ? 14 : 12}px ${FONT}`;
+  ctx.textBaseline = 'middle';
+  // What comes next under what plays.
+  notes(f.next, false);
+  notes(f.cur, true);
 }

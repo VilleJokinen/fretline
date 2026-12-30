@@ -61,6 +61,7 @@
     };
     more(true, 'tempo', 'Change the click volume', settings('audio'));
     more(app.updater, 'backup', 'Check for updates', () => void app.checkForUpdates(true));
+    more(inSong && app.settings.display.fretboard, 'fretboard', 'Lowest string at the top', () => app.updateSettings((s) => (s.display.fretboardFlip = !s.display.fretboardFlip)));
     const own = inSong && app.canEditSongs && !app.smallScreen && app.current?.format === 'json' && app.current.source !== 'builtin';
     more(own, 'guitar', 'Change tracks and tuning', () => void app.openSongWindow('tracks'));
     more(inSong && app.current, 'share', 'Share', share);

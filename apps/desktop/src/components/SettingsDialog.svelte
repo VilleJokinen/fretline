@@ -421,7 +421,7 @@
           'String colours in the tab',
           app.settings.display.tabStringColors,
           (v) => app.updateSettings((s) => (s.display.tabStringColors = v)),
-          'Fret numbers take the colour of their string, matching the fretboard and highway.',
+          'Fret numbers and the fretboard take the colour of their string, as on the highway.',
         )}
         <h4>Editor</h4>
         {@render toggle(
