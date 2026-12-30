@@ -11,6 +11,8 @@ export const MIN_WINDOW_MS = 750;
 export const MAX_WINDOW_MS = 6000;
 /** Strength of the perspective: 0 is flat. */
 export const PERSPECTIVE = 1.6;
+/** The strike line's height in the view, from the top. */
+export const STRIKE_AT = 0.81;
 /** How far past the strike line (ms) a played note is still drawn, fading out. */
 export const FADE_MS = 250;
 
