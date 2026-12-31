@@ -788,21 +788,25 @@ export class RecordSession {
     const id = this.songId;
     const shared = this.sharedSong(id);
     if (!id || !shared || this.app.shared.conn?.shared.id !== id) return;
-    this.remote = new Map(list.map((t) => [t.id, t]));
-    let mine: TakesFile;
+    let upload: Take[] = [];
+    let gone: Take[] = [];
     try {
-      mine = await this.currentTakes(id);
+      await this.changeTakes(id, (now) => {
+        if (id !== this.songId) return now;
+        // Together with the merge: what differs from this list afterwards is our own change, and goes to the server.
+        this.remote = new Map(list.map((t) => [t.id, t]));
+        const merged = mergeRemoteTakes(now, list);
+        upload = merged.upload;
+        // Takes deleted by their owner: drop their audio here too.
+        gone = Object.values(now.tracks)
+          .flatMap((tt) => tt.takes)
+          .filter((t) => t.shared && !this.remote.has(t.id));
+        return merged.file;
+      });
     } catch (e) {
-      console.error('reading takes failed', e);
-      return;
+      return console.error('merging the band’s takes failed', e);
     }
     if (id !== this.songId) return;
-    const { upload } = mergeRemoteTakes(mine, list);
-    // Takes deleted by their owner: drop their audio here too.
-    const gone = Object.values(this.takes.tracks)
-      .flatMap((tt) => tt.takes)
-      .filter((t) => t.shared && !this.remote.has(t.id));
-    await this.changeTakes(id, (now) => mergeRemoteTakes(now, list).file);
     for (const t of gone) {
       this.audio.delete(t.id);
       this.voices.delete(t.id);

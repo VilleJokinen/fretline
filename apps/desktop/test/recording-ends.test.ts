@@ -1394,3 +1394,123 @@ describe('the desktop app: an input that is slow to open', () => {
     expect([t.running, t.rec.input]).toEqual([null, null]);
   }, 15_000);
 });
+
+describe('a band’s song', () => {
+  const real = globalThis.fetch;
+  afterAll(() => void (globalThis.fetch = real));
+
+  /** My takes A and B, on this device and on the server. `sent`: what the server is told to change. */
+  function shared() {
+    const t = setup();
+    const sent: { id: string; name?: string; offsetMs?: number }[] = [];
+    globalThis.fetch = (async (url: string, init: { body: string }) => {
+      const { key: _, ...patch } = JSON.parse(init.body) as { key: string };
+      sent.push({ id: String(url).split('/').at(-1)!, ...patch });
+      return new Response('{}');
+    }) as never;
+    const server = (names: Record<string, string>) =>
+      Object.entries(names).map(([id, name]) => ({
+        id,
+        track: '#0',
+        by: 'me',
+        name,
+        startMs: 0,
+        offsetMs: 0,
+        durationMs: 1000,
+        bytes: 1,
+        at: 0,
+      }));
+    const song = { id: 'shared-r-s', server: 'https://sync.test', room: 'r', song: 's', key: 'k', me: 'me', role: 'editor' };
+    const app = {
+      current: { id: song.id, source: 'shared' },
+      shared: {
+        byId: (id: string) => (id === song.id ? song : null),
+        conn: { shared: song },
+        takes: server({ A: 'A', B: 'B' }),
+        members: [],
+      },
+    };
+    Object.assign(t.app, app);
+    Object.assign(t.app.settings, { profile: { id: 'me' } });
+    const local = (names: Record<string, string>) => {
+      const list = server(names).reduce(
+        (f, r) =>
+          addTake(
+            f,
+            '#0',
+            {
+              id: r.id,
+              name: r.name,
+              file: `${r.id}.wav`,
+              createdAt: '',
+              startMs: 0,
+              offsetMs: 0,
+              durationMs: 1000,
+              by: 'me',
+              shared: true,
+            },
+            false,
+          ),
+        emptyTakes(),
+      );
+      t.files.set(`${song.id}/takes.json`, new TextEncoder().encode(serializeTakes(list)));
+    };
+    local({ A: 'A', B: 'B' });
+    t.whileReading((file) => Bun.sleep(file === 'takes.json' ? 10 : 0));
+    const names = () => [t.takes(song.id), t.rec.takesOf(0)].map((l) => l.map((x) => x.name).join());
+    return { ...t, sent, server, local, shared: app.shared, names };
+  }
+
+  test('a rename while the song is loaded again: it stays, and the server isn’t sent the old name', async () => {
+    const t = shared();
+    await t.rec.songLoaded();
+    const read = t.rec.songLoaded();
+    await Bun.sleep(2);
+    await t.rec.rename(0, 'A', 'Solo');
+    await read;
+    await Bun.sleep(20);
+    expect(t.sent).toEqual([{ id: 'A', name: 'Solo' }]);
+    expect(t.names()).toEqual(['Solo,B', 'Solo,B']);
+  });
+
+  test('a rename while the list from the server is being merged stays too', async () => {
+    const t = shared();
+    await t.rec.songLoaded();
+    const merged = t.rec.remoteTakes(t.server({ A: 'A', B: 'B' }) as never);
+    await Promise.all([t.rec.rename(0, 'A', 'Solo'), merged]);
+    await Bun.sleep(20);
+    expect(t.sent).toEqual([{ id: 'A', name: 'Solo' }]);
+    expect(t.names()).toEqual(['Solo,B', 'Solo,B']);
+  });
+
+  test('a take that was renamed elsewhere doesn’t get its old name back when another one is renamed at that moment', async () => {
+    for (const first of [true, false]) {
+      const t = shared();
+      if (!first) await t.rec.songLoaded();
+      t.local({ A: 'A', B: 'B' });
+      t.shared.takes = t.server({ A: 'A', B: 'Verse' });
+      const read = t.rec.songLoaded();
+      await Bun.sleep(2);
+      await t.rec.rename(0, 'A', 'Solo');
+      await read;
+      await Bun.sleep(20);
+      expect(t.sent).toEqual([{ id: 'A', name: 'Solo' }]);
+      expect(t.names()).toEqual(['Solo,Verse', 'Solo,Verse']);
+    }
+  });
+
+  test('another song is opened while the list from the server waits: its takes stay its own', async () => {
+    const t = shared();
+    await t.rec.songLoaded();
+    const reads = [t.rec.songLoaded()];
+    await Bun.sleep(2);
+    const merged = t.rec.remoteTakes(t.server({ A: 'Other' }) as never);
+    t.app.current = { id: 'song', source: 'imported' };
+    reads.push(t.rec.songLoaded());
+    await Promise.all([...reads, merged]);
+    expect(t.rec.takesOf(0)).toEqual([]);
+    expect(t.takes('shared-r-s').map((x) => x.id)).toEqual(['A', 'B']);
+    expect(t.takes('song')).toEqual([]);
+    expect(t.sent).toEqual([]);
+  });
+});
