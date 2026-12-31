@@ -4,6 +4,7 @@ import { plugin } from 'bun';
 import { compileModule } from 'svelte/compiler';
 import { buildTimeline } from '../src/player/timeline.ts';
 import type { InputFault } from '../src/recording/backend.ts';
+import { unpackSpool } from '../src/recording/spool.ts';
 import { isProblem } from '../src/recording/messages.ts';
 import { parseSpoolMeta } from '../src/recording/spool.ts';
 import { addTake, emptyTakes, parseTakes, serializeTakes } from '../src/recording/takes.ts';
@@ -515,21 +516,22 @@ describe('ending a take', () => {
   });
 });
 
-describe('punch-in', () => {
-  async function punched() {
-    const t = setup();
-    const base = { id: 'B', name: 'Take 1', file: 'B.wav', createdAt: '', startMs: 0, offsetMs: 0, durationMs: 8 * BAR_MS };
-    t.files.set('song/takes.json', new TextEncoder().encode(serializeTakes(addTake(emptyTakes(), '#0', base))));
-    t.files.set('song/B.wav', encodeWav({ sampleRate: RATE, channels: [new Float32Array(8 * BAR_MS * 48).fill(0.5)] }));
-    await t.rec.songLoaded();
-    t.app.loop = { enabled: false, firstBar: 3, lastBar: 4 };
-    t.app.seekBar(6);
-    t.rec.punch = true;
-    await t.start();
-    t.countIn();
-    return t;
-  }
+/** Bars 4 and 5 of the take that plays are being recorded again, from bar 3 on. */
+async function punched(o: { spools?: boolean } = {}) {
+  const t = setup(o);
+  const base = { id: 'B', name: 'Take 1', file: 'B.wav', createdAt: '', startMs: 0, offsetMs: 0, durationMs: 8 * BAR_MS };
+  t.files.set('song/takes.json', new TextEncoder().encode(serializeTakes(addTake(emptyTakes(), '#0', base))));
+  t.files.set('song/B.wav', encodeWav({ sampleRate: RATE, channels: [new Float32Array(8 * BAR_MS * 48).fill(0.5)] }));
+  await t.rec.songLoaded();
+  t.app.loop = { enabled: false, firstBar: 3, lastBar: 4 };
+  t.app.seekBar(6);
+  t.rec.punch = true;
+  await t.start();
+  t.countIn();
+  return t;
+}
 
+describe('punch-in', () => {
   test('in the bar before it, nothing of the punch was played', async () => {
     const t = await punched();
     t.play(1500);
@@ -1027,6 +1029,102 @@ describe('the desktop app: the disk is full when the list of takes is written', 
     expect(u.spooled.size).toBe(0);
     // The second before the first bar is kept too, as with every take.
     expect(Math.abs(oneTake(u, 3000).startMs)).toBeLessThan(40);
+  });
+
+  /** The disk was full for the copy as well: it ends after `ms`. */
+  function cut(t: Setup, ms: number) {
+    const [id, buf] = [...t.spooled][0]!;
+    const { stamps, samples } = unpackSpool(buf);
+    t.spooled.set(
+      id,
+      pack(
+        stamps.filter(([f]) => f < ms * 48),
+        samples.slice(0, ms * 48),
+      ),
+    );
+    return `song/${id}.wav`;
+  }
+  /** What stays of a punch-in whose list couldn't be written: its audio is the whole take. */
+  async function unlistedPunch() {
+    const t = await punched({ spools: true });
+    t.play(BAR_MS + 3000);
+    t.whileWriting(async (file) => {
+      if (file === 'takes.json') throw new Error('no space left on the device');
+    });
+    await t.rec.finish();
+    return t;
+  }
+
+  test('the copy is shorter than the audio that was saved, or empty: the audio stays, and is listed', async () => {
+    // The first two seconds are the count-in.
+    for (const ms of [2500, 1500, 0]) {
+      const t = await unlisted();
+      const file = cut(t, ms);
+      const was = t.files.get(file)!;
+      const { startMs } = t.rec.takesOf(0)[0]!;
+      await t.rec.recoverSpools();
+      const u = await restarted(t);
+      expect(u.files.get(file) === was).toBe(true);
+      expect(Math.abs(oneTake(u, 3000).startMs - startMs)).toBeLessThan(2);
+      expect(u.spooled.size).toBe(0);
+    }
+  });
+
+  test('the audio was cut in the middle of being written: the copy takes its place', async () => {
+    for (const keep of [0, 30, 44, 100_000]) {
+      const t = await unlisted();
+      const file = cut(t, 5000);
+      t.files.set(file, t.files.get(file)!.slice(0, keep));
+      oneTake(await restarted(t), 3000);
+    }
+  });
+
+  test('a punch-in: the whole take is listed, where it begins', async () => {
+    for (const ms of [2000 + 2500, 60_000]) {
+      const t = await unlistedPunch();
+      const file = cut(t, ms);
+      const was = t.files.get(file)!;
+      const u = await restarted(t);
+      expect(u.files.get(file) === was).toBe(true);
+      const take = u.takes()[1]!;
+      expect([u.takes().length, take.startMs, take.durationMs]).toEqual([2, 0, 8 * BAR_MS]);
+      expect(u.audio(take.file)[7000 * 48]).toBeCloseTo(0.2, 3);
+    }
+  });
+
+  test('a punch-in whose copy doesn’t say where the whole take begins, or whose audio was cut: both are kept', async () => {
+    for (const old of [true, false]) {
+      const t = await unlistedPunch();
+      const file = cut(t, 60_000);
+      const [id, text] = [...t.metas][0]!;
+      if (old) t.metas.set(id, JSON.stringify({ ...JSON.parse(text), whole: undefined }));
+      else t.files.set(file, t.files.get(file)!.slice(0, 1_000_000));
+      const was = t.files.get(file)!;
+      // Once more without room for the list: the second try must find it as the first did.
+      t.whileWriting(async (f) => {
+        if (f === 'takes.json') throw new Error('no space left on the device');
+      });
+      await t.rec.songLoaded();
+      await t.rec.recoverSpools();
+      const u = await restarted(t);
+      expect(u.files.get(file) === was).toBe(true);
+      const take = u.takes()[1]!;
+      expect([u.takes().length, take.id, `song/${take.file}` === file]).toEqual([2, id, false]);
+      expect(Math.abs(take.startMs - 3 * BAR_MS)).toBeLessThan(40);
+      expect(Math.abs(take.durationMs - 3000)).toBeLessThan(80);
+      expect(Math.abs(u.audio(take.file).length / 48 - take.durationMs)).toBeLessThan(2);
+    }
+  });
+
+  test('a punch-in whose audio was never written: a second try after a full disk places the part where it was played', async () => {
+    const t = await unlistedPunch();
+    t.files.delete(cut(t, 60_000));
+    await t.rec.songLoaded();
+    await t.rec.recoverSpools();
+    const u = await restarted(t);
+    const take = u.takes()[1]!;
+    expect(Math.abs(take.startMs - 3 * BAR_MS)).toBeLessThan(40);
+    expect(Math.abs(take.durationMs - 3000)).toBeLessThan(80);
   });
 
   test('there is room again: the list is stored with the take, once, and only then the copy goes', async () => {

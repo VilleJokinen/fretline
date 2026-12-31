@@ -1862,7 +1862,7 @@ export class RecordSession {
    * Write where the take in progress belongs, and (once playback has run a little) how to place it,
    * next to its spool, so a crash leaves enough to recover it (docs/16#never-losing-a-take). `ended`: with what there is.
    */
-  private async writeSpoolMeta(run: Run, ended = false, supposed = this.supposedStart(run)): Promise<void> {
+  private async writeSpoolMeta(run: Run, ended = false, supposed = this.supposedStart(run), whole?: SpoolMeta['whole']): Promise<void> {
     const write = this.backend.spoolMeta;
     if (!write) return;
     run.metaAt = performance.now();
@@ -1877,6 +1877,7 @@ export class RecordSession {
       offsetMs: p.offsetMs,
       keepFromMs: p.keepFrom,
       ...(Number.isFinite(p.keepTo) ? { keepToMs: p.keepTo } : {}),
+      ...(whole ? { whole } : {}),
       ...(run.device ? { device: run.device } : {}),
       ...(supposed !== null || run.anchor.count >= (ended ? 1 : MIN_EVENTS) ? { mapping: this.runMapping(run, supposed) } : {}),
     };
@@ -1949,12 +1950,14 @@ export class RecordSession {
       if (punch?.base && baseAudio)
         clip = splice({ samples: baseAudio, startMs: punch.base.startMs }, clip, punch.fromMs - offsetMs, punch.toMs - offsetMs, TAKE_RATE);
       const id = run.takeId;
+      const startMs = Math.round(clip.startMs * 100) / 100;
+      if (Number.isFinite(keepTo)) await this.writeSpoolMeta(run, true, supposed, { startMs, frames: clip.samples.length });
       const take: Take = {
         id,
         name: '', // Numbered when it is added to the song's takes.
         file: `${id}.wav`,
         createdAt: new Date().toISOString(),
-        startMs: Math.round(clip.startMs * 100) / 100,
+        startMs,
         offsetMs,
         durationMs: Math.round((clip.samples.length / TAKE_RATE) * 1000),
       };
@@ -2183,38 +2186,65 @@ export class RecordSession {
     return take ?? null;
   }
 
+  /** The audio that saving a take got as far as writing, and whether that is all of it. Null when there is none to hear. */
+  private async writtenAudio(songId: string, file: string): Promise<{ samples: Float32Array; complete: boolean } | null> {
+    const bytes = await this.backend.read(songId, file);
+    if (!bytes) return null;
+    try {
+      const samples = decodeWav(bytes).channels[0]!;
+      const size = new DataView(bytes.buffer, bytes.byteOffset).getUint32(4, true) + 8;
+      return samples.length ? { samples, complete: size <= bytes.length } : null;
+    } catch {
+      return null;
+    }
+  }
+
   private async recoverOne(meta: SpoolMeta, buf: ArrayBuffer): Promise<Take | null> {
     const sp = unpackSpool(buf);
-    if (!sp.sampleRate || !sp.samples.length) return null;
-    const info: RecordingInfo = {
-      frames: sp.samples.length,
-      sampleRate: sp.sampleRate,
-      overruns: 0,
-      stamps: sp.stamps,
-      beganAtMs: sp.stamps[0]?.[1] ?? 0,
-    };
-    const bytes = sp.samples.buffer as ArrayBuffer;
-    const { raw } = rawRecording(info, bytes, true);
-    const placed = placeRecording(raw, meta.mapping!, meta.keepFromMs, meta.keepToMs ?? Infinity);
-    if (!placed.samples.length) return null;
+    let samples: Float32Array = new Float32Array(0);
+    let startMs = meta.keepFromMs;
+    if (sp.sampleRate && sp.samples.length) {
+      const info: RecordingInfo = {
+        frames: sp.samples.length,
+        sampleRate: sp.sampleRate,
+        overruns: 0,
+        stamps: sp.stamps,
+        beganAtMs: sp.stamps[0]?.[1] ?? 0,
+      };
+      const { raw } = rawRecording(info, sp.samples.buffer as ArrayBuffer, true);
+      const placed = placeRecording(raw, meta.mapping!, meta.keepFromMs, meta.keepToMs ?? Infinity);
+      if (placed.samples.length) ({ samples, startMs } = placed);
+    }
+    let file = `${meta.takeId}.wav`;
+    // The take's own audio can be there, and more than the copy has: a full disk cuts that one short, and with a punch-in it is
+    // only the part that was played. Then that is the take, if it is known where it begins; it is never replaced by less.
+    const own = await this.writtenAudio(meta.songId, file);
+    const whole = own?.complete && own.samples.length === meta.whole?.frames ? meta.whole : null;
+    if (own && (whole || (meta.keepToMs === undefined && own.samples.length >= samples.length))) {
+      samples = own.samples;
+      if (whole) startMs = whole.startMs;
+    } else {
+      if (!samples.length) return null;
+      if (own && own.samples.length > samples.length) file = `${meta.takeId}-part.wav`;
+      await this.backend.write(meta.songId, file, encodeWav({ sampleRate: TAKE_RATE, channels: [samples] }));
+    }
     const take: Take = {
       id: meta.takeId,
       name: '', // Numbered when it is added.
-      file: `${meta.takeId}.wav`,
+      file,
       createdAt: meta.createdAt,
-      startMs: Math.round(placed.startMs * 100) / 100,
+      startMs: Math.round(startMs * 100) / 100,
       offsetMs: meta.offsetMs,
-      durationMs: Math.round((placed.samples.length / TAKE_RATE) * 1000),
+      durationMs: Math.round((samples.length / TAKE_RATE) * 1000),
     };
     if (meta.device) take.device = meta.device;
-    await this.backend.write(meta.songId, take.file, encodeWav({ sampleRate: TAKE_RATE, channels: [placed.samples] }));
     // Not made active: it may be cut short, so the take that plays stays the user's choice.
     await this.changeTakes(meta.songId, (now) => {
       take.name = `${nextTakeName(now, meta.key)} (recovered)`;
       return addTake(now, meta.key, take, false);
     });
     if (meta.songId === this.songId) {
-      this.audio.set(take.id, placed.samples);
+      this.audio.set(take.id, samples);
       const shared = this.sharedSong(meta.songId);
       if (shared) void this.upload(meta.songId, shared, take);
       this.apply();

@@ -18,6 +18,8 @@ export interface SpoolMeta {
   keepFromMs: number;
   /** Song ms after which audio is dropped (punch end); absent: to the end. */
   keepToMs?: number;
+  /** Where the audio of the whole take begins, and its length: with a punch-in the copy has only the part that was played. */
+  whole?: { startMs: number; frames: number };
   device?: string;
   /** How recorder time maps to song time; written once playback has run long enough. */
   mapping?: RunMapping;
@@ -47,6 +49,8 @@ export function parseSpoolMeta(text: string | null): SpoolMeta | null {
     keepFromMs: x.keepFromMs,
   };
   if (isNum(x.keepToMs)) m.keepToMs = x.keepToMs;
+  const whole = x.whole as Record<string, unknown> | undefined;
+  if (whole && isNum(whole.startMs) && isNum(whole.frames)) m.whole = { startMs: whole.startMs, frames: whole.frames };
   if (isStr(x.device)) m.device = x.device;
   const map = x.mapping as Record<string, unknown> | undefined;
   if (map && isNum(map.clockOffset) && isNum(map.ctxAnchor) && isNum(map.outputMap))
