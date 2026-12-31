@@ -3,14 +3,14 @@ import Base from '../layouts/Base.astro';
 ---
 
 <Base title="Page not found" description="This page doesn't exist." noindex>
-  <div class="narrow doc">
+  <div class="wrap head">
     <h1>Page not found</h1>
     <p class="lead">That page doesn’t exist, or it moved.</p>
-    <div class="actions">
-      <a class="btn primary" href="/">
+    <div class="actions next">
+      <a class="btn big primary" href="/">
         Home
       </a>
-      <a class="btn" href="/help/">
+      <a class="btn big" href="/help/">
         Help
       </a>
     </div>
@@ -18,7 +18,7 @@ import Base from '../layouts/Base.astro';
 </Base>
 
 <style>
-  .doc {
-    padding-top: clamp(3rem, 8vw, 6rem);
+  .next {
+    margin-top: 1.75rem;
   }
 </style>
