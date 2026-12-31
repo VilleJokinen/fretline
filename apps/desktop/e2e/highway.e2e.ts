@@ -94,3 +94,20 @@ test('highway and fretboard show together', async ({ page }) => {
   await expect(page.locator('.fretboard')).toBeVisible();
   await expect(page.locator('.highway')).toBeVisible();
 });
+
+test('the zoom keys leave the page and the strip alone in the Highway, which has no size', async ({ page }) => {
+  await load(page);
+  const app = (code: string) => page.evaluate(`(() => { const a = window.fretline; ${code} })()`);
+  const sizes = () => app('return [a.zoom, a.pageZoom, a.stripZoom];');
+  await app("a.setView('page');");
+  await page.keyboard.press('Control+Equal');
+  await expect.poll(() => app('return a.zoom;')).toBeCloseTo(1.1);
+  await app("a.setView('highway');");
+  const before = await sizes();
+  for (const key of ['Equal', 'Equal', 'Minus', 'Digit0']) {
+    await page.keyboard.press(`Control+${key}`);
+    expect(await sizes(), key).toEqual(before);
+  }
+  await app("a.setView('page');");
+  expect(await app('return a.zoom;')).toBeCloseTo(1.1);
+});

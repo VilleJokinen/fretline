@@ -3538,10 +3538,14 @@ export class App {
     this.setView(order[(order.indexOf(this.view) + 1) % order.length]!);
   }
 
+  /** The highway has no size: a zoom would change the page or the strip unseen. While editing the tab is there instead of it. */
+  private get sizeless(): boolean {
+    return this.view === 'highway' && !this.editing;
+  }
+
   /** A zoom by hand: for this time in Focus, for the strip, or the song's own. */
   setZoom(zoom: number): void {
-    // The highway has no size: changed unseen, the tab would no longer fit after it.
-    if (this.practice && this.view === 'highway') return;
+    if (this.sizeless) return;
     const z = Math.round(clamp(zoom, ZOOM_RANGE) * 10) / 10;
     if (this.practice) this.stageZoomManual = true;
     else if (this.view === 'horizontal') this.stripZoom = z;
@@ -3552,7 +3556,7 @@ export class App {
 
   /** Back to normal: 100 %, or where the zoom can follow the room there is, that. */
   resetZoom(): void {
-    if (this.practice && this.view === 'highway') return;
+    if (this.sizeless) return;
     if (this.practice) this.stageZoomManual = false;
     else if (this.view === 'horizontal') this.stripZoom = null;
     else return this.setZoom(1);

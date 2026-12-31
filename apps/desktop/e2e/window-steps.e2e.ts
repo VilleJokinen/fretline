@@ -284,6 +284,37 @@ test('a held Space presses nothing it comes to, and held arrows go on', async ({
   await expect(dialog(page)).toHaveCount(0);
 });
 
+for (const [key, name] of [
+  ['Enter', 'Enter'],
+  [' ', 'Space'],
+] as const)
+  test(`a held ${name} that closes a window does nothing in Edit until it comes up`, async ({ page }) => {
+    await own(page);
+    await app(page, "a.updateSettings((s) => (s.display.tabEditor = true)); a.setMode('edit', 0);");
+    await expect(page.locator('.edit-toolbar')).toBeVisible({ timeout: 15_000 });
+    // Details is open; Enter closes and opens it.
+    await expect(page.locator('.side')).toBeVisible();
+    await app(page, 'a.songInfoOpen = true;');
+    await dialog(page).getByRole('button', { name: 'Done' }).focus();
+    await page.evaluate(() => {
+      const a = (window as any).fretline;
+      const seen: string[] = ((window as any).seenStates = []);
+      const look = () => {
+        const now = `${a.playing ? 'plays ' : ''}${document.querySelector('.side') ? 'panel' : ''}`;
+        if (seen.at(-1) !== now) seen.push(now);
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    await hold(page, key);
+    await expect(dialog(page)).toHaveCount(0);
+    expect(await page.evaluate(() => (window as any).seenStates)).toEqual(['panel']);
+    // The next press is a new one.
+    await page.locator('#score').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.side')).toHaveCount(0);
+  });
+
 test('a held Enter on the + of a number goes on counting', async ({ page }) => {
   await songs.start(page);
   await app(page, 'a.newSongOpen = true;');
