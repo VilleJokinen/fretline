@@ -4,6 +4,7 @@ import { plugin } from 'bun';
 import { compileModule } from 'svelte/compiler';
 import { buildTimeline } from '../src/player/timeline.ts';
 import type { InputFault } from '../src/recording/backend.ts';
+import { unpackSpool } from '../src/recording/spool.ts';
 import { isProblem } from '../src/recording/messages.ts';
 import { parseSpoolMeta } from '../src/recording/spool.ts';
 import { addTake, emptyTakes, parseTakes, serializeTakes } from '../src/recording/takes.ts';
@@ -49,13 +50,27 @@ const timeline = buildTimeline(
   })),
 );
 
+function pack(stamps: [number, number][], samples: Float32Array): ArrayBuffer {
+  const buf = new ArrayBuffer(12 + stamps.length * 16 + samples.byteLength);
+  const v = new DataView(buf);
+  v.setUint32(0, stamps.length, true);
+  v.setFloat64(4, RATE, true);
+  stamps.forEach(([a, b], i) => (v.setFloat64(12 + i * 16, a, true), v.setFloat64(20 + i * 16, b, true)));
+  new Uint8Array(buf).set(new Uint8Array(samples.buffer), 12 + stamps.length * 16);
+  return buf;
+}
+
 /** A player, a recorder and an app that only do what a take needs. The song's time is the tests' to move. */
 function setup(o: { spools?: boolean; countIn?: boolean } = {}) {
   const files = new Map<string, Uint8Array>();
   const metas = new Map<string, string>();
+  /** What the desktop app has on disk of a take that isn't saved: like spool.rs `pack`. */
+  const spooled = new Map<string, ArrayBuffer>();
+  let spooling: string | undefined;
   const said: string[] = [];
   const ended: boolean[] = [];
   let faultFn: ((f: InputFault) => void) | null = null;
+  let levelFn: ((l: { peak: number; rms: number }) => void) | null = null;
   let capturing = false;
   /** How long the recorder has been capturing: all of it is handed over at the end. */
   let capturedMs = 0;
@@ -138,6 +153,7 @@ function setup(o: { spools?: boolean; countIn?: boolean } = {}) {
       player.tickPosition = tick;
     },
     seekBar: (i: number) => app.seekTick(i * BAR_TICKS),
+    updateSettings: (fn: (s: never) => void) => fn(app.settings as never),
   };
   const backend = {
     inputs: async () => [{ id: 'in', name: 'Zoom', isDefault: true, channels: 2, sampleRate: RATE }],
@@ -145,10 +161,11 @@ function setup(o: { spools?: boolean; countIn?: boolean } = {}) {
       opened.push(performance.now());
       return { id: 'in', name: 'Zoom', sampleRate: RATE, channels: 2 };
     },
-    close: async () => {},
+    close: async () => void (capturing = false),
     clockNow: async () => performance.now(),
-    begin: async () => {
+    begin: async (id?: string) => {
       capturing = true;
+      spooling = id;
       capturedMs = 0;
       await onBegin();
       return performance.now();
@@ -160,12 +177,13 @@ function setup(o: { spools?: boolean; countIn?: boolean } = {}) {
       const now = performance.now();
       const stamps: [number, number][] = [];
       for (let f = 0; f < frames; f += 480) stamps.push([f, now - capturedMs + f / 48]);
+      if (o.spools && spooling) spooled.set(spooling, pack(stamps, new Float32Array(frames).fill(0.2)));
       return end({
         info: { frames, sampleRate: RATE, overruns: 0, stamps, beganAtMs: now - capturedMs },
         samples: new Float32Array(frames).fill(0.2).buffer,
       } as never);
     },
-    onLevel: async () => () => {},
+    onLevel: async (fn: (l: { peak: number; rms: number }) => void) => ((levelFn = fn), () => (levelFn = null)),
     onError: async (fn: (f: InputFault) => void) => ((faultFn = fn), () => (faultFn = null)),
     read: async (song: string, file: string) => {
       const was = files.get(`${song}/${file}`) ?? null;
@@ -180,9 +198,9 @@ function setup(o: { spools?: boolean; countIn?: boolean } = {}) {
     delete: async (song: string, file: string) => void files.delete(`${song}/${file}`),
     ...(o.spools && {
       spoolMeta: async (id: string, meta: string) => void metas.set(id, meta),
-      spools: async () => [],
-      spoolRead: async () => new ArrayBuffer(0),
-      spoolDiscard: async (id: string) => void metas.delete(id),
+      spools: async () => [...spooled].map(([id, b]) => ({ id, meta: metas.get(id) ?? null, bytes: b.byteLength, ageSecs: 5 })),
+      spoolRead: async (id: string) => spooled.get(id)!,
+      spoolDiscard: async (id: string) => void (metas.delete(id), spooled.delete(id)),
     }),
   };
   const rec = new RecordSession(app as never, backend as never);
@@ -214,6 +232,7 @@ function setup(o: { spools?: boolean; countIn?: boolean } = {}) {
     player,
     files,
     metas,
+    spooled,
     said,
     ended,
     play,
@@ -227,6 +246,7 @@ function setup(o: { spools?: boolean; countIn?: boolean } = {}) {
     },
     audio: (file: string, song = 'song') => decodeWav(files.get(`${song}/${file}`)!).channels[0]!,
     fault: (f: InputFault) => faultFn?.(f),
+    level: (peak: number) => levelFn?.({ peak, rms: peak / 3 }),
     fail: (e: Error | null) => (failWrite = e),
     whileBeginning: (fn: () => Promise<void>) => (onBegin = fn),
     capturing: () => capturing,
@@ -496,21 +516,22 @@ describe('ending a take', () => {
   });
 });
 
-describe('punch-in', () => {
-  async function punched() {
-    const t = setup();
-    const base = { id: 'B', name: 'Take 1', file: 'B.wav', createdAt: '', startMs: 0, offsetMs: 0, durationMs: 8 * BAR_MS };
-    t.files.set('song/takes.json', new TextEncoder().encode(serializeTakes(addTake(emptyTakes(), '#0', base))));
-    t.files.set('song/B.wav', encodeWav({ sampleRate: RATE, channels: [new Float32Array(8 * BAR_MS * 48).fill(0.5)] }));
-    await t.rec.songLoaded();
-    t.app.loop = { enabled: false, firstBar: 3, lastBar: 4 };
-    t.app.seekBar(6);
-    t.rec.punch = true;
-    await t.start();
-    t.countIn();
-    return t;
-  }
+/** Bars 4 and 5 of the take that plays are being recorded again, from bar 3 on. */
+async function punched(o: { spools?: boolean } = {}) {
+  const t = setup(o);
+  const base = { id: 'B', name: 'Take 1', file: 'B.wav', createdAt: '', startMs: 0, offsetMs: 0, durationMs: 8 * BAR_MS };
+  t.files.set('song/takes.json', new TextEncoder().encode(serializeTakes(addTake(emptyTakes(), '#0', base))));
+  t.files.set('song/B.wav', encodeWav({ sampleRate: RATE, channels: [new Float32Array(8 * BAR_MS * 48).fill(0.5)] }));
+  await t.rec.songLoaded();
+  t.app.loop = { enabled: false, firstBar: 3, lastBar: 4 };
+  t.app.seekBar(6);
+  t.rec.punch = true;
+  await t.start();
+  t.countIn();
+  return t;
+}
 
+describe('punch-in', () => {
   test('in the bar before it, nothing of the punch was played', async () => {
     const t = await punched();
     t.play(1500);
@@ -752,6 +773,36 @@ describe('two things at once', () => {
       expect(t.takes()).toHaveLength(2);
     });
 
+    test('that list is loaded again, and then Save again: the take is in it once, with the name it was given', async () => {
+      for (const rename of [false, true]) {
+        const { t, first } = await twoTakes((x, id) => x.rec.rename(0, id, 'Solo'), [1, 3]);
+        await t.rec.songLoaded();
+        const id = t.rec.unsaved!.take.id;
+        expect(t.rec.takesOf(0).map((x) => x.id)).toEqual([first, id]);
+        if (rename) await t.rec.rename(0, id, 'Verse');
+        await t.rec.choose(0, first);
+        // Not even a try that fails takes away what is stored.
+        t.whileWriting(async (file) => {
+          if (file === 'takes.json') throw new Error('full');
+        });
+        await t.rec.saveUnsaved();
+        expect([t.takes().length, t.files.has(`song/${id}.wav`), !!t.rec.unsaved]).toEqual([2, true, true]);
+        t.whileWriting(async () => {});
+        await t.rec.saveUnsaved();
+        const name = rename ? 'Verse' : 'Take 2';
+        for (const list of [t.takes(), t.rec.takesOf(0)])
+          expect(list.map((x) => [x.id, x.name])).toEqual([
+            [first, 'Solo'],
+            [id, name],
+          ]);
+        expect(t.rec.message).toBe(`${name} saved.`);
+        expect([t.rec.unsaved, t.rec.activeOf(0)?.id]).toEqual([null, id]);
+        // Deleting it leaves the other one.
+        await t.rec.remove(0, id);
+        expect(t.takes().map((x) => x.id)).toEqual([first]);
+      }
+    });
+
     test('nothing waits behind it: neither half is left', async () => {
       const { t, first } = await twoTakes(async () => {});
       expect(t.takes().map((x) => x.id)).toEqual([first]);
@@ -941,4 +992,780 @@ describe('two things at once', () => {
     oneTake(t, 1500);
     await t.rec.setOpen(false);
   }, 8000);
+});
+
+describe('the desktop app: the disk is full when the list of takes is written', () => {
+  /** A take whose audio is written, and whose list isn't. */
+  async function unlisted() {
+    const t = setup({ spools: true });
+    await t.start();
+    t.countIn();
+    t.play(3000);
+    t.whileWriting(async (file) => {
+      if (file === 'takes.json') throw new Error('no space left on the device');
+    });
+    await t.rec.finish();
+    expect(t.rec.message).toContain('The take was not saved: no space left on the device Its audio is kept on disk');
+    expect([t.takes().length, t.rec.takesOf(0).length, t.spooled.size]).toEqual([0, 1, 1]);
+    return t;
+  }
+  /** The app is started again: only what is on disk is left. */
+  async function restarted(t: Setup) {
+    const u = setup({ spools: true });
+    for (const [k, v] of t.files) u.files.set(k, v);
+    for (const [k, v] of t.metas) u.metas.set(k, v);
+    for (const [k, v] of t.spooled) u.spooled.set(k, v);
+    await u.rec.songLoaded();
+    await u.rec.recoverSpools();
+    return u;
+  }
+
+  test('Tracks is opened while it is still full: the recovery copy stays, and the take is there after a restart', async () => {
+    const t = await unlisted();
+    expect(await t.rec.recoverSpools()).toBeNull();
+    expect(t.spooled.size).toBe(1);
+    const u = await restarted(t);
+    expect(u.rec.takesOf(0).map((x) => x.name)).toEqual(['Take 1 (recovered)']);
+    expect(u.spooled.size).toBe(0);
+    // The second before the first bar is kept too, as with every take.
+    expect(Math.abs(oneTake(u, 3000).startMs)).toBeLessThan(40);
+  });
+
+  /** The disk was full for the copy as well: it ends after `ms`. */
+  function cut(t: Setup, ms: number) {
+    const [id, buf] = [...t.spooled][0]!;
+    const { stamps, samples } = unpackSpool(buf);
+    t.spooled.set(
+      id,
+      pack(
+        stamps.filter(([f]) => f < ms * 48),
+        samples.slice(0, ms * 48),
+      ),
+    );
+    return `song/${id}.wav`;
+  }
+  /** What stays of a punch-in whose list couldn't be written: its audio is the whole take. */
+  async function unlistedPunch() {
+    const t = await punched({ spools: true });
+    t.play(BAR_MS + 3000);
+    t.whileWriting(async (file) => {
+      if (file === 'takes.json') throw new Error('no space left on the device');
+    });
+    await t.rec.finish();
+    return t;
+  }
+
+  test('the copy is shorter than the audio that was saved, or empty: the audio stays, and is listed', async () => {
+    // The first two seconds are the count-in.
+    for (const ms of [2500, 1500, 0]) {
+      const t = await unlisted();
+      const file = cut(t, ms);
+      const was = t.files.get(file)!;
+      const { startMs } = t.rec.takesOf(0)[0]!;
+      await t.rec.recoverSpools();
+      const u = await restarted(t);
+      expect(u.files.get(file) === was).toBe(true);
+      expect(Math.abs(oneTake(u, 3000).startMs - startMs)).toBeLessThan(2);
+      expect(u.spooled.size).toBe(0);
+    }
+  });
+
+  test('the audio was cut in the middle of being written: the copy takes its place', async () => {
+    for (const keep of [0, 30, 44, 100_000]) {
+      const t = await unlisted();
+      const file = cut(t, 5000);
+      t.files.set(file, t.files.get(file)!.slice(0, keep));
+      oneTake(await restarted(t), 3000);
+    }
+  });
+
+  test('a punch-in: the whole take is listed, where it begins', async () => {
+    for (const ms of [2000 + 2500, 60_000]) {
+      const t = await unlistedPunch();
+      const file = cut(t, ms);
+      const was = t.files.get(file)!;
+      const u = await restarted(t);
+      expect(u.files.get(file) === was).toBe(true);
+      const take = u.takes()[1]!;
+      expect([u.takes().length, take.startMs, take.durationMs]).toEqual([2, 0, 8 * BAR_MS]);
+      expect(u.audio(take.file)[7000 * 48]).toBeCloseTo(0.2, 3);
+    }
+  });
+
+  test('a punch-in whose copy doesn’t say where the whole take begins, or whose audio was cut: both are kept', async () => {
+    for (const old of [true, false]) {
+      const t = await unlistedPunch();
+      const file = cut(t, 60_000);
+      const [id, text] = [...t.metas][0]!;
+      if (old) t.metas.set(id, JSON.stringify({ ...JSON.parse(text), whole: undefined }));
+      else t.files.set(file, t.files.get(file)!.slice(0, 1_000_000));
+      const was = t.files.get(file)!;
+      // Once more without room for the list: the second try must find it as the first did.
+      t.whileWriting(async (f) => {
+        if (f === 'takes.json') throw new Error('no space left on the device');
+      });
+      await t.rec.songLoaded();
+      await t.rec.recoverSpools();
+      const u = await restarted(t);
+      expect(u.files.get(file) === was).toBe(true);
+      const take = u.takes()[1]!;
+      expect([u.takes().length, take.id, `song/${take.file}` === file]).toEqual([2, id, false]);
+      expect(Math.abs(take.startMs - 3 * BAR_MS)).toBeLessThan(40);
+      expect(Math.abs(take.durationMs - 3000)).toBeLessThan(80);
+      expect(Math.abs(u.audio(take.file).length / 48 - take.durationMs)).toBeLessThan(2);
+    }
+  });
+
+  test('a punch-in whose audio was never written: a second try after a full disk places the part where it was played', async () => {
+    const t = await unlistedPunch();
+    t.files.delete(cut(t, 60_000));
+    await t.rec.songLoaded();
+    await t.rec.recoverSpools();
+    const u = await restarted(t);
+    const take = u.takes()[1]!;
+    expect(Math.abs(take.startMs - 3 * BAR_MS)).toBeLessThan(40);
+    expect(Math.abs(take.durationMs - 3000)).toBeLessThan(80);
+  });
+
+  test('there is room again: the list is stored with the take, once, and only then the copy goes', async () => {
+    const t = await unlisted();
+    let discarded: number | null = null;
+    const { spoolDiscard } = t.backend;
+    t.backend.spoolDiscard = async (id) => {
+      discarded = t.takes().length;
+      return spoolDiscard!(id);
+    };
+    t.whileWriting(async () => {});
+    expect(await t.rec.recoverSpools()).toContain('Take 1.');
+    expect([discarded as number | null, t.spooled.size]).toEqual([1, 0]);
+    oneTake(t, 3000);
+    // It plays, as a new take does.
+    expect([...t.rec.replaced]).toEqual([]);
+    t.app.speed = 1;
+    expect([...t.rec.replaced]).toEqual([0]);
+    expect((await restarted(t)).rec.takesOf(0).map((x) => x.name)).toEqual(['Take 1']);
+  });
+
+  test('another change stores the list: the take is in it, and not twice', async () => {
+    const t = await unlisted();
+    t.whileWriting(async () => {});
+    await t.rec.rename(0, t.rec.takesOf(0)[0]!.id, 'Solo');
+    expect(await t.rec.recoverSpools()).toBeNull();
+    expect([t.takes().map((x) => x.name), t.spooled.size]).toEqual([['Solo'], 0]);
+  });
+
+  test('the song is loaded again meanwhile: the take comes back from its copy', async () => {
+    const t = await unlisted();
+    await t.rec.songLoaded();
+    expect(t.rec.takesOf(0)).toHaveLength(0);
+    await t.rec.recoverSpools();
+    expect(t.spooled.size).toBe(1);
+    t.whileWriting(async () => {});
+    await t.rec.recoverSpools();
+    oneTake(t, 3000);
+    expect([t.rec.takesOf(0).length, t.spooled.size]).toEqual([1, 0]);
+  });
+
+  test('the list can’t be read: nothing is thrown away', async () => {
+    const t = await unlisted();
+    t.whileReading(async () => {
+      throw new Error('the file is in use');
+    });
+    await t.rec.recoverSpools();
+    expect(t.spooled.size).toBe(1);
+  });
+
+  test('full for weeks: the copy is kept for as long as its song is there', async () => {
+    const t = await unlisted();
+    const { spools } = t.backend;
+    t.backend.spools = async () => (await spools!()).map((s) => ({ ...s, ageSecs: 30 * 24 * 3600 }));
+    await t.rec.recoverSpools();
+    expect(t.spooled.size).toBe(1);
+    t.app.entries = [];
+    await t.rec.recoverSpools();
+    expect(t.spooled.size).toBe(0);
+  });
+
+  test('the take is deleted before it was stored: it waits for Undo, and doesn’t come back after it', async () => {
+    const t = await unlisted();
+    t.whileWriting(async () => {});
+    const toasts: { run: () => void; dismiss: () => void }[] = [];
+    t.app.notify = ((_: string, a: never) => toasts.push(a)) as never;
+    const { id } = t.rec.takesOf(0)[0]!;
+    await t.rec.remove(0, id);
+    await t.rec.recoverSpools();
+    expect([t.takes().length, t.spooled.size]).toEqual([0, 1]);
+    toasts[0]!.run();
+    await Bun.sleep(5);
+    oneTake(t, 3000);
+    await t.rec.remove(0, id);
+    toasts[1]!.dismiss();
+    await Bun.sleep(5);
+    await t.rec.recoverSpools();
+    expect([t.takes().length, t.spooled.size, t.files.has(`song/${id}.wav`)]).toEqual([0, 0, false]);
+  });
+
+  test('the take is deleted while its copy is being read: it doesn’t come back, and Undo still brings it back', async () => {
+    // At each of the places where the recovery waits: for the list, for the copy, for the list to be written.
+    for (const wait of [0, 1, 3, 5, 8, 12]) {
+      for (const undo of [false, true]) {
+        const t = await unlisted();
+        t.whileWriting(() => Bun.sleep(3));
+        t.whileReading(() => Bun.sleep(3));
+        const { spoolRead } = t.backend;
+        t.backend.spoolRead = async (x) => (await Bun.sleep(3), spoolRead!(x));
+        const toasts: { run: () => void; dismiss: () => void }[] = [];
+        t.app.notify = ((_: string, x: never) => toasts.push(x)) as never;
+        const { id } = t.rec.takesOf(0)[0]!;
+        const recovered = t.rec.recoverSpools();
+        await Bun.sleep(wait);
+        await Promise.all([t.rec.remove(0, id), recovered]);
+        expect([wait, t.takes().length, t.rec.takesOf(0).length, t.files.has(`song/${id}.wav`)]).toEqual([wait, 0, 0, true]);
+        if (undo) toasts[0]!.run();
+        else toasts[0]!.dismiss();
+        await Bun.sleep(20);
+        if (undo) oneTake(t, 3000);
+        else expect([t.takes().length, t.rec.takesOf(0).length, t.files.has(`song/${id}.wav`), t.spooled.size]).toEqual([0, 0, false, 0]);
+      }
+    }
+  });
+
+  test('the take is deleted, and that can’t be stored: it comes back from its copy', async () => {
+    const t = await unlisted();
+    const { id } = t.rec.takesOf(0)[0]!;
+    await t.rec.remove(0, id).catch(() => {});
+    t.whileWriting(async () => {});
+    await t.rec.recoverSpools();
+    expect(oneTake(t, 3000).id).toBe(id);
+  });
+});
+
+describe('the browser asks for the microphone, and is answered late', () => {
+  /** An input like the browser's: a question for each opening, and one that was closed or opened again since leaves nothing on. */
+  function asking() {
+    const t = setup();
+    Object.assign(t.app, { inBrowser: true });
+    const { open, close } = t.backend;
+    const x = {
+      ...t,
+      on: false,
+      asks: true,
+      /** The questions that wait, oldest first. */
+      questions: [] as (() => void)[],
+      async answer(i = 0) {
+        x.questions.splice(i, 1)[0]!();
+        await Bun.sleep(5);
+      },
+    };
+    let turn = 0;
+    t.backend.open = async () => {
+      await t.backend.close();
+      const mine = turn;
+      if (x.asks) await new Promise<void>((done) => x.questions.push(done));
+      if (mine !== turn) throw new Error('the input was closed meanwhile');
+      x.on = true;
+      return open();
+    };
+    t.backend.close = async () => {
+      turn++;
+      x.on = false;
+      return close();
+    };
+    return x;
+  }
+
+  test('in the middle of a take that is recorded behind another page: the take goes on', async () => {
+    const t = asking();
+    void t.rec.setOpen(true);
+    await Bun.sleep(5);
+    await t.rec.setOpen(false);
+    t.asks = false;
+    await t.start();
+    await t.rec.setOpen(false);
+    t.countIn();
+    await t.answer();
+    expect([t.rec.input?.name, t.rec.inputError, t.capturing(), t.on]).toEqual(['Zoom', null, true, true]);
+    t.play(2000);
+    await t.rec.finish();
+    oneTake(t, 2000);
+    // Left meanwhile, so it closes after the take.
+    expect([t.rec.input, t.on]).toEqual([null, false]);
+  });
+
+  /** Tracks is open, and its input is lost and asked for again. */
+  async function lost() {
+    const t = asking();
+    t.asks = false;
+    await t.rec.setOpen(true);
+    t.asks = true;
+    t.fault({ kind: 'invalidated', message: '', atMs: 0 });
+    await Bun.sleep(350);
+    expect(t.questions).toHaveLength(1);
+    return t;
+  }
+  const off = (t: { rec: Setup['rec']; on: boolean }) =>
+    expect([t.on, t.rec.input, t.rec.opening, t.rec.reconnecting]).toEqual([false, null, false, false]);
+  /** Tracks again: the input opens, its level shows, and it is said when it is lost. */
+  async function back(t: Awaited<ReturnType<typeof lost>>) {
+    t.asks = false;
+    await t.rec.setOpen(true);
+    expect([t.on, t.rec.input?.name, t.rec.inputError]).toEqual([true, 'Zoom', null]);
+    t.level(0.4);
+    expect(t.rec.level.peak).toBe(0.4);
+    t.fault({ kind: 'busy', message: '', atMs: 0 });
+    expect(t.rec.inputError).not.toBeNull();
+    await t.rec.setOpen(false);
+    off(t);
+  }
+
+  test('after Tracks was left: it stays off, and Tracks opens it again', async () => {
+    const t = asking();
+    const opened = t.rec.setOpen(true);
+    await Bun.sleep(5);
+    await t.rec.setOpen(false);
+    // Whoever waits for the input doesn't wait for the answer.
+    await opened;
+    off(t);
+    await t.answer();
+    off(t);
+    await back(t);
+    const u = await lost();
+    await u.rec.setOpen(false);
+    await u.answer();
+    off(u);
+    await back(u);
+  });
+
+  test('after Record gave up and Tracks was left', async () => {
+    const t = await lost();
+    const start = t.rec.start();
+    await t.rec.setOpen(false);
+    await start;
+    expect([t.rec.status as string, t.rec.message]).toEqual(['idle', t.rec.waitsFor]);
+    off(t);
+    await t.answer();
+    off(t);
+    await back(t);
+  }, 8000);
+
+  test('while Record waits, with Tracks left: the take is recorded, and the input closes after it', async () => {
+    const t = await lost();
+    const start = t.rec.start();
+    await t.rec.setOpen(false);
+    await t.answer();
+    await start;
+    expect([t.rec.status as string, t.on]).toEqual(['recording', true]);
+    t.countIn();
+    t.play(1500);
+    await t.rec.finish();
+    oneTake(t, 1500);
+    off(t);
+    await back(t);
+  });
+
+  test('after Tracks was left and opened again: the input that is open isn’t disturbed', async () => {
+    const t = await lost();
+    await t.rec.setOpen(false);
+    t.asks = false;
+    await t.rec.setOpen(true);
+    const opened = t.opened.length;
+    await t.answer();
+    expect([t.on, t.rec.input?.name, t.rec.inputError, t.rec.reconnecting]).toEqual([true, 'Zoom', null, false]);
+    await Bun.sleep(600);
+    expect(t.opened).toHaveLength(opened);
+    await t.rec.setOpen(false);
+  });
+
+  test('never, and another input is picked: Record works with that one', async () => {
+    const t = asking();
+    void t.rec.setOpen(true);
+    await Bun.sleep(5);
+    t.asks = false;
+    await t.rec.setDevice('b');
+    expect([t.rec.input?.name, t.rec.opening]).toEqual(['Zoom', false]);
+    await t.start();
+    expect(t.capturing()).toBe(true);
+  });
+
+  test('Tracks is left as the song that played doesn’t stop, or as a take is stored with Save again: the input closes', async () => {
+    const t = asking();
+    t.asks = false;
+    await t.rec.setOpen(true);
+    t.app.playTake();
+    t.app.dead = true;
+    const start = t.rec.start();
+    await t.rec.setOpen(false);
+    await start;
+    expect(t.rec.message).toStartWith('The song didn’t stop in time');
+    off(t);
+
+    const u = asking();
+    u.asks = false;
+    await u.start();
+    u.countIn();
+    u.play(1500);
+    u.fail(new Error('no'));
+    await u.rec.finish();
+    u.fail(null);
+    const saving = u.rec.saveUnsaved();
+    expect(u.rec.status as string).toBe('saving');
+    await u.rec.setOpen(false);
+    await saving;
+    oneTake(u, 1500);
+    off(u);
+    await back(u);
+  }, 8000);
+});
+
+describe('the desktop app: an input that is slow to open', () => {
+  /** The recorder as recorder.rs has it: an opening closes what is open, and one that was overtaken by a later one leaves that alone. */
+  function slow(ms: Record<string, number>) {
+    const t = setup({ spools: true });
+    const { close, begin } = t.backend;
+    const x = { ...t, running: null as string | null, from: null as string | null, ms };
+    t.backend.inputs = async () => Object.keys(ms).map((id) => ({ id, name: id, isDefault: id === 'Slow', channels: 2, sampleRate: RATE }));
+    let turn = 0;
+    t.backend.close = async () => {
+      turn++;
+      x.running = null;
+      return close();
+    };
+    t.backend.open = (async (device: string | null) => {
+      const id = device ?? 'Slow';
+      await t.backend.close();
+      const mine = turn;
+      await Bun.sleep(ms[id]!);
+      if (mine !== turn) throw new Error('other: the input was closed meanwhile');
+      await close();
+      x.running = id;
+      t.opened.push(performance.now());
+      return { id, name: id, sampleRate: RATE, channels: 2 };
+    }) as never;
+    t.backend.begin = async (id) => {
+      if (!x.running) throw new Error('no input is open');
+      x.from = x.running;
+      return begin(id);
+    };
+    return x;
+  }
+
+  test('another one is picked meanwhile: that one is open, shown and recorded from, and nothing cuts the take', async () => {
+    const t = slow({ Slow: 150, Quick: 5 });
+    void t.rec.setOpen(true);
+    await Bun.sleep(10);
+    await t.rec.setDevice('Quick');
+    expect([t.running, t.rec.input?.name]).toEqual(['Quick', 'Quick']);
+    await t.rec.start();
+    expect([t.rec.status as string, t.from]).toEqual(['recording', 'Quick']);
+    t.countIn();
+    await Bun.sleep(200);
+    expect([t.running, t.capturing()]).toEqual(['Quick', true]);
+    t.play(2000);
+    await t.rec.finish();
+    expect(oneTake(t, 2000).device).toBe('Quick');
+    await t.rec.setOpen(false);
+    expect(t.running).toBeNull();
+  });
+
+  test('Record pressed right after another one is picked waits for it', async () => {
+    const t = slow({ Slow: 5, Quick: 100 });
+    await t.rec.setOpen(true);
+    expect(t.rec.input?.name).toBe('Slow');
+    void t.rec.setDevice('Quick');
+    await t.rec.start();
+    expect([t.rec.status as string, t.from, t.rec.input?.name]).toEqual(['recording', 'Quick', 'Quick']);
+    // Picked while a take is recorded: after it.
+    await t.rec.setDevice('Slow');
+    expect([t.running, t.capturing()]).toEqual(['Quick', true]);
+    t.countIn();
+    t.play(1000);
+    await t.rec.finish();
+    oneTake(t, 1000);
+    await Bun.sleep(400);
+    expect([t.running, t.rec.input?.name, t.rec.reconnecting]).toEqual(['Slow', 'Slow', false]);
+    await t.rec.setOpen(false);
+  });
+
+  test('picked while a take is recorded, and Record right after it: the next take is from the picked one', async () => {
+    const t = slow({ Slow: 5, Quick: 60 });
+    await t.start();
+    t.countIn();
+    await t.rec.setDevice('Quick');
+    t.play(1000);
+    await t.rec.finish();
+    await t.rec.start();
+    expect([t.rec.status as string, t.from, t.rec.input?.name]).toEqual(['recording', 'Quick', 'Quick']);
+    t.countIn();
+    await Bun.sleep(400);
+    t.play(1000);
+    const opened = t.opened.length;
+    await t.rec.finish();
+    await Bun.sleep(400);
+    expect(t.takes().map((x) => x.device)).toEqual(['Slow', 'Quick']);
+    // It is open already, so nothing opens it once more.
+    expect([t.running, t.rec.reconnecting, t.opened.length]).toEqual(['Quick', false, opened]);
+    // One that takes too long: Record says so, and doesn't use the old one.
+    t.ms.Slow = 3400;
+    await t.start();
+    t.countIn();
+    await t.rec.setDevice('Slow');
+    t.play(1000);
+    await t.rec.finish();
+    await t.rec.start();
+    expect([t.rec.status as string, t.rec.message]).toEqual(['idle', t.rec.waitsFor]);
+    await t.rec.setOpen(false);
+  }, 10_000);
+
+  test('Tracks is left, and opened again, while it opens', async () => {
+    const t = slow({ Slow: 60 });
+    void t.rec.setOpen(true);
+    await Bun.sleep(10);
+    await t.rec.setOpen(false);
+    expect([t.running, t.rec.input]).toEqual([null, null]);
+    await Bun.sleep(80);
+    expect(t.running).toBeNull();
+    void t.rec.setOpen(true);
+    await Bun.sleep(10);
+    void t.rec.setOpen(false);
+    await t.rec.setOpen(true);
+    expect([t.running, t.rec.input?.name, t.rec.opening]).toEqual(['Slow', 'Slow', false]);
+    await Bun.sleep(80);
+    expect(t.running).toBe('Slow');
+    await t.rec.setOpen(false);
+  });
+
+  test('one that never comes back, or only after minutes: the next one opens all the same, and nothing cuts its take', async () => {
+    const t = slow({ Slow: 700, Quick: 5 });
+    t.rec.stuckMs = 200;
+    const first = t.rec.setOpen(true);
+    await Bun.sleep(10);
+    await Promise.race([t.rec.setDevice('Quick'), Bun.sleep(600)]);
+    expect([t.running, t.rec.input?.name, t.rec.inputError]).toEqual(['Quick', 'Quick', null]);
+    await first;
+    await t.rec.start();
+    t.countIn();
+    await Bun.sleep(700);
+    expect([t.running, t.capturing(), t.rec.input?.name]).toEqual(['Quick', true, 'Quick']);
+    t.play(1000);
+    await t.rec.finish();
+    expect(oneTake(t, 1000).device).toBe('Quick');
+    // Nothing else was asked for: it is the one that is wanted, however long it takes.
+    await t.rec.setDevice('Slow');
+    expect([t.running, t.rec.input?.name]).toEqual(['Slow', 'Slow']);
+    await t.rec.setOpen(false);
+  });
+
+  test('one that takes very long: the next one, and Record, give up after three seconds and say so, and it opens when it can', async () => {
+    const t = slow({ Slow: 3900, Quick: 5, Third: 5 });
+    void t.rec.setOpen(true);
+    await Bun.sleep(10);
+    const picked = t.rec.setDevice('Quick');
+    await t.rec.start();
+    expect([t.rec.status as string, t.rec.message]).toEqual(['idle', t.rec.waitsFor]);
+    await picked;
+    expect([t.rec.input, t.rec.inputError, t.rec.reconnecting, t.rec.opening]).toEqual([null, t.rec.waitsFor, true, false]);
+    // The slow one is open for a moment, and isn't what is recorded from.
+    await Bun.sleep(2500);
+    expect([t.running, t.rec.input?.name, t.rec.inputError]).toEqual(['Quick', 'Quick', null]);
+    await t.rec.start();
+    expect(t.from).toBe('Quick');
+    t.countIn();
+    t.play(500);
+    await t.rec.finish();
+    // The open one is being replaced when Record is pressed.
+    t.ms.Third = 3900;
+    void t.rec.setDevice('Third');
+    await Bun.sleep(5);
+    await t.rec.start();
+    expect([t.rec.status as string, t.rec.message]).toEqual(['idle', t.rec.waitsFor]);
+    await t.rec.setOpen(false);
+    expect([t.running, t.rec.input]).toEqual([null, null]);
+  }, 15_000);
+});
+
+describe('a band’s song', () => {
+  const real = globalThis.fetch;
+  afterAll(() => void (globalThis.fetch = real));
+
+  /** My takes A and B, on this device and on the server. `sent`: what the server is told to change. */
+  function shared() {
+    const t = setup();
+    const sent: { id: string; name?: string; offsetMs?: number }[] = [];
+    globalThis.fetch = (async (url: string, init: { body: string }) => {
+      const { key: _, ...patch } = JSON.parse(init.body) as { key: string };
+      sent.push({ id: String(url).split('/').at(-1)!, ...patch });
+      return new Response('{}');
+    }) as never;
+    const server = (names: Record<string, string>) =>
+      Object.entries(names).map(([id, name]) => ({
+        id,
+        track: '#0',
+        by: 'me',
+        name,
+        startMs: 0,
+        offsetMs: 0,
+        durationMs: 1000,
+        bytes: 1,
+        at: 0,
+      }));
+    const song = { id: 'shared-r-s', server: 'https://sync.test', room: 'r', song: 's', key: 'k', me: 'me', role: 'editor' };
+    const app = {
+      current: { id: song.id, source: 'shared' },
+      shared: {
+        byId: (id: string) => (id === song.id ? song : null),
+        conn: { shared: song },
+        takes: server({ A: 'A', B: 'B' }),
+        members: [],
+      },
+    };
+    Object.assign(t.app, app);
+    Object.assign(t.app.settings, { profile: { id: 'me' } });
+    const local = (names: Record<string, string>) => {
+      const list = server(names).reduce(
+        (f, r) =>
+          addTake(
+            f,
+            '#0',
+            {
+              id: r.id,
+              name: r.name,
+              file: `${r.id}.wav`,
+              createdAt: '',
+              startMs: 0,
+              offsetMs: 0,
+              durationMs: 1000,
+              by: 'me',
+              shared: true,
+            },
+            false,
+          ),
+        emptyTakes(),
+      );
+      t.files.set(`${song.id}/takes.json`, new TextEncoder().encode(serializeTakes(list)));
+    };
+    local({ A: 'A', B: 'B' });
+    t.whileReading((file) => Bun.sleep(file === 'takes.json' ? 10 : 0));
+    const names = () => [t.takes(song.id), t.rec.takesOf(0)].map((l) => l.map((x) => x.name).join());
+    return { ...t, sent, server, local, shared: app.shared, names };
+  }
+
+  test('a rename while the song is loaded again: it stays, and the server isn’t sent the old name', async () => {
+    const t = shared();
+    await t.rec.songLoaded();
+    const read = t.rec.songLoaded();
+    await Bun.sleep(2);
+    await t.rec.rename(0, 'A', 'Solo');
+    await read;
+    await Bun.sleep(20);
+    expect(t.sent).toEqual([{ id: 'A', name: 'Solo' }]);
+    expect(t.names()).toEqual(['Solo,B', 'Solo,B']);
+  });
+
+  test('a rename while the list from the server is being merged stays too', async () => {
+    const t = shared();
+    await t.rec.songLoaded();
+    const merged = t.rec.remoteTakes(t.server({ A: 'A', B: 'B' }) as never);
+    await Promise.all([t.rec.rename(0, 'A', 'Solo'), merged]);
+    await Bun.sleep(20);
+    expect(t.sent).toEqual([{ id: 'A', name: 'Solo' }]);
+    expect(t.names()).toEqual(['Solo,B', 'Solo,B']);
+  });
+
+  test('a take that was renamed elsewhere doesn’t get its old name back when another one is renamed at that moment', async () => {
+    for (const first of [true, false]) {
+      const t = shared();
+      if (!first) await t.rec.songLoaded();
+      t.local({ A: 'A', B: 'B' });
+      t.shared.takes = t.server({ A: 'A', B: 'Verse' });
+      const read = t.rec.songLoaded();
+      await Bun.sleep(2);
+      await t.rec.rename(0, 'A', 'Solo');
+      await read;
+      await Bun.sleep(20);
+      expect(t.sent).toEqual([{ id: 'A', name: 'Solo' }]);
+      expect(t.names()).toEqual(['Solo,Verse', 'Solo,Verse']);
+    }
+  });
+
+  test('another song is opened while the list from the server waits: its takes stay its own', async () => {
+    const t = shared();
+    await t.rec.songLoaded();
+    const reads = [t.rec.songLoaded()];
+    await Bun.sleep(2);
+    const merged = t.rec.remoteTakes(t.server({ A: 'Other' }) as never);
+    t.app.current = { id: 'song', source: 'imported' };
+    reads.push(t.rec.songLoaded());
+    await Promise.all([...reads, merged]);
+    expect(t.rec.takesOf(0)).toEqual([]);
+    expect(t.takes('shared-r-s').map((x) => x.id)).toEqual(['A', 'B']);
+    expect(t.takes('song')).toEqual([]);
+    expect(t.sent).toEqual([]);
+  });
+});
+
+describe('a take is moved while the song is loaded again', () => {
+  /** Take A plays quarter notes 40 ms late; its list takes 60 ms to read from now on. */
+  async function late() {
+    const t = setup();
+    const beats = Array.from({ length: 32 }, (_, i) => i * (BAR_TICKS / 4));
+    Object.assign(t.player, { noteStartTicks: () => beats });
+    const audio = new Float32Array(8 * BAR_MS * 48);
+    beats.forEach((_, i) => {
+      for (let f = 0; f < 9600; f++) audio[(i * 500 + 40) * 48 + f] = Math.sin(f * 0.03) * Math.exp(-f / 2000) * 0.8;
+    });
+    const take = (id: string) => ({ id, name: id, file: `${id}.wav`, createdAt: '', startMs: 0, offsetMs: 0, durationMs: 8 * BAR_MS });
+    const list = addTake(addTake(emptyTakes(), '#0', take('B')), '#0', take('A'));
+    t.files.set('song/takes.json', new TextEncoder().encode(serializeTakes(list)));
+    for (const id of ['A', 'B']) t.files.set(`song/${id}.wav`, encodeWav({ sampleRate: RATE, channels: [audio] }));
+    await t.rec.songLoaded();
+    t.whileReading((file) => Bun.sleep(file === 'takes.json' ? 60 : 0));
+    const both = () => [t.takes(), t.rec.takesOf(0)].map((l) => l.map((x) => `${x.name} ${Math.round(x.offsetMs)}`).join());
+    /** Where the take that plays is heard. */
+    const heard = () => (t.rec.player as unknown as { voices: Map<number, { startMs: number }> }).voices.get(0)!.startMs;
+    return { ...t, both, heard };
+  }
+
+  test('by hand: the last step stays, is heard and is stored', async () => {
+    const t = await late();
+    const read = t.rec.songLoaded();
+    await Bun.sleep(5);
+    for (const ms of [-1, -2, -3]) void t.rec.nudge(0, 'A', ms);
+    // At once, too.
+    expect([t.rec.activeOf(0)?.offsetMs, t.heard()]).toEqual([-3, -3]);
+    await read;
+    await Bun.sleep(20);
+    expect(t.both()).toEqual(['B 0,A -3', 'B 0,A -3']);
+    expect(t.heard()).toBe(-3);
+  });
+
+  test('by “Line up with the tab”, and its Undo: what was changed meanwhile stays', async () => {
+    const t = await late();
+    const lined = t.rec.autoAlign(0, 'A');
+    const read = t.rec.songLoaded();
+    await Bun.sleep(5);
+    const renamed = t.rec.rename(0, 'B', 'Solo');
+    await Promise.all([lined, read, renamed]);
+    expect(t.rec.message).toStartWith('Lined up A with the tab: offset 0 ms → -');
+    const { offsetMs } = t.rec.activeOf(0)!;
+    expect(Math.abs(offsetMs + 40)).toBeLessThan(8);
+    expect(t.both()).toEqual(Array(2).fill(`Solo 0,A ${Math.round(offsetMs)}`));
+    expect(t.heard()).toBe(offsetMs);
+
+    const again = t.rec.songLoaded();
+    await Bun.sleep(5);
+    await Promise.all([t.rec.rename(0, 'B', 'Verse'), t.rec.undoAlign(), again]);
+    expect(t.both()).toEqual(['Verse 0,A 0', 'Verse 0,A 0']);
+    expect(t.heard()).toBe(0);
+  });
+
+  test('by hand just as the lined up take is stored: Undo wouldn’t throw that away', async () => {
+    const t = await late();
+    t.whileWriting(async () => {
+      t.whileWriting(async () => {});
+      void t.rec.nudge(0, 'A', 7);
+      await Bun.sleep(5);
+    });
+    await t.rec.autoAlign(0, 'A');
+    expect([t.rec.activeOf(0)?.offsetMs, t.rec.alignUndo]).toEqual([7, null]);
+  });
 });

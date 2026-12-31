@@ -429,10 +429,16 @@ const FAULT_LOG: usize = 12;
 #[derive(Default)]
 pub struct Recorder {
     running: Mutex<Option<Running>>,
+    /// Goes up with every opening and closing: an opening that a hanging driver held up until after a later one is dropped.
+    turn: AtomicU64,
     /// Samples of the last finished recording, handed to the UI once.
     last: Mutex<Option<Vec<f32>>>,
     /// The newest stream faults, oldest first, for Report a problem.
     faults: Arc<Mutex<VecDeque<Fault>>>,
+}
+
+fn overtaken() -> String {
+    open_error(FaultKind::Other, "the input was closed meanwhile")
 }
 
 pub type LevelSink = Arc<dyn Fn(Level) + Send + Sync>;
@@ -453,7 +459,11 @@ impl Recorder {
         on_level: LevelSink,
         on_fault: FaultSink,
     ) -> Result<OpenedInput, String> {
-        self.close();
+        let turn = self.take_turn();
+        self.stop_running();
+        if self.turn.load(Ordering::SeqCst) != turn {
+            return Err(overtaken());
+        }
         let (tx, rx) = mpsc::channel();
         let (ready_tx, ready_rx) = mpsc::channel();
         let device = device.map(str::to_string);
@@ -497,12 +507,32 @@ impl Recorder {
                 return Err(e);
             }
         };
-        *self.running.lock().map_err(|e| e.to_string())? = Some(Running {
-            tx,
-            thread,
-            info: info.clone(),
-        });
+        self.keep_running(
+            turn,
+            Running {
+                tx,
+                thread,
+                info: info.clone(),
+            },
+        )?;
         Ok(info)
+    }
+
+    fn take_turn(&self) -> u64 {
+        self.turn.fetch_add(1, Ordering::SeqCst) + 1
+    }
+
+    /// Make `input` the open one, unless another was opened or all closed since `turn`: then it is closed again, and what is
+    /// open, which may be recording, stays.
+    fn keep_running(&self, turn: u64, input: Running) -> Result<(), String> {
+        let mut running = self.running.lock().map_err(|e| e.to_string())?;
+        if self.turn.load(Ordering::SeqCst) != turn {
+            // Not waited for: this is the one that hung.
+            let _ = input.tx.send(Cmd::Close);
+            return Err(overtaken());
+        }
+        *running = Some(input);
+        Ok(())
     }
 
     /// Add a line to the fault log (an input that failed to open).
@@ -520,6 +550,11 @@ impl Recorder {
     }
 
     pub fn close(&self) {
+        self.take_turn();
+        self.stop_running();
+    }
+
+    fn stop_running(&self) {
         let running = self.running.lock().ok().and_then(|mut r| r.take());
         if let Some(r) = running {
             let _ = r.tx.send(Cmd::Close);
@@ -1326,5 +1361,56 @@ mod tests {
         assert!(r.take_samples().is_empty());
         assert!(r.begin(None).is_err());
         assert!(r.end().is_err());
+    }
+
+    /// An input as `run_stream` keeps it, without a device: it goes on until it is told to close.
+    fn fake(name: &str) -> (Running, mpsc::Receiver<()>) {
+        let (tx, rx) = mpsc::channel();
+        let (closed, was_closed) = mpsc::channel();
+        let thread = std::thread::spawn(move || {
+            while let Ok(cmd) = rx.recv() {
+                if matches!(cmd, Cmd::Close) {
+                    break;
+                }
+            }
+            let _ = closed.send(());
+        });
+        let info = OpenedInput {
+            id: name.into(),
+            name: name.into(),
+            sample_rate: 48_000,
+            channels: 1,
+            format: "f32".into(),
+            channel: None,
+            fallback: false,
+        };
+        (Running { tx, thread, info }, was_closed)
+    }
+
+    #[test]
+    fn an_opening_that_hung_does_not_take_over() {
+        let r = Recorder::default();
+        let open = || {
+            let running = r.running.lock().unwrap();
+            running.as_ref().map(|x| x.info.name.clone())
+        };
+        let hung = r.take_turn();
+        let next = r.take_turn();
+        let (quick, quick_closed) = fake("quick");
+        r.keep_running(next, quick).unwrap();
+        // It is done after all, with another input open.
+        let (slow, slow_closed) = fake("slow");
+        assert!(r.keep_running(hung, slow).is_err());
+        assert_eq!(open().as_deref(), Some("quick"));
+        assert!(slow_closed.recv_timeout(Duration::from_secs(5)).is_ok());
+        assert!(quick_closed.try_recv().is_err());
+        // Or with everything closed.
+        let hung = r.take_turn();
+        r.close();
+        assert!(quick_closed.recv_timeout(Duration::from_secs(5)).is_ok());
+        let (slow, slow_closed) = fake("slow");
+        assert!(r.keep_running(hung, slow).is_err());
+        assert_eq!(open(), None);
+        assert!(slow_closed.recv_timeout(Duration::from_secs(5)).is_ok());
     }
 }

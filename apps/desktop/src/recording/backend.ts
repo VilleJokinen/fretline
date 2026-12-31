@@ -82,7 +82,10 @@ export interface RecorderBackend {
   /** What this platform can do; absent means everything (the desktop app). */
   caps?: { flac: boolean; folderPicker: boolean; reveal: boolean };
   inputs(): Promise<InputDevice[]>;
-  /** Open an input; `channel` is 'mix' or an input number from 1. */
+  /**
+   * Open an input; `channel` is 'mix' or an input number from 1. One that is done only after a later open or close fails and
+   * leaves nothing on.
+   */
   open(device: string | null, channel: InputChannel): Promise<OpenedInput>;
   close(): Promise<void>;
   clockNow(): Promise<number>;

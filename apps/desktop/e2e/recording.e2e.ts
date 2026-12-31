@@ -806,3 +806,35 @@ for (const [flac, type] of [
     await expect(input.locator('button.primary')).toHaveAttribute('title', new RegExp(` ${type} files`));
   });
 }
+
+test('Line up with the tab and Test timing without a connection say so, and work once it is back', async ({ page }) => {
+  let offline = true;
+  const tried = new Set<string>();
+  await page.route(/assets\/(autoAlign|calibrate)-.*\.js/, (route) => {
+    if (!offline) return route.continue();
+    tried.add(route.request().resourceType());
+    return route.abort();
+  });
+  await importSong(page);
+  await page.keyboard.press('Shift+R');
+  await expect.poll(() => page.evaluate(() => (window as any).fretline.rec.status)).toBe('recording');
+  await page.waitForTimeout(1500);
+  await page.keyboard.press('Shift+R');
+  await expect.poll(() => takeCount(page), { timeout: 10_000 }).toBe(1);
+  await page.keyboard.press('r');
+  await expect.poll(() => page.evaluate(() => !!(window as any).fretline.rec.input)).toBe(true);
+  const said = (what: 'lineUp' | 'timing') =>
+    page.evaluate(async (what) => {
+      const { rec } = (window as any).fretline;
+      await (what === 'timing' ? rec.calibrate() : rec.autoAlign(rec.armed, rec.takesOf(rec.armed)[0].id));
+      return [rec.message as string, rec.aligning, rec.calibrating];
+    }, what);
+  const cant = ['Couldn’t open that. Check your connection and try again.', null, false];
+  expect(await said('lineUp')).toEqual(cant);
+  expect(await said('timing')).toEqual(cant);
+  // Not imported before they have arrived: a browser may remember an import that failed (platform/chunks.ts).
+  expect([...tried]).toEqual(['fetch']);
+  offline = false;
+  expect((await said('lineUp'))[0]).toMatch(/Lined up|Line up with the tab” left|already on the grid/);
+  expect((await said('timing'))[0]).not.toMatch(/Couldn’t|failed/);
+});

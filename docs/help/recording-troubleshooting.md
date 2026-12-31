@@ -114,7 +114,7 @@ Fretline was closed, crashed, or the computer turned off while recording, and th
 
 ### "The take was not saved: … Its audio is kept on disk, and Fretline adds it back as a recovered take …"
 
-Saving failed (for example a full disk). Free some space and open the song again or restart Fretline; the take comes back as a recovered take. Unrecoverable leftovers are cleaned up after 14 days.
+Saving failed (for example a full disk). Free some space and open the song again or restart Fretline; the take comes back as a recovered take. It waits for as long as the song is in your library. If the song was removed, the take is deleted 14 days after it was recorded.
 
 ## Still stuck?
 

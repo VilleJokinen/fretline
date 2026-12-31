@@ -101,6 +101,12 @@ export function activeTake(f: TakesFile, key: string): Take | null {
   return (t?.active && t.takes.find((x) => x.id === t.active)) || null;
 }
 
+/** A take of any track by its id. */
+export const findTake = (f: TakesFile, id: string): Take | undefined =>
+  Object.values(f.tracks)
+    .flatMap((tt) => tt.takes)
+    .find((t) => t.id === id);
+
 function withTrack(f: TakesFile, key: string, tt: TrackTakes): TakesFile {
   const tracks = { ...f.tracks };
   if (tt.takes.length) tracks[key] = tt;
@@ -108,7 +114,9 @@ function withTrack(f: TakesFile, key: string, tt: TrackTakes): TakesFile {
   return { ...f, tracks };
 }
 
+/** Add a take, once: one that is listed already stays as it is. */
 export function addTake(f: TakesFile, key: string, take: Take, makeActive = true): TakesFile {
+  if (findTake(f, take.id)) return makeActive ? setActive(f, key, take.id) : f;
   const tt = trackTakes(f, key);
   return withTrack(f, key, { active: makeActive ? take.id : tt.active, takes: [...tt.takes, take] });
 }

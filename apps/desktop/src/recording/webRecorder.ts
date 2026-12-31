@@ -95,6 +95,8 @@ export class WebRecorder implements RecorderBackend {
   private peak = 0;
   private sumSq = 0;
   private count = 0;
+  /** Goes up with every close, which an opening begins with too. */
+  private turn = 0;
   private dirs = new Map<string, DirHandle>();
   private picked: DirHandle | null = null;
 
@@ -111,12 +113,23 @@ export class WebRecorder implements RecorderBackend {
   }
 
   async open(device: string | null, channel: InputChannel): Promise<OpenedInput> {
+    // The close below is this opening's own.
+    const turn = this.turn + 1;
     await this.close();
     // Everything that colours the signal is off (this is a guitar, not a voice call); a missing saved
     // device falls back to the default input.
     const { stream, fellBack } = await openStream((c) => navigator.mediaDevices.getUserMedia(c), device);
-    const ctx = new AudioContext({ latencyHint: 'interactive' });
+    const late = () => new Error('the input was closed meanwhile');
+    // The browser's question can be answered after the input was closed, or opened again.
+    if (turn !== this.turn) {
+      stream.getTracks().forEach((t) => t.stop());
+      throw late();
+    }
+    // From here on `close` turns the microphone off, also while the sound doesn't start.
+    this.stream = stream;
+    let ctx: AudioContext;
     try {
+      ctx = this.ctx = new AudioContext({ latencyHint: 'interactive' });
       const url = URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }));
       await ctx.audioWorklet.addModule(url);
       URL.revokeObjectURL(url);
@@ -129,18 +142,17 @@ export class WebRecorder implements RecorderBackend {
       });
       ctx.createMediaStreamSource(stream).connect(node);
       await ctx.resume();
+      if (turn !== this.turn) throw late();
       node.port.onmessage = (e: MessageEvent<Float32Array>) => this.onBlock(e.data);
       stream
         .getAudioTracks()[0]
         ?.addEventListener('ended', () =>
           this.errorFns.forEach((f) => f({ kind: 'deviceLost', message: 'The input was disconnected.', atMs: performance.now() })),
         );
-      this.ctx = ctx;
-      this.stream = stream;
       this.node = node;
     } catch (e) {
-      stream.getTracks().forEach((t) => t.stop());
-      void ctx.close();
+      // One that was overtaken is closed already.
+      if (turn === this.turn) void this.close();
       throw e;
     }
     this.recent = new Float32Array(historyLen(ctx.sampleRate));
@@ -161,6 +173,7 @@ export class WebRecorder implements RecorderBackend {
   }
 
   async close(): Promise<void> {
+    this.turn++;
     clearInterval(this.levelTimer);
     this.recording = null;
     this.node?.port.close();
