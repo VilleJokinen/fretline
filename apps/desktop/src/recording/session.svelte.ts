@@ -137,7 +137,7 @@ export interface LiveTake {
 
 export type RecordStatus = 'idle' | 'starting' | 'recording' | 'saving';
 
-/** A finished take the browser would not store: it is only in memory until saved, downloaded or discarded. */
+/** A finished take that couldn't be stored, and has no whole copy on disk: it is only in memory until saved or discarded. */
 export interface UnsavedTake {
   songId: string;
   songTitle: string;
@@ -1652,11 +1652,6 @@ export class RecordSession {
   get blocker(): string | null {
     return this.hindrance?.text ?? null;
   }
-  /** What a take that isn't saved can be done with besides: the desktop app writes it to a folder. */
-  private get exportWord(): string {
-    return this.app.inBrowser ? 'download' : 'export';
-  }
-
   get hindrance(): { what: Hindrance; text: string } | null {
     const app = this.app;
     const cur = app.current;
@@ -1669,7 +1664,13 @@ export class RecordSession {
         what: 'demo',
         text: DEMO_CANT,
       };
-    if (this.unsaved) return { what: 'unsaved', text: `Save, ${this.exportWord} or discard the take that is not saved yet first.` };
+    if (this.unsaved)
+      return {
+        what: 'unsaved',
+        text: app.inBrowser
+          ? 'Save, download or discard the take that is not saved yet first.'
+          : 'The last take is not saved yet. Save it again or discard it first.',
+      };
     if (app.soundFontFailed) return { what: 'sounds', text: app.soundsProblem.text };
     if (app.soundFontReady === false) return { what: 'busy', text: 'The sounds are still loading. Record again in a moment.' };
     if (this.armed < 0) return { what: 'track', text: 'This song has no track to record.' };
@@ -2192,10 +2193,11 @@ export class RecordSession {
 
   discardUnsaved(): void {
     const u = this.unsaved;
+    // Not while it is being saved again.
+    if (!u || this.status !== 'idle') return;
     this.unsaved = null;
     this.message = null;
-    // One that is just being saved after all keeps what is on disk.
-    if (u && this.backend.spools && this.status === 'idle') void this.dropCopy(u);
+    if (this.backend.spools) void this.dropCopy(u);
   }
 
   /** What is on disk of a take that was discarded: part of a copy, or its audio without the list. */

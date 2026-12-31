@@ -1867,16 +1867,30 @@ describe('the desktop app: the disk is full for the recovery copy too', () => {
     expect([t.takes().length, t.rec.unsaved, ...onDisk(t)]).toEqual([0, null, 0, 0]);
   });
 
-  test('discarded just as Save again stores it: no list names audio that isn’t there', async () => {
-    const t = await unsaved(0);
-    t.diskFull(null);
-    t.whileWriting(() => Bun.sleep(5));
-    const saved = t.rec.saveUnsaved();
-    await Bun.sleep(7);
-    t.rec.discardUnsaved();
-    await saved;
-    await Bun.sleep(10);
-    oneTake(t, 3000);
+  test('discarded while Save again runs: that goes on, and a take that still doesn’t fit waits to be discarded then', async () => {
+    for (const room of [true, false]) {
+      const t = await unsaved(3500);
+      if (room) t.diskFull(null);
+      else t.fail(null);
+      t.whileWriting(async () => {
+        await Bun.sleep(5);
+        if (!room) throw new Error(FULL);
+      });
+      const saved = t.rec.saveUnsaved();
+      await Bun.sleep(2);
+      t.rec.discardUnsaved();
+      await saved;
+      if (room) {
+        oneTake(t, 3000);
+        continue;
+      }
+      waits(t);
+      t.whileWriting(async () => {});
+      t.diskFull(null);
+      t.rec.discardUnsaved();
+      await t.rec.recoverSpools();
+      expect([t.takes().length, t.rec.unsaved, ...onDisk(t)]).toEqual([0, null, 0, 0]);
+    }
   });
 
   test('the app is ended all the same: what the copy has comes back', async () => {
@@ -1893,7 +1907,7 @@ describe('the desktop app: the disk is full for the recovery copy too', () => {
     const { id } = t.rec.unsaved!.take;
     await t.rec.start();
     expect([t.rec.status as string, t.capturing(), t.rec.unsaved!.take.id]).toEqual(['idle', false, id]);
-    expect(t.rec.message).toBe('Save, export or discard the take that is not saved yet first.');
+    expect(t.rec.message).toBe('The last take is not saved yet. Save it again or discard it first.');
     t.diskFull(null);
     await t.rec.saveUnsaved();
     t.app.seekBar(0);

@@ -32,11 +32,11 @@
       {#if asking}
         <span role="group" aria-label="Discard the unsaved take?" use:escapeCancels={() => (void ask(false), true)}>
           <span>Discard it for good?</span>
-          <Button kind="danger" size="small" aria-label="Yes, discard the unsaved take" onclick={() => rec.discardUnsaved()}>Yes</Button>
+          <Button kind="danger" size="small" aria-label="Yes, discard the unsaved take" disabled={rec.status !== 'idle'} onclick={() => rec.discardUnsaved()}>Yes</Button>
           <Button size="small" data-first aria-label="No, keep the unsaved take" onclick={() => void ask(false)}>No</Button>
         </span>
       {:else}
-        <Button kind="danger" size="small" data-first onclick={() => void ask(true)}>Discard</Button>
+        <Button kind="danger" size="small" data-first disabled={rec.status !== 'idle'} onclick={() => void ask(true)}>Discard</Button>
         {#if app.smallScreen}
           <Button kind="plain" size="small" onclick={() => (app.showSong(), (app.takesOpen = true))}>Show takes</Button>
         {:else if app.backing && !(app.place === 'song' && app.mode === 'tracks')}

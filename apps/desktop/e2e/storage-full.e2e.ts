@@ -170,21 +170,22 @@ test('little room for a take is warned about before recording', async ({ page })
   await expect.poll(() => takes(page), { timeout: 15_000 }).toBe(1);
 });
 
-test('the desktop app with a full disk: the take waits under Save again, and closing the window or updating asks first', async ({
-  page,
-}) => {
+/** The browser build as the desktop app with a full disk. The recorder takes `endMs` more to hand over a take. */
+async function asDesktop(page: Page, endMs = 0) {
   await page.addInitScript(() => {
     (window as any).__fretlineTestBeforeClose = (fn: () => Promise<boolean>) => ((window as any).closeWindow = fn);
   });
   await importSong(page);
   // The desktop's recorder writes a copy of the take as it records: there is no room for that either.
-  await app(page, (a) => {
+  await page.evaluate((endMs) => {
+    const a = (window as any).fretline;
     Object.defineProperty(a, 'inBrowser', { value: false });
     const { backend } = a.rec;
     const end = backend.end.bind(backend);
     Object.assign(backend, {
       end: async () => {
         const got = await end();
+        await new Promise((done) => setTimeout(done, endMs));
         return { ...got, info: { ...got.info, spooled: false } };
       },
       spools: async () => [],
@@ -194,32 +195,74 @@ test('the desktop app with a full disk: the take waits under Save again, and clo
         throw new Error('No space left on device');
       },
     });
-  });
-  const close = () => page.evaluate(() => (window as any).closeWindow() as Promise<boolean>);
-  expect(await close()).toBe(true);
-
-  // Closed while it records: the take is ended, can't be stored, and the window stays.
+  }, endMs);
   await refuse(page, true);
+}
+const close = (page: Page) => page.evaluate(() => (window as any).closeWindow() as Promise<boolean>);
+async function recordAWhile(page: Page) {
   await app(page, (a) => a.toggleRecording());
   await expect.poll(() => app(page, (a) => a.rec.status)).toBe('recording');
   await page.waitForTimeout(1500);
-  expect(await close()).toBe(false);
+}
+
+test('the desktop app with a full disk: the take waits under Save again, and closing the window or updating asks first', async ({
+  page,
+}) => {
+  await asDesktop(page);
+  expect(await close(page)).toBe(true);
+
+  // Closed while it records: the take is ended, can't be stored, and the window stays.
+  await recordAWhile(page);
+  expect(await close(page)).toBe(false);
   await expect.poll(() => app(page, (a) => a.toast)).toBe('Your last take isn’t saved. Close the window again to leave without it.');
   expect(await app(page, (a) => a.rec.message)).not.toContain('kept on disk');
   await expect(banner(page)).toContainText('Free some space');
   await expect(banner(page)).not.toContainText(/browser|download/i);
   await expect(banner(page).getByRole('button', { name: 'Export WAV' })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('banner-desktop-app.png') });
-  expect(await app(page, (a) => a.restartBlocker())).toContain('Your last take isn’t saved yet');
+  expect(await app(page, (a) => a.restartBlocker())).toBe('Your last take isn’t saved yet. Save it again or discard it first.');
   // Closed again while it says so: that is the answer. Later it asks again.
-  expect(await close()).toBe(true);
+  expect(await close(page)).toBe(true);
   await app(page, (a) => a.dismissToast());
-  expect(await close()).toBe(false);
+  expect(await close(page)).toBe(false);
 
+  // While it is being saved again, it can't be discarded.
   await refuse(page, false);
+  await app(page, (a) => {
+    const { backend } = a.rec;
+    const write = backend.write.bind(backend);
+    backend.write = async (...args: unknown[]) => {
+      await new Promise<void>((done) => ((window as any).letWrite = done));
+      backend.write = write;
+      return write(...args);
+    };
+  });
   await banner(page).getByRole('button', { name: 'Save again' }).click();
+  await expect(banner(page).getByRole('button', { name: 'Discard' })).toBeDisabled();
+  await page.waitForFunction(() => (window as any).letWrite);
+  await page.evaluate(() => (window as any).letWrite());
   await expect(banner(page)).toBeHidden();
   expect(await takes(page)).toBe(1);
   expect(await app(page, (a) => a.restartBlocker())).toBeNull();
-  expect(await close()).toBe(true);
+  expect(await close(page)).toBe(true);
+});
+
+test('the desktop app is closed while it records, and the take is slow to end: the window stays until it is told again', async ({
+  page,
+}) => {
+  await asDesktop(page, 6000);
+  await recordAWhile(page);
+  expect(await close(page)).toBe(false);
+  const why = 'Your take is still being saved. Close the window again to leave without it.';
+  await expect.poll(() => app(page, (a) => a.toast)).toBe(why);
+  // Closed again while it says so: also when the message goes before the wait is over.
+  const again = close(page);
+  await app(page, (a) => a.dismissToast());
+  expect(await again).toBe(true);
+
+  // Not closed after all: the take comes, doesn't fit, and is there.
+  await expect(banner(page)).toBeVisible({ timeout: 15_000 });
+  await app(page, (a) => a.dismissToast());
+  expect(await close(page)).toBe(false);
+  await expect.poll(() => app(page, (a) => a.toast)).toContain('Your last take isn’t saved.');
 });
