@@ -209,8 +209,8 @@ for (const theme of ['dark', 'light'] as const) {
     await page.keyboard.press('Escape');
     for (const name of [/^Speed, /, /the part you play$/]) {
       await page.getByRole('button', { name }).click();
-      await expect(page.locator('.sheet')).toBeVisible();
-      await check(String(name), '.sheet');
+      await expect(page.locator('.sheet:not(dialog)')).toBeVisible();
+      await check(String(name), '.sheet:not(dialog)');
       await page.keyboard.press('Escape');
     }
     for (const [name, open] of [

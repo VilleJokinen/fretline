@@ -69,7 +69,8 @@
   .chips :global(.chip),
   .chips :global(.speed) {
     width: 100%;
-    height: 56px;
+    height: auto;
+    min-height: 56px;
   }
   .chips :global(.long) {
     display: none;
@@ -80,6 +81,8 @@
   }
   .chips :global(.speed .value) {
     flex: 1;
+    height: auto;
+    min-height: 44px;
     width: auto;
     min-width: 0;
     padding: 0;
@@ -164,7 +167,7 @@
       display: flex;
       align-items: center;
       gap: 8px;
-      height: calc(56px + env(safe-area-inset-bottom));
+      min-height: calc(56px + env(safe-area-inset-bottom));
       padding: 0 6px env(safe-area-inset-bottom);
     }
     .row {
@@ -213,11 +216,11 @@
     }
     .chips :global(.chip) {
       width: 132px;
-      height: 48px;
+      min-height: 48px;
     }
     .chips :global(.speed) {
       width: 156px;
-      height: 48px;
+      min-height: 48px;
     }
     .chips :global(.speed button) {
       height: 44px;

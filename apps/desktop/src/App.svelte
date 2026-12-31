@@ -390,14 +390,14 @@
   /* As high as its top and its dock, which are on their way at first: the tab is drawn once. */
   .app.phone:not(.practice) {
     grid-template-rows:
-      calc(52px + env(safe-area-inset-top)) minmax(0, 1fr)
-      calc(210px + env(safe-area-inset-bottom));
+      minmax(calc(52px + env(safe-area-inset-top)), auto) minmax(0, 1fr)
+      minmax(calc(210px + env(safe-area-inset-bottom)), auto);
   }
   @media (max-height: 500px) and (min-width: 480px) {
     .app.phone:not(.practice) {
       grid-template-rows:
-        calc(44px + env(safe-area-inset-top)) minmax(0, 1fr)
-        calc(56px + env(safe-area-inset-bottom));
+        minmax(calc(44px + env(safe-area-inset-top)), auto) minmax(0, 1fr)
+        minmax(calc(56px + env(safe-area-inset-bottom)), auto);
     }
   }
   .app:not(.phone, .practice) > .toasts {

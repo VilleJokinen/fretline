@@ -110,10 +110,11 @@
 
 <style>
   .tools {
+    /* Four in a row, two when the text is much larger. */
     --tile: 100%;
     --tile-high: 74px;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(max(4.6em, (100% - 24px) / 4), 1fr));
     gap: 8px;
     margin-bottom: 8px;
   }

@@ -27,8 +27,9 @@
 <style>
   .line {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 14px;
+    gap: 0 14px;
     width: 100%;
     min-height: 52px;
     padding: 4px 8px;

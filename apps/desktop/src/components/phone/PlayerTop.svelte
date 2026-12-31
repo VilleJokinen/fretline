@@ -32,7 +32,7 @@
   .topbar {
     display: flex;
     align-items: center;
-    height: calc(52px + env(safe-area-inset-top));
+    min-height: calc(52px + env(safe-area-inset-top));
     padding: env(safe-area-inset-top) 6px 0;
   }
   .topbar > button {
@@ -46,12 +46,11 @@
   .name {
     position: relative;
     flex: 1;
-    align-self: stretch;
     min-width: 0;
-    margin: 2px 0;
   }
   h1 {
-    position: relative;
+    position: absolute;
+    inset: 0 0 auto;
     z-index: 1;
     margin: 0;
     padding: 4px 8px 0;
@@ -59,14 +58,14 @@
     font-size: 17px;
     font-weight: 700;
     letter-spacing: -0.005em;
-    line-height: 22px;
+    line-height: 1.3;
     text-overflow: ellipsis;
     white-space: nowrap;
     pointer-events: none;
   }
   /* No part yet, while the song is on its way: in the middle. */
   h1:only-child {
-    line-height: 40px;
+    position: static;
   }
   /* Two are enough here. How many notes there are is in More. */
   .topbar > :global(.band-button) {
@@ -80,22 +79,22 @@
   /* Lying down the tab needs the height: the part stands beside the name. */
   @media (max-height: 500px) and (min-width: 480px) {
     .topbar {
-      height: calc(44px + env(safe-area-inset-top));
+      min-height: calc(44px + env(safe-area-inset-top));
     }
     .name {
       display: flex;
-      margin: 0;
+      align-items: center;
     }
     h1 {
+      position: static;
       flex: 0 1 auto;
       padding-top: 0;
-      line-height: 44px;
     }
     .name > :global(.part) {
-      position: static;
       flex: none;
       align-items: center;
-      height: 44px;
+      min-width: 0;
+      min-height: 44px;
       padding: 2px 8px 0;
     }
     .name > :global(.part .icon) {

@@ -78,18 +78,18 @@
   }
   /* All of the song's name is the button, for a finger. The name lies on top of it and lets the press through. */
   .under {
-    position: absolute;
-    inset: 0;
     align-items: flex-end;
     gap: 5px;
+    max-width: 100%;
+    min-width: 100%;
     height: auto;
     margin: 0;
-    padding: 0 8px 5px;
+    padding: 2.1em 8px 5px;
     background: none;
     color: var(--dim);
     font-size: 12.5px;
     font-weight: 500;
-    line-height: 17px;
+    line-height: 1.36;
   }
   .under .track {
     max-width: none;

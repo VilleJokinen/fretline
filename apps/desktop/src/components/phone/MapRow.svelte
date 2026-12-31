@@ -40,8 +40,13 @@
   let part = -1;
   const hold = () => (held = Infinity);
   const letGo = () => (held = performance.now() + REST);
-  /** It glides on after the finger is gone. */
-  const onscroll = () => held > performance.now() && held < Infinity && letGo();
+  /** How far it is scrolled. Read here only, as asking for it lays the page out. */
+  let at = 0;
+  const onscroll = () => {
+    at = scroller.scrollLeft;
+    // It glides on after the finger is gone.
+    if (held > performance.now() && held < Infinity) letGo();
+  };
 
   function moved(x: number, layout: MapLayout, went: boolean) {
     row = layout;
@@ -51,7 +56,7 @@
     const { blocks } = layout;
     const i = blocks.findIndex((b) => x < b.left + b.width);
     const block = blocks[i < 0 ? blocks.length - 1 : i]!;
-    const seen = (from: number, to: number) => from >= scroller.scrollLeft && to <= scroller.scrollLeft + room;
+    const seen = (from: number, to: number) => from >= at && to <= at + room;
     // On to the next part when it isn't all there, and along with the playhead through one that is wider than the row.
     if (seen(x - 16, x + 16) && (i === part || seen(block.left, block.left + block.width))) return void (part = i);
     const first = part < 0;
