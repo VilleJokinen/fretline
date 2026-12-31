@@ -69,11 +69,11 @@
   /** On a page the song stays loaded behind it, unseen. */
   const behind = $derived(app.place !== 'song');
   /** On a phone an invite link shows who invited you before anything else: until its window has been there, nothing is seen. */
-  let invited = $state(untrack(() => app.place === 'song'));
+  let invited = $state(untrack(() => app.place === 'song' && !isTauri()));
   let asked = false;
   $effect(() => {
     if (app.shared.joinOpen) asked = true;
-    else if (asked) invited = false;
+    else if (asked || app.loadError) invited = false;
   });
   const viewShown = $derived(!!app.score && !app.practiceMode && !phone);
   /** A panel at the side of the tab. In a narrow window it lies over the card, and what is there gives way (`over`). */

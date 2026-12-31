@@ -207,7 +207,9 @@
       height: 48px;
     }
     .row :global(.answer) {
-      width: 68px;
+      flex: none;
+      width: auto;
+      min-width: 68px;
       max-width: none;
     }
     .map {
@@ -254,8 +256,10 @@
         flex-basis: 100%;
         order: -2;
       }
+      /* Under the buttons when the loop's name doesn't fit beside them. */
       .chips {
-        flex: 1;
+        flex: 1 0 auto;
+        max-width: 100%;
       }
       .chips :global(:is(.chip, .speed)) {
         flex: 1 1 auto;
