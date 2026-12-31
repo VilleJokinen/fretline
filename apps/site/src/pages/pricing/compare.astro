@@ -187,7 +187,7 @@ const planNames = PLANS.map((p) => p.name).join(', ');
       table-layout: fixed;
     }
     thead th:first-child {
-      width: max(34%, 5.8rem);
+      width: 34%;
     }
     th,
     td,
@@ -209,6 +209,12 @@ const planNames = PLANS.map((p) => p.name).join(', ');
     }
     .sub {
       font-size: 0.8125rem;
+    }
+  }
+  /* It scrolls there anyway, so wide enough for its longest words. */
+  @media (max-width: 15rem) {
+    table {
+      min-width: 21rem;
     }
   }
   .notes {
