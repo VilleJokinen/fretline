@@ -15,18 +15,7 @@ import { fillGaps, findGaps } from './gaps.ts';
 import { CLIP, judgeInputTest, PLAY_MS, QUIET_MS, recordedInput, type LevelSample, type TestResult } from './inputTest.ts';
 import type { CalibrationRecord, InputChannel } from '../settings/settings.ts';
 import { parseSpoolMeta, unpackSpool, type SpoolMeta } from './spool.ts';
-import {
-  analyzeCalibration,
-  calibrationProblem,
-  CLICK_COUNT,
-  CLICK_SPAN_MS,
-  CLICK_LEAD_MS,
-  CLICK_TAIL_MS,
-  clickOffsetsMs,
-  clickSamples,
-  needsConfirm,
-  type CalibrationResult,
-} from './calibrate.ts';
+import type { CalibrationResult } from './calibrate.ts';
 import { TunerSmoother, tuningMidis } from './tuner.ts';
 import type { TranscribeTakeInput } from './transcribe.ts';
 import { pitchName, type Activations, type Sensitivity } from '@fretline/song-core';
@@ -37,6 +26,7 @@ import { peak, placeRecording } from './place.ts';
 import { resample } from './resample.ts';
 import { PUNCH_FADE_MS, splice } from './splice.ts';
 import { TakePlayer, type TakeVoice } from './takePlayer.ts';
+import { renderBackingStem } from '../backing/export.ts';
 import {
   activeTake,
   addTake,
@@ -625,17 +615,15 @@ export class RecordSession {
       if (!wanted()) return null;
       this.input = null;
       this.level = { peak: 0, rms: 0 };
-      if (e === LATE) {
-        this.inputFault = 'other';
-        this.inputError = this.waitsFor;
-        this.scheduleReconnect(1000);
-        return false;
-      }
       const { kind, message } = parseRecorderError(e);
       this.inputFault = kind === 'other' ? inputFaultOf(e) : kind;
       this.inputError =
-        kind === 'other' ? `Couldn't open the input: ${describeInputError(e)}` : describeFault(kind, message, r.deviceName ?? null);
-      if (kind === 'deviceLost' || kind === 'busy' || kind === 'stalled' || kind === 'invalidated') this.scheduleReconnect(2000);
+        e === LATE
+          ? this.waitsFor
+          : kind === 'other'
+            ? `Couldn't open the input: ${describeInputError(e)}`
+            : describeFault(kind, message, r.deviceName ?? null);
+      if (e === LATE || (isFatal(kind) && kind !== 'permission')) this.scheduleReconnect(2000);
       return false;
     }
   }
@@ -793,16 +781,16 @@ export class RecordSession {
         if (id !== this.songId) return now;
         // Together with the merge: what differs from this list afterwards is our own change, and goes to the server.
         this.remote = new Map(list.map((t) => [t.id, t]));
-        const merged = mergeRemoteTakes(now, list);
-        upload = merged.upload;
         // Takes deleted by their owner: drop their audio here too.
         gone = Object.values(now.tracks)
           .flatMap((tt) => tt.takes)
           .filter((t) => t.shared && !this.remote.has(t.id));
+        const merged = mergeRemoteTakes(now, list);
+        upload = merged.upload;
         return merged.file;
       });
     } catch (e) {
-      return console.error('merging the band’s takes failed', e);
+      return console.error('storing the band’s takes failed', e);
     }
     if (id !== this.songId) return;
     for (const t of gone) {
@@ -1412,7 +1400,7 @@ export class RecordSession {
   async autoAlign(index: number, takeId: string): Promise<void> {
     const id = this.songId;
     const key = this.keyOf(index);
-    const take = trackTakes(this.takes, key).takes.find((t) => t.id === takeId);
+    const take = findTake(this.takes, takeId);
     const blocker = this.alignBlocker;
     if (!id || !take || blocker) {
       if (blocker) this.message = blocker;
@@ -1512,12 +1500,13 @@ export class RecordSession {
     const device = this.deviceKey;
     this.calibrating = true;
     this.pendingCalibration = null;
-    this.message = `Testing the timing: playing ${CLICK_COUNT} clicks… keep quiet.`;
     let began = false;
     const hostMinusCtx: number[] = [];
     const outputSamples: { contextTime: number; performanceTime: number }[] = [];
     let timer = 0;
     try {
+      const lib = await loadable(() => import('./calibrate.ts'));
+      this.message = `Testing the timing: playing ${lib.CLICK_COUNT} clicks… keep quiet.`;
       if (ctx.state !== 'running') await ctx.resume();
       const clock = await this.syncClocks();
       await this.backend.begin();
@@ -1533,9 +1522,9 @@ export class RecordSession {
       sample();
       timer = window.setInterval(sample, 100);
       const buf = ctx.createBuffer(1, Math.round((ctx.sampleRate * 5) / 1000) + 1, ctx.sampleRate);
-      buf.getChannelData(0).set(clickSamples(ctx.sampleRate).subarray(0, buf.length));
-      const first = ctx.currentTime + CLICK_LEAD_MS / 1000;
-      const scheduled = clickOffsetsMs().map((o) => first * 1000 + o);
+      buf.getChannelData(0).set(lib.clickSamples(ctx.sampleRate).subarray(0, buf.length));
+      const first = ctx.currentTime + lib.CLICK_LEAD_MS / 1000;
+      const scheduled = lib.clickOffsetsMs().map((o) => first * 1000 + o);
       for (const ms of scheduled) {
         const src = ctx.createBufferSource();
         src.buffer = buf;
@@ -1546,12 +1535,12 @@ export class RecordSession {
       const progress = scheduled.map((ms, k) =>
         setTimeout(
           () => {
-            if (this.calibrating) this.message = `Testing the timing: click ${k + 1} of ${CLICK_COUNT}… keep quiet.`;
+            if (this.calibrating) this.message = `Testing the timing: click ${k + 1} of ${lib.CLICK_COUNT}… keep quiet.`;
           },
           Math.max(0, ms - ctx.currentTime * 1000),
         ),
       );
-      await new Promise((r) => setTimeout(r, CLICK_LEAD_MS + CLICK_SPAN_MS + CLICK_TAIL_MS));
+      await new Promise((r) => setTimeout(r, lib.CLICK_LEAD_MS + lib.CLICK_SPAN_MS + lib.CLICK_TAIL_MS));
       progress.forEach(clearTimeout);
       clearInterval(timer);
       sample();
@@ -1560,16 +1549,16 @@ export class RecordSession {
       const fallback = median(hostMinusCtx) + (app.player?.outputLatencyMs ?? 0);
       const mapping = { clockOffset: clock.offset, ctxAnchor: 0, outputMap: outputMap(outputSamples, fallback) };
       const { raw } = rawRecording(info, samples);
-      const run = analyzeCalibration(raw, mapping, scheduled);
+      const run = lib.analyzeCalibration(raw, mapping, scheduled);
       const result = run.result;
       if (!result) {
-        this.message = calibrationProblem(run, peak(raw.samples) < SILENT_PEAK);
+        this.message = lib.calibrationProblem(run, peak(raw.samples) < SILENT_PEAK);
         return;
       }
       const found = { ...result, device };
       this.calibration = found;
       const existing = this.app.settings.recording.offsets[device];
-      if (needsConfirm(existing, result)) {
+      if (lib.needsConfirm(existing, result)) {
         this.pendingCalibration = found;
         this.message = `Measured ${fmtMs(result.offsetMs)}, but this input's offset is ${fmtMs(existing!)}. Pick which to keep.`;
       } else {
@@ -2068,7 +2057,7 @@ export class RecordSession {
         // the stored list doesn't name it, and stays when that can't be read or written.
         await this.inTurn(songId, async () => {
           const stored = await this.readTakes(songId);
-          if (trackTakes(stored, key).takes.some((t) => t.id === take.id)) await this.writeIndex(songId, without(stored));
+          if (findTake(stored, take.id)) await this.writeIndex(songId, without(stored));
           // The song can have been loaded again from that list.
           if (songId === this.songId) this.takes = without(this.takes);
           await this.backend.delete(songId, take.file);
@@ -2184,7 +2173,7 @@ export class RecordSession {
 
   /** A take that is in the list in memory, with its audio written: store that list. Null when it isn't there. */
   private async storeListed(meta: SpoolMeta): Promise<Take | null> {
-    if (!findTake(await this.currentTakes(meta.songId), meta.takeId)) return null;
+    if (!findTake(this.takes, meta.takeId)) return null;
     let take: Take | undefined;
     await this.changeTakes(meta.songId, (now) => {
       take = findTake(now, meta.takeId);
@@ -2307,7 +2296,6 @@ export class RecordSession {
       let backingStem = false;
       if (backing.length) {
         this.exporting = 'Rendering the backing tracks…';
-        const { renderBackingStem } = await loadable(() => import('../backing/export.ts'));
         const channels = await renderBackingStem(backing, frames, TAKE_RATE, tl.totalMs);
         if (channels) {
           backingStem = true;

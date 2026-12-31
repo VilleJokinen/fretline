@@ -1377,7 +1377,7 @@ describe('the desktop app: an input that is slow to open', () => {
     await picked;
     expect([t.rec.input, t.rec.inputError, t.rec.reconnecting, t.rec.opening]).toEqual([null, t.rec.waitsFor, true, false]);
     // The slow one is open for a moment, and isn't what is recorded from.
-    await Bun.sleep(1500);
+    await Bun.sleep(2500);
     expect([t.running, t.rec.input?.name, t.rec.inputError]).toEqual(['Quick', 'Quick', null]);
     await t.rec.start();
     expect(t.from).toBe('Quick');

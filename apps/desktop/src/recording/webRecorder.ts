@@ -113,9 +113,9 @@ export class WebRecorder implements RecorderBackend {
   }
 
   async open(device: string | null, channel: InputChannel): Promise<OpenedInput> {
-    const closed = this.close();
-    const turn = this.turn;
-    await closed;
+    // The close below is this opening's own.
+    const turn = this.turn + 1;
+    await this.close();
     // Everything that colours the signal is off (this is a guitar, not a voice call); a missing saved
     // device falls back to the default input.
     const { stream, fellBack } = await openStream((c) => navigator.mediaDevices.getUserMedia(c), device);
