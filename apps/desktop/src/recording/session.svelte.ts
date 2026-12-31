@@ -27,7 +27,6 @@ import {
   needsConfirm,
   type CalibrationResult,
 } from './calibrate.ts';
-import { autoAlign as alignOnsets } from './autoAlign.ts';
 import { TunerSmoother, tuningMidis } from './tuner.ts';
 import type { TranscribeTakeInput } from './transcribe.ts';
 import { pitchName, type Activations, type Sensitivity } from '@fretline/song-core';
@@ -38,7 +37,6 @@ import { peak, placeRecording } from './place.ts';
 import { resample } from './resample.ts';
 import { PUNCH_FADE_MS, splice } from './splice.ts';
 import { TakePlayer, type TakeVoice } from './takePlayer.ts';
-import { renderBackingStem } from '../backing/export.ts';
 import {
   activeTake,
   addTake,
@@ -1435,12 +1433,13 @@ export class RecordSession {
         if (!bytes) throw new Error('its audio file is missing');
         samples = decodeWav(bytes).channels[0]!;
       }
+      const lib = await loadable(() => import('./autoAlign.ts'));
       // Let the panel show the message before the analysis takes the thread (about 0.6 s for 3 minutes).
       await new Promise((r) => setTimeout(r, 30));
       if (id !== this.songId) return;
       const at = take.startMs + take.offsetMs;
       const onsets = detectOnsets(samples, TAKE_RATE).map((o) => ({ ms: at + o.ms, strength: o.strength }));
-      const res = alignOnsets(onsets, expected);
+      const res = lib.autoAlign(onsets, expected);
       const matched = `${Math.round(res.confidence * 100)} % of the notes matched`;
       if (!res.ok) {
         this.message = `“Line up with the tab” left ${take.name} as it was. ${res.reason ?? ''}`.trim();
@@ -2308,6 +2307,7 @@ export class RecordSession {
       let backingStem = false;
       if (backing.length) {
         this.exporting = 'Rendering the backing tracks…';
+        const { renderBackingStem } = await loadable(() => import('../backing/export.ts'));
         const channels = await renderBackingStem(backing, frames, TAKE_RATE, tl.totalMs);
         if (channels) {
           backingStem = true;
